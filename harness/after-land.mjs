@@ -174,7 +174,7 @@ export function afterLandStart({ root, engine, train, tasks = [], from = null, t
     write(path.join(dir, 'pending.json'), { train, tasks, steps: hit.map((s) => s.name), at: new Date().toISOString() });
     const run = readJson(path.join(dir, 'running.json'), null);
     if (run?.pid && pidAlive(run.pid)) return { queued: true, why: `${run.step} is running; this waits` };
-    const child = (deps.spawn || spawn)(process.execPath, [fileURLToPath(import.meta.url), 'run', '--engine', engine], { cwd: root, env: { ...env }, detached: true, stdio: 'ignore', windowsHide: true });
+    const child = (deps.spawn || spawn)(process.execPath, [fileURLToPath(import.meta.url), 'run', '--engine', engine, '--root', root], { cwd: root, env: { ...env }, detached: true, stdio: 'ignore', windowsHide: true });
     child.unref?.();
     write(path.join(dir, 'running.json'), { pid: child.pid, step: hit[0].name, train, at: new Date().toISOString() });
     return { started: true };
@@ -205,8 +205,9 @@ export async function previewFiles({ root, id, title = '', glob, note = '', lane
 
 async function main(argv) {
   const engine = argv.includes('--engine') ? argv[argv.indexOf('--engine') + 1] : '';
-  if (argv[0] !== 'run' || !engine) { console.error('Usage: node harness/after-land.mjs run --engine <name>   (the train starts this; it runs the waiting after-land steps)'); return 2; }
-  await runPending({ root: REPO_ROOT, engine });
+  if (argv.includes('--help')) { console.log('Usage: node harness/after-land.mjs run --engine <name> [--root <dir>]'); return 0; }
+  if (argv[0] !== 'run' || !engine) { console.error('Usage: node harness/after-land.mjs run --engine <name> [--root <dir>]   (the train starts this; it runs the waiting after-land steps)'); return 2; }
+  await runPending({ root: argv.includes('--root') ? path.resolve(argv[argv.indexOf('--root') + 1]) : REPO_ROOT, engine });
   return 0;
 }
 
