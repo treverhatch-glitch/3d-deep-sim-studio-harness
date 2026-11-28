@@ -41,6 +41,7 @@ import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay } from './merge-un
 import { runningLines } from './run-cost.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
+import { trialRun } from './upgrade-trial.mjs';
 import { afterLandLine } from './after-land.mjs';
 
 const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
@@ -1155,7 +1156,8 @@ function aheadSet(root, engine, queued, { repo, tip, cfg }) {
  * stopped() -> reason|null, drained() -> line|'', restart() -> pid, markRunning(task, agent), clearRunning(task) }.
  * Returns { ok, id, landed, dropped: [{ task, why }], deferred: [{ task, why }], runs, refused?, busy?, message }.
  */
-export async function runUnityTrain(opts = {}) {
+export async function runUnityTrain(opts = {}) { return trialRun(opts.root || mainRoot(), opts.engine || 'unity', () => runUnityTrainBody(opts)); } // 3.0: the first train after an upgrade is a trial
+async function runUnityTrainBody(opts = {}) {
   const root = opts.root || mainRoot();
   const log = opts.log || ((m) => console.error(m));
   const deps = opts.deps || {};

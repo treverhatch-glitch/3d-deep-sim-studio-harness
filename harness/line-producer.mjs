@@ -21,6 +21,7 @@ import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { postAsk } from './ask-post.mjs';
 import { flagOf, numSplit as num } from './helpers.mjs';
 import { landings } from './landings.mjs';
+import { trialPause } from './upgrade-trial.mjs';
 
 export const LINE_AGENT = 'line-producer';
 export const LINE_DIR = () => path.join(STUDIO_STATE_DIR, 'line');
@@ -1048,6 +1049,7 @@ export function engineWindow(f, env = process.env) {
   if (!f.auto) return { start: false, wait: false, why: `starting the ${L} train is left to a person (STUDIO_ENGINE_TRAIN_AUTO=off or engines.${f.engine}.trainAuto false): npm run task -- train --engine ${f.engine}` };
   if (!f.queued && !f.fullDue) return { start: false, wait: false, why: `no ${L} branch queued` };
   if (f.running) return { start: false, wait: false, why: `the ${L} train is running` };
+  if (f.trial) return { start: false, wait: false, why: `trains are paused: ${f.trial}` }; // 3.0: a failed upgrade trial
   if (f.drain) return { start: false, wait: false, why: `the drain is on (${f.drain}): no ${L} train starts until npm run task -- drain off` }; // 2.97 (d)
   if (f.startedRecently) return { start: false, wait: false, why: `started it ${f.startedRecently} min ago` };
   // The engine's own slot (STUDIO_ENGINE_SLOTS, heavy.mjs engineSlotsAt): the train starts when that slot is free, whatever
@@ -1183,7 +1185,7 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
     const exp = et.expectedMinutes(t.name, { root });
     const last = starts[t.name];
     const since = last ? Math.round((now - Date.parse(last.at)) / 60000) : null;
-    const f = { engine: t.name, label: t.label, heavyKind: t.heavyKind, queued: q.length, oldestAt: q[0]?.at || null, running: Boolean(running), startedRecently: since !== null && since < num(env.STUDIO_ENGINE_TRAIN_COOLDOWN_MIN, 3) ? Math.max(0, since) : 0, auto: autoOn && t.trainAuto && (ea.on || ea.source !== 'file'), webTrain, webQueued: webQ.length, heavy, freeGb: Number.isFinite(rb?.freeGb) ? rb.freeGb : Number.isFinite(rig?.freeRamGb) ? rig.freeRamGb : null, floorGb: floor.gb, floorFrom: floor.from, cpuBusy, expectedMin: exp.minutes, now, drain };
+    const f = { engine: t.name, label: t.label, heavyKind: t.heavyKind, queued: q.length, oldestAt: q[0]?.at || null, running: Boolean(running), startedRecently: since !== null && since < num(env.STUDIO_ENGINE_TRAIN_COOLDOWN_MIN, 3) ? Math.max(0, since) : 0, auto: autoOn && t.trainAuto && (ea.on || ea.source !== 'file'), webTrain, webQueued: webQ.length, heavy, freeGb: Number.isFinite(rb?.freeGb) ? rb.freeGb : Number.isFinite(rig?.freeRamGb) ? rig.freeRamGb : null, floorGb: floor.gb, floorFrom: floor.from, cpuBusy, expectedMin: exp.minutes, now, drain, trial: trialPause(root, t.name) };
     try {
       const hv = await import('./heavy.mjs');
       f.engineSlots = hv.engineSlotsAt(root, env);

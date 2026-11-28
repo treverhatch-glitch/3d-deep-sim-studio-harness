@@ -5642,6 +5642,14 @@ if (inShard('selftest-300b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (m): the first train after an upgrade is a trial; one page for the owner.
+if (inShard('selftest-300m')) {
+  const dir = copyRepo();
+  const { selftest300M } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300m.mjs')).href);
+  await selftest300M({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

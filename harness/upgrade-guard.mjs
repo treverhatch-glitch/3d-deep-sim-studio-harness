@@ -8,8 +8,8 @@
  *   npm run upgrade -- --restore-stash <sha> --by <person>   three-way merges a stash's board files back, keeps it
  *   npm run upgrade -- --rollback --by <person> [--permission "…"]   revert the last update's merge commit, no reset
  *   npm run upgrade -- --preflight [--ref <ref>] | --smoke [--keep]   before / right after an update
- * Board files: studio/NEXT.md, studio/DONE.md, studio/task-holds.json, studio/pending-review.json, studio/handoffs/. A
- * merge ends with `npm run lanes -- refresh --all`; STUDIO_UPGRADE_REFRESH=off skips it, =no-tests skips the tests.
+ *   npm run upgrade -- trial [clear --by <person>]   3.0: the first train after a merge is a trial (upgrade-trial.mjs)
+ * Board files: studio/NEXT.md, DONE.md, task-holds.json, pending-review.json, handoffs/. A merge ends with `lanes refresh --all`.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -477,6 +477,14 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
     msg: `harness update ${ref} (${from} -> ${to}) merged into ${branch} as ${commit.slice(0, 10)} for ${String(by).trim()}${who.permission ? ` (recorded by ${who.recordedBy} on their permission: "${who.permission.slice(0, 120)}")` : ''}; backup ${backup}`.slice(0, 600),
     meta: { ref, sha, from, to, branch, backup, commit, by: String(by).trim().slice(0, 60), recordedBy: who.recordedBy, permission: who.permission || null, goldens: g.fromRef.length + g.combined.length, ...(snap.file ? { baseline: snap.file } : {}) },
   });
+  // 3.0: the first train of each kind on the new harness is a trial (harness/upgrade-trial.mjs, from the merged tree).
+  try {
+    const kinds = ['web'];
+    const etf = path.join(root, 'harness', 'engine-tracks.mjs');
+    if (fs.existsSync(etf)) kinds.push(...(await importFile(etf)).engineTargets({ root }).filter((t) => t.land).map((t) => t.name));
+    (await importFile(path.join(root, 'harness', 'upgrade-trial.mjs'))).startTrial(root, { from, to, backup, by: String(by).trim(), kinds, now: now.getTime() });
+    lines.push(`[upgrade] trial: the first ${kinds.join(' / ')} train on ${to} decides it: a harness error pauses automatic trains (npm run upgrade -- trial).`);
+  } catch (e) { lines.push(`[upgrade] WARN no upgrade trial was set (${String(e?.message || e).slice(0, 160)})`); }
   // Lane copies take the update now, so the next train doesn't hand them back as stale.
   const lanes = refreshLanesAfterUpgrade({ root, by: String(by).trim(), env });
   // 2.86 (B-139): which long-running processes still run the old code, and what happens to each.
@@ -681,6 +689,7 @@ export async function upgradeRollback({ by, permission = '', root = ROOT, env = 
       if (dm.logDecision) { dm.logDecision({ action: 'upgrade-rollback', subject: m.sha, by: String(by).trim(), as: who.permission ? `permission "${who.permission.slice(0, 200)}"` : who.via === 'person' ? 'person' : 'agent', why: `roll back harness ${m.versions || ''}`.trim(), evidence: `revert ${commit.slice(0, 10)} of ${m.sha.slice(0, 10)}; backup ${m.backup}`, undo: { kind: 'text', text: `git revert ${commit.slice(0, 10)} (takes the update again), or npm run upgrade -- --merge ${m.ref ? m.ref.split(' ')[0] : '<ref>'} --by <name>` }, root }); logged = true; }
     } catch {}
   }
+  fs.rmSync(path.join(root, '.studio', 'upgrade-trial.json'), { force: true }); // 3.0: a rollback ends the trial
   const lanes = refreshLanesAfterUpgrade({ root, by: String(by).trim(), env });
   return {
     ok: true, code: 0, commit, merge: m.sha, backup: m.backup, lanes, logged,
@@ -864,6 +873,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
       '       npm run upgrade -- --smoke [--keep] [--json]            (2.73.0: right after one: a tiny verify and train in a scratch copy, the machine scan, a dry supervisor pass)',
       '       npm run upgrade -- watch [--json] | watch status | watch auto on --by <person> [--permission "…"] [--ref <remote>/<branch>] | watch auto off',
       '         (2.69.0, harness/upgrade-watch.mjs: a newer harness on the harness remote, its CI, and STUDIO_UPGRADE_WINDOW)',
+      '       npm run upgrade -- trial | trial clear --by <person>   (3.0: the first train after a merge is a trial; a harness error pauses automatic trains until a person rolls back or clears it)',
       'docs/RELEASE.md "Taking a harness update into a studio" has the steps, and the one-liner for a studio too old to have these.',
     ].join('\n'));
     process.exit(0);
@@ -898,6 +908,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
     if (a.includes('--json')) console.log(JSON.stringify({ status: r.status, ref: r.ref || null, sha: r.sha || null, ours: r.ours || null, theirs: r.theirs || null, ci: r.ci || null, filed: r.filed || [], lines: r.lines }));
     else for (const l of r.lines) console.log(l);
     process.exit(r.status === 'failed' ? 1 : 0);
+  }
+  if (a[0] === 'trial') {
+    const root = repoRoot();
+    if (!root) { console.error('[upgrade] not a git checkout'); process.exit(1); }
+    const tr = await importFile(path.join(root, 'harness', 'upgrade-trial.mjs'));
+    if (a[1] === 'clear') {
+      const by = flag('--by');
+      const no = (await importFile(path.join(root, 'harness', 'task-hold.mjs'))).holdRefusal(by);
+      if (no) { console.error(`[upgrade] ${no.replace('hold a lane', 'clear the trial').replace('holds lanes', 'clears it').replace('Say who holds it', 'Say who clears it')}`); process.exit(1); }
+      const had = tr.clearTrial(root);
+      if (had) await emit(root, { type: 'upgrade.trial.cleared', agent: by, to: 'producer', msg: `The upgrade trial was cleared by ${by}: automatic trains start again.` });
+      console.log(had ? `[upgrade] trial cleared by ${by}: automatic trains start again.` : '[upgrade] no upgrade trial is open.');
+      process.exit(0);
+    }
+    const lines = tr.trialLines(root);
+    console.log(lines.length ? lines.join('\n') : '[upgrade] no upgrade trial is open.');
+    process.exit(0);
   }
   if (a.includes('--merge')) {
     show(await upgradeMerge({ ref: flag('--merge'), by: flag('--by'), permission: flag('--permission') || '', goldenReason: flag('--golden-reason') || '', cont: a.includes('--continue'), duringTrain: a.includes('--during-train'), notMain: a.includes('--not-main'), noFetch: a.includes('--no-fetch') }));
