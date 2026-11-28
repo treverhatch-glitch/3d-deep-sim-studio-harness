@@ -173,10 +173,11 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, def
       write(S, '.studio/engine/unity-rules.json', `${JSON.stringify({ trees: {}, runs: [], partStats: { 'Cat=Fees': { seconds: 1800, runs: [1800, 1800, 1800, 1800] } } })}\n`);
       const r1 = probe(TRAIN(E, { atRules: [[['T-3', 'port/f']]] }));
       const q1 = qTasks();
+      const st = probe(`import { unityStatusText } from ${u('harness/unity-train.mjs')}; console.log(JSON.stringify({ t: unityStatusText(process.cwd(), { engine: 'unity' }) }));`);
       const r2 = probe(TRAIN(E));
-      await guard('3.00 (j4) T-3, queued during the rules check, changes Sim/Fees, whose shard Cat=Fees has a recorded median of 30 min: it does not board (the train is not held), the log says why ("about 30 min ... more than engines.unity.boardMaxMin 10"), it is not handed back, and the next train lands it (fails before this fix: no boarding at all; a boarding without the estimate would hold the train 30 min)', () => [
+      await guard('3.00 (j4) T-3, queued during the rules check, changes Sim/Fees, whose shard Cat=Fees has a recorded median of 30 min: it does not board (the train is not held), the log says why ("about 30 min ... more than engines.unity.boardMaxMin 10"), it is not handed back, train status says "T-3 next", and the next train lands it (fails before this fix: no boarding at all; a boarding without the estimate would hold the train 30 min)', () => [
         r1.landed?.join() === 'T-1' && q1.join() === 'T-3' && !r1.handed?.length && !r1.boarded && r1.logs?.some((l) => /T-3 did not board: boarding would add about 30 min of rules check \(1 shard\(s\) to run\), more than engines\.unity\.boardMaxMin 10/.test(l))
-          && r2.landed?.join() === 'T-3', J({ r1, q1, r2 })]);
+          && /Who rides when: T-3 next \(waited [0-9]+ (min|h)\)/.test(st.t || '') && r2.landed?.join() === 'T-3', J({ r1, q1, st: String(st.t || st._raw).slice(-800), r2 })]);
     }
 
     // ================= (f) joiners that do not merge or compile with the batch stay queued, not handed back =================
@@ -253,6 +254,18 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, def
         r1.landed?.join() === 'T-1,T-2' && qTasks().join() === 'T-9' && r1.boarded?.[0]?.tasks?.join() === 'T-2', J({ r1, q: qTasks() })]);
     }
 
+    // ================= (4) a lane left out for a conflict with a batch lane is at the head of the next pick =================
+    {
+      resetState();
+      const E = engineRepo({ 'port/a': RULES_LANE, 'port/c': { 'Game/Rules/Bank.cs': 'class Bank { int other; }\n', 'Sim/Move/Move.cs': 'class Move { int c; }\n' }, 'port/v': VIEW(1), 'port/w': VIEW(2), 'port/x': VIEW(3) });
+      setEngines({ unity: cfgFor(E, path.join(T, 'ctl-4'), { rules: false, batchMax: 2 }) });
+      queue(E, [['T-1', 'port/a'], ['T-4', 'port/c'], ['T-10', 'port/v'], ['T-11', 'port/w'], ['T-12', 'port/x']]);
+      const r1 = probe(TRAIN(E));
+      const st = probe(`import { unityStatusText } from ${u('harness/unity-train.mjs')}; console.log(JSON.stringify({ t: unityStatusText(process.cwd(), { engine: 'unity' }) }));`);
+      await guard('3.00 (j9) T-4, left out for a conflict with T-1 in the batch, keeps its place: the batch is T-1 and T-10, and T-4 is at the head of the queue; train status says "T-4 next", "T-11 next", "T-12 the one after (cap 2)" with how long each waited (fails before this fix: status said nothing of which train a lane rides)', () => [
+        r1.landed?.join() === 'T-1,T-10' && r1.deferred?.[0]?.task === 'T-4' && qTasks().join() === 'T-4,T-11,T-12'
+          && /Who rides when: T-4 next \(waited [^)]+\), T-11 next \(waited [^)]+\), T-12 the one after \(cap 2\) \(waited [^)]+\)/.test(st.t || ''), J({ r1, q: qTasks(), st: String(st.t || st._raw).slice(-800) })]);
+    }
   } finally {
     for (const r of fs.readdirSync(T).filter((n) => /^repo-/.test(n))) g(path.join(T, r), 'worktree', 'prune');
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
