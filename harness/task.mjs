@@ -38,7 +38,7 @@ import { nativeEngine, webCodeNamed } from './native.mjs';
 /** Task types that are studio work, not a change to the game (no native-engine track by default). */
 const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'idea', 'playtest']);
 import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers.mjs';
-import { inferLaneFromText } from './lane-infer.mjs';
+import { inferLaneFromText, engineLaneFromText, checkLane } from './lane-infer.mjs';
 import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
 import { laneConfigBefore } from './config-proposal.mjs';
 import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-lane.mjs';
@@ -2930,9 +2930,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const ne = nativeEngine(mainRoot());
       if (ne) { flags.track = `engine:${ne}`; console.log(`--track not given: this studio is native ${ne}, so a builder task goes on engine:${ne} (web rules still being moved: --track web).`); }
     }
-    if (roleFlag === 'builder' && typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && !(typeof flags.scope === 'string' && scopePaths(flags.scope).length)) {
-      const inf = inferLaneFromText([title, flags.description, flags.desc, flags.why].filter((x) => typeof x === 'string').join(' '), mainRoot());
-      if (inf) { flags.lane = inf.lane; console.log(`--lane not given: inferred ${inf.lane} from ${inf.from.join(', ')} named in the title (change it: task lane <ID> <folder>).`); }
+    // 3.00 (b): an engine task's lane is guessed in the engine repository's tree, never from the web game's paths.
+    const addEngine = typeof flags.track === 'string' ? readTrack(flags.track).engine : null;
+    if (['builder', 'engine-porter'].includes(roleFlag) && typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && !(typeof flags.scope === 'string' && scopePaths(flags.scope).length)) {
+      const text = [title, flags.description, flags.desc, flags.why].filter((x) => typeof x === 'string').join(' ');
+      const eng = addEngine ? engineLaneFromText(text, addEngine, { root: mainRoot() }) : null;
+      const inf = eng || (roleFlag === 'builder' ? inferLaneFromText(text, mainRoot()) : null);
+      if (inf?.lane) { flags.lane = inf.lane; console.log(`--lane not given: inferred ${inf.lane} from ${inf.from.join(', ')} named in the title${eng ? ` (in the ${addEngine} repository)` : ''} (change it: task lane <ID> <folder>).`); }
+      else if (eng) console.log(`--lane not given and none guessed: ${eng.why}. Set one: npm run task -- lane <ID> <folder> --by <you>.`);
     }
     // 2.85 (f): --vision-fix: a pillar or a "never" line is visibly broken in a build (not polish). It needs --serves
     // pillar:<name> and --why naming what is broken on screen; only the Director, the Producer, a playtester or the

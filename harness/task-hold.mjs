@@ -20,7 +20,9 @@ import { WORKER_NAME, DECIDER_ROLES, ownerStandInRole } from './permission.mjs';
 import { ownerType } from './reclassify.mjs';
 import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
 import { sameBlocker, attemptsRefuse } from './attempts.mjs';
-import { hhmm, readJsonOrNull as readJ } from './helpers.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
+import { hhmm, readJsonOrNull as readJ } from './helpers.mjs';
+import { mainRoot } from './worktree.mjs';
+import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
 
 export const HOLDS_FILE = path.join(REPO_ROOT, 'studio', 'task-holds.json');
 export const STOP_COOLDOWN_MIN = () => Number(process.env.STUDIO_STOP_COOLDOWN_MIN ?? 15);
@@ -401,6 +403,13 @@ export function namedStudioPaths(text) {
   return [...out];
 }
 
+const engineOf = (track) => (String(track || '').match(/^engine:([a-z][a-z0-9-]{1,30})$/) || [])[1] || null;
+/** A task's track: the last `task track`, else the one it was added with; null for none. */
+export function trackOf(taskId, events = readRecentEvents(20000), added = null) {
+  const set = events.filter((e) => e.type === 'task.track' && e.task === taskId && e.meta?.track).pop();
+  return set ? set.meta.track : (added || events.filter((e) => e.type === 'task.added' && e.task === taskId).pop()?.meta || {}).track || null;
+}
+
 /** A task's lane: `task lane`, else --paths/--lane when added, else studio paths it names, else files from its title, else --part; null = the whole game. */
 export function laneOf(taskId, events = readRecentEvents(20000), holds = readHolds()) {
   const h = holds[taskId];
@@ -410,6 +419,8 @@ export function laneOf(taskId, events = readRecentEvents(20000), holds = readHol
   if (meta.wholeGame) return null; // 2.77.3 (H3): --lane all, on purpose
   if (meta.paths?.length) return laneEntries(meta.paths).join(',');
   if (meta.lane) return meta.lane;
+  // 3.00 (b): an engine task works in the engine's repository: no guess from the web game's folders.
+  if (engineOf(trackOf(taskId, events, meta))) return null;
   const f = gameFolders();
   const text = added ? `${String(added.msg || '').replace(/^Queued [^:]+:\s*/, '')} ${meta.why || ''} ${meta.asked || ''}` : '';
   // 2.54.0 (P-025): a task that names studio paths (a docs task: "write the core loop doc in studio/bible") works there.
@@ -444,8 +455,12 @@ export function laneRequired(env = process.env) {
  * paths it names, files its title and brief point at, then --part); '' when nothing says.
  */
 export function inferLaneAtAdd({ title = '', meta = {} } = {}) {
-  const f = gameFolders();
   const text = `${title} ${meta.why || ''} ${meta.asked || ''}`;
+  // 3.00 (b): an engine task's lane is read in the engine repository's tree (harness/lane-infer.mjs).
+  const eng = engineOf(meta.track);
+  const g = eng ? engineLaneFromText(text, eng, { root: mainRoot() }) : null;
+  if (g) return g.lane || '';
+  const f = gameFolders();
   if (meta.part === 'sim') return f.sim || '';
   if (meta.part === 'renderer') return f.renderer || '';
   if (process.env.STUDIO_LANE_INFER === 'off' || !f.renderer) return '';
