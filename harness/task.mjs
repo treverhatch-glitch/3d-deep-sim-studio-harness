@@ -26,7 +26,7 @@ import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
 import { causeOf, isAccepted } from './cause-store.mjs';
-import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState } from './task-hold.mjs';
+import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
@@ -1215,16 +1215,23 @@ function afterClose(target, agent, { msg, meta }) {
   closeSplitParent(target.id, agent);
 }
 
-/** 2.98 (c): the last part of a split closed: its parent, waiting in the backlog with nothing left open, closes too. */
-function closeSplitParent(childId, agent) {
+/**
+ * 2.98 (c): the last part of a split closed (or, 3.00 (b), the planner task that made the parts): the parent, waiting in
+ * the backlog with no work of its own left (no open item, nothing it waits for, no lane in a train), closes as "split
+ * into T-a, T-b". No owner step: the parts carry its work.
+ */
+function closeSplitParent(closedId, agent) {
   const holds = readHolds();
-  const parent = Object.keys(holds).find((id) => (holds[id].split?.children || []).includes(childId));
-  if (!parent || lockStatus(`task:${parent}`).locked) return;
   const q = parseNextQueue();
-  if (!q.backlog.some((t) => t.id === parent) || landingKeepsOpen(parent, { holds, done: new Set(q.done.map((t) => t.id)) })) return;
-  const note = `its parts landed: ${holds[parent].split.children.join(', ')}`;
-  const { target } = boardToDone(parent, note);
-  if (target) afterClose(target, agent, { msg: `Completed ${parent}: ${target.title}`, meta: { parts: holds[parent].split.children } });
+  const done = new Set(q.done.map((t) => t.id));
+  const open = new Set([...q.inProgress, ...q.backlog].map((t) => t.id));
+  for (const parent of Object.keys(holds).filter((id) => holds[id].split?.children?.length && [...holds[id].split.children, ...(holds[id].after || [])].includes(closedId))) {
+    if (lockStatus(`task:${parent}`).locked || !q.backlog.some((t) => t.id === parent) || landingKeepsOpen(parent, { holds, done })) continue;
+    if ((holds[parent].after || []).some((a) => open.has(a)) || inAnyTrain(parent)) continue;
+    const parts = holds[parent].split.children;
+    const { target } = boardToDone(parent, `split into ${parts.join(', ')}: its parts landed`);
+    if (target) afterClose(target, agent, { msg: `Completed ${parent}: split into ${parts.join(', ')}`, meta: { parts } });
+  }
 }
 
 /**
@@ -1749,6 +1756,11 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
     throw err;
   }
   if (meta.after?.length) setHold(newTask.id, { after: meta.after });
+  // 3.00 (b): a part of an open task (--split-of, task split) is listed on it: it starts no session and closes with its parts.
+  const board = meta.splitOf ? parseNextQueue() : null;
+  if (board && [...board.inProgress, ...board.backlog].some((t) => t.id === meta.splitOf)) {
+    updateHolds((all) => { const h = all[meta.splitOf] || {}; all[meta.splitOf] = { ...h, split: { ...(h.split || {}), children: [...new Set([...(h.split?.children || []), newTask.id])] } }; });
+  }
   if (meta.origin === 'agent-proposed' && !fromRescue && isMechanic(title, meta)) {
     setHold(newTask.id, { needsYes: { by: agent, at: new Date().toISOString() } });
     newTask.needsYes = true;
@@ -2623,7 +2635,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     updateHolds((all) => {
       const to = new Map(made.flatMap((m) => m.texts.map((x) => [x, m.id])));
       const h = all[arg1] || {};
-      all[arg1] = { ...h, checklist: itemsOf(arg1, all).map((i) => (i.state === 'open' && to.has(i.text) ? { ...i, state: 'split', to: to.get(i.text), by } : i)), split: { children: [...(h.split?.children || []), ...made.map((m) => m.id)], by, at: new Date().toISOString() } };
+      all[arg1] = { ...h, checklist: itemsOf(arg1, all).map((i) => (i.state === 'open' && to.has(i.text) ? { ...i, state: 'split', to: to.get(i.text), by } : i)), split: { children: [...new Set([...(h.split?.children || []), ...made.map((m) => m.id)])], by, at: new Date().toISOString() } };
     });
     const ids = made.map((m) => m.id).join(', ');
     emitEvent({ type: 'task.split', agent: by, task: arg1, to: 'producer', msg: `${by} split ${arg1}'s open checklist into ${made.length} task(s): ${ids}; ${arg1} closes when they are done`, meta: { children: made.map((m) => m.id), every } });
