@@ -1101,9 +1101,22 @@ if (inShard()) {
   const env = { STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_HEARTBEAT_SEC: '1', STUDIO_SUPERVISOR_SEC: '1', STUDIO_LANELESS: 'shared', STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} ok',
     STUDIO_WATCH_INTERVAL: '0', STUDIO_WATCHDOG: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off' };
   for (const t of ['Tidy the HUD', 'Tidy the menu', 'Tidy the end screen']) run(dir, `node harness/task.mjs add "${t}" --role builder`, env);
-  const sup = run(dir, `node harness/supervisor.mjs --no-hub --until ${secs(9)} --foreground`, env);
-  const st = JSON.parse(fs.readFileSync(path.join(dir, '.studio/supervisor.json'), 'utf8'));
-  report('the supervisor starts a fresh agent per task, one after another, and stops at its time', st.status === 'stopped' && /time is up/.test(st.stopReason) && st.sessions >= 2 && st.tasksDone >= 2, sup.stdout + sup.stderr + JSON.stringify(st));
+  // No timed window (a stand-in session takes 4 to 6 s on a busy machine): the supervisor runs until its status file
+  // counts two sessions and two done tasks, then it is stopped. "Stops at its time" is a second, instant run whose end
+  // time is already past.
+  const supOut = [];
+  const supChild = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--until', '10m', '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const o of [supChild.stdout, supChild.stderr]) o.on('data', (d) => supOut.push(String(d)));
+  const supStatus = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, '.studio/supervisor.json'), 'utf8')); } catch { return {}; } };
+  const tSup = Date.now();
+  while (Date.now() - tSup < 240000 * SLOW && supChild.exitCode === null && !(supStatus().tasksDone >= 2 && supStatus().sessions >= 2)) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},300)'], { windowsHide: true });
+  const st = supStatus();
+  run(dir, 'node harness/supervisor.mjs stop', env);
+  await new Promise((r) => (supChild.exitCode !== null ? r() : supChild.on('exit', r)));
+  fs.rmSync(path.join(dir, '.studio/supervisor-stop'), { force: true });
+  const late = run(dir, 'node harness/supervisor.mjs --no-hub --until 2001-01-01T00:00:00Z --foreground', env);
+  const stLate = supStatus();
+  report('the supervisor starts a fresh agent per task, one after another, and stops at its time', st.sessions >= 2 && st.tasksDone >= 2 && stLate.status === 'stopped' && /time is up/.test(stLate.stopReason) && !stLate.sessions, supOut.join('') + late.stdout + late.stderr + JSON.stringify([st.sessions, st.tasksDone, stLate]));
   report('npm run studio:status says what it did', /sessions started: \d+; tasks done: \d+/i.test(run(dir, 'node harness/supervisor.mjs status', env).stdout));
   // Lanes: two builders at once, each holding its own folder. The check starts from builder work that names a lane
   // only: builder tasks the first run left open (how many depends on the machine's speed: a slower Windows runner
@@ -1113,17 +1126,19 @@ if (inShard()) {
   run(dir, 'node harness/task.mjs add "Floor one props" --role builder --lane docs/lane-a', env);
   run(dir, 'node harness/task.mjs add "Floor two props" --role builder --lane docs/lane-b', env);
   const wenv = { ...env, STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} wait' };
-  const child = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--lanes', 'auto', '--until', '6s', '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
+  const child = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--lanes', 'auto', '--until', '10m', '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
   const t0 = Date.now();
   let lanes = [];
-  while (Date.now() - t0 < 8000 * SLOW && lanes.length < 2) {
+  while (Date.now() - t0 < 120000 * SLOW && lanes.length < 2) {
     spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},400)'], { windowsHide: true });
     // A lock is written through a temp file that is gone a moment later: a file that vanished between the listing and the
     // read is read as empty (2.82: this crashed the unit once in CI with ENOENT on a .tmp file).
     lanes = fs.readdirSync(path.join(dir, '.studio/locks')).map((f) => { try { return fs.readFileSync(path.join(dir, '.studio/locks', f), 'utf8'); } catch { return ''; } }).filter((x) => /path:docs\/lane-[ab]/.test(x));
   }
   report('with --lanes auto, each lane gets its own agent holding that folder', lanes.length === 2, lanes.join('\n'));
-  await new Promise((r) => child.on('exit', r));
+  // The run has a 10 minute end time (a short one could pass before a slow machine started the lanes): stop it by its stop file.
+  run(dir, 'node harness/supervisor.mjs stop', env);
+  await new Promise((r) => (child.exitCode !== null ? r() : child.on('exit', r)));
   for (const s of fs.readdirSync(path.join(dir, '.studio/agents')).filter((f) => f.endsWith('.json'))) run(dir, `node harness/agent.mjs stop ${s.replace(/\.json$/, '')}`, env);
   // Quota: a tool that ran out is skipped until its reset; its lanes go to the next tool.
   fs.writeFileSync(path.join(dir, 'q.mjs'), "import { markExhausted, pickTool, exhaustedUntil } from './harness/budget.mjs';\nmarkExhausted('claude', \"You've hit your usage limit. Try again at 6:12 AM.\");\nconsole.log(JSON.stringify({ until: exhaustedUntil('claude'), next: pickTool('claude') }));\n");
@@ -5687,6 +5702,14 @@ if (inShard('selftest-300m')) {
   const dir = copyRepo();
   const { selftest300M } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300m.mjs')).href);
   await selftest300M({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.00 (h): the import check follows a top-level await through the functions it calls.
+if (inShard('selftest-300h')) {
+  const dir = copyRepo();
+  const { selftest300H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300h.mjs')).href);
+  await selftest300H({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
