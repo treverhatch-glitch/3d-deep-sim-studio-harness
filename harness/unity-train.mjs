@@ -24,7 +24,6 @@ import { runUnityGate, unityConfig, unityTrack, landManyCommand, safeRefName, ta
 import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeCommand, engineFloor, expectedMinutes } from './engine-tracks.mjs';
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
-import { recordEngineShots } from './engine-shots.mjs';
 import { writeAtomic, readJson } from './fsafe.mjs';
 import { rulesConfig, rulesGate, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, PLAY_FILTER_SAFE, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
 import { noteUnmatched, playCostLines, proposeGaps } from './play-gaps.mjs';
@@ -1907,7 +1906,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     log(`[unity-train] ${id}: the full run of ${target} alone is red on ${names.slice(0, 5).join(', ')}: known red on the target; nobody is blamed`);
     res.fullRedOnTarget = names.slice(0, 20);
   };
-  const shotJobs = [];
+  const afterJobs = [];
   const close = (group, r) => {
     for (const lane of group) {
       const c = deps.close ? deps.close(lane, { train: id, head: r.newTip, repo, target }) : { ok: true };
@@ -1927,15 +1926,10 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     }
     // Old gate builds are pruned (engines.<x>.builds; absent: nothing is touched).
     if (!dryRun) { try { const bc = buildsConfig(engine, { root, env }); if (bc) { const pb = pruneBuilds({ ...bc, root, log }); if (pb?.removed?.length) log(`[unity-train] ${id}: pruned ${pb.removed.length} old build(s) in ${String(bc.dir).split(path.sep).join('/')}; kept ${pb.kept.length}`); } } catch (e) { log(`[unity-train] ${id}: could not prune old builds: ${e.message}`); } }
-    // Before/after pictures of a green land (engines.<x>.shots); no shots: nothing happens.
-    if (typeof s.cfg.shots === 'string' && s.cfg.shots.trim() && !dryRun) {
-      const base = s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : s.folder;
-      try { shotJobs.push(recordEngineShots({ root, engine, tasks: group.map((l) => l.task), shotsDir: path.resolve(base, s.cfg.shots), deps: deps.shots || {} }).then((x) => { if (x) log(`[unity-train] ${id}: before/after shots: ${x.pages.join(', ')}`); }).catch((e) => log(`[unity-train] ${id}: before/after shots failed: ${e.message}`))); } catch (e) { log(`[unity-train] ${id}: before/after shots failed: ${e.message}`); }
-    }
     const pt = partOf.get(group[0]?.task);
     ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}) } });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
-    if (!dryRun) shotJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
+    if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
   };
   /** Refused or error: nobody is blamed, every branch left waits (stays queued). */
   let held = null;
@@ -2302,7 +2296,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   } finally {
     await aheadSettle(null, 'the train ended before its land run answered');
     for (const l of set) deps.clearRunning?.(l.task);
-    await Promise.all(shotJobs);
+    await Promise.all(afterJobs);
   }
   if (res.ok) res.ok = res.landed.length > 0 || (!res.dropped.length && !res.deferred.length && !res.waitTarget);
   return finish();
