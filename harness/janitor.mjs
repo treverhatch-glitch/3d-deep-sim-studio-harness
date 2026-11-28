@@ -455,6 +455,8 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   if (yes) { try { enginePasses = await pruneEnginePasses({ root, emit, by: auto ? 'janitor' : by || 'janitor' }); } catch {} }
   let pruned = null;
   if (auto && yes) { try { pruned = await pruneIdleLanes({ root, env, now, emit, by: 'janitor' }); } catch {} }
+  // The janitor has time the status line has not: it writes the full size (lane copies and engine worktrees) to the cache.
+  if (lanes || auto) { try { (await import('./lane-disk.mjs')).laneCopiesSize({ root, maxAgeMs: lanes ? 0 : H, capMs: 120000 }); } catch {} }
   // What the digest, status --brief and the War Room show (harness/lane-disk.mjs), kept current.
   if (lanes) {
     try { await (await import('./lane-disk.mjs')).recordProposals({ root, env, now, emit: null, props: props.filter((l) => !lanesDeleted.some((x) => x.agent === l.agent)) }); } catch {}

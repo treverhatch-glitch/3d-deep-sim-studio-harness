@@ -47,30 +47,47 @@ export function measureTree(p, until = Date.now() + 20000) {
   return { bytes, atLeast };
 }
 export const ago = (ms) => (ms < 60000 ? 'just now' : ms < 3600000 ? `${Math.round(ms / 60000)} min ago` : `${Math.round(ms / 3600000)} h ago`);
-/** "133 GB (at least), measured 2 min ago": a size never shows without its age. */
-export const sizeWithAge = (bytes, atLeast, at, now = Date.now()) => `${atLeast ? 'at least ' : ''}${human(bytes)}, measured ${ago(Math.max(0, now - at))}`;
+
+/** The cache's last complete measure { bytes, engineBytes, at }, or null (a cut walk keeps the one before it). */
+function fullOf(c) {
+  const at = Date.parse(c.fullAt || (c.sizedAtLeast ? '' : c.sizedAt) || '');
+  const bytes = c.fullAt ? c.fullBytes : c.sizedAtLeast ? NaN : c.sizedBytes;
+  return Number.isFinite(bytes) && Number.isFinite(at) ? { bytes, engineBytes: (c.fullAt ? c.fullEngineBytes : c.sizedEngineBytes) ?? null, at } : null;
+}
+/** The size fields of disk.json after measure m ({ bytes, engineBytes, atLeast }) at time `at` (ms). */
+function sizeFields(c, m, at) {
+  const full = m.atLeast ? fullOf(c) : { bytes: m.bytes, engineBytes: m.engineBytes, at };
+  return { sizedBytes: m.bytes, sizedEngineBytes: m.engineBytes, sizedAtLeast: m.atLeast, sizedAt: new Date(at).toISOString(), fullBytes: full?.bytes, fullEngineBytes: full?.engineBytes, fullAt: full ? new Date(full.at).toISOString() : undefined };
+}
+const bothSizes = (bytes, engineBytes, atLeast) => `${atLeast ? 'at least ' : ''}${human(bytes)}${engineBytes === null || engineBytes === undefined ? '' : `, engine worktrees ${atLeast ? 'at least ' : ''}${human(engineBytes)}`}`;
+/** "21 GB, engine worktrees 112 GB, measured 2 min ago": what the status lines show after "lane copies" (see laneCopiesSize). */
+export const laneSizeText = (l, now = Date.now()) => `${bothSizes(l.bytes, l.engineBytes, l.atLeast)}, measured ${ago(Math.max(0, now - l.at))}${l.full ? `; last full measure ${bothSizes(l.full.bytes, l.full.engineBytes, false)}, ${ago(Math.max(0, now - l.full.at))}` : ''}`;
 
 /**
  * The lane copies' size now: the last measure when it is under maxAgeMs old (default 5 min), else a new bounded walk
  * (capMs, default 2 s) written to disk.json (write: false for a caller that must write nothing: the machine scan).
- * { bytes, gb, atLeast, at, text }, null with no .lanes folder (engine worktrees are not lane copies).
+ * { bytes, engineBytes, gb, atLeast, at, full, text }: bytes is the lane copies, engineBytes the engine worktrees
+ * (.lanes/engine, null with none), full the last complete measure when this one was cut short. null with no .lanes folder.
  */
 export function laneCopiesSize({ root = studioMain(), now = Date.now(), maxAgeMs = 300000, capMs = 2000, write = true } = {}) {
   if (!fs.existsSync(path.join(root, '.lanes'))) return null;
   const c = readJson(DISK_FILE(root), {}) || {};
   const at = Date.parse(c.sizedAt || '');
-  if (Number.isFinite(c.sizedBytes) && Number.isFinite(at) && now >= at && now - at < maxAgeMs) return { bytes: c.sizedBytes, gb: r2(c.sizedBytes / GB), atLeast: Boolean(c.sizedAtLeast), at, text: sizeWithAge(c.sizedBytes, c.sizedAtLeast, at, now) };
-  const m = lanesTotal(root, Date.now() + capMs);
-  if (write) writeJson(DISK_FILE(root), { ...c, sizedBytes: m.bytes, sizedAtLeast: m.atLeast, sizedAt: new Date(now).toISOString() });
-  return { bytes: m.bytes, gb: r2(m.bytes / GB), atLeast: m.atLeast, at: now, text: sizeWithAge(m.bytes, m.atLeast, now, now) };
+  const show = (m, when) => { const f = m.atLeast ? fullOf(c) : null; const r = { bytes: m.bytes, engineBytes: m.engineBytes ?? null, gb: r2(m.bytes / GB), atLeast: m.atLeast, at: when, full: f && f.bytes > m.bytes + (m.engineBytes || 0) ? f : null }; return { ...r, text: laneSizeText(r, now) }; };
+  if (Number.isFinite(c.sizedBytes) && Number.isFinite(at) && now >= at && now - at < maxAgeMs) return show({ bytes: c.sizedBytes, engineBytes: c.sizedEngineBytes ?? null, atLeast: Boolean(c.sizedAtLeast) }, at);
+  const m = lanesTotal(root, capMs);
+  if (write) writeJson(DISK_FILE(root), { ...c, ...sizeFields(c, m, now) });
+  return show(m, now);
 }
 
-/** Walk every lane copy (not .lanes/engine) until the clock `until`: { bytes, atLeast }. */
-function lanesTotal(root, until) {
-  let bytes = 0; let atLeast = false;
-  let names = []; try { names = fs.readdirSync(path.join(root, '.lanes'), { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'engine').map((e) => e.name); } catch {}
-  for (const n of names) { const m = measureTree(path.join(root, '.lanes', n), until); bytes += m.bytes; atLeast = atLeast || m.atLeast; if (atLeast) break; }
-  return { bytes, atLeast };
+/** Walk the lane copies, then .lanes/engine (the engine worktrees), within capMs of now: { bytes, engineBytes, atLeast }. */
+function lanesTotal(root, capMs) {
+  const start = Date.now();
+  const dirs = (e) => { try { return fs.readdirSync(path.join(root, '.lanes'), { withFileTypes: true }).filter((x) => x.isDirectory() && (x.name === 'engine') === e).map((x) => x.name); } catch { return []; } };
+  let bytes = 0; let atLeast = false; let engineBytes = null;
+  for (const n of dirs(false)) { const m = measureTree(path.join(root, '.lanes', n), start + capMs / 2); bytes += m.bytes; atLeast = atLeast || m.atLeast; if (atLeast) break; }
+  if (dirs(true).length) { const m = measureTree(path.join(root, '.lanes', 'engine'), start + capMs); engineBytes = m.bytes; atLeast = atLeast || m.atLeast; }
+  return { bytes, engineBytes, atLeast };
 }
 
 /** The lanes' limit: STUDIO_LANES_MAX_GB, else 25% of the studio's disk (null when the disk can't be read). */
@@ -88,14 +105,13 @@ function trackedSizes(root) {
 }
 
 /**
- * The report: { at, lanes: [{ name, bytes, sparse, kind }], top, totalBytes, totalGb, maxGb, over, exclude, excludeBytes,
+ * The report: { at, engineBytes, lanes: [{ name, bytes, sparse, kind }], top, totalBytes, totalGb, maxGb, over, exclude, excludeBytes,
  * saveBytes, savePct, biggest, line }.
  */
 export function laneDiskReport({ root = studioMain(), env = process.env, top = 10, now = Date.now(), statfs, capMs = 60000 } = {}) {
   const dir = path.join(root, '.lanes');
   let names = [];
-  // 2.86 (f): .lanes/engine holds the engine worktrees (a crew's: 140 GB); walking them every pass is what the estimate in
-  // harness/engine-clean.mjs diskUsers avoids, and they are not lane copies.
+  // .lanes/engine holds the engine worktrees: not lane copies, so measured on their own (engineBytes) and left out of the total.
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== 'engine').map((e) => e.name); } catch {}
   const until = Date.now() + capMs; let atLeast = false;
   const lanes = names.map((n) => {
@@ -107,6 +123,8 @@ export function laneDiskReport({ root = studioMain(), env = process.env, top = 1
     return { name: n, kind: n.startsWith('_train-') ? 'train scratch' : 'lane', bytes: m.bytes, sparse };
   }).sort((a, b) => b.bytes - a.bytes);
   const totalBytes = lanes.reduce((s, l) => s + l.bytes, 0);
+  const eng = fs.existsSync(path.join(dir, 'engine')) ? measureTree(path.join(dir, 'engine'), until) : null;
+  atLeast = atLeast || Boolean(eng?.atLeast);
   const cfg = laneExcludeConfig({ root, env });
   const tracked = trackedSizes(root);
   let excludeBytes = 0;
@@ -122,7 +140,7 @@ export function laneDiskReport({ root = studioMain(), env = process.env, top = 1
   const over = maxGb !== null && maxGb > 0 && totalGb > maxGb;
   const savePct = totalBytes ? Math.round((saveBytes / totalBytes) * 100) : 0;
   const line = `Lane copies: ${lanes.length}, ${atLeast ? 'at least ' : ''}${human(totalBytes)}, measured just now${maxGb !== null ? ` (limit ${maxGb} GB, STUDIO_LANES_MAX_GB)` : ''}${cfg.globs.length ? (saveBytes ? `; laneExclude (${cfg.globs.join(', ')}) would save ${human(saveBytes)} (${savePct}%) in the ${full} lane(s) that still carry it` : `; laneExclude (${cfg.globs.join(', ')}) is in force`) : ''}`;
-  return { at: new Date(now).toISOString(), atLeast, lanes, top: lanes.slice(0, Math.max(1, top)), totalBytes, totalGb, maxGb, over, exclude: cfg.globs, excludeBytes, saveBytes, savePct, biggest, line };
+  return { at: new Date(now).toISOString(), atLeast, engineBytes: eng ? eng.bytes : null, lanes, top: lanes.slice(0, Math.max(1, top)), totalBytes, totalGb, maxGb, over, exclude: cfg.globs, excludeBytes, saveBytes, savePct, biggest, line };
 }
 
 /** Write the report, and warn (lanes.disk_over, at most every 6 h) when over the limit. */
@@ -134,7 +152,7 @@ export function recordLaneDisk({ root = studioMain(), env = process.env, now = D
     try { emit({ type: 'lanes.disk_over', agent: 'supervisor', to: 'producer', status: 'warn', msg: `Lane copies use ${r.totalGb} GB, over ${r.maxGb} GB (STUDIO_LANES_MAX_GB)${r.saveBytes ? `; laneExclude would save ${human(r.saveBytes)}` : r.exclude.length ? '' : '; a laneExclude in the game manifest (docs, media) leaves what code lanes never touch out of new lanes'}. npm run lanes -- disk; npm run janitor -- --lanes`, meta: { totalGb: r.totalGb, maxGb: r.maxGb, lanes: r.lanes.length, saveBytes: r.saveBytes } }); } catch {}
     warnedAt = new Date(now).toISOString();
   }
-  writeJson(DISK_FILE(root), { at: r.at, sizedAt: r.at, sizedBytes: r.totalBytes, sizedAtLeast: r.atLeast, totalBytes: r.totalBytes, totalGb: r.totalGb, maxGb: r.maxGb, over: r.over, lanes: r.lanes.length, top: r.top, saveBytes: r.saveBytes, exclude: r.exclude, warnedAt });
+  writeJson(DISK_FILE(root), { at: r.at, ...sizeFields(prev, { bytes: r.totalBytes, engineBytes: r.engineBytes, atLeast: r.atLeast }, now), totalBytes: r.totalBytes, totalGb: r.totalGb, maxGb: r.maxGb, over: r.over, lanes: r.lanes.length, top: r.top, saveBytes: r.saveBytes, exclude: r.exclude, warnedAt });
   return r;
 }
 
