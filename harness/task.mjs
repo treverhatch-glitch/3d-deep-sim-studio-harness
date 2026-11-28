@@ -1569,6 +1569,13 @@ function scopePaths(text) {
   return [...new Set(String(text || '').split(/[\s,;]+/).map((w) => w.replace(/^[`'"(]+|[`'").:]+$/g, '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')).filter((w) => /^[\w.-]+\/[\w./-]*(#[\w$.-]+)?$/.test(w) && !w.includes('..') && fs.existsSync(path.join(REPO_ROOT, w.split('#')[0]))))];
 }
 
+/** 3.00 (b): a lane as it is set, checked where it is worked (harness/lane-infer.mjs checkLane): { lane, notes }. */
+function checkedLane(raw, engine = null) {
+  const entries = laneEntries(raw);
+  if (!entries.length || ['all', '.', 'none'].includes(String(raw).trim())) return { lane: raw, notes: [] };
+  try { const c = checkLane(entries, { engine, root: mainRoot() }); return { lane: c.entries.join(','), notes: c.notes }; } catch { return { lane: raw, notes: [] }; }
+}
+
 export function gateTask({ title, role = 'builder', meta = {} }) {
   const b = readBible();
   const warnings = [];
@@ -2756,7 +2763,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const laneNo = laneRefusal(by);
       if (laneNo) { console.error(laneNo); process.exit(1); }
       // Kept as written, regions too (path/sim.ts#symbol: harness/lane-regions.mjs).
-      const lane = ['none', 'all', '.'].includes(folder) ? null : laneEntries(folder).join(',') || null;
+      const laneEngine = (() => { try { return engineTaskOf(arg1)?.engine || null; } catch { return null; } })();
+      const checked = checkedLane(folder, laneEngine);
+      for (const n of checked.notes) console.error(`note: ${n}`);
+      const lane = ['none', 'all', '.'].includes(folder) ? null : laneEntries(checked.lane).join(',') || null;
       if (lane && /^(harness|hub|qa|scripts)(\/|$)/.test(lane) && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'))) {
         console.error(`${lane} is harness code, and this clone's harness is frozen.`);
         process.exit(1);
@@ -2938,6 +2948,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const inf = eng || (roleFlag === 'builder' ? inferLaneFromText(text, mainRoot()) : null);
       if (inf?.lane) { flags.lane = inf.lane; console.log(`--lane not given: inferred ${inf.lane} from ${inf.from.join(', ')} named in the title${eng ? ` (in the ${addEngine} repository)` : ''} (change it: task lane <ID> <folder>).`); }
       else if (eng) console.log(`--lane not given and none guessed: ${eng.why}. Set one: npm run task -- lane <ID> <folder> --by <you>.`);
+    }
+    for (const k of ['lane', 'paths']) {
+      if (typeof flags[k] !== 'string') continue;
+      const c = checkedLane(flags[k], addEngine);
+      flags[k] = c.lane;
+      for (const n of c.notes) console.error(`note: --${k}: ${n}`);
     }
     // 2.85 (f): --vision-fix: a pillar or a "never" line is visibly broken in a build (not polish). It needs --serves
     // pillar:<name> and --why naming what is broken on screen; only the Director, the Producer, a playtester or the
