@@ -740,7 +740,7 @@ export async function supervise(opts, state, now = Date.now()) {
     let forceVx = false;
     let switched = false;
     if (rr && rr.tool === String(tool).split(':')[0]) {
-      const alt = nwr.freeRoads(rr);
+      const alt = nwr.freeRoads(rr, { task: g.tasks[0]?.id });
       const other = alt.find((t) => t !== 'vertex');
       if (other) { tool = other; switched = true; } else if (alt.includes('vertex')) forceVx = true;
     }

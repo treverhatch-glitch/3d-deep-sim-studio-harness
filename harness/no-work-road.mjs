@@ -7,7 +7,7 @@
  */
 import { readBudget, exhaustedUntil, markExhausted, quotaKeyFor } from './budget.mjs';
 import { cutFor } from './spend-budget.mjs';
-import { vertexReady, vertexShare } from './vertex.mjs';
+import { vertexReady, vertexShare, vertexPick } from './vertex.mjs';
 import { emitEvent } from './event.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { noWorkLimit, noWorkInARow, oneRoadRun, roadName } from './session-outcome.mjs';
@@ -16,12 +16,15 @@ const HOUR = 3600000;
 const SHORT_MS = 3 * 60000;
 const TASKS_NEEDED = 3;
 
-/** The tools a session could run on instead of `avoid.tool`, now: in the builder order and not out, and Vertex when it is ready. */
-export function freeRoads(avoid, { now = Date.now(), env = process.env } = {}) {
+/**
+ * The tools a session could run on instead of `avoid.tool`, now: in the builder order and not out, and Vertex when it is ready.
+ * With `task`, Vertex is named only when the router's own test (vertexPick) would take that task: an engine-track task is not.
+ */
+export function freeRoads(avoid, { now = Date.now(), env = process.env, task = null } = {}) {
   const base = (t) => String(t).split(':')[0];
   const out = (t) => exhaustedUntil(t, now) || exhaustedUntil(base(t), now) || cutFor([base(t)]);
   const tools = [...new Set((readBudget().order || []).filter((t) => base(t) !== avoid.tool && base(t) !== 'vertex' && !out(t)).map(base))];
-  if (avoid.tool !== 'vertex' && vertexShare(env) > 0 && !out('vertex') && !cutFor(['VERTEX_API_KEY']) && vertexReady({ env }).ok) tools.push('vertex');
+  if (avoid.tool !== 'vertex' && vertexShare(env) > 0 && !out('vertex') && !cutFor(['VERTEX_API_KEY']) && vertexReady({ env }).ok && !(task && vertexPick({ role: 'builder', taskId: task, high: true, ready: { ok: true }, env }).skip)) tools.push('vertex');
   return tools;
 }
 
