@@ -191,7 +191,6 @@ const R = path.join(T, 'engine');
 const GW = path.join(T, 'engine-gate');
 const problems = [];
 const must = (ok, what, detail = '') => { if (!ok) problems.push(`${what}${detail ? `\n${String(detail).trim().split('\n').slice(-12).join('\n')}` : ''}`); };
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 try {
   fs.cpSync(ROOT, S, { recursive: true, filter: (src) => !/[\\/](\.git|\.lanes|node_modules|\.studio|dist)$/.test(src) && !/[\\/]qa[\\/]reports[\\/]/.test(src) });

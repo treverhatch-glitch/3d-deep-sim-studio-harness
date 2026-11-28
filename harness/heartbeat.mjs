@@ -15,13 +15,12 @@ import { emitEvent, readRecentEvents, boardRoot } from './event.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
-import { hhmm, tsMs, flagValueOf } from './helpers.mjs';
+import { hhmm, tsMs, flagValueOf, minutesOf as mins } from './helpers.mjs';
 
 const MIN = 60000;
 const MAX_LINES = 40;
 const dirOf = (root) => path.join(root, '.studio', 'heartbeat');
 const fileOf = (root, name) => path.join(dirOf(root), `${String(name).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
-const mins = (ms) => Math.max(0, Math.round(ms / MIN));
 const cut = (s, n = 150) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 /** The names the studio watches: [{ name, staleMin, say }]. [] when nothing is set. */

@@ -150,6 +150,9 @@ export const readJsonOr = (f, d) => {
   }
 };
 
+/** Whole minutes in a span of milliseconds, never under 0. */
+export const minutesOf = (ms) => Math.max(0, Math.round(ms / 60000));
+
 // Local names it replaced: rd, read, readJ, readJson, readJsonFile, readJsonQuiet.
 export const readJsonOrNull = (f) => {
   try {
