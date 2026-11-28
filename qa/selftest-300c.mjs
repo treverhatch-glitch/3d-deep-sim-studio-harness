@@ -110,19 +110,12 @@ console.log(JSON.stringify({ short: r.short, removed: r.removed.map((x) => x.wha
     eng('T-815', { hours: 60 });                  // for the short-disk prune
     const patches = path.join(S, '.studio', 'lane-leftovers');
     const patchFiles = () => { try { return fs.readdirSync(patches); } catch { return []; } };
-    // The patch folder is a file: nothing can be written.
-    write(S, '.studio/lane-leftovers', 'in the way');
-    const e1 = probe(DRY);
-    await guard('3.00 (c3) when the patch cannot be written the worktree is kept, with the reason, and nothing is offered (fails before this fix: there was no patch step)', () => [
-      ['T-810', 'T-814', 'T-815'].every((t) => of(e1, `engine/${t}`).stale === false && /could not be saved as a patch/.test(of(e1, `engine/${t}`).why)) && fs.existsSync(wt('T-810')), JSON.stringify(e1.lanes?.filter((l) => /engine/.test(l.a)))]);
-    fs.rmSync(patches, { force: true });
+    const pe = probe(DRY);
+    await guard('3.00 (c3) a dry run offers the done, landed worktrees saying it "would save its N-line change as a patch, then remove it", and writes no patch and no patch folder (fails before this fix: the dry run wrote the patch files)', () => [
+      ['T-810', 'T-814', 'T-815'].every((t) => of(pe, `engine/${t}`).stale === true && /would save its \d+-line change as a patch, then remove it/.test(of(pe, `engine/${t}`).why)) && !fs.existsSync(patches) && fs.existsSync(wt('T-810')), JSON.stringify(pe.lanes?.filter((l) => /engine/.test(l.a)))]);
 
-    const p2 = probe(DRY);
+    const p2 = pe;
     const pf = patchFiles();
-    const patchText = pf.length ? fs.readFileSync(path.join(patches, pf.find((n) => n.startsWith('T-810')) || pf[0]), 'utf8') : '';
-    await guard('3.00 (c4) a done, landed worktree with a 1-line edit idle past disk.leftoverHours: the edit and the new file are saved in .studio/lane-leftovers/T-810-<date>.patch, non-empty, and only then is the worktree offered, with the patch path in the reason (fails before this fix: "it has uncommitted changes", kept forever)', () => [
-      of(p2, 'engine/T-810').stale === true && /lane-leftovers\/T-810-\d{4}-\d\d-\d\d\.patch/.test(of(p2, 'engine/T-810').why) && fs.existsSync(of(p2, 'engine/T-810').patch || '')
-        && /edited 1/.test(patchText) && /a small new file/.test(patchText) && /note\.txt/.test(patchText), JSON.stringify({ w: of(p2, 'engine/T-810'), pf, patchText: patchText.slice(0, 300) })]);
     await guard('3.00 (c5) a large leftover (30 lines edited) and a recent one (edited just now) are kept and named, with no patch written for them; a task that is not done is never listed (fails before this fix: they were kept as "uncommitted changes" with no reason that said what to do)', () => [
       of(p2, 'engine/T-811').stale === false && /too large to save/.test(of(p2, 'engine/T-811').why) && of(p2, 'engine/T-812').stale === false && /0 h old \(under disk\.leftoverHours, 24 h\)/.test(of(p2, 'engine/T-812').why)
         && !pf.some((n) => /T-811|T-812|T-813/.test(n)) && !(p2.lanes || []).some((l) => l.a === 'engine/T-813'), JSON.stringify({ lanes: p2.lanes?.filter((l) => /engine/.test(l.a)), pf })]);
@@ -136,6 +129,12 @@ console.log(JSON.stringify({ short: r.short, removed: r.removed.map((x) => x.wha
       dry.status === 0 && noGrant.status === 1 && /Refused|Say who|worker|permission|delegat/i.test(out(noGrant)) && idle.status === 0 && all() && !evs(/^lanes\.pruned$/).length, `${out(dry).slice(-600)}\n--\n${out(noGrant).slice(-600)}\n--\n${out(idle).slice(-300)}`]);
 
     setGame({ disk: { pruneUnderGb: 60 } });
+    // The patch folder is a file: nothing can be written, so the road that removes keeps every worktree and says why.
+    write(S, '.studio/lane-leftovers', 'in the way');
+    const blocked = probe(SHORT(40, 30));
+    await guard('3.00 (c3b) when the patch cannot be written the short-disk prune removes no engine worktree and keeps them with the reason (fails before this fix: the dry run was where the patch was written)', () => [
+      !(blocked.removed || []).some((x) => /engine\//.test(x)) && ['T-810', 'T-814', 'T-815'].every((t) => fs.existsSync(wt(t))) && (blocked.kept || []).some((k) => k.what === '.lanes/engine/T-815' && /could not be saved as a patch/.test(k.why)), JSON.stringify({ removed: blocked.removed, kept: (blocked.kept || []).map((k) => k.what), have: ['T-810', 'T-814', 'T-815'].map((t) => fs.existsSync(wt(t))) })]);
+    fs.rmSync(patches, { force: true });
     const sh = probe(SHORT(40, 30));
     await guard('3.00 (c7) the short-disk prune removes the oldest offered worktree (its patch saved first), stops once free disk is over the line, and keeps the large, the recent and the not-done ones (fails before this fix: a worktree with any edit was never a candidate)', () => [
       sh.short === true && sh.removed?.join() === '.lanes/engine/T-815' && !fs.existsSync(wt('T-815')) && patchFiles().some((n) => n.startsWith('T-815')) && /lane-leftovers\/T-815/.test((sh.why || [''])[0])
@@ -152,6 +151,10 @@ console.log(JSON.stringify({ short: r.short, removed: r.removed.map((x) => x.wha
     await guard('3.00 (c8) with the owner\'s janitor-lanes grant, --lanes --yes --by removes the landed engine lane copy and the worktrees with a saved patch (T-810, T-814), keeps the patches and the branch, and keeps every large, recent, not-done and unlanded one (fails before this fix: neither was ever offered)', () => [
       yes.status === 0 && !fs.existsSync(lane('eng-a')) && !fs.existsSync(wt('T-810')) && !fs.existsSync(wt('T-814')) && patchFiles().some((n) => n.startsWith('T-810')) && patchFiles().some((n) => n.startsWith('T-814')) && branchKept
         && ['eng-b', 'eng-c', 'eng-d'].every((a) => fs.existsSync(lane(a))) && ['T-811', 'T-812', 'T-813'].every((t) => fs.existsSync(wt(t))), out(yes).slice(-900)]);
+    const pt = patchFiles().find((n) => n.startsWith('T-810'));
+    const patchText = pt ? fs.readFileSync(path.join(patches, pt), 'utf8') : '';
+    await guard('3.00 (c4) the removing road saved the 1-line edit and the new file in .studio/lane-leftovers/T-810-<date>.patch, non-empty, before it removed the worktree, and the list names the patch (fails before this fix: the dry run wrote it)', () => [
+      /^T-810-\d{4}-\d\d-\d\d\.patch$/.test(pt || '') && /edited 1/.test(patchText) && /a small new file/.test(patchText) && /note\.txt/.test(patchText) && /lane-leftovers\/T-810/.test(out(yes)), JSON.stringify({ pt, patchText: patchText.slice(0, 300) })]);
     let cache = {}; try { cache = JSON.parse(fs.readFileSync(path.join(S, '.studio', 'lanes', 'disk.json'), 'utf8')); } catch { /* none */ }
     await guard('3.00 (c9) the janitor\'s own run writes the full size (lane copies and engine worktrees, not cut) to the cache (fails before this fix: the cache held what the last 2 s walk saw, lane copies only)', () => [
       cache.sizedAtLeast === false && cache.sizedBytes > 0 && cache.sizedEngineBytes > 0 && Boolean(cache.fullAt), JSON.stringify(cache)]);

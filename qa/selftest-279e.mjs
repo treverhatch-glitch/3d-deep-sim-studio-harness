@@ -1,5 +1,5 @@
 /**
- * qa/selftest-279e.mjs — the engine port's land, bisect, check, slot and pictures (harness side, any engine).
+ * qa/selftest-279e.mjs — the engine port's land, bisect, check and slot (harness side, any engine).
  * preland  engines.<x>.preLand runs per lane in a checkout of its commit before the land run; a non-zero exit hands
  *   the lane back (cause precheck) and the land run never sees it.
  * bisect  a red batch's failing test names are its signature; the bisect stops after STUDIO_ENGINE_BISECT_MAX runs
@@ -8,7 +8,6 @@
  *   of an engine-porter task runs it and refuses on red.
  * slot  an engine train starts while a web train runs when the engine slot is free; a taken slot, the line off or
  *   "window": "quiet" keep the wait; an owner-set STUDIO_ENGINE_SLOTS opens the line with no scan.
- * shots  a green land with engines.<x>.shots writes before/after folders, a compare page and one notice.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +54,7 @@ export async function selftest279E({ dir, run, report, tmpRoot, root }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const resetState = () => { for (const x of ['train', 'engine', 'engine-shots', 'comm', 'gates']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.rmSync(path.join(S, 'qa', 'reports', 'engine-compare'), { recursive: true, force: true }); fs.rmSync(path.join(S, 'studio', 'proof'), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
 
   // ---- a made-up engine repo: target port/main lives in the land script's gate worktree ----
   let rn = 0;
@@ -81,7 +80,7 @@ export async function selftest279E({ dir, run, report, tmpRoot, root }) {
     return { R, GW, heads };
   };
   // The land script: records each run's sources, fails when a source's tree has bad.txt (printing the plan's failure
-  // lines), else merges the sources into the gate worktree. SHOT_V: writes a shot (a PNG name) into <repo>/shots/.
+  // lines), else merges the sources into the gate worktree.
   const landStub = path.join(T, 'land-stub.mjs');
   fs.writeFileSync(landStub, `import fs from 'node:fs';
 import path from 'node:path';
@@ -98,7 +97,6 @@ for (const s of srcs) {
     process.exit(1);
   }
 }
-if (process.env.SHOT_V) { fs.mkdirSync(path.join(process.cwd(), 'shots'), { recursive: true }); fs.writeFileSync(path.join(process.cwd(), 'shots', 'hangar.png'), process.env.SHOT_V); }
 for (const s of srcs) { const m = git(gw, 'merge', '--no-ff', '-m', 'land ' + s, 'refs/heads/' + s); if (m.status !== 0) { git(gw, 'merge', '--abort'); console.log('conflict ' + s); process.exit(2); } }
 console.log('landed ' + srcs.join(' '));
 `);
@@ -270,38 +268,6 @@ if (v.ok) v.lk.release();
 console.log(JSON.stringify(r));`, { STUDIO_HEAVY_SLOTS: '1', STUDIO_MACHINE_SCAN: 'off', STUDIO_HEAVY_MAX_UNITY: 'off', STUDIO_ENGINE_SLOTS: '' });
     await guard('2.79 (e) slot heavy: with no machine scan and STUDIO_ENGINE_SLOTS set by the owner, an engine land takes the engine\'s own slot while a game verify holds the only game slot; with it unset the land shares the game slots and waits as before (fails on 2.78.2: the set case waited too)', () => [
       ah.verify === 'took it' && ah.set === 'took it' && ah.unset === 'HEAVY_BUSY', JSON.stringify(ah)]);
-  }
-
-  // ================= 5. before/after pictures =================
-  {
-    resetState();
-    const lanes = { 'feat/p': { 'p.txt': 'p\n' }, 'feat/q': { 'q.txt': 'q\n' }, 'feat/r': { 'r.txt': 'r\n' } };
-    const E = engineRepo(lanes);
-    const ctl = path.join(T, 'ctl-shots');
-    setEngines({ unity: cfgFor(E, ctl, { shots: 'shots' }) });
-    queue(E, [['T-921', 'feat/p']]);
-    const one = probe(TRAIN, { SHOT_V: 'v1' });
-    const page1 = path.join(S, 'qa', 'reports', 'engine-compare', 'T-921.html');
-    const notices = () => { try { return fs.readFileSync(path.join(S, '.studio', 'comm', 'notices.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-    const n1 = notices().length;
-    queue(E, [['T-922', 'feat/q']]);
-    const two = probe(TRAIN, { SHOT_V: 'v2' });
-    const page2 = path.join(S, 'qa', 'reports', 'engine-compare', 'T-922.html');
-    const read = (rel) => { try { return fs.readFileSync(path.join(S, rel), 'utf8'); } catch { return null; } };
-    await guard('2.79 (e) shots: a green land with engines.<x>.shots copies the new shots to studio/proof/<task>/engine-after/ and the previous green land\'s to engine-before/, writes qa/reports/engine-compare/<task>.html (before | after per file name), keeps the new shots as the next "before" and queues ONE Studio Status line with the page path (fails on 2.78.2: nothing written)', () => [
-      one.landed?.join() === 'T-921' && two.landed?.join() === 'T-922' && fs.existsSync(page1) && read('studio/proof/T-921/engine-after/hangar.png') === 'v1' && !fs.existsSync(path.join(S, 'studio', 'proof', 'T-921', 'engine-before', 'hangar.png'))
-        && read('studio/proof/T-922/engine-before/hangar.png') === 'v1' && read('studio/proof/T-922/engine-after/hangar.png') === 'v2' && read('.studio/engine-shots/unity/last/hangar.png') === 'v2'
-        && /hangar\.png/.test(read('qa/reports/engine-compare/T-922.html') || '') && /engine-before\/hangar\.png/.test(read('qa/reports/engine-compare/T-922.html') || '') && /engine-after\/hangar\.png/.test(read('qa/reports/engine-compare/T-922.html') || '')
-        && n1 === 1 && notices().length === 2 && /qa\/reports\/engine-compare\/T-922\.html/.test(notices()[1].text) && fs.existsSync(page2),
-      JSON.stringify({ one: one.landed, two: two.landed, notices: notices(), page2: read('qa/reports/engine-compare/T-922.html')?.slice(0, 600) }).slice(0, 2500)]);
-    resetState();
-    const E3 = engineRepo({ 'feat/r': { 'r.txt': 'r\n' } });
-    setEngines({ unity: cfgFor(E3, ctl) });
-    queue(E3, [['T-923', 'feat/r']]);
-    const three = probe(TRAIN, { SHOT_V: 'v3' });
-    await guard('2.79 (e) shots guard: with no "shots" in the engine config nothing is written for the land (no page, no proof folder, no notice) (passes on 2.78.2 too)', () => [
-      three.landed?.join() === 'T-923' && !fs.existsSync(path.join(S, 'qa', 'reports', 'engine-compare', 'T-923.html')) && !fs.existsSync(path.join(S, 'studio', 'proof', 'T-923')) && notices().length === 0 && !fs.existsSync(path.join(S, '.studio', 'engine-shots')),
-      JSON.stringify(three).slice(0, 1200)]);
   }
 
   for (const x of [S, T]) { try { fs.rmSync(x, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch {} }

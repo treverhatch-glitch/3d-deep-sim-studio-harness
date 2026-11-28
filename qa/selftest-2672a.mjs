@@ -162,6 +162,8 @@ console.log(JSON.stringify({ ok: true }));`);
       run(dir, `node harness/lock.mjs claim task:${t} --owner other-owner`, env);
       const st = run(dir, `node harness/task.mjs start ${t} --agent nw-2`, { ...env, STUDIO_LOCK_OWNER: 'nw-2' });
       run(dir, `node harness/lock.mjs release task:${t} --owner other-owner`, env);
+      // One road only: with another road free the second no-work exit is tried there once (3.00), not parked.
+      fs.writeFileSync(path.join(dir, 'studio', 'budget.json'), `${JSON.stringify({ order: ['claude'], tools: {} })}\n`);
       const e2 = end('nw-2');
       const ends = evs().filter((e) => e.type === 'agent.session.end' && ['nw-1', 'nw-2'].includes(e.agent));
       const o1 = ends.find((e) => e.agent === 'nw-1')?.meta?.outcome;

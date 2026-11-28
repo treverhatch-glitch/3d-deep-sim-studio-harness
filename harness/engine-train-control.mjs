@@ -2,7 +2,7 @@
  * harness/engine-train-control.mjs — control of an engine train: which lanes it takes, stopping it, its auto start.
  *   selectBatch        the batch from the queue, oldest first: --only ids / a --tag (else untagged lanes only), held
  *                      and waiting lanes out, an "alone" lane rides by itself, then the cap (--max, engines.<x>.batchMax,
- *                      STUDIO_ENGINE_BATCH_MAX). 3.00: one batch of every Play Mode class (no batchGroup)
+ *                      STUDIO_ENGINE_BATCH_MAX). 3.00: one batch of every Play Mode class
  *   nextTag            the tag group the automatic start takes: when no untagged lane waits, or past tagMaxWaitHours
  *   cancelEngineTrain  `npm run task -- train cancel --engine <x> --by <name>`: cancel file first, the train's tree
  *                      killed, gate worktree reset to the target, integration refs deleted, lock released

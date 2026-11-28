@@ -176,7 +176,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
 ## The train as the landing path (P5.2, P9.7)
 
 `task done --train` queues the branch. Each Line Producer pass (`enginePass`, inside the supervisor's loop) looks at
-every engine queue and starts `task train --engine <name>` detached in a quiet window. Its output goes to
+every engine queue and starts `task train --engine <name>` detached when the engine's slot is free (below). Its output goes to
 `.studio/line/<name>-train.log`, and the start is logged in `.studio/line/actions.jsonl`. From there the train does
 what it did before: a merge-tree check against the target, ONE land run (the studio's land script), bisection when
 the run is red, then it closes the tasks.
@@ -542,9 +542,9 @@ shard's key.
 - A custom launch command (`STUDIO_<ROLE>_CMD`) doesn't get the engine worktree in `{addDirs}` yet; the built-in
   tools do.
 - `npm run comm -- preview` doesn't list queued notices yet (the pass posts them).
-- Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the quiet-window schedule.
-- Nothing has been run against a real Unity or Godot editor: the selftest uses a made-up engine repo and a stand-in
-  editor command.
+- Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the train's schedule.
+- Nothing has been run against a real Unity editor: the selftest uses a made-up engine repo and a stand-in editor
+  command. Godot is run for real in the online checks ("Proved on a real engine", below).
 
 ## Engine config keys added in 2.79
 
@@ -555,7 +555,6 @@ All live in `studio/game.json` `engines.<x>`, beside `land`. Each is optional; a
 | `"preLand": "<command>"` | Run once per lane before the long land run, in a throwaway checkout of the engine repo at the lane's commit (never the land script's own worktree), with `STUDIO_LANE_COMMIT`, `STUDIO_LANE_DIR` and `STUDIO_ENGINE_REPO` set (`preLandTimeoutMin`, default 10). A non-zero exit refuses that lane BEFORE the land run: it is handed back with the command's last 8 output lines, with `cause: precheck` on the event and the hand-back (not a red land run). A command that can't run defers the lane (nobody blamed). Example, generic: `"preLand": "<your pin check>"`, a script in the engine repo that compares the lane's pinned bundle id (read from the lane's own pin file in `STUDIO_LANE_DIR`) with the one the land would use, and exits 1 printing both ids when they differ. |
 | `"quickCheck": "<command>"` | The porter's own check, e.g. a compile of the sim and test assemblies without the editor. `npm run engine -- check [--engine unity] [--task <ID>]` runs it in the porter's lane copy (`.lanes/engine/<ID>`), one at a time per engine on the machine (the quick check command sees `STUDIO_ENGINE_LANE_DIR` (the lane copy it runs in) and `STUDIO_ENGINE`; lock `engine-check:<engine>`, a holder that is gone or older than `STUDIO_ENGINE_CHECK_STALE_MIN` (120) is taken over; a waiting check prints a status line; `STUDIO_ENGINE_CHECK_WAIT_MIN`, default 20). `task done` of an engine-porter task runs it and refuses on red. `quickCheckTimeoutMin` (30). With no `quickCheck` but the owner's own `"rules"` command (2.82), `task done` runs no check, and `npm run engine -- check` by hand is the rules check itself on the lane's committed work as it would land on the target: in a throwaway checkout with the rules' `inputs` copied in (never in the lane's folder), and only after the same check passed on the target; whenever it can't judge the lane it is skipped and the train's check of the batch decides. For a check at `task done`, set `quickCheck` to a compile. |
 | `"agentLandMin": 45` | 2.99: an agent's own land run (a worker session's `task done` without `--train`, `node harness/unity-gate.mjs --task`; never the train's, a person's, a Producer's or a Director's) stops after this many minutes with a "not run" result, not red (0 or "off": the land run's own `timeoutMin`). Only where the engine lands through a train (`target` is set); without one the agent's run is the verify and keeps `timeoutMin`. Such a run, and an agent's Unity editor run (`npm run engine:gate`, `node harness/unity.mjs gate`, `heavy.mjs run --kind unity`), does not start while the engine train runs or lanes wait for it ("the train goes first"), and a land run of a lane that adds nothing over the target is refused with the train's empty-lane words. The train is the real verify: `npm run engine -- check --task <ID>`, then `task done <ID> --train`. A person's own run is never held back: run it from a shell that is not a launched worker session. |
-| `"shots": "<folder>"` | Folder of PNGs the engine's play-mode tests write (relative to the land command's folder, or absolute). After a green land: the new shots go to `studio/proof/<task>/engine-after/`, the previous green land's (kept in `.studio/engine-shots/<engine>/last/`) to `engine-before/`, a side-by-side page `qa/reports/engine-compare/<task>.html` (before \| after per file name) is written, `last/` is updated, and one Studio Status line with the page path is queued through the Communicator. No shots, nothing happens. |
 | `"window": "quiet"` | Keep the quiet-window start (see above) for this engine instead of the engine slot. |
 
 **Bisect on the batch's failure signature (2.79).** When a batch's land run is red, its failing test names are read from
@@ -587,6 +586,13 @@ step runs per engine at a time; a newer landing replaces one that is still waiti
 What does not fit (10 files, or `report.filesMaxMB` in `studio/game.json`, at most 20) is named in the text. With no
 build folder the step is skipped. Events: `engine.afterland.start`, `done`, `failed`, `skipped`. `train status` shows
 a running step in one line.
+
+**Moving from `shots` (removed in 3.00).** `engines.<x>.shots` named a folder of PNGs the land run wrote, copied them to
+`studio/proof/<task>/` and built a before/after page. It is not read any more. Write the same as an `afterLand` step: its
+`run` copies that folder into `{out}` (your own copy command, given the land folder's `shots` folder and `"{out}"`), `files` is
+`"*.png"`, `first` names the pictures, and `"compare": true` sends each with the last run's `before-<name>`. The step needs
+`engines.<x>.builds.dir` (it is skipped without a build folder), and it posts the pictures to the webhook; there is no
+page and no copy under `studio/proof/`.
 
 `npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files matching the glob in the task's own
 lane copy (`.lanes/engine/<ID>`, or your lane copy). A path outside the lane copy is refused. It queues nothing and

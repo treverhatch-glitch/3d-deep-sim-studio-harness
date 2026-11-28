@@ -359,7 +359,7 @@ npm run task -- train --unity [--max 4]               # ONE land run for the que
 ```
 
 A launched porter gets `.lanes/engine/<T-ID>`, a worktree of the Unity repo. The Line Producer starts
-`task train --engine unity` in a quiet window ([ENGINE-TRACKS.md](ENGINE-TRACKS.md)); the land run is a `machine:heavy`
+`task train --engine unity` when the engine's slot is free ([ENGINE-TRACKS.md](ENGINE-TRACKS.md)); the land run is a `machine:heavy`
 `unity` job (8 GB, 4 threads) whose median length becomes the expected minutes (30 until recorded). Your own land script goes
 in `engines.unity.land` / `landMany` (`{flags}` = the lane's tuned batch flags); keep its RAM floor in
 `STUDIO_UNITY_MIN_FREE_GB` or the lane's tuned `ram-floor`; a nested `heavy` call joins the train's hold.

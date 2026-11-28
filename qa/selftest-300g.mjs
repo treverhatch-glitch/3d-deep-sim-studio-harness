@@ -261,6 +261,7 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed }));`);
     setCfg({ unity: { afterLand: 'not a list' } });
     const junk = al.afterLandStart({ ...R, train: 'tr-11', to: 'x', repo: S, deps: { paths: ['art/x'] } });
     await guard('3.00 (g12) a spawn that throws, or a malformed afterLand setting, is answered with a reason and never thrown (fails before this fix: n/a)', () => [thrower.why === 'no spawn' && junk.why === 'none configured', JSON.stringify({ thrower, junk })]);
+    await guard('3.00 (g13) a studio that still sets engines.<x>.shots gets one line saying it is no longer read and where to move it; one that does not gets none', () => { const a = al.oldShotsLine({ shots: 'Shots' }, 'unity'); const b = al.oldShotsLine({ afterLand: [] }, 'unity'); return [/engines\.unity\.shots is no longer read/.test(a) && /afterLand/.test(a) && b === '', JSON.stringify({ a, b })]; });
   } finally {
     if (savedEv === undefined) delete process.env.AGENT_EVENTS_FILE; else process.env.AGENT_EVENTS_FILE = savedEv;
     await new Promise((r) => srv.close(r));

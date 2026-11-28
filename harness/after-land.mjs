@@ -22,7 +22,12 @@ const SECRETS = ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK'];
 const dirOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-after-land`);
 const fwd = (p) => String(p).split(path.sep).join('/');
 const ev = (engine, type, status, msg, meta = {}) => { try { emitEvent({ type: `engine.afterland.${type}`, agent: `${engine}-after-land`, to: status === 'ok' ? undefined : 'producer', status, track: `engine:${engine}`, msg: msg.slice(0, 500), meta: { engine, ...meta } }); } catch { /* the step stands without its record */ } };
+/** The run folders under base, newest first: [{ name, p, t }]. */
+const runDirs = (base) => { try { return fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, p: path.join(base, e.name), t: fs.statSync(path.join(base, e.name)).mtimeMs })).sort((a, b) => b.t - a.t); } catch { return []; } };
 const write = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(v)}\n`); };
+
+/** 3.00: the one line for a studio that still sets engines.<x>.shots (removed; an afterLand step does it), or ''. */
+export const oldShotsLine = (cfg, engine) => (cfg?.shots !== undefined ? `engines.${engine}.shots is no longer read: write it as an afterLand step (docs/ENGINE-TRACKS.md, "Moving from shots"), then remove it from studio/game.json` : '');
 
 /** The valid steps of engines.<x>.afterLand: [{ name, when: RegExp[], run, timeoutMin, files, first, compare }]. */
 export function stepsOf(root, engine) {
@@ -99,7 +104,7 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
     if (!build) { ev(engine, 'skipped', 'warn', `After-land step ${step.name} (train ${train}) skipped: no build folder under engines.${engine}.builds.dir`, meta); return { status: 'skipped', why: 'no build' }; }
     const base = path.join(dirOf(root, engine), step.name);
     const out = path.join(base, train);
-    const prev = (() => { try { return fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== train).map((e) => ({ p: path.join(base, e.name), t: fs.statSync(path.join(base, e.name)).mtimeMs })).sort((a, b) => b.t - a.t)[0]?.p || null; } catch { return null; } })();
+    const prev = runDirs(base).find((d) => d.name !== train)?.p || null;
     fs.mkdirSync(out, { recursive: true });
     const cmd = step.run.split('{build}').join(build).split('{out}').join(out).split('{train}').join(train);
     ev(engine, 'start', 'ok', `After-land step ${step.name} (train ${train}) started; its pictures go to ${fwd(out)}`, { ...meta, out: fwd(out) });
@@ -115,7 +120,7 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
       return { status: 'failed', why };
     }
     const files = pickFiles({ out, step, prev });
-    for (const e of fs.readdirSync(base, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => ({ n: x.name, t: fs.statSync(path.join(base, x.name)).mtimeMs })).sort((a, b) => b.t - a.t).slice(KEEP_RUNS)) fs.rmSync(path.join(base, e.n), { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
+    for (const e of runDirs(base).slice(KEEP_RUNS)) fs.rmSync(e.p, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
     if (!files.length) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) ran but wrote no file matching ${step.files} in ${fwd(out)}`, { ...meta, files: 0 }); return { status: 'done', files: 0 }; }
     const hook = deps.hook !== undefined ? deps.hook : (await import('./communicator.mjs')).commWebhook(env, root);
     if (!hook?.url) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) made ${files.length} file(s) in ${fwd(out)}; nothing was posted: no webhook is set`, { ...meta, files: files.length, posted: false }); return { status: 'done', files: files.length, posted: false }; }

@@ -165,6 +165,18 @@ console.log(JSON.stringify({ weak: nw.weakRoads(evs), did, sent: sent.length, ma
       await guard('3.00 (p9) a road is never marked out for sessions that claimed their task, were stopped or hit a provider error (they do not count), ran 3 minutes or more, are over an hour old, ran on three different models, or covered only 2 tasks (a guard: nothing is marked)', () => [
         r.weak?.length === 0 && r.did?.length === 0 && r.sent === 0 && r.mark === null, JSON.stringify(r)]);
     }
+    // h) the road offered is one the router will take: Vertex does not take an engine-track task
+    {
+      const { S, env } = studio('h', { order: ['claude'], tasks: ['T-001', 'T-002'] });
+      fs.writeFileSync(path.join(S, '.env'), 'VERTEX_API_KEY=k-test\nVERTEX_PROJECT_ID=p-test\n');
+      fs.mkdirSync(path.join(S, '.studio', 'engine'), { recursive: true });
+      fs.writeFileSync(path.join(S, '.studio', 'engine', 'tasks.json'), JSON.stringify({ 'T-001': { track: 'engine:unity', engine: 'unity' } }));
+      const r = probe(S, { ...env, STUDIO_AIDER_CMD: process.execPath }, `const nw = await import(${u(S, 'harness/no-work-road.mjs')});
+const road = { tool: 'claude', model: 'm-one' };
+console.log(JSON.stringify({ engine: nw.freeRoads(road, { task: 'T-001' }), web: nw.freeRoads(road, { task: 'T-002' }), none: nw.freeRoads(road) }));`);
+      await guard('3.00 (p10) the road offered for the one retry is one the router will take: Vertex is not named for an engine-track task (it is for a web task, and with no task named) (fails before this fix: it was named, the router refused it and the retry was lost)', () => [
+        r.engine?.length === 0 && r.web?.join() === 'vertex' && r.none?.join() === 'vertex', JSON.stringify(r)]);
+    }
   } finally {
     for (const S of made) try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
   }

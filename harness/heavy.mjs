@@ -25,11 +25,10 @@ import { parseStudioEnv } from './dotenv.mjs';
 import { machineProfile, slotsFor, budgetState, jobClaim, admit, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom } from './heavy-budget.mjs';
 import { readJson } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
-import { argAfterOf, isOffRaw as off, numBlankDefault as num, sleepSync as sleep } from './helpers.mjs';
+import { argAfterOf, isOffRaw as off, numBlankDefault as num, sleepSync as sleep, minutesOf as mins } from './helpers.mjs';
 
 const PREFIX = 'machine-heavy';
 const SLOT_RE = /^machine-heavy-(\d+)\.lock$/;
-const mins = (ms) => Math.max(0, Math.round(ms / 60000));
 const span = (ms) => (ms < 120000 ? `${Math.round(ms / 1000)} s` : `${mins(ms)} min`);
 
 /** The main checkout (lane copies share its .studio/locks), else this checkout. */

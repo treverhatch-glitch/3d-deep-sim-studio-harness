@@ -99,7 +99,7 @@ export function parkIfNoWork(task, events, { park, ask = () => {}, freeRoads = (
   const run = noWorkInARow(task, events);
   if (run.n < limit) return null;
   const one = run.n === limit ? oneRoadRun(run, limit) : null;
-  if (one && freeRoads(one).length) return null;
+  if (one && freeRoads(one, { task, env, now }).length) return null;
   const names = [...new Set(run.roads.map(roadName).reverse())];
   const tried = names.length > 1 ? `; roads tried: ${names.join(', ')}` : run.roads.every((r) => r.never) ? `; all ${run.n} sessions ran on one model, ${names[0]}, and no other road was free` : '';
   const why = `${run.n} sessions in a row ended with no work (STUDIO_NO_WORK_EXITS=${limit}); the last: ${run.why[0]}${tried}. Fix what stops it (or say what the task needs), then npm run task -- unpark ${task} --by <name>`;

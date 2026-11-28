@@ -24,7 +24,6 @@ import { runUnityGate, unityConfig, unityTrack, landManyCommand, safeRefName, ta
 import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeCommand, engineFloor, expectedMinutes } from './engine-tracks.mjs';
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
-import { recordEngineShots } from './engine-shots.mjs';
 import { writeAtomic, readJson } from './fsafe.mjs';
 import { rulesConfig, rulesGate, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, PLAY_FILTER_SAFE, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
 import { noteUnmatched, playCostLines, proposeGaps } from './play-gaps.mjs';
@@ -1234,6 +1233,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   // The batch (harness/engine-train-control.mjs selectBatch), oldest first: --only / --tag first (a train with neither takes untagged
   // lanes only), then an alone lane, then the cap (--max, engines.<x>.batchMax). Everything else stays queued.
   // 3.00 (j): one batch of every Play Mode class; the old class settings are named once per train.
+  if (s.cfg.shots !== undefined) { try { const l = (await import('./after-land.mjs')).oldShotsLine(s.cfg, engine); if (l) log(`[unity-train] ${id}: ${l}`); } catch { /* a notice, never a stop */ } }
   { const old = oldBatchKeys(s.cfg); if (old.length) log(`[unity-train] ${id}: engines.${engine}.${old.join(' and engines.' + engine + '.')} ${old.length > 1 ? 'are' : 'is'} no longer read: since 3.00 one batch takes lanes of every Play Mode class (a mixed batch runs only the mapped Play Mode fixtures, and landParts lands the rule-only lanes first); remove ${old.length > 1 ? 'them' : 'it'} from studio/game.json`); }
   const queued = readUnityQueue(root, engine);
   // 2.93: the board gives a lane's task title (preQueue "titles") and the "task after" holds; 2.96 (c1): a held lane is left out before the pick.
@@ -1916,7 +1916,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     log(`[unity-train] ${id}: the full run of ${target} alone is red on ${names.slice(0, 5).join(', ')}: known red on the target; nobody is blamed`);
     res.fullRedOnTarget = names.slice(0, 20);
   };
-  const shotJobs = [];
+  const afterJobs = [];
   const close = (group, r) => {
     for (const lane of group) {
       const c = deps.close ? deps.close(lane, { train: id, head: r.newTip, repo, target }) : { ok: true };
@@ -1936,15 +1936,10 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     }
     // Old gate builds are pruned (engines.<x>.builds; absent: nothing is touched).
     if (!dryRun) { try { const bc = buildsConfig(engine, { root, env }); if (bc) { const pb = pruneBuilds({ ...bc, root, log }); if (pb?.removed?.length) log(`[unity-train] ${id}: pruned ${pb.removed.length} old build(s) in ${String(bc.dir).split(path.sep).join('/')}; kept ${pb.kept.length}`); } } catch (e) { log(`[unity-train] ${id}: could not prune old builds: ${e.message}`); } }
-    // Before/after pictures of a green land (engines.<x>.shots); no shots: nothing happens.
-    if (typeof s.cfg.shots === 'string' && s.cfg.shots.trim() && !dryRun) {
-      const base = s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : s.folder;
-      try { shotJobs.push(recordEngineShots({ root, engine, tasks: group.map((l) => l.task), shotsDir: path.resolve(base, s.cfg.shots), deps: deps.shots || {} }).then((x) => { if (x) log(`[unity-train] ${id}: before/after shots: ${x.pages.join(', ')}`); }).catch((e) => log(`[unity-train] ${id}: before/after shots failed: ${e.message}`))); } catch (e) { log(`[unity-train] ${id}: before/after shots failed: ${e.message}`); }
-    }
     const pt = partOf.get(group[0]?.task);
     ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}) } });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
-    if (!dryRun) shotJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
+    if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
   };
   /** Refused or error: nobody is blamed, every branch left waits (stays queued). */
   let held = null;
@@ -2156,7 +2151,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     // 2.99 (a): engines.<x>.landParts (3.00: on unless false): a green batch of lanes whose Play Mode class is skip and lanes
     // that need a play run lands in two rounds, the skip lanes first (no Play Mode), then the rest on the moved target. Only when
     // part 1 keeps its green cheaply: its tree checked again (recheck) must reuse kept shards or parts, PART_RECHECK_MIN at most.
-    // Without play.focus every lane is class full: nothing is split and nothing is said.
+    // Without play.focus every lane needs a play run: nothing is split and nothing is said.
     const parts = await (async () => {
       if (s.cfg.landParts === false || !rulesGreen || set.length < 2) return null;
       const skip = set.filter((l) => laneClass({ repo, target, cfg: s.cfg, lane: l }) === 'skip');
@@ -2311,7 +2306,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   } finally {
     await aheadSettle(null, 'the train ended before its land run answered');
     for (const l of set) deps.clearRunning?.(l.task);
-    await Promise.all(shotJobs);
+    await Promise.all(afterJobs);
   }
   if (res.ok) res.ok = res.landed.length > 0 || (!res.dropped.length && !res.deferred.length && !res.waitTarget);
   return finish();
