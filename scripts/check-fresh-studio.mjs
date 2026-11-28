@@ -23,7 +23,7 @@ const fwd = (p) => p.replace(/\\/g, '/');
 const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
 const env = { ...process.env, ...ident };
 for (const k of Object.keys(env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|AGENT_|AI_AGENT|ANTHROPIC|OPENAI|STUDIO_)/i.test(k)) delete env[k];
-Object.assign(env, { CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', STUDIO_TRAIN_AUTO: 'off', STUDIO_OWNER_KEY: path.join(T, 'no-owner-key.pem') });
+Object.assign(env, { CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', STUDIO_OWNER_KEY: path.join(T, 'no-owner-key.pem') });
 const run = (cmd, args, cwd, extra = {}) => spawnSync(cmd, args, { windowsHide: true, cwd, env: { ...env, ...extra }, encoding: 'utf8', timeout: 540000, shell: process.platform === 'win32' && cmd === 'npm' });
 const out = (r) => `${r.stdout || ''}${r.stderr || ''}`;
 const fail = (what, r) => { throw new Error(`${what}${r ? `\n${out(r).trim().split('\n').slice(-14).join('\n')}` : ''}`); };
@@ -82,12 +82,15 @@ try {
   const agent = run(process.execPath, ['harness/agent.mjs', 'start', '--attach', '--role', 'builder', '--agent', 'builder-a', '--task', idB, '--model', 'scripted'], S,
     { STUDIO_BUILDER_CMD: `node "${fwd(builder)}" {agent} {task}` });
   if (agent.status !== 0 || !/queued/.test(out(npm(['task', '--', 'train', 'status'])) + out(agent))) fail(`the lane for ${idB} was not queued for the train`, agent);
-  const train = npm(['task', '--', 'train', '--now', '--by', 'tester', '--foreground']);
-  if (train.status !== 0 || !new RegExp(`landed ${idB}`).test(out(train))) fail('the train did not land the lane', train);
-  const onMain = git('cat-file', '-e', 'main:docs/notes/moonlit.md').status === 0;
-  if (!onMain) fail('the lane commit is not on the new studio\'s main', train);
-  if (!new RegExp(`\\b${idB}\\b`).test(read('studio/DONE.md'))) fail(`${idB} is not done on the board`, train);
-  console.log(`[fresh-studio] ok: ${idB} was built in a lane, landed on main by the train, and is done`);
+  // No supervisor runs, so the lane's own task done must have started the train, detached. Wait for it.
+  const landed = () => git('cat-file', '-e', 'main:docs/notes/moonlit.md').status === 0 && new RegExp(`\\b${idB}\\b`).test(read('studio/DONE.md'));
+  for (const until = Date.now() + 240000; !landed() && Date.now() < until;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  if (!landed()) {
+    const runs = path.join(S, '.studio', 'train', 'runs');
+    const newest = fs.existsSync(runs) ? fs.readdirSync(runs).map((f) => path.join(runs, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0] : null;
+    fail(`the train that task done starts did not land ${idB} in 4 minutes\n${newest ? fs.readFileSync(newest, 'utf8').split('\n').slice(-12).join('\n') : '(no train run log)'}\n${read('.studio/train/daemon.log').split('\n').slice(-8).join('\n')}\n${out(npm(['task', '--', 'train', 'status']))}`);
+  }
+  console.log(`[fresh-studio] ok: ${idB} was built in a lane, landed on main by the train its own task done started, and is done`);
 } catch (e) {
   error = e;
 } finally {
