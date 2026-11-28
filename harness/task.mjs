@@ -26,7 +26,7 @@ import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
 import { causeOf, isAccepted } from './cause-store.mjs';
-import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain } from './task-hold.mjs';
+import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
@@ -423,6 +423,7 @@ export function showTask(taskId, q = parseNextQueue()) {
     ...task,
     lane,
     ...(startBackoff ? { startBackoff } : {}),
+    ...(lane !== 'done' && stackLine(taskId, q) ? { stack: stackLine(taskId, q) } : {}), // 3.00 (k): built on a queued lane
     type: taskType(task),
     owner: lockStatus(`task:${taskId}`).lock?.owner || null,
     meta,

@@ -42,6 +42,7 @@ import { runningLines, liveRuns } from './run-cost.mjs';
 import { slowLines } from './rules-slow.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
+import { readHolds, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
 import { afterLandLine } from './after-land.mjs';
 
 const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
@@ -249,6 +250,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
     }
   }
+  const holds = readHolds();
   const entry = withQueue(root, (q) => {
     const i = q.findIndex((e) => e.task === task);
     // A branch that must land alone (task done --train --alone, or the task's record: task alone <ID> on).
@@ -258,7 +260,10 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     const tg = tag === null || tag === undefined ? (() => { try { return engineTask(task, { root })?.tag || null; } catch { return null; } })() || (i >= 0 ? q[i].tag || null : null) : tag || null;
     const now = new Date().toISOString();
     const rec = { task, agent, branch: br, head, note: note || '', at: now, ...(solo ? { alone: true } : {}), ...(tg ? { tag: tg, tagAt: i >= 0 && q[i].tag === tg ? q[i].tagAt || q[i].at : now } : {}), ...(tipAt ? { targetAt: tipAt } : {}), ...kept };
+    // 3.00 (k): a base queued again goes ahead of the lanes built on it, so they can land in the same train after it.
+    const ahead = i >= 0 ? -1 : q.findIndex((e) => stackOf(e.task, holds)?.task === task);
     if (i >= 0) q.splice(i, 1, { ...rec, at: q[i].at });
+    else if (ahead >= 0) q.splice(ahead, 0, rec);
     else q.push(rec);
     return rec;
   }, engine);
@@ -267,6 +272,9 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
   // The lane's new shared input files (engines.<x>.rules.share: content-addressed files a lane adds, git-ignored) go to the
   // engine's input folder now, so the rules check and the land run find them. Never overwrites.
   try { shareLaneInputs(root, engine, s, task, (m) => console.error(m)); } catch { /* the train tries again */ }
+  // 3.00 (k): the frozen lane lets go of its folder claims (a new task there starts built on it); a stacked lane says what it stands on.
+  try { releaseFrozenPaths(task, [agent]); } catch { /* the claims run out by themselves */ }
+  try { const sl = stackLine(task, null, holds, root); if (sl) say = `${say}\n${sl}`; } catch { /* the queue entry stands */ }
   return { ok: true, entry, message: `${task} is checked and its ${L} branch ${br} (at ${short(head)}, ${ahead} commit(s) ahead of ${s.target}) is queued for the next ${L} train${entry.tag ? `, tagged ${entry.tag}: npm run task -- train --engine ${engine} --tag ${entry.tag} takes it${tagsWhenIdle(s.cfg) ? `, and the automatic start once no untagged lane waits${tagMaxWaitHours(s.cfg) ? ` or the group has waited ${tagMaxWaitHours(s.cfg)} h` : ''}` : ' (the automatic start never does)'}` : ''}. npm run task -- train --engine ${engine} lands every queued branch on ONE land run (the Line Producer starts it in a quiet window); until then the task stays in progress.${say}` };
 }
 
@@ -1067,7 +1075,7 @@ function pickBatch(root, engine, s, queued, { only = [], tag = null, max = 0, en
 function heldLanes(queued, board, holdMod) {
   const m = new Map();
   if (!board || !holdMod) return m;
-  for (const e of queued) { let w = []; try { w = holdMod.afterWaits(e.task, board); } catch { w = []; } if (w.length) m.set(e.task, `waits for ${w.join(', ')} (task after)`); }
+  for (const e of queued) { let w = ''; try { w = holdMod.laneWaits(e.task, board, queued); } catch { w = ''; } if (w) m.set(e.task, w); } // 3.00 (k): a stack base earlier in this list counts
   return m;
 }
 /** 2.96 (c1): the same for `train status` (task.mjs passes the board); null without one (status then shows the last train's record). */
@@ -1094,8 +1102,8 @@ function noteHeld(root, engine, held, { id, by, queued, add = false, when = 'whe
 /** Each lane of a batch as it is now: { lane, defer } or { lane, drop } (nobody blamed), else { lane (its head now), moved }. */
 function laneStates(lanes, { repo, target, board, holdMod, L }) {
   return lanes.map((lane) => {
-    const held = holdMod ? holdMod.afterWaits(lane.task, board) : [];
-    if (held.length) return { lane, defer: `it waits for ${held.join(', ')} (task after)` };
+    const held = holdMod ? holdMod.laneWaits(lane.task, board, lanes) : ''; // 3.00 (k): a stack base earlier in the batch counts
+    if (held) return { lane, defer: /^waits/.test(held) ? `it ${held}` : held };
     // 2.92: the queue door found it does not compile with a lane of this batch: it waits, as a lane that conflicts with one.
     const clash = (lane.clash?.with || []).filter((t) => lanes.some((l) => l.task === t));
     if (clash.length) return { lane, defer: `it does not compile with ${clash.join(', ')} in this train (found when it was queued); it is checked again once ${clash.length === 1 ? 'that lane has' : 'they have'} landed or left the queue` };

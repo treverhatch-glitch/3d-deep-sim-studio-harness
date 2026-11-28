@@ -5666,6 +5666,14 @@ if (inShard('selftest-300n')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (k): a lane frozen in the engine queue does not block new work on its folders: the new task is built on it (stacked).
+if (inShard('selftest-300k')) {
+  const dir = copyRepo();
+  const { selftest300K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300k.mjs')).href);
+  await selftest300K({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
