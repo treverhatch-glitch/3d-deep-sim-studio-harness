@@ -22,17 +22,6 @@ export const isStudioRecord = (rel) => STUDIO_RECORDS.includes(String(rel || '')
 
 export const SANCTIONED = 'studio/ in a lane copy is the main checkout\'s (a link): only the board commands (npm run task, lock, proof …) write there. A config change goes in a proposal the lane commits instead: studio-proposals/<TASK-ID>.json = { "changes": [ { "file": "studio/<name>.json", "set": { "<a.b or /a/b>": <value> } } ], "why": "…" }; when the lane lands the harness applies it to main (a Config-From: <TASK-ID> commit) and removes the file (harness/config-proposal.mjs). A protected file in it makes the lane tier C: it lands once a person releases it (with an owner key, also the owner\'s signed approval: npm run approve -- proposal <TASK-ID>). If the change isn\'t this task\'s to propose, hand the task back with a note naming it (npm run task -- pause <ID> --note "…").';
 
-/**
- * 3.00 (b): why entries under studio/ (or .studio/) can't be the lane of a `role` task, or ''. In a lane copy studio/ is a
- * link to main's, so only a role that works in the main checkout (`mainRoles`) can have such a lane.
- */
-export function studioLaneRefusal(entries, role, mainRoles) {
-  const bad = entries.filter((e) => /^\.?studio(\/|$)/i.test(String(e)));
-  if (!bad.length || mainRoles.has(String(role || '').toLowerCase())) return '';
-  const roles = [...mainRoles].filter((r) => r !== 'human').join('|');
-  return `Refused: ${bad.join(', ')} is under studio/, the main checkout's folder (a link in every lane copy), so a ${role} task can't work there. Either give the work to a role that works in the main checkout (--role ${roles}), or, for a studio config change, let a task in the code commit a proposal (studio-proposals/<ID>.json, applied to main when its lane lands: harness/config-proposal.mjs).`;
-}
-
 const norm = (p) => { const s = path.resolve(String(p)).replace(/\\/g, '/'); return process.platform === 'win32' ? s.toLowerCase() : s; };
 
 /**

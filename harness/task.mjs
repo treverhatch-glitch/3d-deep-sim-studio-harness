@@ -31,7 +31,7 @@ import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
 import { savePatch } from './wip.mjs';
-import { laneConfigWarning, studioLaneRefusal } from './lane-studio.mjs';
+import { laneConfigWarning } from './lane-studio.mjs';
 import { overlapCheck } from './task-overlap.mjs';
 import { engineTask as engineTaskOf, engineRepo, engineTarget, engineOfTrack, engineTrainVerdict as engineTrainVerdictOf, readTrack, defaultEngineTrack } from './engine-tracks.mjs';
 import { nativeEngine, webCodeNamed } from './native.mjs';
@@ -39,7 +39,7 @@ import { nativeEngine, webCodeNamed } from './native.mjs';
 const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'idea', 'playtest']);
 import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers.mjs';
 import { inferLaneFromText, engineLaneFromText, checkLane } from './lane-infer.mjs';
-import { inLaneCopy, MAIN_CHECKOUT_ROLES, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
+import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
 import { laneConfigBefore } from './config-proposal.mjs';
 import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-lane.mjs';
 import { recordTrust } from './gate-trust.mjs';
@@ -2792,8 +2792,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const laneNo = laneRefusal(by, process.env, { task: arg1, broad: ['none', 'all', '.'].includes(folder) || typeof flags.wide === 'string' });
       if (laneNo) { console.error(laneNo); process.exit(1); }
       // Kept as written, regions too (path/sim.ts#symbol: harness/lane-regions.mjs).
-      const inStudio = studioLaneRefusal(laneEntries(folder), all.find((t) => t.id === arg1)?.role, MAIN_CHECKOUT_ROLES);
-      if (inStudio) { console.error(`${inStudio} Nothing was changed.`); process.exit(1); }
       const laneEngine = (() => { try { return engineTaskOf(arg1)?.engine || null; } catch { return null; } })();
       const checked = checkedLane(folder, laneEngine);
       for (const n of checked.notes) console.error(`note: ${n}`);
@@ -2992,8 +2990,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     for (const k of ['lane', 'paths']) {
       if (typeof flags[k] !== 'string') continue;
-      const inStudio = studioLaneRefusal(laneEntries(flags[k]), roleFlag, MAIN_CHECKOUT_ROLES);
-      if (inStudio) { console.error(`${inStudio} Nothing was queued.`); process.exit(1); }
       const c = checkedLane(flags[k], addEngine);
       flags[k] = c.lane;
       for (const n of c.notes) console.error(`note: --${k}: ${n}`);
