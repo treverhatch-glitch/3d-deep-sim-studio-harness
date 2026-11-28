@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 /**
- * scripts/check-top-level-await.mjs — find the import cycle that ends a command with exit 13 ("unsettled top-level
- * await").
- * The hazard: entry module M awaits at top level a DYNAMIC import of X (`await import('./x.mjs')`, also inside a
- * top-level `if` or `try`, or via a top-level `await helper()` whose body holds it), and X's STATIC import closure
- * contains M. M is still evaluating, so X can never finish. The fix: wrap the command-line part in an async function.
- * A small scanner skips comments, strings, templates and regexes and records each `await` and `import(...)` seen while
- * no function body is open; an `if (...) { await ... }` at module level is top level.
+ * scripts/check-top-level-await.mjs — find the import cycle that ends a command with exit 13 ("unsettled top-level await").
+ * The hazard: entry module M awaits at top level a DYNAMIC import of X (`await import('./x.mjs')`, or `await f()` where f,
+ * or a function f calls by name (in M or through static imports, MAX_DEPTH calls deep), holds one), and X's STATIC import
+ * closure contains M. M is still evaluating, so X can never finish. The fix: wrap the command part in an async function.
+ * A small scanner skips comments, strings, templates and regexes and records each `await`, `import(...)` and call by name.
  * node scripts/check-top-level-await.mjs [--json] [--all] [--root <dir>]
  * --all: also list (info only) top-level-await modules imported statically; --root <dir>: scan <dir>/harness, scripts
  * Exit 0 clean, 1 when an offender is found.
@@ -18,9 +16,10 @@ import { fileURLToPath } from 'node:url';
 const KEYWORDS_BEFORE_REGEX = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
 const BLOCK_HEADS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with']);
 const NOT_METHOD_NAMES = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'return', 'typeof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+const MAX_DEPTH = 3; // calls followed from a top-level `await f()`: f, what it calls, and so on
 const isIdent = (c) => /[A-Za-z0-9_$\u0080-￿]/.test(c);
 
-/** Scan one module's source. Returns { awaits, imports (static), dynamicImports, awaitCalls }. */
+/** Scan one module's source. Returns { awaits, imports (static), dynamicImports, awaitCalls, calls }. */
 export function scanModule(srcRaw) {
   const src = String(srcRaw).replace(/\r\n?/g, '\n');
   const awaits = [];
@@ -29,6 +28,7 @@ export function scanModule(srcRaw) {
   const parens = []; // { k: 'fn' | 'blk', name } : what a `{` after the matching `)` opens
   const dynamicImports = []; // { spec, line, awaited, fn } : fn is the outermost function holding it, or null
   const awaitCalls = []; // { name, line } : `await name(` at top level
+  const calls = []; // { fn, name, ns } : `name(` or `ns.name(` inside the outermost function fn
   let awaitInStmt = false; // a top-level await was seen earlier in this top-level statement
   let declName = null; // `const NAME =` just seen: names an arrow function that follows
   const hist = []; // last few significant tokens, newest last
@@ -131,6 +131,8 @@ export function scanModule(srcRaw) {
       const p = last(); const p2 = last(2);
       let cls = 'blk'; let name = null;
       if (fnDepth() === 0 && p2 === 'await' && p && isIdent(p[0]) && !NOT_METHOD_NAMES.has(p)) awaitCalls.push({ name: p, line });
+      const outer = braces.find((b) => b.k === 'fn');
+      if (outer?.name && p && isIdent(p[0]) && !NOT_METHOD_NAMES.has(p) && p !== 'function' && p2 !== 'function') calls.push({ fn: outer.name, name: p, ns: p2 === '.' ? last(3) : null });
       if (BLOCK_HEADS.has(p) || (p === 'await' && p2 === 'for')) cls = 'blk';
       else if (p === 'function' || p2 === 'function' || (p === '*' && p2 === 'function')) { cls = 'fn'; if (p !== 'function' && p !== '*' && p && isIdent(p[0])) name = p; }
       else if (p && ((isIdent(p[0]) && !NOT_METHOD_NAMES.has(p)) || p === ']' || p === 'str')) { cls = 'fn'; if (isIdent(p[0])) name = p; }
@@ -156,7 +158,7 @@ export function scanModule(srcRaw) {
     if (c === ';' && braces.length === 0) { awaitInStmt = false; declName = null; }
     i++; push(c);
   }
-  return { awaits, imports, dynamicImports, awaitCalls };
+  return { awaits, imports, dynamicImports, awaitCalls, calls };
 }
 
 function listModules(root) {
@@ -205,21 +207,64 @@ export function checkTopLevelAwait(root) {
     }
     return null;
   };
+  // What each module's named functions call, import dynamically, and which names it takes from other modules.
+  const bind = new Map(); // module -> Map(local name -> { mod, name } | { mod, ns: true })
+  const fns = new Map(); // module -> Map(function name -> { calls, imports })
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n?/g, '\n');
+    const b = new Map();
+    for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](\.[^'"]+)['"]/g)) {
+      const mod = resolve(f, m[2]);
+      if (mod) for (const part of m[1].split(',')) { const [orig, local] = part.trim().split(/\s+as\s+/); if (orig) b.set(local || orig, { mod, name: orig }); }
+    }
+    for (const m of src.matchAll(/import\s*\*\s*as\s+([\w$]+)\s+from\s*['"](\.[^'"]+)['"]/g)) { const mod = resolve(f, m[2]); if (mod) b.set(m[1], { mod, ns: true }); }
+    bind.set(f, b);
+    const fm = new Map();
+    const of = (name) => { if (!fm.has(name)) fm.set(name, { calls: [], imports: [] }); return fm.get(name); };
+    for (const c of info.get(f).calls) of(c.fn).calls.push(c);
+    for (const d of info.get(f).dynamicImports) if (d.fn) of(d.fn).imports.push(d.spec);
+    fns.set(f, fm);
+  }
+  // Where `name(` or `ns.name(` called in module mod leads: a function of mod, or one it imports. { mod, name } or null.
+  const target = (mod, name, ns) => {
+    const bd = bind.get(mod).get(ns || name);
+    if (ns) return bd?.ns ? { mod: bd.mod, name } : null;
+    return bd && !bd.ns ? { mod: bd.mod, name: bd.name } : fns.get(mod).has(name) ? { mod, name } : null;
+  };
+  // From `await name()` in m: the dynamic imports of name and of what it calls, MAX_DEPTH calls deep. [{ x, via }]
+  const reach = (m, name) => {
+    const found = []; const seen = new Set();
+    const first = target(m, name, null);
+    let level = first ? [{ ...first, via: [name] }] : [];
+    for (let depth = 0; depth <= MAX_DEPTH && level.length; depth++) {
+      const next = [];
+      for (const it of level) {
+        const key = `${it.mod}:${it.name}`;
+        const fn = fns.get(it.mod)?.get(it.name);
+        if (seen.has(key) || !fn) continue;
+        seen.add(key);
+        for (const spec of fn.imports) found.push({ x: resolve(it.mod, spec), via: it.via });
+        for (const c of fn.calls) { const to = target(it.mod, c.name, c.ns); if (to) next.push({ ...to, via: [...it.via, c.name] }); }
+      }
+      level = next;
+    }
+    return found;
+  };
   const offenders = []; const informational = [];
   let both = 0;
   for (const m of files) {
     const { awaits, dynamicImports, awaitCalls, runnable } = info.get(m);
     if (importedBy.get(m).length && runnable) both++;
     if (awaits.length && importedBy.get(m).length) informational.push({ file: m, line: awaits[0].line, importedBy: importedBy.get(m).slice().sort()[0] });
-    const hazards = []; // { x, line }
-    for (const d of dynamicImports) if (d.awaited) hazards.push({ x: resolve(m, d.spec), spec: d.spec, line: d.line });
-    for (const c of awaitCalls) for (const d of dynamicImports) if (d.fn === c.name) hazards.push({ x: resolve(m, d.spec), spec: d.spec, line: c.line });
+    const hazards = []; // { x, line, via }
+    for (const d of dynamicImports) if (d.awaited) hazards.push({ x: resolve(m, d.spec), line: d.line, via: [] });
+    for (const c of awaitCalls) for (const h of reach(m, c.name)) hazards.push({ x: h.x, line: c.line, via: h.via });
     const seen = new Set();
     for (const h of hazards) {
       if (!h.x) continue;
       const key = `${h.x}:${h.line}`; if (seen.has(key)) continue; seen.add(key);
       const ch = chain(h.x, m);
-      if (ch) offenders.push({ file: m, line: h.line, imports: h.x, chain: ch });
+      if (ch) offenders.push({ file: m, line: h.line, imports: h.x, chain: ch, via: h.via });
     }
   }
   return { checked: files.length, both, offenders, informational };
@@ -236,7 +281,7 @@ if (isMain) {
     console.log(JSON.stringify({ ok: res.offenders.length === 0, ...res, informational: all ? res.informational : undefined }, null, 2));
   } else {
     const base = (f) => path.posix.basename(f, '.mjs');
-    for (const o of res.offenders) console.log(`${o.file}:${o.line} awaits import('./${path.posix.basename(o.imports)}') at top level, and ${path.posix.basename(o.imports)} reaches ${path.posix.basename(o.file)} through static imports (${o.chain.map(base).join(' \u2192 ')}): run as a command this exits 13`);
+    for (const o of res.offenders) console.log(`${o.file}:${o.line} awaits import('./${path.posix.basename(o.imports)}') at top level, and ${path.posix.basename(o.imports)} reaches ${path.posix.basename(o.file)} through static imports (${o.chain.map(base).join(' \u2192 ')}): run as a command this exits 13${o.via.length ? ` (the await goes through ${o.via.join(' \u2192 ')})` : ''}`);
     if (all) for (const o of res.informational) console.log(`${o.file}:${o.line} top-level await in a module that ${o.importedBy} imports (latent; informational)`);
     if (res.offenders.length === 0) console.log(`PASS — ${res.checked} modules checked, ${res.both} both imported and runnable`);
     else console.log(`FAIL — ${res.offenders.length} import cycle(s) through a top-level await; wrap the command-line part in an async function (see docs/RELEASE.md)`);

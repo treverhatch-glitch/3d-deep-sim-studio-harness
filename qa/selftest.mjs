@@ -5617,6 +5617,14 @@ if (inShard('selftest-299e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (h): the import check follows a top-level await through the functions it calls.
+if (inShard('selftest-300h')) {
+  const dir = copyRepo();
+  const { selftest300H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300h.mjs')).href);
+  await selftest300H({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
