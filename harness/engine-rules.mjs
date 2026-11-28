@@ -1134,7 +1134,7 @@ function ranWhy(ctx, root, engine, { sha, tree, part, fresh, hit, memo }) {
  * (mode 'full') only with rules.shards.rest; else mode 'shards', never a full pass. only: the filters to run (a narrowing
  * step). The result is runRulesAt's plus shards: { n, kept, keptOther, ran, complete, keep, fresh? }.
  */
-export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFrom = [], only = null, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, useCache = true, admit = null, run = runRulesAt } = {}) {
+export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFrom = [], only = null, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, useCache = true, admit = null, later = null, run = runRulesAt } = {}) {
   const tree = out(git(repo, 'rev-parse', '--verify', '--quiet', `${sha}^{tree}`));
   if (!tree) return { status: 'error', why: `${short(sha)} is not a commit of the ${engine} repo`, ms: 0 };
   const src = [...from, ...extraFrom];
@@ -1172,6 +1172,8 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   log(`[engine-rules] ${engine}: ${list.length} shard(s) on ${short(sha)}: ${info.kept} kept${info.keptOther ? ` (${info.keptOther} from another tree)` : ''}, ${todo.length} to run; ${complete ? 'with rules.shards.rest this is a full run' : only ? 'a narrowing step' : 'not a full run: rules.shards has no rest, so a test no shard filter matches does not run'}`);
   const wk = Object.keys(whys);
   if (wk.length) { info.why = Object.fromEntries(wk.slice(0, 50).map((f) => [f, whys[f]])); log(`[engine-rules] ${engine}: ${list.length} shards: ${info.kept} kept, ${todo.length} ran (${wk.slice(0, 3).map((f) => `${f}: ${whys[f]}`).join(', ')}${wk.length > 3 ? ', ...' : ''})`); }
+  // 3.00: later (the shards the check ahead runs for the same key) go last, so the others run beside it.
+  if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));
   const sel = { mode, filter: complete ? '' : list.map((p) => p.filter).join(cfg.focus?.join || '|'), command: cfg.command, parts: todo, partKeys: keys, shards: true };
   const markFresh = () => { if (!only && cfg.shards.keep === 'reads' && !info.keptOther) writeCache(root, engine, (j) => { j.shardsFreshAt = new Date().toISOString(); }); };
   if (!todo.length) {
@@ -1182,7 +1184,7 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   }
   // A whole answer kept for this tree that leans on another tree's greens is not asked when the backstop is due.
   const r = run({ engine, repo, sha, cfg, from, extraFrom, sel, root, id, env, log, useCache: useCache && !fresh, admit });
-  info.ran = (r.groups || []).length;
+  info.ran = (r.groups || []).filter((gr) => !gr.lent).length;
   if (r.status === 'pass' && !r.cached) {
     if (info.keptOther) writeCache(root, engine, (j) => { const k = rulesKey({ repo, sha, cfg, sel, print }); if (j.trees[k]) j.trees[k].reads = true; });
     markFresh();
@@ -1209,6 +1211,17 @@ function shardsState(root, engine, { repo, cfg, sha, src = [] }) {
     const why = kept ? '' : ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo }).text;
     return { filter: p.filter, kept, ...(why ? { why } : {}), ...(mem.list[i].measured ? { peakGb: mem.list[i].gb } : {}), ...(st.seconds ? { seconds: st.seconds } : {}) };
   });
+}
+
+/** 3.00: each shard's key at a commit ({ <filter>: key }), as shardsRun keys them; null without rules.shards. */
+export function shardKeysAt({ repo, sha, cfg, from = [], extraFrom = [] }) {
+  if (!cfg?.shards || !sha) return null;
+  const src = [...from, ...extraFrom];
+  const sys = cfg.focus?.auto ? autoSystems({ repo, shas: [sha], auto: cfg.focus.auto, shared: cfg.focus.shared || [] }) : null;
+  const ctx = partContext({ repo, cfg, names: sys?.names || [], src });
+  const print = inputsPrint(cfg, src);
+  const list = shardList(ctx, sha);
+  return list ? Object.fromEntries(list.map((p) => [p.filter, shardKey(ctx, sha, p, print)])) : null;
 }
 
 /** A part's kept green at a key, or null. */
@@ -1497,7 +1510,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       const timedOut = (n, filter) => `the rules check timed out after ${cfg.timeoutMin} min (${tmo.why}), ${filter ? `in group ${filter}` : `split: ${n} of ${s.parts.length} group(s) done`}`;
       // 2.86: each green part is kept under its own key (s.partKeys), also when a later part is red; 2.95: with the tree it ran on.
       const keepGreens = (groups) => {
-        const list = groups.filter((gr) => gr.status === 'pass' && s.partKeys?.[gr.filter]).map((gr) => ({ key: s.partKeys[gr.filter], filter: gr.filter, seconds: gr.seconds, tree }));
+        const list = groups.filter((gr) => gr.status === 'pass' && !gr.lent && s.partKeys?.[gr.filter]).map((gr) => ({ key: s.partKeys[gr.filter], filter: gr.filter, seconds: gr.seconds, tree }));
         if (list.length) keepParts(root, engine, list);
       };
       const finish = (groups, texts, splitAtOnce) => {
@@ -1543,6 +1556,8 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         const left = cfg.timeoutMin * 60000 - (Date.now() - t0);
         if (left <= 0) return { status: 'error', why: timedOut(groups.length), ms: Date.now() - t0, mode: s.mode, groups, splitAtOnce: 1 };
         const ok = admit ? admit({ filter: part.filter }) : true;
+        // 3.00: 'kept': the check ahead ran this shard for the same key and its green is kept; it is not run here.
+        if (ok === 'kept') { groups.push({ filter: part.filter, seconds: 0, status: 'pass', lent: true }); texts.push(''); continue; }
         if (ok !== true) { keepGreens(groups); return stopped(`${what} ${part.filter}: ${ok}`, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }); }
         log(`[engine-rules] ${engine}: ${part.command} on ${short(sha)} (${what} ${groups.length + 1} of ${s.parts.length})${co.sparse ? ' (sparse checkout)' : ''}`);
         const g0 = Date.now();
@@ -1604,7 +1619,7 @@ export function rulesGate(o = {}) {
 }
 
 /** rulesGate's body; its run throws on a "not judged" result (2.98). */
-function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], extraFrom = [], full = false, owe = false, useCache = true, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, run = runRulesAt, slice = null, batchOnly = false, admit = null, noSlice = false } = {}) {
+function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], extraFrom = [], full = false, owe = false, useCache = true, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, run = runRulesAt, slice = null, batchOnly = false, admit = null, later = null, noSlice = false } = {}) {
   const src = [...from, ...extraFrom];
   const res = { ran: false, kept: lanes.slice(), dropped: [], runs: 0, ms: 0, why: '', inputs: inputsPrint(cfg, src), mode: 'full', filter: '' };
   if (!cfg) return { ...res, skipped: true, why: 'no rules check is configured' };
@@ -1617,7 +1632,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     for (let i = 0; i < n; i += 1) {
       const part = lanes.slice(i * cfg.maxLanes, (i + 1) * cfg.maxLanes);
       log(`[engine-rules] ${engine}: slice ${i + 1} of ${n} (rules.maxLanes ${cfg.maxLanes}): ${part.map((l) => l.task).join(', ')}`);
-      const r = rulesGate({ engine, repo, tip, lanes: part, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-s${i + 1}`, env, log, run, slice: { i: i + 1, n }, batchOnly, admit });
+      const r = rulesGate({ engine, repo, tip, lanes: part, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-s${i + 1}`, env, log, run, slice: { i: i + 1, n }, batchOnly, admit, later });
       if (r.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged });
       if (batchOnly) all.ahead = all.ahead && all.ahead !== 'pass' ? all.ahead : r.ahead;
       all.ran = all.ran || r.ran;
@@ -1634,7 +1649,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     let w = null;
     if (all.kept.length && (!batchOnly || all.ahead === 'pass')) {
       log(`[engine-rules] ${engine}: the ${n} slices are done; one check of the whole batch left (${all.kept.map((l) => l.task).join(', ')}) decides what the land run is told`);
-      w = rulesGate({ engine, repo, tip, lanes: all.kept, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-whole`, env, log, run, batchOnly, admit, noSlice: true });
+      w = rulesGate({ engine, repo, tip, lanes: all.kept, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-whole`, env, log, run, batchOnly, admit, later, noSlice: true });
       if (w.notJudged) throw Object.assign(new Error(w.why), { notJudged: w.notJudged });
       if (batchOnly) all.ahead = w.ahead;
       all.ran = all.ran || w.ran; all.runs += w.runs; all.ms += w.ms;
@@ -1696,7 +1711,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     return r.status === 'red' && !r.part && todo.length === 1 ? { ...r, part: { filter: todo[0].filter, command: todo[0].command } } : r;
   };
   const atShards = (sha, ps) => {
-    const r = shardsRun({ engine, repo, sha, cfg, from, extraFrom, only: ps ? ps.map((p) => p.filter) : null, root, id, env, log, useCache, admit, run });
+    const r = shardsRun({ engine, repo, sha, cfg, from, extraFrom, only: ps ? ps.map((p) => p.filter) : null, root, id, env, log, useCache, admit, later, run });
     const x = r.shards || {};
     const t = res.shards || { n: 0, kept: 0, keptOther: 0, ran: 0, complete: Boolean(cfg.shards.rest), keep: cfg.shards.keep };
     res.shards = { ...t, n: Math.max(t.n, x.n || 0), kept: t.kept + (x.kept || 0), keptOther: t.keptOther + (x.keptOther || 0), ran: t.ran + (x.ran || 0), ...(x.fresh ? { fresh: true } : {}) };

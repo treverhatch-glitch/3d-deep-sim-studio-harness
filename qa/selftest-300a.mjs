@@ -65,13 +65,13 @@ export async function selftest300A({ dir, report, tmpRoot }) {
     return R;
   };
   const commit = (R, files) => { for (const [f, t] of Object.entries(files)) write(R, f, t); g(R, 'add', '-A'); g(R, 'commit', '-qm', 'change'); return g(R, 'rev-parse', 'HEAD').stdout.trim(); };
-  // The rules tests' stand-in: logs the filter it ran; a filter named in <ctl>-sleep sleeps that many seconds first.
+  // The rules tests' stand-in: logs the filter it ran (and who ran it); a filter named in STUB_SLEEP sleeps that many seconds first.
   const rulesStub = path.join(T, 'rules-stub.mjs');
   fs.writeFileSync(rulesStub, `import fs from 'node:fs';
 const [ctl, filter = 'ALL'] = process.argv.slice(2);
-let sl = {}; try { sl = JSON.parse(fs.readFileSync(ctl + '-sleep', 'utf8')); } catch {}
+let sl = {}; try { sl = JSON.parse(process.env.STUB_SLEEP || '{}'); } catch {}
 if (sl[filter]) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sl[filter] * 1000);
-fs.appendFileSync(ctl + '-rules.jsonl', JSON.stringify({ filter, at: Date.now() }) + '\\n');
+fs.appendFileSync(ctl + '-rules.jsonl', JSON.stringify({ filter, at: Date.now(), by: process.env.STUB_BY || 'train' }) + '\\n');
 console.log('  Passed Game.Rules.Tests.Works [1 ms]');
 `);
   const rulesOf = (ctl, shards = {}, focus = {}) => ({
@@ -138,6 +138,58 @@ console.log(JSON.stringify({ logs, res, bad: cfg.focusBad || [] }));`;
         d.logs.some((l) => /rules shard Cat=Fees ran again: 2 file\(s\) it reads changed since its last green: Sim\/Fees\/Fees\.cs, Sim\/Fees\/More\.cs$/.test(l)) && d.logs.some((l) => /rules shard Rest ran again: 2 file\(s\) .*\(whole tree\)$/.test(l)) && d.logs.some((l) => /4 shards: 1 kept, 3 ran \(Cat=Smoke: 2 file\(s\) changed under Sim\/Fees\/, Cat=Fees: /.test(l)) && !d.logs.some((l) => /Cat=Move ran again/.test(l)), J(d.logs.filter((l) => /ran again|shards:/.test(l)))]);
       await guard('3.00 (d2) rules show names, for a shard not kept on the target, the file that moved its key: "shard Cat=Move: no kept green on port/main: it would run again: 1 file(s) it reads changed since its last green: Sim/Move/Move.cs" (fails before this fix: it said only "no kept green")', () => [
         /shard Cat=Move: no kept green on port\/main: it would run again: 1 file\(s\) it reads changed since its last green: Sim\/Move\/Move\.cs;/.test(show) && /shard Cat=Fees: kept green on port\/main/.test(show), show.slice(-2500)]);
+    }
+    // ================= (e, f, g) the check ahead is waited for only for a shard whose key is the same =================
+    // The check ahead (a detached child, as rules-ahead.mjs starts one) runs Cat=Smoke on its tree B (A + a Sim/Move change)
+    // for 5 s; this train checks C (B + a Game/Rules change). Its record says it was kept, keyed by reads, running Cat=Smoke.
+    const AHEAD = (R, shas) => `import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
+import { rulesConfig, shardsRun, rulesCacheKeys } from ${u('harness/engine-rules.mjs')};
+import { aheadFor } from ${u('harness/rules-ahead.mjs')};
+const root = process.cwd(); const repo = ${JSON.stringify(R)}; const [A, B, C] = ${JSON.stringify(shas)};
+const cfg = rulesConfig('unity', { root, repo, ref: 'port/main' });
+shardsRun({ engine: 'unity', repo, sha: A, cfg, root, id: 't0' });
+const before = rulesCacheKeys(root, 'unity');
+const kid = path.join(root, '.ahead-kid.mjs');
+fs.writeFileSync(kid, "import { rulesConfig, shardsRun } from " + JSON.stringify(${u('harness/engine-rules.mjs')}) + "; const cfg = rulesConfig('unity', { root: process.cwd(), repo: " + JSON.stringify(repo) + ", ref: 'port/main' }); shardsRun({ engine: 'unity', repo: " + JSON.stringify(repo) + ", sha: " + JSON.stringify(B) + ", cfg, only: ['Cat=Smoke'], root: process.cwd(), id: 'T0-ahead' });");
+const c = spawn(process.execPath, [kid], { cwd: root, env: { ...process.env, STUB_SLEEP: JSON.stringify({ 'Cat=Smoke': 5 }), STUB_BY: 'ahead' }, detached: true, stdio: 'ignore', windowsHide: true });
+c.unref();
+const E = path.join(root, '.studio', 'engine'); fs.mkdirSync(E, { recursive: true });
+const put = (k, v) => fs.writeFileSync(path.join(E, 'unity-rules-ahead' + k + '.json'), JSON.stringify(v));
+put('', { train: 'T0', pid: c.pid, tasks: ['T-9'], heads: [], head: A, next: B, reads: true, key: 'its-own', baseKey: 'x', at: new Date().toISOString(), told: 0, verdict: 'kept', toldDone: true });
+put('-out', { state: 'running', running: 'Cat=Smoke', lines: [], before, limitMs: 600000 });
+put('-job', { repo, from: [], extraFrom: [], lanes: [] });
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+const logs = []; const t0 = Date.now();
+const aw = await aheadFor(root, 'unity', { train: 'T1', key: () => 'mine', tree: { repo, cfg, from: [], extraFrom: [], head: () => C }, log: (m) => logs.push(m) });
+const aheadMs = Date.now() - t0;
+const r = shardsRun({ engine: 'unity', repo, sha: C, cfg, root, id: 'T1', log: (m) => logs.push(m), ...(aw?.admit ? { admit: aw.admit, later: aw.later } : {}) });
+const st = aw?.settle ? await aw.settle() : aw;
+let alive = true; try { process.kill(c.pid, 0); } catch { alive = false; }
+if (alive) { try { process.kill(-c.pid, 'SIGKILL'); } catch { try { process.kill(c.pid); } catch {} } }
+console.log(JSON.stringify({ logs, aheadMs, status: r.status, shards: r.shards, lent: st?.shards, alive, last: JSON.parse(fs.readFileSync(path.join(E, 'unity-ahead-last.json'), 'utf8')) }));`;
+    const aheadCase = (shards) => {
+      resetState();
+      const R = engineRepo();
+      const ctl = path.join(T, `ctl-${rn}`);
+      setRules(R, rulesOf(ctl, shards));
+      const A = g(R, 'rev-parse', 'HEAD').stdout.trim();
+      const B = commit(R, { 'Sim/Move/Move.cs': 'class Move { int b; }\n' });
+      const C = commit(R, { 'Game/Rules/Core.cs': 'class Core { int c; }\n' });
+      const r = probe(AHEAD(R, [A, B, C]));
+      return { ...r, runs: lines(`${ctl}-rules.jsonl`).slice(4) };
+    };
+    {
+      const e = aheadCase({ reads: { smoke: ['^Sim/'] } });
+      const sm = e.runs?.filter((x) => x.filter === 'Cat=Smoke') || [];
+      const mine = e.runs?.filter((x) => x.by === 'train') || [];
+      await guard('3.00 (e) the check ahead runs Cat=Smoke, whose key is the same in this train\'s tree (it reads Sim only): the train waits for that shard only ("waits for Cat=Smoke only"), runs Cat=Fees, Cat=Move and Rest before the check ahead\'s Cat=Smoke ends, and does not run Cat=Smoke itself (fails before this fix: the train waited for the whole check ahead, then ran its own shards after it)', () => [
+        e.status === 'pass' && e.logs?.some((l) => /runs shard Cat=Smoke, whose key is the same in this train's tree: this train runs its other shards now and waits for Cat=Smoke only/.test(l)) && sm.length === 1 && sm[0].by === 'ahead' && mine.map((x) => x.filter).sort().join() === 'Cat=Fees,Cat=Move,Rest' && mine.every((x) => x.at < sm[0].at) && e.aheadMs < 2500, J(e)]);
+      await guard('3.00 (g) the count of lent shards is the real overlap: "1 shard green(s) of it went to train T1", and rules show\'s last outcome holds 1 (fails before this fix: it counted every green the check ahead added, whatever this train\'s tree)', () => [
+        e.lent === 1 && e.logs?.some((l) => /1 shard green\(s\) of it went to train T1/.test(l)) && e.last?.lent?.shards === 1 && e.last?.outcome === 'lent', J(e)]);
+      const f = aheadCase({});
+      const fm = f.runs?.filter((x) => x.by === 'train') || [];
+      await guard('3.00 (f) no shard key the same (Cat=Smoke reads the whole tree, which differs): no wait, the check ahead is ended at once and its line says why ("was ended at once: its running shard Cat=Smoke reads files this train\'s tree changes"), and the train runs its 4 shards (fails before this fix: the train waited for the check ahead to finish, then ran Cat=Smoke again)', () => [
+        f.status === 'pass' && f.aheadMs < 4000 && !f.alive && f.logs?.some((l) => /was ended at once: its running shard Cat=Smoke reads files this train's tree changes/.test(l)) && fm.length === 4 && !f.runs.some((x) => x.by === 'ahead') && f.lent === 0, J(f)]);
     }
     // ================= (j) what must not happen =================
     {
