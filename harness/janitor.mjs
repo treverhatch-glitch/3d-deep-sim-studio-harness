@@ -8,7 +8,7 @@
  * Deletes: idle train scratch copies (.lanes/_train-<id>); .studio/tmp past STUDIO_JANITOR_TMP_H (24) h; old train
  * logs past STUDIO_JANITOR_KEEP_LOGS (40) or STUDIO_JANITOR_LOGS_MB (200); marked temp folders (STUDIO_JANITOR_TMPDIR);
  * caches over STUDIO_CACHE_MAX_GB (20); idle lane copies (STUDIO_LANE_IDLE_HOURS, 4); orphans
- * (STUDIO_JANITOR_ORPHAN_H). Never a lane copy with commits not on main, uncommitted changes, a running session or a
+ * (STUDIO_JANITOR_ORPHAN_H). Never a lane copy with commits not on main (an engine task's: not on its target), uncommitted changes, a running session or a
  * held task. Runs after each train and verify job every STUDIO_JANITOR_EVERY_MIN (30); STUDIO_JANITOR=off stops it.
  */
 import fs from 'node:fs';
@@ -177,10 +177,29 @@ export function janitorPlan({ root = studioRoot(), env = process.env, now = Date
 }
 
 /**
- * Lane copies (not train scratch): each with why it is kept, or a stale proposal. Async: reads the launcher's sessions,
- * the holds and the lane helpers. [{ agent, dir, path, task, bytes, stale, why }].
+ * Where a done engine task's work landed: { engine, target } when the task is done, its record (.studio/engine/tasks.json)
+ * names an engine and a branch, and that branch in the engine's repo is an ancestor of the engine's target (refs only,
+ * read-only, no checkout). Else null. `memo`: engine -> { repo, target }, so each engine's repo is looked up once.
  */
-export async function laneProposals({ root = studioRoot(), env = process.env, now = Date.now(), idleMs = null } = {}) {
+async function engineLanding(task, root, memo) {
+  if ((await import('./engine-clean.mjs')).boardStatus(task, { root, events: [] }) !== 'done') return null;
+  const t = await import('./engine-tracks.mjs');
+  const rec = t.readEngineTasks(root)[task];
+  const engine = rec?.engine || t.engineOfTrack(rec?.track);
+  const branch = String(rec?.branch || '').replace(/^refs\/heads\//, '');
+  if (!engine || !branch) return null;
+  if (!memo.has(engine)) memo.set(engine, { repo: t.engineRepo(engine, { root }), target: t.engineTarget(engine, { root })?.cfg?.target || null });
+  const { repo, target } = memo.get(engine);
+  if (!repo || !target) return null;
+  return git(repo, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, `refs/heads/${target}`).status === 0 ? { engine, target } : null;
+}
+
+/**
+ * Lane copies (not train scratch): each with why it is kept, or a stale proposal. Async: reads the launcher's sessions,
+ * the holds and the lane helpers. [{ agent, dir, path, task, bytes, stale, why }]. engineLanded: false leaves out the
+ * "landed on an engine's target" rule (the idle prune in a run's --auto keeps the rule it had).
+ */
+export async function laneProposals({ root = studioRoot(), env = process.env, now = Date.now(), idleMs = null, engineLanded = true } = {}) {
   const lim = janitorLimits(env);
   const { laneCopies, laneLive } = await import('./worktree.mjs');
   let running = new Set();
@@ -191,25 +210,27 @@ export async function laneProposals({ root = studioRoot(), env = process.env, no
   // removed under it), read through the queue's own reader.
   let queue = []; try { queue = (await import('./train.mjs')).readQueue(root); } catch {}
   let locks = []; try { locks = (await import('./lock.mjs')).listLocks(); } catch {}
-  const out = [];
+  const out = []; const engines = new Map();
   for (const c of laneCopies(root)) {
     const rec = readJson(path.join(root, '.studio', 'agents', `${c.agent}.json`)) || {};
     const task = rec.task || null;
     const relp = path.relative(root, c.dir).split(path.sep).join('/');
     const last = Math.max(mtime(c.dir), Number((git(c.dir, 'log', '-1', '--format=%ct').stdout || '').trim()) * 1000 || 0);
+    // An engine task lands on its engine's target, never on main: its copy counts as landed there.
+    const el = engineLanded && c.unmerged > 0 && task ? await engineLanding(task, root, engines) : null;
     let why = '';
     if (running.has(c.agent)) why = 'its session is running';
-    else if (c.unmerged > 0) why = `${c.unmerged} commit(s) not on main`;
+    else if (c.unmerged > 0 && !el) why = `${c.unmerged} commit(s) not on main`;
     else if (c.dirty) why = 'it has uncommitted changes';
     else if (task && holds[task]?.held) why = `its task ${task} is held`;
     else if (task && holds[task]?.parked) why = `its task ${task} is parked`;
     else if (queue.some((e) => e && ((task && e.task === task) || e.agent === c.agent || (c.branch && e.branch === c.branch)))) why = 'its task is queued for a train';
     else if (locks.some((l) => l.owner === c.agent && Date.parse(l.expiresAt) > now)) why = `${c.agent} still holds a claim`;
     else { const l = laneLive(c.agent, root); if (l.live) why = `someone is working in it (${l.why})`; }
-    const done = !why && (landed.agents.has(c.agent) || (task && landed.tasks.has(task)));
+    const done = !why && (Boolean(el) || landed.agents.has(c.agent) || (task && landed.tasks.has(task)));
     const limMs = idleMs !== null ? idleMs : done ? lim.landedMs : lim.laneMs;
     if (!why && now - last < limMs) why = `used ${Math.round((now - last) / H)} h ago (under ${idleMs !== null ? `the idle limit, ${Math.round(limMs / H)} h` : done ? `STUDIO_JANITOR_LANDED_H, ${Math.round(limMs / H)} h, its work has landed` : `STUDIO_JANITOR_LANE_H, ${Math.round(limMs / H)} h`})`;
-    out.push({ agent: c.agent, dir: c.dir, path: relp, task, last, landed: Boolean(done), bytes: why ? 0 : sizeOf(c.dir), stale: !why, why: why || `stale: ${Math.round((now - last) / H)} h untouched${done ? ', its work has landed' : ''}, nothing unique, clean, nobody in it` });
+    out.push({ agent: c.agent, dir: c.dir, path: relp, task, last, landed: Boolean(done), bytes: why ? 0 : sizeOf(c.dir), stale: !why, why: why || `stale: ${Math.round((now - last) / H)} h untouched, ${el ? `landed on ${el.target} (engine ${el.engine})` : `${done ? 'its work has landed, ' : ''}nothing unique`}, clean, nobody in it` });
   }
   return out;
 }
@@ -230,13 +251,13 @@ export function laneIdleHours(env = process.env) {
  */
 export async function pruneIdleLanes({ hours = laneIdleHours(), dryRun = false, root = studioRoot(), env = process.env, now = Date.now(), emit = emitEvent, by = 'janitor' } = {}) {
   if (!(hours > 0)) return { hours: null, removed: [], kept: [], freed: 0, dryRun, off: true };
-  const props = await laneProposals({ root, env, now, idleMs: hours * H });
+  const props = await laneProposals({ root, env, now, idleMs: hours * H, engineLanded: false });
   const removed = []; const kept = props.filter((l) => !l.stale).map((l) => ({ agent: l.agent, path: l.path, why: l.why }));
   const { removeLaneCopy } = await import('./worktree.mjs');
   for (const l of props.filter((x) => x.stale)) {
     if (dryRun) { removed.push({ agent: l.agent, path: l.path, bytes: l.bytes, why: l.why }); continue; }
     // Re-check this one copy right before it goes.
-    const again = (await laneProposals({ root, env, now: Date.now(), idleMs: hours * H })).find((x) => x.agent === l.agent);
+    const again = (await laneProposals({ root, env, now: Date.now(), idleMs: hours * H, engineLanded: false })).find((x) => x.agent === l.agent);
     if (!again?.stale) { kept.push({ agent: l.agent, path: l.path, why: again?.why || 'gone' }); continue; }
     removeLaneCopy(l.agent, { keepBranch: true });
     if (fs.existsSync(l.dir)) kept.push({ agent: l.agent, path: l.path, why: 'could not remove it' });
