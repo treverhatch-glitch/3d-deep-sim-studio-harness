@@ -569,6 +569,9 @@ export async function supervise(opts, state, now = Date.now()) {
   });
   if (held.length) why.push(`held: ${held.slice(0, 4).join('; ')}${held.length > 4 ? ` (+${held.length - 4})` : ''}`);
   const evs = readRecentEvents(20000);
+  const nwr = await import('./no-work-road.mjs');
+  // A road whose sessions never start their task is set aside for an hour (harness/no-work-road.mjs).
+  if (!opts.watcher && !opts.dryRun) { try { nwr.setAsideRoads({ events: evs, now, state }); } catch { /* a help, never a crash */ } }
   // Running sessions work in their task's lane as the board says it now.
   try { const hl = (await import('./task-hold.mjs')).readHolds(); for (const s of live) s.lane = currentLane(s, hl); } catch { /* the launch lanes stand */ }
   // Builders with no lane run side by side when both have a prediction and they don't overlap (harness/lane-plan.mjs;
@@ -722,7 +725,7 @@ export async function supervise(opts, state, now = Date.now()) {
       state.probed = { ...(state.probed || {}), [preferred]: now };
       why.push(`asked ${preferred} whether it is really out: ${probeTool(preferred).why}`);
     }
-    const tool = custom ? undefined : pickTool(preferred, now);
+    let tool = custom ? undefined : pickTool(preferred, now);
     // A role run by its own command (STUDIO_<ROLE>_CMD) whose limit line named no tool is marked per program (custom:<program>): wait
     // for that reset too, without holding other commands.
     const customOut = custom ? exhaustedUntil(customKey(custom) || 'custom', now) : null;
@@ -732,16 +735,28 @@ export async function supervise(opts, state, now = Date.now()) {
     }
     // The route and whether this builder starts on Vertex (harness/vertex.mjs vertexPick): instead of a Claude session, before the paid
     // API pool when the plan's budget is high (or every tool is out), else within its share.
+    // 3.00 (P): a task whose first sessions all ended without claiming it, on one road, starts on another free road once.
+    const rr = g.role === 'builder' && !custom ? nwr.retryRoad(g.tasks[0]?.id, evs) : null;
+    let forceVx = false;
+    let switched = false;
+    if (rr && rr.tool === String(tool).split(':')[0]) {
+      const alt = nwr.freeRoads(rr);
+      const other = alt.find((t) => t !== 'vertex');
+      if (other) { tool = other; switched = true; } else if (alt.includes('vertex')) forceVx = true;
+    }
     const lr = line ? line.routeFor(g, { tool, preferred, custom, live, outUntil: (await import('./budget.mjs')).exhaustedUntil }) : {};
+    if (rr && lr.tool === rr.tool) { lr.tool = null; lr.model = null; }
+    else if (switched || forceVx) lr.model = null;
+    const vxOk = vertexReady.ok && !exhaustedUntil('vertex', now) && rr?.tool !== 'vertex';
     let vx = null;
     // A route that keeps a task on Vertex goes through the same check as a new pick (share, budget cut, earlier failures); if Vertex
     // may not take it now, it starts on the plan's tool.
     if (lr.tool === 'vertex') {
-      const keep = vertexReady.ok && g.role === 'builder' && !custom ? (await import('./vertex.mjs')).vertexPick({ role: g.role, taskId: g.tasks[0]?.id, tier: lr.tier || null, live, cap: ramCap.cap, high: Boolean(poolMode) || !tool || vxFirst, events: evs, ready: vertexReady }) : { skip: vertexReady.why || 'vertex is not ready' };
+      const keep = vxOk && g.role === 'builder' && !custom ? (await import('./vertex.mjs')).vertexPick({ role: g.role, taskId: g.tasks[0]?.id, tier: lr.tier || null, live, cap: ramCap.cap, high: Boolean(poolMode) || !tool || vxFirst || forceVx, events: evs, ready: vertexReady }) : { skip: vertexReady.why || 'vertex is not ready' };
       if (keep.skip) { why.push(`${g.tasks[0]?.id}: not kept on Vertex (${keep.skip})`); lr.tool = null; lr.model = null; }
     }
-    if (vertexReady.ok && g.role === 'builder' && !custom && ['claude', null, undefined].includes(lr.tool || tool)) {
-      const pick = (await import('./vertex.mjs')).vertexPick({ role: g.role, taskId: g.tasks[0]?.id, tier: lr.tier || null, live, cap: ramCap.cap, high: Boolean(poolMode) || !tool || vxFirst, events: evs, ready: vertexReady });
+    if (vxOk && g.role === 'builder' && !custom && (forceVx || ['claude', null, undefined].includes(lr.tool || tool))) {
+      const pick = (await import('./vertex.mjs')).vertexPick({ role: g.role, taskId: g.tasks[0]?.id, tier: lr.tier || null, live, cap: ramCap.cap, high: Boolean(poolMode) || !tool || vxFirst || forceVx, events: evs, ready: vertexReady });
       if (pick.tool) vx = pick; else if (pick.skip && (poolMode || !tool)) why.push(`${g.tasks[0]?.id}: ${pick.skip}`);
     }
     const kind = bOrder && orderedRole(g.role) && !custom ? builderKind(bOrder, { api: Boolean(tool) && poolFree.length > 0, vertex: Boolean(vx) || lr.tool === 'vertex', plan: Boolean(tool) && !poolMode }) : null;
@@ -783,6 +798,8 @@ export async function supervise(opts, state, now = Date.now()) {
     }
     // toolDefault: this tool is the supervisor's default, not a decision; a reviewer plan's model picks its own tool.
     const r = startAgent({ role: g.role, agent, tool: vx ? 'vertex' : kind === 'api' ? apiTool(lr.tool || tool) : lr.tool || tool, toolDefault: !vx && !lr.tool, task: g.tasks[0].id, lane: g.lane, oneTask: true, extra, ...(vx ? { model: vx.model } : lr.model ? { model: lr.model } : {}) }, { detach: true });
+    const moved = rr && (vx ? 'vertex' : String(lr.tool || tool).split(':')[0]) !== rr.tool ? `${vx ? vx.model : lr.model || tool} (${vx ? 'vertex' : lr.tool || tool})` : '';
+    if (r.ok && moved) emitEvent({ type: 'model.routed', agent: 'supervisor', task: taskId, msg: `${nwr.retryWhy(taskId, rr)}: trying ${moved}`.slice(0, 400), meta: { task: taskId, arm: 'no-work-retry', model: vx ? vx.model : lr.model || null, tool: vx ? 'vertex' : lr.tool || tool, avoided: rr } });
     if (r.ok && vx) emitEvent({ type: 'model.routed', agent: 'supervisor', task: taskId, msg: `${taskId}: starts on ${vx.model} (vertex): ${vx.why}`.slice(0, 400), meta: { task: taskId, arm: 'vertex', tier: vx.size, model: vx.model, tool: 'vertex' } });
     else if (r.ok && lr.model) emitEvent({ type: 'model.routed', agent: 'line-producer', task: taskId, msg: `${taskId}: starts on ${lr.model}${lr.tool ? ` (${lr.tool})` : ''} (${lr.tier} ${lr.tool ? 'task' : 'tier'}, the Line Producer): ${lr.why}`.slice(0, 400), meta: { task: taskId, arm: 'line-producer', tier: lr.tier, model: lr.model, ...(lr.tool ? { tool: lr.tool } : {}), failed: lr.failed || 0 } });
     if (r.ok) {
