@@ -481,6 +481,35 @@ the lane that turns it red (cause `rules`) without a land run. A land command ca
 builder tasks go on the engine track and the web presentation and porting steps are off. All three are in
 [NATIVE-ENGINE.md](NATIVE-ENGINE.md).
 
+### What moves a shard's key (3.00)
+
+With `rules.shards.keep: "reads"` a shard's green is kept until a file it reads changes. A changed file moves the
+key of a shard that reads it, and of no other. Mapped shards come from `focus.map` and `focus.auto`; whole-tree
+shards are `focus.smoke`, `shards.rest` and the filters listed in `shards.filters`. "In" means the file moves that
+shard's key.
+
+| A changed file that is ... | mapped shards | whole-tree shards |
+|---|---|---|
+| under `rules.ignore`, or outside `rules.paths` | out | out |
+| matched by `rules.focus.ignore` | out (its own files too, with `shards.ignore`) | in; out with `shards.ignore: true` |
+| a loose file (no shard takes it) matched by `shards.looseRestOnly` | out | in |
+| under `focus.shared` | in (every mapped shard) | in |
+| one a map entry or an auto system takes | in (that shard only) | in |
+| any other loose file | in (every mapped shard) | in |
+| not matched by the shard's own `shards.reads` list | (no effect) | out |
+
+- `rules.shards.ignore` (default false): `focus.ignore` alone only says what selects no focus part. Set it to true
+  when no rules test reads those files at all. The smoke test included. Then an art-only or view-only batch runs no shard.
+  Until then `rules show` says the whole-tree shards run again on such a change.
+- `rules.shards.looseRestOnly`: a list of regexes for loose files only the whole-tree shards read (generated data, a
+  test project's settings).
+- `rules.shards.reads`: `{ "<filter>" or "smoke" or "rest": ["<regex>", ...] }`, the files a whole-tree shard reads.
+  Unset, it reads the whole tree. Name only what you know; a file left out never runs that shard again.
+- A list with a pattern that is not a valid regex is refused whole: the check and `rules show` say so, and the shards
+  act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
+- A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
+  last green: a/b.cs, ... (whole tree)".
+
 ## Not done yet (follow-ups)
 
 - A custom launch command (`STUDIO_<ROLE>_CMD`) doesn't get the engine worktree in `{addDirs}` yet; the built-in

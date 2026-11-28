@@ -16,7 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
-import { rulesConfig, rulesGate, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout } from './engine-rules.mjs';
+import { rulesConfig, rulesGate, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
 import { splitPlan, readFreeGb } from './rules-parts.mjs';
 import { heavyHolders, holderLive } from './heavy.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
@@ -104,17 +104,18 @@ export async function aheadVerdict(root, engine, { keep, why = '' }) {
 /**
  * The next train, before its own rules check: a check ahead for exactly the tree it wants (key) is waited for while it
  * runs; one whose train ended without a verdict is ended. 2.99 (b): one for another tree is ended too, unless it is kept
- * and its shards are kept by what they read (rules.shards.keep "reads"): then it is waited for and its shard greens stay
- * for the train's check (status 'other': its result answers no other tree). { train, waitedMs, status, shards? } or null.
+ * and its shards are kept by what they read (rules.shards.keep "reads"): then lendTo (3.00; tree { repo, cfg, from,
+ * extraFrom, head() } is this train's). { train, waitedMs, status, shards?, admit?, later?, settle? } or null.
  */
-export async function aheadFor(root, engine, { key, train, log = () => {} }) {
+export async function aheadFor(root, engine, { key, tree = null, train, log = () => {} }) {
   const m = readJson(fileOf(root, engine, ''));
   if (!m || m.train === train) return null;
   let { o, lines } = news(root, engine, m);
   for (const l of lines) log(`of train ${m.train} ${l}`);
   const want = m.verdict === 'kept' && key() === m.key;
   const lend = !want && m.verdict === 'kept' && m.reads;
-  if ((!want && !lend) || o.state === 'not-started') {
+  if (lend && o.state !== 'not-started') return lendTo(root, engine, m, o, { train, tree, log });
+  if (!want || o.state === 'not-started') {
     if (m.verdict === 'kept' && !live(m, o)) { clear(root, engine); return null; }
     const why = !m.verdict ? 'its train ended before its land run answered' : 'this train checks another tree';
     if (live(m, o)) log(`of train ${m.train} was ended: ${why}`);
@@ -123,19 +124,58 @@ export async function aheadFor(root, engine, { key, train, log = () => {} }) {
   }
   const t0 = Date.now();
   const limit = Number(o.limitMs) > 0 ? o.limitMs : 120 * 60000;
-  if (live(m, o)) log(want ? `of train ${m.train} still runs for this batch's tree: this train waits for it instead of running the same tests` : `of train ${m.train} still runs for ${m.tasks.join(', ')}: this train waits for its shard greens (kept by what they read) instead of running those shards again`);
+  if (live(m, o)) log(`of train ${m.train} still runs for this batch's tree: this train waits for it instead of running the same tests`);
   // Its own runs end at their time limits; this bound is a safety net (the wait for the land run, rules.first, the batch).
   while (live(m, o) && Date.now() - Date.parse(m.at) < 3 * limit + 60000) await pause(200);
   ({ o, lines } = news(root, engine, m));
   for (const l of lines) log(`of train ${m.train} ${l}`);
   if (live(m, o) || o.state !== 'done') { await endIt(root, engine, m, o, 'it did not finish within its time limit'); return null; }
   clear(root, engine);
-  if (!lend) { note(root, engine, m.train, 'used', `train ${train} took its result: the same tree`); return { train: m.train, waitedMs: Date.now() - t0, status: o.status }; }
-  const n = rulesCacheKeys(root, engine).parts.filter((k) => k.startsWith('shard:reads:') && !(o.before?.parts || []).includes(k)).length;
-  const why = `${n} shard green(s) kept by what they read went to train ${train}, which checks another tree (${m.tasks.join(', ')} and more): it runs only the shards whose files its lanes change`;
-  note(root, engine, m.train, 'lent', why, { to: train, shards: n, at: new Date().toISOString() });
-  log(`of train ${m.train} ran for ${m.tasks.join(', ')} only: its result answers no other tree; ${why}`);
-  return { train: m.train, waitedMs: Date.now() - t0, status: 'other', shards: n };
+  note(root, engine, m.train, 'used', `train ${train} took its result: the same tree`);
+  return { train: m.train, waitedMs: Date.now() - t0, status: o.status };
+}
+
+/**
+ * 3.00: a kept check ahead for another tree, with shards kept by what they read. After its land run answered it starts no
+ * shard; at most one still runs. Waited for only when that shard's key is the same in this train's tree: the train runs
+ * its other shards first (later, admit) and takes that green when it is kept ('kept'); settle() ends it and says how many
+ * of its greens this train's tree uses. No shard key the same: it is ended at once. Its finished greens stay either way.
+ */
+async function lendTo(root, engine, m, o, { train, tree, log }) {
+  const job = readJson(fileOf(root, engine, '-job')) || {};
+  const keysAt = (sha, from, extraFrom) => { try { return (tree && sha && shardKeysAt({ repo: tree.repo, sha, cfg: tree.cfg, from, extraFrom })) || {}; } catch { return {}; } };
+  const mine = keysAt(tree?.head(), tree?.from || [], tree?.extraFrom || []);
+  const run = live(m, o) ? String(o.running || '') : '';
+  const theirs = run ? keysAt(m.next, job.from || [], job.extraFrom || []) : {};
+  const same = run && theirs[run] && theirs[run] === mine[run] && !keptPart(root, engine, mine[run]) ? run : '';
+  const t0 = Date.now();
+  // Its greens this train's tree uses: the ones it finished (counted now, before this train keeps its own) and the waited one.
+  let n = rulesCacheKeys(root, engine).parts.filter((k) => !(o.before?.parts || []).includes(k) && Object.values(mine).includes(k)).length;
+  const settle = async (why) => {
+    if (live(m, o)) await endIt(root, engine, m, { ...o, before: null }, why); else clear(root, engine);
+    const said = `${n} shard green(s) of it went to train ${train}: the shards whose key is the same in that train's tree (${m.tasks.join(', ')} and more)`;
+    note(root, engine, m.train, 'lent', said, { to: train, shards: n, at: new Date().toISOString() });
+    log(`of train ${m.train} ran for ${m.tasks.join(', ')} only: ${said}`);
+    return { train: m.train, waitedMs: Date.now() - t0, status: 'other', shards: n };
+  };
+  if (!same) {
+    const why = run && theirs[run] !== mine[run] ? `its running shard ${run} reads files this train's tree changes: this train would run it again` : 'it runs no shard this train still needs';
+    if (live(m, o)) log(`of train ${m.train} was ended at once: ${why}`);
+    return settle(why);
+  }
+  const sec = Number(partStats(root, engine)[same]?.seconds);
+  log(`of train ${m.train} runs shard ${same}, whose key is the same in this train's tree: this train runs its other shards now and waits for ${same} only${sec > 0 ? ` (about ${Math.round(sec / 6) / 10} min a run)` : ''}`);
+  const limit = Number(o.limitMs) > 0 ? o.limitMs : 120 * 60000;
+  const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const admit = ({ filter }) => {
+    if (filter !== same) return true;
+    while (live(m, o) && Date.now() - Date.parse(m.at) < 3 * limit + 60000) sleep(200);
+    if (!keptPart(root, engine, mine[same])) return true;
+    n += 1;
+    return 'kept';
+  };
+  let done = null;
+  return { train: m.train, status: 'other', waitFor: same, admit, later: [same], settle: async () => { done = done || await settle('this train has its own answer'); return done; } };
 }
 
 /** `train cancel`: the check ahead ends with the train. */
@@ -201,8 +241,8 @@ async function child(jobFile) {
         const md = measured(filter);
         const room = roomNow();
         if (md.decided ? md.ok : room !== null && room >= need) {
-          if (!started++) { save({ state: 'running' }, `started: ${me.tasks.join(', ')} on ${short(job.head)}, shard by shard; ${filter} first: ${md.decided ? md.line : `${room} GB free over the floor (${need} GB)`}`); tell(root, engine, me, 'started'); }
-          else save({}, `${filter} starts: ${md.decided ? md.line : `${room} GB free over the floor (${need} GB)`}`);
+          if (!started++) { save({ state: 'running', running: filter }, `started: ${me.tasks.join(', ')} on ${short(job.head)}, shard by shard; ${filter} first: ${md.decided ? md.line : `${room} GB free over the floor (${need} GB)`}`); tell(root, engine, me, 'started'); }
+          else save({ running: filter }, `${filter} starts: ${md.decided ? md.line : `${room} GB free over the floor (${need} GB)`}`);
           return true;
         }
         if (Date.now() - t0 >= limitMs) return `free RAM minus the floor stayed under the ${need} GB ${filter} takes for the time limit`;

@@ -5642,6 +5642,14 @@ if (inShard('selftest-300b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (a): a shard runs again only when a file it reads changed, and says which; the check ahead waited for by shard key.
+if (inShard('selftest-300a')) {
+  const dir = copyRepo();
+  const { selftest300A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300a.mjs')).href);
+  await selftest300A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

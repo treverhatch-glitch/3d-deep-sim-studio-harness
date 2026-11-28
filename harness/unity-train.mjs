@@ -39,6 +39,7 @@ import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines } from './
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay } from './merge-union.mjs';
 import { runningLines } from './run-cost.mjs';
+import { slowLines } from './rules-slow.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
 import { afterLandLine } from './after-land.mjs';
@@ -1400,12 +1401,16 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const idx0 = inputIndex(rc, [...from, ...extraFrom]);
       // 2.94: a check ahead for exactly this batch's tree is waited for (never run twice); one for another tree is ended.
       const aw0 = Date.now();
-      const aw = await aheadFor(root, engine, { train: id, log: (m) => log(`[unity-train] ${id}: the check ahead ${m}`), key: () => { try { const c = chainOnTarget(repo, tip0, set, id, engine, { union }); return c.head ? rulesKey({ repo, sha: c.head, cfg: rc }) : null; } catch { return null; } } });
+      // 3.00: one lent by shard (its running shard has the same key here) is waited for at that shard only, after the others.
+      let head0;
+      const myHead = () => { if (head0 === undefined) { try { head0 = chainOnTarget(repo, tip0, set, id, engine, { union }).head || null; } catch { head0 = null; } } return head0; };
+      const aw = await aheadFor(root, engine, { train: id, log: (m) => log(`[unity-train] ${id}: the check ahead ${m}`), key: () => { try { return myHead() ? rulesKey({ repo, sha: myHead(), cfg: rc }) : null; } catch { return null; } }, tree: { repo, cfg: rc, from, extraFrom, head: myHead } });
       spent.rules += Date.now() - aw0;
       const rg0 = Date.now();
-      const rg = (deps.rulesGate || rulesGate)({ engine, repo, tip: tip0, lanes: set, cfg: rc, from, extraFrom, owe: true, root, id, env, log, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }) });
+      const rg = (deps.rulesGate || rulesGate)({ engine, repo, tip: tip0, lanes: set, cfg: rc, from, extraFrom, owe: true, root, id, env, log, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), ...(aw?.admit ? { admit: aw.admit, later: aw.later } : {}) });
+      if (aw?.settle) Object.assign(aw, await aw.settle());
       spent.rules += Date.now() - rg0;
-      log(`[unity-train] ${id}: rules check: ${rg.why}${rg.runs ? ` (${rg.runs} run(s), ${Math.round(rg.ms / 1000)} s)` : ''}${rg.runsSaid ? `; ${rg.runsSaid}` : ''}${aw && ['pass', 'red'].includes(aw.status) ? `; the batch's result came from the check ahead of train ${aw.train}${aw.waitedMs >= 1000 ? ` (waited ${Math.round(aw.waitedMs / 6000) / 10} min for it)` : ''}` : ''}${aw?.status === 'partial' ? `; the check ahead of train ${aw.train} finished some shards, this train ran the rest` : ''}`);
+      log(`[unity-train] ${id}: rules check: ${rg.why}${rg.runs ? ` (${rg.runs} run(s), ${Math.round(rg.ms / 1000)} s)` : ''}${rg.runsSaid ? `; ${rg.runsSaid}` : ''}${aw && ['pass', 'red'].includes(aw.status) ? `; the batch's result came from the check ahead of train ${aw.train}${aw.waitedMs >= 1000 ? ` (waited ${Math.round(aw.waitedMs / 6000) / 10} min for it)` : ''}` : ''}${aw?.status === 'partial' ? `; the check ahead of train ${aw.train} finished some shards, this train ran the rest` : ''}${aw?.status === 'other' ? `; ${aw.shards} shard green(s) came from the check ahead of train ${aw.train}` : ''}`);
       // 2.90: a check that judged no lane because of the target is said where people look (event; train status after 2 in a row).
       if (rg.noJudge) ev('rules_no_judge', id, `the rules check judged no lane${rg.noJudge.n > 1 ? ` (${rg.noJudge.n} trains in a row, ${Math.round(rg.noJudge.minutes)} min spent)` : ''}: ${rg.why}`, { agent: by, to: 'producer', status: 'warn', meta: { n: rg.noJudge.n, minutes: rg.noJudge.minutes, timeout: Boolean(rg.timedOut), fix: rg.noJudge.fix } });
       if (rg.noJudge && rg.calibration === 'red' && !rg.timedOut) targetRedTask(root, { engine, target, source: 'rules', tests: rg.redTests, why: rg.noJudge.why, train: id }); else if (rg.ran) targetRedSeen(root, engine, { source: 'the rules check', green: Boolean(rg.green), all: rg.mode === 'full', red: (rg.dropped || []).flatMap((d) => d.failures || []), count: false, days: s.cfg.knownRedDays });
@@ -2378,6 +2383,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   if (!quiet) { try { lines.push(autoLine(root, engine)); } catch { /* the queue lines stand */ } }
   { const nj = rulesIdleLine(root, engine); if (nj) lines.push(nj); }
   { const ah = aheadLine(root, engine); if (ah) lines.push(ah); }
+  for (const l of slowLines(root, engine)) lines.push(`Rules check running slow: ${l}`);
   // 2.96 (a): each sampled run going on now, with its numbers and its reservation.
   try { lines.push(...runningLines(root)); } catch { /* the queue lines stand */ }
   { const tr = targetRedLine(root, engine); if (tr) lines.push(tr); }

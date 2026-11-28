@@ -88,8 +88,11 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   nothing of it is kept (also on `train cancel`, or a land run that dies out of memory, which is then retried without
   it). Landed, the next train finds the kept result for the same tree (its rules log line says so) or waits for the run
   still going. 2.99: the next train picks its batch the normal way, lanes queued since included. With
-  `rules.shards.keep` "reads" it waits for the check ahead and keeps its shard greens: only the shards whose files the
-  new lanes change run. Without "reads", the check ahead answers only the tree it checked, so the train takes the checked
+  `rules.shards.keep` "reads" it keeps the check ahead's shard greens: only the shards whose files the new lanes
+  change run. 3.00: once its land run answered, the check ahead starts no shard, so at most one still runs. The train
+  compares that shard's key in its own tree: the same, it runs its other shards first and waits for that one only
+  (its log names it and its usual minutes); not the same, or none running, the check ahead is ended at once (its
+  finished greens stay) and the log says why. `lent` counts the greens whose key is the same in the train's tree. Without "reads", the check ahead answers only the tree it checked, so the train takes the checked
   set only when the normal pick is not larger (its log says which road and why). A green from the check ahead never
   answers a tree it did not check. `rules show` names the last outcome: `used` (same tree) or `lent` (how many shard
   greens went to the next train). A red ahead is only a red for that tree: it hands nobody back.
@@ -116,7 +119,8 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   itself): the land run runs its own rules stage. A studio with one whole rules command is not checked again: its land
   script's own stage may be the cheaper run. Shards kept by what they read (`keep: "reads"`) also read the files no
   shard takes, and the `rest` shard reads the whole tree: a dropped lane whose files are outside `rules.ignore` (or
-  `rules.paths`) makes them all run again. Put art and UI folders the rules tests never read under `rules.ignore`.
+  `rules.paths`) makes them all run again. Put art and UI folders the rules tests never read under `rules.ignore`, or
+  (3.00) set `rules.shards.ignore` to true for `focus.ignore`; the table in [ENGINE-TRACKS.md](ENGINE-TRACKS.md) says which setting moves which key.
 - **Landing a mixed batch in parts (2.99, `engines.<x>.landParts`, off by default).** When true and the rules check
   passed, a batch that holds lanes whose own changed paths give Play Mode `skip` (`play.focus.skip`) and lanes that need
   a play run lands in two rounds: part 1 the skip lanes (Play Mode skipped), then part 2 the rest on the target part 1
@@ -362,6 +366,10 @@ half as much machine time as the land runs. Five settings, all optional, in the 
     owed full run passes as shards but stays owed (`rules_full` says so, `meta.notFull`). `rules show` says it in plain
     words. With `rest` the run is `full`: green, it is kept as the tree's full pass, as one `test` run would be. The
     harness cannot check that `rest` really is the rest: write it as the negation of the other filters.
+  - A slow shard (3.00): a shard, part or whole run that has run more than twice its usual time (the median of its
+    last 5 recorded runs, green or red; none on record: no alarm) raises one `engine.rules.slow` event and one line in
+    `train status` and `rules show` while it runs: "Cat=Fees has run 41 min, 2.3 times its usual 18". Nothing is
+    ended; its time limit stays as it is.
   - Each shard command gets `STUDIO_RULES_MODE=shard`. `rules show` and `rules-plan` list the shards, which have a kept
     green (on this tree or from another tree) and each one's measured peak.
 - **A part's memory (2.98).** Every part, shard and whole command is sampled as its own kind (`rules <filter>`, see the
