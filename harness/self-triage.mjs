@@ -227,7 +227,9 @@ export function triageDone(since, events = readRecentEvents(20000)) {
   return events.filter((e) => /^selftriage\./.test(e.type || '') && (Date.parse(e.ts) || 0) >= since);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+// 3.0: the command part is an async function, not top-level await: code it calls imports a module that imports this
+// file back, and with a top-level await the command waited on itself (exit 13).
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
   const cmd = process.argv[2] || 'status';
   if (cmd === 'pass') {
     const a = await selfTriagePass();
@@ -240,4 +242,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   for (const [k, v] of Object.entries(cfg.fixes)) console.log(`  ${v.on === false ? 'off' : 'on '} ${k}: ${v.what || ''}`);
   const done = triageDone(Date.now() - 86400000);
   console.log(done.length ? `Last 24 h:\n${done.map((e) => `  ${String(e.ts).slice(11, 16)} ${e.msg}`).join('\n')}` : 'Last 24 h: nothing.');
-}
+})().catch((e) => { console.error(e?.stack || String(e)); process.exit(1); });

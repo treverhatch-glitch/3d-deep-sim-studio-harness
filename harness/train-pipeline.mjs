@@ -19,6 +19,7 @@ import { machineProfile, slotsFor, budgetState, jobClaim, admit, maxConcurrent, 
 import { spawnDetached } from './train-detach.mjs';
 import { pidAlive as alive, readJson } from './fsafe.mjs';
 import { isOff as off } from './helpers.mjs';
+import { trainAuto } from './train-auto.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const NEXT_BY = 'train-next';
@@ -247,8 +248,9 @@ export async function pipelineKick(root, { after, env = process.env, spawn: spaw
   try {
     const mode = pipelineMode(env);
     if (mode === 'off') return { started: false, why: 'STUDIO_TRAIN_PIPELINE=off' };
-    // 2.79 (b): a speculative train is a train start: `train auto off` stops it too (the one reader, train-daemon.mjs trainAuto).
-    const auto = (await import('./train-daemon.mjs')).trainAuto(root, env);
+    // 2.79 (b): a speculative train is a train start: `train auto off` stops it too. 3.0: read from the leaf, not from
+    // train-daemon.mjs: that file is the running command here, and importing it back left its top-level await unsettled.
+    const auto = trainAuto(root, env);
     if (!auto.on) return { started: false, why: auto.why };
     const next = readNextLock(root, { env });
     const lock = readTrainLock(root, { env });

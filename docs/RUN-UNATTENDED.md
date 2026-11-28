@@ -132,6 +132,22 @@ npm run studio:status
     is a decider's action: a person, a Producer/Director session or outside agent on a person's permission, or an agent
     under the owner's delegation for `janitor-lanes` (`npm run delegate -- grant <agent> --actions janitor-lanes …`; a `hold`
     delegation doesn't cover it).
+  - Engine work that landed (3.00): an engine task lands on its engine's target branch, never on main. A lane copy whose
+    task is done and whose engine branch (the `branch` in `.studio/engine/tasks.json`) is an ancestor of the engine's target
+    counts as landed ("landed on <target> (engine <x>)"; read from the engine repo's refs, no checkout), so its commits no
+    longer keep it. An open task, or a branch not on the target, is kept as before. The idle prune of the automatic run
+    does not take this case. A done, landed engine worktree with a small uncommitted edit (at most 20 changed lines in
+    tracked files, at most 20 new text files of 100 KB each) untouched for `disk.leftoverHours` (default 24, in
+    `studio/game.json`) is saved, by the roads that remove, as `.studio/lane-leftovers/<ID>-<date>.patch` (the `git diff` and the new files'
+    text) and read back before the worktree goes; the dry run lists it as "would save its N-line change as a patch, then
+    remove it". A larger or newer edit, or a patch that cannot be written, is kept and named. Both cases ride the roads above and add none: `--lanes --yes --by <name>`
+    (the owner's `janitor-lanes` grant) and the prune when short. The owner's list of deletes (`harness/owner-acts.mjs`) is
+    unchanged; a worktree with large uncommitted work stays the owner's to remove, because nothing keeps a copy of it. A dry
+    run removes nothing and writes nothing. The patch stays when the worktree goes: nothing removes a patch under
+    `.studio/lane-leftovers/` until a person does.
+  - Size (3.00): the status line says "lane copies 21 GB, engine worktrees 112 GB, measured 2 min ago". A walk cut by its
+    2 s cap says "at least" and names the last complete figure with its age; the janitor's own run (`--lanes`, and an
+    automatic run when the figure is over an hour old) measures with up to 2 minutes and writes the full figure.
   - Landed engine passes (2.79.1): `--yes` also removes an engine pass's worktree (`.lanes/engine/<task>`) once the engine
     train's `landed` event names its task, when clean and no session is on it (`janitor.engine_pass`; the branch stays). In
     the system temp folder it removes orphan copies named with a harness prefix (`studio-build-`) or one in
@@ -217,7 +233,11 @@ npm run studio:status
   claimed, commits, done, and without a done why: `task.start_refused`, never claimed, `task done` refused and by what, or
   claimed and committed nothing). After `STUDIO_NO_WORK_EXITS` (2; 0 off) such exits in a row (a stop, refresh, usage limit or
   provider error doesn't count) the launcher parks the task with that reason and tells the Producer; `npm run task --
-  unpark <ID> --by <name>` resets the count. A bug task's brief and done-check refusal name the regression:
+  unpark <ID> --by <name>` resets the count. 3.00: when those first sessions all never claimed the task on one road (tool and
+  model) and another road is free, the task starts once on that road before it is parked (`model.routed`, arm
+  `no-work-retry`); the park note names the roads tried. A road whose sessions never claimed 3 different tasks within an hour
+  (each under 3 minutes) is marked out for 60 minutes like a quota mark (`npm run budget -- clear <key>`), with one alert; a
+  studio with one road only alerts (`harness/no-work-road.mjs`). A bug task's brief and done-check refusal name the regression:
   `qa/regressions/<ID>.json`, its fields, `node qa/check-regressions.mjs --update` and
   `node qa/fails-before.mjs qa/regressions/<ID>.json "<fix>^"` (`harness/regression-howto.mjs`).
 - **Attempt ledger** (2.81, `harness/attempts.mjs`): every failed or owner-only hand-back is written to

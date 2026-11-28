@@ -18,6 +18,7 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 ### P-346 — timing checks fail under load in the online runs · open
 - **Evidence:** 16 November, four runs queued at once: "task lane gives each builder its own folder", "the supervisor starts a fresh agent per task", "2.77.0 (p, P9.6)" and "2.69.0 (q, 1)" each failed once and passed on the re-run of the failed job. Each re-run costs about 40 minutes.
 - **Workaround:** re-run the failed job and note it on the pull request. Do not queue four runs at once.
+- **3.0:** five more wait for the thing itself: "--lanes auto" and "a fresh agent per task" (the two most often red), `277p`, `284u` (a train cancel is now claimed once, a product fix) and `290b` (runs paired by marker files; the fixed stand-in length is gone). Still open: `2771a`, the tester drive, the director ping.
 - **2.98:** `290b` "two runs admitted ... their times overlap" failed on Windows in three online runs in a row: the stand-in land run lasted 0.4 s and each step's start-up had grown past it, so two runs started together no longer overlapped. The stand-in now lasts 2.5 s. `277p` "someone moves main" failed once on Linux and passed on a re-run. `284u` "train cancel" got two `cancelled` events once on Windows (the train announced its own cancel before it was ended): a race in the product, open.
 - **2.97:** `290b` "the second gate's script moves the target" failed once among 11 units run together on a 2-core machine with other tests running, and passed three times out of three alone.
 - **2.96:** the two supervisor-window checks ("two builders without lanes never run at once", "agent names never repeat across supervisor restarts") failed on Windows in the first online run of 2.95 and passed on the re-run; they now wait until one agent is live and then watch a window.
@@ -35,54 +36,6 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 ### P-373 — git allow-rules for a studio path with a space are not quoted · open (untested)
 - **Evidence:** found while writing `295c`: the `git -C <dir> ...` rules a start builds for agy and for Claude hold the lane's path unquoted. Whether the real tools match them against a quoted path is not known. A studio path without spaces is not affected.
 - **Workaround:** keep the studio in a path without spaces.
-
-### P-379 — a rules green was judged by a lane copy's working files and lost without a word · fixed 2.97
-- **Evidence:** a live studio, 20 November: a train's sharded check was green for four lanes; a porter session then edited the lane copy of one of them; the land run was not told, ran the whole rules stage again (about 50 minutes), and `rules.ahead` started nothing. No line said why. A lane copy is a checkout of the lane's branch, and the land run never sees its uncommitted files.
-- **Fix:** inputs from a lane copy are read at the lane's commit. A green that is not used and a check ahead that does not start each say why; `rules show` prints the check ahead's last outcome. A branch landed by name that moved after the check loses the green, on purpose. `qa/selftest-297a.mjs`.
-
-### P-380 — the union merge refused without saying why · fixed 2.97
-- **Evidence:** the same day: two lanes were deferred "conflicts ... in" two files both listed in `merge.union`. The rule had run and refused: in one file both lanes lengthen the same single line (a quoted list), and the rule took added lines only. The overseer read the silence as "the rule does not reach the batch's conflict check".
-- **Fix:** a line both sides only lengthen (one insertion each) is merged, ours' text then theirs'; a refusal names the file and line in the lane's `why`. `qa/selftest-297b.mjs`.
-
-### P-381 — a land run waited for the memory of a stage it skips · fixed 2.97
-- **Evidence:** the learned floor was 18.8 GB, from land runs that ran the rules stage and from the whole machine's used memory. A land run told the rules are green peaks near 10 GB in its own tree. With 14 GB always in use, 18.8 GB free never came: refused after 35 minutes. The overseer tuned the floor by hand.
-- **Fix:** the floor is the need of the kind about to run, from that kind's passed sampled runs; the owner's setting and the tuned floor still win. `qa/selftest-297c.mjs`. The old whole-machine learning stays as the fallback for a kind with no sampled run and for a studio with sampling off.
-
-### P-382 — a run too short to sample was stored as a peak of 0 GB · fixed 2.97
-- **Evidence:** 16 of 41 shards finish inside one 10 s sample interval; each was stored as `gb: 0`. With measured admission on, a 0 would admit anything.
-- **Fix:** stored as unknown (`gb: null`, `short: true`); old entries read the same way; admission falls back to the plan's number and says "too short to sample". `qa/selftest-297c.mjs`.
-
-### P-383 — a train that waited on a drain ran the old release over the new files; the upgrade merged a stale ref · fixed 2.97
-- **Evidence:** 20 November: the overseer drained to upgrade; a train process had started 30 seconds earlier and waited in memory; after `drain off` it took its lock and ran with 2.95 modules over 2.96 files (its 41 shard runs wrote no samples). The 2.96 guard reads train locks, and a waiting train holds none. The upgrade merged `origin/<branch>` as last fetched hours before: a commit already replaced, whose Windows checks then failed.
-- **Fix:** no train starts during a drain and `drain off` starts the waiting one; a train compares the harness it loaded with the one on disk as it takes its lock and starts again once; `--merge <remote>/<branch>` fetches first and a branch other than main needs `--not-main`. `qa/selftest-297d.mjs`. Untested on Windows: the detached restart.
-
-### P-384 — a lane-live window of 0 still called a lane "in use" for a few milliseconds · fixed 2.97 (cause not proven)
-- **Evidence:** pull request 99: on Windows `293b` "record" failed in both full online runs and passed in eight runs alone or after `290b`. The start after a session's end did not get the free pool name. `laneLive` read the clock, asked git, then compared the folder's time: with `STUDIO_LANE_LIVE_MIN=0` a write in between gave a time later than the clock, and "live". No run caught the state itself.
-- **Fix:** a window of 0 means none (`harness/worktree.mjs`); the check prints the lane folder's age when it fails, so a repeat shows the evidence.
-
-### P-385 — the daily full land run could not finish, and ran again at once · fixed 2.98 (the parts are the studio's to define)
-- **Evidence:** a live studio, 23 and 24 November: the full run on the target alone hit its 240-minute limit five times in a row. One editor process grew to 14 GB, free memory fell to 2.5 GB, the machine paged. A timeout was not counted as a run, so past `fullLandMaxHours` it ran at the end of every train and, with an empty queue, again at once. The overseer set both hours to 240 to stop it.
-- **Fix:** `engines.<x>.fullLand` (`parts`, `partTimeoutMin`, `backoffHours`): one land run per part (`STUDIO_LAND_PART`), a result per part kept by the target's tree, a try with no result backs off, and with lanes waiting an overdue run takes one part at the end of a train. `qa/selftest-298a.mjs`. What a part runs is the land script's.
-
-### P-386 — rules parts started together built the same output and went red on a locked file · fixed 2.98
-- **Evidence:** with `rules.focus.splitMax: 3`, two `dotnet test` parts built one project in one checkout at the same moment: `error CS2012 ... locked by 'VBCSCompiler'`. Two trains went red; the narrowing handed a task back for nothing.
-- **Fix:** one build per checkout, then every part with `--no-build` (`rules.build`, `rules.testAfterBuild`); a build fault is run again alone, and twice is "not judged": nothing is narrowed or handed back (`rules.infra`). `qa/selftest-298c.mjs`. Not run with a real `dotnet`.
-
-### P-387 — a train went on with the config it read at its start · fixed 2.98
-- **Evidence:** `splitMax` and `fullLandMaxHours` were changed while a train ran; it started a 4-hour full run and a split known to fail. Two trains were cancelled.
-- **Fix:** `engines.<x>` is read again before each step and a change is logged in one line. `qa/selftest-298b.mjs`.
-
-### P-388 — lanes that change nothing landed, and the first landing closed tasks with work left · fixed 2.98
-- **Evidence:** two lanes holding only a merge commit "landed" (the target gained only the land record). Unit tasks queued without `--slice` were closed by their first landing more than ten times; the overseer reopened each after an audit.
-- **Fix:** an empty lane is refused at the door and in the chain, and its task stays open. A task can carry a checklist: every landing is a slice until no item is open (`task checklist`, `--final`). `qa/selftest-298b.mjs`, `qa/selftest-298e.mjs`.
-
-### P-389 — one task, one lane: porters sat idle while a slice waited · fixed 2.98 (as `task split`, not a second lane)
-- **Evidence:** a unit's task counted as in progress for the hour or two its slice waited for a train. The overseer filed a second task per unit by hand and the landed work per train doubled.
-- **Fix:** `task split <ID> --every <n>` makes child tasks from the open checklist items; the parent closes when they do. A second lane under one task id was not built: about 150 places key engine work by the task. `qa/selftest-298e.mjs`.
-
-### P-390 — one slow lane at the head held fourteen quick ones; tagged lanes waited three days · fixed 2.98
-- **Evidence:** "class full, cap 8; 19 wait (14 skip, 5 full)": the quick lanes waited about two hours behind one. Two tag groups waited since 21 November while the queue sat empty overnight.
-- **Fix:** `batchSkipFirst` (4): the skip batch goes first, a full head is passed over twice at most. `tagsWhenIdle` (on): with no untagged lane waiting, the oldest tag group gets its own train, before any full run. `qa/selftest-298b.mjs`.
 
 ### P-391 — the main tool was marked out for four days from a session that never reached the model · fixed 2.98
 - **Evidence:** one output line with all-zero usage marked the tool out until 28 November while other sessions on it ran fine.
@@ -127,6 +80,51 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 ### P-401 — a session handed back a long list with no code; an ask stayed open after the owner had answered by acting · fixed 2.99
 - **Evidence:** "too big to finish in what this session had left", no commit. An ask about free disk stayed "waiting for the owner" for days after the disk was cleared.
 - **Fix:** the brief shows 8 open items and says one item at a time; the producer is told once to split a list over `task.checklistSplitAt` (8); an ask can carry `--clear-when "disk>=<GB>"`. `qa/selftest-299f.mjs`. An ask made before 2.99 has no condition and stays until it is answered.
+
+### P-402 — 2.99 made the train slower: the check ahead was waited for and then not used · fixed 3.0
+- **Evidence:** the studio's event log: landed per day 51 on 2.98, 37 and 24 on 2.99; a green train 67 then 74 minutes with 2.5 lanes; a train with a red lane 124 then 206 minutes. Train log, four times of four: "this train waits for its shard greens ..." then "0 shard green(s) kept by what they read went to train ...". In one train the wait was 63 minutes, and the same shard then ran again for 66. 2.99's `aheadFor` waited whenever the verdict was kept and shards were keyed by reads, without comparing a key.
+- **Fix:** the train compares the shard the check ahead may still be running with its own key, waits for that shard only, and otherwise ends the check ahead at once. `qa/selftest-300a.mjs`. A release is judged by the studio's numbers two days later, not by its checks.
+
+### P-403 — the two largest shards ran on every train · fixed 3.0 (needs one setting)
+- **Evidence:** twenty rules checks on 2.99: with 36 to 40 of 43 shards kept, 26 to 67 minutes each. The smoke and rest shards were keyed by the whole tree minus `rules.ignore`; `focus.ignore` (folders no rules test reads) was applied only to the loose files of mapped shards. The overseer's local patch `rules.shards.looseRestOnly` took a re-check from 43 shards to 1.
+- **Fix:** one rule for every shard's key; `looseRestOnly` folded in; `rules.shards.ignore` (off by default) applies `focus.ignore` to the whole-tree shards; `rules.shards.reads`; the log says which file moved a key. `qa/selftest-300a.mjs`.
+
+### P-404 — trains left nearly empty · fixed 3.0
+- **Evidence:** "batch 3 of 22 queued: class skip, cap 8; 19 wait (19 full)"; "batch 1 of 8 queued ... 7 wait"; lanes per train 4,4,6,6,3,6,9,2,4,1,9,1,3,2,1,0,1,1,2,3,1. The batch held one Play Mode class and was fixed at the train's start; a train of 3 left while 11 lanes queued minutes later.
+- **Fix:** one batch of every class, oldest first; late boarding until the land run starts; rule-only lanes land first by default. `qa/selftest-300j.mjs`.
+
+### P-405 — engine tasks were given the web game's folders; a split lost its track · fixed 3.0
+- **Evidence:** four engine art tasks got the same web files as their lane and all waited on one builder; lanes written in the main checkout's spelling matched nothing in the engine worktree (three hand-backs each); a planner's split dropped `meta.track` and the planner was refused when it set it; the finished parent needed an owner's step.
+- **Fix:** the lane of an engine task is guessed and checked in the engine repository's tree; children inherit; a planner sets track and lane on its split's parts only; a split parent closes itself. `qa/selftest-300b.mjs`.
+
+### P-406 — the janitor kept every landed engine lane · fixed 3.0
+- **Evidence:** 66 lane copies kept as "N commit(s) not on main" (engine work lands on the engine's target); disk under the floor, builders stopped; 48 removed by hand. Worktrees of done tasks with a one-line leftover edit kept for ever. Status showed 41.9 GB while 133 GB was used.
+- **Fix:** landed is judged where the task lands; a small leftover is saved as a patch first; the size counts engine worktrees. `qa/selftest-300c.mjs`.
+
+### P-407 — "known red" and "flaky" records never expired · fixed 3.0
+- **Evidence:** a known-red entry ten days old, fixed the day it was written; "red in 3 of 62 land runs" with 35 green runs since. Two tasks filed with nothing to do.
+- **Fix:** a known red is cleared by a run that ran its tests green, or by age and runs; flaky rates over the last 20 land runs. `qa/selftest-300d.mjs`.
+
+### P-408 — a train started by a finished task died in every studio without a supervisor · fixed 3.0
+- **Evidence:** `node harness/train-daemon.mjs run --wait 0` with a lane queued: exit 13, "Detected unsettled top-level await". `train-pipeline.mjs` imported `train-daemon.mjs`, the running command, dynamically. On main since 2.79; found by the new fresh-studio check on its first run. The import check resolved only helpers of the same file.
+- **Fix:** the switch lives in the leaf `harness/train-auto.mjs`; the import check follows a top-level await through the functions it calls, across modules.
+- **Two more of the same, found by the wider import check:** the self-triage pass (`harness/self-triage.mjs`), and an agent's own engine land run from the command line (`node harness/unity-gate.mjs --task`), which had died since 2.99 at the empty-lane test. Both command parts now run inside one async function.
+
+### P-409 — a task was parked after five sessions that never started work, all on one tool · fixed 3.0
+- **Evidence:** five `agent.session.end` events in a row: "no work on <task>: it never claimed <task> (no task start ran in the session)", 25 to 100 seconds each, all routed to one outside tool. The overseer took the task's lane for the cause.
+- **Fix:** before the park the task is started once on another tool; a tool that does this on three tasks in an hour is set aside for 60 minutes. `qa/selftest-300p.mjs`. Check a request's cause against the events before building for it.
+
+### P-410 — a waiting land run kept an old RAM floor, and standby memory did not count · fixed 3.0
+- **Evidence:** a land run refused three times over 1 h 45 m ("under the 12 GB floor") after the floor had been tuned down twice; about 5 GB of standby cache not counted.
+- **Fix:** the floor is read at every poll; Windows counts free plus standby; one event after two refusals. `qa/selftest-300n.mjs`.
+
+### P-411 — queued lanes blocked new work on their folders · fixed 3.0 (engine lanes)
+- **Evidence:** eleven branches queued, no new art task could start on those folders for a train's length. The claims were held from `task done --train` to the session's end, and the overlap advice told the producer to wait for the queued task to close.
+- **Fix:** a queued lane frees its claims; a new engine task starts built on it and waits for it. `qa/selftest-300k.mjs`.
+
+### P-412 — the overseer session was dark for two hours and nobody was told · fixed 3.0
+- **Evidence:** the overseer's tool signed it out; its loop ended with the session; the owner's messages went unanswered.
+- **Fix:** `watch.heartbeats`, one post when a named agent is silent, one when it is back, a catch-up. `qa/selftest-300f.mjs`.
 
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
@@ -503,3 +501,15 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **P-376** (fixed 2.96): a held lane at the head of the queue set the batch class and took a seat, train after train
 - **P-377** (fixed 2.96): a batch above `rules.maxLanes` left the land run without a green, silently
 - **P-378** (fixed 2.96): upgrades were merged while a train was running, twice from a branch
+- **P-379** (fixed 2.97): a rules green was judged by a lane copy's working files and lost without a word
+- **P-380** (fixed 2.97): the union merge refused without saying why
+- **P-381** (fixed 2.97): a land run waited for the memory of a stage it skips
+- **P-382** (fixed 2.97): a run too short to sample was stored as a peak of 0 GB
+- **P-383** (fixed 2.97): a train that waited on a drain ran the old release over the new files; the upgrade merged a stale ref
+- **P-384** (fixed 2.97): a lane-live window of 0 still called a lane "in use" for a few milliseconds
+- **P-385** (fixed 2.98): the daily full land run could not finish, and ran again at once
+- **P-386** (fixed 2.98): rules parts started together built the same output and went red on a locked file
+- **P-387** (fixed 2.98): a train went on with the config it read at its start
+- **P-388** (fixed 2.98): lanes that change nothing landed, and the first landing closed tasks with work left
+- **P-389** (fixed 2.98): one task, one lane: porters sat idle while a slice waited
+- **P-390** (fixed 2.98): one slow lane at the head held fourteen quick ones; tagged lanes waited three days

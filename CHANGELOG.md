@@ -4,6 +4,26 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.0.0] — 2026-11-29
+Trains that leave full: the overseer's ten requests after two days on 2.99 (which had not made the train faster), and
+the maintainer's bar for 3.0. Details: docs/RELEASE-3.0.0.md.
+- **A shard runs again only when a file it reads changed** (`rules.shards.ignore`, `looseRestOnly`, `reads`), the log
+  says which file, and the check ahead is waited for only when its shard can be used.
+- **One train carries everything queued** up to the cap (`batchGroup` and `batchSkipFirst` are gone), **boards late**
+  until the land run starts (`board`, `boardRounds`, `boardMaxMin`), and lands rule-only lanes first by default.
+- **A queued lane frees its folders**; a new engine task starts built on it (`stackDepth`).
+- **The RAM floor** is read at every attempt and counts standby memory; **`train status`** shows stages, an expected
+  finish and the slowest shard; a slow shard raises an alarm.
+- **Engine tasks get engine folders**; a split's children keep track, priority and lane; a split parent closes itself.
+- **The janitor knows landed engine work**; known reds and flaky rates expire; a task whose sessions never start work
+  is tried on another tool.
+- **New:** a heartbeat for a named agent with a catch-up; pictures posted after a landing (`afterLand`) and a preview
+  without a train; the first train after an upgrade as a trial; `npm run page` for the owner.
+- **The online checks** run the engine train against a real Godot and build a studio from nothing; that check found a
+  train that had died in every studio without a supervisor since 2.79 (fixed).
+- **Removed:** `batchGroup`, `batchSkipFirst`, `engines.<x>.shots` (an `afterLand` step does it). Two more commands
+  that waited on themselves are fixed, one of them an agent's own engine land run since 2.99.
+
 ## [2.99.0] — 2026-11-26
 Mixed trains that don't stall, checks that run only what changed: the overseer's 14 items after two days on 2.98, with
 the owner's order to cut what is not used. Details: docs/RELEASE-2.99.0.md.
@@ -58,22 +78,9 @@ Details: docs/RELEASE-2.97.0.md.
 - **The upgrade fetches before it merges,** and a branch other than the remote's main needs `--not-main`.
 - Harness code is 271 lines larger than 2.96 (18 files, one new module); no feature removed.
 
-## [2.96.0] — 2026-11-20
-Measured memory and CPU, and each test once per tree (the overseer's 16 items; the owner: use 32 GB well first).
-Red rules checks had taken up to 413 minutes because every narrowing step re-ran the whole suite.
-Details: the 2.96.0 release notes, in git history.
-- **Every run is sampled** (its own process tree and the machine); a cost per job kind; `machine.admit: "measured"`
-  admits by reservation against measured RAM and a CPU cap, and stops pairs that are slower together. Off by default.
-- **A red rules check narrows with the failing tests only;** one whole check decides. One green per tree is used by
-  the owed run, the check ahead and the land run. A sliced check ends with a whole one.
-- **`blame` reads the failure's words; `rules.ratchets`** get their own hand-back kind.
-- **Held lanes are left out before the batch is picked; `merge.union`** merges list files that only grow.
-- **Landings post themselves; `npm run engine -- test-cost`; `play-plan --propose`; the refill counts startable tasks.**
-- **`npm run agent -- smoke`; `npm run upgrade` refuses while a train runs.**
-- **Size:** harness code is 1,497 lines larger than 2.95; a War Room remnant and two dead exports removed.
-
 ## Earlier releases (one line each; the full text is in git history: git log -p -- CHANGELOG.md)
 
+- **2.96.0** (2026-11-20): Measured memory and CPU per run, each rules test once per tree, a red rules check narrowed by the failing tests' names; held lanes left out before the pick; landing posts.
 - **2.95.0** (2026-11-18): The full rules check in shards (`rules.shards`, a green kept per shard) and a playtest build in one command; `Systems ON: n of m` on the status pages.
 - **2.94.0** (2026-11-18): The next batch is checked while the land run runs (`rules.ahead`); scorecards tell landed from closed; one count for "engine tasks that can start".
 - **2.93.0** (2026-11-18): One rules check per train. The check runs the batch first and a landed tree keeps its green; any agent can port for the engine; `task after`, `train slice`, `task duplicate`; a command past its time limit is ended with everything it started.

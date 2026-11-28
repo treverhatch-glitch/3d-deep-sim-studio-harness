@@ -1,7 +1,7 @@
 /**
  * qa/selftest-298b.mjs — 2.98 (b): the engine train's queue. The train reads engines.<x> again before each step (a change
  * between the rules check and the land run is used and logged); a lane whose tree adds nothing is handed back as an empty
- * lane and refused at the queue door; a full head waits for a skip batch (engines.<x>.batchSkipFirst, at most twice);
+ * lane and refused at the queue door; 3.00 (j): a full head and skip lanes ride one batch (batchSkipFirst is not read);
  * with no untagged lane the automatic start takes the oldest tag group (engines.<x>.tagsWhenIdle).
  * Scaffolding as qa/selftest-296c.mjs (a studio copy, made-up engine repos, a stand-in for the land script).
  */
@@ -103,7 +103,6 @@ const deps = { handBack: (lane) => handed.push(lane.task), close: (lane) => { cl
 const r = await runUnityTrain({ root: process.cwd(), log: (m) => logs.push(String(m)), deps });
 console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, deferred: r.deferred, handed, closed, message: r.message, batch: r.batch, logs: logs.filter((l) => /config changed|empty lane|batch/.test(l)) }));`;
   const J = (x) => JSON.stringify(x).slice(0, 2800);
-  const startCls = () => evs(/^task\.train\.unity\.start$/).map((e) => e.meta?.cls || null);
 
   try {
     // ================= (b1) a setting changed during the train =================
@@ -141,7 +140,7 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
         door.ok === false && door.error === 'empty' && /empty lane: nothing to land \(its tree adds nothing over port\/main\)/.test(door.message || '') && !door.queued?.length, J({ door })]);
     }
 
-    // ================= (b4, b5) a full head and quick lanes =================
+    // ================= (b4, b5) 3.00 (j): a full head and quick lanes ride one batch =================
     const PLAY = { focus: { skip: ['^Game/Rules/'] } };
     const quick = Object.fromEntries([2, 3, 4, 5, 6].map((n) => [`port/r${n}`, { [`Game/Rules/R${n}.cs`]: `r${n}\n` }]));
     const lanes8 = [['T-81', 'art/x'], ...[2, 3, 4, 5, 6].map((n) => [`T-8${n}`, `port/r${n}`])];
@@ -152,22 +151,21 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
       setEngines({ unity: cfgFor(E, ctl, { play: PLAY, batchGroup: 'play', batchMax: 2, batchSkipFirst: 1 }) });
       queue(E, lanes8);
       const r1 = probe(TRAIN());
-      const pass1 = (readJson(qFile) || []).find((e) => e.task === 'T-81')?.passedOver;
       const r2 = probe(TRAIN());
-      const r3 = probe(TRAIN());
-      await guard('2.98 (b4) head T-81 is class full and five skip lanes wait: the skip batch goes first and the batch line says so; the full head is passed over twice (the count on its queue entry), then it goes on the third train (fails before this fix: the full lane rode alone first)', () => [
-        r1.landed?.join() === 'T-82,T-83' && /the head T-81 is class full and 5 skip lanes wait: the skip batch goes first/.test(r1.batch || '') && pass1 === 1
-          && r2.landed?.join() === 'T-84,T-85' && r3.landed?.join() === 'T-81' && startCls().join() === 'skip,skip,full' && qTasks().join() === 'T-86', J({ r1, r2, r3, pass1, cls: startCls() })]);
+      const note = (r) => (r.logs || []).filter((l) => /no longer read/.test(l));
+      await guard('3.00 (j) b4: with batchGroup and batchSkipFirst still set, head T-81 (class full) and the skip lanes behind it ride one batch, oldest first (T-81, T-82, then T-83, T-84), nothing is passed over, and each train logs once that both settings are no longer read (fails before this fix: the skip batch went first and the full head was passed over twice)', () => [
+        r1.landed?.join() === 'T-81,T-82' && r2.landed?.join() === 'T-83,T-84' && !/class|skip batch/.test(`${r1.batch} ${r2.batch}`) && !(readJson(qFile) || []).some((e) => e.passedOver)
+          && note(r1).length === 1 && /engines\.unity\.batchGroup and engines\.unity\.batchSkipFirst are no longer read/.test(note(r1)[0]) && note(r2).length === 1, J({ r1, r2 })]);
     }
     {
       resetState();
       const E = engineRepo({ 'Art/logo.txt': 'logo\n' }, { 'art/x': { 'Art/logo.txt': 'logo2\n' }, ...quick });
       const ctl = path.join(T, 'ctl-noskip');
-      setEngines({ unity: cfgFor(E, ctl, { play: PLAY, batchGroup: 'play', batchMax: 2, batchSkipFirst: 0 }) });
+      setEngines({ unity: cfgFor(E, ctl, { play: PLAY, batchMax: 2 }) });
       queue(E, lanes8);
       const r1 = probe(TRAIN());
-      await guard('2.98 (b5) batchSkipFirst 0 keeps the order as it was: the full head T-81 goes first, by itself (fails if the setting could not turn the rule off)', () => [
-        r1.landed?.join() === 'T-81' && startCls().join() === 'full' && !/skip batch goes first/.test(r1.batch || ''), J({ r1, cls: startCls() })]);
+      await guard('3.00 (j) b5: with neither setting the same queue lands T-81, T-82 first and the log has no notice (fails if the notice were said to a studio that never set them)', () => [
+        r1.landed?.join() === 'T-81,T-82' && !(r1.logs || []).some((l) => /no longer read/.test(l)), J({ r1 })]);
     }
 
     // ================= (b6) tag groups when the queue is otherwise empty =================

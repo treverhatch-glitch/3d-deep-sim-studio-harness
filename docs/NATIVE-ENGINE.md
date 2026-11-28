@@ -88,8 +88,11 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   nothing of it is kept (also on `train cancel`, or a land run that dies out of memory, which is then retried without
   it). Landed, the next train finds the kept result for the same tree (its rules log line says so) or waits for the run
   still going. 2.99: the next train picks its batch the normal way, lanes queued since included. With
-  `rules.shards.keep` "reads" it waits for the check ahead and keeps its shard greens: only the shards whose files the
-  new lanes change run. Without "reads", the check ahead answers only the tree it checked, so the train takes the checked
+  `rules.shards.keep` "reads" it keeps the check ahead's shard greens: only the shards whose files the new lanes
+  change run. 3.00: once its land run answered, the check ahead starts no shard, so at most one still runs. The train
+  compares that shard's key in its own tree: the same, it runs its other shards first and waits for that one only
+  (its log names it and its usual minutes); not the same, or none running, the check ahead is ended at once (its
+  finished greens stay) and the log says why. `lent` counts the greens whose key is the same in the train's tree. Without "reads", the check ahead answers only the tree it checked, so the train takes the checked
   set only when the normal pick is not larger (its log says which road and why). A green from the check ahead never
   answers a tree it did not check. `rules show` names the last outcome: `used` (same tree) or `lent` (how many shard
   greens went to the next train). A red ahead is only a red for that tree: it hands nobody back.
@@ -116,9 +119,10 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   itself): the land run runs its own rules stage. A studio with one whole rules command is not checked again: its land
   script's own stage may be the cheaper run. Shards kept by what they read (`keep: "reads"`) also read the files no
   shard takes, and the `rest` shard reads the whole tree: a dropped lane whose files are outside `rules.ignore` (or
-  `rules.paths`) makes them all run again. Put art and UI folders the rules tests never read under `rules.ignore`.
-- **Landing a mixed batch in parts (2.99, `engines.<x>.landParts`, off by default).** When true and the rules check
-  passed, a batch that holds lanes whose own changed paths give Play Mode `skip` (`play.focus.skip`) and lanes that need
+  `rules.paths`) makes them all run again. Put art and UI folders the rules tests never read under `rules.ignore`, or
+  (3.00) set `rules.shards.ignore` to true for `focus.ignore`; the table in [ENGINE-TRACKS.md](ENGINE-TRACKS.md) says which setting moves which key.
+- **Landing a mixed batch in parts (2.99, `engines.<x>.landParts`; 3.00: on by default, `false` turns it off).** When
+  the rules check passed, a batch that holds lanes whose own changed paths give Play Mode `skip` (`play.focus.skip`) and lanes that need
   a play run lands in two rounds: part 1 the skip lanes (Play Mode skipped), then part 2 the rest on the target part 1
   moved. Part 1's green comes from a kept full pass of its tree or from the check of its own tree (above); part 2's tree
   is the checked tree again, so its kept results answer. The batch is split only when that is cheap: a kept full pass
@@ -127,6 +131,7 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   part 1 of 2 (skip lanes)"), the `land_parts` event and the `landed` events say which part ran. The cost: the land
   script's Edit Mode stage (and its own fixed start-up) runs once per part; what it saves is the skip lanes' wait for
   the other lanes' Play Mode.
+  A studio with no `play.focus` has no skip lanes: nothing is split and nothing new is logged.
 - A red batch is narrowed with the same cheap check: the first prefix that is red names its last lane. That lane is
   handed back with cause `rules`, the failing test names and the command's last lines, and the rest is checked again.
   `STUDIO_ENGINE_RULES_MAX_RUNS` (12) bounds the runs for one batch; past it the lanes left go to the land run unjudged.
@@ -183,8 +188,11 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   rule test(s): <first test>`, role `engine-porter`, P1, on the engine track, with the failing names in its handoff note,
   and writes `task.train.<x>.target_red_task` (warn). It is filed once per distinct red: a list that shares half or more
   of its names with an open red is the same red. The record is `.studio/engine/<x>-target-red.json`; a green result from
-  the same source clears it, a done or dropped task lets the next red file a new one. `train status` shows
-  `Target red: T-xxx`. `STUDIO_ENGINE_TARGET_RED_TASK=off` files nothing.
+  3.00: an entry goes when a later run ran all its tests and they passed (a full land run, a by-name land run
+  that named them all, a full rules run), with one `target_red_cleared` event that says why. A run red on one of its
+  tests keeps it with a new `redAt`. If no run can say so, it goes after `engines.<x>.knownRedDays` (default 7) with no
+  red and 5 land runs ("not red in N runs since <date>"). A done or dropped task lets the next red file a new one.
+  `train status` shows `Target red: T-xxx (n test(s), from <source>, <d> day(s) old ...)`. `STUDIO_ENGINE_TARGET_RED_TASK=off` files nothing.
 - Each batch writes one `engine.rules` event (runs, minutes, lanes kept and refused).
 - **A lane's own check.** `task done` runs an engine check only when `"quickCheck"` is set: set it to a compile (for
   Unity `dotnet build tools/SimTests`), which takes seconds and stops a lane that does not compile outside the editor;
@@ -359,6 +367,10 @@ half as much machine time as the land runs. Five settings, all optional, in the 
     owed full run passes as shards but stays owed (`rules_full` says so, `meta.notFull`). `rules show` says it in plain
     words. With `rest` the run is `full`: green, it is kept as the tree's full pass, as one `test` run would be. The
     harness cannot check that `rest` really is the rest: write it as the negation of the other filters.
+  - A slow shard (3.00): a shard, part or whole run that has run more than twice its usual time (the median of its
+    last 5 recorded runs, green or red; none on record: no alarm) raises one `engine.rules.slow` event and one line in
+    `train status` and `rules show` while it runs: "Cat=Fees has run 41 min, 2.3 times its usual 18". Nothing is
+    ended; its time limit stays as it is.
   - Each shard command gets `STUDIO_RULES_MODE=shard`. `rules show` and `rules-plan` list the shards, which have a kept
     green (on this tree or from another tree) and each one's measured peak.
 - **A part's memory (2.98).** Every part, shard and whole command is sampled as its own kind (`rules <filter>`, see the
@@ -607,10 +619,12 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   nothing else is red. Each use is a `task.train.<x>.known_red` event naming the tests and the probe that proved them.
   After a probe found the target red, the train tries one more run by name with them named before it waits for the
   target. Never a test that is not on `flakyTests`; nothing is ever left out by the harness itself.
-- **The flake record (2.86).** `.studio/train/<x>-flakes.json` keeps, per listed flaky test, the land runs whose
-  result for it is known (it failed, or the run passed with it in: a full Play Mode stage, a full run, a retry or probe
-  that named it) and its reds, and the last probe on the target. `train status` says "<test> red in R of N land runs:
-  fix it or it will keep costing runs" once it has been red twice.
+- **The flake record (2.86).** `.studio/train/<x>-flakes.json` keeps, per listed flaky test, the outcome of its
+  last 20 land runs, none older than 7 days (a run counts when its result for the test is known: it failed, or the run
+  passed with it in: a full Play Mode stage, a full run, a retry or probe that named it), and the last probe on the
+  target. `train status` says "<test> red in R of the last N land runs (last red 23 Nov): fix it or it will keep costing
+  runs" while one run in the window is red; a test with none is not listed. The code is `harness/engine-flakes.mjs`; the
+  file of 3.0 and older (counts for ever) is read as a window that starts at its last red when that is inside 7 days.
 - **The green record (2.86).** `.studio/train/<x>-green.json` (200 at most) keeps the trees of runs of the target alone
   that passed (tree, target tip, kind: a probe of which tests, or the full run). The same run on the same target is not
   run again (`task.train.<x>.green_reused`, and the log says so). A landing run is not looked up: once it passes, the

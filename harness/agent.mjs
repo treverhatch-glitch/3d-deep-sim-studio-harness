@@ -36,7 +36,7 @@ import { taskType } from './done-check.mjs';
 import { listLocks, release, claim, renewOwner, tooBroad, holderGone } from './lock.mjs';
 import { AGY_STREAM_FLAGS, agyStreamOn, agyStreamWanted, userLine, driveAgyStream, taskStillOpen, streamFailure, readStreamRecord, writeStreamRecord, streamRecordHolds, STREAM_RECORD } from './agy-stream.mjs';
 import { savePatch } from './wip.mjs';
-import { laneList, laneEntries, readHolds, laneOf } from './task-hold.mjs';
+import { laneList, laneEntries, readHolds, laneOf, cooldown, inAnyTrain, stackFor, recordStack } from './task-hold.mjs';
 import { regionOnlyFiles } from './lane-regions.mjs';
 import { engineLaunch, syncEngineTarget, engineWork, targetMergeCommand, engineTask, isEngineRole } from './engine-tracks.mjs';
 import { mainRoot, laneWantsCopy, lanelessWantsCopy, laneShareDirs, createLaneCopy, removeLaneCopy, unmerged, rememberTaskBranch, worktreeSupport, isLaneWorktree, LANES_DIR, laneLive } from './worktree.mjs';
@@ -54,7 +54,6 @@ import { rescueOf, rescueModelFor } from './rescue.mjs';
 import { reviewLaunch, studioRoot } from './review-family.mjs';
 import { toolForModel, toolByShape, toolMismatch, toolCapabilities } from './model-tool.mjs';
 import { startReviewAsk } from './review-ask.mjs';
-import { cooldown, inAnyTrain } from './task-hold.mjs';
 import { mapStale, writeMap } from './map.mjs';
 import { pitfallsForPrompt } from './pitfalls.mjs';
 import { recordFollow } from './scorecard.mjs';
@@ -71,6 +70,7 @@ import { toolCmd } from './spend-guard.mjs';
 import { pickTool, readBudget, budgetStopFor } from './budget.mjs';
 import { STOP_NOTE, loopHandBacks, parkOnce } from './busy.mjs';
 import { sessionOutcome, parkIfNoWork, holdIfSameRefusal } from './session-outcome.mjs';
+import { freeRoads } from './no-work-road.mjs';
 import { PLANNING_OUTCOME_ROLES, boardEventsBy } from './wake-gate.mjs';
 import { startRefusal, sameBlocker, recordAttempt } from './attempts.mjs';
 import { sleepMs, writeAtomic } from './fsafe.mjs';
@@ -916,7 +916,7 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
     try { holdIfSameRefusal(agent, readRecentEvents(20000), { park: parkOnce }); } catch { /* a help, never a crash */ }
   }
   if (outcome?.counts && (outcome.noWork || outcome.stuck)) {
-    try { parkIfNoWork(outcome.task, readRecentEvents(20000), { park: parkOnce, ask: (m) => postAsk({ agent: 'launcher', to: 'producer', task: outcome.task, subject: 'parked', msg: m }) }); } catch { /* the park is a help, never a crash */ }
+    try { parkIfNoWork(outcome.task, readRecentEvents(20000), { park: parkOnce, freeRoads, ask: (m) => postAsk({ agent: 'launcher', to: 'producer', task: outcome.task, subject: 'parked', msg: m }) }); } catch { /* the park is a help, never a crash */ }
   }
   jobDone({ kind: 'session', id: agent, agent, task: s0.task || tasks[0] || null, code: code ?? null, result: stop ? (stop.kind === 'pause' ? 'paused' : 'stopped') : bad ? 'fail' : 'pass', ms: Date.parse(s0.startedAt) ? Date.now() - Date.parse(s0.startedAt) : null, tail: reason, log: s0.log || null, extra: { role: role || null, handed: handed.map((h) => h.task) } });
   // Which skills and pitfall lines this session was given, and whether its log shows it used them (telemetry only).
@@ -2262,8 +2262,13 @@ export function agentLog(agent, tail = 60, { raw = false } = {}) {
 export function launchEngineLane({ task, agent, role = null }) {
   if (!task || /^(off|0|false|no)$/i.test(String(process.env.STUDIO_ENGINE_LANES || ''))) return null;
   try {
-    const r = engineLaunch({ task, agent, role });
+    // 3.00 (k): a task whose folders a lane frozen in the engine queue holds is built on that lane (stacked) and waits for it.
+    let plan = null;
+    try { plan = stackFor(task, { q: parseNextQueue() }); } catch { plan = null; }
+    const r = engineLaunch({ task, agent, role, from: plan?.base ? { task: plan.base, branch: plan.branch, head: plan.head } : null });
     if (!r) return null;
+    if (r.stacked && !r.error) recordStack(task, plan, agent);
+    else if (plan?.not && !r.error) r.note = `${r.note || ''} (Not stacked: ${plan.not}.)`.trim();
     // No worktree means no code access: the launch is refused (runAgent), it never runs blind.
     if (r.error) { emitEvent({ type: 'engine.lane', agent, task, status: 'warn', msg: `${agent}: no engine worktree for ${task}: ${r.error}`.slice(0, 400) }); return { note: `Your task is an engine pass, but its worktree couldn't be made: ${r.error}. Fix that first, or hand it back with a note.`, refuse: r.error }; }
     emitEvent({ type: 'engine.lane', agent, task, msg: `${agent}: ${task} works in ${r.dir.split(path.sep).join('/')} on ${r.branch}${r.created ? ' (new)' : ''}${r.sparse?.length ? ` (sparse: ${r.sparse.join(', ')})` : ''}`.slice(0, 400), meta: { dir: r.dir, branch: r.branch, repo: r.repo, ...(r.sparse?.length ? { sparse: r.sparse } : {}) } });

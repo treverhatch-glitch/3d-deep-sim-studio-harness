@@ -27,9 +27,10 @@ export function noWorkLimit(env = process.env) {
  * started carry the task's id. counts: false for a session a person stopped, that refreshed, hit a usage limit or a
  * provider error (those have their own handling and aren't "no work").
  */
-export function sessionOutcome({ agent, task, startedAt, events = [], commits = 0, counts = true }) {
+export function sessionOutcome({ agent, task, startedAt, events = [], commits = 0, counts = true, endedAt = Date.now() }) {
   if (!task) return null;
   const t0 = Date.parse(startedAt) || 0;
+  const ms = t0 ? Math.max(0, endedAt - t0) : null;
   const mine = events.filter((e) => e.task === task && since(e, t0));
   const done = mine.some((e) => e.type === 'task.done');
   const claimed = mine.some((e) => e.type === 'task.start' && e.agent === agent);
@@ -51,8 +52,8 @@ export function sessionOutcome({ agent, task, startedAt, events = [], commits = 
   const stuck = !done && Boolean(notDone);
   // 2.86: refused by the hooks check only, for commits that are not the task's own (task.not_done meta.foreign, task.mjs):
   // the harness's refusal, not the session's work. It counts toward no task's park, hold or breaker (handback-kind.mjs).
-  if (!done && notDone?.meta?.foreign && !commits) return { task, claimed, commits, done, noWork, stuck, counts: false, foreignRefusal: true, why };
-  return { task, claimed, commits, done, noWork, stuck, counts: Boolean(counts), why };
+  if (!done && notDone?.meta?.foreign && !commits) return { task, claimed, commits, done, noWork, stuck, counts: false, foreignRefusal: true, why, ms };
+  return { task, claimed, commits, done, noWork, stuck, counts: Boolean(counts), why, ms };
 }
 
 /**
@@ -62,6 +63,7 @@ export function sessionOutcome({ agent, task, startedAt, events = [], commits = 
 export function noWorkInARow(task, events = []) {
   let n = 0;
   const why = [];
+  const roads = [];
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const e = events[i];
     if (e.task === task && (e.type === 'task.done' || e.type === 'task.unblocked' || (e.type === 'task.hold' && /unparked/.test(e.msg || '')))) break;
@@ -70,20 +72,37 @@ export function noWorkInARow(task, events = []) {
     if (!(o.noWork || o.stuck)) break;
     n += 1;
     why.push(`${e.agent}: ${o.why}`);
+    roads.push({ tool: e.meta?.tool || 'unknown', model: e.model || '', never: !o.claimed && !o.commits });
   }
-  return { n, why };
+  return { n, why, roads };
+}
+
+/** A road is the tool and model a session ran on, named for a person. */
+export const roadName = (r) => (r.model ? `${r.model} (${r.tool})` : r.tool);
+
+/** The one road the newest `limit` sessions of a run all ran on, each without ever claiming the task; else null. */
+export function oneRoadRun(run, limit) {
+  const last = run.roads.slice(0, limit);
+  if (!limit || last.length < limit || !last.every((r) => r.never && r.tool === last[0].tool && r.model === last[0].model)) return null;
+  return { tool: last[0].tool, model: last[0].model };
 }
 
 /**
  * After a session's end is recorded: park the task when it has ended with no work STUDIO_NO_WORK_EXITS times in a row.
  * park(task, parked, { by, msg }) is busy.mjs parkOnce; ask(msg) tells the Producer. Returns the reason, or null.
+ * 3.00: when the first `limit` sessions all ran on one road without claiming, and freeRoads(road) names another road, it
+ * is not parked yet: the supervisor tries that road once (no-work-road.mjs). A park then names the roads tried.
  */
-export function parkIfNoWork(task, events, { park, ask = () => {}, env = process.env, now = Date.now() } = {}) {
+export function parkIfNoWork(task, events, { park, ask = () => {}, freeRoads = () => [], env = process.env, now = Date.now() } = {}) {
   const limit = noWorkLimit(env);
   if (!task || !limit) return null;
   const run = noWorkInARow(task, events);
   if (run.n < limit) return null;
-  const why = `${run.n} sessions in a row ended with no work (STUDIO_NO_WORK_EXITS=${limit}); the last: ${run.why[0]}. Fix what stops it (or say what the task needs), then npm run task -- unpark ${task} --by <name>`;
+  const one = run.n === limit ? oneRoadRun(run, limit) : null;
+  if (one && freeRoads(one, { task, env, now }).length) return null;
+  const names = [...new Set(run.roads.map(roadName).reverse())];
+  const tried = names.length > 1 ? `; roads tried: ${names.join(', ')}` : run.roads.every((r) => r.never) ? `; all ${run.n} sessions ran on one model, ${names[0]}, and no other road was free` : '';
+  const why = `${run.n} sessions in a row ended with no work (STUDIO_NO_WORK_EXITS=${limit}); the last: ${run.why[0]}${tried}. Fix what stops it (or say what the task needs), then npm run task -- unpark ${task} --by <name>`;
   if (!park(task, { by: 'launcher', why, at: new Date(now).toISOString() }, { by: 'launcher', msg: `Parked ${task}: ${why}`.slice(0, 600) })) return null;
   ask(`${task} is parked: ${why}`.slice(0, 600));
   return why;

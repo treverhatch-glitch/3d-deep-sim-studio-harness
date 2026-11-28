@@ -100,7 +100,6 @@ const deps = { board: () => JSON.parse(fs.readFileSync(${JSON.stringify(boardFil
 const r = await runUnityTrain({ root: process.cwd(), log: (m) => logs.push(String(m)), deps });
 console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, deferred: r.deferred, held: r.held || null, union: r.union || null, handed, message: r.message, batch: r.batch, logs: logs.filter((l) => /held|union|batch|picked again/.test(l)) }));`;
   const J = (x) => JSON.stringify(x).slice(0, 2800);
-  const startCls = () => evs(/^task\.train\.unity\.start$/).map((e) => e.meta?.cls || null);
   const PLAY = { focus: { map: [{ match: '^Game/Sim/([A-Za-z]+)/', filter: 'Game.PlayTests.$1' }], smoke: 'Game.PlayTests.Smoke', join: ';' } };
   const files0 = { 'Game/Sim/Fees/Fees.cs': 'class Fees { }\n', 'Game/Sim/registry.txt': 'list:\n  a\nend\n', 'notes.txt': 'n\n', 'Art/logo.txt': 'logo\n' };
 
@@ -112,7 +111,7 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, def
       setHolds({ 'T-11': { after: ['T-9'] } });
       const E = engineRepo(files0, { 'art/x': { 'Art/logo.txt': 'logo2\n' }, 'port/a': { 'Game/Sim/Fees/A.cs': 'a\n' }, 'port/b': { 'Game/Sim/MapNav/B.cs': 'b\n' }, 'port/c': { 'Game/Sim/Fees/C.cs': 'c\n' } });
       const ctl = path.join(T, 'ctl-held');
-      setEngines({ unity: cfgFor(E, ctl, { play: PLAY, batchGroup: 'play', batchMax: 2 }) });
+      setEngines({ unity: cfgFor(E, ctl, { play: PLAY, batchMax: 2 }) });
       queue(E, [['T-11', 'art/x'], ['T-12', 'port/a'], ['T-13', 'port/b'], ['T-14', 'port/c']]);
       const r1 = probe(TRAIN());
       const q1 = qTasks();
@@ -120,8 +119,8 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, def
       const heldEv = evs(/^task\.train\.unity\.held$/);
       const st = spawnSync(process.execPath, ['harness/task.mjs', 'train', 'status', '--engine', 'unity'], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 });
       const said = out(st).split('\n').filter((l) => /^\s*T-11\b/.test(l));
-      await guard('2.96 (c1) a queued lane that waits for another task (task after) is left out before the pick: it sets no class and takes no seat, the other class rides on a full batch (T-12, T-13 of class focus, cap 2); the held lane stays queued, is not deferred and not handed back (fails before this fix: the held head was picked first, set the class to full, took a seat and was deferred, and nothing landed)', () => [
-        r1.landed?.join() === 'T-12,T-13' && !r1.deferred?.length && !r1.handed?.length && startCls()[0] === 'focus' && q1.join() === 'T-11,T-14' && r1.held?.[0]?.task === 'T-11', J({ r1, q1, cls: startCls() })]);
+      await guard('2.96 (c1) a queued lane that waits for another task (task after) is left out before the pick: it takes no seat, the next two lanes fill the batch (T-12, T-13, cap 2); the held lane stays queued, is not deferred and not handed back (fails before this fix: the held head was picked first, took a seat and was deferred, and nothing landed)', () => [
+        r1.landed?.join() === 'T-12,T-13' && !r1.deferred?.length && !r1.handed?.length && q1.join() === 'T-11,T-14' && r1.held?.[0]?.task === 'T-11', J({ r1, q1 })]);
       await guard('2.96 (c2) the held lane makes one event the first time it is left out, not one per train, and train status lists it once as "T-11 held: waits for T-9 (task after)" (fails before this fix: a deferred event every train, and status listed it as a lane waiting for the next train)', () => [
         r2.landed?.join() === 'T-14' && heldEv.length === 1 && heldEv[0].task === 'T-11' && said.length === 1 && /^T-11 held: waits for T-9 \(task after\)/.test(said[0]), J({ r2, n: heldEv.length, said, st: out(st).slice(-800) })]);
       setDone(['T-9']);
@@ -137,11 +136,11 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, def
       setHolds({});
       const E = engineRepo(files0, { 'art/x': { 'Art/logo.txt': 'logo-lane\n' }, 'port/a': { 'Game/Sim/Fees/A.cs': 'a\n' }, 'port/b': { 'Game/Sim/MapNav/B.cs': 'b\n' } }, { 'Art/logo.txt': 'logo-target\n' });
       const ctl = path.join(T, 'ctl-conflict');
-      setEngines({ unity: cfgFor(E, ctl, { play: PLAY, batchGroup: 'play', batchMax: 2 }) });
+      setEngines({ unity: cfgFor(E, ctl, { play: PLAY, batchMax: 2 }) });
       queue(E, [['T-21', 'art/x'], ['T-22', 'port/a'], ['T-23', 'port/b']]);
       const r1 = probe(TRAIN());
-      await guard('2.96 (c4) a head that conflicts with the target is handed back and does not decide the class: the batch is picked again without it and T-22, T-23 (class focus, cap 2) land on the same train (fails before this fix: the head set class full, rode alone and was handed back; nothing landed)', () => [
-        r1.handed?.join() === 'T-21' && r1.landed?.join() === 'T-22,T-23' && startCls()[0] === 'focus' && /picked again without T-21/.test(r1.batch || ''), J({ r1, cls: startCls() })]);
+      await guard('2.96 (c4) a head that conflicts with the target is handed back and takes no seat: the batch is picked again without it and T-22, T-23 (cap 2) land on the same train (fails before this fix: the head rode alone and was handed back; nothing landed)', () => [
+        r1.handed?.join() === 'T-21' && r1.landed?.join() === 'T-22,T-23' && /picked again without T-21/.test(r1.batch || ''), J({ r1 })]);
     }
     {
       resetState();

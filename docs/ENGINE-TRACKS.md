@@ -154,6 +154,17 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
     porter should work while the unit's slice waits for a train. The parent starts no new session, its queued slice still
     lands, and it closes by itself when its last part closes (event `task.split`; the parent's done line says "its parts
     landed"). Parts that change the same files clash at the queue door like any two lanes.
+  - 3.00: every part (from `task split`, or a planner's `task add --split-of <parent>`) takes the parent's priority,
+    track and lane unless its command sets them (the lane narrowed to the parent's entries the part's title names). A
+    `--split-of` part is listed on its parent, so the parent starts no session; when its last part and its planner task
+    are done and it has no work of its own left (an open item, a lane in a train), it closes as "split into T-a, T-b".
+    A planner session pinned to a split task may run `task lane` / `task track` on the parts of the task it splits, and
+    nothing else (not the parent, its own task, other tasks, "all"/"none" or `--wide`).
+- Lanes of an engine task (3.00) are paths in the engine's own repository. `task add` with no lane guesses one from the
+  engine repository's tree at its target branch (paths, file names and class names such as `BoatPanel` in the title);
+  nothing found guesses none and says so. A lane set at add or with `task lane` is checked there: the main checkout's
+  spelling of the engine project (`engine/_<name>/Assets/...`) is corrected, a new path in an existing folder is kept,
+  anything else is kept with a note naming the nearest real path. A web task's lane is checked in the main checkout.
   - 2.99: the brief of a session shows the first 8 open items and the count of the rest, and tells it to commit and mark
     each item and to queue what is committed (`--slice`) rather than hand back with nothing. A task with more open items
     than `studio/game.json` `task.checklistSplitAt` (8; 0 = off) is told to the producer once for each open count (event
@@ -165,7 +176,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
 ## The train as the landing path (P5.2, P9.7)
 
 `task done --train` queues the branch. Each Line Producer pass (`enginePass`, inside the supervisor's loop) looks at
-every engine queue and starts `task train --engine <name>` detached in a quiet window. Its output goes to
+every engine queue and starts `task train --engine <name>` detached when the engine's slot is free (below). Its output goes to
 `.studio/line/<name>-train.log`, and the start is logged in `.studio/line/actions.jsonl`. From there the train does
 what it did before: a merge-tree check against the target, ONE land run (the studio's land script), bisection when
 the run is red, then it closes the tasks.
@@ -206,6 +217,18 @@ so its owner brings the target in while the work is fresh; a lane that became em
 It does not run while a train runs (the train does its own test). A pass costs one `git merge-tree` per lane whose
 target moved (a few more for a lane that conflicts); the record is `.studio/engine/<x>-queue-check.json`.
 
+3.00 (k): a queued lane does not block new work on its folders. Once queued, its branch no longer changes, so it lets
+go of its folder claims. A new engine task whose folders meet the queued lane's starts built on it (stacked): its
+worktree is cut from the queued head, not the target, and it waits for that lane (`task after`; `studio/task-holds.json`
+`stackedOn`). Its start is not held for it. A train lands the two together when the base comes earlier in the batch
+(a base queued again goes ahead of the lanes built on it). A stacked lane never lands on a tree without its base: when
+the base is handed back, parked or closed without landing, the stacked lane stays queued, is not blamed, its task gets
+one held event, and `train status` and `task show` say "T-b is built on T-a, which was handed back: it waits". A person
+ends a stack with `npm run task -- after T-b --remove T-a --by <name>`. Only one level by default:
+`"stackDepth": 1` (0 turns stacking off; a task whose folders meet a lane that is itself stacked starts from the target
+as before and its brief says why). Only a task whose engine branch does not exist yet is stacked. Web lanes (the game
+merge train) are not stacked.
+
 2.78.2 (item 18): `task done --train` on an engine pass it can't queue says why and exits 1 (a
 `task.train.not_queued` event), never going on as a studio lane in silence. The reasons
 (`harness/engine-tracks.mjs engineTrainVerdict`) are: an engine-porter task whose track names no engine (or with
@@ -244,7 +267,7 @@ The Line Producer doesn't start the same engine's train again within `STUDIO_ENG
 work is done or ready, and its branch has commits ahead of the target, the Line Producer's engine pass runs the checks
 `task done --train` runs and queues the branch itself (`task.train.<x>.queued` with `meta.auto: "ready hand-back"`); failing
 checks queue nothing and say why once (`task.train.<x>.not_queued`). `STUDIO_ENGINE_AUTO_QUEUE=off` turns it off. A task
-never carries its own queue or batch rule: `batchMax` and `batchGroup` decide.
+never carries its own queue or batch rule: `batchMax` decides.
 
 **A batch window (2.84).** A land run takes 22 to 40 minutes whatever the number of branches in it, so a train that
 starts with one branch while more are minutes away spends a whole run on one task. `"batchMin": 4, "batchWaitMin": 12`
@@ -282,16 +305,31 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   has waited 26 h (limit 24): it runs next". `"tagsWhenIdle": false` turns both roads off.
 - A batch cap: `"batchMax": 6` in the engine's config (`STUDIO_ENGINE_BATCH_MAX` overrides it; 0, the default, is no
   cap): a train takes at most that many lanes, the rest wait for the next train.
-- Grouping by risk: `"batchGroup": "play"` groups lanes by the Play Mode class of what each lane changes (the
-  `play.focus` mapping, `playSelection` per lane: `focus` or `full`). The train takes the class of the lane at the head of
-  the queue and only lanes of that class, so pure ports are not held behind a branch that needs the long stage. With no
-  `play.focus` every lane is class `full` and nothing changes. A lane marked alone still lands alone. Order: `--only` and
-  `--tag`, then alone, then grouping, then the cap. The train's start event and `train status --engine <x>` say why the
-  batch is what it is ("6 of 14 queued: class focus, cap 6; 8 wait (5 full, 3 focus)").
-- 2.98: quick lanes first. With `batchGroup` "play", when the head of the queue is class `full` and at least
-  `"batchSkipFirst"` lanes of class `skip` wait (default 4; 0 turns it off), the train takes the skip batch first and
-  says so ("the head T-1 is class full and 14 skip lanes wait: the skip batch goes first"). A full head is passed over
-  at most twice in a row (the count is kept on its queue entry), then it goes.
+- One batch (3.00). A train takes the oldest queued lanes, up to the cap, of every Play Mode class: a mixed batch runs
+  only the mapped Play Mode fixtures, and `landParts` lands the lanes that need no Play Mode first. Held lanes, tagged
+  lanes (unless it is that tag's train), lanes waiting for the target and lanes that cannot go are left out; a lane
+  marked alone still lands alone. Order: `--only` and `--tag`, then held, then alone, then the cap. The train's start
+  event and `train status --engine <x>` say why the batch is what it is ("6 of 14 queued: cap 6; 8 wait").
+  `batchGroup` and `batchSkipFirst` (2.84, 2.98) are no longer read: a studio that still sets them gets one log line
+  per train saying so; remove them from `studio/game.json`.
+- Late boarding (3.00). From the train's start until its first land run, lanes queued since the pick may join. After
+  the batch's compile and rules checks (and again after each boarding round), the train reads the queue and takes the
+  lanes the pick would take, in queue order, up to the cap. Each is merged on top of the batch (the train's own merge,
+  `merge.union` and `merge.newer` included), passes `preLand` and `preQueue` as the batch did, and the bigger tree gets
+  the compile check and the rules check; shards whose key did not change are kept, so a lane that changes only files no
+  shard reads boards for the cost of the merge and compile. Before anything runs, the train adds up the recorded times
+  (the median of each shard's last runs) of the shards that would run: a lane whose boarding would add more than
+  `"boardMaxMin"` (default 10) minutes does not board now, and a lane for which a shard with no recorded time would run
+  does not board either. A lane that does not merge, compile or fit stays queued for the next train's own checks, is not
+  handed back, and gets one log line saying why. A red check of the bigger tree takes that round's lanes off again (they
+  wait, nobody is handed back), the batch keeps its green and boarding stops. At most `"boardRounds"` (default 3)
+  rounds, never once a land run has started, never on an `--only` or alone train; a tag train boards only its tag.
+  `"board": false` turns it off. The log, the `task.train.<x>.boarded` event and the landed summary say who boarded and
+  what it cost ("T-9, T-12 boarded after the rules check: 0 shards ran, 14 s"). The check ahead starts after boarding,
+  for the lanes still waiting.
+- Who rides when (3.00). A lane left out for a conflict with a batch lane, or left behind by boarding, keeps its place
+  in the queue, so it is at the head of the next pick. `train status --engine <x>` says for each waiting lane which
+  train it rides ("next", "the one after (cap 8)") and how long it has waited.
 - 2.98: an empty lane is refused. A branch whose commits change no file (only a merge of the target, say) is refused at
   the queue door, and a train hands such a lane back with "empty lane: nothing to land (its tree adds nothing over
   <target>)". Its task stays open.
@@ -470,14 +508,43 @@ the lane that turns it red (cause `rules`) without a land run. A land command ca
 builder tasks go on the engine track and the web presentation and porting steps are off. All three are in
 [NATIVE-ENGINE.md](NATIVE-ENGINE.md).
 
+### What moves a shard's key (3.00)
+
+With `rules.shards.keep: "reads"` a shard's green is kept until a file it reads changes. A changed file moves the
+key of a shard that reads it, and of no other. Mapped shards come from `focus.map` and `focus.auto`; whole-tree
+shards are `focus.smoke`, `shards.rest` and the filters listed in `shards.filters`. "In" means the file moves that
+shard's key.
+
+| A changed file that is ... | mapped shards | whole-tree shards |
+|---|---|---|
+| under `rules.ignore`, or outside `rules.paths` | out | out |
+| matched by `rules.focus.ignore` | out (its own files too, with `shards.ignore`) | in; out with `shards.ignore: true` |
+| a loose file (no shard takes it) matched by `shards.looseRestOnly` | out | in |
+| under `focus.shared` | in (every mapped shard) | in |
+| one a map entry or an auto system takes | in (that shard only) | in |
+| any other loose file | in (every mapped shard) | in |
+| not matched by the shard's own `shards.reads` list | (no effect) | out |
+
+- `rules.shards.ignore` (default false): `focus.ignore` alone only says what selects no focus part. Set it to true
+  when no rules test reads those files at all. The smoke test included. Then an art-only or view-only batch runs no shard.
+  Until then `rules show` says the whole-tree shards run again on such a change.
+- `rules.shards.looseRestOnly`: a list of regexes for loose files only the whole-tree shards read (generated data, a
+  test project's settings).
+- `rules.shards.reads`: `{ "<filter>" or "smoke" or "rest": ["<regex>", ...] }`, the files a whole-tree shard reads.
+  Unset, it reads the whole tree. Name only what you know; a file left out never runs that shard again.
+- A list with a pattern that is not a valid regex is refused whole: the check and `rules show` say so, and the shards
+  act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
+- A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
+  last green: a/b.cs, ... (whole tree)".
+
 ## Not done yet (follow-ups)
 
 - A custom launch command (`STUDIO_<ROLE>_CMD`) doesn't get the engine worktree in `{addDirs}` yet; the built-in
   tools do.
 - `npm run comm -- preview` doesn't list queued notices yet (the pass posts them).
-- Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the quiet-window schedule.
-- Nothing has been run against a real Unity or Godot editor: the selftest uses a made-up engine repo and a stand-in
-  editor command.
+- Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the train's schedule.
+- Nothing has been run against a real Unity editor: the selftest uses a made-up engine repo and a stand-in editor
+  command. Godot is run for real in the online checks ("Proved on a real engine", below).
 
 ## Engine config keys added in 2.79
 
@@ -488,7 +555,6 @@ All live in `studio/game.json` `engines.<x>`, beside `land`. Each is optional; a
 | `"preLand": "<command>"` | Run once per lane before the long land run, in a throwaway checkout of the engine repo at the lane's commit (never the land script's own worktree), with `STUDIO_LANE_COMMIT`, `STUDIO_LANE_DIR` and `STUDIO_ENGINE_REPO` set (`preLandTimeoutMin`, default 10). A non-zero exit refuses that lane BEFORE the land run: it is handed back with the command's last 8 output lines, with `cause: precheck` on the event and the hand-back (not a red land run). A command that can't run defers the lane (nobody blamed). Example, generic: `"preLand": "<your pin check>"`, a script in the engine repo that compares the lane's pinned bundle id (read from the lane's own pin file in `STUDIO_LANE_DIR`) with the one the land would use, and exits 1 printing both ids when they differ. |
 | `"quickCheck": "<command>"` | The porter's own check, e.g. a compile of the sim and test assemblies without the editor. `npm run engine -- check [--engine unity] [--task <ID>]` runs it in the porter's lane copy (`.lanes/engine/<ID>`), one at a time per engine on the machine (the quick check command sees `STUDIO_ENGINE_LANE_DIR` (the lane copy it runs in) and `STUDIO_ENGINE`; lock `engine-check:<engine>`, a holder that is gone or older than `STUDIO_ENGINE_CHECK_STALE_MIN` (120) is taken over; a waiting check prints a status line; `STUDIO_ENGINE_CHECK_WAIT_MIN`, default 20). `task done` of an engine-porter task runs it and refuses on red. `quickCheckTimeoutMin` (30). With no `quickCheck` but the owner's own `"rules"` command (2.82), `task done` runs no check, and `npm run engine -- check` by hand is the rules check itself on the lane's committed work as it would land on the target: in a throwaway checkout with the rules' `inputs` copied in (never in the lane's folder), and only after the same check passed on the target; whenever it can't judge the lane it is skipped and the train's check of the batch decides. For a check at `task done`, set `quickCheck` to a compile. |
 | `"agentLandMin": 45` | 2.99: an agent's own land run (a worker session's `task done` without `--train`, `node harness/unity-gate.mjs --task`; never the train's, a person's, a Producer's or a Director's) stops after this many minutes with a "not run" result, not red (0 or "off": the land run's own `timeoutMin`). Only where the engine lands through a train (`target` is set); without one the agent's run is the verify and keeps `timeoutMin`. Such a run, and an agent's Unity editor run (`npm run engine:gate`, `node harness/unity.mjs gate`, `heavy.mjs run --kind unity`), does not start while the engine train runs or lanes wait for it ("the train goes first"), and a land run of a lane that adds nothing over the target is refused with the train's empty-lane words. The train is the real verify: `npm run engine -- check --task <ID>`, then `task done <ID> --train`. A person's own run is never held back: run it from a shell that is not a launched worker session. |
-| `"shots": "<folder>"` | Folder of PNGs the engine's play-mode tests write (relative to the land command's folder, or absolute). After a green land: the new shots go to `studio/proof/<task>/engine-after/`, the previous green land's (kept in `.studio/engine-shots/<engine>/last/`) to `engine-before/`, a side-by-side page `qa/reports/engine-compare/<task>.html` (before \| after per file name) is written, `last/` is updated, and one Studio Status line with the page path is queued through the Communicator. No shots, nothing happens. |
 | `"window": "quiet"` | Keep the quiet-window start (see above) for this engine instead of the engine slot. |
 
 **Bisect on the batch's failure signature (2.79).** When a batch's land run is red, its failing test names are read from
@@ -498,3 +564,51 @@ runs (default 3), handing back the lanes still in the red range instead of re-ru
 names can be read, the bisect is the full search it was.
 
 **Cleaning up after landings (2.83).** `npm run lanes -- prune` also removes engine lane folders (`.lanes/engine/<task>`) whose commit is already on the engine's target branch and that hold nothing unsaved (no changed tracked files, no untracked files that are not git-ignored), one line per lane, with `--dry-run` respected; it uses plain `git worktree remove` (never forced), so git itself keeps a folder it will not release, and a lane sitting on the target's own tip is kept until the target moves on. `engines.<x>.builds` (owner's file) is `{ "dir": "<absolute folder>", "keep": 3, "pattern": "gate-*" }`: `node harness/engine-clean.mjs builds [--engine x] [--dry-run]` keeps the newest `keep` build folders matching `pattern` (newest by name, direct children only, never links), removes the rest, and writes `LATEST.txt` with the newest one's path; it refuses a relative folder, a filesystem root, the home folder, the studio or its parents, and a pattern with fewer than 3 literal characters before the first `*`. `STUDIO_ENGINE_KEEP_BUILDS` overrides `keep` (`0` or `off`: no pruning). `node harness/engine-clean.mjs lanes` runs the lane part alone.
+
+## Pictures after a landing, and a preview without a train (3.00)
+
+`engines.<x>.afterLand` is a list of steps. Each is optional and nothing runs unless you write one:
+
+| Key | What it does |
+| --- | --- |
+| `"name"` | Folder name and title of the post (letters, digits, `.`, `_`, `-`). |
+| `"when": ["<regex>"]` | The step runs when a path the landed lanes changed matches one of these. |
+| `"run": "<command>"` | Your command. `{build}` is the newest folder under `engines.<x>.builds.dir`, `{out}` the output folder, `{train}` the train id. Put quotes round them if a path can hold a space. |
+| `"timeoutMin": 5` | Time limit in minutes. Over it, the command's tree is ended and the step is `failed`. |
+| `"files": "*.png"` | Glob under `{out}` for the files to post. |
+| `"first": ["shot-01.png"]` | File names posted first. |
+| `"compare": false` | `true`: the same-named `first` files of the previous run follow each one as `before-<name>`. |
+
+After a train lands, the step runs in a detached child: the train never waits for it and it takes no editor slot. One
+step runs per engine at a time; a newer landing replaces one that is still waiting. The output stays in
+`.studio/engine/<x>-after-land/<name>/<train>/` (the last 5 runs). Then one post goes to the webhook landing posts use
+(`STUDIO_COMM_WEBHOOK`, else `STUDIO_REPORT_WEBHOOK`): the step name, the landed task ids and titles, and up to 10 files.
+What does not fit (10 files, or `report.filesMaxMB` in `studio/game.json`, at most 20) is named in the text. With no
+build folder the step is skipped. Events: `engine.afterland.start`, `done`, `failed`, `skipped`. `train status` shows
+a running step in one line.
+
+**Moving from `shots` (removed in 3.00).** `engines.<x>.shots` named a folder of PNGs the land run wrote, copied them to
+`studio/proof/<task>/` and built a before/after page. It is not read any more. Write the same as an `afterLand` step: its
+`run` copies that folder into `{out}` (your own copy command, given the land folder's `shots` folder and `"{out}"`), `files` is
+`"*.png"`, `first` names the pictures, and `"compare": true` sends each with the last run's `before-<name>`. The step needs
+`engines.<x>.builds.dir` (it is skipped without a build folder), and it posts the pictures to the webhook; there is no
+page and no copy under `studio/proof/`.
+
+`npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files matching the glob in the task's own
+lane copy (`.lanes/engine/<ID>`, or your lane copy). A path outside the lane copy is refused. It queues nothing and
+closes nothing; it leaves one `task.preview` event. Use it for work that is slow to land.
+
+## Proved on a real engine (3.0)
+
+Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downloads anything on your machine.
+
+- `npm run check:engine-train` (`scripts/check-engine-train.mjs`, the `engine-godot` job): builds a studio and a small Godot 4
+  engine repository in a temp folder, queues three lanes with the board's commands (two green, one with a failing test),
+  and runs `task train --engine godot`. It checks that the green lanes are on the target and done, that the red lane
+  was handed back naming its failing test, and that the land log has the engine's version line. It needs `STUDIO_GODOT`;
+  without it, it prints `SKIPPED: STUDIO_GODOT is not set` and exits 0. `--stand-in` swaps the engine for a tiny script,
+  which tests the script itself, not Godot.
+- `npm run check:fresh-studio` (`scripts/check-fresh-studio.mjs`, the `fresh-studio` job): follows the docs for a new studio
+  in a temp folder (`new-studio` cloned from this checkout, `setup`, `new-game`), has the scripted rehearsal agent do one
+  task, and lands a second task, built in a lane copy, on the new studio's main with the train. It needs `npm ci` (the
+  new studio installs its own packages) and nothing else; no model is called.

@@ -25,6 +25,7 @@ import { recordTrust } from './gate-trust.mjs';
 import { beginTrainLife, reapDeadTrains } from './train-life.mjs';
 import { processHarness, chainGuard, copyHarnessDrift } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
+import { trialRun } from './upgrade-trial.mjs';
 import { cancelPath } from './train-watch.mjs';
 import { recreateLaneCopy, ownWorktree, infraHandBack, INFRA_HANDBACK, keepRelease, keptRelease, forgetRelease, mixedLane, mayCarry, noteMixed, laneContent, carriedRelease } from './train-lanes.mjs';
 import { readBeta, betaActor, recordBetaUse, standInMay, recordStandInUse } from './beta-mode.mjs';
@@ -1654,7 +1655,8 @@ export function reapTrains(root, { log = () => {}, now = Date.now(), env = proce
   } catch { return []; }
 }
 
-export async function runTrain(opts = {}) {
+export async function runTrain(opts = {}) { return trialRun(opts.root || mainRoot(), 'web', () => runTrainBody(opts)); } // 3.0: the first train after an upgrade is a trial
+async function runTrainBody(opts = {}) {
   const root = opts.root || mainRoot();
   const log = opts.log || ((m) => console.error(m));
   const deps = opts.deps || {};

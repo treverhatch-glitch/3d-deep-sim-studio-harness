@@ -104,6 +104,8 @@ export function compileSearch({ repo, tip, lanes = [], chain, at, maxRuns = 12 }
     r = run(c.head);
   }
   res.kept = set;
+  // 3.00 (j): the lanes left compile together (a train's boarding reads it).
+  if (set.length && r.status === 'pass') res.green = true;
   if (!res.why) res.why = `${res.left.length} lane(s) do not compile with the others (${res.left.map((x) => x.lane.task).join(', ')}); ${set.length} go on`;
   return res;
 }

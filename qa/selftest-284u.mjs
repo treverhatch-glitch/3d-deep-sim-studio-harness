@@ -61,7 +61,7 @@ export async function selftest284U({ dir, root, report, tmpRoot }) {
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
   const cli = (args, env = {}, script = 'harness/task.mjs') => spawnSync(process.execPath, [script, ...args], { windowsHide: true, cwd: S, env: envOf(env), encoding: 'utf8', timeout: 120000 });
-  const resetState = () => { for (const x of ['train', 'engine', 'engine-shots', 'comm', 'gates', 'tmp', 'locks', 'line']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks', 'line']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
 
   // ---- a made-up engine repo: the target port/main lives in the land script's gate worktree ----
   let rn = 0;
@@ -109,9 +109,9 @@ setTimeout(() => {}, 180000);
   const queue = (E, lanes, engine = 'unity') => { fs.mkdirSync(path.join(S, '.studio', 'train'), { recursive: true }); fs.writeFileSync(path.join(S, '.studio', 'train', `${engine}-queue.json`), JSON.stringify(lanes.map(([task, branch, more], i) => ({ task, agent: `porter-${i}`, branch, head: E.heads[branch], at: new Date(Date.now() - 600000 + i).toISOString(), ...(more || {}) })))); };
   const qTasks = (engine = 'unity') => (readJson(path.join(S, '.studio', 'train', `${engine}-queue.json`)) || []).map((e) => e.task);
   const TRAIN = (opts = {}) => `import { runUnityTrain, readUnityQueue } from ${u('harness/unity-train.mjs')};
-const handed = [];
-const r = await runUnityTrain({ root: process.cwd(), ...${JSON.stringify(opts)}, log: () => {}, deps: { handBack: (lane) => handed.push(lane.task) } });
-console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, message: r.message, batch: r.batch || null, handed, queue: readUnityQueue(process.cwd()).map((e) => e.task) }));`;
+const handed = []; const notes = [];
+const r = await runUnityTrain({ root: process.cwd(), ...${JSON.stringify(opts)}, log: (m) => { if (/no longer read/.test(m)) notes.push(String(m)); }, deps: { handBack: (lane) => handed.push(lane.task) } });
+console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, message: r.message, batch: r.batch || null, handed, notes, queue: readUnityQueue(process.cwd()).map((e) => e.task) }));`;
   const lanes4 = { 'feat/a': { 'a.txt': 'a\n' }, 'feat/b': { 'b.txt': 'b\n' }, 'feat/c': { 'c.txt': 'c\n' }, 'feat/d': { 'd.txt': 'd\n' } };
 
   // ================= 1. --only and its env alias =================
@@ -172,14 +172,13 @@ console.log(JSON.stringify({ ok: r.ok, tag: readUnityQueue(process.cwd()).find((
       JSON.stringify({ plain, auto, status: out(status).slice(-600), byTag, tg: out(tg).slice(-300), tagEv: tagEv.map((e) => e.meta), rec, plain2, untag: out(untag).slice(-300), q2, qd }).slice(0, 3000)]);
   }
 
-  // ================= 3. the cap and grouping by risk =================
+  // ================= 3. the cap; 3.00 (j): one batch of every Play Mode class =================
   {
     const pure = probe(`import { selectBatch } from ${u('harness/engine-train-control.mjs')};
 const q = Array.from({ length: 14 }, (_, i) => ({ task: 'T-' + (300 + i), branch: 'b' + i }));
-const cls = (l) => (['T-301', 'T-303', 'T-305', 'T-307', 'T-309'].includes(l.task) ? 'full' : 'focus');
-console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', classOf: cls }).why, b: selectBatch(q, { batchMax: 6, group: 'play', classOf: cls }).lanes.map((l) => l.task) }));`);
-    await guard('2.84 (u) the batch says why it is what it is: 14 queued, 9 of class focus at the head, batchMax 6 and batchGroup play give exactly "6 of 14 queued: class focus, cap 6; 8 wait (5 full, 3 focus)" and the first six focus lanes (fails before this fix: there was no cap, no grouping and no why)', () => [
-      pure.a === '6 of 14 queued: class focus, cap 6; 8 wait (5 full, 3 focus)' && pure.b?.join() === 'T-300,T-302,T-304,T-306,T-308,T-310',
+console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6 }).why, b: selectBatch(q, { batchMax: 6 }).lanes.map((l) => l.task) }));`);
+    await guard('2.84 (u), 3.00 (j) the batch says why it is what it is: 14 queued and batchMax 6 give exactly "6 of 14 queued: cap 6; 8 wait" and the six oldest lanes (fails before this fix: there was no cap and no why; on 2.99 the batch was one Play Mode class)', () => [
+      pure.a === '6 of 14 queued: cap 6; 8 wait' && pure.b?.join() === 'T-300,T-301,T-302,T-303,T-304,T-305',
       JSON.stringify(pure).slice(0, 1500)]);
 
     resetState();
@@ -213,9 +212,9 @@ console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', cla
     setEngines({ unity: cfgFor(E4, path.join(T, 'ctl-group3'), { batchGroup: 'play' }) });
     queue(E4, [['T-341', 'port/a'], ['T-342', 'art/x'], ['T-343', 'port/b']]);
     const noFocus = probe(TRAIN());
-    await guard('2.84 (u) batchGroup play: with a play.focus config a queue of [port, port, risky, port] lands the three ports on one run (class focus) and leaves the risky lane queued; with the risky lane first, it lands alone (class full) and the three ports wait; with no play.focus every lane is class full and all three ride together (fails before this fix: one risky branch rode with every port)', () => [
-      ports.landed?.join() === 'T-321,T-322,T-324' && ports.queue?.join() === 'T-323' && /class focus/.test(ports.batch || '') && /1 wait \(1 full\)/.test(ports.batch || '')
-        && riskyFirst.landed?.join() === 'T-331' && riskyFirst.queue?.join() === 'T-332,T-333,T-334' && /class full/.test(riskyFirst.batch || '') && /3 wait \(3 focus\)/.test(riskyFirst.batch || '')
+    await guard('3.00 (j) one batch: with batchGroup play still set and a play.focus config, a queue of [port, port, risky, port] lands all four on one train, and so does [risky, port, port, port]; each train logs once that engines.unity.batchGroup is no longer read; with no play.focus all three ride together (fails before this fix: the batch was the head lane\'s class only, the risky lane rode alone or waited)', () => [
+      ports.landed?.join() === 'T-321,T-322,T-323,T-324' && ports.queue?.length === 0 && !/class/.test(ports.batch || '') && ports.notes?.length === 1 && /engines\.unity\.batchGroup is no longer read/.test(ports.notes[0])
+        && riskyFirst.landed?.join() === 'T-331,T-332,T-333,T-334' && riskyFirst.queue?.length === 0 && riskyFirst.notes?.length === 1
         && noFocus.landed?.join() === 'T-341,T-342,T-343' && noFocus.queue?.length === 0,
       JSON.stringify({ ports, riskyFirst, noFocus }).slice(0, 2500)]);
   }
@@ -240,7 +239,7 @@ console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', cla
     const workerFile = fs.existsSync(path.join(S, '.studio', 'train', 'unity-cancel.json'));
     const c = cli(['train', 'cancel', '--engine', 'unity', '--by', 'overseer', '--why', 'an art window']);
     let childGone = false;
-    for (let i = 0; i < 50 && !childGone; i++) { childGone = child.exitCode !== null || child.signalCode !== null; if (!childGone) await wait(200); }
+    for (let i = 0; i < 150 && !childGone; i++) { childGone = child.exitCode !== null || child.signalCode !== null; if (!childGone) await wait(200); }
     const cf = readJson(path.join(S, '.studio', 'train', 'unity-cancel.json'));
     const status = g(E.GW, 'status', '--porcelain').stdout.trim();
     const gwHead = g(E.GW, 'rev-parse', 'HEAD').stdout.trim();
@@ -249,7 +248,7 @@ console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', cla
     const cancelEv = evs(/^task\.train\.unity\.cancelled$/);
     const dropped = evs(/^task\.train\.unity\.dropped$/);
     let sleeperAlive = started?.pid ? alive(started.pid) : null;
-    for (let i = 0; i < 25 && sleeperAlive; i++) { await wait(200); sleeperAlive = alive(started.pid); }
+    for (let i = 0; i < 75 && sleeperAlive; i++) { await wait(200); sleeperAlive = alive(started.pid); }
     try { if (sleeperAlive) process.kill(started.pid); } catch { /* started by this test */ }
     try { if (!childGone) child.kill(); } catch { /* started by this test */ }
     try { fs.rmSync(pf, { force: true }); } catch {}
@@ -262,6 +261,16 @@ console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', cla
         && status === '' && gwHead === target0 && mergeAfter === false && refsAfter === ''
         && qTasks().join() === 'T-401,T-402' && dropped.length === 0 && cancelEv.length === 1 && cancelEv[0].meta?.train === lock.id,
       JSON.stringify({ noTrain: out(noTrain).slice(-300), started, lock, refsBefore, mergeBefore, worker: out(worker).slice(-300), workerFile, c: out(c).slice(-800), childGone, cf, status, gwHead, target0, mergeAfter, refsAfter, q: qTasks(), dropped: dropped.length, cancelEv: cancelEv.map((e) => e.meta), sleeperAlive }).slice(0, 3000)]);
+  }
+
+  // ================= 4b. one cancelled event, whoever notices first =================
+  {
+    const both = probe(`import { claimCancelEvent } from ${u('harness/unity-train.mjs')};
+const first = claimCancelEvent(process.cwd(), 'unity', 'tr-1');
+const second = claimCancelEvent(process.cwd(), 'unity', 'tr-1');
+console.log(JSON.stringify({ first, second, other: claimCancelEvent(process.cwd(), 'unity', 'tr-2') }));`);
+    await guard('3.00 (h1) a train that notices its cancel and the cancel command both ask for the one right to announce it: the first gets it, the second does not, another train gets its own (fails before this fix: both wrote a cancelled event, so two were seen)', () => [
+      both.first === true && both.second === false && both.other === true, JSON.stringify(both)]);
   }
 
   // ================= 5. the automatic start off and on =================
