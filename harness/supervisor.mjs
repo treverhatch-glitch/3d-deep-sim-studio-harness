@@ -392,9 +392,12 @@ export function groupSameDeaths(ends, env = process.env) {
 }
 
 /** One pass: what to start now, and why nothing else. Pure decision + the starts; the loop calls it. */
-/** The running session of the same role whose lane clashes with group g's, or undefined. A session whose agent has exited works on nothing and clashes with nothing. */
+/**
+ * The running session of the same role whose lane clashes with group g's, or undefined. A session whose agent has exited works on
+ * nothing and clashes with nothing; nor does one built on g's task (s.stackBase, from stackedOn): their folders overlap by design.
+ */
 export function laneClashWith(sameRole, g, clashes) {
-  return (sameRole || []).find((s) => !s.ending && !s.agentExited && clashes(s.lane || null, g.lane || null, s, g));
+  return (sameRole || []).find((s) => !s.ending && !s.agentExited && !(s.stackBase && s.stackBase === g.tasks?.[0]?.id) && clashes(s.lane || null, g.lane || null, s, g));
 }
 
 /**
@@ -573,7 +576,7 @@ export async function supervise(opts, state, now = Date.now()) {
   // A road whose sessions never start their task is set aside for an hour (harness/no-work-road.mjs).
   if (!opts.watcher && !opts.dryRun) { try { nwr.setAsideRoads({ events: evs, now, state }); } catch { /* a help, never a crash */ } }
   // Running sessions work in their task's lane as the board says it now.
-  try { const hl = (await import('./task-hold.mjs')).readHolds(); for (const s of live) s.lane = currentLane(s, hl); } catch { /* the launch lanes stand */ }
+  try { const hl = (await import('./task-hold.mjs')).readHolds(); for (const s of live) { s.lane = currentLane(s, hl); s.stackBase = hl[s.task]?.stackedOn?.task || null; } } catch { /* the launch lanes stand */ }
   // Builders with no lane run side by side when both have a prediction and they don't overlap (harness/lane-plan.mjs;
   // STUDIO_UNSCOPED_PARALLEL=off: no lane = the whole game).
   let lanePlan = null;

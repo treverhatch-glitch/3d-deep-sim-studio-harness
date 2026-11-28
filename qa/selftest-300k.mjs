@@ -197,6 +197,27 @@ console.log(JSON.stringify({ back, parked }));`);
       await guard('3.00 (d2) the base fixed and queued again goes ahead of the lane built on it; the next train lands both, the base first, the stacked lane merges cleanly and is not told it waits (fails before this fix: a re-queued base went to the back of the queue)', () => [
         rq.ok && order === 'T-11,T-12' && d2.landed?.join() === 'T-11,T-12' && !d2.dropped?.length && anc(E.R, E.heads['port/t-12'], 'port/main') && heldEv().length === nBefore, J({ rq, order, d2: { ...d2, status: undefined }, nBefore, n: heldEv().length })]);
     }
+    // ================= (h) a base handed back is started beside the lane built on it =================
+    {
+      reset();
+      setEngines({});
+      write(S, 'studio/NEXT.md', '# Studio Task Queue (`studio/NEXT.md`)\n\n## IN_PROGRESS\n\n## BACKLOG\n- [ ] **T-20** [P1] (`builder`) — Fix the base\n\n## DONE\n');
+      write(S, 'studio/budget.json', `${JSON.stringify({ order: ['claude'], tools: {} }, null, 2)}\n`);
+      write(S, 'studio/mode.json', `${JSON.stringify({ mode: 'extreme', history: [] }, null, 2)}\n`);
+      const holds = (stacked) => write(S, 'studio/task-holds.json', `${JSON.stringify({ tasks: { 'T-20': { lane: 'Game/Sim' }, 'T-21': { lane: 'Game/Sim/Fees', ...(stacked ? { after: ['T-20'], stackedOn: { task: 'T-20', engine: 'unity', branch: 'port/t-20', head: 'abc', depth: 1 } } : {}) } } }, null, 2)}\n`);
+      const PASS = `const sup = await import(${u('harness/supervisor.mjs')});
+const starts = [];
+const live = [{ agent: 'porter-s', role: 'builder', task: 'T-21', running: true, lane: 'Game/Sim/Fees', tool: 'claude' }];
+const deps = { sessions: () => live, launchableRoles: (r) => r, nextAgentName: (role) => role + '-t', startAgent: (o) => { starts.push(o.task); return { ok: true }; } };
+const r = await sup.supervise({ watcher: true, deps }, { startedAt: Date.now(), names: [] });
+console.log(JSON.stringify({ starts, why: r.why }));`;
+      holds(true);
+      const on = probe(PASS);
+      holds(false);
+      const off = probe(PASS);
+      await guard('3.00 (h1) a handed-back base starts beside a running lane recorded as built on it (stackedOn), while a running lane that is not built on it still blocks it by folder (fails before this fix: the supervisor would not start the base while the stacked lane was live)', () => [
+        on.starts?.join() === 'T-20' && off.starts?.length === 0 && (off.why || []).some((w) => /porter-s is working in Game\/Sim\/Fees/.test(w)), J({ on, off })]);
+    }
   } finally {
     for (const p of [S, T]) { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ } }
   }
