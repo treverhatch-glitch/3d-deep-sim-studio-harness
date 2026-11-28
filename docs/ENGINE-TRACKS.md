@@ -154,6 +154,17 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
     porter should work while the unit's slice waits for a train. The parent starts no new session, its queued slice still
     lands, and it closes by itself when its last part closes (event `task.split`; the parent's done line says "its parts
     landed"). Parts that change the same files clash at the queue door like any two lanes.
+  - 3.00: every part (from `task split`, or a planner's `task add --split-of <parent>`) takes the parent's priority,
+    track and lane unless its command sets them (the lane narrowed to the parent's entries the part's title names). A
+    `--split-of` part is listed on its parent, so the parent starts no session; when its last part and its planner task
+    are done and it has no work of its own left (an open item, a lane in a train), it closes as "split into T-a, T-b".
+    A planner session pinned to a split task may run `task lane` / `task track` on the parts of the task it splits, and
+    nothing else (not the parent, its own task, other tasks, "all"/"none" or `--wide`).
+- Lanes of an engine task (3.00) are paths in the engine's own repository. `task add` with no lane guesses one from the
+  engine repository's tree at its target branch (paths, file names and class names such as `BoatPanel` in the title);
+  nothing found guesses none and says so. A lane set at add or with `task lane` is checked there: the main checkout's
+  spelling of the engine project (`engine/_<name>/Assets/...`) is corrected, a new path in an existing folder is kept,
+  anything else is kept with a note naming the nearest real path. A web task's lane is checked in the main checkout.
   - 2.99: the brief of a session shows the first 8 open items and the count of the rest, and tells it to commit and mark
     each item and to queue what is committed (`--slice`) rather than hand back with nothing. A task with more open items
     than `studio/game.json` `task.checklistSplitAt` (8; 0 = off) is told to the producer once for each open count (event

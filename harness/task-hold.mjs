@@ -20,7 +20,10 @@ import { WORKER_NAME, DECIDER_ROLES, ownerStandInRole } from './permission.mjs';
 import { ownerType } from './reclassify.mjs';
 import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
 import { sameBlocker, attemptsRefuse } from './attempts.mjs';
-import { hhmm, readJsonOrNull as readJ } from './helpers.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
+import { hhmm, readJsonOrNull as readJ } from './helpers.mjs';
+import { mainRoot } from './worktree.mjs';
+import { pinnedTask } from './task-pin.mjs';
+import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
 
 export const HOLDS_FILE = path.join(REPO_ROOT, 'studio', 'task-holds.json');
 export const STOP_COOLDOWN_MIN = () => Number(process.env.STUDIO_STOP_COOLDOWN_MIN ?? 15);
@@ -179,15 +182,34 @@ export function holdRefusal(by, env = process.env, { workerName = WORKER_NAME, d
  * 2.78.1 (B-123): who may set a task's lane (`task lane <ID> <folders> --by <name>`): a person, the orchestrator (an agent
  * outside the harness), a Producer or Director session, or the Line Producer's pass; never a worker (a launched builder,
  * qa, … session, or a worker's name in --by or STUDIO_LOCK_OWNER): a worker re-scoping its own or another task would
- * decide which builders run beside it. Returns the refusal, or null.
+ * decide which builders run beside it. 3.00 (b): a pinned planner may for the parts of the task it splits. The refusal or null.
  */
-export function laneRefusal(by, env = process.env, { workerName = WORKER_NAME, deciders = DECIDER_ROLES } = {}) {
+export function laneRefusal(by, env = process.env, { workerName = WORKER_NAME, deciders = DECIDER_ROLES, task = null, broad = false, events = null, holds = null } = {}) {
   const role = String(env.STUDIO_ROLE || '').trim();
   const owner = String(env.STUDIO_LOCK_OWNER || '').trim();
+  // 3.00 (b): a planner session sets the track and lane of the children of the task it was given to split, and nothing else.
+  if (task && (/^planner$/i.test(role) || (!role && /^planner(-|_|\d|$)/i.test(owner)))) {
+    const evs = events || readRecentEvents(20000);
+    const parent = plannerSplits(env, evs);
+    if (parent && task !== parent && splitParentOf(task, evs, holds || readHolds()) === parent) return broad ? `Refused: a planner sets a part of ${parent} to named folders only; the whole game ("all"/"none") or a --wide lane is a person's or the Producer's call.` : null;
+  }
   if (role && !deciders.test(role)) return `Refused: a launched ${role} session can't set a task's lane; a person, the orchestrator, or a Producer or Director session can (npm run task -- lane <ID> <folders> --by <you>). Hand the task back with a note naming the folders instead (npm run task -- pause <ID> --note "…").`;
   const worker = [owner, String(by || '').trim()].find((n) => n && workerName.test(n));
   if (worker) return `Refused: ${worker} is a worker agent; a person, the orchestrator, or a Producer or Director session sets lanes.`;
   return null;
+}
+
+/** The task a pinned planner session was given to split (its task's meta.splits, or a "Split T-x into" title), or null. */
+export function plannerSplits(env = process.env, events = readRecentEvents(20000)) {
+  const pin = pinnedTask(env);
+  const added = pin ? events.filter((e) => e.type === 'task.added' && e.task === pin).pop() : null;
+  return added ? added.meta?.splits || (String(added.msg || '').match(/\): Split (T-\d+) into\b/) || [])[1] || null : null;
+}
+
+/** The task a child was split from: the parent whose split lists it, else the --split-of it was added with; null for none. */
+export function splitParentOf(id, events = readRecentEvents(20000), holds = readHolds()) {
+  const listed = Object.keys(holds).find((p) => (holds[p]?.split?.children || []).includes(id));
+  return listed || events.filter((e) => e.type === 'task.added' && e.task === id).pop()?.meta?.splitOf || null;
 }
 
 /**
@@ -401,6 +423,13 @@ export function namedStudioPaths(text) {
   return [...out];
 }
 
+const engineOf = (track) => (String(track || '').match(/^engine:([a-z][a-z0-9-]{1,30})$/) || [])[1] || null;
+/** A task's track: the last `task track`, else the one it was added with; null for none. */
+export function trackOf(taskId, events = readRecentEvents(20000), added = null) {
+  const set = events.filter((e) => e.type === 'task.track' && e.task === taskId && e.meta?.track).pop();
+  return set ? set.meta.track : (added || events.filter((e) => e.type === 'task.added' && e.task === taskId).pop()?.meta || {}).track || null;
+}
+
 /** A task's lane: `task lane`, else --paths/--lane when added, else studio paths it names, else files from its title, else --part; null = the whole game. */
 export function laneOf(taskId, events = readRecentEvents(20000), holds = readHolds()) {
   const h = holds[taskId];
@@ -410,6 +439,8 @@ export function laneOf(taskId, events = readRecentEvents(20000), holds = readHol
   if (meta.wholeGame) return null; // 2.77.3 (H3): --lane all, on purpose
   if (meta.paths?.length) return laneEntries(meta.paths).join(',');
   if (meta.lane) return meta.lane;
+  // 3.00 (b): an engine task works in the engine's repository: no guess from the web game's folders.
+  if (engineOf(trackOf(taskId, events, meta))) return null;
   const f = gameFolders();
   const text = added ? `${String(added.msg || '').replace(/^Queued [^:]+:\s*/, '')} ${meta.why || ''} ${meta.asked || ''}` : '';
   // 2.54.0 (P-025): a task that names studio paths (a docs task: "write the core loop doc in studio/bible") works there.
@@ -444,8 +475,12 @@ export function laneRequired(env = process.env) {
  * paths it names, files its title and brief point at, then --part); '' when nothing says.
  */
 export function inferLaneAtAdd({ title = '', meta = {} } = {}) {
-  const f = gameFolders();
   const text = `${title} ${meta.why || ''} ${meta.asked || ''}`;
+  // 3.00 (b): an engine task's lane is read in the engine repository's tree (harness/lane-infer.mjs).
+  const eng = engineOf(meta.track);
+  const g = eng ? engineLaneFromText(text, eng, { root: mainRoot() }) : null;
+  if (g) return g.lane || '';
+  const f = gameFolders();
   if (meta.part === 'sim') return f.sim || '';
   if (meta.part === 'renderer') return f.renderer || '';
   if (process.env.STUDIO_LANE_INFER === 'off' || !f.renderer) return '';

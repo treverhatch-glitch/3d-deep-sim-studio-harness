@@ -26,7 +26,7 @@ import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
 import { causeOf, isAccepted } from './cause-store.mjs';
-import { inferLaneAtAdd, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState } from './task-hold.mjs';
+import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
@@ -38,7 +38,7 @@ import { nativeEngine, webCodeNamed } from './native.mjs';
 /** Task types that are studio work, not a change to the game (no native-engine track by default). */
 const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'idea', 'playtest']);
 import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers.mjs';
-import { inferLaneFromText } from './lane-infer.mjs';
+import { inferLaneFromText, engineLaneFromText, checkLane } from './lane-infer.mjs';
 import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
 import { laneConfigBefore } from './config-proposal.mjs';
 import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-lane.mjs';
@@ -1215,16 +1215,23 @@ function afterClose(target, agent, { msg, meta }) {
   closeSplitParent(target.id, agent);
 }
 
-/** 2.98 (c): the last part of a split closed: its parent, waiting in the backlog with nothing left open, closes too. */
-function closeSplitParent(childId, agent) {
+/**
+ * 2.98 (c): the last part of a split closed (or, 3.00 (b), the planner task that made the parts): the parent, waiting in
+ * the backlog with no work of its own left (no open item, nothing it waits for, no lane in a train), closes as "split
+ * into T-a, T-b". No owner step: the parts carry its work.
+ */
+function closeSplitParent(closedId, agent) {
   const holds = readHolds();
-  const parent = Object.keys(holds).find((id) => (holds[id].split?.children || []).includes(childId));
-  if (!parent || lockStatus(`task:${parent}`).locked) return;
   const q = parseNextQueue();
-  if (!q.backlog.some((t) => t.id === parent) || landingKeepsOpen(parent, { holds, done: new Set(q.done.map((t) => t.id)) })) return;
-  const note = `its parts landed: ${holds[parent].split.children.join(', ')}`;
-  const { target } = boardToDone(parent, note);
-  if (target) afterClose(target, agent, { msg: `Completed ${parent}: ${target.title}`, meta: { parts: holds[parent].split.children } });
+  const done = new Set(q.done.map((t) => t.id));
+  const open = new Set([...q.inProgress, ...q.backlog].map((t) => t.id));
+  for (const parent of Object.keys(holds).filter((id) => holds[id].split?.children?.length && [...holds[id].split.children, ...(holds[id].after || [])].includes(closedId))) {
+    if (lockStatus(`task:${parent}`).locked || !q.backlog.some((t) => t.id === parent) || landingKeepsOpen(parent, { holds, done })) continue;
+    if ((holds[parent].after || []).some((a) => open.has(a)) || inAnyTrain(parent)) continue;
+    const parts = holds[parent].split.children;
+    const { target } = boardToDone(parent, `split into ${parts.join(', ')}: its parts landed`);
+    if (target) afterClose(target, agent, { msg: `Completed ${parent}: split into ${parts.join(', ')}`, meta: { parts } });
+  }
 }
 
 /**
@@ -1569,6 +1576,30 @@ function scopePaths(text) {
   return [...new Set(String(text || '').split(/[\s,;]+/).map((w) => w.replace(/^[`'"(]+|[`'").:]+$/g, '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')).filter((w) => /^[\w.-]+\/[\w./-]*(#[\w$.-]+)?$/.test(w) && !w.includes('..') && fs.existsSync(path.join(REPO_ROOT, w.split('#')[0]))))];
 }
 
+/** 3.00 (b): a lane as it is set, checked where it is worked (harness/lane-infer.mjs checkLane): { lane, notes }. */
+function checkedLane(raw, engine = null) {
+  const entries = laneEntries(raw);
+  if (!entries.length || ['all', '.', 'none'].includes(String(raw).trim())) return { lane: raw, notes: [] };
+  try { const c = checkLane(entries, { engine, root: mainRoot() }); return { lane: c.entries.join(','), notes: c.notes }; } catch { return { lane: raw, notes: [] }; }
+}
+
+/**
+ * 3.00 (b): what a child of a split takes from its open parent unless it sets it: { priority, track, scope, lane }; the
+ * lane narrowed to the parent's entries the child's text names, else all of them. null when the parent isn't open.
+ */
+function splitChild(parentId, text = '') {
+  const q = parseNextQueue();
+  const parent = [...q.inProgress, ...q.backlog].find((t) => t.id === parentId);
+  if (!parent) return null;
+  const rec = (() => { try { return engineTaskOf(parentId); } catch { return null; } })();
+  const events = readRecentEvents(20000);
+  const track = rec?.track || trackOf(parentId, events);
+  const entries = laneEntries(laneOf(parentId, events) || '');
+  const low = String(text).toLowerCase();
+  const named = entries.filter((e) => { const p = e.split('#')[0].toLowerCase(); const stem = path.posix.basename(p).split('.')[0]; return low.includes(p) || (stem.length > 3 && low.includes(stem)); });
+  return { priority: parent.priority, ...(track ? { track } : {}), ...(rec?.scope ? { scope: rec.scope } : {}), ...(entries.length ? { lane: (named.length ? named : entries).join(',') } : {}) };
+}
+
 export function gateTask({ title, role = 'builder', meta = {} }) {
   const b = readBible();
   const warnings = [];
@@ -1694,7 +1725,7 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
   if (['change', 'system'].includes(taskType({ title, role }))) meta = { ...meta, build: true };
   // Overlap with open tasks' lanes, lanes in flight and near-duplicate titles (harness/task-overlap.mjs).
   // Advisory unless STUDIO_OVERLAP=block. A planner's split and a rescue's pieces overlap their parent on purpose.
-  const ov = overlap && !meta.splitOf && !fromRescueMeta(meta) ? overlapCheck({ title, role, meta, phase: 'add', agent, board: parseNextQueue() }) : { found: [], lines: [], block: false };
+  const ov = overlap && !meta.splitOf && !meta.splits && !fromRescueMeta(meta) ? overlapCheck({ title, role, meta, phase: 'add', agent, board: parseNextQueue() }) : { found: [], lines: [], block: false };
   if (ov.block) return { error: 'overlap', message: ov.lines.join('\n') };
   if (ov.lines.length) gate.warnings.push(...ov.lines);
   // 2.85 (f): a fix of a vision fix (causedBy/fixOf) is one too; a vision fix carries a [vision] mark in its title, as a
@@ -1725,6 +1756,11 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
     throw err;
   }
   if (meta.after?.length) setHold(newTask.id, { after: meta.after });
+  // 3.00 (b): a part of an open task (--split-of, task split) is listed on it: it starts no session and closes with its parts.
+  const board = meta.splitOf ? parseNextQueue() : null;
+  if (board && [...board.inProgress, ...board.backlog].some((t) => t.id === meta.splitOf)) {
+    updateHolds((all) => { const h = all[meta.splitOf] || {}; all[meta.splitOf] = { ...h, split: { ...(h.split || {}), children: [...new Set([...(h.split?.children || []), newTask.id])] } }; });
+  }
   if (meta.origin === 'agent-proposed' && !fromRescue && isMechanic(title, meta)) {
     setHold(newTask.id, { needsYes: { by: agent, at: new Date().toISOString() } });
     newTask.needsYes = true;
@@ -1740,8 +1776,8 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
   // (.studio/engine/tasks.json), not only in the task.added meta (which can fall out of the last 20000 events).
   recordEngineTaskAtAdd(newTask.id, meta);
   let split = null;
-  if (role === 'builder' && Number(meta.size) > SIZE_CAP && !meta.splitOf) {
-    split = addTask({ title: `Split ${newTask.id} into builder tasks of size ${SIZE_CAP} or less: ${title}`.slice(0, 200), role: 'planner', priority: newTask.priority, agent, meta: { splitOf: newTask.id, infra: true, origin: meta.origin === 'dev-asked' ? 'dev' : undefined, asked: meta.asked, promoted: true } });
+  if (role === 'builder' && Number(meta.size) > SIZE_CAP && !meta.splitOf && !meta.splits) {
+    split = addTask({ title: `Split ${newTask.id} into builder tasks of size ${SIZE_CAP} or less: ${title}`.slice(0, 200), role: 'planner', priority: newTask.priority, agent, meta: { splits: newTask.id, infra: true, origin: meta.origin === 'dev-asked' ? 'dev' : undefined, asked: meta.asked, promoted: true } });
     if (split?.id) {
       setHold(newTask.id, { after: [...new Set([...(readHolds()[newTask.id]?.after || []), split.id])] }, { by: agent, msg: `${newTask.id} (size ${meta.size}) waits for its split ${split.id}` });
       emitEvent({ type: 'task.split_needed', agent, task: newTask.id, to: 'planner', msg: `${newTask.id} is size ${meta.size} (builder cap ${SIZE_CAP}): ${split.id} splits it`, meta: { split: split.id, size: meta.size } });
@@ -2596,11 +2632,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (!t || !by || !Number.isInteger(every) || every < 1) { console.error(`${arg1 && !t ? `${arg1} is not an open task. ` : ''}Usage: npm run task -- split <TASK_ID> --every <n> --by <name>   (a child task for every n open checklist items)`); process.exit(2); }
     const groups = splitGroups(itemsOf(arg1), every);
     if (!groups.length) { console.error(`${arg1} has no open checklist items to split (npm run task -- checklist ${arg1} add "<item>" first). Nothing was changed.`); process.exit(1); }
-    const rec = (() => { try { return engineTaskOf(arg1); } catch { return null; } })();
-    const lane = readHolds()[arg1]?.lane;
     const made = [];
     for (const [k, g] of groups.entries()) {
-      const c = addTask({ title: `${arg1} part ${k + 1} of ${groups.length}: ${g.map((i) => i.text).join('; ')}`.slice(0, 200), role: t.role, priority: t.priority, agent: by, meta: { promoted: true, splitOf: arg1, ...(rec?.track ? { track: rec.track } : {}), ...(rec?.scope ? { scope: rec.scope } : {}), ...(lane ? { lane } : {}) } });
+      const title = `${arg1} part ${k + 1} of ${groups.length}: ${g.map((i) => i.text).join('; ')}`.slice(0, 200);
+      const { priority, ...from } = splitChild(arg1, title) || { priority: t.priority };
+      const c = addTask({ title, role: t.role, priority, agent: by, meta: { promoted: true, splitOf: arg1, ...from } });
       if (!c?.id || c.error || c.proposed) { console.error(`Part ${k + 1} was not added: ${c?.message || 'no task id'}.`); break; }
       changeChecklist(c.id, 'add', g.map((i) => i.text), { by });
       made.push({ id: c.id, texts: g.map((i) => i.text) });
@@ -2609,7 +2645,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     updateHolds((all) => {
       const to = new Map(made.flatMap((m) => m.texts.map((x) => [x, m.id])));
       const h = all[arg1] || {};
-      all[arg1] = { ...h, checklist: itemsOf(arg1, all).map((i) => (i.state === 'open' && to.has(i.text) ? { ...i, state: 'split', to: to.get(i.text), by } : i)), split: { children: [...(h.split?.children || []), ...made.map((m) => m.id)], by, at: new Date().toISOString() } };
+      all[arg1] = { ...h, checklist: itemsOf(arg1, all).map((i) => (i.state === 'open' && to.has(i.text) ? { ...i, state: 'split', to: to.get(i.text), by } : i)), split: { children: [...new Set([...(h.split?.children || []), ...made.map((m) => m.id)])], by, at: new Date().toISOString() } };
     });
     const ids = made.map((m) => m.id).join(', ');
     emitEvent({ type: 'task.split', agent: by, task: arg1, to: 'producer', msg: `${by} split ${arg1}'s open checklist into ${made.length} task(s): ${ids}; ${arg1} closes when they are done`, meta: { children: made.map((m) => m.id), every } });
@@ -2694,7 +2730,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const et = await import('./engine-tracks.mjs');
       // `track <ID> web` sets a task back to the web track; for an engine porter "web" is no track (refused below).
       if (asked.toLowerCase() === 'web' && all.find((t) => t.id === arg1)?.role !== 'engine-porter') {
-        const webNo = laneRefusal(by);
+        const webNo = laneRefusal(by, process.env, { task: arg1 });
         if (webNo) { console.error(webNo.replace(/set a task's lane|sets lanes/g, 'set a task\'s track')); process.exit(1); }
         const was = et.engineTask(arg1)?.track || et.rawTrack(arg1) || 'none';
         et.setEngineTask(arg1, { engine: null, track: 'web', inferred: null, normalized: null, setBy: by });
@@ -2718,7 +2754,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const want = rt.track;
       const engine = rt.engine;
       if (rt.normalized) console.log(`"${asked}" is read as ${want} (the engine it names).`);
-      const trackNo = laneRefusal(by);
+      const trackNo = laneRefusal(by, process.env, { task: arg1 });
       if (trackNo) { console.error(trackNo.replace(/set a task's lane|sets lanes/g, 'set a task\'s engine track')); process.exit(1); }
       const rec = et.setEngineTask(arg1, { engine, track: want, inferred: null, normalized: rt.normalized ? { from: asked, at: new Date().toISOString() } : null, setBy: by });
       emitEvent({ type: 'task.track', agent: by, task: arg1, msg: `${by}: ${arg1} is an engine pass on ${want}${rt.normalized ? ` (given as "${asked}")` : ''}`, meta: { track: want, ...(rt.normalized ? { given: asked } : {}) } });
@@ -2763,10 +2799,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         console.error(`Usage: npm run task -- lane ${arg1} <folder> [<folder>…] [--by <name>]   (or "all" / "none": the whole game, no other builder runs beside it)`);
         process.exit(1);
       }
-      const laneNo = laneRefusal(by);
+      const laneNo = laneRefusal(by, process.env, { task: arg1, broad: ['none', 'all', '.'].includes(folder) || typeof flags.wide === 'string' });
       if (laneNo) { console.error(laneNo); process.exit(1); }
       // Kept as written, regions too (path/sim.ts#symbol: harness/lane-regions.mjs).
-      const lane = ['none', 'all', '.'].includes(folder) ? null : laneEntries(folder).join(',') || null;
+      const laneEngine = (() => { try { return engineTaskOf(arg1)?.engine || null; } catch { return null; } })();
+      const checked = checkedLane(folder, laneEngine);
+      for (const n of checked.notes) console.error(`note: ${n}`);
+      const lane = ['none', 'all', '.'].includes(folder) ? null : laneEntries(checked.lane).join(',') || null;
       if (lane && /^(harness|hub|qa|scripts)(\/|$)/.test(lane) && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'))) {
         console.error(`${lane} is harness code, and this clone's harness is frozen.`);
         process.exit(1);
@@ -2922,6 +2961,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.error('Only the Producer, Director, planner or a person adds a canary task: --agent <name>.');
       process.exit(1);
     }
+    // 3.00 (b): a child of a split (--split-of) takes its parent's priority, track and lane unless it sets them.
+    const inherit = typeof flags['split-of'] === 'string' ? splitChild(flags['split-of'], [title, flags.why].filter((x) => typeof x === 'string').join(' ')) : null;
+    if (inherit) {
+      const took = [];
+      if (!flags.priority) { flags.priority = inherit.priority; took.push(`priority ${inherit.priority}`); }
+      if (typeof flags.track !== 'string' && inherit.track) { flags.track = inherit.track; took.push(`track ${inherit.track}`); }
+      if (typeof flags.scope !== 'string' && inherit.scope) flags.scope = inherit.scope;
+      if (typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && inherit.lane) { flags.lane = inherit.lane; took.push(`lane ${inherit.lane}`); }
+      if (took.length) console.log(`A part of ${flags['split-of']}: it takes its ${took.join(', ')}.`);
+    }
     // An engine-porter task with no --track gets the studio's only engine (else refused with the list).
     const roleFlag = flags.role || 'builder';
     if (roleFlag === 'engine-porter' && typeof flags.track !== 'string') {
@@ -2940,9 +2989,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const ne = nativeEngine(mainRoot());
       if (ne) { flags.track = `engine:${ne}`; console.log(`--track not given: this studio is native ${ne}, so a builder task goes on engine:${ne} (web rules still being moved: --track web).`); }
     }
-    if (roleFlag === 'builder' && typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && !(typeof flags.scope === 'string' && scopePaths(flags.scope).length)) {
-      const inf = inferLaneFromText([title, flags.description, flags.desc, flags.why].filter((x) => typeof x === 'string').join(' '), mainRoot());
-      if (inf) { flags.lane = inf.lane; console.log(`--lane not given: inferred ${inf.lane} from ${inf.from.join(', ')} named in the title (change it: task lane <ID> <folder>).`); }
+    // 3.00 (b): an engine task's lane is guessed in the engine repository's tree, never from the web game's paths.
+    const addEngine = typeof flags.track === 'string' ? readTrack(flags.track).engine : null;
+    if (['builder', 'engine-porter'].includes(roleFlag) && typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && !(typeof flags.scope === 'string' && scopePaths(flags.scope).length)) {
+      const text = [title, flags.description, flags.desc, flags.why].filter((x) => typeof x === 'string').join(' ');
+      const eng = addEngine ? engineLaneFromText(text, addEngine, { root: mainRoot() }) : null;
+      const inf = eng || (roleFlag === 'builder' ? inferLaneFromText(text, mainRoot()) : null);
+      if (inf?.lane) { flags.lane = inf.lane; console.log(`--lane not given: inferred ${inf.lane} from ${inf.from.join(', ')} named in the title${eng ? ` (in the ${addEngine} repository)` : ''} (change it: task lane <ID> <folder>).`); }
+      else if (eng) console.log(`--lane not given and none guessed: ${eng.why}. Set one: npm run task -- lane <ID> <folder> --by <you>.`);
+    }
+    for (const k of ['lane', 'paths']) {
+      if (typeof flags[k] !== 'string') continue;
+      const c = checkedLane(flags[k], addEngine);
+      flags[k] = c.lane;
+      for (const n of c.notes) console.error(`note: --${k}: ${n}`);
     }
     // 2.85 (f): --vision-fix: a pillar or a "never" line is visibly broken in a build (not polish). It needs --serves
     // pillar:<name> and --why naming what is broken on screen; only the Director, the Producer, a playtester or the
