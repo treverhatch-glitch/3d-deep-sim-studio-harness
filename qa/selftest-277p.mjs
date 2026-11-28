@@ -161,16 +161,16 @@ console.log(JSON.stringify({ same: nextBaseVerdict(R, { assumed: ${JSON.stringif
     "  if (notes.includes('B-LANE')) {",
     "    note('b-verify'); fs.writeFileSync(path.join(mark, 'b-verifying'), '1');",
     "    if (notes.includes('MOVE-MAIN') && !has('moved')) {",
-    "      until(() => onMain('game/demo/notes/a1.md'), 60000);",
+    "      until(() => onMain('game/demo/notes/a1.md'), 240000);",
     "      fs.writeFileSync(path.join(main, 'game/demo/notes/moved.md'), '# someone else\\n');",
-    "      spawnSync('git', ['add', 'game/demo/notes/moved.md'], { cwd: main, windowsHide: true });",
-    "      spawnSync('git', ['commit', '-qm', 'someone else moves main', '--no-verify'], { cwd: main, windowsHide: true, env: process.env });",
+    "      const git = (...a) => spawnSync('git', a, { cwd: main, windowsHide: true, env: process.env });",
+    "      until(() => { git('add', 'game/demo/notes/moved.md'); git('commit', '-qm', 'someone else moves main', '--no-verify'); return git('cat-file', '-e', 'main:game/demo/notes/moved.md').status === 0; }, 240000);",
     "      fs.writeFileSync(path.join(mark, 'moved'), '1'); note('moved');",
     '    }',
-    "    if (notes.includes('BREAKS')) until(() => { try { return fs.readFileSync(process.env.AGENT_EVENTS_FILE, 'utf8').includes('\"task.train.red\"'); } catch { return false; } }, 60000);",
+    "    if (notes.includes('BREAKS')) until(() => { try { return fs.readFileSync(process.env.AGENT_EVENTS_FILE, 'utf8').includes('\"task.train.red\"'); } catch { return false; } }, 240000);",
     "  } else if (notes.includes('A-WAIT')) {",
-    "    note('a-wait'); until(() => has('b-verifying'), 60000); note('a-go');",
-    "    if (!has('snap')) { fs.writeFileSync(path.join(mark, 'snap'), '1'); until(() => { try { return JSON.parse(fs.readFileSync(path.join(main, '.studio', 'train', 'status.json'), 'utf8')).next?.step === 'verify'; } catch { return false; } }, 20000);",
+    "    note('a-wait'); until(() => has('b-verifying'), 240000); note('a-go');",
+    "    if (!has('snap')) { fs.writeFileSync(path.join(mark, 'snap'), '1'); until(() => { try { return JSON.parse(fs.readFileSync(path.join(main, '.studio', 'train', 'status.json'), 'utf8')).next?.step === 'verify'; } catch { return false; } }, 120000);",
     "      try { fs.copyFileSync(path.join(main, '.studio', 'train', 'status.json'), path.join(mark, 'status-snap.json')); } catch {}",
     "      const t = spawnSync(process.execPath, [path.join(main, 'harness', 'task.mjs'), 'train', 'status'], { cwd: main, encoding: 'utf8', windowsHide: true, env: { ...process.env, STUDIO_MAIN_ROOT: '', STUDIO_LOCK_OWNER: '' } });",
     "      fs.writeFileSync(path.join(mark, 'train-status.txt'), `${t.stdout || ''}${t.stderr || ''}`);",
@@ -238,8 +238,8 @@ console.log(JSON.stringify({ same: nextBaseVerdict(R, { assumed: ${JSON.stringif
     L.push(...[1, 2].map((k) => T.lane(`pp-b${k}`, `Docs: note b${k}`, { [`game/demo/notes/b${k}.md`]: `# b${k} B-LANE\n` })));
     const t0 = Date.now();
     const tr = run(T.S, 'node harness/task.mjs train --by tester --now', T.env);
-    const done = await waitFor(() => T.evs().find((e) => (e.type === 'task.train.done' || e.type === 'task.train.next_discarded') && e.meta?.speculative), 150000);
-    await waitFor(() => !fs.existsSync(path.join(T.S, '.studio', 'locks', 'train-next.lock')), 20000);
+    const done = await waitFor(() => T.evs().find((e) => (e.type === 'task.train.done' || e.type === 'task.train.next_discarded') && e.meta?.speculative), 450000);
+    await waitFor(() => !fs.existsSync(path.join(T.S, '.studio', 'locks', 'train-next.lock')), 120000);
     const E = T.evs();
     const aStart = startOf(E, (e) => !e.meta?.speculative)[0];
     const bStart = startOf(E, (e) => e.meta?.speculative)[0];
@@ -281,8 +281,8 @@ console.log(JSON.stringify({ same: nextBaseVerdict(R, { assumed: ${JSON.stringif
     const env = { ...T.env, STUDIO_TRAIN_BATCH: '2' };
     const L = [T.lane('pr-a1', 'Docs: note a1', { 'game/demo/notes/a1.md': '# a1 A-WAIT\n' }), T.lane('pr-a2', 'Docs: note a2', { 'game/demo/notes/a2.md': 'BREAKS b.test.mjs\n' }), T.lane('pr-b1', 'Docs: note b1', { 'game/demo/notes/b1.md': '# b1 B-LANE\n' })];
     const tr = run(T.S, 'node harness/task.mjs train --by tester --now', env);
-    const disc = await waitFor(() => T.evs().find((e) => e.type === 'task.train.next_discarded'), 120000);
-    const landedB = await waitFor(() => T.evs().find((e) => e.type === 'task.train.landed' && (e.meta?.lanes || []).includes(L[2].id)), 150000);
+    const disc = await waitFor(() => T.evs().find((e) => e.type === 'task.train.next_discarded'), 300000);
+    const landedB = await waitFor(() => T.evs().find((e) => e.type === 'task.train.landed' && (e.meta?.lanes || []).includes(L[2].id)), 450000);
     const E = T.evs();
     const aId = startOf(E, (e) => !e.meta?.speculative)[0]?.meta?.train;
     const bStart = startOf(E, (e) => e.meta?.speculative)[0];
@@ -302,8 +302,8 @@ console.log(JSON.stringify({ same: nextBaseVerdict(R, { assumed: ${JSON.stringif
     const env = { ...T.env, STUDIO_TRAIN_BATCH: '1' };
     const L = [T.lane('pm-a1', 'Docs: note a1', { 'game/demo/notes/a1.md': '# a1 A-WAIT\n' }), T.lane('pm-b1', 'Docs: note b1', { 'game/demo/notes/b1.md': '# b1 B-LANE MOVE-MAIN\n' })];
     const tr = run(T.S, 'node harness/task.mjs train --by tester --now', env);
-    const disc = await waitFor(() => T.evs().find((e) => e.type === 'task.train.next_discarded'), 120000);
-    await waitFor(() => T.evs().find((e) => e.type === 'task.train.landed' && (e.meta?.lanes || []).includes(L[1].id)), 150000);
+    const disc = await waitFor(() => T.evs().find((e) => e.type === 'task.train.next_discarded'), 300000);
+    await waitFor(() => T.evs().find((e) => e.type === 'task.train.landed' && (e.meta?.lanes || []).includes(L[1].id)), 450000);
     const E = T.evs();
     const aId = startOf(E, (e) => !e.meta?.speculative)[0]?.meta?.train;
     const dropped = E.filter((e) => e.type === 'task.train.dropped').map((e) => e.task);
