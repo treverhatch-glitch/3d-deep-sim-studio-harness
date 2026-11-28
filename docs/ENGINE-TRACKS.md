@@ -267,7 +267,7 @@ The Line Producer doesn't start the same engine's train again within `STUDIO_ENG
 work is done or ready, and its branch has commits ahead of the target, the Line Producer's engine pass runs the checks
 `task done --train` runs and queues the branch itself (`task.train.<x>.queued` with `meta.auto: "ready hand-back"`); failing
 checks queue nothing and say why once (`task.train.<x>.not_queued`). `STUDIO_ENGINE_AUTO_QUEUE=off` turns it off. A task
-never carries its own queue or batch rule: `batchMax` and `batchGroup` decide.
+never carries its own queue or batch rule: `batchMax` decides.
 
 **A batch window (2.84).** A land run takes 22 to 40 minutes whatever the number of branches in it, so a train that
 starts with one branch while more are minutes away spends a whole run on one task. `"batchMin": 4, "batchWaitMin": 12`
@@ -305,16 +305,31 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   has waited 26 h (limit 24): it runs next". `"tagsWhenIdle": false` turns both roads off.
 - A batch cap: `"batchMax": 6` in the engine's config (`STUDIO_ENGINE_BATCH_MAX` overrides it; 0, the default, is no
   cap): a train takes at most that many lanes, the rest wait for the next train.
-- Grouping by risk: `"batchGroup": "play"` groups lanes by the Play Mode class of what each lane changes (the
-  `play.focus` mapping, `playSelection` per lane: `focus` or `full`). The train takes the class of the lane at the head of
-  the queue and only lanes of that class, so pure ports are not held behind a branch that needs the long stage. With no
-  `play.focus` every lane is class `full` and nothing changes. A lane marked alone still lands alone. Order: `--only` and
-  `--tag`, then alone, then grouping, then the cap. The train's start event and `train status --engine <x>` say why the
-  batch is what it is ("6 of 14 queued: class focus, cap 6; 8 wait (5 full, 3 focus)").
-- 2.98: quick lanes first. With `batchGroup` "play", when the head of the queue is class `full` and at least
-  `"batchSkipFirst"` lanes of class `skip` wait (default 4; 0 turns it off), the train takes the skip batch first and
-  says so ("the head T-1 is class full and 14 skip lanes wait: the skip batch goes first"). A full head is passed over
-  at most twice in a row (the count is kept on its queue entry), then it goes.
+- One batch (3.00). A train takes the oldest queued lanes, up to the cap, of every Play Mode class: a mixed batch runs
+  only the mapped Play Mode fixtures, and `landParts` lands the lanes that need no Play Mode first. Held lanes, tagged
+  lanes (unless it is that tag's train), lanes waiting for the target and lanes that cannot go are left out; a lane
+  marked alone still lands alone. Order: `--only` and `--tag`, then held, then alone, then the cap. The train's start
+  event and `train status --engine <x>` say why the batch is what it is ("6 of 14 queued: cap 6; 8 wait").
+  `batchGroup` and `batchSkipFirst` (2.84, 2.98) are no longer read: a studio that still sets them gets one log line
+  per train saying so; remove them from `studio/game.json`.
+- Late boarding (3.00). From the train's start until its first land run, lanes queued since the pick may join. After
+  the batch's compile and rules checks (and again after each boarding round), the train reads the queue and takes the
+  lanes the pick would take, in queue order, up to the cap. Each is merged on top of the batch (the train's own merge,
+  `merge.union` and `merge.newer` included), passes `preLand` and `preQueue` as the batch did, and the bigger tree gets
+  the compile check and the rules check; shards whose key did not change are kept, so a lane that changes only files no
+  shard reads boards for the cost of the merge and compile. Before anything runs, the train adds up the recorded times
+  (the median of each shard's last runs) of the shards that would run: a lane whose boarding would add more than
+  `"boardMaxMin"` (default 10) minutes does not board now, and a lane for which a shard with no recorded time would run
+  does not board either. A lane that does not merge, compile or fit stays queued for the next train's own checks, is not
+  handed back, and gets one log line saying why. A red check of the bigger tree takes that round's lanes off again (they
+  wait, nobody is handed back), the batch keeps its green and boarding stops. At most `"boardRounds"` (default 3)
+  rounds, never once a land run has started, never on an `--only` or alone train; a tag train boards only its tag.
+  `"board": false` turns it off. The log, the `task.train.<x>.boarded` event and the landed summary say who boarded and
+  what it cost ("T-9, T-12 boarded after the rules check: 0 shards ran, 14 s"). The check ahead starts after boarding,
+  for the lanes still waiting.
+- Who rides when (3.00). A lane left out for a conflict with a batch lane, or left behind by boarding, keeps its place
+  in the queue, so it is at the head of the next pick. `train status --engine <x>` says for each waiting lane which
+  train it rides ("next", "the one after (cap 8)") and how long it has waited.
 - 2.98: an empty lane is refused. A branch whose commits change no file (only a merge of the target, say) is refused at
   the queue door, and a train hands such a lane back with "empty lane: nothing to land (its tree adds nothing over
   <target>)". Its task stays open.

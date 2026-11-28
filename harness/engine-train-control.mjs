@@ -1,8 +1,8 @@
 /**
  * harness/engine-train-control.mjs — control of an engine train: which lanes it takes, stopping it, its auto start.
- *   selectBatch        the batch from the queue: --only ids / a --tag (else untagged lanes only), then an "alone" lane
- *                      rides by itself, then engines.<x>.batchGroup "play" (head lane's Play Mode class), then the cap
- *                      (--max, engines.<x>.batchMax, STUDIO_ENGINE_BATCH_MAX); a full head may wait for a skip batch
+ *   selectBatch        the batch from the queue, oldest first: --only ids / a --tag (else untagged lanes only), held
+ *                      and waiting lanes out, an "alone" lane rides by itself, then the cap (--max, engines.<x>.batchMax,
+ *                      STUDIO_ENGINE_BATCH_MAX). 3.00: one batch of every Play Mode class (no batchGroup)
  *   nextTag            the tag group the automatic start takes: when no untagged lane waits, or past tagMaxWaitHours
  *   cancelEngineTrain  `npm run task -- train cancel --engine <x> --by <name>`: cancel file first, the train's tree
  *                      killed, gate worktree reset to the target, integration refs deleted, lock released
@@ -41,18 +41,14 @@ export const onlyList = (v) => [...new Set((Array.isArray(v) ? v : String(v ?? '
 
 // ---- the batch -----------------------------------------------------------------------------------------------------
 
-/**
- * 2.84 (u): engines.<x>.batchMax (STUDIO_ENGINE_BATCH_MAX over it; 0: no cap) and engines.<x>.batchGroup ("play", else
- * off). 2.98 (b): engines.<x>.batchSkipFirst (4; 0: off). { batchMax, group, skipFirst }.
- */
+/** 2.84 (u): engines.<x>.batchMax (STUDIO_ENGINE_BATCH_MAX over it; 0: no cap). { batchMax }. */
 export function batchLimits(cfg = {}, env = process.env) {
   let batchMax = 0;
   for (const x of [env.STUDIO_ENGINE_BATCH_MAX, cfg?.batchMax]) { const t = String(x ?? '').trim(); if (t !== '' && Number.isFinite(Number(t)) && Number(t) >= 0) { batchMax = Math.floor(Number(t)); break; } }
-  const sf = Number(cfg?.batchSkipFirst ?? 4);
-  return { batchMax, group: String(cfg?.batchGroup || '').trim().toLowerCase() === 'play' ? 'play' : null, skipFirst: Number.isFinite(sf) && sf > 0 ? Math.floor(sf) : 0 };
+  return { batchMax };
 }
-/** 2.98 (b): how many trains in a row a full head may be passed over for a skip batch. */
-export const SKIP_FIRST_MAX = 2;
+/** 3.00 (j): the class settings a train no longer reads, as set in engines.<x> (for its one notice). */
+export const oldBatchKeys = (cfg = {}) => ['batchGroup', 'batchSkipFirst'].filter((k) => cfg?.[k] !== undefined);
 
 /**
  * 2.84 (u): the Play Mode class of one queued lane: the `mode` playSelection gives for the paths the lane's branch
@@ -80,12 +76,12 @@ export function laneAloneWhy({ repo, target, cfg = {}, lane }) {
 }
 
 /**
- * This train's batch from the queue (in queue order). opts: only (task ids), tag, max (--max), batchMax, group ('play'
- * | null), classOf(lane) -> class, held (2.96: Map task -> why; left out first, even with --only), skipFirst (2.98).
- * Order: --only and --tag (neither: untagged lanes only), held, an alone lane by itself, grouping, the cap. { lanes, why,
- * total, waiting, cls, alone, tagged, held, passedOver } or { error: 'unknown', unknown, why } when an --only id is not queued.
+ * This train's batch from the queue (in queue order, oldest first). opts: only (task ids), tag, max (--max), batchMax,
+ * held (2.96: Map task -> why; left out first, even with --only). Order: --only and --tag (neither: untagged lanes only),
+ * held, a vision fix first, lanes waiting for the target, an alone lane by itself, the cap. { lanes, why, total, waiting,
+ * alone, tagged, held } or { error: 'unknown', unknown, why } when an --only id is not queued.
  */
-export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 0, group = null, classOf = () => 'full', isVision = null, waits = null, aloneOf = null, held = null, skipFirst = 0 } = {}) {
+export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 0, isVision = null, waits = null, aloneOf = null, held = null } = {}) {
   const q = Array.isArray(queue) ? queue.filter((e) => e && e.task) : [];
   const ids = onlyList(only);
   const unknown = ids.filter((id) => !q.some((e) => e.task === id));
@@ -100,7 +96,7 @@ export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 
   const heldOut = held?.size ? pool.filter((l) => held.has(l.task)).map((l) => l.task) : [];
   if (heldOut.length) { pool = pool.filter((l) => !held.has(l.task)); parts.push(`${heldOut.length} held: ${heldOut.map((t) => `${t} ${held.get(t)}`).join('; ')}`); }
   // 2.85 (f): a vision fix (harness/vision-fix.mjs; isVision, else read from the event log) goes to the front before
-  // the alone lane, the grouping and the cap, so the batch forms around it: its class is the batch's class.
+  // the alone lane and the cap, so the batch forms around it.
   if (!ids.length) {
     let vis = isVision;
     if (typeof vis !== 'function') { let vf = new Set(); try { vf = visionFixIds(readRecentEvents(20000)); } catch { /* none */ } vis = (l) => vf.has(l.task); }
@@ -117,32 +113,14 @@ export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 
   const soloAt = pool.findIndex(solo);
   if (soloAt === 0) { alone = pool[0].task; pool = [pool[0]]; parts.push(`${alone} lands alone${why1(pool[0])}`); }
   else if (soloAt > 0) { parts.push(`stops before ${pool[soloAt].task}, which lands alone${why1(pool[soloAt])}`); pool = pool.slice(0, soloAt); }
-  const classes = new Map();
-  const cls = (l) => { if (!classes.has(l.task)) { let c = 'full'; try { c = String(classOf(l) || 'full'); } catch { c = 'full'; } classes.set(l.task, c); } return classes.get(l.task); };
-  let head = null;
-  let passedOver = null;
-  if (group === 'play' && pool.length && !alone) {
-    head = cls(pool[0]);
-    // 2.98 (b): a full head with skipFirst skip lanes behind it waits for the skip batch, at most SKIP_FIRST_MAX trains in a row
-    // (lane.passedOver, kept on the queue entry by the train).
-    const nSkip = head === 'full' && skipFirst > 0 && (Number(pool[0].passedOver) || 0) < SKIP_FIRST_MAX ? pool.filter((l) => cls(l) === 'skip').length : 0;
-    if (nSkip && nSkip >= skipFirst) { passedOver = pool[0].task; head = 'skip'; parts.push(`the head ${passedOver} is class full and ${nSkip} skip lanes wait: the skip batch goes first`); }
-    pool = pool.filter((l) => cls(l) === head); parts.push(`class ${head}`);
-  }
   const caps = [Number(max) || 0, Number(batchMax) || 0].filter((n) => n > 0);
   const cap = caps.length ? Math.min(...caps) : 0;
   if (cap && pool.length > cap) pool = pool.slice(0, cap);
   if (cap) parts.push(`cap ${cap}`);
   const taken = new Set(pool.map((l) => l.task));
   const left = q.filter((e) => !taken.has(e.task) && !heldOut.includes(e.task));
-  let byClass = '';
-  if (group === 'play' && left.length) {
-    const n = {};
-    for (const l of left) n[cls(l)] = (n[cls(l)] || 0) + 1;
-    byClass = ` (${Object.entries(n).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => `${v} ${k}`).join(', ')})`;
-  }
-  const why = `${pool.length} of ${q.length} queued${parts.length ? `: ${parts.join(', ')}` : ''}; ${left.length} wait${byClass}`;
-  return { lanes: pool, why, total: q.length, waiting: left.length, cls: head, alone, tagged, classes: Object.fromEntries(classes), held: heldOut, passedOver };
+  const why = `${pool.length} of ${q.length} queued${parts.length ? `: ${parts.join(', ')}` : ''}; ${left.length} wait`;
+  return { lanes: pool, why, total: q.length, waiting: left.length, alone, tagged, held: heldOut };
 }
 
 /** 2.98 (b): engines.<x>.tagsWhenIdle (default true): the automatic start may take a tag group; false: only a person's train --tag. */

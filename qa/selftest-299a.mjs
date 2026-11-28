@@ -265,17 +265,17 @@ export default () => { fs.writeFileSync(path.join(${JSON.stringify(path.join(S, 
       resetState();
       const E = engineRepo({ 'port/a': RULES_LANE, 'port/v': { 'Art/View/V.txt': 'v2\n' } });
       const ctl = path.join(T, `ctl-h${on ? 'on' : 'off'}`);
-      setEngines({ unity: cfgFor(E, ctl, rulesOf(ctl), { play: { focus: { skip: ['^Game/Rules/'] } }, ...(on ? { landParts: true } : {}) }) });
+      setEngines({ unity: cfgFor(E, ctl, rulesOf(ctl), { play: { focus: { skip: ['^Game/Rules/'] } }, ...(on ? {} : { landParts: false }) }) });
       queue(E, [['T-2', 'port/v'], ['T-1', 'port/a']]);
       const r1 = probe(TRAIN(ctl));
       const runs = lines(`${ctl}-runs.jsonl`);
       const rr = lines(`${ctl}-rules.jsonl`);
       const landed = events(/\.landed$/).map((e) => e.msg);
       if (on) {
-        await guard('2.99 (h1) engines.unity.landParts on, a batch of a skip lane (T-1) and a lane that needs Play Mode (T-2): two land runs, part 1 (T-1) with STUDIO_PLAY_MODE=skip, then part 2 (T-2) on the moved target; both told STUDIO_RULES_GREEN=1 by one rules check (no shard runs again); the landed events say "part 1 of 2 (skip lanes)" (fails before this fix: the setting did not exist; the skip lane waited for the Play Mode of the whole batch)', () => [
+        await guard('2.99 (h1), 3.00 (j) engines.unity.landParts unset (3.00: on by default), a batch of a skip lane (T-1) and a lane that needs Play Mode (T-2): two land runs, part 1 (T-1) with STUDIO_PLAY_MODE=skip, then part 2 (T-2) on the moved target; both told STUDIO_RULES_GREEN=1 by one rules check (no shard runs again); the landed events say "part 1 of 2 (skip lanes)" (fails before this fix: the setting did not exist; the skip lane waited for the Play Mode of the whole batch)', () => [
           r1.landed?.join() === 'T-1,T-2' && runs.length === 2 && runs[0].srcs.join() === 'port/a' && runs[0].play === 'skip' && runs[0].green === '1' && runs[1].srcs.join() === 'port/v' && runs[1].play !== 'skip' && runs[1].green === '1' && rr.length === 2 && landed.some((m) => /part 1 of 2 \(skip lanes\): T-1/.test(m)) && landed.some((m) => /part 2 of 2/.test(m)), J({ r1, runs, rr, landed })]);
       } else {
-        await guard('2.99 (h2) engines.unity.landParts unset (the default): the same mixed batch lands whole on one land run, as before (fails before this fix: it did too; this pins the default)', () => [
+        await guard('2.99 (h2), 3.00 (j) engines.unity.landParts false: the same mixed batch lands whole on one land run (fails before this fix: on 2.99 the default was off, so unset landed whole too; this pins that false still turns it off)', () => [
           r1.landed?.length === 2 && runs.length === 1 && runs[0].green === '1' && !events(/\.land_parts$/).length, J({ r1, runs })]);
       }
     }

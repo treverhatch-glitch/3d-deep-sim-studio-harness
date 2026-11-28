@@ -1974,22 +1974,22 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
 }
 
 /**
- * 2.86: what the rules check of a batch would do, without running anything (`npm run engine -- rules-plan --branch b
- * [--branch c]`): full or focus and why, the parts, which have a kept green on the target and on the batch, which are new
- * in the batch, and the minutes the recorded runs suggest. The batch is built as the train builds it (commit objects
- * only: no ref moves, no checkout). { engine, target, tip, head, branches, selection, parts, minutes, ... } or { error, message }.
+ * 2.86: what the rules check of a batch would do, run nothing (`npm run engine -- rules-plan --branch b [--branch c]`):
+ * full or focus and why, the parts, which have a kept green on the target and on the batch, and the minutes their
+ * recorded runs suggest (3.00: each part's median), the batch built as the train builds it. 3.00 (j): `lanes` ({ task,
+ * branch, head }) and `extraFrom` in place of branches, for boarding. { engine, tip, head, parts, minutes, ... } | { error, message }.
  */
-export async function rulesPlan(root, { engine = 'unity', branches = [], env = process.env } = {}) {
+export async function rulesPlan(root, { engine = 'unity', branches = [], lanes: given = null, extraFrom = [], env = process.env } = {}) {
   const { unityTrainSettings, chainOnTarget } = await import('./unity-train.mjs');
   const s = unityTrainSettings(root, engine);
   if (s.error) return { error: s.error, message: s.message };
-  if (!branches.length) return { error: 'usage', message: 'Which batch? Pass --branch <name> (as many as the batch has).' };
+  if (!branches.length && !given?.length) return { error: 'usage', message: 'Which batch? Pass --branch <name> (as many as the batch has).' };
   const cfg = rulesConfig(engine, { root, env, repo: s.repo, ref: s.target });
   if (!cfg) return { error: 'no-rules', message: `No rules check is configured for ${engine} (studio/game.json engines.${engine}.rules).` };
   const tip = out(git(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${s.target}^{commit}`));
   if (!tip) return { error: 'no-target', message: `The ${engine} repo has no branch ${s.target}.` };
-  const lanes = [];
-  for (const b of branches) {
+  const lanes = given ? given.slice() : [];
+  for (const b of given ? [] : branches) {
     const head = out(git(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${b}^{commit}`));
     if (!head) return { error: 'no-branch', message: `The ${engine} repo has no branch ${b}.` };
     lanes.push({ task: b, branch: b, head });
@@ -2001,7 +2001,7 @@ export async function rulesPlan(root, { engine = 'unity', branches = [], env = p
   const due = fullDue(root, engine, cfg, { env, owe: true });
   const sys = cfg.focus?.auto ? autoSystems({ repo: s.repo, shas: [c.head, tip], auto: cfg.focus.auto, shared: cfg.focus.shared || [] }) : null;
   const sel = rulesSelection({ changed: changedPaths(s.repo, tip, c.head), cfg, full: Boolean(due), fullWhy: due, autoNames: sys ? sys.names : null });
-  const from = [...new Set([s.folder, s.cfg.gateWorktree ? path.resolve(root, s.cfg.gateWorktree) : null, s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : null, s.repo].filter(Boolean))];
+  const from = [...new Set([s.folder, s.cfg.gateWorktree ? path.resolve(root, s.cfg.gateWorktree) : null, s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : null, s.repo].filter(Boolean)), ...extraFrom];
   const median = rulesMinutes(root, engine);
   const res = { engine, target: s.target, tip, head: c.head, branches: c.included.map((l) => l.branch), left, selection: { mode: sel.mode, filter: sel.filter, why: sel.why, unmapped: sel.unmapped || [], pathsHint: Boolean(sel.pathsHint) }, focusBad: cfg.focusBad || [], perPart: false, parts: [], minutes: null };
   if (sel.mode === 'focus' && perPartOn(cfg)) {
@@ -2020,7 +2020,7 @@ export async function rulesPlan(root, { engine = 'unity', branches = [], env = p
       const onTarget = !t.exists ? 'new in the batch: not run on the target' : keptPart(root, engine, t.key) ? 'kept green' : 'runs';
       const onBatch = keptPart(root, engine, h.key) ? 'kept green' : 'runs';
       // 2.93: the target is asked only when the batch is red, so the estimate is the batch's runs.
-      if (onBatch === 'runs') { if (st?.seconds) secs += st.seconds; else unknown += 1; }
+      if (onBatch === 'runs') { const us = usualSeconds(root, engine, p.filter); if (us) secs += us; else unknown += 1; }
       res.parts.push({ filter: p.filter, target: onTarget, batch: onBatch, ...(st?.seconds ? { seconds: st.seconds } : {}), ...(mem.list[i].measured ? { gb: mem.list[i].gb } : {}), ...(mem.list[i].measured && hand && mem.list[i].gb > hand ? { overGb: hand } : {}) });
     }
     res.minutes = unknown ? null : Math.round(secs / 6) / 10;
@@ -2034,7 +2034,7 @@ export async function rulesPlan(root, { engine = 'unity', branches = [], env = p
     res.shards = { complete: Boolean(cfg.shards.rest), keep: cfg.shards.keep, fresh: shardsFreshDue(root, engine, cfg), list: [] };
     for (const x of onHead) {
       const t = onTip.get(x.filter);
-      if (!x.kept) { if (x.seconds) secs += x.seconds; else unknown += 1; }
+      if (!x.kept) { const us = usualSeconds(root, engine, x.filter); if (us) secs += us; else unknown += 1; }
       res.shards.list.push({ filter: x.filter, target: !t ? 'new in the batch' : t.kept ? `kept green (${t.kept})` : 'runs', batch: x.kept ? `kept green (${x.kept})` : 'runs', ...(x.peakGb ? { peakGb: x.peakGb } : {}), ...(x.seconds ? { seconds: x.seconds } : {}) });
     }
     res.parts = res.shards.list.map((x) => ({ filter: x.filter }));
