@@ -96,6 +96,7 @@
     "digest": "node harness/digest.mjs",
     "report": "node harness/report-post.mjs",
     "comm": "node harness/communicator.mjs",
+    "heartbeat": "node harness/heartbeat.mjs",
     "next-board": "node harness/next-board.mjs",
     "denials": "node harness/denials.mjs",
     "workaround": "node harness/workaround.mjs",
