@@ -240,7 +240,7 @@ const cli = (...a) => spawnSync(process.execPath, a, { encoding: 'utf8', env: pr
 const g = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
 g('init', '-q', '-b', 'main'); g('config', 'core.autocrlf', 'false'); g('add', '-A'); g('commit', '-qm', 'studio', '--no-verify');
 const head = g('rev-parse', 'HEAD').stdout.trim();
-const added = cli('harness/task.mjs', 'add', 'Docs: write the notes for the menu', '--role', 'builder', '--paths', 'docs/notes/menu.md');
+const added = cli('harness/task.mjs', 'add', 'Docs: write the notes for the menu', '--role', 'builder', '--paths', 'studio/notes/menu.md');
 const id = (added.stdout.match(/"id": "(T-\\d+)"/) || [])[1];
 const started = cli('harness/task.mjs', 'start', id, '--agent', 'claude-r1');
 let fill = '';
@@ -267,10 +267,10 @@ console.log(JSON.stringify({ id, startOk: started.status === 0, head, files, cur
     rolled.files?.length === 2 && rolled.current === 1 && rolled.recent?.length === 5 && rolled.recent[4] === 'the event that rolls the log over' && rolled.recent[3] === 'still writing the notes' && rolled.recent[2] === `filler ${rolled.filler - 1} ${'x'.repeat(200)}`,
     JSON.stringify({ ...rolled, history: undefined }).slice(0, 1500));
   report('2.58.0 (PU-41, P-058): after a roll-over `task show` still has the task\'s history (added, started) and the meta it was added with',
-    rolled.startOk && rolled.history?.some((h) => / task\.added /.test(h)) && rolled.history?.some((h) => / task\.start claude-r1: /.test(h)) && rolled.meta?.paths?.[0] === 'docs/notes/menu.md',
+    rolled.startOk && rolled.history?.some((h) => / task\.added /.test(h)) && rolled.history?.some((h) => / task\.start claude-r1: /.test(h)) && rolled.meta?.paths?.[0] === 'studio/notes/menu.md',
     JSON.stringify({ history: rolled.history, meta: rolled.meta, _raw: rolled._raw, _err: rolled._err }).slice(0, 1500));
   report('2.58.0 (PU-41, P-058): after a roll-over the "no code changed" guard still finds the commit the task started from (taskBase) and the task keeps its lane',
-    !!rolled.head && rolled.base === rolled.head && rolled.lane === 'docs/notes/menu.md', JSON.stringify({ head: rolled.head, base: rolled.base, lane: rolled.lane }));
+    !!rolled.head && rolled.base === rolled.head && rolled.lane === 'studio/notes/menu.md', JSON.stringify({ head: rolled.head, base: rolled.base, lane: rolled.lane }));
   report('2.58.0 (PU-41, P-058): after a roll-over the watcher still hears the agent\'s last event (not "silent since it claimed it")',
     Array.isArray(rolled.stalled) && rolled.stalled.length === 0, JSON.stringify({ stalled: rolled.stalled, _raw: rolled._raw }));
 
