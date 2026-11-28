@@ -165,12 +165,12 @@ import { selectBatch } from ${u(S, 'harness/engine-train-control.mjs')};
 const q = [{ task: 'T-010', branch: 'a' }, { task: 'T-020', branch: 'b' }, { task: ${JSON.stringify(vfId)}, branch: 'c' }];
 const web = visionLanesFirst(q).slice(0, 1).map((l) => l.task);
 const eng = selectBatch(q, { batchMax: 1 });
-const grp = selectBatch(q, { batchMax: 2, group: 'play', classOf: (l) => (l.task === ${JSON.stringify(vfId)} ? 'edit' : 'full') });
-console.log(JSON.stringify({ web, eng: eng.lanes.map((l) => l.task), why: eng.why, grp: grp.lanes.map((l) => l.task), cls: grp.cls }));`, env).j;
+const two = selectBatch(q, { batchMax: 2 });
+console.log(JSON.stringify({ web, eng: eng.lanes.map((l) => l.task), why: eng.why, two: two.lanes.map((l) => l.task) }));`, env).j;
     const src = fs.readFileSync(path.join(S, 'harness', 'train.mjs'), 'utf8');
     const body = src.slice(src.indexOf('async function trainBody'));
-    await guard('2.85 (f): a queued vision fix is first in the next web batch (before the cap) and the next engine batch with batchMax 1 while older lanes wait; with batchGroup "play" the batch is its class (fails before this fix: the oldest lane went first)', () => [
-      tr?.web?.[0] === vfId && tr.eng.length === 1 && tr.eng[0] === vfId && /vision fix first/.test(tr.why) && tr.grp.length === 1 && tr.grp[0] === vfId && tr.cls === 'edit'
+    await guard('2.85 (f): a queued vision fix is first in the next web batch (before the cap) and the next engine batch with batchMax 1 while older lanes wait; with batchMax 2 the oldest other lane rides with it (fails before this fix: the oldest lane went first)', () => [
+      tr?.web?.[0] === vfId && tr.eng.length === 1 && tr.eng[0] === vfId && /vision fix first/.test(tr.why) && tr.two?.join() === `${vfId},T-010`
       && body.indexOf('visionLanesFirst(lanes') > 0 && body.indexOf('visionLanesFirst(lanes') < body.indexOf('lanes.length > maxLanes'), JSON.stringify(tr)]);
   }
 

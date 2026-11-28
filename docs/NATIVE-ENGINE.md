@@ -121,8 +121,8 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   shard takes, and the `rest` shard reads the whole tree: a dropped lane whose files are outside `rules.ignore` (or
   `rules.paths`) makes them all run again. Put art and UI folders the rules tests never read under `rules.ignore`, or
   (3.00) set `rules.shards.ignore` to true for `focus.ignore`; the table in [ENGINE-TRACKS.md](ENGINE-TRACKS.md) says which setting moves which key.
-- **Landing a mixed batch in parts (2.99, `engines.<x>.landParts`, off by default).** When true and the rules check
-  passed, a batch that holds lanes whose own changed paths give Play Mode `skip` (`play.focus.skip`) and lanes that need
+- **Landing a mixed batch in parts (2.99, `engines.<x>.landParts`; 3.00: on by default, `false` turns it off).** When
+  the rules check passed, a batch that holds lanes whose own changed paths give Play Mode `skip` (`play.focus.skip`) and lanes that need
   a play run lands in two rounds: part 1 the skip lanes (Play Mode skipped), then part 2 the rest on the target part 1
   moved. Part 1's green comes from a kept full pass of its tree or from the check of its own tree (above); part 2's tree
   is the checked tree again, so its kept results answer. The batch is split only when that is cheap: a kept full pass
