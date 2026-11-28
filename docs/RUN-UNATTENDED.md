@@ -232,7 +232,11 @@ npm run studio:status
   claimed, commits, done, and without a done why: `task.start_refused`, never claimed, `task done` refused and by what, or
   claimed and committed nothing). After `STUDIO_NO_WORK_EXITS` (2; 0 off) such exits in a row (a stop, refresh, usage limit or
   provider error doesn't count) the launcher parks the task with that reason and tells the Producer; `npm run task --
-  unpark <ID> --by <name>` resets the count. A bug task's brief and done-check refusal name the regression:
+  unpark <ID> --by <name>` resets the count. 3.00: when those first sessions all never claimed the task on one road (tool and
+  model) and another road is free, the task starts once on that road before it is parked (`model.routed`, arm
+  `no-work-retry`); the park note names the roads tried. A road whose sessions never claimed 3 different tasks within an hour
+  (each under 3 minutes) is marked out for 60 minutes like a quota mark (`npm run budget -- clear <key>`), with one alert; a
+  studio with one road only alerts (`harness/no-work-road.mjs`). A bug task's brief and done-check refusal name the regression:
   `qa/regressions/<ID>.json`, its fields, `node qa/check-regressions.mjs --update` and
   `node qa/fails-before.mjs qa/regressions/<ID>.json "<fix>^"` (`harness/regression-howto.mjs`).
 - **Attempt ledger** (2.81, `harness/attempts.mjs`): every failed or owner-only hand-back is written to
