@@ -26,7 +26,7 @@ import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
 import { causeOf, isAccepted } from './cause-store.mjs';
-import { inferLaneAtAdd, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState } from './task-hold.mjs';
+import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
@@ -1576,6 +1576,23 @@ function checkedLane(raw, engine = null) {
   try { const c = checkLane(entries, { engine, root: mainRoot() }); return { lane: c.entries.join(','), notes: c.notes }; } catch { return { lane: raw, notes: [] }; }
 }
 
+/**
+ * 3.00 (b): what a child of a split takes from its open parent unless it sets it: { priority, track, scope, lane }; the
+ * lane narrowed to the parent's entries the child's text names, else all of them. null when the parent isn't open.
+ */
+function splitChild(parentId, text = '') {
+  const q = parseNextQueue();
+  const parent = [...q.inProgress, ...q.backlog].find((t) => t.id === parentId);
+  if (!parent) return null;
+  const rec = (() => { try { return engineTaskOf(parentId); } catch { return null; } })();
+  const events = readRecentEvents(20000);
+  const track = rec?.track || trackOf(parentId, events);
+  const entries = laneEntries(laneOf(parentId, events) || '');
+  const low = String(text).toLowerCase();
+  const named = entries.filter((e) => { const p = e.split('#')[0].toLowerCase(); const stem = path.posix.basename(p).split('.')[0]; return low.includes(p) || (stem.length > 3 && low.includes(stem)); });
+  return { priority: parent.priority, ...(track ? { track } : {}), ...(rec?.scope ? { scope: rec.scope } : {}), ...(entries.length ? { lane: (named.length ? named : entries).join(',') } : {}) };
+}
+
 export function gateTask({ title, role = 'builder', meta = {} }) {
   const b = readBible();
   const warnings = [];
@@ -2593,11 +2610,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (!t || !by || !Number.isInteger(every) || every < 1) { console.error(`${arg1 && !t ? `${arg1} is not an open task. ` : ''}Usage: npm run task -- split <TASK_ID> --every <n> --by <name>   (a child task for every n open checklist items)`); process.exit(2); }
     const groups = splitGroups(itemsOf(arg1), every);
     if (!groups.length) { console.error(`${arg1} has no open checklist items to split (npm run task -- checklist ${arg1} add "<item>" first). Nothing was changed.`); process.exit(1); }
-    const rec = (() => { try { return engineTaskOf(arg1); } catch { return null; } })();
-    const lane = readHolds()[arg1]?.lane;
     const made = [];
     for (const [k, g] of groups.entries()) {
-      const c = addTask({ title: `${arg1} part ${k + 1} of ${groups.length}: ${g.map((i) => i.text).join('; ')}`.slice(0, 200), role: t.role, priority: t.priority, agent: by, meta: { promoted: true, splitOf: arg1, ...(rec?.track ? { track: rec.track } : {}), ...(rec?.scope ? { scope: rec.scope } : {}), ...(lane ? { lane } : {}) } });
+      const title = `${arg1} part ${k + 1} of ${groups.length}: ${g.map((i) => i.text).join('; ')}`.slice(0, 200);
+      const { priority, ...from } = splitChild(arg1, title) || { priority: t.priority };
+      const c = addTask({ title, role: t.role, priority, agent: by, meta: { promoted: true, splitOf: arg1, ...from } });
       if (!c?.id || c.error || c.proposed) { console.error(`Part ${k + 1} was not added: ${c?.message || 'no task id'}.`); break; }
       changeChecklist(c.id, 'add', g.map((i) => i.text), { by });
       made.push({ id: c.id, texts: g.map((i) => i.text) });
@@ -2921,6 +2938,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (canaryWhy && !isDecider(typeof flags.agent === 'string' ? flags.agent : actor(), process.env)) {
       console.error('Only the Producer, Director, planner or a person adds a canary task: --agent <name>.');
       process.exit(1);
+    }
+    // 3.00 (b): a child of a split (--split-of) takes its parent's priority, track and lane unless it sets them.
+    const inherit = typeof flags['split-of'] === 'string' ? splitChild(flags['split-of'], [title, flags.why].filter((x) => typeof x === 'string').join(' ')) : null;
+    if (inherit) {
+      const took = [];
+      if (!flags.priority) { flags.priority = inherit.priority; took.push(`priority ${inherit.priority}`); }
+      if (typeof flags.track !== 'string' && inherit.track) { flags.track = inherit.track; took.push(`track ${inherit.track}`); }
+      if (typeof flags.scope !== 'string' && inherit.scope) flags.scope = inherit.scope;
+      if (typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && inherit.lane) { flags.lane = inherit.lane; took.push(`lane ${inherit.lane}`); }
+      if (took.length) console.log(`A part of ${flags['split-of']}: it takes its ${took.join(', ')}.`);
     }
     // An engine-porter task with no --track gets the studio's only engine (else refused with the list).
     const roleFlag = flags.role || 'builder';
