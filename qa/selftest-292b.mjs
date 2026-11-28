@@ -104,7 +104,7 @@ console.log('Passed!  - Failed: 0, Passed: 2');
 const r = await runUnityTrain({ root: process.cwd(), log: () => {}, deps: { handBack: () => {} } });
 console.log(JSON.stringify({ landed: r.landed, dropped: r.dropped, rules: r.rules || null, full: r.full || null }));`;
   const call = (o, env = {}) => probe(`import { targetRedTask } from ${u('harness/engine-target-red.mjs')};\nconsole.log(JSON.stringify({ r: targetRedTask(process.cwd(), ${JSON.stringify({ engine: 'unity', target: 'port/main', train: 'u-9', ...o })}) }));`, env);
-  const clear = (source) => probe(`import { targetRedClear } from ${u('harness/engine-target-red.mjs')};\ntargetRedClear(process.cwd(), 'unity', ${JSON.stringify(source)});\nconsole.log('{}');`);
+  const clear = (source) => probe(`import { targetRedSeen } from ${u('harness/engine-target-red.mjs')};\ntargetRedSeen(process.cwd(), 'unity', { source: ${JSON.stringify(source)}, green: true, all: true, count: false });\nconsole.log('{}');`);
   const A = 'Game.Sim.Tests.AddsUp', B = 'Game.Sim.Tests.TakesAway', C = 'Game.Sim.Tests.Scales', D = 'Game.Sim.Tests.Rounds', X = 'Game.Sim.Tests.Other';
   const warn = () => evs(/^task\.train\.unity\.target_red_task$/);
 
@@ -127,8 +127,8 @@ console.log(JSON.stringify({ landed: r.landed, dropped: r.dropped, rules: r.rule
     r2.landed?.join() === 'T-002' && redTasks().length === 1 && warn().length === 1,
     JSON.stringify({ r2, t: redTasks(), n: warn().length }).slice(0, 1500)]);
   const st = out(spawnSync(process.execPath, [path.join(S, 'harness', 'task.mjs'), 'train', 'status', '--engine', 'unity'], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 }));
-  await guard('2.92 train status prints one line "Target red: T-xxx (1 test(s), since <time>)" while the task is open (fails before this fix: no such line)', () => [
-    new RegExp(`^Target red: ${idOf(redTasks()[0])} \\(1 test\\(s\\), since \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d\\)$`, 'm').test(st),
+  await guard('2.92 train status prints one line "Target red: T-xxx (1 test(s), from rules, 0 day(s) old, since <time>, last red <date>)" while the task is open (fails before this fix: no such line; 3.00 (d) adds the source and the age)', () => [
+    new RegExp(`^Target red: ${idOf(redTasks()[0])} \\(1 test\\(s\\), from rules, 0 day\\(s\\) old, since \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(, last red \\d{4}-\\d\\d-\\d\\d)?\\)$`, 'm').test(st),
     st.slice(-1200)]);
 
   // ---- 2. the module's own rules ----
@@ -160,7 +160,7 @@ console.log(JSON.stringify({ landed: r.landed, dropped: r.dropped, rules: r.rule
   const open = recOf().length;
   clear('rules');
   call({ source: 'rules', tests: [A, B] });
-  await guard('2.92 a green target clears that source\'s records and closes no task: the same red afterwards is recorded again against the task still open for it (the board does not queue the same title twice), and files a new task only once that is closed (fails before this fix: no record to clear)', () => [
+  await guard('2.92 a green full run clears the records (3.00 (d): by the evidence of a run that ran every test) and closes no task: the same red afterwards is recorded again against the task still open for it (the board does not queue the same title twice), and files a new task only once that is closed (fails before this fix: no record to clear)', () => [
     open === 2 && recOf().length === 1 && redTasks().length === nBefore + 2,
     JSON.stringify({ rec: recOf(), t: redTasks().length })]);
   const n0 = redTasks().length;

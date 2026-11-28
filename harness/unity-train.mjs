@@ -34,7 +34,8 @@ import { engineSlotsAt, heavySlotsAt, floorFree } from './heavy.mjs';
 import { maxConcurrent, capGroup } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { flagOf, foldRealOf, gitMax64 as git, numBlankDefault as num, realOrResolved as real, short8 as short, sleepSyncClamped as sleep, stdoutOf as out } from './helpers.mjs';
-import { targetRedTask, targetRedClear, targetRedLine } from './engine-target-red.mjs';
+import { targetRedTask, targetRedSeen, targetRedLine } from './engine-target-red.mjs';
+import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay } from './merge-union.mjs';
 import { runningLines } from './run-cost.mjs';
@@ -535,12 +536,6 @@ export function unchangedSinceRed(s, rec, br, head) {
   return rec;
 }
 
-/** Does a test's full name match engines.<x>.flakyTests (a full name, or a prefix ending in *)? */
-export function flakyMatcher(list) {
-  const pats = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim());
-  return (name) => pats.some((p) => (p.endsWith('*') ? String(name).startsWith(p.slice(0, -1)) : String(name) === p));
-}
-
 /** The failing tests a retry can be told to re-run: the names when every one is safe on a command line (PLAY_FILTER_SAFE, no ";", 50 at most), else null (the whole land runs again). */
 export function retryNames(failures = []) {
   const names = [...new Set((Array.isArray(failures) ? failures : []).map((x) => String(x || '').trim()).filter(Boolean))];
@@ -556,47 +551,6 @@ export function retryNames(failures = []) {
 export function flakyRetriesOf(cfg = {}) {
   const n = Number(cfg?.flakyRetries);
   return Number.isFinite(n) ? Math.max(0, Math.min(5, Math.floor(n))) : 2;
-}
-
-const flakesFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-flakes.json`);
-/** The flake record: { tests: { <name>: { runs, reds, lastRed, probeRed?, probeGreen? } }, told: { <key>: at } }. */
-export function readFlakes(root, engine = 'unity') {
-  const j = readJson(flakesFile(root, engine));
-  return { tests: j?.tests && typeof j.tests === 'object' && !Array.isArray(j.tests) ? j.tests : {}, told: j?.told && typeof j.told === 'object' ? j.told : {} };
-}
-const editFlakes = (root, engine, fn) => { try { withLandLock(root, () => { const f = readFlakes(root, engine); fn(f); const keep = Object.entries(f.tests).sort((a, b) => String(b[1]?.at || '').localeCompare(String(a[1]?.at || ''))).slice(0, 200); writeJson(flakesFile(root, engine), { tests: Object.fromEntries(keep), told: Object.fromEntries(Object.entries(f.told).slice(-50)) }); }, { name: `${engine}-train-flakes`, waitMs: 30000 }); } catch { /* a record only */ } };
-
-/**
- * 2.86: count one run in the flake record, for the tests on engines.<x>.flakyTests (exact names) and every listed test that
- * failed. A run counts for a test when its result is known: it failed, or the run passed with the test in it (a full Play Mode
- * stage, a full run, or a retry or probe that named it). A red run that failed elsewhere says nothing about the test.
- */
-export function noteFlakes(root, engine, { cfg = {}, r, named = null, train = null, target = null, probe = false } = {}) {
-  if (!r || !['pass', 'red'].includes(r.status) || r.compileOnly) return;
-  const isFlaky = flakyMatcher(cfg.flakyTests);
-  const failed = new Set(r.status === 'red' && Array.isArray(r.failures) ? r.failures : []);
-  const listed = (Array.isArray(cfg.flakyTests) ? cfg.flakyTests : []).filter((x) => typeof x === 'string' && x.trim() && !x.trim().endsWith('*')).map((x) => x.trim());
-  const names = [...new Set([...listed, ...[...failed].filter(isFlaky)])];
-  const ran = (n) => failed.has(n) || (r.status === 'pass' && ((named && named.includes(n)) || (!named && (r.full || r.play?.mode === 'full'))));
-  const counted = names.filter(ran);
-  if (!counted.length) return;
-  const at = new Date().toISOString();
-  editFlakes(root, engine, (f) => {
-    for (const n of counted) {
-      const t = f.tests[n] || { runs: 0, reds: 0 };
-      t.runs = (Number(t.runs) || 0) + 1;
-      if (failed.has(n)) { t.reds = (Number(t.reds) || 0) + 1; t.lastRed = at; }
-      if (probe) t[failed.has(n) ? 'probeRed' : 'probeGreen'] = { at, train, target };
-      t.at = at;
-      f.tests[n] = t;
-    }
-  });
-}
-
-/** 2.86: lines for train status: a listed test red in 2 or more land runs. */
-export function flakeLines(root, engine = 'unity') {
-  return Object.entries(readFlakes(root, engine).tests).filter(([, t]) => Number(t?.reds) >= 2).sort((a, b) => b[1].reds - a[1].reds).slice(0, 5)
-    .map(([n, t]) => `${n} red in ${t.reds} of ${t.runs} land runs: fix it or it will keep costing runs${t.probeRed ? ` (red on the target alone in a probe at ${String(t.probeRed.at).slice(0, 16)})` : ''}`);
 }
 
 /**
@@ -1453,7 +1407,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       log(`[unity-train] ${id}: rules check: ${rg.why}${rg.runs ? ` (${rg.runs} run(s), ${Math.round(rg.ms / 1000)} s)` : ''}${rg.runsSaid ? `; ${rg.runsSaid}` : ''}${aw && ['pass', 'red'].includes(aw.status) ? `; the batch's result came from the check ahead of train ${aw.train}${aw.waitedMs >= 1000 ? ` (waited ${Math.round(aw.waitedMs / 6000) / 10} min for it)` : ''}` : ''}${aw?.status === 'partial' ? `; the check ahead of train ${aw.train} finished some shards, this train ran the rest` : ''}`);
       // 2.90: a check that judged no lane because of the target is said where people look (event; train status after 2 in a row).
       if (rg.noJudge) ev('rules_no_judge', id, `the rules check judged no lane${rg.noJudge.n > 1 ? ` (${rg.noJudge.n} trains in a row, ${Math.round(rg.noJudge.minutes)} min spent)` : ''}: ${rg.why}`, { agent: by, to: 'producer', status: 'warn', meta: { n: rg.noJudge.n, minutes: rg.noJudge.minutes, timeout: Boolean(rg.timedOut), fix: rg.noJudge.fix } });
-      if (rg.noJudge && rg.calibration === 'red' && !rg.timedOut) targetRedTask(root, { engine, target, source: 'rules', tests: rg.redTests, why: rg.noJudge.why, train: id }); else if (rg.ran) targetRedClear(root, engine, 'rules');
+      if (rg.noJudge && rg.calibration === 'red' && !rg.timedOut) targetRedTask(root, { engine, target, source: 'rules', tests: rg.redTests, why: rg.noJudge.why, train: id }); else if (rg.ran) targetRedSeen(root, engine, { source: 'the rules check', green: Boolean(rg.green), all: rg.mode === 'full', red: (rg.dropped || []).flatMap((d) => d.failures || []), count: false, days: s.cfg.knownRedDays });
       // 2.98: a lane whose build fails (rules.build) is a compile red, said as the compile search says one.
       for (const d of rg.dropped) dropRules(d);
       set = rg.kept;
@@ -1814,7 +1768,11 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     // 2.86: the flake record (named: the tests a retry or a probe ran by name) and the green record of runs that land nothing.
     if (!dryRun) {
       // A by-name step of a search judges branches, not the test: it is not counted.
-      if (alone || !noLand) noteFlakes(root, engine, { cfg: s.cfg, r, named: opts.retry?.tests || null, train: id, target: tip, probe: alone && !r.full });
+      if (alone || !noLand) {
+        noteFlakes(root, engine, { cfg: s.cfg, r, named: opts.retry?.tests || null, train: id, target: tip, probe: alone && !r.full });
+        // 3.00: a known red is judged by this run's evidence, as a by-name run or a full run gives it.
+        if (['pass', 'red'].includes(r.status) && !r.compileOnly) targetRedSeen(root, engine, { source: 'a land run', green: r.status === 'pass', all: Boolean(r.full), ran: opts.retry?.tests || [], red: r.failures || [], days: s.cfg.knownRedDays });
+      }
       if (noLand && r.status === 'pass' && !r.moved && merged) { const tree = out(git(repo, 'rev-parse', `${merged}^{tree}`)); if (tree) noteGreen(root, engine, { tree, target: tip, kind, train: id }); }
     }
     if (r.status === 'pass' && noLand) return { ...r, noLand: true };
@@ -1837,7 +1795,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const emitB = (type, status, msg, meta) => { try { emitEvent({ type, agent: by, to: 'director', status, track: `engine:${engine}`, msg: `${L} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine, ...meta } }); } catch {} };
     const save = (failing, extra = {}) => { try { writeJson(baselineFile(root, engine), { at: new Date().toISOString(), target: headOf(repo, target), failing, source: `the full land run of ${L} train ${id}`, ...(base.told ? { told: base.told } : {}), ...extra }); } catch { /* asked again next time */ } };
     const clear = (gone) => { if (!gone.length) return; emitB('engine.full_baseline_cleared', 'ok', `the daily full run no longer fails ${gone.length} test(s) the target was red on: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ', ...' : ''}; removed from the known-red list`, { tests: gone.slice(0, 20) }); log(`[unity-train] ${id}: full-run baseline: ${gone.length} name(s) pass again: ${gone.slice(0, 5).join(', ')}`); };
-    if (r.status === 'pass') { if (!whole) return; targetRedClear(root, engine, 'full-land'); if (base.failing.length) { save([], { told: '' }); clear(base.failing); } return; }
+    if (r.status === 'pass') { if (!whole) return; targetRedSeen(root, engine, { source: 'the full land run', green: true, all: true, count: false, days: s.cfg.knownRedDays }); if (base.failing.length) { save([], { told: '' }); clear(base.failing); } return; }
     const names = r.status === 'red' && !r.compileOnly && Array.isArray(r.failures) ? [...new Set(r.failures)] : [];
     if (!names.length) return;
     const st = Array.isArray(r.stages) ? r.stages.map((x) => x?.name) : [];

@@ -22,7 +22,7 @@ import { engineTarget, ENGINE_NAME_RE } from './engine-tracks.mjs';
 import { failingTests, compileErrorFiles } from './unity-gate.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
-import { targetRedTask, targetRedClear } from './engine-target-red.mjs';
+import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
 import { flagOf, isOff as off, numFiniteFirst as num, pushToOf, stdoutOf as out } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
@@ -1270,7 +1270,7 @@ export function fullRulesOwed(root, engine, cfg, { repo = null, tip = null, now 
 export function fullRulesRun({ engine = 'unity', repo, tip, cfg, from = [], root = mainRoot(), id = 'rules', env = process.env, log = () => {}, run = runRulesAt } = {}) {
   const r = cfg.shards ? shardsRun({ engine, repo, sha: tip, cfg, from, root, id: `${id}-full`, env, log, run }) : run({ engine, repo, sha: tip, cfg, from, sel: { mode: 'full', filter: '', command: cfg.command }, root, id: `${id}-full`, env, log, useCache: true });
   if (r.status === 'pass' && r.mode === 'shards') return { ...r, notFull: true };
-  if (r.status === 'pass') { writeCache(root, engine, (j) => { j.lastFullAt = new Date().toISOString(); delete j.fullRed; }); targetRedClear(root, engine, 'full-rules'); return r; }
+  if (r.status === 'pass') { writeCache(root, engine, (j) => { j.lastFullAt = new Date().toISOString(); delete j.fullRed; }); targetRedSeen(root, engine, { source: 'the full rules run', green: true, all: true, count: false, days: engineTarget(engine, { root })?.cfg?.knownRedDays }); return r; }
   if (r.notJudged) return r; // 2.98: a build fault twice: no answer, nothing kept; still owed.
   const tmo = Boolean(r.timedOut);
   if (tmo && !r.notRun && !r.timeoutSet) writeCache(root, engine, (j) => { j.raise = { ...(j.raise || {}), full: { min: Math.min(Math.max(cfg.timeoutMin, TIMEOUT_CAP), min2(r.timeoutMin * 2)), from: r.timeoutMin, at: new Date().toISOString() } }; });

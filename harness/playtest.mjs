@@ -117,7 +117,7 @@ async function knownLines(root, engine, cfg, tm, open) {
   try { const l = (await import('./engine-target-red.mjs')).targetRedLine(root, engine); if (l) L.push(l); } catch { /* none */ }
   try { const f = tm.readFullBaseline(root, engine).failing; if (f.length) L.push(`Red on the target in the daily full run: ${f.length} test(s): ${f.slice(0, 3).join(', ')}${f.length > 3 ? ', ...' : ''}`); } catch { /* none */ }
   try { const k = tm.knownRedOf(root, engine, cfg).names; if (k.length) L.push(`Known red (listed flaky tests red on the target alone): ${k.slice(0, 3).join(', ')}`); } catch { /* none */ }
-  try { L.push(...tm.flakeLines(root, engine)); } catch { /* none */ }
+  try { L.push(...(await import('./engine-flakes.mjs')).flakeLines(root, engine)); } catch { /* none */ }
   try { for (const [task, h] of Object.entries(tm.readHandbacks(root, engine))) if (open.has(task)) L.push(`${task} was handed back by the engine train: ${String(h?.reason || 'no reason kept').slice(0, 140)}`); } catch { /* none */ }
   return L.slice(0, 15);
 }
