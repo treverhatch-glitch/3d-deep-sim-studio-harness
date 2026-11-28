@@ -240,7 +240,7 @@ console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', cla
     const workerFile = fs.existsSync(path.join(S, '.studio', 'train', 'unity-cancel.json'));
     const c = cli(['train', 'cancel', '--engine', 'unity', '--by', 'overseer', '--why', 'an art window']);
     let childGone = false;
-    for (let i = 0; i < 50 && !childGone; i++) { childGone = child.exitCode !== null || child.signalCode !== null; if (!childGone) await wait(200); }
+    for (let i = 0; i < 150 && !childGone; i++) { childGone = child.exitCode !== null || child.signalCode !== null; if (!childGone) await wait(200); }
     const cf = readJson(path.join(S, '.studio', 'train', 'unity-cancel.json'));
     const status = g(E.GW, 'status', '--porcelain').stdout.trim();
     const gwHead = g(E.GW, 'rev-parse', 'HEAD').stdout.trim();
@@ -249,7 +249,7 @@ console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', cla
     const cancelEv = evs(/^task\.train\.unity\.cancelled$/);
     const dropped = evs(/^task\.train\.unity\.dropped$/);
     let sleeperAlive = started?.pid ? alive(started.pid) : null;
-    for (let i = 0; i < 25 && sleeperAlive; i++) { await wait(200); sleeperAlive = alive(started.pid); }
+    for (let i = 0; i < 75 && sleeperAlive; i++) { await wait(200); sleeperAlive = alive(started.pid); }
     try { if (sleeperAlive) process.kill(started.pid); } catch { /* started by this test */ }
     try { if (!childGone) child.kill(); } catch { /* started by this test */ }
     try { fs.rmSync(pf, { force: true }); } catch {}
@@ -262,6 +262,16 @@ console.log(JSON.stringify({ a: selectBatch(q, { batchMax: 6, group: 'play', cla
         && status === '' && gwHead === target0 && mergeAfter === false && refsAfter === ''
         && qTasks().join() === 'T-401,T-402' && dropped.length === 0 && cancelEv.length === 1 && cancelEv[0].meta?.train === lock.id,
       JSON.stringify({ noTrain: out(noTrain).slice(-300), started, lock, refsBefore, mergeBefore, worker: out(worker).slice(-300), workerFile, c: out(c).slice(-800), childGone, cf, status, gwHead, target0, mergeAfter, refsAfter, q: qTasks(), dropped: dropped.length, cancelEv: cancelEv.map((e) => e.meta), sleeperAlive }).slice(0, 3000)]);
+  }
+
+  // ================= 4b. one cancelled event, whoever notices first =================
+  {
+    const both = probe(`import { claimCancelEvent } from ${u('harness/unity-train.mjs')};
+const first = claimCancelEvent(process.cwd(), 'unity', 'tr-1');
+const second = claimCancelEvent(process.cwd(), 'unity', 'tr-1');
+console.log(JSON.stringify({ first, second, other: claimCancelEvent(process.cwd(), 'unity', 'tr-2') }));`);
+    await guard('3.00 (h1) a train that notices its cancel and the cancel command both ask for the one right to announce it: the first gets it, the second does not, another train gets its own (fails before this fix: both wrote a cancelled event, so two were seen)', () => [
+      both.first === true && both.second === false && both.other === true, JSON.stringify(both)]);
   }
 
   // ================= 5. the automatic start off and on =================

@@ -819,6 +819,15 @@ export function cancelledTrain(root, engine, id) {
 }
 
 /**
+ * The one right to announce a train's cancel: the train that notices it and `train cancel` both ask, the first gets true
+ * (an exclusive create of a marker named for the train), so exactly one `cancelled` event is written whoever is first.
+ */
+export function claimCancelEvent(root, engine, id) {
+  const f = path.join(root, '.studio', 'train', `${engine}-cancel-${id}.announced`);
+  try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, new Date().toISOString(), { flag: 'wx' }); return true; } catch (e) { return e?.code !== 'EEXIST'; }
+}
+
+/**
  * Is a full land run due? Every STUDIO_ENGINE_FULL_LAND_HOURS (engines.<x>.fullLandHours, 24; 0 or off: never), counted
  * from the last full pass (at in .studio/engine/<engine>-full-land.json; no record: the clock starts now). Overdue past
  * engines.<x>.fullLandMaxHours (default 2 x). 2.98: not due while it backs off (next): { why, overdue, hours, maxHours, wait }.
@@ -1897,7 +1906,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     if (r.status === 'killed') res.killed = { at: new Date().toISOString(), why: r.why };
     if (r.status === 'cancelled') res.cancelled = { at: new Date().toISOString(), why: r.why };
     for (const l of group) defer(l, r.status === 'refused' ? `the land command refused (${r.why}); not a failure of the work: the next ${L} train tries again` : r.status === 'not-run' ? `${r.why.startsWith('not run') ? r.why : `not run: ${r.why}`}; the next ${L} train tries again` : r.status === 'killed' ? `the land command was killed from outside twice (${r.why}); nobody is blamed: the next ${L} train tries again` : r.status === 'cancelled' ? `${r.why}; it stays queued` : `the land command failed to run (${r.why}); nobody is blamed: fix it, then run npm run task -- train --engine ${engine}`);
-    if (r.status === 'cancelled') { ev('cancelled', id, `${r.why.split('\n')[0]}; ${group.map((l) => l.task).join(', ')} stay queued, nobody is handed back`, { agent: by, to: 'producer', status: 'warn', meta: { status: r.status } }); return; }
+    if (r.status === 'cancelled') { if (claimCancelEvent(root, engine, id)) ev('cancelled', id, `${r.why.split('\n')[0]}; ${group.map((l) => l.task).join(', ')} stay queued, nobody is handed back`, { agent: by, to: 'producer', status: 'warn', meta: { status: r.status } }); return; }
     ev(r.status === 'refused' ? 'refused' : r.status === 'not-run' ? 'not_run' : r.status === 'killed' ? 'killed' : 'error', id, `${r.status}: ${r.why}; ${group.map((l) => l.task).join(', ')} stay queued, nobody is handed back`, { agent: by, to: 'producer', status: r.status === 'refused' || r.status === 'not-run' || r.status === 'killed' ? 'warn' : 'blocked', meta: { status: r.status, log: r.log, ...(r.infra ? { infra: r.infra.kind } : {}) } });
   };
   const blame = (r) => `${r.compileOnly ? `the compile check (the land command with STUDIO_LAND_ONLY=compile) is ${r.status}` : r.status === 'conflict' ? 'the land command found a merge conflict' : 'the land command is red'}: ${r.why}${r.tail ? `\n${r.tail.split('\n').map((x) => `  ${x}`).join('\n')}` : ''}\nIts log: ${r.log || '.studio/gates/out/unity.log'}.`;
