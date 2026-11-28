@@ -499,7 +499,6 @@ names can be read, the bisect is the full search it was.
 
 **Cleaning up after landings (2.83).** `npm run lanes -- prune` also removes engine lane folders (`.lanes/engine/<task>`) whose commit is already on the engine's target branch and that hold nothing unsaved (no changed tracked files, no untracked files that are not git-ignored), one line per lane, with `--dry-run` respected; it uses plain `git worktree remove` (never forced), so git itself keeps a folder it will not release, and a lane sitting on the target's own tip is kept until the target moves on. `engines.<x>.builds` (owner's file) is `{ "dir": "<absolute folder>", "keep": 3, "pattern": "gate-*" }`: `node harness/engine-clean.mjs builds [--engine x] [--dry-run]` keeps the newest `keep` build folders matching `pattern` (newest by name, direct children only, never links), removes the rest, and writes `LATEST.txt` with the newest one's path; it refuses a relative folder, a filesystem root, the home folder, the studio or its parents, and a pattern with fewer than 3 literal characters before the first `*`. `STUDIO_ENGINE_KEEP_BUILDS` overrides `keep` (`0` or `off`: no pruning). `node harness/engine-clean.mjs lanes` runs the lane part alone.
 
-<<<<<<< HEAD
 ## Pictures after a landing, and a preview without a train (3.00)
 
 `engines.<x>.afterLand` is a list of steps. Each is optional and nothing runs unless you write one:
@@ -525,7 +524,7 @@ a running step in one line.
 `npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files matching the glob in the task's own
 lane copy (`.lanes/engine/<ID>`, or your lane copy). A path outside the lane copy is refused. It queues nothing and
 closes nothing; it leaves one `task.preview` event. Use it for work that is slow to land.
-=======
+
 ## Proved on a real engine (3.0)
 
 Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downloads anything on your machine.
@@ -540,4 +539,3 @@ Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downl
   in a temp folder (`new-studio` cloned from this checkout, `setup`, `new-game`), has the scripted rehearsal agent do one
   task, and lands a second task, built in a lane copy, on the new studio's main with the train. It needs `npm ci` (the
   new studio installs its own packages) and nothing else; no model is called.
->>>>>>> claude/300l
