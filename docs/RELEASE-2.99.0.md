@@ -2,7 +2,7 @@
 
 The overseer's brief of 2026-11-26 (14 items), written after the studio on record had run 2.98.0 for two days, with
 the owner's order for this code base: cut what is not used and has not been used, and consolidate. Built on 2.98.0.
-Only this page and the one for 2.98.0 are kept; older release notes are in git history.
+Only this page and the one for 3.0.0 are kept; older release notes are in git history.
 
 ## What the records said
 

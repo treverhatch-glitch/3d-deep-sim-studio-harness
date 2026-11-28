@@ -2,12 +2,12 @@
 
 **2-minute read for the owner: the latest summary is first. Then open problems, then proposals waiting for you.**
 
-## Latest summary — 2026-11-26 (2.99)
-- **Done:** 2.98 (the full land run in parts, build once, checklists, empty lanes refused, disk pruning) is on main and has run two days in the one studio on record: mixed trains of art, UI and translation lanes land, eight lanes at once; green translation trains take 33 to 54 minutes. Landed engine tasks per day went from 15-23 (16 to 19 November) to 42-64 (22 to 25 November).
-- **In progress:** 2.99 on a branch, merged when its online checks pass: one red lane costs one extra land run (the group without it is checked again and told green; the by-name run never widens), an agent's own engine run gives way to the train, the check ahead lends its results instead of fixing the batch, Play Mode for a mixed batch runs the mapped fixtures only, a studio's allowed tool works in the spellings a session types, tag groups run after a day, waiting lanes are tested early, "newer wins" for listed files, long checklists, asks that clear. Removed: three commands nobody ran and the usage marks. Notes: docs/RELEASE-2.99.0.md, studio/notes/HANDOFF-2.99-2026-11-26.md.
-- **Untested:** nothing of 2.99 has run on Windows, a real engine or a real session before the online checks; the allow rules follow the tool's documentation, not a real session; how much a dropped lane re-runs depends on the studio's `rules.paths`.
-- **Open problems:** P-370, P-373, P-346, P-005, P-009.
-- **Waiting for your OK:** whether a count ratchet may land with a fix task filed; whether a tag should run by itself after a day by default; whether to turn `landParts` on; the 3.0 bar (the maintainer's roadmap).
+## Latest summary — 2026-11-29 (3.0)
+- **Done:** 2.99 is on main and ran two days in the one studio on record. It did not make the train faster: landed tasks per day went from 51 to 37 and 24, a green train from 67 to 74 minutes with 2.5 lanes, a train with a red lane from 124 to 206 minutes. The causes were read from the train log: two large shards re-run on every train, batches of one class fixed at the start, and 2.99's own check ahead waited for and then not used.
+- **In progress:** 3.0 on a branch, merged when its online checks pass: a shard runs again only when a file it reads changed; one train carries everything queued and boards late; a queued lane frees its folders and new work stacks on it; the RAM floor read at every attempt; engine tasks get engine folders; the janitor knows landed engine work; records expire; a never-starting task is tried on another tool; a heartbeat for the overseer; pictures after a landing; the first train after an upgrade as a trial; one page for the owner; the engine train on a real Godot and a studio from nothing in the online checks. Notes: docs/RELEASE-3.0.0.md, studio/notes/HANDOFF-3.0-2026-11-29.md.
+- **Untested:** nothing of 3.0 has run on Windows, a real Unity or a real session before the online checks; the largest saving needs the studio to set `rules.shards.ignore`; late boarding and stacked lanes have never met a real queue.
+- **Open problems:** P-370, P-373, P-005, P-009.
+- **Waiting for your OK:** whether deleting data may ever be delegated (it is the owner's alone today); whether a count ratchet may land with a fix task filed; the Unity sign-in secrets for the online Unity jobs.
 
 ## The files
 | File | What | Format |
