@@ -138,12 +138,13 @@ npm run studio:status
     longer keep it. An open task, or a branch not on the target, is kept as before. The idle prune of the automatic run
     does not take this case. A done, landed engine worktree with a small uncommitted edit (at most 20 changed lines in
     tracked files, at most 20 new text files of 100 KB each) untouched for `disk.leftoverHours` (default 24, in
-    `studio/game.json`) is saved first as `.studio/lane-leftovers/<ID>-<date>.patch` (the `git diff` and the new files'
-    text), read back, and only then listed as removable with the patch path in the reason; a larger or newer edit, or a patch
-    that cannot be written, is kept and named. Both cases ride the roads above and add none: `--lanes --yes --by <name>`
+    `studio/game.json`) is saved, by the roads that remove, as `.studio/lane-leftovers/<ID>-<date>.patch` (the `git diff` and the new files'
+    text) and read back before the worktree goes; the dry run lists it as "would save its N-line change as a patch, then
+    remove it". A larger or newer edit, or a patch that cannot be written, is kept and named. Both cases ride the roads above and add none: `--lanes --yes --by <name>`
     (the owner's `janitor-lanes` grant) and the prune when short. The owner's list of deletes (`harness/owner-acts.mjs`) is
     unchanged; a worktree with large uncommitted work stays the owner's to remove, because nothing keeps a copy of it. A dry
-    run removes nothing (it does write the patch, so the list can name it). The patch stays when the worktree goes.
+    run removes nothing and writes nothing. The patch stays when the worktree goes: nothing removes a patch under
+    `.studio/lane-leftovers/` until a person does.
   - Size (3.00): the status line says "lane copies 21 GB, engine worktrees 112 GB, measured 2 min ago". A walk cut by its
     2 s cap says "at least" and names the last complete figure with its age; the janitor's own run (`--lanes`, and an
     automatic run when the figure is over an hour old) measures with up to 2 minutes and writes the full figure.

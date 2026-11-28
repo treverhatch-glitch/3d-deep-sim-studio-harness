@@ -37,13 +37,14 @@ export const TASK_USAGE = {
   drop: `${T} drop <TASK_ID> --why "…" [--by <name>]`,
   reorder: `${T} reorder <TASK_ID> --to top|bottom|<n> | --before <TASK_ID> [--by <name>]`,
   contract: `${T} contract <TASK_ID> [show | add "<text>" [--check "<command>" | --file <path> [--contains "<text>"] | --manual] | agree --by <name> [--permission "…"] [--why "…"] | check | sign <CID> pass|fail --by <name> | remove <CID> [--by <name> --why "…"]] [--no-commit]`,
+  preview: `${T} preview <TASK_ID> --files "<glob>" [--note "..."]   post pictures or files from the task's own lane copy`,
   review: `${T} review [<TASK_ID>]   tasks waiting for review`,
   pending: `${T} pending   tasks waiting for review`,
   proposed: `${T} proposed   tasks proposed for the live queue`,
   promote: `${T} promote <TASK_ID> --by <name>   put a proposed task on the live queue`,
   add: `${T} add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|…] [--size 1-5] [--lane <folder>] [--after T-x] [--start --agent <you>] …`,
 };
-export const GENERAL_USAGE = 'Usage: node harness/task.mjs [next | list | start <ID> [--model m] | pause <ID> --note "..." | done <ID> | add "<Title>" [--after T-x] | park|unpark|unblock <ID> | block <ID> --until <T-ID|time> | lane <ID> <folder|a.js,b.js|none> | track <ID> engine:<name> | holds | note <ID> "<ruling>" --by <name> | yes <ID> --by <dev> | drop <ID> --why "…" | reorder <ID> --to top|bottom|<n> | --before <ID>]\n`<subcommand> --help` shows one subcommand.';
+export const GENERAL_USAGE = 'Usage: node harness/task.mjs [next | list | start <ID> [--model m] | pause <ID> --note "..." | done <ID> | add "<Title>" [--after T-x] | park|unpark|unblock <ID> | block <ID> --until <T-ID|time> | lane <ID> <folder|a.js,b.js|none> | track <ID> engine:<name> | holds | note <ID> "<ruling>" --by <name> | yes <ID> --by <dev> | preview <ID> --files "<glob>" | drop <ID> --why "…" | reorder <ID> --to top|bottom|<n> | --before <ID>]\n`<subcommand> --help` shows one subcommand.';
 
 /** --help or -h anywhere on the command line (as its own word). */
 export const wantsHelp = (argv) => argv.includes('--help') || argv.includes('-h');
