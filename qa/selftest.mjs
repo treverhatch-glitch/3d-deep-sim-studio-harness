@@ -5650,6 +5650,14 @@ if (inShard('selftest-300a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (j): one train carries everything queued (one batch, landParts on), and lanes queued since the pick board late.
+if (inShard('selftest-300j')) {
+  const dir = copyRepo();
+  const { selftest300J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300j.mjs')).href);
+  await selftest300J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

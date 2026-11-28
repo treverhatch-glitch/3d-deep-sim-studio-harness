@@ -315,9 +315,6 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   `"board": false` turns it off. The log, the `task.train.<x>.boarded` event and the landed summary say who boarded and
   what it cost ("T-9, T-12 boarded after the rules check: 0 shards ran, 14 s"). The check ahead starts after boarding,
   for the lanes still waiting.
-- Who rides when (3.00). A lane left out for a conflict with a batch lane, or left behind by boarding, keeps its place
-  in the queue, so it is at the head of the next pick. `train status --engine <x>` says for each waiting lane which
-  train it rides ("next", "the one after (cap 8)") and how long it has waited.
 - 2.98: an empty lane is refused. A branch whose commits change no file (only a merge of the target, say) is refused at
   the queue door, and a train hands such a lane back with "empty lane: nothing to land (its tree adds nothing over
   <target>)". Its task stays open.
