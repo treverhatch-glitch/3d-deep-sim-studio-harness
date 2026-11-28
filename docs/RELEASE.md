@@ -174,6 +174,7 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    `backup/pre-<version>`, and merges `<ref>` through the hooks. The main-checkout guard ("only studio notes and the board are
    committed here") opens for exactly that merge commit, so nobody needs `STUDIO_MAIN_COMMIT=allow`. The merge commit records
    `Upgrade-By`, `Upgrade-Recorded-By`, `Upgrade-Ref`, `Upgrade-Versions` and `Upgrade-Backup`, and an `upgrade.merged` event.
+   **The first train after an upgrade is a trial (3.0).** The merge writes `.studio/upgrade-trial.json` (from, to, the backup, the kinds waiting). The first train of each kind (web, each engine) that ends by itself, green or red, passes it. One that ends by a harness error (a thrown error, a crash exit, a death record; not a red, a cancel or a refusal) pauses automatic starts of that kind, posts one alert and says so in `train status` and `npm run page`. `npm run upgrade -- trial` shows it; `npm run upgrade -- trial clear --by <you>` carries on; a rollback clears it. A studio that never upgrades sees nothing.
    An agent (a Producer or Director session, or an outside agent such as the crew's orchestrator) adds `--permission "<the
    owner's words, or a link to the message>"` (kept as `Upgrade-Permission`); a worker agent can't run it at all. A conflict
    stops with the files listed and nothing resolved; `git merge --abort` undoes it; resolving an update's conflicts is the

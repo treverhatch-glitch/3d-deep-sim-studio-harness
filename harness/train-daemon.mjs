@@ -19,6 +19,7 @@ import { spawnDetached } from './train-detach.mjs';
 import { writeAtomic, pidAlive as alive, readJson } from './fsafe.mjs';
 import { isOff as off } from './helpers.mjs';
 import { AUTO_FILE, autoOffHours, autoOffUntil, trainAuto } from './train-auto.mjs';
+import { trialPause } from './upgrade-trial.mjs';
 export { AUTO_FILE, autoOffHours, autoOffUntil, trainAuto };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -106,6 +107,7 @@ export function daemonDecision(f) {
   if (!f.trainOn) return no('STUDIO_TRAIN is off', 'train-off');
   if (f.halted && f.haltScope !== 'builders') return no(`halted: ${f.halted}`, 'halted');
   if (f.drain) return no(`drain is on (${f.drain}; npm run task -- drain off)`, 'drain');
+  if (f.trial) return no(`trains are paused: ${f.trial}`, 'trial'); // 3.0: a failed upgrade trial
   if (f.winddown) return no(`winding down: ${f.winddown}`, 'winddown');
   if (f.stopped) return no(`"Stop all" is on (${f.stopped})`, 'stopped');
   if (f.lock) return no(`another train is running (${f.lock.id || '?'}, by ${f.lock.by || '?'})`, `lock:${f.lock.id || ''}`);
@@ -139,6 +141,7 @@ export async function daemonFacts(root, { env = process.env, now = Date.now(), h
   const tr = await import('./train.mjs');
   const facts = { now, auto: trainAuto(root, env, now), trainOn: tr.trainOn(env), halted: halted ? String(halted.why || halted) : null, haltScope: halted && typeof halted === 'object' ? halted.scope || null : null, ...given };
   if (!('drain' in given)) { try { const d = await (await import('./busy.mjs')).readDrain(); facts.drain = d?.on ? `by ${d.by || '?'}${d.why ? `: ${d.why}` : ''}` : null; } catch { facts.drain = null; } }
+  if (!('trial' in given)) { try { facts.trial = trialPause(root, 'web') || null; } catch { facts.trial = null; } }
   if (!('winddown' in given)) { try { const wm = await import('./winddown.mjs'); const w = wm.readWinddown(); facts.winddown = w && !wm.winddownOver(w, { env, now }) ? w.why || `since ${w.at}` : null; } catch { facts.winddown = null; } }
   if (!('stopped' in given)) { try { const s = (await import('./task.mjs')).readStop(); facts.stopped = s ? `by ${s.by}` : null; } catch { facts.stopped = null; } }
   if (!('lock' in given)) facts.lock = trainLockHeld(root, env, now);
@@ -203,7 +206,7 @@ export async function trainDaemonPass({ root = null, env = process.env, now = Da
   if (!dryRun && !('lock' in given)) { try { (await import('./train.mjs')).reapTrains(root, { env }); } catch {} }
   const f = await daemonFacts(root, { env, now, halted, ...given });
   // 2.77.0 (p, P9.6): while a train verifies, the pass may start ONE speculative train behind it (harness/train-pipeline.mjs).
-  if (f.lock && !dryRun && !('lock' in given) && !f.drain && !f.winddown && !f.stopped && !(f.halted && f.haltScope !== 'builders')) { try { f.pipeline = await (await import('./train-pipeline.mjs')).pipelineKick(root, { after: f.lock.id, env, emit }); } catch {} }
+  if (f.lock && !dryRun && !('lock' in given) && !f.drain && !f.trial && !f.winddown && !f.stopped && !(f.halted && f.haltScope !== 'builders')) { try { f.pipeline = await (await import('./train-pipeline.mjs')).pipelineKick(root, { after: f.lock.id, env, emit }); } catch {} }
   // The machine budget is read only when everything else says go (it reads the scan and the heavy holders).
   if (!('room' in given)) f.room = { ok: true };
   let d = daemonDecision(f);

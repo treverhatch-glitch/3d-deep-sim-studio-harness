@@ -94,6 +94,7 @@
     "autonomy": "node harness/autonomy.mjs",
     "usage": "node harness/usage.mjs",
     "digest": "node harness/digest.mjs",
+    "page": "node harness/owner-page.mjs",
     "report": "node harness/report-post.mjs",
     "comm": "node harness/communicator.mjs",
     "heartbeat": "node harness/heartbeat.mjs",

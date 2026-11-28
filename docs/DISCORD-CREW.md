@@ -84,7 +84,7 @@ The conversation on the chat stays with the overseer; the posts and write-ups it
   could start now (the same hold test `task next` uses), what blocks the rest (holds, parks, `--after` chains, a held
   folder), overlaps the 2.69 overlap check recorded for them, lanes waiting for the merge train (and those held for a
   person's release), and the count and first line of what needs a person. Under 150 words. Read-only.
-- **Posting** (`npm run report -- post [--what status|next|digest] [--dry-run]`, harness/report-post.mjs): builds the
+- **Posting** (`npm run report -- post [--what status|next|digest|page] [--dry-run]`, harness/report-post.mjs): builds the
   text from `status -- --brief` (without moving its "since" mark), the what's-next board or today's digest, and POSTs
   it as JSON to `STUDIO_REPORT_WEBHOOK` (the environment or the studio's `.env`, which is never committed). The format
   is `STUDIO_REPORT_FORMAT=discord|slack|json`; unset, the URL's host picks it (discord.com: `{content}` split at 2000
