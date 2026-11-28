@@ -46,7 +46,7 @@ const env = JSON.parse(process.env.E || '{}');
 const h = await landHeavyOpts('unity', { env: { ...process.env, ...env } });
 const k = (e) => engineFloor('unity', { root: process.cwd(), env: { ...process.env, ...e }, kind: 'land with-rules play-zzz' });
 const none = engineFloor('unity', { root: process.cwd(), env: process.env });
-console.log(JSON.stringify({ kind: landKind({ ...process.env, ...env }), opts: { gb: h.heavyOpts.minFreeGb, why: h.heavyOpts.floorWhy }, unknown: k({}), none }));`, { E: JSON.stringify(rulesGreen) });
+console.log(JSON.stringify({ kind: landKind({ ...process.env, ...env }), opts: (({ minFreeGb: gb, floorWhy: why }) => ({ gb, why }))(h.heavyOpts.floorNow()), unknown: k({}), none }));`, { E: JSON.stringify(rulesGreen) });
     await guard('2.97 (c1) a land run told the rules are green waits for the need of land no-rules play-skip (10.1 + 1.5 = 11.6 GB), not the heavier kind\'s 16.5 GB, and the line names the kind (fails before this fix: the 18.8 GB of the whole machine)', () => [
       F.kind === 'land no-rules play-skip' && F.opts?.gb === 11.6 && /^need of land no-rules play-skip \(peak of its last 2 passed runs plus 1\.5 GB\)$/.test(F.opts.why || ''), JSON.stringify(F)]);
 

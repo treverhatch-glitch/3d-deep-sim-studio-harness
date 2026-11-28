@@ -178,6 +178,7 @@ export async function selftest268M({ dir, run, report, tmpRoot }) {
   await guard('2.68.0 (m): ramCheck uses the commit headroom on Windows: 5.8 GB "available" with 58/60 GB committed is under the 3 GB floor (low, and the reason names the commit), read from .studio/machine.json; a Linux scan and STUDIO_MACHINE_SCAN=off keep the old reading (fails on 2.67.2: free memory alone, never low)', async () => {
     const p = winLiteral();
     p.ram.commitUsedGb = 58;
+    p.ram.freeGb = 5.8; // the scan's available figure now counts on Windows: the same 5.8 GB as the injected reading
     fs.mkdirSync(path.dirname(mfile), { recursive: true });
     fs.writeFileSync(mfile, JSON.stringify(p));
     const code = "const { ramCheck } = await import('./harness/ram.mjs'); console.log(JSON.stringify(ramCheck({}, process.env)));";
