@@ -62,6 +62,37 @@ fine; the part built for the stated cause was taken out again and the real one w
 - **A greens-without-a-tree bug:** the joined-command road kept shard greens with no tree, so they always read "from
   another tree".
 - **The outside provider ignored quota marks.**
+- **Two more commands waited on themselves** (exit 13, the same cause as the train above): the self-triage pass, and
+  an agent's own engine land run from the command line, which died in 2.99 at the empty-lane test. The import check now
+  follows a top-level `await f()` through the functions it calls, three deep, and found both.
+- **Found by the pass over the merged code:** the janitor's dry run wrote the patch it only meant to offer; the retry
+  of a never-starting task could pick the outside provider for a task the router would not send there; a handed-back
+  base could not start while the lane built on it held the same folders.
+
+## What was removed
+
+- `engines.<x>.batchGroup`, `batchSkipFirst` and the "passed over" count: one batch takes every class.
+- `engines.<x>.shots` and `harness/engine-shots.mjs`: an `afterLand` step does it (`docs/ENGINE-TRACKS.md`, "Moving from
+  `shots`"). What the step does not do: the HTML compare page, the copies under `studio/proof/<task>/`, a run with no
+  build folder. A studio that still sets either old setting is told once per train.
+- The check ahead's unconditional wait, the lifetime flaky totals, `targetRedClear` (a count of trains alone), the
+  janitor's `sizeWithAge`, the per-road `shardTree`, the stand-in land run's fixed length in `290b`.
+
+## Existing checks changed on purpose
+
+Each asserts the new behaviour; none was loosened to pass (`test-weakening` passes against main).
+- One batch and late boarding: `284u`, `285f`, `296c` (c1, c4), `298b` (b4, b5), `299a` (h1, h2).
+- Records that expire: `292b`. Shard keys: `299b` (b2a). The RAM floor and train status: `268m` (fixture), `297c`.
+- A never-starting task is retried on a free tool first: `2672a` now runs its park check in a studio with one tool.
+- `shots` removed: section 5 of `279e` went with it.
+- Checks that depended on how busy the machine was now wait for the thing itself: the `--lanes auto` and fresh-agent
+  checks, `277p`, `284u` (with a product fix: a train cancel is claimed once), `290b`. The pool units (`279f`, `2791a`)
+  give their stand-in studio its own disk floor.
+
+## Size
+
+Against 2.99: `harness/` 347 modules (+8) and 90,339 lines (+1,754); `scripts/` 51 (+2), 6,661 lines (+409); 386 test
+units (+12); `STUDIO_*` settings 780 (+0). The new settings are keys in `studio/game.json`, not environment names.
 
 ## Limits, said plainly
 

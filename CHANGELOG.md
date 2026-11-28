@@ -21,6 +21,8 @@ the maintainer's bar for 3.0. Details: docs/RELEASE-3.0.0.md.
   without a train; the first train after an upgrade as a trial; `npm run page` for the owner.
 - **The online checks** run the engine train against a real Godot and build a studio from nothing; that check found a
   train that had died in every studio without a supervisor since 2.79 (fixed).
+- **Removed:** `batchGroup`, `batchSkipFirst`, `engines.<x>.shots` (an `afterLand` step does it). Two more commands
+  that waited on themselves are fixed, one of them an agent's own engine land run since 2.99.
 
 ## [2.99.0] — 2026-11-26
 Mixed trains that don't stall, checks that run only what changed: the overseer's 14 items after two days on 2.98, with
