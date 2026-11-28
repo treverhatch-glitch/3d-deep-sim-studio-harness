@@ -1243,14 +1243,15 @@ export function usualSeconds(root, engine, filter) {
 function keepParts(root, engine, list) {
   if (!list.length) return;
   writeCache(root, engine, (j) => {
-    j.parts = j.parts && typeof j.parts === 'object' ? j.parts : {};
+    // 3.00: a list of times only (a whole run) adds no parts table.
+    if (list.some((x) => x.key)) j.parts = j.parts && typeof j.parts === 'object' ? j.parts : {};
     j.partStats = j.partStats && typeof j.partStats === 'object' ? j.partStats : {};
     const at = new Date().toISOString();
     for (const x of list) {
       if (x.key) { delete j.parts[x.key]; j.parts[x.key] = { status: 'pass', at, filter: x.filter, ...(Number.isFinite(x.seconds) ? { seconds: x.seconds } : {}), ...(x.tree ? { tree: x.tree } : {}) }; }
       if (Number.isFinite(x.seconds)) { const was = j.partStats[x.filter]; delete j.partStats[x.filter]; j.partStats[x.filter] = { seconds: x.seconds, at, runs: [...(was?.runs || (was?.seconds ? [was.seconds] : [])), x.seconds].slice(-5) }; }
     }
-    const keys = Object.keys(j.parts);
+    const keys = Object.keys(j.parts || {});
     for (const k of keys.slice(0, Math.max(0, keys.length - PART_KEEP))) delete j.parts[k];
     const fk = Object.keys(j.partStats);
     for (const k of fk.slice(0, Math.max(0, fk.length - 300))) delete j.partStats[k];
