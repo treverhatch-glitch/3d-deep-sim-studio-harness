@@ -132,6 +132,21 @@ npm run studio:status
     is a decider's action: a person, a Producer/Director session or outside agent on a person's permission, or an agent
     under the owner's delegation for `janitor-lanes` (`npm run delegate -- grant <agent> --actions janitor-lanes …`; a `hold`
     delegation doesn't cover it).
+  - Engine work that landed (3.00): an engine task lands on its engine's target branch, never on main. A lane copy whose
+    task is done and whose engine branch (the `branch` in `.studio/engine/tasks.json`) is an ancestor of the engine's target
+    counts as landed ("landed on <target> (engine <x>)"; read from the engine repo's refs, no checkout), so its commits no
+    longer keep it. An open task, or a branch not on the target, is kept as before. The idle prune of the automatic run
+    does not take this case. A done, landed engine worktree with a small uncommitted edit (at most 20 changed lines in
+    tracked files, at most 20 new text files of 100 KB each) untouched for `disk.leftoverHours` (default 24, in
+    `studio/game.json`) is saved first as `.studio/lane-leftovers/<ID>-<date>.patch` (the `git diff` and the new files'
+    text), read back, and only then listed as removable with the patch path in the reason; a larger or newer edit, or a patch
+    that cannot be written, is kept and named. Both cases ride the roads above and add none: `--lanes --yes --by <name>`
+    (the owner's `janitor-lanes` grant) and the prune when short. The owner's list of deletes (`harness/owner-acts.mjs`) is
+    unchanged; a worktree with large uncommitted work stays the owner's to remove, because nothing keeps a copy of it. A dry
+    run removes nothing (it does write the patch, so the list can name it). The patch stays when the worktree goes.
+  - Size (3.00): the status line says "lane copies 21 GB, engine worktrees 112 GB, measured 2 min ago". A walk cut by its
+    2 s cap says "at least" and names the last complete figure with its age; the janitor's own run (`--lanes`, and an
+    automatic run when the figure is over an hour old) measures with up to 2 minutes and writes the full figure.
   - Landed engine passes (2.79.1): `--yes` also removes an engine pass's worktree (`.lanes/engine/<task>`) once the engine
     train's `landed` event names its task, when clean and no session is on it (`janitor.engine_pass`; the branch stays). In
     the system temp folder it removes orphan copies named with a harness prefix (`studio-build-`) or one in
