@@ -106,6 +106,23 @@ jobs:
       - name: Engine merge train with a real Godot
         run: node scripts/check-engine-train.mjs
 
+  # 3.0: a studio from nothing, the way the docs say: new-studio, setup, new-game, a rehearsal task, a lane landed by the
+  # train (scripts/check-fresh-studio.mjs). Clones this checkout, so the full history is fetched.
+  fresh-studio:
+    if: vars.HARNESS_RUNNER != 'self-hosted'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: A studio from nothing
+        run: node scripts/check-fresh-studio.mjs
+
   # 2.46.0: the Unity template's sim with plain .NET (no editor, no licence): purity, its tests, parity with the web game.
   engine-unity-sim:
     if: vars.HARNESS_RUNNER != 'self-hosted'

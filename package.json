@@ -161,6 +161,7 @@
     "fuzz": "node qa/fuzz.mjs",
     "lock": "node harness/lock.mjs",
     "check:engine-train": "node scripts/check-engine-train.mjs",
+    "check:fresh-studio": "node scripts/check-fresh-studio.mjs",
     "check:content": "node scripts/check-content-schema.mjs",
     "check:scenarios": "node qa/check-phase-scenarios.mjs",
     "fidelity": "node harness/fidelity.mjs",

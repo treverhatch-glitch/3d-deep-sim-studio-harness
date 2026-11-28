@@ -509,3 +509,7 @@ Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downl
   was handed back naming its failing test, and that the land log has the engine's version line. It needs `STUDIO_GODOT`;
   without it, it prints `SKIPPED: STUDIO_GODOT is not set` and exits 0. `--stand-in` swaps the engine for a tiny script,
   which tests the script itself, not Godot.
+- `npm run check:fresh-studio` (`scripts/check-fresh-studio.mjs`, the `fresh-studio` job): follows the docs for a new studio
+  in a temp folder (`new-studio` cloned from this checkout, `setup`, `new-game`), has the scripted rehearsal agent do one
+  task, and lands a second task, built in a lane copy, on the new studio's main with the train. It needs `npm ci` (the
+  new studio installs its own packages) and nothing else; no model is called.
