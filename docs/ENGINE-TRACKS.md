@@ -165,8 +165,6 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   nothing found guesses none and says so. A lane set at add or with `task lane` is checked there: the main checkout's
   spelling of the engine project (`engine/_<name>/Assets/...`) is corrected, a new path in an existing folder is kept,
   anything else is kept with a note naming the nearest real path. A web task's lane is checked in the main checkout.
-  A lane under `studio/` is refused for any role that works in a lane copy: give the work to producer, director,
-  planner or line-producer, or commit a config proposal (`studio-proposals/<ID>.json`).
   - 2.99: the brief of a session shows the first 8 open items and the count of the rest, and tells it to commit and mark
     each item and to queue what is committed (`--slice`) rather than hand back with nothing. A task with more open items
     than `studio/game.json` `task.checklistSplitAt` (8; 0 = off) is told to the producer once for each open count (event

@@ -1,12 +1,13 @@
 /**
  * qa/selftest-300b.mjs — 3.00 (b): engine tasks get their lane from the engine's repository, a lane is checked when it is
  * set, the parts of a split take their parent's track, priority and lane, a planner sets its parts' lanes and nothing
- * else, a finished split's parent closes by itself, and a lane under studio/ is refused with the road that works.
+ * else, a finished split's parent closes by itself, and a builder lane under studio/ still works in the main checkout.
  * A studio copy (no Bible, plain gates, no lane copies) and a made-up engine repository with a target branch.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { eventsOf, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, writeIn as write } from './kit.mjs';
 
 export async function selftest300B({ dir, report, tmpRoot }) {
@@ -139,12 +140,16 @@ export async function selftest300B({ dir, report, tmpRoot }) {
         && after.some((e) => e.type === 'task.done') && !after.some((e) => ['warn', 'blocked'].includes(e.status) || /^(ask|alert)|owner/.test(e.type)) && !done().includes(`**${ownId}**`) && lineOf(ownId),
       JSON.stringify({ status: [g1, g2, g3].map((r) => r.status), beforePlan, own: lineOf(ownId), g3: out(g3).slice(-300), after: after.map((e) => [e.type, e.status, String(e.msg).slice(0, 120)]) })]);
 
-    // ================= h: a lane under studio/ is refused at add, with the road that works =================
-    const h1 = task(['add', 'Write the dock design notes', '--role', 'designer', '--lane', 'studio/design']);
-    const h2 = task(['add', 'Write the dock design notes', '--role', 'producer', '--lane', 'studio/design']);
-    await guard('3.00 (h) task add --lane studio/design for a designer is refused before anything is queued, naming a main-checkout role (--role producer|…) and the studio-proposals/<ID>.json road; a producer task (main checkout) may have it (fails before this fix: queued, and no lane copy could work it)', () => [
-      h1.status !== 0 && /under studio\/.*--role producer\|.*studio-proposals\/<ID>\.json.*Nothing was queued/s.test(out(h1)) && !idOf(h1) && h2.status === 0 && idOf(h2),
-      JSON.stringify({ h1: out(h1).slice(-600), h2: out(h2).slice(-300) })]);
+    // ================= h: a builder lane under studio/ is accepted and works in the main checkout =================
+    const h1 = task(['add', 'Write the dock design notes', '--role', 'builder', '--lane', 'studio/design']);
+    const hId = idOf(h1);
+    const code = `import { claimWantsCopy } from ${JSON.stringify(pathToFileURL(path.join(S, 'harness', 'lane-at-claim.mjs')).href)};
+console.log(JSON.stringify(claimWantsCopy({ agent: 'builder-h1', task: ${JSON.stringify(hId || '')}, env: { STUDIO_ROLE: 'builder' } })));`;
+    const h2 = spawnSync(process.execPath, ['--input-type=module', '-e', code], { windowsHide: true, cwd: S, env: base, encoding: 'utf8', timeout: 120000 });
+    const copy = (() => { try { return JSON.parse(String(h2.stdout).trim().split('\n').pop()); } catch { return null; } })();
+    await guard('3.00 (b3) a builder task with the lane studio/design is accepted at add with that lane, and its claim gets no lane copy ("lane studio/design is the board\'s"): it works in the main checkout', () => [
+      h1.status === 0 && hId && added(hId).lane === 'studio/design' && copy?.want === false && /lane studio\/design is the board's/.test(copy.why),
+      JSON.stringify({ h1: out(h1).slice(-400), meta: added(hId), copy, err: String(h2.stderr).slice(-400) })]);
 
     await guard('3.00 (b) every spawn in the files this part changes passes windowsHide: true', () => {
       const bad = [];
