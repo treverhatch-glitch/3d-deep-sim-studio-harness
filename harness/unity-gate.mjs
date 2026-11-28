@@ -477,7 +477,9 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
 /** One line for people: "PASS unity: ..." etc. */
 export const unityLine = (res) => `[unity-gate] ${res.status === 'skipped' ? 'SKIP' : res.status === 'not-run' ? 'NOT RUN' : res.status === 'killed' ? 'KILLED' : res.status.toUpperCase()} ${res.engine || 'unity'}: ${res.why}${res.ms && res.status !== 'skipped' ? ` (${Math.round(res.ms / 1000)} s${res.measured ? `; ${numbersText(res.measured)}` : ''})` : ''}`;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+// 3.0: the command part is an async function, not top-level await: code it calls imports a module that imports this
+// file back, and with a top-level await the command waited on itself (exit 13).
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const json = argv.includes('--json');
@@ -502,4 +504,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (res.tail) console.log(`[unity-gate] its last lines (all of it: ${res.log}):\n${res.tail}`);
   }
   process.exit(res.status === 'pass' || res.status === 'skipped' ? 0 : res.status === 'refused' || res.status === 'not-run' || res.status === 'killed' ? 3 : 1);
-}
+})().catch((e) => { console.error(e?.stack || String(e)); process.exit(1); });
