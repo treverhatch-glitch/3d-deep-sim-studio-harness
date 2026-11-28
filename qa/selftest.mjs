@@ -5602,6 +5602,14 @@ if (inShard('selftest-299e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (f): the studio notices when a named agent goes dark (heartbeat), and catches it up.
+if (inShard('selftest-300f')) {
+  const dir = copyRepo();
+  const { selftest300F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300f.mjs')).href);
+  await selftest300F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
