@@ -73,7 +73,7 @@ export function laneCopiesSize({ root = studioMain(), now = Date.now(), maxAgeMs
   if (!fs.existsSync(path.join(root, '.lanes'))) return null;
   const c = readJson(DISK_FILE(root), {}) || {};
   const at = Date.parse(c.sizedAt || '');
-  const show = (m, when) => { const f = m.atLeast ? fullOf(c) : null; const r = { bytes: m.bytes, engineBytes: m.engineBytes ?? null, gb: r2(m.bytes / GB), atLeast: m.atLeast, at: when, full: f && f.bytes > m.bytes + (m.engineBytes || 0) ? f : null }; return { ...r, text: laneSizeText(r, now) }; };
+  const show = (m, when) => { const f = m.atLeast ? fullOf(c) : null; const r = { bytes: m.bytes, engineBytes: m.engineBytes ?? null, gb: r2(m.bytes / GB), atLeast: m.atLeast, at: when, full: f && f.bytes + (f.engineBytes || 0) > m.bytes + (m.engineBytes || 0) ? f : null }; return { ...r, text: laneSizeText(r, now) }; };
   if (Number.isFinite(c.sizedBytes) && Number.isFinite(at) && now >= at && now - at < maxAgeMs) return show({ bytes: c.sizedBytes, engineBytes: c.sizedEngineBytes ?? null, atLeast: Boolean(c.sizedAtLeast) }, at);
   const m = lanesTotal(root, capMs);
   if (write) writeJson(DISK_FILE(root), { ...c, ...sizeFields(c, m, now) });

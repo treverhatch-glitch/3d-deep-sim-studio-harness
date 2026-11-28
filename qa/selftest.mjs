@@ -5602,6 +5602,14 @@ if (inShard('selftest-299e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (c): the janitor knows engine work that landed (a done task's lane copy, its small leftover edit saved as a patch).
+if (inShard('selftest-300c')) {
+  const dir = copyRepo();
+  const { selftest300C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300c.mjs')).href);
+  await selftest300C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

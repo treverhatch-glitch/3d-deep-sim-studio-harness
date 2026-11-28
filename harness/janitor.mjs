@@ -275,6 +275,96 @@ export function diskPruneConfig(root) {
   return under > 0 ? { underGb: under, idleHours: Number(d.idleHours) > 0 ? Number(d.idleHours) : 1 } : null;
 }
 
+/** studio/game.json disk.leftoverHours (default 24): how long a done task's worktree sits untouched before its small edit is saved. */
+export function leftoverHours(root) {
+  const raw = readJson(path.join(root, 'studio', 'game.json'))?.disk?.leftoverHours;
+  const n = raw === undefined || raw === null || raw === '' ? NaN : Number(raw);
+  return n >= 0 ? n : 24;
+}
+// "Small" leftover: at most 20 changed lines in tracked files, and at most 20 new text files of at most 100 KB each.
+const LEFTOVER = { lines: 20, files: 20, fileBytes: 100 * 1024 };
+
+/** What an engine worktree holds uncommitted: { lines, files, untracked: [{ name, bytes, text }], big?, newest } or { error }. */
+function leftoverState(dir) {
+  const num = git(dir, 'diff', 'HEAD', '--numstat', '--no-renames');
+  const names = git(dir, 'diff', 'HEAD', '--name-only', '--no-renames', '-z');
+  const others = git(dir, 'ls-files', '--others', '--exclude-standard', '-z');
+  if (num.status !== 0 || names.status !== 0 || others.status !== 0) return { error: 'git could not list its changes' };
+  let lines = 0; let binary = false;
+  for (const l of String(num.stdout).split(/\r?\n/).filter(Boolean)) { const [a, d] = l.split('\t'); if (a === '-') binary = true; else lines += Number(a) + Number(d); }
+  const files = String(names.stdout).split('\0').filter(Boolean);
+  const untracked = String(others.stdout).split('\0').filter(Boolean).map((name) => {
+    let bytes = 0; let text = null;
+    try { bytes = fs.statSync(path.join(dir, name)).size; if (bytes <= LEFTOVER.fileBytes) { const b = fs.readFileSync(path.join(dir, name)); text = b.includes(0) ? null : b.toString('utf8'); } } catch {}
+    return { name, bytes, text };
+  });
+  const big = binary ? 'it changes a binary file' : lines > LEFTOVER.lines ? `${lines} changed lines (the limit is ${LEFTOVER.lines})` : untracked.length > LEFTOVER.files ? `${untracked.length} new files (the limit is ${LEFTOVER.files})` : untracked.find((u) => u.text === null) ? `${untracked.find((u) => u.text === null).name} is a binary file or over ${LEFTOVER.fileBytes / 1024} KB` : null;
+  const newest = Math.max(mtime(dir), Number((git(dir, 'log', '-1', '--format=%ct').stdout || '').trim()) * 1000 || 0, ...files.map((f) => mtime(path.join(dir, f))), ...untracked.map((u) => mtime(path.join(dir, u.name))));
+  return { lines, files, untracked, big, newest };
+}
+
+/** Save patch text as .studio/lane-leftovers/<task>-<date>.patch (the same text again reuses the file), read back: { file } or { error }. */
+function savePatch(root, task, text, now) {
+  const dir = path.join(root, '.studio', 'lane-leftovers');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const day = new Date(now).toISOString().slice(0, 10);
+    for (let i = 1; i < 100; i++) {
+      const file = path.join(dir, `${task}-${day}${i > 1 ? `-${i}` : ''}.patch`);
+      if (fs.existsSync(file)) { if (fs.readFileSync(file, 'utf8') === text) return { file }; continue; }
+      fs.writeFileSync(file, text, { flag: 'wx' });
+      return fs.statSync(file).size > 0 && fs.readFileSync(file, 'utf8') === text ? { file } : { error: 'the patch file did not read back' };
+    }
+    return { error: 'there are already 99 patch files for that day' };
+  } catch (err) { return { error: err.message }; }
+}
+
+/**
+ * Engine worktrees (.lanes/engine/<task>) holding a small uncommitted edit of a DONE task whose commit has landed, in
+ * props' shape ({ agent: 'engine/<task>', stale, why, patch?, ... }). Offered (stale) only when nobody works on it, the edit
+ * is small, it is older than disk.leftoverHours, and the edit is saved as a patch and read back. The rest is kept and
+ * named. Never removes anything. `only`: one task.
+ */
+export async function engineLeftovers({ root = studioRoot(), now = Date.now(), only = null } = {}) {
+  const ec = await import('./engine-clean.mjs');
+  const hours = leftoverHours(root);
+  let running = new Set(); try { running = new Set((await import('./agent.mjs')).sessions().filter((x) => x.running && x.task).map((x) => x.task)); } catch {}
+  const ut = await import('./unity-train.mjs').catch(() => null);
+  const out = [];
+  for (const l of ec.engineLaneList({ root })) {
+    if (!l.engine || (only && l.task !== only)) continue;
+    const f = ec.laneFacts({ root, engine: l.engine, task: l.task, dir: l.dir, events: [] });
+    // Open work is its builder's, and a clean worktree is the other passes' (laneRemoval): neither is listed here.
+    if (f.error || !f.dirty.length || f.status !== 'done') continue;
+    const rel = path.relative(root, l.dir).split(path.sep).join('/');
+    const entry = (why, extra = {}) => out.push({ agent: `engine/${l.task}`, dir: l.dir, path: rel, task: l.task, engine: l.engine, repo: f.repo, landed: true, bytes: 0, stale: false, why, ...extra });
+    if (f.merging) { entry('a merge is in progress there'); continue; }
+    if (!f.onTarget) { entry(`its commit is not on ${f.target} yet`); continue; }
+    if (f.claimed || f.queued) { entry(f.claimed ? `its task is claimed by ${f.claimed}` : 'its task is queued for a train'); continue; }
+    if (running.has(l.task) || (ut?.runningUnityTrain?.(root, l.engine)?.lanes || []).includes(l.task)) { entry('a session or a running train is on its task'); continue; }
+    const st = leftoverState(l.dir);
+    if (st.error) { entry(st.error); continue; }
+    if (st.big) { entry(`its uncommitted change is too large to save (${st.big}): the owner removes it`); continue; }
+    if (now - st.newest < hours * H) { entry(`its uncommitted change is ${Math.round((now - st.newest) / H)} h old (under disk.leftoverHours, ${hours} h)`); continue; }
+    const diff = git(l.dir, 'diff', 'HEAD', '--no-renames');
+    const text = `# Saved by the janitor before removing ${rel} (task ${l.task}, engine ${l.engine}): git diff, then the new files\n${diff.stdout || ''}${st.untracked.map((u) => `\n# new file: ${u.name} (${u.bytes} bytes)\n${u.text}`).join('')}`;
+    const saved = diff.status === 0 && ((diff.stdout || '').trim() || st.untracked.length) ? savePatch(root, l.task, text, now) : { error: 'there is no change to save' };
+    if (saved.error) { entry(`its change could not be saved as a patch (${saved.error})`); continue; }
+    entry(`its task is done and landed on ${f.target}; its small change (${st.lines} changed line(s), ${st.untracked.length} new file(s)) is saved in ${path.relative(root, saved.file).split(path.sep).join('/')}`, { stale: true, patch: saved.file, bytes: sizeOf(l.dir), last: st.newest });
+  }
+  return out;
+}
+
+/** Remove one such worktree after judging it again (and so its patch): git worktree remove --force; the branch and the patch stay. { removed, why } */
+export async function removeLeftover({ root = studioRoot(), task, now = Date.now() } = {}) {
+  const e = (await engineLeftovers({ root, now, only: task })).find((x) => x.task === task);
+  if (!e?.stale) return { removed: false, why: e?.why || 'it is not a leftover any more' };
+  git(e.repo, 'worktree', 'remove', '--force', e.dir);
+  if (fs.existsSync(e.dir)) { try { fs.rmSync(e.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch {} }
+  git(e.repo, 'worktree', 'prune');
+  return fs.existsSync(e.dir) ? { removed: false, why: 'could not remove it' } : { removed: true, why: e.why };
+}
+
 /** The engine worktrees (.lanes/engine/<task>) as removal candidates, or kept with the test they failed. */
 async function engineCandidates(root, idleMs, now, cands, kept) {
   const ec = await import('./engine-clean.mjs');
@@ -286,6 +376,13 @@ async function engineCandidates(root, idleMs, now, cands, kept) {
     if (!l.engine) { keep(l.why); continue; }
     const f = ec.laneFacts({ root, engine: l.engine, task: l.task, dir: l.dir });
     const v = f.error ? { safe: false, why: f.error } : ec.laneRemoval(f);
+    if (!v.safe && f.dirty?.length && f.status === 'done') {
+      // A done task's small edit: judged (and saved as a patch) by engineLeftovers; only then a candidate.
+      const e = (await engineLeftovers({ root, now, only: l.task })).find((x) => x.task === l.task);
+      if (e?.stale) cands.push({ kind: 'engine-leftover', what: rel, dir: l.dir, engine: l.engine, task: l.task, last: e.last, why: e.why });
+      else keep(e?.why || v.why);
+      continue;
+    }
     if (!v.safe) { keep(v.why); continue; }
     if (!f.onTarget) { keep(`its commit is not on ${f.target} yet`); continue; }
     if (running.has(l.task)) { keep('a session is on its task'); continue; }
@@ -326,7 +423,7 @@ export async function pruneWhenShort({ root = studioRoot(), env = process.env, n
       if (!again?.stale || !again.landed) { kept.push({ what: c.what, why: again?.why || 'gone' }); continue; }
       removeLaneCopy(c.agent, { keepBranch: true });
     } else {
-      const r = (await import('./engine-clean.mjs')).removeLandedLane({ root, engine: c.engine, task: c.task });
+      const r = c.kind === 'engine-leftover' ? await removeLeftover({ root, task: c.task }) : (await import('./engine-clean.mjs')).removeLandedLane({ root, engine: c.engine, task: c.task });
       if (!r.removed) { kept.push({ what: c.what, why: r.why }); continue; }
     }
     if (fs.existsSync(c.dir)) { kept.push({ what: c.what, why: 'could not remove it' }); continue; }
@@ -448,6 +545,8 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   let props = []; const lanesDeleted = []; let refused = null;
   if (lanes) {
     props = await laneProposals({ root, env, now });
+    // A done task's engine worktree with a small leftover edit (saved as a patch first): the same list, the same grant.
+    try { props.push(...await engineLeftovers({ root, now })); } catch {}
     const stale = props.filter((l) => l.stale);
     if (yes && stale.length) {
       const { deciderCheck } = await import('./decider.mjs');
@@ -457,14 +556,19 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
       else {
         const { removeLaneCopy } = await import('./worktree.mjs');
         for (const l of stale) {
-          // Re-check this one lane right before deleting it.
-          const again = (await laneProposals({ root, env, now: Date.now() })).find((x) => x.agent === l.agent);
-          if (!again?.stale) { failed.push({ kind: 'lane', path: l.path, why: again?.why || 'gone' }); continue; }
-          removeLaneCopy(l.agent);
+          // Re-check this one lane right before deleting it (an engine worktree: removeLeftover judges it again).
+          if (l.engine) {
+            const r = await removeLeftover({ root, task: l.task });
+            if (!r.removed) { failed.push({ kind: 'lane', path: l.path, why: r.why }); continue; }
+          } else {
+            const again = (await laneProposals({ root, env, now: Date.now() })).find((x) => x.agent === l.agent);
+            if (!again?.stale) { failed.push({ kind: 'lane', path: l.path, why: again?.why || 'gone' }); continue; }
+            removeLaneCopy(l.agent);
+          }
           if (fs.existsSync(l.dir)) failed.push({ kind: 'lane', path: l.path, why: 'could not remove it' });
           else {
             lanesDeleted.push({ ...l, decided: { by: d.by, via: d.via, recordedBy: d.recordedBy, permission: d.permission || null } });
-            try { const dm = await import('./decisions-log.mjs'); dm.logDecision({ action: 'janitor-lanes', subject: l.path || l.agent, by: d.by, as: dm.asOf(d), why: l.why || 'a stale lane copy', evidence: `${l.agent}, ${Math.round((l.bytes || 0) / 1048576)} MB`, undo: null, root }); } catch {}
+            try { const dm = await import('./decisions-log.mjs'); dm.logDecision({ action: 'janitor-lanes', subject: l.path || l.agent, by: d.by, as: dm.asOf(d), why: l.why || 'a stale lane copy', evidence: `${l.agent}, ${Math.round((l.bytes || 0) / 1048576)} MB${l.patch ? `, patch kept at ${path.relative(root, l.patch).split(path.sep).join('/')}` : ''}`, undo: null, root }); } catch {}
           }
         }
       }
