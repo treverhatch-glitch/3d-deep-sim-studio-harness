@@ -5618,6 +5618,14 @@ if (inShard('selftest-300d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (g): posting files, pictures after a landing (engines.<x>.afterLand), task preview.
+if (inShard('selftest-300g')) {
+  const dir = copyRepo();
+  const { selftest300G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300g.mjs')).href);
+  await selftest300G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

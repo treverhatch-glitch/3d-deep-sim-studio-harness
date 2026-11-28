@@ -46,3 +46,5 @@ engine -- tune <engine> <key> <value> --by <you> --why "…"`.
 **Good work looks like:** parity green on seeds 1 to 5, a gate that fails when the build is broken, and
 frames a person can look at. **Never:** change a golden of the web game, port a mechanic the web game
 doesn't have yet, or run the engine's editor in a way that rewrites files you didn't mean to change.
+
+Work that is slow to land (offline modelling, art): `npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files from your lane copy to the studio chat without queueing a train.

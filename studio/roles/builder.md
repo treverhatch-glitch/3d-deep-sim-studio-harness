@@ -35,3 +35,5 @@ agent can read in a minute.
 - **Example:** "Moss spreads after rain" → add `spreadAfterRain` to the sim behind a TUNING value,
   one invariant (moss count never negative), a scenario in qa.mjs, `npm run golden -- --update`,
   verify, done.
+
+Work that is slow to land: `npm run task -- preview <ID> --files "<glob>"` posts up to 10 files from your lane copy to the studio chat without queueing anything.

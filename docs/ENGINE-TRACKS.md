@@ -498,3 +498,29 @@ runs (default 3), handing back the lanes still in the red range instead of re-ru
 names can be read, the bisect is the full search it was.
 
 **Cleaning up after landings (2.83).** `npm run lanes -- prune` also removes engine lane folders (`.lanes/engine/<task>`) whose commit is already on the engine's target branch and that hold nothing unsaved (no changed tracked files, no untracked files that are not git-ignored), one line per lane, with `--dry-run` respected; it uses plain `git worktree remove` (never forced), so git itself keeps a folder it will not release, and a lane sitting on the target's own tip is kept until the target moves on. `engines.<x>.builds` (owner's file) is `{ "dir": "<absolute folder>", "keep": 3, "pattern": "gate-*" }`: `node harness/engine-clean.mjs builds [--engine x] [--dry-run]` keeps the newest `keep` build folders matching `pattern` (newest by name, direct children only, never links), removes the rest, and writes `LATEST.txt` with the newest one's path; it refuses a relative folder, a filesystem root, the home folder, the studio or its parents, and a pattern with fewer than 3 literal characters before the first `*`. `STUDIO_ENGINE_KEEP_BUILDS` overrides `keep` (`0` or `off`: no pruning). `node harness/engine-clean.mjs lanes` runs the lane part alone.
+
+## Pictures after a landing, and a preview without a train (3.00)
+
+`engines.<x>.afterLand` is a list of steps. Each is optional and nothing runs unless you write one:
+
+| Key | What it does |
+| --- | --- |
+| `"name"` | Folder name and title of the post (letters, digits, `.`, `_`, `-`). |
+| `"when": ["<regex>"]` | The step runs when a path the landed lanes changed matches one of these. |
+| `"run": "<command>"` | Your command. `{build}` is the newest folder under `engines.<x>.builds.dir`, `{out}` the output folder, `{train}` the train id. Put quotes round them if a path can hold a space. |
+| `"timeoutMin": 5` | Time limit in minutes. Over it, the command's tree is ended and the step is `failed`. |
+| `"files": "*.png"` | Glob under `{out}` for the files to post. |
+| `"first": ["shot-01.png"]` | File names posted first. |
+| `"compare": false` | `true`: the same-named `first` files of the previous run follow each one as `before-<name>`. |
+
+After a train lands, the step runs in a detached child: the train never waits for it and it takes no editor slot. One
+step runs per engine at a time; a newer landing replaces one that is still waiting. The output stays in
+`.studio/engine/<x>-after-land/<name>/<train>/` (the last 5 runs). Then one post goes to the webhook landing posts use
+(`STUDIO_COMM_WEBHOOK`, else `STUDIO_REPORT_WEBHOOK`): the step name, the landed task ids and titles, and up to 10 files.
+What does not fit (10 files, or `report.filesMaxMB` in `studio/game.json`, at most 20) is named in the text. With no
+build folder the step is skipped. Events: `engine.afterland.start`, `done`, `failed`, `skipped`. `train status` shows
+a running step in one line.
+
+`npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files matching the glob in the task's own
+lane copy (`.lanes/engine/<ID>`, or your lane copy). A path outside the lane copy is refused. It queues nothing and
+closes nothing; it leaves one `task.preview` event. Use it for work that is slow to land.
