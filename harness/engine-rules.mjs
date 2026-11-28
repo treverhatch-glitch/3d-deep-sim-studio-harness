@@ -321,8 +321,7 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   focusBad.push(...bl.errors);
   // 2.95: rules.shards (a full run as one command per shard).
   const sd = shardsConfig(o.shards, f, withSdk);
-  focusBad.push(...sd.errors);
-  // 2.98: rules.pins (inputs no tree's pin uses are not inputs).
+  focusBad.push(...sd.errors);  // 2.98: rules.pins (inputs no tree's pin uses are not inputs).
   const pn = pinsConfig(o.pins);
   focusBad.push(...pn.errors);
   // 2.96: rules.byName (failing test names as a filter, for narrowing a red) and rules.ratchets (count-ratchet tests).
@@ -410,8 +409,27 @@ function shardsConfig(v, f, withSdk) {
   if (!Array.isArray(filters) || filters.some((x) => typeof x !== 'string' || !x.trim())) return bad('"filters" must be a list of test filters');
   if (o.rest !== undefined && (typeof o.rest !== 'string' || !o.rest.trim())) return bad('"rest" must be a test filter (the tests no other shard runs)');
   if (o.keep !== undefined && !['tree', 'reads'].includes(o.keep)) return bad('"keep" is "tree" (the default) or "reads"');
-  return { shards: { test: withSdk(f.test.trim()), filters: [...new Set(filters.map((x) => x.trim()))], rest: typeof o.rest === 'string' ? o.rest.trim() : '', keep: o.keep || 'tree', freshEveryHours: Math.max(0, num(o.freshEveryHours, 24)) }, errors: [] };
+  // 3.00: looseRestOnly, ignore and reads (docs/ENGINE-TRACKS.md, what moves a shard's key). A bad one is refused whole, said, left out.
+  const errors = [];
+  const ro = regexList(o.looseRestOnly, 'rules.shards.looseRestOnly', 'loose files move every mapped shard\'s key', errors);
+  if (o.ignore !== undefined && typeof o.ignore !== 'boolean') errors.push('rules.shards.ignore is not usable: it is true or false; it is left out (rules.focus.ignore files still move the whole-tree shards)');
+  const reads = {};
+  if (o.reads !== undefined && !(o.reads && typeof o.reads === 'object' && !Array.isArray(o.reads))) errors.push('rules.shards.reads is not usable: it is { "<filter>" or "smoke" or "rest": ["<regex>", ...] }; it is left out (those shards read the whole tree)');
+  else for (const [k, list] of Object.entries(o.reads || {})) { const r = regexList(list, `rules.shards.reads.${k}`, 'that shard reads the whole tree', errors); if (r.length) reads[k.trim()] = r; }
+  return { shards: { test: withSdk(f.test.trim()), filters: [...new Set(filters.map((x) => x.trim()))], rest: typeof o.rest === 'string' ? o.rest.trim() : '', keep: o.keep || 'tree', freshEveryHours: Math.max(0, num(o.freshEveryHours, 24)), looseRestOnly: ro, ignore: o.ignore === true, reads }, errors };
 }
+/** 3.00: a list of regex strings, checked whole: one that is not a regex refuses the list (said in errors, with what follows). */
+function regexList(v, name, then, errors) {
+  if (v === undefined || v === null) return [];
+  const list = (Array.isArray(v) ? v : [v]).map((x) => (typeof x === 'string' ? x.trim() : ''));
+  const badOne = list.find((x) => { if (!x) return true; try { new RegExp(x); return false; } catch { return true; } });
+  if (badOne === undefined) return list;
+  errors.push(`${name} is not usable: ${JSON.stringify(badOne).slice(0, 80)} is not a valid regex; it is left out (${then})`);
+  return [];
+}
+const reCache = new Map();
+/** Does p match one of the regex strings (invalid ones are skipped, as ignoreSplit skips them)? */
+const anyRe = (list, p) => (list || []).some((x) => { if (!reCache.has(x)) { let r = null; try { r = new RegExp(x); } catch { /* skipped */ } reCache.set(x, r); } return reCache.get(x)?.test(p); });
 
 /**
  * 2.96: rules.byName, how failing test names become one filter for rules.focus.test: "<each with {test}>" or { each, join }.
@@ -925,7 +943,9 @@ function ownersAt(ctx, sha) {
     if (!hit && ctx.auto && underAuto(p, ctx.auto)) { const n = autoNameOf(p, ctx.auto, ctx.names); if (n) { hit = true; add(autoFilterOf(ctx.auto, n), `${p}\0${id}`); kind(autoFilterOf(ctx.auto, n)).names.add(n); } }
     if (!hit) loose.push(p);
   }
-  const res = files ? Object.assign(by, { kinds, loose }) : null;
+  const own = new Map();
+  const ownSet = (f) => { if (!own.has(f)) own.set(f, new Set((by.get(f) || []).map((l) => l.slice(0, l.indexOf('\0'))))); return own.get(f); };
+  const res = files ? Object.assign(by, { kinds, loose, looseSet: new Set(loose), ownSet }) : null;
   ctx.owners.set(sha, res);
   return res;
 }
@@ -975,8 +995,8 @@ export function selectionParts(sel, cfg) {
   });
 }
 
-/** { key, exists } of one part at a commit. exists: the part has files there (false: a system the commit does not have yet). */
-export function partKey(ctx, sha, part) {
+/** { key, exists } of one part at a commit. exists: the part has files there (false: a system the commit does not have yet). 3.00: drop(path) leaves own files out. */
+export function partKey(ctx, sha, part, drop = null) {
   const { repo, cfg } = ctx;
   let own;
   let exists = true;
@@ -984,8 +1004,8 @@ export function partKey(ctx, sha, part) {
   else {
     const by = ownersAt(ctx, sha);
     if (!by) return { key: null, exists: false };
-    const lines = by.get(part.filter) || [];
-    exists = lines.length > 0;
+    const lines = (by.get(part.filter) || []).filter((l) => !drop || !drop(l.slice(0, l.indexOf('\0'))));
+    exists = (by.get(part.filter) || []).length > 0;
     own = `own:${sha1(lines.join('\n'))}`;
   }
   const shared = (cfg.focus.shared || []).map((p) => `${p}\0${out(git(repo, 'rev-parse', '--verify', '--quiet', `${sha}:${p}`)) || 'none'}`).join('\n');
@@ -1023,24 +1043,56 @@ export function shardList(ctx, sha) {
   return list;
 }
 
-/** 2.95: the files no shard takes, under rules.paths and outside rules.ignore, focus.ignore and focus.shared: a hash. */
+const underAny = (p, list) => (list || []).some((x) => underPath(p, x));
+const inScope = (cfg, p) => (!cfg.paths?.length || underAny(p, cfg.paths)) && !underAny(p, cfg.ignore);
+/** 3.00: the shard's own regexes (rules.shards.reads, by filter, then "smoke" or "rest"), or null: it reads the whole tree. */
+const wholeReads = (cfg, part) => cfg.shards.reads?.[part.filter] || (part.smoke && cfg.shards.reads?.smoke) || (part.rest && cfg.shards.reads?.rest) || null;
+/**
+ * 3.00: the one rule of what moves a shard's key (docs/ENGINE-TRACKS.md): does a change to path p move it? owners: ownersAt
+ * of a tree that holds p. "tree": every path in scope. "reads": a whole-tree shard reads its rules.shards.reads files, else
+ * every path but rules.focus.ignore ones with rules.shards.ignore; a mapped shard reads its own files, focus.shared and the
+ * loose files (no shard takes them) outside focus.ignore and shards.looseRestOnly; with shards.ignore, never focus.ignore ones.
+ */
+function shardReads(cfg, part, p, owners) {
+  if (!inScope(cfg, p)) return false;
+  const sh = cfg.shards;
+  if (sh.keep !== 'reads') return true;
+  const ign = anyRe(cfg.focus?.ignore, p);
+  if (part.whole) { const r = wholeReads(cfg, part); return r ? anyRe(r, p) : !(sh.ignore && ign); }
+  if (sh.ignore && ign) return false;
+  if (underAny(p, cfg.focus?.shared)) return true;
+  if (owners?.looseSet?.has(p)) return !ign && !anyRe(sh.looseRestOnly, p);
+  return Boolean(owners?.ownSet?.(part.filter).has(p));
+}
+
+/** 2.95: the files no shard takes that a mapped shard reads (shardReads): a hash. 3.00: less rules.shards.looseRestOnly. */
 function looseKey(ctx, sha) {
-  const { cfg } = ctx;
-  const ig = ignoreSplit(ownersAt(ctx, sha)?.loose || [], cfg.focus?.ignore || []).kept;
-  const under = (p, list) => list.some((x) => underPath(p, x));
-  const lines = ig.filter((p) => (!cfg.paths?.length || under(p, cfg.paths)) && !under(p, cfg.ignore || []) && !under(p, cfg.focus?.shared || []));
+  const by = ownersAt(ctx, sha);
+  const lines = (by?.loose || []).filter((p) => !underAny(p, ctx.cfg.focus?.shared) && shardReads(ctx.cfg, { whole: false, filter: '' }, p, by));
   const ids = new Map(treeFiles(ctx.repo, sha) || []);
   return sha1(lines.map((p) => `${p}\0${ids.get(p)}`).join('\n'));
 }
 
 /**
  * 2.95: the key a shard's green is kept under. "tree" (the default): the exact tree, command and inputs. "reads": a shard
- * with files of its own is keyed by what it reads (the 2.86 part key) plus the files no shard takes, so a batch that
- * changes only other shards' files keeps it; a shard without files of its own is keyed by the whole tree either way.
+ * with files of its own is keyed by what it reads (the 2.86 part key) plus the loose files it reads; a shard without files
+ * of its own by the whole tree, or (3.00) by the files shardReads gives it when rules.shards.reads or .ignore narrows that.
  */
 function shardKey(ctx, sha, part, print) {
-  if (ctx.cfg.shards.keep === 'reads' && !part.whole) { const k = partKey(ctx, sha, part); return k.key ? `shard:reads:${k.key}|loose:${looseKey(ctx, sha)}` : null; }
-  return `shard:tree:${rulesKey({ repo: ctx.repo, sha, cfg: ctx.cfg, sel: { mode: 'focus', filter: part.filter, command: part.command }, print })}`;
+  const { cfg } = ctx;
+  const narrow = cfg.shards.keep === 'reads' && part.whole && (wholeReads(cfg, part) || (cfg.shards.ignore && cfg.focus?.ignore?.length));
+  if (narrow) {
+    const files = treeFiles(ctx.repo, sha);
+    if (!files) return null;
+    const own = files.filter(([p]) => shardReads(cfg, part, p, null)).map(([p, id]) => `${p}\0${id}`);
+    return `shard:files:${sha1(part.filter)}|${sha1(own.join('\n'))}|${cmdKey({ ...cfg, command: part.command })}|${print}`;
+  }
+  if (cfg.shards.keep === 'reads' && !part.whole) {
+    const by = cfg.shards.ignore ? ownersAt(ctx, sha) : null;
+    const k = partKey(ctx, sha, part, by ? (p) => !shardReads(cfg, part, p, by) : null);
+    return k.key ? `shard:reads:${k.key}|loose:${looseKey(ctx, sha)}` : null;
+  }
+  return `shard:tree:${rulesKey({ repo: ctx.repo, sha, cfg, sel: { mode: 'focus', filter: part.filter, command: part.command }, print })}`;
 }
 
 /** 2.95: with rules.shards.keep "reads", is the backstop due (a sharded run that reuses no green from another tree)? '' or why. */
@@ -2013,6 +2065,11 @@ async function cli(argv) {
     if (cfg.shards) {
       const fresh = shardsFreshDue(root, engine, cfg);
       console.log(`[engine-rules] shards: a full run is one command per shard (${cfg.shards.test}); ${cfg.shards.rest ? `rest ${cfg.shards.rest}: a sharded run is a full run` : 'no rest: a sharded run is NOT a full run (a test no shard filter matches never runs), so it never tells the land run STUDIO_RULES_MODE=full and never counts as the owed full run; set rules.shards.rest'}; keep "${cfg.shards.keep}"${cfg.shards.keep === 'reads' ? ` (a run that reuses nothing from another tree at least every ${cfg.shards.freshEveryHours} h; ${fresh ? `due: ${fresh}` : `last ${readCache(root, engine).shardsFreshAt}`})` : ' (a green is kept for the exact tree it ran on)'}`);
+      if (cfg.shards.keep === 'reads') {
+        const sh = cfg.shards; const rd = Object.keys(sh.reads);
+        console.log(`[engine-rules] shard keys: ${sh.looseRestOnly.length ? `${sh.looseRestOnly.length} looseRestOnly pattern(s) move only the whole-tree shards` : 'no looseRestOnly'}; ${rd.length ? `own reads for ${rd.join(', ')}` : 'the whole-tree shards read the whole tree'}; rules.focus.ignore ${sh.ignore ? 'moves no shard (rules.shards.ignore)' : 'moves the whole-tree shards'}`);
+        if (!sh.ignore && cfg.focus?.ignore?.length) console.log(`[engine-rules] the whole-tree shards (smoke, rest, listed filters) run again when only rules.focus.ignore files change. If no rules test reads those files, set engines.${engine}.rules.shards.ignore to true and such a change runs no shard (docs/ENGINE-TRACKS.md).`);
+      }
       const tipS = out(git(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${s.target}^{commit}`));
       if (tipS) for (const x of shardsState(root, engine, { repo: s.repo, cfg, sha: tipS, src: [s.folder, s.repo].filter(Boolean) })) console.log(`[engine-rules]   shard ${x.filter}: ${x.kept ? `kept green on ${s.target} (${x.kept})` : `no kept green on ${s.target}`}; ${x.peakGb ? `measured peak ${x.peakGb} GB` : 'peak not measured'}`);
     }
