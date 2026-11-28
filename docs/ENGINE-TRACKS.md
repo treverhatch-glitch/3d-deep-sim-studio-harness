@@ -176,7 +176,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
 ## The train as the landing path (P5.2, P9.7)
 
 `task done --train` queues the branch. Each Line Producer pass (`enginePass`, inside the supervisor's loop) looks at
-every engine queue and starts `task train --engine <name>` detached in a quiet window. Its output goes to
+every engine queue and starts `task train --engine <name>` detached when the engine's slot is free (below). Its output goes to
 `.studio/line/<name>-train.log`, and the start is logged in `.studio/line/actions.jsonl`. From there the train does
 what it did before: a merge-tree check against the target, ONE land run (the studio's land script), bisection when
 the run is red, then it closes the tasks.
@@ -542,9 +542,9 @@ shard's key.
 - A custom launch command (`STUDIO_<ROLE>_CMD`) doesn't get the engine worktree in `{addDirs}` yet; the built-in
   tools do.
 - `npm run comm -- preview` doesn't list queued notices yet (the pass posts them).
-- Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the quiet-window schedule.
-- Nothing has been run against a real Unity or Godot editor: the selftest uses a made-up engine repo and a stand-in
-  editor command.
+- Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the train's schedule.
+- Nothing has been run against a real Unity editor: the selftest uses a made-up engine repo and a stand-in editor
+  command. Godot is run for real in the online checks ("Proved on a real engine", below).
 
 ## Engine config keys added in 2.79
 
@@ -589,7 +589,7 @@ a running step in one line.
 
 **Moving from `shots` (removed in 3.00).** `engines.<x>.shots` named a folder of PNGs the land run wrote, copied them to
 `studio/proof/<task>/` and built a before/after page. It is not read any more. Write the same as an `afterLand` step: its
-`run` copies that folder into `{out}` (`node tools/SimTests/copy-shots.mjs "<land folder>/shots" "{out}"`), `files` is
+`run` copies that folder into `{out}` (your own copy command, given the land folder's `shots` folder and `"{out}"`), `files` is
 `"*.png"`, `first` names the pictures, and `"compare": true` sends each with the last run's `before-<name>`. The step needs
 `engines.<x>.builds.dir` (it is skipped without a build folder), and it posts the pictures to the webhook; there is no
 page and no copy under `studio/proof/`.
