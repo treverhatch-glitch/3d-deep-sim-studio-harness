@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileUrlOf as fileUrlRelSOf, fwd, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, writeIn as write } from './kit.mjs';
+import { fileUrlOf as fileUrlRelSOf, fwd, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, queueUnityOf, writeIn as write } from './kit.mjs';
 
 export async function selftest300A({ dir, report, tmpRoot }) {
   const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -190,6 +190,41 @@ console.log(JSON.stringify({ logs, aheadMs, status: r.status, shards: r.shards, 
       const fm = f.runs?.filter((x) => x.by === 'train') || [];
       await guard('3.00 (f) no shard key the same (Cat=Smoke reads the whole tree, which differs): no wait, the check ahead is ended at once and its line says why ("was ended at once: its running shard Cat=Smoke reads files this train\'s tree changes"), and the train runs its 4 shards (fails before this fix: the train waited for the check ahead to finish, then ran Cat=Smoke again)', () => [
         f.status === 'pass' && f.aheadMs < 4000 && !f.alive && f.logs?.some((l) => /was ended at once: its running shard Cat=Smoke reads files this train's tree changes/.test(l)) && fm.length === 4 && !f.runs.some((x) => x.by === 'ahead') && f.lent === 0, J(f)]);
+    }
+    // ================= (h) the check of a land group after a dropped view-only lane, fullEveryHours 0 =================
+    // As 299a (a1): T-2 changes only Art/View (rules.focus.ignore) and its land run is red; T-1 lands without it.
+    {
+      resetState();
+      const R = engineRepo();
+      const GW = path.join(T, `gate-${rn}`);
+      g(R, 'checkout', '-q', '-b', 'dev'); g(R, 'worktree', 'add', '-q', GW, 'port/main');
+      const heads = {};
+      for (const [br, files] of Object.entries({ 'port/a': { 'Game/Rules/Bank.cs': 'class Bank { }\n' }, 'port/v': { 'Art/View/V.txt': 'v2\n', 'Art/View/ViewTests.cs': '// LANDRED\n' } })) {
+        g(R, 'checkout', '-q', '-B', br, 'port/main'); for (const [f, t] of Object.entries(files)) write(R, f, t); g(R, 'add', '-A'); g(R, 'commit', '-qm', br); heads[br] = g(R, 'rev-parse', br).stdout.trim(); g(R, 'checkout', '-q', 'dev');
+      }
+      const landStub = path.join(T, 'land-stub.mjs');
+      fs.writeFileSync(landStub, `import { spawnSync } from 'node:child_process';
+const [gw, ...srcs] = process.argv.slice(2);
+const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: gw, encoding: 'utf8', windowsHide: true });
+const before = git('rev-parse', 'HEAD').stdout.trim();
+for (const s of srcs) git('merge', '--no-ff', '-m', 'land ' + s, 'refs/heads/' + s);
+const red = git('grep', '-l', 'LANDRED', 'HEAD').stdout.trim();
+if (red) git('reset', '-q', '--hard', before);
+process.exit(red ? 1 : 0);
+`);
+      const ctl = path.join(T, 'ctl-h');
+      setEngines({ unity: { land: `node "${fwd(landStub)}" "${fwd(GW)}" {branch}`, target: 'port/main', cwd: fwd(R), gateWorktree: fwd(GW), timeoutMin: 5, batchMax: 8, rules: rulesOf(ctl, { ignore: true }) } });
+      queueUnityOf(S)({ heads }, [['T-1', 'port/a'], ['T-2', 'port/v']]);
+      const r1 = probe(`import { runUnityTrain } from ${u('harness/unity-train.mjs')};
+const logs = [];
+const deps = { board: () => ({ inProgress: [], backlog: [], done: [] }), handBack: () => {}, markRunning: async () => {} };
+const r = await runUnityTrain({ root: process.cwd(), log: (m) => logs.push(String(m)), deps });
+console.log(JSON.stringify({ landed: r.landed, logs: logs.filter((l) => /rules|shard/.test(l)) }));`);
+      const rr = lines(`${ctl}-rules.jsonl`).map((x) => x.filter);
+      const again = r1.logs?.find((l) => /checked again on its tree/.test(l)) || '';
+      await guard('3.00 (h) a red view-only lane (Art/View, under rules.focus.ignore, with rules.shards.ignore) is dropped with fullEveryHours 0: the check of the land group\'s tree keeps all 4 shards ("4 of 4 shards kept, 0 re-run"), the whole-tree ones too, and runs no shard (fails before this fix: Cat=Smoke and Rest ran again: the whole-tree key held the view files)', () => [
+        r1.landed?.join() === 'T-1' && /4 of 4 shards kept, 0 re-run/.test(again) && rr.length === 4, J({ r1, rr })]);
+      g(R, 'worktree', 'prune');
     }
     // ================= (j) what must not happen =================
     {
