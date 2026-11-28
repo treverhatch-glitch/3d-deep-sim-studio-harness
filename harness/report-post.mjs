@@ -102,14 +102,15 @@ export function retryAfterMs(v, now = Date.now()) {
 
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** POST one body; one retry on 5xx/429. Never throws: { ok, status, attempts, why }. */
+/** POST one body (JSON, or a FormData as it is); one retry on 5xx/429. Never throws: { ok, status, attempts, why }. */
 export async function postOnce(url, body, { fetchImpl = globalThis.fetch, sleep = sleepMs, timeoutMs = 15000 } = {}) {
   let attempts = 0;
   let last = { ok: false, status: 0, why: 'not sent' };
   while (attempts < 2) {
     attempts += 1;
     try {
-      const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+      const form = body instanceof FormData;
+      const res = await fetchImpl(url, { method: 'POST', ...(form ? {} : { headers: { 'content-type': 'application/json' } }), body: form ? body : JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
       if (res.ok) return { ok: true, status: res.status, attempts };
       last = { ok: false, status: res.status, why: `HTTP ${res.status}` };
       if ((res.status >= 500 || res.status === 429) && attempts < 2) { await sleep(retryAfterMs(res.headers?.get?.('retry-after'))); continue; }
@@ -119,6 +120,43 @@ export async function postOnce(url, body, { fetchImpl = globalThis.fetch, sleep 
     }
   }
   return { ...last, attempts };
+}
+
+export const FILES_MAX = 10;
+const MB = 1048576;
+/** The most bytes of files one post carries: 20 MB, lowered by studio/game.json report.filesMaxMB. */
+export const filesLimit = (root = REPO_ROOT) => {
+  const v = Number(readJson(path.join(root, 'studio', 'game.json'), null)?.report?.filesMaxMB);
+  return (v > 0 && v < 20 ? v : 20) * MB;
+};
+
+/**
+ * Post a message with files (multipart: payload_json and files[n], as Discord-kind webhooks take it). At most FILES_MAX
+ * files and `maxBytes` in all; what does not fit is left out and named in the text ("3 more in <folder>"). Never
+ * throws; one report.files event. { ok, status, attempts, sent, left, text, why }. deps: { fetchImpl, sleep }.
+ */
+export async function postFiles(url, { content = '', files = [] } = {}, { root = REPO_ROOT, maxBytes = filesLimit(root), deps = {}, timeoutMs = 60000 } = {}) {
+  try {
+    const take = []; const left = [];
+    let total = 0;
+    for (const f of files) {
+      let size = -1;
+      try { size = fs.statSync(f.path).size; } catch { /* left out */ }
+      if (size >= 0 && take.length < FILES_MAX && total + size <= maxBytes) { take.push(f); total += size; } else left.push(f);
+    }
+    const text = `${content}${left.length ? `\n${left.length} more in ${path.dirname(left[0].path).split(path.sep).join('/')}` : ''}`.slice(0, DISCORD_MAX);
+    const form = new FormData();
+    form.append('payload_json', JSON.stringify({ content: text, allowed_mentions: { parse: [] }, attachments: take.map((f, i) => ({ id: i, filename: f.name })) }));
+    take.forEach((f, i) => form.append(`files[${i}]`, new Blob([fs.readFileSync(f.path)]), f.name));
+    const res = await postOnce(url, form, { fetchImpl: deps.fetchImpl || globalThis.fetch, sleep: deps.sleep || sleepMs, timeoutMs });
+    const out = { ...res, sent: take.length, left: left.length, text, ...(res.ok ? {} : { why: scrub(res.why || 'failed', url) }) };
+    try {
+      emitEvent({ type: 'report.files', agent: 'report', to: 'human', status: res.ok ? 'ok' : 'error', msg: res.ok ? `Posted ${take.length} file(s) to ${maskWebhook(url)}${left.length ? `; ${left.length} left out` : ''}` : `Couldn't post ${take.length} file(s) to ${maskWebhook(url)}: ${out.why}`, meta: { sent: take.length, left: left.length, bytes: total, attempts: res.attempts, status: res.status, ok: res.ok } });
+    } catch { /* the post stands without its record */ }
+    return out;
+  } catch (e) {
+    return { ok: false, status: 0, attempts: 0, sent: 0, left: files.length, why: scrub(`the post failed: ${e?.message || e}`, url).slice(0, 300) };
+  }
 }
 
 /** The report's text: { text } or { why } when it couldn't be built. */
