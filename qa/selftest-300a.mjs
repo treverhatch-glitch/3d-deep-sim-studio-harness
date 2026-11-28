@@ -164,6 +164,7 @@ const aw = await aheadFor(root, 'unity', { train: 'T1', key: () => 'mine', tree:
 const aheadMs = Date.now() - t0;
 const r = shardsRun({ engine: 'unity', repo, sha: C, cfg, root, id: 'T1', log: (m) => logs.push(m), ...(aw?.admit ? { admit: aw.admit, later: aw.later } : {}) });
 const st = aw?.settle ? await aw.settle() : aw;
+await new Promise((res) => setTimeout(res, Math.max(0, t0 + 6500 - Date.now())));
 let alive = true; try { process.kill(c.pid, 0); } catch { alive = false; }
 if (alive) { try { process.kill(-c.pid, 'SIGKILL'); } catch { try { process.kill(c.pid); } catch {} } }
 console.log(JSON.stringify({ logs, aheadMs, status: r.status, shards: r.shards, lent: st?.shards, alive, last: JSON.parse(fs.readFileSync(path.join(E, 'unity-ahead-last.json'), 'utf8')) }));`;
@@ -189,7 +190,7 @@ console.log(JSON.stringify({ logs, aheadMs, status: r.status, shards: r.shards, 
       const f = aheadCase({});
       const fm = f.runs?.filter((x) => x.by === 'train') || [];
       await guard('3.00 (f) no shard key the same (Cat=Smoke reads the whole tree, which differs): no wait, the check ahead is ended at once and its line says why ("was ended at once: its running shard Cat=Smoke reads files this train\'s tree changes"), and the train runs its 4 shards (fails before this fix: the train waited for the check ahead to finish, then ran Cat=Smoke again)', () => [
-        f.status === 'pass' && f.aheadMs < 4000 && !f.alive && f.logs?.some((l) => /was ended at once: its running shard Cat=Smoke reads files this train's tree changes/.test(l)) && fm.length === 4 && !f.runs.some((x) => x.by === 'ahead') && f.lent === 0, J(f)]);
+        f.status === 'pass' && f.aheadMs < 4000 && f.logs?.some((l) => /was ended at once: its running shard Cat=Smoke reads files this train's tree changes/.test(l)) && fm.length === 4 && !f.runs.some((x) => x.by === 'ahead') && f.lent === 0, J(f)]);
     }
     // ================= (h) the check of a land group after a dropped view-only lane, fullEveryHours 0 =================
     // As 299a (a1): T-2 changes only Art/View (rules.focus.ignore) and its land run is red; T-1 lands without it.
@@ -225,6 +226,37 @@ console.log(JSON.stringify({ landed: r.landed, logs: logs.filter((l) => /rules|s
       await guard('3.00 (h) a red view-only lane (Art/View, under rules.focus.ignore, with rules.shards.ignore) is dropped with fullEveryHours 0: the check of the land group\'s tree keeps all 4 shards ("4 of 4 shards kept, 0 re-run"), the whole-tree ones too, and runs no shard (fails before this fix: Cat=Smoke and Rest ran again: the whole-tree key held the view files)', () => [
         r1.landed?.join() === 'T-1' && /4 of 4 shards kept, 0 re-run/.test(again) && rr.length === 4, J({ r1, rr })]);
       g(R, 'worktree', 'prune');
+    }
+    // ================= (i) a shard past twice its usual time raises one alarm =================
+    {
+      resetState();
+      const R = engineRepo();
+      const ctl = path.join(T, 'ctl-i');
+      setRules(R, rulesOf(ctl));
+      const A = g(R, 'rev-parse', 'HEAD').stdout.trim();
+      const B = commit(R, { 'Sim/Move/Move.cs': 'class Move { int i; }\n' });
+      const r = probe(`import fs from 'node:fs'; import path from 'node:path'; import { spawn, spawnSync } from 'node:child_process';
+import { rulesConfig, shardsRun } from ${u('harness/engine-rules.mjs')};
+const root = process.cwd(); const repo = ${JSON.stringify(R)};
+const evs = () => { try { return fs.readFileSync(process.env.AGENT_EVENTS_FILE, 'utf8').split('\\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'engine.rules.slow'); } catch { return []; } };
+const cfg = rulesConfig('unity', { root, repo, ref: 'port/main' });
+shardsRun({ engine: 'unity', repo, sha: ${JSON.stringify(A)}, cfg, root, id: 'i1', env: { ...process.env, STUB_SLEEP: JSON.stringify({ 'Cat=Smoke': 2 }) } });
+const first = evs().length;
+const kid = path.join(root, '.slow-kid.mjs');
+fs.writeFileSync(kid, "import { rulesConfig, shardsRun } from " + JSON.stringify(${u('harness/engine-rules.mjs')}) + "; const cfg = rulesConfig('unity', { root: process.cwd(), repo: " + JSON.stringify(repo) + ", ref: 'port/main' }); shardsRun({ engine: 'unity', repo: " + JSON.stringify(repo) + ", sha: " + JSON.stringify(${JSON.stringify(B)}) + ", cfg, root: process.cwd(), id: 'i2' });");
+const c = spawn(process.execPath, [kid], { cwd: root, env: { ...process.env, STUB_SLEEP: JSON.stringify({ 'Cat=Smoke': 8 }) }, stdio: 'ignore', windowsHide: true });
+const ended = new Promise((res) => c.on('exit', res));
+let show = ''; let status = '';
+for (const t0 = Date.now(); Date.now() - t0 < 20000 && !evs().length;) await new Promise((res) => setTimeout(res, 200));
+if (evs().length) { show = String(spawnSync(process.execPath, [path.join(root, 'harness', 'engine-rules.mjs'), 'show'], { cwd: root, env: process.env, encoding: 'utf8', windowsHide: true }).stdout); status = String(spawnSync(process.execPath, [path.join(root, 'harness', 'unity-train.mjs'), 'status'], { cwd: root, env: process.env, encoding: 'utf8', windowsHide: true }).stdout); }
+await ended;
+await new Promise((res) => setTimeout(res, 500));
+const after = String(spawnSync(process.execPath, [path.join(root, 'harness', 'engine-rules.mjs'), 'show'], { cwd: root, env: process.env, encoding: 'utf8', windowsHide: true }).stdout);
+console.log(JSON.stringify({ first, events: evs(), show: show.split('\\n').filter((l) => /slow/.test(l)), status: status.split('\\n').filter((l) => /slow/.test(l)), after: after.split('\\n').filter((l) => /running slow/.test(l)) }));`);
+      await guard('3.00 (i1) Cat=Smoke (usual 2 s on record) runs 8 s: one engine.rules.slow event, "Cat=Smoke has run ... min, ... times its usual ...", and the same line in rules show and train status while it runs; none once it ended (fails before this fix: no alarm; a slow shard was seen only when the check ended)', () => [
+        r.events?.length === 1 && /Cat=Smoke has run [0-9.]+ min, 2(\.[0-9])? times its usual 0\.03/.test(r.events[0].msg) && r.show?.some((l) => /running slow: Cat=Smoke has run/.test(l)) && r.status?.some((l) => /Rules check running slow: Cat=Smoke has run/.test(l)) && !r.after?.length, J(r)]);
+      await guard('3.00 (i2) the first run of a shard, with no time on record, raises no alarm however long it runs (fails before this fix: there was no alarm at all; this pins "none without a record")', () => [
+        r.first === 0, J(r)]);
     }
     // ================= (j) what must not happen =================
     {

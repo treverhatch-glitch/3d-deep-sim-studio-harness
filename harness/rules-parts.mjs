@@ -123,6 +123,7 @@ async function cli() {
   const job = JSON.parse(text);
   // 2.96 (a): loaded here, not at the top: run-cost.mjs imports this file.
   const cost = job.root ? await import('./run-cost.mjs').catch(() => null) : null;
+  const slow = job.root ? await import('./rules-slow.mjs').catch(() => null) : null;
   const t0 = Date.now();
   const logs = [];
   const freeGb = Number.isFinite(job.freeGb) ? () => job.freeGb : () => readFreeGb(job.env || process.env);
@@ -133,7 +134,9 @@ async function cli() {
     let buf = '';
     const keep = (d) => { buf += d.toString('utf8'); if (buf.length > 4e6) buf = buf.slice(-2e6); };
     let done = false;
-    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
+    // 3.00: past twice its usual time it raises one alarm (rules-slow.mjs); nothing is ended.
+    const sw = slow ? slow.slowStart(job.root, job.engine, { filter: part.filter, usualSec: part.usual, train: job.train || '' }) : null;
+    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); sw?.stop(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
     const smp = cost && job.root ? cost.runSample(job.root, job.engine, cost.rulesKind(part.filter), { label: `${job.engine} rules ${part.filter}` }) : null;
     const child = spawn(process.execPath, limitedArgs(left, part.command, smp), { cwd: job.cwd, env: job.env, windowsHide: true });
     // The wrapper ends the tree at `left`; this timer is only the safety net.

@@ -28,6 +28,7 @@ import { flagOf, isOff as off, numFiniteFirst as num, pushToOf, stdoutOf as out 
 import { matchAny } from './merge-lane.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes } from './rules-times.mjs';
+import { slowStart, slowLines } from './rules-slow.mjs';
 import { rulesKind, runSample, runNumbers, costLines, partMemory } from './run-cost.mjs';
 
 const on = (v) => /^(1|true|yes|on)$/i.test(String(v ?? '').trim());
@@ -1229,8 +1230,14 @@ export function keptPart(root, engine, key) {
   const hit = key ? readCache(root, engine).parts?.[key] : null;
   return hit && hit.status === 'pass' ? hit : null;
 }
-/** The last measured seconds of each part filter: { <filter>: { seconds, at } }. */
+/** The last measured seconds of each part filter: { <filter>: { seconds, at, runs (3.00: the last 5) } }. */
 export const partStats = (root, engine) => readCache(root, engine).partStats || {};
+/** 3.00: a part's usual seconds, the median of its recorded runs, or null (none on record). */
+export function usualSeconds(root, engine, filter) {
+  const st = partStats(root, engine)[filter];
+  const xs = (st?.runs || (st?.seconds ? [st.seconds] : [])).filter((x) => x > 0).sort((a, b) => a - b);
+  return xs.length ? xs[xs.length >> 1] : null;
+}
 
 /** Keep parts' greens (bounded) and their measurements. list: [{ key, filter, seconds, tree? }]. 2.95: tree, the tree it ran on. */
 function keepParts(root, engine, list) {
@@ -1241,7 +1248,7 @@ function keepParts(root, engine, list) {
     const at = new Date().toISOString();
     for (const x of list) {
       if (x.key) { delete j.parts[x.key]; j.parts[x.key] = { status: 'pass', at, filter: x.filter, ...(Number.isFinite(x.seconds) ? { seconds: x.seconds } : {}), ...(x.tree ? { tree: x.tree } : {}) }; }
-      if (Number.isFinite(x.seconds)) { delete j.partStats[x.filter]; j.partStats[x.filter] = { seconds: x.seconds, at }; }
+      if (Number.isFinite(x.seconds)) { const was = j.partStats[x.filter]; delete j.partStats[x.filter]; j.partStats[x.filter] = { seconds: x.seconds, at, runs: [...(was?.runs || (was?.seconds ? [was.seconds] : [])), x.seconds].slice(-5) }; }
     }
     const keys = Object.keys(j.parts);
     for (const k of keys.slice(0, Math.max(0, keys.length - PART_KEEP))) delete j.parts[k];
@@ -1505,12 +1512,13 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     // 2.95: rules.shards runs here too, one shard or more (s.shards); each part needs its own recent sampled peak.
     if (Array.isArray(s.parts) && (s.parts.length > 1 || (s.shards && s.parts.length))) {
       const plan = splitPlan(cfg.focus || {}, { env, memory: partMemory(root, engine, s.parts.map((p) => p.filter)) });
-      const parts = s.parts.map((p, k) => ({ ...p, command: tc(p.command), ...(plan.parts ? { gb: plan.parts[k].gb } : {}) }));
+      const parts = s.parts.map((p, k) => ({ ...p, command: tc(p.command), usual: usualSeconds(root, engine, p.filter), ...(plan.parts ? { gb: plan.parts[k].gb } : {}) }));
       const what = s.shards ? 'shard' : 'focus, group';
       const timedOut = (n, filter) => `the rules check timed out after ${cfg.timeoutMin} min (${tmo.why}), ${filter ? `in group ${filter}` : `split: ${n} of ${s.parts.length} group(s) done`}`;
       // 2.86: each green part is kept under its own key (s.partKeys), also when a later part is red; 2.95: with the tree it ran on.
+      // 3.00: a red part's seconds are recorded too (its usual time, for the slow alarm).
       const keepGreens = (groups) => {
-        const list = groups.filter((gr) => gr.status === 'pass' && !gr.lent && s.partKeys?.[gr.filter]).map((gr) => ({ key: s.partKeys[gr.filter], filter: gr.filter, seconds: gr.seconds, tree }));
+        const list = groups.filter((gr) => ['pass', 'red'].includes(gr.status) && !gr.lent).map((gr) => ({ key: gr.status === 'pass' ? s.partKeys?.[gr.filter] : null, filter: gr.filter, seconds: gr.seconds, tree }));
         if (list.length) keepParts(root, engine, list);
       };
       const finish = (groups, texts, splitAtOnce) => {
@@ -1531,7 +1539,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       let ran = null;
       // admit decides before every start, so its runs go one at a time.
       if (plan.max > 1 && !admit) {
-        const job = { parts, root, engine, ...(Number(cfg.focus?.splitGb) > 0 ? { handGb: Number(cfg.focus.splitGb) } : {}), cwd: dir, env: runEnv, timeoutMs: Math.max(1, deadline - Date.now()), infra: cfg.infra || [], max: plan.max, gb: plan.gb, floorGb: plan.floorGb, ...(typeof freeGb === 'function' && Number.isFinite(Number(freeGb())) ? { freeGb: Number(freeGb()) } : {}) };
+        const job = { parts, root, engine, train: id, ...(Number(cfg.focus?.splitGb) > 0 ? { handGb: Number(cfg.focus.splitGb) } : {}), cwd: dir, env: runEnv, timeoutMs: Math.max(1, deadline - Date.now()), infra: cfg.infra || [], max: plan.max, gb: plan.gb, floorGb: plan.floorGb, ...(typeof freeGb === 'function' && Number.isFinite(Number(freeGb())) ? { freeGb: Number(freeGb()) } : {}) };
         log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: ${plan.why}`);
         const w = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'rules-parts.mjs')], { input: JSON.stringify(job), encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: cfg.timeoutMin * 60000 + 30000 });
         try { ran = JSON.parse(String(w.stdout || '').trim().split('\n').pop()); } catch { ran = null; }
@@ -1561,7 +1569,9 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         if (ok !== true) { keepGreens(groups); return stopped(`${what} ${part.filter}: ${ok}`, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }); }
         log(`[engine-rules] ${engine}: ${part.command} on ${short(sha)} (${what} ${groups.length + 1} of ${s.parts.length})${co.sparse ? ' (sparse checkout)' : ''}`);
         const g0 = Date.now();
+        const sw = slowStart(root, engine, { filter: part.filter, usualSec: part.usual, train: id });
         const { r: rp, text, smp, notJudged: nj } = runJudged(part.command, `${what} ${part.filter}`, () => runSample(root, engine, rulesKind(part.filter), { label: `${engine} rules ${part.filter}` }));
+        sw.stop();
         if (nj) { keepGreens(groups); return notJudged(nj, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }); }
         const gs = { filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), status: rp.error ? 'error' : rp.status === 0 ? 'pass' : 'red', code: rp.status ?? rp.signal, ...(runNumbers(smp) ? { measured: runNumbers(smp) } : {}) };
         recordTimes(root, engine, { dir, train: id, command: part.filter, since: g0 });
@@ -1576,7 +1586,9 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     const ok = admit ? admit({ filter: statOf }) : true;
     if (ok !== true) return stopped(`${s.mode === 'full' ? 'the full run' : statOf}: ${ok}`);
     log(`[engine-rules] ${engine}: ${tc(s.command)} on ${short(sha)}${s.mode === 'focus' ? ' (focus)' : ''}${co.sparse ? ' (sparse checkout)' : ''}; up to ${tmo.min} min (${tmo.why})`);
+    const sw = s.mode === 'names' ? { stop() {} } : slowStart(root, engine, { filter: statOf, usualSec: usualSeconds(root, engine, statOf), train: id });
     const { r, text, smp, notJudged: nj } = runJudged(tc(s.command), s.mode === 'full' ? 'the full run' : statOf, () => runSample(root, engine, rulesKind(statOf), { label: `${engine} rules ${statOf}` }));
+    sw.stop();
     if (nj) return notJudged(nj);
     const ms = Date.now() - t0;
     const measured = runNumbers(smp);
@@ -1585,7 +1597,10 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     // 2.96: a run of the failing tests by name that ran no test proves nothing: an error, never a green.
     if (s.mode === 'names' && r.status === 0 && NO_TESTS.test(text)) return { status: 'error', noTests: true, why: 'the filter of the failing tests ran no test (rules.byName does not fit how the test runner names them)', ms, mode: s.mode };
     // 2.86: one joined command that passed passed every part in it.
-    if (r.status === 0 && s.partKeys) { const ks = Object.entries(s.partKeys); keepParts(root, engine, ks.map(([filter, k]) => ({ key: k, filter, tree, ...(ks.length === 1 ? { seconds: Math.round(ms / 1000) } : {}) }))); }
+    // 3.00: the seconds of every judged run (a by-name run aside) are recorded under its filter, or one part's when it is one.
+    const ks = r.status === 0 && s.partKeys ? Object.entries(s.partKeys) : [];
+    const one = ks.length === 1; const seconds = Math.round(ms / 1000);
+    keepParts(root, engine, [...ks.map(([filter, k]) => ({ key: k, filter, tree, ...(one ? { seconds } : {}) })), ...(!one && s.mode !== 'names' ? [{ key: null, filter: statOf, seconds }] : [])]);
     const rec = r.status === 0
       ? { status: 'pass', why: `the rules check passed (${Math.round(ms / 1000)} s${s.mode === 'focus' ? ', focus' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}) }
       : { status: 'red', why: `the rules check failed (exit ${r.status ?? r.signal ?? '?'}${s.mode === 'focus' ? ', focus' : s.mode === 'names' ? ', the failing tests by name' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}), failures: failingTests(text).slice(0, 40), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
@@ -2106,6 +2121,7 @@ async function cli(argv) {
     // 2.98: the daily full land run's back-off and the parts green so far.
     { const fl = (await import('./unity-train.mjs')).fullLandLine(root, engine); if (fl) console.log(`[engine-rules] ${fl}`); }
     for (const l of partLines(root, engine)) console.log(`[engine-rules] ${l}`);
+    for (const l of slowLines(root, engine)) console.log(`[engine-rules] running slow: ${l}`);
     // 2.97: the check ahead: on or off, and its last outcome (started, kept, dropped, or why it did not start).
     const al = (await import('./rules-ahead.mjs')).aheadLast(root, engine);
     console.log(`[engine-rules] check ahead (rules.ahead): ${cfg.ahead ? 'on' : 'off'}; last: ${al ? `${al.outcome === 'not-started' ? `did not start: ${al.why}` : `${al.outcome}${al.why ? ` (${al.why})` : ''}`}, train ${al.train || '?'}, ${String(al.at).slice(0, 16)}${al.lent ? `; last lent ${al.lent.shards} shard green(s) to train ${al.lent.to}, which checked another tree` : ''}` : 'none yet'}`);

@@ -363,6 +363,10 @@ half as much machine time as the land runs. Five settings, all optional, in the 
     owed full run passes as shards but stays owed (`rules_full` says so, `meta.notFull`). `rules show` says it in plain
     words. With `rest` the run is `full`: green, it is kept as the tree's full pass, as one `test` run would be. The
     harness cannot check that `rest` really is the rest: write it as the negation of the other filters.
+  - A slow shard (3.00): a shard, part or whole run that has run more than twice its usual time (the median of its
+    last 5 recorded runs, green or red; none on record: no alarm) raises one `engine.rules.slow` event and one line in
+    `train status` and `rules show` while it runs: "Cat=Fees has run 41 min, 2.3 times its usual 18". Nothing is
+    ended; its time limit stays as it is.
   - Each shard command gets `STUDIO_RULES_MODE=shard`. `rules show` and `rules-plan` list the shards, which have a kept
     green (on this tree or from another tree) and each one's measured peak.
 - **A part's memory (2.98).** Every part, shard and whole command is sampled as its own kind (`rules <filter>`, see the
