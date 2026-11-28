@@ -11,7 +11,7 @@
  */
 import { readRecentEvents } from './event.mjs';
 import { emitOnChange } from './telemetry.mjs';
-import { laneOf, laneList, laneEntries, readHolds } from './task-hold.mjs';
+import { laneOf, laneList, laneEntries, readHolds, trackOf, stackableOn } from './task-hold.mjs';
 import { entriesClash } from './lane-regions.mjs';
 import { lanesInFlight, laneChanges, overlaps } from './hotspots.mjs';
 import { mainRoot } from './worktree.mjs';
@@ -70,6 +70,9 @@ export function findOverlaps({ id = null, title = '', role = 'builder', meta = {
   const open = [...(board?.inProgress || []).map((t) => ({ ...t, where: 'in progress' })), ...(board?.backlog || []).map((t) => ({ ...t, where: 'waiting' }))].filter((t) => t.id !== id);
   const found = [];
   const seen = new Set();
+  // 3.00 (k): a lane frozen in this task's engine queue is no busy folder: the task can start built on it (stacked).
+  const eng = (String((id ? trackOf(id, evs) : meta.track) || '').match(/^engine:([a-z][a-z0-9-]{1,30})$/) || [])[1] || null;
+  const adv = (other) => { let ok = false; try { ok = stackableOn(other, eng, { q: board, holds: hl, root: root || undefined }); } catch { ok = false; } return ok ? `it is queued for the ${eng} train, so this task can start now, built on it (its engine worktree is cut from ${other}'s branch and it lands after ${other})` : advice(other, id, phase); };
   // 1. Lanes in flight: what they already change, against this task's lane (and, at start, its own diff).
   let r = root;
   let flight = inFlight;
@@ -85,7 +88,7 @@ export function findOverlaps({ id = null, title = '', role = 'builder', meta = {
       if (!hits.length) continue;
       seen.add(name);
       const where = hits.slice(0, 3).map(([f, rs]) => `${f}:${rangesText(rs)}`).join(', ') + (hits.length > 3 ? ` and ${hits.length - 3} more file(s)` : '');
-      found.push({ kind: 'diff', with: name, file: hits[0][0], lines: rangesText(hits[0][1]), text: `${name} already changes ${where}; ${advice(name, id, phase)}` });
+      found.push({ kind: 'diff', with: name, file: hits[0][0], lines: rangesText(hits[0][1]), text: `${name} already changes ${where}; ${adv(name)}` });
     }
   }
   if (own) {
@@ -110,7 +113,7 @@ export function findOverlaps({ id = null, title = '', role = 'builder', meta = {
       const hit = theirs.filter((p) => mineE.some((m) => (p.includes('#') || m.includes('#') ? entriesClash(p, m) : meet(p, m))));
       if (!hit.length) continue;
       seen.add(t.id);
-      found.push({ kind: 'lane', with: t.id, file: hit[0], text: `${t.id} (${t.where}) works in ${hit.slice(0, 3).join(', ')} too; ${advice(t.id, id, phase)}` });
+      found.push({ kind: 'lane', with: t.id, file: hit[0], text: `${t.id} (${t.where}) works in ${hit.slice(0, 3).join(', ')} too; ${adv(t.id)}` });
     }
   }
   // 3. Near-duplicate titles.

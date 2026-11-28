@@ -490,7 +490,7 @@ export function heldClaim(root, env = process.env) {
  * The claim must fit the last scan's free RAM, GPU and CPU, and a slot be free; waiters queue (a landing first). 2.96
  * (a) measure { engine, kind }: measured admission (run-cost.mjs) replaces the claim's RAM/CPU and the floors.
  */
-export function acquireHeavy(root, label, { log = () => {}, env = process.env, owner = null, freemem = undefined, kind = 'heavy', claim: givenClaim = null, machine = undefined, ramGb, vramGb, gpuOnly, minFreeGb = undefined, floorWhy = null, waitMin = undefined, engine = null, measure = null } = {}) {
+export function acquireHeavy(root, label, { log = () => {}, env = process.env, owner = null, freemem = undefined, kind = 'heavy', claim: givenClaim = null, machine = undefined, ramGb, vramGb, gpuOnly, minFreeGb = undefined, floorWhy = null, waitMin = undefined, engine = null, measure = null, floorNow = null } = {}) {
   const profileNow = () => { try { return machineProfile(root, { env, machine }); } catch { return null; } };
   let profile = profileNow();
   // The slot count as it stands now (heavySlotsAt: the main checkout's .env counts too), looked at again each poll.
@@ -540,10 +540,17 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
   const ramEnv = ownFloor ? { ...env, STUDIO_RAM_FLOOR_GB: env.STUDIO_HEAVY_RAM_FLOOR_GB } : env;
   let ramTold = false;
   // A Unity editor run (every Unity kind) waits for a free-RAM floor (STUDIO_UNITY_MIN_FREE_GB, 12, never above 60% of the RAM); minFreeGb (heavy.mjs wait/run --min-free-gb) asks for one on any kind.
-  const explicitFloor = minFreeGb !== undefined && minFreeGb !== null && minFreeGb !== '';
-  const floorCfg = explicitFloor ? unityMinFreeGb({ env: { ...env, STUDIO_UNITY_MIN_FREE_GB: String(minFreeGb) }, profile }) : isUnityKind(firstClaim.kind || kind) ? unityMinFreeGb({ env, profile }) : { gb: 0 };
-  // floorWhy (a land run's own number, engine-tracks.mjs engineFloor) says where the floor came from; "need of <kind>" reads as a need.
-  const floorText = `${floorCfg.gb} GB ${/^need of/.test(floorWhy || '') ? floorWhy : `floor (${floorWhy || (explicitFloor ? `--min-free-gb ${minFreeGb}` : floorCfg.why)})`}`;
+  // floorNow() gives { minFreeGb, floorWhy } afresh (a land run: engine-tracks.mjs engineFloor), so a waiting run follows a tune made meanwhile.
+  // floorWhy says where the floor came from; "need of <kind>" reads as a need.
+  let floorCfg = { gb: 0 };
+  let floorText = '';
+  const readFloor = () => {
+    const o = floorNow ? floorNow() : { minFreeGb, floorWhy };
+    const explicitFloor = o.minFreeGb !== undefined && o.minFreeGb !== null && o.minFreeGb !== '';
+    floorCfg = explicitFloor ? unityMinFreeGb({ env: { ...env, STUDIO_UNITY_MIN_FREE_GB: String(o.minFreeGb) }, profile }) : isUnityKind(firstClaim.kind || kind) ? unityMinFreeGb({ env, profile }) : { gb: 0 };
+    floorText = `${floorCfg.gb} GB ${/^need of/.test(o.floorWhy || '') ? o.floorWhy : `floor (${o.floorWhy || (explicitFloor ? `--min-free-gb ${o.minFreeGb}` : floorCfg.why)})`}`;
+  };
+  readFloor();
   let floor = { low: false };
   let floorTold = 0;
   let md = null;
@@ -555,6 +562,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       const first = trainFirst(root, trainEngine, { env });
       if (first) throw Object.assign(new Error(`[heavy] ${label} did not start: ${first}`), { code: 'HEAVY_BUSY', trainFirst: true, holders: [] });
       profile = profileNow();
+      readFloor();
       n = heavySlotsAt(root, env, profile);
       holders = collectHolders(dir, { staleMs, log, env });
       md = measure ? measuredAdmit({ root, engine: measure.engine, kind: measure.kind, label, holders, env }) : null;
@@ -600,9 +608,10 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       }
       if (mine) break;
       // Only the free-RAM floor holds it back: wait for memory, then "not run" (never a red) on timeout.
-      const floorLine = floor.low ? `free RAM is ${floor.freeGb} GB${floor.src ? ` (${floor.src})` : ''}, under the ${floorText}` : '';
+      const floorLine = floor.low ? `free RAM is ${freeSay(floor)}, under the ${floorText}` : '';
       if (floor.low && adm.ok && !ram.low) {
         if (Date.now() - t0 >= waitMs) {
+          ramShort(root, label, floor, profile?.processes);
           throw Object.assign(new Error(`[heavy] NOT RUN ${label}: ${floorLine}, and it stayed there for ${span(Date.now() - t0)} (the wait limit: --timeout-min or STUDIO_HEAVY_WAIT_MIN). Not a failure of the work: it did not start, so nothing was tested. Close what holds the memory (a web verify's test workers, a browser playtest, an open editor) or run it again later; STUDIO_UNITY_MIN_FREE_GB=0 turns the floor off.`), { code: 'HEAVY_BUSY', floor: true, notRun: 'ram-floor', freeGb: floor.freeGb, floorGb: floorCfg.gb, holders });
         }
         if (!floorTold || Date.now() - floorTold >= remind) { log(`[heavy] ${label} waits for memory: ${floorLine}; it starts once enough is free, waiting up to ${span(waitMs)}`); floorTold = Date.now(); toldAt = floorTold; }
@@ -630,8 +639,9 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
   }
   const waitedMs = Date.now() - t0;
   if (gameLanding) clearTrainWait(root); // the train has its slot (not an engine land's take)
+  ramShort(root, label, null);
   if (toldAt) log(`[heavy] ${label} got the machine:heavy lock after ${Math.round(waitedMs / 1000)} s`);
-  if (floorCfg.gb > 0) log(`[heavy] ${label}: free RAM ${floor.freeGb ?? '?'} GB, over the ${floorText}`);
+  if (floorCfg.gb > 0) log(`[heavy] ${label}: free RAM ${freeSay(floor)}, over the ${floorText}`);
   if (adm.line) log(`[heavy] ${label}: ${adm.line}`);
   // One line naming the area a mostly-GPU job took and why (heavy-budget.mjs gpuAreaClaim).
   if (claim?.areaWhy) log(`[heavy] ${label} took ${claim.areaWhy}`);
@@ -673,10 +683,38 @@ export function floorFree(floorGb, { env = process.env, freemem = undefined, pro
     return Number.isFinite(f) ? { low: f < floorGb, freeGb: f, floorGb, src: 'the test machine profile' } : { low: false, freeGb: null, floorGb };
   }
   try {
-    const r = ramCheck(freemem ? { freemem } : {}, { ...env, STUDIO_RAM_FLOOR_GB: String(floorGb) });
+    const r = ramCheck({ ...(freemem ? { freemem } : {}), ...(profile ? { machine: profile } : {}) }, { ...env, STUDIO_RAM_FLOOR_GB: String(floorGb) });
     if (!Number.isFinite(r.freeGb)) return { low: false, freeGb: null, floorGb };
-    return { low: Boolean(r.low), freeGb: r.freeGb, floorGb, ...(r.commitHeadroomGb !== undefined && r.commitHeadroomGb < r.availableGb ? { src: `commit headroom; ${r.availableGb} GB available` } : {}) };
+    const commit = r.commitHeadroomGb !== undefined && r.commitHeadroomGb < r.availableGb;
+    return { low: Boolean(r.low), freeGb: r.freeGb, floorGb, ...(commit ? { src: `commit headroom; ${r.availableGb} GB available` } : { physGb: r.physGb }) };
   } catch { return { low: false, freeGb: null, floorGb }; }
+}
+
+/** "8.3 GB, 13.1 GB with standby" when standby cache counts, else "8.3 GB" and where the figure came from. */
+const freeSay = (f) => (f.physGb !== undefined && f.physGb < f.freeGb ? `${f.physGb} GB, ${f.freeGb} GB with standby` : `${f.freeGb ?? '?'} GB${f.src ? ` (${f.src})` : ''}`);
+
+/**
+ * A run refused for memory (floor = the reading), counted by label in .studio/ram-short.json. The second refusal of
+ * the same run sends one machine.ram.short event to the producer: the figures and the biggest processes the machine
+ * scan lists (Windows only; with no list the line has none). floor null: the run started, its count is dropped.
+ */
+function ramShort(root, label, floor, procs = []) {
+  const file = path.join(root, '.studio', 'ram-short.json');
+  try {
+    const all = readJson(file, {}) || {};
+    const now = Date.now();
+    for (const k of Object.keys(all)) if (now - Number(all[k]?.at || 0) > 6 * 3600000) delete all[k];
+    if (!floor) { if (!(label in all)) return; delete all[label]; } else {
+      const e = all[label] = { n: (all[label]?.n || 0) + 1, told: Boolean(all[label]?.told), at: now };
+      if (e.n >= 2 && !e.told) {
+        e.told = true;
+        const top = (Array.isArray(procs) ? procs : []).filter((x) => Number(x?.mb) > 0).slice(0, 5).map((x) => `${x.name} ${x.mb} MB`);
+        safeEvent({ type: 'machine.ram.short', agent: 'supervisor', to: 'producer', msg: `${label} was refused twice for memory: free ${freeSay(floor)}, floor ${floor.floorGb} GB${top.length ? `; biggest: ${top.join(', ')}` : ''}`.slice(0, 900), meta: { label, floorGb: floor.floorGb, freeGb: floor.freeGb, physGb: floor.physGb ?? null, processes: top } });
+      }
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify(all)}\n`);
+  } catch { /* the alert only */ }
 }
 
 /** The live holders in every slot file; a stale one (dead, reused pid, too old) is cleared after its tree is reaped. */

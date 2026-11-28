@@ -440,7 +440,7 @@ export function worktreeOn(repo, branch) {
  * add` runs in the engine repo; its checked-out folders and the land script's gate worktree are never touched.
  * { dir, branch, repo, created, note } | { error } | null (not an engine task, or the engine's work is in the studio).
  */
-export function engineLaunch({ task, agent = null, role = null, root = mainRoot(), dryRun = false, env = process.env } = {}) {
+export function engineLaunch({ task, agent = null, role = null, root = mainRoot(), dryRun = false, env = process.env, from = null } = {}) {
   let rec = engineTask(task, { root });
   // An engine-porter task with no engine record (older, or added without --track) has its track worked out
   // (inferEngineTrack) or the launch is refused with how to set it.
@@ -460,7 +460,9 @@ export function engineLaunch({ task, agent = null, role = null, root = mainRoot(
   const g = gitInDirOf(repo);
   const has = g('rev-parse', '--verify', '--quiet', `refs/heads/${branch}`).status === 0;
   // 2.86 (f): a sparse worktree says so in the brief, in one line, with the folders it has.
-  const note = (created, sp = null) => `Your ${t.label} work is in its own repo: your worktree is ${dir.split(path.sep).join('/')} on branch ${branch}${created ? ` (new, from ${target || 'its HEAD'})` : ''}. Edit and commit there (no editor run needed; the land run does it). Then: npm run task -- done ${task} --agent ${agent || '<you>'} --train${rec.visual?.required ? ` (first the visual check: npm run visual -- status ${task})` : ''}.${sp?.length ? ` ${sparseLine(task, sp)}` : ''}`;
+  // 3.00 (k): from { task, branch, head }: a new branch is cut from a queued lane's head (a stacked start), not the target.
+  const stacked = from?.head && !has ? from : null;
+  const note = (created, sp = null) => `Your ${t.label} work is in its own repo: your worktree is ${dir.split(path.sep).join('/')} on branch ${branch}${created ? ` (new, from ${stacked ? `${stacked.task}'s branch ${stacked.branch} at ${String(stacked.head).slice(0, 8)}` : target || 'its HEAD'})` : ''}.${created && stacked ? ` Your lane is built on ${stacked.task} (queued): do not rebase; if ${stacked.task} is handed back you will be told (npm run task -- show ${task}).` : ''} Edit and commit there (no editor run needed; the land run does it). Then: npm run task -- done ${task} --agent ${agent || '<you>'} --train${rec.visual?.required ? ` (first the visual check: npm run visual -- status ${task})` : ''}.${sp?.length ? ` ${sparseLine(task, sp)}` : ''}`;
   if (fs.existsSync(path.join(dir, '.git'))) {
     const cur = spawnSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true }).stdout.trim();
     if (cur === branch) { if (!rec.branch && !dryRun) { try { setEngineTask(task, { engine: rec.engine, ...(rec.track ? { track: rec.track } : {}), branch }, { root }); } catch { /* the record is a help */ } } const ss = sparseState(dir); return { dir, branch, repo, created: false, sparse: ss.sparse ? ss.paths : null, note: note(false, ss.sparse ? ss.paths : null) }; }
@@ -494,13 +496,13 @@ export function engineLaunch({ task, agent = null, role = null, root = mainRoot(
   if (dryRun) return { dir, branch, repo, created: !has, dry: true, sparse, note: note(!has, sparse) };
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   g('worktree', 'prune');
-  const base = target && g('rev-parse', '--verify', '--quiet', `refs/heads/${target}`).status === 0 ? target : 'HEAD';
+  const base = stacked ? stacked.head : target && g('rev-parse', '--verify', '--quiet', `refs/heads/${target}`).status === 0 ? target : 'HEAD';
   const add = addEngineWorktree({ repo, dir, branch, base, create: !has, sparse });
   if (add.error) return { error: `git worktree add in ${repo} failed: ${add.error} (a branch checked out in another folder can't be checked out twice: work there, or move it)` };
   if (add.fallback) { try { emitEvent({ type: 'engine.lane', agent: agent || 'launcher', task, status: 'warn', msg: `${task}: ${add.fallback}`.slice(0, 400) }); } catch { /* a note */ } }
   // The whole record (engine, track, branch), so task done finds the branch without --branch.
   if (!rec.branch) setEngineTask(task, { engine: rec.engine, ...(rec.track ? { track: rec.track } : {}), branch }, { root });
-  return { dir, branch, repo, created: !has, sparse: add.sparse, note: note(!has, add.sparse) };
+  return { dir, branch, repo, created: !has, sparse: add.sparse, note: note(!has, add.sparse), ...(stacked ? { stacked } : {}) };
 }
 
 /**

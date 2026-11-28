@@ -158,7 +158,9 @@ Several porters finishing together land on ONE run of the land command, one trai
   before the Unity gate, then queues the Unity branch (`--branch`, else the Unity folder's current branch) in
   `.studio/train/unity-queue.json`. The task stays in progress.
 - `npm run task -- train --unity [--max N] [--dry-run]` lands the queue, oldest first. `npm run task -- train status` shows
-  the queue and the train running (`node harness/unity-train.mjs status --json`).
+  the queue and the train running (`node harness/unity-train.mjs status --json`): each finished stage with its minutes,
+  the stage now with its time so far, the expected finish (about; from the recorded land runs) and, in a rules check, the
+  slowest shard still running with its usual time.
 - Conflicts are found first from refs only (`git merge-tree`, no files touched): a branch conflicting with the target is
   handed back; one conflicting only with an earlier branch waits for the next train.
 - Pass: the target must then contain every branch (else nothing closes); every task closes.
@@ -312,8 +314,11 @@ An editor start beside a web verify's test workers ran out of memory twice and w
 - **A free-RAM floor.** Every editor run the harness starts (`unity.mjs gate` and `build`, the land gate, the Unity train,
   `heavy run --kind unity`) takes `machine:heavy` as a Unity job and waits until free RAM is at least
   `STUDIO_UNITY_MIN_FREE_GB` (default 12; `0`: no floor; never above 60% of the RAM, so 16 GB waits for 9.6). Free RAM is
-  the live figure (on Windows the lower of available memory and commit headroom). It waits up to `STUDIO_HEAVY_WAIT_MIN`,
-  then the run is **not run** (`ram-floor`) and the editor never starts.
+  the live figure (on Windows the lower of available memory, which counts the standby cache Windows gives back on demand,
+  and commit headroom; the line says both: "free 8.3 GB, 13.1 GB with standby"). A land run reads its floor again at every
+  poll, so `npm run engine -- tune <x> ram-floor <n>` reaches a run that is already waiting. It waits up to
+  `STUDIO_HEAVY_WAIT_MIN`, then the run is **not run** (`ram-floor`) and the editor never starts. The second refusal of
+  one run sends one `machine.ram.short` event (the figures, and the five biggest processes on Windows).
 - **An infrastructure abort is NOT RUN, not FAIL:** out of memory, the editor ended from outside, a licence or launch
   failure, `Aborting batchmode` before any results file, a floor wait timed out. The gate prints
   `[engine-gate] NOT RUN <kind> (unity): …` with a Fix line and exits 3. Kinds: `out-of-memory`, `editor-killed`,

@@ -266,6 +266,23 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, def
         r1.landed?.join() === 'T-1,T-10' && r1.deferred?.[0]?.task === 'T-4' && qTasks().join() === 'T-4,T-11,T-12'
           && /Who rides when: T-4 next \(waited [^)]+\), T-11 next \(waited [^)]+\), T-12 the one after \(cap 2\) \(waited [^)]+\)/.test(st.t || ''), J({ r1, q: qTasks(), st: String(st.t || st._raw).slice(-800) })]);
     }
+    // ================= (k) a joiner built on a lane (3.00 (k) stacks): it boards only when its base is in the batch =================
+    {
+      resetState();
+      const E = engineRepo({ 'port/a': RULES_LANE, 'port/v': VIEW(1) });
+      for (const [br, from, f] of [['port/s', 'port/a', 'Art/View/S.txt'], ['port/s2', 'port/v', 'Art/View/S2.txt']]) {
+        g(E.R, 'checkout', '-q', '-B', br, from); write(E.R, f, 's\n'); g(E.R, 'add', '-A'); g(E.R, 'commit', '-qm', `${br} work`); g(E.R, 'checkout', '-q', 'dev');
+        E.heads[br] = g(E.R, 'rev-parse', br).stdout.trim();
+      }
+      const stack = (base, br) => ({ after: [base], stackedOn: { task: base, engine: 'unity', branch: br, head: E.heads[br] } });
+      write(S, 'studio/task-holds.json', `${JSON.stringify({ tasks: { 'T-13': stack('T-1', 'port/a'), 'T-14': stack('T-20', 'port/v') } })}\n`);
+      setEngines({ unity: cfgFor(E, path.join(T, 'ctl-k')) });
+      queue(E, [['T-20', 'port/v', 'art'], ['T-1', 'port/a']]);
+      const r1 = probe(TRAIN(E, { atRules: [[['T-13', 'port/s'], ['T-14', 'port/s2']]] }));
+      fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true });
+      await guard('3.00 (j10) a joiner built on a lane of the batch (T-13 on T-1) boards and lands after its base; one built on a queued lane outside the batch (T-14 on T-20, tag art) does not board and stays queued, not handed back (fails before this fix: no boarding; a boarding that asked the hold without the batch order would hold T-13 or let T-14 land without its base)', () => [
+        r1.landed?.join() === 'T-1,T-13' && r1.boarded?.[0]?.tasks?.join() === 'T-13' && qTasks().join() === 'T-20,T-14' && !r1.handed?.length, J({ r1, q: qTasks() })]);
+    }
   } finally {
     for (const r of fs.readdirSync(T).filter((n) => /^repo-/.test(n))) g(path.join(T, r), 'worktree', 'prune');
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
