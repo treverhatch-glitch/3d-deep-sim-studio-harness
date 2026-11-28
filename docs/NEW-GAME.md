@@ -16,6 +16,10 @@ What the command does:
 4. Installs, starts a fresh board with the name, and freezes the harness.
 5. Writes `START-HERE.md`.
 
+The new studio's first commit holds a new game's goldens, so it needs a reason (the hooks refuse it without one):
+`npm run new-game <name>`, then `git add -A` and `git commit -m "<message>" -m "Golden-Reason: the first goldens of a new game"`.
+`npm run check:fresh-studio` runs this whole path (new studio, setup, new game, one task, one landing) as a check.
+
 Several studios run at once, each with its own agents and supervisor.
 `npm run studio:start -- --install` registers each folder separately.
 
