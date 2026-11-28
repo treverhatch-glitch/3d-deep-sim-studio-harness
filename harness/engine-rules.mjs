@@ -945,7 +945,7 @@ function ownersAt(ctx, sha) {
   }
   const own = new Map();
   const ownSet = (f) => { if (!own.has(f)) own.set(f, new Set((by.get(f) || []).map((l) => l.slice(0, l.indexOf('\0'))))); return own.get(f); };
-  const res = files ? Object.assign(by, { kinds, loose, looseSet: new Set(loose), ownSet }) : null;
+  const res = files ? Object.assign(by, { kinds, loose, looseSet: new Set(loose), ownSet, paths: new Set(files.map(([x]) => x)) }) : null;
   ctx.owners.set(sha, res);
   return res;
 }
@@ -1104,6 +1104,30 @@ function shardsFreshDue(root, engine, cfg, now = Date.now()) {
   return now - at >= h * 3600000 ? `the last sharded run that reused nothing from another tree is older than ${h} h (rules.shards.freshEveryHours)` : '';
 }
 
+/** 3.00: the tree of the last green of a shard filter (any key), or ''. Read from the kept parts: nothing more is stored. */
+function lastGreenTree(root, engine, filter) {
+  const ps = Object.values(readCache(root, engine).parts || {});
+  for (let i = ps.length - 1; i >= 0; i -= 1) if (ps[i].filter === filter && ps[i].status === 'pass' && ps[i].tree) return ps[i].tree;
+  return '';
+}
+const commonDir = (ps) => { let d = ps[0].split('/').slice(0, -1); for (const p of ps) { const s = p.split('/'); let k = 0; while (k < d.length && s[k] === d[k]) k += 1; d = d.slice(0, k); } return d.join('/'); };
+/**
+ * 3.00: why a shard that is not kept runs again: the files it reads (shardReads) that changed since its last green, by a
+ * diff of that green's tree and this one (memo: one diff per tree). { text, short } ("<n> file(s) changed under X/").
+ */
+function ranWhy(ctx, root, engine, { sha, tree, part, fresh, hit, memo }) {
+  if (fresh && hit) return { text: `the backstop is due (${fresh})`, short: 'backstop due' };
+  const last = lastGreenTree(root, engine, part.filter);
+  if (!last) return { text: 'no green of it is on record', short: 'no green on record' };
+  if (!memo.has(last)) memo.set(last, last === tree ? [] : changedPaths(ctx.repo, last, tree) || []);
+  const now = ownersAt(ctx, sha); const then = ownersAt(ctx, last);
+  const ps = memo.get(last).filter((p) => shardReads(ctx.cfg, part, p, now?.paths.has(p) ? now : then));
+  if (!ps.length) return { text: `its command, inputs or settings changed since its last green (on tree ${short(last)})`, short: 'command, inputs or settings changed' };
+  const whole = part.whole && ctx.cfg.shards.keep === 'reads' && !wholeReads(ctx.cfg, part) ? ' (whole tree)' : '';
+  const dir = commonDir(ps);
+  return { text: `${ps.length} file(s) it reads changed since its last green: ${ps.slice(0, 5).join(', ')}${ps.length > 5 ? ', ...' : ''}${whole}`, short: `${ps.length} file(s) changed${dir ? ` under ${dir}/` : ''}` };
+}
+
 /**
  * 2.95: a full rules check as shards (rules.shards) on one commit. A shard with a kept green is not run; the others run one
  * command each in one checkout (runRulesAt's split runner: one at a time unless splitMax and free RAM allow more). Full
@@ -1129,6 +1153,8 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   if (fresh) log(`[engine-rules] ${engine}: rules.shards: this run reuses no green from another tree (${fresh})`);
   const todo = [];
   const keys = {};
+  const whys = {};
+  const memo = new Map();
   for (const p of list) {
     const key = shardKey(ctx, sha, p, print);
     const hit = useCache ? keptPart(root, engine, key) : null;
@@ -1140,9 +1166,13 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
     }
     todo.push({ filter: p.filter, command: p.command });
     if (key) keys[p.filter] = key;
+    // 3.00: why it runs again, said once per shard and kept on the result (rules show says the same for the target).
+    if (useCache && !only) { const w = ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo }); whys[p.filter] = w.short; log(`[engine-rules] ${engine}: rules shard ${p.filter} ran again: ${w.text}`); }
   }
   log(`[engine-rules] ${engine}: ${list.length} shard(s) on ${short(sha)}: ${info.kept} kept${info.keptOther ? ` (${info.keptOther} from another tree)` : ''}, ${todo.length} to run; ${complete ? 'with rules.shards.rest this is a full run' : only ? 'a narrowing step' : 'not a full run: rules.shards has no rest, so a test no shard filter matches does not run'}`);
-  const sel = { mode, filter: complete ? '' : list.map((p) => p.filter).join(cfg.focus?.join || '|'), command: cfg.command, parts: todo, partKeys: keys, shards: true, shardTree: tree };
+  const wk = Object.keys(whys);
+  if (wk.length) { info.why = Object.fromEntries(wk.slice(0, 50).map((f) => [f, whys[f]])); log(`[engine-rules] ${engine}: ${list.length} shards: ${info.kept} kept, ${todo.length} ran (${wk.slice(0, 3).map((f) => `${f}: ${whys[f]}`).join(', ')}${wk.length > 3 ? ', ...' : ''})`); }
+  const sel = { mode, filter: complete ? '' : list.map((p) => p.filter).join(cfg.focus?.join || '|'), command: cfg.command, parts: todo, partKeys: keys, shards: true };
   const markFresh = () => { if (!only && cfg.shards.keep === 'reads' && !info.keptOther) writeCache(root, engine, (j) => { j.shardsFreshAt = new Date().toISOString(); }); };
   if (!todo.length) {
     const rec = { status: 'pass', why: `every shard has a kept green (${list.length})`, ms: 0, at: new Date().toISOString(), mode, ...(info.keptOther ? { reads: true } : {}) };
@@ -1160,7 +1190,7 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   return { ...r, mode: r.mode || mode, shards: info };
 }
 
-/** 2.95: each shard at a commit, for rules-plan and rules show: [{ filter, kept ('this tree', 'another tree' or ''), peakGb? (its own recent sampled peak), seconds? }]. */
+/** 2.95: each shard at a commit, for rules-plan and rules show: [{ filter, kept ('this tree', 'another tree' or ''), why? (3.00: not kept), peakGb?, seconds? }]. */
 function shardsState(root, engine, { repo, cfg, sha, src = [] }) {
   const tree = out(git(repo, 'rev-parse', '--verify', '--quiet', `${sha}^{tree}`));
   const sys = cfg.focus?.auto ? autoSystems({ repo, shas: [sha], auto: cfg.focus.auto, shared: cfg.focus.shared || [] }) : null;
@@ -1171,11 +1201,13 @@ function shardsState(root, engine, { repo, cfg, sha, src = [] }) {
   const stats = partStats(root, engine);
   const shards = shardList(ctx, sha) || [];
   const mem = partMemory(root, engine, shards.map((p) => p.filter));
+  const memo = new Map();
   return shards.map((p, i) => {
     const hit = whole && !(fresh && whole.reads) ? { tree } : keptPart(root, engine, shardKey(ctx, sha, p, print));
     const kept = hit && !(fresh && hit.tree !== tree) ? (hit.tree === tree ? 'this tree' : 'another tree') : '';
     const st = stats[p.filter] || {};
-    return { filter: p.filter, kept, ...(mem.list[i].measured ? { peakGb: mem.list[i].gb } : {}), ...(st.seconds ? { seconds: st.seconds } : {}) };
+    const why = kept ? '' : ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo }).text;
+    return { filter: p.filter, kept, ...(why ? { why } : {}), ...(mem.list[i].measured ? { peakGb: mem.list[i].gb } : {}), ...(st.seconds ? { seconds: st.seconds } : {}) };
   });
 }
 
@@ -1416,7 +1448,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
   if (useCache) {
     const hit = readCache(root, engine).trees[key] || (s.mode !== 'full' ? keptFull(root, engine, { repo, sha, cfg: cfg0, print }) : null);
     // 2.86: a kept whole pass of these parts is each part's green too.
-    if (hit?.status === 'pass' && s.partKeys) keepParts(root, engine, Object.entries(s.partKeys).map(([filter, k]) => ({ key: k, filter })));
+    if (hit?.status === 'pass' && s.partKeys) keepParts(root, engine, Object.entries(s.partKeys).map(([filter, k]) => ({ key: k, filter, tree })));
     if (hit && ['pass', 'red'].includes(hit.status)) return { ...hit, cached: true };
   }
   const was = useCache ? readCache(root, engine).timedOut?.[key] : null;
@@ -1465,7 +1497,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       const timedOut = (n, filter) => `the rules check timed out after ${cfg.timeoutMin} min (${tmo.why}), ${filter ? `in group ${filter}` : `split: ${n} of ${s.parts.length} group(s) done`}`;
       // 2.86: each green part is kept under its own key (s.partKeys), also when a later part is red; 2.95: with the tree it ran on.
       const keepGreens = (groups) => {
-        const list = groups.filter((gr) => gr.status === 'pass' && s.partKeys?.[gr.filter]).map((gr) => ({ key: s.partKeys[gr.filter], filter: gr.filter, seconds: gr.seconds, ...(s.shardTree ? { tree: s.shardTree } : {}) }));
+        const list = groups.filter((gr) => gr.status === 'pass' && s.partKeys?.[gr.filter]).map((gr) => ({ key: s.partKeys[gr.filter], filter: gr.filter, seconds: gr.seconds, tree }));
         if (list.length) keepParts(root, engine, list);
       };
       const finish = (groups, texts, splitAtOnce) => {
@@ -1538,7 +1570,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     // 2.96: a run of the failing tests by name that ran no test proves nothing: an error, never a green.
     if (s.mode === 'names' && r.status === 0 && NO_TESTS.test(text)) return { status: 'error', noTests: true, why: 'the filter of the failing tests ran no test (rules.byName does not fit how the test runner names them)', ms, mode: s.mode };
     // 2.86: one joined command that passed passed every part in it.
-    if (r.status === 0 && s.partKeys) { const ks = Object.entries(s.partKeys); keepParts(root, engine, ks.map(([filter, k]) => ({ key: k, filter, ...(ks.length === 1 ? { seconds: Math.round(ms / 1000) } : {}) }))); }
+    if (r.status === 0 && s.partKeys) { const ks = Object.entries(s.partKeys); keepParts(root, engine, ks.map(([filter, k]) => ({ key: k, filter, tree, ...(ks.length === 1 ? { seconds: Math.round(ms / 1000) } : {}) }))); }
     const rec = r.status === 0
       ? { status: 'pass', why: `the rules check passed (${Math.round(ms / 1000)} s${s.mode === 'focus' ? ', focus' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}) }
       : { status: 'red', why: `the rules check failed (exit ${r.status ?? r.signal ?? '?'}${s.mode === 'focus' ? ', focus' : s.mode === 'names' ? ', the failing tests by name' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}), failures: failingTests(text).slice(0, 40), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
@@ -2071,7 +2103,7 @@ async function cli(argv) {
         if (!sh.ignore && cfg.focus?.ignore?.length) console.log(`[engine-rules] the whole-tree shards (smoke, rest, listed filters) run again when only rules.focus.ignore files change. If no rules test reads those files, set engines.${engine}.rules.shards.ignore to true and such a change runs no shard (docs/ENGINE-TRACKS.md).`);
       }
       const tipS = out(git(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${s.target}^{commit}`));
-      if (tipS) for (const x of shardsState(root, engine, { repo: s.repo, cfg, sha: tipS, src: [s.folder, s.repo].filter(Boolean) })) console.log(`[engine-rules]   shard ${x.filter}: ${x.kept ? `kept green on ${s.target} (${x.kept})` : `no kept green on ${s.target}`}; ${x.peakGb ? `measured peak ${x.peakGb} GB` : 'peak not measured'}`);
+      if (tipS) for (const x of shardsState(root, engine, { repo: s.repo, cfg, sha: tipS, src: [s.folder, s.repo].filter(Boolean) })) console.log(`[engine-rules]   shard ${x.filter}: ${x.kept ? `kept green on ${s.target} (${x.kept})` : `no kept green on ${s.target}: it would run again: ${x.why}`}; ${x.peakGb ? `measured peak ${x.peakGb} GB` : 'peak not measured'}`);
     }
     return 0;
   }

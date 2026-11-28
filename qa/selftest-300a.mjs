@@ -79,7 +79,7 @@ console.log('  Passed Game.Rules.Tests.Works [1 ms]');
     focus: { test: `node "${fwd(rulesStub)}" "${fwd(ctl)}" "{filter}"`, map: [{ match: '^Sim/(Move|Fees)/', filter: 'Cat=$1' }], smoke: 'Cat=Smoke', ignore: ['^Art/'], fullEveryHours: 0, ...focus },
     shards: { keep: 'reads', rest: 'Rest', ...shards },
   });
-  const setRules = (R, rules) => setEngines({ unity: { land: 'node -e 0', target: 'port/main', cwd: fwd(R), timeoutMin: 5, rules } });
+  const setRules = (R, rules) => setEngines({ unity: { land: 'node -e 0 {branch}', target: 'port/main', cwd: fwd(R), timeoutMin: 5, rules } });
   // One sharded full run on each commit in turn: { runs: [[filter, ...] per commit], logs, bad (config errors) }.
   const SHARDS = (R, shas) => `import { rulesConfig, shardsRun } from ${u('harness/engine-rules.mjs')};
 const cfg = rulesConfig('unity', { root: process.cwd(), repo: ${JSON.stringify(R)}, ref: 'port/main' });
@@ -127,6 +127,17 @@ console.log(JSON.stringify({ logs, res, bad: cfg.focusBad || [] }));`;
       const c = ranAfter({ ignore: true, looseRestOnly: ['^Gen/'] }, {}, { 'Sim/Fees/Fees.cs': 'class Fees { int y; }\n' });
       await guard('3.00 (c) a changed file under Sim/Fees runs Cat=Fees and the whole-tree shards only; Cat=Move stays kept (fails before this fix: it did the same; with the new settings on this pins that they narrow nothing a shard reads)', () => [
         c.ran.join() === 'Cat=Fees,Cat=Smoke,Rest', J(c)]);
+    }
+    // ================= (d) why a shard ran again: in the log and in rules show =================
+    {
+      const d = ranAfter({}, {}, { 'Sim/Fees/Fees.cs': 'class Fees { int y; }\n', 'Sim/Fees/More.cs': 'class More { }\n' });
+      commit(d.R, { 'Sim/Move/Move.cs': 'class Move { int q; }\n' });
+      const sh = spawnSync(process.execPath, [path.join(S, 'harness', 'engine-rules.mjs'), 'show'], { cwd: S, env: envOf(), encoding: 'utf8', windowsHide: true, timeout: 120000 });
+      const show = out(sh);
+      await guard('3.00 (d1) the log says why each shard ran again: "rules shard Cat=Fees ran again: 2 file(s) it reads changed since its last green: Sim/Fees/Fees.cs, Sim/Fees/More.cs", the whole-tree ones end "(whole tree)", and one summary line says "4 shards: 1 kept, 3 ran (Cat=Smoke: 2 file(s) changed under Sim/Fees/, Cat=Fees: ..." (fails before this fix: the log said only how many ran)', () => [
+        d.logs.some((l) => /rules shard Cat=Fees ran again: 2 file\(s\) it reads changed since its last green: Sim\/Fees\/Fees\.cs, Sim\/Fees\/More\.cs$/.test(l)) && d.logs.some((l) => /rules shard Rest ran again: 2 file\(s\) .*\(whole tree\)$/.test(l)) && d.logs.some((l) => /4 shards: 1 kept, 3 ran \(Cat=Smoke: 2 file\(s\) changed under Sim\/Fees\/, Cat=Fees: /.test(l)) && !d.logs.some((l) => /Cat=Move ran again/.test(l)), J(d.logs.filter((l) => /ran again|shards:/.test(l)))]);
+      await guard('3.00 (d2) rules show names, for a shard not kept on the target, the file that moved its key: "shard Cat=Move: no kept green on port/main: it would run again: 1 file(s) it reads changed since its last green: Sim/Move/Move.cs" (fails before this fix: it said only "no kept green")', () => [
+        /shard Cat=Move: no kept green on port\/main: it would run again: 1 file\(s\) it reads changed since its last green: Sim\/Move\/Move\.cs;/.test(show) && /shard Cat=Fees: kept green on port\/main/.test(show), show.slice(-2500)]);
     }
     // ================= (j) what must not happen =================
     {
