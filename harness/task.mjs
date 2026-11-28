@@ -2527,6 +2527,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
   // A lane held for landing on purpose (a conductor's hand-built merge chain): no claim clock, no rescue; the ruling is
   // kept in the task's record (harness/conductor.mjs), never from a worker.
+  // `task preview <ID> --files "<glob>" [--note "..."]`: post files from the task's own lane copy (harness/after-land.mjs).
+  if (cmd === 'preview') {
+    const t = arg1 && [...q.inProgress, ...q.backlog, ...q.done].find((x) => x.id === arg1);
+    const eng = path.join(mainRoot(), '.lanes', 'engine', String(arg1 || ''));
+    const laneDir = !t ? null : fs.existsSync(eng) ? eng : inLaneCopy() && q.inProgress.some((x) => x.id === arg1) ? REPO_ROOT : null;
+    const r = !t ? { ok: false, why: arg1 ? `No task ${arg1}.` : 'Usage: npm run task -- preview <ID> --files "<glob>" [--note "..."]' } : await (await import('./after-land.mjs')).previewFiles({ root: mainRoot(), id: arg1, title: t.title, glob: flags.files, note: typeof flags.note === 'string' ? flags.note : '', laneDir });
+    console.log(r.ok ? `Posted ${r.sent} file(s) for ${arg1}${r.left ? `; ${r.left} more were left out` : ''}.` : r.why);
+    process.exit(r.ok ? 0 : 1);
+  }
+
   if (cmd === 'note') {
     const { addConductorNote } = await import('./conductor.mjs');
     const ids = new Set([...q.inProgress, ...q.backlog, ...q.done].map((x) => x.id));
