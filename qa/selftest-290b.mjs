@@ -116,9 +116,18 @@ const E = process.env;
 const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8', windowsHide: true });
 const before = git(gw, 'rev-parse', 'HEAD').stdout.trim();
 const start = Date.now();
-process.on('exit', () => fs.appendFileSync(ctl + '-runs.jsonl', JSON.stringify({ srcs, probe: E.STUDIO_LAND_PROBE ?? null, rulesGreen: E.STUDIO_RULES_GREEN ?? null, start, end: Date.now() }) + '\\n'));
+let paired = false;
+process.on('exit', () => fs.appendFileSync(ctl + '-runs.jsonl', JSON.stringify({ srcs, probe: E.STUDIO_LAND_PROBE ?? null, rulesGreen: E.STUDIO_RULES_GREEN ?? null, paired, start, end: Date.now() }) + '\\n'));
 if (E.STUDIO_LAND_PROBE === '1') console.log('[land-probe] honoured');
-if (Number(E.LAND_STUB_MS) > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(E.LAND_STUB_MS));
+if (E.LAND_STUB_PAIR === '1' && E.STUDIO_LAND_PROBE === '1') {
+  // Two probes at once: each leaves a marker, waits (up to 60 s) for the other gate's, then takes it. Both were alive
+  // when the second marker appeared, so paired says they overlapped, however slow the machine.
+  const mine = ctl + '-here'; const other = (ctl.endsWith('-two') ? ctl.slice(0, -4) : ctl + '-two') + '-here';
+  fs.writeFileSync(mine, '');
+  for (let t = Date.now(); !fs.existsSync(other) && Date.now() - t < 60000;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  paired = fs.existsSync(other);
+  if (paired) fs.rmSync(other, { force: true }); else fs.rmSync(mine, { force: true });
+}
 for (const s of srcs) { const m = git(gw, 'merge', '--no-ff', '-m', 'land ' + s, 'refs/heads/' + s); if (m.status !== 0) { git(gw, 'merge', '--abort'); git(gw, 'reset', '-q', '--hard', before); console.log('conflict ' + s); process.exit(2); } }
 const stages = (bad) => { if (E.STUDIO_LAND_RESULT) fs.writeFileSync(E.STUDIO_LAND_RESULT, JSON.stringify({ gates: Object.fromEntries(['merge', 'dotnet', 'play'].map((n, i, o) => [n, bad && o.indexOf(bad) < i ? null : { status: n === bad ? 'fail' : 'pass', seconds: 10 }]).filter(([, v]) => v)) })); };
 const red = (text) => { git(gw, 'reset', '-q', '--hard', before); stages('dotnet'); console.log(text); process.exit(1); };
@@ -127,7 +136,12 @@ if (c.status !== 0) red(c.stdout);
 const rd = (f) => fs.readFileSync(path.join(gw, f), 'utf8');
 if (!rd('pins/web.json').includes(rd('vectors/pin.txt').trim())) red('  Failed Game.Rules.Tests.PinTests.VectorsMatchPin [3 ms]\\n1 test(s) failed');
 stages(null);
-if (E.STUDIO_LAND_PROBE === '1' && fs.existsSync(ctl + '-moveonprobe')) { git(gw, 'update-ref', 'refs/heads/port/main', 'HEAD'); process.exit(0); }
+if (E.STUDIO_LAND_PROBE === '1' && fs.existsSync(ctl + '-moveonprobe')) {
+  // The other gate's probe puts the target back when it ends (its reset): move it after that run's record is written.
+  const done = ctl.slice(0, -4) + '-runs.jsonl';
+  for (let t = Date.now(); !(fs.existsSync(done) && fs.readFileSync(done, 'utf8').includes('"probe":"1"')) && Date.now() - t < 60000;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  git(gw, 'update-ref', 'refs/heads/port/main', 'HEAD'); process.exit(0);
+}
 if (E.STUDIO_LAND_PROBE === '1') { git(gw, 'reset', '-q', '--hard', before); process.exit(0); }
 console.log('landed ' + srcs.join(' '));
 `);
@@ -337,9 +351,9 @@ console.log(JSON.stringify({ first: c.first, bad: c.focusBad || [] }));`);
   const gate2Of = (E) => { const GW2 = `${E.GW}-two`; g(E.R, 'worktree', 'add', '-q', '--detach', GW2, 'port/main'); return GW2; };
   const twoGates = (E, ctl, extra = {}) => { const GW2 = gate2Of(E); return cfgFor(E, ctl, { landProbe: true, gates: [{ land: `node "${fwd(landStub)}" "${fwd(GW2)}" "${fwd(ctl)}-two" {branch}`, cwd: fwd(E.R), gateWorktree: fwd(GW2) }], ...extra }); };
   const D4 = () => engineRepo({ 'feat/p': { 'p.txt': 'p\n' }, 'feat/q': { 'q.txt': 'q\n' }, 'feat/r': { 'r.txt': 'r\n' }, 'feat/pin': { 'pins/web.json': '{ "commit": "beef002" }\n' } });
-  // 2.98: the stand-in land run lasts 2.5 s, not 0.4: on Windows each step's own start-up (git, the config read before
-  // each land run) came to more than the run, so two runs started at once no longer overlapped in time (P-346).
-  const PAR = { STUDIO_HEAVY_SLOTS: '2', STUDIO_ENGINE_SLOTS: '2', STUDIO_HEAVY_MAX_UNITY: '2', STUDIO_HEAVY_WAIT_MIN: '1', LAND_STUB_MS: '2500' };
+  // 3.00: two probes started at once find each other by marker files (the stand-in), not by a run time that must beat each step's
+  // start-up on a slow machine (P-346).
+  const PAR = { STUDIO_HEAVY_SLOTS: '2', STUDIO_ENGINE_SLOTS: '2', STUDIO_HEAVY_MAX_UNITY: '2', STUDIO_HEAVY_WAIT_MIN: '1' };
   const parallelCmd = (args, env = {}) => spawnSync(process.execPath, [path.join(S, 'harness', 'task.mjs'), 'train', ...args], { windowsHide: true, cwd: S, env: envOf(env), encoding: 'utf8', timeout: 120000 });
   const statusOf = (env = {}) => out(spawnSync(process.execPath, [path.join(S, 'harness', 'task.mjs'), 'train', 'status', '--engine', 'unity'], { windowsHide: true, cwd: S, env: envOf(env), encoding: 'utf8', timeout: 120000 }));
   let oneGate = null;
@@ -374,10 +388,10 @@ console.log(JSON.stringify({ first: c.first, bad: c.focusBad || [] }));`);
     setEngines({ unity: twoGates(E, ctl) });
     parallelCmd(['parallel', 'on', '--engine', 'unity', '--by', 'producer']);
     queue(E, [['T-045', 'feat/p'], ['T-046', 'feat/q'], ['T-047', 'feat/r'], ['T-048', 'feat/pin']]);
-    const r = probe(TRAIN, PAR);
+    const r = probe(TRAIN, { ...PAR, LAND_STUB_PAIR: '1' });
     const r1 = runsOf(ctl); const r2 = runsOf(`${ctl}-two`);
     const pe = evs(/^task\.train\.unity\.parallel$/);
-    const overlap = r2.some((b) => r1.some((a) => a.probe === '1' && a.start < b.end && b.start < a.end));
+    const overlap = r2.some((b) => b.paired && r1.some((a) => a.probe === '1' && a.paired));
     await guard('2.90 (t) parallel: on, the land script honours the probe, two runs admitted: the search after the red runs two steps by name at once, one on each gate (their times overlap, both told STUDIO_LAND_PROBE=1, neither moved the target), and finishes in fewer rounds than one gate (4 against 5) while landing exactly what one gate lands (T-045..T-047; T-048 handed back) (fails before part D: one gate, no rounds counted)', () => [
       r.landed?.join() === 'T-045,T-046,T-047' && r.dropped?.map((d) => d.task).join() === 'T-048' && oneGate?.landed?.join() === 'T-041,T-042,T-043'
         && r.rounds === 4 && r.rounds < oneGate.rounds && r.parallel === 1 && r2.length === 1 && r2[0].probe === '1' && overlap && pe.length === 1,
@@ -447,7 +461,7 @@ console.log(JSON.stringify({ first: c.first, bad: c.focusBad || [] }));`);
     fs.writeFileSync(`${ctl}-two-moveonprobe`, '1');
     parallelCmd(['parallel', 'on', '--engine', 'unity', '--by', 'producer']);
     queue(E, [['T-071', 'feat/p'], ['T-072', 'feat/q'], ['T-073', 'feat/r'], ['T-074', 'feat/pin']]);
-    const r = probe(TRAIN, PAR);
+    const r = probe(TRAIN, { ...PAR, LAND_STUB_PAIR: '1' });
     let pj = null; try { pj = JSON.parse(fs.readFileSync(path.join(S, '.studio', 'train', 'unity-probe.json'), 'utf8')); } catch { /* checked below */ }
     const q = (() => { try { return JSON.parse(fs.readFileSync(path.join(S, '.studio', 'train', 'unity-queue.json'), 'utf8')).map((e) => e.task); } catch { return []; } })();
     await guard('2.90 (t) parallel: the second gate\'s script moves the target during a run that must land nothing: the train stops as a single run would (nobody handed back, every lane still queued), the probe record is revoked (so by-name steps and the second gate are off) and a probe_moved_target event is written', () => [
