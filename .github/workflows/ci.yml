@@ -103,6 +103,7 @@ jobs:
       - name: Godot template parity and gate
         run: node scripts/check-engine-template.mjs
       # 3.0: the engine merge train against this real Godot: two green lanes land, a red one is handed back by test name.
+      - run: npm ci --no-audit --no-fund # the train's stand-in studio links this checkout's node_modules
       - name: Engine merge train with a real Godot
         run: node scripts/check-engine-train.mjs
 

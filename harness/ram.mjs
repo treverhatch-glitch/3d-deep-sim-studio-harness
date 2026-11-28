@@ -24,8 +24,9 @@ export function ramCheck(opts = {}, env = process.env) {
   const faked = typeof opts.freemem === 'function' || (test !== undefined && test !== '');
   try { profile = opts.machine !== undefined ? opts.machine : readMachine({ env, maxAgeMs: 2 * sampleMs(env), scan: process.platform === 'win32' && !faked }); } catch { profile = null; }
   const r = profile?.os === 'win32' ? profile.ram || {} : {};
-  // Windows: os.freemem() leaves out the standby cache; the scan's figure (AvailableBytes) has it.
-  const availGb = Number.isFinite(r.freeGb) ? Math.max(physGb, r.freeGb) : physGb;
+  // Windows: os.freemem() leaves out the standby cache; the scan's figure (AvailableBytes) has it. A test's memory hook is
+  // the whole reading: the real machine's scan is not added to it (a profile passed with the hook is the test's own).
+  const availGb = Number.isFinite(r.freeGb) && (!faked || opts.machine !== undefined) ? Math.max(physGb, r.freeGb) : physGb;
   const commitGb = Number.isFinite(r.commitLimitGb) && Number.isFinite(r.commitUsedGb) ? memHeadroomGb({ os: 'win32', ram: { commitLimitGb: r.commitLimitGb, commitUsedGb: r.commitUsedGb } }) : null;
   const byCommit = commitGb !== null && commitGb < availGb;
   const freeGb = byCommit ? commitGb : availGb;

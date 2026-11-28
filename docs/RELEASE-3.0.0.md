@@ -65,6 +65,9 @@ fine; the part built for the stated cause was taken out again and the real one w
 - **Two more commands waited on themselves** (exit 13, the same cause as the train above): the self-triage pass, and
   an agent's own engine land run from the command line, which died in 2.99 at the empty-lane test. The import check now
   follows a top-level `await f()` through the functions it calls, three deep, and found both.
+- **Found by the first online run, on Windows:** with a test's memory hook set, the new standby reading added the real
+  machine's scan to it, so a faked 1 GB read as plenty (`259d`). The hook is the whole reading now; `268m` checks it on
+  every system. The real-Godot train job had no `npm ci`.
 - **Found by the pass over the merged code:** the janitor's dry run wrote the patch it only meant to offer; the retry
   of a never-starting task could pick the outside provider for a task the router would not send there; a handed-back
   base could not start while the lane built on it held the same folders.

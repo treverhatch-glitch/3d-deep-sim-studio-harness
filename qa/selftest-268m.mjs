@@ -187,12 +187,15 @@ export async function selftest268M({ dir, run, report, tmpRoot }) {
     const floor = { STUDIO_RAM_FLOOR_GB: '3' };
     const win = probe('ram-win', code, { ...floor, STUDIO_TEST_FREEMEM_MB: String(5.8 * 1024) });
     const off = probe('ram-off', code, { ...floor, STUDIO_TEST_FREEMEM_MB: String(5.8 * 1024), STUDIO_MACHINE_SCAN: 'off' });
+    // 3.00: a test's memory hook is the whole reading: a roomy real scan (16 GB available, 20/60 committed) is not added to it.
+    fs.writeFileSync(mfile, JSON.stringify({ ...p, ram: { ...p.ram, freeGb: 16, commitUsedGb: 20 } }));
+    const hook = probe('ram-hook', code, { ...floor, STUDIO_TEST_FREEMEM_MB: '1024' });
     fs.writeFileSync(mfile, JSON.stringify({ ...p, os: 'linux' }));
     const lin = probe('ram-lin', code, { ...floor, STUDIO_TEST_FREEMEM_MB: String(5.8 * 1024) });
     fs.rmSync(mfile, { force: true });
     const { ramCheck } = await imp('harness/ram.mjs');
     const inj = ramCheck({ freemem: () => 5.8 * GB, machine: p }, {});
-    const ok = win.low === true && win.freeGb === 2 && /commit headroom 2 GB \(58\/60 GB committed; 5\.8 GB available\)/.test(win.why) && off.low === false && off.freeGb === 5.8 && lin.low === false && lin.freeGb === 5.8 && inj.low === true;
-    return { ok, detail: JSON.stringify({ win, off, lin, inj }) };
+    const ok = win.low === true && win.freeGb === 2 && /commit headroom 2 GB \(58\/60 GB committed; 5\.8 GB available\)/.test(win.why) && off.low === false && off.freeGb === 5.8 && lin.low === false && lin.freeGb === 5.8 && inj.low === true && hook.low === true && hook.freeGb === 1;
+    return { ok, detail: JSON.stringify({ win, off, lin, inj, hook }) };
   });
 }

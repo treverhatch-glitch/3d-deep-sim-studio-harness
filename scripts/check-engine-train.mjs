@@ -22,6 +22,7 @@ if (!standIn && !process.env.STUDIO_GODOT) {
   process.exit(0);
 }
 const t0 = Date.now();
+if (!fs.existsSync(path.join(ROOT, 'node_modules'))) { console.error('[engine-train] node_modules is missing: run npm ci first'); process.exit(2); }
 const T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'engine-train-check-')));
 const fwd = (p) => p.replace(/\\/g, '/');
 const write = (dir, rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
