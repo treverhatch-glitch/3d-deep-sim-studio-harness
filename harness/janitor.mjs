@@ -322,10 +322,10 @@ function savePatch(root, task, text, now) {
 /**
  * Engine worktrees (.lanes/engine/<task>) holding a small uncommitted edit of a DONE task whose commit has landed, in
  * props' shape ({ agent: 'engine/<task>', stale, why, patch?, ... }). Offered (stale) only when nobody works on it, the edit
- * is small, it is older than disk.leftoverHours, and the edit is saved as a patch and read back. The rest is kept and
- * named. Never removes anything. `only`: one task.
+ * is small and it is older than disk.leftoverHours. The patch is written and read back only with `save` (the roads that
+ * remove); the dry run says it would. The rest is kept and named. Never removes anything. `only`: one task.
  */
-export async function engineLeftovers({ root = studioRoot(), now = Date.now(), only = null } = {}) {
+export async function engineLeftovers({ root = studioRoot(), now = Date.now(), only = null, save = false } = {}) {
   const ec = await import('./engine-clean.mjs');
   const hours = leftoverHours(root);
   let running = new Set(); try { running = new Set((await import('./agent.mjs')).sessions().filter((x) => x.running && x.task).map((x) => x.task)); } catch {}
@@ -346,6 +346,7 @@ export async function engineLeftovers({ root = studioRoot(), now = Date.now(), o
     if (st.error) { entry(st.error); continue; }
     if (st.big) { entry(`its uncommitted change is too large to save (${st.big}): the owner removes it`); continue; }
     if (now - st.newest < hours * H) { entry(`its uncommitted change is ${Math.round((now - st.newest) / H)} h old (under disk.leftoverHours, ${hours} h)`); continue; }
+    if (!save) { entry(`its task is done and landed on ${f.target}; it would save its ${st.lines + st.untracked.reduce((n, u) => n + String(u.text).split('\n').length - 1, 0)}-line change as a patch, then remove it`, { stale: true, bytes: sizeOf(l.dir), last: st.newest }); continue; }
     const diff = git(l.dir, 'diff', 'HEAD', '--no-renames');
     const text = `# Saved by the janitor before removing ${rel} (task ${l.task}, engine ${l.engine}): git diff, then the new files\n${diff.stdout || ''}${st.untracked.map((u) => `\n# new file: ${u.name} (${u.bytes} bytes)\n${u.text}`).join('')}`;
     const saved = diff.status === 0 && ((diff.stdout || '').trim() || st.untracked.length) ? savePatch(root, l.task, text, now) : { error: 'there is no change to save' };
@@ -355,14 +356,14 @@ export async function engineLeftovers({ root = studioRoot(), now = Date.now(), o
   return out;
 }
 
-/** Remove one such worktree after judging it again (and so its patch): git worktree remove --force; the branch and the patch stay. { removed, why } */
+/** Remove one such worktree after judging it again and saving its patch: git worktree remove --force; the branch and the patch stay. { removed, why, patch } */
 export async function removeLeftover({ root = studioRoot(), task, now = Date.now() } = {}) {
-  const e = (await engineLeftovers({ root, now, only: task })).find((x) => x.task === task);
+  const e = (await engineLeftovers({ root, now, only: task, save: true })).find((x) => x.task === task);
   if (!e?.stale) return { removed: false, why: e?.why || 'it is not a leftover any more' };
   git(e.repo, 'worktree', 'remove', '--force', e.dir);
   if (fs.existsSync(e.dir)) { try { fs.rmSync(e.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch {} }
   git(e.repo, 'worktree', 'prune');
-  return fs.existsSync(e.dir) ? { removed: false, why: 'could not remove it' } : { removed: true, why: e.why };
+  return fs.existsSync(e.dir) ? { removed: false, why: 'could not remove it' } : { removed: true, why: e.why, patch: e.patch };
 }
 
 /** The engine worktrees (.lanes/engine/<task>) as removal candidates, or kept with the test they failed. */
@@ -377,7 +378,7 @@ async function engineCandidates(root, idleMs, now, cands, kept) {
     const f = ec.laneFacts({ root, engine: l.engine, task: l.task, dir: l.dir });
     const v = f.error ? { safe: false, why: f.error } : ec.laneRemoval(f);
     if (!v.safe && f.dirty?.length && f.status === 'done') {
-      // A done task's small edit: judged (and saved as a patch) by engineLeftovers; only then a candidate.
+      // A done task's small edit: judged by engineLeftovers (its patch is saved when it is removed); only then a candidate.
       const e = (await engineLeftovers({ root, now, only: l.task })).find((x) => x.task === l.task);
       if (e?.stale) cands.push({ kind: 'engine-leftover', what: rel, dir: l.dir, engine: l.engine, task: l.task, last: e.last, why: e.why });
       else keep(e?.why || v.why);
@@ -418,6 +419,7 @@ export async function pruneWhenShort({ root = studioRoot(), env = process.env, n
     const now2 = freeGb();
     if (Number.isFinite(now2) && now2 >= cfg.underGb) { kept.push({ what: c.what, why: `free disk is back over ${cfg.underGb} GB` }); continue; }
     const size = measureTree(c.dir, Date.now() + 10000);
+    let why = c.why;
     if (c.kind === 'lane') {
       const again = (await laneProposals({ root, env, now: Date.now(), idleMs })).find((x) => x.agent === c.agent);
       if (!again?.stale || !again.landed) { kept.push({ what: c.what, why: again?.why || 'gone' }); continue; }
@@ -425,11 +427,12 @@ export async function pruneWhenShort({ root = studioRoot(), env = process.env, n
     } else {
       const r = c.kind === 'engine-leftover' ? await removeLeftover({ root, task: c.task }) : (await import('./engine-clean.mjs')).removeLandedLane({ root, engine: c.engine, task: c.task });
       if (!r.removed) { kept.push({ what: c.what, why: r.why }); continue; }
+      if (c.kind === 'engine-leftover') why = r.why;
     }
     if (fs.existsSync(c.dir)) { kept.push({ what: c.what, why: 'could not remove it' }); continue; }
-    const msg = `Disk is short (${Math.round(free)} GB free, under ${cfg.underGb} GB): removed ${c.what} (${size.atLeast ? 'at least ' : ''}${human(size.bytes)}). Safe because ${c.why}; unused over ${cfg.idleHours} h; the branch is kept.`;
-    removed.push({ what: c.what, bytes: size.bytes, why: c.why });
-    try { emit({ type: 'disk.pruned', agent: String(by).slice(0, 60), msg: msg.slice(0, 500), meta: { what: c.what, kind: c.kind, bytes: size.bytes, why: c.why, freeGb: Math.round(free * 10) / 10, underGb: cfg.underGb } }); } catch {}
+    const msg = `Disk is short (${Math.round(free)} GB free, under ${cfg.underGb} GB): removed ${c.what} (${size.atLeast ? 'at least ' : ''}${human(size.bytes)}). Safe because ${why}; unused over ${cfg.idleHours} h; the branch is kept.`;
+    removed.push({ what: c.what, bytes: size.bytes, why });
+    try { emit({ type: 'disk.pruned', agent: String(by).slice(0, 60), msg: msg.slice(0, 500), meta: { what: c.what, kind: c.kind, bytes: size.bytes, why, freeGb: Math.round(free * 10) / 10, underGb: cfg.underGb } }); } catch {}
   }
   if (kept.length || removed.length) try { emit({ type: 'disk.short', agent: String(by).slice(0, 60), to: 'producer', status: removed.length ? 'ok' : 'warn', msg: `Disk is short (${Math.round(free)} GB free, under ${cfg.underGb} GB): removed ${removed.length} copy(ies), kept ${kept.length}${kept.length ? `: ${kept.slice(0, 6).map((k) => `${k.what} (${k.why})`).join('; ')}` : ''}`.slice(0, 600), meta: { free, underGb: cfg.underGb, removed: removed.length, kept: kept.length } }); } catch {}
   return { short: true, free, removed, kept };
@@ -560,6 +563,7 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
           if (l.engine) {
             const r = await removeLeftover({ root, task: l.task });
             if (!r.removed) { failed.push({ kind: 'lane', path: l.path, why: r.why }); continue; }
+            l.patch = r.patch; l.why = r.why;
           } else {
             const again = (await laneProposals({ root, env, now: Date.now() })).find((x) => x.agent === l.agent);
             if (!again?.stale) { failed.push({ kind: 'lane', path: l.path, why: again?.why || 'gone' }); continue; }
