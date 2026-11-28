@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { eventsOf as eventsFileOf, fileUrlOf as fileUrlRelSOf, gEnvOf, gitUserCrlfOf, guardCap3000Of, out } from './kit.mjs';
 
 export async function selftest300M({ dir, report, tmpRoot }) {
@@ -121,12 +121,80 @@ console.log(JSON.stringify({ m: U.readTrial(root), pause: [U.trialPause(root, 'w
     await guard('3.00 (m6) a rollback of the upgrade clears the trial marker (fails before this fix: the marker stayed and paused trains of a harness no longer there)', () => [
       merged2.status === 0 && hadMarker && back.status === 0 && sMarker() === null, JSON.stringify({ merged2: out(merged2).slice(-600), hadMarker, back: out(back).slice(-600) })]);
 
-    await selftestPage({ guard, S, sEnv, g, out, evs, count, tmpRoot, T, clean, dir, http });
+    // ---- d: the owner page ----
+    const nodeAsync = (args, env, cwd) => new Promise((resolve) => {
+      const c = spawn(process.execPath, args, { windowsHide: true, cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      let o = '';
+      c.stdout.on('data', (x) => { o += x; });
+      c.stderr.on('data', (x) => { o += x; });
+      const t = setTimeout(() => { try { c.kill(); } catch { /* gone */ } }, 120000);
+      c.on('close', (status) => { clearTimeout(t); resolve({ status, out: o }); });
+    });
+    const sec = (text, title) => { const l = text.split('\n'); const i = l.findIndex((x) => x.startsWith(`${title}:`)); return i < 0 ? '' : l.slice(i + 1, l.findIndex((x, k) => k > i && /^\S/.test(x)) < 0 ? undefined : l.findIndex((x, k) => k > i && /^\S/.test(x))).join('\n'); };
+    const page = (extra = []) => nodeAsync(['harness/owner-page.mjs', ...extra], sEnv, S);
+    fs.rmSync(path.join(S, 'studio', 'asks'), { recursive: true, force: true });
+    const empty = await page();
+    const sections = ['Landed in the last 24 hours', 'Waits for you', 'What is wrong', 'Trains now', 'What it cost', 'Look next'];
+
+    const now = Date.now();
+    const evLine = (type, meta, task) => JSON.stringify({ id: `evt_${type}_${meta.lanes?.[0]}`, type, ts: new Date(now - 600000).toISOString(), agent: 'train', task, msg: type, meta });
+    fs.appendFileSync(path.join(S, '.studio', 'events-300m.jsonl'), `${[evLine('task.train.landed', { lanes: ['T-901'], train: 'x' }), evLine('task.train.unity.landed', { lanes: ['T-902'], train: 'y' })].join('\n')}\n`);
+    fs.appendFileSync(path.join(S, 'studio', 'DONE.md'), '\n- [x] **T-901** (`builder`) — Round the Fees up\n- [x] **T-902** (`engine-porter`) — Port MapNav costs\n');
+    fs.appendFileSync(path.join(S, 'studio', 'NEXT.md'), '\n- [ ] **T-950** [P1] (`engine-porter`) — Fix the red in Game/Sim ticks\n');
+    fs.mkdirSync(path.join(S, 'studio', 'asks'), { recursive: true });
+    fs.writeFileSync(path.join(S, 'studio', 'asks', 'A-001.json'), JSON.stringify({ id: 'A-001', status: 'open', question: 'Ship the Fees change now?', options: [], default: null, by: 'builder-a', why: '', at: new Date(now - 3 * 3600000).toISOString() }));
+    fs.writeFileSync(path.join(S, 'studio', 'game.json'), `${JSON.stringify({ engines: { unity: { land: 'node -e "0" {branch}', target: 'port/main', cwd: S.split(path.sep).join('/'), rules: false } } }, null, 2)}\n`);
+    fs.mkdirSync(path.join(S, '.studio', 'engine'), { recursive: true });
+    fs.writeFileSync(path.join(S, '.studio', 'engine', 'unity-target-red.json'), JSON.stringify({ reds: [{ key: 'A', task: 'T-950', at: new Date(now - 3 * 86400000).toISOString(), source: 'full-land', tests: ['A'] }] }));
+    const tid = `20260101-000000-${process.pid}`;
+    fs.mkdirSync(path.join(S, '.studio', 'locks'), { recursive: true });
+    fs.mkdirSync(path.join(S, '.studio', 'train', tid), { recursive: true });
+    fs.writeFileSync(path.join(S, '.studio', 'locks', 'train.lock'), JSON.stringify({ id: tid, pid: process.pid, by: 'train', at: now - 300000 }));
+    fs.writeFileSync(path.join(S, '.studio', 'train', tid, 'status.json'), JSON.stringify({ train: tid, at: new Date(now).toISOString(), step: 'verify', text: 'verifying 3 lanes', lanes: 3 }));
+    fs.writeFileSync(path.join(S, '.studio', 'train', 'queue.json'), JSON.stringify([{ task: 'T-960', agent: 'builder-b', branch: 'lane/t-960', head: 'abc', at: new Date(now - 45 * 60000).toISOString() }]));
+    fs.writeFileSync(path.join(S, '.studio', 'locks', 'unity-train.lock'), JSON.stringify({ id: `20260101-000001-${process.pid}`, pid: process.pid, by: 'line-producer', at: new Date(now - 600000).toISOString(), lanes: ['T-902'], engine: 'unity' }));
+    fs.writeFileSync(path.join(S, '.studio', 'train', 'unity-queue.json'), JSON.stringify([{ task: 'T-902', agent: 'porter-a', branch: 'feat/a', head: 'abc', at: new Date(now - 700000).toISOString() }, { task: 'T-903', agent: 'porter-b', branch: 'feat/b', head: 'def', at: new Date(now - 50 * 60000).toISOString() }]));
+    const full = await page();
+    const lineCount = (t) => t.replace(/\n$/, '').split('\n').length;
+    await guard('3.00 (m7) the owner page is at most 60 lines and has every section; with nothing to say a section says "nothing" (landed, waits, trains, cost) (fails before this fix: no such page)', () => [
+      empty.status === 0 && lineCount(empty.out) <= 60 && sections.every((t) => empty.out.includes(`${t}:`)) && ['Landed in the last 24 hours', 'Waits for you', 'Trains now'].every((t) => sec(empty.out, t).trim() === 'nothing'), empty.out.slice(0, 2500)]);
+    await guard('3.00 (m8) with a seeded web and engine landing, an open ask, a known red and a running web and engine train the page shows each in plain words: the count with web and engine, the newest with titles, the ask with its age, the red with its age, the train step, the engine train\'s expected finish and what is queued with the oldest wait (fails before this fix: no such page)', () => [
+      full.status === 0 && lineCount(full.out) <= 60 && /2 landed \(web 1, engine 1\)/.test(full.out) && /T-901 Round the Fees up/.test(full.out) && /T-902 \(unity\) Port MapNav costs/.test(full.out)
+        && /A-001 waited 3 h: "Ship the Fees change now\?"/.test(full.out) && /Target red: T-950 .* 3 day\(s\) old/.test(full.out)
+        && /web: Train .*verifying 3 lanes;? queued 1, the oldest waits 45 min/.test(full.out) && /running 1 branch\(es\), expected to finish about \d\d:\d\d UTC; queued 1, the oldest waits 50 min/.test(full.out), full.out.slice(0, 3500)]);
+
+    // ---- e: --post sends one post; --dry-run none ----
+    const got = [];
+    const srv = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => { got.push(Buffer.concat(chunks).toString()); res.writeHead(204); res.end(); });
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    try {
+      const hookEnv = { ...sEnv, STUDIO_REPORT_WEBHOOK: `http://127.0.0.1:${srv.address().port}/api/webhooks/4242/SECRETTOKEN-300m-abcdef`, STUDIO_REPORT_FORMAT: 'discord' };
+      const dry = await nodeAsync(['harness/owner-page.mjs', '--post', '--dry-run'], hookEnv, S);
+      const dryGot = got.length;
+      const posted = await nodeAsync(['harness/owner-page.mjs', '--post'], hookEnv, S);
+      let body = {};
+      try { body = JSON.parse(got[0] || '{}'); } catch { /* checked below */ }
+      await guard('3.00 (m9) `page --post` sends exactly one post to the report webhook with the page as its text, and `--dry-run` sends none; the token is not printed (fails before this fix: no page to send)', () => [
+        dry.status === 0 && dryGot === 0 && posted.status === 0 && got.length === 1 && /^Owner page, /.test(body.content || '') && /A-001 waited/.test(body.content || '') && !/SECRETTOKEN/.test(dry.out + posted.out), JSON.stringify({ dry: dry.out.slice(-300), posted: posted.out.slice(-300), n: got.length, head: String(got[0]).slice(0, 200) })]);
+    } finally { await new Promise((r) => srv.close(r)); }
+
+    // ---- f: every command module touched exits ----
+    const bare = fresh();
+    const exits = await Promise.all([
+      nodeAsync(['harness/owner-page.mjs', '--root', bare], sEnv, S),
+      nodeAsync(['harness/upgrade-guard.mjs', 'trial'], sEnv, S),
+      nodeAsync(['harness/report-post.mjs', '--help'], sEnv, S),
+      nodeAsync(['harness/line-producer.mjs', '--help'], sEnv, S),
+      nodeAsync(['harness/train-daemon.mjs', '--help'], sEnv, S),
+    ]);
+    await guard('3.00 (m10) every command module this part touched runs and exits: page --root <empty folder>, upgrade trial, report --help, line-producer --help, train-daemon --help (fails before this fix: n/a, guards against an import that waits on itself)', () => [
+      exits.every((x) => x.status === 0), JSON.stringify(exits.map((x) => ({ s: x.status, o: x.out.slice(0, 200) })))]);
   } finally {
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
     try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
   }
 }
-
-// The page checks come with section 2.
-async function selftestPage() {}

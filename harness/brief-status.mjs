@@ -26,7 +26,7 @@ const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 export const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
 
 /** Task titles from the board (studio/NEXT.md and DONE.md), read directly: { id: title }. */
-function boardTitles(root) {
+export function boardTitles(root) {
   const t = {};
   for (const f of ['NEXT.md', 'DONE.md']) {
     let text = '';

@@ -17,6 +17,7 @@ npm run verify                         # every required gate in studio/gates.jso
 npm run new-game my-game               # your own cartridge, with real goldens, passing on day one
 npm run playtest -- --cartridge my-game
 npm run studio:status                  # is the studio running, and what needs you
+npm run page                           # the owner's page: what landed, what waits for you, what is wrong (60 lines)
 npm run release                        # the one command before a merge
 ```
 

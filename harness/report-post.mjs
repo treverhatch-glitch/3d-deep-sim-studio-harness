@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * harness/report-post.mjs — the owner's reports, posted to a webhook.
- * npm run report -- post [--what status|next|digest] [--dry-run]
+ * npm run report -- post [--what status|next|digest|page] [--dry-run]
  * Builds text from what exists (status: `npm run status -- --brief`, read with peek; next: harness/next-board.mjs;
  * digest: studio/digest/<date>.md, else built now) and POSTs JSON: discord { content } (parts of at most 2000
  * characters, mentions off), slack { text }, json { what, text, at }. STUDIO_REPORT_FORMAT=discord|slack|json, else
@@ -19,7 +19,7 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { loadDotEnv } from './dotenv.mjs';
 import { readJson } from './fsafe.mjs';
 
-export const WHATS = ['status', 'next', 'digest'];
+export const WHATS = ['status', 'next', 'digest', 'page'];
 export const DISCORD_MAX = 2000;
 export const RETRY_MAX_MS = 30000;
 const STATE = (root) => path.join(root, '.studio', 'report-post.json');
@@ -163,13 +163,14 @@ export async function postFiles(url, { content = '', files = [] } = {}, { root =
 export async function reportText(what, { root = REPO_ROOT, now = Date.now() } = {}) {
   if (what === 'status') return { text: (await (await import('./brief-status.mjs')).briefStatus({ now, peek: true, root })).text };
   if (what === 'next') return { text: (await (await import('./next-board.mjs')).nextBoard({ root, now })).text };
+  if (what === 'page') return { text: await (await import('./owner-page.mjs')).pageText({ root, now }) };
   if (what === 'digest') {
     const d = await import('./digest.mjs');
     const file = d.digestFile(d.localDate(now), root);
     try { if (fs.existsSync(file)) return { text: fs.readFileSync(file, 'utf8').trim() }; } catch {}
     return { text: (await d.buildDigest({ now, root })).text.trim() };
   }
-  return { why: `unknown report "${what}" (status, next or digest)` };
+  return { why: `unknown report "${what}" (status, next, digest or page)` };
 }
 
 /**
@@ -179,7 +180,7 @@ export async function reportText(what, { root = REPO_ROOT, now = Date.now() } = 
 export async function postReport({ what = 'status', dryRun = false, env = process.env, root = REPO_ROOT, now = Date.now(), auto = false, text = null, deps = {} } = {}) {
   let hook = null;
   try {
-    if (!WHATS.includes(what)) return { ok: false, what, why: `unknown report "${what}": use status, next or digest` };
+    if (!WHATS.includes(what)) return { ok: false, what, why: `unknown report "${what}": use status, next, digest or page` };
     hook = webhookFrom(env, root);
     let body = text;
     if (body === null) { const r = await reportText(what, { root, now }); if (r.why) return { ok: false, what, why: r.why }; body = r.text; }
@@ -279,7 +280,7 @@ export async function reportPass({ root = REPO_ROOT, env = process.env, now = Da
 
 /** The CLI: returns the exit code, never calls process.exit (2.77.1, M4: the Windows libuv exit race, see exit-drain.mjs). */
 export async function reportCli(argv = process.argv.slice(2)) {
-  const usage = 'Usage: npm run report -- post [--what status|next|digest] [--dry-run]   (posts to STUDIO_REPORT_WEBHOOK; STUDIO_REPORT_FORMAT=discord|slack|json)';
+  const usage = 'Usage: npm run report -- post [--what status|next|digest|page] [--dry-run]   (posts to STUDIO_REPORT_WEBHOOK; STUDIO_REPORT_FORMAT=discord|slack|json)';
   if (argv.includes('--help') || argv.includes('-h')) { console.log(usage); return (0); }
   if (argv[0] !== 'post') { console.error(usage); return (2); }
   const what = argv.includes('--what') ? String(argv[argv.indexOf('--what') + 1] || '') : 'status';
