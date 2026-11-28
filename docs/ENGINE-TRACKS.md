@@ -498,3 +498,14 @@ runs (default 3), handing back the lanes still in the red range instead of re-ru
 names can be read, the bisect is the full search it was.
 
 **Cleaning up after landings (2.83).** `npm run lanes -- prune` also removes engine lane folders (`.lanes/engine/<task>`) whose commit is already on the engine's target branch and that hold nothing unsaved (no changed tracked files, no untracked files that are not git-ignored), one line per lane, with `--dry-run` respected; it uses plain `git worktree remove` (never forced), so git itself keeps a folder it will not release, and a lane sitting on the target's own tip is kept until the target moves on. `engines.<x>.builds` (owner's file) is `{ "dir": "<absolute folder>", "keep": 3, "pattern": "gate-*" }`: `node harness/engine-clean.mjs builds [--engine x] [--dry-run]` keeps the newest `keep` build folders matching `pattern` (newest by name, direct children only, never links), removes the rest, and writes `LATEST.txt` with the newest one's path; it refuses a relative folder, a filesystem root, the home folder, the studio or its parents, and a pattern with fewer than 3 literal characters before the first `*`. `STUDIO_ENGINE_KEEP_BUILDS` overrides `keep` (`0` or `off`: no pruning). `node harness/engine-clean.mjs lanes` runs the lane part alone.
+
+## Proved on a real engine (3.0)
+
+Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downloads anything on your machine.
+
+- `npm run check:engine-train` (`scripts/check-engine-train.mjs`, the `engine-godot` job): builds a studio and a small Godot 4
+  engine repository in a temp folder, queues three lanes with the board's commands (two green, one with a failing test),
+  and runs `task train --engine godot`. It checks that the green lanes are on the target and done, that the red lane
+  was handed back naming its failing test, and that the land log has the engine's version line. It needs `STUDIO_GODOT`;
+  without it, it prints `SKIPPED: STUDIO_GODOT is not set` and exits 0. `--stand-in` swaps the engine for a tiny script,
+  which tests the script itself, not Godot.

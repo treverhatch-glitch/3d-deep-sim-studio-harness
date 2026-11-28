@@ -102,6 +102,9 @@ jobs:
           echo "STUDIO_GODOT=$RUNNER_TEMP/godot/Godot_v4.5.1-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Godot template parity and gate
         run: node scripts/check-engine-template.mjs
+      # 3.0: the engine merge train against this real Godot: two green lanes land, a red one is handed back by test name.
+      - name: Engine merge train with a real Godot
+        run: node scripts/check-engine-train.mjs
 
   # 2.46.0: the Unity template's sim with plain .NET (no editor, no licence): purity, its tests, parity with the web game.
   engine-unity-sim:
