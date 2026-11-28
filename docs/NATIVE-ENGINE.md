@@ -183,8 +183,11 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   rule test(s): <first test>`, role `engine-porter`, P1, on the engine track, with the failing names in its handoff note,
   and writes `task.train.<x>.target_red_task` (warn). It is filed once per distinct red: a list that shares half or more
   of its names with an open red is the same red. The record is `.studio/engine/<x>-target-red.json`; a green result from
-  the same source clears it, a done or dropped task lets the next red file a new one. `train status` shows
-  `Target red: T-xxx`. `STUDIO_ENGINE_TARGET_RED_TASK=off` files nothing.
+  3.00: an entry goes when a later run ran all its tests and they passed (a full land run, a by-name land run
+  that named them all, a full rules run), with one `target_red_cleared` event that says why. A run red on one of its
+  tests keeps it with a new `redAt`. If no run can say so, it goes after `engines.<x>.knownRedDays` (default 7) with no
+  red and 5 land runs ("not red in N runs since <date>"). A done or dropped task lets the next red file a new one.
+  `train status` shows `Target red: T-xxx (n test(s), from <source>, <d> day(s) old ...)`. `STUDIO_ENGINE_TARGET_RED_TASK=off` files nothing.
 - Each batch writes one `engine.rules` event (runs, minutes, lanes kept and refused).
 - **A lane's own check.** `task done` runs an engine check only when `"quickCheck"` is set: set it to a compile (for
   Unity `dotnet build tools/SimTests`), which takes seconds and stops a lane that does not compile outside the editor;
@@ -607,10 +610,12 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   nothing else is red. Each use is a `task.train.<x>.known_red` event naming the tests and the probe that proved them.
   After a probe found the target red, the train tries one more run by name with them named before it waits for the
   target. Never a test that is not on `flakyTests`; nothing is ever left out by the harness itself.
-- **The flake record (2.86).** `.studio/train/<x>-flakes.json` keeps, per listed flaky test, the land runs whose
-  result for it is known (it failed, or the run passed with it in: a full Play Mode stage, a full run, a retry or probe
-  that named it) and its reds, and the last probe on the target. `train status` says "<test> red in R of N land runs:
-  fix it or it will keep costing runs" once it has been red twice.
+- **The flake record (2.86).** `.studio/train/<x>-flakes.json` keeps, per listed flaky test, the outcome of its
+  last 20 land runs, none older than 7 days (a run counts when its result for the test is known: it failed, or the run
+  passed with it in: a full Play Mode stage, a full run, a retry or probe that named it), and the last probe on the
+  target. `train status` says "<test> red in R of the last N land runs (last red 23 Nov): fix it or it will keep costing
+  runs" while one run in the window is red; a test with none is not listed. The code is `harness/engine-flakes.mjs`; the
+  file of 3.0 and older (counts for ever) is read as a window that starts at its last red when that is inside 7 days.
 - **The green record (2.86).** `.studio/train/<x>-green.json` (200 at most) keeps the trees of runs of the target alone
   that passed (tree, target tip, kind: a probe of which tests, or the full run). The same run on the same target is not
   run again (`task.train.<x>.green_reused`, and the log says so). A landing run is not looked up: once it passes, the

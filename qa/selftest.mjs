@@ -5610,6 +5610,14 @@ if (inShard('selftest-300f')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.00 (d): a known red clears on evidence or by age, flaky rates are over a window.
+if (inShard('selftest-300d')) {
+  const dir = copyRepo();
+  const { selftest300D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-300d.mjs')).href);
+  await selftest300D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
