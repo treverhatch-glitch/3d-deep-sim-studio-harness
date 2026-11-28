@@ -2058,11 +2058,12 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     let fullCancelled = false;
     if ((fullFirst || rulesFirst) && await fullsOnTarget('idle')) { hold(set, { status: 'cancelled', why: 'the train was cancelled during the full run' }); fullCancelled = true; }
     // The rounds still to run, in order (a round starts with a complete land run of its lanes).
-    // 2.99 (a): engines.<x>.landParts (off by default): a green batch of lanes whose Play Mode class is skip and lanes that
-    // need a play run lands in two rounds, the skip lanes first (no Play Mode), then the rest on the moved target. Only when
+    // 2.99 (a): engines.<x>.landParts (3.00: on unless false): a green batch of lanes whose Play Mode class is skip and lanes
+    // that need a play run lands in two rounds, the skip lanes first (no Play Mode), then the rest on the moved target. Only when
     // part 1 keeps its green cheaply: its tree checked again (recheck) must reuse kept shards or parts, PART_RECHECK_MIN at most.
+    // Without play.focus every lane is class full: nothing is split and nothing is said.
     const parts = await (async () => {
-      if (s.cfg.landParts !== true || !rulesGreen || set.length < 2) return null;
+      if (s.cfg.landParts === false || !rulesGreen || set.length < 2) return null;
       const skip = set.filter((l) => laneClass({ repo, target, cfg: s.cfg, lane: l }) === 'skip');
       const rest = set.filter((l) => !skip.includes(l));
       if (!skip.length || !rest.length) return null;
