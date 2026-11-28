@@ -217,6 +217,18 @@ so its owner brings the target in while the work is fresh; a lane that became em
 It does not run while a train runs (the train does its own test). A pass costs one `git merge-tree` per lane whose
 target moved (a few more for a lane that conflicts); the record is `.studio/engine/<x>-queue-check.json`.
 
+3.00 (k): a queued lane does not block new work on its folders. Once queued, its branch no longer changes, so it lets
+go of its folder claims. A new engine task whose folders meet the queued lane's starts built on it (stacked): its
+worktree is cut from the queued head, not the target, and it waits for that lane (`task after`; `studio/task-holds.json`
+`stackedOn`). Its start is not held for it. A train lands the two together when the base comes earlier in the batch
+(a base queued again goes ahead of the lanes built on it). A stacked lane never lands on a tree without its base: when
+the base is handed back, parked or closed without landing, the stacked lane stays queued, is not blamed, its task gets
+one held event, and `train status` and `task show` say "T-b is built on T-a, which was handed back: it waits". A person
+ends a stack with `npm run task -- after T-b --remove T-a --by <name>`. Only one level by default:
+`"stackDepth": 1` (0 turns stacking off; a task whose folders meet a lane that is itself stacked starts from the target
+as before and its brief says why). Only a task whose engine branch does not exist yet is stacked. Web lanes (the game
+merge train) are not stacked.
+
 2.78.2 (item 18): `task done --train` on an engine pass it can't queue says why and exits 1 (a
 `task.train.not_queued` event), never going on as a studio lane in silence. The reasons
 (`harness/engine-tracks.mjs engineTrainVerdict`) are: an engine-porter task whose track names no engine (or with

@@ -36,7 +36,7 @@ import { taskType } from './done-check.mjs';
 import { listLocks, release, claim, renewOwner, tooBroad, holderGone } from './lock.mjs';
 import { AGY_STREAM_FLAGS, agyStreamOn, agyStreamWanted, userLine, driveAgyStream, taskStillOpen, streamFailure, readStreamRecord, writeStreamRecord, streamRecordHolds, STREAM_RECORD } from './agy-stream.mjs';
 import { savePatch } from './wip.mjs';
-import { laneList, laneEntries, readHolds, laneOf } from './task-hold.mjs';
+import { laneList, laneEntries, readHolds, laneOf, cooldown, inAnyTrain, stackFor, recordStack } from './task-hold.mjs';
 import { regionOnlyFiles } from './lane-regions.mjs';
 import { engineLaunch, syncEngineTarget, engineWork, targetMergeCommand, engineTask, isEngineRole } from './engine-tracks.mjs';
 import { mainRoot, laneWantsCopy, lanelessWantsCopy, laneShareDirs, createLaneCopy, removeLaneCopy, unmerged, rememberTaskBranch, worktreeSupport, isLaneWorktree, LANES_DIR, laneLive } from './worktree.mjs';
@@ -54,7 +54,6 @@ import { rescueOf, rescueModelFor } from './rescue.mjs';
 import { reviewLaunch, studioRoot } from './review-family.mjs';
 import { toolForModel, toolByShape, toolMismatch, toolCapabilities } from './model-tool.mjs';
 import { startReviewAsk } from './review-ask.mjs';
-import { cooldown, inAnyTrain } from './task-hold.mjs';
 import { mapStale, writeMap } from './map.mjs';
 import { pitfallsForPrompt } from './pitfalls.mjs';
 import { recordFollow } from './scorecard.mjs';
@@ -2262,8 +2261,13 @@ export function agentLog(agent, tail = 60, { raw = false } = {}) {
 export function launchEngineLane({ task, agent, role = null }) {
   if (!task || /^(off|0|false|no)$/i.test(String(process.env.STUDIO_ENGINE_LANES || ''))) return null;
   try {
-    const r = engineLaunch({ task, agent, role });
+    // 3.00 (k): a task whose folders a lane frozen in the engine queue holds is built on that lane (stacked) and waits for it.
+    let plan = null;
+    try { plan = stackFor(task, { q: parseNextQueue() }); } catch { plan = null; }
+    const r = engineLaunch({ task, agent, role, from: plan?.base ? { task: plan.base, branch: plan.branch, head: plan.head } : null });
     if (!r) return null;
+    if (r.stacked && !r.error) recordStack(task, plan, agent);
+    else if (plan?.not && !r.error) r.note = `${r.note || ''} (Not stacked: ${plan.not}.)`.trim();
     // No worktree means no code access: the launch is refused (runAgent), it never runs blind.
     if (r.error) { emitEvent({ type: 'engine.lane', agent, task, status: 'warn', msg: `${agent}: no engine worktree for ${task}: ${r.error}`.slice(0, 400) }); return { note: `Your task is an engine pass, but its worktree couldn't be made: ${r.error}. Fix that first, or hand it back with a note.`, refuse: r.error }; }
     emitEvent({ type: 'engine.lane', agent, task, msg: `${agent}: ${task} works in ${r.dir.split(path.sep).join('/')} on ${r.branch}${r.created ? ' (new)' : ''}${r.sparse?.length ? ` (sparse: ${r.sparse.join(', ')})` : ''}`.slice(0, 400), meta: { dir: r.dir, branch: r.branch, repo: r.repo, ...(r.sparse?.length ? { sparse: r.sparse } : {}) } });

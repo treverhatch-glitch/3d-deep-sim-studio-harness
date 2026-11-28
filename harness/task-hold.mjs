@@ -20,8 +20,10 @@ import { WORKER_NAME, DECIDER_ROLES, ownerStandInRole } from './permission.mjs';
 import { ownerType } from './reclassify.mjs';
 import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
 import { sameBlocker, attemptsRefuse } from './attempts.mjs';
-import { hhmm, readJsonOrNull as readJ } from './helpers.mjs';
+import { hhmm, readJsonOrNull as readJ, gitInDirOf, short8 } from './helpers.mjs';
 import { mainRoot } from './worktree.mjs';
+import { engineTask, engineTarget, engineRepo } from './engine-tracks.mjs';
+import { listLocks, release } from './lock.mjs';
 import { pinnedTask } from './task-pin.mjs';
 import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
 
@@ -96,6 +98,100 @@ export function setHold(id, patch, { by = 'producer', msg = '', meta = null } = 
 const doneIds = (q) => new Set(q.done.map((t) => t.id));
 /** The tasks a task's "after" hold still waits for (not done; a chain tail does not wait for its own chain). */
 export const afterWaits = (taskId, q, holds = readHolds()) => (holds[taskId]?.after || []).filter((id) => !doneIds(q).has(id) && !(holds[taskId]?.chainTail?.chain || []).includes(id));
+/**
+ * 3.00 (k): a stacked task: its engine worktree was cut from a queued lane's head (holds[id].stackedOn { task, engine,
+ * branch, head }), and it waits for that lane (task after). The stack holds while the base is on its --after list.
+ */
+export const stackOf = (taskId, holds = readHolds()) => { const s = holds[taskId]?.stackedOn; return s?.task && (holds[taskId].after || []).includes(s.task) ? s : null; };
+const queuedIn = (root, engine) => { const q = readJ(path.join(root, '.studio', 'train', `${engine}-queue.json`)); return Array.isArray(q) ? q.filter((e) => e?.task) : []; };
+/** Where a stack's base is: landed (its head is on the target), queued, parked, closed (done, not landed) or handed back. */
+export function baseState(st, q, holds = readHolds(), root = mainRoot()) {
+  try {
+    const repo = engineRepo(st.engine, { root });
+    const target = engineTarget(st.engine, { root }).cfg?.target;
+    if (repo && target && gitInDirOf(repo)('merge-base', '--is-ancestor', st.head, `refs/heads/${target}`).status === 0) return 'landed';
+  } catch { /* not landed as far as can be told */ }
+  if (queuedIn(root, st.engine).some((e) => e.task === st.task)) return 'queued';
+  if (holds[st.task]?.parked && !parkOver(holds[st.task].parked.until, doneIds(q || { done: [] }))) return 'parked';
+  return (q?.done || []).some((t) => t.id === st.task) ? 'closed' : 'handed back';
+}
+/** The task-after waits that hold a start: a stack base waiting frozen in a queue (or landed) does not. */
+const startWaits = (taskId, q, holds) => { const st = stackOf(taskId, holds); const w = afterWaits(taskId, q, holds); return st && w.includes(st.task) && ['queued', 'landed'].includes(baseState(st, q, holds)) ? w.filter((x) => x !== st.task) : w; };
+/** 3.00 (k): the line the board, the brief and `train status` give a stacked task; '' when it is not stacked. */
+export function stackLine(taskId, q, holds = readHolds(), root = mainRoot(), state = null) {
+  const st = stackOf(taskId, holds);
+  if (!st) return '';
+  const b = st.task;
+  const s = state || baseState(st, q, holds, root);
+  if (s === 'landed') return `${taskId} was built on ${b}, which has landed: it lands like any other lane.`;
+  if (s === 'queued') return `${taskId} is built on ${b} (queued for the ${st.engine} train at ${short8(st.head)}): do not rebase; it lands after ${b}, in the same train when ${b} goes first. If ${b} is handed back you will be told.`;
+  const end = `a person can end the stack (npm run task -- after ${taskId} --remove ${b} --by <name>; it then lands with ${b}'s commits)`;
+  if (s === 'parked') return `${taskId} is built on ${b}, which is parked: it waits; it lands after ${b} once ${b} is queued again, or ${end}.`;
+  if (s === 'closed') return `${taskId} is built on ${b}, which was closed without landing the commits ${taskId} holds (${short8(st.head)}): it waits; ${end}, or it is rebuilt on the target.`;
+  return `${taskId} is built on ${b}, which was handed back: it waits until ${b} is queued again and lands after it; if ${b}'s fix changes the same lines, the train says so and npm run engine -- merge ${taskId} brings it in.`;
+}
+/**
+ * 3.00 (k): why a queued lane must not land now (the train's pick, its land-run check and `train status`), or ''.
+ * `order`: the lanes (or tasks) in this pick, in landing order. A stack base counts as there when it has landed, or is
+ * queued and comes earlier in `order`: a stacked lane never lands on a tree that does not hold its base.
+ */
+export function laneWaits(taskId, board, order = null, holds = readHolds(), root = mainRoot()) {
+  const w = afterWaits(taskId, board, holds);
+  const st = stackOf(taskId, holds);
+  if (!st) return w.length ? `waits for ${w.join(', ')} (task after)` : '';
+  const pos = (t) => (order || []).findIndex((x) => (x?.task ?? x) === t);
+  const s = baseState(st, board, holds, root);
+  const there = s === 'landed' || (s === 'queued' && pos(st.task) >= 0 && pos(st.task) < pos(taskId));
+  if (!there) return s === 'queued' ? `waits for ${st.task} (task after; it is built on it)` : stackLine(taskId, board, holds, root, s).replace(/\.$/, '');
+  const rest = w.filter((x) => x !== st.task);
+  return rest.length ? `waits for ${rest.join(', ')} (task after)` : '';
+}
+/** 3.00 (k): engines.<x>.stackDepth, how many queued lanes a stack may stand on (1; 0 turns stacking off). */
+export const stackDepthOf = (engine, root = mainRoot()) => { const v = Number(engineTarget(engine, { root }).cfg?.stackDepth ?? 1); return Number.isFinite(v) && v >= 0 ? Math.floor(v) : 1; };
+/** 3.00 (k): how deep a stack on queued lane `base` would stand (1: base is not built on a lane that waits to land). */
+const depthOn = (base, q, holds, root) => { let d = 1; for (let at = base; d < 9; d += 1) { const s = stackOf(at, holds); if (!s || baseState(s, q, holds, root) === 'landed') break; at = s.task; } return d; };
+/** 3.00 (k): can a new task of `engine` be built on `other` now (frozen in that engine's queue, within the depth)? */
+export const stackableOn = (other, engine, { q = null, holds = readHolds(), root = mainRoot() } = {}) => Boolean(engine) && queuedIn(root, engine).some((e) => e.task === other) && depthOn(other, q, holds, root) <= stackDepthOf(engine, root);
+/**
+ * 3.00 (k): the queued lane a new engine task is built on: the one lane frozen in its engine's queue whose folders meet
+ * its own, within engines.<x>.stackDepth; only while the task's engine branch does not exist yet. { base, engine,
+ * branch, head, depth } | { not: why it starts from the target as before } | null (no queued lane meets it).
+ */
+export function stackFor(taskId, { q, lane, holds = readHolds(), events = readRecentEvents(20000), root = mainRoot() } = {}) {
+  const rec = engineTask(taskId, { root, events });
+  const mine = lane === undefined ? laneOf(taskId, events, holds) : lane;
+  if (!rec?.engine || !mine) return null;
+  const hits = queuedIn(root, rec.engine).filter((e) => e.task !== taskId && e.head && (() => { const l = laneOf(e.task, events, holds); return Boolean(l) && lanesClash(l, mine); })());
+  if (!hits.length) return null;
+  const repo = engineRepo(rec.engine, { root });
+  const branch = rec.branch || `${rec.engine}/${String(taskId).toLowerCase()}`;
+  if (!repo || gitInDirOf(repo)('rev-parse', '--verify', '--quiet', `refs/heads/${branch}`).status === 0) return null;
+  // Several: one of them must hold the others (a stack on them), so its branch has all their work.
+  const under = (t) => { const out = []; for (let s = stackOf(t, holds); s && out.length < 9; s = stackOf(s.task, holds)) out.push(s.task); return out; };
+  const e = hits.find((h) => hits.every((x) => x === h || under(h.task).includes(x.task)));
+  if (!e) return { not: `its folders are in ${hits.length} queued lanes (${hits.map((x) => x.task).join(', ')}) that are not built on each other; a stack has one base, so it starts from the target as before` };
+  const depth = depthOn(e.task, q, holds, root);
+  const max = stackDepthOf(rec.engine, root);
+  if (depth > max) return { not: `${e.task} is itself built on a queued lane, and engines.${rec.engine}.stackDepth is ${max}: it starts from the target as before` };
+  return { base: e.task, engine: rec.engine, branch: e.branch, head: e.head, depth };
+}
+/** 3.00 (k): record the stack once the worktree is cut from the base: the task waits for it (task after). */
+export function recordStack(taskId, plan, by = 'launcher') {
+  const after = [...new Set([...(readHolds()[taskId]?.after || []), plan.base])];
+  return setHold(taskId, { after, stackedOn: { task: plan.base, engine: plan.engine, branch: plan.branch, head: plan.head, depth: plan.depth, at: new Date().toISOString() } }, { by, msg: `${taskId} is built on ${plan.base} (queued, ${plan.branch} at ${short8(plan.head)}): its engine worktree starts from that branch and it lands after ${plan.base}`, meta: { after, via: 'stack' } });
+}
+/**
+ * 3.00 (k): a lane frozen in an engine queue lets go of its folder claims (its branch no longer changes), so a new task on
+ * those folders can start, built on it. Only the path claims of its owners (and its task claim's) that meet the lane.
+ */
+export function releaseFrozenPaths(taskId, owners = [], { lane = laneOf(taskId) } = {}) {
+  if (!lane) return [];
+  const locks = listLocks();
+  const who = new Set([...owners, locks.find((l) => l.key === `task:${taskId}`)?.owner].filter(Boolean));
+  const out = [];
+  for (const l of locks) if (who.has(l.owner) && l.key.startsWith('path:') && lanesClash(l.key.slice(5), lane) && release(l.key, l.owner).released) out.push(l.key);
+  return out;
+}
 /** 2.77.3 (B-115): a clock time as UTC with the zone named, like every other time the studio prints. */
 export const utcHm = (iso) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
 
@@ -151,7 +247,7 @@ export function inAnyTrain(taskId, { stateDir = STUDIO_STATE_DIR } = {}) {
     if (!m) continue;
     const q = readJ(path.join(stateDir, 'train', n));
     const e = Array.isArray(q) ? q.find((x) => x?.task === taskId) : null;
-    if (e) return { via: 'train', engine: m[1], by: e.agent || `the ${m[1]} train`, why: `queued for the ${m[1]} train${e.branch ? ` (branch ${e.branch})` : ''}${e.at ? ` since ${String(e.at).slice(0, 16)}` : ''}`, at: e.at || null };
+    if (e) return { via: 'train', engine: m[1], branch: e.branch || null, head: e.head || null, by: e.agent || `the ${m[1]} train`, why: `queued for the ${m[1]} train${e.branch ? ` (branch ${e.branch})` : ''}${e.at ? ` since ${String(e.at).slice(0, 16)}` : ''}`, at: e.at || null };
   }
   let locks = [];
   try { locks = fs.readdirSync(path.join(stateDir, 'locks')); } catch {}
@@ -309,7 +405,7 @@ export function holdReason(taskId, q, now = Date.now(), holds = readHolds(), rol
   if (h.parked && !parkOver(h.parked.until, done, now)) return `parked by ${h.parked.by}${h.parked.why ? `: ${h.parked.why}` : ''}${h.parked.until ? ` (until ${h.parked.until})` : ''}${h.parked.note ? ` (don't unpark until: ${h.parked.note})` : ''}`;
   // 2.67.0 (f): a chain tail (filed by the merge train) is stacked on the chain it fixes, which waits for it: that
   // --after orders the landing (harness/train-deps.mjs), it doesn't hold the tail's start.
-  const waiting = afterWaits(taskId, q, holds);
+  const waiting = startWaits(taskId, q, holds);
   if (waiting.length) return `waits for ${waiting.join(', ')}`;
   if (h.until && Date.parse(h.until) > now) return `blocked until ${hhmm(h.until)}${h.why ? `: ${h.why}` : ''}`;
   // 2.77.3 (B-115): a stop's cooldown keeps the stopped role from restarting at once; another role (a reviewer) can start.
@@ -329,7 +425,7 @@ export function holdOwner(taskId, q, now = Date.now(), holds = readHolds(), hold
   const h = holds[taskId] || {};
   if (h.needsYes) return { owner: 'the dev', why };
   if (h.parked && !parkOver(h.parked.until, doneIds(q), now)) return { owner: h.parked.by || 'the Producer', why };
-  const waiting = afterWaits(taskId, q, holds);
+  const waiting = startWaits(taskId, q, holds);
   if (waiting.length) return { owner: holders.get(waiting[0]) || (q.inProgress.some((t) => t.id === waiting[0]) ? 'its builder' : 'the queue (not started yet)'), why };
   if (h.cooldownUntil && Date.parse(h.cooldownUntil) > now) return { owner: h.cooldownBy || 'the Producer', why };
   return { owner: h.by || 'the clock', why };
