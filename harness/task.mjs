@@ -1718,7 +1718,7 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
   if (['change', 'system'].includes(taskType({ title, role }))) meta = { ...meta, build: true };
   // Overlap with open tasks' lanes, lanes in flight and near-duplicate titles (harness/task-overlap.mjs).
   // Advisory unless STUDIO_OVERLAP=block. A planner's split and a rescue's pieces overlap their parent on purpose.
-  const ov = overlap && !meta.splitOf && !fromRescueMeta(meta) ? overlapCheck({ title, role, meta, phase: 'add', agent, board: parseNextQueue() }) : { found: [], lines: [], block: false };
+  const ov = overlap && !meta.splitOf && !meta.splits && !fromRescueMeta(meta) ? overlapCheck({ title, role, meta, phase: 'add', agent, board: parseNextQueue() }) : { found: [], lines: [], block: false };
   if (ov.block) return { error: 'overlap', message: ov.lines.join('\n') };
   if (ov.lines.length) gate.warnings.push(...ov.lines);
   // 2.85 (f): a fix of a vision fix (causedBy/fixOf) is one too; a vision fix carries a [vision] mark in its title, as a
@@ -1764,8 +1764,8 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
   // (.studio/engine/tasks.json), not only in the task.added meta (which can fall out of the last 20000 events).
   recordEngineTaskAtAdd(newTask.id, meta);
   let split = null;
-  if (role === 'builder' && Number(meta.size) > SIZE_CAP && !meta.splitOf) {
-    split = addTask({ title: `Split ${newTask.id} into builder tasks of size ${SIZE_CAP} or less: ${title}`.slice(0, 200), role: 'planner', priority: newTask.priority, agent, meta: { splitOf: newTask.id, infra: true, origin: meta.origin === 'dev-asked' ? 'dev' : undefined, asked: meta.asked, promoted: true } });
+  if (role === 'builder' && Number(meta.size) > SIZE_CAP && !meta.splitOf && !meta.splits) {
+    split = addTask({ title: `Split ${newTask.id} into builder tasks of size ${SIZE_CAP} or less: ${title}`.slice(0, 200), role: 'planner', priority: newTask.priority, agent, meta: { splits: newTask.id, infra: true, origin: meta.origin === 'dev-asked' ? 'dev' : undefined, asked: meta.asked, promoted: true } });
     if (split?.id) {
       setHold(newTask.id, { after: [...new Set([...(readHolds()[newTask.id]?.after || []), split.id])] }, { by: agent, msg: `${newTask.id} (size ${meta.size}) waits for its split ${split.id}` });
       emitEvent({ type: 'task.split_needed', agent, task: newTask.id, to: 'planner', msg: `${newTask.id} is size ${meta.size} (builder cap ${SIZE_CAP}): ${split.id} splits it`, meta: { split: split.id, size: meta.size } });
@@ -2708,7 +2708,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const et = await import('./engine-tracks.mjs');
       // `track <ID> web` sets a task back to the web track; for an engine porter "web" is no track (refused below).
       if (asked.toLowerCase() === 'web' && all.find((t) => t.id === arg1)?.role !== 'engine-porter') {
-        const webNo = laneRefusal(by);
+        const webNo = laneRefusal(by, process.env, { task: arg1 });
         if (webNo) { console.error(webNo.replace(/set a task's lane|sets lanes/g, 'set a task\'s track')); process.exit(1); }
         const was = et.engineTask(arg1)?.track || et.rawTrack(arg1) || 'none';
         et.setEngineTask(arg1, { engine: null, track: 'web', inferred: null, normalized: null, setBy: by });
@@ -2732,7 +2732,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const want = rt.track;
       const engine = rt.engine;
       if (rt.normalized) console.log(`"${asked}" is read as ${want} (the engine it names).`);
-      const trackNo = laneRefusal(by);
+      const trackNo = laneRefusal(by, process.env, { task: arg1 });
       if (trackNo) { console.error(trackNo.replace(/set a task's lane|sets lanes/g, 'set a task\'s engine track')); process.exit(1); }
       const rec = et.setEngineTask(arg1, { engine, track: want, inferred: null, normalized: rt.normalized ? { from: asked, at: new Date().toISOString() } : null, setBy: by });
       emitEvent({ type: 'task.track', agent: by, task: arg1, msg: `${by}: ${arg1} is an engine pass on ${want}${rt.normalized ? ` (given as "${asked}")` : ''}`, meta: { track: want, ...(rt.normalized ? { given: asked } : {}) } });
@@ -2777,7 +2777,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         console.error(`Usage: npm run task -- lane ${arg1} <folder> [<folder>…] [--by <name>]   (or "all" / "none": the whole game, no other builder runs beside it)`);
         process.exit(1);
       }
-      const laneNo = laneRefusal(by);
+      const laneNo = laneRefusal(by, process.env, { task: arg1, broad: ['none', 'all', '.'].includes(folder) || typeof flags.wide === 'string' });
       if (laneNo) { console.error(laneNo); process.exit(1); }
       // Kept as written, regions too (path/sim.ts#symbol: harness/lane-regions.mjs).
       const laneEngine = (() => { try { return engineTaskOf(arg1)?.engine || null; } catch { return null; } })();
