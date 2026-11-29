@@ -3,7 +3,7 @@
  * scripts/bench-train.mjs: a yardstick for the engine train. How many tasks land a day on a busy studio's workload?
  *
  *   node scripts/bench-train.mjs [--profile <file>] [--harness <checkout>] [--against <checkout>] [--scale <ms per
- *     simulated minute>] [--hours N] [--seed N] [--json]
+ *     simulated minute>] [--hours N] [--seed N] [--logs <dir>] [--json]
  *
  * Builds a studio from a harness checkout (this one, or --harness) and a made-up engine repo in a temp folder, then
  * drives the real train through its command line only: lanes arrive on a seeded clock, stand-ins sleep for the land
@@ -206,7 +206,7 @@ function laneText(profile, l) {
   return `lane ${l.n} (${l.cls})\n${l.red ? `BENCH-RED ${l.red} ${test}\n` : ''}`;
 }
 
-async function benchOne(H, profile, { scale, hours, seed, log }) {
+async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
   const version = JSON.parse(fs.readFileSync(path.join(H, 'package.json'), 'utf8')).version;
   const E = profile.engine;
   const T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bench-train-')));
@@ -309,8 +309,11 @@ async function benchOne(H, profile, { scale, hours, seed, log }) {
   } finally {
     // The train, a check ahead it left running (its log names the pid) and any stand-in still asleep.
     if (train && !train.exited) killTree(train.child.pid, T);
-    const logs = fs.readdirSync(T).filter((f) => /^train-\d+\.log$/.test(f)).map((f) => fs.readFileSync(path.join(T, f), 'utf8')).join('\n');
-    for (const m of logs.matchAll(/\(pid (\d+)\)/g)) killTree(Number(m[1]), T);
+    const names = fs.readdirSync(T).filter((f) => /^train-\d+\.log$/.test(f));
+    // --logs: the train logs are copied out before the temp folder goes (one folder per checkout run).
+    if (logs) { const d = path.join(logs, `${path.basename(H)}-${Date.now()}`); fs.mkdirSync(d, { recursive: true }); for (const f of names) fs.copyFileSync(path.join(T, f), path.join(d, f)); log(`[bench] train logs copied to ${d}`); }
+    const text = names.map((f) => fs.readFileSync(path.join(T, f), 'utf8')).join('\n');
+    for (const m of text.matchAll(/\(pid (\d+)\)/g)) killTree(Number(m[1]), T);
     const ended = new Set(readLines(runsFile).map((r) => r.pid));
     try { for (const p of fs.readFileSync(pidsFile, 'utf8').split('\n').filter(Boolean)) if (!ended.has(Number(p))) killTree(Number(p), T); } catch { /* none started */ }
     for (const dir of [GW, R, S]) { try { git(R, 'worktree', 'prune'); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the folder goes with the temp root */ } }
@@ -325,12 +328,13 @@ async function main(argv) {
   const hours = Number(opt('--hours', profile.hours));
   const seed = Number(opt('--seed', 1));
   const json = argv.includes('--json');
+  const logs = opt('--logs', '') ? path.resolve(opt('--logs')) : '';
   const log = json ? () => {} : (m) => console.error(m);
   // --against is the baseline: its column comes first, and the difference is this one's minus its.
   const checkouts = [...(opt('--against') ? [path.resolve(opt('--against'))] : []), path.resolve(opt('--harness', ROOT))];
   for (const h of checkouts) if (!fs.existsSync(path.join(h, 'node_modules'))) { console.error(`[bench] ${h} has no node_modules: run npm ci there first`); process.exit(2); }
   const results = [];
-  for (const h of checkouts) results.push(await benchOne(h, profile, { scale, hours, seed, log }));
+  for (const h of checkouts) results.push(await benchOne(h, profile, { scale, hours, seed, log, logs }));
   console.log(json ? JSON.stringify(results, null, 2) : `${table(results)}\n(seed ${seed}, ${scale} ms per simulated minute, ${hours} simulated hours of arrivals)`);
 }
 
