@@ -1209,6 +1209,12 @@ function boardToDone(taskId, note, given = null) {
   return { target, q };
 }
 
+/** 3.10 (p): an approved outside item leaves the board (harness/outside.mjs); its integration tasks carry the work. */
+export function closeOutsideTask(taskId, note, agent) {
+  const { target } = boardToDone(taskId, note);
+  if (target) afterClose(target, agent, { msg: `Completed ${taskId}: ${note}`, meta: { outside: true } });
+}
+
 /** What every close does after the board move: the task.done event, records, rescues, the wave, a split parent. */
 function afterClose(target, agent, { msg, meta }) {
   clearAttempts(target.id); // 2.81 (b1): a finished task has nothing to hold back (harness/attempts.mjs)
@@ -2207,6 +2213,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.error('Usage: node harness/task.mjs done <TASK_ID> --agent <owner> [--check] [--train [--branch <Unity branch>]] [--note "..."] [--force --reason "<10+ chars>"]');
       process.exit(1);
     }
+    if ([...q.inProgress, ...q.backlog].some((t) => t.id === targetId && t.role === 'outside')) { console.error(`${targetId} is outside work: it closes when its delivery is approved (npm run task -- outside approve ${targetId} --by <owner>), never through task done or a train. Nothing was closed or queued.`); process.exit(1); }
     // Once the studio has an owner key (harness/approve.mjs), a forced done needs the owner's signed approval, and
     // --accepted-by comes from it, never from a flag an agent types.
     let forceApproval = null; // 2.84 (q): the force approval on file, for --force --train
@@ -2581,6 +2588,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(r.ok ? 0 : 1);
   }
 
+  if (cmd === 'outside') process.exit(await (await import('./outside.mjs')).outsideCli(flags, { addTask, parseNextQueue, closeOutsideTask, HANDOFF_DIR }));
+
   if (cmd === 'note') {
     const { addConductorNote } = await import('./conductor.mjs');
     const ids = new Set([...q.inProgress, ...q.backlog, ...q.done].map((x) => x.id));
@@ -2906,6 +2915,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
 
   if (cmd === 'add') {
     const title = [...flags._.slice(1), ...['start', 'claim', 'vision-fix'].filter((k) => typeof flags[k] === 'string').map((k) => flags[k])].join(' ');
+    if (flags.kind !== undefined) {
+      if (flags.kind !== 'outside') { console.error(`Unknown --kind "${flags.kind}": the one kind is outside (work done outside the harness, docs/OUTSIDE-WORK.md).`); process.exit(1); }
+      process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
+    }
     if (!title) {
       console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs|idea] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--idea I-001] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
       process.exit(1);

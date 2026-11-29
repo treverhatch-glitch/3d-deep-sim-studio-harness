@@ -54,6 +54,10 @@ export async function timedPasses({ now = Date.now(), since = now, last = {}, en
         const hb = (await pick('heartbeatPass', './heartbeat.mjs'))();
         if (hb?.actions?.length) log(`[heartbeat] ${hb.actions.join(' | ')}`);
       });
+      await one('outside', async () => {
+        const op = (await pick('outsidePass', './outside.mjs'))({ notice: (await import('./comm-notice.mjs')).queueNotice });
+        if (op?.actions?.length) log(`[outside] ${op.actions.join(' | ')}`);
+      });
     });
   }
   if (due('gamedev', gamedevEvery)) {
