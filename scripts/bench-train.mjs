@@ -322,6 +322,10 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
 }
 
 async function main(argv) {
+  // An option it does not know must never start a run that takes over an hour.
+  const KNOWN = ['--profile', '--harness', '--against', '--scale', '--hours', '--seed', '--logs', '--json'];
+  const odd = argv.filter((a) => a.startsWith('-') && !KNOWN.includes(a));
+  if (odd.length) { console.log(`${odd.every((a) => a === '--help' || a === '-h') ? '' : `Unknown option: ${odd.join(' ')}\n`}Usage: npm run bench:train -- [--profile <file>] [--harness <checkout>] [--against <checkout>] [--scale <ms per simulated minute>] [--hours N] [--seed N] [--logs <folder>] [--json]\nSee docs/BENCH.md. The default profile takes about 75 minutes per checkout.`); process.exit(odd.every((a) => a === '--help' || a === '-h') ? 0 : 2); }
   const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d; };
   const profile = loadProfile(path.resolve(opt('--profile', path.join(ROOT, 'qa', 'bench', 'busy-day.json'))));
   const scale = Number(opt('--scale', profile.scaleMs || 1000));
