@@ -366,7 +366,7 @@ const envWorkers = (env) => (Number(env.STUDIO_TEST_WORKERS) > 0 ? Math.floor(Nu
  * itself to what is free now (state.freeRamGb): its workers, then 1 GB + 0.45 GB each. Overrides: studio/machine-budget.json
  * "jobs", then opts.ramGb / vramGb / gpuOnly (heavy.mjs run --ram-gb, --vram-gb, --gpu-only).
  */
-export function jobClaim(kind, { root = process.cwd(), env = process.env, label = null, state = null, profile = null, ramGb, vramGb, gpuOnly, as = null, coming = undefined, extraJobs = [] } = {}) {
+export function jobClaim(kind, { root = process.cwd(), env = process.env, label = null, state = null, profile = null, ramGb, vramGb, gpuOnly, as = null, coming = undefined, extraJobs = [], studio = null } = {}) {
   const { env: e, jobs } = cfgEnv(root, env);
   const k = JOB_KINDS[kind] ? kind : 'heavy';
   const base = { ...JOB_KINDS[k], ...(jobs[k] && typeof jobs[k] === 'object' ? jobs[k] : {}) };
@@ -400,6 +400,8 @@ export function jobClaim(kind, { root = process.cwd(), env = process.env, label 
     if (ga.claim) Object.assign(out, ga.claim, { areaWhy: `the GPU area: ${ga.why}` });
     else out.areaWhy = `a machine:heavy slot: ${ga.why}`;
   }
+  // A studio kind (heavy-kinds.mjs kindNeed): its own name, memory (set or measured), GPU memory and threads.
+  if (studio) Object.assign(out, { kind: studio.kind, ramGb: studio.ramGb, ramSrc: studio.measured ? 'measured' : 'set', cpuThreads: studio.cpuThreads || out.cpuThreads, gpu: studio.gpuGb > 0 ? { vramGb: studio.gpuGb } : null });
   if (Number(ramGb) > 0) out.ramGb = Number(ramGb);
   if (vramGb !== undefined && vramGb !== null && vramGb !== '') out.gpu = Number(vramGb) > 0 ? { vramGb: Number(vramGb) } : null;
   if (gpuOnly !== undefined) out.gpuOnly = Boolean(gpuOnly);
@@ -460,7 +462,7 @@ export function admit(claim, state, { slots = 1, holders = [], kindMax = null, g
   const ram = Number(claim.ramGb) || 0;
   if (ram > 0 && fin(state.freeRamGb) && ram > state.freeRamGb + 1e-9) {
     if (fin(state.usableRamGb) && ram > state.usableRamGb && !state.ramHolders) alone = `needs ${r1(ram)} GB of RAM, more than the whole budget (${state.usableRamGb} GB): runs alone`;
-    else return { ok: false, area: 'ram', line: `waiting for RAM: needs ${r1(ram)} GB, ${state.freeRamGb} free (${state.totalRamGb ?? '?'} GB, ${state.reserveGb} GB kept back: STUDIO_RESERVE_RAM_GB; heavy claims ${state.claimedGb} GB)` };
+    else return { ok: false, area: 'ram', line: `waiting for RAM: needs ${r1(ram)} GB${claim.ramSrc === 'measured' ? ' (measured)' : ''}, ${state.freeRamGb} free (${state.totalRamGb ?? '?'} GB, ${state.reserveGb} GB kept back: STUDIO_RESERVE_RAM_GB; heavy claims ${state.claimedGb} GB)` };
   }
   const v = Number(claim.gpu?.vramGb) || 0;
   if (v > 0 && fin(state.freeVramGb) && v > state.freeVramGb + 1e-9) {
