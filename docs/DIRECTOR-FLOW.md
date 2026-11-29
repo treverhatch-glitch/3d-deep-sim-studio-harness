@@ -120,8 +120,8 @@ for the GitHub Actions runs on the commit and re-runs failed jobs once. If a job
   `CI_SUMMARY` in its environment;
 - writes `.studio/ci-watch.json`;
 - routes the result (2.64.0, docs/THREADS.md). With `STUDIO_THREADS=on`, a red run on a commit that a lane
-  queued or a train landed goes to that task's inbox. A commit with no task goes to the Producer's inbox. In
-  shadow mode (the default) it is only logged.
+  queued or a train landed goes to that task's inbox. A commit with no task goes to the Producer's inbox. With
+  threads off (the default) nothing is routed.
 
 Without the gh CLI, it says "CI not checked", never "green".
 

@@ -1606,7 +1606,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
       }
     } catch {
     }
-    // Route what happened since the last beat to the tasks' inboxes (harness/threads.mjs; shadow mode logs only).
+    // Route what happened since the last beat to the tasks' inboxes (harness/threads.mjs).
     try { sweepThreads({ lockMs: 1000 }); } catch { /* routing is a help, never a crash */ }
     const evMs = heartbeatEventMs();
     if (heartbeatDue(lastBeatEvent)) {

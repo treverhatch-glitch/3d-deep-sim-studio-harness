@@ -39,8 +39,8 @@ node harness/closed-loop.mjs
 npm run golden            # npm run golden -- --update after an intended change
 node qa/check-regressions.mjs
 node qa/vertical-slice.mjs
-npm run soak
-npm run selftest
+node qa/soak.mjs --seeds 8 --ticks 600
+node qa/selftest.mjs --only <unit ids>
 
 # Player journeys: play a whole game through public inputs, with a no-input control and a fresh-process reopen (docs/JOURNEYS.md)
 node qa/journey.mjs [--cartridge name]

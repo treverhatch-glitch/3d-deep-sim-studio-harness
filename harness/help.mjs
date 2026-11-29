@@ -30,6 +30,7 @@ const GROUPS = [
     ['verify', 'the gates for everyday work (--deep adds the harness self-checks)'],
     ['golden -- --update', 'new hashes after a sim change; commit them with it'],
     ['play:browser', 'a bot plays the browser build'],
+    ['reach -- <file>…', 'is a code file reachable from the game? (built but not wired)'],
     ['release', 'everything, before a merge'],
   ]],
   ['Numbers and notes', [
