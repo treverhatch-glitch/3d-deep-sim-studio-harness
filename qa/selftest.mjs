@@ -1556,15 +1556,9 @@ if (inShard()) {
   const g1 = run(dir, 'node scripts/check-engine.mjs', env);
   const g2 = run(dir, 'node scripts/check-engine.mjs', { ...env, BREAK: '1' });
   report('the engine gate passes a clean run and fails on a script error even when the engine exits 0', g1.status === 0 && /PASS Godot 4/.test(g1.stdout) && g2.status !== 0 && /1 script error/.test(g2.stderr), g1.stdout + g1.stderr + g2.stdout + g2.stderr);
-  // How the port is made is followed run by run: the engine log, and the run report's engine and token sections.
+  // How the port is made is followed run by run: the engine log.
   const elog = fs.existsSync(path.join(dir, 'studio/engine/LOG.md')) ? fs.readFileSync(path.join(dir, 'studio/engine/LOG.md'), 'utf8') : '';
-  fs.mkdirSync(path.join(dir, '.studio'), { recursive: true });
-  fs.appendFileSync(path.join(dir, '.studio/events.jsonl'), `${JSON.stringify({ ts: new Date().toISOString(), type: 'agent.session.start', agent: 'porter-s1', meta: { role: 'engine-porter' } })}\n${JSON.stringify({ ts: new Date().toISOString(), type: 'agent.session.end', agent: 'porter-s1', tokensIn: 10, tokensOut: 20, meta: { role: 'engine-porter', cacheRead: 1500000 } })}\n`);
-  const rto = path.join(tmpRoot, `results-engine-${n}`);
-  run(dir, `node harness/run-report.mjs --to "${rto}"`, env);
-  const rmade = fs.existsSync(rto) ? fs.readdirSync(rto) : [];
-  const rrep = rmade[0] ? fs.readFileSync(path.join(rto, rmade[0], 'REPORT.md'), 'utf8') : '';
-  report('the engine track keeps its own log (start, gate, parity) and the run report shows it, with cache reads per session by role', /track started: Godot 4/.test(elog) && /gate PASS/.test(elog) && /gate FAIL[^\n]*script error/.test(elog) && /parity FAIL on seeds/.test(elog) && /## Engine track[\s\S]*Gate: 1 passed, 1 failed/.test(rrep) && /\| engine-porter \| 1 \| 0 \| 1\.5M \|/.test(rrep), elog + rrep.slice(rrep.indexOf('## Tokens'), rrep.indexOf('## Tokens') + 900));
+  report('the engine track keeps its own log (start, gate, parity)', /track started: Godot 4/.test(elog) && /gate PASS/.test(elog) && /gate FAIL[^\n]*script error/.test(elog) && /parity FAIL on seeds/.test(elog), elog);
   // 2.30h: a Godot run that only rendered smoke frames (no test ran) fails; the capture path is absolute.
   fs.writeFileSync(path.join(dir, 'fake-gate-frames.mjs'), "console.log('[gate] PASS: 0 test script(s), 0 failure(s), 300 smoke frames');\n");
   fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, gate: 'node fake-gate-frames.mjs' }, null, 2));
@@ -1632,10 +1626,6 @@ if (inShard()) {
   report('an agent can\'t answer for the game dev', run(dir, 'node harness/ask.mjs answer A-002 yes --by prod-1', env).status !== 0);
   const rev = run(dir, 'node harness/ask.mjs reverse A-001 "Food court" --by hatch', env);
   report('the dev can reverse a decision made without them, which gives the Producer a task', rev.status === 0 && /Reverse A-001: hatch chose "Food court"/.test(fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8')), rev.stdout + rev.stderr);
-  const to = path.join(tmpRoot, `pace-report-${n}`);
-  run(dir, `node harness/run-report.mjs --to "${to}"`, env);
-  const rep = fs.readFileSync(path.join(to, fs.readdirSync(to)[0], 'REPORT.md'), 'utf8');
-  report('the run report shows the pace and what was decided without the dev', /Pace: Extreme speed/.test(rep) && /## Decided without you[\s\S]*A-001/.test(rep), rep.slice(0, 600));
 }
 
 // The art department starts in pre-production; the dev approves its designs; War Room actions reach agents.
@@ -2023,7 +2013,7 @@ if (inShard()) {
   report('game and studio files still commit while the harness is frozen', run(dir, 'git -c user.name=t -c user.email=t@example.com commit -q -m g', { STUDIO_LOCK_OWNER: 'bob-1' }).status === 0);
 }
 
-// Test runs: the stop switch holds every start; the run report gathers results in one folder.
+// Test runs: the stop switch holds every start; settings in .env reach every command.
 if (inShard()) {
   const dir = copyRepo();
   const env = { STUDIO_PRODUCER_NAME: 'prod-1' };
@@ -2032,20 +2022,14 @@ if (inShard()) {
   report('while the studio is stopped no task can start', blocked.status !== 0 && /studio is stopped/.test(blocked.stderr), blocked.stdout + blocked.stderr);
   run(dir, 'node harness/task.mjs resume --by hatch', env);
   report('after resuming, tasks start again', run(dir, 'node harness/task.mjs start T-001 --agent builder-1', env).status === 0);
-  const to = path.join(tmpRoot, `results-${n}`);
-  run(dir, 'npm run notes -- add --kind bad "the brief missed the golden step"', env);
-  const rr = run(dir, `node harness/run-report.mjs --to "${to}" --final`, env);
-  const made = fs.existsSync(to) ? fs.readdirSync(to) : [];
-  const rep = made[0] ? fs.readFileSync(path.join(to, made[0], 'REPORT.md'), 'utf8') : '';
   const to2 = path.join(tmpRoot, `results-env-${n}`);
   fs.writeFileSync(path.join(dir, '.env'), `STUDIO_RESULTS_DIR=\nHUB_TOKEN=change-me-local-only\nSTUDIO_RESULTS_DIR=${to2}\n`);
-  const fromEnv = run(dir, 'node harness/run-report.mjs', env);
+  const fromEnv = run(dir, 'node harness/health.mjs --write', env);
   report('settings in .env reach every command, and a value added below the empty example line wins', fromEnv.status === 0 && fs.existsSync(to2), fromEnv.stdout + fromEnv.stderr);
   fs.writeFileSync(path.join(dir, '.env'), 'GEMINI_API_KEY=\r\nVERTEX_API_KEY=\r\nNVIDIA_API_KEY=\r\nXAI_API_KEY=\r\n');
   const pf = run(dir, 'node scripts/preflight.mjs --quick', env).stdout;
   report('preflight sees no keys when every key line is empty (an empty line never borrows the next)', /No router keys set/.test(pf), pf);
   fs.rmSync(path.join(dir, '.env'));
-  report('the run report writes REPORT.md, a snapshot and the event log to the results folder', rr.status === 0 && /Final report/.test(rep) && /the brief missed the golden step/.test(rep) && fs.readdirSync(path.join(to, made[0], 'snapshots')).length === 1 && fs.existsSync(path.join(to, made[0], 'files/events.jsonl.gz')), rr.stdout + rr.stderr + rep.slice(0, 400));
 }
 
 // The closed loop records the tick the cartridge failed on, and the trace replays to it.
@@ -2595,9 +2579,6 @@ const w = gateWords({ rows: [{ id: 'soak', ok: true, required: true }, { id: 'go
 const none = gateWords(null, all);
 console.log(JSON.stringify({ lines: w.lines, none: none.lines }));`);
   report('G3: gate results list failing first in plain words, and "not run" apart from "pass"', /^FAILING \(1\):/.test(gw.lines?.[0] || '') && /golden: the recorded results/.test(gw.lines[1]) && gw.lines.some((l) => /^NOT RUN \(2, not a pass\)/.test(l)) && gw.lines.some((l) => /selftest: deep check/.test(l)) && /^PASSING \(1\): soak$/.test(gw.lines.at(-1)) && /^NOT RUN: no verify/.test(gw.none?.[0] || '') && /^PASSING \(0\)/.test(gw.none.at(-1)), JSON.stringify(gw));
-  const rr = run(dir, 'node harness/run-report.mjs --to "' + path.join(tmpRoot, 'rr230c') + '"');
-  const rep = (() => { try { return fs.readFileSync(path.join(tmpRoot, 'rr230c', fs.readdirSync(path.join(tmpRoot, 'rr230c'))[0], 'REPORT.md'), 'utf8'); } catch { return ''; } })();
-  report('G3: the run report shows the gates failing first, with "not run" kept apart', rr.status === 0 && /Gates, failing first:[\s\S]*NOT RUN/.test(rep), `${rr.stderr}${rep.slice(0, 600)}`);
   // Release tooling: refuses a bad version, and never runs outside main in step with origin.
   const rl = run(dir, 'node scripts/release-ship.mjs not-a-version');
   const rl2 = run(dir, 'node scripts/release-ship.mjs 9.9.9-z --dry-run');
@@ -4577,7 +4558,7 @@ if (inShard('selftest-280c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.80 (b1): the hub's timed passes (watch, retro, learn, run report, daily ping; the watchdog) run in the supervisor's loop.
+// 2.80 (b1): the hub's timed passes (watch, retro, learn, daily ping; the watchdog) run in the supervisor's loop.
 if (inShard('selftest-280b')) {
   const { selftest280B } = await import(pathToFileURL(path.join(root, 'qa', 'selftest-280b.mjs')).href);
   await selftest280B({ dir: root, run, report, tmpRoot, root });

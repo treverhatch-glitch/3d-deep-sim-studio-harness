@@ -1,7 +1,7 @@
 /**
  * qa/selftest-280b.mjs — 2.80 (b1): the hub's timed passes run in the supervisor's loop.
  *
- * The War Room hub goes in 2.80. Until 2.79.2 it ran, on its own timers, the watch pass with the retro, learn, run report
+ * The War Room hub goes in 2.80. Until 2.79.2 it ran, on its own timers, the watch pass with the retro, learn
  * and the Director's daily ping (STUDIO_WATCH_INTERVAL), the watchdog (STUDIO_GAMEDEV_INTERVAL) and a second flow pass.
  * harness/studio-passes.mjs schedules the first two from the supervisor; the supervisor's own flow pass stays the only one.
  */
@@ -25,7 +25,6 @@ export async function selftest280B({ dir, report }) {
         watchPass: pass('watchPass', { findings: [{ msg: 'a finding' }] }),
         retroIfDue: pass('retroIfDue', { file: 'retro.md', suggestions: [1] }),
         learnIfDue: pass('learnIfDue', null),
-        runReportIfDue: pass('runReportIfDue', { ok: true, dest: 'run.md' }),
         dailyPingIfDue: pass('dailyPingIfDue', null),
         watchdogPass: async () => { calls.push('watchdogPass'); if (throwing.includes('watchdogPass')) throw new Error('watchdog broke'); return { on: true, actions: [{ msg: 'refilled' }] }; },
         log: (l) => lines.push(l),
@@ -36,7 +35,7 @@ export async function selftest280B({ dir, report }) {
   };
   const t0 = 1_800_000_000_000;
   const env = { STUDIO_WATCH_INTERVAL: '300', STUDIO_GAMEDEV_INTERVAL: '180' };
-  const WATCH = ['watchPass', 'retroIfDue', 'learnIfDue', 'runReportIfDue', 'dailyPingIfDue'];
+  const WATCH = ['watchPass', 'retroIfDue', 'learnIfDue', 'dailyPingIfDue'];
 
   await guard('2.80 (b1): nothing runs before one full interval since the supervisor started; the watchdog first at 180 s, the watch group at 300 s (fails on 2.79.2: harness/studio-passes.mjs does not exist; the hub ran the watch pass 5 s after it started)', async () => {
     const timedPasses = await load();
@@ -56,11 +55,11 @@ export async function selftest280B({ dir, report }) {
     // 60 s loop: watch at 300, 600, 900 (3); gamedev at 180, 360, 540, 720, 900 (5).
     const ok = WATCH.every((k) => n(k) === 3) && n('watchdogPass') === 5
       && f.steps.filter((s) => s === 'timed-watch').length === 3 && f.steps.filter((s) => s === 'timed-gamedev').length === 5
-      && f.lines.includes('[watch] a finding') && f.lines.includes('[retro] wrote retro.md: 1 suggestion(s)') && f.lines.includes('[run-report] updated run.md') && f.lines.includes('[gamedev] refilled');
+      && f.lines.includes('[watch] a finding') && f.lines.includes('[retro] wrote retro.md: 1 suggestion(s)') && f.lines.includes('[gamedev] refilled');
     return [ok, JSON.stringify({ calls: f.calls, steps: f.steps, lines: f.lines })];
   });
 
-  await guard('2.80 (b1): a pass that throws is logged and the others still run (fails on 2.79.2: in the hub a throwing watchPass skipped the retro, learn, run report and daily ping)', async () => {
+  await guard('2.80 (b1): a pass that throws is logged and the others still run (fails on 2.79.2: in the hub a throwing watchPass skipped the retro, learn and daily ping)', async () => {
     const timedPasses = await load();
     const f = fakes(['watchPass', 'learnIfDue', 'watchdogPass']);
     const r = await timedPasses({ now: t0 + 300000, since: t0, last: {}, env, deps: f.deps });
@@ -69,7 +68,7 @@ export async function selftest280B({ dir, report }) {
       JSON.stringify({ calls: f.calls, lines: f.lines })];
   });
 
-  await guard('2.80 (b1), 2.81: STUDIO_WATCH_INTERVAL=0 skips only the watch pass (the retro, learn pass, run report, daily ping and the watchdog still run: 2.80.0 ran none of them), STUDIO_GAMEDEV_INTERVAL=0 skips only the watchdog, a dry run runs none (fails on 2.79.2: no timedPasses)', async () => {
+  await guard('2.80 (b1), 2.81: STUDIO_WATCH_INTERVAL=0 skips only the watch pass (the retro, learn pass, daily ping and the watchdog still run: 2.80.0 ran none of them), STUDIO_GAMEDEV_INTERVAL=0 skips only the watchdog, a dry run runs none (fails on 2.79.2: no timedPasses)', async () => {
     const timedPasses = await load();
     const late = t0 + 3600000;
     const off = fakes();
@@ -84,7 +83,7 @@ export async function selftest280B({ dir, report }) {
       JSON.stringify({ off: off.calls, noGd: noGd.calls, dry: dry.calls, defaults: defaults.calls })];
   });
 
-  await guard('2.80 (b1, b2): there is no hub/ directory left to schedule the watch, retro, learn, run report, daily ping, watchdog or flow passes, and the supervisor calls timedPasses from its loop with its start time and dry run (fails on 2.79.2: the hub ran them on setInterval timers)', () => {
+  await guard('2.80 (b1, b2): there is no hub/ directory left to schedule the watch, retro, learn, daily ping, watchdog or flow passes, and the supervisor calls timedPasses from its loop with its start time and dry run (fails on 2.79.2: the hub ran them on setInterval timers)', () => {
     const sup = fs.readFileSync(path.join(dir, 'harness', 'supervisor.mjs'), 'utf8');
     const hubRuns = fs.existsSync(path.join(dir, 'hub'));
     const tick = sup.slice(sup.indexOf('const tick = async () => {'), sup.indexOf('const loop = async () => {'));

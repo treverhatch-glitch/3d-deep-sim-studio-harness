@@ -40,7 +40,6 @@
     "lessons": "node harness/learning-edge.mjs",
     "data": "node harness/data-consent.mjs",
     "preflight": "node scripts/preflight.mjs",
-    "run-report": "node harness/run-report.mjs",
     "review": "node harness/review.mjs",
     "agent": "node harness/agent.mjs",
     "mode": "node harness/mode.mjs",

@@ -79,7 +79,7 @@ npm run studio:status
   goes on without it. A pass running past `STUDIO_SUPERVISOR_STUCK_MIN` (15) is reported once as `supervisor.pass_stuck`.
   `.studio/supervisor.json` counts finished `passes` and keeps each timed group's last run (`timed`).
 - Timed groups (2.80, `harness/studio-passes.mjs`): every `STUDIO_WATCH_INTERVAL` seconds (300) the watch pass, the retro,
-  the learn pass, the run report and the Director's daily ping (0 turns off the watch pass only; the others are then checked
+  the learn pass and the Director's daily ping (0 turns off the watch pass only; the others are then checked
   every 300 s, 2.81); every `STUDIO_GAMEDEV_INTERVAL` seconds (180; 0 off) the game-dev watchdog pass. Each group first
   runs one full interval after the supervisor started, never in a dry run; a pass that throws is logged without stopping
   the others.
@@ -228,7 +228,7 @@ npm run studio:status
   `task next` / `task start`, at most once per `STUDIO_GONE_CHECK_S` (60; `off` turns these extra passes off; stamp
   `.studio/gone-check.json`). Its `agent.session.end` keeps the detection time as `ts` and `meta.detectedAt`, and carries
   `meta.endedAt`: the last heartbeat (else the start) plus `STUDIO_GONE_GRACE_S` (120), never later than the detection. Session
-  hours (`harness/model-pools.mjs`, `run-report.mjs`, `metrics.mjs`) read `meta.endedAt`.
+  hours (`harness/model-pools.mjs`, `metrics.mjs`) read `meta.endedAt`.
 - **No-work sessions** (2.67.2, `harness/session-outcome.mjs`): each `agent.session.end` carries `meta.outcome` (task, whether
   claimed, commits, done, and without a done why: `task.start_refused`, never claimed, `task done` refused and by what, or
   claimed and committed nothing). After `STUDIO_NO_WORK_EXITS` (2; 0 off) such exits in a row (a stop, refresh, usage limit or
@@ -366,4 +366,4 @@ launcher's own choice. `STUDIO_RESCUE_LEVELS` (default 2) sets how many rescue s
 - Progress by phase ("Phase 1: 12/15 · exit 3/5 · Phase 2: not planned yet"); the exit checklist is
   `studio/bible/PHASE-<n>-EXIT.md`.
 - Golden changes as cards (the commit's `Golden-Reason:`, which recorded numbers moved, "Looks right"); the Arcade: the last
-  good build to play. `npm run studio:status` shows the supervisor, and the run report has a section for it.
+  good build to play. `npm run studio:status` shows the supervisor.

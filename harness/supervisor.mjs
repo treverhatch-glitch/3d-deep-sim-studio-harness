@@ -1033,7 +1033,7 @@ async function main(argv) {
     // The Communicator (harness/communicator.mjs): the 30-minute status post and the alerts that tag who must act. After the machine
     // scan (it reads it) and before a stop ends the loop (so a stop file is reported).
     await boundedStep('communicator', () => import('./communicator.mjs').then(({ communicatorPass }) => communicatorPass({ passWhy: r.why })), { state }).catch(() => {});
-    // The timed passes the hub used to run (watch, retro, learn, run report, daily ping; the watchdog): harness/studio-passes.mjs, one
+    // The timed passes the hub used to run (watch, retro, learn, daily ping; the watchdog): harness/studio-passes.mjs, one
     // bounded step per group, first one interval after the start. state.timed: each group's last run.
     await import('./studio-passes.mjs').then(({ timedPasses }) => timedPasses({ since: state.startedAt, last: (state.timed ||= {}), dryRun: opts.dryRun, deps: { step: (label, fn) => boundedStep(label, fn, { state }) } })).catch((err) => console.error(`[supervisor] timed passes: ${err?.message || err}`));
     // The self-repair loop's pass (harness/workaround.mjs): hand-edited records, supervisor restarts, killed launchers, harness tasks and
