@@ -120,6 +120,28 @@ export async function selftest281C({ dir, run, report, tmpRoot }) {
   const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
   await guard('2.81 (c): npm run selftest:changed is `--changed` and selftest:fast is `--jobs 4`, and the Linux CI shard step runs with --timing (fails on 2.80.0: neither script, no --timing)', () => {
     const ci = fs.readFileSync(path.join(dir, '.github', 'workflows', 'ci.yml'), 'utf8');
-    return [/qa\/selftest\.mjs --changed$/.test(pkg.scripts['selftest:changed'] || '') && /qa\/selftest\.mjs --jobs 4$/.test(pkg.scripts['selftest:fast'] || '') && /--shard \$\{\{ matrix\.shard \}\}\/4 --timing/.test(ci), JSON.stringify([pkg.scripts['selftest:changed'], pkg.scripts['selftest:fast']])];
+    return [/qa\/selftest\.mjs --changed$/.test(pkg.scripts['selftest:changed'] || '') && /qa\/selftest\.mjs --jobs 4$/.test(pkg.scripts['selftest:fast'] || '') && /--shard \$\{\{ matrix\.shard \}\}\/\d+ --balance qa\/selftest-timing-linux\.json --timing/.test(ci), JSON.stringify([pkg.scripts['selftest:changed'], pkg.scripts['selftest:fast']])];
   });
+
+  const ciText = fs.readFileSync(path.join(dir, '.github', 'workflows', 'ci.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const jobText = (name) => (ciText.split(/^jobs:\n/m)[1] || '').split(new RegExp(`^ {2}${name}:\\n`, 'm'))[1]?.split(/^ {2}[a-z0-9-]+:\n/m)[0] || '';
+  for (const [sys, job, n] of [['linux', 'release-gate-selftest', 6], ['windows', 'windows-selftest', 12]]) {
+    await guard(`3.10 (f1) the ${sys} shard job cuts ${n} shards by the committed times (qa/selftest-timing-${sys}.json), uploads each shard's timing file, and every unit is in exactly one shard with a group in one shard (fails before 3.10: the shards were cut by position)`, () => {
+      const body = jobText(job);
+      const file = `qa/selftest-timing-${sys}.json`;
+      const rows = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')).units;
+      const r = run(dir, `node qa/selftest.mjs --list-shards ${n} --balance ${file}`);
+      const got = JSON.parse(r.stdout).units;
+      const whole = got.map((x) => x.label).sort().join();
+      const groups = new Map();
+      for (const x of got) if (x.group) groups.set(x.group, new Set([...(groups.get(x.group) || []), x.shard]));
+      const matrix = (body.match(/shard: \[([\d, ]+)\]/) || [])[1];
+      return [rows.length > 300 && rows.every((x) => x.label && x.ms > 0) && r.status === 0
+        && new RegExp(`--shard \\$\\{\\{ matrix\\.shard \\}\\}/${n} --balance ${file.replace(/\./g, '\\.')} --timing`).test(body)
+        && matrix.split(',').length === n && /actions\/upload-artifact@/.test(body) && /\.studio\/selftest-timing\.json/.test(body)
+        && whole === units.map((x) => x.label).sort().join() && new Set(got.map((x) => x.label)).size === got.length
+        && got.every((x) => x.shard >= 1 && x.shard <= n) && new Set(got.map((x) => x.shard)).size === n && [...groups.values()].every((g) => g.size === 1),
+      JSON.stringify({ status: r.status, rows: rows.length, got: got.length, of: units.length, matrix, err: r.stderr.slice(-200) })];
+    });
+  }
 }

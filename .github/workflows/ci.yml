@@ -60,9 +60,9 @@ jobs:
         if: always()
         run: node scripts/run-gates.mjs --only balance,fun,renderer-budget
 
-  # 2.72.0 (d): the self-test in 4 parallel shards per Node version (`--shard i/4` runs every 4th unit of
-  # qa/selftest.mjs in file order; units that must stay together share a group). `node qa/selftest.mjs --list-shards 4`
-  # shows the split. The name starts with release-gate, so a check pattern for release-gate covers the shards too.
+  # 2.72.0 (d): the self-test in 6 parallel shards per Node version, cut by recorded unit time (3.10 (f):
+  # `--balance qa/selftest-timing-linux.json`; units that must stay together share a group). `node qa/selftest.mjs
+  # --list-shards 6 --balance qa/selftest-timing-linux.json` shows the split. Each shard uploads its timing file. The name starts with release-gate, so a check pattern for release-gate covers the shards too.
   release-gate-selftest:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
@@ -70,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ['22', '24']
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,8 +82,14 @@ jobs:
         with:
           python-version: '3.13'
       - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/4
-        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/4 --timing
+      - name: Self-test shard ${{ matrix.shard }}/6
+        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/6 --balance qa/selftest-timing-linux.json --timing
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-timing-linux-node${{ matrix.node }}-shard${{ matrix.shard }}
+          path: .studio/selftest-timing.json
+          if-no-files-found: warn
 
   # The engine track's Godot template, with a real Godot: its port matches the web game seed by seed,
   # and its headless gate passes.
@@ -269,15 +275,15 @@ jobs:
       - name: npm run verify (required gates; the self-test runs in windows-selftest)
         run: node scripts/run-gates.mjs --required-only --deep --except selftest
 
-  # 2.72.0 (d): the self-test on Windows in parallel shards. 2.84: 8 shards, not 4: a shard took about 80 minutes, the
-  # longest wait of every release; the Linux shards (about 40 minutes) stay at 4.
+  # 2.72.0 (d): the self-test on Windows in parallel shards. 3.10 (f): 12 shards cut by recorded unit time
+  # (`--balance qa/selftest-timing-windows.json`); the slowest of 8 shards cut by position took 54 minutes.
   windows-selftest:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -289,8 +295,14 @@ jobs:
         with:
           python-version: '3.13'
       - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/8
-        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/8
+      - name: Self-test shard ${{ matrix.shard }}/12
+        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/12 --balance qa/selftest-timing-windows.json --timing
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-timing-windows-shard${{ matrix.shard }}
+          path: .studio/selftest-timing.json
+          if-no-files-found: warn
 
   # 2.72.0 (d): one result for the release gate: red when the release checks or any self-test shard failed (or was
   # cancelled or skipped), on Linux or Windows.
