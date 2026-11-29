@@ -232,7 +232,9 @@ try { acquireHeavy(process.cwd(), 'unity gate EditMode (engine/x)', { kind: 'uni
     const w = firstTrain(wholeRules, 'whole-same');
     queue(w.E, [['T-203', 'feat/c'], ['T-202', 'feat/b']]);
     const r3 = probe(TRAIN);
-    const next3 = rulesRuns(w.ctl).slice(w.n1);
+    // The train's own rules runs: the check ahead it starts for the lane left waiting (T-203) may or may not have begun
+    // its run by now (it had, on a busy machine), and is not this train's check.
+    const next3 = rulesRuns(w.ctl).slice(w.n1).filter((x) => !x.ahead);
     await guard('2.99 (b2b) without reads-keyed shards: a normal pick larger than the set checked ahead goes (T-202, T-203), and its rules check runs on its own tree (one run, not from the check ahead); a normal pick that is not larger (T-203 first, batchMax 1) gives way to the checked set (T-202), which takes the check ahead\'s result and runs no rules test; each log says which road and why (fails before this fix: the checked set was always taken, so the larger batch shrank to T-202)', () => [
       r2.landed?.join() === 'T-202,T-203' && next.length === 1 && !next[0].ahead && r2.logs?.some((l) => /the normal pick \(T-202, T-203\) is larger, so it goes/.test(l)) && !r2.logs?.some((l) => /the batch's result came from the check ahead/.test(l))
         && r3.landed?.join() === 'T-202' && !next3.length && r3.logs?.some((l) => /this train takes that set: the normal pick \(1 lane\(s\)\) is not larger/.test(l)) && r3.logs?.some((l) => /the batch's result came from the check ahead/.test(l)), J({ r2, next, r3, next3 })]);

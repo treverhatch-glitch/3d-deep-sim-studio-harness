@@ -107,6 +107,9 @@ the next run (P-415, open).
 - Changed: `281c` pins the new shard flags; `265p`, `280b`, `261f` lost the lines about removed features; the
   ".env settings reach every command" check drives `health --write`; `292a` sets `queueCompile: false` so its 2.92
   clash checks keep testing that road; `296d` (d12) names `play-map`; `286f` follows the start gate's new function.
+- Two timing checks now wait for the thing itself: `299b` (b2b) counts only the landing train's own rules runs (it
+  also counted the next lane's check ahead when the machine was slow), and `2771a` reads its starting count after
+  `train leave` returns. Both failed once in this round's online runs; `299b` fails the same way on 3.0.0 under load.
 
 ## What changes without a setting
 

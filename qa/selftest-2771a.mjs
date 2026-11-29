@@ -90,8 +90,10 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, def
     const st = trainStudio('leave');
     const t = st.start();
     const sawRecheck = await until(() => st.events().some((e) => e.type === 'task.train.recheck'));
-    const before = st.events().filter((e) => e.type === 'task.train.recheck').length;
     const lv = run(st.S, 'node harness/task.mjs train leave T-941 --by tester --why "B-98 test: the lane left"', st.env);
+    // Counted once the leave is recorded: on a busy machine a second re-check can start while the leave command itself is
+    // starting, and that one is "in flight", not "further" (3.1: it was counted before the command ran and failed under load).
+    const before = st.events().filter((e) => e.type === 'task.train.recheck').length;
     const closed = await Promise.race([t.done, new Promise((r) => setTimeout(() => r('timeout'), 120000))]);
     if (closed === 'timeout') t.child.kill();
     const j = t.json();
