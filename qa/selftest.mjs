@@ -5571,6 +5571,14 @@ if (inShard('selftest-310k')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (h): a lane is compiled with the engine queue before it is queued; the waiting set again after a landing.
+if (inShard('selftest-310h')) {
+  const dir = copyRepo();
+  const { selftest310H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310h.mjs')).href);
+  await selftest310H({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

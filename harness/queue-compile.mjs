@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+/**
+ * harness/queue-compile.mjs — 3.1: a lane is compiled with the engine queue before it is queued (engines.<x>.queueCompile;
+ * default on when the queue door has a compile command, engines.<x>.quickCheck or compileSearch). At `task done --train`,
+ * once the branch compiles on the target: the target + the lanes queued ahead + the branch, merged as a train merges
+ * them, in ONE compile. Red only with the branch: not queued, with the queued lane it meets (a bisect of the queued set,
+ * at most engines.<x>.queueCompileMaxMin minutes). Red or unknown without it: not judged, queued as before. After a train
+ * lands, a detached child compiles the waiting set once on the new target; a clash takes the newest lane out (cause
+ * queue-compile). Results are kept by tree and command (.studio/engine/<x>-compiled.json), so the same compile of the same
+ * tree is not run twice. The child's state: .studio/engine/<x>-queue-compile.json (train status shows it).
+ *   node harness/queue-compile.mjs recheck <engine> <root>   (the child; a train that landed a lane starts it)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { readJson, writeAtomic } from './fsafe.mjs';
+import { emitEvent } from './event.mjs';
+import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
+import { changedPaths, rulesConfig } from './engine-rules.mjs';
+import { targetMergeCommand } from './engine-tracks.mjs';
+import { selfIdentity, pidAlive } from './proc-identity.mjs';
+import { gitMax64 as git, numBlankDefault as num, short8 as short, stdoutOf as out } from './helpers.mjs';
+
+const SELF = fileURLToPath(import.meta.url);
+const KEEP = 300;
+const cacheFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-compiled.json`);
+const stateFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-queue-compile.json`);
+const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
+const treeOf = (repo, sha) => out(git(repo, 'rev-parse', `${sha}^{tree}`));
+const headOf = (repo, br) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${br}^{commit}`));
+const tasksOf = (ls) => ls.map((l) => l.task).join(', ');
+
+/** engines.<x>.queueCompile: true / false; unset, on when the queue door has a compile command. */
+export function queueCompileOn(cfg = {}) {
+  const v = cfg?.queueCompile;
+  if (v === true || /^(on|true|yes|1)$/i.test(String(v ?? '').trim())) return true;
+  if (v === false || /^(off|false|no|0)$/i.test(String(v ?? '').trim())) return false;
+  return Boolean(compileSearchOf(cfg));
+}
+const maxMinOf = (cfg) => Math.max(0.05, num(cfg?.queueCompileMaxMin, 10));
+
+/** A green kept for this tree and command, or null. */
+export function compiledGreen(root, engine, { tree, command }) {
+  const c = readJson(cacheFile(root, engine));
+  return (Array.isArray(c) ? c : []).find((x) => x?.tree === tree && x.command === command && x.status === 'pass') || null;
+}
+/** Keep a pass or red by tree and command (the newest KEEP). */
+export function noteCompiled(root, engine, { tree, command, status, tasks = [], target = null, by = '' }) {
+  if (!tree || !['pass', 'red'].includes(status)) return;
+  try {
+    const c = (Array.isArray(readJson(cacheFile(root, engine))) ? readJson(cacheFile(root, engine)) : []).filter((x) => !(x?.tree === tree && x.command === command));
+    c.push({ tree, command, status, tasks, target, by, at: new Date().toISOString() });
+    put(cacheFile(root, engine), c.slice(-KEEP));
+  } catch { /* a cache only */ }
+}
+
+/** One compile of `sha` through the kept results: a kept green answers at once; a pass or red is kept. */
+export function compileCached({ on = true, root, engine, repo, sha, command, tasks = [], by = '', run }) {
+  const tree = on ? treeOf(repo, sha) : '';
+  const g = tree ? compiledGreen(root, engine, { tree, command }) : null;
+  if (g) return { status: 'pass', reused: g, why: `recorded green by ${g.by || 'an earlier compile'} at ${String(g.at).slice(0, 16)}${g.tasks?.length ? ` (${g.tasks.join(', ')})` : ''}`, lines: [], files: [] };
+  const r = run();
+  if (tree) noteCompiled(root, engine, { tree, command, status: r.status, tasks, target: null, by });
+  return r;
+}
+
+/** The compile runner: one compileAt per tree, kept results first; `until()` (ms or null) bounds each run. */
+function runner({ root, engine, repo, cc, rules, env, id, by, until = () => null, why = () => 'its time limit' }) {
+  const memo = new Map();
+  const res = { runs: 0, at: null };
+  res.at = (sha, tasks = []) => {
+    const tree = treeOf(repo, sha) || sha;
+    if (memo.has(tree)) return memo.get(tree);
+    const end = until();
+    if (end !== null && Date.now() >= end) return { status: 'error', why: why(), lines: [], files: [] };
+    const cmd = { ...cc, timeoutMin: end === null ? cc.timeoutMin : Math.min(cc.timeoutMin, Math.max(0.05, (end - Date.now()) / 60000)) };
+    const r = compileCached({ root, engine, repo, sha, command: cc.command, tasks, by, run: () => { res.runs += 1; return compileAt({ repo, sha, cmd, root, id, engine, rules, env }); } });
+    memo.set(tree, r);
+    return r;
+  };
+  return res;
+}
+
+/**
+ * At the queue door, after `lane` compiled on the target (unity-train.mjs queueCompile): `lanes` (queued ahead, queue
+ * order) + lane on `tip`. chain(tip, lanes) is the train's merge. say(x) words a clash as the train does. at(sha) is the
+ * door's own bounded compile. { verdict: pass|clash|conflict|not-judged, refused?, clash?, cause, say, runs }.
+ */
+export function doorCombined({ root, engine, s, lane, lanes, tip, chain, at, say, cc, rules, env = process.env }) {
+  const notJudged = (why) => ({ verdict: 'not-judged', runs: 0, say: `The combined compile with the ${lanes.length} lane(s) queued ahead was not judged (${why}): queued as before.` });
+  const refuse = (verdict, w, text) => ({ verdict, refused: true, cause: 'queue-compile', clash: { with: w.map((l) => l.task), target: tip, at: new Date().toISOString() }, say: text });
+  const all = chain(tip, [...lanes, lane]);
+  if (all.error) return notJudged(all.error);
+  const ahead = all.included.filter((l) => l.task !== lane.task);
+  const met = all.deferred.find((l) => l.task === lane.task);
+  if (met) {
+    const other = ahead.find((q) => chain(tip, [q, lane]).deferred?.some((l) => l.task === lane.task));
+    const files = (other ? chain(tip, [other, lane]).deferred[0].files : met.files) || [];
+    const who = other ? `${other.task} (${other.branch})` : `the lanes queued ahead (${tasksOf(ahead)})`;
+    return refuse('conflict', other ? [other] : ahead, `${lane.branch} does not merge with ${who}, queued ahead of it${files.length ? `, in ${files.slice(0, 5).join(', ')}` : ''}. Once ${other ? 'it has' : 'they have'} landed, bring ${s.target} in (${targetMergeCommand(lane.task)}) and resolve the conflict, or change the files apart now, then task done ${lane.task} --train again.`);
+  }
+  if (!all.included.some((l) => l.task === lane.task)) return notJudged(`${lane.branch} did not merge in as a train merges it`);
+  if (!ahead.length) return { verdict: 'pass', runs: 0, say: '' };
+  const r1 = at(all.head, [...ahead, lane].map((l) => l.task));
+  if (r1.status === 'pass') return { verdict: 'pass', runs: 0, say: '' };
+  if (r1.status !== 'red') return notJudged(r1.why);
+  const r2 = at(chain(tip, ahead).head, ahead.map((l) => l.task));
+  if (r2.status === 'red') return notJudged(`the ${ahead.length} lane(s) queued ahead do not compile together on ${s.target} without it; a train sorts them out`);
+  if (r2.status !== 'pass') return notJudged(r2.why);
+  // Only the branch is blamed. Which queued lane does it meet? Lanes that change a file the compiler names first, then a bisect.
+  const named = (r1.files || []);
+  const touches = (l) => (changedPaths(s.repo, tip, l.head) || []).some((f) => named.some((e) => e === f || e.endsWith(`/${f}`) || f.endsWith(`/${e}`)));
+  const order = [...ahead.filter(touches), ...ahead.filter((l) => !touches(l))];
+  const maxMin = maxMinOf(s.cfg);
+  const end = Date.now() + maxMin * 60000;
+  const rn = runner({ root, engine, repo: s.repo, cc, rules, env, id: `queue-${lane.task}`, by: `queue door (${lane.task})`, until: () => end, why: () => `engines.${engine}.queueCompileMaxMin, ${maxMin} min` });
+  let lo = 0; let hi = order.length; let bad = r1; let cut = '';
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    const c = chain(tip, [...order.slice(0, mid), lane]);
+    const rm = c.error || !c.head ? { status: 'error', why: c.error || 'no head' } : rn.at(c.head, [...order.slice(0, mid), lane].map((l) => l.task));
+    if (rm.status === 'pass') lo = mid; else if (rm.status === 'red') { hi = mid; bad = rm; } else { cut = rm.why; break; }
+  }
+  const w = cut ? order.slice(lo, hi) : [order[hi - 1]];
+  const text = say({ lane, with: w, lines: bad.lines || [], tail: bad.tail || '' });
+  const short0 = cut ? `\nThe search for the other lane was cut short after ${rn.runs} compile(s) (${cut}): it is one of ${tasksOf(w)}.` : '';
+  return { ...refuse('clash', w, `${lane.branch}: ${text}${short0}`), runs: rn.runs, ...(cut ? { cut } : {}) };
+}
+
+// ---- after a landing: the waiting set compiled together once, off the train's path ----
+
+const liveState = (st) => Boolean(st?.pid) && st.state === 'running' && pidAlive(st.pid, st.identity);
+const waitingSet = (ut, root, engine, q) => { const w = ut.waitingOnTarget(root, engine, q); return q.filter((e) => !e.tag && !e.alone && !w.has(e.task)); };
+
+/** After a train landed: start the child when the waiting set was not compiled on this target yet. The reason, or ''. */
+export async function recheckStart(root, engine = 'unity', { env = process.env } = {}) {
+  const ut = await import('./unity-train.mjs');
+  const s = ut.unityTrainSettings(root, engine);
+  if (s.error || !queueCompileOn(s.cfg) || !compileSearchOf(s.cfg)) return '';
+  const set = waitingSet(ut, root, engine, ut.readUnityQueue(root, engine));
+  const st = readJson(stateFile(root, engine));
+  const tip = headOf(s.repo, s.target);
+  if (!set.length || liveState(st) || (st?.target === tip && st.tasks?.join() === set.map((e) => e.task).join())) return '';
+  const c = spawn(process.execPath, [SELF, 'recheck', engine, root], { cwd: root, env, detached: true, stdio: 'ignore', windowsHide: true });
+  c.on('error', () => {}); c.unref();
+  put(stateFile(root, engine), { state: 'running', pid: c.pid, at: new Date().toISOString(), target: tip, tasks: set.map((e) => e.task), out: [] });
+  return `the ${set.length} waiting lane(s) are compiled together on ${s.target} at ${short(tip)} (pid ${c.pid})`;
+}
+
+/**
+ * The waiting set (untagged, not alone, not waiting for the target) compiled together on the target as it is now (the
+ * train's compile search). Each lane left is the newest of a set that does not compile: it is taken out and handed back
+ * (handBack(lane, note, { cause: 'queue-compile' })), unless a train runs. { handed: [{ task, with }], runs, why }.
+ */
+export async function recheckQueue(root, engine = 'unity', { by = `${engine}-train`, handBack = null, env = process.env } = {}) {
+  const ut = await import('./unity-train.mjs');
+  const s = ut.unityTrainSettings(root, engine);
+  const res = { handed: [], runs: 0, why: '' };
+  const cc = s.error ? null : compileSearchOf(s.cfg);
+  if (!cc || !queueCompileOn(s.cfg)) return { ...res, why: s.error ? s.message : `no queue compile for engines.${engine}` };
+  const tip = headOf(s.repo, s.target);
+  const lanes = waitingSet(ut, root, engine, ut.readUnityQueue(root, engine)).map((e) => ({ ...e, head: headOf(s.repo, e.branch) || e.head }));
+  const st = { state: 'running', pid: process.pid, identity: selfIdentity(), at: new Date().toISOString(), target: tip, tasks: lanes.map((l) => l.task), out: [] };
+  const save = (x) => { Object.assign(st, x); try { put(stateFile(root, engine), st); } catch { /* the event says it */ } };
+  const done = (why) => { save({ state: 'done', why, runs: res.runs, end: new Date().toISOString() }); return { ...res, why }; };
+  if (!lanes.length) return done('no lane waits');
+  if (ut.runningUnityTrain(root, engine)) return done('a train runs: it compiles its own batch');
+  save({});
+  const maxMin = maxMinOf(s.cfg);
+  let end = null;
+  const rules = (() => { try { return rulesConfig(engine, { root, env, repo: s.repo, ref: s.target }); } catch { return null; } })();
+  const rn = runner({ root, engine, repo: s.repo, cc, rules, env, id: 'queue-recheck', by: `the queue compile at ${short(tip)}`, until: () => end, why: () => `engines.${engine}.queueCompileMaxMin, ${maxMin} min` });
+  const chain = (t, ls) => ut.chainOnTarget(s.repo, t, ls, 'queue-compile', engine, { union: ut.unionOf(s.cfg) });
+  const cs = compileSearch({ repo: s.repo, tip, lanes, chain, at: (sha) => { const r = rn.at(sha); end = end ?? Date.now() + maxMin * 60000; return r; }, maxRuns: 99 });
+  res.runs = rn.runs;
+  if (cs.targetRed) return done(`not judged: ${cs.why}`);
+  const L = s.target;
+  for (const x of cs.left) {
+    if (ut.runningUnityTrain(root, engine)) { res.why = 'a train started: it judges the rest'; break; }
+    const e = ut.readUnityQueue(root, engine).find((q) => q.task === x.lane.task);
+    if (!e || (headOf(s.repo, e.branch) || e.head) !== x.lane.head) continue;
+    const words = ut.noCompileText(x, { target: L, engine, cc, where: 'queued ahead of it' });
+    const note = `Not landed: once ${L} moved to ${short(tip)}, the waiting lanes were compiled together (the queue compile) and ${x.lane.task} ${words}`;
+    ut.dequeueUnity(root, x.lane.task, engine);
+    try { emitEvent({ type: `task.train.${engine}.dropped`, agent: by, task: x.lane.task, to: e.agent || undefined, status: 'blocked', track: `engine:${engine}`, msg: `queue compile: ${x.lane.task} handed back: it does not compile ${x.with.length ? `with ${tasksOf(x.with)}` : `on ${L}`} (the newest of them)`.slice(0, 600), meta: { check: 'queue-compile', cause: 'queue-compile', engine, target: tip, with: x.with.map((l) => l.task), files: (x.files || []).slice(0, 10) } }); } catch { /* the state file says it */ }
+    try { await handBack?.({ ...e, head: x.lane.head }, note, { cause: 'queue-compile' }); } catch { /* the event and the state stand */ }
+    res.handed.push({ task: x.lane.task, with: x.with.map((l) => l.task) });
+    st.out.push({ task: x.lane.task, with: x.with.map((l) => l.task), at: new Date().toISOString() });
+  }
+  return done(res.why || cs.why);
+}
+
+/** One line for `train status`: the combined compile running, or the lane(s) it took out on the target as it is. '' else. */
+export function queueCompileLine(root, engine = 'unity', tip = null) {
+  const st = readJson(stateFile(root, engine));
+  if (!st) return '';
+  if (liveState(st)) return `Compiling the ${st.tasks?.length || 0} waiting lane(s) together on the target at ${short(st.target)} (since ${Math.round((Date.now() - Date.parse(st.at)) / 60000)} min, pid ${st.pid}): a clash takes the newest lane out.`;
+  if (!st.out?.length || (tip && st.target !== tip)) return '';
+  return `The queue compile on the target at ${short(st.target)} took ${st.out.map((o) => `${o.task} out (it does not compile with ${o.with.join(', ') || 'the target'})`).join('; ')}, at ${String(st.end || st.at).slice(11, 16)} UTC; handed back with cause queue-compile.`;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF) && process.argv[2] === 'recheck') {
+  const [engine = 'unity', root = process.cwd()] = process.argv.slice(3);
+  const handBack = async (lane, note, o) => (await import('./task.mjs')).pauseTask(lane.task, lane.agent, note, { force: true, handBackCause: o?.cause });
+  recheckQueue(root, engine, { handBack }).then(() => process.exit(0), () => process.exit(1));
+}

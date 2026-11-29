@@ -797,6 +797,28 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   this second step and `STUDIO_QUEUE_COMPILE_MIN` (10) minutes in all; a bound reached, a command that cannot run or a
   time-out queues the branch as before, with one line saying so. One `task.train.<x>.queue_compile` event per verdict
   (`meta.verdict`: pass, red, conflict, clash, unfinished, not-run). It takes no machine slot, as the train's search.
+- **Compiled with the queue before it is queued (3.1, `harness/queue-compile.mjs`).** `engines.<x>.queueCompile`
+  (default: on when `quickCheck` or a `compileSearch` command is set; `false` keeps the 2.92 road above). After the
+  branch compiles on the target, the target, the branches queued ahead (as above) and the branch are merged as a train
+  merges them (`merge.union` and `merge.newer` included) and compiled ONCE. Green: queued. Red, and the queued branches
+  compile without it: the branch is NOT queued. The porter reads the queued branch it meets (the ones that change a file
+  the compiler names are tried first, then a bisect of the queued set, at most `engines.<x>.queueCompileMaxMin` (10)
+  minutes; cut short, the message says so and lists the branches it may be), the compiler's lines and what to do. A
+  branch that conflicts with a queued branch is refused the same way, naming it and the files. Never judged, and queued
+  as before with one line saying why: no compile command (with `queueCompile: true`), a compile that could not run or
+  timed out, or queued branches that do not compile together without it. A branch already queued is never blamed here.
+  Event `queue_compile` with `meta.verdict` pass, clash, conflict or not-judged, and `meta.cause: "queue-compile"` on a
+  refusal. Cost per hand-in: 2 compiles when it goes in (the branch on the target, then with the queue); on a clash 3
+  plus about log2(queued) for the search. Each compile's limit is `quickCheckTimeoutMin`; the door's own
+  `STUDIO_QUEUE_COMPILE_MIN` bounds the first three.
+  After a train lands a branch, a detached child compiles the waiting branches (untagged, not alone) together on the new
+  target, with the train's compile search; each branch left is the newest of a set that does not compile: it leaves the
+  queue and is handed back (`cause: queue-compile`, event `task.train.<x>.dropped` with `meta.check: "queue-compile"`; not
+  counted toward the train's hand-back limit). It never hands back while a train runs. `train status` shows it running
+  or what it took out. Every result is kept by tree and command (`.studio/engine/<x>-compiled.json`): the train's
+  compile search finds a tree the door compiled green and does not compile it again ("recorded green"), and with
+  `compileFirst` a tree the land command already compiled green on that tip is not compiled again (event `compile`,
+  `meta.status: "reused"`). A green of `quickCheck` never stands in for the land command's own compile.
 - **A failing test tied to the files that explain it.** `engines.<x>.blame`: a list of `{ "test": "<regex on the
   failing test's full name>", "touches": "<path or glob, or a list>", "say": "<what to do>" }`. After a red land run
   (and in the rules check, with `rules.first` too) a failing test an entry matches ties the branches that change a file
