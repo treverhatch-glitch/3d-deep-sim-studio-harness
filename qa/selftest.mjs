@@ -2606,7 +2606,7 @@ console.log(JSON.stringify({ lines: w.lines, none: none.lines }));`);
 }
 
 // 2.30d: forced work pending review, the size cap and split, the proposed list, model escalation, tricks on add,
-// fun checks in waves, phone alerts (2.80: away mode, phone login and the kennel went with the War Room). Each in a copy.
+// fun checks in waves (2.80: away mode, phone login and the kennel went with the War Room). Each in a copy.
 if (inShard()) {
   const dir = copyRepo();
   const u = fileUrlRelOf(dir);
@@ -2690,22 +2690,6 @@ fs.rmSync('qa/reports/browser_9100.json'); fs.rmSync('qa/reports/browser_9200.js
 console.log(JSON.stringify({ checks, ready: ready.wave?.id, next: next.id, noPlay: noPlay.result, failed: { r: failed.result, fix: failed.wave?.fixTask, failing: failed.wave?.failing }, passed: passed.result }));`, { STUDIO_ROLE: 'producer' });
   report('2.30d #6 waves: in wave mode a gameplay task\'s done check names its wave instead of running the probes per task', wv.checks?.length === 1 && wv.checks[0].ok && /joins wave W-1/.test(wv.checks[0].label), JSON.stringify(wv.checks || wv));
   report('2.30d waves: a batch-ready wave is checked once; a new wave opens for work that keeps closing; a failing play gives one linked fix task; a passing play passes the wave', wv.ready === 'W-1' && wv.next === 'W-2' && wv.noPlay === 'no-play' && wv.failed?.r === 'failed' && /^T-\d+$/.test(wv.failed.fix || '') && /not camera-relative/.test(wv.failed.failing?.[0] || '') && wv.passed === 'passed' && new RegExp(`Fix wave W-1`).test(queue()), JSON.stringify(wv));
-  // Phone alerts: opt-in, no key in a file or the log, the first pass never floods, a real event is sent once.
-  const al = probe(`import * as A from ${u('harness/alerts.mjs')};
-import { emitEvent, readRecentEvents } from ${u('harness/event.mjs')};
-import fs from 'node:fs';
-const calls = []; const fetchImpl = async (url, opts) => { calls.push({ url, h: opts.headers }); return { ok: true }; };
-const off = await A.alertPass({ fetchImpl });
-const noChat = A.setAlerts({ on: true, channel: 'telegram' }, 'trever');
-A.setAlerts({ on: true, channel: 'ntfy', topic: 'studio-x7q2', server: 'https://ntfy.example' }, 'trever');
-const first = await A.alertPass({ fetchImpl, cfg: A.readAlerts() });
-emitEvent({ type: 'studio.stopped', agent: 'watchdog', msg: 'no task finished in 2 h' });
-emitEvent({ type: 'task.done', agent: 'b', msg: 'not alerted' });
-const second = await A.alertPass({ fetchImpl, cfg: A.readAlerts() });
-const third = await A.alertPass({ fetchImpl, cfg: A.readAlerts() });
-const dry = await A.sendAlert({ type: 'studio.stopped', msg: 'x' }, { cfg: { on: true, channel: 'telegram', chatId: '42' }, env: { STUDIO_TELEGRAM_BOT_TOKEN: '123:SECRET-TOKEN' }, dryRun: true });
-console.log(JSON.stringify({ off, noChat: noChat.ok, first, second, third, calls, dry: dry.request?.url, file: fs.readFileSync('.studio/alerts.json', 'utf8'), log: readRecentEvents(200).some((e) => JSON.stringify(e).includes('SECRET-TOKEN')) }));`, { STUDIO_TELEGRAM_BOT_TOKEN: '' });
-  report('2.30d alerts: off by default; turning on never floods; a stop is sent once by ntfy; a Telegram key never reaches a file, the log or a dry run', al.off?.sent === 0 && al.noChat === false && al.first?.sent === 0 && al.second?.sent === 1 && al.third?.sent === 0 && al.calls?.length === 1 && al.calls[0].url === 'https://ntfy.example/studio-x7q2' && /\*\*\*/.test(al.dry || '') && !/SECRET/.test(al.dry || '') && !/token/i.test(al.file || '') && al.log === false, JSON.stringify(al).slice(0, 1200));
   // 2.80: away mode, phone access, the kennel and the War Room state went with the War Room.
 }
 

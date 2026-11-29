@@ -148,9 +148,6 @@ npm run events -- tail --type job.done --n 5
 event's meta first (`kind`, `id`, `code`), then the event's own fields (`task`, `agent`). `--since last --cursor
 <name>` starts after the last event that cursor returned, so a job that ends between two waits is not missed.
 
-Phone alerts (`npm run alerts`) can also send `job.done` for a train or a full verify. This is off by default:
-set `STUDIO_ALERT_JOBS=on` in `.env`.
-
 ## 6. Overlaps, queue depth and harness upgrades (2.69.0)
 
 Three things the conductor used to do by eye or by hand:

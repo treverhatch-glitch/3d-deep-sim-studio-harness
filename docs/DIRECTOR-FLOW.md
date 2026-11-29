@@ -80,7 +80,7 @@ supervisor is the launcher, so its pass doesn't fill slots itself: its launch st
    and held, what the pass did, and why nothing started.
 
 When builders have been idle with work ready for `STUDIO_FLOW_IDLE_MIN` minutes (default 10), the pass raises
-`director.flow.starved`, with the launcher's reasons. It sends a phone alert when alerts are on. It raises it
+`director.flow.starved`, with the launcher's reasons. It raises it
 once, then again every 30 minutes while the studio stays starved. The Director's brief has a "The flow"
 section with the same numbers.
 
@@ -115,7 +115,7 @@ decides routing and tells the Producer.
 After a push, `npm run ci:watch -- --detach` (or `npm run release -- <version>`, which runs it itself) waits
 for the GitHub Actions runs on the commit and re-runs failed jobs once. If a job is still red, it then:
 
-- raises `ci.failed`, which appears on the Director card and as a phone alert when alerts are on;
+- raises `ci.failed`, which appears on the Director card;
 - runs `STUDIO_CI_NOTIFY_CMD` if it's set (the notification hook), with `CI_SHA`, `CI_STATE` and
   `CI_SUMMARY` in its environment;
 - writes `.studio/ci-watch.json`;
