@@ -177,6 +177,30 @@ npm run studio:status
     The engine worktrees' figure in the disk-low event is measured too (a 15 s walk, "at least" when cut short); it used to be
     worked out from the tracked files and came out about a third of the real size. "The janitor can free" counts the paused
     copies above.
+  - Queued lanes, the copy budget, true sizes and the sweeper (3.10): all off until the studio sets them in `studio/game.json`.
+    The disk pass (`pruneWhenShort`, at most every 10 minutes) removes copies in this order, each only when clean, never
+    forced, branch kept, no session, claim or running train on it, read again at removal:
+    1. landed copies; 2. paused tasks' copies (above); 3. queued lanes' copies: the task is open, its commit is in the
+       queue (the train reads it by sha) and the copy is at its branch tip, idle for `disk.queuedIdleMin` (30 minutes). The
+       queue entry stays; if the lane is handed back, the next start adds the copy back. With `engines.<x>.dropQueued: true`
+       these go as soon as they qualify, with no wait for a short disk; without it only in 1 to 3 order when disk is short
+       or over budget; 4. sweep (below), which runs on every pass and is not part of the "until" rule.
+    `disk.copiesMaxGb` is a budget for the work copies (lane copies plus engine copies): when their measured total is over
+    it, the pass prunes as for a short disk, in the same order, until under it, and says so once (`disk.budget`).
+    A new engine work copy is not started when free disk minus its estimate would fall under `STUDIO_DISK_MIN_FREE_GB`:
+    the estimate is the size of the newest existing work copy of that engine, else the tracked size of its target. The refusal
+    names the estimate, the free disk, the floor and what the janitor could free (copies started in the same pass count).
+    Each copy's size is measured once and kept in `.studio/lanes/copy-sizes.json` while its newest change time (two levels
+    down) is the same; a call walks only a few seconds' worth of new copies, so after a few passes the disk line is exact and
+    says "at least" (with how many copies are unmeasured) only until then.
+    `disk.sweep` lists known temp leaks: `{ "dir", "match", "olderThanHours": 6, "whenUnderGb" }`. `dir` is `{temp}`,
+    under `{temp}`, or under the studio's `.studio/` (`{studio}` is the studio folder); anything else is refused with the
+    reason. Only entries directly under `dir` whose name matches (`*` and `?`, at least 3 literal characters first) and whose
+    newest change inside is older than the limit go; links are skipped; an entry in use is skipped. `npm run janitor` lists
+    them with sizes (a dry run); the pass and `--yes` remove them, one `disk.swept` event with count and bytes. No
+    `disk.sweep`: nothing is swept. Example:
+    `"disk": { "copiesMaxGb": 60, "queuedIdleMin": 30, "sweep": [ { "dir": "{temp}", "match": "tool-out-*", "olderThanHours": 6, "whenUnderGb": 60 } ] }`.
+    "The janitor can free" in the dry run and the disk-low line counts queued copies and sweepable bytes.
 - **Orphaned gate runs** (2.78.1, `harness/gate-reaper.mjs`): each pass (at most every `STUDIO_ORPHAN_GATE_SCAN_MIN`, 10) ends
   every `scripts/run-gates.mjs` process whose parent is gone and that is older than `STUDIO_ORPHAN_GATE_MIN` (60) minutes,
   with its whole tree, and logs `gate.orphan_ended` (pid, age, why, command line). "Parent gone": no process has its parent's

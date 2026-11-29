@@ -244,3 +244,6 @@ export const readTextLf = (f) => readTextOrNull(f)?.replace(/\r\n/g, '\n') ?? nu
 export function freeDiskGb(root, statfs = (p) => fs.statfsSync(p)) {
   try { const s = statfs(root); return (Number(s.bavail) * Number(s.bsize)) / 1024 ** 3; } catch { return null; }
 }
+
+/** A name glob (`*` any run, `?` one character) as a whole-name regexp. */
+export const nameGlobRe = (pat) => new RegExp(`^${String(pat).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);

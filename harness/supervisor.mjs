@@ -642,6 +642,7 @@ export async function supervise(opts, state, now = Date.now()) {
   const started = [];
   let ram = null;
   let disk = null;
+  let copyGbStarted = 0; // GB the engine copies started in this pass will need
   // 2.86 (f): would starting this group make a new lane copy or a new engine worktree? (the disk stop above the start)
   const needsNewCopy = async (g) => {
     try {
@@ -777,11 +778,13 @@ export async function supervise(opts, state, now = Date.now()) {
       break;
     }
     // 2.86 (f): under STUDIO_DISK_MIN_FREE_GB free, no start that would make a new lane copy or a new engine worktree. A harness
-    // reason: no start refusal is noted against the task, and the line says why.
+    // reason: no start refusal is noted against the task, and the line says why. 3.10 (j): and none whose new copy (estimated
+    // from the newest one) would leave free disk under the same floor.
     disk ||= (await import('./machine.mjs')).diskStop({});
-    if (disk.stop && await needsNewCopy(g)) {
-      why.push(`${g.tasks[0]?.id}: ${disk.why}`);
-      continue;
+    if (await needsNewCopy(g)) {
+      const no = disk.stop ? { why: disk.why } : await (await import('./lane-disk.mjs')).newCopyRefusal({ task: g.tasks[0]?.id, role: g.role, plusGb: copyGbStarted }).catch(() => null);
+      if (no?.why) { why.push(`${g.tasks[0]?.id}: ${no.why}`); continue; }
+      if (no?.gb) copyGbStarted += no.gb;
     }
     const agent = kind ? (kind === 'api' ? poolFree.shift() : nextAgentName(g.role, opts.prefix || 's')) : !vx && poolMode ? poolMode.free.shift() : nextAgentName(g.role, opts.prefix || 's');
     if (!agent) break;

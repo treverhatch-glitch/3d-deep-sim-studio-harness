@@ -90,6 +90,88 @@ function lanesTotal(root, capMs) {
   return { bytes, engineBytes, atLeast };
 }
 
+export const COPIES_FILE = (root) => path.join(root, '.studio', 'lanes', 'copy-sizes.json');
+
+/** The newest change time of a folder, its children and theirs (a checkout's edits and commits touch the top levels). */
+export function newestChange(dir, depth = 2) {
+  let t = 0; try { t = fs.statSync(dir).mtimeMs; } catch { return 0; }
+  if (depth <= 0) return t;
+  let names = []; try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return t; }
+  for (const e of names) {
+    const p = path.join(dir, e.name);
+    t = Math.max(t, e.isDirectory() && !e.isSymbolicLink() ? newestChange(p, depth - 1) : (() => { try { return fs.lstatSync(p).mtimeMs; } catch { return 0; } })());
+  }
+  return t;
+}
+
+/** Every work copy folder: .lanes/<x> (train scratch included) and .lanes/engine/<task>. */
+export function copyDirs(root) {
+  const sub = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(d, e.name)); } catch { return []; } };
+  const lanes = path.join(root, '.lanes');
+  return sub(lanes).flatMap((d) => (path.basename(d) === 'engine' ? sub(d) : [d]));
+}
+
+/**
+ * The size of each work copy from a cache (.studio/lanes/copy-sizes.json): measured once, reused while its newest change time
+ * is the same. A new walk starts only within `capMs` of the call (each walk gets `oneMs`); the copies it did not reach, or
+ * could not finish, are unmeasured and cached for nothing. `only`: just these folders.
+ * { bytes (the measured ones), n, unmeasured, items: [{ dir, bytes | null }] }.
+ */
+export function copySizes({ root = studioMain(), capMs = 4000, oneMs = 30000, only = null } = {}) {
+  const cache = readJson(COPIES_FILE(root), {}) || {};
+  const all = copyDirs(root);
+  const key = (d) => path.relative(root, d).split(path.sep).join('/');
+  const next = Object.fromEntries(all.map((d) => [key(d), cache[key(d)]]).filter(([, c]) => c));
+  const start = Date.now(); const items = []; let changed = Object.keys(next).length !== Object.keys(cache).length;
+  for (const dir of only || all) {
+    const k = key(dir); const mt = newestChange(dir); const c = next[k];
+    if (c && c.mt === mt && Number.isFinite(c.bytes)) { items.push({ dir, bytes: c.bytes }); continue; }
+    const m = Date.now() - start < capMs ? measureTree(dir, Date.now() + oneMs) : null;
+    if (m && !m.atLeast) { next[k] = { mt, bytes: m.bytes }; changed = true; items.push({ dir, bytes: m.bytes }); } else items.push({ dir, bytes: null });
+  }
+  if (changed) writeJson(COPIES_FILE(root), next);
+  return { bytes: items.reduce((n, i) => n + (i.bytes || 0), 0), n: items.length, unmeasured: items.filter((i) => i.bytes === null).length, items };
+}
+
+/**
+ * What a new engine work copy needs, in GB: the size of the newest existing copy of that engine, else the tracked size of the
+ * engine's target. null when neither can be read. { gb, from }.
+ */
+export async function newCopyEstimate({ root = studioMain(), engine }) {
+  const et = await import('./engine-tracks.mjs');
+  const repo = et.engineRepo(engine, { root });
+  if (!repo) return null;
+  const { registeredLane } = await import('./engine-clean.mjs');
+  const base = path.join(root, '.lanes', 'engine');
+  const dirs = copyDirs(root).filter((d) => path.dirname(d) === base && fs.existsSync(path.join(d, '.git')) && registeredLane(repo, d))
+    .map((d) => ({ d, t: fs.statSync(d).mtimeMs })).sort((a, b) => b.t - a.t);
+  if (dirs.length) { const one = copySizes({ root, only: [dirs[0].d], capMs: 4000, oneMs: 15000 }).items[0]; if (one.bytes !== null) return { gb: r2(one.bytes / GB), from: `the newest ${engine} work copy, ${path.basename(dirs[0].d)}` }; }
+  const target = et.engineTarget(engine, { root })?.cfg?.target;
+  const r = target ? git(repo, 'ls-tree', '-r', '-l', '-z', target) : null;
+  if (!r || r.status !== 0) return null;
+  const bytes = String(r.stdout || '').split('\0').filter(Boolean).reduce((n, l) => n + (Number(l.slice(0, l.indexOf('\t')).split(/\s+/)[3]) || 0), 0);
+  return { gb: r2(bytes / GB), from: `the tracked files of ${target}` };
+}
+
+/**
+ * The start gate for a new engine work copy: { gb } when it may start, { gb, why } when free disk minus the estimate would fall
+ * under the floor (STUDIO_DISK_MIN_FREE_GB, machine.mjs diskStop), with what the janitor could free. null: not an engine task
+ * or no estimate. plusGb: copies this pass already started.
+ */
+export async function newCopyRefusal({ root = studioMain(), task, role, env = process.env, plusGb = 0 } = {}) {
+  const et = await import('./engine-tracks.mjs');
+  const rec = et.engineTask(task, { root });
+  if (!rec && !et.isEngineRole(role, { root })) return null;
+  const engine = rec?.engine || et.engineTargets({ root })[0]?.name;
+  const est = engine ? await newCopyEstimate({ root, engine }) : null;
+  if (!est) return null;
+  const m = await import('./machine.mjs');
+  const d = m.diskStop({ root, env, needGb: est.gb + plusGb, needFrom: est.from });
+  if (!d.stop) return { gb: est.gb };
+  const can = await m.janitorFreeableGb(root);
+  return { gb: est.gb, why: `${d.why}; the janitor could free ${can ? `${can.atLeast ? 'at least ' : ''}${can.gb} GB` : 'nothing it can name'} (npm run janitor)` };
+}
+
 /** The lanes' limit: STUDIO_LANES_MAX_GB, else 25% of the studio's disk (null when the disk can't be read). */
 export function lanesMaxGb({ root, env = process.env, statfs = (p) => fs.statfsSync(p) } = {}) {
   const set = num(env.STUDIO_LANES_MAX_GB, null);
@@ -211,16 +293,16 @@ export async function lanesPass({ root = studioMain(), env = process.env, now = 
 }
 
 /**
- * The supervisor's call, every pass: when studio/game.json disk.pruneUnderGb is set and free disk is under it, at most
- * every 10 minutes, the janitor's short-disk prune (janitor.mjs pruneWhenShort) in a detached child (inline: awaited, for
+ * The supervisor's call, every pass: when studio/game.json disk.pruneUnderGb is set and free disk is under it (or disk.copiesMaxGb,
+ * engines.<x>.dropQueued or disk.sweep is set), at most every 10 minutes, the janitor's disk pass (janitor.mjs pruneWhenShort) in a detached child (inline: awaited, for
  * tests; freeGb: injected reading). { ran, why? }.
  */
 export async function shortPass({ root = studioMain(), env = process.env, now = Date.now(), inline = false, freeGb = null, emit = emitEvent } = {}) {
   const jn = await import('./janitor.mjs');
-  const cfg = jn.diskPruneConfig(root);
-  if (!cfg) return { ran: false, why: 'disk.pruneUnderGb is not set' };
+  const c = jn.diskCfg(root);
   const free = freeGb ? freeGb() : freeDiskGb(root);
-  if (!Number.isFinite(free) || free >= cfg.underGb) return { ran: false, why: 'free disk is over the line' };
+  const short = c.underGb > 0 && Number.isFinite(free) && free < c.underGb;
+  if (!short && !c.maxGb && !c.dropQueued.length && !c.sweep.length) return { ran: false, why: c.underGb > 0 ? 'free disk is over the line' : 'disk.pruneUnderGb is not set' };
   const f = path.join(root, '.studio', 'lanes', 'short-pass.json');
   const last = Date.parse(readJson(f, {})?.at || '') || 0;
   if (now - last < 600000 && now >= last) return { ran: false, why: 'ran recently' };
