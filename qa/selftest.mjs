@@ -3286,22 +3286,6 @@ if (inShard('selftest-250')) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
-// 2.51.0 (U-005): the public-repo guard as a harness feature (qa/selftest-251.mjs).
-if (inShard('selftest-251')) {
-  const dir = copyRepo();
-  const { selftest251 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-251.mjs')).href);
-  await selftest251({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.53.0: the public guard's per-repo private markers (qa/selftest-253.mjs).
-if (inShard('selftest-253')) {
-  const dir = copyRepo();
-  const { selftest253 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-253.mjs')).href);
-  await selftest253({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
 // 2.54.0: fixes from the first crew run, P-022 to P-027 (qa/selftest-254.mjs).
 if (inShard('selftest-254')) {
   const dir = copyRepo();

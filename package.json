@@ -110,7 +110,6 @@
     "decisions": "node harness/decisions.mjs",
     "policy": "node harness/policy.mjs",
     "vfx": "node harness/vfx.mjs",
-    "public-guard": "node harness/public-guard.mjs",
     "engine:build": "node harness/unity.mjs build",
     "parity": "node qa/parity.mjs",
     "playtest": "node qa/playtest.mjs",
