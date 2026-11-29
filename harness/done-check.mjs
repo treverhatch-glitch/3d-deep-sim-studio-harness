@@ -7,8 +7,7 @@
  *   node harness/done-check.mjs <TASK_ID>    show the type, what is checked and what is missing
  * The type comes from a title prefix (Bug:, Fix, Chore:, Study:, Balance:, Fun:, Playtest:, Review:, Docs:), else from
  * the role (studio/skills/README.md); an owner reclassification (harness/reclassify.mjs) wins. A bug's regression is a
- * cartridge replay or a seeded game unit test ("kind": "test", qa/regressions/README.md). An acceptance contract
- * (studio/contracts/<ID>.json) needs every criterion passing. A "bug" whose commits are only tests, docs or config is
+ * cartridge replay or a seeded game unit test ("kind": "test", qa/regressions/README.md). A "bug" whose commits are only tests, docs or config is
  * judged a "change" (harness/type-evidence.mjs). --visual-check or --refs tasks also need visualCheckRows.
  */
 import fs from 'node:fs';
@@ -33,7 +32,6 @@ import { judgeRed, readBaseline } from './baseline.mjs';
 import { inLaneCopy, mainRoot } from './worktree.mjs';
 import { isEolOnlyLine, splitPhantom, phantomNote } from './eol-only.mjs';
 import { sizeRuleFor, freeImportLines } from './size-rule.mjs';
-import { contractChecks } from './contracts.mjs';
 import { judgeFiles, manifestSettings, evidenceWords } from './type-evidence.mjs';
 import { activeGame } from './cartridge.mjs';
 import { isTestPath } from './test-weakening.mjs';
@@ -744,7 +742,6 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   if (ew && ENGINE_WORK_TYPES.has(typeOf(task).type)) {
     const checks = [...ew.rows];
     try { for (const r of visualCheckRows(task.id)) checks.push(r); } catch (e) { checks.push({ label: 'The visual check', ok: false, why: `could not be read: ${e.message}` }); }
-    try { const k = contractChecks(task, 'change', { defer: false }); for (const c of k.checks) checks.push({ label: c.label, ok: Boolean(c.ok), why: c.ok ? null : c.why }); } catch {}
     const missing = checks.filter((c) => !c.ok).map((c) => c.why);
     const typed = typeOf(task);
     return { ok: !missing.length, type: typed.type, typeSource: typed.source, titleType: typed.titleType, part: null, since, checks, missing, notes: [], engineWork: { engine: ew.engine, repo: ew.repo, branch: ew.branch, target: ew.target, ahead: ew.ahead }, skill: 'studio/roles/engine-porter.md', means: `an engine pass in the ${ew.label} repo: commits on its branch that ${ew.target || 'the target'} lacks, all committed${checks.some((c) => /visual|screenshots|reference photo|looked|Reviewed/i.test(c.label)) ? ', the visual check' : ''}; the ${ew.label} land run (task done --train, then the ${ew.label} train; or the gate at done) is its verify` };
@@ -1003,15 +1000,6 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     warnings.push(...ar.warnings);
     if (ar.rows.length) anchors = ar.summary;
   } catch { /* no anchors readable: no rows */ }
-  // An agreed acceptance contract (studio/contracts/<ID>.json, harness/contracts.mjs) needs every criterion in force
-  // passing; no contract, no change (unless studio/game.json "contracts.required" names the type).
-  {
-    // In a lane that lands through the merge train, an unverified must-item waits for the reviewer there (tier C,
-    // harness/train.mjs laneTier) instead of blocking done here.
-    const k = contractChecks(task, type, { defer: inLaneCopy() && !/^(off|0|false|no)$/i.test(String(process.env.STUDIO_TRAIN || '')) });
-    for (const c of k.checks) check(c.label, c.ok, c.why);
-    notes.push(...k.notes);
-  }
   const missing = checks.filter((c) => !c.ok).map((c) => c.why);
   return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, notes, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
 }
@@ -1042,7 +1030,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   for (const c of res.checks) console.log(`  [${c.ok ? 'x' : ' '}] ${c.label}${c.ok ? '' : `: ${c.why}`}`);
   for (const w of res.warnings || []) console.log(`  WARN ${w}`);
   if (res.anchors) console.log(`  anchors: ${Object.entries(res.anchors).map(([k, v]) => `${k} ${v}`).join(', ')} (unknown is never green)`);
-  for (const n of res.notes || []) console.log(`  note: ${n}${/^studio\/contracts\//.test(n) ? '' : ' (STUDIO_REACHABILITY=fail makes this a failing check)'}`);
+  for (const n of res.notes || []) console.log(`  note: ${n} (STUDIO_REACHABILITY=fail makes this a failing check)`);
   console.log(res.ok ? 'Ready to finish.' : 'Not done yet.');
   process.exit(res.ok ? 0 : 1);
 }

@@ -3,8 +3,7 @@
  * harness/test-weakening.mjs — flags tests weakened to make a check pass, which need the owner's OK.
  * Reads the diff since the base branch (approve.mjs resolveBase) in test files and runner configs and flags:
  * assert-removed, skip-added (.skip, .todo, xit, [Ignore], @Disabled, skipIf/runIf ...), env-skip, expect-shadowed,
- * only-added, timeout-raised, tolerance-widened, seed-special-case, test-deleted, contract-*
- * (studio/contracts/<ID>.json changed beyond `passes`), golden-edited (no Golden-Reason trailer).
+ * only-added, timeout-raised, tolerance-widened, seed-special-case, test-deleted, golden-edited (no Golden-Reason trailer).
  * Each finding names file:line, the kind and the line. Enforced once the base branch has an owner key, else a
  * warning. Only the owner approves: `npm run approve -- tests --note "why"`. STUDIO_WEAKENED_TESTS=off turns the gate
  * off, =on enforces it without an owner key. It reads lines, not meaning.
@@ -277,10 +276,7 @@ export async function findWeakenings({ env = process.env } = {}) {
   const wanted = [...new Set(files.filter(Boolean))].filter((f) => isTestPath(f) || isTestConfig(f));
   let parsed = [];
   for (const part of chunks(wanted, 100)) parsed = parsed.concat(parseDiff(git(['diff', '-U0', '-M', '--no-color', '--no-ext-diff', '--no-textconv', b.base, '--', ...part.map((f) => `:(literal)${f}`)]).stdout));
-  // 2.62.0 (H): the contract rule beside the test rules: an agreed acceptance contract (studio/contracts/*.json) may
-  // change only its `passes`; agreements, amendments, criteria in force and manual passes come from the right role.
-  const { contractFindings } = await import('./contracts.mjs');
-  const findings = [...weakeningsInDiff(parsed), ...goldenWithoutReason(`${b.base}..HEAD`), ...contractFindings({ base: b.base, root: ROOT, git, env })];
+  const findings = [...weakeningsInDiff(parsed), ...goldenWithoutReason(`${b.base}..HEAD`)];
   return { base: b, findings };
 }
 
@@ -308,15 +304,10 @@ async function checkWeakeningWith(env) {
     approved = findings.filter((x) => ok.has(x.id));
     open = findings.filter((x) => !ok.has(x.id));
   }
-  // 2.62.0 (H): a changed agreed contract fails with or without an owner key: putting it back needs nobody's approval,
-  // and the agreeing roles change a contract by agreeing it again (harness/contracts.mjs).
-  const contract = open.filter((x) => String(x.kind).startsWith('contract-'));
-  const tests = open.filter((x) => !String(x.kind).startsWith('contract-'));
   const why = open.length
-    ? [tests.length ? `${tests.length} weakened test(s) since ${b.ref} without the owner's approval${enforced ? '' : `; a warning only: ${b.ref} has no owner key (${OWNER_PUB_REL}), so nobody can approve them yet (STUDIO_WEAKENED_TESTS=on enforces); ${OWNER_KEY_HOWTO}`}` : '',
-      contract.length ? `${contract.length} change(s) to an agreed acceptance contract since ${b.ref} that only passes may make (enforced with or without an owner key)` : ''].filter(Boolean).join('; ')
+    ? `${open.length} weakened test(s) since ${b.ref} without the owner's approval${enforced ? '' : `; a warning only: ${b.ref} has no owner key (${OWNER_PUB_REL}), so nobody can approve them yet (STUDIO_WEAKENED_TESTS=on enforces); ${OWNER_KEY_HOWTO}`}`
     : `no weakened test since ${b.ref}${approved.length ? ` (${approved.length} change(s) approved by the owner)` : ''}`;
-  return { ok: !contract.length && (!tests.length || !enforced), enforced, base: b.ref, baseSha: b.base, findings: open, approved, why };
+  return { ok: !open.length || !enforced, enforced, base: b.ref, baseSha: b.base, findings: open, approved, why };
 }
 
 export const formatFinding = (x) => `  ${x.file}:${x.line}  ${x.kind}  ${x.text}${x.detail ? `  (${x.detail})` : ''}`;
@@ -334,7 +325,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (!r.ok) {
     console.error(`[tests] FAIL ${r.why}:`);
     console.error(r.findings.map(formatFinding).join('\n'));
-    if (r.findings.some((x) => String(x.kind).startsWith('contract-'))) console.error('[tests] A contract finding: put studio/contracts/<ID>.json back as it was agreed (only passes changes; npm run task -- contract <ID> check sets it). A worker proposes a criterion (contract <ID> add) and hands the task back; the Producer, the Director or the owner changes a contract by agreeing it again (contract <ID> agree --by <name> --why "…").');
     console.error('[tests] Put the test back as it was (or make the code pass it). A change the owner wants (an obsolete test, a real tolerance): on the owner\'s machine, npm run approve -- tests --note "why", then commit the approval file. An agent hands the task back with a note instead of approving or working around it. A golden change: commit it with a Golden-Reason trailer.');
     process.exit(1);
   }

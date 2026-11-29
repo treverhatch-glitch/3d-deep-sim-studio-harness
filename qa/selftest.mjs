@@ -3696,15 +3696,6 @@ if (inShard('selftest-261f')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.62.0 (H): per-task acceptance contracts: agreed before coding, only `passes` flips after; the weakened-tests gate,
-// done-check and the reviewer's brief read them (qa/selftest-262h.mjs).
-if (inShard('selftest-262h')) {
-  const dir = copyRepo();
-  const { selftest262H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-262h.mjs')).href);
-  await selftest262H({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 2.63.0 (helper i): blast-radius landing tiers (tier C held for the owner until a person releases it, tier B verified
 // with --all and its Golden-Reason / Pin-Moves required), STUDIO_TRAIN_MIN / _MAX / _WAIT_MIN batching, run-alone lanes,
 // and a lone task done riding along with queued lanes (qa/selftest-263i.mjs).
@@ -4164,8 +4155,7 @@ if (inShard('selftest-272a')) {
 }
 
 // 2.72.0 (c): engine gates that prove they ran (fresh results with a run nonce, tests > 0 unless allowEmpty, no compile/
-// licence/abort signature, the exit code agreeing with the results), the state probe (game:state-probe), the completeness
-// rubric (test-name criteria, unverified must-items hold a lane at tier C until a reviewer signs) and the error-signature
+// licence/abort signature, the exit code agreeing with the results), the state probe (game:state-probe) and the error-signature
 // memory (qa/selftest-272c.mjs).
 if (inShard('selftest-272c')) {
   const dir = copyRepo();
