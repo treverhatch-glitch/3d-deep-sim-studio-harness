@@ -1941,6 +1941,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}) } });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
     if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
+    // 3.10 (q): studio commands after the landing (engines.<x>.onLanded); detached, never throws into the train.
+    if (!dryRun) afterJobs.push(import('./land-hooks.mjs').then((m) => m.onLandedStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, env })).catch(() => {}));
   };
   /** Refused or error: nobody is blamed, every branch left waits (stays queued). */
   let held = null;
