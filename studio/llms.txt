@@ -66,8 +66,8 @@
   `system`: spec in `studio/bible/systems/` ending in "## For the next agent", a `qa.mjs` scenario, goldens, a playtest, and an approving review whose `model-family:` differs from its `implementer-family:`.
 - `RENDER_URL=<build url> node scripts/check-renderer-budget.mjs`
   Measures `window.__render = { drawCalls, triangles, lights, frameMs }` in Chromium against the budget in `studio/rules/renderer-budget.md`; static scan without `RENDER_URL`.
-- `node harness/plugins.mjs [list | enable <id> | disable <id> | mcp]`
-  Outside tools agents can use (`studio/plugins.json`): REA, Playwright MCP, Chrome DevTools MCP, Blender, Godot, Unity.
+- `studio/plugins.json` (edit `enabled`)
+  Outside tools agents can use: REA, Playwright MCP, Chrome DevTools MCP, Blender, Godot, Unity.
 - `node harness/event.mjs --type <event.type> --agent <role> [--task <ID>] [--to producer] --msg "<summary>"`
   Appends a zero-token telemetry line to `.studio/events.jsonl` (mirror only if AGENT_EVENTS_MIRROR is set).
 - `node harness/status.mjs [--json]`

@@ -2423,7 +2423,10 @@ console.log(JSON.stringify({ off, still, on, parked: readHolds()['${t3.id}']?.pa
   const by = (id) => pl.find((p) => p.id === id);
   report('godot-mcp and ccusage are opt-in plugins (off, pinned); Serena starts with its dashboard closed', by('godot-mcp')?.enabled === false && /@0\.1\.1$/.test(by('godot-mcp').mcp.args.at(-1)) && by('ccusage')?.enabled === false && by('ccusage').ledger.args.includes('--json') && by('serena').mcp.args.join(' ').includes('--open-web-dashboard false'), '');
   const ccOff = run(dir, 'node harness/budget.mjs ccusage');
-  run(dir, 'node harness/plugins.mjs enable ccusage');
+  const plugFile = path.join(dir, 'studio', 'plugins.json');
+  const plugCfg = JSON.parse(fs.readFileSync(plugFile, 'utf8'));
+  plugCfg.plugins.find((p) => p.id === 'ccusage').enabled = true;
+  fs.writeFileSync(plugFile, JSON.stringify(plugCfg, null, 2));
   const fake = JSON.stringify({ daily: [{ date: '2026-10-22', inputTokens: 100, outputTokens: 50, cacheReadTokens: 9000, cacheCreationTokens: 10, totalTokens: 9160, modelsUsed: ['claude-opus-5-5'] }] });
   fs.writeFileSync(path.join(dir, 'cc-fake.json'), fake);
   const ccOn = run(dir, 'node harness/budget.mjs ccusage', { STUDIO_CCUSAGE_CMD: 'node -e "process.stdout.write(require(\'fs\').readFileSync(\'cc-fake.json\', \'utf8\'))"' });
