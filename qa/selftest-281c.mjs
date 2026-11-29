@@ -125,7 +125,7 @@ export async function selftest281C({ dir, run, report, tmpRoot }) {
 
   const ciText = fs.readFileSync(path.join(dir, '.github', 'workflows', 'ci.yml'), 'utf8').replace(/\r\n/g, '\n');
   const jobText = (name) => (ciText.split(/^jobs:\n/m)[1] || '').split(new RegExp(`^ {2}${name}:\\n`, 'm'))[1]?.split(/^ {2}[a-z0-9-]+:\n/m)[0] || '';
-  for (const [sys, job, n] of [['linux', 'release-gate-selftest', 6], ['windows', 'windows-selftest', 12]]) {
+  for (const [sys, job, n] of [['linux', 'release-gate-selftest', 4], ['windows', 'windows-selftest', 10]]) {
     await guard(`3.10 (f1) the ${sys} shard job cuts ${n} shards by the committed times (qa/selftest-timing-${sys}.json), uploads each shard's timing file, and every unit is in exactly one shard with a group in one shard (fails before 3.10: the shards were cut by position)`, () => {
       const body = jobText(job);
       const file = `qa/selftest-timing-${sys}.json`;

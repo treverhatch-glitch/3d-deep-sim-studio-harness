@@ -45,7 +45,7 @@ The file ships with the harness; a studio's `npm run autonomy -- impact` scores 
 
 - **CI shards (2.72.0).** CI runs `node scripts/release.mjs --except selftest` (Linux, Node 22 and 24) and
   `node scripts/run-gates.mjs --required-only --deep --except selftest` (Windows); the self-test runs beside them in
-  parallel jobs (`release-gate-selftest`: 6 per Node version, `windows-selftest`: 12; `node qa/selftest.mjs --shard i/N
+  parallel jobs (`release-gate-selftest`: 4 per Node version, `windows-selftest`: 10; `node qa/selftest.mjs --shard i/N
   --balance qa/selftest-timing-<linux|windows>.json --timing`), and
   `release-gate-summary` is red unless every one passed. `--shard i/N` runs every Nth unit of `qa/selftest.mjs` in file order, or with `--balance` the units
   cut by recorded time (a unit is a top-level block or one gate's sabotage; units with the same group name, such as 267g and 270v's `owner-key`,

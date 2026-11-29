@@ -60,9 +60,9 @@ jobs:
         if: always()
         run: node scripts/run-gates.mjs --only balance,fun,renderer-budget
 
-  # 2.72.0 (d): the self-test in 6 parallel shards per Node version, cut by recorded unit time (3.10 (f):
+  # 2.72.0 (d): the self-test in 4 parallel shards per Node version, cut by recorded unit time (3.10 (f):
   # `--balance qa/selftest-timing-linux.json`; units that must stay together share a group). `node qa/selftest.mjs
-  # --list-shards 6 --balance qa/selftest-timing-linux.json` shows the split. Each shard uploads its timing file. The name starts with release-gate, so a check pattern for release-gate covers the shards too.
+  # --list-shards 4 --balance qa/selftest-timing-linux.json` shows the split. Each shard uploads its timing file. The name starts with release-gate, so a check pattern for release-gate covers the shards too.
   release-gate-selftest:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
@@ -70,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ['22', '24']
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,8 +82,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/6
-        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/6 --balance qa/selftest-timing-linux.json --timing
+      - name: Self-test shard ${{ matrix.shard }}/4
+        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/4 --balance qa/selftest-timing-linux.json --timing
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -275,15 +275,16 @@ jobs:
       - name: npm run verify (required gates; the self-test runs in windows-selftest)
         run: node scripts/run-gates.mjs --required-only --deep --except selftest
 
-  # 2.72.0 (d): the self-test on Windows in parallel shards. 3.10 (f): 12 shards cut by recorded unit time
-  # (`--balance qa/selftest-timing-windows.json`); the slowest of 8 shards cut by position took 54 minutes.
+  # 2.72.0 (d): the self-test on Windows in parallel shards. 3.10 (f): 10 shards cut by recorded unit time
+  # (`--balance qa/selftest-timing-windows.json`); the slowest of 8 shards cut by position took 54 minutes. Not more:
+  # the account runs 20 jobs at once, and 10 Windows + 8 Linux shards + the engine jobs all start in the first minute.
   windows-selftest:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -295,8 +296,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/12
-        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/12 --balance qa/selftest-timing-windows.json --timing
+      - name: Self-test shard ${{ matrix.shard }}/10
+        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/10 --balance qa/selftest-timing-windows.json --timing
       - uses: actions/upload-artifact@v4
         if: always()
         with:
