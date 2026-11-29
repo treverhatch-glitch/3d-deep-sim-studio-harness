@@ -139,6 +139,14 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **So far:** each shard job has a time limit (60 minutes on Linux, 90 on Windows), so a hang ends with its log kept.
 - **Next run (46225689813, same units in that shard plus two new ones):** no hang; the shard took 33 minutes. Cause unknown. Units that were in the hung shard and wait on processes: `290b`, `294a`, `2672a`, `279t`, `300h`.
 
+### P-416 — two agents launched together on Windows: one launcher died with EEXIST · fixed 3.1
+- **Evidence:** pull request 103, run 46228851571, `windows-selftest (8)`, unit `293b`: "the launcher crashed: Error: EEXIST: file already exists, mkdir ...\\.studio..." A recursive mkdir that loses a race with another process can throw EEXIST on Windows although the folder is there. The supervisor starts several agents in one pass, so this could happen in a studio.
+- **Fix:** `raceSafeMkdir` in `harness/fsafe.mjs`, installed on `fs.mkdirSync` when the harness loads: that one case counts as done. Unit `310w`.
+
+### P-417 — the drive filled with 5 GB work copies of paused engine tasks, and the disk line said a third of it · fixed 3.1
+- **Evidence:** the studio on record, 29 November: 930 GB drive, 32 GB free; the studio folder 246 GB; 31 engine work copies of open, paused tasks at about 5 GB each (one measured: 5.06 GB). The `machine.disk_low` event said "~47.5 GB ... the janitor can free 0 GB": the figure was the target's tracked file sizes times the number of copies, never a measurement. Builders stopped at the disk floor three times.
+- **Fix:** the size is measured ("at least" when the walk is cut short); an idle, clean copy of a paused task may be removed on the janitor's existing roads, with plain `git worktree remove`; the branch is kept and the copy is added back when the task starts again. Unit `310g`.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

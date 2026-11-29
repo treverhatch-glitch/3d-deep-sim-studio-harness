@@ -5484,6 +5484,14 @@ if (inShard('selftest-300h')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (w): a recursive mkdir that loses a race with another process is not a crash.
+if (inShard('selftest-310w')) {
+  const dir = copyRepo();
+  const { selftest310W } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310w.mjs')).href);
+  await selftest310W({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.10 (y): the train bench's pure parts (arrivals, the report, kept shards, the table).
 if (inShard('selftest-310y')) {
   const dir = copyRepo();

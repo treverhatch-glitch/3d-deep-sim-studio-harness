@@ -19,6 +19,23 @@ const DEFAULT_LOCK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)),
 const HOST = os.hostname();
 let seq = 0;
 
+/**
+ * A recursive mkdir that loses a race with another process can throw EEXIST on Windows although the folder is there
+ * (two agents launched in one pass both make .studio/...). This wraps a mkdir so that case is "done"; an EEXIST on
+ * something that is not a folder, and every other error, is thrown as before.
+ */
+export function raceSafeMkdir(real, stat = fs.statSync) {
+  const safe = function mkdirSync(p, o) {
+    try { return real.call(fs, p, o); } catch (e) {
+      if (e?.code === 'EEXIST' && o && (o === true || o.recursive)) { try { if (stat(p).isDirectory()) return undefined; } catch { /* the first error stands */ } }
+      throw e;
+    }
+  };
+  safe.raceSafe = true;
+  return safe;
+}
+if (!fs.mkdirSync.raceSafe) fs.mkdirSync = raceSafeMkdir(fs.mkdirSync);
+
 export const sleepMs = (ms) => { if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 const num = (v, d) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
 
