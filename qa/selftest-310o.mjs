@@ -22,8 +22,10 @@ export async function selftest310O({ dir, report, tmpRoot }) {
   const base = { ...clean, STUDIO_MAIN_ROOT: R, AGENT_EVENTS_FILE: path.join(R, '.studio', 'events-310o.jsonl'), STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_SLOTS: '5', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_CPU_PROBE: 'off', CI: '', NODE_OPTIONS: '' };
   const job = path.join(R, 'job.js');
   const marker = (n) => path.join(R, `ran-${n}`);
-  // job.js <ms to run> [marker file]: holds about 150 MB (kept referenced) for the time given.
-  const jobText = 'const b = Buffer.alloc(150e6, 1); require("fs").writeFileSync(process.argv[3] || "ignored.txt", String(b.length)); setTimeout(() => b.length, Number(process.argv[2]));';
+  // job.js <ms to run> [marker file] [stop file]: holds about 150 MB (kept referenced) for the time given, or until the
+  // stop file appears. A job that must end with its peak recorded is ended by the stop file, not by a signal: on Windows
+  // a signal ends the door's own process at once, and a run ended that way records nothing.
+  const jobText = 'const fs = require("fs"); const b = Buffer.alloc(150e6, 1); fs.writeFileSync(process.argv[3] || "ignored.txt", String(b.length)); setTimeout(() => b.length, Number(process.argv[2])); if (process.argv[4]) setInterval(() => { if (fs.existsSync(process.argv[4])) process.exit(0); }, 100);';
   const game = (machine, extra = {}) => { fs.mkdirSync(path.join(R, 'studio'), { recursive: true }); fs.writeFileSync(path.join(R, 'studio', 'game.json'), JSON.stringify({ machine: { sampleSec: 0.2, ...machine }, ...extra })); };
   const peaks = path.join(R, '.studio', 'heavy-peaks.json');
   const kids = [];
@@ -91,17 +93,19 @@ export async function selftest310O({ dir, report, tmpRoot }) {
     fs.mkdirSync(path.dirname(peaks), { recursive: true });
     fs.writeFileSync(peaks, JSON.stringify({ render: [{ gb: 1, at: 1, code: 0 }, { gb: 7.5, at: 2, code: 0 }, { gb: 3, at: 3, code: 0 }] }));
     const peak = run(['run', '--kind', 'render', '--label', 'r-peak', '--wait-min', '0.03', ...cmd(200, 9)], { STUDIO_TEST_FREEMEM_MB: '5000' });
-    const F1 = start(['run', '--kind', 'fresh', '--label', 'fresh-1', ...cmd(40000, 10)], env20);
+    const f1Stop = path.join(R, 'stop-fresh-1');
+    const F1 = start(['run', '--kind', 'fresh', '--label', 'fresh-1', ...cmd(120000, 10), `"${f1Stop}"`], env20);
     const f1Up = await until(() => jobs().some((j) => j.kind === 'fresh' && j.state === 'running'));
     const F2 = start(['run', '--kind', 'fresh', '--label', 'fresh-2', '--wait-min', '0.03', ...cmd(200, 11)], env20);
     const f2 = await F2.done;
     const measuredSoFar = await until(() => { try { return JSON.parse(fs.readFileSync(peaks, 'utf8')).fresh?.length > 0; } catch { return false; } }, 1000);
+    fs.writeFileSync(f1Stop, '');
+    const f1 = await F1.done;
     await stopAll();
-    await F1.done;
     const kept = await until(() => { try { return JSON.parse(fs.readFileSync(peaks, 'utf8')).fresh?.[0]?.gb > 0.1; } catch { return false; } }, 10000);
     const second = run(['run', '--kind', 'fresh', '--label', 'fresh-3', ...cmd(200, 12)], env20);
     await guard('3.10 (o4) a recorded peak of 7.5 GB replaces ramGb 2 (5 GB free: it waits and says "measured"); a first run of a kind with no need runs alone of its kind, its peak is recorded, and the next run says "measured" (fails before this fix: ramGb was all it knew)', () => [
-      peak.code === 3 && /7\.5 GB/.test(peak.text) && /measured/.test(peak.text) && f1Up && f2.code === 3 && /max 1/.test(f2.text) && !measuredSoFar && kept && second.code === 0 && /measured/.test(second.text), `${peak.code} ${peak.text.slice(-400)} | ${f1Up} ${f2.code} ${f2.text.slice(-300)} | ${kept} ${second.code} ${second.text.slice(-300)}`]);
+      peak.code === 3 && /7\.5 GB/.test(peak.text) && /measured/.test(peak.text) && f1Up && f2.code === 3 && /max 1/.test(f2.text) && !measuredSoFar && f1.code === 0 && kept && second.code === 0 && /measured/.test(second.text), `${peak.code} ${peak.text.slice(-400)} | ${f1Up} ${f2.code} ${f2.text.slice(-300)} | ${measuredSoFar} ${f1.code} ${kept} ${second.code} ${second.text.slice(-300)}`]);
 
     // ---- o7: the harness's own kinds and a studio with no machine.kinds behave as before ----
     fs.rmSync(path.join(R, 'studio'), { recursive: true, force: true });

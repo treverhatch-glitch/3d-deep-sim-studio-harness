@@ -110,6 +110,8 @@ the next run (P-415, open).
 - Two timing checks now wait for the thing itself: `299b` (b2b) counts only the landing train's own rules runs (it
   also counted the next lane's check ahead when the machine was slow), and `2771a` reads its starting count after
   `train leave` returns. Both failed once in this round's online runs; `299b` fails the same way on 3.0.0 under load.
+- `310o` (o4), new in this release, ended its measured job with a signal; on Windows that ends the door's own process
+  at once and no peak is recorded, so the check was red in its first online run. The job now ends by itself.
 
 ## What changes without a setting
 

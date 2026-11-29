@@ -53,6 +53,8 @@ Its peak memory, with its whole process tree, is kept per kind in `.studio/heavy
 
 - A kind with no `ramGb`, or whose highest recorded peak is above `ramGb`, uses the peak. Status lines say "measured".
 - A kind with neither runs its first time alone of its kind, and is measured.
+- On Windows a run whose door process is ended from outside records no peak (a signal ends it at once there); a run
+  that ends by itself, or on Linux and macOS a run ended by a signal, does.
 
 ## What runs and what waits
 
