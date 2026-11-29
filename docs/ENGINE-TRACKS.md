@@ -582,7 +582,7 @@ names can be read, the bisect is the full search it was.
 | `"when": ["<regex>"]` | The step runs when a path the landed lanes changed matches one of these. |
 | `"run": "<command>"` | Your command. `{build}` is the newest folder under `engines.<x>.builds.dir`, `{out}` the output folder, `{train}` the train id. Put quotes round them if a path can hold a space. |
 | `"timeoutMin": 5` | Time limit in minutes. Over it, the command's tree is ended and the step is `failed`. |
-| `"files": "*.png"` | Glob under `{out}` for the files to post. |
+| `"files": "*.png"` | Glob under `{out}` for the files to post. 3.10: a list of globs works too, e.g. `["*.png", "*.mp4"]`. |
 | `"first": ["shot-01.png"]` | File names posted first. |
 | `"compare": false` | `true`: the same-named `first` files of the previous run follow each one as `before-<name>`. |
 
@@ -604,6 +604,67 @@ page and no copy under `studio/proof/`.
 `npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files matching the glob in the task's own
 lane copy (`.lanes/engine/<ID>`, or your lane copy). A path outside the lane copy is refused. It queues nothing and
 closes nothing; it leaves one `task.preview` event. Use it for work that is slow to land.
+
+### Scores, scenarios and frame time after a landing (3.10)
+
+A step can also measure the landing and keep the numbers. The harness runs your commands and calls no model itself: a
+judge command may show the pictures to whatever model you chose; a scenario script may play the built game. Nothing
+below is read unless a step sets it. A step with none of these keys behaves as in 3.0.
+
+| Key | What it does |
+| --- | --- |
+| `"results": "results.json"` | A file the step's command writes under `{out}` (no `..`, no absolute path). With `judge` set and no `results`, `results.json` is used. |
+| `"judge": "<command>"` | Runs after `run`. `{out}`, `{build}`, `{train}`, `{results}` as before, and `{prev}`: the previous run's folder, or empty. It may write or extend the results file. A judge that fails or runs over `"judgeTimeoutMin": 5` does not fail the step: the files are still posted, and the post says the judge did not answer. |
+| `"historyKeep": 200` | Runs kept in the history. |
+| `"alert": { "scoreDrop": 10, "newArtefacts": true, "assertFail": true }` | What raises an alert (each key is off until you write it). |
+| `"budgets": { "<metric>": { "max": 16.7 } }` | A metric over `max`, or (`{ "maxRise": 2 }`) up by more than that since the run before, raises an alert. |
+
+The results file (every part is optional):
+
+```json
+{ "scores":  { "<view>": { "score": 78, "parts": { "lighting": 80 }, "artefacts": ["missing texture"] } },
+  "asserts": [ { "name": "services in order", "pass": true, "why": "" } ],
+  "metrics": { "frame": { "value": 14.2, "unit": "ms" } } }
+```
+
+A score is 0 to 100. A file that is not valid is reported (`engine.afterland.results`, and a line in the post); the step
+still counts as done and its files are posted, but nothing is kept from it.
+
+Every readable run is added to `.studio/engine/<x>-after-land/<step>/history.jsonl` (train, tasks, time, scores,
+asserts, metrics). `npm run engine -- land-results [--engine <x>] [--step <name>] [--view <v>]` prints the last 10 runs
+as a table, each cell with its change from the run before. The post's text gets the scores, the failed asserts and the
+metrics, each against the run before. `train status` shows the last result in a few words, for example
+`showcase 78 (-4), 12 of 12 asserts, frame 14.2 ms`. Video and animation files (`*.mp4`, `*.webm`, `*.gif`) are posted
+like pictures when `files` matches them, under the same limits; a clip that does not fit is named in the text.
+
+**Alerts.** After the landing, when a view's score falls by more than `scoreDrop` against the run before, an artefact
+appears that the run before did not have, an assert fails, or a metric breaks its budget, ONE notice goes out through the
+Communicator's notice road (event `engine.afterland.drop`). It names the landed tasks and what dropped and by how much;
+with `compare` on it names the before and after files. This runs after the landing: nothing is rolled back and no lane is
+handed back. A check that must REFUSE a lane belongs in the land run (`engines.<x>.land`) or in a lane check, not here.
+
+**A judged picture** (a judge shows the pictures to a model and writes the scores):
+
+```json
+{ "name": "looks", "when": ["^Game/"], "run": "ShotTool \"{build}\" \"{out}\"",
+  "judge": "JudgeTool \"{out}\" \"{prev}\" \"{results}\"", "compare": true,
+  "first": ["showcase.png"], "alert": { "scoreDrop": 10, "newArtefacts": true } }
+```
+
+**A scenario** (a script plays the built game, asserts on its state and records a clip):
+
+```json
+{ "name": "turnaround", "when": ["^Game/Sim/"], "timeoutMin": 15,
+  "run": "ScenarioTool \"{build}\" \"{out}\" turnaround",
+  "files": ["*.png", "*.mp4"], "first": ["turnaround.mp4"], "results": "results.json", "alert": { "assertFail": true } }
+```
+
+`ScenarioTool` is your own script; it writes `turnaround.mp4` and a `results.json` whose `asserts` say whether the services ran in order, whether
+anything overlapped, and whether any crew is stuck.
+
+**A frame-time budget:** the scenario writes `"metrics": { "frame": { "value": 14.2, "unit": "ms" } }` and the step has
+`"budgets": { "frame": { "max": 16.7, "maxRise": 2 } }`: a landing that takes the frame over 16.7 ms, or up by more than
+2 ms, is reported with the tasks that landed.
 
 ## Proved on a real engine (3.0)
 
