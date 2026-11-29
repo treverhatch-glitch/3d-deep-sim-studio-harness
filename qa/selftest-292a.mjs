@@ -205,7 +205,8 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, dropped: 
   }
 
   // ================= B. the compile search at the queue door =================
-  const QC = (E, ctl, extra = {}) => cfgFor(E, ctl, { quickCheck: QUICK, ...extra });
+  // 3.1: these checks are of the 2.92 road (a clash queued and marked), which engines.<x>.queueCompile false keeps.
+  const QC = (E, ctl, extra = {}) => cfgFor(E, ctl, { quickCheck: QUICK, queueCompile: false, ...extra });
   {
     resetState();
     const E = engineRepo({ 'feat/dup': { 'Sim/State.cs': STATE(`${ONE}${ONE}`, '') } });

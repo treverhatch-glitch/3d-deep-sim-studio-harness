@@ -45,6 +45,7 @@ import { trainGate, gateResult } from './train-gate.mjs';
 import { readHolds, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
 import { trialRun } from './upgrade-trial.mjs';
 import { afterLandLine } from './after-land.mjs';
+import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine } from './queue-compile.mjs';
 
 const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
@@ -245,7 +246,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     const ahead = apart ? [] : q0.slice(0, inQueue ? q0.indexOf(inQueue) : q0.length).filter((e) => !e.tag && !e.alone && !waits.has(e.task));
     const qc = queueCompile(s, { task, branch: br, head }, { root, engine, ahead });
     if (qc) {
-      evTop('queue_compile', 'queue', `${task}: ${qc.verdict}: ${qc.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qc.refused || qc.clash ? agent || 'producer' : undefined, status: qc.refused ? 'blocked' : qc.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qc.verdict, runs: qc.runs, ahead: ahead.length, ...(qc.clash ? { with: qc.clash.with } : {}) } });
+      evTop('queue_compile', 'queue', `${task}: ${qc.verdict}: ${qc.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qc.refused || qc.clash ? agent || 'producer' : undefined, status: qc.refused ? 'blocked' : qc.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qc.verdict, runs: qc.runs, ahead: ahead.length, ...(qc.clash ? { with: qc.clash.with } : {}), ...(qc.cause ? { cause: qc.cause } : {}) } });
       if (qc.refused) return { ok: false, error: 'compile', message: `${task} was not queued: ${qc.say}` };
       if (qc.clash) kept.clash = qc.clash;
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
@@ -280,7 +281,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
 }
 
 /** The 2.90 compile hand-back words: x { lane, with: [lane], lines, tail }, where: what the lanes in `with` are doing. */
-function noCompileText(x, { target, engine, cc, where }) {
+export function noCompileText(x, { target, engine, cc, where }) {
   const w = x.with.map((l) => `${l.task} (${l.branch})`).join(', ');
   const said = x.lines.length ? x.lines : (x.tail || '').split('\n').filter(Boolean).slice(-6);
   return `it does not compile ${w ? `together with ${w}, ${where}` : `on ${target} by itself`} (engines.${engine}.${cc.source}: ${cc.command}). ${w ? `Once ${x.with.length === 1 ? 'it has' : 'they have'} landed, bring ${target} in (${targetMergeCommand(x.lane.task)}) and fix the lines below${x.lines.some((l) => /\bCS01(01|02|11)\b/.test(l)) ? ' (both branches declare the same member or type: keep one)' : ''}` : `Bring ${target} in (${targetMergeCommand(x.lane.task)}) and fix the lines below`}, then task done ${x.lane.task} --train again.\nThe compiler:\n${said.map((l) => `  ${l}`).join('\n')}`;
@@ -294,7 +295,9 @@ function noCompileText(x, { target, engine, cc, where }) {
  */
 function queueCompile(s, lane, { root, engine, ahead = [], env = process.env }) {
   const cc = compileSearchOf(s.cfg);
-  if (!cc) return null;
+  // 3.1: engines.<x>.queueCompile true with no compile command: queued as before, said once.
+  if (!cc) return queueCompileOn(s.cfg) ? { verdict: 'not-run', runs: 0, say: `The combined compile with the queue was not judged (engines.${engine} has no quickCheck or compileSearch command): queued as before.` } : null;
+  const qOn = queueCompileOn(s.cfg);
   const maxRuns = Math.max(1, Math.floor(num(env.STUDIO_QUEUE_COMPILE_RUNS, 6)));
   const end = Date.now() + Math.max(0.1, num(env.STUDIO_QUEUE_COMPILE_MIN, 10)) * 60000;
   let runs = 0; let cap = Infinity; let stop = '';
@@ -310,7 +313,9 @@ function queueCompile(s, lane, { root, engine, ahead = [], env = process.env }) 
       if (memo.has(tree)) return memo.get(tree);
       if (runs >= cap || Date.now() >= end) { stop = stop || (runs >= cap ? `${maxRuns} compile runs (STUDIO_QUEUE_COMPILE_RUNS)` : 'its time limit (STUDIO_QUEUE_COMPILE_MIN)'); return { status: 'error', why: stop }; }
       runs += 1;
-      const r = compileAt({ repo: s.repo, sha, cmd: { ...cc, timeoutMin: Math.min(cc.timeoutMin, Math.max(0.1, (end - Date.now()) / 60000)) }, root, id: `queue-${lane.task}`, engine, rules, env });
+      const run = () => compileAt({ repo: s.repo, sha, cmd: { ...cc, timeoutMin: Math.min(cc.timeoutMin, Math.max(0.1, (end - Date.now()) / 60000)) }, root, id: `queue-${lane.task}`, engine, rules, env });
+      const r = compileCached({ on: qOn, root, engine, repo: s.repo, sha, command: cc.command, by: `queue door (${lane.task})`, run });
+      if (r.reused) runs -= 1;
       if (r.status !== 'pass' && r.status !== 'red') stop = stop || r.why;
       memo.set(tree, r);
       return r;
@@ -322,6 +327,8 @@ function queueCompile(s, lane, { root, engine, ahead = [], env = process.env }) 
     if (!one.green) return notRun(one.why);
     const lanes = ahead.map((e) => ({ task: e.task, branch: e.branch, head: headOf(s.repo, e.branch) || e.head })).filter((l) => l.head);
     if (!lanes.length) return { verdict: 'pass', runs, say: '' };
+    // 3.1 (harness/queue-compile.mjs): ONE compile with every lane queued ahead; a clash refuses the branch.
+    if (qOn) { const d = doorCombined({ root, engine, s, lane, lanes, tip: m.tip, chain, at, cc, rules, env, say: (x) => noCompileText(x, { ...ctx, where: 'queued ahead of it' }) }); return { ...d, runs: runs + d.runs }; }
     runs = 0; cap = maxRuns; stop = '';
     const two = compileSearch({ repo: s.repo, tip: m.tip, lanes: [...lanes, lane], chain, at, maxRuns: 99 });
     const x = two.left.find((y) => y.lane.task === lane.task);
@@ -1199,6 +1206,8 @@ async function runUnityTrainBody(opts = {}) {
   const locked = await withUnityTrainLock(root, { id, by, lanes: [], engine, ...(rigRam ? { ramGb: rigRam } : {}) }, async (update) => { const g = opts.dryRun ? null : await trainGate(deps); return g ? { gate: g } : unityTrainBody({ ...opts, only, engine, root, log, deps, id, by, s, update }); }, { waitMs: opts.waitMs ?? 0, log, engine });
   if (locked?.gate) return gateEnd(locked.gate);
   if (locked?.busy) return { ...empty, ok: false, busy: locked.busy, message: `Another ${L} train is running (${locked.busy.id || '?'}, by ${locked.busy.by || '?'}, pid ${locked.busy.pid || '?'}); one ${L} train at a time: run this again when it ends (npm run task -- train status shows it).` };
+  // 3.1: the target moved: the waiting lanes are compiled together once, in a detached child (harness/queue-compile.mjs).
+  if (!opts.dryRun && locked?.landed?.length) { try { const m = await recheckStart(root, engine, { env: opts.env || process.env }); if (m) log(`[unity-train] ${locked.id}: ${m}`); } catch { /* the next train compiles its batch */ } }
   return locked;
 }
 
@@ -1385,7 +1394,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     update({ stage: 'compile', now: `compile search: ${set.map((l) => l.task).join(', ')}` });
     const rc = rcfg;
     const cs0 = Date.now();
-    const cs = compileSearch({ repo, tip: tip0, lanes: set, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), at: (sha) => compileAt({ repo, sha, cmd: cc, root, id, engine, rules: rc, env, log }) });
+    const cs = compileSearch({ repo, tip: tip0, lanes: set, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), at: (sha) => compileCached({ on: queueCompileOn(s.cfg), root, engine, repo, sha, command: cc.command, by: `train ${id}`, run: () => compileAt({ repo, sha, cmd: cc, root, id, engine, rules: rc, env, log }) }) });
     spent.compile += Date.now() - cs0;
     log(`[unity-train] ${id}: compile search (engines.${engine}.${cc.source}): ${cs.why} (${cs.runs} compile run(s))`);
     res.compile = { runs: cs.runs, left: cs.left.map((x) => x.lane.task), ...(cs.targetRed ? { targetRed: true } : {}) };
@@ -1761,6 +1770,11 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         // answers with an error or not-run code, does not honour STUDIO_LAND_ONLY.
         let decided = null;
         let stagesBefore = [];
+        // 3.1: a group whose tree on this tip compiled green with the same land command before (any train) is not compiled again.
+        const cfKey = `land:${s.cfg.land}`;
+        const cfTree = compileOn && queueCompileOn(s.cfg) && !alone && !rt ? (() => { const c = merged ? { head: merged } : chainOnTarget(repo, tip, group, id, engine, { union }); return c.head ? out(git(repo, 'rev-parse', `${c.head}^{tree}`)) : ''; })() : '';
+        const cfGreen = cfTree && !compiledGroups.has(gkey) ? compiledGreen(root, engine, { tree: cfTree, command: cfKey }) : null;
+        if (cfGreen) { compiledGroups.add(gkey); ev('compile', id, `compile check of ${gkey}: not run: the same tree on ${target} at ${short(tip)} compiled green with the land command (${cfGreen.by || '?'}, ${String(cfGreen.at).slice(0, 16)})`, { agent: by, status: 'ok', meta: { status: 'reused', tree: cfTree, lanes: group.map((l) => l.task) } }); log(`[unity-train] ${id}: compile check of ${gkey} not run: ${cfTree.slice(0, 10)} compiled green before (${cfGreen.by || '?'})`); }
         if (compileOn && !compileOff && !rt && !alone && !compiledGroups.has(gkey) && !(group.length === 1 && compiledLanes.has(group[0].task))) {
           update({ stage: 'compile', now: `compile check: ${group.map((l) => l.task).join(', ')}${fullWhy ? ' (the daily full land run comes after it)' : ''}` });
           log(`[unity-train] ${id}: compile check (STUDIO_LAND_ONLY=compile) of ${group.map((l) => l.task).join(', ')}, up to ${compileMin} min`);
@@ -1786,6 +1800,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
             res.runs += 1;
           } else if (rc.status === 'pass') {
             compiledGroups.add(gkey); for (const l of group) compiledLanes.add(l.task);
+            if (cfTree) noteCompiled(root, engine, { tree: cfTree, command: cfKey, status: 'pass', tasks: group.map((l) => l.task), target: tip, by: `train ${id}` });
             stagesBefore = [{ name: 'compile', status: 'pass', seconds: secs }];
             ev('compile', id, `compile check of ${gkey}: passed in ${secs} s; the land run starts now${fullWhy ? ' (the daily full run)' : ''}`, { agent: by, status: 'ok', meta: { status: 'pass', seconds: secs, lanes: group.map((l) => l.task), ...(fullWhy ? { full: true } : {}) } });
             update({ stage: 'land', now: `compile check passed in ${secs} s; ${runText} starts now: ${group.map((l) => l.task).join(', ')}` });
@@ -2531,6 +2546,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   if (!quiet) { try { lines.push(autoLine(root, engine)); } catch { /* the queue lines stand */ } }
   { const nj = rulesIdleLine(root, engine); if (nj) lines.push(nj); }
   { const ah = aheadLine(root, engine); if (ah) lines.push(ah); }
+  try { const s0 = unityTrainSettings(root, engine); const qcl = queueCompileLine(root, engine, s0.error ? null : headOf(s0.repo, s0.target)); if (qcl) lines.push(qcl); } catch { /* the queue lines stand */ }
   for (const l of slowLines(root, engine)) lines.push(`Rules check running slow: ${l}`);
   // 2.96 (a): each sampled run going on now, with its numbers and its reservation.
   try { lines.push(...runningLines(root)); } catch { /* the queue lines stand */ }
