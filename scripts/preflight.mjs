@@ -153,7 +153,7 @@ export function preflight() {
   row(producer ? 'ok' : 'warn', `Producer name${producer ? `: ${producer}` : ''}`, producer ? '' : 'set STUDIO_PRODUCER_NAME in .env (the name the Producer agent uses)');
 
   // Where results and backups go.
-  for (const [k, what] of [['STUDIO_BACKUP_DIR', 'Backups folder'], ['STUDIO_RESULTS_DIR', 'Results folder (npm run run-report)']]) {
+  for (const [k, what] of [['STUDIO_BACKUP_DIR', 'Backups folder'], ['STUDIO_RESULTS_DIR', 'Results folder (npm run health -- --write)']]) {
     const dir = envVal(k);
     if (!dir) row('warn', `${what} not set`, `set ${k} in .env to a synced Google Drive folder`);
     else row(writable(dir) ? 'ok' : 'fail', `${what}: ${dir}`, writable(dir) ? '' : 'not writable: is Google Drive for desktop running and the folder shared with you as an editor?');

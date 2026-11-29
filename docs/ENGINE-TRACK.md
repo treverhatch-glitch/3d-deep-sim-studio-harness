@@ -66,5 +66,4 @@ results, not hashes). A mechanic is proven in web first, then ported.
 
 - `studio/engine/LOG.md`: every gate, parity and capture run (when, who, which commit, the result), and the track's start.
 - Tasks, notes, events and builds carry the `engine:<name>` tag, so a run can be filtered to the port.
-- The run report's Engine track section: gate and parity results, and the porters' sessions, tasks and cache reads.
 - `studio/engine/PARITY.md`: which mechanics are ported.

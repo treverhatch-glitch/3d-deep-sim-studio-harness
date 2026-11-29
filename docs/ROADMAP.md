@@ -1,9 +1,9 @@
 # Harness roadmap (`docs/ROADMAP.md`)
 
 What is still open or planned. Finished items (the 2.7 to 2.27 work: Windows-proof gates, the Game Bible, phases, layers, the
-Director and Idea Board, the Liaison, hashes and signed results, backups, the supervisor, the Arcade, alerts, and the rest) are
-in `CHANGELOG.md`; the Bible, phases, layers, Director and Idea Board are described in `docs/GAME-BIBLE.md`. Phone alerts
-(ntfy, Telegram) exist: `docs/AWAY-AND-ALERTS.md`. Origin: outside reviews (Grok, read-only reviews on Windows) and the
+Director and Idea Board, the Liaison, hashes and signed results, backups, the supervisor, the Arcade, and the rest) are
+in `CHANGELOG.md`; the Bible, phases, layers, Director and Idea Board are described in `docs/GAME-BIBLE.md`.
+Origin: outside reviews (Grok, read-only reviews on Windows) and the
 Producer's notes on the first real runs.
 
 Status words: **planned**, **later**, **not planned**. "(status not checked)" means the item may have been built since; the
