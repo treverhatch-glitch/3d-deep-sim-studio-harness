@@ -506,6 +506,7 @@ is listed and not written. `studio/game.json` is never edited: commit the propos
 | `STUDIO_LAND_RESULT` | A file to write the stage report to (`stages`/`gates`, and a `failures` list of test full names). |
 | `STUDIO_LAND_PROBE` | `1` (2.86): land nothing. Merge the branch(es) given (for the target alone: a ref at the target's own tip), run the tests (with `STUDIO_LAND_RETRY_TESTS`: only those; with `STUDIO_LAND_FULL=1`: all), put the worktree back; exit 0 green, 1 red. Print `[land-probe] honoured` so the train may run its by-name steps on lanes. |
 | `STUDIO_LAND_KNOWN_RED` | (2.86, only with `engines.<x>.knownRedHours`) listed flaky tests a probe found red on the target alone, joined by `;`: a script may leave them out of its verdict and land when nothing else is red. |
+| `STUDIO_LAND_VERIFIED` | (3.10, only with `engines.<x>.landAhead`) a tree id: a land run on the second gate passed exactly this tree. When the one ref given has that tree and the target is under it, fast-forward and land it without the test stages, and print `[land-verified] honoured`; otherwise ignore it (docs/LAND-AHEAD.md). |
 
 ```bash
 npm run engine -- rules show                         # the command, where it comes from, env names, paths, focus
@@ -885,7 +886,8 @@ harness never switches it by itself.
   (`<x>-train/...`) are removed at the next train's start, and no probe landed anything.
 - **What it does not do.** It never lands two groups at once, and it does not try the next batch on the second gate
   while the first lands: only the land script moves the target, so a group found green on the old target would still
-  need a complete land run on the new one, a tree no run has seen as a whole. It is not used for complete runs (a
+  need a complete land run on the new one, a tree no run has seen as a whole. 3.10: `engines.<x>.landAhead` does run the next batch on the
+  second gate, on the tree the first would land, and lands it only when that very tree comes up (docs/LAND-AHEAD.md). It is not used for complete runs (a
   land script that does not honour the probe), for the compile search or for the rules check.
 
 ## Measured runs and admission by measured RAM and CPU (2.96)
