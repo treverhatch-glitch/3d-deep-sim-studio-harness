@@ -5524,6 +5524,14 @@ if (inShard('selftest-310i')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (n): after-land results, judge, history, drop alerts, budgets, clips, land-results.
+if (inShard('selftest-310n')) {
+  const dir = copyRepo();
+  const { selftest310N } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310n.mjs')).href);
+  await selftest310N({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

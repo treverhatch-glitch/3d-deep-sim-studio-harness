@@ -264,6 +264,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const flag = flagOf(argv);
   // The engine lane's own settings, and every engine target (harness/engine-tune.mjs, engine-tracks.mjs).
   if (argv[0] === 'tune') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-tune.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
+  // 3.10: what after-land steps measured, run by run (harness/land-results.mjs).
+  if (argv[0] === 'land-results') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'land-results.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'targets') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-tracks.mjs'), 'list', ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // Merge the engine's target into a task's own engine worktree, leaving a conflict there to resolve (engine-tracks.mjs).
   // 2.86 (f): every engine worktree with its size class, state and whether it is safe to remove (harness/engine-clean.mjs
