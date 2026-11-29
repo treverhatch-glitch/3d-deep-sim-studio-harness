@@ -5,7 +5,7 @@
 ```bash
 node scripts/setup-token-savers.mjs --check
 ```
-This audits `rtk`, `qmd`, `uvx` (`serena`), `jq`, and `duckdb`, and writes `.mcp.json` and the `.claude/settings.json` hooks (`SessionStart`, `PreCompact`) only if they are missing (both ship with the repo). Plain Node: it runs in PowerShell too.
+This audits `rtk`, `qmd`, `uvx` (`serena`), `jq`, and `duckdb`, and writes `.mcp.json` and the `.claude/settings.json` hooks (`SessionStart`, `PreCompact`) only if they are missing (both ship with the repo). Plain Node: it runs in PowerShell too. The `serena` entry (symbol-level code lookup over the language server, <https://github.com/oraios/serena>) is pinned to one release in that script.
 
 ## 2. Passive Event Log (`.studio/events.jsonl`)
 

@@ -50,7 +50,7 @@ When the owner's message is about a running task, a bot links that message to th
 `npm run thread -- link discord:<message id> T-123 --by <bot-name>`. A follow-up goes into the task's inbox
 with `npm run thread -- post discord:<message id> "<text>" --source discord --by <bot-name>`, which the working
 session reads, instead of going to a new task. Workers never link or post. Until `discord` is live in
-`studio/triggers.json`, posts are only logged (shadow mode). See docs/THREADS.md.
+`studio/triggers.json`, nothing is routed (threads are off by default). See docs/THREADS.md.
 
 Pass the Discord author id of the message with `--author <id>` (2.65.0). Only ids the owner lists in
 `studio/triggers.json` `"senders"` (owner or trusted) can make a post respond; anyone else's, another bot's, or a

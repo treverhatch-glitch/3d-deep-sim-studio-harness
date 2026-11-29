@@ -19,9 +19,9 @@ npm run setup
 ## Step 2: Configure Your Preferred Models (`.env`)
 
 Edit `.env` (gitignored). The harness follows a strict **cost-saving priority order**:
-1. **Local model (`ollama-local` / Qwen2.5-Coder)** — `$0` offline
-2. **Free tiers & trial credits** — NVIDIA NIM, Groq, OpenRouter `:free`, Google Vertex `$300` credit
-3. **Paid escalation models** — Claude Opus/Sonnet, xAI Grok, OpenAI, Cursor Ultra (used after `npm run brief -- <ID> --model` compresses a task's history to 300 words)
+1. **Local model (`ollama-local` / Qwen2.5-Coder)** — free, offline
+2. **Free tiers and project credits** — NVIDIA NIM, Groq, OpenRouter `:free`, Google Vertex
+3. **Stronger escalation models** — Claude, xAI Grok, OpenAI (used after `npm run brief -- <ID> --model` compresses a task's history to 300 words)
 
 ---
 
