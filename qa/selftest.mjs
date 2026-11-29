@@ -5484,6 +5484,14 @@ if (inShard('selftest-300h')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (y): the train bench's pure parts (arrivals, the report, kept shards, the table).
+if (inShard('selftest-310y')) {
+  const dir = copyRepo();
+  const { selftest310Y } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310y.mjs')).href);
+  await selftest310Y({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
