@@ -462,6 +462,29 @@ scorecard's Play stage line counts skipped runs.
 entry, the stage is `focus` with those filters plus `smoke`; the why line reads "12 changed path(s) mapped by
 play.focus, 30 more need no Play Mode (play.focus.skip)". One path that matches neither sends the stage to full.
 
+**View-only work and unmatched paths (3.10).** A lane that only adds a model or a texture matches no map entry, so
+the stage ran in full (about 90 minutes). Two settings in `play.focus` send such paths to the smoke filter
+(`play.focus.smoke`) instead. Everything else stays as it was.
+
+| List | What a changed path in it does |
+|---|---|
+| `map` | selects the Play Mode filter of its entry |
+| `skip` | needs no Play Mode; all paths in it means no run at all |
+| `ignore` | is left out of the decision; all paths in it means the smoke alone |
+| `view` (3.10) | selects the smoke filter, whatever `unmatched` says (models, textures, materials, shaders, docs) |
+| `unmatched` (3.10) | what a path in none of the lists does: `"full"` (default, the full stage) or `"smoke"` (the smoke filter) |
+
+A batch of only view or unmatched paths runs the smoke alone; mixed with mapped paths it runs the mapped filters plus
+the smoke. With no usable `play.focus.smoke` the stage stays full and the log says why. The log line names how many
+paths went to the smoke, with up to five. `laneClass` and the land-parts split ask `playSelection`, so a view-only lane
+counts as a focus lane (it needs the smoke, not the full run). A studio that sets neither gets today's behaviour.
+Paths that went to the smoke because they were unmatched are still recorded as gaps.
+
+`npm run engine -- play-map [--engine <x>] [--apply]` prints the recorded gaps of the last 7 days with the full runs
+(and minutes, when `play.times` keeps them) each folder cost. `--apply` writes `studio-proposals/play-map-<x>.json`
+with the folders the rules tests already judge, as `skip` entries. A map entry needs a filter only a person knows, so it
+is listed and not written. `studio/game.json` is never edited: commit the proposal in a lane to land it.
+
 **What a land script should honour.** Every variable the harness sets for the land command (all optional to use):
 
 | Variable | What to do with it |
@@ -1030,7 +1053,7 @@ turn on `service.check` and run one `check` end to end, and only then `warm`.
 - **Play Mode map gaps.** A land run whose Play Mode stage ran in full because paths match no `play.focus.map` entry
   keeps all of those paths (`.studio/engine/<x>-play-gaps.jsonl`). The digest says how often that happened in 24 hours
   and for which folders. `npm run engine -- play-plan --propose [--engine <x>] [--branch <b> | --paths a,b] [--json]`
-  groups the paths by folder (without `--branch` or `--paths`, the paths of the last 7 days) and proposes an entry for
+  (and `play-map`, which adds the cost of each gap) groups the paths by folder (without `--branch` or `--paths`, the paths of the last 7 days) and proposes an entry for
   each: `skip` when the rules tests already judge the folder (a `rules.focus` map entry or auto folder), else a `map` entry whose filter you fill in. Nothing is written to `studio/game.json`.
 - **Play Mode time per fixture (2.99).** `engines.<x>.play.times` is a glob (inside the engine's working folder) for
   the engine's own test result files (`.trx`, NUnit or JUnit XML), as `rules.times`. After a land run whose play stage

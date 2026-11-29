@@ -786,15 +786,20 @@ function mapFilterOf(m, p) {
   return m.filter.replace(/\$([1-9])/g, (_, i) => vals[Number(i) - 1] ?? '').trim();
 }
 
-/** engines.<x>.play.focus = { map, smoke, join (";": the Unity Test Framework's separator), ignore, skip }, or null (not set or unusable). */
+/**
+ * engines.<x>.play.focus = { map, smoke, join (";": the Unity Test Framework's separator), ignore, skip, view, unmatched }, or
+ * null (not set or unusable). view: regexes of view-only files, they select the smoke. unmatched: "full" (default) or "smoke".
+ */
 export function playFocusConfig(cfg = {}) {
   const f = cfg?.play && typeof cfg.play === 'object' ? cfg.play.focus : null;
   if (!f || typeof f !== 'object') return null;
   const map = (Array.isArray(f.map) ? f.map : []).filter((m) => m && typeof m.match === 'string' && typeof m.filter === 'string').map((m) => ({ match: m.match, filter: m.filter }));
   // play.focus.skip: paths that need no Play Mode run; a config with only skip is usable.
   const skip = ignoreList(f.skip);
-  if (!map.length && !skip.length) return null;
-  return { map, smoke: typeof f.smoke === 'string' ? f.smoke.trim() : '', join: typeof f.join === 'string' && f.join ? f.join : ';', ignore: ignoreList(f.ignore), skip };
+  const view = ignoreList(f.view);
+  const unmatched = f.unmatched === 'smoke' ? 'smoke' : 'full';
+  if (!map.length && !skip.length && !view.length && unmatched === 'full') return null;
+  return { map, smoke: typeof f.smoke === 'string' ? f.smoke.trim() : '', join: typeof f.join === 'string' && f.join ? f.join : ';', ignore: ignoreList(f.ignore), skip, view, unmatched };
 }
 
 /** 2.85: the paths no map entry takes (focusFilters stops at the first), in order. */
@@ -838,16 +843,37 @@ export function playSelection({ changed = [], cfg = {}, full = false, fullWhy = 
     skipped = sk.ignored.length;
     rest = sk.kept;
   }
-  const ff = focusFilters({ changed: rest, map: pf.map, smoke: pf.smoke, join: pf.join });
+  // play.focus.view paths, and (unmatched: "smoke") paths no map entry takes, select the smoke filter instead of the full stage.
+  const vw = ignoreSplit(rest, pf.view);
+  for (const b of vw.bad) if (!bad.ignoreBad) bad.ignoreBad = [b]; else if (!bad.ignoreBad.includes(b)) bad.ignoreBad.push(b);
+  const smokeOk = !!pf.smoke && PLAY_FILTER_SAFE.test(pf.smoke);
+  let mapped = vw.kept;
+  let smokePaths = vw.ignored.slice();
+  let ff = focusFilters({ changed: mapped, map: pf.map, smoke: pf.smoke, join: pf.join });
+  let gaps = [];
+  if (!ff.ok && pf.unmatched === 'smoke' && smokeOk) {
+    gaps = ff.unmatchedAll;
+    smokePaths = [...smokePaths, ...ff.unmatchedAll];
+    mapped = mapped.filter((p) => !ff.unmatchedAll.includes(p));
+    ff = focusFilters({ changed: mapped, map: pf.map, smoke: pf.smoke, join: pf.join });
+  }
   if (!ff.ok) {
     // 2.85: name every path no map entry takes (up to 5), so a studio can see what to add to its map.
-    const um = unmappedPaths(rest, pf.map);
-    return fullSel(`${um.length} changed path(s) match no play.focus.map entry: ${um.slice(0, 5).join(', ')}${um.length > 5 ? ', ...' : ''}${pf.map.length ? '' : ' (play.focus has no map)'}`, { unmatched: um.slice(0, 5), unmatchedAll: um, unmatchedCount: um.length, ...bad });
+    const um = unmappedPaths(mapped, pf.map);
+    const why = pf.unmatched === 'smoke' ? ' (play.focus.unmatched is "smoke" but there is no usable play.focus.smoke, so the stage runs in full)' : '';
+    return fullSel(`${um.length} changed path(s) match no play.focus.map entry: ${um.slice(0, 5).join(', ')}${um.length > 5 ? ', ...' : ''}${pf.map.length ? '' : ' (play.focus has no map)'}${why}`, { unmatched: um.slice(0, 5), unmatchedAll: um, unmatchedCount: um.length, ...bad });
   }
+  if (smokePaths.length && !smokeOk) return fullSel(`${smokePaths.length} changed path(s) are view-only (play.focus.view) but there is no usable play.focus.smoke: ${smokePaths.slice(0, 5).join(', ')}${smokePaths.length > 5 ? ', ...' : ''}`, bad);
   if (!ff.filter) return fullSel('the filter is empty', bad);
   if (!PLAY_FILTER_SAFE.test(ff.filter)) return fullSel(`refused the filter "${ff.filter.slice(0, 120)}": only letters, digits, space and _ . ; | ~ = ! ( ) * - may reach the land command`, { refused: true, ...bad });
   const expectMin = filterMinutes(ff.filter, fixtures);
-  return { mode: 'focus', filter: ff.filter, why: `${rest.length} changed path(s) ${skipped ? `mapped by play.focus, ${skipped} more need no Play Mode (play.focus.skip)` : 'all mapped by play.focus'}${ig.ignored.length ? ` (${ig.ignored.length} more left out by play.focus.ignore)` : ''}${expectMin == null ? '' : `; about ${expectMin} min expected`}`, ...(expectMin == null ? {} : { expectMin }), ...bad };
+  const more = `${ig.ignored.length ? ` (${ig.ignored.length} more left out by play.focus.ignore)` : ''}${expectMin == null ? '' : `; about ${expectMin} min expected`}`;
+  const extra = { ...(expectMin == null ? {} : { expectMin }), ...bad };
+  if (smokePaths.length) {
+    const parts = [mapped.length ? `${mapped.length} mapped by play.focus` : '', skipped ? `${skipped} need no Play Mode (play.focus.skip)` : '', `${smokePaths.length} went to the smoke filter because they are view or unmatched (${smokePaths.slice(0, 5).join(', ')}${smokePaths.length > 5 ? ', ...' : ''})`].filter(Boolean);
+    return { mode: 'focus', filter: ff.filter, why: `${parts.join('; ')}${more}`, smokePaths, unmatchedAll: gaps, ...extra };
+  }
+  return { mode: 'focus', filter: ff.filter, why: `${rest.length} changed path(s) ${skipped ? `mapped by play.focus, ${skipped} more need no Play Mode (play.focus.skip)` : 'all mapped by play.focus'}${more}`, ...extra };
 }
 
 /**

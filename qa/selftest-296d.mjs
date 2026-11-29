@@ -226,7 +226,7 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, logs: logs.filter((l) =
 const d = await buildDigest({ events: [] });
 console.log(JSON.stringify({ line: d.text.split('\\n').filter((l) => /^Play Mode ran in full/.test(l)), words: d.words, max: MAX_WORDS }));`);
     await guard('2.96 (d12) the digest says how often Play Mode ran in full for unmapped paths in 24 h, names the top 3 folders and the command, within the word cap', () => [
-      digestG.line?.length === 1 && digestG.line[0] === 'Play Mode ran in full 1 time in 24 h for unmapped paths: Game/Net/, Docs2/; npm run engine -- play-plan --propose' && digestG.words < digestG.max, JSON.stringify(digestG)]);
+      digestG.line?.length === 1 && digestG.line[0] === 'Play Mode ran in full 1 time in 24 h for unmapped paths: Game/Net/, Docs2/; npm run engine -- play-map' && digestG.words < digestG.max, JSON.stringify(digestG)]);
 
     // --propose: skip where the rules tests judge the folder (a map entry or an auto folder) or play.focus.skip takes it, else a map entry to fill in
     setEngines(trainCfg({ rules: { test: 'node -e "0"', focus: { test: 'node -e "0" {filter}', map: [{ match: '^Sim/Fees/', filter: 'Cat=Fees' }], auto: [{ root: 'Sim/Core', paths: ['Sim/Core/{name}/'], filter: 'Core.{name}' }] } } }));
