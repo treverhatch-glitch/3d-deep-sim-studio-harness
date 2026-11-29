@@ -4,8 +4,10 @@
  *   node harness/run-limited.mjs <ms> -- <command...>   exits with the command's code; 124 after the time limit
  *   runLimitedSync(command, { timeoutMs, sample, ...spawnSyncOptions })   a spawnSync that reports a time-out as spawnSync does
  * 2.96 (a): `sample` ({ file, meta, everyMs }, harness/run-cost.mjs runSample) samples the run's tree (run-sampler.mjs,
- * loaded only then). <ms> 0: no time limit. Otherwise Node built-ins only, so it loads fast and alone.
+ * loaded only then). 3.10 (k): with `sample.hang` the output is counted and a hung run is ended (harness/hang.mjs); the
+ * result then has `hung`. <ms> 0: no time limit. Otherwise Node built-ins only, so it loads fast and alone.
  */
+import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 export const RUN_LIMITED = fileURLToPath(import.meta.url);
 const MARK = '[run-limited] ended after';
+const HUNG = 125;
 
 /** The wrapper's arguments: <ms> [--sample <json>] -- <command>. */
 export const limitedArgs = (ms, command, sample = null) => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), '--', command];
@@ -23,7 +26,17 @@ export function runLimitedSync(command, { timeoutMs, sample = null, ...options }
   const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: timeoutMs + 60000 } : {}), windowsHide: true });
   const hit = (r.status === 124 && (r.stderr == null || String(r.stderr).includes(MARK))) || r.error?.code === 'ETIMEDOUT';
   if (hit) Object.assign(r, { error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), signal: 'SIGTERM', status: null });
+  if (r.status === HUNG && sample?.file) { const m = hungLine(sample.file); if (m) r.hung = m; }
   return r;
+}
+
+/** 3.10 (k): the samples file's end line says the run was ended as hung: { dump, by, why } or null. */
+export function hungLine(file) {
+  try {
+    const t = fs.readFileSync(file, 'utf8').slice(-4096).match(/# end (\{.*\})\s*$/);
+    const e = t ? JSON.parse(t[1]) : null;
+    return e?.signal === 'hung' ? { dump: e.dump || '', by: e.by || '', why: e.why || '' } : null;
+  } catch { return null; }
 }
 
 function run(argv) {
@@ -33,25 +46,49 @@ function run(argv) {
   const win = process.platform === 'win32';
   let sample = null;
   try { const i = argv.indexOf('--sample'); if (i > 0 && i < sep) sample = JSON.parse(argv[i + 1]); } catch { sample = null; }
-  const child = spawn(command, { shell: true, stdio: 'inherit', detached: !win, windowsHide: true });
+  // 3.10 (k): a watched run's output goes through this wrapper, counted, its tail kept for a dump.
+  const watched = Boolean(sample?.file && Number(sample?.hang?.min) > 0);
+  const child = spawn(command, { shell: true, stdio: watched ? ['inherit', 'pipe', 'pipe'] : 'inherit', detached: !win, windowsHide: true });
+  let outB = 0; let tail = '';
+  if (watched) for (const o of [process.stdout, process.stderr]) o.on('error', () => {});
+  if (watched) for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) from.on('data', (d) => { outB += d.length; tail = (tail + d.toString('utf8')).slice(-65536); to.write(d); });
+  const leave = (code) => { if (!watched) process.exit(code); setTimeout(() => process.exit(code), 3000); process.stdout.write('', () => process.stderr.write('', () => process.exit(code))); };
   // 2.96 (a): a sampler that cannot load or start leaves the run as it was; one that loads after the run ended never starts.
   let sampler = null;
   let ended = false;
-  const endSample = (code, signal) => { ended = true; try { sampler?.stop({ code, signal }); } catch { /* the run's result stands */ } sampler = null; };
-  if (sample?.file && child.pid) import('./run-sampler.mjs').then((m) => { if (!ended) sampler = m.startSampler({ file: sample.file, meta: sample.meta || {}, rootPid: child.pid, everyMs: Number(sample.everyMs) || 10000, helper: sample.helper || null }); }).catch(() => {});
+  const endSample = (code, signal, more = {}) => { ended = true; try { sampler?.stop({ code, signal, ...more }); } catch { /* the run's result stands */ } sampler = null; };
   // Ends the command's whole tree, then calls `then`. POSIX: the process group, SIGTERM then SIGKILL after 3 s.
   let ending = false;
-  const stop = (then) => {
+  const stop = (then, end = { signal: 'ended' }) => {
     ending = true;
-    endSample(null, 'ended');
+    endSample(null, end.signal, end.more);
     if (win) { spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); then(); return; }
     try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
     setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } then(); }, 3000);
   };
-  const timer = ms > 0 ? setTimeout(() => stop(() => { console.error(`${MARK} ${Math.round(ms / 600) / 100} min: the time limit`); process.exit(124); }), ms) : null;
-  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { clearTimeout(timer); stop(() => process.exit(128 + os.constants.signals[sig])); });
-  child.on('error', (e) => { endSample(127, null); console.error(`[run-limited] could not run the command: ${e.code || e.message}`); process.exit(127); });
-  child.on('exit', (code, signal) => { if (ending) return; clearTimeout(timer); endSample(code, signal); process.exit(code ?? 128 + (os.constants.signals[signal] || 1)); });
+  const timer = ms > 0 ? setTimeout(() => stop(() => { console.error(`${MARK} ${Math.round(ms / 600) / 100} min: the time limit`); leave(124); }), ms) : null;
+  // 3.10 (k): the hang watch rides on the sampler's rows; a hung run is ended by the same stop as a time-out.
+  const hungStop = (h) => { if (ending) return; clearTimeout(timer); stop(() => { console.error(`[run-limited] ended a hung run: ${h.why}; dump ${h.dump || 'none'}`); leave(HUNG); }, { signal: 'hung', more: h }); };
+  if (sample?.file && child.pid) {
+    Promise.all([import('./run-sampler.mjs'), import('./hang.mjs').catch(() => null)]).then(([m, hm]) => {
+      if (ended) return;
+      const meta = { ...(sample.meta || {}), engine: sample.meta?.engine, everyMs: Number(sample.everyMs) || 10000 };
+      let watch = null;
+      sampler = m.startSampler({ file: sample.file, meta: sample.meta || {}, rootPid: child.pid, everyMs: meta.everyMs, helper: sample.helper || null, outBytes: watched ? () => outB : null, onRow: (row) => watch?.onRow(row) });
+      try { if (hm) watch = hm.startWatch({ file: sample.file, meta: { ...meta, ...firstLine(sample.file) }, hang: watched ? sample.hang : null, command, tail: () => tail, end: hungStop }); } catch { watch = null; }
+    }).catch(() => {});
+  }
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { clearTimeout(timer); stop(() => leave(128 + os.constants.signals[sig])); });
+  child.on('error', (e) => { endSample(127, null); console.error(`[run-limited] could not run the command: ${e.code || e.message}`); leave(127); });
+  let fin = false;
+  const done = (code, signal) => { if (ending || fin) return; fin = true; clearTimeout(timer); endSample(code, signal); leave(code ?? 128 + (os.constants.signals[signal] || 1)); };
+  // A watched run ends when its output is closed; a grandchild that keeps the pipes open gets 2 s.
+  if (watched) { child.on('close', done); child.on('exit', (c, sg) => setTimeout(() => done(c, sg), 2000)); } else child.on('exit', done);
+}
+
+/** The samples file's first line (its meta), or {}. */
+function firstLine(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8').split('\n')[0].slice(2)); } catch { return {}; }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === RUN_LIMITED) run(process.argv.slice(2));

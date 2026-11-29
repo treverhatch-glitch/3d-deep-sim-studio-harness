@@ -19,6 +19,8 @@ import { globRe } from './merge-lane.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { SECRETS, fill } from './studio-cmd.mjs';
 import { appendHistory, findDrops, postLines, readHistory, readResults, resultLine } from './land-results.mjs';
+import { retryHung } from './hang.mjs';
+import { runSample } from './run-cost.mjs';
 
 const KEEP_RUNS = 5;
 const dirOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-after-land`);
@@ -109,12 +111,15 @@ function pickFiles({ out, step, prev }) {
 }
 
 /** Run a studio command with a time limit, its output in out/<logName>. '' when it succeeded, else why not. */
-function execLogged({ cmd, min, out, logName, root, env }) {
+function execLogged({ cmd, min, out, logName, root, env, hang = null }) {
   const clean = { ...env };
   for (const k of SECRETS) delete clean[k];
   const fd = fs.openSync(path.join(out, logName), 'w');
   let r;
-  try { r = runLimitedSync(cmd, { timeoutMs: Math.round(min * 60000), cwd: root, env: clean, stdio: ['ignore', fd, fd] }); } finally { fs.closeSync(fd); }
+  const once = (sample) => runLimitedSync(cmd, { ...(sample ? { sample } : {}), timeoutMs: Math.round(min * 60000), cwd: root, env: clean, stdio: ['ignore', fd, fd] });
+  // 3.10 (k): the step's own command is sampled, so a hung one is ended and run once more (harness/hang.mjs).
+  try { r = hang ? retryHung(() => once(runSample(root, hang.engine, 'after-land', { label: `${hang.engine} ${hang.step}` })), { root, ...hang }) : once(null); } finally { fs.closeSync(fd); }
+  if (r.hungOut) return `hung: ${r.hungOut}`;
   if (r.error?.code === 'ETIMEDOUT') return `it ran over its ${min} min limit and was ended`;
   return r.error ? `it could not run: ${r.error.message}` : r.status !== 0 ? `it exited with ${r.status}` : '';
 }
@@ -143,7 +148,8 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
     const resFile = step.results ? path.join(out, step.results) : '';
     const vars = { build, out, train, prev: prev || '', results: resFile };
     ev(engine, 'start', 'ok', `After-land step ${step.name} (train ${train}) started; its pictures go to ${fwd(out)}`, { ...meta, out: fwd(out) });
-    const why = execLogged({ cmd: fill(step.run, vars), min: step.timeoutMin, out, logName: 'after-land.log', root, env });
+    const why = execLogged({ cmd: fill(step.run, vars), min: step.timeoutMin, out, logName: 'after-land.log', root, env, hang: { engine, step: `afterLand ${step.name}`, train } });
+    if (why.startsWith('hung: ')) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) not run: the ${why.slice(6)}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, hung: true }); return { status: 'not-run', why: why.slice(6) }; }
     if (why) {
       ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) failed: ${why}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, timedOut: /ran over/.test(why) });
       return { status: 'failed', why };

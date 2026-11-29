@@ -29,6 +29,7 @@ import { matchAny } from './merge-lane.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes } from './rules-times.mjs';
 import { slowStart, slowLines } from './rules-slow.mjs';
+import { retryHung, hangLines } from './hang.mjs';
 import { rulesKind, runSample, runNumbers, costLines, partMemory } from './run-cost.mjs';
 
 const on = (v) => /^(1|true|yes|on)$/i.test(String(v ?? '').trim());
@@ -1526,9 +1527,11 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     // 2.98: a build fault (rules.infra) is not a test result: the command runs once more, alone; twice ends "not judged".
     const runJudged = (command, label, smpOf = () => null) => {
       for (let a = 0; ; a += 1) {
-        const smp = smpOf();
-        const r = runLimitedSync(command, { sample: smp, cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv });
+        let smp = null;
+        // 3.10 (k): a hung run is ended and run once more; hung again, it is not judged (harness/hang.mjs).
+        const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, train: id, log });
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
+        if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
         if (j?.status !== 'infra') return { r, text, smp };
         if (a) return { r, text, smp, notJudged: j.line };
@@ -1665,7 +1668,7 @@ export function rulesGate(o = {}) {
   const run = (a) => { const r = run0(a); if (r?.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged }); return r; };
   try { return gateRun({ ...o, run }); } catch (e) {
     if (!e?.notJudged) throw e;
-    const why = `not judged: ${e.notJudged} (a build fault twice, not a test result): no lane is narrowed or handed back, the batch stays queued`;
+    const why = `not judged: ${e.notJudged} (${/\bhung\b/.test(e.notJudged) ? 'a hang' : 'a build fault twice'}, not a test result): no lane is narrowed or handed back, the batch stays queued`;
     o.log?.(`[engine-rules] ${o.engine || 'unity'}: ${why}`);
     return { ran: false, skipped: true, notJudged: e.notJudged, kept: (o.lanes || []).slice(), dropped: [], runs: 0, ms: 0, why, mode: 'full', filter: '', ...(o.batchOnly ? { ahead: 'not-judged' } : {}) };
   }
@@ -2168,6 +2171,7 @@ async function cli(argv) {
     { const fl = (await import('./unity-train.mjs')).fullLandLine(root, engine); if (fl) console.log(`[engine-rules] ${fl}`); }
     for (const l of partLines(root, engine)) console.log(`[engine-rules] ${l}`);
     for (const l of slowLines(root, engine)) console.log(`[engine-rules] running slow: ${l}`);
+    for (const l of hangLines(root, engine)) console.log(`[engine-rules] ${l}`);
     // 2.97: the check ahead: on or off, and its last outcome (started, kept, dropped, or why it did not start).
     const al = (await import('./rules-ahead.mjs')).aheadLast(root, engine);
     console.log(`[engine-rules] check ahead (rules.ahead): ${cfg.ahead ? 'on' : 'off'}; last: ${al ? `${al.outcome === 'not-started' ? `did not start: ${al.why}` : `${al.outcome}${al.why ? ` (${al.why})` : ''}`}, train ${al.train || '?'}, ${String(al.at).slice(0, 16)}${al.lent ? `; last lent ${al.lent.shards} shard green(s) to train ${al.lent.to}, which checked another tree` : ''}` : 'none yet'}`);
