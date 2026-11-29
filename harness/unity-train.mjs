@@ -44,6 +44,7 @@ import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
 import { readHolds, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
 import { trialRun } from './upgrade-trial.mjs';
+import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
 
 const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
@@ -90,30 +91,6 @@ export function unityTrainSettings(root = REPO_ROOT, engine = 'unity') {
 
 const headOf = (repo, branch) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`));
 const isAncestor = (repo, a, b) => git(repo, 'merge-base', '--is-ancestor', a, b).status === 0;
-
-/**
- * The engine config's "preLand" command for one lane, before the long land run: run in a throwaway checkout of the engine repo at the
- * lane's commit (never the land script's own worktree), with STUDIO_LANE_COMMIT, STUDIO_LANE_DIR and STUDIO_ENGINE_REPO set.
- * { ok: true } | { ok: false, why } (exited non-zero: its last lines) | { error } (could not be run: nobody is blamed).
- */
-export function runPreLand(s, lane, { root, id, env = process.env, log = () => {} } = {}) {
-  const cmd = typeof s.cfg?.preLand === 'string' ? s.cfg.preLand.trim() : '';
-  if (!cmd) return { ok: true, skipped: true };
-  const dir = path.join(root, '.studio', 'tmp', `preland-${String(id).replace(/[^A-Za-z0-9._-]/g, '_')}-${String(lane.task).replace(/[^A-Za-z0-9._-]/g, '_')}`);
-  fs.mkdirSync(path.dirname(dir), { recursive: true });
-  const cleanup = () => { git(s.repo, 'worktree', 'remove', '--force', dir); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} git(s.repo, 'worktree', 'prune'); };
-  cleanup();
-  const add = git(s.repo, 'worktree', 'add', '--detach', dir, lane.head);
-  if (add.status !== 0) return { error: `could not check ${short(lane.head)} out for the pre-land check: ${String(add.stderr || '').trim().split('\n').pop()}` };
-  try {
-    log(`[unity-train] ${id}: pre-land check for ${lane.task} (${lane.branch} at ${short(lane.head)}): ${cmd}`);
-    const r = runLimitedSync(cmd, { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeoutMs: Math.max(1, num(s.cfg.preLandTimeoutMin, 10)) * 60000, env: { ...env, STUDIO_LANE_COMMIT: lane.head, STUDIO_LANE_DIR: dir, STUDIO_ENGINE_REPO: s.repo } });
-    if (r.error) return { error: `the pre-land command could not run: ${r.error.code || r.error.message}` };
-    if (r.status === 0) return { ok: true };
-    const lines = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd().split('\n').slice(-8).join('\n');
-    return { ok: false, why: `the pre-land check (engines.${s.engine || 'unity'}.preLand) exited ${r.status ?? r.signal ?? '?'}${lines ? `:\n${lines.split('\n').map((x) => `  ${x}`).join('\n')}` : ''}` };
-  } finally { cleanup(); }
-}
 
 /** 2.90: engines.<x>.preQueue, checked: [{ touches: [glob], titles: [regex], run, say, timeoutMin, env }]; an entry needs a run and touches or titles (2.93); a bad regex leaves it out and is added to `bad`. */
 const envVars = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === 'string')) : {});
@@ -1355,17 +1332,15 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   }
   let set = pre.included;
   if (dryRun) { res.message = `Dry run: ${set.length} branch(es) would land on ONE ${L} land run (${set.map((l) => l.task).join(', ') || 'none'}) on ${target} at ${short(tip0)}${s.many ? ' (the land command takes the list)' : set.length > 1 ? ` (through one integration branch, ${UNITY_REF_PREFIX}${id})` : ''}; ${summary(res)}`; return finish(); }
-  // The engine's per-lane pre-land check (engines.<x>.preLand), before the long land run: a lane that fails it is handed back with cause
+  // The engine's per-lane pre-land checks (engines.<x>.preLand and laneChecks, harness/lane-checks.mjs), before the long land run: a lane that fails it is handed back with cause
   // 'precheck' (not a red land run); a check that can't run defers the lane (nobody is blamed). 2.92: a lane's preQueue check that
   // judged another target tip (or head) runs again on the lane merged with this tip. 3.00 (j): also for a lane that boards.
   // null when the lane goes, else { defer } or { drop, cause, files }.
   let toldBad = false;
   const preChecks = (l) => {
-    if (typeof s.cfg.preLand === 'string' && s.cfg.preLand.trim()) {
-      const pl = runPreLand(s, l, { root, id, env, log });
-      if (pl.error) return { defer: `${pl.error}; the next ${L} train tries again` };
-      if (!pl.ok) return { drop: `refused before the land run: ${pl.why}\nFix it on ${l.branch}, then task done ${l.task} --train again.`, cause: 'precheck' };
-    }
+    const pl = runLaneChecks(s, l, { root, id, env, log, rerun: `npm run engine -- lane-check --engine ${engine} --task ${l.task}`, report: (m, meta) => ev('lane_check', id, m, { agent: by, status: 'warn', meta }) });
+    if (pl.error) return { defer: `${pl.error}; the next ${L} train tries again` };
+    if (!pl.ok) return { drop: `refused before the land run: ${pl.why}\nFix it on ${l.branch}${pl.rerun ? ` (re-run the check: ${pl.rerun})` : ''}, then task done ${l.task} --train again.`, cause: 'precheck' };
     if (!preQueueOf(s.cfg).length || (l.preQueue && l.preQueue.target === tip0 && l.preQueue.head === l.head)) return null;
     const q0 = Date.now();
     const pq = runPreQueue(s, { ...l, title: titleOf(l.task) }, { root, env });
