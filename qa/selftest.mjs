@@ -5579,6 +5579,14 @@ if (inShard('selftest-310h')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (o): one door for every heavy job: studio kinds, measured needs, the engine train first, `heavy jobs`.
+if (inShard('selftest-310o')) {
+  const dir = copyRepo();
+  const { selftest310O } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310o.mjs')).href);
+  await selftest310O({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
