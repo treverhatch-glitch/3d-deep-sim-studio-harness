@@ -36,7 +36,6 @@ import { engineGates, relatedTestsOn, studioGame, perfTestsOf } from './game-gat
 import { readBaseline, judgeRed } from './baseline.mjs';
 import { classifyLane, tierLine } from './tiers.mjs';
 import { recordRound, redSignature } from './round-cap.mjs';
-import { unverifiedMust, contractHoldWhy, contractOnlyHold, CONTRACT_HOLD } from './contracts.mjs';
 import { laneProposal, configLine, isProposalPath, proposalTargets, proposalRel, parseProposal, protectedGlobsAt, applyLandedConfig as applyLandedConfigWith } from './config-proposal.mjs';
 import { agentOnPermission, permissionText, WORKER_NAME, AGENT_SHELL, mayDecide, actorOf } from './permission.mjs';
 import { agentLikeName, launchedSession } from './agent-env.mjs';
@@ -1307,7 +1306,7 @@ function protectedAt(root, tip) {
  * The landing tier of a lane at `head` against main's `tip` (harness/tiers.mjs classifyLane on its own diff and its
  * own commits' trailers, with the game's manifest as main has it). Code only. Never throws.
  */
-export async function laneTier(root, { head, task = null, agent = null, dir = null }, { tip = null, settings = null } = {}) {
+export async function laneTier(root, { head, agent = null, dir = null }, { tip = null, settings = null } = {}) {
   const t = tip || out(git(root, 'rev-parse', `refs/heads/${mainBranch(root)}`));
   const s = settings || await trainManifest(root, t);
   const base = out(git(root, 'merge-base', t, head)) || t;
@@ -1334,46 +1333,10 @@ export async function laneTier(root, { head, task = null, agent = null, dir = nu
     }
     if (said.length && c.tier === 'C') c.why = [...c.why, `it proposes ${said.join('; ').slice(0, 400)}`];
   }
-  contractTier(root, task, c);
   // A re-recorded golden (rule golden-rerecord) carries the harness's first-divergence report, shown in the hold; its
   // release needs a second signer (harness/golden-report.mjs).
   rerecordTier(root, c, { base, head, agent, dirs: dir ? [dir] : [], tip: t });
   return c;
-}
-
-/**
- * A task whose acceptance contract (harness/contracts.mjs) has must-items the harness can't verify (manual, not signed
- * by a reviewer or a person) is tier C: it lands only after a reviewer's yes (contract sign) or a person's release.
- * Changes c in place. Never throws.
- */
-function contractTier(root, task, c) {
-  if (!task) return;
-  try {
-    const items = unverifiedMust(task, root);
-    if (!items.length) return;
-    // The reasons of a lower tier don't say why it waits; a lane already tier C keeps its own.
-    const own = c.tier === 'C' ? c.why.filter((w) => !String(w).startsWith(CONTRACT_HOLD)) : [];
-    c.tier = 'C';
-    c.why = [...own, contractHoldWhy(task, items)];
-    c.rules = [...(c.rules || []), 'contract-unverified'];
-  } catch { /* no contract: no change */ }
-}
-
-/**
- * A lane held only for its contract's unverified must-items is let go once a reviewer (or a person) has signed them
- * all; the train classifies it again before it lands.
- */
-export function clearContractHolds(root, lanes, log = () => {}) {
-  for (const l of lanes) {
-    if (!l.fromQueue || !heldNow(l) || !contractOnlyHold(l.held.why)) continue;
-    let left = null;
-    try { left = unverifiedMust(l.task, root); } catch { continue; }
-    if (left.length) continue;
-    withQueue(root, (q) => { const e = q.find((x) => x.task === l.task); if (e && e.held && contractOnlyHold(e.held.why)) delete e.held; });
-    delete l.held;
-    log(`[train] ${l.task}: its contract's must-items are signed now, so the hold for them is cleared (the train checks its tier again)`);
-    emitEvent({ type: 'task.train.unheld', agent: 'train', task: l.task, status: 'ok', msg: `${l.task}: every must-item of its acceptance contract is signed; the tier-C hold for them is cleared` });
-  }
 }
 
 // ---- a lane's studio config proposal (harness/config-proposal.mjs) ----
@@ -2169,7 +2132,6 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
   }
   let lanes = given ? given.map((l) => ({ ...l, own: oneLane })) : readQueue(root).map((l) => ({ ...l, fromQueue: true }));
   // A lane held for the owner (tier C, or handed back too often) stays in the queue until a person releases it.
-  clearContractHolds(root, lanes, log); // a reviewer's signature clears a contract-only hold
   const stillHeld = lanes.filter((l) => l.fromQueue && heldNow(l));
   for (const l of stillHeld) { res.held.push({ task: l.task, tier: l.held.tier, why: l.held.why, fresh: false }); log(`[train] ${id}: ${l.task} needs the owner (tier ${l.held.tier}: ${l.held.why}); npm run task -- train release ${l.task} --by <name> lands it`); }
   lanes = lanes.filter((l) => !stillHeld.includes(l));

@@ -36,7 +36,6 @@ export const TASK_USAGE = {
   yes: `${T} yes <TASK_ID> --by <dev> [--quote "…" --source "…" when relayed]`,
   drop: `${T} drop <TASK_ID> --why "…" [--by <name>]`,
   reorder: `${T} reorder <TASK_ID> --to top|bottom|<n> | --before <TASK_ID> [--by <name>]`,
-  contract: `${T} contract <TASK_ID> [show | add "<text>" [--check "<command>" | --file <path> [--contains "<text>"] | --manual] | agree --by <name> [--permission "…"] [--why "…"] | check | sign <CID> pass|fail --by <name> | remove <CID> [--by <name> --why "…"]] [--no-commit]`,
   preview: `${T} preview <TASK_ID> --files "<glob>" [--note "..."]   post pictures or files from the task's own lane copy`,
   review: `${T} review [<TASK_ID>]   tasks waiting for review`,
   pending: `${T} pending   tasks waiting for review`,
