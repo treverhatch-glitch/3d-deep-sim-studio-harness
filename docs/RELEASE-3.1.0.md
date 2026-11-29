@@ -1,20 +1,43 @@
-# 3.1.0: a lighter harness, and a yardstick for trains
+# 3.1.0: lighter, measured, and built to land engine work without a person
 
-Released 2026-11-29, a day after 3.0.0. For a studio already on 3.0 nothing changes in how a train or a session
-behaves, with one exception named below (a fix for studios whose rules checks run focused). Only this page and the one
-for 3.0.0 are kept; older release notes are in git history.
+Released 2026-11-29, a day after 3.0.0. Three things in one release: what a month of a real studio's records shows was
+never used is removed; the train as a whole is measured for the first time; and the overseer's thirteen requests from
+the first day of a long push are built. Only this page and the one for 3.0.0 are kept; older release notes are in git
+history.
 
 ## Why
 
-Two things were missing after 3.0. The owner's standing order is to take out what is not used, and nobody had
-measured what is used. And 2.99 had shown that every test can pass while the train as a whole gets slower: nothing in
-the harness could say whether a release made trains faster.
+The owner's standing order is to take out what is not used, and nobody had measured what is used. 2.99 had shown
+that every test can pass while the train as a whole gets slower, and nothing could say whether a release made trains
+faster. And one day of a real push showed where the hours and the disk went: one engine train ran over 12 hours
+because three lanes that each passed alone broke the combined compile; queued lanes each held a 5 GB work copy until
+a 930 GB drive had 32 GB free; a hung test waited for a person; and the most productive work (models, research,
+reviews) was done outside the harness and wired in by hand.
 
 ## What the records said
 
 One real studio's event log, 31 October to 29 November: 117,851 events of 376 types, 1,357 tasks added, 1,050 done.
 Seventy modules whose events never fired were surveyed, one page each: what it does, how it is started, what still
 calls it. Most turned out to be in use or wired into a default path. The ones below never ran and stood alone.
+
+## What was added
+
+Everything here is off, or changes nothing, for a studio that sets nothing, except the three defaults named in
+"What changes without a setting" at the end.
+
+| | What | Proof |
+| --- | --- | --- |
+| A lane is compiled with the queue before it boards | At hand-in the lane is merged with the lanes already queued and compiled once. A clash is refused at once, naming the queued lane it meets and the compiler's lines; a lane that does not merge with a queued lane is refused the same way. After a landing the waiting lanes are compiled together off the train's path and the newest clashing lane is handed back (`cause: queue-compile`). Results are kept by tree, and the train's compile search reuses them. `engines.<x>.queueCompile`, `queueCompileMaxMin` (10). | `310h` |
+| View-only work does not trigger the full Play Mode run | `play.focus.view` (regexes of view-only files) and `play.focus.unmatched: "smoke"` send those paths to the smoke filter instead of the full stage. `npm run engine -- play-map [--apply]` prints the recorded gaps with what each cost and writes them as a proposal, never into `studio/game.json`. | `310i` |
+| Work copies stop filling the disk | The size of engine work copies is measured (it was the target's tracked sizes times the number of copies: 47.5 GB said for 155 GB) and kept per copy in a cache. An idle, clean copy of a paused task, and of a queued lane, may be removed on the janitor's existing roads with plain `git worktree remove`; the branch and the queue entry stay and the copy is added back when the task starts again. `engines.<x>.dropQueued`, `disk.queuedIdleMin` (30), a budget `disk.copiesMaxGb`, a start that would cross the disk floor is refused with the numbers, and `disk.sweep` removes old entries matching the owner's own patterns under the temp folder or `.studio/`. | `310g`, `310j` |
+| A hung run is ended without a person | A rules run, a compile or an after-land step whose whole process tree is idle (under 1% of a core, no output, no process starting or ending) for `hang.min` (15) minutes is dumped, ended and run once more; a second hang is an infrastructure error and no lane is blamed. `npm run engine -- runs` and `kill-hung --run <id> --by <name>` end only a run the harness started, proven by pid and start time. The land run is not watched unless `hang.land` is set. | `310k` |
+| Checks for lanes that touch matching files | `engines.<x>.laneChecks`: named commands with `when` path filters, run per lane before the land run beside `preLand`; a required red refuses that lane with the check's name and the command to re-run it. `npm run engine -- lane-check --task <ID>` runs them by hand. | `310m` |
+| What a landing shows is scored and remembered | An after-land step may write results (scores per view, asserts, metrics) or have a `judge` command write them; the harness keeps a history, shows the change from the run before, posts clips like pictures and raises one alert when a score drops, a new artefact appears, an assert fails or a budget breaks. It calls no model itself. `npm run engine -- land-results`. | `310n` |
+| Work done outside the harness is queued, checked and plugged in | `task add --kind outside --runner <name>`: an item no session is launched for and no train carries. `task outside claim / beat / deliver / approve / reject / list`: an inbox with a manifest of files and hashes, the studio's own checks on delivery, approval by the owner or the owner's stand-in (never a worker), integration tasks filed from a template, a re-delivery that notes every open task using it, and one ledger on the owner page. `docs/OUTSIDE-WORK.md`. | `310p` |
+| The supervisor wakes a watched agent | `watch.heartbeats[].wake`: a studio command started on a landing, a red, an alert, an ask, a message or silence, or on a timer, with the one-screen catch-up as a file. It runs without the harness's secrets and without a worker role, so the session it starts may decide only what the existing rules give its name. | `310q` |
+| A hook after every landing | `engines.<x>.onLanded`: studio commands run after each landing with the landed tasks, needing no build (a score script, a counter). | `310q` |
+| Planner guidance | `studio/roles/planner.md`: how to split a large engine feature into ordered parts that each land something a person can see. | |
+
 
 ## What was removed
 
