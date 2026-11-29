@@ -164,8 +164,19 @@ npm run studio:status
     target), it is clean, nothing its branch lacks, unused for `idleHours`, no live session or claim, not queued, not in a
     running train. Oldest first; it stops once free disk is over the line. One `disk.pruned` event per copy (what, size, why
     it was safe) and one `disk.short` event naming each copy it kept and the test it failed. The branches stay.
+  - Paused tasks' work copies (3.10): after the landed copies, the same prune removes the engine work copy of an OPEN task
+    whose session ended (a full checkout, about 5 GB each) when ALL hold, read again at removal: no session and no running
+    train on the task, nothing uncommitted (no changed file, no untracked file that is not git-ignored), HEAD is the tip of
+    the task's own branch, unused for `idleHours`, not queued. Oldest first, only until free disk is over the line. It is
+    plain `git worktree remove` (never `--force`): git refusing a copy means it is kept, and the reason is named. The branch
+    is kept and the copy is added back when the task starts again (the next session launch). `janitor --lanes` lists them
+    and `--lanes --yes --by <name>` (with the owner's grant) removes them; both need `disk.pruneUnderGb` set. Any fact that
+    cannot be read keeps the copy. To keep copies small in the first place set `engines.<x>.sparse` (`docs/ENGINE-TRACKS.md`).
   - Sizes (2.98): the lane copies' size in the machine line and the disk users is measured when shown (a walk capped at 2 s,
     a measure under 5 minutes old is reused) and always carries its age: "133 GB, measured 2 min ago", "at least" when cut short.
+    The engine worktrees' figure in the disk-low event is measured too (a 15 s walk, "at least" when cut short); it used to be
+    worked out from the tracked files and came out about a third of the real size. "The janitor can free" counts the paused
+    copies above.
 - **Orphaned gate runs** (2.78.1, `harness/gate-reaper.mjs`): each pass (at most every `STUDIO_ORPHAN_GATE_SCAN_MIN`, 10) ends
   every `scripts/run-gates.mjs` process whose parent is gone and that is older than `STUDIO_ORPHAN_GATE_MIN` (60) minutes,
   with its whole tree, and logs `gate.orphan_ended` (pid, age, why, command line). "Parent gone": no process has its parent's

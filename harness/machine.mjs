@@ -379,22 +379,30 @@ export function diskStop({ root = MACHINE_ROOT, env = process.env, statfs, dirs 
   return { stop: false, minGb };
 }
 
-/** What the temp-file janitor (harness/janitor.mjs, when present) says it can free, in GB, or null. */
+/**
+ * What the temp-file janitor (harness/janitor.mjs, when present) says it can free: { gb, atLeast } or null. With a real janitor
+ * (no `hook`) it adds the idle paused tasks' work copies, which the short-disk prune removes (janitor.mjs pausedFreeable).
+ */
 export async function janitorFreeableGb(root = MACHINE_ROOT, hook = null) {
   try {
     let fn = hook;
+    let m = null;
     if (!fn) {
       const f = path.join(path.dirname(fileURLToPath(import.meta.url)), 'janitor.mjs');
       if (!fs.existsSync(f)) return null;
-      const m = await import('./janitor.mjs');
+      m = await import('./janitor.mjs');
       fn = m.janitorFreeableGb || m.freeableGb || null;
     }
     if (typeof fn !== 'function') return null;
     const v = await fn({ root });
-    const gb = typeof v === 'number' ? v : Number.isFinite(v?.gb) ? v.gb : Number.isFinite(v?.bytes) ? v.bytes / GB : null;
-    return Number.isFinite(gb) ? r1(gb) : null;
+    let gb = typeof v === 'number' ? v : Number.isFinite(v?.gb) ? v.gb : Number.isFinite(v?.bytes) ? v.bytes / GB : null;
+    if (!Number.isFinite(gb)) return null;
+    let atLeast = false;
+    if (m?.pausedFreeable) { try { const p = await m.pausedFreeable({ root }); gb += p.bytes / GB; atLeast = p.atLeast; } catch { atLeast = true; } }
+    return { gb: r1(gb), atLeast };
   } catch { return null; }
 }
+const canText = (can) => `${can.atLeast ? 'at least ' : ''}${fmt(can.gb)} GB`;
 
 /** The warning line for `task start` and the train ('' when the disk is fine or the scan is off). */
 export async function diskWarning({ root = MACHINE_ROOT, env = process.env, statfs, janitor = null } = {}) {
@@ -402,7 +410,7 @@ export async function diskWarning({ root = MACHINE_ROOT, env = process.env, stat
   const d = diskBudget({ root, env, ...(statfs ? { statfs } : {}) });
   if (!d.low) return '';
   const can = await janitorFreeableGb(root, janitor);
-  return `${d.why}; ${can !== null ? `the janitor can free ${fmt(can)} GB (npm run janitor)` : 'free space on that disk (old lane copies, logs, caches)'}`;
+  return `${d.why}; ${can !== null ? `the janitor can free ${canText(can)} (npm run janitor)` : 'free space on that disk (old lane copies, logs, caches)'}`;
 }
 
 /** The digest's line: the last machine.disk_low event in 24 h ('' when none). */
@@ -471,7 +479,7 @@ export async function sampleMachine({ root = MACHINE_ROOT, env = process.env, no
       let users = scanOpts.diskUsers || null;
       if (!users) { try { users = await (await import('./engine-clean.mjs')).diskUsers({ root, env, now }); } catch { users = null; } }
       const usersLine = users?.line ? `; biggest: ${users.line}` : '';
-      try { send({ type: 'machine.disk_low', agent: 'supervisor', to: 'producer', msg: `${low.map((v) => v.why).join('; ')}${usersLine}${can !== null ? `; the janitor can free ${fmt(can)} GB` : ''}`.slice(0, 900), meta: { freeGb: low[0].freeGb, minGb: low[0].lim, warnGb, volumes: low.map((v) => ({ path: v.path.split(path.sep).join('/'), freeGb: v.freeGb })), janitorGb: can, ...(users?.items ? { users: users.items } : {}) } }); } catch {}
+      try { send({ type: 'machine.disk_low', agent: 'supervisor', to: 'producer', msg: `${low.map((v) => v.why).join('; ')}${usersLine}${can !== null ? `; the janitor can free ${canText(can)}` : ''}`.slice(0, 900), meta: { freeGb: low[0].freeGb, minGb: low[0].lim, warnGb, volumes: low.map((v) => ({ path: v.path.split(path.sep).join('/'), freeGb: v.freeGb })), janitorGb: can?.gb ?? null, ...(users?.items ? { users: users.items } : {}) } }); } catch {}
       try { writeAtomic(diskStateFile(root), `${JSON.stringify({ lowAt: new Date(now).toISOString() })}\n`); } catch {}
     }
   }
