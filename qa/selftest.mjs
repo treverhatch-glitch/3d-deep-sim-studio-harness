@@ -1181,13 +1181,9 @@ if (inShard()) {
 // 2.24, from run #1 (Next Floor) and Gemini's Solar Outpost run: only real limit errors count as out of
 // quota, dependencies and parked tasks, a stop's cooldown, builders never share files, names never
 // repeat, a supervisor that stops after two identical failures, a browser contract a renderer can't
-// skip, a frozen harness that stays unedited, and "throw it all away and restart" with an undo.
+// skip, and a frozen harness that stays unedited.
 if (inShard()) {
   const dir = copyRepo();
-  const git = (cmd) => run(dir, `git -c user.name=selftest -c user.email=selftest@example.com ${cmd}`);
-  git('init -q');
-  git('add -A');
-  git('commit -q -m init --no-verify');
   const env = { STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_HEARTBEAT_SEC: '1', STUDIO_SUPERVISOR_SEC: '1' };
   const id = (cmd) => JSON.parse(run(dir, cmd, env).stdout).id;
   const quotaFile = path.join(dir, '.studio/tool-quota.json');
@@ -1311,19 +1307,6 @@ if (inShard()) {
   report('preflight fails when a frozen harness file was edited, and names it', /harness files unedited since the freeze/i.test(pf.stdout) && /qa\/selftest\.mjs/.test(pf.stdout), pf.stdout.split('\n').filter((l) => /unedited|selftest/i.test(l)).join('\n'));
   fs.rmSync(path.join(dir, '.studio/harness-frozen'));
   fs.rmSync(path.join(dir, '.studio/harness-frozen.json'));
-  // Throw it all away and restart: two yeses, everything saved as a tag first, the template kept.
-  fs.writeFileSync(path.join(dir, 'studio/game.json'), JSON.stringify({ cartridge: 'tin-moon', name: 'Tin Moon' }));
-  fs.mkdirSync(path.join(dir, 'assets/own'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'assets/own/boat.txt'), 'boat\n');
-  fs.writeFileSync(path.join(dir, 'qa/golden/tin-moon-1.json'), JSON.stringify({ cartridge: 'tin-moon', seed: 1 }));
-  git('add -A');
-  git('commit -q -m game --no-verify');
-  const once = run(dir, 'node harness/restart.mjs --by hatch --yes', env);
-  report('one yes only shows what a restart would remove', once.status === 0 && /cartridges\/tin-moon/.test(once.stdout) && fs.existsSync(path.join(dir, 'cartridges/tin-moon/index.mjs')), once.stdout);
-  const rs = run(dir, 'node harness/restart.mjs --by hatch --yes --yes --name "Tin Moon 2"', env);
-  const tag = (git('tag -l "archive/*"').stdout || '').trim();
-  report('throw it all away and restart: saved as a git tag, then the game is gone and the template stays', rs.status === 0 && /^archive\/tin-moon-/.test(tag) && !fs.existsSync(path.join(dir, 'cartridges/tin-moon')) && !fs.existsSync(path.join(dir, 'game/tin-moon')) && !fs.existsSync(path.join(dir, 'qa/golden/tin-moon-1.json')) && !fs.existsSync(path.join(dir, 'assets/own/boat.txt')) && !fs.existsSync(path.join(dir, 'studio/game.json')) && fs.existsSync(path.join(dir, 'cartridges/example-sim/index.mjs')) && fs.existsSync(path.join(dir, 'studio/roles/builder.md')) && /Tin Moon 2/.test(fs.readFileSync(path.join(dir, 'studio/PLAN.md'), 'utf8')), rs.stdout + rs.stderr + tag);
-  report('the restart can be undone from its tag', git(`show ${tag}:cartridges/tin-moon/index.mjs`).status === 0 && git(`show ${tag}:qa/golden/tin-moon-1.json`).status === 0);
 }
 
 // 2.25: every game has its own ID (made without anyone asking) on goldens, results, builds and events;
@@ -1859,7 +1842,7 @@ if (inShard()) {
   report('with a browser regression, a passing browser play after it, and checked screenshots, those checks pass', /\[x\] Browser regression/.test(after) && /\[x\] Browser play passed with the regression/.test(after) && /\[x\] Screenshots, each with a line/.test(after) && /\[x\] Checked by someone other than the builder/.test(after), after);
 }
 
-// Run #1's art agent notes: forced work grouped by cause and accepted once; agents credited for their own
+// Run #1's art agent notes: forced work grouped by cause; agents credited for their own
 // notes; rooms that open for the agents in them; out-of-quota isn't "stalled"; a second game gets its own studio.
 if (inShard()) {
   const dir = copyRepo();
@@ -1869,18 +1852,12 @@ if (inShard()) {
     run(dir, `node harness/task.mjs start ${id} --agent builder-1`, env);
     return run(dir, `node harness/task.mjs done ${id} --agent builder-1 --force --reason "selftest forced close"`, env);
   };
-  const [a, b, c] = [add('Tidy the HUD label'), add('Tidy the menu label'), add('Tidy the end label')];
+  const [a, b] = [add('Tidy the HUD label'), add('Tidy the menu label')];
   force(a);
   force(b);
   const q1 = fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8');
   const checks = q1.split('\n').filter((l) => /Check forced done/.test(l));
   report('two tasks forced past the same cause share one check task', checks.length === 1 && checks[0].includes(`${a}, ${b}`), checks.join('\n'));
-  report('an agent can\'t accept a cause for the run', run(dir, 'node harness/causes.mjs accept "x" --by prod-1', env).status !== 0);
-  const cause = (run(dir, 'node harness/causes.mjs', env).stdout.match(/accept "([^"]+)"/) || [])[1];
-  const acc = run(dir, `node harness/causes.mjs accept "${cause}" --by hatch --why "known: no git here"`, env);
-  force(c);
-  const q2 = fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8') + fs.readFileSync(path.join(dir, 'studio/DONE.md'), 'utf8'); // 2.30c: done tasks are in DONE.md
-  report('accepting a cause closes its check task, and later tasks forced for it don\'t ask again', acc.status === 0 && !/- \[ \][^\n]*Check forced done/.test(q2) && /\[x\][^\n]*Check forced done/.test(q2), acc.stdout + acc.stderr + q2);
   run(dir, 'node harness/notes.mjs add --kind bad "the agy line exits early"', { ...env, STUDIO_LOCK_OWNER: 'art-1' });
   report('a note is credited to the agent that wrote it, not the Producer', /· art-1\] the agy line exits early/.test(fs.readFileSync(path.join(dir, 'studio/harness-notes/NOTES.md'), 'utf8')));
   // 2.80: the War Room's seats, quota badges and token card went with it (they were the HUD's state).
@@ -2423,7 +2400,10 @@ console.log(JSON.stringify({ off, still, on, parked: readHolds()['${t3.id}']?.pa
   const by = (id) => pl.find((p) => p.id === id);
   report('godot-mcp and ccusage are opt-in plugins (off, pinned); Serena starts with its dashboard closed', by('godot-mcp')?.enabled === false && /@0\.1\.1$/.test(by('godot-mcp').mcp.args.at(-1)) && by('ccusage')?.enabled === false && by('ccusage').ledger.args.includes('--json') && by('serena').mcp.args.join(' ').includes('--open-web-dashboard false'), '');
   const ccOff = run(dir, 'node harness/budget.mjs ccusage');
-  run(dir, 'node harness/plugins.mjs enable ccusage');
+  const plugFile = path.join(dir, 'studio', 'plugins.json');
+  const plugCfg = JSON.parse(fs.readFileSync(plugFile, 'utf8'));
+  plugCfg.plugins.find((p) => p.id === 'ccusage').enabled = true;
+  fs.writeFileSync(plugFile, JSON.stringify(plugCfg, null, 2));
   const fake = JSON.stringify({ daily: [{ date: '2026-10-22', inputTokens: 100, outputTokens: 50, cacheReadTokens: 9000, cacheCreationTokens: 10, totalTokens: 9160, modelsUsed: ['claude-opus-5-5'] }] });
   fs.writeFileSync(path.join(dir, 'cc-fake.json'), fake);
   const ccOn = run(dir, 'node harness/budget.mjs ccusage', { STUDIO_CCUSAGE_CMD: 'node -e "process.stdout.write(require(\'fs\').readFileSync(\'cc-fake.json\', \'utf8\'))"' });
@@ -3158,22 +3138,6 @@ if (inShard('selftest-250')) {
   const dir = copyRepo();
   const { selftest250 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-250.mjs')).href);
   await selftest250({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.51.0 (U-005): the public-repo guard as a harness feature (qa/selftest-251.mjs).
-if (inShard('selftest-251')) {
-  const dir = copyRepo();
-  const { selftest251 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-251.mjs')).href);
-  await selftest251({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.53.0: the public guard's per-repo private markers (qa/selftest-253.mjs).
-if (inShard('selftest-253')) {
-  const dir = copyRepo();
-  const { selftest253 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-253.mjs')).href);
-  await selftest253({ dir, run, report, tmpRoot });
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 

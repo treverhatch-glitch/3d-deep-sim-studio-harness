@@ -1,5 +1,5 @@
 {
-  "about": "Outside tools agents can use. Nothing here is vendored: each plugin installs from its own project. Turn one on with `node harness/plugins.mjs enable <id>`; `node harness/plugins.mjs mcp` prints the MCP config for every enabled plugin. Pin versions; bump them on purpose.",
+  "about": "Outside tools agents can use. Nothing here is vendored: each plugin installs from its own project. Turn one on by setting \"enabled\": true for it in this file. Pin versions; bump them on purpose.",
   "plugins": [
     {
       "id": "rtk",

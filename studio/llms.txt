@@ -66,8 +66,8 @@
   `system`: spec in `studio/bible/systems/` ending in "## For the next agent", a `qa.mjs` scenario, goldens, a playtest, and an approving review whose `model-family:` differs from its `implementer-family:`.
 - `RENDER_URL=<build url> node scripts/check-renderer-budget.mjs`
   Measures `window.__render = { drawCalls, triangles, lights, frameMs }` in Chromium against the budget in `studio/rules/renderer-budget.md`; static scan without `RENDER_URL`.
-- `node harness/plugins.mjs [list | enable <id> | disable <id> | mcp]`
-  Outside tools agents can use (`studio/plugins.json`): REA, Playwright MCP, Chrome DevTools MCP, Blender, Godot, Unity.
+- `studio/plugins.json` (edit `enabled`)
+  Outside tools agents can use: REA, Playwright MCP, Chrome DevTools MCP, Blender, Godot, Unity.
 - `node harness/event.mjs --type <event.type> --agent <role> [--task <ID>] [--to producer] --msg "<summary>"`
   Appends a zero-token telemetry line to `.studio/events.jsonl` (mirror only if AGENT_EVENTS_MIRROR is set).
 - `node harness/status.mjs [--json]`
@@ -107,7 +107,6 @@
 - `npm run play:browser [-- --url <dev server>]` — the browser play gate: plays start-to-win with real input, compares window.__view() with window.__sim, fails on blank, frozen, wiring mismatches or the camera inside geometry; runs qa/regressions/browser/*.mjs (docs/BROWSER-PLAY.md)
 - `npm run proof -- add <task> <png> "<what it shows>" | check <task> --by <name> --verdict matches|wrong` — screenshot proof for `--part renderer|both` tasks
 - `npm run task -- add "…" --part sim|renderer|both` — which part of the game a task touches; renderer bugs close with a browser regression
-- `npm run causes [-- accept "<cause>" --by <person> --why "…"]` — forced tasks grouped by why they were forced; accept a cause once for the run
 - `npm run new-studio -- --name "<game>" [--dir <folder>] [--port 3848] [--setup <folder>|this]` — a second (third…) game gets its own studio (clone, .env, the next free play port, fresh board); never start a game in a folder by hand. `--setup` plugs in roles, skills, presets, rules, divisions/budget/mode, a cartridge template, intake-answers.json and settings.env (never keys, never harness code); `--save-setup <folder>` saves this studio's (scripts/studio-setup.mjs)
 - `npm run play [-- --lan | list | --build <id>]` — serve the last build that passed `play:browser` (saved in .studio/builds/; docs/ARCADE.md)
 - `npm run clip [-- --seconds 20 --task T-012]` / `npm run shot [-- --query "floor=3"]` — an mp4 or a screenshot of the real build
@@ -119,7 +118,6 @@
 - `npm run verdict -- yes|not-yet --by <person> [--build <id>] [--note "…"]` — "Is it fun?" (also the Arcade's buttons); a phase opens only with the Director's phase-ready, a ticked PHASE-<n>-EXIT.md and a person's yes since it opened (harness/verdict.mjs); an agent relays a verdict given in chat with `--quote "<their words>" --source "<where>" --relayed-by <agent>`
 - `npm run game-id [-- --all]` — the game's public ID (cartridges/<game>/cartridge.json), made once and stamped on goldens, regressions, results, builds, events; a recording from another game fails (docs/HASH.md)
 - Browser contract `controls: [{ name, key|click|mouse, when?, expect(before, after) }]` — every control pressed, CONTROL-DEAD when one does nothing; pace note in the report. Pace `prototype` (Prototype sprint). `task add --track web|engine:<name>`, `notes add --track`
-- `npm run studio:restart [-- --by <name> --yes --yes [--name "<new>"]]` — throw the game away and restart at the intake; saved first as git tag archive/<game>-<time>
 - Quota: only a real 429/usage-limit error counts; STUDIO_QUOTA_SKIP=off turns quota-skipping off. studio:start detaches unless --foreground; two identical failed sessions halt it with a Needs-you card
 - Reviews with no router keys go to another family's agent CLI (STUDIO_REVIEWER_TOOL, STUDIO_REVIEW_TOOLS); qa/chromium.mjs finds a browser (Chrome/Edge too); preflight fails when a frozen harness file was edited
 - `npm run session [-- exception "<repro>" | check <agent> continue|handoff --by <name>]` — refresh context by default: sessions hand off at 40 turns / 120k tokens of context; a mid-debug exception is flagged and checked every 20 turns / 40k tokens (docs/SESSIONS.md)
