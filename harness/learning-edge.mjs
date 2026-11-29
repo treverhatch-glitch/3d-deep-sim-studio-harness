@@ -2,8 +2,7 @@
  * harness/learning-edge.mjs — what past failures say about how to plan and cut the work.
  * A script: no model, no tokens. It reads the same files `npm run learn` reads, without importing harness/learn.mjs: lessons
  * from fixed bugs (studio/memory/failures.md, each with its "How to avoid it next time" rule), repeats (the same failure on two
- * or more days, .studio/events.jsonl), causes a person accepted (studio/decisions/accepted-causes.json, `npm run causes --
- * accept`), and retro suggestions the Producer ticked (`- [x]` in studio/memory/retros/*.md). Each becomes one line with its
+ * or more days, .studio/events.jsonl), causes a person accepted (studio/decisions/accepted-causes.json), and retro suggestions the Producer ticked (`- [x]` in studio/memory/retros/*.md). Each becomes one line with its
  * source id, ranked by repeat count x recency (half-life STUDIO_CONSTRAINTS_HALFLIFE_DAYS, default 14). The top
  * STUDIO_CONSTRAINTS_K (default 5) lines, each cut to STUDIO_CONSTRAINTS_LINE characters (default 200), go into the Director's
  * brief, the Producer's handoff, the planner's prepared brief and the planning roles' kickoffs as "constraints from past
@@ -139,7 +138,7 @@ export async function acceptLesson(id, { by, why = '', permission = '', env = pr
   return { ok: true, message: `Accepted ${lesson.source} for planning (by ${name}${rec?.reviewed ? `, reviewed by ${rec.recordedBy}` : rec ? `, recorded by ${rec.recordedBy} on ${name}'s permission` : ''}). It covers this text only: an edit to the lesson needs a new acceptance. Commit ${ACCEPTED_LESSONS}.` };
 }
 
-/** Causes a person accepted with `npm run causes -- accept` (read here, never written). */
+/** Causes a person accepted (studio/decisions/accepted-causes.json; read here, never written). */
 export function readAcceptedCauses() {
   try {
     return JSON.parse(read('studio/decisions/accepted-causes.json')).accepted || [];
@@ -236,7 +235,7 @@ export function constraintsBlock({ heading = '##', for: who = 'planning', ...opt
   const how = who === 'director'
     ? 'Cut the next work around these: say which task carries each one (a check first, or a split that keeps a lane away from it) when you point the Producer at the next work.'
     : 'Plan and cut work so these can\'t happen again: give a repeated one its own check task first, keep a lane that would trip one apart, and name the constraint in the task that touches it.';
-  return [heading ? `${heading} ${title}` : `**${title}**`, how, 'Source ids: failures.md#<lesson>, repeat:<event kind>#<id> (npm run learn), cause:<n> (npm run causes), retro:<date> (a ticked retro suggestion).', '', untrustedBlock([{ label: 'Accepted lessons, repeated failures, accepted causes and accepted retro suggestions (written by agents and people)', text: constraintLines(c).join('\n') }]).trimEnd(), ...(pend ? ['', pend] : [])].join('\n');
+  return [heading ? `${heading} ${title}` : `**${title}**`, how, 'Source ids: failures.md#<lesson>, repeat:<event kind>#<id> (npm run learn), cause:<n>, retro:<date> (a ticked retro suggestion).', '', untrustedBlock([{ label: 'Accepted lessons, repeated failures, accepted causes and accepted retro suggestions (written by agents and people)', text: constraintLines(c).join('\n') }]).trimEnd(), ...(pend ? ['', pend] : [])].join('\n');
 }
 
 /** The harness's own line about lessons not yet accepted for planning: a count and their ids, never their text. */

@@ -1842,7 +1842,7 @@ if (inShard()) {
   report('with a browser regression, a passing browser play after it, and checked screenshots, those checks pass', /\[x\] Browser regression/.test(after) && /\[x\] Browser play passed with the regression/.test(after) && /\[x\] Screenshots, each with a line/.test(after) && /\[x\] Checked by someone other than the builder/.test(after), after);
 }
 
-// Run #1's art agent notes: forced work grouped by cause and accepted once; agents credited for their own
+// Run #1's art agent notes: forced work grouped by cause; agents credited for their own
 // notes; rooms that open for the agents in them; out-of-quota isn't "stalled"; a second game gets its own studio.
 if (inShard()) {
   const dir = copyRepo();
@@ -1852,18 +1852,12 @@ if (inShard()) {
     run(dir, `node harness/task.mjs start ${id} --agent builder-1`, env);
     return run(dir, `node harness/task.mjs done ${id} --agent builder-1 --force --reason "selftest forced close"`, env);
   };
-  const [a, b, c] = [add('Tidy the HUD label'), add('Tidy the menu label'), add('Tidy the end label')];
+  const [a, b] = [add('Tidy the HUD label'), add('Tidy the menu label')];
   force(a);
   force(b);
   const q1 = fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8');
   const checks = q1.split('\n').filter((l) => /Check forced done/.test(l));
   report('two tasks forced past the same cause share one check task', checks.length === 1 && checks[0].includes(`${a}, ${b}`), checks.join('\n'));
-  report('an agent can\'t accept a cause for the run', run(dir, 'node harness/causes.mjs accept "x" --by prod-1', env).status !== 0);
-  const cause = (run(dir, 'node harness/causes.mjs', env).stdout.match(/accept "([^"]+)"/) || [])[1];
-  const acc = run(dir, `node harness/causes.mjs accept "${cause}" --by hatch --why "known: no git here"`, env);
-  force(c);
-  const q2 = fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8') + fs.readFileSync(path.join(dir, 'studio/DONE.md'), 'utf8'); // 2.30c: done tasks are in DONE.md
-  report('accepting a cause closes its check task, and later tasks forced for it don\'t ask again', acc.status === 0 && !/- \[ \][^\n]*Check forced done/.test(q2) && /\[x\][^\n]*Check forced done/.test(q2), acc.stdout + acc.stderr + q2);
   run(dir, 'node harness/notes.mjs add --kind bad "the agy line exits early"', { ...env, STUDIO_LOCK_OWNER: 'art-1' });
   report('a note is credited to the agent that wrote it, not the Producer', /· art-1\] the agy line exits early/.test(fs.readFileSync(path.join(dir, 'studio/harness-notes/NOTES.md'), 'utf8')));
   // 2.80: the War Room's seats, quota badges and token card went with it (they were the HUD's state).

@@ -47,7 +47,7 @@ Producer, Director and planner. Sources, each line tagged with its source id:
 | --- | --- | --- |
 | Lessons in `studio/memory/failures.md` (their "How to avoid it next time" rule) **that were accepted** (`npm run lessons -- accept <ID> --by <name> --why "…"`, kept in `studio/decisions/accepted-lessons.json`) | `failures.md#<ID>` | 1, plus every repeat of a failure that matches it (a lesson that didn't stick) |
 | The same failure on two or more days (`.studio/events.jsonl`, as `npm run learn`) with no lesson yet | `repeat:<kind>#<id>` | its count |
-| Causes a person accepted (`npm run causes -- accept`) | `cause:<n>` | the tasks forced past it |
+| Causes a person accepted (`studio/decisions/accepted-causes.json`, written by hand) | `cause:<n>` | the tasks forced past it |
 | Retro suggestions the Producer ticked (`- [x]` in `studio/memory/retros/`) | `retro:<date>` | the retros that raised it |
 
 Lessons are written by agents, and planning prompts become the next sessions' plans, so a lesson reaches this block

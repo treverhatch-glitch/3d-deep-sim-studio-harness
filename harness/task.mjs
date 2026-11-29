@@ -25,7 +25,6 @@ import { readBible, crossedLayersIn, readIdea, writeIdea, latestReview, LAYERS }
 import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
-import { causeOf, isAccepted } from './cause-store.mjs';
 import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
@@ -82,6 +81,15 @@ export const CURRENT_TASK_FILE = path.join(REPO_ROOT, 'studio', 'CURRENT_TASK.md
 export const UNREADABLE_HEADING = '## UNREADABLE (kept by the harness: fix the format)';
 const UNREADABLE_NOTE = '_The harness couldn\'t read these lines as tasks, so it keeps them here instead of dropping them. Rewrite each like a task line ("- [ ] **T-123** [P1] (`builder`) — Title"; it then counts as waiting work), or delete it._';
 const MOVES_FILE = path.join(STUDIO_STATE_DIR, 'board-move.json');
+
+/** The cause behind a missing check, without the task-specific parts, so forced tasks with the same cause group. */
+const causeOf = (missing) =>
+  String(missing || 'unknown')
+    .replace(/\bT-\d+\b/g, 'T-…')
+    .replace(/\b\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
 
 /**
  * The board: studio/NEXT.md (open work) and studio/DONE.md (finished). Non-enumerable extras: readIds, unreadable
@@ -1047,9 +1055,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       meta: { type: check.type, missing: check.missing, reason: reason || null, acceptedBy: acceptedBy || null, patch: forcedPatch },
     });
     if (acceptedBy && reason) return { ...target, forced: true, check, followUp: null, acceptedBy };
-    // A person accepted this cause for the run: logged, no new card (harness/causes.mjs).
     const cause = causeOf(check.missing[0]);
-    if (isAccepted(cause)) return { ...target, forced: true, check, followUp: null, acceptedCause: cause };
     const open = [...q.inProgress, ...q.backlog].find((t) => /^Check forced done /.test(t.title) && causeOf(t.title.replace(/^[^:]*\): /, '')) === cause);
     if (open) {
       withBoard(() => {
