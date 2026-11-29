@@ -762,6 +762,9 @@ if (inShard()) {
   const envD = { ...env, STUDIO_DIRECTOR_CMD: 'node fake-director.mjs' };
   const auto1 = run(dir, 'node harness/director.mjs ping --reason "auto start"', envD);
   run(dir, 'node harness/director.mjs ping --reason "auto again"', envD);
+  // The Director is started detached: wait for its own mark (a slow runner took over 1.5 s), then the same 1.5 s in
+  // which a second start would show.
+  for (const t0 = Date.now(); !fs.existsSync(path.join(dir, 'director-started.txt')) && Date.now() - t0 < 30000;) await new Promise((r) => setTimeout(r, 100));
   await new Promise((r) => setTimeout(r, 1500));
   const starts = fs.existsSync(path.join(dir, 'director-started.txt')) ? fs.readFileSync(path.join(dir, 'director-started.txt'), 'utf8').trim().split(/\s+/).length : 0;
   report('a ping starts STUDIO_DIRECTOR_CMD once, then waits out the cooldown', /was started/.test(auto1.stdout) && starts === 1, `${auto1.stdout} starts=${starts}`);

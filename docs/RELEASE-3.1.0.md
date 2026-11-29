@@ -74,8 +74,9 @@ on the same day. It talks to the harness only through its commands, so it works 
 unchanged. `docs/BENCH.md` says what it does not model (no real engine or agents; time is scaled; the harness's own
 work is real time). A short profile runs in the online checks as a report.
 
-**The first full comparison** (2.99 against 3.0.0 on the studio-shaped busy day, about 75 real minutes a side) is
-not in this page yet: its table is added here when both sides have run.
+**The first full comparison** (2.99, 3.0.0 and this release on the studio-shaped busy day, 90 to 135 real minutes a
+side) is recorded on pull request 103, not here: each side ran once, on a machine that was also running tests, so the
+figures are a first reading and not a result to keep. A quiet run of each side is the next round's first job.
 
 ## What the bench found
 
@@ -113,6 +114,8 @@ the next run (P-415, open).
 - `277p` "train A goes red while B verifies" accepts the third true reason for discarding the next train (the first
   had already landed the rest when the next one looked: "main is not train A's verified tree"). It was red once on a
   slow Windows runner; nothing else in the check changed.
+- "a ping starts STUDIO_DIRECTOR_CMD once" waits for the started Director's own mark before its 1.5 s window
+  (red once on a slow Windows runner, on the list of known timing checks since 2.96).
 - `310o` (o4), new in this release, ended its measured job with a signal; on Windows that ends the door's own process
   at once and no peak is recorded, so the check was red in its first online run. The job now ends by itself.
 
