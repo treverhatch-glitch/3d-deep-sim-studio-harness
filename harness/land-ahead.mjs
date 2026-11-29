@@ -108,7 +108,7 @@ export async function landAheadVerdict(root, engine, { keep, why = '' }) {
   put(fileOf(root, engine, ''), { ...m, verdict: 'kept' });
   tell(engine, m, 'kept');
   if (o.state !== 'done') return ['goes on: this land run landed the batch unchanged; the next train takes its result'];
-  return [o.status === 'pass' ? `ended green: the next train lands ${m.tasks.join(', ')} on it, if it lands this tree` : `ended ${o.status} (it judges no lane; the next train lands them itself)${o.failures?.length ? `; failing there: ${o.failures.slice(0, 3).join(', ')}` : ''}`];
+  return [o.status === 'pass' ? `ended green: the next train lands ${m.tasks.join(', ')} on it, if it lands this tree` : `${o.status === 'ended' ? `was ended (${o.why || 'no reason kept'})` : `ended ${o.status}`} (it judges no lane; the next train lands them itself)${o.failures?.length ? `; failing there: ${o.failures.slice(0, 3).join(', ')}` : ''}`];
 }
 
 /**
@@ -199,9 +199,10 @@ async function child(jobFile) {
     clearInterval(watch);
     const why = `free RAM ${f.freeGb} GB fell under the ${floorGb} GB floor while both land runs ran`;
     dropRef(repo, engine, train);
+    // Ended first, said second: "ended" in the file means the tree is gone (on Windows listing it takes seconds).
+    try { if (gateChild?.pid) killHolderTree({ pid: gateChild.pid }); } catch { /* it ends at its time limit */ }
     save({ state: 'done', status: 'ended', why, ms: Date.now() - (o.startedAt ? Date.parse(o.startedAt) : t0) });
     tell(engine, me, 'ended', why);
-    try { if (gateChild?.pid) killHolderTree({ pid: gateChild.pid }); } catch { /* it ends at its time limit */ }
   }, poll);
   save({ state: 'running', startedAt: new Date().toISOString() });
   tell(engine, me, 'started');
