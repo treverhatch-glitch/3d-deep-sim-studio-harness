@@ -29,6 +29,10 @@ A checkout needs its `node_modules` (`npm ci` there). Each run builds its studio
 The land run, the compile check and the rules tests are stand-ins: small scripts that sleep for the profile's minutes and
 then pass, or fail a named test for a lane the profile made red. The train's own code decides everything else: batches,
 boarding, the compile search, which rules shards run or are kept, the check ahead, land parts, bisects and hand-backs.
+The stand-in land run commits its merge only when it is green, as a real land script must
+(`docs/ENGINE-TRACKS.md`). Until 3.10's last day it committed first and reset on red, so a lane that arrived during a
+land run was cut from a target that held the whole unlanded batch, red lanes included, and failed later with another
+lane's test. Every run made before that fix counted such lanes as red: their numbers are not comparable with later ones.
 
 ## What it does not model
 

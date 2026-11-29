@@ -74,9 +74,13 @@ on the same day. It talks to the harness only through its commands, so it works 
 unchanged. `docs/BENCH.md` says what it does not model (no real engine or agents; time is scaled; the harness's own
 work is real time). A short profile runs in the online checks as a report.
 
-**The first full comparison** (2.99, 3.0.0 and this release on the studio-shaped busy day, 90 to 135 real minutes a
-side) is recorded on pull request 103, not here: each side ran once, on a machine that was also running tests, so the
-figures are a first reading and not a result to keep. A quiet run of each side is the next round's first job.
+**The first full comparison** (2.99, 3.0.0 and this release on the studio-shaped busy day) is not a result to keep, and
+its figures are only on pull request 103. Each side ran once on a machine that was also running tests, and reading the
+3.1 run's last train showed a fault in the bench itself: its stand-in land script committed the merge before its tests
+and reset on red, so a lane that arrived during a land run was cut from a target holding the unlanded batch, and
+innocent lanes went red with another lane's test. One 12-lane train then searched for red lanes for over 20 simulated
+hours. The stand-in now commits only when green, as a real land script must (a line in `docs/ENGINE-TRACKS.md` says
+so). Runs of 3.0.0 and this release on the corrected bench are recorded on the pull request when they finish.
 
 ## What the bench found
 

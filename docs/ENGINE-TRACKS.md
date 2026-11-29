@@ -45,6 +45,10 @@ name gets the generic defaults.
 } } }
 ```
 
+A land command moves the target only when its run is green: merge with `--no-commit`, test, then commit. A new lane's
+work copy is cut from the target's tip, so a script that commits the merge first and resets on red hands every lane
+started in between a batch that has not passed.
+
 `npm run engine -- targets [--json]` lists every engine target: its land command, queue, expected minutes, rig cost,
 RAM floor, the settings its lane may tune itself, and its repo.
 

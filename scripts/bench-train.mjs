@@ -155,13 +155,16 @@ const [gw, branch] = process.argv.slice(2);
 const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: gw, encoding: 'utf8', windowsHide: true });
 const before = git('rev-parse', 'HEAD').stdout.trim();
 const back = () => { git('merge', '--abort'); git('reset', '-q', '--hard', before); };
-if (git('merge', '--no-ff', '-m', 'land ' + branch, 'refs/heads/' + branch).status !== 0) { back(); console.log('conflict merging ' + branch); process.exit(2); }
+// The merge is committed only when the run is green, as a real land script does: a lane that arrives while this run
+// sleeps is cut from the target, and must not carry a batch that has not passed.
+if (git('merge', '--no-ff', '--no-commit', 'refs/heads/' + branch).status !== 0) { back(); console.log('conflict merging ' + branch); process.exit(2); }
 const lanes = marks(gw);
 const only = process.env.STUDIO_LAND_ONLY === 'compile';
 nap(only ? 'compile' : 'land', branch, only ? cfg.minutes.compile : cfg.minutes.land, lanes);
 const red = only ? [] : redOf(lanes, 'land');
 for (const t of red) console.log('  Failed ' + t + ' [12 ms]');
 if (red.length || process.env.STUDIO_LAND_PROBE === '1' || process.env.STUDIO_LAND_ONLY) back();
+else git('commit', '-q', '-m', 'land ' + branch);
 console.log(red.length ? red.length + ' test(s) failed' : 'land run green');
 process.exit(red.length ? 1 : 0);
 `;
