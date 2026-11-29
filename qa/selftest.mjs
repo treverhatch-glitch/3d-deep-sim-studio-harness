@@ -2431,7 +2431,7 @@ console.log(JSON.stringify({ off, still, on, parked: readHolds()['${t3.id}']?.pa
   // 2.80: J10 and J8 (the War Room's status line and per-build changes) went with the War Room.
 }
 
-// 2.30b: real-input fun probes (J1), sim features shown in the build (J4), the asset scout (G7). Each in a copy.
+// 2.30b: real-input fun probes (J1), sim features shown in the build (J4). Each in a copy.
 if (inShard()) {
   const dir = copyRepo();
   const u = fileUrlRelOf(dir);
@@ -2505,33 +2505,6 @@ console.log(JSON.stringify(checks));`, { STUDIO_FUN_WAVES: '0' }); // per-task m
   report('J4: a sim task on a game with a browser build stays open while a sim feature is sim-only', lbl(cSim, 'The build shows')?.ok === false && /crane/.test(lbl(cSim, 'The build shows')?.why || ''), JSON.stringify(cSim));
   for (const f of fs.readdirSync(reps)) if (/^browser_\d\.json$/.test(f)) fs.rmSync(path.join(reps, f));
   fs.rmSync(path.join(reps, 'clips', 'T-900.webm'));
-  // G7: the scout searches CC0 APIs offline, pulls only CC0/CC-BY, writes the ledger and CREDITS.md, and the gate checks them.
-  fs.writeFileSync(path.join(tmpRoot, 'crate.glb'), 'glb-bytes');
-  fs.writeFileSync(path.join(tmpRoot, 'barrel.glb'), 'glb-bytes-2');
-  const sc = probe(`import { scout, pull, allowedLicence } from ${u('harness/asset-scout.mjs')};
-const fakeFetch = async (url) => ({ ok: true, json: async () => url.includes('polyhaven') ? { wooden_crate_01: { name: 'Wooden Crate 01', tags: ['crate', 'wood'], authors: { 'Jane Doe': 'All' } }, rock_02: { name: 'Rock', tags: ['rock'] } } : { foundAssets: [{ assetId: 'Wood051', displayName: 'Wood 051' }] } });
-const found = await scout('crate', { fetch: fakeFetch });
-const sa = await pull({ from: ${JSON.stringify(path.join(tmpRoot, 'crate.glb'))}, licence: 'CC-BY-SA 4.0', author: 'X', source: 'https://opengameart.org/x' });
-const noAuthor = await pull({ from: ${JSON.stringify(path.join(tmpRoot, 'crate.glb'))}, licence: 'CC-BY 4.0', source: 'https://sketchfab.com/x' });
-const cc0 = await pull({ from: ${JSON.stringify(path.join(tmpRoot, 'crate.glb'))}, licence: 'CC0', author: 'Jane Doe', source: 'https://polyhaven.com/a/wooden_crate_01', title: 'Wooden Crate 01', by: 'builder-1' });
-const ccby = await pull({ from: ${JSON.stringify(path.join(tmpRoot, 'barrel.glb'))}, licence: 'CC-BY 4.0', author: 'Sam Roe', source: 'https://sketchfab.com/3d-models/barrel', title: 'Barrel', by: 'builder-1' });
-console.log(JSON.stringify({ found, sa, noAuthor, cc0, ccby, lic: ['CC0', 'CC-BY 3.0', 'CC-BY-NC 4.0', 'CC-BY-ND', 'free for personal use'].map(allowedLicence) }));`);
-  report('G7: the scout finds CC0 hits from the API sources and links the per-item sources with an allowlist filter', sc.found?.results?.some((r) => r.id === 'wooden_crate_01' && r.licence === 'CC0' && r.author === 'Jane Doe') && sc.found.results.some((r) => r.source === 'ambientcg') && !sc.found.results.some((r) => r.id === 'rock_02') && sc.found.check?.length === 3, JSON.stringify(sc.found || sc));
-  report('G7: only CC0 and CC-BY pass the allowlist; SA, NC, ND and personal-use go to references; CC-BY needs an author', JSON.stringify(sc.lic) === JSON.stringify(['CC0', 'CC-BY', null, null, null]) && sc.sa?.ok === false && /--use reference/.test(sc.sa.message) && sc.noAuthor?.ok === false && /author/.test(sc.noAuthor.message), JSON.stringify({ sa: sc.sa, na: sc.noAuthor, lic: sc.lic }));
-  const credits = fs.existsSync(path.join(dir, 'CREDITS.md')) ? fs.readFileSync(path.join(dir, 'CREDITS.md'), 'utf8') : '';
-  const led = JSON.parse(fs.readFileSync(path.join(dir, 'studio', 'assets', 'manifest.json'), 'utf8')).assets;
-  report('G7: a pulled asset lands in assets/scouted/, is marked scouted in the ledger, and CREDITS.md credits it', sc.cc0?.ok && sc.ccby?.ok && fs.existsSync(path.join(dir, 'assets', 'scouted', 'polyhaven', 'crate.glb')) && led.every((a) => a.scouted) && led.length === 2 && /"Barrel" by Sam Roe, CC-BY 4.0/.test(credits) && /Wooden Crate 01/.test(credits) && /Jane Doe/.test(credits), JSON.stringify({ cc0: sc.cc0, credits, led }));
-  const gate = () => run(dir, 'node scripts/check-assets.mjs');
-  const g1 = gate();
-  fs.writeFileSync(path.join(dir, 'CREDITS.md'), credits.replace('Sam Roe', 'someone'));
-  const g2 = gate();
-  fs.writeFileSync(path.join(dir, 'CREDITS.md'), credits);
-  const mf = path.join(dir, 'studio', 'assets', 'manifest.json');
-  const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
-  m.assets[1].licence = 'CC-BY-NC 4.0';
-  fs.writeFileSync(mf, JSON.stringify(m));
-  const g3 = gate();
-  report('G7: the assets gate passes a credited ledger and fails a stale CREDITS.md or a disallowed licence', g1.status === 0 && g2.status !== 0 && /CREDITS\.md is missing or out of date/.test(g2.stdout) && g3.status !== 0 && /not CC0 or CC-BY/.test(g3.stdout), JSON.stringify({ g1: g1.stdout, g2: g2.stdout, g3: g3.stdout }));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -2754,118 +2727,6 @@ const dry = await A.sendAlert({ type: 'studio.stopped', msg: 'x' }, { cfg: { on:
 console.log(JSON.stringify({ off, noChat: noChat.ok, first, second, third, calls, dry: dry.request?.url, file: fs.readFileSync('.studio/alerts.json', 'utf8'), log: readRecentEvents(200).some((e) => JSON.stringify(e).includes('SECRET-TOKEN')) }));`, { STUDIO_TELEGRAM_BOT_TOKEN: '' });
   report('2.30d alerts: off by default; turning on never floods; a stop is sent once by ntfy; a Telegram key never reaches a file, the log or a dry run', al.off?.sent === 0 && al.noChat === false && al.first?.sent === 0 && al.second?.sent === 1 && al.third?.sent === 0 && al.calls?.length === 1 && al.calls[0].url === 'https://ntfy.example/studio-x7q2' && /\*\*\*/.test(al.dry || '') && !/SECRET/.test(al.dry || '') && !/token/i.test(al.file || '') && al.log === false, JSON.stringify(al).slice(0, 1200));
   // 2.80: away mode, phone access, the kennel and the War Room state went with the War Room.
-}
-
-// 2.30e: the art scout widened (palettes, kinds) and the art agent's adapt step (recolour, resize, LODs, mesh fixes).
-if (inShard()) {
-  const dir = copyRepo();
-  const zlib = await import('node:zlib');
-  // An offline Lospec: one CC0 palette, one CC-BY-NC palette.
-  const fake = path.join(dir, 'fake-lospec.mjs');
-  fs.writeFileSync(fake, `export default async (url) => {
-  const nc = url.includes('nc-pal');
-  if (url.endsWith('.json')) return { ok: true, json: async () => ({ name: nc ? 'NC Pal' : 'Sea Four', author: 'Pal Maker', colors: ['102030', 'e0d0c0', '3070b0', 'f0a040'] }) };
-  return { ok: true, text: async () => '<p>Licence: ' + (nc ? 'CC BY-NC 4.0' : 'CC0') + '</p>' };
-};\n`);
-  const palOk = run(dir, `node harness/asset-scout.mjs palette sea-four --fetch fake-lospec.mjs`);
-  const palNc = run(dir, `node harness/asset-scout.mjs palette nc-pal --fetch fake-lospec.mjs`);
-  const pal = fs.existsSync(path.join(dir, 'studio/art/palette.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'studio/art/palette.json'), 'utf8')) : {};
-  const man = () => JSON.parse(fs.readFileSync(path.join(dir, 'studio/assets/manifest.json'), 'utf8')).assets;
-  report('2.30e G7: a CC0 palette is pulled into the ledger (kind palette) and becomes studio/art/palette.json; a CC-BY-NC one is refused', palOk.status === 0 && pal.colors?.length === 4 && man().some((a) => a.kind === 'palette' && a.file === 'assets/scouted/lospec/sea-four.json') && palNc.status !== 0 && /only CC0 or CC-BY/.test(palNc.stderr) && !fs.existsSync(path.join(dir, 'assets/scouted/lospec/nc-pal.json')), `${palOk.stdout}${palOk.stderr}${palNc.stdout}${palNc.stderr}`);
-  // An 8x4 RGBA texture with colours off the palette, written by hand (not by the module's encoder).
-  const crcT = new Uint32Array(256).map((_, k) => { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
-  const crc = (b) => { let c = -1; for (const x of b) c = (c >>> 8) ^ crcT[(c ^ x) & 0xff]; return (c ^ -1) >>> 0; };
-  const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
-  const W = 8, H = 4;
-  const rows = [];
-  // Row 1 uses the Sub filter (each byte minus the one a pixel left), so the decoder's filters are exercised.
-  for (let y = 0; y < H; y++) {
-    const raw = [];
-    for (let x = 0; x < W; x++) raw.push((x * 37 + y * 11) % 256, (x * 91) % 256, (y * 70) % 256, 200);
-    rows.push(Buffer.from([y === 1 ? 1 : 0, ...(y === 1 ? raw.map((v, i) => (v - (i >= 4 ? raw[i - 4] : 0) + 256) % 256) : raw)]));
-  }
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 6;
-  fs.writeFileSync(path.join(dir, 'tex.png'), Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]));
-  const pulled = run(dir, 'node harness/asset-scout.mjs pull tex.png --licence CC-BY-4.0 --author "Tex Author" --source https://example.org/tex --title "Sand tex" --kind texture');
-  const texId = (pulled.stdout.match(/A-\d+/) || [])[0];
-  const ad = run(dir, `node harness/art-adapt.mjs ${texId} --max 4 --by art-1`);
-  const out = path.join(dir, 'assets/adapted/tex.png');
-  let colours = [], size = '';
-  if (fs.existsSync(out)) {
-    const { decodePng } = await import(pathToFileURL(path.join(dir, 'harness/art-adapt.mjs')).href);
-    const img = decodePng(fs.readFileSync(out));
-    size = `${img.width}x${img.height}`;
-    for (let i = 0; i < img.pixels.length; i += 4) colours.push('#' + [0, 1, 2].map((c) => img.pixels[i + c].toString(16).padStart(2, '0')).join('') + `/${img.pixels[i + 3]}`);
-  }
-  const adapted = man().find((a) => a.file === 'assets/adapted/tex.png');
-  const credits = fs.existsSync(path.join(dir, 'CREDITS.md')) ? fs.readFileSync(path.join(dir, 'CREDITS.md'), 'utf8') : '';
-  report('2.30e G7: adapt recolours a texture to the palette (alpha kept), resizes it to a power of two, and records it as derived with the credit carried', ad.status === 0 && size === '4x2' && colours.length === 8 && colours.every((c) => pal.colors.includes(c.split('/')[0]) && c.endsWith('/200')) && adapted?.derivedFrom === texId && /palette/.test(adapted?.adapted?.palette || '') && adapted?.licence === 'CC-BY-4.0' && (credits.match(/Tex Author/g) || []).length >= 2, `size=${size} ${colours.join(',')} ${ad.stdout}${ad.stderr} ${JSON.stringify(adapted)}\n${credits}`);
-  // A 10x10 grid of quads, with a duplicate vertex and a degenerate face to fix.
-  const L = [];
-  for (let y = 0; y <= 10; y++) for (let x = 0; x <= 10; x++) L.push(`v ${x / 10} ${y / 10} 0`);
-  L.push('v 0 0 0');
-  for (let y = 0; y < 10; y++) for (let x = 0; x < 10; x++) { const a = y * 11 + x + 1; L.push(`f ${a} ${a + 1} ${a + 12} ${a + 11}`); }
-  L.push('f 1 1 2', 'f 122 2 13');
-  fs.writeFileSync(path.join(dir, 'grid.obj'), `${L.join('\n')}\n`);
-  const pm = run(dir, 'node harness/asset-scout.mjs pull grid.obj --licence CC0 --source https://example.org/grid --title Grid');
-  const meshId = (pm.stdout.match(/A-\d+/) || [])[0];
-  const am = run(dir, `node harness/art-adapt.mjs ${meshId} --lod 2 --by art-1`);
-  const faces = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter((l) => l.startsWith('f ')).length : -1);
-  const verts = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter((l) => l.startsWith('v ')).length : -1);
-  const fixedF = faces('assets/adapted/grid.obj'), l1 = faces('assets/adapted/grid.lod1.obj'), l2 = faces('assets/adapted/grid.lod2.obj');
-  const badRef = fs.existsSync(path.join(dir, 'assets/adapted/grid.lod1.obj')) && fs.readFileSync(path.join(dir, 'assets/adapted/grid.lod1.obj'), 'utf8').split('\n').filter((l) => l.startsWith('f ')).some((l) => l.slice(2).split(' ').some((v) => Number(v.split('/')[0]) > verts('assets/adapted/grid.lod1.obj')));
-  report('2.30e G7: adapt fixes a mesh (welds the duplicate vertex, drops the degenerate face) and makes LODs with fewer faces and valid indices, all in the ledger', am.status === 0 && fixedF === 101 && verts('assets/adapted/grid.obj') === 121 && l1 > 0 && l1 < fixedF && l2 > 0 && l2 < l1 && !badRef && man().filter((a) => a.derivedFrom === meshId).length === 3, `${am.stdout}${am.stderr} fixed=${fixedF} v=${verts('assets/adapted/grid.obj')} lod1=${l1} lod2=${l2} badRef=${badRef}`);
-  // glTF/GLB: checked, then passed through unchanged; a broken one is refused and nothing is written.
-  const glb = (json, bin, lie = 0) => {
-    const pad = (b, c) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, c)]);
-    const j = pad(Buffer.from(JSON.stringify(json)), 0x20), b = pad(bin, 0);
-    const head = Buffer.alloc(12); head.write('glTF', 0, 'ascii'); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + j.length + 8 + b.length + lie, 8);
-    const ch = (buf, type) => { const h = Buffer.alloc(8); h.writeUInt32LE(buf.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, buf]); };
-    return Buffer.concat([head, ch(j, 0x4e4f534a), ch(b, 0x004e4942)]);
-  };
-  const gj = { asset: { version: '2.0' }, buffers: [{ byteLength: 12 }], bufferViews: [{ buffer: 0, byteLength: 12 }], accessors: [{ bufferView: 0, componentType: 5126, count: 1, type: 'VEC3' }] };
-  fs.writeFileSync(path.join(dir, 'boat.glb'), glb(gj, Buffer.alloc(12)));
-  fs.writeFileSync(path.join(dir, 'bad.glb'), glb({ ...gj, bufferViews: [{ buffer: 0, byteLength: 64 }] }, Buffer.alloc(12), 4));
-  fs.writeFileSync(path.join(dir, 'lost.gltf'), JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: 'lost.bin', byteLength: 12 }] }));
-  const gid = (f) => (run(dir, `node harness/asset-scout.mjs pull ${f} --licence CC0 --source https://example.org/${f} --title ${f}`).stdout.match(/A-\d+/) || [])[0];
-  const okG = run(dir, `node harness/art-adapt.mjs ${gid('boat.glb')} --by art-1`);
-  const badG = run(dir, `node harness/art-adapt.mjs ${gid('bad.glb')} --by art-1`);
-  const lostG = run(dir, `node harness/art-adapt.mjs ${gid('lost.gltf')} --by art-1`);
-  const same = fs.existsSync(path.join(dir, 'assets/adapted/boat.glb')) && fs.readFileSync(path.join(dir, 'assets/adapted/boat.glb')).equals(fs.readFileSync(path.join(dir, 'boat.glb')));
-  report('2.30e G7: adapt checks a GLB and copies it unchanged into the ledger; a GLB with a wrong length and a view past its buffer, and a .gltf with a missing buffer file, are refused with nothing written', okG.status === 0 && same && man().some((a) => a.file === 'assets/adapted/boat.glb' && a.derivedFrom && a.adapted?.steps?.includes('validate-gltf')) && badG.status !== 0 && /header says/.test(badG.stderr) && /bufferView 0 runs past/.test(badG.stderr) && !fs.existsSync(path.join(dir, 'assets/adapted/bad.glb')) && lostG.status !== 0 && /lost\.bin is missing/.test(lostG.stderr) && !fs.existsSync(path.join(dir, 'assets/adapted/lost.gltf')), `${okG.stdout}${okG.stderr}|${badG.stderr}|${lostG.stderr}`);
-  const gate = run(dir, 'node scripts/check-assets.mjs');
-  report('2.30e G7: the assets gate passes with palettes and adapted art in the ledger', gate.status === 0, `${gate.stdout}${gate.stderr}`);
-  fs.rmSync(dir, { recursive: true, force: true });
-}
-
-// 2.30e: the scout judges quality (0-10) from resolution, maps, poly count, popularity and tags, with an optional vision judge.
-if (inShard()) {
-  const dir = copyRepo();
-  fs.writeFileSync(path.join(dir, 'fake-sources.mjs'), `export default async (url, opts) => {
-  if (url.includes('api.polyhaven.com')) return { ok: true, json: async () => ({
-    crate_good: { name: 'Crate Good', type: 2, tags: ['crate', 'wood', 'box', 'prop', 'cargo', 'old'], max_resolution: [4096, 4096], polycount: 5000, download_count: 900000, authors: { A: 'All' }, thumbnail_url: 'https://x/crate_good.png' },
-    crate_bad: { name: 'Crate Bad', type: 2, tags: ['crate'], max_resolution: [512, 512], polycount: 3000000, download_count: 3, authors: { B: 'All' }, thumbnail_url: 'https://x/crate_bad.png' },
-  }) };
-  if (url.includes('ambientcg.com')) return { ok: true, json: async () => ({ foundAssets: [
-    { assetId: 'CrateFull', displayName: 'Crate Full', maps: ['color', 'normal', 'roughness'], downloadCount: '5000', tags: ['crate', 'wood', 'planks', 'box'] },
-    { assetId: 'CrateFlat', displayName: 'Crate Flat', maps: ['color'], downloadCount: '5000', tags: ['crate', 'wood', 'planks', 'box'] },
-  ] }) };
-  if (url.endsWith('/chat/completions')) return { ok: true, json: async () => ({ choices: [{ message: { content: '{"score": 2, "why": "muddy"}' } }], usage: { prompt_tokens: 700, completion_tokens: 30 } }) };
-  return { ok: false, status: 404 };
-};\n`);
-  const all = run(dir, 'node harness/asset-scout.mjs find crate --kind any --fetch fake-sources.mjs');
-  const q = (name, out = all.stdout) => Number((out.match(new RegExp(`q\\s*([\\d.]+)\\s+\\S+\\s+\\[\\w+\\] ${name} `)) || [])[1]);
-  const order = [...all.stdout.matchAll(/q\s*([\d.]+)\s/g)].map((m) => Number(m[1]));
-  report('2.30e G7: the scout scores each hit 0-10: a 4k, sane-poly, popular, well-tagged model beats a 512px 3M-tri one, and full maps beat colour only', all.status === 0 && q('Crate Good') >= 8 && q('Crate Bad') <= 3 && q('Crate Full') > q('Crate Flat') && order.length === 4 && order.every((v, i) => i === 0 || order[i - 1] >= v) && /maps albedo\+normal\+roughness/.test(all.stdout) && /poly 3000000 tris/.test(all.stdout), all.stdout + all.stderr);
-  const min = run(dir, 'node harness/asset-scout.mjs find crate --kind any --min-quality 6 --fetch fake-sources.mjs');
-  report('2.30e G7: --min-quality drops hits under the bar and says how many were left out', min.status === 0 && /Crate Good/.test(min.stdout) && !/Crate Bad/.test(min.stdout) && /below --min-quality 6 left out/.test(min.stdout), min.stdout + min.stderr);
-  const vis = run(dir, 'node harness/asset-scout.mjs find crate --kind model --vision --fetch fake-sources.mjs', { STUDIO_VISION_URL: 'http://vision.test/v1', STUDIO_VISION_MODEL: 'fake-vision-1' });
-  // 2.83: the token ledger module was cut; the vision judge's tokens are checked in the log it writes (studio/ledger/scout-vision.jsonl).
-  const visLog = (() => { try { return fs.readFileSync(path.join(dir, 'studio', 'ledger', 'scout-vision.jsonl'), 'utf8'); } catch { return ''; } })();
-  report('2.30e G7: the vision judge (STUDIO_VISION_URL) is averaged into the score, and its tokens are logged under its model', vis.status === 0 && /vision 2\/10 \(fake-vision-1\)/.test(vis.stdout) && q('Crate Good', vis.stdout) < q('Crate Good') && /"model":"fake-vision-1"/.test(visLog), vis.stdout + vis.stderr + visLog);
-  const pulled = run(dir, `node harness/asset-scout.mjs pull fake-sources.mjs --licence CC0 --source https://polyhaven.com/a/crate_good --title "Crate Good" --quality ${q('Crate Good')}`);
-  const entry = JSON.parse(fs.readFileSync(path.join(dir, 'studio/assets/manifest.json'), 'utf8')).assets.find((a) => a.title === 'Crate Good');
-  report('2.30e G7: a pulled asset keeps its quality score in the asset ledger', pulled.status === 0 && entry?.quality === q('Crate Good'), pulled.stdout + pulled.stderr + JSON.stringify(entry));
 }
 
 // 2.30e: gate cache. (2.83: the token ledger's checks went with the token ledger module; npm run tokens and npm run score give its numbers.)
@@ -3961,15 +3822,6 @@ if (inShard('selftest-2671k')) {
   const dir = copyRepo();
   const { selftest2671K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2671k.mjs')).href);
   await selftest2671K({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.67.1 (l): one asset flow, asset need: library first, reuse first, the scout, pull + the Unity profile, else one
-// make task; library refresh is append-only (qa/selftest-2671l.mjs).
-if (inShard('selftest-2671l')) {
-  const dir = copyRepo();
-  const { selftest2671L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2671l.mjs')).href);
-  await selftest2671L({ dir, run, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

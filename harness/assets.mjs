@@ -6,7 +6,6 @@
  * npm run asset -- add <file or url> --use reference --game "…" --feature "…" [--by <name>]
  * npm run asset -- add <file> --use game --generated "<tool>:<model>" --prompt <file> --terms "<terms>" --by <p>
  * npm run asset -- update <file> | import-manifest <pack>/MANIFEST.json | list | review <asset> --pass|--fail "why"
- * npm run asset -- need "<what>" --for unity|web --budget <tris> [--size <m>] [--style <ref>] [--tags a,b]
  * --use game: the person states they own it or hold a licence; recorded in studio/assets/manifest.json with a checksum
  * (not checked). --use reference: never shipped. The `assets` gate (scripts/check-assets.mjs) fails on an unrecorded
  * or changed file in assets/, or game code pointing at the reference library.
@@ -185,12 +184,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // 2.70.0 (v): the review of an asset's previews, in its own process (it imports task.mjs, which imports it).
     const { spawnSync } = await import('node:child_process');
     const r = spawnSync(process.execPath, [fileURLToPath(new URL('./asset-review.mjs', import.meta.url)), ...argv], { windowsHide: true, stdio: 'inherit' });
-    process.exit(r.status ?? 1);
-  } else if (['need', 'needs', 'library'].includes(cmd)) {
-    // 2.67.1 (l): one asset flow, in its own process: harness/asset-need.mjs imports this module, and this CLI's
-    // top-level await would deadlock a dynamic import of it from here.
-    const { spawnSync } = await import('node:child_process');
-    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./asset-need.mjs', import.meta.url)), ...argv], { windowsHide: true, stdio: 'inherit' });
     process.exit(r.status ?? 1);
   } else {
     const m = readManifest();
