@@ -2,7 +2,7 @@
  * qa/selftest-261f.mjs — 2.61.0 (the learning edge, helper f): lessons shape planning, and pitfall hygiene.
  *   1. The Director's brief, the Producer's handoff, the planner's kickoff and prepared brief carry a bounded
  *      "constraints from past failures" block (top K by repeats × recency, one line each with its source id, inside
- *      the marked block), built by code from failures.md lessons, repeated failures, accepted causes and ticked retro
+ *      the marked block), built by code from failures.md lessons, repeated failures and ticked retro
  *      suggestions. A builder's kickoff doesn't.
  *   2. A pitfall an agent adds is a proposal until the Producer or a person accepts it (a worker can't accept, whatever
  *      --by says); accepted with a role scope, it shows only in that role's prompt and briefs.
@@ -40,13 +40,12 @@ export async function selftest261F({ dir, run, report }) {
   const flush = () => { fs.mkdirSync(path.join(dir, '.studio'), { recursive: true }); fs.appendFileSync(path.join(dir, '.studio/events.jsonl'), `${events.splice(0).join('\n')}\n`); };
 
   const outsideBlocks = (md) => md.replace(/----- BEGIN: written by agents or people -----[\s\S]*?----- END: written by agents or people -----/g, '');
-  // --- 1. Constraints from past failures, from synthetic lessons, repeats, an accepted cause and a ticked retro line.
+  // --- 1. Constraints from past failures, from synthetic lessons, repeats and a ticked retro line.
   const failures = read('studio/memory/failures.md');
   write('studio/memory/failures.md', `${failures.trimEnd()}\n\n### [${dayAgo(3).slice(0, 10)}] BUG-QUEUE-7 — Queue refill doubles spawns\n- **What broke**: the spawn queue refilled twice in one tick.\n- **Root cause**: refill and spawn timing changed in one lane.\n- **The fix that worked**: split the refill from the timing pass.\n- **How to avoid it next time**: Cut queue refill and spawn timing into separate tasks; never change both in one lane.\n`);
   for (const n of [2, 1]) ev({ ts: dayAgo(n), type: 'task.not_done', agent: 'builder-s2', task: `T-${n}`, msg: `T-${n} not done yet: queue refill spawn overlap at tick 40` });
   for (const n of [5, 4]) ev({ ts: dayAgo(n), type: 'watch.alert', agent: 'watch', msg: `builder lane idle while the gate is pending (${n} min)` });
   flush();
-  write('studio/decisions/accepted-causes.json', JSON.stringify({ accepted: [{ cause: 'verify failed: golden', by: 'hatch', why: 'golden reset planned', at: iso(now), tasks: ['T-1', 'T-2', 'T-3'] }] }, null, 2));
   write(`studio/memory/retros/${dayAgo(1).slice(0, 10)}.md`, '# Retro\n\n## Suggestions\n\n- [x] Split work into smaller tasks (size 3 or less) when an agent runs out of usage.\n- [ ] UNACCEPTED-SUGGESTION route everything to one model.\n');
   const climits = { STUDIO_CONSTRAINTS_K: '3', STUDIO_CONSTRAINTS_LINE: '90' };
   // 2.61 (lesson quarantine): an agent-written lesson reaches planning prompts only once a person accepted that text.
@@ -79,14 +78,14 @@ export async function selftest261F({ dir, run, report }) {
   const lines = (b) => (b || '').split('\n').filter((l) => /^\| - \[/.test(l));
   const okBlock = (b) => {
     const l = lines(b);
-    return b && /top 3 of \d+/.test(b) && /----- BEGIN: written by agents or people -----/.test(b) && l.length === 3 && l.every((x) => x.length <= 92) && l.every((x) => /^\| - \[(failures\.md#[\w.-]+|repeat:[\w.]+#[0-9a-f]{6}|cause:\d+|retro:\d{4}-\d{2}-\d{2}) · \d+× · last /.test(x));
+    return b && /top 3 of \d+/.test(b) && /----- BEGIN: written by agents or people -----/.test(b) && l.length === 3 && l.every((x) => x.length <= 92) && l.every((x) => /^\| - \[(failures\.md#[\w.-]+|repeat:[\w.]+#[0-9a-f]{6}|retro:\d{4}-\d{2}-\d{2}) · \d+× · last /.test(x));
   };
   const db = block(dmd);
   const pb = block(pmd);
   const sources = (b) => lines(b).map((l) => l.match(/^\| - \[([^ ]+)/)[1]);
 
-  report('2.61 (learning edge): the Director\'s brief and the Producer\'s handoff carry the "constraints from past failures" block: top K=3 by repeats × recency, each line within the line budget with its source id (the lesson that didn\'t stick, the accepted cause), inside the marked block; an unticked retro suggestion stays out',
-    brief.status === 0 && ho.status === 0 && okBlock(db) && okBlock(pb) && sources(db).includes('failures.md#BUG-QUEUE-7') && sources(db).includes('cause:1') && sources(pb).includes('failures.md#BUG-QUEUE-7') && !/UNACCEPTED-SUGGESTION/.test(`${db}${pb}`) && /Constraints from past failures/.test(ho.stdout),
+  report('2.61 (learning edge): the Director\'s brief and the Producer\'s handoff carry the "constraints from past failures" block: top K=3 by repeats × recency, each line within the line budget with its source id (the lesson that didn\'t stick), inside the marked block; an unticked retro suggestion stays out',
+    brief.status === 0 && ho.status === 0 && okBlock(db) && okBlock(pb) && sources(db).includes('failures.md#BUG-QUEUE-7') && sources(pb).includes('failures.md#BUG-QUEUE-7') && !/UNACCEPTED-SUGGESTION/.test(`${db}${pb}`) && /Constraints from past failures/.test(ho.stdout),
     `${out(brief)}\n--- director block:\n${db}\n--- producer block:\n${pb}\n${out(ho).slice(0, 600)}`);
 
   // The planner (kickoff and prepared brief) gets it; a builder's kickoff doesn't.

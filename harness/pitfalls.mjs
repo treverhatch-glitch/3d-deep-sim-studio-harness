@@ -8,8 +8,7 @@
  *    npm run pitfall -- accept PP-3 [--scope builder] | reject PP-3 [--why "…"] --by <producer or person>
  *    npm run pitfall -- remove 3 --by <you> | tie 3 --regression <file> | --cause "<c>" --by <who> | evict
  * An agent's line is a proposal until accepted (a launched worker never accepts). The list keeps STUDIO_PITFALLS_KEEP
- * (40) lines, evicting the least useful, never one tied to a regression or accepted cause
- * (studio/decisions/accepted-causes.json).
+ * (40) lines, evicting the least useful, never one tied to a regression or accepted cause.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +17,7 @@ import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 import { isAgent } from './ask.mjs';
 import { WORKER_NAME } from './permission.mjs';
-import { FAILURE_KINDS, keywords, readAcceptedCauses } from './learning-edge.mjs';
+import { FAILURE_KINDS, keywords } from './learning-edge.mjs';
 import { flagOf } from './helpers.mjs';
 
 export const PITFALLS = path.join(REPO_ROOT, 'studio', 'PITFALLS.md');
@@ -102,13 +101,12 @@ function regressionNames() {
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter((n) => n.length >= 4) : [];
 }
 /** What a line is tied to (a regression, an accepted cause): named when added or tied, or named in its text. */
-export function tiesOf(line, ctx = { regressions: regressionNames(), causes: readAcceptedCauses().map((c) => c.cause) }) {
+export function tiesOf(line, ctx = { regressions: regressionNames() }) {
   const out = [];
   if (line.tie?.regression) out.push(`regression ${line.tie.regression}`);
   if (line.tie?.cause) out.push(`accepted cause "${line.tie.cause}"`);
   const text = String(line.text || line.body || '').toLowerCase();
   for (const r of ctx.regressions) if (text.includes(r.toLowerCase()) && !out.some((o) => o.includes(r))) out.push(`regression qa/regressions/${r}.json`);
-  for (const c of ctx.causes) if (c && text.includes(String(c).toLowerCase()) && !out.some((o) => o.includes(c))) out.push(`accepted cause "${c}"`);
   return out;
 }
 
@@ -147,7 +145,7 @@ function evictOverBudget(st, { protect = [], dryRun = false, by = 'pitfalls', en
   const over = st.lines.length - pitfallBudget(env);
   if (over <= 0) return { evicted: [], refused: [], over: 0 };
   const use = pitfallUsefulness(st.lines);
-  const ctx = { regressions: regressionNames(), causes: readAcceptedCauses().map((c) => c.cause) };
+  const ctx = { regressions: regressionNames() };
   const order = st.lines.filter((l) => !protect.includes(l.id)).map((l) => ({ l, use: use[l.id] || 0, ties: tiesOf(l, ctx) })).sort((a, b) => a.use - b.use || String(a.l.acceptedAt || a.l.at).localeCompare(String(b.l.acceptedAt || b.l.at)));
   const evicted = order.filter((x) => !x.ties.length).slice(0, over);
   const refused = evicted.length < over ? order.filter((x) => x.ties.length).slice(0, over - evicted.length) : [];
