@@ -8,7 +8,7 @@
  *   npm run engine -- propose godot|unity|unreal --by <producer> [--why "…"]   a "Needs you" question
  *   npm run engine -- start godot --by <person>      |  capture [--frames 120]  (frames to engine/<game>/captures/)
  *   npm run engine -- port --from <sha> [--by <name>] pin the web rules to a commit (engine/<game>/port-src/)
- *   switches: systems ON n of m; playtest: promote the newest build; test-cost: the slowest rules tests (switches.mjs, playtest.mjs, rules-times.mjs)
+ *   switches, playtest, test-cost (switches.mjs, playtest.mjs, rules-times.mjs); runs, kill-hung --run <id> --by <name> (hang.mjs)
  * Program: STUDIO_GODOT, STUDIO_UNITY or STUDIO_UNREAL, else godot, unity, UnrealEditor-Cmd on PATH.
  */
 import fs from 'node:fs';
@@ -277,6 +277,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (argv[0] === 'rules-plan') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-rules.mjs'), 'plan', ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // 2.86: the steps a red engine train would take for made-up outcomes (harness/unity-train.mjs bisect-plan; read-only).
   if (argv[0] === 'bisect-plan') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), 'bisect-plan', ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
+  if (argv[0] === 'runs' || argv[0] === 'kill-hung') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'hang.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'check') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-check.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'propose') {
     const r = await proposeEngine(argv[1], { by: flag('by') || actor(), why: flag('why') || '' });

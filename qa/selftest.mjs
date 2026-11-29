@@ -5508,6 +5508,14 @@ if (inShard('selftest-310g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (k): a hung engine run is dumped, ended and retried once; twice is not judged; npm run engine -- kill-hung.
+if (inShard('selftest-310k')) {
+  const dir = copyRepo();
+  const { selftest310K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310k.mjs')).href);
+  await selftest310K({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

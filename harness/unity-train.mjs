@@ -40,6 +40,7 @@ import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from '
 import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay } from './merge-union.mjs';
 import { runningLines, liveRuns } from './run-cost.mjs';
 import { slowLines } from './rules-slow.mjs';
+import { hangLines } from './hang.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
 import { readHolds, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
@@ -2532,6 +2533,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   { const nj = rulesIdleLine(root, engine); if (nj) lines.push(nj); }
   { const ah = aheadLine(root, engine); if (ah) lines.push(ah); }
   for (const l of slowLines(root, engine)) lines.push(`Rules check running slow: ${l}`);
+  for (const l of hangLines(root, engine)) lines.push(`Hang watch: ${l}`);
   // 2.96 (a): each sampled run going on now, with its numbers and its reservation.
   try { lines.push(...runningLines(root)); } catch { /* the queue lines stand */ }
   { const tr = targetRedLine(root, engine); if (tr) lines.push(tr); }

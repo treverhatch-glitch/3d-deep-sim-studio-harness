@@ -605,6 +605,47 @@ page and no copy under `studio/proof/`.
 lane copy (`.lanes/engine/<ID>`, or your lane copy). A path outside the lane copy is refused. It queues nothing and
 closes nothing; it leaves one `task.preview` event. Use it for work that is slow to land.
 
+## Hung runs: the hang watch and `kill-hung` (3.1)
+
+A run the harness starts for an engine can hang on an idle child process. The harness now notices that and ends it.
+
+**What counts as hung.** A rules shard or rules command, the compile check (and `rules.build`), an afterLand step, and
+the land run when you turn it on. It is hung when, for `min` minutes in a row, its whole process tree used under
+`cpuPct` of one core, its output did not grow, and no process started or ended in it. Waiting before it starts (for
+the heavy slot, a lock, a lent shard) never counts: only a started command is watched. The watch uses the run's own
+samples (`machine.sample`, every `machine.sampleSec`); with samples off there is no watch.
+
+**What happens.** A dump first, in `.studio/engine/<x>-hangs/<time>-<run>.txt`: the tree (pid, parent, name, CPU
+seconds, memory, start), the last samples and the last 40 output lines. Then the tree is ended the way a time-out ends
+it, and the step runs once more. One `engine.hang` event per hang. If it hangs again it is an infrastructure error: a
+rules check ends "not judged" (no lane is blamed or handed back, the batch stays queued), a compile check ends in an
+error that judges nobody, a land run ends "not run", an afterLand step ends "not run". The second hang also queues one
+notice for the Communicator. `train status` and `npm run engine -- rules show` say "hung, ended and retried" (or "not
+run") for the last day's hangs.
+
+**Settings**, in `studio/game.json` `engines.<x>.hang` (nothing set: the defaults):
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `min` | 15 | Minutes idle before a rules run, compile check or afterLand step is ended. `0` turns the watch off. |
+| `land` | 0 (off) | The same for the land run and its stages. Off by default: an editor can be quiet for a long time on purpose (importing assets, for one). Set it only when you know your land run always prints or works. |
+| `cpuPct` | 1 | Under this share of one core the tree counts as idle. |
+| `retry` | 1 | Runs after a hang: 1 runs the step once more; 0 ends it at its first hang. |
+
+**For an agent: `npm run engine -- runs`** lists what the harness runs now for an engine, with its CPU and how long it
+has been idle. **`npm run engine -- kill-hung --run <id> --by <name> [--why "..."]`** ends one of them through the same
+road (dump, end, the step runs once more). A launched worker session may use it: the tools agents run on refuse raw
+process kills. It ends a run only when:
+- the run is in the harness's own records (its samples file), and its wrapper and its root process are still the ones
+  that wrote them (pid and start time; the wrapper is `harness/run-limited.mjs`). Never another pid, never the
+  supervisor, never an editor a person opened;
+- the run is a watched kind, and the hang test agrees it is idle for at least a third of its `min` (5 of the default 15).
+  A run that shows CPU or output is refused. `--force` ends it anyway, but only with `--by` naming the owner or the
+  owner's stand-in (the same test as `train cancel`); a land run with `land` 0 is not watched, so only `--force` ends it.
+
+Every use, refused or done, is one `engine.kill_hung` event with who, which run, why and the dump. On any doubt (a start
+time that cannot be read, a wrapper that does not answer) nothing is ended and it says so.
+
 ## Proved on a real engine (3.0)
 
 Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downloads anything on your machine.

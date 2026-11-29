@@ -16,6 +16,8 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, pidAlive } from './fsafe.mjs';
 import { globRe } from './merge-lane.mjs';
 import { runLimitedSync } from './run-limited.mjs';
+import { retryHung } from './hang.mjs';
+import { runSample } from './run-cost.mjs';
 
 const KEEP_RUNS = 5;
 const SECRETS = ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK'];
@@ -112,7 +114,9 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
     for (const k of SECRETS) delete clean[k];
     const fd = fs.openSync(path.join(out, 'after-land.log'), 'w');
     let r;
-    try { r = runLimitedSync(cmd, { timeoutMs: Math.round(step.timeoutMin * 60000), cwd: root, env: clean, stdio: ['ignore', fd, fd] }); } finally { fs.closeSync(fd); }
+    // 3.10 (k): sampled, so a hung step is ended and run once more (harness/hang.mjs).
+    try { r = retryHung(() => runLimitedSync(cmd, { sample: runSample(root, engine, 'after-land', { label: `${engine} afterLand ${step.name}` }), timeoutMs: Math.round(step.timeoutMin * 60000), cwd: root, env: clean, stdio: ['ignore', fd, fd] }), { root, engine, step: `afterLand ${step.name}`, train }); } finally { fs.closeSync(fd); }
+    if (r.hungOut) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) not run: the ${r.hungOut}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, hung: true }); return { status: 'not-run', why: r.hungOut }; }
     const timedOut = r.error?.code === 'ETIMEDOUT';
     if (timedOut || r.status !== 0) {
       const why = timedOut ? `it ran over its ${step.timeoutMin} min limit and was ended` : r.error ? `it could not run: ${r.error.message}` : `it exited with ${r.status}`;
