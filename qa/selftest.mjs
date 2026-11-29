@@ -5500,6 +5500,14 @@ if (inShard('selftest-310r')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (g): the disk line measures engine worktrees; a paused task's idle, clean work copy is removed when disk is short.
+if (inShard('selftest-310g')) {
+  const dir = copyRepo();
+  const { selftest310G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310g.mjs')).href);
+  await selftest310G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

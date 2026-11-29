@@ -366,6 +366,61 @@ export async function removeLeftover({ root = studioRoot(), task, now = Date.now
   return fs.existsSync(e.dir) ? { removed: false, why: 'could not remove it' } : { removed: true, why: e.why, patch: e.patch };
 }
 
+/**
+ * May the work copy of an open (paused) task go now? Judged from fresh facts each time (pausedRemoval, then: no session on the
+ * task, no running train on it, idle for idleMs by the short-disk prune's own measure). { safe, why, last, repo } ; a fact
+ * that cannot be read keeps the copy.
+ */
+async function judgePaused({ root, engine, task, dir, idleMs, now = Date.now(), f = null }) {
+  const ec = await import('./engine-clean.mjs');
+  const fx = f || ec.laneFacts({ root, engine, task, dir, events: [] });
+  const v = ec.pausedRemoval(fx);
+  const keep = (why) => ({ safe: false, why });
+  if (!v.safe) return keep(v.why);
+  let running; try { running = new Set((await import('./agent.mjs')).sessions().filter((x) => x.running && x.task).map((x) => x.task)); } catch { return keep('the running sessions could not be read'); }
+  if (running.has(task)) return keep('a session is on its task');
+  const ut = await import('./unity-train.mjs').catch(() => null);
+  if (!ut?.runningUnityTrain) return keep('the train state could not be read');
+  if ((ut.runningUnityTrain(root, engine)?.lanes || []).includes(task)) return keep('a train that is running holds its task');
+  const last = Math.max(mtime(dir), Number((git(dir, 'log', '-1', '--format=%ct').stdout || '').trim()) * 1000 || 0);
+  if (now - last < idleMs) return keep(`used ${Math.round((now - last) / H)} h ago (under the idle limit)`);
+  return { safe: true, why: v.why, last, repo: fx.repo };
+}
+
+/** Remove one paused task's work copy after judging it again: plain git worktree remove (never --force); the branch stays. { removed, why } */
+async function removePausedCopy({ root, engine, task, idleMs }) {
+  const dir = path.join(root, '.lanes', 'engine', String(task));
+  const j = await judgePaused({ root, engine, task, dir, idleMs });
+  if (!j.safe) return { removed: false, why: j.why };
+  const rm = git(j.repo, 'worktree', 'remove', dir);
+  if (rm.status !== 0) return { removed: false, why: `git refused to remove it: ${String(rm.stderr || rm.stdout).trim().split(/\r?\n/)[0].slice(0, 200)}` };
+  git(j.repo, 'worktree', 'prune');
+  return fs.existsSync(dir) ? { removed: false, why: 'could not remove it' } : { removed: true, why: j.why };
+}
+const PAUSED_NOTE = 'the branch is kept; the copy is added back when the task starts again';
+
+/**
+ * The paused tasks' work copies the short-disk prune could remove, in props' shape (agent 'engine/<task>', paused: true), with
+ * their measured size (one shared walk cap: atLeast when cut). Empty unless disk.pruneUnderGb is set. Never removes.
+ */
+export async function pausedProposals({ root = studioRoot(), now = Date.now(), capMs = 20000 } = {}) {
+  const cfg = diskPruneConfig(root);
+  if (!cfg) return [];
+  const ec = await import('./engine-clean.mjs');
+  const { measureTree } = await import('./lane-disk.mjs');
+  const until = Date.now() + capMs; const out = [];
+  for (const l of ec.engineLaneList({ root })) {
+    if (!l.engine) continue;
+    const f = ec.laneFacts({ root, engine: l.engine, task: l.task, dir: l.dir, events: [] });
+    if (f.error || f.status !== 'open' || ec.laneRemoval(f).safe) continue;
+    const j = await judgePaused({ root, engine: l.engine, task: l.task, dir: l.dir, idleMs: cfg.idleHours * H, now, f });
+    if (!j.safe) continue;
+    const m = measureTree(l.dir, until);
+    out.push({ agent: `engine/${l.task}`, dir: l.dir, path: path.relative(root, l.dir).split(path.sep).join('/'), task: l.task, engine: l.engine, paused: true, landed: false, last: j.last, bytes: m.bytes, atLeast: m.atLeast, stale: true, why: `its task ${l.task} is paused and the copy is clean at its branch tip, idle over ${cfg.idleHours} h; ${PAUSED_NOTE}` });
+  }
+  return out;
+}
+
 /** The engine worktrees (.lanes/engine/<task>) as removal candidates, or kept with the test they failed. */
 async function engineCandidates(root, idleMs, now, cands, kept) {
   const ec = await import('./engine-clean.mjs');
@@ -384,6 +439,11 @@ async function engineCandidates(root, idleMs, now, cands, kept) {
       else keep(e?.why || v.why);
       continue;
     }
+    if (!v.safe && f.status === 'open') {
+      const j = await judgePaused({ root, engine: l.engine, task: l.task, dir: l.dir, idleMs, now, f });
+      if (j.safe) cands.push({ kind: 'engine-paused', what: rel, dir: l.dir, engine: l.engine, task: l.task, last: j.last, why: j.why }); else keep(j.why);
+      continue;
+    }
     if (!v.safe) { keep(v.why); continue; }
     if (!f.onTarget) { keep(`its commit is not on ${f.target} yet`); continue; }
     if (running.has(l.task)) { keep('a session is on its task'); continue; }
@@ -395,11 +455,12 @@ async function engineCandidates(root, idleMs, now, cands, kept) {
 }
 
 /**
- * Prune when disk is short. Off unless studio/game.json disk.pruneUnderGb is set. Under it, removes a copy only when ALL
- * hold: landed (an engine copy's commit is on the target), clean, nothing its branch lacks, unused for disk.idleHours,
- * no live session or claim, not queued, not in a running train. Oldest first, one event each, stops once free disk is
- * over the line; branches stay. freeGb: a function (tests inject it). { off?, short, free, removed, kept }.
+ * Prune when disk is short. Off unless studio/game.json disk.pruneUnderGb is set. Under it, removes a copy only when it is
+ * clean, no session, claim, queue or running train holds it, it is unused for disk.idleHours, and either it has landed or
+ * (after those) it is an open task's engine copy at its branch's tip (judgePaused). Oldest first, one event each, stops once
+ * free disk is over the line; branches stay. freeGb: a function (tests inject it). { off?, short, free, removed, kept }.
  */
+const c2 = (c) => (c.kind === 'engine-paused' ? 1 : 0);
 export async function pruneWhenShort({ root = studioRoot(), env = process.env, now = Date.now(), freeGb = () => freeDiskGb(root), emit = emitEvent, by = 'janitor' } = {}) {
   const cfg = diskPruneConfig(root);
   if (!cfg) return { off: true, short: false, removed: [], kept: [] };
@@ -415,7 +476,8 @@ export async function pruneWhenShort({ root = studioRoot(), env = process.env, n
   try { await engineCandidates(root, idleMs, now, cands, kept); } catch {}
   const { removeLaneCopy } = await import('./worktree.mjs');
   const { measureTree } = await import('./lane-disk.mjs');
-  for (const c of cands.sort((a, b) => a.last - b.last)) {
+  // Landed copies first, then paused tasks' copies (their work lives on a branch, so it costs a checkout to get back); oldest first in each.
+  for (const c of cands.sort((a, b) => (c2(a) - c2(b)) || a.last - b.last)) {
     const now2 = freeGb();
     if (Number.isFinite(now2) && now2 >= cfg.underGb) { kept.push({ what: c.what, why: `free disk is back over ${cfg.underGb} GB` }); continue; }
     const size = measureTree(c.dir, Date.now() + 10000);
@@ -425,12 +487,12 @@ export async function pruneWhenShort({ root = studioRoot(), env = process.env, n
       if (!again?.stale || !again.landed) { kept.push({ what: c.what, why: again?.why || 'gone' }); continue; }
       removeLaneCopy(c.agent, { keepBranch: true });
     } else {
-      const r = c.kind === 'engine-leftover' ? await removeLeftover({ root, task: c.task }) : (await import('./engine-clean.mjs')).removeLandedLane({ root, engine: c.engine, task: c.task });
+      const r = c.kind === 'engine-leftover' ? await removeLeftover({ root, task: c.task }) : c.kind === 'engine-paused' ? await removePausedCopy({ root, engine: c.engine, task: c.task, idleMs }) : (await import('./engine-clean.mjs')).removeLandedLane({ root, engine: c.engine, task: c.task });
       if (!r.removed) { kept.push({ what: c.what, why: r.why }); continue; }
       if (c.kind === 'engine-leftover') why = r.why;
     }
     if (fs.existsSync(c.dir)) { kept.push({ what: c.what, why: 'could not remove it' }); continue; }
-    const msg = `Disk is short (${Math.round(free)} GB free, under ${cfg.underGb} GB): removed ${c.what} (${size.atLeast ? 'at least ' : ''}${human(size.bytes)}). Safe because ${why}; unused over ${cfg.idleHours} h; the branch is kept.`;
+    const msg = `Disk is short (${Math.round(free)} GB free, under ${cfg.underGb} GB): removed ${c.what} (${size.atLeast ? 'at least ' : ''}${human(size.bytes)}). Safe because ${why}; unused over ${cfg.idleHours} h; ${c.kind === 'engine-paused' ? PAUSED_NOTE : 'the branch is kept'}.`;
     removed.push({ what: c.what, bytes: size.bytes, why });
     try { emit({ type: 'disk.pruned', agent: String(by).slice(0, 60), msg: msg.slice(0, 500), meta: { what: c.what, kind: c.kind, bytes: size.bytes, why, freeGb: Math.round(free * 10) / 10, underGb: cfg.underGb } }); } catch {}
   }
@@ -550,6 +612,7 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
     props = await laneProposals({ root, env, now });
     // A done task's engine worktree with a small leftover edit (saved as a patch first): the same list, the same grant.
     try { props.push(...await engineLeftovers({ root, now })); } catch {}
+    try { props.push(...await pausedProposals({ root, now })); } catch {}
     const stale = props.filter((l) => l.stale);
     if (yes && stale.length) {
       const { deciderCheck } = await import('./decider.mjs');
@@ -561,9 +624,9 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
         for (const l of stale) {
           // Re-check this one lane right before deleting it (an engine worktree: removeLeftover judges it again).
           if (l.engine) {
-            const r = await removeLeftover({ root, task: l.task });
+            const r = l.paused ? await removePausedCopy({ root, engine: l.engine, task: l.task, idleMs: (diskPruneConfig(root)?.idleHours || 1) * H }) : await removeLeftover({ root, task: l.task });
             if (!r.removed) { failed.push({ kind: 'lane', path: l.path, why: r.why }); continue; }
-            l.patch = r.patch; l.why = r.why;
+            l.patch = r.patch; l.why = l.paused ? `${r.why}; ${PAUSED_NOTE}` : r.why;
           } else {
             const again = (await laneProposals({ root, env, now: Date.now() })).find((x) => x.agent === l.agent);
             if (!again?.stale) { failed.push({ kind: 'lane', path: l.path, why: again?.why || 'gone' }); continue; }
@@ -601,8 +664,9 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   for (const f of failed) L.push(`  kept ${f.path}: ${f.why}`);
   for (const k of plan.kept) L.push(`  kept ${k.path}: ${k.why}`);
   if (lanes) {
-    L.push(staleLanes.length ? `Stale lane copies (proposals; deleted only with --lanes --yes --by <name>): ${staleLanes.length}` : 'Stale lane copies: none.');
-    for (const l of props) L.push(`  ${lanesDeleted.some((x) => x.agent === l.agent) ? 'deleted' : l.stale ? 'proposed' : 'kept'} ${l.path}${l.stale ? ` (${human(l.bytes)})` : ''}: ${l.why}`);
+    const pz = staleLanes.filter((l) => l.paused);
+    L.push(staleLanes.length ? `Stale lane copies (proposals; deleted only with --lanes --yes --by <name>): ${staleLanes.length}${pz.length ? `; ${pz.length} of them paused tasks' work copies, ${pz.some((l) => l.atLeast) ? 'at least ' : ''}${human(pz.reduce((n, l) => n + l.bytes, 0))} would be freed` : ''}` : 'Stale lane copies: none.');
+    for (const l of props) L.push(`  ${lanesDeleted.some((x) => x.agent === l.agent) ? 'deleted' : l.stale ? 'proposed' : 'kept'} ${l.path}${l.stale ? ` (${l.atLeast ? 'at least ' : ''}${human(l.bytes)})` : ''}: ${l.why}`);
     if (refused) L.push(refused);
   }
   return { dryRun: !yes, pruned, enginePasses, items: plan.items, deleted, freed, lanes: props, lanesDeleted, kept: plan.kept, failed, refused, text: L.join('\n') };
@@ -613,6 +677,12 @@ export function janitorEstimate({ root = studioRoot(), env = process.env } = {})
   let bytes = 0;
   try { bytes = janitorPlan({ root, env }).bytes; } catch {}
   return { bytes, gb: gb(bytes), line: bytes > 0 ? `the janitor can free ${gb(bytes) >= 0.1 ? `${gb(bytes)} GB` : human(bytes)} (npm run janitor -- --yes; npm run janitor -- --lanes lists stale lane copies)` : '' };
+}
+
+/** For the disk-low warning: what the paused tasks' work copies would free when disk is short: { bytes, atLeast, n } (a 10 s walk). */
+export async function pausedFreeable({ root = studioRoot(), now = Date.now() } = {}) {
+  const ps = await pausedProposals({ root, now, capMs: 10000 });
+  return { bytes: ps.reduce((n, p) => n + p.bytes, 0), atLeast: ps.some((p) => p.atLeast), n: ps.length };
 }
 
 /**
