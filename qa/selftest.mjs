@@ -5508,6 +5508,14 @@ if (inShard('selftest-310g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (p): work done outside the harness is queued, tracked, checked and plugged in (harness/outside.mjs).
+if (inShard('selftest-310p')) {
+  const dir = copyRepo();
+  const { selftest310P } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310p.mjs')).href);
+  await selftest310P({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

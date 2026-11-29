@@ -16,6 +16,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './even
 import { activeGame, isTemplateCartridge } from './cartridge.mjs';
 import { isFixTask, trunkState } from './baseline.mjs';
 import { withFileLock, writeAtomic, pidAlive } from './fsafe.mjs';
+import { OUTSIDE_ROLE, OUTSIDE_HOLD } from './outside.mjs';
 import { WORKER_NAME, DECIDER_ROLES, ownerStandInRole } from './permission.mjs';
 import { ownerType } from './reclassify.mjs';
 import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
@@ -361,6 +362,7 @@ export function holdReason(taskId, q, now = Date.now(), holds = readHolds(), rol
   }
   // 2.60.1 (B-39): a rescue for a lane that is held or queued for the train would send a builder into mid-integration work.
   const rt = q ? [...(q.backlog || []), ...(q.inProgress || [])].find((x) => x.id === taskId) : null;
+  if (rt?.role === OUTSIDE_ROLE) return OUTSIDE_HOLD; // 3.10 (p): outside work starts no session (harness/outside.mjs)
   const stuck = rt && !q.inProgress?.some((x) => x.id === taskId) ? (String(rt.title || '').match(/^Rescue:\s*(T-\d+)\b/) || [])[1] : null;
   if (stuck) {
     const hl = heldForLanding(stuck, { holds });

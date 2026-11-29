@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * harness/owner-page.mjs — `npm run page`: ONE page, at most 60 lines, for a person who has two minutes.
- * What landed in 24 h, what waits for you, what is wrong, the trains now, what it cost, three commands to try next.
+ * What landed in 24 h, what waits for you, what is wrong, the trains now, work outside the harness (only when there is
+ * some: harness/outside.mjs), what it cost, three commands to try next.
  * It only composes what the status commands already compute (communicator commFacts and alertsNow, landings, the digest's
  * needsPerson, heartbeat, the known reds, the upgrade trial, the spend lines); nothing is collected a second way.
  * A section with nothing to say says "nothing". A source that cannot be read is skipped.
@@ -21,7 +22,7 @@ const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 
 const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const safe = async (fn, fallback) => { try { return await fn(); } catch { return fallback; } };
 
-/** The page's data, one source at a time: { landed, waits, wrong, trains, cost }, each a list of lines. */
+/** The page's data, one source at a time: { landed, waits, wrong, trains, outside, cost }, each a list of lines. */
 export async function pageFacts({ root = boardRoot(), now = Date.now() } = {}) {
   const events = readRecentEvents(20000);
   const comm = await safe(() => import('./communicator.mjs'), null);
@@ -53,12 +54,13 @@ export async function pageFacts({ root = boardRoot(), now = Date.now() } = {}) {
   if (disk?.low && !wrong.some((w) => /disk/i.test(w))) wrong.push(cut(disk.why));
   for (const b of f?.blockers || []) if (b.kind === 'quota') wrong.push(`Quota: ${cut(b.text)}`);
   const trains = await trainLines({ root, f, now });
+  const outside = await safe(async () => (await import('./outside.mjs')).ledgerLines({ root, now, max: 8 }), []);
   const cost = await safe(async () => {
     const lines = (await import('./spend-budget.mjs')).spendLines({ events });
     const budgets = lines.filter((l) => /^Spend budget\b(?!s)/.test(l)).slice(0, 2).map((l) => cut(l, 150));
     return budgets.length ? budgets : f?.api ? [`${f.api.usd} at API prices over ${f.api.sessions} session(s) since the supervisor started.`] : [];
   }, []);
-  return { landed, waits, wrong, trains, cost };
+  return { landed, waits, wrong, trains, outside, cost };
 }
 
 /** The web train and each engine's train: running (step, expected finish) and queued (how many, the oldest wait). */
@@ -96,6 +98,7 @@ export async function pageText(opts = {}) {
     ...sect('Waits for you', d.waits, 9),
     ...sect('What is wrong', d.wrong, 10),
     ...sect('Trains now', d.trains, 7),
+    ...(d.outside.length ? sect('Outside the harness', d.outside, 8) : []),
     ...sect('What it cost', d.cost, 3),
     ...sect('Look next', NEXT, 3),
   ];

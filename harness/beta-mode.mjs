@@ -109,11 +109,11 @@ export function betaActor({ env = process.env, from = REPO_ROOT, allowLane = fal
 
 /**
  * Beta mode: a named agent (the overseer) or outside signer decides 'release', 'force', 'protected', 'unpark',
- * 'crew-resume' or 'engine-train' without the owner key. { ok, via, who, why, doc, words }; via is 'beta agent' or
+ * 'crew-resume', 'engine-train' or 'outside' (3.10 (p): approving outside work) without the owner key. { ok, via, who, why, doc, words }; via is 'beta agent' or
  * 'signer'. Never: an owner-only act (harness/owner-acts.mjs), a launched or task-pinned session, a worker, beta mode
  * off. The name is STUDIO_LOCK_OWNER, or --by in a shell naming nobody. Log each use with recordStandInUse.
  */
-export const STAND_IN_KINDS = Object.freeze(['release', 'force', 'protected', 'unpark', 'crew-resume', 'engine-train']);
+export const STAND_IN_KINDS = Object.freeze(['release', 'force', 'protected', 'unpark', 'crew-resume', 'engine-train', 'outside']);
 export function standInMay(kind, { by = '', env = process.env, root = REPO_ROOT, allowLane = true } = {}) {
   const no = (why, extra = {}) => ({ ok: false, via: null, who: '', why, ...extra });
   const k = String(kind || '').trim().toLowerCase();
