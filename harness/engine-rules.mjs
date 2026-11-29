@@ -1096,6 +1096,17 @@ function shardKey(ctx, sha, part, print) {
   return `shard:tree:${rulesKey({ repo: ctx.repo, sha, cfg, sel: { mode: 'focus', filter: part.filter, command: part.command }, print })}`;
 }
 
+/**
+ * 3.10 (r): the key a focus part's green is kept under. With rules.shards.keep "reads" it is that shard's own key (shardKey),
+ * so a focus check, a full sharded check, the check ahead and a re-check share one set of greens; else the 2.86 part key.
+ */
+function focusPartKey(ctx, sha, p, print) {
+  const { cfg } = ctx;
+  if (cfg.shards?.keep !== 'reads') return partKey(ctx, sha, p).key;
+  const sp = (shardList(ctx, sha) || []).find((x) => x.filter === p.filter) || { ...p, whole: p.smoke || (!p.map.length && !p.names.length), command: cfg.shards.test.split('{filter}').join(p.filter) };
+  return shardKey(ctx, sha, sp, print);
+}
+
 /** 2.95: with rules.shards.keep "reads", is the backstop due (a sharded run that reuses no green from another tree)? '' or why. */
 function shardsFreshDue(root, engine, cfg, now = Date.now()) {
   if (cfg?.shards?.keep !== 'reads') return '';
@@ -1702,7 +1713,10 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
   const groupSecs = new Map();
   const measuredRuns = []; // 2.96 (a): each sampled run's numbers, for the engine.rules event
   // 2.86: results kept per part (perPartOn): a part with a kept green at a commit is not run there again.
-  const perPart = perPartOn(cfg) && sel.mode === 'focus';
+  // 3.10 (r): with rules.shards.keep "reads" a focus check is kept per shard too (focusPartKey), whatever runs it.
+  const byShard = cfg.shards?.keep === 'reads';
+  const perPart = (perPartOn(cfg) || byShard) && sel.mode === 'focus';
+  const freshDue = perPart && byShard && useCache ? shardsFreshDue(root, engine, cfg) : '';
   const ctx = perPart ? partContext({ repo, cfg, names: sys?.names || [], src }) : null;
   const allParts = perPart ? selectionParts(sel, cfg) : [];
   if (perPart) res.parts = allParts.length;
@@ -1715,13 +1729,18 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     if (useCache && keptFull(root, engine, { repo, sha, cfg, print: res.inputs })) { res.reused += ps.length; log(`[engine-rules] ${engine}: a kept full pass of ${short(sha)} answers every part (${what}): not run again`); return { status: 'pass', why: 'a kept full pass of this tree', cached: true, mode: 'focus', allKept: true }; }
     const todo = [];
     const keys = {};
+    const tree = byShard ? out(git(repo, 'rev-parse', '--verify', '--quiet', `${sha}^{tree}`)) : '';
     for (const p of ps) {
-      const k = partKey(ctx, sha, p);
-      if (useCache && keptPart(root, engine, k.key)) { res.reused += 1; log(`[engine-rules] ${engine}: rules part ${p.filter} pass kept for ${short(sha)} (${what}; a kept green of what this part reads: not run again)`); continue; }
+      const k = focusPartKey(ctx, sha, p, res.inputs);
+      const hit = useCache ? keptPart(root, engine, k) : null;
+      // As shardsRun: while the backstop is due, a green from another tree does not answer.
+      if (hit && !(freshDue && hit.tree !== tree)) { res.reused += 1; log(`[engine-rules] ${engine}: ${byShard ? `rules shard ${p.filter} pass kept for ${short(sha)} (${what}; ${hit.tree === tree ? 'this tree' : 'a green of what it reads, from another tree'}): not run again` : `rules part ${p.filter} pass kept for ${short(sha)} (${what}; a kept green of what this part reads: not run again)`}`); continue; }
       todo.push(p);
-      if (k.key) keys[p.filter] = k.key;
+      if (k) keys[p.filter] = k;
     }
-    if (!todo.length) return { status: 'pass', why: `every part has a kept green (${ps.length})`, cached: true, mode: 'focus', allKept: true };
+    if (!todo.length) { if (byShard) log(`[engine-rules] ${engine}: every shard of this focus check has a kept green (${ps.map((p) => p.filter).join(', ')}): no rules test runs for ${what}`); return { status: 'pass', why: `every part has a kept green (${ps.length})`, cached: true, mode: 'focus', allKept: true }; }
+    if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));
+    if (freshDue) log(`[engine-rules] ${engine}: rules.shards: this focus check reuses no green from another tree (${freshDue})`);
     const r = run({ engine, repo, sha, cfg, from, extraFrom, sel: { ...subSel(todo), partKeys: keys }, root, id, env, log, useCache, admit });
     // One part run alone is named as the red part (a run of several parts names its own red group when split).
     return r.status === 'red' && !r.part && todo.length === 1 ? { ...r, part: { filter: todo[0].filter, command: todo[0].command } } : r;
@@ -2004,9 +2023,10 @@ export async function rulesPlan(root, { engine = 'unity', branches = [], lanes: 
   const from = [...new Set([s.folder, s.cfg.gateWorktree ? path.resolve(root, s.cfg.gateWorktree) : null, s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : null, s.repo].filter(Boolean)), ...extraFrom];
   const median = rulesMinutes(root, engine);
   const res = { engine, target: s.target, tip, head: c.head, branches: c.included.map((l) => l.branch), left, selection: { mode: sel.mode, filter: sel.filter, why: sel.why, unmapped: sel.unmapped || [], pathsHint: Boolean(sel.pathsHint) }, focusBad: cfg.focusBad || [], perPart: false, parts: [], minutes: null };
-  if (sel.mode === 'focus' && perPartOn(cfg)) {
+  if (sel.mode === 'focus' && (perPartOn(cfg) || cfg.shards?.keep === 'reads')) {
     res.perPart = true;
     const ctx = partContext({ repo: s.repo, cfg, names: sys?.names || [], src: from });
+    const print = inputsPrint(cfg, from);
     const stats = partStats(root, engine);
     let secs = 0;
     let unknown = 0;
@@ -2015,10 +2035,9 @@ export async function rulesPlan(root, { engine = 'unity', branches = [], lanes: 
     const hand = Number(cfg.focus?.splitGb) > 0 ? Number(cfg.focus.splitGb) : 0;
     for (const [i, p] of picked.entries()) {
       const t = partKey(ctx, tip, p);
-      const h = partKey(ctx, c.head, p);
       const st = stats[p.filter] || null;
-      const onTarget = !t.exists ? 'new in the batch: not run on the target' : keptPart(root, engine, t.key) ? 'kept green' : 'runs';
-      const onBatch = keptPart(root, engine, h.key) ? 'kept green' : 'runs';
+      const onTarget = !t.exists ? 'new in the batch: not run on the target' : keptPart(root, engine, focusPartKey(ctx, tip, p, print)) ? 'kept green' : 'runs';
+      const onBatch = keptPart(root, engine, focusPartKey(ctx, c.head, p, print)) ? 'kept green' : 'runs';
       // 2.93: the target is asked only when the batch is red, so the estimate is the batch's runs.
       if (onBatch === 'runs') { const us = usualSeconds(root, engine, p.filter); if (us) secs += us; else unknown += 1; }
       res.parts.push({ filter: p.filter, target: onTarget, batch: onBatch, ...(st?.seconds ? { seconds: st.seconds } : {}), ...(mem.list[i].measured ? { gb: mem.list[i].gb } : {}), ...(mem.list[i].measured && hand && mem.list[i].gb > hand ? { overGb: hand } : {}) });

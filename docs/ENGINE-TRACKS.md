@@ -536,6 +536,13 @@ shard's key.
   act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
 - A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
   last green: a/b.cs, ... (whole tree)".
+- 3.10: the table holds for a focus check too. Until 3.10 it held only for a full check (one `fullEveryHours` makes, or
+  `fullEveryHours: 0`, which makes every check full). A focus check (`rulesSelection` mode `focus`) was kept under the
+  whole tree and never read the shard greens. So with `fullEveryHours` above 0, a view-only batch still ran the smoke
+  filter, the check ahead lent nothing, and the check again of a land group or a dropped lane ran the smoke shard again.
+  Now, with `keep: "reads"`, each filter of a focus check is kept under its shard's key, on the split road and the
+  joined road alike. A batch whose shards all have a kept green says "every shard of this focus check has a kept green
+  (Smoke.): no rules test runs". `rules-plan` and `landParts` estimate a focus check shard by shard. `keep: "tree"` is unchanged.
 
 ## Not done yet (follow-ups)
 

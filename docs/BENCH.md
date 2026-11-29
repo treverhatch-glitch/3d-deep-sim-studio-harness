@@ -10,7 +10,8 @@ npm run bench:train -- --profile qa/bench/quick.json   # a short run (about 2 mi
 ```
 
 Options: `--profile <file>`, `--harness <checkout>` (the one to measure, default this one), `--against <checkout>` (the
-baseline), `--scale <real ms per simulated minute>`, `--hours <simulated hours of arrivals>`, `--seed <n>`, `--json`.
+baseline), `--scale <real ms per simulated minute>`, `--hours <simulated hours of arrivals>`, `--seed <n>`, `--logs <dir>`
+(keep each train's log there; the temp studio is removed), `--json`.
 A checkout needs its `node_modules` (`npm ci` there). Each run builds its studio in a temp folder and removes it.
 
 ## What it does
@@ -74,3 +75,15 @@ changes some keys. The keys:
 - `config`: `engines.<x>` settings in simulated minutes. The bench adds the land, rules and compile commands.
 - `versions`: `{ "<version prefix>": { settings } }`, merged over `config` for a harness whose version starts with the
   prefix: the settings a studio ran with that release.
+
+## What the bench found in 3.0 (3.10)
+
+The first runs used a profile with the default `fullEveryHours` (24), so most checks were focus checks. Three things
+showed: a view-only lane ran the smoke shard with `rules.shards.ignore` true, the check ahead lent "0 shard green(s)",
+and a land part or a dropped lane ran the smoke shard again, once on the very tree it had passed on. All three had one
+cause: a focus check did not use the shard greens (`docs/ENGINE-TRACKS.md`, what moves a shard's key). That is fixed.
+The studio on record sets `fullEveryHours: 0`, so every one of its checks is full and runs as shards, and those reuse
+greens already: on its shape 3.0 and 3.10 give the same numbers. `busy-day` now has that shape (split 3 at once,
+`fullEveryHours` 0, `maxLanes`, `compileFirst`, `rules.ignore`, `looseRestOnly`). With `fullEveryHours` 0 the warm-up
+train has nothing to do (no full run is owed), so the first counted train runs every shard. Land parts split at
+`--scale 1000` where a real studio would not (above): judge them at 3000 or from the log's `rules-plan` estimate.

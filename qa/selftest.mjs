@@ -5492,6 +5492,14 @@ if (inShard('selftest-310y')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (r): a focus rules check keeps and reuses shard greens (rules.shards.keep "reads").
+if (inShard('selftest-310r')) {
+  const dir = copyRepo();
+  const { selftest310R } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310r.mjs')).href);
+  await selftest310R({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
