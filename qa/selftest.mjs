@@ -5508,6 +5508,14 @@ if (inShard('selftest-310g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (i): view-only paths select the Play Mode smoke instead of the full stage; play-map keeps the map current.
+if (inShard('selftest-310i')) {
+  const dir = copyRepo();
+  const { selftest310I } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310i.mjs')).href);
+  await selftest310I({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
