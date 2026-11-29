@@ -66,6 +66,7 @@ jobs:
   release-gate-selftest:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
+    timeout-minutes: 60 # a shard takes about 20; a hung one must not hold a runner for six hours
     strategy:
       fail-fast: false
       matrix:
@@ -298,6 +299,7 @@ jobs:
   windows-selftest:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: windows-latest
+    timeout-minutes: 90 # a shard takes about 30; a hung one must not hold a runner for six hours
     strategy:
       fail-fast: false
       matrix:
