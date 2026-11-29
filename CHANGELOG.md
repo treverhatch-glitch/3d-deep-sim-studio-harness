@@ -5,13 +5,22 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 ---
 
 ## [3.1.0] — 2026-11-29
-A lighter harness and a yardstick for trains. No change to how a train behaves, but one fix. Details: docs/RELEASE-3.1.0.md.
-- **Removed, from a month of a real studio's event log:** the asset-finding pipeline (`scout`, `adapt`, `asset need`),
-  task contracts, phone alerts, the results-folder report, the plugins, `studio:restart`, `public-guard` and `causes`
-  commands, four doc pages and 18 command aliases nothing named. 13 modules, 2,951 lines, 24 commands, 7 settings.
-- **New:** `npm run bench:train` drives the real engine train through a made-up busy day and compares two releases.
-- **Fixed, found by the bench:** a focus rules check with `rules.shards.keep: "reads"` keeps and reuses shard greens
-  (it keyed them by the whole tree); a studio that runs every rules check in full was not affected.
+Lighter, measured, and built to land engine work without a person: the cuts a month of a real studio's records
+support, a bench for the train, and the overseer's thirteen requests. Details: docs/RELEASE-3.1.0.md.
+- **Removed:** the asset-finding pipeline (`scout`, `adapt`, `asset need`), task contracts, phone alerts, the
+  results-folder report, the plugins, `studio:restart`, `public-guard` and `causes` commands, four doc pages and 18
+  command aliases nothing named.
+- **A lane is compiled with the queue before it boards** (`queueCompile`); a clash is refused at hand-in, naming the
+  other lane. **View-only work runs the Play Mode smoke**, not the full stage (`play.focus.view`, `unmatched`).
+- **Work copies stop filling the disk:** measured sizes, idle clean copies of paused and queued tasks removed with
+  the branch kept (`dropQueued`, `disk.copiesMaxGb`), a sweeper for the owner's temp patterns (`disk.sweep`).
+- **A hung run is ended and retried** (`hang`), and agents get `engine -- runs` and `kill-hung`. **Lane checks** by
+  path (`laneChecks`). **A landing's results are scored and remembered** (`results`, `judge`, `alert`, `budgets`).
+- **Outside work** is queued, checked on delivery, approved and plugged in (`task add --kind outside`,
+  `task outside ...`). **One door for heavy jobs** (`machine.kinds`, `heavy -- jobs`). **Land ahead** on the second
+  gate (`landAhead`, off). **The supervisor wakes a watched agent** (`watch.heartbeats[].wake`); `onLanded` hooks.
+- **New:** `npm run bench:train` compares two releases on a made-up busy day. **Fixed:** a focus rules check reuses
+  shard greens; two launchers racing on Windows; a disk line that said a third of the truth.
 - **The online checks:** self-test shards cut by recorded time, 10 on Windows and 4 on Linux, each with a time limit.
 
 ## [3.0.0] — 2026-11-29

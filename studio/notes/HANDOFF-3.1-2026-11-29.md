@@ -11,12 +11,17 @@ two newest handoffs and release notes are kept; older ones are in git history.
 
 ## How the round was built
 
-The owner said: cut what is not used, and spend the spare capacity on what the harness needs. Evidence first: the
-studio's event log (a month, 117,851 events) gave the event types that fired; a script listed every module with its
-importers, tests, commands, docs and events (128 modules had no fired event and at most two importers); five small
-read-only agents wrote one page each on about seventy of them. Then one agent per feature family removed it whole,
-with a rule to stop where something that stays depends on it. Four stops out of twelve features were right.
-In parallel a design agent built the train bench, and a second one judged what the bench found.
+In two halves on one day. First the owner said: cut what is not used. Evidence first: the studio's event log (a
+month, 117,851 events) gave the event types that fired; a script listed every module with its importers, tests,
+commands, docs and events; five small read-only agents wrote one page each on about seventy of them; then one agent
+per feature family removed it whole, with a rule to stop where something that stays depends on it (four stops out of
+twelve were right). A design agent built the train bench and a second judged what it found.
+Then the overseer sent thirteen requests from the first day of a long push, and the owner asked for all of them.
+Ten parts, each with its own checkout and unit: the queue compile (`310h`, design), the Play Mode smoke (`310i`), the
+disk (`310g`, `310j`), the hang watch (`310k`, design), lane checks (`310m`), landing results (`310n`), outside work
+(`310p`, design), the heavy-job door (`310o`), land ahead (`310l`, design), the wake and hooks (`310q`). Parts that
+touch the train put their logic in a new module and made one small call from `unity-train.mjs`; that kept ten
+merges to four hand-resolved conflicts.
 
 ## What the next session should know
 
@@ -39,15 +44,15 @@ In parallel a design agent built the train bench, and a second one judged what t
 
 ## Open decisions for the owner
 
-- An overseer the harness starts and restarts: what may such a session sign? (Today a launched session never signs
-  as the owner.)
 - Whether deleting data may ever be delegated.
 - The Unity sign-in for the online Unity jobs.
 - Whether a count ratchet may land with a fix task filed.
+- Whether a quick compile's green may skip the train's own compile-first step (today it does not).
 
 ## Candidates for the next round
 
-Read the studio's two-day numbers on 3.0 first. Then: the wait for a lent shard on the joined-command road; the
-60 to 70 minute shard for lanes that touch rules code; a second land run if memory allows; `PART_RECHECK_MIN` as a
-setting; the four features left in this round, if their owners (the release step, the tester, the gate file, the
-Bible) are changed first.
+Read the studio's numbers on 3.1 first: trains, lanes per train, hand-ins refused by the queue compile, hangs ended,
+copies removed, and whether anyone used outside work, lane checks, landing results or the job door. A feature of
+this round that nobody uses in a month is a cut candidate by this round's own rule. Then: the wait for a lent shard
+on the joined-command road; `PART_RECHECK_MIN` as a setting; land ahead on a real pair of editors; the hang watch for
+the land run once quiet-on-purpose phases can be told apart; the owner page listing hangs.

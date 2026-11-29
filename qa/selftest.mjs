@@ -5587,6 +5587,14 @@ if (inShard('selftest-310o')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (l): the next batch's land run on the second gate while the first lands (harness/land-ahead.mjs).
+if (inShard('selftest-310l')) {
+  const dir = copyRepo();
+  const { selftest310L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310l.mjs')).href);
+  await selftest310L({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

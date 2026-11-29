@@ -37,6 +37,8 @@ Everything here is off, or changes nothing, for a studio that sets nothing, exce
 | The supervisor wakes a watched agent | `watch.heartbeats[].wake`: a studio command started on a landing, a red, an alert, an ask, a message or silence, or on a timer, with the one-screen catch-up as a file. It runs without the harness's secrets and without a worker role, so the session it starts may decide only what the existing rules give its name. | `310q` |
 | A hook after every landing | `engines.<x>.onLanded`: studio commands run after each landing with the landed tasks, needing no build (a score script, a counter). | `310q` |
 | Planner guidance | `studio/roles/planner.md`: how to split a large engine feature into ordered parts that each land something a person can see. | |
+| One door for heavy jobs | `machine.kinds` in `studio/game.json` names a studio's own job kinds with a memory, GPU, disk need and a cap. `npm run heavy -- run --kind <kind> -- <command>` waits until the job fits and never starves a waiting land run; each run is measured and a higher measured peak replaces the written need; `npm run heavy -- jobs` lists what runs and what waits for what. `docs/HEAVY-JOBS.md`. | `310o` |
+| The second gate lands the next batch while the first is landing | `engines.<x>.landAhead` (off): while a train's land run runs on gate 1, the next batch gets its land run on gate 2, on the first batch's merged tree, as a probe that lands nothing. If the first lands unchanged and the probe is green, the next train lands exactly that tree with `STUDIO_LAND_VERIFIED=<tree id>` and no second land run; anything else ends the probe and nothing of it is used. The landed tree is compared with the verified one afterwards; a mismatch turns the feature off until a person looks. `docs/LAND-AHEAD.md` says what a land script must do. | `310l` |
 
 
 ## What was removed
@@ -103,25 +105,48 @@ the next run (P-415, open).
   3 of `272c`; the scout, adapt, restart, alerts and run-report blocks of `qa/selftest.mjs`; two accepted-cause checks;
   one phone-alert check in `230h`. The weakened-tests check lists the four deleted unit files as warnings.
 - Changed: `281c` pins the new shard flags; `265p`, `280b`, `261f` lost the lines about removed features; the
-  ".env settings reach every command" check drives `health --write`.
+  ".env settings reach every command" check drives `health --write`; `292a` sets `queueCompile: false` so its 2.92
+  clash checks keep testing that road; `296d` (d12) names `play-map`; `286f` follows the start gate's new function.
+
+## What changes without a setting
+
+Three things, for a studio that changes nothing in its files:
+1. **A lane that clashes with a queued lane is refused at hand-in** where the engine has a compile command and a
+   train. Since 2.92 such a lane was queued and marked. `engines.<x>.queueCompile: false` restores that.
+2. **Rules runs, compiles and after-land steps are watched for hangs** (15 idle minutes; `engines.<x>.hang.min: 0`
+   turns it off). Their output passes through the harness's wrapper while they are watched.
+3. **The disk line is a measurement**, and "the janitor can free" counts idle copies of paused and queued tasks.
+   Nothing more is removed unless `disk.pruneUnderGb` (or the new budget) is set, as before.
+Everything else needs a studio's own setting or command.
 
 ## Size
 
-Against 3.0.0: `harness/` 334 modules (-13) and 87,389 lines (-2,951); 382 test units (-4: six removed, two added);
-`STUDIO_*` settings 773 (-7); npm commands 141 (-24); doc pages 77 (-4). That is a trim of about 3%, not a halving:
-the event log shows most of the harness in real use.
+Against 3.0.0: `harness/` 346 modules (-1) and 89,699 lines (-641); 394 test units (+8: six removed, fourteen added);
+`STUDIO_*` settings 776 (-4); npm commands 141 (-24); doc pages 81 (+0). The cuts took out 13 modules and about 2,950
+lines; the thirteen requests and the bench put 12 modules and about 2,300 lines back, so the release that adds the
+most in a month is still smaller than the one before it. The new settings are keys in `studio/game.json`, not
+environment names.
 
 ## Limits, said plainly
 
-- **The evidence is one studio and one month.** A feature that studio never used may be one another would have.
-  Each removed feature is in git history under its 3.0.0 name.
-- **The bench is a model.** Stand-in tests, scaled time, no conflicts between lanes. It can show that one release
-  lands more than another on the same made-up day; it cannot say what a real studio will land.
-- **Nothing here ran on a real Unity or a real session.** The focus-check fix is pinned by units and the bench only.
-- **Not built:** an overseer the harness itself starts and restarts (it needs the owner's decision on what such a
-  session may sign).
+- **Nothing new has run on Windows outside the online checks, on a real Unity, or in a real session.** The hang
+  watch ends process trees and pipes output on Windows by paths that only the online units have exercised.
+- **Land ahead has never seen two real editors.** It is off by default; it needs a second gate, memory for two
+  editors, and a land script that honours `STUDIO_LAND_PROBE` and `STUDIO_LAND_VERIFIED`.
+- **The harness scores nothing and starts no outside tool.** The judge, the scenarios, the clips, the runners and the
+  check commands are the studio's; the harness runs them, keeps the results and raises the alerts.
+- **Not built:** starting cloud workers (cloud work is tracked as a runner of outside work); generating the Play Mode
+  map from an engine's own files (the map is kept current from recorded gaps); a shared object store for work copies
+  (sparse copies exist: `engines.<x>.sparse`); reading approvals from chat reactions; an overseer the harness itself
+  launches (the wake command starts whatever the studio configured).
+- **The removals rest on one studio's month.** Each removed feature is in git history under its 3.0.0 name.
+- **The bench is a model:** stand-in tests, scaled time, no conflicts between lanes.
+- **Open:** a Windows self-test shard hung once in the first balanced run and not again (P-415).
 
 ## For a studio taking it
 
-`npm run upgrade -- --merge origin/main`, between trains, from 2.99 or from 3.0. Nothing to set. If you used one of
-the removed commands, the table above says what stays in its place.
+`npm run upgrade -- --merge origin/main`, between trains, from 2.99 or from 3.0. Nothing must be set. Worth
+setting on an engine studio with a full disk and long trains: `disk.pruneUnderGb` (if unset), `engines.<x>.dropQueued:
+true`, `disk.sweep` for known temp leaks, `play.focus.view` for art folders, `laneChecks` for the studio's own art
+checks, `watch.heartbeats[].wake` for the overseer. If you used one of the removed commands, the table above says
+what stays in its place.
