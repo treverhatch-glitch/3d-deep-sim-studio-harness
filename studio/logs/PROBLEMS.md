@@ -18,6 +18,7 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 ### P-346 — timing checks fail under load in the online runs · open
 - **Evidence:** 16 November, four runs queued at once: "task lane gives each builder its own folder", "the supervisor starts a fresh agent per task", "2.77.0 (p, P9.6)" and "2.69.0 (q, 1)" each failed once and passed on the re-run of the failed job. Each re-run costs about 40 minutes.
 - **Workaround:** re-run the failed job and note it on the pull request. Do not queue four runs at once.
+- **3.1:** `2771a` (reads its starting count after `train leave` returns) and `299b` b2b (counts the landing train's own rules runs, not the check ahead for the next lane) fixed after one red each online; `299b` was reproduced red on 3.0.0 under CPU load. `277p` "A goes red while B verifies" pinned two of the three true discard reasons; on a slow runner the first train had already landed the rest, and the check now accepts that reason too. The director ping ("starts STUDIO_DIRECTOR_CMD once") read the started Director's mark after a fixed 1.5 s and found none on a slow Windows runner; it now waits for the mark, then the same 1.5 s for a second start. Still open: the tester drive.
 - **3.0:** five more wait for the thing itself: "--lanes auto" and "a fresh agent per task" (the two most often red), `277p`, `284u` (a train cancel is now claimed once, a product fix) and `290b` (runs paired by marker files; the fixed stand-in length is gone). Still open: `2771a`, the tester drive, the director ping.
 - **2.98:** `290b` "two runs admitted ... their times overlap" failed on Windows in three online runs in a row: the stand-in land run lasted 0.4 s and each step's start-up had grown past it, so two runs started together no longer overlapped. The stand-in now lasts 2.5 s. `277p` "someone moves main" failed once on Linux and passed on a re-run. `284u` "train cancel" got two `cancelled` events once on Windows (the train announced its own cancel before it was ended): a race in the product, open.
 - **2.97:** `290b` "the second gate's script moves the target" failed once among 11 units run together on a 2-core machine with other tests running, and passed three times out of three alone.
@@ -125,6 +126,27 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 ### P-412 — the overseer session was dark for two hours and nobody was told · fixed 3.0
 - **Evidence:** the overseer's tool signed it out; its loop ended with the session; the owner's messages went unanswered.
 - **Fix:** `watch.heartbeats`, one post when a named agent is silent, one when it is back, a catch-up. `qa/selftest-300f.mjs`.
+
+### P-413 — every test passed while the train got slower, and nothing measured the train · fixed 3.1
+- **Evidence:** 2.99 passed 374 units and took the studio from 51 landed tasks a day to 37, then 24. 3.0 was built to fix it and again had no number of its own.
+- **Fix:** `npm run bench:train` (`scripts/bench-train.mjs`, `docs/BENCH.md`): the real engine train on a made-up busy day with stand-in tests, one release against another. A short profile reports in the online checks.
+
+### P-414 — a focus rules check never used a shard's kept green · fixed 3.1
+- **Evidence:** found by the bench on its first runs of 3.0: `focus run: every changed path matches rules.focus.ignore (1): the smoke filter alone`, then the 60 to 70 minute shard ran; `0 shard green(s) of it went to train`. The focus road keyed results by the whole tree. Not seen in the studio on record: its `focus.fullEveryHours: 0` makes every check full, and the full road was right.
+- **Fix:** `focusPartKey` in `harness/engine-rules.mjs`; unit `310r`.
+
+### P-415 — a Windows self-test shard hung for over an hour in the first balanced run · open
+- **Evidence:** pull request 103, run 46220342673: nine Windows shards took 26 to 38 minutes, `windows-selftest (7)` never finished and its log was lost when the run was cancelled. The shards had just been regrouped by recorded time, so units that never shared a shard now do.
+- **So far:** each shard job has a time limit (60 minutes on Linux, 90 on Windows), so a hang ends with its log kept.
+- **Next run (46225689813, same units in that shard plus two new ones):** no hang; the shard took 33 minutes. Cause unknown. Units that were in the hung shard and wait on processes: `290b`, `294a`, `2672a`, `279t`, `300h`.
+
+### P-416 — two agents launched together on Windows: one launcher died with EEXIST · fixed 3.1
+- **Evidence:** pull request 103, run 46228851571, `windows-selftest (8)`, unit `293b`: "the launcher crashed: Error: EEXIST: file already exists, mkdir ...\\.studio..." A recursive mkdir that loses a race with another process can throw EEXIST on Windows although the folder is there. The supervisor starts several agents in one pass, so this could happen in a studio.
+- **Fix:** `raceSafeMkdir` in `harness/fsafe.mjs`, installed on `fs.mkdirSync` when the harness loads: that one case counts as done. Unit `310w`.
+
+### P-417 — the drive filled with 5 GB work copies of paused engine tasks, and the disk line said a third of it · fixed 3.1
+- **Evidence:** the studio on record, 29 November: 930 GB drive, 32 GB free; the studio folder 246 GB; 31 engine work copies of open, paused tasks at about 5 GB each (one measured: 5.06 GB). The `machine.disk_low` event said "~47.5 GB ... the janitor can free 0 GB": the figure was the target's tracked file sizes times the number of copies, never a measurement. Builders stopped at the disk floor three times.
+- **Fix:** the size is measured ("at least" when the walk is cut short); an idle, clean copy of a paused task may be removed on the janitor's existing roads, with plain `git worktree remove`; the branch is kept and the copy is added back when the task starts again. Unit `310g`.
 
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 

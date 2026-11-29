@@ -642,6 +642,7 @@ export async function supervise(opts, state, now = Date.now()) {
   const started = [];
   let ram = null;
   let disk = null;
+  let copyGbStarted = 0; // GB the engine copies started in this pass will need
   // 2.86 (f): would starting this group make a new lane copy or a new engine worktree? (the disk stop above the start)
   const needsNewCopy = async (g) => {
     try {
@@ -777,11 +778,13 @@ export async function supervise(opts, state, now = Date.now()) {
       break;
     }
     // 2.86 (f): under STUDIO_DISK_MIN_FREE_GB free, no start that would make a new lane copy or a new engine worktree. A harness
-    // reason: no start refusal is noted against the task, and the line says why.
+    // reason: no start refusal is noted against the task, and the line says why. 3.10 (j): and none whose new copy (estimated
+    // from the newest one) would leave free disk under the same floor.
     disk ||= (await import('./machine.mjs')).diskStop({});
-    if (disk.stop && await needsNewCopy(g)) {
-      why.push(`${g.tasks[0]?.id}: ${disk.why}`);
-      continue;
+    if (await needsNewCopy(g)) {
+      const no = disk.stop ? { why: disk.why } : await (await import('./lane-disk.mjs')).newCopyRefusal({ task: g.tasks[0]?.id, role: g.role, plusGb: copyGbStarted }).catch(() => null);
+      if (no?.why) { why.push(`${g.tasks[0]?.id}: ${no.why}`); continue; }
+      if (no?.gb) copyGbStarted += no.gb;
     }
     const agent = kind ? (kind === 'api' ? poolFree.shift() : nextAgentName(g.role, opts.prefix || 's')) : !vx && poolMode ? poolMode.free.shift() : nextAgentName(g.role, opts.prefix || 's');
     if (!agent) break;
@@ -1033,7 +1036,7 @@ async function main(argv) {
     // The Communicator (harness/communicator.mjs): the 30-minute status post and the alerts that tag who must act. After the machine
     // scan (it reads it) and before a stop ends the loop (so a stop file is reported).
     await boundedStep('communicator', () => import('./communicator.mjs').then(({ communicatorPass }) => communicatorPass({ passWhy: r.why })), { state }).catch(() => {});
-    // The timed passes the hub used to run (watch, retro, learn, run report, daily ping; the watchdog): harness/studio-passes.mjs, one
+    // The timed passes the hub used to run (watch, retro, learn, daily ping; the watchdog): harness/studio-passes.mjs, one
     // bounded step per group, first one interval after the start. state.timed: each group's last run.
     await import('./studio-passes.mjs').then(({ timedPasses }) => timedPasses({ since: state.startedAt, last: (state.timed ||= {}), dryRun: opts.dryRun, deps: { step: (label, fn) => boundedStep(label, fn, { state }) } })).catch((err) => console.error(`[supervisor] timed passes: ${err?.message || err}`));
     // The self-repair loop's pass (harness/workaround.mjs): hand-edited records, supervisor restarts, killed launchers, harness tasks and

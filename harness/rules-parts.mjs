@@ -12,7 +12,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { limitedArgs } from './run-limited.mjs';
+import { limitedArgs, hungLine } from './run-limited.mjs';
 import { ramCheck } from './ram.mjs';
 import { numFiniteFirst as num } from './helpers.mjs';
 
@@ -78,7 +78,7 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
     const p = Promise.resolve().then(() => start(parts[i], i)).catch((e) => ({ status: 'error', why: String(e?.message || e) })).then((r) => {
       running.delete(i);
       if (solo === i) solo = -1;
-      if (r.status === 'infra' && !tried.has(i)) { tried.add(i); again.push(i); say(`part ${i + 1} of ${parts.length} met a build fault, not a test result (${r.line}): it runs once more, alone`); return; }
+      if (r.status === 'infra' && !tried.has(i)) { tried.add(i); again.push(i); say(`part ${i + 1} of ${parts.length} ${r.hung ? 'hung, and was ended' : 'met a build fault, not a test result'} (${r.line}): it runs once more, alone`); return; }
       results[i] = r.status === 'infra' ? { ...r, status: 'error', notJudged: r.line } : r;
       if (results[i].status !== 'pass') stop = true;
     });
@@ -124,6 +124,18 @@ async function cli() {
   // 2.96 (a): loaded here, not at the top: run-cost.mjs imports this file.
   const cost = job.root ? await import('./run-cost.mjs').catch(() => null) : null;
   const slow = job.root ? await import('./rules-slow.mjs').catch(() => null) : null;
+  const hang = job.root ? await import('./hang.mjs').catch(() => null) : null;
+  const hangs = new Map();
+  // 3.10 (k): a hung part is noted and runs once more alone (as a build fault does); hung on its last try: not judged.
+  const hungOf = (part, smp) => {
+    const h = hang && smp?.file ? hungLine(smp.file) : null;
+    if (!h) return null;
+    const a = (hangs.get(part.filter) || 0) + 1; hangs.set(part.filter, a);
+    const last = a > hang.hangCfg(job.root, job.engine).retry;
+    hang.noteHang({ root: job.root, engine: job.engine, step: `rules ${part.filter}`, train: job.train || '', hung: h, attempt: a, last });
+    const line = `rules ${part.filter} hung${a > 1 ? ' twice' : ''} (${h.why})`;
+    return last ? { status: 'error', notJudged: line, hung: true } : { status: 'infra', line, hung: true };
+  };
   const t0 = Date.now();
   const logs = [];
   const freeGb = Number.isFinite(job.freeGb) ? () => job.freeGb : () => readFreeGb(job.env || process.env);
@@ -143,7 +155,7 @@ async function cli() {
     const timer = setTimeout(() => { try { child.kill(); } catch { /* it ended */ } fin({ status: 'error', timedOut: true }); }, left + 15000);
     child.stdout.on('data', keep); child.stderr.on('data', keep);
     child.on('error', (e) => fin({ status: 'error', errorCode: e.code || e.message }));
-    child.on('close', (code, signal) => fin(code === 124 && buf.includes('[run-limited] ended after') ? { status: 'error', timedOut: true } : { ...judged(code, buf, job.infra), code, signal }));
+    child.on('close', (code, signal) => fin(code === 124 && buf.includes('[run-limited] ended after') ? { status: 'error', timedOut: true } : (code === 125 && hungOf(part, smp)) || { ...judged(code, buf, job.infra), code, signal }));
   });
   const heavy = job.root ? await import('./heavy.mjs').catch(() => null) : null;
   const admitPart = cost && heavy && job.root ? (part) => cost.measuredAdmit({ root: job.root, engine: job.engine, kind: cost.rulesKind(part.filter), handGb: job.handGb || null, holders: heavy.heavyHolders(job.root, { env: job.env }), env: job.env }) : null;

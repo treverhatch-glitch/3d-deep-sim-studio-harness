@@ -27,7 +27,7 @@ public repo. Game work (`cartridges/`, `studio/`, `qa/golden/`, `src/`, assets) 
 ```
 STUDIO_PRODUCER_NAME=producer-1
 STUDIO_BACKUP_DIR=<synced folder for backups>
-STUDIO_RESULTS_DIR=<synced folder for results>
+STUDIO_RESULTS_DIR=<synced folder for health reports>
 STUDIO_DAILY_TOKEN_CAP=<a number, if you add router keys>
 ```
 
@@ -52,7 +52,7 @@ then work is queued. Each worker gets its own kickoff:
 
 While it runs:
 
-- The supervisor writes `REPORT.md` and a snapshot to the results folder every hour, and backs up daily.
+- The supervisor backs up daily.
 - `npm run task -- stop --by <name>` holds every new start.
 - Harness problems go in notes (`npm run notes -- add --kind bad "..."`), not in harness code.
 - System tasks need a review from a model made by another company. With only one company's models,
@@ -61,7 +61,6 @@ While it runs:
 ## 4. Finish
 
 ```bash
-npm run run-report -- --final
 npm run learn -- backup
 ```
 

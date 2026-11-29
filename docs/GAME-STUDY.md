@@ -15,7 +15,7 @@ node harness/task.mjs add "Study our web build: what runs on every frame" --role
 | Another game | UI layout, menus, flows, how systems are organised, save formats, performance tricks | [REA](https://github.com/morluto/rea), Playwright MCP, [Watch Skill](https://github.com/oxbshw/watch-skill) on your own recordings |
 | Our own build | Bug hunting the shipped bundle: dead code, unexpected network calls, state that leaks between systems, slow paths, what changed between two builds | REA on `dist/` or the Tauri app, Chrome DevTools MCP traces, `qa/playtest.mjs` |
 
-Turn a plugin on with `node harness/plugins.mjs enable rea` (or `watch-skill`, `chrome-devtools-mcp`).
+Turn a plugin on by setting `"enabled": true` for `rea` (or `watch-skill`, `chrome-devtools-mcp`) in `studio/plugins.json`.
 
 ## Suggested layout for `studio/research/<subject>/study.md`
 

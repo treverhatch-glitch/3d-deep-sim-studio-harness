@@ -5,8 +5,6 @@
  *   reused gdUnit4 report folder are red, each with a plain-words and Fix line; allowEmpty allows 0 tests.
  * 2.  state probe (harness/state-probe.mjs, game:state-probe): digests at the declared ticks against main's baseline;
  *   a change with no Golden-Reason is red with the first differing tick.
- * 3.  completeness rubric (harness/contracts.mjs): test-name criteria are checked, manual ones listed "unverified,
- *   for the reviewer"; in a lane they hold it at tier C until a reviewer signs.
  * 4.  error-signature memory (harness/error-memory.mjs): a red fixed on one task shows as "seen before" on the next.
  *   Made-up studio, game, Unity editor and gdUnit4 runner.
  */
@@ -15,7 +13,6 @@ import path from 'node:path';
 import { fileUrlOf, out, writeIn as w } from './kit.mjs';
 
 export async function selftest272C({ dir, run, report, tmpRoot }) {
-  const TRAIN_QUEUE = path.join('.studio', 'train', 'queue.json');
   const u = fileUrlOf(dir);
   const T = path.join(tmpRoot, `s272c-${process.pid}`);
   fs.mkdirSync(T, { recursive: true });
@@ -131,7 +128,7 @@ if (plan === 'abort') { console.log('Aborting batchmode due to failure:'); conso
       [reused, lying, emptyRed, emptyOk].map((r) => out(r).slice(-700)).join('\n---\n'));
   }
 
-  // ---------- the studio as a git checkout (for the probe, the contracts and the memory) ----------
+  // ---------- the studio as a git checkout (for the probe and the memory) ----------
   const git = (cmd, e = {}) => run(dir, `git -c user.name=hatch -c user.email=owner@example.com ${cmd}`, { ...base, ...e });
   const gameF = path.join(dir, 'studio', 'game.json');
   const hadGame = fs.existsSync(gameF) ? fs.readFileSync(gameF, 'utf8') : null;
@@ -173,49 +170,6 @@ console.log(JSON.stringify({ ids: declaredGates({ name: 'zz-belt', root: 'game/z
     [rec, same, red, unrecorded, onPurpose].map((r) => out(r).slice(-500)).join('\n---\n') + JSON.stringify(decl).slice(0, 400));
   if (hadGame === null) fs.rmSync(gameF, { force: true }); else fs.writeFileSync(gameF, hadGame);
   fs.rmSync(path.join(dir, 'game', 'zz-belt'), { recursive: true, force: true });
-
-  // ---------- 3. the completeness rubric ----------
-  const PROD = { STUDIO_ROLE: 'producer', STUDIO_LOCK_OWNER: 'producer-s3' };
-  const REVIEWER = { STUDIO_ROLE: 'reviewer', STUDIO_LOCK_OWNER: 'reviewer-s4' };
-  const task = (cmd, e = {}) => run(dir, `node harness/task.mjs ${cmd}`, { ...base, ...e });
-  const id = (() => { try { return JSON.parse(task('add "Add the belt bag counter" --role builder').stdout).id; } catch { return null; } })();
-  w(dir, 'tests/belt-272c.test.mjs', "import test from 'node:test';\ntest('the belt counts bags', () => {});\ntest.skip('the belt jams', () => {});\n");
-  task(`contract ${id} add "A test proves the belt counts bags" --test "the belt counts bags"`, PROD);
-  task(`contract ${id} add "The counter reads well at a glance" --manual`, PROD);
-  task(`contract ${id} add "The counter has a tooltip" --manual --should`, PROD);
-  task(`contract ${id} add "A test covers a jam" --test "the belt jams" --should`, PROD);
-  task(`contract ${id} agree`, PROD);
-  const dc = out(run(dir, `node harness/done-check.mjs ${id}`, base));
-  const rub = probe('rubric', `import { contractChecks, unverifiedMust, contractForReview } from ${u('harness/contracts.mjs')};
-import { laneTier, holdLane, readQueue, clearContractHolds, enqueue } from ${u('harness/train.mjs')};
-import { spawnSync } from 'node:child_process';
-const id = ${JSON.stringify(id)};
-const t = { id, title: 'Add the belt bag counter', role: 'builder' };
-const lane = contractChecks(t, 'change', { defer: true });
-const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-const tier = await laneTier(process.cwd(), { head, task: id });
-const e = enqueue(process.cwd(), { task: id, agent: 'builder-s9', dir: process.cwd(), branch: 'main', head, note: '' });
-holdLane(process.cwd(), { ...e, head }, { tier: 'C', why: tier.why.join('; ') });
-console.log(JSON.stringify({ laneFailing: lane.checks.filter((c) => !c.ok).map((c) => c.label), unverified: lane.unverified.map((x) => x.id + ':' + x.must), must: unverifiedMust(id).map((x) => x.id), tier: tier.tier, why: tier.why, review: contractForReview(id) }));`);
-  task(`contract ${id} sign C2 pass --by reviewer-s4`, REVIEWER);
-  const after = probe('rubric2', `import { unverifiedMust } from ${u('harness/contracts.mjs')};
-import { laneTier, readQueue, clearContractHolds } from ${u('harness/train.mjs')};
-import { spawnSync } from 'node:child_process';
-const id = ${JSON.stringify(id)};
-const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-const tier = await laneTier(process.cwd(), { head, task: id });
-const heldBefore = Boolean(readQueue(process.cwd()).find((x) => x.task === id)?.held);
-clearContractHolds(process.cwd(), readQueue(process.cwd()).map((l) => ({ ...l, fromQueue: true })));
-const heldAfter = Boolean(readQueue(process.cwd()).find((x) => x.task === id)?.held);
-console.log(JSON.stringify({ must: unverifiedMust(id).map((x) => x.id), tier: tier.tier, heldBefore, heldAfter }));`);
-  try { fs.rmSync(path.join(dir, TRAIN_QUEUE), { force: true }); } catch {}
-  report('2.72.0 (c)(3): the completeness rubric: a criterion tied to a test name passes when that test is defined (a skipped one is not), a manual must-item still blocks done in the main checkout and is listed "unverified, for the reviewer" with the should-items, which never block; in a lane (defer) it doesn\'t block done but makes the lane tier C ("unverified must-items") until a reviewer signs it, which clears the hold; the reviewer\'s brief marks it UNVERIFIED',
-    Boolean(id) && /\[x\] Contract C1: A test proves the belt counts bags \(test\)/.test(dc) && /\[ \] Contract C2: The counter reads well/.test(dc) && !/Contract C3/.test(dc) && !/\[.\] Contract C4/.test(dc)
-      && /unverified, for the reviewer: C2 \(must\) .*C3 \(should\)/.test(dc) && /should-items not met .*C4 \(the test "the belt jams" is skipped/.test(dc)
-      && Array.isArray(rub.laneFailing) && rub.laneFailing.length === 0 && (rub.unverified || []).join(',') === 'C2:true,C3:false' && (rub.must || []).join(',') === 'C2'
-      && rub.tier === 'C' && /acceptance contract has unverified must-items \(C2: a reviewer signs them/.test((rub.why || []).join('; ')) && /C2: The counter reads well .*UNVERIFIED/.test(rub.review || '')
-      && (after.must || []).length === 0 && after.tier !== 'C' && after.heldBefore === true && after.heldAfter === false,
-    `${dc.slice(-1400)}\n---\n${JSON.stringify(rub).slice(0, 1500)}\n---\n${JSON.stringify(after).slice(0, 600)}`);
 
   // ---------- 4. error-signature memory ----------
   const mem = probe('memory', `import fs from 'node:fs';

@@ -462,6 +462,29 @@ scorecard's Play stage line counts skipped runs.
 entry, the stage is `focus` with those filters plus `smoke`; the why line reads "12 changed path(s) mapped by
 play.focus, 30 more need no Play Mode (play.focus.skip)". One path that matches neither sends the stage to full.
 
+**View-only work and unmatched paths (3.10).** A lane that only adds a model or a texture matches no map entry, so
+the stage ran in full (about 90 minutes). Two settings in `play.focus` send such paths to the smoke filter
+(`play.focus.smoke`) instead. Everything else stays as it was.
+
+| List | What a changed path in it does |
+|---|---|
+| `map` | selects the Play Mode filter of its entry |
+| `skip` | needs no Play Mode; all paths in it means no run at all |
+| `ignore` | is left out of the decision; all paths in it means the smoke alone |
+| `view` (3.10) | selects the smoke filter, whatever `unmatched` says (models, textures, materials, shaders, docs) |
+| `unmatched` (3.10) | what a path in none of the lists does: `"full"` (default, the full stage) or `"smoke"` (the smoke filter) |
+
+A batch of only view or unmatched paths runs the smoke alone; mixed with mapped paths it runs the mapped filters plus
+the smoke. With no usable `play.focus.smoke` the stage stays full and the log says why. The log line names how many
+paths went to the smoke, with up to five. `laneClass` and the land-parts split ask `playSelection`, so a view-only lane
+counts as a focus lane (it needs the smoke, not the full run). A studio that sets neither gets today's behaviour.
+Paths that went to the smoke because they were unmatched are still recorded as gaps.
+
+`npm run engine -- play-map [--engine <x>] [--apply]` prints the recorded gaps of the last 7 days with the full runs
+(and minutes, when `play.times` keeps them) each folder cost. `--apply` writes `studio-proposals/play-map-<x>.json`
+with the folders the rules tests already judge, as `skip` entries. A map entry needs a filter only a person knows, so it
+is listed and not written. `studio/game.json` is never edited: commit the proposal in a lane to land it.
+
 **What a land script should honour.** Every variable the harness sets for the land command (all optional to use):
 
 | Variable | What to do with it |
@@ -483,6 +506,7 @@ play.focus, 30 more need no Play Mode (play.focus.skip)". One path that matches 
 | `STUDIO_LAND_RESULT` | A file to write the stage report to (`stages`/`gates`, and a `failures` list of test full names). |
 | `STUDIO_LAND_PROBE` | `1` (2.86): land nothing. Merge the branch(es) given (for the target alone: a ref at the target's own tip), run the tests (with `STUDIO_LAND_RETRY_TESTS`: only those; with `STUDIO_LAND_FULL=1`: all), put the worktree back; exit 0 green, 1 red. Print `[land-probe] honoured` so the train may run its by-name steps on lanes. |
 | `STUDIO_LAND_KNOWN_RED` | (2.86, only with `engines.<x>.knownRedHours`) listed flaky tests a probe found red on the target alone, joined by `;`: a script may leave them out of its verdict and land when nothing else is red. |
+| `STUDIO_LAND_VERIFIED` | (3.10, only with `engines.<x>.landAhead`) a tree id: a land run on the second gate passed exactly this tree. When the one ref given has that tree and the target is under it, fast-forward and land it without the test stages, and print `[land-verified] honoured`; otherwise ignore it (docs/LAND-AHEAD.md). |
 
 ```bash
 npm run engine -- rules show                         # the command, where it comes from, env names, paths, focus
@@ -774,6 +798,28 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   this second step and `STUDIO_QUEUE_COMPILE_MIN` (10) minutes in all; a bound reached, a command that cannot run or a
   time-out queues the branch as before, with one line saying so. One `task.train.<x>.queue_compile` event per verdict
   (`meta.verdict`: pass, red, conflict, clash, unfinished, not-run). It takes no machine slot, as the train's search.
+- **Compiled with the queue before it is queued (3.1, `harness/queue-compile.mjs`).** `engines.<x>.queueCompile`
+  (default: on when `quickCheck` or a `compileSearch` command is set; `false` keeps the 2.92 road above). After the
+  branch compiles on the target, the target, the branches queued ahead (as above) and the branch are merged as a train
+  merges them (`merge.union` and `merge.newer` included) and compiled ONCE. Green: queued. Red, and the queued branches
+  compile without it: the branch is NOT queued. The porter reads the queued branch it meets (the ones that change a file
+  the compiler names are tried first, then a bisect of the queued set, at most `engines.<x>.queueCompileMaxMin` (10)
+  minutes; cut short, the message says so and lists the branches it may be), the compiler's lines and what to do. A
+  branch that conflicts with a queued branch is refused the same way, naming it and the files. Never judged, and queued
+  as before with one line saying why: no compile command (with `queueCompile: true`), a compile that could not run or
+  timed out, or queued branches that do not compile together without it. A branch already queued is never blamed here.
+  Event `queue_compile` with `meta.verdict` pass, clash, conflict or not-judged, and `meta.cause: "queue-compile"` on a
+  refusal. Cost per hand-in: 2 compiles when it goes in (the branch on the target, then with the queue); on a clash 3
+  plus about log2(queued) for the search. Each compile's limit is `quickCheckTimeoutMin`; the door's own
+  `STUDIO_QUEUE_COMPILE_MIN` bounds the first three.
+  After a train lands a branch, a detached child compiles the waiting branches (untagged, not alone) together on the new
+  target, with the train's compile search; each branch left is the newest of a set that does not compile: it leaves the
+  queue and is handed back (`cause: queue-compile`, event `task.train.<x>.dropped` with `meta.check: "queue-compile"`; not
+  counted toward the train's hand-back limit). It never hands back while a train runs. `train status` shows it running
+  or what it took out. Every result is kept by tree and command (`.studio/engine/<x>-compiled.json`): the train's
+  compile search finds a tree the door compiled green and does not compile it again ("recorded green"), and with
+  `compileFirst` a tree the land command already compiled green on that tip is not compiled again (event `compile`,
+  `meta.status: "reused"`). A green of `quickCheck` never stands in for the land command's own compile.
 - **A failing test tied to the files that explain it.** `engines.<x>.blame`: a list of `{ "test": "<regex on the
   failing test's full name>", "touches": "<path or glob, or a list>", "say": "<what to do>" }`. After a red land run
   (and in the rules check, with `rules.first` too) a failing test an entry matches ties the branches that change a file
@@ -862,7 +908,8 @@ harness never switches it by itself.
   (`<x>-train/...`) are removed at the next train's start, and no probe landed anything.
 - **What it does not do.** It never lands two groups at once, and it does not try the next batch on the second gate
   while the first lands: only the land script moves the target, so a group found green on the old target would still
-  need a complete land run on the new one, a tree no run has seen as a whole. It is not used for complete runs (a
+  need a complete land run on the new one, a tree no run has seen as a whole. 3.10: `engines.<x>.landAhead` does run the next batch on the
+  second gate, on the tree the first would land, and lands it only when that very tree comes up (docs/LAND-AHEAD.md). It is not used for complete runs (a
   land script that does not honour the probe), for the compile search or for the rules check.
 
 ## Measured runs and admission by measured RAM and CPU (2.96)
@@ -1030,7 +1077,7 @@ turn on `service.check` and run one `check` end to end, and only then `warm`.
 - **Play Mode map gaps.** A land run whose Play Mode stage ran in full because paths match no `play.focus.map` entry
   keeps all of those paths (`.studio/engine/<x>-play-gaps.jsonl`). The digest says how often that happened in 24 hours
   and for which folders. `npm run engine -- play-plan --propose [--engine <x>] [--branch <b> | --paths a,b] [--json]`
-  groups the paths by folder (without `--branch` or `--paths`, the paths of the last 7 days) and proposes an entry for
+  (and `play-map`, which adds the cost of each gap) groups the paths by folder (without `--branch` or `--paths`, the paths of the last 7 days) and proposes an entry for
   each: `skip` when the rules tests already judge the folder (a `rules.focus` map entry or auto folder), else a `map` entry whose filter you fill in. Nothing is written to `studio/game.json`.
 - **Play Mode time per fixture (2.99).** `engines.<x>.play.times` is a glob (inside the engine's working folder) for
   the engine's own test result files (`.trx`, NUnit or JUnit XML), as `rules.times`. After a land run whose play stage

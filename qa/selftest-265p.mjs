@@ -7,8 +7,7 @@
  *   brief:  `npm run status -- --brief` is fixed-format, under 100 words with long lists, deterministic
  *   notes:  `npm run task -- note` appends a ruling (conductor.note) shown in the task's brief; a worker is refused
  *   job.done:  a heavy run, the game's checks, a train and a full verify each end with a uniform job.done event
- *   events wait: blocks until a matching event, exits 2 on timeout; job.done alerts for train/verify only behind
- *     STUDIO_ALERT_JOBS
+ *   events wait: blocks until a matching event, exits 2 on timeout
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +25,7 @@ export async function selftest265P({ dir, run, report, tmpRoot }) {
   const evs = eventsOf(events);
   const env = {
     STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_MAIN_ROOT: '', STUDIO_PROTECT_BASE: '', STUDIO_PROTECT_ROOT: '', GITHUB_BASE_REF: '', GITHUB_EVENT_NAME: '', STUDIO_TASK_BASE: '', STUDIO_LOCK_OWNER: '', STUDIO_ROLE: '', STUDIO_AGENT_MODEL: '', STUDIO_HARNESS_REF: '', STUDIO_COMPACT_OUTPUT: '', STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-265p-${process.pid}.pem`), STUDIO_MAIN_COMMIT: '',
-    STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_GATE_RELATED: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_RAM_FLOOR_GB: '0', STUDIO_ALERT_JOBS: '', AGENT_EVENTS_FILE: events,
+    STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_GATE_RELATED: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_RAM_FLOOR_GB: '0', AGENT_EVENTS_FILE: events,
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', ...ident,
   };
   const outside = { ...env, AI_AGENT: 'conductor-test' }; // an agent outside the harness
@@ -232,7 +231,7 @@ export async function selftest265P({ dir, run, report, tmpRoot }) {
     return [ok, `heavy=${out(h).slice(-300)} ${JSON.stringify(hj)}\ntrain=${out(tr).slice(-500)} ${JSON.stringify(tj)}\nverify=${out(v).slice(-800)} ${JSON.stringify(vj)}`];
   });
 
-  await guard('2.65.0 (conductor, events wait): `npm run events -- wait --type job.done --match kind=heavy --match id=w1` blocks until that event is written and prints it (exit 0); a wait with nothing coming exits 2 with {"timeout":true}; --since last with the same --cursor returns an event written between two waits; job.done alerts only for train/verify and only with STUDIO_ALERT_JOBS=on (fails on 2.64.0: no events command)', async () => {
+  await guard('2.65.0 (conductor, events wait): `npm run events -- wait --type job.done --match kind=heavy --match id=w1` blocks until that event is written and prints it (exit 0); a wait with nothing coming exits 2 with {"timeout":true}; --since last with the same --cursor returns an event written between two waits (fails on 2.64.0: no events command)', async () => {
     const wenv = { ...process.env, ...env, STUDIO_EVENTS_WAIT_POLL_MS: '100' };
     const waitAsync = (args) => new Promise((resolve) => {
       const p = spawn(process.execPath, ['harness/jobs.mjs', 'wait', ...args], { windowsHide: true, cwd: dir, env: wenv });
@@ -252,12 +251,8 @@ export async function selftest265P({ dir, run, report, tmpRoot }) {
     emit({ kind: 'train', id: 'between' });
     const last = await waitAsync(['--type', 'job.*', '--since', 'last', '--cursor', 'c265p', '--timeout', '0.05']);
     let le = null; try { le = JSON.parse(last.stdout.trim()); } catch {}
-    const { shouldAlert } = await import(pathToFileURL(path.join(dir, 'harness', 'alerts.mjs')).href);
-    const cfg = { on: true, channel: 'ntfy', topic: 't' };
-    const ev = (kind) => ({ type: 'job.done', meta: { kind } });
-    const alerts = [shouldAlert(ev('train'), cfg, {}), shouldAlert(ev('train'), cfg, { STUDIO_ALERT_JOBS: 'on' }), shouldAlert(ev('verify'), cfg, { STUDIO_ALERT_JOBS: 'on' }), shouldAlert(ev('heavy'), cfg, { STUDIO_ALERT_JOBS: 'on' }), shouldAlert({ type: 'studio.stopped' }, cfg, {})];
     const ok = got.code === 0 && ge?.meta?.id === 'w1' && ge.type === 'job.done' && to.code === 2 && te?.timeout === true
-      && last.code === 0 && le?.meta?.id === 'between' && alerts.join() === 'false,true,true,false,true';
-    return [ok, `emitted=${JSON.stringify(evs().filter((e) => e.agent === 'tester').map((e) => e.meta))}\nwait=${got.code} ${got.stdout}${got.stderr}\ntimeout=${to.code} ${to.stdout}${to.stderr}\nlast=${last.code} ${last.stdout}${last.stderr}\nalerts=${alerts}`];
+      && last.code === 0 && le?.meta?.id === 'between';
+    return [ok, `emitted=${JSON.stringify(evs().filter((e) => e.agent === 'tester').map((e) => e.meta))}\nwait=${got.code} ${got.stdout}${got.stderr}\ntimeout=${to.code} ${to.stdout}${to.stderr}\nlast=${last.code} ${last.stdout}${last.stderr}`];
   });
 }

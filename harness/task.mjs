@@ -25,7 +25,6 @@ import { readBible, crossedLayersIn, readIdea, writeIdea, latestReview, LAYERS }
 import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
-import { causeOf, isAccepted } from './cause-store.mjs';
 import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
@@ -82,6 +81,15 @@ export const CURRENT_TASK_FILE = path.join(REPO_ROOT, 'studio', 'CURRENT_TASK.md
 export const UNREADABLE_HEADING = '## UNREADABLE (kept by the harness: fix the format)';
 const UNREADABLE_NOTE = '_The harness couldn\'t read these lines as tasks, so it keeps them here instead of dropping them. Rewrite each like a task line ("- [ ] **T-123** [P1] (`builder`) — Title"; it then counts as waiting work), or delete it._';
 const MOVES_FILE = path.join(STUDIO_STATE_DIR, 'board-move.json');
+
+/** The cause behind a missing check, without the task-specific parts, so forced tasks with the same cause group. */
+const causeOf = (missing) =>
+  String(missing || 'unknown')
+    .replace(/\bT-\d+\b/g, 'T-…')
+    .replace(/\b\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
 
 /**
  * The board: studio/NEXT.md (open work) and studio/DONE.md (finished). Non-enumerable extras: readIds, unreadable
@@ -1047,9 +1055,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       meta: { type: check.type, missing: check.missing, reason: reason || null, acceptedBy: acceptedBy || null, patch: forcedPatch },
     });
     if (acceptedBy && reason) return { ...target, forced: true, check, followUp: null, acceptedBy };
-    // A person accepted this cause for the run: logged, no new card (harness/causes.mjs).
     const cause = causeOf(check.missing[0]);
-    if (isAccepted(cause)) return { ...target, forced: true, check, followUp: null, acceptedCause: cause };
     const open = [...q.inProgress, ...q.backlog].find((t) => /^Check forced done /.test(t.title) && causeOf(t.title.replace(/^[^:]*\): /, '')) === cause);
     if (open) {
       withBoard(() => {
@@ -1201,6 +1207,12 @@ function boardToDone(taskId, note, given = null) {
     writeNextQueue(q);
   });
   return { target, q };
+}
+
+/** 3.10 (p): an approved outside item leaves the board (harness/outside.mjs); its integration tasks carry the work. */
+export function closeOutsideTask(taskId, note, agent) {
+  const { target } = boardToDone(taskId, note);
+  if (target) afterClose(target, agent, { msg: `Completed ${taskId}: ${note}`, meta: { outside: true } });
 }
 
 /** What every close does after the board move: the task.done event, records, rescues, the wave, a split parent. */
@@ -2201,6 +2213,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.error('Usage: node harness/task.mjs done <TASK_ID> --agent <owner> [--check] [--train [--branch <Unity branch>]] [--note "..."] [--force --reason "<10+ chars>"]');
       process.exit(1);
     }
+    if ([...q.inProgress, ...q.backlog].some((t) => t.id === targetId && t.role === 'outside')) { console.error(`${targetId} is outside work: it closes when its delivery is approved (npm run task -- outside approve ${targetId} --by <owner>), never through task done or a train. Nothing was closed or queued.`); process.exit(1); }
     // Once the studio has an owner key (harness/approve.mjs), a forced done needs the owner's signed approval, and
     // --accepted-by comes from it, never from a flag an agent types.
     let forceApproval = null; // 2.84 (q): the force approval on file, for --force --train
@@ -2575,6 +2588,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(r.ok ? 0 : 1);
   }
 
+  if (cmd === 'outside') process.exit(await (await import('./outside.mjs')).outsideCli(flags, { addTask, parseNextQueue, closeOutsideTask, HANDOFF_DIR }));
+
   if (cmd === 'note') {
     const { addConductorNote } = await import('./conductor.mjs');
     const ids = new Set([...q.inProgress, ...q.backlog, ...q.done].map((x) => x.id));
@@ -2862,19 +2877,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
 
-  // Per-task acceptance contracts (harness/contracts.mjs): show, add, agree, check, sign, remove.
-  if (cmd === 'contract') {
-    const { contractCommand, CONTRACT_USAGE } = await import('./contracts.mjs');
-    const t = [...q.inProgress, ...q.backlog, ...q.done].find((x) => x.id === arg1);
-    if (!t) {
-      console.error(`${arg1 ? `No task ${arg1} on the board. ` : ''}${CONTRACT_USAGE}`);
-      process.exit(1);
-    }
-    const r = contractCommand({ task: t, done: q.done.some((x) => x.id === t.id) && !q.inProgress.some((x) => x.id === t.id), sub: flags._[2], args: flags._.slice(3), flags });
-    (r.ok ? console.log : console.error)(r.message);
-    process.exit(r.ok ? 0 : 1);
-  }
-
   if (cmd === 'review' || cmd === 'pending') {
     const { closePending, listPending } = await import('./pending-review.mjs');
     if (cmd === 'pending' || !arg1) {
@@ -2913,6 +2915,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
 
   if (cmd === 'add') {
     const title = [...flags._.slice(1), ...['start', 'claim', 'vision-fix'].filter((k) => typeof flags[k] === 'string').map((k) => flags[k])].join(' ');
+    if (flags.kind !== undefined) {
+      if (flags.kind !== 'outside') { console.error(`Unknown --kind "${flags.kind}": the one kind is outside (work done outside the harness, docs/OUTSIDE-WORK.md).`); process.exit(1); }
+      process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
+    }
     if (!title) {
       console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs|idea] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--idea I-001] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
       process.exit(1);

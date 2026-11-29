@@ -26,7 +26,7 @@ import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
 import { writeAtomic, readJson } from './fsafe.mjs';
 import { rulesConfig, rulesGate, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, PLAY_FILTER_SAFE, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
-import { noteUnmatched, playCostLines, proposeGaps } from './play-gaps.mjs';
+import { noteUnmatched, playCostLines, proposeGaps, playMap } from './play-gaps.mjs';
 import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
 import { parallelState, parallelUse, parallelLine, runGateChild } from './engine-gates.mjs';
@@ -37,14 +37,18 @@ import { flagOf, foldRealOf, gitMax64 as git, numBlankDefault as num, realOrReso
 import { targetRedTask, targetRedSeen, targetRedLine } from './engine-target-red.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
+import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
 import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay } from './merge-union.mjs';
 import { runningLines, liveRuns } from './run-cost.mjs';
 import { slowLines } from './rules-slow.mjs';
+import { hangLines } from './hang.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
 import { readHolds, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
 import { trialRun } from './upgrade-trial.mjs';
+import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
+import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine } from './queue-compile.mjs';
 
 const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
@@ -90,30 +94,8 @@ export function unityTrainSettings(root = REPO_ROOT, engine = 'unity') {
 
 const headOf = (repo, branch) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`));
 const isAncestor = (repo, a, b) => git(repo, 'merge-base', '--is-ancestor', a, b).status === 0;
-
-/**
- * The engine config's "preLand" command for one lane, before the long land run: run in a throwaway checkout of the engine repo at the
- * lane's commit (never the land script's own worktree), with STUDIO_LANE_COMMIT, STUDIO_LANE_DIR and STUDIO_ENGINE_REPO set.
- * { ok: true } | { ok: false, why } (exited non-zero: its last lines) | { error } (could not be run: nobody is blamed).
- */
-export function runPreLand(s, lane, { root, id, env = process.env, log = () => {} } = {}) {
-  const cmd = typeof s.cfg?.preLand === 'string' ? s.cfg.preLand.trim() : '';
-  if (!cmd) return { ok: true, skipped: true };
-  const dir = path.join(root, '.studio', 'tmp', `preland-${String(id).replace(/[^A-Za-z0-9._-]/g, '_')}-${String(lane.task).replace(/[^A-Za-z0-9._-]/g, '_')}`);
-  fs.mkdirSync(path.dirname(dir), { recursive: true });
-  const cleanup = () => { git(s.repo, 'worktree', 'remove', '--force', dir); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} git(s.repo, 'worktree', 'prune'); };
-  cleanup();
-  const add = git(s.repo, 'worktree', 'add', '--detach', dir, lane.head);
-  if (add.status !== 0) return { error: `could not check ${short(lane.head)} out for the pre-land check: ${String(add.stderr || '').trim().split('\n').pop()}` };
-  try {
-    log(`[unity-train] ${id}: pre-land check for ${lane.task} (${lane.branch} at ${short(lane.head)}): ${cmd}`);
-    const r = runLimitedSync(cmd, { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeoutMs: Math.max(1, num(s.cfg.preLandTimeoutMin, 10)) * 60000, env: { ...env, STUDIO_LANE_COMMIT: lane.head, STUDIO_LANE_DIR: dir, STUDIO_ENGINE_REPO: s.repo } });
-    if (r.error) return { error: `the pre-land command could not run: ${r.error.code || r.error.message}` };
-    if (r.status === 0) return { ok: true };
-    const lines = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd().split('\n').slice(-8).join('\n');
-    return { ok: false, why: `the pre-land check (engines.${s.engine || 'unity'}.preLand) exited ${r.status ?? r.signal ?? '?'}${lines ? `:\n${lines.split('\n').map((x) => `  ${x}`).join('\n')}` : ''}` };
-  } finally { cleanup(); }
-}
+/** The Play Mode variables a land run is told for a selection (playSelection). */
+const playEnvOf = (play, engine) => ({ STUDIO_PLAY_MODE: play.mode, ...(play.mode === 'focus' ? { STUDIO_PLAY_FILTER: play.filter, ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: `-testFilter "${play.filter}"` } : {}) } : {}) });
 
 /** 2.90: engines.<x>.preQueue, checked: [{ touches: [glob], titles: [regex], run, say, timeoutMin, env }]; an entry needs a run and touches or titles (2.93); a bad regex leaves it out and is added to `bad`. */
 const envVars = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === 'string')) : {});
@@ -245,7 +227,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     const ahead = apart ? [] : q0.slice(0, inQueue ? q0.indexOf(inQueue) : q0.length).filter((e) => !e.tag && !e.alone && !waits.has(e.task));
     const qc = queueCompile(s, { task, branch: br, head }, { root, engine, ahead });
     if (qc) {
-      evTop('queue_compile', 'queue', `${task}: ${qc.verdict}: ${qc.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qc.refused || qc.clash ? agent || 'producer' : undefined, status: qc.refused ? 'blocked' : qc.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qc.verdict, runs: qc.runs, ahead: ahead.length, ...(qc.clash ? { with: qc.clash.with } : {}) } });
+      evTop('queue_compile', 'queue', `${task}: ${qc.verdict}: ${qc.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qc.refused || qc.clash ? agent || 'producer' : undefined, status: qc.refused ? 'blocked' : qc.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qc.verdict, runs: qc.runs, ahead: ahead.length, ...(qc.clash ? { with: qc.clash.with } : {}), ...(qc.cause ? { cause: qc.cause } : {}) } });
       if (qc.refused) return { ok: false, error: 'compile', message: `${task} was not queued: ${qc.say}` };
       if (qc.clash) kept.clash = qc.clash;
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
@@ -280,7 +262,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
 }
 
 /** The 2.90 compile hand-back words: x { lane, with: [lane], lines, tail }, where: what the lanes in `with` are doing. */
-function noCompileText(x, { target, engine, cc, where }) {
+export function noCompileText(x, { target, engine, cc, where }) {
   const w = x.with.map((l) => `${l.task} (${l.branch})`).join(', ');
   const said = x.lines.length ? x.lines : (x.tail || '').split('\n').filter(Boolean).slice(-6);
   return `it does not compile ${w ? `together with ${w}, ${where}` : `on ${target} by itself`} (engines.${engine}.${cc.source}: ${cc.command}). ${w ? `Once ${x.with.length === 1 ? 'it has' : 'they have'} landed, bring ${target} in (${targetMergeCommand(x.lane.task)}) and fix the lines below${x.lines.some((l) => /\bCS01(01|02|11)\b/.test(l)) ? ' (both branches declare the same member or type: keep one)' : ''}` : `Bring ${target} in (${targetMergeCommand(x.lane.task)}) and fix the lines below`}, then task done ${x.lane.task} --train again.\nThe compiler:\n${said.map((l) => `  ${l}`).join('\n')}`;
@@ -294,7 +276,9 @@ function noCompileText(x, { target, engine, cc, where }) {
  */
 function queueCompile(s, lane, { root, engine, ahead = [], env = process.env }) {
   const cc = compileSearchOf(s.cfg);
-  if (!cc) return null;
+  // 3.1: engines.<x>.queueCompile true with no compile command: queued as before, said once.
+  if (!cc) return queueCompileOn(s.cfg) ? { verdict: 'not-run', runs: 0, say: `The combined compile with the queue was not judged (engines.${engine} has no quickCheck or compileSearch command): queued as before.` } : null;
+  const qOn = queueCompileOn(s.cfg);
   const maxRuns = Math.max(1, Math.floor(num(env.STUDIO_QUEUE_COMPILE_RUNS, 6)));
   const end = Date.now() + Math.max(0.1, num(env.STUDIO_QUEUE_COMPILE_MIN, 10)) * 60000;
   let runs = 0; let cap = Infinity; let stop = '';
@@ -310,7 +294,9 @@ function queueCompile(s, lane, { root, engine, ahead = [], env = process.env }) 
       if (memo.has(tree)) return memo.get(tree);
       if (runs >= cap || Date.now() >= end) { stop = stop || (runs >= cap ? `${maxRuns} compile runs (STUDIO_QUEUE_COMPILE_RUNS)` : 'its time limit (STUDIO_QUEUE_COMPILE_MIN)'); return { status: 'error', why: stop }; }
       runs += 1;
-      const r = compileAt({ repo: s.repo, sha, cmd: { ...cc, timeoutMin: Math.min(cc.timeoutMin, Math.max(0.1, (end - Date.now()) / 60000)) }, root, id: `queue-${lane.task}`, engine, rules, env });
+      const run = () => compileAt({ repo: s.repo, sha, cmd: { ...cc, timeoutMin: Math.min(cc.timeoutMin, Math.max(0.1, (end - Date.now()) / 60000)) }, root, id: `queue-${lane.task}`, engine, rules, env });
+      const r = compileCached({ on: qOn, root, engine, repo: s.repo, sha, command: cc.command, by: `queue door (${lane.task})`, run });
+      if (r.reused) runs -= 1;
       if (r.status !== 'pass' && r.status !== 'red') stop = stop || r.why;
       memo.set(tree, r);
       return r;
@@ -322,6 +308,8 @@ function queueCompile(s, lane, { root, engine, ahead = [], env = process.env }) 
     if (!one.green) return notRun(one.why);
     const lanes = ahead.map((e) => ({ task: e.task, branch: e.branch, head: headOf(s.repo, e.branch) || e.head })).filter((l) => l.head);
     if (!lanes.length) return { verdict: 'pass', runs, say: '' };
+    // 3.1 (harness/queue-compile.mjs): ONE compile with every lane queued ahead; a clash refuses the branch.
+    if (qOn) { const d = doorCombined({ root, engine, s, lane, lanes, tip: m.tip, chain, at, cc, rules, env, say: (x) => noCompileText(x, { ...ctx, where: 'queued ahead of it' }) }); return { ...d, runs: runs + d.runs }; }
     runs = 0; cap = maxRuns; stop = '';
     const two = compileSearch({ repo: s.repo, tip: m.tip, lanes: [...lanes, lane], chain, at, maxRuns: 99 });
     const x = two.left.find((y) => y.lane.task === lane.task);
@@ -1199,6 +1187,8 @@ async function runUnityTrainBody(opts = {}) {
   const locked = await withUnityTrainLock(root, { id, by, lanes: [], engine, ...(rigRam ? { ramGb: rigRam } : {}) }, async (update) => { const g = opts.dryRun ? null : await trainGate(deps); return g ? { gate: g } : unityTrainBody({ ...opts, only, engine, root, log, deps, id, by, s, update }); }, { waitMs: opts.waitMs ?? 0, log, engine });
   if (locked?.gate) return gateEnd(locked.gate);
   if (locked?.busy) return { ...empty, ok: false, busy: locked.busy, message: `Another ${L} train is running (${locked.busy.id || '?'}, by ${locked.busy.by || '?'}, pid ${locked.busy.pid || '?'}); one ${L} train at a time: run this again when it ends (npm run task -- train status shows it).` };
+  // 3.1: the target moved: the waiting lanes are compiled together once, in a detached child (harness/queue-compile.mjs).
+  if (!opts.dryRun && locked?.landed?.length) { try { const m = await recheckStart(root, engine, { env: opts.env || process.env }); if (m) log(`[unity-train] ${locked.id}: ${m}`); } catch { /* the next train compiles its batch */ } }
   return locked;
 }
 
@@ -1355,17 +1345,15 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   }
   let set = pre.included;
   if (dryRun) { res.message = `Dry run: ${set.length} branch(es) would land on ONE ${L} land run (${set.map((l) => l.task).join(', ') || 'none'}) on ${target} at ${short(tip0)}${s.many ? ' (the land command takes the list)' : set.length > 1 ? ` (through one integration branch, ${UNITY_REF_PREFIX}${id})` : ''}; ${summary(res)}`; return finish(); }
-  // The engine's per-lane pre-land check (engines.<x>.preLand), before the long land run: a lane that fails it is handed back with cause
+  // The engine's per-lane pre-land checks (engines.<x>.preLand and laneChecks, harness/lane-checks.mjs), before the long land run: a lane that fails it is handed back with cause
   // 'precheck' (not a red land run); a check that can't run defers the lane (nobody is blamed). 2.92: a lane's preQueue check that
   // judged another target tip (or head) runs again on the lane merged with this tip. 3.00 (j): also for a lane that boards.
   // null when the lane goes, else { defer } or { drop, cause, files }.
   let toldBad = false;
   const preChecks = (l) => {
-    if (typeof s.cfg.preLand === 'string' && s.cfg.preLand.trim()) {
-      const pl = runPreLand(s, l, { root, id, env, log });
-      if (pl.error) return { defer: `${pl.error}; the next ${L} train tries again` };
-      if (!pl.ok) return { drop: `refused before the land run: ${pl.why}\nFix it on ${l.branch}, then task done ${l.task} --train again.`, cause: 'precheck' };
-    }
+    const pl = runLaneChecks(s, l, { root, id, env, log, rerun: `npm run engine -- lane-check --engine ${engine} --task ${l.task}`, report: (m, meta) => ev('lane_check', id, m, { agent: by, status: 'warn', meta }) });
+    if (pl.error) return { defer: `${pl.error}; the next ${L} train tries again` };
+    if (!pl.ok) return { drop: `refused before the land run: ${pl.why}\nFix it on ${l.branch}${pl.rerun ? ` (re-run the check: ${pl.rerun})` : ''}, then task done ${l.task} --train again.`, cause: 'precheck' };
     if (!preQueueOf(s.cfg).length || (l.preQueue && l.preQueue.target === tip0 && l.preQueue.head === l.head)) return null;
     const q0 = Date.now();
     const pq = runPreQueue(s, { ...l, title: titleOf(l.task) }, { root, env });
@@ -1385,7 +1373,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     update({ stage: 'compile', now: `compile search: ${set.map((l) => l.task).join(', ')}` });
     const rc = rcfg;
     const cs0 = Date.now();
-    const cs = compileSearch({ repo, tip: tip0, lanes: set, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), at: (sha) => compileAt({ repo, sha, cmd: cc, root, id, engine, rules: rc, env, log }) });
+    const cs = compileSearch({ repo, tip: tip0, lanes: set, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), at: (sha) => compileCached({ on: queueCompileOn(s.cfg), root, engine, repo, sha, command: cc.command, by: `train ${id}`, run: () => compileAt({ repo, sha, cmd: cc, root, id, engine, rules: rc, env, log }) }) });
     spent.compile += Date.now() - cs0;
     log(`[unity-train] ${id}: compile search (engines.${engine}.${cc.source}): ${cs.why} (${cs.runs} compile run(s))`);
     res.compile = { runs: cs.runs, left: cs.left.map((x) => x.lane.task), ...(cs.targetRed ? { targetRed: true } : {}) };
@@ -1547,17 +1535,43 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const aheadSay = (m) => log(`[unity-train] ${id}: the check ahead ${m}`);
   // 2.97: every way it does not start is one log line and the check ahead's last outcome (rules show).
   const aheadNot = (why, keep = true) => { aheadSay(`did not start: ${why}`); if (keep) aheadNotStarted(root, engine, id, why); return null; };
-  const aheadBegin = (group, landLabel) => {
-    if (par.ok) return aheadNot(`a second gate (engines.${engine}.gates) is in use`);
+  // The lanes the next train would take after `group`: the same pick, without the ones that would be deferred or dropped.
+  const nextLanes = (group) => {
     const inIt = new Set(group.map((l) => l.task));
     const nx = pickBatch(root, engine, s, readUnityQueue(root, engine).filter((e) => !inIt.has(e.task)), { env, held: heldPick });
-    const ok = nx.error ? [] : laneStates(nx.lanes, { repo, target, board, holdMod, L }).filter((x) => !x.defer && !x.drop).map((x) => x.lane);
+    return nx.error ? [] : laneStates(nx.lanes, { repo, target, board, holdMod, L }).filter((x) => !x.defer && !x.drop).map((x) => x.lane);
+  };
+  const aheadBegin = (group, landLabel) => {
+    if (par.ok) return aheadNot(`a second gate (engines.${engine}.gates) is in use`);
+    const ok = nextLanes(group);
     const c = ok.length ? chainOnTarget(repo, rulesGreen.head, ok, `${id}-ahead`, engine, { union }) : { included: [] };
     if (c.error || !c.included.length) return aheadNot(`no lane waits for the next train${c.error ? ` (${c.error})` : ''}`);
     try { return aheadStart({ root, engine, repo, target, head: rulesGreen.head, next: c.head, lanes: c.included, cfg: rcfg, from: fromAll, extraFrom: laneSources(root, c.included), train: id, landLabel, env, log: aheadSay }); } catch (e) { return aheadNot(`it could not be started (${e.message})`); }
   };
   // Kept only when this land run landed the batch unchanged (the landed target has the checked head's rules key).
+  // 3.10 (l): the next batch's land run on gate 2 beside this one (harness/land-ahead.mjs): tried once per train, said when asked.
+  let la = null;
+  let laTried = false;
+  const laSay = (m) => log(`[unity-train] ${id}: the land run ahead ${m}`);
+  const treeAt = (c) => out(git(repo, 'rev-parse', `${c}^{tree}`));
+  const laBegin = async (group, landLabel, aHead0, tip) => {
+    laTried = true;
+    const use = landAheadUse({ root, engine, cfg: s.cfg, admit: parallelNow(root, engine, s.cfg, env).admit, probeOk: probeHonoured(root, engine, s.cfg), env });
+    if (!use.ok) { laSay(`did not start: ${use.why}`); return null; }
+    const aHead = aHead0 || chainOnTarget(repo, tip, group, id, engine, { union }).head;
+    const c = aHead ? chainOnTarget(repo, aHead, nextLanes(group), `${id}-land-ahead`, engine, { union }) : { error: 'this batch could not be merged' };
+    if (c.error || !c.included?.length) { laSay(`did not start: no lane waits for the next train${c.error ? ` (${c.error})` : ''}`); return null; }
+    const play = playSelection({ changed: changedPaths(repo, aHead, c.head), cfg: s.cfg, full: false, fixtures: playFixtures(root, engine) });
+    try { return await landAheadStart({ root, engine, repo, target, aHead, next: c.head, lanes: c.included, cfg: s.cfg, told: playEnvOf(play, engine), many: s.many, train: id, landLabel, env, log: laSay }); } catch (e) { laSay(`did not start: ${e.message}`); return null; }
+  };
   const aheadSettle = async (r, why = '') => {
+    if (la) {
+      const h = la;
+      la = null;
+      let keep = false;
+      if (!why) { try { keep = r?.status === 'pass' && Boolean(r.newTip) && treeAt(r.newTip) === treeAt(h.aHead); } catch { keep = false; } }
+      for (const l of await landAheadVerdict(root, engine, { keep, why: why || (r?.status === 'pass' ? `${target} did not land as this batch's tree` : `the land run ended ${r?.status || 'without an answer'}`) })) laSay(l);
+    }
     if (!ahead) return;
     const h = ahead;
     ahead = null;
@@ -1685,6 +1699,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     };
     let r = null;
     let knownRedUsed = null;
+    let verified = null;
     try {
       for (let a = 0; ; a += 1) {
         // 2.97: a rules check that passed in this train and is not used here is said once, with why.
@@ -1716,11 +1731,12 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         else if (play.mode === 'skip') log(`[unity-train] ${id}: play stage skipped: ${play.why}`);
         // 2.85: a full play stage says why, naming the paths no play.focus.map entry takes.
         else if (play.unmatched?.length) { log(`[unity-train] ${id}: play stage in full: ${play.why}`); res.playUnmatched = play.unmatched; if (!dryRun) noteUnmatched(root, engine, { train: id, paths: play.unmatchedAll }); }
-        const playEnv = { STUDIO_PLAY_MODE: play.mode, ...(play.mode === 'focus' ? { STUDIO_PLAY_FILTER: play.filter, ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: `-testFilter "${play.filter}"` } : {}) } : {}) };
+        if (play.mode === 'focus' && play.unmatchedAll?.length && !dryRun) noteUnmatched(root, engine, { train: id, paths: play.unmatchedAll, mode: 'smoke' });
+        const playEnv = playEnvOf(play, engine);
         const landEnv = { ...env, STUDIO_GATE_PRIORITY: 'landing', ...(fullWhy ? { STUDIO_LAND_FULL: '1', ...(opts.part ? { STUDIO_LAND_PART: opts.part } : {}) } : checked ? { STUDIO_RULES_GREEN: '1', STUDIO_RULES_MODE: kept0 ? 'full' : greenUsed ? rulesGreen.mode : again.mode } : {}), ...playEnv };
         if (play.mode !== 'focus') { delete landEnv.STUDIO_PLAY_FILTER; delete landEnv.STUDIO_UNITY_PLAYMODE_ARGS; }
         // What the harness tells a land script is its own: nothing of these comes from the train's environment.
-        for (const k of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT', 'STUDIO_LAND_RETRY_TESTS_PLAY', 'STUDIO_LAND_PROBE', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_EDITOR_SERVICE', 'STUDIO_EDITOR_SERVICE_CLI', ...(opts.part ? [] : ['STUDIO_LAND_PART'])]) delete landEnv[k];
+        for (const k of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT', 'STUDIO_LAND_RETRY_TESTS_PLAY', 'STUDIO_LAND_PROBE', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_VERIFIED', 'STUDIO_EDITOR_SERVICE', 'STUDIO_EDITOR_SERVICE_CLI', ...(opts.part ? [] : ['STUDIO_LAND_PART'])]) delete landEnv[k];
         // 2.86: the target alone lands nothing (a probe or the full run).
         if (noLand) landEnv.STUDIO_LAND_PROBE = '1';
         // Names from the Edit or Play Mode stage only: the rules tests need no run in a run that lands nothing.
@@ -1741,6 +1757,14 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         // The warm editor (engines.<x>.warm, harness/editor-service.mjs): offered to the land script, never required. Not healthy after one restart:
         // the variables stay unset (the cold path) and engine.warm.fallback says why.
         if (s.cfg.warm && !dryRun) { try { Object.assign(landEnv, await (await import('./editor-service.mjs')).warmLandEnv({ root, engine, cfg: s.cfg, env, log })); } catch { /* the cold path */ } }
+        // 3.10 (l): the very tree a land run ahead on gate 2 passed: the land script is told so and may land it without its tests.
+        if (a === 0 && !noLand && !fullWhy && !opts.retry && group.length && !dryRun && landAheadAsked(s.cfg)) {
+          const c = merged ? null : chainOnTarget(repo, tip, group, id, engine, { union });
+          const nHead = merged || (c.error || c.conflictTarget.length || c.deferred.length ? null : c.head);
+          verified = nHead ? await landAheadFor(root, engine, { train: id, repo, head: nHead, told: landEnv, cfg: s.cfg, log: laSay }) : null;
+          if (verified) { ref = ref || `${UNITY_REF_PREFIX}${id}`; if (git(repo, 'update-ref', `refs/heads/${ref}`, nHead).status !== 0) verified = null; else arg = s.many ? { branches: [ref] } : { branch: ref }; }
+        }
+        if (verified) landEnv.STUDIO_LAND_VERIFIED = verified.tree;
         const rt = opts.retry || null;
         if (rt) {
           landEnv.STUDIO_LAND_RETRY = '1';
@@ -1761,7 +1785,12 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         // answers with an error or not-run code, does not honour STUDIO_LAND_ONLY.
         let decided = null;
         let stagesBefore = [];
-        if (compileOn && !compileOff && !rt && !alone && !compiledGroups.has(gkey) && !(group.length === 1 && compiledLanes.has(group[0].task))) {
+        // 3.1: a group whose tree on this tip compiled green with the same land command before (any train) is not compiled again.
+        const cfKey = `land:${s.cfg.land}`;
+        const cfTree = compileOn && queueCompileOn(s.cfg) && !alone && !rt && !verified ? (() => { const c = merged ? { head: merged } : chainOnTarget(repo, tip, group, id, engine, { union }); return c.head ? out(git(repo, 'rev-parse', `${c.head}^{tree}`)) : ''; })() : '';
+        const cfGreen = cfTree && !compiledGroups.has(gkey) ? compiledGreen(root, engine, { tree: cfTree, command: cfKey }) : null;
+        if (cfGreen) { compiledGroups.add(gkey); ev('compile', id, `compile check of ${gkey}: not run: the same tree on ${target} at ${short(tip)} compiled green with the land command (${cfGreen.by || '?'}, ${String(cfGreen.at).slice(0, 16)})`, { agent: by, status: 'ok', meta: { status: 'reused', tree: cfTree, lanes: group.map((l) => l.task) } }); log(`[unity-train] ${id}: compile check of ${gkey} not run: ${cfTree.slice(0, 10)} compiled green before (${cfGreen.by || '?'})`); }
+        if (compileOn && !compileOff && !rt && !verified && !alone && !compiledGroups.has(gkey) && !(group.length === 1 && compiledLanes.has(group[0].task))) {
           update({ stage: 'compile', now: `compile check: ${group.map((l) => l.task).join(', ')}${fullWhy ? ' (the daily full land run comes after it)' : ''}` });
           log(`[unity-train] ${id}: compile check (STUDIO_LAND_ONLY=compile) of ${group.map((l) => l.task).join(', ')}, up to ${compileMin} min`);
           const c0 = Date.now();
@@ -1786,6 +1815,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
             res.runs += 1;
           } else if (rc.status === 'pass') {
             compiledGroups.add(gkey); for (const l of group) compiledLanes.add(l.task);
+            if (cfTree) noteCompiled(root, engine, { tree: cfTree, command: cfKey, status: 'pass', tasks: group.map((l) => l.task), target: tip, by: `train ${id}` });
             stagesBefore = [{ name: 'compile', status: 'pass', seconds: secs }];
             ev('compile', id, `compile check of ${gkey}: passed in ${secs} s; the land run starts now${fullWhy ? ' (the daily full run)' : ''}`, { agent: by, status: 'ok', meta: { status: 'pass', seconds: secs, lanes: group.map((l) => l.task), ...(fullWhy ? { full: true } : {}) } });
             update({ stage: 'land', now: `compile check passed in ${secs} s; ${runText} starts now: ${group.map((l) => l.task).join(', ')}` });
@@ -1801,8 +1831,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           // 2.94: the next batch's rules check beside this land run (rules.ahead), once per train, only for the checked batch.
           // 2.97: with rules.ahead on, every land run says whether it started and why not (rcfg is null on a dry run).
           if (rcfg?.ahead) { if (aheadTried) aheadNot('it was already tried in this train', false); else if (!greenUsed) aheadNot(`the rules green was not used: ${kept0 && rulesGreen ? 'a kept full pass told this land run instead' : lost}`); else { aheadTried = true; ahead = aheadBegin(group, label); } }
+          if (!laTried && !verified && !noLand && !fullWhy && !rt && landAheadAsked(s.cfg) && group.length === set.length && group.every((l) => set.some((x) => x.task === l.task))) la = await laBegin(group, label, merged, tip);
           const l0 = Date.now();
-          r = await land({ engine, ...arg, task: gkey, label, env: landEnv, log, ...(fullWhy && opts.timeoutMin ? { timeoutMin: opts.timeoutMin } : nameRun ? { timeoutMin: nameMin } : {}), ...(stagesBefore.length ? { stagesBefore } : {}), ...(ahead ? { onOom: () => aheadSettle(null, 'the land run died out of memory; it is ended before the land run is tried once more, and not started again in this train') } : {}) });
+          r = await land({ engine, ...arg, task: gkey, label, env: landEnv, log, ...(fullWhy && opts.timeoutMin ? { timeoutMin: opts.timeoutMin } : nameRun ? { timeoutMin: nameMin } : {}), ...(stagesBefore.length ? { stagesBefore } : {}), ...(ahead || la ? { onOom: () => aheadSettle(null, 'the land run died out of memory; it is ended before the land run is tried once more, and not started again in this train') } : {}) });
           res.runs += 1;
           landRuns += 1;
           // The run says how long it waited (waitMs); else the wall time not in its own ms.
@@ -1881,6 +1912,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const now = headOf(repo, target);
       const missing = group.filter((l) => !isAncestor(repo, l.head, now));
       if (missing.length) return { ...r, status: 'error', ok: false, why: `the land command said pass, but ${target} (now ${short(now)}) doesn't contain ${missing.map((l) => `${l.branch} at ${short(l.head)}`).join(', ')}: nothing was closed` };
+      if (verified) laSay(landAheadLanded(root, engine, { used: verified, r, repo, newTip: now }));
       return { ...r, newTip: now, ...(again?.green ? { rulesHead: again.head, rulesMode: again.mode } : {}) };
     }
     return r;
@@ -1940,6 +1972,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}) } });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
     if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
+    // 3.10 (q): studio commands after the landing (engines.<x>.onLanded); detached, never throws into the train.
+    if (!dryRun) afterJobs.push(import('./land-hooks.mjs').then((m) => m.onLandedStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, env })).catch(() => {}));
   };
   /** Refused or error: nobody is blamed, every branch left waits (stays queued). */
   let held = null;
@@ -2531,7 +2565,10 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   if (!quiet) { try { lines.push(autoLine(root, engine)); } catch { /* the queue lines stand */ } }
   { const nj = rulesIdleLine(root, engine); if (nj) lines.push(nj); }
   { const ah = aheadLine(root, engine); if (ah) lines.push(ah); }
+  try { const s0 = unityTrainSettings(root, engine); const qcl = queueCompileLine(root, engine, s0.error ? null : headOf(s0.repo, s0.target)); if (qcl) lines.push(qcl); } catch { /* the queue lines stand */ }
+  { const la = landAheadLine(root, engine); if (la) lines.push(la); }
   for (const l of slowLines(root, engine)) lines.push(`Rules check running slow: ${l}`);
+  for (const l of hangLines(root, engine)) lines.push(`Hang watch: ${l}`);
   // 2.96 (a): each sampled run going on now, with its numbers and its reservation.
   try { lines.push(...runningLines(root)); } catch { /* the queue lines stand */ }
   { const tr = targetRedLine(root, engine); if (tr) lines.push(tr); }
@@ -2556,6 +2593,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log(JSON.stringify({ ok: r.ok, message: r.message, error: r.error || null }));
     process.exit(r.ok ? 0 : 1);
   }
+  // 3.10 (i): `play-map [--engine x] [--apply]`: the recorded gaps with their cost; --apply writes a studio proposal.
+  if (argv[0] === 'play-map') { const r = playMap(mainRoot(), { engine: flagOf(argv)('engine') || 'unity', apply: argv.includes('--apply') }); console.log(r.text); process.exit(r.code); }
   // 2.85: `play-plan [--engine x] [--branch b | --paths a,b] [--json]`: what a batch's Play Mode stage would run, and why (read-only).
   if (argv[0] === 'play-plan') {
     const fl = flagOf(argv);

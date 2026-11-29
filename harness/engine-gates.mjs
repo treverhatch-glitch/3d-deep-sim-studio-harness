@@ -91,12 +91,13 @@ export async function setEngineParallel(root, { engine, on, by = '', why = '', e
 
 /**
  * One land run on gate k in its own process (harness/unity-gate.mjs --json --gate k, args: --branch b or --branches b), so two can run at once and each takes
- * its own machine:heavy admission. Resolves to the gate's result, or { status: 'error', why } when it gave none.
+ * its own machine:heavy admission. Resolves to the gate's result, or { status: 'error', why } when it gave none. onChild(child): its process.
  */
-export function runGateChild({ root, engine, gate, args = [], env, timeoutMs = 0 }) {
+export function runGateChild({ root, engine, gate, args = [], env, timeoutMs = 0, onChild = null }) {
   return new Promise((resolve) => {
     let outText = '';
     const child = spawn(process.execPath, [path.join(HERE, 'unity-gate.mjs'), '--json', '--engine', engine, ...args, '--gate', String(gate)], { cwd: root, env, windowsHide: true });
+    onChild?.(child);
     const timer = timeoutMs > 0 ? setTimeout(() => { try { child.kill(); } catch {} }, timeoutMs) : null;
     child.stdout.on('data', (d) => { outText += d; if (outText.length > 4 * 1024 * 1024) outText = outText.slice(-1024 * 1024); });
     child.stderr.on('data', () => {});

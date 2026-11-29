@@ -20,7 +20,7 @@ The harness starts Claude only through the Claude Code CLI (`claude -p --output-
 Claude Code's own auto-compaction still applies inside a session.
 
 ## 3. Skills that load on demand
-`.claude/skills/` holds `godot-scene-edit`, `gdunit-run`, `web-build-deploy`, `asset-import` and `producer-playbook`. Claude Code shows only their names and one-line descriptions until a task needs one. The Producer's items 12 to 20 moved from its kickoff into `producer-playbook`, so its kickoff is shorter. Other tools are told to open a skill's SKILL.md when the task matches.
+`.claude/skills/` holds `godot-scene-edit`, `gdunit-run`, `web-build-deploy` and `producer-playbook`. Claude Code shows only their names and one-line descriptions until a task needs one. The Producer's items 12 to 20 moved from its kickoff into `producer-playbook`, so its kickoff is shorter. Other tools are told to open a skill's SKILL.md when the task matches.
 
 ## 4. Claude Code hooks (`.claude/settings.json`)
 - `trim-output.mjs` (PostToolUse, Bash): output over 120 lines or 12k characters is cut to the failure lines (with one line of context) plus the last 40 lines. The full text is kept in `.studio/trimmed/`. `STUDIO_TRIM=off` or `STUDIO_TRIM_LINES=<n>`.

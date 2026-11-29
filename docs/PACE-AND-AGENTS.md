@@ -142,7 +142,6 @@ npm run agent -- logs audio-1                        # its output so far
   - Release & Store: release-manager
   - Devlog: devlogger
   - Engine Bay: engine-porter, engine-worker (and any session on an engine track)
-- The run report's **Staffing** section lists who was hired, by whom, into which room, how long they worked, and their tokens.
 - In a frozen clone, `STUDIO_CLAUDE_BYPASS=1` lets claude agents run without permission prompts.
 
 ## Questions with a deadline
@@ -152,7 +151,7 @@ npm run ask -- "Which floor first?" --options "Cubicle,Food court" --default Cub
 ```
 
 The question shows under **Needs you** (`npm run digest`, Studio Status) and is answered with `npm run ask -- answer`. If nobody answers
-in time, the default applies, logged in `studio/decisions/decided-without-you.md` and the run report;
+in time, the default applies, logged in `studio/decisions/decided-without-you.md`;
 the dev can reverse it. Signing, pillars and deleting never get a deadline.
 
 Every ask resolves (2.85). A question with a `--default` and no `--timeout` gets `STUDIO_ASK_TIMEOUT_H` (4) hours, then

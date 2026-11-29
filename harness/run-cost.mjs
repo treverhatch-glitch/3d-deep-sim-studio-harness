@@ -19,6 +19,7 @@ import { sampleCpuBusy } from './machine.mjs';
 import { readFreeGb, floorGbOf } from './rules-parts.mjs';
 import { sleepSync, numSplit as num } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
+import { hangOf } from './hang.mjs';
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const PEAK_RUNS = 5;
@@ -60,7 +61,9 @@ export function runSample(root, engine, kind, { label = null } = {}) {
     const dir = samplesDir(root, engine);
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${Date.now()}-${process.pid}-${++seq}-${String(kind).replace(/[^A-Za-z0-9.-]+/g, '_').slice(0, 60)}.csv`);
-    return { file, meta: { kind, engine, ...(label ? { label: String(label).slice(0, 120) } : {}) }, everyMs: cfg.everyMs };
+    // 3.10 (k): the kind's hang watch (engines.<x>.hang), carried by the run's own sampler.
+    const hang = hangOf(root, engine, kind);
+    return { file, meta: { kind, engine, ...(label ? { label: String(label).slice(0, 120) } : {}), ...(hang ? { hang } : {}) }, everyMs: cfg.everyMs, ...(hang ? { hang } : {}) };
   } catch { return null; }
 }
 
@@ -76,7 +79,7 @@ export function readRun(file) {
     const f = l.split(',');
     if (f.length < 8 || !/^\d+$/.test(f[0])) continue;
     const v = f.map((x) => (x === '' ? NaN : Number(x)));
-    if (Number.isFinite(v[5])) rows.push({ t: v[0], availGb: v[1], commitUsedGb: v[2], commitLimitGb: v[3], cpuPct: v[4], treeGb: v[5], treeCpuPct: v[6], procs: v[7] });
+    if (Number.isFinite(v[5])) rows.push({ t: v[0], availGb: v[1], commitUsedGb: v[2], commitLimitGb: v[3], cpuPct: v[4], treeGb: v[5], treeCpuPct: v[6], procs: v[7], outB: f.length > 8 ? v[8] : NaN });
   }
   return meta ? { file, id: path.basename(file, '.csv'), meta, rows, end } : null;
 }

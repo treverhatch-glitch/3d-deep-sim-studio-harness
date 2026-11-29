@@ -478,7 +478,7 @@ export function importCcusage({ run = spawnSync, now = Date.now() } = {}) {
   try {
     plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'studio', 'plugins.json'), 'utf8')).plugins.find((p) => p.id === 'ccusage');
   } catch {}
-  if (!plugin?.enabled) return { ok: false, message: 'The ccusage plugin is off. Turn it on first: node harness/plugins.mjs enable ccusage' };
+  if (!plugin?.enabled) return { ok: false, message: 'The ccusage plugin is off. Turn it on first: set "enabled": true for ccusage in studio/plugins.json' };
   const custom = process.env.STUDIO_CCUSAGE_CMD;
   const r = custom ? run(custom, { shell: true, encoding: 'utf8', timeout: 120000, cwd: REPO_ROOT }) : run(plugin.ledger.command, plugin.ledger.args, { encoding: 'utf8', timeout: 120000, cwd: REPO_ROOT, shell: process.platform === 'win32' });
   let data;

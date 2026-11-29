@@ -2,10 +2,10 @@
  * harness/studio-passes.mjs — the studio's timed passes, run by the supervisor's loop.
  *
  * - "watch", every STUDIO_WATCH_INTERVAL s (300): the watch pass (harness/watch.mjs), the retro, the learn pass, the
- * run report, the Director's daily ping and the heartbeat of named agents (harness/heartbeat.mjs; each *IfDue keeps its own due date);
+ * Director's daily ping and the heartbeat of named agents (harness/heartbeat.mjs; each *IfDue keeps its own due date);
  * - "gamedev", every STUDIO_GAMEDEV_INTERVAL s (180; 0 turns it off): the watchdog pass (harness/watchdog.mjs).
  * STUDIO_WATCH_INTERVAL=0 turns off the watch pass only; the watchdog (ends stalled sessions, files rescues), retro,
- * learn pass and run report still run, checked every 300 s. A group first runs one full interval after the supervisor
+ * and learn pass still run, checked every 300 s. A group first runs one full interval after the supervisor
  * started, never in a dry run. Each pass has its own try/catch: one that throws is logged and the others still run.
  * The flow pass is not here: the supervisor's own loop runs it (fill: false).
  */
@@ -46,10 +46,6 @@ export async function timedPasses({ now = Date.now(), since = now, last = {}, en
         const learned = (await pick('learnIfDue', './learn.mjs'))();
         if (learned) log(`[learn] rewrote ${learned.file}${learned.backup ? `; backed up to ${learned.backup}` : ''}`);
       });
-      await one('run-report', async () => {
-        const report = (await pick('runReportIfDue', './run-report.mjs'))();
-        if (report?.ok) log(`[run-report] updated ${report.dest}`);
-      });
       await one('director', async () => {
         const dir = (await pick('dailyPingIfDue', './director.mjs'))();
         if (dir) log(`[director] daily ping: ${dir.task}${dir.start?.started ? ' (Director started)' : ''}`);
@@ -57,6 +53,10 @@ export async function timedPasses({ now = Date.now(), since = now, last = {}, en
       await one('heartbeat', async () => {
         const hb = (await pick('heartbeatPass', './heartbeat.mjs'))();
         if (hb?.actions?.length) log(`[heartbeat] ${hb.actions.join(' | ')}`);
+      });
+      await one('outside', async () => {
+        const op = (await pick('outsidePass', './outside.mjs'))({ notice: (await import('./comm-notice.mjs')).queueNotice });
+        if (op?.actions?.length) log(`[outside] ${op.actions.join(' | ')}`);
       });
     });
   }

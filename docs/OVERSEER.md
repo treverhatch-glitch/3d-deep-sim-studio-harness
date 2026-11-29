@@ -165,3 +165,6 @@ The harness doesn't launch the overseer and so doesn't set its model: this is th
 **What the overseer is not for.** It does not build game tasks itself, does not answer for the owner on the human-only
 list, and does not keep a private picture of the studio: what it knows goes into briefs, pitfalls, notes and the
 workaround log, where the crew and the next overseer session can read it.
+
+**Work done outside the harness.** A model made in an outside tool, research by a cloud agent or a person's review is
+queued as an outside item, claimed, delivered into an inbox, checked and approved: docs/OUTSIDE-WORK.md.

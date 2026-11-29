@@ -23,7 +23,7 @@ npm run task -- done <ID> --agent <the task's owner> --force --reason "<why, at 
 - `--agent` is the name that holds the task (only the owner of a claim can finish it).
 - `--reason` is required. Say what was skipped and why it's acceptable.
 - `--accepted-by` is a person's name. With both, the close is logged as accepted by that person (a `task.forced`
-  event naming the missing check, the reason and who accepted it), it shows in the run report, and **no** follow-up
+  event naming the missing check, the reason and who accepted it), and **no** follow-up
   task is opened.
 - Without `--accepted-by`, the task is "done (pending)". The lane moves on, an approval card waits, and the Producer
   gets a P1 `Check forced done` task to run the skipped check.

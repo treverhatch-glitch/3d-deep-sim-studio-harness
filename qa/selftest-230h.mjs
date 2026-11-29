@@ -172,8 +172,6 @@ process.exit(1);`;
     const green = run(dir, 'node harness/ci-watch.mjs --sha abcdef1234567 --poll-sec 0', { STUDIO_GH: `"${fakeGreen}"`, STUDIO_CI_NOTIFY_CMD: notify });
     const rec2 = JSON.parse(fs.readFileSync(path.join(dir, '.studio', 'ci-watch.json'), 'utf8'));
     report('2.30h: a job that passes on its one re-run reads "green after one re-run", with no alert', green.status === 0 && rec2.state === 'green after one re-run' && !fs.existsSync(path.join(dir, 'notified.txt')), `${green.stdout}${green.stderr}`);
-    const al = probe(`import { ALERT_KINDS } from ${u('harness/alerts.mjs')}; console.log(JSON.stringify(ALERT_KINDS));`);
-    report('2.30h: ci.failed and a starved flow are phone-alert kinds', Array.isArray(al) && al.includes('ci.failed') && al.includes('director.flow.starved'), JSON.stringify(al));
   }
 
   // 7. A GDScript that doesn't parse fails the engine gate, by name.

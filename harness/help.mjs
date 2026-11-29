@@ -30,12 +30,12 @@ const GROUPS = [
     ['verify', 'the gates for everyday work (--deep adds the harness self-checks)'],
     ['golden -- --update', 'new hashes after a sim change; commit them with it'],
     ['play:browser', 'a bot plays the browser build'],
+    ['reach -- <file>…', 'is a code file reachable from the game? (built but not wired)'],
     ['release', 'everything, before a merge'],
   ]],
   ['Numbers and notes', [
     ['tokens', 'measured token use by role, model or agent (--since 5h)'],
     ['budget', 'quota marks and the last 5 hours'],
-    ['run-report', 'a report of the run'],
     ['notes -- add --kind bad "…"', 'record a harness problem'],
     ['overseer -- sheet', 'everything waiting on a person or the overseer, with the command for each'],
     ['workaround -- log "…" --why "…"', 'record a harness workaround (repeats open a harness task)'],

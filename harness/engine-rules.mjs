@@ -29,6 +29,7 @@ import { matchAny } from './merge-lane.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes } from './rules-times.mjs';
 import { slowStart, slowLines } from './rules-slow.mjs';
+import { retryHung, hangLines } from './hang.mjs';
 import { rulesKind, runSample, runNumbers, costLines, partMemory } from './run-cost.mjs';
 
 const on = (v) => /^(1|true|yes|on)$/i.test(String(v ?? '').trim());
@@ -786,15 +787,20 @@ function mapFilterOf(m, p) {
   return m.filter.replace(/\$([1-9])/g, (_, i) => vals[Number(i) - 1] ?? '').trim();
 }
 
-/** engines.<x>.play.focus = { map, smoke, join (";": the Unity Test Framework's separator), ignore, skip }, or null (not set or unusable). */
+/**
+ * engines.<x>.play.focus = { map, smoke, join (";": the Unity Test Framework's separator), ignore, skip, view, unmatched }, or
+ * null (not set or unusable). view: regexes of view-only files, they select the smoke. unmatched: "full" (default) or "smoke".
+ */
 export function playFocusConfig(cfg = {}) {
   const f = cfg?.play && typeof cfg.play === 'object' ? cfg.play.focus : null;
   if (!f || typeof f !== 'object') return null;
   const map = (Array.isArray(f.map) ? f.map : []).filter((m) => m && typeof m.match === 'string' && typeof m.filter === 'string').map((m) => ({ match: m.match, filter: m.filter }));
   // play.focus.skip: paths that need no Play Mode run; a config with only skip is usable.
   const skip = ignoreList(f.skip);
-  if (!map.length && !skip.length) return null;
-  return { map, smoke: typeof f.smoke === 'string' ? f.smoke.trim() : '', join: typeof f.join === 'string' && f.join ? f.join : ';', ignore: ignoreList(f.ignore), skip };
+  const view = ignoreList(f.view);
+  const unmatched = f.unmatched === 'smoke' ? 'smoke' : 'full';
+  if (!map.length && !skip.length && !view.length && unmatched === 'full') return null;
+  return { map, smoke: typeof f.smoke === 'string' ? f.smoke.trim() : '', join: typeof f.join === 'string' && f.join ? f.join : ';', ignore: ignoreList(f.ignore), skip, view, unmatched };
 }
 
 /** 2.85: the paths no map entry takes (focusFilters stops at the first), in order. */
@@ -838,16 +844,37 @@ export function playSelection({ changed = [], cfg = {}, full = false, fullWhy = 
     skipped = sk.ignored.length;
     rest = sk.kept;
   }
-  const ff = focusFilters({ changed: rest, map: pf.map, smoke: pf.smoke, join: pf.join });
+  // play.focus.view paths, and (unmatched: "smoke") paths no map entry takes, select the smoke filter instead of the full stage.
+  const vw = ignoreSplit(rest, pf.view);
+  for (const b of vw.bad) if (!bad.ignoreBad) bad.ignoreBad = [b]; else if (!bad.ignoreBad.includes(b)) bad.ignoreBad.push(b);
+  const smokeOk = !!pf.smoke && PLAY_FILTER_SAFE.test(pf.smoke);
+  let mapped = vw.kept;
+  let smokePaths = vw.ignored.slice();
+  let ff = focusFilters({ changed: mapped, map: pf.map, smoke: pf.smoke, join: pf.join });
+  let gaps = [];
+  if (!ff.ok && pf.unmatched === 'smoke' && smokeOk) {
+    gaps = ff.unmatchedAll;
+    smokePaths = [...smokePaths, ...ff.unmatchedAll];
+    mapped = mapped.filter((p) => !ff.unmatchedAll.includes(p));
+    ff = focusFilters({ changed: mapped, map: pf.map, smoke: pf.smoke, join: pf.join });
+  }
   if (!ff.ok) {
     // 2.85: name every path no map entry takes (up to 5), so a studio can see what to add to its map.
-    const um = unmappedPaths(rest, pf.map);
-    return fullSel(`${um.length} changed path(s) match no play.focus.map entry: ${um.slice(0, 5).join(', ')}${um.length > 5 ? ', ...' : ''}${pf.map.length ? '' : ' (play.focus has no map)'}`, { unmatched: um.slice(0, 5), unmatchedAll: um, unmatchedCount: um.length, ...bad });
+    const um = unmappedPaths(mapped, pf.map);
+    const why = pf.unmatched === 'smoke' ? ' (play.focus.unmatched is "smoke" but there is no usable play.focus.smoke, so the stage runs in full)' : '';
+    return fullSel(`${um.length} changed path(s) match no play.focus.map entry: ${um.slice(0, 5).join(', ')}${um.length > 5 ? ', ...' : ''}${pf.map.length ? '' : ' (play.focus has no map)'}${why}`, { unmatched: um.slice(0, 5), unmatchedAll: um, unmatchedCount: um.length, ...bad });
   }
+  if (smokePaths.length && !smokeOk) return fullSel(`${smokePaths.length} changed path(s) are view-only (play.focus.view) but there is no usable play.focus.smoke: ${smokePaths.slice(0, 5).join(', ')}${smokePaths.length > 5 ? ', ...' : ''}`, bad);
   if (!ff.filter) return fullSel('the filter is empty', bad);
   if (!PLAY_FILTER_SAFE.test(ff.filter)) return fullSel(`refused the filter "${ff.filter.slice(0, 120)}": only letters, digits, space and _ . ; | ~ = ! ( ) * - may reach the land command`, { refused: true, ...bad });
   const expectMin = filterMinutes(ff.filter, fixtures);
-  return { mode: 'focus', filter: ff.filter, why: `${rest.length} changed path(s) ${skipped ? `mapped by play.focus, ${skipped} more need no Play Mode (play.focus.skip)` : 'all mapped by play.focus'}${ig.ignored.length ? ` (${ig.ignored.length} more left out by play.focus.ignore)` : ''}${expectMin == null ? '' : `; about ${expectMin} min expected`}`, ...(expectMin == null ? {} : { expectMin }), ...bad };
+  const more = `${ig.ignored.length ? ` (${ig.ignored.length} more left out by play.focus.ignore)` : ''}${expectMin == null ? '' : `; about ${expectMin} min expected`}`;
+  const extra = { ...(expectMin == null ? {} : { expectMin }), ...bad };
+  if (smokePaths.length) {
+    const parts = [mapped.length ? `${mapped.length} mapped by play.focus` : '', skipped ? `${skipped} need no Play Mode (play.focus.skip)` : '', `${smokePaths.length} went to the smoke filter because they are view or unmatched (${smokePaths.slice(0, 5).join(', ')}${smokePaths.length > 5 ? ', ...' : ''})`].filter(Boolean);
+    return { mode: 'focus', filter: ff.filter, why: `${parts.join('; ')}${more}`, smokePaths, unmatchedAll: gaps, ...extra };
+  }
+  return { mode: 'focus', filter: ff.filter, why: `${rest.length} changed path(s) ${skipped ? `mapped by play.focus, ${skipped} more need no Play Mode (play.focus.skip)` : 'all mapped by play.focus'}${more}`, ...extra };
 }
 
 /**
@@ -1094,6 +1121,17 @@ function shardKey(ctx, sha, part, print) {
     return k.key ? `shard:reads:${k.key}|loose:${looseKey(ctx, sha)}` : null;
   }
   return `shard:tree:${rulesKey({ repo: ctx.repo, sha, cfg, sel: { mode: 'focus', filter: part.filter, command: part.command }, print })}`;
+}
+
+/**
+ * 3.10 (r): the key a focus part's green is kept under. With rules.shards.keep "reads" it is that shard's own key (shardKey),
+ * so a focus check, a full sharded check, the check ahead and a re-check share one set of greens; else the 2.86 part key.
+ */
+function focusPartKey(ctx, sha, p, print) {
+  const { cfg } = ctx;
+  if (cfg.shards?.keep !== 'reads') return partKey(ctx, sha, p).key;
+  const sp = (shardList(ctx, sha) || []).find((x) => x.filter === p.filter) || { ...p, whole: p.smoke || (!p.map.length && !p.names.length), command: cfg.shards.test.split('{filter}').join(p.filter) };
+  return shardKey(ctx, sha, sp, print);
 }
 
 /** 2.95: with rules.shards.keep "reads", is the backstop due (a sharded run that reuses no green from another tree)? '' or why. */
@@ -1489,9 +1527,11 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     // 2.98: a build fault (rules.infra) is not a test result: the command runs once more, alone; twice ends "not judged".
     const runJudged = (command, label, smpOf = () => null) => {
       for (let a = 0; ; a += 1) {
-        const smp = smpOf();
-        const r = runLimitedSync(command, { sample: smp, cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv });
+        let smp = null;
+        // 3.10 (k): a hung run is ended and run once more; hung again, it is not judged (harness/hang.mjs).
+        const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, train: id, log });
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
+        if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
         if (j?.status !== 'infra') return { r, text, smp };
         if (a) return { r, text, smp, notJudged: j.line };
@@ -1628,7 +1668,7 @@ export function rulesGate(o = {}) {
   const run = (a) => { const r = run0(a); if (r?.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged }); return r; };
   try { return gateRun({ ...o, run }); } catch (e) {
     if (!e?.notJudged) throw e;
-    const why = `not judged: ${e.notJudged} (a build fault twice, not a test result): no lane is narrowed or handed back, the batch stays queued`;
+    const why = `not judged: ${e.notJudged} (${/\bhung\b/.test(e.notJudged) ? 'a hang' : 'a build fault twice'}, not a test result): no lane is narrowed or handed back, the batch stays queued`;
     o.log?.(`[engine-rules] ${o.engine || 'unity'}: ${why}`);
     return { ran: false, skipped: true, notJudged: e.notJudged, kept: (o.lanes || []).slice(), dropped: [], runs: 0, ms: 0, why, mode: 'full', filter: '', ...(o.batchOnly ? { ahead: 'not-judged' } : {}) };
   }
@@ -1702,7 +1742,10 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
   const groupSecs = new Map();
   const measuredRuns = []; // 2.96 (a): each sampled run's numbers, for the engine.rules event
   // 2.86: results kept per part (perPartOn): a part with a kept green at a commit is not run there again.
-  const perPart = perPartOn(cfg) && sel.mode === 'focus';
+  // 3.10 (r): with rules.shards.keep "reads" a focus check is kept per shard too (focusPartKey), whatever runs it.
+  const byShard = cfg.shards?.keep === 'reads';
+  const perPart = (perPartOn(cfg) || byShard) && sel.mode === 'focus';
+  const freshDue = perPart && byShard && useCache ? shardsFreshDue(root, engine, cfg) : '';
   const ctx = perPart ? partContext({ repo, cfg, names: sys?.names || [], src }) : null;
   const allParts = perPart ? selectionParts(sel, cfg) : [];
   if (perPart) res.parts = allParts.length;
@@ -1715,13 +1758,18 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     if (useCache && keptFull(root, engine, { repo, sha, cfg, print: res.inputs })) { res.reused += ps.length; log(`[engine-rules] ${engine}: a kept full pass of ${short(sha)} answers every part (${what}): not run again`); return { status: 'pass', why: 'a kept full pass of this tree', cached: true, mode: 'focus', allKept: true }; }
     const todo = [];
     const keys = {};
+    const tree = byShard ? out(git(repo, 'rev-parse', '--verify', '--quiet', `${sha}^{tree}`)) : '';
     for (const p of ps) {
-      const k = partKey(ctx, sha, p);
-      if (useCache && keptPart(root, engine, k.key)) { res.reused += 1; log(`[engine-rules] ${engine}: rules part ${p.filter} pass kept for ${short(sha)} (${what}; a kept green of what this part reads: not run again)`); continue; }
+      const k = focusPartKey(ctx, sha, p, res.inputs);
+      const hit = useCache ? keptPart(root, engine, k) : null;
+      // As shardsRun: while the backstop is due, a green from another tree does not answer.
+      if (hit && !(freshDue && hit.tree !== tree)) { res.reused += 1; log(`[engine-rules] ${engine}: ${byShard ? `rules shard ${p.filter} pass kept for ${short(sha)} (${what}; ${hit.tree === tree ? 'this tree' : 'a green of what it reads, from another tree'}): not run again` : `rules part ${p.filter} pass kept for ${short(sha)} (${what}; a kept green of what this part reads: not run again)`}`); continue; }
       todo.push(p);
-      if (k.key) keys[p.filter] = k.key;
+      if (k) keys[p.filter] = k;
     }
-    if (!todo.length) return { status: 'pass', why: `every part has a kept green (${ps.length})`, cached: true, mode: 'focus', allKept: true };
+    if (!todo.length) { if (byShard) log(`[engine-rules] ${engine}: every shard of this focus check has a kept green (${ps.map((p) => p.filter).join(', ')}): no rules test runs for ${what}`); return { status: 'pass', why: `every part has a kept green (${ps.length})`, cached: true, mode: 'focus', allKept: true }; }
+    if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));
+    if (freshDue) log(`[engine-rules] ${engine}: rules.shards: this focus check reuses no green from another tree (${freshDue})`);
     const r = run({ engine, repo, sha, cfg, from, extraFrom, sel: { ...subSel(todo), partKeys: keys }, root, id, env, log, useCache, admit });
     // One part run alone is named as the red part (a run of several parts names its own red group when split).
     return r.status === 'red' && !r.part && todo.length === 1 ? { ...r, part: { filter: todo[0].filter, command: todo[0].command } } : r;
@@ -2004,9 +2052,10 @@ export async function rulesPlan(root, { engine = 'unity', branches = [], lanes: 
   const from = [...new Set([s.folder, s.cfg.gateWorktree ? path.resolve(root, s.cfg.gateWorktree) : null, s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : null, s.repo].filter(Boolean)), ...extraFrom];
   const median = rulesMinutes(root, engine);
   const res = { engine, target: s.target, tip, head: c.head, branches: c.included.map((l) => l.branch), left, selection: { mode: sel.mode, filter: sel.filter, why: sel.why, unmapped: sel.unmapped || [], pathsHint: Boolean(sel.pathsHint) }, focusBad: cfg.focusBad || [], perPart: false, parts: [], minutes: null };
-  if (sel.mode === 'focus' && perPartOn(cfg)) {
+  if (sel.mode === 'focus' && (perPartOn(cfg) || cfg.shards?.keep === 'reads')) {
     res.perPart = true;
     const ctx = partContext({ repo: s.repo, cfg, names: sys?.names || [], src: from });
+    const print = inputsPrint(cfg, from);
     const stats = partStats(root, engine);
     let secs = 0;
     let unknown = 0;
@@ -2015,10 +2064,9 @@ export async function rulesPlan(root, { engine = 'unity', branches = [], lanes: 
     const hand = Number(cfg.focus?.splitGb) > 0 ? Number(cfg.focus.splitGb) : 0;
     for (const [i, p] of picked.entries()) {
       const t = partKey(ctx, tip, p);
-      const h = partKey(ctx, c.head, p);
       const st = stats[p.filter] || null;
-      const onTarget = !t.exists ? 'new in the batch: not run on the target' : keptPart(root, engine, t.key) ? 'kept green' : 'runs';
-      const onBatch = keptPart(root, engine, h.key) ? 'kept green' : 'runs';
+      const onTarget = !t.exists ? 'new in the batch: not run on the target' : keptPart(root, engine, focusPartKey(ctx, tip, p, print)) ? 'kept green' : 'runs';
+      const onBatch = keptPart(root, engine, focusPartKey(ctx, c.head, p, print)) ? 'kept green' : 'runs';
       // 2.93: the target is asked only when the batch is red, so the estimate is the batch's runs.
       if (onBatch === 'runs') { const us = usualSeconds(root, engine, p.filter); if (us) secs += us; else unknown += 1; }
       res.parts.push({ filter: p.filter, target: onTarget, batch: onBatch, ...(st?.seconds ? { seconds: st.seconds } : {}), ...(mem.list[i].measured ? { gb: mem.list[i].gb } : {}), ...(mem.list[i].measured && hand && mem.list[i].gb > hand ? { overGb: hand } : {}) });
@@ -2123,6 +2171,7 @@ async function cli(argv) {
     { const fl = (await import('./unity-train.mjs')).fullLandLine(root, engine); if (fl) console.log(`[engine-rules] ${fl}`); }
     for (const l of partLines(root, engine)) console.log(`[engine-rules] ${l}`);
     for (const l of slowLines(root, engine)) console.log(`[engine-rules] running slow: ${l}`);
+    for (const l of hangLines(root, engine)) console.log(`[engine-rules] ${l}`);
     // 2.97: the check ahead: on or off, and its last outcome (started, kept, dropped, or why it did not start).
     const al = (await import('./rules-ahead.mjs')).aheadLast(root, engine);
     console.log(`[engine-rules] check ahead (rules.ahead): ${cfg.ahead ? 'on' : 'off'}; last: ${al ? `${al.outcome === 'not-started' ? `did not start: ${al.why}` : `${al.outcome}${al.why ? ` (${al.why})` : ''}`}, train ${al.train || '?'}, ${String(al.at).slice(0, 16)}${al.lent ? `; last lent ${al.lent.shards} shard green(s) to train ${al.lent.to}, which checked another tree` : ''}` : 'none yet'}`);

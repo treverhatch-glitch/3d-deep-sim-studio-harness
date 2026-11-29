@@ -4,6 +4,25 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.1.0] — 2026-11-29
+Lighter, measured, and built to land engine work without a person: the cuts a month of a real studio's records
+support, a bench for the train, and the overseer's thirteen requests. Details: docs/RELEASE-3.1.0.md.
+- **Removed:** the asset-finding pipeline (`scout`, `adapt`, `asset need`), task contracts, phone alerts, the
+  results-folder report, the plugins, `studio:restart`, `public-guard` and `causes` commands, four doc pages and 18
+  command aliases nothing named.
+- **A lane is compiled with the queue before it boards** (`queueCompile`); a clash is refused at hand-in, naming the
+  other lane. **View-only work runs the Play Mode smoke**, not the full stage (`play.focus.view`, `unmatched`).
+- **Work copies stop filling the disk:** measured sizes, idle clean copies of paused and queued tasks removed with
+  the branch kept (`dropQueued`, `disk.copiesMaxGb`), a sweeper for the owner's temp patterns (`disk.sweep`).
+- **A hung run is ended and retried** (`hang`), and agents get `engine -- runs` and `kill-hung`. **Lane checks** by
+  path (`laneChecks`). **A landing's results are scored and remembered** (`results`, `judge`, `alert`, `budgets`).
+- **Outside work** is queued, checked on delivery, approved and plugged in (`task add --kind outside`,
+  `task outside ...`). **One door for heavy jobs** (`machine.kinds`, `heavy -- jobs`). **Land ahead** on the second
+  gate (`landAhead`, off). **The supervisor wakes a watched agent** (`watch.heartbeats[].wake`); `onLanded` hooks.
+- **New:** `npm run bench:train` compares two releases on a made-up busy day. **Fixed:** a focus rules check reuses
+  shard greens; two launchers racing on Windows; a disk line that said a third of the truth.
+- **The online checks:** self-test shards cut by recorded time, 10 on Windows and 4 on Linux, each with a time limit.
+
 ## [3.0.0] — 2026-11-29
 Trains that leave full: the overseer's ten requests after two days on 2.99 (which had not made the train faster), and
 the maintainer's bar for 3.0. Details: docs/RELEASE-3.0.0.md.
@@ -61,25 +80,9 @@ take out what is replaced. Details: docs/RELEASE-2.98.0.md.
 - **Removed:** the whole-machine memory learning and the `rules.peak` reader (every run is sampled since 2.96: each
   part takes its own recent peak), the cached lane-copy size, the second slice path, two hand-written quota marks.
 
-## [2.97.0] — 2026-11-21
-What a day on the real machine showed (the overseer's 7 items after 2.96 ran for a day: 18 tasks landed in 8 hours).
-A green rules check was thrown away because a session edited a lane copy, and the land run ran the suite again.
-Details: docs/RELEASE-2.97.0.md.
-- **The rules green is judged by what lands:** a lane copy is read at the lane's commit, never from its working files.
-  A green that is not used, and a check ahead that does not start, each say why in one line; `rules show` prints the
-  check ahead's last outcome.
-- **The union merge accepts a line both lanes only lengthen** (a one-line list), and a refusal names the file and line.
-- **A land run waits for the memory of the kind it runs** (`land no-rules ...` or `land with-rules ...`), from that
-  kind's own sampled runs. A run too short to sample is stored as unknown, never as 0 GB.
-- **A red first test is narrowed by the words of its failure** with no setting: a name only one lane changes makes it
-  the first suspect. An `engines.<x>.blame` entry with `names` still wins.
-- **A drain means no new train,** and `drain off` starts the waiting one. A train that finds the harness changed
-  before it takes its lock starts again on the new code, once.
-- **The upgrade fetches before it merges,** and a branch other than the remote's main needs `--not-main`.
-- Harness code is 271 lines larger than 2.96 (18 files, one new module); no feature removed.
-
 ## Earlier releases (one line each; the full text is in git history: git log -p -- CHANGELOG.md)
 
+- **2.97.0** (2026-11-21): The rules green is judged by what lands (a lane copy read at its commit); the union merge for list files; memory kinds; a drain that restarts; the first failing test's blame.
 - **2.96.0** (2026-11-20): Measured memory and CPU per run, each rules test once per tree, a red rules check narrowed by the failing tests' names; held lanes left out before the pick; landing posts.
 - **2.95.0** (2026-11-18): The full rules check in shards (`rules.shards`, a green kept per shard) and a playtest build in one command; `Systems ON: n of m` on the status pages.
 - **2.94.0** (2026-11-18): The next batch is checked while the land run runs (`rules.ahead`); scorecards tell landed from closed; one count for "engine tasks that can start".

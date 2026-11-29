@@ -4,7 +4,7 @@
  *   npm run ci:watch [-- --sha <commit>] [--timeout-min 60] [--poll-sec 30] [--detach]
  * After a push (scripts/release-ship.mjs runs this itself; --detach runs it in the background after a hand push) it waits for
  * the GitHub Actions runs on that commit, re-runs the failed jobs once, and when a job is still red: emits ci.failed (a War
- * Room card, and a phone alert when alerts are on: npm run alerts); runs STUDIO_CI_NOTIFY_CMD if set (it gets CI_SHA, CI_STATE
+ * Room card); runs STUDIO_CI_NOTIFY_CMD if set (it gets CI_SHA, CI_STATE
  * and CI_SUMMARY in its environment); records .studio/ci-watch.json, which the War Room shows. Green: ci.green and the same
  * file. Needs the gh CLI (logged in); without it, says "CI not checked", never "green". STUDIO_GH points at another gh.
  * Never blocks an agent: it runs after the push, in its own process.

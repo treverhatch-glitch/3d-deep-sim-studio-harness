@@ -409,7 +409,7 @@ export async function gatherFacts({ now = Date.now(), dryRun = false, env = proc
   const runningTask = new Set(live.filter((s) => s.running && s.task).map((s) => s.task));
   for (const [sec, list] of [['inProgress', q.inProgress], ['backlog', q.backlog]]) {
     for (const t of list) {
-      if (!t.role || t.role === 'human') continue;
+      if (!t.role || t.role === 'human' || t.role === 'outside') continue;
       const meta = added.get(t.id) || {};
       let type = 'change';
       try { type = taskType(t); } catch {}

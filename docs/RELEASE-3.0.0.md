@@ -1,7 +1,7 @@
 # 3.0.0: trains that leave full (`docs/RELEASE-3.0.0.md`)
 
 The overseer's ten requests of 2026-11-28, after the studio on record had run 2.99.0 for two days, and the maintainer's
-own bar for 3.0. Built on 2.99.0. Only this page and the one for 2.99.0 are kept; older release notes are in git history.
+own bar for 3.0. Built on 2.99.0. Only this page and the one for 3.1.0 are kept; older release notes are in git history.
 
 ## What the records said
 

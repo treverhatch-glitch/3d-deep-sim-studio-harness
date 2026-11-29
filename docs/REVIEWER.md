@@ -9,11 +9,6 @@ Before marking a non-trivial change done:
 
 This is a process rule. It is not fully machine-enforced yet.
 
-**Acceptance contracts (2.62.0).** When the task has an agreed contract (`studio/contracts/<ID>.json`,
-docs/CONTRACTS.md), grade the work against each criterion: `npm run review` sends it in the brief and asks for a
-"CONTRACT <id>: met or not met" line per criterion; one not met means request changes. A manual criterion is yours
-to sign: `npm run task -- contract <ID> sign <CID> pass|fail --by <your name> --note "…"`. A builder never signs one.
-
 **A review done outside the harness (2.78.2).** When no cross-family reviewer tool is available (every one out of quota or
 not installed), a person, the orchestrator or a Producer/Director session can record a review somebody else did (grokbot
 through xAI, a DeepSeek chat, a person):
@@ -32,7 +27,7 @@ them; `TOOL_CAPABILITIES` in `harness/model-tool.mjs`) cannot be a reviewer sess
 
     npm run review -- ask <ID> --model <id> [--tool <tool>] [--for <review task>] [--no-commit]
 
-It sends ONE request with what a reviewer session reads: the task's title, spec and contract, the done-check's summary
+It sends ONE request with what a reviewer session reads: the task's title and spec, the done-check's summary
 (`node harness/done-check.mjs <ID>`), and the diff of the task's lane against its base (an engine task: its engine branch against
 the engine target; else its tagged commits), cut at `STUDIO_REVIEW_DIFF_KB` (200) with a note saying so. Vertex goes straight to
 its endpoint with the key from the main checkout's `.env` as `x-goog-api-key` (never printed, logged or put in an event); claude,

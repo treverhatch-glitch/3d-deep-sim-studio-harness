@@ -6,6 +6,7 @@
  * `npm run heartbeat -- beat --as <name>` (.studio/heartbeat/<name>.json); the later one counts.
  * The supervisor's timed pass (studio-passes.mjs) posts one notice when a beat is older than staleMin, and one when
  * it is back (events studio.heartbeat.stale / .back; the post goes out with the Communicator when a webhook is set).
+ * 3.10: watch.heartbeats[].wake starts a studio command on events (harness/wake.mjs).
  * Commands: status | beat --as <name> [--note ".."] | catch-up --as <name> [--since <ISO>]. State: state.json beside the beats.
  */
 import fs from 'node:fs';
@@ -15,6 +16,7 @@ import { emitEvent, readRecentEvents, boardRoot } from './event.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
+import { wakeOf, wakePass, wakeLine } from './wake.mjs';
 import { hhmm, tsMs, flagValueOf, minutesOf as mins } from './helpers.mjs';
 
 const MIN = 60000;
@@ -27,7 +29,7 @@ const cut = (s, n = 150) => { const t = String(s ?? '').replace(/\s+/g, ' ').tri
 export function watched(root) {
   const list = readJson(path.join(root, 'studio', 'game.json'), {})?.watch?.heartbeats;
   return (Array.isArray(list) ? list : []).filter((w) => w && typeof w.name === 'string' && w.name.trim())
-    .map((w) => ({ name: w.name.trim(), staleMin: Number(w.staleMin) > 0 ? Number(w.staleMin) : 20, say: String(w.say || '').trim() }));
+    .map((w) => ({ name: w.name.trim(), staleMin: Number(w.staleMin) > 0 ? Number(w.staleMin) : 20, say: String(w.say || '').trim(), wake: wakeOf(w.wake) }));
 }
 
 /** The latest beat of `name`: { at (ms), via: 'event' | 'beat', note } or null. */
@@ -59,6 +61,7 @@ export function heartbeatPass({ now = Date.now(), root = boardRoot(), deps = {} 
     const emit = deps.emit || emitEvent;
     const notice = deps.notice || queueNotice;
     const st = readJson(stateFile(root), {}) || {};
+    const staleNow = new Set();
     for (const w of list) {
       const s = st[w.name] || {};
       const beat = lastBeat(w.name, { events, root });
@@ -73,12 +76,19 @@ export function heartbeatPass({ now = Date.now(), root = boardRoot(), deps = {} 
         say('studio.heartbeat.back', 'ok', `${w.name} is back after ${n} min`, { minutes: n });
       } else if (!s.open && now - last > w.staleMin * MIN) {
         s.open = { since: last, at: now };
+        staleNow.add(w.name);
         const n = mins(now - last);
         say('studio.heartbeat.stale', 'warn', `${w.name} has been silent since ${hhmm(last)} (${n} min).${w.say ? ` ${w.say}` : ''}`, { minutes: n, since: new Date(last).toISOString() });
       }
       st[w.name] = s;
     }
     saveState(root, st);
+    const wakers = list.filter((x) => x.wake);
+    const all = wakers.length ? deps.events || readRecentEvents(20000) : [];
+    for (const w of wakers) {
+      const line = wakePass({ name: w.name, wake: w.wake, now, root, events: all, stale: staleNow.has(w.name), catchUp: (since) => catchUp({ since, now, root, events: all }), deps: { emit, ...deps.wake } });
+      if (line) actions.push(line);
+    }
   } catch (e) { actions.push(`heartbeat pass failed: ${e.message}`); }
   return { ran: true, actions };
 }
@@ -137,7 +147,8 @@ export function status({ now = Date.now(), root = boardRoot(), events = readRece
   return watched(root).map((w) => {
     const b = lastBeat(w.name, { events, root });
     const age = b ? mins(now - b.at) : 0;
-    return { name: w.name, text: b ? `${w.name}: last beat ${hhmm(b.at)} (${age} min ago, by ${b.via})${age > w.staleMin ? ` - silent for more than ${w.staleMin} min` : ''}` : `${w.name}: no beat seen yet` };
+    const wk = w.wake ? `\n${wakeLine({ name: w.name, root, now })}` : '';
+    return { name: w.name, text: `${b ? `${w.name}: last beat ${hhmm(b.at)} (${age} min ago, by ${b.via})${age > w.staleMin ? ` - silent for more than ${w.staleMin} min` : ''}` : `${w.name}: no beat seen yet`}${wk}` };
   });
 }
 

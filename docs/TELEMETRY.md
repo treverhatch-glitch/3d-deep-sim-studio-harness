@@ -5,7 +5,7 @@ Every token number the harness shows is one a tool reported. Nothing is estimate
 - **Measured:** `agent.session.end` events carry what the tool reported when its session ended (Claude Code's
   result usage, Codex's turn totals, or a plain usage line): input, output and cache reads. `npm run tokens`
   sums them by role, model, agent or tool, for the last 5 hours, today or
-  the whole log. The run report's "Tokens by role" table uses the same events.
+  the whole log.
 - **Per task (2.71.1):** every `agent.session.end` the launcher writes names the session's task (the task it was
   started on, else its one task lock, else its last `task start`), so `npm run tokens -- --by task` sums tokens per task
   and the autonomy card's cost block adds `byTask` (tokens per landed task from the sessions that name it, and how many

@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
+import { retryHung } from './hang.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { jobDone } from './jobs.mjs';
 import { acquireHeavy, heavyRoot, agentEngineRun, trainFirst } from './heavy.mjs';
@@ -404,7 +405,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   const landOnce = () => runLimitedSync(cmd, { sample: (sample = runSample(hroot, engine, runKind, { label: landLabel })), cwd, encoding: 'utf8', env: { ...env, ...tuneEnv, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || '' }, maxBuffer: 256 * 1024 * 1024, timeoutMs: timeoutMin * 60000, windowsHide: true });
   try {
     log(`[unity-gate] running the studio's ${L} land command${task ? ` for ${task}` : ''}${many ? ` (branches ${many.join(' ')})` : br ? ` (branch ${br})` : ''} in ${path.relative(REPO_ROOT, cwd) || '.'}; up to ${timeoutMin} min`);
-    r = landOnce();
+    r = retryHung(landOnce, { root: hroot, engine, step: 'land run', train: task || '', log });
   } finally {
     lk.release();
   }
@@ -433,7 +434,9 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     : r.error && !timedOut ? { status: 'error', why: `could not run it: ${r.error.code || r.error.message}` } : mapUnityExit(r.status, { signal: r.signal, timedOut, timeoutMin, exits: cfg.exits && typeof cfg.exits === 'object' ? cfg.exits : null, killedExits: killedExitsOf(cfg) });
   // An infrastructure abort is "not run", never red.
   let infra = null;
-  if ((m.status === 'red' || (m.status === 'error' && !r.error)) && (infra = landInfra(text, { status: r.status, signal: r.signal, timedOut }))) {
+  // 3.10 (k): a land run that hung on its last try is an infrastructure error.
+  if (r.hungOut) { infra = { kind: 'hung', text: r.hungOut }; m = { status: 'not-run', why: `not run (hung): the ${r.hungOut}: ${WORDS['not-run']}` }; }
+  else if ((m.status === 'red' || (m.status === 'error' && !r.error)) && (infra = landInfra(text, { status: r.status, signal: r.signal, timedOut }))) {
     m = { status: 'not-run', why: `not run (${infra.kind}): ${infra.text}; the land command exited ${r.status ?? r.signal ?? '?'} (${m.status} by its contract), but nothing in its output shows a failing test or a compile error: ${WORDS['not-run']}` };
   } else if (m.status === 'not-run' && !(timedOut && agentLimited)) m = { ...m, why: `not run: ${m.why}` };
   // 2.95 (b): a green land run's built player (gates.build.output in its result) is kept for npm run engine -- playtest.

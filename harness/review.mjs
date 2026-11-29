@@ -6,7 +6,7 @@
  *   npm run review -- ask <TASK_ID> --model <id> [--tool <tool>] [--for <review task>] [--no-commit]  (review-ask.mjs)
  *   npm run review -- record <TASK_ID> --by <reviewer name> --family <xai|deepseek|openai|google|anthropic|…>
  *                     --file <review.md> [--model <m>] [--implementer <model>] [--no-commit]
- * Sends the task, its spec, its contract (studio/contracts/<ID>.json, graded per criterion) and its diff to the
+ * Sends the task, its spec and its diff to the
  * reviewer chain (--local: only Ollama), and writes studio/reviews/<date>-<ID>-<model>.md with `model-family:` and
  * `implementer-family:` lines and one verdict. Refuses a reviewer of the builder's family. An approval is a second
  * look, not proof.
@@ -25,7 +25,6 @@ import { sameFamilyDecision, sameFamilyRefusal, readSameFamily, studioRoot, conf
 import { routeChatCompletion, getRouterMatrix } from './route.mjs';
 import { scrub } from './secrets.mjs';
 import { spawnAgentSync } from './launch.mjs';
-import { contractForReview } from './contracts.mjs';
 import { WORKER_NAME, DECIDER_ROLES, AGENT_SHELL, permittedSetter, mayDecide, actorOf } from './permission.mjs';
 import { flagOf } from './helpers.mjs';
 
@@ -74,8 +73,7 @@ export function gather(taskId, { implementer = null } = {}) {
   let diff = commits.map((c) => diffOf(c.hash)).join('\n');
   const cut = diff.length > DIFF_CAP;
   diff = scrub(diff.slice(0, DIFF_CAP)).text;
-  // The task's agreed acceptance contract, if any, so the review grades against what done means.
-  return { task, type: taskType(task), builder, commits, onBranch, specs, diff, cut, contract: contractForReview(taskId) };
+  return { task, type: taskType(task), builder, commits, onBranch, specs, diff, cut };
 }
 
 export function prompt(g) {
@@ -87,7 +85,7 @@ export function prompt(g) {
     },
     {
       role: 'user',
-      content: `Task ${g.task.id} (${g.type}): ${g.task.title}\nBuilt by: ${g.builder}\n\n${spec ? `Spec:\n${spec}\n\n` : ''}${g.contract ? `${g.contract}\nIn ISSUES, add one line per criterion: CONTRACT <id>: met or not met, and why.\n\n` : ''}Changes (${g.commits.length} commit${g.commits.length === 1 ? '' : 's'}${g.cut ? `, first ${DIFF_CAP} characters` : ''}):\n${g.diff}`,
+      content: `Task ${g.task.id} (${g.type}): ${g.task.title}\nBuilt by: ${g.builder}\n\n${spec ? `Spec:\n${spec}\n\n` : ''}Changes (${g.commits.length} commit${g.commits.length === 1 ? '' : 's'}${g.cut ? `, first ${DIFF_CAP} characters` : ''}):\n${g.diff}`,
     },
   ];
 }

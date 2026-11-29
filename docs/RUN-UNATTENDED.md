@@ -79,7 +79,7 @@ npm run studio:status
   goes on without it. A pass running past `STUDIO_SUPERVISOR_STUCK_MIN` (15) is reported once as `supervisor.pass_stuck`.
   `.studio/supervisor.json` counts finished `passes` and keeps each timed group's last run (`timed`).
 - Timed groups (2.80, `harness/studio-passes.mjs`): every `STUDIO_WATCH_INTERVAL` seconds (300) the watch pass, the retro,
-  the learn pass, the run report and the Director's daily ping (0 turns off the watch pass only; the others are then checked
+  the learn pass and the Director's daily ping (0 turns off the watch pass only; the others are then checked
   every 300 s, 2.81); every `STUDIO_GAMEDEV_INTERVAL` seconds (180; 0 off) the game-dev watchdog pass. Each group first
   runs one full interval after the supervisor started, never in a dry run; a pass that throws is logged without stopping
   the others.
@@ -164,8 +164,43 @@ npm run studio:status
     target), it is clean, nothing its branch lacks, unused for `idleHours`, no live session or claim, not queued, not in a
     running train. Oldest first; it stops once free disk is over the line. One `disk.pruned` event per copy (what, size, why
     it was safe) and one `disk.short` event naming each copy it kept and the test it failed. The branches stay.
+  - Paused tasks' work copies (3.10): after the landed copies, the same prune removes the engine work copy of an OPEN task
+    whose session ended (a full checkout, about 5 GB each) when ALL hold, read again at removal: no session and no running
+    train on the task, nothing uncommitted (no changed file, no untracked file that is not git-ignored), HEAD is the tip of
+    the task's own branch, unused for `idleHours`, not queued. Oldest first, only until free disk is over the line. It is
+    plain `git worktree remove` (never `--force`): git refusing a copy means it is kept, and the reason is named. The branch
+    is kept and the copy is added back when the task starts again (the next session launch). `janitor --lanes` lists them
+    and `--lanes --yes --by <name>` (with the owner's grant) removes them; both need `disk.pruneUnderGb` set. Any fact that
+    cannot be read keeps the copy. To keep copies small in the first place set `engines.<x>.sparse` (`docs/ENGINE-TRACKS.md`).
   - Sizes (2.98): the lane copies' size in the machine line and the disk users is measured when shown (a walk capped at 2 s,
     a measure under 5 minutes old is reused) and always carries its age: "133 GB, measured 2 min ago", "at least" when cut short.
+    The engine worktrees' figure in the disk-low event is measured too (a 15 s walk, "at least" when cut short); it used to be
+    worked out from the tracked files and came out about a third of the real size. "The janitor can free" counts the paused
+    copies above.
+  - Queued lanes, the copy budget, true sizes and the sweeper (3.10): all off until the studio sets them in `studio/game.json`.
+    The disk pass (`pruneWhenShort`, at most every 10 minutes) removes copies in this order, each only when clean, never
+    forced, branch kept, no session, claim or running train on it, read again at removal:
+    1. landed copies; 2. paused tasks' copies (above); 3. queued lanes' copies: the task is open, its commit is in the
+       queue (the train reads it by sha) and the copy is at its branch tip, idle for `disk.queuedIdleMin` (30 minutes). The
+       queue entry stays; if the lane is handed back, the next start adds the copy back. With `engines.<x>.dropQueued: true`
+       these go as soon as they qualify, with no wait for a short disk; without it only in 1 to 3 order when disk is short
+       or over budget; 4. sweep (below), which runs on every pass and is not part of the "until" rule.
+    `disk.copiesMaxGb` is a budget for the work copies (lane copies plus engine copies): when their measured total is over
+    it, the pass prunes as for a short disk, in the same order, until under it, and says so once (`disk.budget`).
+    A new engine work copy is not started when free disk minus its estimate would fall under `STUDIO_DISK_MIN_FREE_GB`:
+    the estimate is the size of the newest existing work copy of that engine, else the tracked size of its target. The refusal
+    names the estimate, the free disk, the floor and what the janitor could free (copies started in the same pass count).
+    Each copy's size is measured once and kept in `.studio/lanes/copy-sizes.json` while its newest change time (two levels
+    down) is the same; a call walks only a few seconds' worth of new copies, so after a few passes the disk line is exact and
+    says "at least" (with how many copies are unmeasured) only until then.
+    `disk.sweep` lists known temp leaks: `{ "dir", "match", "olderThanHours": 6, "whenUnderGb" }`. `dir` is `{temp}`,
+    under `{temp}`, or under the studio's `.studio/` (`{studio}` is the studio folder); anything else is refused with the
+    reason. Only entries directly under `dir` whose name matches (`*` and `?`, at least 3 literal characters first) and whose
+    newest change inside is older than the limit go; links are skipped; an entry in use is skipped. `npm run janitor` lists
+    them with sizes (a dry run); the pass and `--yes` remove them, one `disk.swept` event with count and bytes. No
+    `disk.sweep`: nothing is swept. Example:
+    `"disk": { "copiesMaxGb": 60, "queuedIdleMin": 30, "sweep": [ { "dir": "{temp}", "match": "tool-out-*", "olderThanHours": 6, "whenUnderGb": 60 } ] }`.
+    "The janitor can free" in the dry run and the disk-low line counts queued copies and sweepable bytes.
 - **Orphaned gate runs** (2.78.1, `harness/gate-reaper.mjs`): each pass (at most every `STUDIO_ORPHAN_GATE_SCAN_MIN`, 10) ends
   every `scripts/run-gates.mjs` process whose parent is gone and that is older than `STUDIO_ORPHAN_GATE_MIN` (60) minutes,
   with its whole tree, and logs `gate.orphan_ended` (pid, age, why, command line). "Parent gone": no process has its parent's
@@ -228,7 +263,7 @@ npm run studio:status
   `task next` / `task start`, at most once per `STUDIO_GONE_CHECK_S` (60; `off` turns these extra passes off; stamp
   `.studio/gone-check.json`). Its `agent.session.end` keeps the detection time as `ts` and `meta.detectedAt`, and carries
   `meta.endedAt`: the last heartbeat (else the start) plus `STUDIO_GONE_GRACE_S` (120), never later than the detection. Session
-  hours (`harness/model-pools.mjs`, `run-report.mjs`, `metrics.mjs`) read `meta.endedAt`.
+  hours (`harness/model-pools.mjs`, `metrics.mjs`) read `meta.endedAt`.
 - **No-work sessions** (2.67.2, `harness/session-outcome.mjs`): each `agent.session.end` carries `meta.outcome` (task, whether
   claimed, commits, done, and without a done why: `task.start_refused`, never claimed, `task done` refused and by what, or
   claimed and committed nothing). After `STUDIO_NO_WORK_EXITS` (2; 0 off) such exits in a row (a stop, refresh, usage limit or
@@ -366,4 +401,4 @@ launcher's own choice. `STUDIO_RESCUE_LEVELS` (default 2) sets how many rescue s
 - Progress by phase ("Phase 1: 12/15 · exit 3/5 · Phase 2: not planned yet"); the exit checklist is
   `studio/bible/PHASE-<n>-EXIT.md`.
 - Golden changes as cards (the commit's `Golden-Reason:`, which recorded numbers moved, "Looks right"); the Arcade: the last
-  good build to play. `npm run studio:status` shows the supervisor, and the run report has a section for it.
+  good build to play. `npm run studio:status` shows the supervisor.

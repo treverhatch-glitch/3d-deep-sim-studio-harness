@@ -47,7 +47,6 @@ Producer, Director and planner. Sources, each line tagged with its source id:
 | --- | --- | --- |
 | Lessons in `studio/memory/failures.md` (their "How to avoid it next time" rule) **that were accepted** (`npm run lessons -- accept <ID> --by <name> --why "…"`, kept in `studio/decisions/accepted-lessons.json`) | `failures.md#<ID>` | 1, plus every repeat of a failure that matches it (a lesson that didn't stick) |
 | The same failure on two or more days (`.studio/events.jsonl`, as `npm run learn`) with no lesson yet | `repeat:<kind>#<id>` | its count |
-| Causes a person accepted (`npm run causes -- accept`) | `cause:<n>` | the tasks forced past it |
 | Retro suggestions the Producer ticked (`- [x]` in `studio/memory/retros/`) | `retro:<date>` | the retros that raised it |
 
 Lessons are written by agents, and planning prompts become the next sessions' plans, so a lesson reaches this block
@@ -74,5 +73,5 @@ The list keeps `STUDIO_PITFALLS_KEEP` lines (default 40). Past that, the least u
 happened while it was in the failing agent's context (its session started after the line was accepted, and the scope
 covers its role). With no data every line scores 0 and the oldest goes. `npm run pitfall -- --scores` shows the counts.
 A line tied to a regression (`--regression <file>`, or a `qa/regressions/` name in its text) or to an accepted cause
-(`--cause "<cause>"`, or the cause in its text) is never evicted; the output says it stays and that a person removes it
+(`--cause "<cause>"`) is never evicted; the output says it stays and that a person removes it
 (`npm run pitfall -- remove PF-4 --by <your name>`).

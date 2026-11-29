@@ -6,6 +6,7 @@
  * a step whose `when` matches a landed path runs in a detached child (the train never waits), one run per engine at a
  * time, a newer landing replaces a waiting one. Output: .studio/engine/<x>-after-land/<name>/<train>/ (last 5 kept).
  * Then one post (the webhook landing posts use) with the task ids, titles and files. No editor slot is taken.
+ * 3.10: also results (a file the step writes), judge (a second command), alert, budgets, historyKeep: harness/land-results.mjs.
  * `task preview <ID> --files "<glob>"` posts files from the task's own lane copy. Nothing configured: nothing runs.
  */
 import fs from 'node:fs';
@@ -16,9 +17,12 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, pidAlive } from './fsafe.mjs';
 import { globRe } from './merge-lane.mjs';
 import { runLimitedSync } from './run-limited.mjs';
+import { SECRETS, fill } from './studio-cmd.mjs';
+import { appendHistory, findDrops, postLines, readHistory, readResults, resultLine } from './land-results.mjs';
+import { retryHung } from './hang.mjs';
+import { runSample } from './run-cost.mjs';
 
 const KEEP_RUNS = 5;
-const SECRETS = ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK'];
 const dirOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-after-land`);
 const fwd = (p) => String(p).split(path.sep).join('/');
 const ev = (engine, type, status, msg, meta = {}) => { try { emitEvent({ type: `engine.afterland.${type}`, agent: `${engine}-after-land`, to: status === 'ok' ? undefined : 'producer', status, track: `engine:${engine}`, msg: msg.slice(0, 500), meta: { engine, ...meta } }); } catch { /* the step stands without its record */ } };
@@ -29,14 +33,23 @@ const write = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs
 /** 3.00: the one line for a studio that still sets engines.<x>.shots (removed; an afterLand step does it), or ''. */
 export const oldShotsLine = (cfg, engine) => (cfg?.shots !== undefined ? `engines.${engine}.shots is no longer read: write it as an afterLand step (docs/ENGINE-TRACKS.md, "Moving from shots"), then remove it from studio/game.json` : '');
 
-/** The valid steps of engines.<x>.afterLand: [{ name, when: RegExp[], run, timeoutMin, files, first, compare }]. */
+/** `files`: a glob or a list of globs under {out}; default the pictures. */
+const globsOf = (v) => { const l = (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x); return l.length ? l : ['*.png']; };
+/** The results file name under {out}: `results`, else results.json when a judge is set, else '' (none). Never outside {out}. */
+const resultsName = (s) => { const n = typeof s.results === 'string' && s.results.trim() ? s.results.trim() : (typeof s.judge === 'string' && s.judge.trim() ? 'results.json' : ''); return n && !path.isAbsolute(n) && !/^[A-Za-z]:/.test(n) && !fwd(n).split('/').includes('..') ? n : ''; };
+
+/** The valid steps of engines.<x>.afterLand: [{ name, when, run, timeoutMin, files: [glob], first, compare, results, judge, ... }]. */
 export function stepsOf(root, engine) {
   const list = readJson(path.join(root, 'studio', 'game.json'), null)?.engines?.[engine]?.afterLand;
   const re = (x) => { try { return new RegExp(x, 'i'); } catch { return null; } };
   return (Array.isArray(list) ? list : []).filter((s) => s && /^[A-Za-z0-9._-]+$/.test(String(s.name || '')) && typeof s.run === 'string' && s.run.trim()).map((s) => ({
     name: s.name, run: s.run, when: (Array.isArray(s.when) ? s.when : []).map(re).filter(Boolean),
-    timeoutMin: Number(s.timeoutMin) > 0 ? Number(s.timeoutMin) : 5, files: typeof s.files === 'string' && s.files ? s.files : '*.png',
+    timeoutMin: Number(s.timeoutMin) > 0 ? Number(s.timeoutMin) : 5, files: globsOf(s.files),
     first: (Array.isArray(s.first) ? s.first : []).map(String), compare: s.compare === true,
+    judge: typeof s.judge === 'string' && s.judge.trim() ? s.judge : '', judgeTimeoutMin: Number(s.judgeTimeoutMin) > 0 ? Number(s.judgeTimeoutMin) : 5,
+    results: resultsName(s), historyKeep: Number(s.historyKeep) >= 1 ? Math.floor(Number(s.historyKeep)) : 200,
+    alert: { scoreDrop: Number(s.alert?.scoreDrop) > 0 ? Number(s.alert.scoreDrop) : 0, newArtefacts: s.alert?.newArtefacts === true, assertFail: s.alert?.assertFail === true },
+    budgets: s.budgets && typeof s.budgets === 'object' && !Array.isArray(s.budgets) ? s.budgets : {},
   }));
 }
 
@@ -86,7 +99,8 @@ const titleLines = async (tasks, deps) => {
 
 /** Files to post, `first` names first; with compare, the previous run's same-named first file follows each as "before-<name>". */
 function pickFiles({ out, step, prev }) {
-  const all = globFiles(out, step.files).map((f) => ({ name: path.basename(f.rel), path: f.abs }));
+  const seen = new Set();
+  const all = step.files.flatMap((g) => globFiles(out, g)).filter((f) => !seen.has(f.abs) && seen.add(f.abs)).map((f) => ({ name: path.basename(f.rel), path: f.abs }));
   const firsts = step.first.flatMap((n) => all.filter((f) => f.name === n));
   const rest = all.filter((f) => !firsts.includes(f));
   const withBefore = firsts.flatMap((f) => {
@@ -96,7 +110,32 @@ function pickFiles({ out, step, prev }) {
   return [...withBefore, ...rest];
 }
 
-/** One step: build, command with its time limit, files, one post. Never throws. { status: done|failed|skipped, why }. */
+/** Run a studio command with a time limit, its output in out/<logName>. '' when it succeeded, else why not. */
+function execLogged({ cmd, min, out, logName, root, env, hang = null }) {
+  const clean = { ...env };
+  for (const k of SECRETS) delete clean[k];
+  const fd = fs.openSync(path.join(out, logName), 'w');
+  let r;
+  const once = (sample) => runLimitedSync(cmd, { ...(sample ? { sample } : {}), timeoutMs: Math.round(min * 60000), cwd: root, env: clean, stdio: ['ignore', fd, fd] });
+  // 3.10 (k): the step's own command is sampled, so a hung one is ended and run once more (harness/hang.mjs).
+  try { r = hang ? retryHung(() => once(runSample(root, hang.engine, 'after-land', { label: `${hang.engine} ${hang.step}` })), { root, ...hang }) : once(null); } finally { fs.closeSync(fd); }
+  if (r.hungOut) return `hung: ${r.hungOut}`;
+  if (r.error?.code === 'ETIMEDOUT') return `it ran over its ${min} min limit and was ended`;
+  return r.error ? `it could not run: ${r.error.message}` : r.status !== 0 ? `it exited with ${r.status}` : '';
+}
+
+/** One alert for a landing that dropped: the notice road and an engine.afterland.drop event. Never throws. */
+async function raiseDrop({ root, engine, step, train, tasks, drops, deps, files }) {
+  try {
+    const at = files.findIndex((f) => f.name.startsWith('before-'));
+    const pair = step.compare && at > 0 ? ` Before: ${fwd(files[at].path)} After: ${fwd(files[at - 1].path)}.` : '';
+    const text = `After-land step ${step.name} (train ${train}, landed ${tasks.length ? tasks.join(', ') : 'no task named'}): ${drops.join('; ')}.${pair} The landing stands; nothing was rolled back.`;
+    (deps.queueNotice || (await import('./comm-notice.mjs')).queueNotice)({ key: `afterland:${engine}:${step.name}:${train}`, kind: 'afterland', text, root });
+    ev(engine, 'drop', 'warn', text, { step: step.name, train, tasks, drops });
+  } catch { /* the step stands without its alert */ }
+}
+
+/** One step: build, command with its time limit, judge, results, files, one post. Never throws. { status: done|failed|skipped, why }. */
 export async function runStep({ root, engine, step, train, tasks = [], env = process.env, deps = {} }) {
   const meta = { step: step.name, train };
   try {
@@ -106,29 +145,45 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
     const out = path.join(base, train);
     const prev = runDirs(base).find((d) => d.name !== train)?.p || null;
     fs.mkdirSync(out, { recursive: true });
-    const cmd = step.run.split('{build}').join(build).split('{out}').join(out).split('{train}').join(train);
+    const resFile = step.results ? path.join(out, step.results) : '';
+    const vars = { build, out, train, prev: prev || '', results: resFile };
     ev(engine, 'start', 'ok', `After-land step ${step.name} (train ${train}) started; its pictures go to ${fwd(out)}`, { ...meta, out: fwd(out) });
-    const clean = { ...env };
-    for (const k of SECRETS) delete clean[k];
-    const fd = fs.openSync(path.join(out, 'after-land.log'), 'w');
-    let r;
-    try { r = runLimitedSync(cmd, { timeoutMs: Math.round(step.timeoutMin * 60000), cwd: root, env: clean, stdio: ['ignore', fd, fd] }); } finally { fs.closeSync(fd); }
-    const timedOut = r.error?.code === 'ETIMEDOUT';
-    if (timedOut || r.status !== 0) {
-      const why = timedOut ? `it ran over its ${step.timeoutMin} min limit and was ended` : r.error ? `it could not run: ${r.error.message}` : `it exited with ${r.status}`;
-      ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) failed: ${why}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, timedOut });
+    const why = execLogged({ cmd: fill(step.run, vars), min: step.timeoutMin, out, logName: 'after-land.log', root, env, hang: { engine, step: `afterLand ${step.name}`, train } });
+    if (why.startsWith('hung: ')) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) not run: the ${why.slice(6)}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, hung: true }); return { status: 'not-run', why: why.slice(6) }; }
+    if (why) {
+      ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) failed: ${why}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, timedOut: /ran over/.test(why) });
       return { status: 'failed', why };
+    }
+    const notes = [];
+    if (step.judge) {
+      const jw = execLogged({ cmd: fill(step.judge, vars), min: step.judgeTimeoutMin, out, logName: 'judge.log', root, env });
+      if (jw) { notes.push(`The judge did not answer: ${jw}.`); ev(engine, 'judge', 'warn', `After-land step ${step.name} (train ${train}): the judge did not answer: ${jw}. Its log: ${fwd(path.join(out, 'judge.log'))}. The pictures are still posted`, { ...meta, judge: true }); }
+    }
+    const res = resFile ? readResults(resFile) : { none: true };
+    let lines = [];
+    let drops = [];
+    if (res.bad) { notes.push(`The results file ${step.results} could not be read: ${res.bad}.`); ev(engine, 'results', 'warn', `After-land step ${step.name} (train ${train}): results unreadable: ${res.bad} (${fwd(resFile)})`, { ...meta, results: false }); }
+    if (res.ok) {
+      const old = readHistory(root, engine, step.name).at(-1) || null;
+      const cur = { train, tasks, at: new Date().toISOString(), ...res.data };
+      lines = postLines(cur, old);
+      drops = findDrops({ prev: old, cur, alert: step.alert, budgets: step.budgets });
+      appendHistory(root, engine, step.name, cur, step.historyKeep);
+      ev(engine, 'results', 'ok', `After-land step ${step.name} (train ${train}) results: ${resultLine(cur, old) || 'none'}`, { ...meta, drops: drops.length });
     }
     const files = pickFiles({ out, step, prev });
     for (const e of runDirs(base).slice(KEEP_RUNS)) fs.rmSync(e.p, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
-    if (!files.length) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) ran but wrote no file matching ${step.files} in ${fwd(out)}`, { ...meta, files: 0 }); return { status: 'done', files: 0 }; }
+    if (drops.length) await raiseDrop({ root, engine, step, train, tasks, drops, deps, files });
+    const extra = [...lines, ...notes];
+    if (!files.length && !extra.length) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) ran but wrote no file matching ${step.files.join(', ')} in ${fwd(out)}`, { ...meta, files: 0 }); return { status: 'done', files: 0 }; }
     const hook = deps.hook !== undefined ? deps.hook : (await import('./communicator.mjs')).commWebhook(env, root);
-    if (!hook?.url) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) made ${files.length} file(s) in ${fwd(out)}; nothing was posted: no webhook is set`, { ...meta, files: files.length, posted: false }); return { status: 'done', files: files.length, posted: false }; }
+    if (!hook?.url) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) made ${files.length} file(s) in ${fwd(out)}; nothing was posted: no webhook is set`, { ...meta, files: files.length, posted: false }); return { status: 'done', files: files.length, posted: false, results: res.ok ? true : res.bad ? false : undefined }; }
     const { postFiles } = await import('./report-post.mjs');
-    const post = await postFiles(hook.url, { content: `${step.name}: landed in train ${train}\n${await titleLines(tasks, deps)}${step.compare && files.some((f) => f.name.startsWith('before-')) ? '\n(before-<name> is the same shot from the previous run)' : ''}`, files }, { root, deps: deps.post || {} });
+    const head = `${step.name}: landed in train ${train}\n${await titleLines(tasks, deps)}${step.compare && files.some((f) => f.name.startsWith('before-')) ? '\n(before-<name> is the same shot from the previous run)' : ''}`;
+    const post = await postFiles(hook.url, { content: `${head}${extra.length ? `\n${extra.join('\n')}` : ''}`, files }, { root, deps: deps.post || {} });
     if (!post.ok) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}): the pictures were made (${fwd(out)}) but the post failed: ${post.why}`, { ...meta, files: files.length }); return { status: 'failed', why: post.why }; }
     ev(engine, 'done', 'ok', `After-land step ${step.name} (train ${train}) done: ${post.sent} file(s) posted${post.left ? `, ${post.left} left out` : ''}`, { ...meta, files: post.sent, left: post.left });
-    return { status: 'done', files: post.sent, left: post.left, posted: true };
+    return { status: 'done', files: post.sent, left: post.left, posted: true, results: res.ok ? true : res.bad ? false : undefined };
   } catch (e) {
     ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) failed: ${e?.message || e}`, meta);
     return { status: 'failed', why: String(e?.message || e) };
@@ -153,10 +208,16 @@ export async function runPending({ root, engine, env = process.env, deps = {} })
   }
 }
 
-/** One line for `train status`: the step running now, or ''. */
+/** For `train status`: the step running now, then each step's last result in a few words. '' when there is neither. */
 export function afterLandLine(root, engine) {
   const r = readJson(path.join(dirOf(root, engine), 'running.json'), null);
-  return r?.pid && pidAlive(r.pid) ? `After-land step running: ${r.step} (train ${r.train}, since ${String(r.at).slice(11, 16)} UTC)` : '';
+  const lines = r?.pid && pidAlive(r.pid) ? [`After-land step running: ${r.step} (train ${r.train}, since ${String(r.at).slice(11, 16)} UTC)`] : [];
+  for (const st of stepsOf(root, engine)) {
+    const h = readHistory(root, engine, st.name);
+    const line = h.length ? resultLine(h.at(-1), h.at(-2)) : '';
+    if (line) lines.push(`After-land ${st.name}, last result (train ${h.at(-1).train}): ${line}`);
+  }
+  return lines.join('\n');
 }
 
 const changedPaths = (repo, from, to) => {

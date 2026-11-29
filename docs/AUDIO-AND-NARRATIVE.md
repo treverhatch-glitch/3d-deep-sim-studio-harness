@@ -19,7 +19,7 @@ Agents should not add audio libraries or dialogue strings inside simulation code
 [VoiceStudio](https://github.com/debpalash/VoiceStudio) is a local, open-source alternative to paid
 voice services: voice lines, voice cloning from reference audio, dubbing into many languages,
 text-to-speech with several engines, and transcription, all on your own machine with no
-per-character fees. It is listed as an optional plugin (`node harness/plugins.mjs enable voicestudio`).
+per-character fees. It is listed as an optional plugin (set `"enabled": true` for `voicestudio` in `studio/plugins.json`).
 
 Best practices:
 

@@ -25,6 +25,12 @@ read-only check CI runs (syntax, required gates, closed loop, changelog).
 its own commit and its own selftest file. Still required: a backup branch of `main` first, the full selftest, and green online
 checks before the merge.
 
+**Measure a release that touches a train (3.10).** Passing tests do not show a train got faster. Before such a release,
+run the train bench against the previous release on a quiet machine: `npm run bench:train -- --against <previous
+release's checkout>` (about 75 minutes per checkout with the busy-day profile). Put its table in the release notes. A
+lower "landed per day" or a longer wait is a reason to stop and look before shipping. [BENCH.md](BENCH.md) says how to
+read it.
+
 **Merge commit, not squash, for a branch a studio may have merged (2.91).** A studio on the owner's say-so sometimes
 merges a release branch before it is on `main`. If that branch is then squashed into `main`, the studio's next update
 conflicts in every file the branch touched, and a fix made on the branch after the studio's merge can be lost with no
@@ -44,15 +50,20 @@ The file ships with the harness; a studio's `npm run autonomy -- impact` scores 
 ## CI and the self-test
 
 - **CI shards (2.72.0).** CI runs `node scripts/release.mjs --except selftest` (Linux, Node 22 and 24) and
-  `node scripts/run-gates.mjs --required-only --deep --except selftest` (Windows); the self-test runs beside them in 4
-  parallel jobs per platform (`release-gate-selftest`, `windows-selftest`: `node qa/selftest.mjs --shard i/4`), and
-  `release-gate-summary` is red unless every one passed. `--shard i/N` runs every Nth unit of `qa/selftest.mjs` in file order
-  (a unit is a top-level block or one gate's sabotage; units with the same group name, such as 267g and 270v's `owner-key`,
+  `node scripts/run-gates.mjs --required-only --deep --except selftest` (Windows); the self-test runs beside them in
+  parallel jobs (`release-gate-selftest`: 4 per Node version, `windows-selftest`: 10; `node qa/selftest.mjs --shard i/N
+  --balance qa/selftest-timing-<linux|windows>.json --timing`), and
+  `release-gate-summary` is red unless every one passed. `--shard i/N` runs every Nth unit of `qa/selftest.mjs` in file order, or with `--balance` the units
+  cut by recorded time (a unit is a top-level block or one gate's sabotage; units with the same group name, such as 267g and 270v's `owner-key`,
   share a shard), so the shards together are the whole self-test; an empty shard fails.
 - `node qa/selftest.mjs --list-shards 4` prints the split as JSON and fails when a check runs outside a unit: a new block
   starts with `if (inShard()) {` (or `if (inShard('<label>', '<group>')) {` for checks that must stay together). A one-unit
   shard (`--list-shards <units>` gives its number) runs one block alone. `--except` runs are partial and never write a verify
   record. Locally, `npm run release` runs the whole self-test in one process.
+- **Refresh the recorded times (3.10).** Each shard uploads its timing file as an artifact. After a green run:
+  `gh run download <run-id> -p "selftest-timing-windows-*" -D <tmp>`, then `node scripts/merge-selftest-timing.mjs
+  qa/selftest-timing-windows.json <tmp>/*/selftest-timing.json` (same with `linux`), and commit the two files. A unit with no
+  recorded time (a new one, or an unlabelled `L<line>` unit whose line moved) counts as the median, so it still lands in a shard.
 - **Part of the self-test during work:** `npm run selftest:changed` (minutes): `--changed [ref]` runs the units the files
   changed since `ref` touch (default: merge base with origin/main, else HEAD~1; uncommitted files count): a unit whose test
   file names a changed file (`--deep` also follows one hop through importing modules), and every unit when a shared file

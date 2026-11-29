@@ -1,4 +1,4 @@
-# Forced work, proposals, waves, asks and alerts (2.30d)
+# Forced work, proposals, waves, and asks (2.30d)
 
 2.80: away mode, the War Room's review cards and phone access to the War Room are gone with the War Room.
 
@@ -42,13 +42,3 @@ Before, every occurrence posted (the crew counted 252 asks against 20 answers in
 An answered (or decided) question stays a must-do on the asking role's next focus brief and on the Director's brief
 until its follow-up is recorded (2.90): file the work it names, then `npm run ask -- followed A-001 --task T-x --by
 <you>`, or `npm run ask -- followed A-001 --none "<why no work>" --by <you>`.
-
-## Phone alerts (ntfy or Telegram)
-
-- ntfy: `npm run alerts -- on --channel ntfy --topic <long-random-topic> [--server https://ntfy.sh] --by <you>`;
-  an access token, if your server needs one, only in `.env` as `STUDIO_NTFY_TOKEN`.
-- Telegram: put the bot token in `.env` as `STUDIO_TELEGRAM_BOT_TOKEN`, then
-  `npm run alerts -- on --channel telegram --chat <chat id> --by <you>`.
-- Sent on: studio stopped, a watchdog action, forced work pending review, a parked task.
-  At most 5 per watch pass; turning alerts on never sends the backlog. `npm run alerts -- test [--dry-run]`.
-  Keys are never written to a file or the event log.

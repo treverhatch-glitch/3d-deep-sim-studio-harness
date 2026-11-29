@@ -9,9 +9,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { psEnv } from './proc-identity.mjs';
+import { psEnv, selfIdentity, spawnedIdentity } from './proc-identity.mjs';
 
-export const CSV_HEAD = 't,availGb,commitUsedGb,commitLimitGb,cpuPct,treeGb,treeCpuPct,procs';
+export const CSV_HEAD = 't,availGb,commitUsedGb,commitLimitGb,cpuPct,treeGb,treeCpuPct,procs,outB';
 const MAX_ROWS = 20000;
 const GB = 1024 ** 3;
 const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : '');
@@ -92,14 +92,22 @@ const memAvailGb = () => { const m = fs.readFileSync('/proc/meminfo', 'utf8').ma
 
 /**
  * Start sampling. { file, meta, rootPid, everyMs, helper? (a node script standing in for the Windows helper: tests),
- * platform }. Returns { stop({ code, signal }) }; never throws.
+ * platform, outBytes? (the run's output so far, the outB column), onRow? (each row, for harness/hang.mjs) }.
+ * Returns { stop({ code, signal, ...more }) }; never throws.
  */
-export function startSampler({ file, meta = {}, rootPid, everyMs = 10000, helper = null, platform = process.platform }) {
+export function startSampler({ file, meta = {}, rootPid, everyMs = 10000, helper = null, platform = process.platform, outBytes = null, onRow = null }) {
   let rows = 0; let dead = false; let timer = null; let proc = null; let later = null;
   const cores = os.cpus().length || 1;
   const write = (text) => { if (dead) return; try { fs.appendFileSync(file, text); } catch { dead = true; } };
-  const row = (s) => { if (rows >= MAX_ROWS) return; rows += 1; write(`${[s.t, r2(s.availGb), r2(s.commitUsedGb), r2(s.commitLimitGb), r2(s.cpuPct), r2(s.treeGb), r2(s.treeCpuPct), s.procs ?? ''].join(',')}\n`); };
-  try { write(`# ${JSON.stringify({ v: 1, ...meta, pid: process.pid, ppid: process.ppid, root: rootPid, at: Date.now(), everyMs, cores, platform })}\n${CSV_HEAD}\n`); } catch { dead = true; }
+  const row = (s) => {
+    try { if (outBytes) s.outB = outBytes(); } catch { /* no output count */ }
+    if (rows < MAX_ROWS) { rows += 1; write(`${[s.t, r2(s.availGb), r2(s.commitUsedGb), r2(s.commitLimitGb), r2(s.cpuPct), r2(s.treeGb), r2(s.treeCpuPct), s.procs ?? '', s.outB ?? ''].join(',')}\n`); }
+    try { onRow?.(s); } catch { /* the watch is a help */ }
+  };
+  // 3.10 (k): the wrapper's and the run's start identities, so a kill can prove the run is the harness's own (pid AND start).
+  let ids = {};
+  try { ids = { selfId: selfIdentity(), rootId: spawnedIdentity(rootPid) }; } catch { ids = {}; }
+  try { write(`# ${JSON.stringify({ v: 1, ...meta, pid: process.pid, ppid: process.ppid, root: rootPid, at: Date.now(), everyMs, cores, platform, ...ids })}\n${CSV_HEAD}\n`); } catch { dead = true; }
   try {
     if (helper || platform === 'win32') later = setTimeout(() => { try {
       // Started after one interval: a run shorter than that never starts a helper.
@@ -140,10 +148,10 @@ export function startSampler({ file, meta = {}, rootPid, everyMs = 10000, helper
     }
   } catch { /* no samples: the run goes on */ }
   return {
-    stop({ code = null, signal = null } = {}) {
+    stop({ code = null, signal = null, ...more } = {}) {
       try { if (timer) clearInterval(timer); if (later) clearTimeout(later); } catch { /* gone */ }
       try { if (proc) proc.kill(); } catch { /* gone */ }
-      write(`# end ${JSON.stringify({ at: Date.now(), code, signal, rows })}\n`);
+      write(`# end ${JSON.stringify({ at: Date.now(), code, signal, rows, ...more })}\n`);
       dead = true;
     },
   };

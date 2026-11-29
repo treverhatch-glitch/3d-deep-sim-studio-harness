@@ -2,12 +2,12 @@
 
 **2-minute read for the owner: the latest summary is first. Then open problems, then proposals waiting for you.**
 
-## Latest summary — 2026-11-29 (3.0)
-- **Done:** 2.99 is on main and ran two days in the one studio on record. It did not make the train faster: landed tasks per day went from 51 to 37 and 24, a green train from 67 to 74 minutes with 2.5 lanes, a train with a red lane from 124 to 206 minutes. The causes were read from the train log: two large shards re-run on every train, batches of one class fixed at the start, and 2.99's own check ahead waited for and then not used.
-- **In progress:** 3.0 on a branch, merged when its online checks pass: a shard runs again only when a file it reads changed; one train carries everything queued and boards late; a queued lane frees its folders and new work stacks on it; the RAM floor read at every attempt; engine tasks get engine folders; the janitor knows landed engine work; records expire; a never-starting task is tried on another tool; a heartbeat for the overseer; pictures after a landing; the first train after an upgrade as a trial; one page for the owner; the engine train on a real Godot and a studio from nothing in the online checks. Notes: docs/RELEASE-3.0.0.md, studio/notes/HANDOFF-3.0-2026-11-29.md.
-- **Untested:** nothing of 3.0 has run on Windows, a real Unity or a real session before the online checks; the largest saving needs the studio to set `rules.shards.ignore`; late boarding and stacked lanes have never met a real queue.
-- **Open problems:** P-370, P-373, P-005, P-009.
-- **Waiting for your OK:** whether deleting data may ever be delegated (it is the owner's alone today); whether a count ratchet may land with a fix task filed; the Unity sign-in secrets for the online Unity jobs.
+## Latest summary — 2026-11-29 (3.1)
+- **Done:** 3.0 is on main (28 November). The studio on record was still on 2.99 on 29 November, in a long push: one train ran over 12 hours on combined-compile reds and its drive filled with 5 GB work copies.
+- **In progress:** 3.1 on a branch, merged when its online checks pass. Removed: what a month of the studio's event log shows was never used (13 modules). Added, from the overseer's thirteen requests: a lane compiled with the queue before it boards; the Play Mode smoke for view-only work; measured work copies and the removal of idle ones with the branch kept; a hang watch and `kill-hung`; lane checks by path; a landing's scores, asserts and metrics with history and alerts; outside work queued, checked and plugged in; one door for heavy jobs; land ahead on the second gate (off); a wake for the overseer. Also `npm run bench:train`, and online checks cut by recorded time. Notes: docs/RELEASE-3.1.0.md, studio/notes/HANDOFF-3.1-2026-11-29.md.
+- **Untested:** nothing new has run on a real Unity or in a real session; the hang watch and land ahead have never met real editors; the bench is a model.
+- **Open problems:** P-415, P-370, P-373, P-005, P-009.
+- **Waiting for your OK:** whether deleting data may ever be delegated; whether a count ratchet may land with a fix task filed; the Unity sign-in for the online Unity jobs.
 
 ## The files
 | File | What | Format |

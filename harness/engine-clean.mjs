@@ -16,11 +16,11 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
-import { engineRepo, engineTarget, engineTargets, samePath } from './engine-tracks.mjs';
+import { engineRepo, engineTarget, engineTargets, readEngineTasks, samePath } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
 import { sparseState } from './engine-worktree.mjs';
-import { ago, laneCopiesSize } from './lane-disk.mjs';
-import { argAfterOf, bytesUnder, foldCase as fold, realOrResolved as real } from './helpers.mjs';
+import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
+import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real } from './helpers.mjs';
 
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true, timeout: 120000 });
 const fwd = (p) => String(p).split(path.sep).join('/');
@@ -67,6 +67,23 @@ export function laneRemoval(f = {}) {
   return { safe: true, why: `landed on ${t}, clean` };
 }
 
+/**
+ * When the work copy of an OPEN task may go, from laneFacts: nothing in progress or uncommitted, and HEAD is the tip of the
+ * task's own branch, so the branch holds everything and a new launch adds the copy back. A paused task is not queued; a
+ * queued one (3.10 (j)) has its commit recorded in the queue (the train reads it by sha). Any fact missing: kept.
+ */
+export function pausedRemoval(f = {}) {
+  const keep = (why) => ({ safe: false, why });
+  if (f.error) return keep(f.error);
+  if (f.status !== 'open') return keep(f.status ? `its task is ${f.status}` : 'its task is not on the board');
+  if (f.merging) return keep('a merge is in progress there (finish or abort it first)');
+  if ((f.dirty || []).length) return keep(`it holds ${f.dirty.length} change(s) or untracked file(s) (${String(f.dirty[0]).trim().slice(0, 80)}): uncommitted work is never removed`);
+  if (f.claimed) return keep(`its task is in progress (claimed by ${f.claimed})`);
+  if (f.queued && !f.queuedHead) return keep('its task is queued, but the queue holds no commit for it that the repo can read');
+  if (!f.onBranchTip) return keep(`its HEAD is not the tip of the task's branch ${f.taskBranch || '?'} (detached, on another branch, or a commit only this copy holds)`);
+  return { safe: true, why: `its task is ${f.queued ? 'queued (the train reads its commit by sha)' : 'paused (open, nobody on it)'}, the copy is clean and its HEAD is the tip of ${f.taskBranch}` };
+}
+
 /** The board's word on a task: 'done' (a [x] line), 'open' (any other task line), 'dropped' (a task.dropped event), or null. */
 export function boardStatus(task, { root = REPO_ROOT, events = null } = {}) {
   const re = new RegExp(`^\\s*[-*]\\s+\\[([ xX>~])\\]\\s+\\*\\*${String(task).replace(/[^A-Za-z0-9-]/g, '')}\\*\\*`, 'm');
@@ -95,10 +112,10 @@ function claimHolder(task, root, now = Date.now()) {
   return null;
 }
 
-/** Is the task in the engine's train queue (.studio/train/<engine>-queue.json)? */
+/** The task's entry in the engine's train queue (.studio/train/<engine>-queue.json), or null. */
 function queuedFor(task, root, engine) {
   const q = readJson(path.join(root, '.studio', 'train', `${engine}-queue.json`));
-  return Array.isArray(q) && q.some((e) => e && e.task === task);
+  return (Array.isArray(q) && q.find((e) => e && e.task === task)) || null;
 }
 
 /**
@@ -142,7 +159,14 @@ export function laneFacts({ root = REPO_ROOT, engine = 'unity', task, dir, event
   const st = git(dir, 'status', '--porcelain');
   if (st.status !== 0) return { error: 'git status failed there' };
   const dirty = String(st.stdout || '').split(/\r?\n/).filter(Boolean);
-  return { repo, target, onTarget, atTip: sha === tip, ahead, merging, dirty, claimed: claimHolder(task, root, now), queued: queuedFor(task, root, engine), status: boardStatus(task, { root, events }), branch: wt.branch ? wt.branch.replace(/^refs\/heads\//, '') : null };
+  const branch = wt.branch ? wt.branch.replace(/^refs\/heads\//, '') : null;
+  // The branch a new launch of the task would add the copy back on (as engineLaunch picks it).
+  const taskBranch = String(readEngineTasks(root)[task]?.branch || `${engine}/${String(task).toLowerCase()}`).replace(/^refs\/heads\//, '');
+  const q = queuedFor(task, root, engine);
+  // The queued commit counts only when the repo can read it: the train reads the lane by that sha.
+  const queuedHead = q?.head && git(repo, 'cat-file', '-e', `${q.head}^{commit}`).status === 0 ? q.head : null;
+  const branchTip = branch ? git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`).stdout.trim() : '';
+  return { repo, target, onTarget, atTip: sha === tip, ahead, merging, dirty, claimed: claimHolder(task, root, now), queued: Boolean(q), queuedHead, status: boardStatus(task, { root, events }), branch, taskBranch, onBranchTip: Boolean(branch) && branch === taskBranch && sha === branchTip };
 }
 
 /**
@@ -167,8 +191,6 @@ export function pruneEngineLanes({ root = REPO_ROOT, engine = 'unity', dryRun = 
 }
 
 // ---- builds ----------------------------------------------------------------------------------------------------------
-
-const globRe = (pat) => new RegExp(`^${String(pat).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
 
 /**
  * Keep the newest `keep` (min 1) direct child folders of `dir` that match `pattern` (plus the one named `latest`), remove
@@ -240,20 +262,6 @@ export function pruneAllEngineLanes({ root = REPO_ROOT, dryRun = false, log } = 
 
 // ---- 2.86 (f): the listing, the disk users, the supervisor's pass ------------------------------------------------------
 
-/** Tracked bytes of `ref` in `repo`, in total and under `paths` (plus top-level files). One git ls-tree; null when unreadable. */
-function trackedBytes(repo, ref, paths = null) {
-  const r = spawnSync('git', ['ls-tree', '-r', '-l', '-z', ref], { cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 512 * 1024 * 1024, timeout: 120000 });
-  if (r.status !== 0) return null;
-  let total = 0; let inside = 0;
-  for (const l of String(r.stdout || '').split('\0')) {
-    const tab = l.indexOf('\t'); if (tab < 0) continue;
-    const b = Number(l.slice(0, tab).split(/\s+/)[3]) || 0; const p = l.slice(tab + 1);
-    total += b;
-    if (paths && (!p.includes('/') || paths.some((d) => p === d || p.startsWith(`${d}/`)))) inside += b;
-  }
-  return { total, inside };
-}
-
 /**
  * Every engine worktree under .lanes/engine: [{ engine, task, dir, size: 'sparse' | 'full', paths, state, safe, why }].
  * state: done | dropped | in progress | queued | open | not on the board. Read only.
@@ -283,47 +291,40 @@ const GB = 1024 ** 3;
 const gbOf = (b) => Math.round((b / GB) * 10) / 10;
 
 /**
- * The biggest disk users the harness knows: engine worktrees and saved builds (estimates, one git ls-tree per engine,
- * cached for an hour in .studio/engine/disk-users.json) and the lane copies (measured each time, with its age).
+ * The biggest disk users the harness knows: engine worktrees (measured, "at least" when the walk hit its 15 s cap) and saved
+ * builds (an estimate), cached for an hour in .studio/engine/disk-users.json, and the lane copies (measured each time, with its age).
  * { at, items: [{ what, gb, n? }], line }.
  */
-export function diskUsers({ root = REPO_ROOT, env = process.env, now = Date.now(), maxAgeMs = 3600000 } = {}) {
+export function diskUsers({ root = REPO_ROOT, env = process.env, now = Date.now(), maxAgeMs = 3600000, capMs = 4000 } = {}) {
   const c = readJson(usersFile(root));
-  const hit = c && Array.isArray(c.items) && now - (Date.parse(c.at) || 0) < maxAgeMs && now >= (Date.parse(c.at) || 0);
+  const hit = c && Array.isArray(c.items) && !c.items.some((i) => i.unmeasured) && now - (Date.parse(c.at) || 0) < maxAgeMs && now >= (Date.parse(c.at) || 0);
   const items = hit ? [...c.items] : [];
-  if (!hit) engineItems(items, { root, env });
-  // The lane copies are measured each time, with their age (harness/lane-disk.mjs); only the engine estimates are cached.
+  if (!hit) engineItems(items, { root, env, capMs });
+  // The lane copies are measured each time, with their age (harness/lane-disk.mjs); only the engine figures are cached.
   const ls = laneCopiesSize({ root, now });
   if (ls) items.push({ what: 'lane copies', gb: gbOf(ls.bytes), atLeast: ls.atLeast, age: `measured ${ago(now - ls.at)}` });
   items.sort((a, b) => b.gb - a.gb);
-  const line = items.map((i) => `${i.what}${i.n ? ` (${i.n}${i.full !== undefined ? `: ${i.full} full, ${i.sparse} sparse` : ''})` : ''} ~${i.atLeast ? 'at least ' : ''}${i.gb} GB${i.age ? `, ${i.age}` : ''}`).join(', ');
+  const line = items.map((i) => `${i.what}${i.n ? ` (${i.n}${i.full !== undefined ? `: ${i.full} full, ${i.sparse} sparse` : ''})` : ''} ~${i.atLeast ? 'at least ' : ''}${i.gb} GB${i.unmeasured ? ` (${i.unmeasured} copies not measured yet)` : ''}${i.age ? `, ${i.age}` : ''}`).join(', ');
   const rec = { at: hit ? c.at : new Date(now).toISOString(), items: items.filter((i) => i.what !== 'lane copies'), line };
   if (!hit) { try { fs.mkdirSync(path.dirname(usersFile(root)), { recursive: true }); fs.writeFileSync(usersFile(root), `${JSON.stringify(rec, null, 2)}\n`); } catch { /* a cache */ } }
   return { ...rec, items, line };
 }
 
-/** The engine worktree and saved-build estimates (one git ls-tree per engine) pushed onto `items`. */
-function engineItems(items, { root, env }) {
+/** The engine worktrees' measured size and the saved-build estimates, pushed onto `items`. */
+function engineItems(items, { root, env, capMs }) {
   for (const t of engineTargets({ root })) {
     const repo = engineRepo(t.name, { root });
     const target = t.cfg?.target;
     if (!repo || !target) continue;
     const base = path.join(root, '.lanes', 'engine');
     let names = []; try { names = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { names = []; }
-    let full = 0; let sparse = 0; let sparseBytes = 0; let tb = null; const memo = new Map();
-    for (const n of names) {
-      const d = path.join(base, n);
-      if (!fs.existsSync(path.join(d, '.git'))) continue;
-      const ss = sparseState(d);
-      if (!ss.sparse) { full += 1; continue; }
-      sparse += 1;
-      const k = ss.paths.join('|');
-      if (!memo.has(k)) memo.set(k, trackedBytes(repo, target, ss.paths));
-      if (memo.get(k)) sparseBytes += memo.get(k).inside;
-    }
-    if (full) tb = trackedBytes(repo, target);
-    const bytes = (tb ? tb.total * full : 0) + sparseBytes;
-    if (full || sparse) items.push({ what: `${t.name} engine worktrees`, n: full + sparse, full, sparse, gb: gbOf(bytes) });
+    let full = 0; let sparse = 0;
+    const dirs = names.map((n) => path.join(base, n)).filter((d) => fs.existsSync(path.join(d, '.git')));
+    for (const d of dirs) { if (sparseState(d).sparse) sparse += 1; else full += 1; }
+    // Measured, not worked out from the tracked files (that missed a third of the real size); each copy once (lane-disk.mjs
+    // copySizes), a few seconds of new walks a call, so "at least" lasts only while some copies are unmeasured.
+    const m = copySizes({ root, only: dirs, capMs, oneMs: 15000 });
+    if (full || sparse) items.push({ what: `${t.name} engine worktrees`, n: full + sparse, full, sparse, gb: gbOf(m.bytes), atLeast: m.unmeasured > 0, ...(m.unmeasured ? { unmeasured: m.unmeasured } : {}) });
     const b = buildsConfig(t.name, { root, env });
     if (b) {
       let dirs = []; try { dirs = fs.readdirSync(b.dir, { withFileTypes: true }).filter((e) => e.isDirectory() && globRe(b.pattern).test(e.name)).map((e) => e.name).sort(); } catch { dirs = []; }

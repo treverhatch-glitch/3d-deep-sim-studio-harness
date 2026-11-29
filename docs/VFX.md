@@ -57,8 +57,7 @@ They catch broken effects, not dull ones: taste is the reviewer's job, from the 
 
 ## Results
 
-`.studio/vfx/<id>/report.json`, `contact.png` and `frames/`, plus an event `vfx.checked` (so `npm run metrics` and
-the run report see it). `--task T-12` copies the contact sheet and the report into `studio/proof/T-12/`.
+`.studio/vfx/<id>/report.json`, `contact.png` and `frames/`, plus an event `vfx.checked` (so `npm run metrics` sees it). `--task T-12` copies the contact sheet and the report into `studio/proof/T-12/`.
 
 Proof that the checks bite: `node scripts/check-vfx.mjs` (CI's browser job). A demo page with two clean effects
 and six planted faults; every fault must be named and the clean ones must pass.

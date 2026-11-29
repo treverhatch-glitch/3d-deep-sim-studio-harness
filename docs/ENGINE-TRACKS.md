@@ -45,6 +45,10 @@ name gets the generic defaults.
 } } }
 ```
 
+A land command moves the target only when its run is green: merge with `--no-commit`, test, then commit. A new lane's
+work copy is cut from the target's tip, so a script that commits the merge first and resets on red hands every lane
+started in between a batch that has not passed.
+
 `npm run engine -- targets [--json]` lists every engine target: its land command, queue, expected minutes, rig cost,
 RAM floor, the settings its lane may tune itself, and its repo.
 
@@ -536,6 +540,13 @@ shard's key.
   act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
 - A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
   last green: a/b.cs, ... (whole tree)".
+- 3.10: the table holds for a focus check too. Until 3.10 it held only for a full check (one `fullEveryHours` makes, or
+  `fullEveryHours: 0`, which makes every check full). A focus check (`rulesSelection` mode `focus`) was kept under the
+  whole tree and never read the shard greens. So with `fullEveryHours` above 0, a view-only batch still ran the smoke
+  filter, the check ahead lent nothing, and the check again of a land group or a dropped lane ran the smoke shard again.
+  Now, with `keep: "reads"`, each filter of a focus check is kept under its shard's key, on the split road and the
+  joined road alike. A batch whose shards all have a kept green says "every shard of this focus check has a kept green
+  (Smoke.): no rules test runs". `rules-plan` and `landParts` estimate a focus check shard by shard. `keep: "tree"` is unchanged.
 
 ## Not done yet (follow-ups)
 
@@ -553,9 +564,31 @@ All live in `studio/game.json` `engines.<x>`, beside `land`. Each is optional; a
 | Key | What it does |
 | --- | --- |
 | `"preLand": "<command>"` | Run once per lane before the long land run, in a throwaway checkout of the engine repo at the lane's commit (never the land script's own worktree), with `STUDIO_LANE_COMMIT`, `STUDIO_LANE_DIR` and `STUDIO_ENGINE_REPO` set (`preLandTimeoutMin`, default 10). A non-zero exit refuses that lane BEFORE the land run: it is handed back with the command's last 8 output lines, with `cause: precheck` on the event and the hand-back (not a red land run). A command that can't run defers the lane (nobody blamed). Example, generic: `"preLand": "<your pin check>"`, a script in the engine repo that compares the lane's pinned bundle id (read from the lane's own pin file in `STUDIO_LANE_DIR`) with the one the land would use, and exits 1 printing both ids when they differ. |
+| `"laneChecks": [{ "name", "when": ["<regex>"], "run", "timeoutMin": 10, "required": true }]` | 3.10: named checks that run only on lanes that touch matching files (next to `preLand`, see "Lane checks" below). |
 | `"quickCheck": "<command>"` | The porter's own check, e.g. a compile of the sim and test assemblies without the editor. `npm run engine -- check [--engine unity] [--task <ID>]` runs it in the porter's lane copy (`.lanes/engine/<ID>`), one at a time per engine on the machine (the quick check command sees `STUDIO_ENGINE_LANE_DIR` (the lane copy it runs in) and `STUDIO_ENGINE`; lock `engine-check:<engine>`, a holder that is gone or older than `STUDIO_ENGINE_CHECK_STALE_MIN` (120) is taken over; a waiting check prints a status line; `STUDIO_ENGINE_CHECK_WAIT_MIN`, default 20). `task done` of an engine-porter task runs it and refuses on red. `quickCheckTimeoutMin` (30). With no `quickCheck` but the owner's own `"rules"` command (2.82), `task done` runs no check, and `npm run engine -- check` by hand is the rules check itself on the lane's committed work as it would land on the target: in a throwaway checkout with the rules' `inputs` copied in (never in the lane's folder), and only after the same check passed on the target; whenever it can't judge the lane it is skipped and the train's check of the batch decides. For a check at `task done`, set `quickCheck` to a compile. |
 | `"agentLandMin": 45` | 2.99: an agent's own land run (a worker session's `task done` without `--train`, `node harness/unity-gate.mjs --task`; never the train's, a person's, a Producer's or a Director's) stops after this many minutes with a "not run" result, not red (0 or "off": the land run's own `timeoutMin`). Only where the engine lands through a train (`target` is set); without one the agent's run is the verify and keeps `timeoutMin`. Such a run, and an agent's Unity editor run (`npm run engine:gate`, `node harness/unity.mjs gate`, `heavy.mjs run --kind unity`), does not start while the engine train runs or lanes wait for it ("the train goes first"), and a land run of a lane that adds nothing over the target is refused with the train's empty-lane words. The train is the real verify: `npm run engine -- check --task <ID>`, then `task done <ID> --train`. A person's own run is never held back: run it from a shell that is not a launched worker session. |
 | `"window": "quiet"` | Keep the quiet-window start (see above) for this engine instead of the engine slot. |
+
+**Lane checks (3.10).** `engines.<x>.laneChecks` is a list of named checks. For each lane, at the same place and in the same
+throwaway checkout as `preLand`, every check whose `when` (a list of regular expressions) matches a path the lane changed
+against the target runs; a check with no `when` runs for every lane. The command sees the `preLand` variables and
+`STUDIO_LANE_PATHS`, a file listing the lane's changed paths that matched. Exit 0 passes. A non-zero exit on a `required`
+check (the default) refuses the lane as a red `preLand` does: handed back with the check's name, its last 8 output lines
+and the command to re-run, `cause: precheck`. With `"required": false` the red is only reported (event `lane_check`) and
+the lane lands. A command that cannot start or times out defers the lane. `preLand` runs first, unchanged. A named
+check's result is kept per check, command and lane commit (`.studio/engine/lane-checks.json`), so a lane that waits for a
+second train is not checked twice. A bad regex or a check without `run` is named in the train log and left out; the rest
+still run. Run them by hand on a task's committed work: `npm run engine -- lane-check [--engine <x>] --task <ID>` (exit 1 on a
+required red). With no `laneChecks`, nothing changes.
+
+```json
+"laneChecks": [
+  { "name": "model-parts", "when": ["^Game/View/Models/"], "run": "<your model check>", "timeoutMin": 10 },
+  { "name": "no-baked-text", "when": ["\\.(png|tga)$"], "run": "<your texture check>", "required": false }
+]
+```
+
+A named Play Mode gate is not this: that is a `play.focus.map` entry that maps paths to a test.
 
 **Bisect on the batch's failure signature (2.79).** When a batch's land run is red, its failing test names are read from
 the run's output (NUnit result tags, `Failed : X`, `Failed X [12 ms]`, `[  FAILED  ] X`). The bisect then narrows
@@ -563,7 +596,7 @@ through the subsets whose failures are the same names or a subset of them, and s
 runs (default 3), handing back the lanes still in the red range instead of re-running every remaining subset. If no
 names can be read, the bisect is the full search it was.
 
-**Cleaning up after landings (2.83).** `npm run lanes -- prune` also removes engine lane folders (`.lanes/engine/<task>`) whose commit is already on the engine's target branch and that hold nothing unsaved (no changed tracked files, no untracked files that are not git-ignored), one line per lane, with `--dry-run` respected; it uses plain `git worktree remove` (never forced), so git itself keeps a folder it will not release, and a lane sitting on the target's own tip is kept until the target moves on. `engines.<x>.builds` (owner's file) is `{ "dir": "<absolute folder>", "keep": 3, "pattern": "gate-*" }`: `node harness/engine-clean.mjs builds [--engine x] [--dry-run]` keeps the newest `keep` build folders matching `pattern` (newest by name, direct children only, never links), removes the rest, and writes `LATEST.txt` with the newest one's path; it refuses a relative folder, a filesystem root, the home folder, the studio or its parents, and a pattern with fewer than 3 literal characters before the first `*`. `STUDIO_ENGINE_KEEP_BUILDS` overrides `keep` (`0` or `off`: no pruning). `node harness/engine-clean.mjs lanes` runs the lane part alone.
+**Cleaning up after landings (2.83).** `npm run lanes -- prune` also removes engine lane folders (`.lanes/engine/<task>`) whose commit is already on the engine's target branch and that hold nothing unsaved (no changed tracked files, no untracked files that are not git-ignored), one line per lane, with `--dry-run` respected; it uses plain `git worktree remove` (never forced), so git itself keeps a folder it will not release, and a lane sitting on the target's own tip is kept until the target moves on. `engines.<x>.builds` (owner's file) is `{ "dir": "<absolute folder>", "keep": 3, "pattern": "gate-*" }`: `node harness/engine-clean.mjs builds [--engine x] [--dry-run]` keeps the newest `keep` build folders matching `pattern` (newest by name, direct children only, never links), removes the rest, and writes `LATEST.txt` with the newest one's path; it refuses a relative folder, a filesystem root, the home folder, the studio or its parents, and a pattern with fewer than 3 literal characters before the first `*`. `STUDIO_ENGINE_KEEP_BUILDS` overrides `keep` (`0` or `off`: no pruning). `node harness/engine-clean.mjs lanes` runs the lane part alone. **Paused tasks (3.10).** A paused (open) task's work copy is a full checkout too. With `disk.pruneUnderGb` set, the short-disk prune and `janitor --lanes --yes` remove it once it is clean, idle for `disk.idleHours`, nobody is on the task, and HEAD is the tip of the task's branch; the branch is kept and the next launch of the task adds the copy back at that tip (same lane and track). `engines.<x>.sparse` keeps copies small in the first place.
 
 ## Pictures after a landing, and a preview without a train (3.00)
 
@@ -575,7 +608,7 @@ names can be read, the bisect is the full search it was.
 | `"when": ["<regex>"]` | The step runs when a path the landed lanes changed matches one of these. |
 | `"run": "<command>"` | Your command. `{build}` is the newest folder under `engines.<x>.builds.dir`, `{out}` the output folder, `{train}` the train id. Put quotes round them if a path can hold a space. |
 | `"timeoutMin": 5` | Time limit in minutes. Over it, the command's tree is ended and the step is `failed`. |
-| `"files": "*.png"` | Glob under `{out}` for the files to post. |
+| `"files": "*.png"` | Glob under `{out}` for the files to post. 3.10: a list of globs works too, e.g. `["*.png", "*.mp4"]`. |
 | `"first": ["shot-01.png"]` | File names posted first. |
 | `"compare": false` | `true`: the same-named `first` files of the previous run follow each one as `before-<name>`. |
 
@@ -597,6 +630,108 @@ page and no copy under `studio/proof/`.
 `npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files matching the glob in the task's own
 lane copy (`.lanes/engine/<ID>`, or your lane copy). A path outside the lane copy is refused. It queues nothing and
 closes nothing; it leaves one `task.preview` event. Use it for work that is slow to land.
+
+### Scores, scenarios and frame time after a landing (3.10)
+
+A step can also measure the landing and keep the numbers. The harness runs your commands and calls no model itself: a
+judge command may show the pictures to whatever model you chose; a scenario script may play the built game. Nothing
+below is read unless a step sets it. A step with none of these keys behaves as in 3.0.
+
+| Key | What it does |
+| --- | --- |
+| `"results": "results.json"` | A file the step's command writes under `{out}` (no `..`, no absolute path). With `judge` set and no `results`, `results.json` is used. |
+| `"judge": "<command>"` | Runs after `run`. `{out}`, `{build}`, `{train}`, `{results}` as before, and `{prev}`: the previous run's folder, or empty. It may write or extend the results file. A judge that fails or runs over `"judgeTimeoutMin": 5` does not fail the step: the files are still posted, and the post says the judge did not answer. |
+| `"historyKeep": 200` | Runs kept in the history. |
+| `"alert": { "scoreDrop": 10, "newArtefacts": true, "assertFail": true }` | What raises an alert (each key is off until you write it). |
+| `"budgets": { "<metric>": { "max": 16.7 } }` | A metric over `max`, or (`{ "maxRise": 2 }`) up by more than that since the run before, raises an alert. |
+
+The results file (every part is optional):
+
+```json
+{ "scores":  { "<view>": { "score": 78, "parts": { "lighting": 80 }, "artefacts": ["missing texture"] } },
+  "asserts": [ { "name": "services in order", "pass": true, "why": "" } ],
+  "metrics": { "frame": { "value": 14.2, "unit": "ms" } } }
+```
+
+A score is 0 to 100. A file that is not valid is reported (`engine.afterland.results`, and a line in the post); the step
+still counts as done and its files are posted, but nothing is kept from it.
+
+Every readable run is added to `.studio/engine/<x>-after-land/<step>/history.jsonl` (train, tasks, time, scores,
+asserts, metrics). `npm run engine -- land-results [--engine <x>] [--step <name>] [--view <v>]` prints the last 10 runs
+as a table, each cell with its change from the run before. The post's text gets the scores, the failed asserts and the
+metrics, each against the run before. `train status` shows the last result in a few words, for example
+`showcase 78 (-4), 12 of 12 asserts, frame 14.2 ms`. Video and animation files (`*.mp4`, `*.webm`, `*.gif`) are posted
+like pictures when `files` matches them, under the same limits; a clip that does not fit is named in the text.
+
+**Alerts.** After the landing, when a view's score falls by more than `scoreDrop` against the run before, an artefact
+appears that the run before did not have, an assert fails, or a metric breaks its budget, ONE notice goes out through the
+Communicator's notice road (event `engine.afterland.drop`). It names the landed tasks and what dropped and by how much;
+with `compare` on it names the before and after files. This runs after the landing: nothing is rolled back and no lane is
+handed back. A check that must REFUSE a lane belongs in the land run (`engines.<x>.land`) or in a lane check, not here.
+
+**A judged picture** (a judge shows the pictures to a model and writes the scores):
+
+```json
+{ "name": "looks", "when": ["^Game/"], "run": "ShotTool \"{build}\" \"{out}\"",
+  "judge": "JudgeTool \"{out}\" \"{prev}\" \"{results}\"", "compare": true,
+  "first": ["showcase.png"], "alert": { "scoreDrop": 10, "newArtefacts": true } }
+```
+
+**A scenario** (a script plays the built game, asserts on its state and records a clip):
+
+```json
+{ "name": "turnaround", "when": ["^Game/Sim/"], "timeoutMin": 15,
+  "run": "ScenarioTool \"{build}\" \"{out}\" turnaround",
+  "files": ["*.png", "*.mp4"], "first": ["turnaround.mp4"], "results": "results.json", "alert": { "assertFail": true } }
+```
+
+`ScenarioTool` is your own script; it writes `turnaround.mp4` and a `results.json` whose `asserts` say whether the services ran in order, whether
+anything overlapped, and whether any crew is stuck.
+
+**A frame-time budget:** the scenario writes `"metrics": { "frame": { "value": 14.2, "unit": "ms" } }` and the step has
+`"budgets": { "frame": { "max": 16.7, "maxRise": 2 } }`: a landing that takes the frame over 16.7 ms, or up by more than
+2 ms, is reported with the tasks that landed.
+
+## Hung runs: the hang watch and `kill-hung` (3.1)
+
+A run the harness starts for an engine can hang on an idle child process. The harness now notices that and ends it.
+
+**What counts as hung.** A rules shard or rules command, the compile check (and `rules.build`), an afterLand step, and
+the land run when you turn it on. It is hung when, for `min` minutes in a row, its whole process tree used under
+`cpuPct` of one core, its output did not grow, and no process started or ended in it. Waiting before it starts (for
+the heavy slot, a lock, a lent shard) never counts: only a started command is watched. The watch uses the run's own
+samples (`machine.sample`, every `machine.sampleSec`); with samples off there is no watch.
+
+**What happens.** A dump first, in `.studio/engine/<x>-hangs/<time>-<run>.txt`: the tree (pid, parent, name, CPU
+seconds, memory, start), the last samples and the last 40 output lines. Then the tree is ended the way a time-out ends
+it, and the step runs once more. One `engine.hang` event per hang. If it hangs again it is an infrastructure error: a
+rules check ends "not judged" (no lane is blamed or handed back, the batch stays queued), a compile check ends in an
+error that judges nobody, a land run ends "not run", an afterLand step ends "not run". The second hang also queues one
+notice for the Communicator. `train status` and `npm run engine -- rules show` say "hung, ended and retried" (or "not
+run") for the last day's hangs.
+
+**Settings**, in `studio/game.json` `engines.<x>.hang` (nothing set: the defaults):
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `min` | 15 | Minutes idle before a rules run, compile check or afterLand step is ended. `0` turns the watch off. |
+| `land` | 0 (off) | The same for the land run and its stages. Off by default: an editor can be quiet for a long time on purpose (importing assets, for one). Set it only when you know your land run always prints or works. |
+| `cpuPct` | 1 | Under this share of one core the tree counts as idle. |
+| `retry` | 1 | Runs after a hang: 1 runs the step once more; 0 ends it at its first hang. |
+
+**For an agent: `npm run engine -- runs`** lists what the harness runs now for an engine, with its CPU and how long it
+has been idle. **`npm run engine -- kill-hung --run <id> --by <name> [--why "..."]`** ends one of them through the same
+road (dump, end, the step runs once more). A launched worker session may use it: the tools agents run on refuse raw
+process kills. It ends a run only when:
+- the run is in the harness's own records (its samples file), and its wrapper and its root process are still the ones
+  that wrote them (pid and start time; the wrapper is `harness/run-limited.mjs`). Never another pid, never the
+  supervisor, never an editor a person opened;
+- the run is a watched kind, and the hang test agrees it is idle for at least a third of its `min` (5 of the default 15).
+  A run that shows CPU or output is refused. `--force` ends it anyway, but only with `--by` naming the owner or the
+  owner's stand-in (the same test as `train cancel`); a land run with `land` 0 is not watched, so only `--force` ends it.
+
+Every use, refused or done, is one `engine.kill_hung` event with who, which run, why and the dump. On any doubt (a start
+time that cannot be read, a wrapper that does not answer) nothing is ended and it says so.
 
 ## Proved on a real engine (3.0)
 
