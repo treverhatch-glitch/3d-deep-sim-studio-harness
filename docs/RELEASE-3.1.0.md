@@ -69,8 +69,10 @@ test and says so; the check ahead's greens are used; a re-check after a dropped 
 The self-test shards are cut by recorded unit time (`--balance`, files `qa/selftest-timing-linux.json` and
 `-windows.json`): 4 on Linux and 10 on Windows, with a time limit per shard. Not more shards: the account runs 20 jobs
 at once. Each shard uploads its times; `scripts/merge-selftest-timing.mjs` refreshes the committed files.
-First balanced run (pull request 103): the Linux shards took 15 to 20 minutes, nine Windows shards 26 to 38
-(before: 21 to 54). One Windows shard hung and its log was lost (P-415); that is open.
+On pull request 103 the whole run took 42 minutes against 56 before: the Linux shards 15 to 20 minutes, the Windows
+shards 24 to 40 (before: 21 to 54). The committed times were then refreshed from that run, which evens the Windows
+shards out at about 33. In the first balanced run one Windows shard hung and its log was lost; it did not hang in
+the next run (P-415, open).
 
 ## Existing checks changed or removed on purpose
 

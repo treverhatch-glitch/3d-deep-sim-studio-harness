@@ -137,6 +137,7 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 ### P-415 — a Windows self-test shard hung for over an hour in the first balanced run · open
 - **Evidence:** pull request 103, run 46220342673: nine Windows shards took 26 to 38 minutes, `windows-selftest (7)` never finished and its log was lost when the run was cancelled. The shards had just been regrouped by recorded time, so units that never shared a shard now do.
 - **So far:** each shard job has a time limit (60 minutes on Linux, 90 on Windows), so a hang ends with its log kept.
+- **Next run (46225689813, same units in that shard plus two new ones):** no hang; the shard took 33 minutes. Cause unknown. Units that were in the hung shard and wait on processes: `290b`, `294a`, `2672a`, `279t`, `300h`.
 
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
