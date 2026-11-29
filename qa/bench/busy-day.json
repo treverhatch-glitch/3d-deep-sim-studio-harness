@@ -1,9 +1,9 @@
 {
-  "about": "A busy studio day on one engine: about 3 lanes an hour, view, play and rules work, a slow smoke shard. Times are simulated minutes.",
+  "about": "A busy studio day on one engine: about 3 lanes an hour, view, play and rules work, a slow smoke shard. Times are simulated minutes. The rules settings have the shape of the studio on record: every check is full and runs as shards (fullEveryHours 0), split 3 at once, kept by what each shard reads.",
   "hours": 24,
   "scaleMs": 3000,
   "engine": "bench",
-  "folders": ["Game/Sim/Fees", "Game/Sim/MapNav", "Game/Sim/Crowd", "Game/Play/Hud", "Game/Play/Input", "Game/View/Art", "Game/View/Scenes"],
+  "folders": ["Game/Sim/Fees", "Game/Sim/MapNav", "Game/Sim/Crowd", "Game/Play/Hud", "Game/Play/Input", "Game/View/Art", "Game/View/Scenes", "Docs/Notes"],
   "classes": [
     { "name": "view", "share": 0.4, "paths": ["Game/View/Art", "Game/View/Scenes"] },
     { "name": "play", "share": 0.3, "paths": ["Game/Play/Hud", "Game/Play/Input"] },
@@ -19,8 +19,11 @@
   "config": {
     "batchMax": 12,
     "landParts": true,
+    "compileFirst": true,
     "rules": {
       "ahead": true,
+      "ignore": ["Docs"],
+      "maxLanes": 12,
       "focus": {
         "map": [
           { "match": "^Game/Sim/Fees/", "filter": "Fees." },
@@ -29,9 +32,13 @@
           { "match": "^Game/Play/", "filter": "Play." }
         ],
         "smoke": "Smoke.",
-        "ignore": ["^Game/View/"]
+        "ignore": ["^Game/View/"],
+        "join": "|",
+        "fullEveryHours": 0,
+        "split": true,
+        "splitMax": 3
       },
-      "shards": { "keep": "reads", "rest": "Rest." }
+      "shards": { "keep": "reads", "rest": "Rest.", "looseRestOnly": ["^Game/Generated/", "^ProjectSettings/"] }
     },
     "play": { "focus": { "map": [{ "match": "^Game/Play/", "filter": "Play." }, { "match": "^Game/View/Scenes/", "filter": "Scenes." }], "skip": ["^Game/Sim/", "^Game/View/Art/"] } }
   },
