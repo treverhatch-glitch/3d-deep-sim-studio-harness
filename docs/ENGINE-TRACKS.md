@@ -560,9 +560,31 @@ All live in `studio/game.json` `engines.<x>`, beside `land`. Each is optional; a
 | Key | What it does |
 | --- | --- |
 | `"preLand": "<command>"` | Run once per lane before the long land run, in a throwaway checkout of the engine repo at the lane's commit (never the land script's own worktree), with `STUDIO_LANE_COMMIT`, `STUDIO_LANE_DIR` and `STUDIO_ENGINE_REPO` set (`preLandTimeoutMin`, default 10). A non-zero exit refuses that lane BEFORE the land run: it is handed back with the command's last 8 output lines, with `cause: precheck` on the event and the hand-back (not a red land run). A command that can't run defers the lane (nobody blamed). Example, generic: `"preLand": "<your pin check>"`, a script in the engine repo that compares the lane's pinned bundle id (read from the lane's own pin file in `STUDIO_LANE_DIR`) with the one the land would use, and exits 1 printing both ids when they differ. |
+| `"laneChecks": [{ "name", "when": ["<regex>"], "run", "timeoutMin": 10, "required": true }]` | 3.10: named checks that run only on lanes that touch matching files (next to `preLand`, see "Lane checks" below). |
 | `"quickCheck": "<command>"` | The porter's own check, e.g. a compile of the sim and test assemblies without the editor. `npm run engine -- check [--engine unity] [--task <ID>]` runs it in the porter's lane copy (`.lanes/engine/<ID>`), one at a time per engine on the machine (the quick check command sees `STUDIO_ENGINE_LANE_DIR` (the lane copy it runs in) and `STUDIO_ENGINE`; lock `engine-check:<engine>`, a holder that is gone or older than `STUDIO_ENGINE_CHECK_STALE_MIN` (120) is taken over; a waiting check prints a status line; `STUDIO_ENGINE_CHECK_WAIT_MIN`, default 20). `task done` of an engine-porter task runs it and refuses on red. `quickCheckTimeoutMin` (30). With no `quickCheck` but the owner's own `"rules"` command (2.82), `task done` runs no check, and `npm run engine -- check` by hand is the rules check itself on the lane's committed work as it would land on the target: in a throwaway checkout with the rules' `inputs` copied in (never in the lane's folder), and only after the same check passed on the target; whenever it can't judge the lane it is skipped and the train's check of the batch decides. For a check at `task done`, set `quickCheck` to a compile. |
 | `"agentLandMin": 45` | 2.99: an agent's own land run (a worker session's `task done` without `--train`, `node harness/unity-gate.mjs --task`; never the train's, a person's, a Producer's or a Director's) stops after this many minutes with a "not run" result, not red (0 or "off": the land run's own `timeoutMin`). Only where the engine lands through a train (`target` is set); without one the agent's run is the verify and keeps `timeoutMin`. Such a run, and an agent's Unity editor run (`npm run engine:gate`, `node harness/unity.mjs gate`, `heavy.mjs run --kind unity`), does not start while the engine train runs or lanes wait for it ("the train goes first"), and a land run of a lane that adds nothing over the target is refused with the train's empty-lane words. The train is the real verify: `npm run engine -- check --task <ID>`, then `task done <ID> --train`. A person's own run is never held back: run it from a shell that is not a launched worker session. |
 | `"window": "quiet"` | Keep the quiet-window start (see above) for this engine instead of the engine slot. |
+
+**Lane checks (3.10).** `engines.<x>.laneChecks` is a list of named checks. For each lane, at the same place and in the same
+throwaway checkout as `preLand`, every check whose `when` (a list of regular expressions) matches a path the lane changed
+against the target runs; a check with no `when` runs for every lane. The command sees the `preLand` variables and
+`STUDIO_LANE_PATHS`, a file listing the lane's changed paths that matched. Exit 0 passes. A non-zero exit on a `required`
+check (the default) refuses the lane as a red `preLand` does: handed back with the check's name, its last 8 output lines
+and the command to re-run, `cause: precheck`. With `"required": false` the red is only reported (event `lane_check`) and
+the lane lands. A command that cannot start or times out defers the lane. `preLand` runs first, unchanged. A named
+check's result is kept per check, command and lane commit (`.studio/engine/lane-checks.json`), so a lane that waits for a
+second train is not checked twice. A bad regex or a check without `run` is named in the train log and left out; the rest
+still run. Run them by hand on a task's committed work: `npm run engine -- lane-check [--engine <x>] --task <ID>` (exit 1 on a
+required red). With no `laneChecks`, nothing changes.
+
+```json
+"laneChecks": [
+  { "name": "model-parts", "when": ["^Game/View/Models/"], "run": "<your model check>", "timeoutMin": 10 },
+  { "name": "no-baked-text", "when": ["\\.(png|tga)$"], "run": "<your texture check>", "required": false }
+]
+```
+
+A named Play Mode gate is not this: that is a `play.focus.map` entry that maps paths to a test.
 
 **Bisect on the batch's failure signature (2.79).** When a batch's land run is red, its failing test names are read from
 the run's output (NUnit result tags, `Failed : X`, `Failed X [12 ms]`, `[  FAILED  ] X`). The bisect then narrows
