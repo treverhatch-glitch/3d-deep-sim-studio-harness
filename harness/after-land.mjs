@@ -17,10 +17,10 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, pidAlive } from './fsafe.mjs';
 import { globRe } from './merge-lane.mjs';
 import { runLimitedSync } from './run-limited.mjs';
+import { SECRETS, fill } from './studio-cmd.mjs';
 import { appendHistory, findDrops, postLines, readHistory, readResults, resultLine } from './land-results.mjs';
 
 const KEEP_RUNS = 5;
-const SECRETS = ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK'];
 const dirOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-after-land`);
 const fwd = (p) => String(p).split(path.sep).join('/');
 const ev = (engine, type, status, msg, meta = {}) => { try { emitEvent({ type: `engine.afterland.${type}`, agent: `${engine}-after-land`, to: status === 'ok' ? undefined : 'producer', status, track: `engine:${engine}`, msg: msg.slice(0, 500), meta: { engine, ...meta } }); } catch { /* the step stands without its record */ } };
@@ -107,8 +107,6 @@ function pickFiles({ out, step, prev }) {
   });
   return [...withBefore, ...rest];
 }
-
-const fill = (cmd, vars) => Object.entries(vars).reduce((c, [k, v]) => c.split(`{${k}}`).join(v), cmd);
 
 /** Run a studio command with a time limit, its output in out/<logName>. '' when it succeeded, else why not. */
 function execLogged({ cmd, min, out, logName, root, env }) {

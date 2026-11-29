@@ -5555,6 +5555,14 @@ if (inShard('selftest-310j')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.10 (q): the supervisor wakes the dispatcher on events (watch.heartbeats[].wake); engines.<x>.onLanded hooks.
+if (inShard('selftest-310q')) {
+  const dir = copyRepo();
+  const { selftest310Q } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310q.mjs')).href);
+  await selftest310Q({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
