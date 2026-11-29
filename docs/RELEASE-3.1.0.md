@@ -110,6 +110,9 @@ the next run (P-415, open).
 - Two timing checks now wait for the thing itself: `299b` (b2b) counts only the landing train's own rules runs (it
   also counted the next lane's check ahead when the machine was slow), and `2771a` reads its starting count after
   `train leave` returns. Both failed once in this round's online runs; `299b` fails the same way on 3.0.0 under load.
+- `277p` "train A goes red while B verifies" accepts the third true reason for discarding the next train (the first
+  had already landed the rest when the next one looked: "main is not train A's verified tree"). It was red once on a
+  slow Windows runner; nothing else in the check changed.
 - `310o` (o4), new in this release, ended its measured job with a signal; on Windows that ends the door's own process
   at once and no peak is recorded, so the check was red in its first online run. The job now ends by itself.
 

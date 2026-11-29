@@ -290,8 +290,10 @@ console.log(JSON.stringify({ same: nextBaseVerdict(R, { assumed: ${JSON.stringif
     // Its lane lands in a later train: a normal one, or a new speculative train behind A's next verify.
     const later = landedB ? { meta: { train: landedB.meta.train } } : null;
     const bLife = bStart ? T.lifeOf(bStart.meta.train) : null;
+    // Three true reasons, by when B looks: A is bisecting ("went red"), A rebuilt its batch ("changed its tree"), or, on
+    // a slow machine, A has already landed the rest ("main is not train A's verified tree": it landed without the red lane).
     await guard('2.77.0 (p, P9.6): train A (2 lanes, STUDIO_TRAIN_BATCH=2) goes red while B verifies its third lane on A\'s tree: B is discarded (task.train.next_discarded: A went red or changed its tree), its lane is never handed back (no dropped event, the hand-back cap untouched), B\'s life record ends as a normal end ("discarded"), A hands back its culprit and lands the rest, and B\'s lane lands later in another train (a normal one, or a new speculative train behind A\'s next verify) (fails on 2.76.1: no B; the lanes all go in one train)', () => [
-      L.every((l) => l.ok) && aId && bStart && JSON.stringify(bStart.meta.lanes) === JSON.stringify([L[2].id]) && disc && /went red|changed its tree/.test(disc.meta?.why || '') && disc.meta?.after === aId
+      L.every((l) => l.ok) && aId && bStart && JSON.stringify(bStart.meta.lanes) === JSON.stringify([L[2].id]) && disc && /went red|changed its tree|is not train A's verified tree/.test(disc.meta?.why || '') && disc.meta?.after === aId
         && !dropped.includes(L[2].id) && dropped.includes(L[1].id) && T.onMain('game/demo/notes/a1.md') && !T.onMain('game/demo/notes/a2.md') && T.onMain('game/demo/notes/b1.md') && later && later.meta.train !== bStart.meta.train && bLife?.ended?.how === 'done' && /discarded/.test(bLife?.ended?.summary || ''),
       `ok=${L.map((l) => l.ok)} A=${aId} disc=${JSON.stringify(disc)?.slice(0, 500)} dropped=${dropped} later=${later?.meta?.train}\nlife=${JSON.stringify(bLife)}\n${out(tr).slice(-1500)}\n--- next.log\n${T.nextLog().slice(-2500)}\n${L.find((l) => !l.ok)?.log || ''}`]);
   }
