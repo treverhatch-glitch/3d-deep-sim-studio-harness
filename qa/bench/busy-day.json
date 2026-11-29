@@ -1,0 +1,42 @@
+{
+  "about": "A busy studio day on one engine: about 3 lanes an hour, view, play and rules work, a slow smoke shard. Times are simulated minutes.",
+  "hours": 24,
+  "scaleMs": 3000,
+  "engine": "bench",
+  "folders": ["Game/Sim/Fees", "Game/Sim/MapNav", "Game/Sim/Crowd", "Game/Play/Hud", "Game/Play/Input", "Game/View/Art", "Game/View/Scenes"],
+  "classes": [
+    { "name": "view", "share": 0.4, "paths": ["Game/View/Art", "Game/View/Scenes"] },
+    { "name": "play", "share": 0.3, "paths": ["Game/Play/Hud", "Game/Play/Input"] },
+    { "name": "rules", "share": 0.3, "paths": ["Game/Sim/Fees", "Game/Sim/MapNav", "Game/Sim/Crowd"] }
+  ],
+  "arrivalMin": [15, 60],
+  "minutes": {
+    "shards": { "Fees.": [8, 12], "MapNav.": [8, 12], "Crowd.": [8, 12], "Play.": [6, 10], "Smoke.": [60, 70], "Rest.": [10, 15] },
+    "compile": [4, 6],
+    "land": [30, 45]
+  },
+  "red": { "land": 0.1, "compile": 0.05, "rules": 0.05 },
+  "config": {
+    "batchMax": 12,
+    "landParts": true,
+    "rules": {
+      "ahead": true,
+      "focus": {
+        "map": [
+          { "match": "^Game/Sim/Fees/", "filter": "Fees." },
+          { "match": "^Game/Sim/MapNav/", "filter": "MapNav." },
+          { "match": "^Game/Sim/Crowd/", "filter": "Crowd." },
+          { "match": "^Game/Play/", "filter": "Play." }
+        ],
+        "smoke": "Smoke.",
+        "ignore": ["^Game/View/"]
+      },
+      "shards": { "keep": "reads", "rest": "Rest." }
+    },
+    "play": { "focus": { "map": [{ "match": "^Game/Play/", "filter": "Play." }, { "match": "^Game/View/Scenes/", "filter": "Scenes." }], "skip": ["^Game/Sim/", "^Game/View/Art/"] } }
+  },
+  "versions": {
+    "2.99": { "batchGroup": "play", "batchSkipFirst": 4 },
+    "3.": { "rules": { "shards": { "ignore": true } } }
+  }
+}
