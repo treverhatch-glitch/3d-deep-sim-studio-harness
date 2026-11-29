@@ -81,7 +81,6 @@
     "shot": "node qa/clip.mjs shot",
     "onboard": "node scripts/onboard-game.mjs",
     "studio:reset": "node scripts/studio-reset.mjs",
-    "studio:restart": "node harness/restart.mjs",
     "game-id": "node harness/game-id.mjs",
     "verdict": "node harness/verdict.mjs",
     "map": "node harness/map.mjs",

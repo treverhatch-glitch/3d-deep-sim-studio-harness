@@ -1181,13 +1181,9 @@ if (inShard()) {
 // 2.24, from run #1 (Next Floor) and Gemini's Solar Outpost run: only real limit errors count as out of
 // quota, dependencies and parked tasks, a stop's cooldown, builders never share files, names never
 // repeat, a supervisor that stops after two identical failures, a browser contract a renderer can't
-// skip, a frozen harness that stays unedited, and "throw it all away and restart" with an undo.
+// skip, and a frozen harness that stays unedited.
 if (inShard()) {
   const dir = copyRepo();
-  const git = (cmd) => run(dir, `git -c user.name=selftest -c user.email=selftest@example.com ${cmd}`);
-  git('init -q');
-  git('add -A');
-  git('commit -q -m init --no-verify');
   const env = { STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_HEARTBEAT_SEC: '1', STUDIO_SUPERVISOR_SEC: '1' };
   const id = (cmd) => JSON.parse(run(dir, cmd, env).stdout).id;
   const quotaFile = path.join(dir, '.studio/tool-quota.json');
@@ -1311,19 +1307,6 @@ if (inShard()) {
   report('preflight fails when a frozen harness file was edited, and names it', /harness files unedited since the freeze/i.test(pf.stdout) && /qa\/selftest\.mjs/.test(pf.stdout), pf.stdout.split('\n').filter((l) => /unedited|selftest/i.test(l)).join('\n'));
   fs.rmSync(path.join(dir, '.studio/harness-frozen'));
   fs.rmSync(path.join(dir, '.studio/harness-frozen.json'));
-  // Throw it all away and restart: two yeses, everything saved as a tag first, the template kept.
-  fs.writeFileSync(path.join(dir, 'studio/game.json'), JSON.stringify({ cartridge: 'tin-moon', name: 'Tin Moon' }));
-  fs.mkdirSync(path.join(dir, 'assets/own'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'assets/own/boat.txt'), 'boat\n');
-  fs.writeFileSync(path.join(dir, 'qa/golden/tin-moon-1.json'), JSON.stringify({ cartridge: 'tin-moon', seed: 1 }));
-  git('add -A');
-  git('commit -q -m game --no-verify');
-  const once = run(dir, 'node harness/restart.mjs --by hatch --yes', env);
-  report('one yes only shows what a restart would remove', once.status === 0 && /cartridges\/tin-moon/.test(once.stdout) && fs.existsSync(path.join(dir, 'cartridges/tin-moon/index.mjs')), once.stdout);
-  const rs = run(dir, 'node harness/restart.mjs --by hatch --yes --yes --name "Tin Moon 2"', env);
-  const tag = (git('tag -l "archive/*"').stdout || '').trim();
-  report('throw it all away and restart: saved as a git tag, then the game is gone and the template stays', rs.status === 0 && /^archive\/tin-moon-/.test(tag) && !fs.existsSync(path.join(dir, 'cartridges/tin-moon')) && !fs.existsSync(path.join(dir, 'game/tin-moon')) && !fs.existsSync(path.join(dir, 'qa/golden/tin-moon-1.json')) && !fs.existsSync(path.join(dir, 'assets/own/boat.txt')) && !fs.existsSync(path.join(dir, 'studio/game.json')) && fs.existsSync(path.join(dir, 'cartridges/example-sim/index.mjs')) && fs.existsSync(path.join(dir, 'studio/roles/builder.md')) && /Tin Moon 2/.test(fs.readFileSync(path.join(dir, 'studio/PLAN.md'), 'utf8')), rs.stdout + rs.stderr + tag);
-  report('the restart can be undone from its tag', git(`show ${tag}:cartridges/tin-moon/index.mjs`).status === 0 && git(`show ${tag}:qa/golden/tin-moon-1.json`).status === 0);
 }
 
 // 2.25: every game has its own ID (made without anyone asking) on goldens, results, builds and events;
