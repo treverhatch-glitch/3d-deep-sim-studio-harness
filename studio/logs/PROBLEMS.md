@@ -126,6 +126,18 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** the overseer's tool signed it out; its loop ended with the session; the owner's messages went unanswered.
 - **Fix:** `watch.heartbeats`, one post when a named agent is silent, one when it is back, a catch-up. `qa/selftest-300f.mjs`.
 
+### P-413 — every test passed while the train got slower, and nothing measured the train · fixed 3.1
+- **Evidence:** 2.99 passed 374 units and took the studio from 51 landed tasks a day to 37, then 24. 3.0 was built to fix it and again had no number of its own.
+- **Fix:** `npm run bench:train` (`scripts/bench-train.mjs`, `docs/BENCH.md`): the real engine train on a made-up busy day with stand-in tests, one release against another. A short profile reports in the online checks.
+
+### P-414 — a focus rules check never used a shard's kept green · fixed 3.1
+- **Evidence:** found by the bench on its first runs of 3.0: `focus run: every changed path matches rules.focus.ignore (1): the smoke filter alone`, then the 60 to 70 minute shard ran; `0 shard green(s) of it went to train`. The focus road keyed results by the whole tree. Not seen in the studio on record: its `focus.fullEveryHours: 0` makes every check full, and the full road was right.
+- **Fix:** `focusPartKey` in `harness/engine-rules.mjs`; unit `310r`.
+
+### P-415 — a Windows self-test shard hung for over an hour in the first balanced run · open
+- **Evidence:** pull request 103, run 46220342673: nine Windows shards took 26 to 38 minutes, `windows-selftest (7)` never finished and its log was lost when the run was cancelled. The shards had just been regrouped by recorded time, so units that never shared a shard now do.
+- **So far:** each shard job has a time limit (60 minutes on Linux, 90 on Windows), so a hang ends with its log kept.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
