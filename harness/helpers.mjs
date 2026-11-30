@@ -1,10 +1,8 @@
-// Small helpers that several harness and scripts files need, kept once. Rules since 3.2:
-//  - one helper per job: a local copy that differs only in a buffer size, a default or a name uses the helper here;
-//    a difference that a call site depends on stays its own export and says so in its comment;
-//  - node: built-ins only, never an import from another harness file (a leaf: it cannot make a cycle); what needs
-//    the safe file writes is in harness/fsafe.mjs (readJson, writeJson);
-//  - a helper that read one local constant of its file is a factory taking it (flagOf(argv));
-//  - a file that must load alone keeps its own copy (hooks-upgrade-hint, upgrade-baseline, upgrade-preflight).
+// Small helpers that several harness and scripts files need, kept once: one helper per job. A local copy that
+// differs only in a buffer size, a default or a name uses the helper here; a difference a call site depends on
+// stays its own export and says so. A leaf: node built-ins only (safe file writes are in harness/fsafe.mjs: readJson,
+// writeJson). A helper that read a local constant is a factory taking it (flagOf(argv)). Files that must load
+// alone keep their own copies (hooks-upgrade-hint, upgrade-baseline, upgrade-preflight).
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
