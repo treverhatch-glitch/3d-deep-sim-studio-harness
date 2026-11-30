@@ -175,7 +175,7 @@ export function hangLines(root, engine, now = Date.now()) {
 
 // ---- the verbs ----------------------------------------------------------------------------------------------------
 
-const sampleFiles = (root) => {
+export const sampleFiles = (root) => {
   const base = path.join(root, '.studio', 'engine');
   const out = [];
   try { for (const d of fs.readdirSync(base)) if (d.endsWith('-samples')) for (const f of fs.readdirSync(path.join(base, d))) if (f.endsWith('.csv')) out.push(path.join(base, d, f)); } catch { /* none */ }

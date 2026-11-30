@@ -12,14 +12,13 @@
  * Approvals are files in studio/approvals/, checked (qa/protected-check.mjs) against the BASE branch's public key.
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, boardRoot } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
-import { proxyApprovalOk, proxyShell } from './owner-proxy.mjs';
+import { proxyApprovalOk, proxyShell, ownerKeyPath } from './owner-proxy.mjs';
 import { betaActor, betaRecordVerdict, standInMay, recordStandInUse } from './beta-mode.mjs';
 import { ownerOnlyAction, ownerOnlyWhy } from './owner-acts.mjs';
 import { matchAny, matchAnyFold } from './merge-lane.mjs';
@@ -77,7 +76,6 @@ export const OWNER_KEY_HOWTO = `the owner makes the key once, on a device no age
   + 'The private key stays on that device (~/.studio-owner/owner-ed25519.pem): never copy it to the agents\' PC, never commit it. '
   + 'Approvals (npm run approve -- protected | tests | hooks | force) are signed on that device too, and the approval file is committed. '
   + 'An agent never runs keygen';
-export const ownerKeyPath = (env = process.env) => env.STUDIO_OWNER_KEY || path.join(os.homedir(), '.studio-owner', 'owner-ed25519.pem');
 
 /** The protected globs: studio/protected.json at the base (so a branch can't shrink its own list), else the defaults. */
 export function protectedGlobs(base = null) {

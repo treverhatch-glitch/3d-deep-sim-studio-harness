@@ -15,16 +15,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { launchedSession } from './agent-env.mjs';
 import { AGENT_SHELL } from './permission.mjs';
-import { pidAlive as numberInUse } from './fsafe.mjs';
-import { isOff as off, sleepSync as sleep } from './helpers.mjs';
+import { pidAlive as numberInUse, sleepMs as sleep } from './fsafe.mjs';
+import { isOff as off, isOn } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const onV = (v) => /^(on|1|true|yes)$/i.test(String(v ?? '').trim());
 
 /** STUDIO_DONE_QUEUE (default on): a lane's task done queues the lane for the train instead of running it inline. */
 export const doneQueueOn = (env = process.env) => !off(env.STUDIO_DONE_QUEUE);
 /** STUDIO_TRAIN_DETACH: 'auto' (default), 'on' or 'off'. */
-export const detachMode = (env = process.env) => (off(env.STUDIO_TRAIN_DETACH) ? 'off' : onV(env.STUDIO_TRAIN_DETACH) ? 'on' : 'auto');
+export const detachMode = (env = process.env) => (off(env.STUDIO_TRAIN_DETACH) ? 'off' : isOn(env.STUDIO_TRAIN_DETACH) ? 'on' : 'auto');
 /** Does this process run in an agent's shell (one an agent tool may end at its command time limit)? */
 export const agentShell = (env = process.env) => Boolean(launchedSession(env) || AGENT_SHELL.some((k) => String(env[k] || '').trim()));
 /** Should `task train` (the run form) run its train detached and follow it? flags: --detach / --foreground. */

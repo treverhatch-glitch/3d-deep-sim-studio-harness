@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, actor, emitEvent } from './event.mjs';
 import { RULE, addPitfall } from './pitfalls.mjs';
 import { readChanges, changeLine } from './changes.mjs';
+import { isoDay } from './helpers.mjs';
 
 export const NOTES_FILE = path.join(REPO_ROOT, 'studio', 'harness-notes', 'NOTES.md');
 export const KINDS = { well: 'Worked well', bad: "Didn't work", workaround: 'Workarounds in use', upgrade: 'Upgrade ideas', eval: 'Overseer evaluations' };
@@ -49,7 +50,7 @@ export function addNote(kind, text, agent = actor(), track = process.env.STUDIO_
   const t = String(text || '').replace(/\s+/g, ' ').trim();
   if (!t) throw new Error('A note needs text.');
   const notes = readNotes();
-  notes[kind].unshift(`[${new Date().toISOString().slice(0, 10)} · ${agent}${track ? ` · ${track}` : ''}] ${t}`);
+  notes[kind].unshift(`[${isoDay()} · ${agent}${track ? ` · ${track}` : ''}] ${t}`);
   writeNotes(notes);
   emitEvent({ type: 'notes.add', agent, track, msg: `${KINDS[kind]}: ${t}`.slice(0, 160) });
   // A "didn't work" that reads as a rule ("never…", "don't…") is something every agent should know:

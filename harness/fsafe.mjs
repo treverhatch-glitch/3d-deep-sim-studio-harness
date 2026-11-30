@@ -402,3 +402,6 @@ export function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursiv
 
 /** As writeJson, and a write that fails is dropped (a status file that must not stop its caller). */
 export function writeJsonQuiet(file, v) { try { writeJson(file, v); } catch { /* a status file is not worth a stop */ } }
+
+/** A JSON file's top-level value when it is an object (a list counts), else {}. As readJson, for state files that are maps. */
+export const readJsonObj = (f) => { const j = readJson(f, {}); return j && typeof j === 'object' ? j : {}; };

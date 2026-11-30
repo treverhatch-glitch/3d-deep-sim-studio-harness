@@ -18,7 +18,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { protectRoot } from './gate-trust.mjs';
 import { readEnvFile } from './dotenv.mjs';
-import { foldRealOf, isGitSha as isSha, isOff, realOrResolved } from './helpers.mjs';
+import { foldRealOf, isGitSha as isSha, isOff, realOrResolved, isOn } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = protectRoot(path.resolve(HERE, '..')) || path.resolve(HERE, '..'); // never in a lane copy
@@ -377,7 +377,6 @@ export async function stampMessage(msgFile, { cwd = process.cwd() } = {}) {
   return { stamp, z: zStamp, why };
 }
 
-const truthy = (v) => /^(on|1|true|yes)$/i.test(String(v || ''));
 
 /** Are the hooks installed in this checkout? */
 function hooksInstalled() {
@@ -390,7 +389,7 @@ function hooksInstalled() {
 /** Is the hooks gate enforced: STUDIO_HOOKS_CHECK=on, the hooks installed here, or the base's recent history stamped. */
 function hooksEnforced(base, env = process.env) {
   if (isOff(env.STUDIO_HOOKS_CHECK)) return false;
-  return truthy(env.STUDIO_HOOKS_CHECK) || hooksInstalled() || /^Studio-Hooks:/im.test(git(['log', '-50', '--format=%B', base]).stdout);
+  return isOn(env.STUDIO_HOOKS_CHECK) || hooksInstalled() || /^Studio-Hooks:/im.test(git(['log', '-50', '--format=%B', base]).stdout);
 }
 
 /** The base to judge from: approve.mjs's resolveBase, else STUDIO_TASK_BASE (task done passes the task's start commit). */

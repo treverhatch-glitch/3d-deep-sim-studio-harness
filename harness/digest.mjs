@@ -16,12 +16,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff, localDate } from './helpers.mjs';
+import { isOff, localDate, wordCount as words } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
 export const MAX_WORDS = 200;
 const DAY = 86400000;
-const words = (s) => (String(s).match(/\S+/g) || []).length;
 export { localDate };
 export const digestFile = (date, root = REPO_ROOT) => path.join(root, DIGEST_DIR_REL, `${date}.md`);
 

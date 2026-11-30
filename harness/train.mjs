@@ -65,11 +65,11 @@ import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
-import { stdoutOf as out, strList as strs, relPosix, git, slash } from './helpers.mjs';
+import { stdoutOf as out, strList as strs, relPosix, git, slash, switchOf } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
-export const trainOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN || ''));
+export const trainOn = switchOf('STUDIO_TRAIN');
 
 // ---- the queue ----------------------------------------------------------------------------------
 
@@ -1151,11 +1151,13 @@ function recheckWords(ctx, n) {
 }
 
 /** STUDIO_TRAIN_LAND_PREFIX (default on): once a culprit is named, verify and land the green prefix before it. */
-export const landPrefixOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_LAND_PREFIX || '').trim());
+export const landPrefixOn = switchOf('STUDIO_TRAIN_LAND_PREFIX');
+
 /** A lane that gained only merges of main after its check closes as landed (STUDIO_TRAIN_CLOSE_MAIN_MERGES, default on). */
-export const closeMainMergesOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_CLOSE_MAIN_MERGES || '').trim());
+export const closeMainMergesOn = switchOf('STUDIO_TRAIN_CLOSE_MAIN_MERGES');
+
 /** A tier-A lane whose tip changes no file against main lands without a verify (STUDIO_TRAIN_EMPTY_DIFF, default on). */
-export const emptyDiffOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_EMPTY_DIFF || '').trim());
+export const emptyDiffOn = switchOf('STUDIO_TRAIN_EMPTY_DIFF');
 
 /**
  * The culprit at 0-based index k > 0 was handed back. Verify main + the lanes before it in full; green: land them now
@@ -2295,7 +2297,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
       }
     }
     if (!dryRun) writeTrainStatus(root, id, { step: 'precheck', text: `checking ${lane.task} in its own copy`, lanes: lanes.length, eta: null });
-    const pre = lane.prechecked && now.head === lane.head ? { ok: true, head: now.head, all: lane.all } : (deps.precheck || ((l) => precheckChild(root, l)))({ ...lane, head: now.head });
+    const pre = lane.prechecked && now.head === lane.head ? { ok: true, head: now.head } : (deps.precheck || ((l) => precheckChild(root, l)))({ ...lane, head: now.head });
     // Uncommitted work: its agent is still at it, so it waits (queued). Not this agent's claim any more, or a copy whose
     // harness predates the train: out of the queue, nobody's claim touched. Any other refusal (hooks, protected files,
     // secrets, done-check) is handed back with its message.
@@ -2306,7 +2308,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     const ahead = Number(out(git(root, 'rev-list', '--count', `refs/heads/${main}..${now.head}`))) || 0;
     if (!ahead) { drop(lane, `it has no commits that ${main} doesn't have; task done ${lane.task} closes it`, { handBack: false }); continue; }
     // Tier B and C (released) lanes verify the whole game (--all).
-    ready.push({ ...lane, head: now.head, branch: now.branch || lane.branch, all: Boolean(pre.all || lane.all || c.needs.all), tier: c.tier, runAlone: lane.fixFirst ? { yes: true, why: lane.fixFirst.why } : c.runAlone, released: released ? entry?.released || kept : null });
+    ready.push({ ...lane, head: now.head, branch: now.branch || lane.branch, all: Boolean(lane.all || c.needs.all), tier: c.tier, runAlone: lane.fixFirst ? { yes: true, why: lane.fixFirst.why } : c.runAlone, released: released ? entry?.released || kept : null });
   }
   // Run alone: a large or sim-wide lane (manifest "runAlone") trains by itself. The caller's own lane goes
   // first; in a queued train the oldest decides: a run-alone lane first goes alone, else the others go without them.
@@ -3174,7 +3176,7 @@ async function nextBody({ root, log, deps, id, by, after, a0, lock, life }) {
     const lane = { ...r.lane, head: r.head, branch: r.branch };
     const pre = (deps.precheck || ((x) => precheckChild(root, x)))(lane);
     if (!pre.ok || (pre.head && pre.head !== r.head)) { L(`${r.task} is left for the next normal train: ${pre.ok ? 'its copy changed while it was checked' : String(pre.message || 'its checks failed').split('\n')[0].slice(0, 300)}`); continue; }
-    ready.push({ ...lane, all: Boolean(pre.all || lane.all || r.all), tier: r.tier, runAlone: r.runAlone, released: r.released || null });
+    ready.push({ ...lane, all: Boolean(lane.all || r.all), tier: r.tier, runAlone: r.runAlone, released: r.released || null });
     res.tiers[r.task] = r.tier;
   }
   if (!ready.length) return end(`no lane behind train ${after} can go speculatively`);

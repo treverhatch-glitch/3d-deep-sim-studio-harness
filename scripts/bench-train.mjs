@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readJsonl } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fwd = (p) => p.replace(/\\/g, '/');
@@ -311,7 +312,6 @@ export function writeStandIns(R, cfgFile) {
 // ---- one run on one harness checkout ----
 const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
 const write = (dir, rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
-const readLines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
 // Only a process of this run (on Linux: its folder or command line is in the run's temp folder), never a reused pid.
 const ours = (pid, T) => { if (process.platform !== 'linux') return true; try { return fs.readlinkSync(`/proc/${pid}/cwd`).startsWith(T) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(T); } catch { return false; } };
 const killTree = (pid, T) => {
@@ -381,7 +381,7 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
     const laneOf = {};
     const evFile = path.join(S, '.studio', 'events.jsonl');
     const pending = () => {
-      const ev = readLines(evFile);
+      const ev = readJsonl(evFile);
       const gone = new Set(ev.filter((e) => e.type === `task.train.${E}.landed`).flatMap((e) => e.meta?.lanes || []).concat(ev.filter((e) => e.type === `task.train.${E}.dropped`).map((e) => e.task)));
       return new Set(ev.filter((e) => e.type === `task.train.${E}.queued` && !gone.has(e.task)).map((e) => e.task)).size;
     };
@@ -423,7 +423,7 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
       if (waitNew && profile.targetFixedAt !== undefined && !fixedSeen && simNow() >= profile.targetFixedAt * 60) { fixedSeen = true; waitNew = false; }
       if (train?.exited) {
         // A train that took no lane (all deferred, or waiting for the target) is not started again until a lane comes.
-        const m = readLines(evFile).filter((e) => e.type === `task.train.${E}.done`).pop()?.meta || {};
+        const m = readJsonl(evFile).filter((e) => e.type === `task.train.${E}.done`).pop()?.meta || {};
         if (!(m.landed || []).length && !(m.dropped || []).length) waitNew = true;
         train = null;
         continue;
@@ -435,8 +435,8 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
     }
     const t1 = Date.now();
     const kept = keptIn(trainLogs.map((f) => fs.readFileSync(f, 'utf8')).join('\n'));
-    const events = readLines(evFile).filter((e) => Date.parse(e.ts) >= t0);
-    const ran = readLines(runsFile).filter((r) => r.start >= t0);
+    const events = readJsonl(evFile).filter((e) => Date.parse(e.ts) >= t0);
+    const ran = readJsonl(runsFile).filter((r) => r.start >= t0);
     const { steps, ...more } = breakdown({ events, runs: ran, engine: E, scale, laneOf });
     return { ...summarize({ events, runs: ran, kept, engine: E, scale, t0, t1, version }), ...steps, ...more, refused, seed, scale };
   } finally {
@@ -447,7 +447,7 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
     if (logs) { const d = path.join(logs, `${path.basename(H)}-${Date.now()}`); fs.mkdirSync(d, { recursive: true }); for (const f of names) fs.copyFileSync(path.join(T, f), path.join(d, f)); log(`[bench] train logs copied to ${d}`); }
     const text = names.map((f) => fs.readFileSync(path.join(T, f), 'utf8')).join('\n');
     for (const m of text.matchAll(/\(pid (\d+)\)/g)) killTree(Number(m[1]), T);
-    const ended = new Set(readLines(runsFile).map((r) => r.pid));
+    const ended = new Set(readJsonl(runsFile).map((r) => r.pid));
     try { for (const p of fs.readFileSync(pidsFile, 'utf8').split('\n').filter(Boolean)) if (!ended.has(Number(p))) killTree(Number(p), T); } catch { /* none started */ }
     for (const dir of [GW, R, S]) { try { git(R, 'worktree', 'prune'); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the folder goes with the temp root */ } }
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* left in the temp folder */ }
@@ -486,7 +486,7 @@ async function main(argv) {
     const version = JSON.parse(fs.readFileSync(path.join(h, 'package.json'), 'utf8')).version;
     const key = JSON.stringify({ h, version, profile, scale, hours, seed });
     const file = path.join(out, `side-${i + 1}-${path.basename(h).replace(/[^\w.-]/g, '_')}.json`);
-    const kept = argv.includes('--resume') ? readLines(file)[0] : null;
+    const kept = argv.includes('--resume') ? readJsonl(file)[0] : null;
     if (kept?.key === key) { log(`[bench] ${h}: result kept from ${file}`); results.push(kept.result); continue; }
     const r = await benchOne(h, profile, { scale, hours, seed, log, logs });
     fs.writeFileSync(file, `${JSON.stringify({ key, result: r })}\n`);

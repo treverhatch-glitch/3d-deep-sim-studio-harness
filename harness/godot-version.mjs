@@ -13,11 +13,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from './event.mjs';
+import { modeOf } from './helpers.mjs';
 
-export function pinMode(env = process.env) {
-  const v = String(env.STUDIO_GODOT_PIN || 'warn').toLowerCase();
-  return ['fail', 'off'].includes(v) ? v : 'warn';
-}
+export const pinMode = modeOf('STUDIO_GODOT_PIN');
 
 /** "4.5.1.stable.official.f62fdbde1" -> { full: '4.5.1', minor: '4.5', label: '4.5.1.stable' } or null. */
 export function parseVersion(text) {

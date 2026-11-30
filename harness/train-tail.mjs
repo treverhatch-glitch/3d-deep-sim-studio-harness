@@ -16,9 +16,10 @@ import crypto from 'node:crypto';
 import { focusFromLog, focusCommand, normTestPath } from './train-focus.mjs';
 import { boardStates } from './train-deps.mjs';
 import { writeAtomic } from './fsafe.mjs';
+import { switchOf, sha1Hex } from './helpers.mjs';
 
 /** STUDIO_TRAIN_CHAIN_TAIL (default on): off keeps 2.66.0 (no proactive check, no tail, a red chain bisects). */
-export const chainTailOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_CHAIN_TAIL || '').trim());
+export const chainTailOn = switchOf('STUDIO_TRAIN_CHAIN_TAIL');
 
 const tailsFile = (root) => path.join(root, '.studio', 'train', 'chain-tails.json');
 
@@ -113,7 +114,7 @@ export const testKey = (t) => String(t).split(': ').slice(0, 2).join(': ').repla
 /** The failure signature of a chain: the sorted failing tests (else the failing checks), hashed. */
 export function tailSignature(tests, checks = []) {
   const base = tests.length ? tests.map(testKey) : checks.map((c) => `check ${c}`);
-  return crypto.createHash('sha1').update([...new Set(base)].sort().join('\n')).digest('hex').slice(0, 10);
+  return sha1Hex([...new Set(base)].sort().join('\n'), 10);
 }
 
 /**

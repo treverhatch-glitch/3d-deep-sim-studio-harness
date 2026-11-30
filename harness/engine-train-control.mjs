@@ -19,7 +19,7 @@ import { pidAlive } from './proc-identity.mjs';
 import { changedPaths, playSelection, playFocusConfig, removeCheckout } from './engine-rules.mjs';
 import { measureTree } from './lane-disk.mjs';
 import { engineTarget, engineFiles } from './engine-tracks.mjs';
-import { git, foldRealOf, isOff as offWord, realOrResolved as real, slash as fwd, stdoutOf as out } from './helpers.mjs';
+import { git, foldRealOf, isOff as offWord, realOrResolved as real, slash as fwd, stdoutOf as out, engineFileOf } from './helpers.mjs';
 
 export { writeJson };
 export const labelOf = (engine) => engineTarget(engine)?.label || engine;
@@ -207,7 +207,7 @@ async function noteStandIn({ by, env, root, msg, why }) {
 
 // ---- automatic start on/off --------------------------------------------------------------------------------------
 
-export const autoFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-auto.json`);
+export const autoFile = engineFileOf('auto.json', 'train');
 
 /**
  * 2.84 (u): the automatic start of engine <x>'s train: { on, source: 'env' | 'file' | 'config' | null, by?, at?, why?,
@@ -294,7 +294,7 @@ export async function setQueuedSlice(root, { engine, task, on = true, by = '', e
 
 // ---- cancel -----------------------------------------------------------------------------------------------------
 
-export const cancelFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-cancel.json`);
+export const cancelFile = engineFileOf('cancel.json', 'train');
 /**
  * Is the train's process still running? A killed process its parent has not reaped yet (a zombie, Linux /proc state Z)
  * runs nothing any more: it counts as gone.

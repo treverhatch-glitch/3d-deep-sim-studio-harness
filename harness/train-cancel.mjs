@@ -12,8 +12,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
-import { writeJsonQuiet as writeJson, readJson } from './fsafe.mjs';
-import { numPos as num, sleepSync as sleep } from './helpers.mjs';
+import { writeJsonQuiet as writeJson, readJson, sleepMs as sleep } from './fsafe.mjs';
+import { numPos as num } from './helpers.mjs';
 
 /** STUDIO_TRAIN_CANCEL_WAIT_S in ms (default 120 s): how long cancel waits for the train to end by itself. */
 export const cancelWaitMs = (env = process.env) => num(env.STUDIO_TRAIN_CANCEL_WAIT_S, 120) * 1000;

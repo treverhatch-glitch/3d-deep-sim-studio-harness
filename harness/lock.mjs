@@ -23,6 +23,7 @@ import { createExclusive, moveAside, onFsafeWarning, readJson, sweepTemps, withF
 import { watchCommand } from './workaround.mjs';
 import { inNoteDir } from './reviewer-scope.mjs';
 import { actorOf, outsideSigners } from './permission.mjs';
+import { sha1Hex } from './helpers.mjs';
 
 // fsafe's warnings (a state file written in place because another program held it open) are logged as events too.
 // Every command that changes studio state loads this.
@@ -57,7 +58,7 @@ export const foldPath = (p) => String(p || '').toLowerCase();
 function lockPath(key) {
   const k = normalizeKey(key);
   const slug = k.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60);
-  const digest = crypto.createHash('sha1').update(k).digest('hex').slice(0, 10);
+  const digest = sha1Hex(k, 10);
   return path.join(LOCK_DIR, `${slug}.${digest}.lock`);
 }
 

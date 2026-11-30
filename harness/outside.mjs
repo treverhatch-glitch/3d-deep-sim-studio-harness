@@ -15,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { boardRoot, emitEvent, actor } from './event.mjs';
 import { readJson, writeAtomic, withFileLock } from './fsafe.mjs';
-import { agoText, cut, slash } from './helpers.mjs';
+import { agoText, cut, slash, fileSafe, inside } from './helpers.mjs';
 
 export const OUTSIDE_ROLE = 'outside';
 export const OUTSIDE_HOLD = 'it is outside work: the harness starts no session for it and no train takes it; its runner delivers it (npm run task -- outside list)';
@@ -136,7 +136,6 @@ function walk(dir, rel = '', acc = { files: [], skipped: [] }) {
   }
   return acc;
 }
-const inside = (child, parent) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
 /** The kind's checks, run on the inbox: [{ name, ok, code, ms, timedOut, log, tail }]. Nothing configured: []. */
 async function runChecks(root, id, kind, cfg) {
@@ -148,7 +147,7 @@ async function runChecks(root, id, kind, cfg) {
   for (const k of ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK']) delete env[k];
   const res = [];
   for (const [i, c] of list.entries()) {
-    const name = String(c.name || `check-${i + 1}`).replace(/[^\w.-]/g, '_').slice(0, 60);
+    const name = fileSafe(c.name || `check-${i + 1}`).slice(0, 60);
     const log = path.join(box, 'checks', `${name}.log`);
     fs.mkdirSync(path.dirname(log), { recursive: true });
     const cmd = c.run.replaceAll('{inbox}', `"${path.join(box, 'files')}"`).replaceAll('{manifest}', `"${path.join(box, 'manifest.json')}"`);

@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
 import { pidAlive, selfIdentity } from './proc-identity.mjs';
 import { readJson } from './fsafe.mjs';
-import { num, readTextOrNull as read, sha256Hex, slashPath } from './helpers.mjs';
+import { num, readTextOrNull as read, sha256Hex, slash } from './helpers.mjs';
 
 const slug = (s) => String(s || '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'project';
 const span = (ms) => (ms < 120000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`);
@@ -35,7 +35,7 @@ export function cacheRoot(mainRoot = REPO_ROOT, env = process.env) {
 export function cacheKey(dir, { root = REPO_ROOT, env = process.env } = {}) {
   const version = ((read(path.join(dir, 'ProjectSettings', 'ProjectVersion.txt')) || '').match(/m_EditorVersion:\s*(\S+)/) || [])[1] || null;
   const relDir = path.relative(root, dir);
-  const project = slug(relDir && !relDir.startsWith('..') && !path.isAbsolute(relDir) ? slashPath(relDir) : path.basename(dir));
+  const project = slug(relDir && !relDir.startsWith('..') && !path.isAbsolute(relDir) ? slash(relDir) : path.basename(dir));
   const base = slug(String(env.STUDIO_UNITY_LIBRARY_BASE || '').trim() || readJson(path.join(root, 'studio', 'game.json'))?.engines?.unity?.target || 'main');
   const packages = sha256Hex(['manifest.json', 'packages-lock.json'].map((f) => `${f}\n${(read(path.join(dir, 'Packages', f)) || '').replace(/\r\n/g, '\n')}\n`).join('')).slice(0, 12);
   return { project, version, base, packages, key: version ? `${project}--${slug(version)}--${base}--${packages}` : null };

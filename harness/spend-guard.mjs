@@ -15,7 +15,8 @@ import { pathToFileURL } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readBudget, markExhausted, quotaMark, pickTool, usedSince, weekStart } from './budget.mjs';
 import { registeredTool } from './tool-registry.mjs';
-import { readJsonOr as read, roleKey as key } from './helpers.mjs';
+import { roleKey as key } from './helpers.mjs';
+import { readJson as read } from './fsafe.mjs';
 
 /**
  * A tool's own launch command: STUDIO_TOOL_<TOOL>_CMD (as before), else 2.79.1 (a) an owner-defined tool's command

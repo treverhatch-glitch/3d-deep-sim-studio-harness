@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { walkFiles } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(process.argv[2] || '.');
 const SIM_PATHS = ['src/sim', 'src/game/sim', 'src/game/pathfinding', 'src/game/economy', 'cartridges'];
@@ -19,16 +20,6 @@ const FORBIDDEN = [
 ];
 const COMMENT_LINE = /^\s*(\/\/|\*|\/\*)/;
 
-function walk(dir, out) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === 'node_modules') continue;
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) walk(full, out);
-    else if (EXT.test(e.name)) out.push(full);
-  }
-  return out;
-}
-
 let failed = false;
 let dirs = 0;
 let files = 0;
@@ -36,7 +27,7 @@ for (const rel of SIM_PATHS) {
   const dir = path.join(ROOT, rel);
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) continue;
   dirs += 1;
-  const list = walk(dir, []);
+  const list = walkFiles(dir, (n) => EXT.test(n), (n) => n === 'node_modules');
   files += list.length;
   const hits = [];
   for (const file of list) {

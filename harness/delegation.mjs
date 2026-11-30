@@ -18,14 +18,14 @@ import { fileURLToPath } from 'node:url';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 import { mainRoot, inLaneCopy } from './worktree.mjs';
-import { OWNER_PUB_REL, ownerKeyPath, verifyApproval, OWNER_KEY_HOWTO } from './approve.mjs';
+import { OWNER_PUB_REL, verifyApproval, OWNER_KEY_HOWTO } from './approve.mjs';
 import { WORKER_NAME, AGENT_SHELL } from './permission.mjs';
 import { agentLikeName, launchedSession } from './agent-env.mjs';
 import { autonomousFor, ownerPub, policyNeverWhy, embeddedAutonomyOk } from './policy-rules.mjs';
 import { logDecision } from './decisions-log.mjs';
-import { grantBody, isProxyGrant, PROXY_MAX_DAYS, PROXY_DEFAULT_DAYS, PROXY_NEVER } from './owner-proxy.mjs';
+import { ownerKeyPath, grantBody, isProxyGrant, PROXY_MAX_DAYS, PROXY_DEFAULT_DAYS, PROXY_NEVER } from './owner-proxy.mjs';
 import { betaActor, BETA_NEVER, recordBetaUse, readBeta } from './beta-mode.mjs';
-import { git, optValueOf, shortIso16 as short } from './helpers.mjs';
+import { git, optValueOf, shortIso16 as short, sameText as same } from './helpers.mjs';
 const readBetaOn = (root) => readBeta({ root }).on;
 
 export const DELEGATION_REL = 'studio/delegation.json';
@@ -160,7 +160,6 @@ function betaFor({ action, by, env, root }) {
   recordBetaUse(a, { action });
   return { ok: true, beta: true, owner, agent: me || a.who, at: a.doc.at, until: null, signed: false, proxy: false, permission: a.words.slice(0, 500), why: '', doc: a.doc };
 }
-const same = (x, y) => String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase() && String(x || '').trim() !== '';
 
 function delegationOnly({ action, by, env, root, now, lane }) {
   let who = String(by || '').trim();

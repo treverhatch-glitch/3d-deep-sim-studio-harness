@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, slashPath } from './helpers.mjs';
+import { git, slash } from './helpers.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
 
 export const WIP_DIR = path.join(STUDIO_STATE_DIR, 'wip');
@@ -21,5 +21,5 @@ export function savePatch(agent, taskId, claims, { suffix = '', cwd = REPO_ROOT 
   fs.mkdirSync(WIP_DIR, { recursive: true });
   const file = path.join(WIP_DIR, `${taskId || 'no-task'}-${agent}${suffix}.patch`);
   fs.writeFileSync(file, patch);
-  return slashPath(path.relative(REPO_ROOT, file));
+  return slash(path.relative(REPO_ROOT, file));
 }

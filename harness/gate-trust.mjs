@@ -13,20 +13,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { signPayload, checkSignature } from './verify-key.mjs';
-import { foldCase as norm } from './helpers.mjs';
+import { signPayload, checkSignature, git, under } from './verify-key.mjs';
+import { foldCase as norm, sha256Hex, sha1Hex } from './helpers.mjs';
 import { readJson as read } from './fsafe.mjs';
 
-const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CEILING_DIRECTORIES|DISCOVERY_ACROSS_FILESYSTEM)$/.test(k)));
-const git = (cwd, args) => {
-  try {
-    const r = spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', env: gitEnv(), windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    return r.status === 0 ? String(r.stdout) : null;
-  } catch { return null; }
-};
 export const realPath = (p) => { try { return norm(fs.realpathSync.native(p)); } catch { return norm(path.resolve(p)); } };
-const under = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
 // ---- 1. which checkout is this, and which overrides it may use ----
 
@@ -126,7 +117,7 @@ const RUN_ID = /^[0-9a-f]{16,40}$|^[\w.-]{6,80}$/;
 /** What a run log vouches for in a record: run id, time, commit, tree, dirty, partial and every row. */
 export function recordDigest(rec) {
   const rows = Array.isArray(rec?.rows) ? rec.rows.map((r) => [String(r.id), Boolean(r.ok), r.required !== false, Boolean(r.cached)]) : [];
-  return crypto.createHash('sha256').update(JSON.stringify([rec?.runId ?? null, rec?.at ?? null, rec?.head ?? null, rec?.tree ?? null, rec?.dirty ?? null, Boolean(rec?.partial), rec?.tier ?? null, Boolean(rec?.scoped), rec?.changed ?? null, rows])).digest('hex');
+  return sha256Hex(JSON.stringify([rec?.runId ?? null, rec?.at ?? null, rec?.head ?? null, rec?.tree ?? null, rec?.dirty ?? null, Boolean(rec?.partial), rec?.tier ?? null, Boolean(rec?.scoped), rec?.changed ?? null, rows]));
 }
 export const newRunId = () => crypto.randomBytes(8).toString('hex');
 
@@ -135,7 +126,7 @@ export const newRunId = () => crypto.randomBytes(8).toString('hex');
  * The checkout whose key signs is the folder that holds the .studio/ (harness/verify-key.mjs: one key per studio).
  */
 export function runLogPayload(log) {
-  const logDigest = crypto.createHash('sha256').update(JSON.stringify([log?.runId ?? null, log?.at ?? null, log?.head ?? null, log?.tree ?? null, log?.dirty ?? null, log?.writtenAt ?? null, log?.by ?? null, log?.root ?? null, log?.owner ?? null])).digest('hex');
+  const logDigest = sha256Hex(JSON.stringify([log?.runId ?? null, log?.at ?? null, log?.head ?? null, log?.tree ?? null, log?.dirty ?? null, log?.writtenAt ?? null, log?.by ?? null, log?.root ?? null, log?.owner ?? null]));
   return `run-log\n${log?.runId ?? ''}\n${log?.digest ?? ''}\n${logDigest}`;
 }
 
@@ -273,7 +264,7 @@ export function ignoredSnapshot(root, paths = []) {
 }
 
 const GEN_DIR = path.join('gates', 'generated'); // under .studio/
-const genFile = (studioDir, root) => path.join(studioDir, GEN_DIR, `${crypto.createHash('sha1').update(realPath(root)).digest('hex').slice(0, 16)}.json`);
+const genFile = (studioDir, root) => path.join(studioDir, GEN_DIR, `${sha1Hex(realPath(root), 16)}.json`);
 /** The files an earlier verify in this checkout wrote as its checks' output: { rel: [size, mtimeMs] } (empty when none). */
 export function readGenerated(studioDir, root) {
   try { const j = JSON.parse(fs.readFileSync(genFile(studioDir, root), 'utf8')); return j && realPath(j.root || '') === realPath(root) && j.files && typeof j.files === 'object' ? j.files : {}; } catch { return {}; }

@@ -18,9 +18,8 @@ import { mainRoot, mainBranch, boardIds, createLaneCopy, removeLaneCopy, remembe
 import { listLocks } from './lock.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
-import { cleanEnv, escapeRe as esc, isOff, stdoutOf as out } from './helpers.mjs';
+import { cleanEnv, escapeRe as esc, gitClean as git, isOff, stdoutOf as out } from './helpers.mjs';
 
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv(), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
 /** Does a commit message name this task id (as a word: T-10 is not T-105)? */
 export const namesTask = (msg, id) => new RegExp(`(^|[^A-Za-z0-9-])${esc(id)}(?![0-9])`).test(String(msg || ''));
 const TASK_ID = /(?:^|[^A-Za-z0-9-])([A-Z]{1,5}-\d+)(?![0-9])/g;

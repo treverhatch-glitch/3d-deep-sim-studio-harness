@@ -16,7 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { ask } from './ask.mjs';
-import { jsonFileOf, num } from './helpers.mjs';
+import { jsonFileOf, num, sha1Hex } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 
 export const CHANGES_DIR = path.join(REPO_ROOT, 'studio', 'changes');
@@ -42,7 +42,7 @@ export const signature = (msg) => shape(msg).slice(0, 140);
 /** "<event type>: <signature>", the key `npm run learn` groups failures by. */
 export const signatureKey = (e) => `${e.type}: ${signature(e.msg)}`;
 /** A short, stable id for a signature key: what lessons, change records and ladder tasks name. */
-export const signatureId = (key) => `sig-${crypto.createHash('sha1').update(String(key)).digest('hex').slice(0, 8)}`;
+export const signatureId = (key) => `sig-${sha1Hex(String(key), 8)}`;
 
 export function evalConfig(env = process.env) {
   return {

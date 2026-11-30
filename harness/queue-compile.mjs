@@ -21,12 +21,12 @@ import { changedPaths, rulesConfig } from './engine-rules.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
 import { heldAt } from './train-hold.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
-import { git, num, short8 as short, stdoutOf as out } from './helpers.mjs';
+import { git, num, short8 as short, stdoutOf as out, engineFileOf } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const KEEP = 300;
-const cacheFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-compiled.json`);
-const stateFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-queue-compile.json`);
+const cacheFile = engineFileOf('compiled.json');
+const stateFile = engineFileOf('queue-compile.json');
 const treeOf = (repo, sha) => out(git(repo, 'rev-parse', `${sha}^{tree}`));
 const headOf = (repo, br) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${br}^{commit}`));
 const tasksOf = (ls) => ls.map((l) => l.task).join(', ');

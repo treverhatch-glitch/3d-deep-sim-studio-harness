@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson } from './fsafe.mjs';
-import { tsMs as ts } from './helpers.mjs';
+import { tsMs as ts, fileSafe } from './helpers.mjs';
 import { postAsk, closeStaleAsks } from './ask-post.mjs';
 import { reloadEnvIfChanged } from './env-reload.mjs';
 import { landings } from './landings.mjs';
@@ -248,7 +248,7 @@ export async function driftPass(now = Date.now(), { events = readRecentEvents(50
   for (const s of running) {
     const d = readDrift(s.agent);
     let at = 0;
-    try { at = d?.startedAt === s.startedAt ? fs.statSync(path.join(STUDIO_STATE_DIR, 'drift', `${String(s.agent).replace(/[^\w.-]/g, '_')}.json`)).mtimeMs : 0; } catch {}
+    try { at = d?.startedAt === s.startedAt ? fs.statSync(path.join(STUDIO_STATE_DIR, 'drift', `${fileSafe(s.agent)}.json`)).mtimeMs : 0; } catch {}
     if (at && now - at < every) continue;
     const cwd = s.copy?.dir ? path.join(REPO_ROOT, s.copy.dir) : REPO_ROOT;
     for (const c of driftCheck(s, { cwd, now, events, env })) out.push({ agent: s.agent, task: c.detail?.task || s.task || undefined, signal: c.signal });

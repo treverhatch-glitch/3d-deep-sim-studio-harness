@@ -16,14 +16,14 @@ import crypto from 'node:crypto';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 import { mainRoot, inLaneCopy } from './worktree.mjs';
-import { resolveBase, ownerPublicKey, ownerKeyPath, verifyApproval, OWNER_KEY_HOWTO, APPROVALS_REL } from './approve.mjs';
+import { resolveBase, ownerPublicKey, verifyApproval, OWNER_KEY_HOWTO, APPROVALS_REL } from './approve.mjs';
 import { agentOnPermission, permissionText, permittedSetter, WORKER_NAME } from './permission.mjs';
-import { ownerPubAt } from './owner-proxy.mjs';
+import { ownerPubAt, ownerKeyPath } from './owner-proxy.mjs';
 import { betaRecordCommitted } from './beta-mode.mjs';
 import { delegationFor, recordUse, embeddedDelegationOk } from './delegation.mjs';
 import { logDecision, asOf } from './decisions-log.mjs';
 import { readJson } from './fsafe.mjs';
-import { git, mtimeMs as stamp } from './helpers.mjs';
+import { git, mtimeMs as stamp, fileSafe } from './helpers.mjs';
 
 export const TYPE_RECORD_REL = 'studio/task-types.json';
 export const RETYPABLE = ['change', 'chore', 'bug', 'docs', 'system', 'balance', 'fun', 'playtest', 'study', 'research', 'review', 'direction', 'art'];
@@ -41,7 +41,7 @@ export function isAgentName(by) {
   const name = String(by || '').trim();
   if (!name) return false;
   if (AGENTISH.test(name)) return true;
-  const file = `${name.replace(/[^\w.-]/g, '_')}.json`;
+  const file = `${fileSafe(name)}.json`;
   return [REPO_ROOT, recordRoot()].some((r) => fs.existsSync(path.join(r, '.studio', 'agents', file)));
 }
 
@@ -79,7 +79,7 @@ function readRecord(root = REPO_ROOT) {
   return j && typeof j === 'object' && j.tasks && typeof j.tasks === 'object' ? j : { note: NOTE, tasks: {} };
 }
 const approvalDirs = () => [...new Set([REPO_ROOT, recordRoot()])].map((root) => ({ root, dir: path.join(root, APPROVALS_REL) }));
-const approvalName = (taskId, prefix = 'type') => `${prefix}-${String(taskId).replace(/[^\w.-]/g, '_')}.json`;
+const approvalName = (taskId, prefix = 'type') => `${prefix}-${fileSafe(taskId)}.json`;
 /**
  * A beta-mode record counts while beta mode is on with that file (beta-mode.mjs betaApprovalOk: recordedBy set, not a
  * worker), and only once committed in this checkout with exactly this content by a commit that isn't a worker's: a file

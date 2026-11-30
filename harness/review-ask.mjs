@@ -19,7 +19,7 @@ import { toolForModel } from './model-tool.mjs';
 import { modelFamily } from './families.mjs';
 import { scrub } from './secrets.mjs';
 import { vertexConfigured } from './vertex.mjs';
-import { git, relPosix } from './helpers.mjs';
+import { git, relPosix, isoDay } from './helpers.mjs';
 
 const HARNESS = path.dirname(fileURLToPath(import.meta.url));
 export const REVIEW_DIFF_KB_DEFAULT = 200;
@@ -208,7 +208,7 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   }
   // An unsure verdict is no verdict: the answer is kept as a draft and nothing is recorded (a person or another model decides).
   if (verdictOf(answer) === 'unsure') {
-    const date = new Date().toISOString().slice(0, 10);
+    const date = isoDay();
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Unsure: ${model} answered VERDICT: unsure. Asked on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
     const rel = relPosix(REPO_ROOT, draft);
@@ -220,7 +220,7 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   const closer = forTask ? startForClose(forTask, { root }) : null;
   const rec = rv.recordOutsideReview(taskId, { by: model, family: modelFamily(model), text: answer, model, implementer: g.builder, noCommit, env, asked: { tool, forTask, by: 'review-ask' } });
   if (!rec.ok) {
-    const date = new Date().toISOString().slice(0, 10);
+    const date = isoDay();
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Rejected draft: ${clean(rec.error)}\nAsked: ${model} on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
     const rel = relPosix(REPO_ROOT, draft);

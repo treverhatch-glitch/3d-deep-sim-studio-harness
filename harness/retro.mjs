@@ -18,10 +18,9 @@ import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { parseNextQueue } from './task.mjs';
 import { taskType } from './done-check.mjs';
 import { buildScorecard } from './scorecard.mjs';
-import { ofTypeIn } from './helpers.mjs';
+import { ofTypeIn, isoDay } from './helpers.mjs';
 
 export const RETRO_DIR = path.join(REPO_ROOT, 'studio', 'memory', 'retros');
-const today = () => new Date().toISOString().slice(0, 10);
 
 export function latestRetro() {
   if (!fs.existsSync(RETRO_DIR)) return null;
@@ -76,7 +75,7 @@ export function buildRetro({ hours = 24 } = {}) {
   if (worst && worst.per10 > avg * 1.5) suggestions.push(`${worst.model} has ${worst.bugs + (worst.traced || 0)} bugs (confirmed or traced), ${worst.per10} per 10 points against a studio average of ${Math.round(avg * 10) / 10}. Consider routing code changes away from it, or pairing it with a review task.`);
 
   return {
-    date: today(),
+    date: isoDay(),
     hours,
     numbers: { done: done.length, refused: refused.length, forced: forced.length, handedBack: paused.length, reopened: reopened.length, watcherFindings: watch.length, meetings: meetings.length, spendCapped: capped.length },
     refusedWhy: [...refusedWhy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5),
@@ -128,7 +127,7 @@ export function retroIfDue(minHours = 20) {
   const last = latestRetro();
   // Never rewrite a day that already has a retro: the files are committed, and a rewrite showed up as a
   // changed file in agents' hand-backs (Jed's run). A checkout also resets mtimes, so go by the date too.
-  if (last && last.date >= new Date().toISOString().slice(0, 10)) return null;
+  if (last && last.date >= isoDay()) return null;
   const lastAt = last ? fs.statSync(path.join(REPO_ROOT, last.file)).mtimeMs : 0;
   return Date.now() - lastAt > minHours * 3600 * 1000 ? writeRetro() : null;
 }

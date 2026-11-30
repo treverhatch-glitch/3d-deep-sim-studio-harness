@@ -15,7 +15,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put, sleepMs as sleepSyncMs } from './fsafe.mjs';
-import { sleep as pause, short8 as short } from './helpers.mjs';
+import { sleep as pause, short8 as short, engineFileOf } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
 import { rulesConfig, rulesGate, blameSuspect, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
 import { splitPlan, readFreeGb } from './rules-parts.mjs';
@@ -27,7 +27,7 @@ import { noteTimeoutFlake } from './engine-flakes.mjs';
 const SELF = fileURLToPath(import.meta.url);
 const { fileOf, clear, endWith } = aheadFiles('rules-ahead');
 /** 2.97: the last outcome, for `rules show`; a check ahead that never started says why. */
-const lastFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-ahead-last.json`);
+const lastFile = engineFileOf('ahead-last.json');
 // 2.99 (b): `lent` (the shard greens the last one handed to a train that checked another tree) outlives the next outcome.
 // 3.20: `red` (the failing tests of a red check ahead and the lanes tied to them) outlives later outcomes of the same train.
 const note = (root, engine, train, outcome, why = '', lent = undefined, red = undefined) => { try { const p = readJson(lastFile(root, engine)); put(lastFile(root, engine), { at: new Date().toISOString(), train, outcome, why: String(why).slice(0, 300), lent: lent ?? p?.lent, red: red ?? (p?.train === train ? p?.red : undefined) }); } catch { /* the log says it */ } };

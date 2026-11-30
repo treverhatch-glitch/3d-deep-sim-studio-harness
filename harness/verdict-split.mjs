@@ -22,6 +22,7 @@ import { activeGame } from './cartridge.mjs';
 import { parseNextQueue } from './task.mjs';
 import { isTestPath } from './test-weakening.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
+import { isOn } from './helpers.mjs';
 
 export const PARTS = ['build', 'logic', 'runtime', 'visual', 'viewport'];
 const file = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'verdict.json');
@@ -60,7 +61,7 @@ export function renderPaths(root = REPO_ROOT, env = process.env) {
       if (Array.isArray(j?.visualPaths)) { globs = j.visualPaths.map((p) => `${top}/${name}/${String(p).replace(/^\.\//, '')}`); from = `${top}/${name}/studio.gates.json visualPaths`; break; }
     }
   }
-  const strict = g.visualStrict === true || /^(on|1|true|yes)$/i.test(String(env.STUDIO_VISUAL_STRICT || ''));
+  const strict = g.visualStrict === true || isOn(env.STUDIO_VISUAL_STRICT);
   return { globs: (globs || []).map(String).filter(Boolean), from, strict };
 }
 /**

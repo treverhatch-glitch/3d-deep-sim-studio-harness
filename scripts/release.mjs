@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { walkFiles } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 2.73.0 (f): `npm run release -- predict --metric <name> --expect "-30%"` records what the release expects to move
@@ -37,16 +38,7 @@ const step = (label, ok, detail = '') => {
   console.log(`[release] ${ok ? 'PASS' : 'FAIL'} ${label}${ok || !detail ? '' : `\n${detail}`}`);
 };
 
-function walk(dir, re, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      if (!['node_modules', 'dist', '.git', '__pycache__'].includes(e.name)) walk(full, re, out);
-    } else if (re.test(e.name)) out.push(full);
-  }
-  return out;
-}
+const walk = (dir, re) => walkFiles(dir, (n) => re.test(n), (n) => ['node_modules', 'dist', '.git', '__pycache__'].includes(n));
 
 // 1. Syntax
 const js = ['harness', 'qa', 'scripts', 'cartridges', 'tools'].flatMap((d) => walk(path.join(root, d), /\.(mjs|js)$/));

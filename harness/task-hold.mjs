@@ -32,13 +32,7 @@ import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs 
 export const HOLDS_FILE = path.join(REPO_ROOT, 'studio', 'task-holds.json');
 export const STOP_COOLDOWN_MIN = () => Number(process.env.STUDIO_STOP_COOLDOWN_MIN ?? 15);
 
-export function readHolds() {
-  try {
-    return JSON.parse(fs.readFileSync(HOLDS_FILE, 'utf8')).tasks || {};
-  } catch {
-    return {};
-  }
-}
+export const readHolds = () => readJson(HOLDS_FILE, {})?.tasks || {};
 /**
  * 2.90 (a): the proposals in studio/proposed.json as { open: Set of ids, became: Map id -> task id }. Read here, not
  * imported (harness/proposed.mjs imports this file); kept until the file's time or size changes.
@@ -589,7 +583,7 @@ export function inferLaneAtAdd({ title = '', meta = {} } = {}) {
 }
 
 /** Two lanes clash when any path of one holds a path of the other (or either is the whole game). */
-const pathsClash = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+export const pathsClash = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 export const lanesClash = (a, b) => {
   // 2.78.2 (item 9): regions of one opted-in file don't clash when they don't overlap (harness/lane-regions.mjs).
   const EA = laneEntries(a);

@@ -14,8 +14,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
-import { hhmmUtc, tsMs as ts } from './helpers.mjs';
+import { writeAtomic, readJsonObj } from './fsafe.mjs';
+import { hhmmUtc, tsMs as ts, sha1Hex } from './helpers.mjs';
 
 /**
  * The events that change the board. One list: a planning session's outcome (agent.session.end meta.outcome.boardEvents)
@@ -47,7 +47,7 @@ export const wakeSameMaxH = (env = process.env) => hours(env.STUDIO_WAKE_SAME_MA
 export const cycleQuietMaxH = (env = process.env) => hours(env.STUDIO_CYCLE_QUIET_MAX_H, 12);
 export const maxHoursFor = (kind, env = process.env) => (kind === 'cycle' ? cycleQuietMaxH(env) : wakeSameMaxH(env));
 
-const sha = (x) => crypto.createHash('sha1').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+const sha = (x) => sha1Hex(JSON.stringify(x), 16);
 const utc = (ms) => `${hhmmUtc(ms)} UTC`;
 
 /** How many board-changing events `agent` emitted in [from, to]. */
@@ -186,7 +186,7 @@ export function wakeVerdict({ kind, fp, last = null, outcome = null, now = Date.
   return { skip: true, why: `nothing changed since ${last.agent}'s session at ${when}, which planned nothing: ${fp.summary || last.summary || 'the same situation'}` };
 }
 
-export const readWakeGate = () => { const j = readJson(WAKE_GATE_FILE(), {}); return j && typeof j === 'object' ? j : {}; };
+export const readWakeGate = () => readJsonObj(WAKE_GATE_FILE());
 function writeWakeGate(st) { try { fs.mkdirSync(path.dirname(WAKE_GATE_FILE()), { recursive: true }); writeAtomic(WAKE_GATE_FILE(), `${JSON.stringify(st, null, 1)}\n`); } catch { /* the next pass tries again */ } }
 const slotOf = (kind, role) => `${kind}:${role}`;
 

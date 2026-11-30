@@ -20,14 +20,14 @@ import { appendLine, withFileLock, writeAtomic } from './fsafe.mjs';
 import { listLocks } from './lock.mjs';
 import { oneLine } from './untrusted.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
-import { flagOf } from './helpers.mjs';
+import { flagOf, fileSafe } from './helpers.mjs';
 
 export const THREADS_FILE = () => path.join(STUDIO_STATE_DIR, 'threads.json');
 export const TRIGGERS_FILE = () => path.join(REPO_ROOT, 'studio', 'triggers.json');
 export const INBOX_DIR = () => path.join(REPO_ROOT, 'studio', 'handoffs');
 export const inboxFile = (id) => path.join(INBOX_DIR(), `${id}.inbox.md`);
 export const NOTICE_DIR = () => path.join(STUDIO_STATE_DIR, 'inbox-notice');
-export const noticeFile = (owner) => path.join(NOTICE_DIR(), `${String(owner).replace(/[^\w.-]/g, '_')}.json`);
+export const noticeFile = (owner) => path.join(NOTICE_DIR(), `${fileSafe(owner)}.json`);
 const PRODUCER_INBOX = () => path.join(REPO_ROOT, 'studio', 'producer', 'INBOX.md');
 
 export const SOURCES = ['ci', 'train', 'discord', 'github'];

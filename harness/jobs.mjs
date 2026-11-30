@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent, getEventPaths, rolledEventFiles, readRecentEvents, STUDIO_STATE_DIR } from './event.mjs';
-import { argAfterOf, isOff } from './helpers.mjs';
+import { argAfterOf, isOff, fileSafe } from './helpers.mjs';
 
 export const JOB_KINDS = ['verify', 'train', 'game-gates', 'heavy', 'unity-gate', 'unity-test', 'unity-build', 'session'];
 
@@ -103,7 +103,7 @@ export function eventMatches(e, { type = null, matches = [], after = 0 } = {}) {
 
 // ---- cursors --------------------------------------------------------------------------------------
 
-const cursorFile = (name) => path.join(STUDIO_STATE_DIR, 'events-wait', `${String(name || 'default').replace(/[^\w.-]/g, '_')}.json`);
+const cursorFile = (name) => path.join(STUDIO_STATE_DIR, 'events-wait', `${fileSafe(name || 'default')}.json`);
 export function readCursor(name) {
   try { return JSON.parse(fs.readFileSync(cursorFile(name), 'utf8')); } catch { return null; }
 }

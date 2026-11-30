@@ -12,9 +12,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { git, isOff } from './helpers.mjs';
+import { git, switchOf } from './helpers.mjs';
 
-export const divergenceOn = (env = process.env) => !isOff(env.STUDIO_GOLDEN_DIVERGENCE);
+export const divergenceOn = switchOf('STUDIO_GOLDEN_DIVERGENCE');
 
 /** Canonical JSON: object keys sorted, so a digest never depends on insertion order. */
 export function canonical(v) {

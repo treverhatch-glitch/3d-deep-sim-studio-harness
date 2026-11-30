@@ -16,10 +16,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { readJson, writeAtomic, writeJson } from './fsafe.mjs';
+import { readJson, writeAtomic, writeJson, readJsonObj } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { postAsk } from './ask-post.mjs';
-import { flagOf, git, gitOut, num } from './helpers.mjs';
+import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs';
 
@@ -560,7 +560,7 @@ export async function protectedRoutes({ tasks, events, now = Date.now(), env = p
 // planner state, the chain gate, dangling asks, the Producer wake back-off
 
 export const LINE_STATE_FILE = () => path.join(LINE_DIR(), 'state.json');
-export const readLineState = () => { const j = readJson(LINE_STATE_FILE(), {}); return j && typeof j === 'object' ? j : {}; };
+export const readLineState = () => readJsonObj(LINE_STATE_FILE());
 export function writeLineState(st) { try { fs.mkdirSync(LINE_DIR(), { recursive: true }); writeAtomic(LINE_STATE_FILE(), `${JSON.stringify(st, null, 1)}\n`); } catch { /* the next pass tries again */ } }
 export const chainGateN = (env = process.env) => Math.max(0, num(env.STUDIO_CHAIN_GATE_N, 3));
 export const chainGateMin = (env = process.env) => Math.max(0, num(env.STUDIO_CHAIN_GATE_MIN, 60));
@@ -1280,7 +1280,7 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
  * call; failing checks queue nothing and the reason goes on the task once. STUDIO_ENGINE_AUTO_QUEUE=off turns it off.
  */
 const ENGINE_AUTO_QUEUED = () => path.join(LINE_DIR(), 'engine-auto-queued.json');
-export const engineAutoQueueOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_ENGINE_AUTO_QUEUE ?? '').trim());
+export const engineAutoQueueOn = switchOf('STUDIO_ENGINE_AUTO_QUEUE');
 
 /**
  * The ready hand-backs of the last `windowMs` (3 h): [{ task, agent, at, note }], newest per task, from task.paused events

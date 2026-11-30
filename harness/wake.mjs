@@ -11,7 +11,7 @@ import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { readJson, writeAtomic, pidAlive } from './fsafe.mjs';
 import { landings, landedMeasure } from './landings.mjs';
-import { hhmm, tsMs, minutesOf as mins } from './helpers.mjs';
+import { hhmm, tsMs, minutesOf as mins, fileSafe } from './helpers.mjs';
 import { fill, startDetached } from './studio-cmd.mjs';
 
 const MIN = 60000;
@@ -26,9 +26,8 @@ export function wakeOf(w) {
   return { run: w.run, on, everyMin: Number(w.everyMin) > 0 ? Number(w.everyMin) : 20, minGapMin: w.minGapMin != null && w.minGapMin !== '' && Number(w.minGapMin) >= 0 ? Number(w.minGapMin) : 5 };
 }
 
-const dir = (root) => path.join(root, '.studio', 'heartbeat');
-const safe = (name) => String(name).replace(/[^A-Za-z0-9._-]/g, '_');
-const stateOf = (root, name) => path.join(dir(root), `wake-${safe(name)}.json`);
+export const dir = (root) => path.join(root, '.studio', 'heartbeat');
+const stateOf = (root, name) => path.join(dir(root), `wake-${fileSafe(name)}.json`);
 const save = (root, name, st) => { fs.mkdirSync(dir(root), { recursive: true }); writeAtomic(stateOf(root, name), `${JSON.stringify(st, null, 2)}\n`, { fsync: false }); };
 const running = (st, now) => Boolean(st.pid && pidAlive(st.pid) && now - st.at < MAX_RUN_MIN * MIN);
 
@@ -56,12 +55,12 @@ export function wakePass({ name, wake, now = Date.now(), root, events = [], stal
     if (!hit.length && now - st.at < wake.everyMin * MIN) return '';
     const reason = hit.length ? hit.join('+') : 'timer';
     const why = hit.length ? `${hit.join(', ')}` : `nothing happened for ${mins(now - st.at)} min`;
-    const stateFile = path.join(dir(root), `wake-${safe(name)}.txt`);
+    const stateFile = path.join(dir(root), `wake-${fileSafe(name)}.txt`);
     const say = (type, status, msg, meta) => { try { emit({ type, agent: 'heartbeat', to: status === 'ok' ? undefined : 'producer', status, msg, ts: new Date(now).toISOString(), meta: { name, reason, ...meta } }); } catch { /* the line stands */ } return msg; };
     try {
       fs.mkdirSync(dir(root), { recursive: true });
       fs.writeFileSync(stateFile, `${catchUp(st.at)}\n`);
-      const pid = startDetached({ cmd: fill(wake.run, { state: stateFile, reason }), cwd: root, logFile: path.join(dir(root), `wake-${safe(name)}.log`), deps, onError: (e) => say('studio.heartbeat.wake_failed', 'warn', `The wake command for ${name} could not run: ${e.message}`, {}) });
+      const pid = startDetached({ cmd: fill(wake.run, { state: stateFile, reason }), cwd: root, logFile: path.join(dir(root), `wake-${fileSafe(name)}.log`), deps, onError: (e) => say('studio.heartbeat.wake_failed', 'warn', `The wake command for ${name} could not run: ${e.message}`, {}) });
       save(root, name, { at: now, reason, why, pid });
       return say('studio.heartbeat.wake', 'ok', `Woke ${name} (${why}); command started, pid ${pid}`, { pid });
     } catch (e) {

@@ -16,7 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, pidAlive } from './fsafe.mjs';
-import { slash } from './helpers.mjs';
+import { slash, engineFileOf } from './helpers.mjs';
 import { globRe } from './merge-lane.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { SECRETS, fill } from './studio-cmd.mjs';
@@ -26,7 +26,7 @@ import { retryHung } from './hang.mjs';
 import { runSample } from './run-cost.mjs';
 
 const KEEP_RUNS = 5;
-const dirOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-after-land`);
+const dirOf = engineFileOf('after-land');
 const ev = (engine, type, status, msg, meta = {}) => { try { emitEvent({ type: `engine.afterland.${type}`, agent: `${engine}-after-land`, to: status === 'ok' ? undefined : 'producer', status, track: `engine:${engine}`, msg: msg.slice(0, 500), meta: { engine, ...meta } }); } catch { /* the step stands without its record */ } };
 /** The run folders under base, newest first: [{ name, p, t }]. */
 const runDirs = (base) => { try { return fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, p: path.join(base, e.name), t: fs.statSync(path.join(base, e.name)).mtimeMs })).sort((a, b) => b.t - a.t); } catch { return []; } };

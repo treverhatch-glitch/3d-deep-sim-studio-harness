@@ -42,7 +42,7 @@ import { engineTask, engineRepo, engineTarget, configuredEngines } from './engin
 import { pathTracks, missingTracks } from './gate-tracks.mjs';
 import { visualCheckRows } from './visual-check.mjs';
 import { anchorCheckRows } from './anchors.mjs';
-import { gitInDirOf, hhmmUtc, isSha40 as isSha, slashRel } from './helpers.mjs';
+import { gitInDirOf, hhmmUtc, isSha40 as isSha, slashRel, fileSafe, isoDay } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { readJson as readJsonAt } from './fsafe.mjs';
 
@@ -482,7 +482,7 @@ export function sizeGrowth(taskId, files, info = null) {
 /** The size-growth items for a message: all of them up to 10; past that, 10, "and N more", and where the full list is. */
 export function sizeList(taskId, grew, max = 10) {
   if (grew.length <= max) return `${grew.length > 1 ? `${grew.length} items: ` : ''}${grew.join('; ')}`;
-  const rel = `.studio/size-growth/${String(taskId).replace(/[^\w.-]/g, '_')}.txt`;
+  const rel = `.studio/size-growth/${fileSafe(taskId)}.txt`;
   let written = true;
   try {
     fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
@@ -817,7 +817,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     if (part !== 'renderer') check('Regression saved (a cartridge replay with seed, tick and a pinned hash, or a seeded game test)', regs.length, `no regression in qa/regressions/ since this task started${lacking.length ? `; written since the claim but not counted: ${lacking.join('; ')}` : ''}. ${regressionHowTo(task.id, { fix: fix0 || null }).join(' ')} (studio/skills/bug.md)`);
     const lessons = fs.existsSync(abs('studio/memory/failures.md')) ? fs.readFileSync(abs('studio/memory/failures.md'), 'utf8').match(/^### .+$/gm) || [] : [];
     const ids = [task.id, ...(task.title.match(/\b(BUG|REG)-[\w-]+/g) || []), ...regs.map(({ j }) => j.id).filter(Boolean)];
-    const day = new Date(since).toISOString().slice(0, 10);
+    const day = isoDay(since);
     const named = lessons.some((h) => ids.some((id) => h.includes(id)));
     const dated = lessons.some((h) => (h.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] >= day) && mtime('studio/memory/failures.md') >= since;
     // The regression has to catch the bug: replayed on the code before the fix, it must fail.

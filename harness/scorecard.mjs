@@ -20,7 +20,7 @@ import { withFileLock, writeAtomic } from './fsafe.mjs';
 import { parseNextQueue } from './task.mjs';
 import { impossibleExit } from './busy.mjs';
 import { taskType, TYPES } from './done-check.mjs';
-import { readTextOrEmpty as read } from './helpers.mjs';
+import { readTextOrEmpty as read, sha1Hex } from './helpers.mjs';
 
 const NOT_CODE = /^(\.studio\/|studio\/|qa\/(reports|regressions)\/|docs\/)/;
 
@@ -168,7 +168,7 @@ const toTest = (alt) => {
   return (t) => t.toLowerCase().includes(low);
 };
 const count = (text, needle) => (needle ? String(text).split(needle).length - 1 : 0);
-const pitId = (line) => `pit-${crypto.createHash('sha1').update(String(line).toLowerCase().replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 8)}`;
+const pitId = (line) => `pit-${sha1Hex(String(line).toLowerCase().replace(/\s+/g, ' ').trim(), 8)}`;
 
 /**
  * What one session was given and what its log shows. `kickoff` is the prompt it started from, `log` its output. A copy

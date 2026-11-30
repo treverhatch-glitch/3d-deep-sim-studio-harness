@@ -15,8 +15,9 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { fill, studioEnv } from './studio-cmd.mjs';
+import { engineFileOf } from './helpers.mjs';
 
-const dirOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-on-landed`);
+const dirOf = engineFileOf('on-landed');
 const ev = (engine, type, status, msg, meta = {}) => { try { emitEvent({ type: `engine.onlanded.${type}`, agent: `${engine}-on-landed`, to: status === 'ok' ? undefined : 'producer', status, track: `engine:${engine}`, msg: msg.slice(0, 500), meta: { engine, ...meta } }); } catch { /* the hook stands without its record */ } };
 
 /** The valid hooks of engines.<x>.onLanded: [{ name, run, timeoutMin }]. */

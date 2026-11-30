@@ -17,16 +17,14 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { GATE_FIXES, gameKindFix } from './gate-fix.mjs';
 import { readMode, scopeOf } from './mode.mjs';
-import { sha256Hex as sha } from './helpers.mjs';
+import { sha256Hex as sha, wordCount as words, firstWords as clip } from './helpers.mjs';
 
 export const ROLE_BRIEF_MAX_WORDS = 800;
 export const ROLE_BRIEF_REL = '.studio/briefs/role-builder.md';
 const GENERATOR = 'role-brief 1';
 const BUDGET = { rules: 400, pitfalls: 80, protected: 75, gates: 160, policy: 60 };
-const words = (s) => (String(s || '').match(/\S+/g) || []).length;
 const read = (root, rel) => { try { return fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; } };
 const readJson = (root, rel) => { try { return JSON.parse(read(root, rel)); } catch { return null; } };
-const clip = (s, n) => { const w = String(s || '').replace(/\s+/g, ' ').trim().split(' '); return w.length <= n ? w.join(' ') : `${w.slice(0, n).join(' ')}…`; };
 
 /** The studio's scope: 'lite' | 'full' (studio/mode.json, else the template rule in harness/mode.mjs). */
 function scopeAt(root) {

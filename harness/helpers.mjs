@@ -78,9 +78,6 @@ export const foldCase = (p) => (process.platform === 'win32' ? p.toLowerCase() :
 // Factory over real. Local names it replaced: fold, n.
 export const foldRealOf = (real) => (p) => (process.platform === 'win32' ? real(p).toLowerCase() : real(p));
 
-// Local names it replaced: git.
-export const gitCwdMax64 = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-
 // Factory over dir. Local names it replaced: g, git.
 export const gitInDirOf = (dir) => (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', windowsHide: true });
 
@@ -91,7 +88,7 @@ export const gitInRootOf = (root) => (...a) => spawnSync('git', a, { windowsHide
 export const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
 
 // A git command's trimmed output, '' when it failed.
-export const gitOut = (cwd, ...args) => { const r = git(cwd, ...args); return r.status === 0 ? String(r.stdout || '').trim() : ''; };
+export const gitOut = (cwd, ...args) => gitText(cwd, ...args).trim();
 
 // Local names it replaced: git.
 export const gitMax64 = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -101,9 +98,6 @@ export const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 // Local names it replaced: isOff, off, offWord.
 export const isOff = (v) => /^(off|0|false|no)$/i.test(String(v ?? '').trim());
-
-// Local names it replaced: falsy, off.
-export const isOffRaw = (v) => /^(off|0|false|no)$/i.test(String(v || ''));
 
 // Local names it replaced: isSha.
 export const isSha40 = (s) => /^[0-9a-f]{40}$/.test(String(s || ''));
@@ -150,15 +144,6 @@ export const readJsonOr = (f, d) => {
 /** Whole minutes in a span of milliseconds, never under 0. */
 export const minutesOf = (ms) => Math.max(0, Math.round(ms / 60000));
 
-// Local names it replaced: rd, read, readJ, readJson, readJsonFile, readJsonQuiet.
-export const readJsonOrNull = (f) => {
-  try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
-  } catch {
-    return null;
-  }
-};
-
 // Factory over read. Local names it replaced: json, readAsmdef, readJson.
 export const readJsonVia = (read) => (rel) => {
   try {
@@ -191,12 +176,6 @@ export const short8 = (h) => String(h || '').slice(0, 8);
 
 // Local names it replaced: short.
 export const shortIso16 = (iso) => String(iso || '').slice(0, 16).replace('T', ' ');
-
-// Local names it replaced: fwd, slash.
-export const slashPath = (p) => String(p || '').split(path.sep).join('/');
-
-// Local names it replaced: sleep, sleepMs, sleepSync.
-export const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // Local names it replaced: sleep.
 export const sleepSyncClamped = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
@@ -306,11 +285,17 @@ export const stampCompact = (d = new Date()) => d.toISOString().replace(/[:.]/g,
 // A plain object (not null, not a list).
 export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+// The wall-clock parts of a moment in an IANA zone (month 0-11). The formatter is kept per zone.
+const ZFMT = new Map();
+export function zoneParts(ms, zone) {
+  const k = zone || 'UTC';
+  if (!ZFMT.has(k)) ZFMT.set(k, new Intl.DateTimeFormat('en-US', { timeZone: k, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+  const p = Object.fromEntries(ZFMT.get(k).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), mo: Number(p.month) - 1, d: Number(p.day), h: Number(p.hour) % 24, mi: Number(p.minute), s: Number(p.second) };
+}
+
 // A zone's offset from UTC in minutes at a moment (zone: an IANA name).
-export const zoneOffsetMin = (ms, zone) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone || 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return Math.round((Date.UTC(p.year, p.month - 1, p.day, Number(p.hour) % 24, p.minute, p.second) - Math.floor(ms / 1000) * 1000) / 60000);
-};
+export const zoneOffsetMin = (ms, zone) => { const w = zoneParts(ms, zone); return Math.round((Date.UTC(w.y, w.mo, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000) / 60000); };
 
 /**
  * "--until" as an instant: { ms } for `2h`, `+30m`, `90s`, a full ISO time with a zone or any text Date.parse reads;
@@ -340,3 +325,46 @@ export function parseUntil(text, { now = Date.now(), zone = 'UTC' } = {}) {
   if (!Number.isFinite(ms) || Number(H) > 23 || Number(Mi) > 59) return { error: 'not a time of day' };
   return { ms, next, off, zone: off === null ? zone : null };
 }
+
+// A git command's stdout as it came, '' when it failed.
+export const gitText = (cwd, ...args) => { const r = git(cwd, ...args); return r.status === 0 ? String(r.stdout || '') : ''; };
+
+// As git, with the GIT_* repository variables of a hook or a parent git left out of the environment.
+export const gitClean = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv(), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+
+// A setting switch on unless the variable says off/0/false/no: export const xOn = switchOf('STUDIO_X'). Local names it replaced: xOn.
+export const switchOf = (name) => (env = process.env) => !isOff(env[name]);
+
+
+// The sha-1 hex of text or bytes, cut to n characters. For short ids and cache keys, not for security.
+export const sha1Hex = (data, n = 40) => crypto.createHash('sha1').update(data).digest('hex').slice(0, n);
+
+// The UTC day of a time, YYYY-MM-DD.
+export const isoDay = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
+
+// A name safe for a file name: anything but letters, digits, "_", "." and "-" becomes "_".
+export const fileSafe = (s) => String(s).replace(/[^\w.-]/g, '_');
+
+// The JSON lines of a file as a list; a line that is not JSON is skipped, an unreadable file gives [].
+export const readJsonl = (f) => { try { return fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+
+// How many whitespace-separated words a text has.
+export const wordCount = (s) => (String(s || '').match(/\S+/g) || []).length;
+
+// The first n words of a text on one line, then an ellipsis when cut.
+export const firstWords = (s, n) => { const w = String(s || '').replace(/\s+/g, ' ').trim().split(' '); return w.length <= n ? w.join(' ') : `${w.slice(0, n).join(' ')}…`; };
+
+// Is a setting on: on, 1, true or yes (any case).
+export const isOn = (v) => /^(on|1|true|yes)$/i.test(String(v ?? '').trim());
+
+// A per-engine state file under .studio/<dir>: const gapsFile = engineFileOf('play-gaps.jsonl'); gapsFile(root, engine).
+export const engineFileOf = (name, dir = 'engine') => (root, engine) => path.join(root, '.studio', dir, `${engine}-${name}`);
+
+// A fail/warn/off setting (warn unless the variable says fail or off): export const pinMode = modeOf('STUDIO_X').
+export const modeOf = (name) => (env = process.env) => { const v = String(env[name] || 'warn').toLowerCase(); return v === 'fail' || v === 'off' ? v : 'warn'; };
+
+// Two texts equal ignoring case and outer spaces, and not blank.
+export const sameText = (a, b) => String(a || '').trim() !== '' && String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+// Is child the folder parent or inside it (by path, no links followed)?
+export const inside = (child, parent) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };

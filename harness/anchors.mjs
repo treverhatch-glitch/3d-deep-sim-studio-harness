@@ -13,10 +13,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
-import { failExit as fail } from './helpers.mjs';
+import { failExit as fail, gitText } from './helpers.mjs';
 
 export const ANCHORS_FILE = path.join(REPO_ROOT, 'studio', 'references', 'anchors.json');
 export const EVIDENCE_STATUS = ['verified', 'unknown', 'needs-reference'];
@@ -88,11 +87,6 @@ export function anchorBriefLines(ids, anchors = readAnchors()) {
   return L;
 }
 
-const git = (args, cwd = REPO_ROOT) => {
-  const r = spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8' });
-  return r.status === 0 ? r.stdout : '';
-};
-
 /**
  * What the deliverable says about each anchor. Proof = something the harness can read, not the builder's note: a committed
  * file for this task (git log with Studio-Task: <id>, plus the lane's uncommitted edits) carrying the anchor id; a regression
@@ -103,9 +97,9 @@ export function judgeAnchors(taskId, { ids = null, anchors = readAnchors(), cwd 
   const cited = ids || taskAnchorIds(taskId);
   if (!cited.length) return { ids: [], rows: [], summary: {} };
   const files = new Set();
-  const log = git(['log', '--format=%H', `--grep=Studio-Task: ${taskId}`, '-n', '50'], cwd).split('\n').filter(Boolean);
-  for (const sha of log) for (const f of git(['show', '--name-only', '--format=', sha], cwd).split('\n')) if (f.trim()) files.add(f.trim());
-  for (const l of git(['status', '--porcelain'], cwd).split('\n')) if (l.length > 3) files.add(l.slice(3).trim());
+  const log = gitText(cwd, ...['log', '--format=%H', `--grep=Studio-Task: ${taskId}`, '-n', '50']).split('\n').filter(Boolean);
+  for (const sha of log) for (const f of gitText(cwd, ...['show', '--name-only', '--format=', sha]).split('\n')) if (f.trim()) files.add(f.trim());
+  for (const l of gitText(cwd, ...['status', '--porcelain']).split('\n')) if (l.length > 3) files.add(l.slice(3).trim());
   const text = (rel) => { try { return fs.readFileSync(path.join(cwd, rel), 'utf8'); } catch { return ''; } };
   const under = (rel, re) => { try { return fs.readdirSync(path.join(cwd, rel)).filter((f) => re.test(f)).map((f) => `${rel}/${f}`); } catch { return []; } };
   const records = [...under('qa/regressions', /\.json$/), ...under('.studio/proof', /\.json$/)].filter((f) => { try { return fs.statSync(path.join(cwd, f)).mtimeMs >= since; } catch { return false; } });

@@ -23,7 +23,7 @@ import { engineTask } from './engine-tracks.mjs';
 import { resolveCommand } from './launch.mjs';
 import { readEnvFile } from './dotenv.mjs';
 import { writeJson } from './fsafe.mjs';
-import { sleep } from './helpers.mjs';
+import { sleep, isOn } from './helpers.mjs';
 
 export const VERTEX_DEFAULT_MODEL = 'google/gemini-3-flash-preview';
 export const VERTEX_HARD_MODEL = 'google/gemini-3.1-pro-preview';
@@ -219,7 +219,7 @@ export function vertexPick({ role, taskId, tier = null, live = [], cap = 0, high
   const ev = events || readRecentEvents(20000);
   // 2.83: an engine-track task's work lives in a separate engine repo worktree, which the driven-aider protocol doesn't
   // open: the session ended in a minute with "aider changed no file". Not on Vertex unless STUDIO_VERTEX_ENGINE=on.
-  if (taskId && !/^(on|1|true|yes)$/i.test(String(env.STUDIO_VERTEX_ENGINE || '').trim())) {
+  if (taskId && !isOn(env.STUDIO_VERTEX_ENGINE)) {
     let eng = null;
     try { eng = engineTask(taskId, { events: ev, env, ...(root ? { root } : {}) }); } catch { /* unreadable: treat as a web task */ }
     if (eng?.engine) return { skip: `vertex: ${taskId} is on the engine track (${eng.track || `engine:${eng.engine}`}): its work is in the engine repo worktree, which the driven aider session doesn't open (STUDIO_VERTEX_ENGINE=on allows it)` };

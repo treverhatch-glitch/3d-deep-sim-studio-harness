@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { protectRoot, trustedEnv } from './gate-trust.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { isOffRaw as falsy } from './helpers.mjs';
+import { isOff as falsy, isOn } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 2.71.1 (A16): STUDIO_PROTECT_ROOT is never used in a lane copy (harness/gate-trust.mjs).
@@ -280,7 +280,6 @@ export async function findWeakenings({ env = process.env } = {}) {
   return { base: b, findings };
 }
 
-const truthy = (v) => /^(on|1|true|yes)$/i.test(String(v || ''));
 
 /** The gate: { ok, enforced, off, base, findings (unapproved), approved, why }. */
 export async function checkWeakening({ env: envIn = process.env } = {}) {
@@ -296,7 +295,7 @@ async function checkWeakeningWith(env) {
   const { ownerPublicKey, readApprovals, verifyApproval, enforcingKey, OWNER_PUB_REL, OWNER_KEY_HOWTO } = await import('./approve.mjs');
   // 2.78.2: with the key from local main (judgeBase), enforced only with STUDIO_MAIN_CHECKOUT_ENFORCE=on, as 2.78.1 left it.
   const pub = b.key ? enforcingKey(b, env) : ownerPublicKey(b.base);
-  const enforced = truthy(env.STUDIO_WEAKENED_TESTS) || Boolean(pub);
+  const enforced = isOn(env.STUDIO_WEAKENED_TESTS) || Boolean(pub);
   let approved = [];
   let open = findings;
   if (pub && findings.length) {
