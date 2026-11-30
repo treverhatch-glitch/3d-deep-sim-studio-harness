@@ -75,10 +75,15 @@ now one helper per job (`harness/helpers.mjs`, a leaf; safe writes in `harness/f
 `readJson`, `writeJson`, `writeJsonQuiet`. A local copy stays only where a call site depends on its difference (a git
 wrapper that sets `env`, `input` or a timeout; a median that takes the lower middle), and the range reports list each.
 
-@@CONDENSE@@
+Measured over `harness/`, `scripts/`, `tools/` and `hub/`, 3.1.0 against this release: top-level functions 5,395 to
+5,279 with fifteen features added; functions with the same body in several files 77 groups (117 duplicate lines) to
+14 (18); the same body under other names 32 groups to 14. Sixteen `xxxOn(env)` setting switches come from one factory
+(`switchOf`), thirteen state-file one-liners from one (`engineFileOf`), the walkers of ten files from `walkFiles`, and
+the two check-ahead modules share their state helpers. The helper module's eleven near-twins of its own (four number
+readers, three git wrappers, two sleeps, two JSON writers) are gone.
 
 **Removed, with the same evidence rule as 3.1** (no event, state file or config of them in a real studio's records):
-closed loop (`npm run closed-loop`), whole game (`npm run whole-game`, the "whole" task type, `STUDIO_WHOLE_*`) and
+closed loop (`npm run closed-loop`), whole game (`npm run whole-game`, the "whole" task type and its three settings) and
 the Idea Board (`npm run idea`, `task add --idea`). Design fidelity stays: the studio on record has it on as a gate.
 With the Idea Board gone, an R&D task defaults to the study check and a planner task to none.
 
@@ -96,11 +101,29 @@ With the Idea Board gone, an R&D task defaults to the study check and a planner 
 
 ## Existing checks changed or removed on purpose
 
-@@CHECKS@@
+- The target check adds one run by name before a search narrows, so five checks that count runs or rounds count one
+  more: `286b` (the `bisect-plan` line and the by-name search: 5 to 6), `279e` (3 to 4, and it now asserts that the
+  second run is the target check), `283b` (3 to 4), `290b` (5 to 6, 4 to 5, 5 to 6). Every other assertion stands.
+  A sixth, `290b` "the second gate's script moves the target", had caught a fault in the target check itself (a
+  target that moves during the check must stop the train): fixed in the product; its stand-in now waits for the
+  paired by-name run it was built around.
+- `2791c`: `studio:status` after a stop begins "No supervisor is running", as R5 asks; it began "Not running".
+- Removed with their features: `qa/selftest-237.mjs` (whole game); the Idea Board steps and the `idea --help` check in
+  `qa/selftest.mjs`; whole-game cases in `240` and `244`; the line that switched whole game on in six units. The closed-loop
+  check in `qa/selftest.mjs` still proves a replay stops at its tick, from a hand-written trace.
 
 ## Size
 
-@@SIZE@@
+| | 3.1.0 | 3.2.0 |
+| --- | --- | --- |
+| `harness/` modules | 346 | 348 |
+| `harness/` lines | 89,700 | 90,160 |
+| Top-level functions (harness, scripts, tools, hub) | 5,395 | 5,279 |
+| Test units | 394 | 402 |
+| `STUDIO_*` settings | 776 | 778 |
+
+Fifteen requests added about 1,700 lines; condensing and the three removals took about 1,250 out. The release is 460
+lines larger than 3.1.0 and has 116 fewer functions.
 
 ## Limits, said plainly
 
