@@ -7,10 +7,8 @@
  * (sizes, sha256); the studio's checks (studio/game.json outside.kinds.<kind>.checks) run on it. The owner or the
  * owner's stand-in approves; then the kind's `integrate` template files the integration task(s). Docs: docs/OUTSIDE-WORK.md.
  *   npm run task -- outside list | show <ID> | claim <ID> --by <you> --runner <name> | beat <ID> [--note] |
- *     deliver <ID> --from <dir> [--uses T-a,T-b] [--notes <file>] | approve <ID> --by <name> [--despite "…"] | reject <ID> --by <name> --why "…"
- *     | integrate --kind <kind> [--max N] --by <you> | report [--kind <kind>]
- * 3.20 (a): a kind with `stage: true` stages an approved delivery (.studio/outside/staged/<kind>.jsonl); integrate files one
- * task for what waits, after the kind's previous one; that task's close marks its files in game (task.mjs afterClose).
+ *     deliver <ID> --from <dir> | approve <ID> --by <name> | reject <ID> --by <name> --why "…" | integrate --kind <k> --by <you> | report
+ * 3.20 (a): a `stage: true` kind stages an approved delivery; integrate files one task for what waits (docs/OUTSIDE-WORK.md).
  */
 import fs from 'node:fs';
 import path from 'node:path';
