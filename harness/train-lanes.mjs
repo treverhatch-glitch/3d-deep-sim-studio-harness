@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import { emitEvent } from './event.mjs';
 import { linkDir, nodeModuleDirs, ignoreLanes, LANES_DIR } from './worktree.mjs';
 import { writeAtomic, readJsonObj } from './fsafe.mjs';
-import { git, realOrResolved as real, stdoutOf as out } from './helpers.mjs';
+import { git, realOrResolved as real, stdoutOf as out, stampId } from './helpers.mjs';
 
 const norm = (p) => (process.platform === 'win32' ? String(p).toLowerCase() : String(p));
 
@@ -48,7 +48,7 @@ export function recreateLaneCopy(root, lane, { log = () => {} } = {}) {
     // 2.79 (b): a folder that is not its own worktree (no .git) counts as missing: moved aside, not deleted, then made again.
     if (fs.existsSync(dir)) {
       if (ownWorktree(dir)) return no(`${lane.dir} exists`);
-      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+      const stamp = stampId();
       const left = path.join(root, '.studio', 'lane-leftovers', `${path.basename(dir)}-${stamp}`);
       try { fs.mkdirSync(path.dirname(left), { recursive: true }); fs.renameSync(dir, left); }
       catch (e) { return no(`${lane.dir} is a leftover folder (no git worktree) and could not be moved aside (${e.code || e.message})`); }

@@ -65,7 +65,7 @@ import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
-import { stdoutOf as out, strList as strs, relPosix, git, slash, switchOf } from './helpers.mjs';
+import { stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
@@ -1536,7 +1536,6 @@ export function waitForBatch(root, { log = () => {}, rules = batchRules(), id = 
 
 // ---- the train ---------------------------------------------------------------------------------------
 
-const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
 const ev = (type, id, msg, extra = {}) => emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}) } });
 
 /** Read a queue entry's lane copy as it is now: { dir, branch, head } or { error }. */

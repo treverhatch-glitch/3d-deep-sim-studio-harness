@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { launchedSession } from './agent-env.mjs';
 import { AGENT_SHELL } from './permission.mjs';
 import { pidAlive as numberInUse, sleepMs as sleep } from './fsafe.mjs';
-import { isOff as off, isOn } from './helpers.mjs';
+import { isOff as off, isOn, stampId } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -66,7 +66,7 @@ export function spawnDetached({ args, out, err = out, env = process.env, cwd = p
  */
 export async function followDetached({ root, argv, env = process.env, outStream = process.stdout, errStream = process.stderr, pollMs = 300 } = {}) {
   const dir = path.join(root, '.studio', 'train', 'runs');
-  const base = path.join(dir, `${new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-')}-${process.pid}`);
+  const base = path.join(dir, `${stampId()}-${process.pid}`);
   const out = `${base}.out.log`;
   const err = `${base}.err.log`;
   const codeFile = `${base}.exit`;

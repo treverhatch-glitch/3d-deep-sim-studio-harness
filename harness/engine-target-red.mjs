@@ -15,11 +15,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent } from './event.mjs';
-import { isOff, readJsonOr, writeJsonTmp } from './helpers.mjs';
+import { isOff } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 const fileOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-target-red.json`);
-const load = (root, engine) => { const j = readJsonOr(fileOf(root, engine), {}); return Array.isArray(j.reds) ? j.reds : []; };
-const save = (root, engine, reds) => writeJsonTmp(fileOf(root, engine), { reds });
+const load = (root, engine) => { const j = readJson(fileOf(root, engine), {}); return Array.isArray(j.reds) ? j.reds : []; };
+const save = (root, engine, reds) => writeJson(fileOf(root, engine), { reds });
 export const taskOpen = (root, id) => { try { return new RegExp(`^[-*]\\s+\\[[^xX]\\]\\s+\\*\\*${id}\\*\\*`, 'm').test(fs.readFileSync(path.join(root, 'studio', 'NEXT.md'), 'utf8').replace(/\r\n/g, '\n')); } catch { return true; } };
 const same = (a, b) => { if (!a.tests.length || !b.tests.length) return a.key === b.key; const s = new Set(b.tests); return a.tests.filter((t) => s.has(t)).length * 2 >= Math.min(a.tests.length, b.tests.length); };
 

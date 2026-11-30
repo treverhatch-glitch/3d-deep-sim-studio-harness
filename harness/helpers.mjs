@@ -90,9 +90,6 @@ export const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'ut
 // A git command's trimmed output, '' when it failed.
 export const gitOut = (cwd, ...args) => gitText(cwd, ...args).trim();
 
-// Local names it replaced: git.
-export const gitMax64 = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-
 // Local names it replaced: hhmm, hm.
 export const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
@@ -114,9 +111,6 @@ export const normRel = (p) => String(p || '').trim().replace(/\\/g, '/').replace
 // Local names it replaced: now.
 export const nowIso = () => new Date().toISOString();
 
-// Local names it replaced: num.
-export const numBlankDefault = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
-
 // Factory over ev. Local names it replaced: T, count.
 export const ofTypeIn = (ev) => (type) => ev.filter((e) => e.type === type);
 
@@ -131,15 +125,6 @@ export const pushToOf = (byTask) => (t, e) => { if (!byTask.has(t)) byTask.set(t
 
 // Local names it replaced: q.
 export const quoteArg = (s) => (/[\s"]/.test(s) ? `"${String(s).replace(/"/g, '\\"')}"` : s);
-
-// Local names it replaced: read, readJson.
-export const readJsonOr = (f, d) => {
-  try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
-  } catch {
-    return d;
-  }
-};
 
 /** Whole minutes in a span of milliseconds, never under 0. */
 export const minutesOf = (ms) => Math.max(0, Math.round(ms / 60000));
@@ -177,9 +162,6 @@ export const short8 = (h) => String(h || '').slice(0, 8);
 // Local names it replaced: short.
 export const shortIso16 = (iso) => String(iso || '').slice(0, 16).replace('T', ' ');
 
-// Local names it replaced: sleep.
-export const sleepSyncClamped = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
-
 // Local names it replaced: gitOut, ok1, out, out1.
 export const stdoutOf = (r) => (r.status === 0 ? String(r.stdout || '').trim() : '');
 
@@ -203,12 +185,6 @@ export function walkCodeFiles(root, rel, out, code, depth = 0) {
 
 // Local names it replaced: at, ts.
 export const tsMs = (e) => Date.parse(e?.ts) || 0;
-
-// Local names it replaced: write, writeJson.
-export const writeJsonPretty = (f, j) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(j, null, 2)}\n`); };
-
-// Local names it replaced: writeJson.
-export const writeJsonTmp = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, `${JSON.stringify(v, null, 2)}\n`); fs.renameSync(tmp, f); };
 
 // Local names it replaced: read (repo-relative text, CRLF as LF).
 export const readTextLf = (f) => readTextOrNull(f)?.replace(/\r\n/g, '\n') ?? null;
@@ -335,7 +311,6 @@ export const gitClean = (cwd, ...args) => spawnSync('git', args, { cwd, encoding
 // A setting switch on unless the variable says off/0/false/no: export const xOn = switchOf('STUDIO_X'). Local names it replaced: xOn.
 export const switchOf = (name) => (env = process.env) => !isOff(env[name]);
 
-
 // The sha-1 hex of text or bytes, cut to n characters. For short ids and cache keys, not for security.
 export const sha1Hex = (data, n = 40) => crypto.createHash('sha1').update(data).digest('hex').slice(0, n);
 
@@ -368,3 +343,6 @@ export const sameText = (a, b) => String(a || '').trim() !== '' && String(a || '
 
 // Is child the folder parent or inside it (by path, no links followed)?
 export const inside = (child, parent) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+
+// A UTC stamp for ids and file names: 20261201-093500.
+export const stampId = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');

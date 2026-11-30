@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emitEvent } from './event.mjs';
-import { readJsonOr, writeJsonTmp, writeJsonPretty } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { taskOpen } from './engine-target-red.mjs';
 import { mainRoot } from './worktree.mjs';
 
@@ -21,7 +21,7 @@ const DAY = 86400000;
 const ackFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-quarantine-ack.json`);
 const liftFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-quarantine-lifted.json`);
 const gameFile = (root) => path.join(root, 'studio', 'game.json');
-const cfgOf = (root, engine) => readJsonOr(gameFile(root), {})?.engines?.[engine] || {};
+const cfgOf = (root, engine) => readJson(gameFile(root), {})?.engines?.[engine] || {};
 export const quarantineLimits = (cfg = {}) => ({ max: Number(cfg.quarantineMax) > 0 ? Math.floor(Number(cfg.quarantineMax)) : 10, days: Number(cfg.quarantineMaxDays) > 0 ? Number(cfg.quarantineMaxDays) : 7 });
 const listOf = (cfg) => (Array.isArray(cfg.quarantine) ? cfg.quarantine.filter((e) => e && typeof e.test === 'string' && e.test.trim()) : []);
 const ageOf = (iso, now) => { const h = Math.max(0, Math.round((now - Date.parse(iso)) / 3600000)); return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`; };
@@ -37,10 +37,10 @@ export function quarantineEnv(root, engine, names = []) {
 
 export function noteAck(root, engine, r, told) {
   if (!told || !r || !['pass', 'red'].includes(r.status)) return;
-  try { writeJsonTmp(ackFile(root, engine), { honoured: Boolean(r.quarantineAck), at: new Date().toISOString() }); } catch { /* a record only */ }
+  try { writeJson(ackFile(root, engine), { honoured: Boolean(r.quarantineAck), at: new Date().toISOString() }); } catch { /* a record only */ }
 }
 
-export const quarantineAck = (root, engine) => { const j = readJsonOr(ackFile(root, engine), {}); return typeof j.honoured === 'boolean' ? j.honoured : null; };
+export const quarantineAck = (root, engine) => { const j = readJson(ackFile(root, engine), {}); return typeof j.honoured === 'boolean' ? j.honoured : null; };
 
 /** Why an entry is no longer in force, or '' (until passed, the age cap, its task done). */
 const endOf = (root, e, days, now) => {
@@ -57,15 +57,15 @@ export function activeQuarantine(root, engine, now = Date.now()) {
 }
 
 const writeList = (root, engine, list) => {
-  const j = readJsonOr(gameFile(root), {});
+  const j = readJson(gameFile(root), {});
   j.engines = j.engines || {};
   j.engines[engine] = { ...(j.engines[engine] || {}), quarantine: list };
-  writeJsonPretty(gameFile(root), j);
+  writeJson(gameFile(root), j);
 };
 
 const lifted = (root, engine, e, why, by) => {
   const rec = { test: e.test, why, by, at: new Date().toISOString() };
-  try { writeJsonTmp(liftFile(root, engine), [...readJsonOr(liftFile(root, engine), []).slice(-19), rec]); } catch { /* the event has it */ }
+  try { writeJson(liftFile(root, engine), [...readJson(liftFile(root, engine), []).slice(-19), rec]); } catch { /* the event has it */ }
   emitEvent({ type: 'engine.quarantine.lifted', agent: by, to: 'producer', status: 'ok', track: `engine:${engine}`, msg: `${e.test} is out of quarantine: ${why}. Its red judges lanes again.`.slice(0, 600), meta: { engine, test: e.test, why, entry: e } });
 };
 
@@ -172,7 +172,7 @@ export function liftQuarantine(root, engine, { test, by } = {}) {
 
 export function quarantineLines(root, engine, now = Date.now()) {
   const L = activeQuarantine(root, engine, now).map((e) => `Quarantined: ${e.test} (${ageOf(e.at, now)} ago by ${e.by}: ${e.why}; until ${String(e.until).slice(0, 16)}${e.task ? ` or ${e.task} done` : ''})`);
-  for (const x of readJsonOr(liftFile(root, engine), [])) if (now - Date.parse(x.at) < DAY) L.push(`Out of quarantine ${ageOf(x.at, now)} ago: ${x.test} (${x.why})`);
+  for (const x of readJson(liftFile(root, engine), [])) if (now - Date.parse(x.at) < DAY) L.push(`Out of quarantine ${ageOf(x.at, now)} ago: ${x.test} (${x.why})`);
   return L;
 }
 
