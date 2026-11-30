@@ -25,7 +25,7 @@ import { readBible, crossedLayersIn, readIdea, writeIdea, latestReview, LAYERS }
 import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
-import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine } from './task-hold.mjs';
+import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine, plannerSplits } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
@@ -1915,6 +1915,8 @@ export function reportUsage(task, agent, spec) {
   return { ok: true, list: p.list };
 }
 
+const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'idea', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
+
 function parseFlags(argv) {
   const flags = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -2923,6 +2925,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs|idea] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--idea I-001] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
       process.exit(1);
     }
+    const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));
+    if (unknown.length) { console.error(`Not queued. Unknown option${unknown.length > 1 ? 's' : ''} for task add: ${unknown.map((k) => `--${k}`).join(', ')}. Nothing is silently dropped: see npm run task -- add --help.`); process.exit(1); }
+    const addNote = typeof flags.note === 'string' ? flags.note.trim() : '';
+    if (flags.note !== undefined && addNote.length < 3) { console.error('Not queued. --note takes the first note of the task, 3+ characters: --note "<what the builder should know>".'); process.exit(1); }
+    const noteBy = typeof flags.agent === 'string' ? flags.agent : actor();
+    const noteNo = addNote ? (await import('./conductor.mjs')).noteRefusal({ by: noteBy }) : '';
+    if (noteNo) { console.error(`Not queued. --note: ${noteNo}`); process.exit(1); }
     const type = typeof flags.type === 'string' ? flags.type.toLowerCase() : '';
     if (type && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'idea', 'system'].includes(type)) {
       console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs, idea or system.`);
@@ -2970,14 +2979,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     // 3.00 (b): a child of a split (--split-of) takes its parent's priority, track and lane unless it sets them.
-    const inherit = typeof flags['split-of'] === 'string' ? splitChild(flags['split-of'], [title, flags.why].filter((x) => typeof x === 'string').join(' ')) : null;
+    // A planner session pinned to a split task files parts of the task it splits; naming the planner's own task means that task.
+    const splitOf = (() => {
+      const named = typeof flags['split-of'] === 'string' ? flags['split-of'] : null;
+      const planned = (id) => readRecentEvents(20000).filter((e) => e.type === 'task.added' && e.task === id).pop()?.meta?.splits || null;
+      const parent = named ? planned(named) || named : plannerSplits();
+      return parent && splitChild(parent) ? parent : named;
+    })();
+    const inherit = splitOf ? splitChild(splitOf, [title, flags.why].filter((x) => typeof x === 'string').join(' ')) : null;
     if (inherit) {
       const took = [];
       if (!flags.priority) { flags.priority = inherit.priority; took.push(`priority ${inherit.priority}`); }
       if (typeof flags.track !== 'string' && inherit.track) { flags.track = inherit.track; took.push(`track ${inherit.track}`); }
       if (typeof flags.scope !== 'string' && inherit.scope) flags.scope = inherit.scope;
       if (typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && inherit.lane) { flags.lane = inherit.lane; took.push(`lane ${inherit.lane}`); }
-      if (took.length) console.log(`A part of ${flags['split-of']}: it takes its ${took.join(', ')}.`);
+      if (took.length) console.log(`A part of ${splitOf}: it takes its ${took.join(', ')}.`);
     }
     // An engine-porter task with no --track gets the studio's only engine (else refused with the list).
     const roleFlag = flags.role || 'builder';
@@ -3065,7 +3081,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         ...(flags.mechanic ? { mechanic: true } : {}),
         ...(type ? { type } : {}),
         ...(typeof flags.why === 'string' ? { why: flags.why } : {}),
-        ...(typeof flags['split-of'] === 'string' ? { splitOf: flags['split-of'] } : {}),
+        ...(splitOf ? { splitOf } : {}),
         ...(flags['vision-fix'] !== undefined ? { visionFix: true, visionWhy: String(flags.why).trim().slice(0, 300) } : {}),
       },
     });
@@ -3078,6 +3094,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     if (listItems.length && created.id && !created.duplicate) console.error(changeChecklist(created.id, 'add', listItems, { by: typeof flags.agent === 'string' ? flags.agent : actor() }).message);
+    if (addNote && created.id && !created.duplicate) {
+      const nr = (await import('./conductor.mjs')).addConductorNote(created.id, addNote, { by: noteBy });
+      console.error(nr.ok ? `note: first note kept on ${created.id} (shown in its brief).` : `note: --note not kept: ${nr.why}`);
+    }
     if (canaryWhy && created.id && !created.duplicate) recordCanary(created.id, canaryWhy, typeof flags.agent === 'string' ? flags.agent : actor());
     for (const w of created.warnings || []) console.error(`note: ${w}`);
     if (startFor && created.started) console.error(`Started ${created.id} for ${startFor}${created.brief ? `. Your brief: ${created.brief}` : ''}`);

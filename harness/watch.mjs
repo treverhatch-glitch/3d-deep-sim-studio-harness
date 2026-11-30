@@ -19,7 +19,9 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { emitOnChange } from './telemetry.mjs';
 import { parseNextQueue, writeNextQueue, pauseTask, addTask, readTaskHandoff, withBoard, releaseLeakedClaim, claimLeakGraceMs, boardChangedAt } from './task.mjs';
-import { holdReason, inAnyTrain } from './task-hold.mjs';
+import { holdReason, inAnyTrain, readHolds, afterWaits } from './task-hold.mjs';
+import { queueNotice } from './comm-notice.mjs';
+import { numPos } from './helpers.mjs';
 import { listLocks, release, sweepBrokenLocks } from './lock.mjs';
 import { writeAtomic, sweepTempsDeep } from './fsafe.mjs';
 import { doneRunning, claimActive, keepClaim } from './busy.mjs';
@@ -146,6 +148,58 @@ export function laneInTrain(id, { stateDir = STUDIO_STATE_DIR } = {}) {
     if (Array.isArray(q) && q.some((e) => e?.task === id)) return true;
   } catch { /* no game queue */ }
   try { return Boolean(inAnyTrain(id, { stateDir })); } catch { return false; }
+}
+
+/**
+ * 3.20 (d): a task that waits (task add --after) for a task stuck for more than STUDIO_STALE_DEP_HOURS (12) is named once a
+ * day per chain (a warn event task.dep_stale and one notice), with the fix. Stuck: parked, paused, marked impossible or
+ * obsolete, dropped from the board, or not moved for that long. Only the head of a chain speaks. Returns the lines.
+ */
+export function staleDepPass({ now = Date.now(), dryRun = false, q = parseNextQueue(), holds = readHolds(), events = readRecentEvents(20000), env = process.env, file = path.join(STUDIO_STATE_DIR, 'stale-dep.json') } = {}) {
+  const limit = (numPos(env.STUDIO_STALE_DEP_HOURS, 12) || 12) * 3600000;
+  const waiting = q.backlog.filter((t) => afterWaits(t.id, q, holds).length);
+  const waited = new Set(waiting.flatMap((t) => afterWaits(t.id, q, holds)));
+  const open = new Map([...q.inProgress, ...q.backlog].map((t) => [t.id, t]));
+  const last = new Map();
+  for (const e of events) if (e.task && e.ts) last.set(e.task, e);
+  const stuck = (id) => {
+    const p = holds[id]?.parked;
+    const e = last.get(id);
+    const at = (x) => Date.parse(x) || now;
+    if (!open.has(id)) return { at: e ? at(e.ts) : now, by: e?.agent || 'someone', what: 'dropped from the board', fix: `npm run task -- after <waiting> --remove ${id}` };
+    if (q.inProgress.some((t) => t.id === id)) return null;
+    if (p) return { at: at(p.at), by: p.by || 'someone', why: p.why, what: 'parked', fix: `npm run task -- unpark ${id} --by <name>` };
+    const what = { 'task.impossible': 'marked impossible', 'task.obsolete': 'marked obsolete', 'task.paused': 'paused' }[e?.type] || 'not moved';
+    return { at: e ? at(e.ts) : now, by: e?.agent || 'nobody', what, fix: what === 'not moved' || what === 'paused' ? `npm run task -- start ${id} --agent <name>` : `npm run task -- after <waiting> --remove ${id}` };
+  };
+  const walk = (id, seen) => {
+    if (seen.includes(id)) return null;
+    const own = open.has(id) ? afterWaits(id, q, holds) : [];
+    for (const d of own) { const r = walk(d, [...seen, id]); if (r) return { path: [id, ...r.path], s: r.s }; }
+    const s = !own.length || !open.has(id) ? stuck(id) : (holds[id]?.parked || last.get(id)?.type === 'task.impossible' ? stuck(id) : null);
+    return s && now - s.at > limit ? { path: [id], s } : null;
+  };
+  let seen = {};
+  try { seen = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
+  const day = new Date(now).toISOString().slice(0, 10);
+  const lines = [];
+  for (const t of waiting.filter((x) => !waited.has(x.id))) {
+    const r = walk(t.id, []);
+    if (!r) continue;
+    const blocker = r.path.at(-1);
+    const key = `${t.id}>${blocker}`;
+    if (seen[key] === day) continue;
+    const hours = Math.round((now - r.s.at) / 3600000);
+    const chain = `${r.path[0]} waits for ${r.path[1]}${r.path.slice(2).map((id) => `, which waits for ${id}`).join('')}`;
+    const msg = `${chain} (${r.s.what} ${hours} h ago by ${r.s.by}${r.s.why ? `: "${String(r.s.why).slice(0, 120)}"` : ''}). Fix: ${r.s.fix.replace('<waiting>', r.path.at(-2) || t.id)}`;
+    lines.push(msg);
+    if (dryRun) continue;
+    seen[key] = day;
+    emitEvent({ type: 'task.dep_stale', agent: 'watch', to: 'producer', status: 'warn', task: t.id, msg: msg.slice(0, 600), meta: { chain: r.path, hours, what: r.s.what } });
+    try { queueNotice({ key: `stale-dep:${key}:${day}`, kind: 'watch', text: msg }); } catch { /* the event stands */ }
+  }
+  if (lines.length && !dryRun) { for (const [k, d] of Object.entries(seen)) if (d !== day) delete seen[k]; try { writeAtomic(file, `${JSON.stringify(seen)}\n`, { fsync: false }); } catch { /* next pass says it again */ } }
+  return lines;
 }
 
 export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) {
@@ -296,6 +350,8 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
       findings.push({ kind: 'waiting', task: t.id, msg: `${t.id} was handed back ${ago(last.at)} ago and is waiting for a ${t.role || 'free'} agent (npm run agent -- start --role ${t.role || 'builder'} --agent <name>)${wip ? `; saved work in .studio/wip/${wip}` : ''}`, producer: true });
     }
   }
+
+  try { for (const msg of staleDepPass({ now, dryRun, q })) findings.push({ kind: 'stale-dep', msg, producer: false }); } catch { /* a help, never a stop */ }
 
   const capped = events.filter((e) => e.type === 'route.capped' && now - Date.parse(e.ts) < 3600000);
   if (capped.length) findings.push({ kind: 'exhausted', msg: `The daily spend cap stopped ${capped.length} model call(s) in the last hour (STUDIO_DAILY_TOKEN_CAP)`, producer: true });
