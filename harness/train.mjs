@@ -2295,7 +2295,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
       }
     }
     if (!dryRun) writeTrainStatus(root, id, { step: 'precheck', text: `checking ${lane.task} in its own copy`, lanes: lanes.length, eta: null });
-    const pre = lane.prechecked && now.head === lane.head ? { ok: true, head: now.head, all: lane.all } : (deps.precheck || ((l) => precheckChild(root, l)))({ ...lane, head: now.head });
+    const pre = lane.prechecked && now.head === lane.head ? { ok: true, head: now.head } : (deps.precheck || ((l) => precheckChild(root, l)))({ ...lane, head: now.head });
     // Uncommitted work: its agent is still at it, so it waits (queued). Not this agent's claim any more, or a copy whose
     // harness predates the train: out of the queue, nobody's claim touched. Any other refusal (hooks, protected files,
     // secrets, done-check) is handed back with its message.
@@ -2306,7 +2306,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     const ahead = Number(out(git(root, 'rev-list', '--count', `refs/heads/${main}..${now.head}`))) || 0;
     if (!ahead) { drop(lane, `it has no commits that ${main} doesn't have; task done ${lane.task} closes it`, { handBack: false }); continue; }
     // Tier B and C (released) lanes verify the whole game (--all).
-    ready.push({ ...lane, head: now.head, branch: now.branch || lane.branch, all: Boolean(pre.all || lane.all || c.needs.all), tier: c.tier, runAlone: lane.fixFirst ? { yes: true, why: lane.fixFirst.why } : c.runAlone, released: released ? entry?.released || kept : null });
+    ready.push({ ...lane, head: now.head, branch: now.branch || lane.branch, all: Boolean(lane.all || c.needs.all), tier: c.tier, runAlone: lane.fixFirst ? { yes: true, why: lane.fixFirst.why } : c.runAlone, released: released ? entry?.released || kept : null });
   }
   // Run alone: a large or sim-wide lane (manifest "runAlone") trains by itself. The caller's own lane goes
   // first; in a queued train the oldest decides: a run-alone lane first goes alone, else the others go without them.
@@ -3174,7 +3174,7 @@ async function nextBody({ root, log, deps, id, by, after, a0, lock, life }) {
     const lane = { ...r.lane, head: r.head, branch: r.branch };
     const pre = (deps.precheck || ((x) => precheckChild(root, x)))(lane);
     if (!pre.ok || (pre.head && pre.head !== r.head)) { L(`${r.task} is left for the next normal train: ${pre.ok ? 'its copy changed while it was checked' : String(pre.message || 'its checks failed').split('\n')[0].slice(0, 300)}`); continue; }
-    ready.push({ ...lane, all: Boolean(pre.all || lane.all || r.all), tier: r.tier, runAlone: r.runAlone, released: r.released || null });
+    ready.push({ ...lane, all: Boolean(lane.all || r.all), tier: r.tier, runAlone: r.runAlone, released: r.released || null });
     res.tiers[r.task] = r.tier;
   }
   if (!ready.length) return end(`no lane behind train ${after} can go speculatively`);

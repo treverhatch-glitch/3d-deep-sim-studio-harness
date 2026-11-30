@@ -1282,7 +1282,7 @@ async function queueLaneForTrain(targetId, flags, noopFlag, { kick = false, forc
   const predicted = await predictAtQueue(pre, who);
   if (predicted.refuse) { console.error(predicted.refuse); return 1; }
   const { enqueue } = await import('./train.mjs');
-  const e = enqueue(mainRoot(), { task: pre.id, agent: who, dir: REPO_ROOT, branch: pre.branch, head: pre.head, all: pre.all, note: typeof flags.note === 'string' ? flags.note : '', ...(predicted.after ? { after: predicted.after } : {}), ...(forced?.ok ? { forced: { by: forced.by, file: forced.file, reason: String(forced.reason || '').slice(0, 300) } } : {}) });
+  const e = enqueue(mainRoot(), { task: pre.id, agent: who, dir: REPO_ROOT, branch: pre.branch, head: pre.head, note: typeof flags.note === 'string' ? flags.note : '', ...(predicted.after ? { after: predicted.after } : {}), ...(forced?.ok ? { forced: { by: forced.by, file: forced.file, reason: String(forced.reason || '').slice(0, 300) } } : {}) });
   if (forced?.ok) { try { const bm = await import('./beta-mode.mjs'); const si = bm.standInMay('force', { by: who || '' }); if (si.ok) bm.recordStandInUse(si, { kind: 'force', task: pre.id, msg: `${si.who} queued ${pre.id} forced for the merge train (force approval ${forced.file})`, why: forced.reason }); } catch { /* logged by the approval */ } }
   for (const l of predicted.lines || []) console.log(l);
   emitEvent({ type: 'task.train.queued', agent: who, task: pre.id, to: 'producer', msg: `${pre.id} is checked and waits for the next merge train (${pre.branch} at ${String(pre.head).slice(0, 8)})`, meta: { head: pre.head, branch: pre.branch, ...(kick ? { viaDone: true } : {}) } });
@@ -2349,7 +2349,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
           // It rides along with lanes already queued for the next train; only this lane's result is the caller's.
           // Wait for a running train: STUDIO_TRAIN_LOCK_WAIT_MIN (older name STUDIO_TRAIN_WAIT_MIN), 120.
           const lockWait = Number([process.env.STUDIO_TRAIN_LOCK_WAIT_MIN, process.env.STUDIO_TRAIN_WAIT_MIN].map((v) => String(v ?? '').trim()).find((v) => v !== '' && Number.isFinite(Number(v))) ?? 120);
-          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, all: pre.all, prechecked: true, note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !/^(off|0|false|no)$/i.test(String(process.env.STUDIO_TRAIN_RIDE_ALONG || '')), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
+          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, prechecked: true, note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !/^(off|0|false|no)$/i.test(String(process.env.STUDIO_TRAIN_RIDE_ALONG || '')), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
           const others = r.landed.filter((t) => t !== pre.id);
           if (others.length) console.error(`[task done] ${others.join(', ')} rode along in the same train (queued lanes) and landed too.`);
           const mine = (list) => (list || []).find((x) => x.task === pre.id);
