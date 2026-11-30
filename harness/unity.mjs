@@ -21,7 +21,7 @@ import { JOB_KINDS } from './heavy-budget.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs';
-import { git, isOff, num, quoteArg as q, readJsonVia, readTextOrNull as read, slashPath, walkFiles as walkAll } from './helpers.mjs';
+import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slashPath, walkFiles as walkAll } from './helpers.mjs';
 
 const rel = (f) => slashPath(path.relative(REPO_ROOT, f));
 
@@ -122,7 +122,7 @@ export function parseNUnit(xml) {
   return { total: num('total') || num('testcasecount'), passed: num('passed'), failed: num('failed'), skipped: num('skipped') + num('inconclusive'), result: attr(run[1], 'result') || '', failures };
 }
 
-const which = (bin) => fs.existsSync(bin) || spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, encoding: 'utf8' }).status === 0;
+const which = (bin) => fs.existsSync(bin) || onPath(bin);
 export const unityBin = () => process.env.STUDIO_UNITY || 'unity';
 export const dotnetBin = () => process.env.STUDIO_DOTNET || 'dotnet';
 

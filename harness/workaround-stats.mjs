@@ -8,9 +8,10 @@
  * replaced; small words dropped; the first 12 words). Repeats of the same trouble on different tasks group together.
  */
 
+import { tsMs as ts } from './helpers.mjs';
+
 export const DAY = 86400000;
 const STOP = new Set(['a', 'an', 'the', 'to', 'of', 'by', 'and', 'or', 'in', 'on', 'at', 'for', 'it', 'its', 'is', 'was', 'had', 'i', 'me', 'my', 'we', 'so', 'then', 'with', 'from', 'that', 'this']);
-const ts = (e) => Date.parse(e?.ts) || 0;
 
 /** The normalised "what": the words that say what was done, without ids, hashes or numbers. */
 export function normWhat(text) {

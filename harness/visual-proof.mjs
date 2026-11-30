@@ -19,7 +19,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 const fileURLToPathOf = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 import { decodePng } from './png.mjs';
 import { readJson } from './fsafe.mjs';
-import { num } from './helpers.mjs';
+import { num, onPath as has } from './helpers.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { gameCapture } from './visual-capture.mjs';
 
@@ -237,7 +237,6 @@ func _process(_d: float) -> bool:
 `;
 }
 
-const has = (bin) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, stdio: 'ignore' }).status === 0;
 
 /** Capture a Godot project's named cameras into outDir. Returns { ok, files, why, log }. */
 export function captureGodot(project, outDir, { cams = [], frames = 30, bin = process.env.STUDIO_GODOT || 'godot', timeoutMs = num(process.env.STUDIO_GODOT_TIMEOUT_MS, 300000) } = {}) {

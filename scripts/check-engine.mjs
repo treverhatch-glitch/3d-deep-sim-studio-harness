@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, emitEvent } from '../harness/event.mjs';
 import { readTrack, ENGINES, engineBin, engineCommand, logEngine } from '../harness/engine.mjs';
 import { parseCheck, formatBroken } from '../harness/gdscript-parse.mjs';
+import { onPath } from '../harness/helpers.mjs';
 
 const t = readTrack();
 if (!t) {
@@ -26,7 +27,7 @@ if (!t) {
 const cmd = engineCommand(t, 'gate');
 // The program the gate runs: the engine (STUDIO_GODOT / godot on the PATH), or whatever engine.json names.
 const bin = (cmd.match(/^"([^"]+)"|^(\S+)/) || []).slice(1).find(Boolean) || engineBin(t.engine);
-const found = spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, encoding: 'utf8' }).status === 0 || fs.existsSync(bin);
+const found = onPath(bin) || fs.existsSync(bin);
 if (!found) {
   console.error(`[engine] FAIL ${bin} isn't installed or on the PATH. Install ${ENGINES[t.engine]?.label || t.engine} (headless works), or set ${ENGINES[t.engine]?.env || 'its path'} in .env to the program's full path.`);
   process.exit(1);
@@ -44,7 +45,7 @@ let parse = { checked: 0, broken: [] };
 // The parse check needs Godot itself (STUDIO_GODOT or godot on the PATH), which may differ from the gate's
 // program (a wrapper script). Without one it is skipped with a note; the gate's own run still counts.
 const godot = t.engine === 'godot' ? engineBin('godot') : null;
-const haveGodot = godot && (fs.existsSync(godot) || spawnSync(process.platform === 'win32' ? 'where' : 'which', [godot], { windowsHide: true, encoding: 'utf8' }).status === 0);
+const haveGodot = godot && (fs.existsSync(godot) || onPath(godot));
 if (godot && !haveGodot && t.folder && fs.existsSync(path.join(REPO_ROOT, t.folder, 'project.godot'))) console.log(`[engine] note: GDScript parse check skipped: Godot not found (set STUDIO_GODOT)`);
 if (haveGodot && t.folder && fs.existsSync(path.join(REPO_ROOT, t.folder, 'project.godot'))) {
   parse = parseCheck(path.join(REPO_ROOT, t.folder), { godot });

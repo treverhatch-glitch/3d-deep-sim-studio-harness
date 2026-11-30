@@ -12,8 +12,9 @@ import path from 'node:path';
 import { REPO_ROOT } from '../harness/event.mjs';
 import { loadCartridge, runScenario } from '../harness/cartridge.mjs';
 import { parseCheck } from '../harness/gdscript-parse.mjs';
+import { onPath } from '../harness/helpers.mjs';
 
-const godot = process.env.STUDIO_GODOT || (spawnSync(process.platform === 'win32' ? 'where' : 'which', ['godot'], { windowsHide: true }).status === 0 ? 'godot' : null);
+const godot = process.env.STUDIO_GODOT || (onPath('godot') ? 'godot' : null);
 if (!godot) {
   console.log('[engine-template] SKIP no Godot (set STUDIO_GODOT to the program)');
   process.exit(0);

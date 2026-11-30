@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson } from './fsafe.mjs';
+import { tsMs as ts } from './helpers.mjs';
 import { postAsk, closeStaleAsks } from './ask-post.mjs';
 import { reloadEnvIfChanged } from './env-reload.mjs';
 import { landings } from './landings.mjs';
@@ -46,7 +47,6 @@ export function setWatchdog(on, by) {
 export function idleStopReason(now, { events = [], lim = watchdogLimits(), w = {}, auto = false, supervisorStartedAt = 0 } = {}) {
   if (!(lim.idleHours > 0)) return null;
   const win = now - lim.idleHours * 3600000;
-  const ts = (e) => Date.parse(e.ts) || 0;
   // The studio's start: its first event, when the log still holds it (a full buffer means an older studio).
   const studioStart = events.length && events.length < 5000 ? Math.min(...events.map(ts).filter(Boolean)) : 0;
   const switchedOn = !auto ? Date.parse(w.at || '') || 0 : 0;

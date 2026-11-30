@@ -14,7 +14,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from '../harness/event.mjs';
-import { sha256File } from '../harness/helpers.mjs';
+import { onPath, sha256File } from '../harness/helpers.mjs';
 import { findPython } from '../qa/run-python.mjs';
 import { activeCartridge, isTemplateCartridge } from '../harness/cartridge.mjs';
 import { ensureGameId } from '../harness/game-id.mjs';
@@ -190,7 +190,7 @@ export function preflight() {
   const track = readTrack(game.name);
   if (track) {
     const bin = engineBin(track.engine);
-    const has = fs.existsSync(bin) || spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, encoding: 'utf8' }).status === 0;
+    const has = fs.existsSync(bin) || onPath(bin);
     row(has ? 'ok' : 'warn', `Engine track: ${track.label} in ${track.folder}`, has ? '' : `${bin} isn't found: set ${{ godot: 'STUDIO_GODOT', unity: 'STUDIO_UNITY', unreal: 'STUDIO_UNREAL' }[track.engine] || 'its path'} in .env (npm run engine:gate needs it)`);
   }
 

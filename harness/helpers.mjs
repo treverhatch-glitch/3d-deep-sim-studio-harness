@@ -302,3 +302,6 @@ export function walkFiles(dir, keep = () => true, skipDir = () => false, out = [
   }
   return out;
 }
+
+// Is a program on the PATH (where on Windows, which elsewhere)?
+export const onPath = (bin) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, stdio: 'ignore' }).status === 0;
