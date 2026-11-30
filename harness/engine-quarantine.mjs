@@ -6,6 +6,7 @@
  *   activeQuarantine  the entries in force; liftDue lifts those past `until` or whose task is done (event, notice)
  *   judged          a run's failing tests with the quarantined ones left out, and whether nothing else was red
  *   addQuarantine / liftQuarantine / quarantineLines   the commands and the `train status` lines
+ *   quarantineFilterOf / withQuarantine / namesInForce / staleGreen   the rules check leaves quarantined tests out (rules.quarantineFilter)
  * Adding needs owner-level authority (a protected decision, harness/permission.mjs); a worker never adds one.
  */
 import fs from 'node:fs';
@@ -87,6 +88,42 @@ export function judged(failures = [], names = []) {
   const q = new Set(names);
   const left = failures.filter((n) => !q.has(n));
   return { failures: left, only: failures.length > 0 && !left.length };
+}
+
+const NAME_SAFE = /^[\w.+<>`,-]+$/;
+
+/** rules.quarantineFilter: { term: "...{test}...", join, whole: "...{terms}..." } or null; errors for the config's list. */
+export function quarantineFilterOf(v) {
+  if (v === undefined || v === null || v === false) return { qf: null, errors: [] };
+  const ok = v && typeof v === 'object' && typeof v.term === 'string' && v.term.includes('{test}') && typeof v.whole === 'string' && v.whole.includes('{terms}');
+  return ok ? { qf: { term: v.term, join: typeof v.join === 'string' ? v.join : '&', whole: v.whole }, errors: [] } : { qf: null, errors: ['rules.quarantineFilter is left out: it needs "term" with {test} and "whole" with {terms} (and "join", default "&")'] };
+}
+
+/** The quarantined names a rules run leaves out: the list in force and the run's STUDIO_QUARANTINE (a train's own), safe names only. */
+export function namesInForce(root, engine, env = process.env) {
+  let act = [];
+  try { act = activeQuarantine(root, engine).map((e) => e.test); } catch { /* none */ }
+  return [...new Set([...act, ...String(env?.STUDIO_QUARANTINE || '').split(';')].map((x) => x.trim()).filter((x) => x && NAME_SAFE.test(x)))].sort();
+}
+
+/**
+ * A rules command with the quarantined tests left out: a command built with `filter` gets "(filter)<join><terms>" in its
+ * place; one with no filter (a whole run, a shard without one) gets "whole" appended. Unchanged with no names or no qf.
+ */
+export function withQuarantine(command, filter, qf, names = []) {
+  if (!qf || !names.length || !command) return command;
+  const terms = names.map((n) => qf.term.split('{test}').join(n)).join(qf.join);
+  const i = filter ? command.lastIndexOf(filter) : -1;
+  return i >= 0 ? `${command.slice(0, i)}(${filter})${qf.join}${terms}${command.slice(i + filter.length)}` : `${command} ${qf.whole.split('{terms}').join(terms)}`;
+}
+
+/** A kept rules green earned with tests left out is stale once one of them is lifted: why, or ''. */
+export function staleGreen(root, engine, hit) {
+  const ex = Array.isArray(hit?.excluded) ? hit.excluded : [];
+  if (!ex.length) return '';
+  const now = new Set(namesInForce(root, engine, {}));
+  const gone = ex.filter((n) => !now.has(n));
+  return gone.length ? `its kept green was earned with ${gone.slice(0, 3).join(', ')} left out by the quarantine, now lifted: it runs again` : '';
 }
 
 const parseUntil = (v, now) => {

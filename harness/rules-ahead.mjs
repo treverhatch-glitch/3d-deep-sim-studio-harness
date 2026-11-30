@@ -21,6 +21,7 @@ import { splitPlan, readFreeGb } from './rules-parts.mjs';
 import { heavyHolders, holderLive } from './heavy.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
 import { measuredAdmit, rulesKind, partMemory } from './run-cost.mjs';
+import { noteTimeoutFlake } from './engine-flakes.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const fileOf = (root, engine, k) => path.join(root, '.studio', 'engine', `${engine}-rules-ahead${k}.json`);
@@ -270,6 +271,7 @@ async function child(jobFile) {
     if (rg.stopped && !started) return notStarted(String(rg.why || '').replace(/^stopped before /, ''));
     if (!started) { save({ state: 'running' }); tell(root, engine, me, 'started'); }
   }
+  if (rg.timeoutFlake?.length) save({}, noteTimeoutFlake(root, engine, { tests: rg.timeoutFlake, train, where: 'the check ahead', lanes: me.tasks }));
   // 3.20: red: the failing tests and the lanes the blame rules tie to them (engines.<x>.blame, else tiesOf), in the state and the last outcome.
   const red = rg.ahead === 'red' && rg.failures?.length ? aheadTies({ repo, tip: job.head, lanes: job.lanes, failures: rg.failures, cfg, tiesOf, train, tasks: me.tasks }) : null;
   save({ state: 'done', status: rg.stopped ? 'partial' : rg.ahead || 'error', why: String(rg.why || '').slice(0, 300), ...(red ? { failures: red.failures, tied: red.tied } : {}) }, red ? aheadRedSay(red) : '');

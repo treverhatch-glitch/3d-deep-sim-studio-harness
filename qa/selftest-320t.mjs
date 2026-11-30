@@ -280,6 +280,117 @@ done(fails.length ? 1 : 0);
     await guard('3.20 (t11) R2 in the rules check: a batch red only by a time limit runs those tests once by name on the same tree; green there: the check is green (timeoutFlake names the test) with no narrowing; engines.<x>.timeoutRetry false: the old narrowing (the lane refused) (fails before this change: the check asked the target and narrowed)', () => [
       Boolean(rg.green) && rg.timeoutFlake?.join() === 'Game.Tests.Wait' && calls1.join() === 'full,names' && !off.green && !off.timeoutFlake && off.dropped?.length === 1,
       JSON.stringify({ rg, calls1, calls, off }).slice(0, 3000)]);
+    calls.length = 0;
+    const ahead = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: E.heads['feat/a'] }), cfg, root: S, useCache: false, run: fake, env: envOf(), batchOnly: true });
+    const calls2 = calls.splice(0);
+    const aheadNo = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: E.heads['feat/a'] }), cfg: { ...cfg, byName: undefined }, root: S, useCache: false, run: fake, env: envOf(), batchOnly: true });
+    await guard('3.20 (t20) the check ahead (batch only) uses the same timeout-only retry: red only by a time limit, one by-name run of that test on the same tree, green there: the check ahead is green and names the timeout flake; without rules.byName it stays red as before (fails before this change: the check ahead was red on a timeout flake)', () => [
+      ahead.ahead === 'pass' && ahead.green === E.heads['feat/a'] && ahead.timeoutFlake?.join() === 'Game.Tests.Wait' && calls2.join() === 'full,names' && aheadNo.ahead === 'red' && !aheadNo.timeoutFlake,
+      JSON.stringify({ ahead, calls2, aheadNo }).slice(0, 2500)]);
+    const two = [...lanesR, { task: 'T-002', branch: 'feat/b', head: E.heads['feat/b'] }];
+    calls.length = 0;
+    const sliced = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: two, chain: (t, ls) => ({ head: ls[ls.length - 1]?.head || t }), cfg: { ...cfg, maxLanes: 1 }, root: S, useCache: false, run: fake, env: envOf() });
+    await guard('3.20 (t21) a rules check in slices (rules.maxLanes 1): each slice and the whole-batch check retry the timeout-only red by name and pass; the sliced result is green and carries every slice\'s timeout flake, so the train notes them (fails before this change: the slices\' flakes were lost)', () => [
+      Boolean(sliced.green) && sliced.sliced === 2 && !sliced.dropped.length && (sliced.timeoutFlake || []).length === 3 && sliced.timeoutFlake.every((t) => t === 'Game.Tests.Wait'),
+      JSON.stringify({ sliced, calls }).slice(0, 2500)]);
+  }
+  // ---- R3 in the rules check: rules.quarantineFilter leaves quarantined tests out; their red judges no lane ----
+  {
+    reset();
+    const q = await import(pathToFileURL(path.join(S, 'harness', 'engine-quarantine.mjs')).href);
+    const er = await import(pathToFileURL(path.join(S, 'harness', 'engine-rules.mjs')).href);
+    const qf = q.quarantineFilterOf({ term: 'FullyQualifiedName!={test}', join: '&', whole: '--filter "{terms}"' }).qf;
+    const cmds = {
+      shard: q.withQuarantine('dotnet test p.csproj --filter "Ns=A&Ns!=B"', 'Ns=A&Ns!=B', qf, ['Game.Tests.Q']),
+      whole: q.withQuarantine('dotnet test p.csproj', '', qf, ['Game.Tests.Q', 'Game.Tests.R']),
+      names: q.withQuarantine('dotnet test p.csproj --filter "FullyQualifiedName~X|FullyQualifiedName~Y"', 'FullyQualifiedName~X|FullyQualifiedName~Y', qf, ['Game.Tests.Q']),
+      none: q.withQuarantine('dotnet test p.csproj', '', qf, []),
+      bad: q.quarantineFilterOf({ term: 'x' }).errors.length,
+    };
+    await guard('3.20 (t17) rules.quarantineFilter: a shard with a filter gets "(filter)&FullyQualifiedName!=<test>", a run with no filter gets --filter "<terms>" appended, a by-name run keeps its names and leaves the test out too; no quarantined name: unchanged; a shape without {test} / {terms} is refused (fails before this change: the rules check ran quarantined tests)', () => [
+      cmds.shard === 'dotnet test p.csproj --filter "(Ns=A&Ns!=B)&FullyQualifiedName!=Game.Tests.Q"' && cmds.whole === 'dotnet test p.csproj --filter "FullyQualifiedName!=Game.Tests.Q&FullyQualifiedName!=Game.Tests.R"'
+        && cmds.names === 'dotnet test p.csproj --filter "(FullyQualifiedName~X|FullyQualifiedName~Y)&FullyQualifiedName!=Game.Tests.Q"' && cmds.none === 'dotnet test p.csproj' && cmds.bad === 1,
+      JSON.stringify(cmds)]);
+    const E = four();
+    const sha = E.heads['feat/a'];
+    const calls = path.join(T, 'rules-calls.txt');
+    const rs = path.join(T, 'rules-stub.mjs');
+    fs.writeFileSync(rs, `import fs from 'node:fs'; fs.appendFileSync(process.argv[2], JSON.stringify(process.argv.slice(3)) + '\\n'); console.log('Passed!');\n`);
+    const at = new Date().toISOString();
+    const entry = (t) => ({ test: t, by: 'owner', why: 'x', at, until: '2099-01-01T00:00:00.000Z' });
+    setEngines({ unity: { quarantine: [entry('Game.Tests.Q')] } });
+    const cfg = { command: `node "${fwd(rs)}" "${fwd(calls)}"`, inputs: [], timeoutMin: 2, quarantineFilter: qf };
+    const logs = [];
+    const runAt = () => er.runRulesAt({ engine: 'unity', repo: E.R, sha, cfg, root: S, env: envOf(), log: (m) => logs.push(m) });
+    const callsN = () => { try { return fs.readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+    const a1 = runAt();
+    setEngines({ unity: { quarantine: [entry('Game.Tests.Q'), entry('Game.Tests.R')] } });
+    const a2 = runAt();
+    setEngines({ unity: { quarantine: [entry('Game.Tests.R')] } });
+    const a3 = runAt();
+    const c = callsN();
+    await guard('3.20 (t18) the rules check run leaves the quarantined test out (its whole command gets --filter "FullyQualifiedName!=Game.Tests.Q") and keeps that green with the name it left out; a name ADDED later keeps the green (not run again); once Game.Tests.Q is LIFTED the green is stale: it runs again and the log says why (fails before this change: no filter, no such rule)', () => [
+      a1.status === 'pass' && a1.excluded?.join() === 'Game.Tests.Q' && c[0]?.join(' ') === '--filter FullyQualifiedName!=Game.Tests.Q' && a2.cached === true && !a3.cached && c.length === 2
+        && c[1]?.join(' ') === '--filter FullyQualifiedName!=Game.Tests.R' && logs.some((l) => /kept green was earned with Game\.Tests\.Q left out by the quarantine, now lifted: it runs again/.test(l)),
+      JSON.stringify({ a1, a2, a3, c, logs: logs.slice(-6) }).slice(0, 3000)]);
+    const tip = g(E.R, 'rev-parse', 'port/main').stdout.trim();
+    const lanesR = [{ task: 'T-001', branch: 'feat/a', head: E.heads['feat/a'] }];
+    const fakeOf = (failures) => (x) => (x.sha === tip ? { status: 'pass', why: 'green', ms: 1 } : { status: 'red', why: 'red', ms: 1, failures });
+    const gate = (failures, trust) => er.rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: sha }), cfg: { command: 'rules', inputs: [], timeoutMin: 5, quarantineTrustNames: trust }, root: S, useCache: false, run: fakeOf(failures), env: envOf() });
+    const trusted = gate(['Game.Tests.R'], true);
+    const untrusted = gate(['Game.Tests.R'], false);
+    const mixed = gate(['Game.Tests.R', 'Game.Tests.Other'], false);
+    await guard('3.20 (t19) the rules check judges a red as the land run does: red only on a quarantined test with quarantineTrustNames counts green (no lane refused); without it the red is judged by every name it gave; a mixed red is judged without the quarantined name (fails before this change: the quarantined red refused the lane)', () => [
+      Boolean(trusted.green) && !trusted.dropped.length && untrusted.dropped.length === 1 && untrusted.dropped[0].failures.join() === 'Game.Tests.R'
+        && mixed.dropped.length === 1 && mixed.dropped[0].failures.join() === 'Game.Tests.Other',
+      JSON.stringify({ trusted, untrusted: untrusted.dropped, mixed: mixed.dropped }).slice(0, 3000)]);
+    setEngines({});
+  }
+  // ---- R1: a red whose names the land script cannot be told: the old order, and status says why ----
+  {
+    reset();
+    const E = four({ 'red-Bad;Name.txt': 'x\n' });
+    const ctl = path.join(T, 'ctl-r1n');
+    setEngines({ unity: cfgOf(E, ctl) });
+    queue(E, Q);
+    const a = train();
+    const st = status();
+    await guard('3.20 (t22) R1 when the failing name cannot be told by name (it holds ";"): no check of the target runs, the search goes on as before (T-002 handed back), and train status says "Last train\'s check of the target alone: not run: the red names no test the land script can run by name" (fails before this change: no such line)', () => [
+      a.handed?.join() === 'T-002' && !probes(ctl).length && /Last train's check of the target alone: not run: the red names no test the land script can run by name/.test(st),
+      JSON.stringify({ a, st: st.slice(-1000) }).slice(0, 2500)]);
+  }
+  // ---- R9 through the real detached check-ahead child ----
+  {
+    reset();
+    const E = repo({ 'feat/fees': { 'src/Fees.cs': 'class Fees {}\n' }, 'feat/menu': { 'src/Menu.cs': 'class Menu {}\n' } });
+    const rstub = path.join(T, 'rules-red.mjs');
+    fs.writeFileSync(rstub, "console.log('Failed : Game.Tests.FeesTests.Pays'); console.log('1 test(s) failed'); process.exit(1);\n");
+    setEngines({ unity: { land: 'node -e 0', target: 'port/main', cwd: fwd(E.R), rules: { test: `node "${fwd(rstub)}"` }, board: false } });
+    const mach = path.join(T, 'machine-r9.json');
+    fs.writeFileSync(mach, JSON.stringify({ os: 'linux', cores: { logical: 8 }, ram: { totalGb: 64, freeGb: 50 }, gpus: [], at: new Date().toISOString() }));
+    const CH = `import { rulesConfig } from ${u('harness/engine-rules.mjs')}; import { aheadStart } from ${u('harness/rules-ahead.mjs')};
+import { chainOnTarget } from ${u('harness/unity-train.mjs')}; import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
+const [repo] = process.argv.slice(2); const h = (r) => spawnSync('git', ['rev-parse', r], { cwd: repo, encoding: 'utf8' }).stdout.trim();
+const root = process.cwd(); const tip = h('port/main');
+const lanes = [{ task: 'T-021', branch: 'feat/fees', head: h('feat/fees') }, { task: 'T-022', branch: 'feat/menu', head: h('feat/menu') }];
+const cfg = rulesConfig('unity', { root, repo, ref: 'port/main' });
+const next = chainOnTarget(repo, tip, lanes, 'r9', 'unity').head;
+const m = aheadStart({ root, engine: 'unity', repo, target: 'port/main', head: tip, next, lanes, cfg, from: [repo], extraFrom: [], train: 'TR-9', landLabel: 'none' });
+const f = path.join(root, '.studio', 'engine', 'unity-rules-ahead.json'); const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.verdict = 'kept'; fs.writeFileSync(f, JSON.stringify(j));
+const outF = path.join(root, '.studio', 'engine', 'unity-rules-ahead-out.json');
+for (const t = Date.now(); Date.now() - t < 120000;) { try { if (JSON.parse(fs.readFileSync(outF, 'utf8')).state === 'done' || JSON.parse(fs.readFileSync(outF, 'utf8')).state === 'not-started') break; } catch {} Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); }
+console.log(JSON.stringify({ pid: m.pid, out: JSON.parse(fs.readFileSync(outF, 'utf8')) }));`;
+    const cf = path.join(S, '.probe-320t-r9.mjs');
+    fs.writeFileSync(cf, CH);
+    const rr = spawnSync(process.execPath, [cf, E.R], { windowsHide: true, cwd: S, env: envOf({ STUDIO_MACHINE_SCAN: '', STUDIO_TEST_MACHINE: mach, STUDIO_HEAVY_RAM_FLOOR_GB: '1' }), encoding: 'utf8', timeout: 180000 });
+    const res = (() => { try { return JSON.parse(String(rr.stdout).trim().split('\n').pop()); } catch { return { _raw: out(rr).slice(-1500) }; } })();
+    const last = readJ('.studio/engine/unity-ahead-last.json');
+    const st = status();
+    await guard('3.20 (t23) R9 through the real detached check-ahead child: its rules run is red on Game.Tests.FeesTests.Pays; its state names the failing test and the tied lane (T-021 changes src/Fees.cs), its last outcome keeps them, one rules_ahead_red event, and train status says "Check ahead red ... most likely tied: T-021" (fails before this change: the child kept only "red")', () => [
+      res.out?.state === 'done' && res.out.status === 'red' && res.out.failures?.join() === 'Game.Tests.FeesTests.Pays' && res.out.tied?.map((t) => t.task).join() === 'T-021'
+        && last?.red?.tied?.[0]?.task === 'T-021' && evs(/^task\.train\.unity\.rules_ahead_red$/).length === 1 && /Check ahead red \([^)]*train TR-9\): the check ahead of T-021, T-022 was red on Game\.Tests\.FeesTests\.Pays; most likely tied: T-021/.test(st),
+      JSON.stringify({ res, last, st: st.slice(-800) }).slice(0, 3000)]);
+    setEngines({});
   }
   // ---- R9: the check ahead names what failed and the lanes tied to it ----
   {
