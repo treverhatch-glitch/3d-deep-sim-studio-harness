@@ -169,7 +169,7 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Fix:** one helper per job; the local copies moved, range by range; the old twins deleted as their last user went. What is left differs on purpose and is listed in the range reports.
 
 ### P-423 — checks that waited for a time, or read the test machine, went red online with nothing wrong · fixed 3.2
-- **Evidence:** pull request 104. On an 8 GB runner seven checks of `259d`, `260d`, `2672a` and the supervisor-halt check saw "waiting for RAM" before the heavy lock's answer. Run 46450700658, Node 24: `320g` (g1) gave its busy stand-in 13 seconds; the hang watch took 15.7. Run 46458459388, Windows: `293b` read the job event the moment the record said "ended" and caught the append half-written.
+- **Evidence:** pull request 104. On an 8 GB runner seven checks of `259d`, `260d`, `2672a` and the supervisor-halt check saw "waiting for RAM" before the heavy lock's answer. Run 46450700658, Node 24: `320g` (g1) gave its busy stand-in 13 seconds; the hang watch took 15.7. Run 46458459388, Windows: `293b` read the job event the moment the record said "ended" and found none (inferred: the record was right, the job event was missing from the check's detail; the launcher writes the record first, and the test's reader returns nothing when it meets a half-written line).
 - **Fix:** a pinned machine picture for tests (`pinnedMachine()` in `qa/kit.mjs`); the two checks wait for the event itself. No assert changed. The rule for a new check stands: wait for the thing, never for a time, and never read the machine that runs the test.
 
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
