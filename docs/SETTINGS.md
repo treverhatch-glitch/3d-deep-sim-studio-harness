@@ -856,7 +856,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## SUPERVISOR_* (6)
 
-- `STUDIO_SUPERVISOR_HANDOVER_MIN` · no simple default · harness/supervisor.mjs, qa/selftest-320s.mjs · [RELEASE.md:233](RELEASE.md)
+- `STUDIO_SUPERVISOR_HANDOVER_MIN` · no simple default · harness/supervisor.mjs, qa/selftest-320s.mjs · [RELEASE-3.2.0.md:30](RELEASE-3.2.0.md)
 - `STUDIO_SUPERVISOR_JITTER` · no simple default · harness/supervisor.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:87](RUN-UNATTENDED.md)
 - `STUDIO_SUPERVISOR_SEC` · default `60` · harness/boot.mjs, harness/env-reload.mjs, harness/heavy.mjs (+9 more) · [RUN-UNATTENDED.md:62](RUN-UNATTENDED.md)
 - `STUDIO_SUPERVISOR_SELF_RESTART` · no simple default · harness/code-stamp.mjs, harness/supervisor.mjs, qa/selftest-286a.mjs · [RELEASE.md:183](RELEASE.md)
@@ -1187,7 +1187,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_SILENT_GREEN` · default `'warn'` · harness/game-gates.mjs, harness/silent-green.mjs, qa/selftest-236.mjs (+3 more) · [DISCORD-CREW.md:180](DISCORD-CREW.md)
 - `STUDIO_SKIP_LOG_MIN` · default `10` · harness/agent.mjs · undocumented
 - `STUDIO_SOUND_DESIGNER_CMD` · no simple default · qa/selftest.mjs · undocumented
-- `STUDIO_STALE_DEP_HOURS` · no simple default · harness/watch.mjs · [LINE-PRODUCER.md:69](LINE-PRODUCER.md)
+- `STUDIO_STALE_DEP_HOURS` · default `12` · harness/upgrade-firstday.mjs, harness/watch.mjs · [LINE-PRODUCER.md:69](LINE-PRODUCER.md)
 - `STUDIO_START_BACKOFF_MAX_MIN` · no simple default · harness/supervisor.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:91](RUN-UNATTENDED.md)
 - `STUDIO_TAKEOVER` · no simple default · harness/agent.mjs, qa/selftest-258d.mjs, qa/selftest-2601n.mjs (+3 more) · undocumented
 - `STUDIO_TARGET_COMMIT` · no simple default · harness/unity-train.mjs, qa/selftest-292a.mjs · [NATIVE-ENGINE.md:860](NATIVE-ENGINE.md)

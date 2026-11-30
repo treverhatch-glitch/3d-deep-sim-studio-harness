@@ -1762,8 +1762,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     if (noLand && !dryRun) {
       const now = headOf(repo, target);
       // 2.86.1: a run of the target alone merges no branch, so a target that moved during it cannot be a landing: a land script
-      // that commits its own record of every run moves it. The result stands for the tip that was run; one note says so.
-      if (now !== tip && !group.length) {
+      // that commits its own record of every run moves it. The result stands for the tip run; one note says so. 3.20: never the check before blame.
+      if (now !== tip && !group.length && !opts.check) {
         r = { ...r, movedAlone: now };
         log(`[unity-train] ${id}: ${target} moved (${short(tip)} -> ${short(now)}) during ${what}; no branch was in that run, so nothing was landed by it and its result stands for ${short(tip)}`);
         ev('target_moved_alone', id, `${target} moved (${short(tip)} -> ${short(now)}) during ${what}: no branch was in that run, so its result stands for ${short(tip)}. A land script that honours STUDIO_LAND_PROBE=1 writes nothing to the target (docs/NATIVE-ENGINE.md)`, { agent: by, to: 'producer', status: 'warn', meta: { from: tip, to: now } });
@@ -2143,7 +2143,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           targetChecked = true;
           what = `the target alone: a run of ${tests.length} failed test(s) with no branch`;
           ev('target_check', id, `red on ${tests.slice(0, 3).join(', ')}${tests.length > 3 ? ', ...' : ''}, and no single branch is tied to ${tests.length === 1 ? 'it' : 'them'}: the same test(s) run once by name on ${target} alone, with no branch, before any lane is handed back`, { agent: by, meta: { tests: tests.slice(0, 10), lanes: round.map((l) => l.task) } });
-          o = { play: firstRun?.play || null, retry: { stage: firstRedStage(firstRun), stages: redStagesOf(firstRun), tests } };
+          o = { play: firstRun?.play || null, check: true, retry: { stage: firstRedStage(firstRun), stages: redStagesOf(firstRun), tests } };
         } else if (st.step === 'probe') {
           what = `the target alone: a run of ${tests.length} failed test(s) with no branch`;
           ev('probe', id, `red on listed flaky test(s) only (${tests.slice(0, 3).join(', ')}) after ${fRetries} retr${fRetries === 1 ? 'y' : 'ies'}: the same test(s) run on ${target} alone, with no branch, before anyone is blamed`, { agent: by, meta: { tests: tests.slice(0, 10), lanes: round.map((l) => l.task) } });
