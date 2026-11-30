@@ -798,8 +798,9 @@ name on the same tree before any retry, slicing, target check or blame (`task.tr
 retry is quiet: no check ahead and no land run ahead start beside it. Green: the stage counts green (the batch lands, the
 rules check is green), one `test.timeout_flake` event (`meta.source: "engine"`), and the flake window
 (`.studio/train/<x>-flakes.json`, `train status`) notes the test. Red again: the train goes on as before. One retry
-per test per train; a mixed red (one failure that is not a timeout) is a real red. In the rules check the by-name run
-needs `rules.byName` (as its narrowing does).
+per test per train; a mixed red (one failure that is not a timeout) is a real red. In the rules check, and in the check
+ahead (`rules.ahead`), the by-name run needs `rules.byName` (as the narrowing does); a check ahead green on the retry
+counts green and notes the flake.
 
 | key | default | meaning |
 | --- | --- | --- |

@@ -280,6 +280,13 @@ done(fails.length ? 1 : 0);
     await guard('3.20 (t11) R2 in the rules check: a batch red only by a time limit runs those tests once by name on the same tree; green there: the check is green (timeoutFlake names the test) with no narrowing; engines.<x>.timeoutRetry false: the old narrowing (the lane refused) (fails before this change: the check asked the target and narrowed)', () => [
       Boolean(rg.green) && rg.timeoutFlake?.join() === 'Game.Tests.Wait' && calls1.join() === 'full,names' && !off.green && !off.timeoutFlake && off.dropped?.length === 1,
       JSON.stringify({ rg, calls1, calls, off }).slice(0, 3000)]);
+    calls.length = 0;
+    const ahead = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: E.heads['feat/a'] }), cfg, root: S, useCache: false, run: fake, env: envOf(), batchOnly: true });
+    const calls2 = calls.splice(0);
+    const aheadNo = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: E.heads['feat/a'] }), cfg: { ...cfg, byName: undefined }, root: S, useCache: false, run: fake, env: envOf(), batchOnly: true });
+    await guard('3.20 (t20) the check ahead (batch only) uses the same timeout-only retry: red only by a time limit, one by-name run of that test on the same tree, green there: the check ahead is green and names the timeout flake; without rules.byName it stays red as before (fails before this change: the check ahead was red on a timeout flake)', () => [
+      ahead.ahead === 'pass' && ahead.green === E.heads['feat/a'] && ahead.timeoutFlake?.join() === 'Game.Tests.Wait' && calls2.join() === 'full,names' && aheadNo.ahead === 'red' && !aheadNo.timeoutFlake,
+      JSON.stringify({ ahead, calls2, aheadNo }).slice(0, 2500)]);
   }
   // ---- R3 in the rules check: rules.quarantineFilter leaves quarantined tests out; their red judges no lane ----
   {

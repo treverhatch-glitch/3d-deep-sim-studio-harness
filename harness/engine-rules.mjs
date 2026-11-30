@@ -2013,19 +2013,19 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     const whole = first || chain(tip, set);
     first = null;
     if (whole.error || !whole.head) { res.why = `the batch could not be built for the rules check (${whole.error || 'no head'})`; break; }
-    const r = at(whole.head);
-    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}), ...(r.status === 'red' && r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
-    if (r.status === 'pass') { res.green = whole.head; break; }
+    let r = at(whole.head);
     // 3.20: every failing test ran out of time: those tests once more by name on the same tree (once per test); green counts.
     const tmo = r.status === 'red' && cfg.timeoutRetry !== false && r.failures?.length && r.failures.every((t) => (r.timeouts || []).includes(t) && !timeoutTried.has(t)) ? nameFilter(cfg, r.failures) : null;
     if (tmo) {
       for (const t of tmo.tests) timeoutTried.add(t);
-      log(`[engine-rules] ${engine}: the batch is red only by time limits (${tmo.tests.slice(0, 3).join(', ')}): those test(s) run once more by name on the same tree before any narrowing`);
+      log(`[engine-rules] ${engine}: the batch is red only by time limits (${tmo.tests.slice(0, 3).join(', ')}): those test(s) run once more by name on the same tree before any narrowing${batchOnly ? ' (the check ahead)' : ''}`);
       const again = run({ engine, repo, sha: whole.head, cfg, from, extraFrom, sel: tmo, root, id: `${id}-timeout`, env, log, useCache: false, admit });
       res.runs += 1; res.ms += again.ms || 0;
-      if (again.status === 'pass') { res.green = whole.head; res.timeoutFlake = tmo.tests; log(`[engine-rules] ${engine}: green on the by-name retry: the rules check counts green (timeout-flake)`); break; }
-      log(`[engine-rules] ${engine}: red again on the by-name retry (${again.status}): the check goes on as before`);
+      if (again.status === 'pass') { res.timeoutFlake = tmo.tests; log(`[engine-rules] ${engine}: green on the by-name retry: the rules check counts green (timeout-flake)`); r = { ...again, status: 'pass' }; }
+      else log(`[engine-rules] ${engine}: red again on the by-name retry (${again.status}): the check goes on as before`);
     }
+    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}), ...(r.status === 'red' && r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
+    if (r.status === 'pass') { res.green = whole.head; break; }
     // 2.98: a build that fails (rules.build) is a compile red: the compile search (engine-compile.mjs) finds the lanes, never the tests.
     if (r.build) {
       const treeOf = (x) => out(git(repo, 'rev-parse', `${x}^{tree}`));
