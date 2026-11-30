@@ -10,18 +10,42 @@ The door waits until the job fits, then runs the command. It is the same admissi
 (`harness/heavy.mjs`, `harness/heavy-budget.mjs`): a slot, memory, GPU memory and CPU. Nothing else is a second scheduler.
 Use it instead of a "free RAM at least N GB" loop in each agent.
 
+## A job that outlives the shell that started it
+
+An agent application may end its background shells when the machine is low on memory, and a job run from such a shell
+dies with it. Start a long job detached instead:
+
+```
+npm run heavy -- start --kind <kind> --label "<text>" [--wait-min N] -- <command>
+```
+
+It goes through the same door and waits as `run`, but in a process of its own (on Linux and macOS its own session, on
+Windows no console tie), and the command returns at once with an id (`hj-…`; `--json` prints `{ id, pid, log }`). The
+job's output goes to `.studio/heavy/logs/<id>.log`; its record (kind, label, command, pid, exit code) is
+`.studio/heavy/jobs/<id>.json` (the detached `run` finds it through `STUDIO_HEAVY_JOB`, set by `start`, never by hand).
+A job still waiting at the door when its starter ended gets its turn all the same.
+
+- `npm run heavy -- wait <id> [--timeout-min N]` blocks until the job ends and exits with its exit code. After
+  `--timeout-min` it exits 124 and the job goes on. A job ended from outside, with no exit code written, exits 1.
+- `npm run heavy -- stop <id> --by <name>` ends the job's whole tree, running or still waiting (same rule as `stop`:
+  not a worker session).
+- `npm run heavy -- jobs` lists started jobs with their id and log path: running, waiting (and for what), starting,
+  ended (with the exit code, for a day) or lost (its process gone without an exit code).
+
+Records and logs of jobs that ended more than 7 days ago are removed when the next job starts. Event: `heavy.started`.
+
 ## Say what a kind needs
 
 In `studio/game.json`, under `machine`:
 
 ```json
 { "machine": { "kinds": {
-  "tool3d":  { "ramGb": 6, "gpuGb": 2, "cpuThreads": 4, "max": 2, "diskGb": 5 },
+  "tool3d":  { "ramGb": 6, "gpuGb": 2, "cpuThreads": 4, "max": 2, "diskGb": 5, "whileLand": "wait" },
   "render":  { "max": 1, "diskGb": 20 }
 } } }
 ```
 
-Every key is optional. `max` is how many jobs of that kind run at once. `diskGb` is free disk the job needs on top of the
+Every key is optional. `max` is how many jobs of that kind run at once. `whileLand` is below. `diskGb` is free disk the job needs on top of the
 disk floor (`STUDIO_DISK_MIN_FREE_GB`). The job also waits while memory is under its need or under the floor.
 
 Examples:
@@ -45,6 +69,16 @@ command is not started. Your script can then do other work and ask again later.
 While an engine's train runs, or lanes wait for it, a studio job that would leave less free memory than that engine's
 land run needs waits ("the unity train goes first"). The need is the land run's recorded one (`engines.<x>`, see
 `docs/ENGINE-TRACKS.md`). A land run that is already running has its memory, so it does not hold the job back.
+
+## A land run going on counts what it still grows by
+
+A land run that is running (its samples, `.studio/engine/<x>-samples/`, Play Mode included) holds only part of its
+memory at first. For a kind with `whileLand: "wait"`, the door counts what the run may still take, its measured peak
+(the kind's sampled runs, else the engine's floor) less what it holds now, against free RAM. A job that would leave less
+than the heavy floor (`STUDIO_HEAVY_RAM_FLOOR_GB`, else `STUDIO_RAM_FLOOR_GB`) waits and is not started and starved;
+`heavy jobs` says what for: "the unity land run, about 20 min" (the minutes from that run kind's recorded length).
+`whileLand: "run"` starts it beside the run on the usual checks. Unset: `wait` when the kind's `ramGb` is over a quarter
+of the machine's memory, else `run`. A waiting job holds back later waiters as any waiter does (first come, first served).
 
 ## How a need is measured
 
