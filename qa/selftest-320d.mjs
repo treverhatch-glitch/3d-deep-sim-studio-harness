@@ -70,6 +70,25 @@ export async function selftest320D({ dir, report, tmpRoot }) {
     await guard('3.20 (b2) task add with an option it does not know exits 1 naming it and queues nothing (fails before this fix: it queued the task and ignored the option)', () => [
       u.status === 1 && /--bogus/.test(out(u)) && !/Bogus work/.test(fs.readFileSync(path.join(S, 'studio', 'NEXT.md'), 'utf8')), out(u).slice(-300)]);
 
+    const typo = task(['add', 'Typo work', ...lane, '--not-layr', 'x']);
+    await guard('3.20 (b3) an unknown option that is close to a known one names it ("did you mean --not-layer?") (fails before this fix: the option was ignored)', () => [
+      typo.status === 1 && /--not-layr \(did you mean --not-layer\?\)/.test(out(typo)), out(typo).slice(-300)]);
+
+    // ===== e: every option the docs and role texts show for task add is accepted =====
+    const { ADD_FLAGS } = await import(pathToFileURL(path.join(S, 'harness/task.mjs')).href);
+    const texts = [];
+    const walk = (rel) => { for (const e of fs.readdirSync(path.join(S, rel), { withFileTypes: true })) { const r = `${rel}/${e.name}`; if (e.isDirectory()) walk(r); else if (/\.(md|txt)$/.test(e.name) && !/(^|\/)(RELEASE-[^/]*|CHANGELOG\.md)$/.test(r)) texts.push(r); } };
+    for (const d of ['docs', 'studio', '.claude']) { try { walk(d); } catch { /* absent */ } }
+    const shown = new Map();
+    for (const f of texts) {
+      for (const line of fs.readFileSync(path.join(S, f), 'utf8').replace(/\r\n/g, '\n').split('\n')) {
+        const m = line.match(/task(?:\.mjs)?(?: --)? add\b([^`|]*)/);
+        if (!m || /--kind\b/.test(m[1])) continue;
+        for (const x of m[1].matchAll(/--([a-z][a-z-]*)/g)) if (!ADD_FLAGS.has(x[1]) && x[1] !== 'help') shown.set(x[1], f);
+      }
+    }
+    await guard('3.20 (e1) every --option that docs, role and skill texts show with task add is one task add accepts (a flag documented but not accepted turns this red)', () => [shown.size === 0, JSON.stringify([...shown])]);
+
     // ===== c: wind-down: change the end, read the zone =====
     const wd = (args) => run('harness/winddown.mjs', args);
     const w1 = wd(['--now', '--by', 'owner-x', '--until', '2099-01-01T09:35+07:00']);
@@ -84,9 +103,10 @@ export async function selftest320D({ dir, report, tmpRoot }) {
     const bare = await parseUntil('17:35', { env: { STUDIO_TZ: 'Asia/Bangkok' }, now });
     const off = await parseUntil('2026-12-01T09:35+07:00', { env: {}, now });
     const noZone = await parseUntil('2026-12-01 09:35', { env: {}, now });
-    await guard('3.20 (c2) a bare clock time is read in the studio\'s zone and echoed with its UTC offset; an explicit offset is honoured; no zone and no STUDIO_TZ says UTC (fails before this fix: a bare time was "not in the future")', () => [
-      bare.ms === Date.parse('2026-11-30T10:35:00Z') && /\+07:00 \(the studio's zone Asia\/Bangkok\)/.test(bare.echo) && off.ms === Date.parse('2026-12-01T02:35:00Z') && /\+00:00 \(the studio's zone UTC, STUDIO_TZ unset\)/.test(noZone.echo),
-      JSON.stringify({ bare, off, noZone })]);
+    const passed = await parseUntil('09:35', { env: { STUDIO_TZ: 'Asia/Bangkok' }, now });
+    await guard('3.20 (c2) a bare clock time is read in the studio\'s zone and echoed with its UTC offset; one already past today means tomorrow and says so with the full date; an explicit offset is honoured; no zone and no STUDIO_TZ says UTC (fails before this fix: a bare time was "not in the future")', () => [
+      /^2026-12-01 09:35 \+07:00, tomorrow/.test(passed.echo || '') && passed.ms === Date.parse('2026-12-01T02:35:00Z') && bare.ms === Date.parse('2026-11-30T10:35:00Z') && /\+07:00 \(the studio's zone Asia\/Bangkok\)/.test(bare.echo) && off.ms === Date.parse('2026-12-01T02:35:00Z') && /\+00:00 \(the studio's zone UTC, STUDIO_TZ unset\)/.test(noZone.echo),
+      JSON.stringify({ bare, passed, off, noZone })]);
 
     // ===== d: a planner's parts keep the parent's engine track =====
     const big = task(['add', 'Rebuild the hull shading', '--role', 'builder', '--track', 'engine:unity', '--priority', 'P0', '--lane', 'Assets/Art', '--size', '5']);

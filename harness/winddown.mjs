@@ -113,7 +113,7 @@ async function studioLists() {
 
 /**
  * `--until` as an instant: an ISO time with a zone (Z, +07:00), a date and time without one or a bare clock time ("09:35",
- * "09:35+07:00", "09:35Z"). Without a zone it is read in the studio's zone (STUDIO_TZ, else UTC); a bare clock is today's.
+ * "09:35+07:00", "09:35Z"). Without a zone it is read in the studio's zone (STUDIO_TZ, else UTC); a bare clock is today's, or tomorrow's when it has passed.
  * Returns { ms, echo } (echo says the zone, so nobody guesses) or { error }.
  */
 export async function parseUntil(text, { env = process.env, now = Date.now() } = {}) {
@@ -129,12 +129,16 @@ export async function parseUntil(text, { env = process.env, now = Date.now() } =
   let off = null; let zone = null;
   if (z) { const u = z.toUpperCase().replace(':', ''); off = u === 'Z' ? 0 : (u[0] === '-' ? -1 : 1) * (Number(u.slice(1, 3)) * 60 + Number(u.slice(3, 5))); } else zone = studioZone(env).zone;
   const day = Y ? [Number(Y), Number(Mo) - 1, Number(D)] : (() => { const d = localDate(now + (off ?? zoneOffsetMin(now, zone)) * 60000, 'UTC').split('-').map(Number); return [d[0], d[1] - 1, d[2]]; })();
-  const guess = Date.UTC(day[0], day[1], day[2], Number(H), Number(Mi));
-  const ms = off !== null ? guess - off * 60000 : guess - zoneOffsetMin(guess - zoneOffsetMin(guess, zone) * 60000, zone) * 60000;
+  const at = (d) => {
+    const guess = Date.UTC(day[0], day[1], d, Number(H), Number(Mi));
+    return off !== null ? guess - off * 60000 : guess - zoneOffsetMin(guess - zoneOffsetMin(guess, zone) * 60000, zone) * 60000;
+  };
+  let ms = at(day[2]); let next = false;
+  if (!Y && ms <= now) { next = true; ms = at(day[2] + 1); }
   if (!Number.isFinite(ms) || Number(H) > 23 || Number(Mi) > 59) return { error: `"${t}" is not a time of day` };
-  const at = off ?? zoneOffsetMin(ms, zone);
-  const wall = new Date(ms + at * 60000).toISOString().slice(0, 16).replace('T', ' ');
-  return { ms, echo: `${wall} ${sign(at)}${zone ? ` (the studio's zone ${zone}${studioZone(env).source === 'default' ? ', STUDIO_TZ unset' : ''})` : ''} = ${new Date(ms).toISOString()}` };
+  const shown = off ?? zoneOffsetMin(ms, zone);
+  const wall = new Date(ms + shown * 60000).toISOString().slice(0, 16).replace('T', ' ');
+  return { ms, echo: `${wall} ${sign(shown)}${next ? ', tomorrow' : ''}${zone ? ` (the studio's zone ${zone}${studioZone(env).source === 'default' ? ', STUDIO_TZ unset' : ''})` : ''} = ${new Date(ms).toISOString()}` };
 }
 
 /** `--now`: wind down on demand (until the soonest known reset; --off ends it). */

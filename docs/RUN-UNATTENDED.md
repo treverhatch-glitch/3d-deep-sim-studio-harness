@@ -331,13 +331,13 @@ npm run budget -- order claude,codex,agy
   When usage resets the supervisor resumes (`studio.winddown_resumed` links the log). `npm run studio:winddown -- --now --by
   <name>` does it on demand (until the soonest reset); `-- --off --by <name>` ends it early. `--until <time>` takes an ISO time
   with a zone (`2026-12-01T09:35+07:00`, `...Z`) or a clock time (`09:35`, `09:35+07:00`); a time without a zone is read in
-  the studio's zone (`STUDIO_TZ`, else UTC) and the answer echoes it with its UTC offset. A time in the past is refused.
+  the studio's zone (`STUDIO_TZ`, else UTC) and the answer echoes it with its UTC offset. A bare clock time that has already passed today means its next occurrence and the echo says "tomorrow" with the full date and offset; a full date-time in the past is refused.
   Run with `--until` while a wind-down is active, it changes the end and says the old and the new one (event
   `studio.winddown_changed`).
 
 ## Lanes, dependencies and parked work
 
-`task add` refuses an option it does not know, naming it (nothing is dropped silently). `--note "<text>"` keeps the text as
+`task add` refuses an option it does not know, naming it and the closest known option (nothing is dropped silently). `--note "<text>"` keeps the text as
 the task's first note (`task note`, shown in its brief); who may write notes follows `task note`. A part filed by a planner
 session pinned to a split task (or with `--split-of` naming the planner's own task) takes the parent's track, lane and priority.
 

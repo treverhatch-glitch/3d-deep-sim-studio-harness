@@ -1915,7 +1915,7 @@ export function reportUsage(task, agent, spec) {
   return { ok: true, list: p.list };
 }
 
-const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'idea', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
+export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'idea', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
   const flags = { _: [] };
@@ -2926,7 +2926,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));
-    if (unknown.length) { console.error(`Not queued. Unknown option${unknown.length > 1 ? 's' : ''} for task add: ${unknown.map((k) => `--${k}`).join(', ')}. Nothing is silently dropped: see npm run task -- add --help.`); process.exit(1); }
+    if (unknown.length) {
+      const { closestSetting } = await import('./env-reload.mjs');
+      const near = (k) => { const c = closestSetting(k, [...ADD_FLAGS]); return c ? ` (did you mean --${c}?)` : ''; };
+      console.error(`Not queued. Unknown option${unknown.length > 1 ? 's' : ''} for task add: ${unknown.map((k) => `--${k}${near(k)}`).join(', ')}. Nothing is silently dropped: see npm run task -- add --help.`);
+      process.exit(1);
+    }
     const addNote = typeof flags.note === 'string' ? flags.note.trim() : '';
     if (flags.note !== undefined && addNote.length < 3) { console.error('Not queued. --note takes the first note of the task, 3+ characters: --note "<what the builder should know>".'); process.exit(1); }
     const noteBy = typeof flags.agent === 'string' ? flags.agent : actor();
