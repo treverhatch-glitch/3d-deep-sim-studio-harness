@@ -13,26 +13,25 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
-import { spawnSync } from 'node:child_process';
 import { STUDIO_STATE_DIR } from './event.mjs';
+import { spawnSync } from 'node:child_process';
 
 // Not imported from harness/visual-proof.mjs: its CLI awaits modules that import done-check, which imports this file,
 // so a static import here deadlocks `visual-proof.mjs check` (an unsettled top-level await). The same folder, and the
 // pixel check through its own CLI (a sub-second child).
-const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
 function checkVisualProof(task, root) {
   const r = spawnSync(process.execPath, [path.join(root, 'harness', 'visual-proof.mjs'), 'check', task, '--json'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 120000 });
   try { return JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { return { ok: false, why: `the visual proof's pixel check didn't report (${String(r.stderr || '').trim().split('\n').pop() || `exit ${r.status}`})` }; }
 }
 import { engineTask, engineTarget } from './engine-tracks.mjs';
-import { readJson } from './fsafe.mjs';
-import { flagOf, relPosix as rel, writeJsonTmp as writeJson } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { flagOf, relPosix as rel, sha256File, sha256Hex } from './helpers.mjs';
 
-const sha = (f) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch { return null; } };
+const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual'); // not imported from visual-proof: it loads this module
+const sha = (f) => { try { return sha256File(f); } catch { return null; } };
 const IMG = /\.(png|jpe?g|webp)$/i;
 const isLink = (s) => /^[a-z][a-z0-9+.-]*:\/\//i.test(String(s || '').trim());
 export const SCORES = ['real', 'toyish'];
@@ -80,7 +79,7 @@ export function currentShots(task, root = mainRoot()) {
   const after = side('after');
   const rec = readCheck(task, root);
   const assets = (rec.assets || []).map((a) => `${a.name}:${a.shotSha}:${a.refSha}`);
-  const key = crypto.createHash('sha256').update(JSON.stringify([before.map((x) => x.sha), after.map((x) => x.sha), assets])).digest('hex').slice(0, 16);
+  const key = sha256Hex(JSON.stringify([before.map((x) => x.sha), after.map((x) => x.sha), assets])).slice(0, 16);
   return { before, after, key };
 }
 

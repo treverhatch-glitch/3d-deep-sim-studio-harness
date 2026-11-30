@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkItem as item } from './helpers.mjs';
+import { checkItem as item, sleep } from './helpers.mjs';
 import { readJson } from './fsafe.mjs';
 import { codeStamp, sameCode, stampWords } from './code-stamp.mjs';
 import { pidAlive } from './proc-identity.mjs';
@@ -25,7 +25,7 @@ export const CHANGED_DEFAULTS = [
 ];
 
 const gone = async (pid, ms = 10000) => {
-  for (const until = Date.now() + ms; Date.now() < until;) { if (!pidAlive(pid, null, { eperm: false })) return true; await new Promise((r) => setTimeout(r, 100)); }
+  for (const until = Date.now() + ms; Date.now() < until;) { if (!pidAlive(pid, null, { eperm: false })) return true; await sleep(100); }
   return !pidAlive(pid, null, { eperm: false });
 };
 

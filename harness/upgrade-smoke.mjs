@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { checkItem as item } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 const BOARD = new Set(['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/proposed.json']);
 const SKIP_STUDIO = /^studio\/(handoffs|keys|approvals|logs|research|daily|meetings|reviews|producer|done|decisions)\//;
@@ -184,7 +185,7 @@ export async function smoke({ root, env = process.env, keep = false, now = Date.
   }
   const ok = !items.some((i) => i.status === 'FAIL');
   const ms = Date.now() - t0;
-  let version = '?'; try { version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || '?'; } catch {}
+  const version = readJson(path.join(root, 'package.json'), {})?.version || '?';
   try {
     const ev = await import(pathToFileURL(path.join(root, 'harness', 'event.mjs')).href);
     ev.emitEvent({ type: 'upgrade.smoke', agent: String(env.STUDIO_LOCK_OWNER || 'upgrade').slice(0, 60), status: ok ? 'ok' : 'blocked', msg: `upgrade smoke of harness ${version}: ${ok ? 'PASS' : `FAIL (${items.filter((i) => i.status === 'FAIL').map((i) => i.id).join(', ')})`} in ${Math.round(ms / 1000)} s`, meta: { version, ok, ms, items: items.map(({ id, status, detail }) => ({ id, status, detail: String(detail).slice(0, 300) })) } });

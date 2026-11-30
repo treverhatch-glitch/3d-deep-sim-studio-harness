@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { mainRoot, linkDir, nodeModuleDirs } from './worktree.mjs';
 import { gateEnv } from './gate-env.mjs';
-import { pidAlive as alive } from './fsafe.mjs';
-import { gitMax64 as git, short8 as short } from './helpers.mjs';
+import { pidAlive as alive, readJson, writeJson } from './fsafe.mjs';
+import { git, short8 as short } from './helpers.mjs';
 import { landedTasks } from './landings.mjs';
 
 export const WHOLE_TITLE = 'Whole-game check red';
@@ -26,12 +26,11 @@ const stateFile = (root = mainRoot()) => path.join(root, '.studio', 'whole-game.
 export const wholeOn = (env = process.env) => /^(on|1|true|yes)$/i.test(String(env.STUDIO_WHOLE_GAME || ''));
 
 export function readWhole(root = mainRoot()) {
-  try { return JSON.parse(fs.readFileSync(stateFile(root), 'utf8')); } catch { return {}; }
+  return readJson(stateFile(root), {});
 }
 function writeWhole(patch, root = mainRoot()) {
   const s = { ...readWhole(root), ...patch };
-  fs.mkdirSync(path.dirname(stateFile(root)), { recursive: true });
-  fs.writeFileSync(stateFile(root), `${JSON.stringify(s, null, 2)}\n`);
+  writeJson(stateFile(root), s);
   return s;
 }
 

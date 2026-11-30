@@ -13,9 +13,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { findSecrets } from '../harness/secrets.mjs';
+import { sha256Hex } from '../harness/helpers.mjs';
 
 const args = process.argv.slice(2);
 let STAGED = false;
@@ -67,7 +67,6 @@ function decodeText(buf) {
   return text.slice(0, 8000).includes('\0') ? null : text;
 }
 
-const sha256 = (v) => crypto.createHash('sha256').update(v, 'utf8').digest('hex');
 
 /**
  * The secrets in `text`: [{ line, kind, fp }], one per kind and value on a line. `fp` is the sha256 of the matched
@@ -78,7 +77,7 @@ function findingsIn(text, rel, lineOf) {
   const lines = new Map();
   for (const f of findSecrets(text, { path: rel })) {
     const line = lineOf(f.index);
-    const fp = sha256(text.slice(f.index, f.index + f.length));
+    const fp = sha256Hex(text.slice(f.index, f.index + f.length));
     if (!lines.has(line)) lines.set(line, new Map());
     lines.get(line).set(`${f.kind}\0${fp}`, { line, kind: f.kind, fp });
   }

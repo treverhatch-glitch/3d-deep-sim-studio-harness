@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, emitEvent } from './event.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf } from './helpers.mjs';
 
 export const VERDICTS = path.join(REPO_ROOT, 'studio', 'playtest', 'verdicts.json');
@@ -24,11 +25,7 @@ const AGENTISH = /^(prod|producer|director|builder|rnd|qa|reviewer|planner|art|a
 export const isPerson = (by) => Boolean(by) && !AGENTISH.test(String(by)) && by !== process.env.STUDIO_LOCK_OWNER;
 
 export function readVerdicts() {
-  try {
-    return JSON.parse(fs.readFileSync(VERDICTS, 'utf8')).verdicts || [];
-  } catch {
-    return [];
-  }
+  return readJson(VERDICTS, {})?.verdicts || [];
 }
 
 export async function addVerdict({ by, fun, build = null, note = '', quote = '', source = '', relayedBy = null }) {
@@ -44,16 +41,10 @@ export async function addVerdict({ by, fun, build = null, note = '', quote = '',
   const { latestBuild, listBuilds } = await import('./builds.mjs');
   const b = build ? listBuilds().find((x) => x.id === build) : latestBuild();
   if (!b) return { ok: false, message: 'There is no saved build to judge yet. One is saved each time the browser check passes (npm run play:browser).' };
-  let phase = null;
-  try {
-    phase = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'studio', 'bible', 'bible.json'), 'utf8')).phase?.open || null;
-  } catch {
-    // no Bible yet
-  }
+  const phase = readJson(path.join(REPO_ROOT, 'studio', 'bible', 'bible.json'), {})?.phase?.open || null;
   const v = { at: new Date().toISOString(), by, fun, build: b.id, commit: b.sha || null, phase, note: String(note || '').replace(/\s+/g, ' ').trim().slice(0, 1000), ...(relay ? { relayed: { by: relay, quote: String(quote).replace(/\s+/g, ' ').trim().slice(0, 600), source: String(source).trim().slice(0, 300) } } : {}) };
   const all = [...readVerdicts(), v];
-  fs.mkdirSync(path.dirname(VERDICTS), { recursive: true });
-  fs.writeFileSync(VERDICTS, `${JSON.stringify({ verdicts: all }, null, 2)}\n`);
+  writeJson(VERDICTS, { verdicts: all });
   if (fun === 'not-yet') {
     const inbox = path.join(REPO_ROOT, 'studio', 'producer', 'INBOX.md');
     fs.mkdirSync(path.dirname(inbox), { recursive: true });

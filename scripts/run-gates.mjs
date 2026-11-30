@@ -17,11 +17,11 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { get, set, del, getKey } from '../harness/gate-cache.mjs';
-import { writeAtomic, withFileLock, pidAlive } from '../harness/fsafe.mjs';
+import { writeAtomic, withFileLock, pidAlive, readJson } from '../harness/fsafe.mjs';
 import { selfIdentity, liveAs as idAlive } from '../harness/proc-identity.mjs';
 import { applyGateEnv, nodeModulesDrift, porcelainZ } from '../harness/gate-env.mjs';
 import { createFence, fenceLine } from '../harness/gate-output.mjs';
-import { foldCase as norm } from '../harness/helpers.mjs';
+import { foldCase as norm, sleep, slashPath } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'gates.json'), 'utf8'));
@@ -492,7 +492,7 @@ function checkoutKey(dir) {
 
 /** The live full verify of this checkout other than this process: its record, or null (none, or stale). */
 function liveFullVerify() {
-  const rec = readJsonFile(FULL_FILE);
+  const rec = readJson(FULL_FILE);
   if (!rec?.pid || rec.pid === process.pid) return null;
   if (rec.root && rec.root !== CHECKOUT.real) return null; // another checkout's run
   return idAlive(rec.pid, rec.identity) && Date.now() - Date.parse(rec.startedAt || 0) < Number(process.env.STUDIO_VERIFY_MAX_MIN || 360) * 60000 ? rec : null;
@@ -504,7 +504,7 @@ function claimFullVerify() {
   const holder = statusLock('full', () => {
     const live = liveFullVerify();
     if (live) return live;
-    const st = process.env.STUDIO_VERIFY_RUN ? readJsonFile(verifyFiles().status) : null;
+    const st = process.env.STUDIO_VERIFY_RUN ? readJson(verifyFiles().status) : null;
     writeAtomic(FULL_FILE, JSON.stringify({ pid: process.pid, identity: selfIdentity(), root: CHECKOUT.real, owner: verifyOwner, args: argv, startedAt: new Date().toISOString(), ...(process.env.STUDIO_VERIFY_RUN ? { verifyRun: process.env.STUDIO_VERIFY_RUN, log: st?.runId === process.env.STUDIO_VERIFY_RUN ? relPath(st.log) : null } : {}) }, null, 2));
     return null;
   });
@@ -513,7 +513,7 @@ function claimFullVerify() {
     process.exit(1);
   }
   process.on('exit', () => {
-    try { if (readJsonFile(FULL_FILE)?.pid === process.pid) fs.rmSync(FULL_FILE, { force: true }); } catch {}
+    try { if (readJson(FULL_FILE)?.pid === process.pid) fs.rmSync(FULL_FILE, { force: true }); } catch {}
   });
 }
 
@@ -537,12 +537,7 @@ function newRunLog(owner, runId) {
   return log;
 }
 
-function readJsonFile(f) {
-  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }
-}
-
-function relPath(f) { return path.relative(root, f).split(path.sep).join('/'); }
-function nap(ms) { return new Promise((r) => setTimeout(r, ms)); }
+const relPath = (f) => slashPath(path.relative(root, f));
 function ago(iso) {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(iso || 0)) / 1000));
   return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`;
@@ -551,7 +546,7 @@ function ago(iso) {
 /** 'none' | 'running' | 'done' | 'stale' (its host is gone without a result, or it never started). */
 function runState(st, files) {
   if (!st?.runId) return 'none';
-  if (readJsonFile(files.result)?.runId === st.runId) return 'done';
+  if (readJson(files.result)?.runId === st.runId) return 'done';
   const age = Date.now() - Date.parse(st.startedAt || 0);
   if (st.hostPid) return pidAlive(st.hostPid) && age < Number(process.env.STUDIO_VERIFY_MAX_MIN || 360) * 60000 ? 'running' : 'stale';
   return age < 60000 ? 'running' : 'stale'; // starting: two Node start-ups, slow on a busy Windows box
@@ -617,7 +612,7 @@ async function follow(st, off) {
   // Ctrl+C at a terminal stops the run too; a killed or closed shell (an agent's) leaves it going, which is the point.
   if (process.stdin.isTTY && process.stdout.isTTY) {
     process.once('SIGINT', () => {
-      stopRun(readJsonFile(files.status)?.hostPid);
+      stopRun(readJson(files.status)?.hostPid);
       try { writeAtomic(files.result, JSON.stringify({ runId: st.runId, code: 130, stopped: true, endedAt: new Date().toISOString() })); } catch {}
       console.log('\n[verify] stopped: Ctrl+C stops the run too (it keeps going only when this shell is killed or closed)');
       process.exit(130);
@@ -625,22 +620,22 @@ async function follow(st, off) {
   }
   for (;;) {
     off = await pump(st.log, off);
-    const res = readJsonFile(files.result);
+    const res = readJson(files.result);
     if (res?.runId === st.runId) {
       await pump(st.log, off);
       return Number.isInteger(res.code) ? res.code : 1;
     }
     if (Date.now() - checked > 1000) {
       checked = Date.now();
-      const cur = readJsonFile(files.status);
+      const cur = readJson(files.status);
       if (cur?.runId !== st.runId || runState(cur, files) === 'stale') {
-        if (readJsonFile(files.result)?.runId === st.runId) continue;
+        if (readJson(files.result)?.runId === st.runId) continue;
         await pump(st.log, off);
         console.log(`\n[verify] the run stopped before it finished (${cur?.runId !== st.runId ? 'another run replaced it' : cur.hostPid ? `its process ${cur.hostPid} is gone` : 'it never started'}) and wrote no result: run npm run verify again`);
         return 1;
       }
     }
-    await nap(Date.now() - t0 < 5000 ? 40 : 150);
+    await sleep(Date.now() - t0 < 5000 ? 40 : 150);
   }
 }
 
@@ -651,7 +646,7 @@ async function detachVerify(runArgs) {
   let told = false;
   for (;;) {
     const pick = statusLock(verifyOwner, () => {
-      const st = readJsonFile(files.status);
+      const st = readJson(files.status);
       if (runState(st, files) === 'running') return { st, same: JSON.stringify(st.args || []) === JSON.stringify(runArgs) };
       const runId = `${Date.now().toString(36)}-${process.pid}`;
       const next = { runId, owner: verifyOwner, args: runArgs, startedAt: new Date().toISOString(), state: 'starting', by: process.pid, log: newRunLog(verifyOwner, runId), result: files.result };
@@ -669,7 +664,7 @@ async function detachVerify(runArgs) {
     }
     if (!told) console.log(`[verify] a verify for ${verifyOwner} is already running (${pick.st.args?.join(' ') || 'no options'}, started ${ago(pick.st.startedAt)} ago); this one starts when it ends`);
     told = true;
-    while (runState(readJsonFile(files.status), files) === 'running') await nap(500);
+    while (runState(readJson(files.status), files) === 'running') await sleep(500);
   }
 }
 
@@ -680,13 +675,13 @@ async function detachVerify(runArgs) {
  */
 function startRun(statusFile) {
   const c = spawn(process.execPath, [SCRIPT, '--verify-stage', 'hop', statusFile], { cwd: root, stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
-  c.on('error', (e) => { try { fs.appendFileSync(readJsonFile(statusFile)?.log, `[verify] could not start the run: ${e.message}\n`); } catch {} });
+  c.on('error', (e) => { try { fs.appendFileSync(readJson(statusFile)?.log, `[verify] could not start the run: ${e.message}\n`); } catch {} });
   c.unref();
 }
 
 /** The hop and the host (internal: --verify-stage hop|host <status file>). */
 async function verifyStage(stage, statusFile) {
-  const st = readJsonFile(statusFile);
+  const st = readJson(statusFile);
   if (!st?.runId) return 1;
   if (stage === 'hop') {
     const h = spawn(process.execPath, [SCRIPT, '--verify-stage', 'host', statusFile], { cwd: root, stdio: 'ignore', detached: true, windowsHide: true });
@@ -696,7 +691,7 @@ async function verifyStage(stage, statusFile) {
   }
   if (stage !== 'host') return 1;
   // The host runs the gates (this script, --no-detach, in a child) and writes the result.
-  const mine = (fn) => statusLock(st.owner, () => { const cur = readJsonFile(statusFile); return cur?.runId === st.runId ? fn(cur) : false; });
+  const mine = (fn) => statusLock(st.owner, () => { const cur = readJson(statusFile); return cur?.runId === st.runId ? fn(cur) : false; });
   mine((cur) => writeAtomic(statusFile, JSON.stringify({ ...cur, state: 'running', hostPid: process.pid }, null, 2)));
   const fd = fs.openSync(st.log, 'a');
   return new Promise((resolve) => {
@@ -732,18 +727,18 @@ async function verifyStage(stage, statusFile) {
 /** `npm run verify -- --wait`: show this owner's running or last run; exit with its code. */
 async function waitForVerify() {
   const files = verifyFiles();
-  const st = readJsonFile(files.status);
+  const st = readJson(files.status);
   const state = runState(st, files);
   // A full verify someone else runs in this checkout (the one a refused verify named) is shown too.
   const other = state === 'running' ? null : liveFullVerify();
   if (other) {
     const ofiles = verifyFiles(other.owner || '_default');
-    const ost = readJsonFile(ofiles.status);
+    const ost = readJson(ofiles.status);
     console.log(`[verify] the full verify running in this checkout is ${other.owner || '_default'}'s (pid ${other.pid}, started ${ago(other.startedAt)} ago); showing it until it ends`);
     if (other.verifyRun && ost?.runId === other.verifyRun && ost.log) return follow(ost, await printTail(ost.log));
     // Run in its shell's own process (not apart): no log here; wait for it to end, then read its record.
-    while (liveFullVerify()?.pid === other.pid) await nap(1000);
-    const rec = readJsonFile(path.join(root, '.studio', 'gates-last-full.json'));
+    while (liveFullVerify()?.pid === other.pid) await sleep(1000);
+    const rec = readJson(path.join(root, '.studio', 'gates-last-full.json'));
     const failedIds = (rec?.rows || []).filter((r) => !r.ok && r.required).map((r) => r.id);
     console.log(`[verify] it ended${rec ? `: ${failedIds.length ? `FAIL ${failedIds.join(', ')}` : 'all required gates green'} (recorded ${ago(rec.at)} ago)` : ' (no record found)'}`);
     return rec && !failedIds.length ? 0 : 1;
@@ -758,8 +753,8 @@ async function waitForVerify() {
     return follow(st, await printTail(st.log));
   }
   if (state === 'done') {
-    const res = readJsonFile(files.result);
-    const rec = readJsonFile(path.join(root, '.studio', ...(verifyOwner === '_default' ? ['gates-last.json'] : ['gates', `${verifyOwner}.json`])));
+    const res = readJson(files.result);
+    const rec = readJson(path.join(root, '.studio', ...(verifyOwner === '_default' ? ['gates-last.json'] : ['gates', `${verifyOwner}.json`])));
     const head = rec?.verifyRun === st.runId && rec.head ? ` on ${rec.head.slice(0, 8)}` : '';
     console.log(`[verify] ${what} finished ${ago(res.endedAt)} ago${head} with exit code ${res.code}${res.stopped ? ' (stopped with Ctrl+C)' : ''}; its output:`);
     await printTail(st.log);

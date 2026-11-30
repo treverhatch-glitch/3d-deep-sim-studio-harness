@@ -21,9 +21,9 @@ import { JOB_KINDS } from './heavy-budget.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs';
-import { numBlankDefault as num, quoteArg as q, readJsonVia, readTextOrNull as read } from './helpers.mjs';
+import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slashPath, walkFiles as walkAll } from './helpers.mjs';
 
-const rel = (f) => path.relative(REPO_ROOT, f).split(path.sep).join('/');
+const rel = (f) => slashPath(path.relative(REPO_ROOT, f));
 
 export const isUnityProject = (dir) => fs.existsSync(path.join(dir, 'ProjectSettings', 'ProjectVersion.txt'));
 
@@ -122,7 +122,7 @@ export function parseNUnit(xml) {
   return { total: num('total') || num('testcasecount'), passed: num('passed'), failed: num('failed'), skipped: num('skipped') + num('inconclusive'), result: attr(run[1], 'result') || '', failures };
 }
 
-const which = (bin) => fs.existsSync(bin) || spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, encoding: 'utf8' }).status === 0;
+const which = (bin) => fs.existsSync(bin) || onPath(bin);
 export const unityBin = () => process.env.STUDIO_UNITY || 'unity';
 export const dotnetBin = () => process.env.STUDIO_DOTNET || 'dotnet';
 
@@ -331,7 +331,6 @@ export function recordFlake(mainRoot, rec) {
 // ---- Unity speed ----
 
 const isOn = (v) => /^(on|1|true|yes)$/i.test(String(v || '').trim());
-const isOff = (v) => /^(off|0|false|no)$/i.test(String(v || '').trim());
 
 /** The Unity Accelerator (a local cache server): STUDIO_UNITY_ACCELERATOR=<host:port> (default unset: off). { endpoint, namespace } or null; the namespace is the project's Unity version. */
 export function acceleratorConfig(dir, env = process.env) {
@@ -361,15 +360,7 @@ export function accelerator(dir, { env = process.env, probe = probeEndpoint } = 
   return { on: true, args: acceleratorArgs(acc), endpoint: acc.endpoint, line: `cache server on (Unity Accelerator ${acc.endpoint}, namespace ${acc.namespace}, answered in ${p.ms} ms)` };
 }
 
-const walkFiles = (root, ext, out = []) => {
-  let ents = [];
-  try { ents = fs.readdirSync(root, { withFileTypes: true }); } catch { return out; }
-  for (const e of ents) {
-    const f = path.join(root, e.name);
-    if (e.isDirectory()) { if (!/~$|^\./.test(e.name)) walkFiles(f, ext, out); } else if (e.name.endsWith(ext)) out.push(f);
-  }
-  return out;
-};
+const walkFiles = (root, ext) => walkAll(root, (n) => n.endsWith(ext), (n) => /~$|^\./.test(n));
 const readAsmdef = readJsonVia(read);
 function owningAsmdef(file, assets, cache = new Map()) {
   for (let d = path.dirname(file); d.length >= assets.length; d = path.dirname(d)) {
@@ -451,7 +442,7 @@ function dotnetCompileGlobs(dir) {
   try { csproj = fs.readdirSync(proj).find((f) => f.endsWith('.csproj')); } catch { return { include: [], remove: [] }; }
   const xml = read(path.join(proj, csproj || '')) || '';
   const toRe = (g) => {
-    const abs = path.resolve(proj, g.replace(/\\/g, '/')).split(path.sep).join('/');
+    const abs = slashPath(path.resolve(proj, g.replace(/\\/g, '/')));
     const esc = abs.replace(/[.+^${}()|[\]]/g, '\\$&').replace(/\*\*\//g, '\u0001').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0001/g, '(?:.*/)?');
     return new RegExp(`^${esc}$`, process.platform === 'win32' ? 'i' : '');
   };
@@ -465,7 +456,7 @@ export function dotnetCoversEditMode(dir, sources = testSources(dir)) {
   if (!files.length) return { ok: false, files: 0, why: 'no Edit Mode test assembly found under Assets/' };
   const g = dotnetCompileGlobs(dir);
   if (!g.include.length) return { ok: false, files: files.length, why: 'tools/SimTests has no Compile Include list' };
-  const fwd = (f) => path.resolve(f).split(path.sep).join('/');
+  const fwd = (f) => slashPath(path.resolve(f));
   const missing = files.filter((f) => !g.include.some((re) => re.test(fwd(f))) || g.remove.some((re) => re.test(fwd(f))));
   if (missing.length) return { ok: false, files: files.length, why: `the .NET test project doesn't compile ${missing.length} Edit Mode test file(s) (${missing.slice(0, 2).map(rel).join(', ')})` };
   return { ok: true, files: files.length, why: `tools/SimTests compiles all ${files.length} Edit Mode test file(s)` };
@@ -488,7 +479,7 @@ export function editModePlan(dir) {
     byAsm.get(name).push(f);
   }
   const g = dotnetCompileGlobs(dir);
-  const fwd = (f) => path.resolve(f).split(path.sep).join('/');
+  const fwd = (f) => slashPath(path.resolve(f));
   const compiled = (f) => g.include.some((re) => re.test(fwd(f))) && !g.remove.some((re) => re.test(fwd(f)));
   const assemblies = [...byAsm.entries()].map(([name, files]) => ({ name, files: files.length, covered: g.include.length > 0 && files.every(compiled) })).sort((a, b) => a.name.localeCompare(b.name));
   const covered = assemblies.filter((a) => a.covered).map((a) => a.name);
@@ -506,10 +497,10 @@ const OUTPUT_PATHS = /^(?:Library|Temp|Logs|obj|UserSettings|Build|Builds|Memory
 
 /** The project's committed tree and whether it is clean: { tree, clean, why } (git's tree id at HEAD; clean: no tracked change or untracked file, the editor's outputs aside). No git: no tree. */
 export function projectTree(dir) {
-  const g = (...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  const g = (...a) => git(dir, ...a);
   const top = g('rev-parse', '--show-toplevel');
   if (top.status !== 0) return { tree: null, clean: false, why: 'the project is not in a git checkout' };
-  const prefix = path.relative(fs.realpathSync(top.stdout.trim()), fs.realpathSync(dir)).split(path.sep).join('/');
+  const prefix = slashPath(path.relative(fs.realpathSync(top.stdout.trim()), fs.realpathSync(dir)));
   const t = g('rev-parse', prefix ? `HEAD:${prefix}` : 'HEAD^{tree}');
   if (t.status !== 0) return { tree: null, clean: false, why: 'the project folder is not committed yet' };
   const st = g('status', '--porcelain', '--untracked-files=normal', '--', '.');

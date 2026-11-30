@@ -289,3 +289,16 @@ export const slashRel = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\
 
 // A full git object id: 40 hex (sha1) or 64 hex (sha256).
 export const isGitSha = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(String(s || ''));
+
+// Full paths of the files under dir, folders first-to-last as listed; keep(name) picks files, skipDir(name) prunes folders. [] when unreadable.
+export function walkFiles(dir, keep = () => true, skipDir = () => false, out = []) {
+  let ents = [];
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of ents) {
+    if (e.isDirectory()) { if (!skipDir(e.name)) walkFiles(path.join(dir, e.name), keep, skipDir, out); } else if (keep(e.name)) out.push(path.join(dir, e.name));
+  }
+  return out;
+}
+
+// Is a program on the PATH (where on Windows, which elsewhere)?
+export const onPath = (bin) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, stdio: 'ignore' }).status === 0;

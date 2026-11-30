@@ -14,14 +14,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { appendLine, withFileLock, writeAtomic, readJson } from './fsafe.mjs';
 import { scrub, findSecrets } from './secrets.mjs';
 import { DAY, signatureOf, workaroundStats, workaroundTrend } from './workaround-stats.mjs';
-import { tsMs as ts } from './helpers.mjs';
+import { cut, isOff, numPos as num, sha256Hex, slash, tsMs as ts } from './helpers.mjs';
 
 export const RECORDS_FILE = () => path.join(STUDIO_STATE_DIR, 'workarounds.jsonl');
 export const TASKS_STATE_FILE = () => path.join(STUDIO_STATE_DIR, 'harness-tasks.json');
@@ -29,10 +28,9 @@ export const TASKS_MD_REL = 'studio/HARNESS-TASKS.md';
 const RUNS_FILE = () => path.join(STUDIO_STATE_DIR, 'cmd-runs.jsonl');
 const STATE_FILE = () => path.join(STUDIO_STATE_DIR, 'workaround-state.json');
 const LOCK_DIR = () => path.join(STUDIO_STATE_DIR, 'locks');
-const num = (v, d) => (v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
-const off = (env = process.env) => /^(off|0|false|no)$/i.test(String(env.STUDIO_WORKAROUND_DETECT || ''));
+const off = (env = process.env) => isOff(env.STUDIO_WORKAROUND_DETECT);
 const iso = (ms) => new Date(ms).toISOString();
-const sha = (text) => crypto.createHash('sha256').update(String(text)).digest('hex').slice(0, 24);
+const sha = (text) => sha256Hex(String(text)).slice(0, 24);
 export const settings = (env = process.env) => ({
   retries: Math.max(2, Math.round(num(env.STUDIO_WORKAROUND_RETRIES, 3))),
   retryMs: num(env.STUDIO_WORKAROUND_RETRY_MIN, 10) * 60000,
@@ -295,7 +293,7 @@ export function watchCommand(script, argv = [], { agent = null, now = Date.now()
 // ---- detection: write stamps (hand edits) -------------------------------------------------------------------------
 
 const stampFile = (root, rel) => path.join(root, '.studio', 'write-stamps', `${rel.replace(/[\\/:]+/g, '__')}.json`);
-const relOf = (root, file) => path.relative(root, file).replace(/\\/g, '/');
+const relOf = (root, file) => slash(path.relative(root, file));
 const realish = (p) => { try { return fs.realpathSync(p); } catch { try { return path.join(fs.realpathSync(path.dirname(p)), path.basename(p)); } catch { return path.resolve(p); } } };
 const inside = (rel) => rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 /**
@@ -455,7 +453,6 @@ export async function workaroundPass({ force = false, now = Date.now(), env = pr
 
 // ---- measures, digest, export -------------------------------------------------------------------------------------
 
-const short = (s, n = 48) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** The digest's line ('' when there were no workarounds in 7 days and no harness task is open). */
 export function workaroundDigestLine({ events = [], now = Date.now(), points = [], brief = false } = {}) {
   const s = workaroundStats(events, { now, days: 7 });
@@ -465,7 +462,7 @@ export function workaroundDigestLine({ events = [], now = Date.now(), points = [
   const trend = last && last.verdict !== 'none either side' ? `; after ${last.version}: ${last.before.perDay} -> ${last.after.perDay}/day (${last.verdict})` : '';
   const tasks = open.length ? `; ${open.length} harness task${open.length === 1 ? '' : 's'} open (${TASKS_MD_REL})` : '';
   if (brief) return `Workarounds: ${s.last24h} in 24 h, ${s.perDay}/day over 7 days${tasks} (npm run workaround -- list).`;
-  return `Workarounds: ${s.last24h} in 24 h, ${s.perDay}/day over 7 days${s.top.length ? `; top: ${s.top.map((t) => `\`${short(t.signature)}\` ${t.n}`).join(', ')}` : ''}${trend}${tasks}.`;
+  return `Workarounds: ${s.last24h} in 24 h, ${s.perDay}/day over 7 days${s.top.length ? `; top: ${s.top.map((t) => `\`${cut(t.signature, 48)}\` ${t.n}`).join(', ')}` : ''}${trend}${tasks}.`;
 }
 
 const parseSince = (v, now = Date.now()) => {

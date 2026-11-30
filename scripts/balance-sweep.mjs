@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCartridge, runScenario } from '../harness/cartridge.mjs';
-import { flagOf } from '../harness/helpers.mjs';
+import { flagOf, median } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -49,11 +49,6 @@ const current = cart.tuning[knob];
 const values = [...new Set([...(cfg.values || []), current])].sort((a, b) => a - b);
 const [winLo, winHi] = target.winRate || [0, 1];
 const [tickLo, tickHi] = target.medianTick || [0, Infinity];
-const median = (xs) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-};
 
 const rows = [];
 const hashes = new Set();
