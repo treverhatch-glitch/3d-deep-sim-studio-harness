@@ -537,7 +537,7 @@ function newRunLog(owner, runId) {
   return log;
 }
 
-const relPath = (f) => slash(path.relative(root, f));
+function relPath(f) { return slash(path.relative(root, f)); }
 function ago(iso) {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(iso || 0)) / 1000));
   return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`;
