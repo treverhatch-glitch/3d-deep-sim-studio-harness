@@ -39,20 +39,22 @@ export async function selftest320G({ dir, report, tmpRoot }) {
   const nap = (ms) => new Promise((r) => { setTimeout(r, ms); });
   const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); fs.writeFileSync(evFile, ''); };
 
-  // The stand-in: "hang" is silent and idle until its stop file exists; "busy <n>" prints every 0.3 s n times, then passes.
-  // Each start (and each busy end) is stamped in <ctl>-starts / <ctl>-end.
+  // The stand-in: "hang" is silent and idle until its stop file exists; "busy <n> [file]" prints every 0.3 s, n times at
+  // most, and ends earlier once [file] holds two lines (the sibling's second start: it waits for the retry itself, not
+  // for a time a loaded machine may overrun). Each start (and each busy end) is stamped in <ctl>-starts / <ctl>-end.
   const stub = path.join(T, 'stub.mjs');
   fs.writeFileSync(stub, `import fs from 'node:fs';
-const [mode, ctl, n] = process.argv.slice(2);
+const [mode, ctl, n, until] = process.argv.slice(2);
+const seen = () => { try { return fs.readFileSync(until, 'utf8').trim().split('\\n').length >= 2; } catch { return false; } };
 const stamp = (f) => fs.appendFileSync(ctl + f, Date.now() + '\\n');
 const stopped = () => fs.existsSync(ctl + '-stop');
 stamp('-starts');
 if (mode === 'hang') { const t = setInterval(() => { if (stopped()) clearInterval(t); }, 500); }
-if (mode === 'busy') { let i = 0; const t = setInterval(() => { console.log('working ' + i); if (++i > Number(n) || stopped()) { clearInterval(t); stamp('-end'); console.log('  Passed Game.Tests.Works [1 ms]'); } }, 300); }
+if (mode === 'busy') { let i = 0; const t = setInterval(() => { console.log('working ' + i); if (++i > Number(n) || stopped() || (until && seen())) { clearInterval(t); stamp('-end'); console.log('  Passed Game.Tests.Works [1 ms]'); } }, 300); }
 `);
-  const cmd = (mode, ctl, n = 0) => `node "${fwd(stub)}" ${mode} "${fwd(ctl)}" ${n}`;
+  const cmd = (mode, ctl, n = 0, until = '') => `node "${fwd(stub)}" ${mode} "${fwd(ctl)}" ${n}${until ? ` "${fwd(until)}"` : ''}`;
   const A = 'Cat=Idle'; const B = 'Cat=Busy';
-  const split = (ctl, busyN) => ({ parts: [{ filter: A, command: cmd('hang', `${ctl}-a`) }, { filter: B, command: cmd('busy', `${ctl}-b`, busyN) }], root: S, engine: 'unity', train: 'g', cwd: T, env: envOf(), timeoutMs: 120000, infra: [], max: 2, gb: 0, floorGb: 0, freeGb: 100, pollMs: 100 });
+  const split = (ctl, busyN, untilRetry = false) => ({ parts: [{ filter: A, command: cmd('hang', `${ctl}-a`) }, { filter: B, command: cmd('busy', `${ctl}-b`, busyN, untilRetry ? `${ctl}-a-starts` : '') }], root: S, engine: 'unity', train: 'g', cwd: T, env: envOf(), timeoutMs: 120000, infra: [], max: 2, gb: 0, floorGb: 0, freeGb: 100, pollMs: 100 });
   const started = [];
   // The parallel runner in the background: { out() (its result line), done }.
   const bg = (job) => {
@@ -70,7 +72,9 @@ if (mode === 'busy') { let i = 0; const t = setInterval(() => { console.log('wor
     resetState();
     const ctl = path.join(T, 'g1');
     setGame(0.1);
-    const run = bg(split(ctl, 45));
+    // The busy sibling works until the idle shard's retry has started (200 ticks, a minute, at most): were the retry to
+    // wait for the sibling, as before this change, the sibling would end first and the check below would fail.
+    const run = bg(split(ctl, 200, true));
     // Both shards listed with their own idle minutes while the busy one still works.
     let snap = '';
     for (let i = 0; i < 200 && !((idleOf(snap, A) ?? 0) >= 0.1 && idleOf(snap, B) !== null); i += 1) { snap = out(verb('runs')); await nap(300); }
