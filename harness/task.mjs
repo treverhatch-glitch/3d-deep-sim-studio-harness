@@ -56,7 +56,7 @@ import { isDecider, propose, SIZE_CAP } from './proposed.mjs';
 import { attachTricks } from './cheatsheet.mjs';
 import { readBaseline, recordBaseline, setTrunk, trunkState, judgeRed } from './baseline.mjs';
 import { recordAlive } from './proc-identity.mjs';
-import { withFileLock, writeAtomic, readJson, writeJson } from './fsafe.mjs';
+import { withFileLock, writeAtomic, readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { factsFor, splitFacts, recordGateRefusal } from './handback-facts.mjs';
 import { assetGateApplies, assetGateText, fileAssetHandoff } from './asset-gate.mjs';
 import { reviewsAtDone } from './asset-review.mjs';
@@ -2002,7 +2002,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         const run = await b.runningDones();
         if (!run.length) { console.log('No task done is running.'); process.exit(0); }
         if (Date.now() - t0 > max) { console.error(`Still running after ${Math.round(max / 60000)} min: ${run.map((x) => x.task).join(', ')}`); process.exit(1); }
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.STUDIO_DRAIN_POLL_MS ?? 10000));
+        sleepMs(Number(process.env.STUDIO_DRAIN_POLL_MS ?? 10000));
       }
     }
     const d = await b.readDrain(); const run = await b.runningDones();

@@ -23,6 +23,7 @@ import { engineTask } from './engine-tracks.mjs';
 import { resolveCommand } from './launch.mjs';
 import { readEnvFile } from './dotenv.mjs';
 import { writeJson } from './fsafe.mjs';
+import { sleep } from './helpers.mjs';
 
 export const VERTEX_DEFAULT_MODEL = 'google/gemini-3-flash-preview';
 export const VERTEX_HARD_MODEL = 'google/gemini-3.1-pro-preview';
@@ -163,7 +164,7 @@ export async function ensureProxy({ root = studioRoot(), env = process.env, wait
   try { writeJson(path.join(root, PROXY_REL), { pid: child.pid, port, startedAt: new Date().toISOString() }); } catch {}
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, 150));
+    await sleep(150);
     const x = await proxyHealth(port, 800);
     if (x.ours) return { ok: true, started: true, port, pid: child.pid, why: '' };
   }

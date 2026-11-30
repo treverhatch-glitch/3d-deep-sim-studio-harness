@@ -16,7 +16,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { relPosix } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 export const BOARD_FILES = ['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/handoffs'];
@@ -745,7 +744,7 @@ export function runRefreshBackground(root, args, env = process.env) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const logFile = path.join(dir, `lanes-refresh-${stamp}.log`);
   const exitFile = `${logFile}.exit`;
-  const rel = relPosix(root, logFile);
+  const rel = path.relative(root, logFile).split(path.sep).join('/');
   // A wrapper records the exit code next to the log.
   const wrapper = `const { spawnSync } = require('node:child_process'); const fs = require('node:fs');
 const r = spawnSync(process.execPath, ${JSON.stringify(args)}, { cwd: ${JSON.stringify(root)}, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });

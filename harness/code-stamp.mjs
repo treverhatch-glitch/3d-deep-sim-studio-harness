@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { readTextOrNull as readText } from './helpers.mjs';
+import { isGitSha, readTextOrNull as readText, sleep as pause } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 
 export const STAMP_CACHE_MS = 60000;
@@ -25,7 +25,6 @@ export const HANDOFF_MAX_AGE_MS = 15 * 60000;
 /** The supervisor's in-memory state that a restart carries over (as a person's restart would want it kept). */
 export const HANDOFF_KEYS = ['halted', 'haltCheckFrom', 'extended', 'names', 'roleBackoff', 'roleBackoffSeen', 'startBackoffSeen', 'timed', 'probed'];
 
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** The checkout's git folder and the common one (a worktree's .git is a file naming its folder). */
 function gitDirs(root) {
@@ -45,16 +44,16 @@ export function readHead(root) {
   const d = gitDirs(root);
   if (!d) return null;
   const head = (readText(path.join(d.gitDir, 'HEAD')) || '').trim();
-  if (SHA.test(head)) return head;
+  if (isGitSha(head)) return head;
   const m = /^ref:\s*(\S+)$/.exec(head);
   if (!m) return null;
   for (const dir of [d.gitDir, d.commonDir]) {
     const v = (readText(path.join(dir, ...m[1].split('/'))) || '').trim();
-    if (SHA.test(v)) return v;
+    if (isGitSha(v)) return v;
   }
   for (const line of (readText(path.join(d.commonDir, 'packed-refs')) || '').split('\n')) {
     const [sha, ref] = line.trim().split(/\s+/);
-    if (ref === m[1] && SHA.test(sha || '')) return sha;
+    if (ref === m[1] && isGitSha(sha || '')) return sha;
   }
   return null;
 }
@@ -70,12 +69,12 @@ export function codeStamp({ root, now = Date.now(), fresh = false, git = runGit 
   if (!fresh && c && now - c.at >= 0 && now - c.at < STAMP_CACHE_MS) return c.stamp;
   const version = readJson(path.join(key, 'package.json'))?.version || null;
   let head = readHead(key);
-  if (!head) { const h = git(key, ['rev-parse', '--verify', '-q', 'HEAD']); head = SHA.test(h) ? h : null; }
+  if (!head) { const h = git(key, ['rev-parse', '--verify', '-q', 'HEAD']); head = isGitSha(h) ? h : null; }
   let harness = null;
   if (head) {
     const tk = `${key}\n${head}`;
     if (trees.has(tk)) harness = trees.get(tk);
-    else { const t = git(key, ['rev-parse', '--verify', '-q', `${head}:harness`]); harness = SHA.test(t) ? t : null; if (harness) trees.set(tk, harness); }
+    else { const t = git(key, ['rev-parse', '--verify', '-q', `${head}:harness`]); harness = isGitSha(t) ? t : null; if (harness) trees.set(tk, harness); }
   }
   const stamp = { version, head, harness, at: new Date(now).toISOString() };
   cache.set(key, { at: now, stamp });
@@ -160,7 +159,7 @@ export function takeHandoff(stateDir, { alive = () => false, now = Date.now(), m
 }
 
 /** Wait until `pid` has ended (never two supervisors at once): true when it did within timeoutMs. The step grows by half up to maxStepMs. sleep(ms) is injected in tests. */
-export async function waitGone(pid, { alive, timeoutMs = 60000, stepMs = 250, maxStepMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
+export async function waitGone(pid, { alive, timeoutMs = 60000, stepMs = 250, maxStepMs = 5000, sleep = pause, now = () => Date.now() } = {}) {
   const until = now() + timeoutMs;
   let step = stepMs;
   for (;;) {

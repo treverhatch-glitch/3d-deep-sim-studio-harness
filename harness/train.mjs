@@ -65,7 +65,7 @@ import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
-import { stdoutOf as out, strList as strs, relPosix, git } from './helpers.mjs';
+import { stdoutOf as out, strList as strs, relPosix, git, slash } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
@@ -430,7 +430,7 @@ function unionAttributes(root, id, files) {
   const f = path.join(root, TRAIN_DIR, String(id), 'union.gitattributes');
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, `${files.map((p) => `/${p} merge=union`).join('\n')}\n`);
-  return f.split(path.sep).join('/');
+  return slash(f);
 }
 
 /**

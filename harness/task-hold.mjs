@@ -23,7 +23,7 @@ import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
 import { sameBlocker, attemptsRefuse } from './attempts.mjs';
 import { hhmm, gitInDirOf, short8 } from './helpers.mjs';
 import { mainRoot } from './worktree.mjs';
-import { holdWhy } from './train-hold.mjs';
+import { clock as utcHm, holdWhy } from './train-hold.mjs';
 import { engineTask, engineTarget, engineRepo } from './engine-tracks.mjs';
 import { listLocks, release } from './lock.mjs';
 import { pinnedTask } from './task-pin.mjs';
@@ -197,7 +197,6 @@ export function releaseFrozenPaths(taskId, owners = [], { lane = laneOf(taskId) 
   return out;
 }
 /** 2.77.3 (B-115): a clock time as UTC with the zone named, like every other time the studio prints. */
-export const utcHm = (iso) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
 
 /**
  * A park with --until ends by itself (Jed's run: tasks parked "until Phase 2" stayed parked 5 h after it

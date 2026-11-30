@@ -221,20 +221,7 @@ async function clearStaleHalt({ who, why, permRec = {}, env = process.env, now =
 const alive = (st) => Boolean(st?.pid) && pidAlive(st.pid, st.identity, { eperm: false });
 
 /** "23:00" (today, or tomorrow if past), "8h", "90m" or "+8h" (from now), or an ISO time. */
-export function parseUntil(s, now = Date.now()) {
-  if (!s) return null;
-  const rel = String(s).trim().match(/^\+?\s*(\d+(?:\.\d+)?)\s*(h|m|s)$/i);
-  if (rel) return now + Number(rel[1]) * { h: 3600000, m: 60000, s: 1000 }[rel[2].toLowerCase()];
-  const hm = String(s).match(/^(?:tonight\s+|today\s+)?(\d{1,2}):(\d{2})$/i);
-  if (hm) {
-    const d = new Date(now);
-    d.setHours(Number(hm[1]), Number(hm[2]), 0, 0);
-    if (d.getTime() <= now) d.setDate(d.getDate() + 1);
-    return d.getTime();
-  }
-  const t = Date.parse(s);
-  return Number.isFinite(t) ? t : null;
-}
+export const parseUntil = (s, now = Date.now()) => (s ? parseWhen(s, { now, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }).ms ?? null : null);
 /** Inside a daily window "09:00-23:00" (it may cross midnight)? */
 export function inWindow(win, now = Date.now()) {
   const m = String(win || '').match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
@@ -931,7 +918,7 @@ async function sessionCapNow(configured) {
 export { ramCheck } from './ram.mjs';
 import { ramCheck } from './ram.mjs';
 import { queueNotice } from './comm-notice.mjs';
-import { flagOf, num } from './helpers.mjs';
+import { flagOf, num, parseUntil as parseWhen } from './helpers.mjs';
 
 /** Says so once per pass, as an event at most every STUDIO_RAM_NOTE_MIN (15) minutes while it stays low. */
 function ramNote(ram, now) {

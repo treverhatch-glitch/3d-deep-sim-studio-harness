@@ -298,3 +298,38 @@ export const stampCompact = (d = new Date()) => d.toISOString().replace(/[:.]/g,
 
 // A plain object (not null, not a list).
 export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// A zone's offset from UTC in minutes at a moment (zone: an IANA name).
+export const zoneOffsetMin = (ms, zone) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone || 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Math.round((Date.UTC(p.year, p.month - 1, p.day, Number(p.hour) % 24, p.minute, p.second) - Math.floor(ms / 1000) * 1000) / 60000);
+};
+
+/**
+ * "--until" as an instant: { ms } for `2h`, `+30m`, `90s`, a full ISO time with a zone or any text Date.parse reads;
+ * { ms, next, off, zone } for a clock time ("09:35", "tonight 09:35", "2026-12-01 09:35", "09:35+07:00", "09:35Z"): read in `zone`
+ * unless it names an offset (then zone is null); a bare clock is today's, or tomorrow's (next) when it has passed.
+ * { error: 'not a time' | 'not a time of day' } otherwise.
+ */
+export function parseUntil(text, { now = Date.now(), zone = 'UTC' } = {}) {
+  const t = String(text ?? '').trim();
+  const rel = /^\+?\s*(\d+(?:\.\d+)?)\s*([hms])$/i.exec(t);
+  if (rel) return { ms: now + Number(rel[1]) * { h: 3600000, m: 60000, s: 1000 }[rel[2].toLowerCase()] };
+  const full = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i.test(t) ? Date.parse(t) : NaN;
+  if (Number.isFinite(full)) return { ms: full };
+  const m = t.match(/^(?:(\d{4})-(\d{2})-(\d{2})[T ]|(?:tonight|today)\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(Z|[+-]\d{2}:?\d{2})?$/i);
+  if (!m) { const any = Date.parse(t); return Number.isFinite(any) ? { ms: any } : { error: 'not a time' }; }
+  const [, Y, Mo, D, H, Mi, z] = m;
+  let off = null;
+  if (z) { const u = z.toUpperCase().replace(':', ''); off = u === 'Z' ? 0 : (u[0] === '-' ? -1 : 1) * (Number(u.slice(1, 3)) * 60 + Number(u.slice(3, 5))); }
+  const w = new Date(now + (off ?? zoneOffsetMin(now, zone)) * 60000);
+  const day = Y ? [Number(Y), Number(Mo) - 1, Number(D)] : [w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()];
+  const at = (d) => {
+    const guess = Date.UTC(day[0], day[1], d, Number(H), Number(Mi));
+    return off !== null ? guess - off * 60000 : guess - zoneOffsetMin(guess - zoneOffsetMin(guess, zone) * 60000, zone) * 60000;
+  };
+  let ms = at(day[2]); let next = false;
+  if (!Y && ms <= now) { next = true; ms = at(day[2] + 1); }
+  if (!Number.isFinite(ms) || Number(H) > 23 || Number(Mi) > 59) return { error: 'not a time of day' };
+  return { ms, next, off, zone: off === null ? zone : null };
+}
