@@ -661,14 +661,14 @@ closes nothing; it leaves one `task.preview` event. Use it for work that is slow
 
 ### Scores, scenarios and frame time after a landing (3.10)
 
-A step can also measure the landing and keep the numbers. The harness runs your commands and calls no model itself: a
-judge command may show the pictures to whatever model you chose; a scenario script may play the built game. Nothing
+A step can also measure the landing and keep the numbers. The harness runs your commands: a judge command may show the
+pictures to whatever model you chose (or use the built-in judge below); a scenario script may play the built game. Nothing
 below is read unless a step sets it. A step with none of these keys behaves as in 3.0.
 
 | Key | What it does |
 | --- | --- |
 | `"results": "results.json"` | A file the step's command writes under `{out}` (no `..`, no absolute path). With `judge` set and no `results`, `results.json` is used. |
-| `"judge": "<command>"` | Runs after `run`. `{out}`, `{build}`, `{train}`, `{results}` as before, and `{prev}`: the previous run's folder, or empty. It may write or extend the results file. A judge that fails or runs over `"judgeTimeoutMin": 5` does not fail the step: the files are still posted, and the post says the judge did not answer. |
+| `"judge": "<command>"` | Runs after `run` (the object form is the built-in judge, below). `{out}`, `{build}`, `{train}`, `{results}` as before, and `{prev}`: the previous run's folder, or empty. It may write or extend the results file. A judge that fails or runs over `"judgeTimeoutMin": 5` does not fail the step: the files are still posted, and the post says the judge did not answer. |
 | `"historyKeep": 200` | Runs kept in the history. |
 | `"alert": { "scoreDrop": 10, "newArtefacts": true, "assertFail": true }` | What raises an alert (each key is off until you write it). |
 | `"budgets": { "<metric>": { "max": 16.7 } }` | A metric over `max`, or (`{ "maxRise": 2 }`) up by more than that since the run before, raises an alert. |
@@ -703,6 +703,48 @@ handed back. A check that must REFUSE a lane belongs in the land run (`engines.<
 { "name": "looks", "when": ["^Game/"], "run": "ShotTool \"{build}\" \"{out}\"",
   "judge": "JudgeTool \"{out}\" \"{prev}\" \"{results}\"", "compare": true,
   "first": ["showcase.png"], "alert": { "scoreDrop": 10, "newArtefacts": true } }
+```
+
+### The built-in picture judge (3.20)
+
+Set `judge` to an object instead of a command and the harness judges the pictures itself, with one of the review tools:
+
+```json
+{ "name": "tour", "when": ["^Game/"], "run": "ShotTool \"{build}\" \"{out}\"",
+  "judge": { "tool": "vertex:gemini-3-flash-preview", "rubric": "studio/look-rubric.md",
+             "reference": "art/reference-shots", "views": ["hangar", "night", "apron"], "min": 6, "maxViews": 12 } }
+```
+
+| Key | What it does |
+| --- | --- |
+| `"tool"` | The review tool: `<tool>:<model>`, a bare tool, or a model id whose tool is known (as in `STUDIO_REVIEW_TOOLS`). Vertex gets the pictures inline; `claude`, `codex` and `agy` get their file paths, to open with their own read-only review command. |
+| `"rubric"` | A text file (studio root relative) of what a good picture is. Yours to write; the example below is neutral. |
+| `"reference"` | A folder holding `<view>.png` (or `.jpg`, `.jpeg`, `.webp`), or a list of files named by view: how each view is meant to look. Optional. |
+| `"views"` | The view names, each the stem of a picture the step wrote under `{out}`. Default: every picture the step's `files` match. |
+| `"min"` | A score from 0 to 10: a view under it is a failed assert. Optional. |
+| `"maxViews": 12` | The most pictures sent per landing; the rest are "not judged". |
+
+For each view the tool gets the rubric, the picture, the reference picture of that view and the same view after the last
+landing, and must answer with ONE JSON object: `{ "score": 0-10, "regressions": ["<short name>", ...], "note": "..." }`.
+The answers become the results file above: a score per view (its regressions as the view's `artefacts`), a failed assert
+`<view>: <regression>` per named regression and, with `min`, an assert per view. History, the table, the post lines and
+the alert work as for any results file. With no `alert` set, the built-in judge alerts on a fall of more than 2 and on a
+newly named regression (`{ "scoreDrop": 2, "newArtefacts": true }`).
+
+A tool that fails, an answer that is not that JSON, a picture missing, a view past `maxViews` or a tool stopped by its
+budget (`npm run budget`, the same check reviews use) leaves the view **not judged**: no score is recorded, the post says
+so and ONE `engine.afterland.judge` warn event per landing names the views and why. Vertex spend is logged as for a review
+(`.studio/vertex-usage.jsonl`, task `afterland:<engine>:<step>`). No key or endpoint is written to the results. It reports
+after the landing and never refuses one.
+
+An example rubric:
+
+```text
+The scene is lit so that objects are readable; no view is too dark to see what is in it.
+No object is solid black unless it is meant to be (a texture or paint that failed to load).
+No figure intersects a vehicle or a wall; nothing floats above the ground or sinks into it.
+No missing-texture colour (bright magenta) and no flickering or overlapping surfaces.
+Text and signs in the scene are legible and not stretched.
 ```
 
 **A scenario** (a script plays the built game, asserts on its state and records a clip):
