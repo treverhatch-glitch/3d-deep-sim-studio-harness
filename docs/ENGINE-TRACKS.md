@@ -540,6 +540,15 @@ shard's key.
   act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
 - A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
   last green: a/b.cs, ... (whole tree)".
+- 3.20: a shard's kept green is keyed by its command, the content of what it reads and the settings in
+  `rules.keyEnv` (a list of variable names, default empty: `"keyEnv": ["TEST_FLAVOR"]` for a setting the test command
+  reads and that changes its result). Never the whole environment: another `STUDIO_*` variable, a `.env` edit and
+  `studio:reload-env` move no key. (`rules.env` values and `STUDIO_DOTNET`, which the harness puts into the command, still
+  count.) The reason a shard ran again names what changed: "its command changed", "N file(s) it reads changed ...: a, b",
+  "setting NAME changed (rules.keyEnv)", "the git-ignored input files (rules.inputs) changed" or "a rules setting (...)
+  changed". Each kept green now notes its command, settings and inputs (hashed) for that; a green kept by 3.1 has no note,
+  stays valid under the same key, and says "kept before 3.20, which did not note which" if it has to run again. A studio
+  that sets no `keyEnv` keeps every 3.1 green: no full run is needed after the upgrade.
 - 3.10: the table holds for a focus check too. Until 3.10 it held only for a full check (one `fullEveryHours` makes, or
   `fullEveryHours: 0`, which makes every check full). A focus check (`rulesSelection` mode `focus`) was kept under the
   whole tree and never read the shard greens. So with `fullEveryHours` above 0, a view-only batch still ran the smoke

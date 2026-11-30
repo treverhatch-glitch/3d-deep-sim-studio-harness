@@ -5495,6 +5495,14 @@ if (inShard('selftest-310w')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (k): a rules shard runs again only when something it reads changed (rules.keyEnv); the reason names what.
+if (inShard('selftest-320k')) {
+  const dir = copyRepo();
+  const { selftest320K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320k.mjs')).href);
+  await selftest320K({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.10 (y): the train bench's pure parts (arrivals, the report, kept shards, the table).
 if (inShard('selftest-310y')) {
   const dir = copyRepo();
