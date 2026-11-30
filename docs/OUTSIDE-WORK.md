@@ -48,6 +48,41 @@ outside work. `outside show <ID>` prints one item with its manifest and checks. 
 Events: `outside.added`, `outside.claimed`, `outside.silent`, `outside.delivered`, `outside.checked`, `outside.approved`,
 `outside.rejected`, `outside.plugged`.
 
+## Staged deliveries: an outside art pipeline end to end
+
+When many models arrive in batches, a kind can stage them instead of filing one task per item, and one task brings in
+everything that waits, in order:
+
+```json
+{ "outside": { "kinds": { "model": {
+  "checks": [{ "name": "mesh", "run": "python tools/check_mesh.py {inbox} {manifest}" }],
+  "stage": true, "stageDir": "Game/Staged/Models", "stageMode": "copy",
+  "integrate": { "title": "Integrate {n} staged {kind} file(s)", "track": "engine:unity", "lane": "Game/Art", "after": ["{for}"],
+                 "auto": { "count": 10, "hours": 24 } }
+} } } }
+```
+
+1. The overseer queues an item per family of models (`task add … --kind outside --manifest model`), a background
+   agent in the 3D tool builds it, and delivers (`outside deliver`). The checks run as above.
+2. **Approve stages it.** The delivery's files are copied into `stageDir` (relative to the repository; default
+   `.studio/staged/<kind>`), or with `"stageMode": "inplace"` left in the inbox, and each gets a line in
+   `.studio/outside/staged/<kind>.jsonl` (file, staged path, sha256, item, delivery, date). The item closes as
+   `staged`; no per-item task is filed. A later staging of the same path replaces it.
+3. **Integrate.** `npm run task -- outside integrate --kind model [--max N] --by <you>` files ONE task for every staged
+   file that has none yet (the oldest first, at most N). It takes the kind's `integrate` title (`{n}`, `{kind}`), role,
+   track, lane and `after` (`{for}` of each item), and by default also waits for the kind's previous integration task
+   while that one is open, so batches land in order (`"chain": false` turns that off). Its hand-off lists the files.
+   Who may run it: as for add and claim.
+4. **Auto.** `integrate.auto: { "count": N, "hours": H }` files the task by itself once N files wait or the oldest has
+   waited H hours (checked on approval and on the supervisor's timed pass). Default: off.
+5. **Landing.** When that task closes (done or landed by a train), its files count as in game.
+6. **Report.** `npm run task -- outside report [--kind model]`: per kind, staged, in game and waiting, the oldest
+   waiting, and each waiting file with its age and the task that will integrate it (or the command to file one). The
+   owner page's outside block shows the staged and in-game counts.
+
+Events: `outside.staged`, `outside.integrate`, `outside.in_game`. Long tool runs for such a pipeline go through the heavy
+door detached (`npm run heavy -- start --kind tool3d …`, docs/HEAVY-JOBS.md), so they survive the agent's shell.
+
 ## Who may do what
 
 - **Add, claim, beat, deliver:** anyone but a launched worker session or a worker's name: the overseer, a Producer or

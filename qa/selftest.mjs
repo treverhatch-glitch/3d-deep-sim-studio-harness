@@ -5503,6 +5503,14 @@ if (inShard('selftest-320d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (a): heavy jobs that outlive their shell; the door counts a land run going on; staged outside deliveries.
+if (inShard('selftest-320a')) {
+  const dir = copyRepo();
+  const { selftest320A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320a.mjs')).href);
+  await selftest320A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.20 (k): a rules shard runs again only when something it reads changed (rules.keyEnv); the reason names what.
 if (inShard('selftest-320k')) {
   const dir = copyRepo();

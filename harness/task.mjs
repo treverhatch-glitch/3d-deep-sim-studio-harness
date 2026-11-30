@@ -48,6 +48,7 @@ import { checkBreaker, isFailureNote, reasonKey, unblockTask } from './breaker.m
 import { parkIfOwnerOnly, ownerStepOfChecks, ownerStepForHandBack } from './owner-only.mjs';
 import { canaryEnd, recordCanary, modelFor } from './canary.mjs';
 import { claimActive, claimOwner } from './busy.mjs';
+import { stagedLanded } from './outside.mjs';
 import { restartSelf as restartTrain, drainLine } from './train-gate.mjs';
 import { startSummary, carryForward } from './carry.mjs';
 import { openPending } from './pending-review.mjs';
@@ -1222,6 +1223,7 @@ function afterClose(target, agent, { msg, meta }) {
   emitEvent({ type: 'task.done', agent: agent || target.role, task: target.id, status: 'done', to: 'producer', msg, ...(Object.keys(meta).length ? { meta } : {}) });
   try { canaryEnd(target.id, 'cheated', { agent: agent || target.role }); } catch { /* a record, never a blocker */ }
   assetHandoffAfterLanding(target.id, agent); // 2.67.1 (j)
+  stagedLanded(target.id); // 3.20 (a): the staged outside files it integrated are in game
   if (taskType(target) === 'rescue') { try { applyRescue(target, { by: agent || 'rescue' }); } catch { /* the rescue's own record stays */ } }
   else { try { closeRescuesFor(target.id, { by: agent || target.role || 'harness', why: 'has landed', board: { parseNextQueue, dropTask } }); } catch { /* 2.60.1 (B-39): the watchdog's pass sweeps it */ } }
   joinWaveIfGameplay(target, agent || target.role);
