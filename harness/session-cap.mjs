@@ -16,11 +16,10 @@ import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { verifyCause } from './handback-facts.mjs';
 import { limitsFor } from './model-limits.mjs';
-import { flagOf, jsonFileOf } from './helpers.mjs';
+import { flagOf, jsonFileOf, numBlankDefault as num } from './helpers.mjs';
 
 export const REFRESH_DIR = path.join(STUDIO_STATE_DIR, 'refresh');
 const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
-const num = (v, d) => (v === undefined || v === null || v === '' ? d : Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** 2.78.1 (e): roles that re-read big diffs or engine logs and drift: they refresh earlier by default. */
 export const EARLY_REFRESH_ROLES = 'reviewer,engine-porter';

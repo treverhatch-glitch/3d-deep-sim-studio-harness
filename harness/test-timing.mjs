@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isTestPath } from './test-weakening.mjs';
 import { matchAny } from './merge-lane.mjs';
-import { isOff as off, toPosix, walkCodeFiles } from './helpers.mjs';
+import { isOff as off, slash, walkCodeFiles } from './helpers.mjs';
 
 export const testTimingOn = (env = process.env) => !off(env.STUDIO_TEST_TIMING);
 
@@ -27,7 +27,6 @@ const CLOCK_G = /\b(?:performance\.now|Date\.now|process\.hrtime(?:\.bigint)?|hr
 const UPPER_MATCHER = /\.\s*(?:toBeLessThan|toBeLessThanOrEqual|toBeWithin|below|lessThan|most|lt|lte|isBelow|isAtMost)\s*\(/;
 const ASSIGN = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[\w<>[\]\s|]+)?=\s*([^;]+)|^\s*([A-Za-z_$][\w$.]*)\s*(?:\+|-)?=\s*(?!=)([^;]+)/;
 
-const walk = (root, rel, out) => walkCodeFiles(root, rel, out, CODE);
 
 const word = (name) => new RegExp(`(^|[^\\w$.])${name.replace(/[$.]/g, '\\$&')}(?![\\w$])`);
 
@@ -95,8 +94,8 @@ export function timingLines(text) {
 export function timingFindings(root, dirs = ['.'], { perfGlobs = [], gameRoot = null, maxFiles = 4000 } = {}) {
   const out = [];
   try {
-    const files = [...new Set(dirs.flatMap((d) => walk(root, toPosix(d).replace(/\/+$/, '') || '.', [])))].map((f) => f.replace(/^\.\//, '')).slice(0, maxFiles);
-    const g = gameRoot ? `${toPosix(gameRoot).replace(/\/+$/, '')}/` : null;
+    const files = [...new Set(dirs.flatMap((d) => walkCodeFiles(root, slash(d).replace(/\/+$/, '') || '.', [], CODE)))].map((f) => f.replace(/^\.\//, '')).slice(0, maxFiles);
+    const g = gameRoot ? `${slash(gameRoot).replace(/\/+$/, '')}/` : null;
     for (const f of files) {
       if (!isTestPath(f)) continue;
       // The perf globs are the runner's (from the game's folder) or the repo's: either form excludes the file.

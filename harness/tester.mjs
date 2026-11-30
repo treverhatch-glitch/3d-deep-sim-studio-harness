@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { gameTesterConfig, DEFAULT_STYLES, DEFAULT_GOALS, DEFAULT_AREAS } from './tester-config.mjs';
 import { pidAlive as alive, readJson } from './fsafe.mjs';
-import { flagOf, numSplit as num, relPosix as rel, writeJsonTmp as writeJson } from './helpers.mjs';
+import { flagOf, git, num, relPosix as rel, writeJsonTmp as writeJson } from './helpers.mjs';
 import { landings, tasksOf } from './landings.mjs';
 
 export const TESTER_AGENT = 'game-tester';
@@ -27,7 +27,6 @@ export const TESTER_ROLE = 'qa-playtester';
 export const STATUSES = ['working', 'broken', 'missing', 'not-reached'];
 export const VERDICTS = ['green', 'amber', 'red'];
 const OFF = /^(off|0|false|no)$/i;
-const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true });
 
 export const testerDir = (root) => path.join(root, '.studio', 'tester');
 export const stateFile = (root) => path.join(testerDir(root), 'state.json');

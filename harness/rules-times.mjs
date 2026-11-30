@@ -17,11 +17,10 @@ import { globRe } from './merge-lane.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { ramFile } from './engine-ram.mjs';
 import { kindCost, shortText } from './run-cost.mjs';
-import { flagOf } from './helpers.mjs';
+import { flagOf, median } from './helpers.mjs';
 
 const DAY = 86400000;
 const KEEP_TESTS = 200;
-const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const MAX_FILE = 64 * 1024 * 1024;
 const timesFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-times.json`);
 const relOk = (s) => Boolean(s) && !s.startsWith('/') && !/^[A-Za-z]:/.test(s) && !s.split('/').includes('..');

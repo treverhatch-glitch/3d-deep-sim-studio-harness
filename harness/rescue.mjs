@@ -17,13 +17,13 @@ import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { modelFamily } from './families.mjs';
 import { setHold, readHolds, heldForLanding } from './task-hold.mjs';
 import { budgetStopFor } from './budget.mjs';
+import { isOffRaw } from './helpers.mjs';
 
 export const RESCUE_RE = /^Rescue:\s*(T-\d+)\b/;
 export const DECISIONS = ['retry', 'split', 'needs-person'];
 export const rescueOf = (title) => (RESCUE_RE.exec(String(title || '')) || [])[1] || null;
 export const rescueFile = (taskId) => path.join(REPO_ROOT, 'studio', 'rescues', `${taskId}.md`);
 const DAY = 86400000;
-const off = (env) => /^(off|0|false|no)$/i.test(env.STUDIO_RESCUE || '');
 
 /** Rescue steps already taken for this task today (task.rescue events). */
 export function rescueLevel(taskId, events = readRecentEvents(20000), now = Date.now()) {
@@ -47,7 +47,7 @@ export function rescueModelFor(taskId, { events = readRecentEvents(20000), env =
  * rescues are off.
  */
 export async function fileRescue(taskId, why, { now = Date.now(), env = process.env, waiting = null } = {}) {
-  if (off(env)) return { person: 'rescues are off (STUDIO_RESCUE=off)' };
+  if (isOffRaw(env.STUDIO_RESCUE)) return { person: 'rescues are off (STUDIO_RESCUE=off)' };
   const events = readRecentEvents(20000);
   const done = rescueLevel(taskId, events, now);
   const levels = Number(env.STUDIO_RESCUE_LEVELS ?? 2);

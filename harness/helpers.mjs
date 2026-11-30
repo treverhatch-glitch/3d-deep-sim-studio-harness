@@ -224,7 +224,7 @@ export function walkCodeFiles(root, rel, out, code, depth = 0) {
   if (depth > 12) return out;
   let st;
   try { st = fs.statSync(path.join(root, rel)); } catch { return out; }
-  if (st.isFile()) { if (code.test(rel)) out.push(toPosix(rel)); return out; }
+  if (st.isFile()) { if (code.test(rel)) out.push(slash(rel)); return out; }
   let list = [];
   try { list = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch { return out; }
   for (const e of list) {
@@ -233,9 +233,6 @@ export function walkCodeFiles(root, rel, out, code, depth = 0) {
   }
   return out;
 }
-
-// Local names it replaced: toPosix.
-export const toPosix = (p) => String(p).replace(/\\/g, '/');
 
 // Local names it replaced: at, ts.
 export const tsMs = (e) => Date.parse(e?.ts) || 0;

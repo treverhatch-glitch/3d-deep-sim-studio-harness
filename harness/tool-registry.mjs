@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { git } from './helpers.mjs';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
@@ -26,7 +26,6 @@ const KEY_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const KEY_NEVER = /^(STUDIO_|HUB_|AGENT_|NODE_|npm_|PLAYWRIGHT_|PATH$|HOME$)/;
 const HELD = ['VERTEX_API_KEY', 'STUDIO_OWNER_KEY', 'HUB_TOKEN'];
 const root0 = () => path.dirname(STUDIO_STATE_DIR);
-const git = (root, ...args) => spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 const lf = (t) => String(t).replace(/\r\n/g, '\n');
 export const contentHash = (text) => crypto.createHash('sha256').update(Buffer.from(lf(text), 'utf8')).digest('hex');
 

@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isTestPath, isTestConfig } from './test-weakening.mjs';
-import { toPosix, walkCodeFiles } from './helpers.mjs';
+import { slash, walkCodeFiles } from './helpers.mjs';
 
 
 // One regex per message shape; the port is the first group that matched.
@@ -47,7 +47,7 @@ export function portCollision(text, { file = '' } = {}) {
   }
   if (!hits.length) return null;
   let pick = hits[0];
-  const base = file ? path.posix.basename(toPosix(file)) : '';
+  const base = file ? path.posix.basename(slash(file)) : '';
   if (base) {
     const near = lines.map((l, i) => (l.includes(base) ? i : -1)).filter((i) => i >= 0);
     if (near.length) pick = hits.slice().sort((a, b) => Math.min(...near.map((n) => Math.abs(n - a.i))) - Math.min(...near.map((n) => Math.abs(n - b.i))))[0];
@@ -75,7 +75,6 @@ const PORT_LIT = [
   /\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{4,5})\b/,
 ];
 
-const walk = (root, rel, out) => walkCodeFiles(root, rel, out, CODE);
 
 /**
  * Test files and test-runner configs under `dirs` (relative to root) that hard-code a server port with strictPort or
@@ -84,7 +83,7 @@ const walk = (root, rel, out) => walkCodeFiles(root, rel, out, CODE);
 export function fixedPortFindings(root, dirs = ['.'], { maxFiles = 4000 } = {}) {
   const out = [];
   try {
-    const files = [...new Set(dirs.flatMap((d) => walk(root, toPosix(d).replace(/\/+$/, '') || '.', [])))].map((f) => f.replace(/^\.\//, '')).slice(0, maxFiles);
+    const files = [...new Set(dirs.flatMap((d) => walkCodeFiles(root, slash(d).replace(/\/+$/, '') || '.', [], CODE)))].map((f) => f.replace(/^\.\//, '')).slice(0, maxFiles);
     for (const f of files) {
       if (!isTestConfig(f) && !(isTestPath(f) && E2E.test(f)) && !/(^|\/)(e2e|browser)[^/]*\//i.test(f)) continue;
       let text;

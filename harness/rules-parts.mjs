@@ -14,9 +14,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { limitedArgs, hungLine } from './run-limited.mjs';
 import { ramCheck } from './ram.mjs';
-import { numFiniteFirst as num } from './helpers.mjs';
+import { r1, num } from './helpers.mjs';
 
-const r1 = (n) => Math.round(n * 10) / 10;
 
 /** The floor the free RAM is held against: STUDIO_RAM_FLOOR_GB (3 when unset; 0 is none). */
 export const floorGbOf = (env = process.env) => Math.max(0, num(env.STUDIO_RAM_FLOOR_GB, 3));
