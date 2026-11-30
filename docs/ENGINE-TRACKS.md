@@ -845,3 +845,16 @@ A red check ahead (`rules.ahead`) still judges no lane, but it now says what fai
 event `task.train.<x>.rules_ahead_red`, and a `train status` line for 12 hours: "Check ahead red (...): the check ahead
 of T-1, T-2 was red on <tests>; most likely tied: T-2 (<tests>; <rule>)". The lanes are tied by the rules blame uses:
 `engines.<x>.blame` first, else the class, namespace, class-file and assembly ties of a failing test's name.
+
+### Quarantine in the rules check (`rules.quarantineFilter`)
+
+A studio need not edit its test scripts for the rules check to leave quarantined tests out. With
+`engines.<x>.rules.quarantineFilter: { "term": "FullyQualifiedName!={test}", "join": "&", "whole": "--filter \"{terms}\"" }`
+every rules command is told the names in force (the list, plus a train's own from `targetRed: "past"`): a command built
+with a filter (a focus part, a shard, a by-name run) gets `(<filter>)<join><terms>` in the filter's place; a command with
+no filter (the whole run, a shard without one) gets `whole` appended with `{terms}`. A green kept by the rules check
+records the names it left out (`excluded`): it stays valid when a name is added later, and is stale once one of its names
+is lifted (that tree, part or shard runs again; the log says "its kept green was earned with <test> left out by the
+quarantine, now lifted"). The rules check judges a red as the land run does: a quarantined name is never counted against
+a lane, and a red only on quarantined names counts green only with `quarantineTrustNames`. `STUDIO_QUARANTINE*` still
+goes to the land script.

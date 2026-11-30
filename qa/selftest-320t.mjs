@@ -281,6 +281,58 @@ done(fails.length ? 1 : 0);
       Boolean(rg.green) && rg.timeoutFlake?.join() === 'Game.Tests.Wait' && calls1.join() === 'full,names' && !off.green && !off.timeoutFlake && off.dropped?.length === 1,
       JSON.stringify({ rg, calls1, calls, off }).slice(0, 3000)]);
   }
+  // ---- R3 in the rules check: rules.quarantineFilter leaves quarantined tests out; their red judges no lane ----
+  {
+    reset();
+    const q = await import(pathToFileURL(path.join(S, 'harness', 'engine-quarantine.mjs')).href);
+    const er = await import(pathToFileURL(path.join(S, 'harness', 'engine-rules.mjs')).href);
+    const qf = q.quarantineFilterOf({ term: 'FullyQualifiedName!={test}', join: '&', whole: '--filter "{terms}"' }).qf;
+    const cmds = {
+      shard: q.withQuarantine('dotnet test p.csproj --filter "Ns=A&Ns!=B"', 'Ns=A&Ns!=B', qf, ['Game.Tests.Q']),
+      whole: q.withQuarantine('dotnet test p.csproj', '', qf, ['Game.Tests.Q', 'Game.Tests.R']),
+      names: q.withQuarantine('dotnet test p.csproj --filter "FullyQualifiedName~X|FullyQualifiedName~Y"', 'FullyQualifiedName~X|FullyQualifiedName~Y', qf, ['Game.Tests.Q']),
+      none: q.withQuarantine('dotnet test p.csproj', '', qf, []),
+      bad: q.quarantineFilterOf({ term: 'x' }).errors.length,
+    };
+    await guard('3.20 (t17) rules.quarantineFilter: a shard with a filter gets "(filter)&FullyQualifiedName!=<test>", a run with no filter gets --filter "<terms>" appended, a by-name run keeps its names and leaves the test out too; no quarantined name: unchanged; a shape without {test} / {terms} is refused (fails before this change: the rules check ran quarantined tests)', () => [
+      cmds.shard === 'dotnet test p.csproj --filter "(Ns=A&Ns!=B)&FullyQualifiedName!=Game.Tests.Q"' && cmds.whole === 'dotnet test p.csproj --filter "FullyQualifiedName!=Game.Tests.Q&FullyQualifiedName!=Game.Tests.R"'
+        && cmds.names === 'dotnet test p.csproj --filter "(FullyQualifiedName~X|FullyQualifiedName~Y)&FullyQualifiedName!=Game.Tests.Q"' && cmds.none === 'dotnet test p.csproj' && cmds.bad === 1,
+      JSON.stringify(cmds)]);
+    const E = four();
+    const sha = E.heads['feat/a'];
+    const calls = path.join(T, 'rules-calls.txt');
+    const rs = path.join(T, 'rules-stub.mjs');
+    fs.writeFileSync(rs, `import fs from 'node:fs'; fs.appendFileSync(process.argv[2], JSON.stringify(process.argv.slice(3)) + '\\n'); console.log('Passed!');\n`);
+    const at = new Date().toISOString();
+    const entry = (t) => ({ test: t, by: 'owner', why: 'x', at, until: '2099-01-01T00:00:00.000Z' });
+    setEngines({ unity: { quarantine: [entry('Game.Tests.Q')] } });
+    const cfg = { command: `node "${fwd(rs)}" "${fwd(calls)}"`, inputs: [], timeoutMin: 2, quarantineFilter: qf };
+    const logs = [];
+    const runAt = () => er.runRulesAt({ engine: 'unity', repo: E.R, sha, cfg, root: S, env: envOf(), log: (m) => logs.push(m) });
+    const callsN = () => { try { return fs.readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+    const a1 = runAt();
+    setEngines({ unity: { quarantine: [entry('Game.Tests.Q'), entry('Game.Tests.R')] } });
+    const a2 = runAt();
+    setEngines({ unity: { quarantine: [entry('Game.Tests.R')] } });
+    const a3 = runAt();
+    const c = callsN();
+    await guard('3.20 (t18) the rules check run leaves the quarantined test out (its whole command gets --filter "FullyQualifiedName!=Game.Tests.Q") and keeps that green with the name it left out; a name ADDED later keeps the green (not run again); once Game.Tests.Q is LIFTED the green is stale: it runs again and the log says why (fails before this change: no filter, no such rule)', () => [
+      a1.status === 'pass' && a1.excluded?.join() === 'Game.Tests.Q' && c[0]?.join(' ') === '--filter FullyQualifiedName!=Game.Tests.Q' && a2.cached === true && !a3.cached && c.length === 2
+        && c[1]?.join(' ') === '--filter FullyQualifiedName!=Game.Tests.R' && logs.some((l) => /kept green was earned with Game\.Tests\.Q left out by the quarantine, now lifted: it runs again/.test(l)),
+      JSON.stringify({ a1, a2, a3, c, logs: logs.slice(-6) }).slice(0, 3000)]);
+    const tip = g(E.R, 'rev-parse', 'port/main').stdout.trim();
+    const lanesR = [{ task: 'T-001', branch: 'feat/a', head: E.heads['feat/a'] }];
+    const fakeOf = (failures) => (x) => (x.sha === tip ? { status: 'pass', why: 'green', ms: 1 } : { status: 'red', why: 'red', ms: 1, failures });
+    const gate = (failures, trust) => er.rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: sha }), cfg: { command: 'rules', inputs: [], timeoutMin: 5, quarantineTrustNames: trust }, root: S, useCache: false, run: fakeOf(failures), env: envOf() });
+    const trusted = gate(['Game.Tests.R'], true);
+    const untrusted = gate(['Game.Tests.R'], false);
+    const mixed = gate(['Game.Tests.R', 'Game.Tests.Other'], false);
+    await guard('3.20 (t19) the rules check judges a red as the land run does: red only on a quarantined test with quarantineTrustNames counts green (no lane refused); without it the red is judged by every name it gave; a mixed red is judged without the quarantined name (fails before this change: the quarantined red refused the lane)', () => [
+      Boolean(trusted.green) && !trusted.dropped.length && untrusted.dropped.length === 1 && untrusted.dropped[0].failures.join() === 'Game.Tests.R'
+        && mixed.dropped.length === 1 && mixed.dropped[0].failures.join() === 'Game.Tests.Other',
+      JSON.stringify({ trusted, untrusted: untrusted.dropped, mixed: mixed.dropped }).slice(0, 3000)]);
+    setEngines({});
+  }
   // ---- R9: the check ahead names what failed and the lanes tied to it ----
   {
     const E = repo({ 'feat/fees': { 'src/Fees.cs': 'class Fees {}\n' }, 'feat/menu': { 'src/Menu.cs': 'class Menu {}\n' } });
