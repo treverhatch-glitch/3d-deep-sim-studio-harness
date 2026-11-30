@@ -1,0 +1,1 @@
+{ "about": "tiny.json with a test that fails by its time limit in every full run.", "extends": "tiny.json", "timeoutFlake": { "test": "Flaky.timing", "rate": 0.6 } }

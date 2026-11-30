@@ -5,11 +5,13 @@
  * themselves (a studio, real trains) are not run here: docs/BENCH.md.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { guardCap3000Of } from './kit.mjs';
 
-export async function selftest310Y({ dir, report }) {
+export async function selftest310Y({ dir, report, tmpRoot }) {
   const guard = guardCap3000Of(report);
   const load = async () => import(pathToFileURL(path.join(dir, 'scripts', 'bench-train.mjs')).href);
   const busy = JSON.parse(fs.readFileSync(path.join(dir, 'qa', 'bench', 'busy-day.json'), 'utf8'));
@@ -55,4 +57,68 @@ export async function selftest310Y({ dir, report }) {
     const row = t.split('\n').find((l) => l.startsWith('landed  ') || l.startsWith('landed '));
     return [/24\s+31\s+\+7$/.test(row || '') && /2\.99\.0\s+3\.0\.0/.test(t) && /1 2\s+3/.test(t), t];
   });
+
+  // 3.20 (b): the breakdown by step and the scenarios, from the stand-ins themselves (small scale, seconds).
+  await guard('3.20 (b1) the breakdown gives each train\'s minutes by step (first check, re-check after a drop, narrowing, compile, land full and by name, harness) and they sum to the train\'s time within a minute (fails before this change: the report had no steps)', async () => {
+    const { breakdown, STEPS } = await load();
+    const ev = [e('start', 0), e('done', 100, { meta: { landed: ['T-1', 'T-2'], dropped: ['T-3'] } })];
+    const r = (kind, a, b, lanes, extra = {}) => ({ kind, start: a * 1000, end: b * 1000, lanes, ...extra });
+    const runs = [r('rules', 1, 11, [1, 2, 3]), r('rules', 5, 15, [1, 2, 3]), r('rules', 16, 20, [3], { names: true }), r('compile', 20, 25, [1, 2, 3]), r('land', 26, 50, [1, 2, 3]),
+      r('byname', 51, 55, [1, 2, 3], { names: true }), r('rules', 56, 66, [1, 2]), r('land', 67, 90, [1, 2])];
+    const b = breakdown({ events: ev, runs, engine: 'x', scale: 1000, laneOf: { 'T-1': 1, 'T-2': 2, 'T-3': 3 } });
+    const t = b.trainSteps[0];
+    const sum = [...STEPS, 'harness'].reduce((x, k) => x + t[k], 0);
+    return [Math.abs(sum - t.min) < 1 && t.rulesFirst === 14 && t.rulesNarrow === 4 && t.rulesRecheck === 10 && t.compile === 5 && t.landFull === 47 && t.landByName === 4 && b.landRunsByName === 1 && b.landRunsFull === 2, JSON.stringify(t)];
+  });
+
+  const bench = await load();
+  const T = fs.mkdtempSync(path.join(tmpRoot || os.tmpdir(), 'bench-standin-'));
+  const R = path.join(T, 'engine');
+  const cfgFile = path.join(T, 'bench.json');
+  const base = { scale: 1, seed: 3, minutes: { shards: { 'Rest.': [0, 0] }, compile: [0, 0], land: [0, 0] }, runs: path.join(T, 'runs.jsonl'), pids: path.join(T, 'pids.txt'), clock: path.join(T, 'clock.json'), draws: path.join(T, 'draws.txt') };
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: R, encoding: 'utf8', windowsHide: true });
+  fs.mkdirSync(R, { recursive: true }); git('init', '-q', '-b', 'main');
+  bench.writeStandIns(R, cfgFile);
+  const lane = (n, extra = '') => { fs.mkdirSync(path.join(R, 'Game'), { recursive: true }); fs.writeFileSync(path.join(R, 'Game', `lane-${n}.txt`), `lane ${n}\n${extra}`); };
+  const sh = (script, args, scen, env = {}) => {
+    fs.writeFileSync(cfgFile, JSON.stringify({ ...base, scen }));
+    const clean = { ...process.env }; for (const k of Object.keys(clean)) if (/^STUDIO_/.test(k)) delete clean[k];
+    const r = spawnSync(process.execPath, [path.join(R, 'tools', script), ...args], { cwd: R, env: { ...clean, ...env }, encoding: 'utf8', windowsHide: true });
+    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+  const land = (scen, env) => sh('land.mjs', [R, 'main'], scen, env);
+  lane(1); lane(2, 'BENCH-CLASH 1\n'); git('add', '-A'); git('commit', '-qm', 'lanes');
+
+  await guard('3.20 (b2) targetRedAt: the target is red on its own test in every land run from that hour until targetFixedAt, also by name on the target alone; a quarantine list leaves it out and the stand-in says so (fails before this change: a land run was red only for a red lane)', async () => {
+    fs.writeFileSync(base.clock, JSON.stringify({ t0: Date.now() }));
+    const on = { targetRedAt: 0 }; const off = { targetRedAt: 0, targetFixedAt: 0 };
+    const a = land(on, {}); const n = land(on, { STUDIO_LAND_PROBE: '1', STUDIO_LAND_RETRY: '1', STUDIO_LAND_RETRY_TESTS: 'Target.broken' });
+    const q = land(on, { STUDIO_QUARANTINE: 'Target.broken' }); const f = land(off, {});
+    return [a.status === 1 && /Failed Target\.broken \[/.test(a.out) && n.status === 1 && /\[land-probe\] honoured/.test(n.out) && q.status === 0 && /\[quarantine\] honoured/.test(q.out) && f.status === 0, `${a.status}/${n.status}/${q.status}/${f.status} ${n.out.slice(-120)}`];
+  });
+
+  await guard('3.20 (b3) timeoutFlake: a full land run and a rules check fail the test by a time-limit message the default patterns read, a run by name passes it (fails before this change: no run failed by a time limit)', async () => {
+    const scen = { timeoutFlake: { test: 'Flaky.timing', rate: 1 } };
+    const a = land(scen, {}); const n = land(scen, { STUDIO_LAND_PROBE: '1', STUDIO_LAND_RETRY_TESTS: 'Flaky.timing' });
+    const ru = sh('rules.mjs', ['Rest.'], scen); const rn = sh('rules.mjs', ['Flaky.timing'], scen);
+    const { engineTimeouts } = await import(pathToFileURL(path.join(dir, 'harness', 'timeout-rerun.mjs')).href);
+    const seen = engineTimeouts(a.out, ['Flaky.timing']).length === 1 && engineTimeouts(ru.out, ['Flaky.timing']).length === 1;
+    return [a.status === 1 && n.status === 0 && ru.status === 1 && rn.status === 0 && seen, `${a.status}/${n.status}/${ru.status}/${rn.status} ${seen}`];
+  });
+
+  await guard('3.20 (b4) clashPairs: the compile of a tree with both lanes of a pair fails and names the later lane\'s file, also at the queue door; one lane alone and the done-time check pass (fails before this change: the door compile passed at once)', async () => {
+    lane(1, 'BENCH-CLASH 1\n');
+    const both = sh('quick.mjs', [], {}, { STUDIO_ENGINE_REPO: R });
+    const only = land({}, { STUDIO_LAND_ONLY: 'compile' });
+    const doorDir = path.join(T, 'compile-queue-T-9-abc'); fs.mkdirSync(doorDir, { recursive: true });
+    fs.mkdirSync(path.join(doorDir, 'Game'), { recursive: true }); fs.writeFileSync(path.join(doorDir, 'Game', 'lane-1.txt'), 'lane 1\nBENCH-CLASH 1\n'); fs.writeFileSync(path.join(doorDir, 'Game', 'lane-2.txt'), 'lane 2\nBENCH-CLASH 1\n');
+    const door = spawnSync(process.execPath, [path.join(R, 'tools', 'quick.mjs')], { cwd: doorDir, env: { ...process.env, STUDIO_ENGINE_REPO: R }, encoding: 'utf8', windowsHide: true });
+    fs.rmSync(path.join(doorDir, 'Game', 'lane-2.txt'));
+    const solo = spawnSync(process.execPath, [path.join(R, 'tools', 'quick.mjs')], { cwd: doorDir, env: { ...process.env, STUDIO_ENGINE_REPO: R }, encoding: 'utf8', windowsHide: true });
+    const own = sh('quick.mjs', [], {});
+    const { arrivals } = bench;
+    const pairs = arrivals({ ...busy, clashPairs: 3 }, { seed: 2 }).filter((l) => l.clash);
+    return [both.status === 1 && /Game\/lane-2\.txt\(3,1\): error CS/.test(both.out) && only.status === 1 && door.status === 1 && solo.status === 0 && own.status === 0 && pairs.length === 6 && pairs.every((l, i) => !i || i % 2 === 0 || l.clash === pairs[i - 1].clash), `${both.status}/${only.status}/${door.status}/${solo.status}/${own.status} ${pairs.length}`];
+  });
+  fs.rmSync(T, { recursive: true, force: true });
 }
