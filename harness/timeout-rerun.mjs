@@ -7,9 +7,8 @@
  *   check's focus command;
  * - every file green alone: the check counts green, each file labelled "timeout-flake" in .studio/flakes.jsonl; any
  *   file red alone: the check stays red, with only the red files as failing files. A mixed red is a real red.
- * STUDIO_TIMEOUT_RERUN=off means no re-run; the flake triager's own runs set it off.
- * 3.20: engineTimeouts reads an engine runner's failures (NUnit XML, NUnit console, dotnet test) the same way for the
- * engine train (engines.<x>.timeoutPatterns).
+ * STUDIO_TIMEOUT_RERUN=off means no re-run; the flake triager's own runs set it off. 3.20: engineTimeouts reads an
+ * engine runner's failures (NUnit, dotnet test) the same way for the engine train (engines.<x>.timeoutPatterns).
  */
 import { normTestPath, failingTestFiles } from './train-focus.mjs';
 

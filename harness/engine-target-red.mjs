@@ -20,7 +20,7 @@ import { isOff, readJsonOr, writeJsonTmp } from './helpers.mjs';
 const fileOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-target-red.json`);
 const load = (root, engine) => { const j = readJsonOr(fileOf(root, engine), {}); return Array.isArray(j.reds) ? j.reds : []; };
 const save = (root, engine, reds) => writeJsonTmp(fileOf(root, engine), { reds });
-const isOpen = (root, id) => { try { return new RegExp(`^[-*]\\s+\\[[^xX]\\]\\s+\\*\\*${id}\\*\\*`, 'm').test(fs.readFileSync(path.join(root, 'studio', 'NEXT.md'), 'utf8').replace(/\r\n/g, '\n')); } catch { return true; } };
+export const taskOpen = (root, id) => { try { return new RegExp(`^[-*]\\s+\\[[^xX]\\]\\s+\\*\\*${id}\\*\\*`, 'm').test(fs.readFileSync(path.join(root, 'studio', 'NEXT.md'), 'utf8').replace(/\r\n/g, '\n')); } catch { return true; } };
 const same = (a, b) => { if (!a.tests.length || !b.tests.length) return a.key === b.key; const s = new Set(b.tests); return a.tests.filter((t) => s.has(t)).length * 2 >= Math.min(a.tests.length, b.tests.length); };
 
 export function targetRedTask(root, { engine = 'unity', target = 'the target', source, tests = [], why = '', train = '' } = {}) {
@@ -29,7 +29,7 @@ export function targetRedTask(root, { engine = 'unity', target = 'the target', s
     const names = [...new Set((tests || []).map(String))].sort().slice(0, 40);
     const first = String(why || '').split('\n')[0].slice(0, 160);
     const now = { key: names.length ? names.join('\n') : `${source} ${first}`, tests: names };
-    const reds = load(root, engine).filter((r) => isOpen(root, r.task));
+    const reds = load(root, engine).filter((r) => taskOpen(root, r.task));
     const hit = reds.find((r) => same(now, { key: r.key, tests: r.tests || [] }));
     if (hit) { if (names.length) { hit.tests = names; hit.key = now.key; } hit.redAt = new Date().toISOString(); hit.runs = 0; save(root, engine, reds); return { task: hit.task, already: true }; }
     const title = (names.length ? `Fix: ${target} is red by itself on ${names.length} rule test(s): ${names[0]}` : `Fix: ${target} is red by itself: the rules check fails to build`).slice(0, 200);
@@ -81,7 +81,7 @@ export function targetRedSeen(root, engine, { source = 'a run', green = false, a
 
 export function targetRedLine(root, engine, last = null) {
   const L = [];
-  try { const r = load(root, engine).find((x) => isOpen(root, x.task)); if (r) L.push(`Target red: ${r.task} (${(r.tests || []).length} test(s), from ${r.source}, ${Math.max(0, Math.floor((Date.now() - Date.parse(r.at)) / DAY))} day(s) old, since ${String(r.at).slice(0, 16)}${r.redAt ? `, last red ${String(r.redAt).slice(0, 10)}` : ''})`); } catch { /* none */ }
+  try { const r = load(root, engine).find((x) => taskOpen(root, x.task)); if (r) L.push(`Target red: ${r.task} (${(r.tests || []).length} test(s), from ${r.source}, ${Math.max(0, Math.floor((Date.now() - Date.parse(r.at)) / DAY))} day(s) old, since ${String(r.at).slice(0, 16)}${r.redAt ? `, last red ${String(r.redAt).slice(0, 10)}` : ''})`); } catch { /* none */ }
   if (last?.targetCheck?.say) L.push(`Last train's check of the target alone: ${last.targetCheck.say}`);
   return L.join('\n');
 }

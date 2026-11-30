@@ -170,6 +170,47 @@ done(fails.length ? 1 : 0);
     await guard('3.20 (t5) R1: the target moved but is still red on the same test: the next train checks again, hands back nobody and files no second fix task (fails before this change: no check, no task)', () => [
       !b.handed?.length && fixTasks() === 1 && probes(ctl).length === 2 && (readJ('.studio/engine/unity-target-red.json')?.reds || []).length === 1,
       JSON.stringify({ b, n: fixTasks() }).slice(0, 2500)]);
+    // ---- R3: the quarantine list, on the same studio ----
+    const fix = readJ('.studio/engine/unity-target-red.json')?.reds?.[0]?.task;
+    const qOf = () => readJ('studio/game.json')?.engines?.unity?.quarantine || [];
+    const qcli = (env, ...a) => spawnSync(process.execPath, [path.join(S, 'harness', 'engine.mjs'), 'quarantine', ...a], { windowsHide: true, cwd: S, env: envOf(env), encoding: 'utf8', timeout: 120000 });
+    const w = qcli({ STUDIO_LOCK_OWNER: 'builder-s9' }, 'add', '--test', 'Game.Tests.Shared', '--why', 'mine is red', '--by', 'builder-s9');
+    const w2 = qcli({ STUDIO_ROLE: 'builder', STUDIO_LOCK_OWNER: 'helper-1' }, 'add', '--test', 'Game.Tests.Shared', '--why', 'x', '--by', 'someone');
+    const nob = qcli({}, 'add', '--test', 'Game.Tests.Shared', '--why', 'x');
+    await guard('3.20 (t12) R3 refusal: a worker (by its name or its role) cannot quarantine a test, nor can anyone without --by; nothing is written (fails before this change: no quarantine command)', () => [
+      w.status !== 0 && /never quarantines a test/.test(out(w)) && w2.status !== 0 && /Refused/.test(out(w2)) && nob.status !== 0 && !qOf().length,
+      JSON.stringify({ w: out(w), w2: out(w2), nob: out(nob), q: qOf() }).slice(0, 2500)]);
+    const add = qcli({}, 'add', '--test', 'Game.Tests.Shared', '--why', 'red on the target alone', '--task', String(fix), '--until', '12h', '--by', 'owner');
+    const st1 = status();
+    const c = train();
+    const runsC = runsOf(ctl);
+    await guard('3.20 (t13) R3 add and apply: the owner\'s terminal adds the entry (test, by, why, at, until 12 h on, task) to engines.unity.quarantine with one engine.quarantine.added event; train status shows it with age, who, why and expiry; the lanes that waited on that test are taken again, the land run is told STUDIO_QUARANTINE and STUDIO_QUARANTINE_FILE, the stand-in leaves the test out and all four land (fails before this change: no quarantine)', () => [
+      add.status === 0 && qOf().length === 1 && qOf()[0].by === 'owner' && qOf()[0].task === fix && Date.parse(qOf()[0].until) - Date.parse(qOf()[0].at) === 12 * 3600000 && evs(/^engine\.quarantine\.added$/).length === 1
+        && /Quarantined: Game\.Tests\.Shared \(0 h ago by owner: red on the target alone; until \d{4}-\d\d-\d\dT\d\d:\d\d or [A-Z]+-\d+ done\)/.test(st1)
+        && c.landed?.join() === 'T-001,T-002,T-003,T-004' && runsC[runsC.length - 1].q === 'Game.Tests.Shared' && /Game\.Tests\.Shared/.test(runsC[runsC.length - 1].qf || ''),
+      JSON.stringify({ add: out(add), q: qOf(), st1: st1.slice(-1200), c, last: runsC[runsC.length - 1] }).slice(0, 3000)]);
+    const nx = path.join(S, 'studio', 'NEXT.md');
+    fs.writeFileSync(nx, fs.readFileSync(nx, 'utf8').replace(new RegExp(`([-*]\\s+)\\[ \\](\\s+\\*\\*${fix}\\*\\*)`), '$1[x]$2'));
+    const { liftDue, addQuarantine } = await import(pathToFileURL(path.join(S, 'harness', 'engine-quarantine.mjs')).href);
+    const evBefore = process.env.AGENT_EVENTS_FILE;
+    process.env.AGENT_EVENTS_FILE = evFile;
+    const gone = liftDue(S, 'unity');
+    const st2 = status();
+    await guard('3.20 (t14) R3 lift when the linked task lands: its fix task is done, so the entry is lifted (engines.unity.quarantine empty), one engine.quarantine.lifted event, and train status says it is out of quarantine (fails before this change: an entry stayed until a person removed it)', () => [
+      gone.length === 1 && /task .* is done/.test(gone[0].why) && !qOf().length && evs(/^engine\.quarantine\.lifted$/).length === 1 && /Out of quarantine 0 h ago: Game\.Tests\.Shared/.test(st2),
+      JSON.stringify({ gone, q: qOf(), st2: st2.slice(-800) }).slice(0, 2500)]);
+    const e0 = { ...envOf(), STUDIO_LOCK_OWNER: '' };
+    const now = Date.now();
+    const a1 = await addQuarantine(S, 'unity', { test: 'Game.Tests.Slow', why: 'slow', until: '1h', by: 'owner', env: e0, now });
+    const capped = await addQuarantine(S, 'unity', { test: 'Game.Tests.Long', why: 'long', until: '30d', by: 'owner', env: e0, now });
+    setEngines({ unity: { ...readJ('studio/game.json').engines.unity, quarantineMax: 2 } });
+    const full = await addQuarantine(S, 'unity', { test: 'Game.Tests.Third', why: 'x', by: 'owner', env: e0, now });
+    const longUntil = qOf().find((x) => x.test === 'Game.Tests.Long')?.until;
+    const expired = liftDue(S, 'unity', now + 2 * 3600000);
+    if (evBefore === undefined) delete process.env.AGENT_EVENTS_FILE; else process.env.AGENT_EVENTS_FILE = evBefore;
+    await guard('3.20 (t15) R3 expiry and limits: --until 1h is lifted once that time passes; --until 30d is capped at 7 days (quarantineMaxDays); a third entry past quarantineMax 2 is refused (fails before this change: no quarantine)', () => [
+      a1.ok && capped.ok && Date.parse(longUntil) - now === 7 * 86400000 && !full.ok && /quarantineMax 2/.test(full.message) && expired.length === 1 && expired[0].e.test === 'Game.Tests.Slow' && qOf().map((x) => x.test).join() === 'Game.Tests.Long',
+      JSON.stringify({ a1, capped, full, longUntil, expired, q: qOf() }).slice(0, 2500)]);
   }
   // ---- R1, "past": the land script honours the quarantine list ----
   {

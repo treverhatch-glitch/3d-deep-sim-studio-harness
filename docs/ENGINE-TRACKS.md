@@ -785,3 +785,35 @@ needs `rules.byName` (as its narrowing does).
 | --- | --- | --- |
 | `engines.<x>.timeoutRetry` | `true` | `false`: no retry of a timeout-only red |
 | `engines.<x>.timeoutPatterns` | NUnit `Test exceeded Timeout value`, `exceeded timeout`, `Timeout of N ms exceeded`, `timed out after`, `WaitForExit`, `TimeoutException` | regexes (strings, case-insensitive) read in a failing test's own failure text (its NUnit `<test-case>` block, or the lines after `Failed : X` / `Failed X [..]` up to the next failure or a blank line). A land script may also list them in its stage report: `"timeouts": ["<test>", ...]`. |
+
+### The quarantine list
+
+`engines.<x>.quarantine` in `studio/game.json` lists engine tests whose red judges no lane for a while:
+`[{ "test", "by", "why", "at", "until", "task" }]`. The commands:
+
+```
+npm run engine -- quarantine list [--engine x]
+npm run engine -- quarantine add --test <name> --why <text> [--until <ISO or 12h or 3d>] [--task <ID>] --by <who> [--engine x]
+npm run engine -- quarantine lift --test <name> --by <who> [--engine x]
+```
+
+- **Who may add.** It is an owner-level engine setting, decided like a protected config change
+  (`harness/permission.mjs mayDecide('protected')`): the owner's terminal, the owner proxy, beta mode's agents and an
+  outside agent may; a launched Producer or Director only with `STUDIO_PRODUCER_APPROVES=protected`; a worker never (by
+  its name, its role or `--by`). Every add is a warn event `engine.quarantine.added` to the producer, and `train status`
+  lists every entry, so no test is quarantined silently.
+- **Where it applies.** The rules check, every land run and every by-name step get `STUDIO_QUARANTINE` (the names joined
+  by `;`) and `STUDIO_QUARANTINE_FILE` (a file with one name per line). A land script that leaves those tests out says
+  `[quarantine] honoured` (or `"quarantine": true` in its stage report); the harness keeps what the last told run said
+  (`.studio/engine/<x>-quarantine-ack.json`), which is what `targetRed: "past"` needs.
+- **How a red is judged.** A quarantined test's failure is never counted against a lane: it is left out of the failing
+  tests that blame narrows on. A run red **only** on quarantined tests did not land (the land script's exit decides
+  landing; the harness never lands a tree the script refused). It counts as no lane's fault only when the studio sets
+  `engines.<x>.quarantineTrustNames: true` (it trusts that the names a red run printed are all its failures): then the
+  lanes stay queued and nobody is blamed. Without it such a red is judged by every name it gave, as before 3.20, because
+  a failure the harness could not read may hide behind them. The honest fix is a land script that honours the list.
+- **Lifting.** An entry is lifted at the start of a train when `until` passes, when it is older than
+  `engines.<x>.quarantineMaxDays` (default 7; `until` is capped there when added), or when its `task` is done; one
+  `engine.quarantine.lifted` event each, and `train status` says "Out of quarantine" for a day. At most
+  `engines.<x>.quarantineMax` entries (default 10) are in force; another add is refused. Lanes that wait for the target
+  on a test (`targetRed: "stop"`) are taken again once every test they wait on is quarantined.

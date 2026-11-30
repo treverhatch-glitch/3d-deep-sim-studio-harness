@@ -35,7 +35,7 @@ import { maxConcurrent, capGroup } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { flagOf, foldRealOf, gitMax64 as git, numBlankDefault as num, realOrResolved as real, short8 as short, sleepSyncClamped as sleep, stdoutOf as out } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay } from './engine-target-red.mjs';
-import { quarantineEnv, noteAck, quarantineAck } from './engine-quarantine.mjs';
+import { quarantineEnv, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
@@ -592,7 +592,8 @@ export function waitingOnTarget(root, engine = 'unity', queue = null) {
   if (!q.some((e) => e?.waitTarget?.target)) return new Set();
   const s = unityTrainSettings(root, engine);
   const tip = s.error ? null : headOf(s.repo, s.target);
-  return new Set(q.filter((e) => e?.waitTarget?.target && e.waitTarget.target === tip).map((e) => e.task));
+  const qd = new Set(activeQuarantine(root, engine).map((e) => e.test));
+  return new Set(q.filter((e) => e?.waitTarget?.target && e.waitTarget.target === tip && !(e.waitTarget.tests?.length && e.waitTarget.tests.every((t) => qd.has(t)))).map((e) => e.task));
 }
 
 /** 2.90: one line when the rules check judged no lane on 2 or more trains in a row (engine-rules.mjs rulesNoJudge), else ''. */
@@ -1065,6 +1066,11 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   let landRuns = 0;
   // 2.99 (e): the tag is kept in the last train's record: after a tag train, an untagged one goes before the next overdue group.
   const res = { ok: true, id, engine, landed: [], dropped: [], deferred: [], runs: 0, message: '', ...(tag ? { tag } : {}) };
+  // 3.20: the quarantine in force (engines.<x>.quarantine, lifted when due) and tests quarantined for this train only.
+  if (!dryRun) liftDue(root, engine, Date.now(), by);
+  const qActive = activeQuarantine(root, engine).map((e) => e.test);
+  const trainQ = new Set();
+  const qNames = () => [...new Set([...qActive, ...trainQ])];
   const L = labelOf(engine);
   const UNITY_REF_PREFIX = refPrefix(engine);
   const ev = (type, idd, msg, extra = {}) => evTop(type, idd, msg, { engine, ...extra });
@@ -1276,7 +1282,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const aw = await aheadFor(root, engine, { train: id, log: (m) => log(`[unity-train] ${id}: the check ahead ${m}`), key: () => { try { return myHead() ? rulesKey({ repo, sha: myHead(), cfg: rc }) : null; } catch { return null; } }, tree: { repo, cfg: rc, from, extraFrom, head: myHead } });
       spent.rules += Date.now() - aw0;
       const rg0 = Date.now();
-      const rg = (deps.rulesGate || rulesGate)({ engine, repo, tip: tip0, lanes: set, cfg: rc, from, extraFrom, owe: true, root, id, env, log, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), ...(aw?.admit ? { admit: aw.admit, later: aw.later } : {}) });
+      const rg = (deps.rulesGate || rulesGate)({ engine, repo, tip: tip0, lanes: set, cfg: rc, from, extraFrom, owe: true, root, id, env: { ...env, ...quarantineEnv(root, engine, qNames()) }, log, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), ...(aw?.admit ? { admit: aw.admit, later: aw.later } : {}) });
       if (aw?.settle) Object.assign(aw, await aw.settle());
       spent.rules += Date.now() - rg0;
       log(`[unity-train] ${id}: rules check: ${rg.why}${rg.runs ? ` (${rg.runs} run(s), ${Math.round(rg.ms / 1000)} s)` : ''}${rg.runsSaid ? `; ${rg.runsSaid}` : ''}${aw && ['pass', 'red'].includes(aw.status) ? `; the batch's result came from the check ahead of train ${aw.train}${aw.waitedMs >= 1000 ? ` (waited ${Math.round(aw.waitedMs / 6000) / 10} min for it)` : ''}` : ''}${aw?.status === 'partial' ? `; the check ahead of train ${aw.train} finished some shards, this train ran the rest` : ''}${aw?.status === 'other' ? `; ${aw.shards} shard green(s) came from the check ahead of train ${aw.train}` : ''}`);
@@ -1484,9 +1490,6 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
    * the land command is told to re-run only those tests (STUDIO_LAND_RETRY*; for a Unity play stage also STUDIO_UNITY_PLAYMODE_ARGS).
    * A retry is not compiled first.
    */
-  // 3.20: tests quarantined for this train (a red on the target alone, engines.<x>.targetRed "past"), and the one check of it.
-  const trainQ = new Set();
-  const qNames = () => [...trainQ];
   let targetChecked = false;
   const timeoutRetried = new Set();
   const landGroup = async (group, what, opts = {}) => {
@@ -2202,8 +2205,14 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
         // A run that should have landed nothing moved the target: stop, nobody is blamed (landGroup said why).
         if (r.moved) { hold(lanesOf(round.map((l) => l.task).filter((t) => live.has(t) && !res.landed.includes(t))), r); stop = true; break; }
-        // The target's own full-run failures are never counted against a lane (2.85), nor narrowed on.
-        results.push({ kind: st.step, group: st.group.slice(), status: r.status, failures: (Array.isArray(r.failures) ? r.failures : []).filter((x) => !baseNames.has(x)), byName: Boolean(st.byName), compileOnly: Boolean(r.compileOnly), ...(r.lane ? { lane: r.lane.task, laneObj: r.lane } : {}), ...(st.suspect ? { suspect: st.suspect } : {}), ...(st.tied ? { tied: st.tied } : {}), ...(st.prefix ? { n: st.prefix.length } : {}), ...(st.check ? { check: true } : {}), ...(st.timeout ? { timeout: true } : {}), ...(r.status === 'red' && r.failures?.length && r.failures.every((n) => (r.timeouts || []).includes(n)) ? { timeoutOnly: true } : {}), r });
+        // The target's own full-run failures are never counted against a lane (2.85), nor narrowed on; 3.20: nor quarantined tests.
+        const jq = judged((Array.isArray(r.failures) ? r.failures : []).filter((x) => !baseNames.has(x)), qNames());
+        if (jq.only && r.status === 'red') {
+          const m = `red only on quarantined test(s) (${(r.failures || []).slice(0, 3).join(', ')}): the land script did not leave them out, so nothing landed`;
+          if (s.cfg.quarantineTrustNames === true) { log(`[unity-train] ${id}: ${m}; engines.${engine}.quarantineTrustNames: nobody is blamed, the lanes stay queued`); hold(lanesOf(round.map((l) => l.task).filter((t) => live.has(t) && !res.landed.includes(t))), { status: 'error', why: m }); stop = true; break; }
+          log(`[unity-train] ${id}: ${m}; without engines.${engine}.quarantineTrustNames its red is judged by every name it gave`);
+        }
+        results.push({ kind: st.step, group: st.group.slice(), status: r.status, failures: jq.only ? (r.failures || []).filter((x) => !baseNames.has(x)) : jq.failures, byName: Boolean(st.byName), compileOnly: Boolean(r.compileOnly), ...(r.lane ? { lane: r.lane.task, laneObj: r.lane } : {}), ...(st.suspect ? { suspect: st.suspect } : {}), ...(st.tied ? { tied: st.tied } : {}), ...(st.prefix ? { n: st.prefix.length } : {}), ...(st.check ? { check: true } : {}), ...(st.timeout ? { timeout: true } : {}), ...(r.status === 'red' && r.failures?.length && r.failures.every((n) => (r.timeouts || []).includes(n)) ? { timeoutOnly: true } : {}), r });
         if (st.step === 'probe') {
           if (!['pass', 'red'].includes(r.status)) log(`[unity-train] ${id}: the run of the target alone could not tell (${r.status}: ${String(r.why || '').split('\n')[0]}); blame goes on as before`);
           else log(`[unity-train] ${id}: the target alone is ${r.status === 'pass' ? 'green' : 'red'} on ${tests.join(', ')}${r.status === 'pass' ? ': a branch makes it red; blame goes on' : ''}`);
@@ -2467,6 +2476,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   // 2.96 (a): each sampled run going on now, with its numbers and its reservation.
   try { lines.push(...runningLines(root)); } catch { /* the queue lines stand */ }
   { const tr = targetRedLine(root, engine, st.running ? null : st.last); if (tr) lines.push(tr); }
+  try { lines.push(...quarantineLines(root, engine)); } catch { /* the queue lines stand */ }
   { const al = afterLandLine(root, engine); if (al) lines.push(al); }
   if (!quiet) { try { const s = unityTrainSettings(root, engine); if (!s.error) lines.push(parallelLine(root, engine, parallelNow(root, engine, s.cfg))); } catch { /* the queue lines stand */ } }
   return lines.join('\n');
