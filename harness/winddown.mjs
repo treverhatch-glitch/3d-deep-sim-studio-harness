@@ -111,26 +111,70 @@ async function studioLists() {
   return { live, queued, held };
 }
 
+/**
+ * `--until` as an instant: an ISO time with a zone (Z, +07:00), a date and time without one or a bare clock time ("09:35",
+ * "09:35+07:00", "09:35Z"). Without a zone it is read in the studio's zone (STUDIO_TZ, else UTC); a bare clock is today's, or tomorrow's when it has passed.
+ * Returns { ms, echo } (echo says the zone, so nobody guesses) or { error }.
+ */
+export async function parseUntil(text, { env = process.env, now = Date.now() } = {}) {
+  const t = String(text ?? '').trim();
+  const full = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i.test(t) ? Date.parse(t) : NaN;
+  if (Number.isFinite(full)) return { ms: full, echo: `${t} = ${new Date(full).toISOString()}` };
+  const m = t.match(/^(?:(\d{4})-(\d{2})-(\d{2})[T ])?(\d{1,2}):(\d{2})(?::\d{2})?\s*(Z|[+-]\d{2}:?\d{2})?$/i);
+  if (!m) return { error: `"${t}" is not a time: use 2026-12-01T09:35+07:00, 2026-12-01T09:35Z, 09:35 (today, studio zone) or 09:35+07:00` };
+  const { studioZone, zoneOffsetMin, localDate } = await import('./autonomy.mjs');
+  const [, Y, Mo, D, H, Mi, z] = m;
+  const pad = (n) => String(n).padStart(2, '0');
+  const sign = (min) => (min === 0 ? '+00:00' : `${min > 0 ? '+' : '-'}${pad(Math.floor(Math.abs(min) / 60))}:${pad(Math.abs(min) % 60)}`);
+  let off = null; let zone = null;
+  if (z) { const u = z.toUpperCase().replace(':', ''); off = u === 'Z' ? 0 : (u[0] === '-' ? -1 : 1) * (Number(u.slice(1, 3)) * 60 + Number(u.slice(3, 5))); } else zone = studioZone(env).zone;
+  const day = Y ? [Number(Y), Number(Mo) - 1, Number(D)] : (() => { const d = localDate(now + (off ?? zoneOffsetMin(now, zone)) * 60000, 'UTC').split('-').map(Number); return [d[0], d[1] - 1, d[2]]; })();
+  const at = (d) => {
+    const guess = Date.UTC(day[0], day[1], d, Number(H), Number(Mi));
+    return off !== null ? guess - off * 60000 : guess - zoneOffsetMin(guess - zoneOffsetMin(guess, zone) * 60000, zone) * 60000;
+  };
+  let ms = at(day[2]); let next = false;
+  if (!Y && ms <= now) { next = true; ms = at(day[2] + 1); }
+  if (!Number.isFinite(ms) || Number(H) > 23 || Number(Mi) > 59) return { error: `"${t}" is not a time of day` };
+  const shown = off ?? zoneOffsetMin(ms, zone);
+  const wall = new Date(ms + shown * 60000).toISOString().slice(0, 16).replace('T', ' ');
+  return { ms, echo: `${wall} ${sign(shown)}${next ? ', tomorrow' : ''}${zone ? ` (the studio's zone ${zone}${studioZone(env).source === 'default' ? ', STUDIO_TZ unset' : ''})` : ''} = ${new Date(ms).toISOString()}` };
+}
+
 /** `--now`: wind down on demand (until the soonest known reset; --off ends it). */
 export async function winddownNow({ by, why = '', until = null, env = process.env, now = Date.now(), rows = null, lists = null } = {}) {
   const who = String(by || '').trim();
   const usage = 'npm run studio:winddown -- --now --by <name> [--until <time>] [--why "…"]';
   if (!who) return { code: 1, text: `Say who asks: ${usage}` };
   const { WORKER_NAME, AGENT_SHELL } = await import('./permission.mjs');
-  const end = until ? Date.parse(until) : null;
-  if (until && !(end > now)) return { code: 1, text: `--until ${until} is not a time in the future: ${usage}` };
+  let end = null; let echo = '';
+  if (until) {
+    const p = await parseUntil(until, { env, now });
+    if (p.error) return { code: 1, text: `--until ${p.error}: ${usage}` };
+    if (!(p.ms > now)) return { code: 1, text: `--until ${until} is ${p.echo}, not a time in the future: ${usage}` };
+    ({ ms: end, echo } = p);
+  }
   if (!until && (String(env.STUDIO_ROLE || env.STUDIO_LOCK_OWNER || '').trim() || AGENT_SHELL.some((k) => String(env[k] || '').trim()))) return { code: 1, text: `Refused: an agent winds the studio down only until a time it names, since only a person may --off: ${usage}` };
   const role = String(env.STUDIO_ROLE || '').trim();
   const worker = [String(env.STUDIO_LOCK_OWNER || '').trim(), who].find((n) => n && WORKER_NAME.test(n)) || (role && !/^(producer|director)$/i.test(role) ? `a launched ${role} session` : null);
   if (worker) return { code: 1, text: `Refused: ${worker} is a worker; a person, the Producer or Director, or an outside agent winds the studio down.` };
-  if (readWinddown()) return { code: 0, text: `Already winding down (since ${readWinddown().at}); restart log ${RESTART_LOG_REL}.` };
+  const cur = readWinddown();
+  if (cur && end) {
+    const old = cur.until || cur.resets || null;
+    const next = new Date(end).toISOString();
+    fs.writeFileSync(WINDDOWN_FILE(), `${JSON.stringify({ ...cur, until: next, resets: next, manual: true }, null, 2)}\n`);
+    try { fs.writeFileSync(RESTART_LOG(), fs.readFileSync(RESTART_LOG(), 'utf8').replace(/^Resumes: .*$/m, `Resumes: when usage resets (${next}), by itself; its studio.winddown_resumed event links this file.`)); } catch {}
+    emitEvent({ type: 'studio.winddown_changed', agent: who, to: 'producer', msg: `${who} changed the wind-down's end from ${old || 'the usage reset'} to ${next}`.slice(0, 400), meta: { old, until: next, by: who } });
+    return { code: 0, text: `Wind-down end changed: was ${old || 'the usage reset'}, now ${echo}.` };
+  }
+  if (cur) return { code: 0, text: `Already winding down (since ${cur.at}); restart log ${RESTART_LOG_REL}. Change its end: --now --by <name> --until <time>.` };
   let r = rows;
   if (!r) { try { r = (await import('./budget.mjs')).budgetStatus(now); } catch { r = []; } }
   const figure = usageFigure(r, now);
   const resets = end ? new Date(end).toISOString() : (r || []).map((x) => (x.exhaustedUntil && Date.parse(x.exhaustedUntil) > now ? x.exhaustedUntil : x.resets)).filter((x) => x && Date.parse(x) > now).sort()[0] || null;
   const l = lists || (await studioLists());
   const s = begin({ now, why: `asked by ${who}${why ? `: ${String(why).slice(0, 200)}` : ''}${figure ? ` (usage ${Math.round(figure.pct * 100)}%, ${figure.tool})` : ''}`, figure, threshold: winddownPct(env), manual: true, by: who, until: resets, ...l });
-  return { code: 0, text: `Winding down: no new sessions; ${l.live.length} running finish their task. Restart log: ${s.file}. ${resets ? `Resumes at ${resets}` : 'No reset time known: resume with npm run studio:winddown -- --off --by <name>'}.` };
+  return { code: 0, text: `Winding down: no new sessions; ${l.live.length} running finish their task. Restart log: ${s.file}. ${resets ? `Resumes at ${resets}${echo ? ` (--until read as ${echo})` : ''}` : 'No reset time known: resume with npm run studio:winddown -- --off --by <name>'}.` };
 }
 
 /** `--off`: end a wind-down before the reset. */

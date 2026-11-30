@@ -42,7 +42,7 @@ export const TASK_USAGE = {
   pending: `${T} pending   tasks waiting for review`,
   proposed: `${T} proposed   tasks proposed for the live queue`,
   promote: `${T} promote <TASK_ID> --by <name>   put a proposed task on the live queue`,
-  add: `${T} add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|…] [--size 1-5] [--lane <folder>] [--after T-x] [--start --agent <you>] … | add "<title>" --kind outside --runner <name> [--out <folder>] [--manifest <kind>] [--for <task or feature>]`,
+  add: `${T} add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|…] [--size 1-5] [--lane <folder>] [--after T-x] [--note "<first note>"] [--split-of T-x] [--start --agent <you>] … | add "<title>" --kind outside --runner <name> [--out <folder>] [--manifest <kind>] [--for <task or feature>]`,
 };
 export const GENERAL_USAGE = 'Usage: node harness/task.mjs [next | list | start <ID> [--model m] | pause <ID> --note "..." | done <ID> | add "<Title>" [--after T-x] | park|unpark|unblock <ID> | block <ID> --until <T-ID|time> | lane <ID> <folder|a.js,b.js|none> | track <ID> engine:<name> | holds | note <ID> "<ruling>" --by <name> | yes <ID> --by <dev> | preview <ID> --files "<glob>" | drop <ID> --why "…" | reorder <ID> --to top|bottom|<n> | --before <ID>]\n`<subcommand> --help` shows one subcommand.';
 

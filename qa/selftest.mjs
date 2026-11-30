@@ -5495,6 +5495,14 @@ if (inShard('selftest-310w')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (d): a task waiting on a stuck task is named; task add keeps --note and refuses unknown options; the wind-down's end changes; a planner's parts keep the track.
+if (inShard('selftest-320d')) {
+  const dir = copyRepo();
+  const { selftest320D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320d.mjs')).href);
+  await selftest320D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.20 (k): a rules shard runs again only when something it reads changed (rules.keyEnv); the reason names what.
 if (inShard('selftest-320k')) {
   const dir = copyRepo();
