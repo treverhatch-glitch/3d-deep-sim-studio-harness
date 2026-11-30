@@ -1,4 +1,4 @@
-# The Game Bible, phases, layers, the Director and the Idea Board
+# The Game Bible, phases, layers and the Director
 
 How a game starts in this studio, and how it stays the game it set out to be. Every piece is a
 file (`studio/bible/`) and a CLI, so a friendlier front end can drive the same flow later.
@@ -94,44 +94,26 @@ Intake queues, once: a reference study, a storyboard of all three phases, an R&D
 studies, docs, throwaway prototypes (`--prototype`) and tooling that isn't game content (`--infra`).
 
 After signing, every build task needs `--phase` and `--serves pillar:<name>` or
-`--serves layer:<id>` (or `--idea <approved idea>`).
+`--serves layer:<id>`.
 
 ## 5. The Director
 
 The Director (role `director`) guards the Bible; the Producer still creates and assigns every task.
 
 - **Pinged** daily by the supervisor, by the Producer before it generates tasks
-  (`npm run director -- ping --reason "…"`; `task add` warns if it hasn't), when an idea is placed,
-  and on phase changes.
+  (`npm run director -- ping --reason "…"`; `task add` warns if it hasn't) and on phase
+  changes.
 - **A ping** queues one `Director review` task (later pings add their reason to it), writes
-  `.studio/briefs/director.md` (docs to read, open phase, layers, what finished, the drift report,
-  ideas waiting), and starts a Director agent if `STUDIO_DIRECTOR_CMD` is set, at most once an hour
+  `.studio/briefs/director.md` (docs to read, open phase, layers, what finished, the drift report),
+  and starts a Director agent if `STUDIO_DIRECTOR_CMD` is set, at most once an hour
   and under the spend cap. To set it: run `npm run kickoff -- --role director --agent director-1 --tool claude`
   once (it writes the prompt file) and put the printed launch line in `.env` as `STUDIO_DIRECTOR_CMD`.
 - **Its answer** is a dated file in `studio/bible/reviews/` with `Phase:`, `Verdict:` (on course,
   drifting, off course, phase-ready), `Checked:` (pillars and layers) and a `## Next` list.
 - **The drift report** (`npm run director -- drift`) is a script: tasks that serve nothing, tasks on
-  crossed-out layers, work ahead of the open phase, a phase open too long, kept layers with no work,
-  ideas waiting.
+  crossed-out layers, work ahead of the open phase, a phase open too long, kept layers with no work.
 
-## 6. The Idea Board
-
-Ideas never go straight to builders.
-
-1. **Captured**: anyone pitches one (`npm run idea -- add "…"`).
-2. The watcher's regular pass gives the Producer one "Ideas: N new" task. The Producer routes each to
-   R&D: `npm run idea -- route I-001`.
-3. **Shaped**: R&D works it out (what the player does, phase, layer, cost, conflicts):
-   `npm run idea -- shape I-001 --notes "…"`. That queues placing.
-4. **Placed**: the planner puts it in the player's progression and the schedule:
-   `npm run idea -- place I-001 --phase 2 --layer map-expansion --unlock "…" --schedule "…"`. That
-   pings the Director.
-5. **Decided**: the Director approves, parks or rejects (`npm run idea -- decide I-001 approve --by …`).
-   Approved ideas are written into the Bible.
-6. **Scheduled**: the Producer makes the build tasks with `--idea I-001`; `task add` refuses an idea
-   that isn't approved.
-
-## 7. References: keep what you design from
+## 6. References: keep what you design from
 
 ```bash
 npm run ref -- add <link or file> --game "A Short Hike" --feature "climbing stamina" --at 0:42 --take "…" --avoid "…"
@@ -146,7 +128,7 @@ A link to a web page (a YouTube video, a store page) is kept as a link with its 
 clip with the site's own download or offline feature, or record it yourself, and `attach` it. Check a
 source's terms before downloading from it. References are never shipped.
 
-## 8. Your own assets
+## 7. Your own assets
 
 ```bash
 npm run asset -- add boat.glb --use game --owner "Hatch" --licence "own work" --by hatch

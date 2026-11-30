@@ -36,7 +36,7 @@ after it, main moved (which task landed when), or it was run under another name 
 | Type | Picked by | Skill |
 | --- | --- | --- |
 | change | role `builder`, `asset-3d`, or anything unmatched | [builder.md](builder.md) |
-| bug | title starts with `Bug` or `Fix` (the closed loop queues `Fix BUG-…`); a `Fix`/`Bug` whose subject names the docs gate, `check-docs` or a `.md` file (`Fix: typo in docs/X.md`) is docs. The subject ends at ` — `, ` - `, `;`, `(`, `[` or a reference word (`see`, `per`, `ref`, `cf`, `via`), so `Fix: bug batch 3 — see qa/…/triage.md` is a bug | [bug.md](bug.md) |
+| bug | title starts with `Bug` or `Fix`; a `Fix`/`Bug` whose subject names the docs gate, `check-docs` or a `.md` file (`Fix: typo in docs/X.md`) is docs. The subject ends at ` — `, ` - `, `;`, `(`, `[` or a reference word (`see`, `per`, `ref`, `cf`, `via`), so `Fix: bug batch 3 — see qa/…/triage.md` is a bug | [bug.md](bug.md) |
 | chore | title starts with `Chore`, `Toolchain`, `Tooling`, `Infra`, `CI`, `Deps` or `Dependencies`; `Build:` / `build(…)` or `Build` with a toolchain word (`Build fails on Windows`; `Build the stairwell` stays a change); `Fix the build`, `Fix build: …`, `Fix CI`, `Fix toolchain`, `Fix deps`; a `[chore]` tag anywhere; or `--type chore`. Done: changes and a full verify after the last one, no regression, gameplay or reach checks | [builder.md](builder.md) |
 | system | title `System:`, or `--type system` | [system.md](system.md) |
 | balance | role `designer-calibrator`, `balancer`, or title `Balance:` | [balance.md](balance.md) |

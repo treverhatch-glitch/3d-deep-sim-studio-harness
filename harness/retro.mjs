@@ -5,7 +5,7 @@
  *   npm run retro                  write studio/memory/retros/<today>.md from the last 24 hours
  *   node harness/retro.mjs --hours 72
  *
- * It reads what happened (refused and forced "done"s, hand-backs, watcher findings, bugs, closed-loop failures, gate
+ * It reads what happened (refused and forced "done"s, hand-backs, watcher findings, bugs, gate
  * results, meetings, the model scorecard) and turns repeating patterns into suggestions: which skill to tighten, which
  * tasks are too big, which model to route away from. The Producer reads them in the briefing and accepts or rejects
  * each.
@@ -43,8 +43,6 @@ export function buildRetro({ hours = 24 } = {}) {
   const paused = count('task.paused');
   const reopened = count('task.reopened');
   const watch = events.filter((e) => e.type === 'watch.alert' || e.type === 'watch.report');
-  const loopFails = events.filter((e) => e.type === 'closedloop.retry' || e.type === 'closedloop.escalate').filter((e) => !/simulat/i.test(e.msg || ''));
-  const escalated = loopFails.filter((e) => e.type === 'closedloop.escalate');
   const capped = count('route.capped');
   const exhausted = count('route.exhausted');
   const meetings = count('meeting.end');
@@ -68,7 +66,6 @@ export function buildRetro({ hours = 24 } = {}) {
   if (outOfUsage.length >= 2) suggestions.push(`${outOfUsage.length} tasks were handed back because an agent ran out of usage. Split work into smaller tasks (size 3 or less), or give those roles a model with more headroom.`);
   else if (paused.length >= 3) suggestions.push(`${paused.length} tasks were handed back. Check the notes in studio/handoffs/ for a shared cause; the tasks may be too big or unclear.`);
   if (reopened.length) suggestions.push(`${reopened.length} finished task(s) were reopened. Add what was missed to the matching skill's "Done means", so the check catches it next time.`);
-  if (escalated.length) suggestions.push(`${escalated.length} bug(s) escalated after 3 tries. After the fix, the lesson goes into studio/memory/failures.md (the bug done-check requires it).`);
   if (watch.some((e) => /silent/.test(e.msg || ''))) suggestions.push('Agents went silent while holding work. Make sure every agent sets STUDIO_AGENT_MODEL and hands work back with task pause before it stops.');
   if (capped.length) suggestions.push(`The daily spend cap stopped ${capped.length} model call(s). Raise STUDIO_DAILY_TOKEN_CAP on purpose, or move routine work to a cheaper model.`);
   if (exhausted.length >= 2) suggestions.push(`Every provider was busy or out ${exhausted.length} times. Add a fallback provider or a second key for the roles that hit it.`);
@@ -81,7 +78,7 @@ export function buildRetro({ hours = 24 } = {}) {
   return {
     date: today(),
     hours,
-    numbers: { done: done.length, refused: refused.length, forced: forced.length, handedBack: paused.length, reopened: reopened.length, closedLoopFailures: loopFails.length, escalated: escalated.length, watcherFindings: watch.length, meetings: meetings.length, spendCapped: capped.length },
+    numbers: { done: done.length, refused: refused.length, forced: forced.length, handedBack: paused.length, reopened: reopened.length, watcherFindings: watch.length, meetings: meetings.length, spendCapped: capped.length },
     refusedWhy: [...refusedWhy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5),
     handbacks: paused.slice(-5).map((e) => `${e.task} by ${e.agent}: ${e.msg}`),
     suggestions,
@@ -101,7 +98,7 @@ export function writeRetro(opts) {
 
 - Finished: ${n.done}. Refused by a done-check: ${n.refused}. Forced: ${n.forced}. Reopened: ${n.reopened}.
 - Handed back: ${n.handedBack}. Watcher findings: ${n.watcherFindings}. Meetings: ${n.meetings}.
-- Closed-loop failures: ${n.closedLoopFailures} (escalated: ${n.escalated}). Calls stopped by the spend cap: ${n.spendCapped}.
+- Calls stopped by the spend cap: ${n.spendCapped}.
 
 ## Why "done" was refused
 

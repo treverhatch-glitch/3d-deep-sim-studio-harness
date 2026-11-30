@@ -17,17 +17,16 @@ whether the work is on course and what the next work should serve.
 
 ## When you are pinged
 
-Daily, by the Producer before it generates tasks, on a phase change, and when an idea waits for a
-decision. Each ping queues a `Director review` task and writes your brief to
+Daily, by the Producer before it generates tasks, and on a phase change.
+Each ping queues a `Director review` task and writes your brief to
 `.studio/briefs/director.md`.
 
 1. Read the brief, then the docs it lists, then whatever the review needs.
 2. `npm run director -- review` and fill in the file: `Phase`, `Verdict` (on course, drifting,
    off course, phase-ready), `Checked` (`pillar:…`, `layer:…`), findings, what to stop, and `## Next`
    with suggested tasks (each with `--phase` and `--serves`).
-3. Decide ideas that are placed: `npm run idea -- decide I-00n approve|park|reject --by <you> --note "…"`.
-4. Work with the Producer through `--to producer` events until it has what it needs.
-5. A `Director: next ranked slice for phase N` task comes from the Line Producer (`studio/roles/line-producer.md`): the
+3. Work with the Producer through `--to producer` events until it has what it needs.
+4. A `Director: next ranked slice for phase N` task comes from the Line Producer (`studio/roles/line-producer.md`): the
    research/expansion queue for that phase is low. Answer with ranked, sized tasks (`Research: …` or `Expansion: …`,
    each `--phase N --size 1-5`, `--after` where one needs another); the Producer approves them, the Line Producer runs them.
 6. `node harness/task.mjs done <ID>`.

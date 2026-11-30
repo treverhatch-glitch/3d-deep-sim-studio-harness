@@ -18,8 +18,8 @@ happened before the first floor, why the ghosts lunge, what the player should fe
 Off by default; the Producer opens the Narrative department when a game has a story to tell.
 
 - **Your output is proposals, never canon.** Write story pitches to `studio/bible/story/` (one file per
-  pitch: the tale in a page, then what it would add to each pillar and phase) and place each one on the
-  Idea Board (`npm run idea`). Only the dev's yes, through the Director, makes it part of the Bible.
+  pitch: the tale in a page, then what it would add to each pillar and phase) and send each one to the
+  Director. Only the dev's yes, through the Director, makes it part of the Bible.
 - **Weave, don't invent past the brief.** Every thread starts from something the dev said or the Bible
   holds; say which. A thread that needs a new mechanic is a question for R&D, not a promise.
 - **Stay in character in the tale, plain in the notes.** The pitch can be told in your voice; the

@@ -179,7 +179,7 @@ manifest (`<game>/studio.gates.json`, protected: the owner sets it) can leave pa
 
 - Off unless the manifest declares `laneExclude` or `STUDIO_LANE_EXCLUDE` names globs (comma-separated, repo-relative;
   `STUDIO_LANE_EXCLUDE=off` turns exclusions off). The harness folders, package files and the manifest are never left
-  out. Only new lane copies change; train scratch copies and the whole-game check stay full trees.
+  out. Only new lane copies change; train scratch copies stay full trees.
 - A task keeps its declared scope (its lane: `task add --paths/--lane`, `task lane`, the studio paths it names); an
   asset-track or art task keeps every file.
 - `npm run lanes -- widen <path|glob> [...] [--lane <agent>] [--why "…"]` puts paths back (logged: `lane.widened`, and

@@ -17,7 +17,7 @@ import { cut } from './helpers.mjs';
 
 export const VISION_HEADING = "## The designer's vision for this task (studio/bible, signed)";
 /** The task types whose work a player sees (the card is for these, and the scorecard counts them). */
-export const PLAYER_TYPES = new Set(['change', 'bug', 'system', 'whole']);
+export const PLAYER_TYPES = new Set(['change', 'bug', 'system']);
 const NEVER_MAX = 6;
 const NEVER_PORT_MAX = 3;
 const ITEM_MAX = 160;

@@ -172,7 +172,6 @@ clones would each think they own the board.
 In the studio's `.env`:
 
 ```bash
-STUDIO_WHOLE_GAME=on            # every check on the whole game after each landing (2.37)
 STUDIO_REACHABILITY=fail        # new code nothing in the game uses can't close a task (2.38)
 STUDIO_DONE_REUSE_VERIFY=on     # also trust a green verify from before 2.58.5 (its commit's tree); on by default for new
                                 # records: task done doesn't re-run game checks a green full verify of the same tree ran (=off re-runs)
@@ -185,8 +184,8 @@ Once the Game Bible's controls list and `game/<slug>/studio.browser.json` are fi
 presses every control in a real browser (2.45.0). Ops can run it after a landing that touched input or UI;
 a control that stopped working shows as a failed id, not a log.
 
-With `STUDIO_WHOLE_GAME=on`, a lane's verify runs only the tests related to the change when the game's test
-check declares `related` (an adopted Vitest or Jest game gets one), and the whole suite runs after landing.
+With `STUDIO_GATE_RELATED=on`, a lane's verify runs only the tests related to the change when the game's test
+check declares `related` (an adopted Vitest or Jest game gets one).
 
 ## Keys and usage
 
@@ -202,8 +201,8 @@ check declares `related` (an adopted Vitest or Jest game gets one), and the whol
 1. Owner in the chat: "Next: the cargo shed screening flow."
 2. Producer: reads the Bible and the board, adds 2–3 tasks with phase and pillar, replies with their ids.
 3. Build lead: `npm run agent -- hire --role builder --task T-140 --by sonnet-lead` for each ready task.
-4. The builders work in their lanes; each lands when its checks pass; the whole-game check runs after.
-5. Ops, on the hour: the five-line status. A red whole-game check or a parked task shows under "Needs you".
+4. The builders work in their lanes; each lands when its checks pass.
+5. Ops, on the hour: the five-line status. A stopped studio or a parked task shows under "Needs you".
 6. Reviewer: reviews what landed; takes any `Rescue:` task.
 7. When the owner wants the game's own repo updated: `npm run onboard -- --export`, then apply the patch
    there and open its PR (`npm run onboard -- --sync` brings that repo's own new work back in).

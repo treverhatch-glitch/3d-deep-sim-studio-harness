@@ -159,7 +159,7 @@ export function labelFailure(a, inWin, all, index = null) {
   if (a.outcome === 'forced' || has(/no full `?npm run verify|didn't run|no changes found/i, ['task.not_done'])) return 'verify-missing';
   if (has(/over (its|the) (task )?budget|refresh check went unanswered|session cap/i, ['task.budget', 'watchdog.action', 'agent.stopped', 'task.paused'])) return 'no-stop';
   if (mine.some((e) => e.type === 'task.refused' || e.type === 'task.scope_override') || has(/missed the task|off the spec|not what the task asked/i, ['review.verdict', 'task.reopened'])) return 'spec-ignored';
-  if (mine.some((e) => ['studio.stopped', 'gate.flaky', 'whole.environment'].includes(e.type)) || has(/harness|merge refused|land lock|claim ran out|main checkout/i, ['task.paused'])) return 'env-harness';
+  if (mine.some((e) => ['studio.stopped', 'gate.flaky'].includes(e.type)) || has(/harness|merge refused|land lock|claim ran out|main checkout/i, ['task.paused'])) return 'env-harness';
   if (a.outcome === 'session-ended' || /ended without task done|without task done or a hand-back|finished without task done|session ended .* while it held/i.test(txt(a.endEvent))) {
     // A hand-back for a session that had already ended before this claim began is the harness's mistake (an old
     // record under the same agent name), not the agent stopping early.

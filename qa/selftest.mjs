@@ -5,7 +5,7 @@
  * For each required gate in studio/gates.json: copy the repo to a temp folder, plant one specific
  * breakage, run that gate's real command there, and require a non-zero exit. A required gate with
  * no sabotage below fails this test, so new gates cannot slip in unproven.
- * Then: locks, task claims, the pre-commit hook, golden stubs, the closed loop and new-game.
+ * Then: locks, task claims, the pre-commit hook, golden stubs, replay and new-game.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,7 +33,7 @@ delete process.env.STUDIO_TASK_PIN;
 // The self-test never reads the live studio: every copy starts from the template's board and an
 // empty pre-production state (qa/fixtures/studio/), whatever game this checkout is building.
 const FIXTURE = path.join(root, 'qa', 'fixtures', 'studio');
-const LIVE_STATE = ['studio/bible/bible.json', 'studio/bible/BIBLE.md', 'studio/bible/NOT-DOING.md', 'studio/bible/REFERENCES.md', 'studio/bible/STORYBOARD.md', 'studio/bible/ideas', 'studio/bible/systems', 'studio/signed', 'studio/data-consent.json', 'studio/mode.json', 'studio/game.json', 'studio/asks', 'studio/art', 'studio/divisions.json', 'studio/task-holds.json', 'studio/budget.json', 'studio/playtest', 'studio/proof', 'studio/assets', 'studio/intake-answers.json', 'studio/PITFALLS.md', 'studio/PITFALLS-ARCHIVE.md'];
+const LIVE_STATE = ['studio/bible/bible.json', 'studio/bible/BIBLE.md', 'studio/bible/NOT-DOING.md', 'studio/bible/REFERENCES.md', 'studio/bible/STORYBOARD.md', 'studio/bible/systems', 'studio/signed', 'studio/data-consent.json', 'studio/mode.json', 'studio/game.json', 'studio/asks', 'studio/art', 'studio/divisions.json', 'studio/task-holds.json', 'studio/budget.json', 'studio/playtest', 'studio/proof', 'studio/assets', 'studio/intake-answers.json', 'studio/PITFALLS.md', 'studio/PITFALLS-ARCHIVE.md'];
 // A game's own folders. In a studio building a game, the copy takes these from the harness release this
 // clone last merged (git merge-base HEAD origin/main), never from the live game: run #1's selftest
 // failed on a real studio because its divisions, references, assets, goldens and logs leaked in.
@@ -770,28 +770,8 @@ if (inShard()) {
   report('a ping starts STUDIO_DIRECTOR_CMD once, then waits out the cooldown', /was started/.test(auto1.stdout) && starts === 1, `${auto1.stdout} starts=${starts}`);
   report('the daily Director ping fires once a day', run(dir, 'node daily.mjs', env).stdout.trim() === 'pinged' && run(dir, 'node daily.mjs', env).stdout.trim() === 'skipped');
 
-  // The Idea Board: nothing is built until the Director approves it.
-  run(dir, 'node harness/ideas.mjs add "Fireflies at dusk" --by hatch', env);
-  run(dir, 'node harness/ideas.mjs add "Snails redraw paths" --by hatch', env);
-  run(dir, 'node harness/watch.mjs', env);
-  run(dir, 'node harness/watch.mjs', env);
-  report('the watcher hands all new ideas to the Producer in one task', (queue().match(/Ideas: 2 new \(I-001, I-002\)/g) || []).length === 1, queue());
-  const early2 = add('"Fireflies glow" --phase 2 --idea I-001');
-  report('an idea that isn\'t approved can\'t become a task', early2.status !== 0 && /captured/.test(early2.stderr), early2.stderr);
-  run(dir, 'node harness/ideas.mjs route I-001 --by prod-1', env);
-  const shapeTask = (queue().match(/\*\*(T-\d+)\*\* \[P2\] \(`rnd`\) — Idea: shape I-001/) || [])[1];
-  run(dir, `node harness/task.mjs start ${shapeTask} --agent rnd-1`, env);
-  report('an R&D idea task isn\'t done until the idea moves', run(dir, `node harness/task.mjs done ${shapeTask} --agent rnd-1`, env).status !== 0);
-  run(dir, 'node harness/ideas.mjs shape I-001 --notes "Phase 2 ambience; visitors rate higher at dusk" --by rnd-1', env);
-  report('it is done once the idea is shaped', run(dir, `node harness/task.mjs done ${shapeTask} --agent rnd-1`, env).status === 0);
-  const placed = run(dir, 'node harness/ideas.mjs place I-001 --phase 2 --layer map-expansion --unlock "second terrace" --schedule "M2" --by planner-1', env);
-  report('placing an idea pings the Director', placed.status === 0 && /director\.ping[^\n]*Decide idea I-001/.test(fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8')), placed.stdout + placed.stderr);
-  report('the Director approves it', run(dir, 'node harness/ideas.mjs decide I-001 approve --by director-1 --note "fits Calm"', env).status === 0);
-  const sched = add('"Fireflies glow over the moss" --phase 2 --idea I-001');
-  const idea = JSON.parse(fs.readFileSync(path.join(dir, 'studio/bible/ideas/I-001.json'), 'utf8'));
-  report('an approved idea becomes a task and is marked scheduled', sched.status === 0 && idea.stage === 'scheduled' && idea.tasks.length === 1 && /I-001 Fireflies/.test(fs.readFileSync(path.join(dir, 'studio/bible/BIBLE.md'), 'utf8')), sched.stderr + JSON.stringify(idea));
   const brief2 = run(dir, 'node harness/handoff.mjs --full', env).stdout;
-  report('the Producer briefing shows the game plan and the idea waiting to be routed', /## The game plan/.test(brief2) && /Phase 2 of 3 is open/.test(brief2) && /New idea I-002/.test(brief2), brief2.slice(0, 1500));
+  report('the Producer briefing shows the game plan', /## The game plan/.test(brief2) && /Phase 2 of 3 is open/.test(brief2), brief2.slice(0, 1500));
 
   // A fresh studio starts in pre-production.
   run(dir, 'node scripts/studio-reset.mjs --name "Next Game" --yes', env);
@@ -802,7 +782,7 @@ if (inShard()) {
 // The learning loop: the same failure on two days is flagged, with the lesson that didn't stick.
 if (inShard()) {
   const dir = copyRepo();
-  const day = (d, msg) => JSON.stringify({ ts: `${d}T10:00:00.000Z`, type: 'closedloop.escalate', agent: 'watch', msg });
+  const day = (d, msg) => JSON.stringify({ ts: `${d}T10:00:00.000Z`, type: 'task.reopened', agent: 'watch', msg });
   fs.appendFileSync(path.join(dir, '.studio/events.jsonl'), `${[day('2026-10-01', 'BUG-11 replay drift at tick 120: Math.random in a helper'), day('2026-10-03', 'BUG-19 replay drift at tick 340: Math.random in a helper')].join('\n')}\n`);
   const l = run(dir, 'node harness/learn.mjs');
   report('npm run learn flags a failure seen on two days and the lesson that didn\'t stick', /on 2 days/.test(l.stdout) && /didn't stick: "\[2026-10-19\] BUG-SEED-001/.test(l.stdout), l.stdout);
@@ -1047,7 +1027,6 @@ if (inShard()) {
   // Forcing with a person's acceptance is logged, without a follow-up task.
   const forced = run(dir, `node harness/task.mjs done ${t} --agent writer-2 --force --reason "fixture forced" --accepted-by jed`, env);
   report('a forced done accepted by a person is logged without a follow-up task', forced.status === 0 && /accepted by jed/.test(forced.stderr) && !/Check forced done/.test(fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8')), forced.stdout + forced.stderr);
-  report('npm run idea -- --help prints how to use it', /Usage: npm run idea/.test(run(dir, 'node harness/ideas.mjs --help', env).stdout));
 }
 
 // The launcher: agents are started, watched and cleaned up; the mode's caps and MAX SPEED decide how many run.
@@ -2035,19 +2014,12 @@ if (inShard()) {
   fs.rmSync(path.join(dir, '.env'));
 }
 
-// The closed loop records the tick the cartridge failed on, and the trace replays to it.
+// A replay trace (seed, tick, actions) stops on the tick the cartridge failed on.
 if (inShard()) {
   const dir = copyRepo();
   edit(dir, SIM, plantInvariant(37));
-  const loop = run(dir, 'node harness/closed-loop.mjs');
-  let trace = {};
-  try {
-    trace = JSON.parse(fs.readFileSync(path.join(dir, '.studio/last-seed-failure.json'), 'utf8'));
-  } catch {
-    // reported below
-  }
-  report('closed loop exits 1 and records failing tick 37 from the cartridge', loop.status === 1 && trace.tick === 37, `${loop.stdout}${loop.stderr}`);
-  const rep = run(dir, 'node harness/replay.mjs --trace .studio/last-seed-failure.json');
+  fs.writeFileSync(path.join(dir, 'trace.json'), JSON.stringify({ seed: 1337, tick: 200, actions: [] }));
+  const rep = run(dir, 'node harness/replay.mjs --trace trace.json');
   report('replaying the trace stops on tick 37', rep.status === 1 && /"failingTick": 37/.test(rep.stdout), rep.stdout);
 }
 
@@ -2541,7 +2513,7 @@ const i1 = readWake().interval;
 producerWake({ now: t0 + 50 * 60000, events: [], commit: true });
 const i2 = readWake().interval;
 const soon = producerWake({ now: t0 + 5 * 60000, events: [ev('task.done', 2)] });
-const urgent = producerWake({ now: t0 + 5 * 60000, events: [ev('closedloop.escalate', 2)] });
+const urgent = producerWake({ now: t0 + 5 * 60000, events: [ev('supervisor.halted', 2)] });
 const p0 = producerWake({ now: t0 + 5 * 60000, events: [], queue: { backlog: [{ role: 'producer', priority: 'P0' }] } });
 const later = producerWake({ now: t0 + 16 * 60000, events: [ev('task.forced', 10)] });
 const own = producerWake({ now: t0 + 16 * 60000, events: [ev('task.done', 10, { agent: 'prod-1' })] });
@@ -3002,14 +2974,6 @@ if (inShard('selftest-236')) {
   const dir = copyRepo();
   const { selftest236 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-236.mjs')).href);
   await selftest236({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.37.0: the whole-game check after work lands (qa/selftest-237.mjs).
-if (inShard('selftest-237')) {
-  const dir = copyRepo();
-  const { selftest237 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-237.mjs')).href);
-  await selftest237({ dir, run, report, tmpRoot });
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
@@ -5532,6 +5496,14 @@ if (inShard('selftest-320j')) {
   const dir = copyRepo();
   const { selftest320J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320j.mjs')).href);
   await selftest320J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.20 (e): the game tester builds in its own clean copy at the run's commit (moved from the whole-game check).
+if (inShard('selftest-320e')) {
+  const dir = copyRepo();
+  const { selftest320E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320e.mjs')).href);
+  await selftest320E({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

@@ -193,5 +193,5 @@ impossible: keep keys out of agents' reach and the protected files and gates in 
 
 ## Failures
 
-The closed loop writes the cartridge, seed, failing tick and every action to `.studio/last-seed-failure.json`. Do not trust
+A playtest report and a fuzz finding name the cartridge, seed and failing tick. Do not trust
 hardcoded demo seeds for real bugs. A golden changed on purpose: `npm run golden -- --update`, committed with the change.

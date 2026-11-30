@@ -7,8 +7,7 @@
  * .studio/briefs/director.md, and wakes the Director. If STUDIO_DIRECTOR_CMD is set (a launch line from `npm run
  * kickoff -- --role director --agent director-1 --tool …`) the ping starts it, at most once per
  * STUDIO_DIRECTOR_COOLDOWN_MIN (60) and under the spend cap; else the Producer and the person are told one is needed.
- * Pinged daily by the supervisor, by the Producer before it generates tasks, on a phase change, and when an idea waits
- * for a decision. The Director edits the Bible; the Producer still creates and assigns every task.
+ * Pinged daily by the supervisor, by the Producer before it generates tasks, and on a phase change. The Director edits the Bible; the Producer still creates and assigns every task.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +17,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './even
 import { dailyCap } from './budget.mjs';
 import { parseNextQueue, addTask } from './task.mjs';
 import { taskType } from './done-check.mjs';
-import { readBible, checkBible, latestReview, crossedLayersIn, readIdeas, LAYERS, REVIEWS_DIR } from './bible.mjs';
+import { readBible, checkBible, latestReview, crossedLayersIn, LAYERS, REVIEWS_DIR } from './bible.mjs';
 import { spendToday } from './route.mjs';
 import { effectiveMode, AUTOSTART_OFF } from './mode.mjs';
 import { startAgent } from './agent.mjs';
@@ -46,7 +45,7 @@ export function driftReport() {
   const builds = open.filter((t) => taskType(t) === 'change');
   for (const t of builds) {
     const m = meta.get(t.id) || {};
-    if (!m.prototype && !m.infra && !m.serves && !m.idea && !/^prototype\b/i.test(t.title)) items.push({ kind: 'serves-nothing', task: t.id, msg: `${t.id} serves no pillar, layer or idea: ${t.title}` });
+    if (!m.prototype && !m.infra && !m.serves && !/^prototype\b/i.test(t.title)) items.push({ kind: 'serves-nothing', task: t.id, msg: `${t.id} serves no pillar or layer: ${t.title}` });
     if (m.phase && m.phase > (b.phase?.open || 1)) items.push({ kind: 'phase-ahead', task: t.id, msg: `${t.id} is Phase ${m.phase} work while Phase ${b.phase?.open || 1} is open` });
   }
   for (const t of open) {
@@ -61,9 +60,6 @@ export function driftReport() {
     const touched = allTasks.some((t) => (meta.get(t.id)?.serves || '') === `layer:${l.id}` || l.keywords.some((k) => t.title.toLowerCase().includes(k)));
     if (b.signed && !touched) items.push({ kind: 'layer-idle', msg: `Kept layer ${l.id} (Phase ${b.layers[l.id].phase}) has no work yet` });
   }
-  const ideas = readIdeas();
-  const waiting = ideas.filter((i) => i.stage === 'placed');
-  if (waiting.length) items.push({ kind: 'ideas-waiting', msg: `Ideas waiting for the Director's decision: ${waiting.map((i) => `${i.id} ${i.title}`).join('; ')}` });
   const r = latestReview();
   if (b.signed && (!r || Date.now() - r.at > 36 * 3600000)) items.push({ kind: 'review-stale', msg: r ? `Last Director review is ${Math.round((Date.now() - r.at) / 3600000)} h old` : 'No Director review yet' });
   return { bible: true, signed: Boolean(b.signed), open: b.phase?.open || 0, items };
@@ -101,7 +97,7 @@ export function writeDirectorBrief(reasons = []) {
   const fid = readLastFidelity();
   if (fid?.configured) L.push('## Design fidelity', `- ${fid.passed}/${fid.scored} mechanics of ${fid.reference} present${fid.missing.length ? `; missing: ${fid.missing.join(', ')}` : ''}${fid.unscored.length ? `; no probe yet: ${fid.unscored.join(', ')}` : ''}. Missing ones go back to the builders as tasks (tagged [fidelity:<id>]).`, '');
   L.push('## 2. Answer', '`npm run director -- review` starts a dated file in `studio/bible/reviews/`. Fill in:', '```', `Phase: ${b?.phase?.open || 1}`, 'Verdict: on course | drifting | off course | phase-ready', 'Checked: pillar:<name>, layer:<id>, …', '', '## Findings', '## Stop', '## Next', '- suggested tasks, each with --phase and --serves', '```');
-  L.push('', 'You may edit the Bible through `npm run bible` and `npm run idea -- decide`. You may not change a signed pillar or bring back a crossed-out layer; ask the person. Talk to the Producer with `node harness/event.mjs --type agent.ask --agent <you> --to producer --msg "…"` until it has what it needs, then finish your task.');
+  L.push('', 'You may edit the Bible through `npm run bible`. You may not change a signed pillar or bring back a crossed-out layer; ask the person. Talk to the Producer with `node harness/event.mjs --type agent.ask --agent <you> --to producer --msg "…"` until it has what it needs, then finish your task.');
   fs.mkdirSync(path.dirname(BRIEF), { recursive: true });
   fs.writeFileSync(BRIEF, `${L.join('\n')}\n`);
   return '.studio/briefs/director.md';

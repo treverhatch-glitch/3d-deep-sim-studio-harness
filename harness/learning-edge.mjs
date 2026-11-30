@@ -17,7 +17,7 @@ import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 
 /** Failure events (the kinds `npm run learn` counts as "keeps happening"). */
-export const FAILURE_KINDS = /^(closedloop\.(retry|escalate)|task\.not_done|task\.forced|task\.reopened|route\.exhausted|watch\.alert|task\.refused)$/;
+export const FAILURE_KINDS = /^(task\.not_done|task\.forced|task\.reopened|route\.exhausted|watch\.alert|task\.refused)$/;
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'task', 'tasks', 'after', 'since', 'when', 'not', 'was', 'has', 'have', 'its', 'are', 'but', 'agent', 'never', 'always', 'dont', "don't", 'must', 'avoid', 'only', 'ever']);
 export const keywords = (s) => [...new Set(String(s || '').toLowerCase().match(/[a-z][a-z-]{3,}/g) || [])].filter((w) => !STOP.has(w));
 /** Two texts are about the same thing when they share two or more keywords (the rule `npm run learn` uses). */

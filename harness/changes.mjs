@@ -24,7 +24,7 @@ const LADDER_FILE = path.join(CHANGES_DIR, 'ladder.json');
 export const CHANGE_KINDS = ['harness', 'skill', 'pitfall', 'rule'];
 
 /** The failure events whose shapes the studio counts ("the same failure on two or more days"). */
-export const FAILURE_TYPES = /^(closedloop\.(retry|escalate)|task\.not_done|task\.forced|task\.reopened|route\.exhausted|watch\.alert|task\.refused)$/;
+export const FAILURE_TYPES = /^(task\.not_done|task\.forced|task\.reopened|route\.exhausted|watch\.alert|task\.refused)$/;
 
 /** A text's shape without the parts that change every time (ids, numbers, hashes, names in quotes), uncut. */
 export function shape(msg) {

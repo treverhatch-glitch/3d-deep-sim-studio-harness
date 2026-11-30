@@ -55,9 +55,8 @@ Assigned by fixed rules, in this order. The first six come from the MAST taxonom
 their failing test names. The done-check then fails a task only on checks that were green at claim or on new failing
 tests. A check that was red with no test names to compare is excused with a note, so prefer checks that print them.
 
-`npm run task -- trunk red --by <name> --why "<why>"` marks the game's trunk red (for example its GitHub CI);
-the whole-game check finishing red does the same. While it's red only fix tasks start: a title starting
-Fix/Bug/Hotfix/Repair/Revert, a `[fix]` or `[bug]` tag, or a whole-game red task. `npm run task -- trunk green
+`npm run task -- trunk red --by <name> --why "<why>"` marks the game's trunk red (for example its GitHub CI).
+While it's red only fix tasks start: a title starting Fix/Bug/Hotfix/Repair/Revert, or a `[fix]` or `[bug]` tag. `npm run task -- trunk green
 --by <name>` ends it; `npm run task -- trunk` shows the state.
 
 ## Gate stats (2.79)

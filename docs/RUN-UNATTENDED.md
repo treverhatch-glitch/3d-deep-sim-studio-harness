@@ -64,7 +64,8 @@ npm run studio:status
   values of keys that look secret (`*_TOKEN`, `*_KEY`, `*_SECRET`, `*PASSWORD*`, webhooks) are never written). 2.84: a name
   the harness no longer reads is named again after the list with the closest current name, or "none is close". It also lists
   the `STUDIO_*` names `.env` sets and marks those the harness no longer reads (not in `docs/SETTINGS.md`) "unknown (removed
-  or misspelled)" (2.79).
+  or misspelled)" (2.79). 3.20 removed the whole-game check: a `.env` that still sets one of its settings gets that
+  notice, and the harness ignores the line.
   - Precedence: a variable in the environment a process was started with (your shell, a scheduled task) wins over `.env`; a
     value that came from `.env`, directly or through its parent (`STUDIO_ENV_FROM_FILE` is the internal note of which
     names, never values), follows the file; a line removed from `.env` gives the default back. Identity settings

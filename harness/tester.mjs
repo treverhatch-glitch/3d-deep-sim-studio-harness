@@ -117,7 +117,7 @@ export async function testerConfig(root = REPO_ROOT) {
   return lists({ source: 'none', fallback: `${fallback}; the cartridge declares no browser build either`, build: null, dist: null, page: null, url: null, testids: false, modes: [] });
 }
 
-/** The Game Bible's features (harness/bible.mjs readBible): kept layers, approved ideas, system specs, controls. */
+/** The Game Bible's features (harness/bible.mjs readBible): kept layers, system specs, controls. */
 export async function bibleFeatures() {
   const out = [];
   try {
@@ -125,7 +125,6 @@ export async function bibleFeatures() {
     const b = bm.readBible();
     if (b) {
       for (const l of bm.LAYERS) { const v = b.layers?.[l.id]; if (v?.answer === 'yes' || v?.answer === 'explore') out.push({ id: `layer:${l.id}`, name: l.label, kind: 'layer', phase: v.phase || null, note: v.answer === 'explore' ? 'explore' : '' }); }
-      for (const i of bm.readIdeas().filter((x) => ['approved', 'scheduled'].includes(x.stage))) out.push({ id: `idea:${i.id}`, name: i.title, kind: 'idea', phase: i.place?.phase || null });
     }
     const sys = path.join(bm.BIBLE_DIR, 'systems');
     if (fs.existsSync(sys)) for (const f of fs.readdirSync(sys).filter((n) => n.endsWith('.md') && n !== 'README.md').sort()) {
@@ -161,7 +160,7 @@ export function landedFeatures(landed, events) {
     const a = added.get(l.task);
     const title = String(a?.msg || '').replace(/^Queued T-\d+ \[[^\]]*\] \([^)]*\):\s*/, '') || '(title not in the recent events)';
     const m = a?.meta || {};
-    const plan = [m.phase ? `phase ${m.phase}` : '', m.serves || '', m.idea ? `idea ${m.idea}` : '', m.slice ? `slice ${m.slice}` : ''].filter(Boolean).join(', ');
+    const plan = [m.phase ? `phase ${m.phase}` : '', m.serves || '', m.slice ? `slice ${m.slice}` : ''].filter(Boolean).join(', ');
     return { task: l.task, title, plan, at: l.at };
   });
 }
@@ -267,6 +266,37 @@ export function spawnBuild(root, id, env = process.env) {
   return { pid: child.pid };
 }
 
+/**
+ * The tester's clean copy at `sha` (.studio/tester-wt, made once, then moved): { dir } or { error }. Sparse: no studio/
+ * or .studio/ of its own (both are links to the main checkout's), node_modules linked, .env copied.
+ */
+async function cleanCopy(sha, root) {
+  const { linkDir, nodeModuleDirs } = await import('./worktree.mjs');
+  const dir = path.join(root, '.studio', 'tester-wt');
+  const fail = (r, what) => ({ error: `git ${what} failed: ${(r.stderr || '').trim().split('\n').pop()}` });
+  if (!fs.existsSync(path.join(dir, '.git'))) {
+    git(root, 'worktree', 'prune');
+    const add = git(root, 'worktree', 'add', '--no-checkout', '--detach', dir, sha);
+    if (add.status !== 0) return fail(add, 'worktree add');
+    for (const s of [['config', 'extensions.worktreeConfig', 'true'], ['config', '--worktree', 'sparse.expectFilesOutsideOfPatterns', 'true'], ['sparse-checkout', 'set', '--no-cone', '/*', '!/studio/', '!/.studio/']]) {
+      const r = git(dir, ...s);
+      if (r.status !== 0) return fail(r, s.slice(0, 2).join(' '));
+    }
+    const excludeFile = path.join(root, '.studio', 'lanes', 'tester.exclude');
+    fs.mkdirSync(path.dirname(excludeFile), { recursive: true });
+    fs.writeFileSync(excludeFile, ['/studio', '/.studio', '/.env', 'node_modules', ''].join('\n'));
+    git(dir, 'config', '--worktree', 'core.excludesFile', excludeFile);
+  }
+  // Exactly that commit, nothing left over from the last run (the links are ignored, so clean keeps them).
+  for (const s of [['checkout', '-q', '--detach', '-f', sha], ['reset', '-q', '--hard', sha], ['clean', '-fdq']]) {
+    const r = git(dir, ...s);
+    if (r.status !== 0) return fail(r, s[0]);
+  }
+  for (const rel of ['studio', '.studio', ...nodeModuleDirs(root)]) if (!fs.existsSync(path.join(dir, rel))) linkDir(path.join(root, rel), path.join(dir, rel));
+  try { if (fs.existsSync(path.join(root, '.env'))) fs.copyFileSync(path.join(root, '.env'), path.join(dir, '.env')); } catch {}
+  return { dir };
+}
+
 /** Build the game at the run's commit in the tester's own clean copy and keep its dist in the run folder. */
 export async function buildRun(root, id, env = process.env) {
   const dir = runDir(root, id);
@@ -277,7 +307,7 @@ export async function buildRun(root, id, env = process.env) {
   let tree = root;
   if (run.sha) {
     let r = null;
-    try { r = (await import('./whole-game.mjs')).wholeCopy(run.sha, root, { name: 'tester-wt', exclude: 'tester' }); } catch (e) { r = { error: e.message }; }
+    try { r = await cleanCopy(run.sha, root); } catch (e) { r = { error: e.message }; }
     if (!r?.dir) return done(false, `the clean copy at ${String(run.sha).slice(0, 8)} couldn't be made: ${r?.error || 'unknown'}`);
     tree = r.dir;
   }

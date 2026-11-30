@@ -16,8 +16,8 @@ import { STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 const FILE = () => path.join(STUDIO_STATE_DIR, 'producer-wake.json');
 const BASE = () => Number(process.env.STUDIO_PRODUCER_MIN_MIN ?? 15) * 60000;
 const CAP = 4 * 3600000;
-const TRIGGER = new Set(['task.done', 'task.forced', 'task.breaker', 'agent.ask', 'watch.alert', 'closedloop.escalate', 'route.exhausted', 'ask.opened', 'ask.created', 'intent.echo', 'supervisor.halted', 'agent.finish_refused']);
-const URGENT = new Set(['closedloop.escalate', 'supervisor.halted']);
+const TRIGGER = new Set(['task.done', 'task.forced', 'task.breaker', 'agent.ask', 'watch.alert', 'route.exhausted', 'ask.opened', 'ask.created', 'intent.echo', 'supervisor.halted', 'agent.finish_refused']);
+const URGENT = new Set(['supervisor.halted']);
 
 export function readWake() {
   try {

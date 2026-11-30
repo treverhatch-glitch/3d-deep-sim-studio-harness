@@ -8,7 +8,7 @@
 3. Run the narrowest check that covers it (`npm run golden`, `npm run playtest:stage1`, one gate
    with `node scripts/run-gates.mjs --only <id>`).
 4. Red: read the failure, edit, rerun. Stop after 3 tries and escalate with the seed, tick and what
-   you tried (`node harness/closed-loop.mjs` does this for playtest failures).
+   you tried.
 5. Green: commit, then run the full `npm run verify` (2.58.0: `task done` trusts only a verify of the
    commit you are on, run with nothing uncommitted).
 

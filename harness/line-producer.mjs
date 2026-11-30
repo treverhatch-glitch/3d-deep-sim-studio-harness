@@ -55,11 +55,11 @@ export function expansionShare(env = process.env) {
 }
 export const phaseLabel = (p) => (Number(p) >= 3 ? 'late' : PHASE_LABEL[Number(p)] || 'unphased');
 
-/** Research or expansion work: a research/study/idea task, engine track, meta.expansion, or Research:/Expansion: title. */
+/** Research or expansion work: a research/study task, engine track, meta.expansion, or Research:/Expansion: title. */
 export function isExpansion(t, meta = {}, type = '') {
   if (!t || t.role === 'human' || t.role === 'producer' || t.role === 'director' || SLICE_TITLE.test(t.title || '')) return false;
   if (meta.expansion || meta.slice) return true;
-  if (['research', 'study', 'idea'].includes(String(type || meta.type || '').toLowerCase())) return true;
+  if (['research', 'study'].includes(String(type || meta.type || '').toLowerCase())) return true;
   if (/^engine(:|$)/i.test(String(meta.track || ''))) return true;
   return /^(research|expansion|explore)\b\s*[:—–-]/i.test(String(t.title || ''));
 }

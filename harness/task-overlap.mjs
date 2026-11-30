@@ -23,7 +23,7 @@ export const overlapMode = (env = process.env) => {
 };
 
 const STOP = new Set(['the', 'a', 'an', 'to', 'of', 'in', 'on', 'for', 'and', 'or', 'with', 'from', 'by', 'at', 'is', 'it', 'its', 'be', 'so', 'as', 'into', 'when', 'that', 'this']);
-const TYPE_PREFIX = /^\s*(bug|chore|study|balance|fun|playtest|review|docs|idea|system)\s*:\s*/i;
+const TYPE_PREFIX = /^\s*(bug|chore|study|balance|fun|playtest|review|docs|system)\s*:\s*/i;
 /** A title's words for comparing: lower case, no [ref:…], no type prefix, no stop words, no one-letter words. */
 export function titleWords(title) {
   const t = String(title || '').replace(/\[ref:[^\]]*\]/g, ' ').replace(TYPE_PREFIX, '').toLowerCase();

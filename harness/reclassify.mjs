@@ -26,7 +26,7 @@ import { readJson } from './fsafe.mjs';
 import { git, mtimeMs as stamp } from './helpers.mjs';
 
 export const TYPE_RECORD_REL = 'studio/task-types.json';
-export const RETYPABLE = ['change', 'chore', 'bug', 'docs', 'system', 'balance', 'fun', 'playtest', 'study', 'research', 'review', 'direction', 'idea', 'art', 'whole'];
+export const RETYPABLE = ['change', 'chore', 'bug', 'docs', 'system', 'balance', 'fun', 'playtest', 'study', 'research', 'review', 'direction', 'art'];
 const NOTE = 'Owner reclassifications of task types (npm run task -- type <ID> <type> --by <owner> --why "…"; harness/reclassify.mjs). Written by that command from the owner\'s terminal; an entry set by an agent\'s commit (Studio-Agent trailer) is ignored, and once the studio has an owner key only signed reclassifications (studio/approvals/type-<ID>.json), or ones recorded there in beta mode, count.';
 
 // The agent-name shapes the launcher, fun verdicts and the agy allow-list use, and a "-bot" suffix.

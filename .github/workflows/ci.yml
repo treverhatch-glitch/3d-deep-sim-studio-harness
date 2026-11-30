@@ -43,7 +43,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: npm ci --no-audit --no-fund # typescript: map find and the size check parse with it
-      # Syntax, every required gate, the closed-loop failure proof, read-only gates, and the changelog entry.
+      # Syntax, every required gate, read-only gates, and the changelog entry.
       # 2.72.0 (d): the self-test (the gate that proves each gate can fail) runs in the parallel shards below.
       - name: npm run release (the self-test runs in release-gate-selftest)
         run: node scripts/release.mjs --except selftest

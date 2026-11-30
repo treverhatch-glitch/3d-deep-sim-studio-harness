@@ -68,7 +68,7 @@ It never blocks production:
 2. **Brief.** The brief (`.studio/tester/runs/<id>/brief.md`) lists three things:
    - the features that landed since the last run, with their titles and plan items;
    - this run's regression area;
-   - every feature in the Game Bible: kept layers, approved ideas, system specs and controls (`harness/bible.mjs`).
+   - every feature in the Game Bible: kept layers, system specs and controls (`harness/bible.mjs`).
 
    Every `STUDIO_TESTER_COMPARE_EVERY`th run (default 3; `0` turns it off), the brief also lists the Bible's genre
    references, and the tester reports where the game drifts from them or has gaps.
