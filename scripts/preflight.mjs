@@ -11,10 +11,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from '../harness/event.mjs';
+import { sha256File } from '../harness/helpers.mjs';
 import { findPython } from '../qa/run-python.mjs';
 import { activeCartridge, isTemplateCartridge } from '../harness/cartridge.mjs';
 import { ensureGameId } from '../harness/game-id.mjs';
@@ -55,7 +55,7 @@ function harnessFiles() {
   return out.sort();
 }
 export function harnessSums() {
-  return Object.fromEntries(harnessFiles().map((f) => [f, crypto.createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, f))).digest('hex')]));
+  return Object.fromEntries(harnessFiles().map((f) => [f, sha256File(path.join(REPO_ROOT, f))]));
 }
 /** Harness files changed since the freeze: against the fingerprints taken then, or (older freezes) git. */
 export function editedHarnessFiles() {
