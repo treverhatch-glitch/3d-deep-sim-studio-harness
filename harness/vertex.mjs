@@ -22,6 +22,7 @@ import { endNotAFailure } from './busy.mjs';
 import { engineTask } from './engine-tracks.mjs';
 import { resolveCommand } from './launch.mjs';
 import { readEnvFile } from './dotenv.mjs';
+import { writeJson } from './fsafe.mjs';
 
 export const VERTEX_DEFAULT_MODEL = 'google/gemini-3-flash-preview';
 export const VERTEX_HARD_MODEL = 'google/gemini-3.1-pro-preview';
@@ -159,7 +160,7 @@ export async function ensureProxy({ root = studioRoot(), env = process.env, wait
   const child = spawn(process.execPath, [path.join(HARNESS, 'vertex-proxy.mjs'), '--root', root, '--port', String(port)], { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', log, log], env: { ...keep, STUDIO_VERTEX_PROXY_PORT: String(port) } });
   child.unref();
   try { fs.closeSync(log); } catch {}
-  try { fs.writeFileSync(path.join(root, PROXY_REL), `${JSON.stringify({ pid: child.pid, port, startedAt: new Date().toISOString() }, null, 2)}\n`); } catch {}
+  try { writeJson(path.join(root, PROXY_REL), { pid: child.pid, port, startedAt: new Date().toISOString() }); } catch {}
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 150));

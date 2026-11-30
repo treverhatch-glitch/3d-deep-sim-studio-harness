@@ -19,7 +19,7 @@ import { toolForModel } from './model-tool.mjs';
 import { modelFamily } from './families.mjs';
 import { scrub } from './secrets.mjs';
 import { vertexConfigured } from './vertex.mjs';
-import { git } from './helpers.mjs';
+import { git, relPosix } from './helpers.mjs';
 
 const HARNESS = path.dirname(fileURLToPath(import.meta.url));
 export const REVIEW_DIFF_KB_DEFAULT = 200;
@@ -211,7 +211,7 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
     const date = new Date().toISOString().slice(0, 10);
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Unsure: ${model} answered VERDICT: unsure. Asked on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
-    const rel = path.relative(REPO_ROOT, draft).split(path.sep).join('/');
+    const rel = relPosix(REPO_ROOT, draft);
     const out = fail(`${model} answered VERDICT: unsure; the answer is saved as ${rel}`, { draft: rel, unsure: true });
     return { ...out, draft: rel };
   }
@@ -223,7 +223,7 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
     const date = new Date().toISOString().slice(0, 10);
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Rejected draft: ${clean(rec.error)}\nAsked: ${model} on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
-    const rel = path.relative(REPO_ROOT, draft).split(path.sep).join('/');
+    const rel = relPosix(REPO_ROOT, draft);
     if (closer?.started) runTask(['pause', forTask, '--note', `the harness-asked review of ${taskId} recorded nothing; ${forTask} is handed back`], { root });
     const out = fail(`${rec.noVerdict ? `the answer has no VERDICT line${followUp?.asked ? ' (and a second, verdict-only request gave none)' : ''}` : rec.error}; the answer is saved as ${rel}`, { draft: rel });
     return { ...out, draft: rel };

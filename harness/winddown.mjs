@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf } from './helpers.mjs';
 
 export const WINDDOWN_FILE = () => path.join(STUDIO_STATE_DIR, 'winddown.json');
@@ -61,7 +61,7 @@ function begin({ now, why, figure, threshold, manual = false, by = null, until =
   fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true });
   fs.writeFileSync(RESTART_LOG(), restartLogText({ at, why, resets, live, queued, held }));
   const st = { at, why, pct: figure ? Math.round(figure.pct * 1000) / 10 : null, threshold, tool: figure?.tool || null, resets, manual, by, until, file: RESTART_LOG_REL, running: live.length, queued: queued.length, held: held.length };
-  fs.writeFileSync(WINDDOWN_FILE(), `${JSON.stringify(st, null, 2)}\n`);
+  writeJson(WINDDOWN_FILE(), st);
   emit({ type: 'studio.winddown', agent: by || 'supervisor', to: 'producer', status: 'warn', msg: `Winding down: ${why}. No new sessions; ${live.length} running finish their task. Restart log: ${RESTART_LOG_REL}`.slice(0, 600), meta: st });
   return st;
 }
@@ -162,7 +162,7 @@ export async function winddownNow({ by, why = '', until = null, env = process.en
   if (cur && end) {
     const old = cur.until || cur.resets || null;
     const next = new Date(end).toISOString();
-    fs.writeFileSync(WINDDOWN_FILE(), `${JSON.stringify({ ...cur, until: next, resets: next, manual: true }, null, 2)}\n`);
+    writeJson(WINDDOWN_FILE(), { ...cur, until: next, resets: next, manual: true });
     try { fs.writeFileSync(RESTART_LOG(), fs.readFileSync(RESTART_LOG(), 'utf8').replace(/^Resumes: .*$/m, `Resumes: when usage resets (${next}), by itself; its studio.winddown_resumed event links this file.`)); } catch {}
     emitEvent({ type: 'studio.winddown_changed', agent: who, to: 'producer', msg: `${who} changed the wind-down's end from ${old || 'the usage reset'} to ${next}`.slice(0, 400), meta: { old, until: next, by: who } });
     return { code: 0, text: `Wind-down end changed: was ${old || 'the usage reset'}, now ${echo}.` };

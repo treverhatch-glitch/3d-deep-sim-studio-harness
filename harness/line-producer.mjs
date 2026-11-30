@@ -13,13 +13,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { writeAtomic, readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { postAsk } from './ask-post.mjs';
-import { flagOf, numSplit as num } from './helpers.mjs';
+import { flagOf, git, gitOut, num } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs';
 
@@ -280,7 +280,6 @@ export async function rigNow({ env = process.env, now = Date.now(), deps = {} } 
 
 // gathering the facts, and the mechanical fixes
 
-const gitIn = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
 
 /** One logged action: .studio/line/actions.jsonl (the last 200 kept) and a line.fixed event. */
 function logAction(a, { emit = true } = {}) {
@@ -302,10 +301,10 @@ export function readActions(n = 10) {
 export function restoreLaneCopy(root, entry, { dryRun = false } = {}) {
   const rel = path.relative(path.join(root, '.lanes'), path.resolve(root, entry.dir || ''));
   if (!entry.dir || !entry.branch || rel.startsWith('..') || path.isAbsolute(rel) || !rel || rel.includes(path.sep) || rel.startsWith('_train-')) return { ok: false, why: `its lane copy ${entry.dir || '(none)'} isn't a lane folder under .lanes/` };
-  if (gitIn(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${entry.branch}`).status !== 0) return { ok: false, why: `its lane copy ${entry.dir} is gone and so is its branch ${entry.branch}: nothing to rebuild it from` };
+  if (git(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${entry.branch}`).status !== 0) return { ok: false, why: `its lane copy ${entry.dir} is gone and so is its branch ${entry.branch}: nothing to rebuild it from` };
   if (dryRun) return { ok: true, dry: true, why: `would recreate ${entry.dir} from ${entry.branch}` };
-  gitIn(root, 'worktree', 'prune');
-  const add = gitIn(root, 'worktree', 'add', entry.dir, entry.branch);
+  git(root, 'worktree', 'prune');
+  const add = git(root, 'worktree', 'add', entry.dir, entry.branch);
   if (add.status !== 0) return { ok: false, why: `git worktree add failed: ${String(add.stderr || '').trim().split('\n').pop()}` };
   const link = (target, at) => { try { if (!fs.existsSync(at) && fs.existsSync(target)) fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir'); } catch {} };
   for (const d of ['studio', '.studio']) { const at = path.join(entry.dir, d); try { fs.rmSync(at, { recursive: true, force: true }); } catch {} link(path.join(root, d), at); }
@@ -315,10 +314,10 @@ export function restoreLaneCopy(root, entry, { dryRun = false } = {}) {
     const exclude = path.join(root, '.studio', 'lanes', `${name}.exclude`);
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
     if (!fs.existsSync(exclude)) fs.writeFileSync(exclude, ['/studio', '/.studio', '/.env', 'node_modules', ''].join('\n'));
-    gitIn(entry.dir, 'config', '--worktree', 'core.excludesFile', exclude);
-    gitIn(entry.dir, 'update-index', '--skip-worktree', '--', ...['studio', '.studio'].flatMap((d) => (gitIn(entry.dir, 'ls-files', '--', d).stdout || '').split('\n').filter(Boolean)).slice(0, 5000));
+    git(entry.dir, 'config', '--worktree', 'core.excludesFile', exclude);
+    git(entry.dir, 'update-index', '--skip-worktree', '--', ...['studio', '.studio'].flatMap((d) => (git(entry.dir, 'ls-files', '--', d).stdout || '').split('\n').filter(Boolean)).slice(0, 5000));
   } catch {}
-  const head = (gitIn(entry.dir, 'rev-parse', 'HEAD').stdout || '').trim();
+  const head = (git(entry.dir, 'rev-parse', 'HEAD').stdout || '').trim();
   return { ok: true, why: `recreated ${entry.dir} from ${entry.branch}${head ? ` at ${head.slice(0, 8)}` : ''}`, head };
 }
 
@@ -767,7 +766,7 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
       tester,
     };
     status.text = summaryLine(status);
-    if (!dryRun) { try { fs.mkdirSync(LINE_DIR(), { recursive: true }); writeAtomic(LINE_STATUS_FILE(), `${JSON.stringify(status, null, 2)}\n`); } catch {} }
+    if (!dryRun) { try { writeJson(LINE_STATUS_FILE(), status); } catch {} }
     void note;
     return status;
   } catch (e) { return { mode, error: e.message, at: new Date(now).toISOString() }; }
@@ -956,14 +955,14 @@ const TWIN_TITLE_RE = (label) => new RegExp(`^${String(label).replace(/[.*+?^${}
 export function landedFiles(root, taskId, { max = 200 } = {}) {
   const id = String(taskId || '');
   if (!/^T-\d+$/.test(id)) return [];
-  const r = gitIn(root, '-c', 'core.quotePath=false', 'log', '-F', `--grep=${id}`, `-n${max}`, '--format=%H%x1f%B%x1e', 'HEAD');
+  const r = git(root, '-c', 'core.quotePath=false', 'log', '-F', `--grep=${id}`, `-n${max}`, '--format=%H%x1f%B%x1e', 'HEAD');
   if (r.status !== 0) return [];
   const named = new RegExp(`\\b${id}\\b`);
   const files = new Set();
   for (const block of String(r.stdout || '').split('\x1e')) {
     const [sha, body] = block.trim().split('\x1f');
     if (!/^[0-9a-f]{40}$/.test(String(sha || '')) || !named.test(String(body || ''))) continue;
-    const d = gitIn(root, '-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '--no-commit-id', '-m', '--first-parent', sha);
+    const d = git(root, '-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '--no-commit-id', '-m', '--first-parent', sha);
     for (const f of String(d.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean)) files.add(f.replace(/\\/g, '/'));
   }
   return [...files].sort();
@@ -989,7 +988,7 @@ export async function twinPass({ now = Date.now(), env = process.env, act = true
   { const ne = (await import('./native.mjs')).nativeEngine(root, env); if (ne) return { on: false, checked: [], why: `native ${ne}: features are built once, in the engine, so there are no twins of web tasks` }; }
   const f = path.join(LINE_DIR(), 'twins.json');
   const st = readJson(f, null);
-  const save = (s) => { if (!act) return; try { fs.mkdirSync(LINE_DIR(), { recursive: true }); writeAtomic(f, `${JSON.stringify(s, null, 2)}\n`); } catch {} };
+  const save = (s) => { if (!act) return; try { writeJson(f, s); } catch {} };
   if (!st || !st.since) { save({ since: new Date(now).toISOString(), seen: {} }); return { on: true, checked: [], why: 'first look: game tasks that land from now on are checked for engine twins' }; }
   const seen = st.seen && typeof st.seen === 'object' ? st.seen : {};
   const events = deps.events || readRecentEvents(20000);
@@ -1263,14 +1262,14 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
         row.pid = r?.pid || null;
         starts[t.name] = { at: new Date(now).toISOString(), pid: row.pid };
         fs.mkdirSync(LINE_DIR(), { recursive: true });
-        fs.writeFileSync(ENGINE_STARTS(), `${JSON.stringify(starts, null, 2)}\n`);
+        writeJson(ENGINE_STARTS(), starts);
         logAction({ kind: 'engine-train', what: `started the ${t.label} train${idle ? ` for tag ${idle.tag}` : ''} (${q.length} branch(es): ${q.map((e) => e.task).join(', ')}): ${w.why}`, meta: { engine: t.name, tasks: q.map((e) => e.task), expectedMin: exp.minutes, ...(idle ? { tag: idle.tag } : {}) } });
       } catch (e) { row.started = false; row.why = `${w.why}; could not start it: ${e.message}`; }
     }
     out.push(row);
   }
-  if (toldChanged && acting) { try { fs.mkdirSync(LINE_DIR(), { recursive: true }); fs.writeFileSync(ENGINE_AUTO_TOLD(), `${JSON.stringify(told, null, 2)}\n`); } catch { /* a second event at worst */ } }
-  if (batchChanged && acting) { try { fs.mkdirSync(LINE_DIR(), { recursive: true }); fs.writeFileSync(ENGINE_BATCH(), `${JSON.stringify(batchState, null, 2)}\n`); } catch { /* a second event at worst */ } }
+  if (toldChanged && acting) { try { writeJson(ENGINE_AUTO_TOLD(), told); } catch { /* a second event at worst */ } }
+  if (batchChanged && acting) { try { writeJson(ENGINE_BATCH(), batchState); } catch { /* a second event at worst */ } }
   return out;
 }
 
@@ -1314,9 +1313,8 @@ export async function autoQueueReady(root, { task, engine, agent = null, at = nu
   if (s.error) return { ok: false, skipped: true, why: s.message };
   const { taskBranch } = await import('./unity-gate.mjs');
   const br = taskBranch(task);
-  const git = (...a) => spawnSync('git', a, { cwd: s.repo, encoding: 'utf8', windowsHide: true });
-  const head = br ? git('rev-parse', '--verify', '--quiet', `refs/heads/${br}^{commit}`).stdout.trim() : '';
-  const ahead = head ? Number(git('rev-list', '--count', `refs/heads/${s.target}..${head}`).stdout.trim()) || 0 : 0;
+  const head = br ? gitOut(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${br}^{commit}`) : '';
+  const ahead = head ? Number(gitOut(s.repo, 'rev-list', '--count', `refs/heads/${s.target}..${head}`)) || 0 : 0;
   if (!ahead) return { ok: false, skipped: true, why: `${task} has no ${engine} branch with commits ahead of ${s.target}` };
   const t = await import('./task.mjs');
   let pre = null;
@@ -1353,7 +1351,7 @@ export async function autoQueuePass({ root, now = Date.now(), env = process.env,
     if (ut.readUnityQueue(root, rec.engine).some((x) => x.task === c.task)) continue;
     if (!acting) { started.push({ task: c.task, engine: rec.engine, dry: true }); continue; }
     seen[key] = new Date(now).toISOString();
-    try { fs.mkdirSync(LINE_DIR(), { recursive: true }); writeAtomic(ENGINE_AUTO_QUEUED(), `${JSON.stringify(seen, null, 2)}\n`); } catch { /* once more at worst */ }
+    try { writeJson(ENGINE_AUTO_QUEUED(), seen); } catch { /* once more at worst */ }
     if (deps.autoQueue) await deps.autoQueue({ task: c.task, engine: rec.engine, agent: c.agent, at: c.at });
     else {
       const fd = fs.openSync(path.join(LINE_DIR(), `${rec.engine}-auto-queue.log`), 'a');

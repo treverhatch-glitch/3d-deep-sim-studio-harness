@@ -15,13 +15,13 @@ import path from 'node:path';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { activeGame, isTemplateCartridge } from './cartridge.mjs';
 import { isFixTask, trunkState } from './baseline.mjs';
-import { withFileLock, writeAtomic, pidAlive } from './fsafe.mjs';
+import { withFileLock, pidAlive, writeJson, readJson } from './fsafe.mjs';
 import { OUTSIDE_ROLE, OUTSIDE_HOLD } from './outside.mjs';
 import { WORKER_NAME, DECIDER_ROLES, ownerStandInRole } from './permission.mjs';
 import { ownerType } from './reclassify.mjs';
 import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
 import { sameBlocker, attemptsRefuse } from './attempts.mjs';
-import { hhmm, readJsonOrNull as readJ, gitInDirOf, short8 } from './helpers.mjs';
+import { hhmm, gitInDirOf, short8 } from './helpers.mjs';
 import { mainRoot } from './worktree.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { engineTask, engineTarget, engineRepo } from './engine-tracks.mjs';
@@ -48,14 +48,14 @@ export function proposalState(file = path.join(REPO_ROOT, 'studio', 'proposed.js
   let key = '';
   try { const s = fs.statSync(file); key = `${file}:${s.mtimeMs}:${s.size}`; } catch { return { open: new Set(), became: new Map() }; }
   if (key === proposalCache.key) return proposalCache.v;
-  const items = (readJ(file)?.items || []).filter((i) => i && /^P-\d+$/.test(String(i.id)));
+  const items = (readJson(file)?.items || []).filter((i) => i && /^P-\d+$/.test(String(i.id)));
   const v = { open: new Set(items.filter((i) => !i.promoted && !i.dropped).map((i) => String(i.id))), became: new Map(items.filter((i) => typeof i.promoted === 'string').map((i) => [String(i.id), i.promoted])) };
   proposalCache = { key, v };
   return v;
 }
 function writeHolds(tasks) {
   // 2.57.0 (PU-16): replaced whole, so a reader never sees half of it.
-  writeAtomic(HOLDS_FILE, `${JSON.stringify({ tasks }, null, 2)}\n`);
+  writeJson(HOLDS_FILE, { tasks });
 }
 /**
  * 2.57.0 (PU-16, P-041): read, change and write the holds under one lock (.studio/locks/holds.mutex): ten parks at
@@ -105,7 +105,7 @@ export const afterWaits = (taskId, q, holds = readHolds()) => (holds[taskId]?.af
  * branch, head }), and it waits for that lane (task after). The stack holds while the base is on its --after list.
  */
 export const stackOf = (taskId, holds = readHolds()) => { const s = holds[taskId]?.stackedOn; return s?.task && (holds[taskId].after || []).includes(s.task) ? s : null; };
-const queuedIn = (root, engine) => { const q = readJ(path.join(root, '.studio', 'train', `${engine}-queue.json`)); return Array.isArray(q) ? q.filter((e) => e?.task) : []; };
+const queuedIn = (root, engine) => { const q = readJson(path.join(root, '.studio', 'train', `${engine}-queue.json`)); return Array.isArray(q) ? q.filter((e) => e?.task) : []; };
 /** Where a stack's base is: landed (its head is on the target), queued, parked, closed (done, not landed) or handed back. */
 export function baseState(st, q, holds = readHolds(), root = mainRoot()) {
   try {
@@ -249,7 +249,7 @@ export function inAnyTrain(taskId, { stateDir = STUDIO_STATE_DIR } = {}) {
   for (const n of names.sort()) {
     const m = n.match(/^([a-z][a-z0-9-]{1,30})-queue\.json$/);
     if (!m) continue;
-    const q = readJ(path.join(stateDir, 'train', n));
+    const q = readJson(path.join(stateDir, 'train', n));
     const e = Array.isArray(q) ? q.find((x) => x?.task === taskId) : null;
     if (e) return { via: 'train', engine: m[1], branch: e.branch || null, head: e.head || null, by: e.agent || `the ${m[1]} train`, why: `queued for the ${m[1]} train${e.branch ? ` (branch ${e.branch})` : ''}${e.at ? ` since ${String(e.at).slice(0, 16)}` : ''}`, at: e.at || null };
   }
@@ -258,7 +258,7 @@ export function inAnyTrain(taskId, { stateDir = STUDIO_STATE_DIR } = {}) {
   for (const n of locks.sort()) {
     const m = n.match(/^(?:([a-z][a-z0-9-]{1,30})-)?train\.lock$/);
     if (!m) continue;
-    const h = readJ(path.join(stateDir, 'locks', n));
+    const h = readJson(path.join(stateDir, 'locks', n));
     if (!h || !alive(h.pid) || !(Array.isArray(h.lanes) && h.lanes.some((l) => (typeof l === 'string' ? l : l?.task) === taskId))) continue;
     const which = m[1] ? `the ${m[1]} train` : 'the merge train';
     return { via: 'train', engine: m[1] || null, by: h.by || which, why: `in ${which}${h.id ? ` ${h.id}` : ''}, which is landing it now`, at: h.at ? new Date(Number(h.at) || Date.parse(h.at)).toISOString() : null };

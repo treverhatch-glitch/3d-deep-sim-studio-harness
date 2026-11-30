@@ -18,9 +18,9 @@ import { machineCfg, readRun, summarize, liveRuns, foldRuns, kindCost } from './
 import { floorGbOf } from './rules-parts.mjs';
 import { startSampler } from './run-sampler.mjs';
 import { pidAlive, spawnedIdentity } from './proc-identity.mjs';
-import { readJson, writeAtomic, withFileLock } from './fsafe.mjs';
+import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
-import { num, r1, sleep } from './helpers.mjs';
+import { num, r1, sleep, relPosix } from './helpers.mjs';
 
 /** A kind's whileLand: its own, else "wait" when its need is over a quarter of the machine's memory, else "run". */
 export const whileLand = (studio, profile = null) => studio.whileLand || (studio.ramGb > (totalRamGb(profile) ?? os.totalmem() / 1024 ** 3) / 4 ? 'wait' : 'run');
@@ -103,7 +103,7 @@ export const readJob = (root, id) => (JOB_ID_RE.test(String(id || '')) ? readJso
 const patchJob = (root, id, fn) => withFileLock(`heavy-job-${id}`, () => {
   const cur = readJson(jobFile(root, id), null) || {};
   const next = fn(cur);
-  writeAtomic(jobFile(root, id), `${JSON.stringify(next, null, 2)}\n`);
+  writeJson(jobFile(root, id), next);
   return next;
 }, { dir: heavyDir(root) });
 const startedJobs = (root) => { try { return fs.readdirSync(jobsDir(root)).filter((n) => n.endsWith('.json')).map((n) => readJob(root, n.slice(0, -5))).filter(Boolean); } catch { return []; } };
@@ -117,7 +117,7 @@ export function startJob(root, { heavyPath, pre, cmd, kind = 'heavy', label = 'h
   const log = path.join(root, '.studio', 'heavy', 'logs', `${id}.log`);
   fs.mkdirSync(path.dirname(log), { recursive: true });
   for (const j of startedJobs(root)) if (j.end && Date.now() - Date.parse(j.end.at) > 7 * 86400000) { try { fs.rmSync(jobFile(root, j.id), { force: true }); fs.rmSync(path.join(root, j.log), { force: true }); } catch { /* next time */ } }
-  patchJob(root, id, () => ({ id, kind, label, command: cmd.join(' '), log: path.relative(root, log).split(path.sep).join('/'), at: Date.now(), by: env.STUDIO_LOCK_OWNER || null, starter: process.pid, pid: null }));
+  patchJob(root, id, () => ({ id, kind, label, command: cmd.join(' '), log: relPosix(root, log), at: Date.now(), by: env.STUDIO_LOCK_OWNER || null, starter: process.pid, pid: null }));
   // Its own slot: a hold of the starter's (STUDIO_HEAVY_HELD) ends with the starter, the job does not.
   const jenv = { ...env, STUDIO_HEAVY_JOB: id };
   for (const k of ['STUDIO_HEAVY_HELD', 'STUDIO_HEAVY_REEXEC']) delete jenv[k];

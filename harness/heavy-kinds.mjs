@@ -6,7 +6,7 @@
  * is admitted alone of its kind and measured. Pure file reading: no scheduler here (heavy.mjs admits).
  */
 import path from 'node:path';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 const KEEP = 10;
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,40}$/i;
@@ -35,7 +35,7 @@ export function recordPeak(root, kind, gb, code = null) {
     if (!(Number(gb) > 0)) return;
     const all = readJson(peaksFile(root), {}) || {};
     all[kind] = [...(Array.isArray(all[kind]) ? all[kind] : []), { gb: Math.round(Number(gb) * 100) / 100, at: Date.now(), code }].slice(-KEEP);
-    writeAtomic(peaksFile(root), `${JSON.stringify(all, null, 2)}\n`);
+    writeJson(peaksFile(root), all);
   } catch { /* the next run records it */ }
 }
 

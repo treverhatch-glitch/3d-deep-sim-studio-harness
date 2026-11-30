@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { readJsonOrNull as readJsonFile, readTextOrNull as readText } from './helpers.mjs';
+import { readTextOrNull as readText } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const STAMP_CACHE_MS = 60000;
 /** The exit code that asks a service manager (systemd Restart=on-failure, launchd KeepAlive) to start the supervisor again. */
@@ -67,7 +68,7 @@ export function codeStamp({ root, now = Date.now(), fresh = false, git = runGit 
   const key = path.resolve(String(root || '.'));
   const c = cache.get(key);
   if (!fresh && c && now - c.at >= 0 && now - c.at < STAMP_CACHE_MS) return c.stamp;
-  const version = readJsonFile(path.join(key, 'package.json'))?.version || null;
+  const version = readJson(path.join(key, 'package.json'))?.version || null;
   let head = readHead(key);
   if (!head) { const h = git(key, ['rev-parse', '--verify', '-q', 'HEAD']); head = SHA.test(h) ? h : null; }
   let harness = null;
@@ -142,14 +143,14 @@ export function writeHandoff(stateDir, state, { pid = process.pid, now = Date.no
   keep.startBackoffSeen ??= state.startedAt;
   const rec = { from: pid, at: new Date(now).toISOString(), opts: state.opts || {}, state: keep, startedAt: state.startedAt ? new Date(state.startedAt).toISOString() : null };
   fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(path.join(stateDir, HANDOFF_FILE), `${JSON.stringify(rec, null, 2)}\n`);
+  writeJson(path.join(stateDir, HANDOFF_FILE), rec);
   return rec;
 }
 
 /** The handed-off state, taken once (the file is removed): null when there is none, it is stale, or its writer still runs. */
 export function takeHandoff(stateDir, { alive = () => false, now = Date.now(), maxAgeMs = HANDOFF_MAX_AGE_MS } = {}) {
   const f = path.join(stateDir, HANDOFF_FILE);
-  const rec = readJsonFile(f);
+  const rec = readJson(f);
   if (!rec) return null;
   if (rec.from && alive(Number(rec.from))) return null;
   try { fs.rmSync(f, { force: true }); } catch { /* read once anyway */ }
@@ -185,7 +186,7 @@ export function noteRunning(stateDir, { name, pid = process.pid, code, restart =
   const dir = path.join(stateDir, 'running');
   try {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${name}-${pid}.json`), `${JSON.stringify({ name, pid, code, startedAt: new Date(now).toISOString(), restart, byHand }, null, 2)}\n`);
+    writeJson(path.join(dir, `${name}-${pid}.json`), { name, pid, code, startedAt: new Date(now).toISOString(), restart, byHand });
   } catch { /* a report, never a crash */ }
 }
 /** The records in .studio/running/ whose process is still there (the others are removed). */
@@ -195,7 +196,7 @@ export function runningRecords(stateDir, { alive = () => false } = {}) {
   let names = [];
   try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch { return out; }
   for (const n of names) {
-    const r = readJsonFile(path.join(dir, n));
+    const r = readJson(path.join(dir, n));
     if (r?.pid && alive(Number(r.pid))) out.push(r);
     else { try { fs.rmSync(path.join(dir, n), { force: true }); } catch {} }
   }
@@ -209,7 +210,7 @@ export function runningRecords(stateDir, { alive = () => false } = {}) {
  */
 export function oldCodeReport({ stateDir, installed, since = null, alive = () => false, env = process.env } = {}) {
   const out = [];
-  const s = readJsonFile(path.join(stateDir, 'supervisor.json'));
+  const s = readJson(path.join(stateDir, 'supervisor.json'));
   if (s && s.status === 'running' && s.pid && alive(Number(s.pid), s.identity)) {
     const same = sameCode(s.code, installed);
     const before = since !== null && Date.parse(s.startedAt || '') < since;
@@ -240,13 +241,13 @@ export function workStillRunning(stateDir, { alive = () => false } = {}) {
   let names = [];
   try { names = fs.readdirSync(path.join(stateDir, 'agents')).filter((n) => n.endsWith('.json')); } catch { names = []; }
   for (const n of names) {
-    const r = readJsonFile(path.join(stateDir, 'agents', n));
+    const r = readJson(path.join(stateDir, 'agents', n));
     if (r?.status === 'running' && r.supervisor && alive(Number(r.supervisor))) sessions.push(r.agent || n.replace(/\.json$/, ''));
   }
   let locks = [];
   try { locks = fs.readdirSync(path.join(stateDir, 'locks')).filter((n) => /^([a-z][a-z0-9-]{1,30}-)?train\.lock$/.test(n)); } catch { locks = []; }
   for (const n of locks.sort()) {
-    const r = readJsonFile(path.join(stateDir, 'locks', n));
+    const r = readJson(path.join(stateDir, 'locks', n));
     if (r?.pid && alive(Number(r.pid))) trains.push(`${n === 'train.lock' ? 'the merge train' : `the ${n.replace(/-train\.lock$/, '')} train`}${r.id ? ` ${r.id}` : ''} (pid ${r.pid})`);
   }
   return { sessions, trains };

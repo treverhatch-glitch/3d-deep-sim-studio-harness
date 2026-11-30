@@ -17,7 +17,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, actor, emitEvent } from './event.mjs';
 import { activeCartridge, activeGame, isTemplateCartridge } from './cartridge.mjs';
-import { flagOf } from './helpers.mjs';
+import { flagOf, relPosix } from './helpers.mjs';
+import { writeJson } from './fsafe.mjs';
 
 /** The studio's game (an adopted game, or else the cartridge): the engine track belongs to it. */
 const activeGameName = () => { try { return activeGame().name || activeCartridge().name; } catch { return activeCartridge().name; } };
@@ -189,7 +190,7 @@ export async function linkEngine(engine, repo, { by = actor(), build = null, web
   const abs = path.resolve(REPO_ROOT, repo);
   if (!fs.existsSync(abs)) return { ok: false, message: `${repo} doesn't exist: clone the port's repo there first.` };
   if (engine === 'unity' && !fs.existsSync(path.join(abs, 'ProjectSettings', 'ProjectVersion.txt'))) return { ok: false, message: `${repo} is not a Unity project (no ProjectSettings/ProjectVersion.txt).` };
-  const folder = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+  const folder = relPosix(REPO_ROOT, abs);
   const fill = (x) => (x ? x.replaceAll('{folder}', folder).replaceAll('{game}', game) : x);
   const g = (...a) => spawnSync('git', a, { windowsHide: true, cwd: abs, encoding: 'utf8' }).stdout.trim();
   const prev = readTrack(game) || {};
@@ -207,7 +208,7 @@ export async function linkEngine(engine, repo, { by = actor(), build = null, web
     by: prev.by || by,
   };
   fs.mkdirSync(path.dirname(trackFile(game)), { recursive: true });
-  fs.writeFileSync(trackFile(game), `${JSON.stringify(track, null, 2)}\n`);
+  writeJson(trackFile(game), track);
   const { setDivision, listDivisions } = await import('./divisions.mjs');
   if (!listDivisions().find((d) => d.id === 'engine')?.active) setDivision('engine', true, by);
   logEngine(`linked: ${e.label} port in ${folder} (its own repo${track.repo.remote ? `, ${track.repo.remote}` : ''}); build ${track.buildTarget || 'default'}${track.webExport ? '' : ', no browser export'}`, by);
@@ -240,7 +241,7 @@ export async function startEngine(engine, { by = actor() } = {}) {
     fs.cpSync(tplRoot, path.join(REPO_ROOT, folder), { recursive: true, filter: (src) => !/(^|[\\/])\.godot([\\/]|$)|(^|[\\/])(captures|export|Library|Temp|Logs|UserSettings|bin|obj|TestResults)([\\/]|$)/.test(path.relative(tplRoot, src)) });
     fs.rmSync(path.join(REPO_ROOT, folder, 'README.md'), { force: true });
   }
-  fs.writeFileSync(trackFile(game), `${JSON.stringify(track, null, 2)}\n`);
+  writeJson(trackFile(game), track);
   fs.writeFileSync(path.join(REPO_ROOT, folder, 'README.md'), `# ${game}: the ${e.label} version\n\nThe engine track (docs/ENGINE-TRACK.md). Its own folder, team and gate; linked to the web version only by \`npm run parity\`.\n\n- Gate: \`npm run engine:gate\` runs \`${track.gate}\`. It must import the project, run the tests, and play a headless smoke run that fails on any script error.\n- Parity: \`npm run parity\` runs \`${track.parity.command}\` and compares ${track.parity.compare.join(' and ')} with the web cartridge for the same seeds. The command prints one JSON line per seed: {"seed":1,"outcome":"won","tick":300}.\n${track.capture ? `- Frames: \`npm run engine -- capture\` writes engine/${game}/captures/frame*.png (a display is needed; xvfb-run on a Linux server).\n` : ''}${e.template && engine === 'unity' ? `- Started from ${e.template}/, a worked port of the template game: replace Assets/Sim/Sim.cs with ${game}'s rules (cartridges/${game}/index.mjs), keep uint maths for 32-bit values and JsRound for Math.round, and port qa.mjs's start-to-win policy into RunScenario. \`npm run engine:sim\` runs the sim's purity check and tests with .NET (no editor); \`npm run engine:gate\` runs the editor's Edit Mode and Play Mode tests.\n` : e.template ? `- Started from ${e.template}/, a worked port of the template game: replace sim/sim.gd with ${game}'s rules (cartridges/${game}/index.mjs), keep the u32/i32/imul helpers for 32-bit maths, and port qa.mjs's start-to-win policy into run_scenario.\n` : ''}${track.webExport ? `- Web export for the Arcade's engine tab: \`${track.webExport}/index.html\`.\n` : '- Native builds only: the Arcade lists them; there is no web export.\n'}- Scenes built in code where the engine allows it, so every change is a readable diff.\n`);
   const parity = path.join(REPO_ROOT, 'studio', 'engine', 'PARITY.md');
   fs.mkdirSync(path.dirname(parity), { recursive: true });
@@ -349,7 +350,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     const by = flag('by') || actor();
     t.portFrom = { sha, by, at: new Date().toISOString(), files: files.length };
-    fs.writeFileSync(trackFile(game), `${JSON.stringify(t, null, 2)}\n`);
+    writeJson(trackFile(game), t);
     logEngine(`port pinned to ${sha.slice(0, 7)} (${files.length} files)`, by);
     emitEvent({ type: 'engine.port_pinned', agent: by, track: t.track, msg: `${t.label} port pinned to the web rules at ${sha.slice(0, 7)} (${files.length} files in ${t.folder}/port-src/)`, meta: { sha } });
     console.log(`Pinned: the port follows ${srcs.join(', ')} at ${sha.slice(0, 7)}; ${files.length} file(s) in ${t.folder}/port-src/.`);
