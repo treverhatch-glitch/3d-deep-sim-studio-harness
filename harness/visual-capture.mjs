@@ -6,9 +6,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT } from './event.mjs';
+import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { activeGame } from './cartridge.mjs';
+
+// A task's visual proof folder (before/ and after/). Here so visual-check and visual-proof share it without an import cycle.
+export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
 
 /** 2.59.0: the studio game's root and its manifest's visual capture command (null when none). */
 export function gameCapture() {

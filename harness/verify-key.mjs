@@ -17,10 +17,10 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { foldCase as norm, sha256Hex as sha } from './helpers.mjs';
 
-const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CEILING_DIRECTORIES|DISCOVERY_ACROSS_FILESYSTEM)$/.test(k)));
-const git = (cwd, args) => {
+export const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CEILING_DIRECTORIES|DISCOVERY_ACROSS_FILESYSTEM)$/.test(k)));
+export const git = (cwd, args) => {
   try {
-    const r = spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', env: gitEnv(), windowsHide: true });
+    const r = spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', env: gitEnv(), windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
     return r.status === 0 ? String(r.stdout) : null;
   } catch { return null; }
 };
@@ -37,7 +37,7 @@ const real = (p) => {
     cur = up;
   }
 };
-const under = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+export const under = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
 export const SIG_ALG = 'hmac-sha256';
 const DOMAIN = 'studio-verify-v1';

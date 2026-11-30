@@ -285,11 +285,17 @@ export const stampCompact = (d = new Date()) => d.toISOString().replace(/[:.]/g,
 // A plain object (not null, not a list).
 export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+// The wall-clock parts of a moment in an IANA zone (month 0-11). The formatter is kept per zone.
+const ZFMT = new Map();
+export function zoneParts(ms, zone) {
+  const k = zone || 'UTC';
+  if (!ZFMT.has(k)) ZFMT.set(k, new Intl.DateTimeFormat('en-US', { timeZone: k, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+  const p = Object.fromEntries(ZFMT.get(k).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), mo: Number(p.month) - 1, d: Number(p.day), h: Number(p.hour) % 24, mi: Number(p.minute), s: Number(p.second) };
+}
+
 // A zone's offset from UTC in minutes at a moment (zone: an IANA name).
-export const zoneOffsetMin = (ms, zone) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone || 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return Math.round((Date.UTC(p.year, p.month - 1, p.day, Number(p.hour) % 24, p.minute, p.second) - Math.floor(ms / 1000) * 1000) / 60000);
-};
+export const zoneOffsetMin = (ms, zone) => { const w = zoneParts(ms, zone); return Math.round((Date.UTC(w.y, w.mo, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000) / 60000); };
 
 /**
  * "--until" as an instant: { ms } for `2h`, `+30m`, `90s`, a full ISO time with a zone or any text Date.parse reads;

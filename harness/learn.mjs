@@ -24,7 +24,7 @@ import { signature, shape, signatureKey, signatureId, FAILURE_TYPES, readChanges
 import { parseNextQueue, addTask, HANDOFF_DIR } from './task.mjs';
 import { taskType } from './done-check.mjs';
 import { ownerType } from './reclassify.mjs';
-import { doneExit as done, sha256Hex as sha } from './helpers.mjs';
+import { doneExit as done, sha256Hex as sha, stampCompact } from './helpers.mjs';
 
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'task', 'tasks', 'after', 'since', 'when', 'not', 'was', 'has', 'have', 'its', 'are', 'but', 'agent']);
 const keywords = (s) => [...new Set(String(s).toLowerCase().match(/[a-z][a-z-]{3,}/g) || [])].filter((w) => !STOP.has(w));
@@ -210,7 +210,6 @@ const MEDIA = /\.(png|jpe?g|webp|gif)$/i;
 const MEDIA_KEEP = Number(process.env.STUDIO_BACKUP_MEDIA || 20);
 const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 const REPORTS_KEEP = 50;
-const stampNow = () => new Date().toISOString().replace(/[:.]/g, '-');
 
 /** Playtest reports and screenshots: the newest ones only, so a long project doesn't fill the drive. */
 export function mediaFiles() {
@@ -285,7 +284,7 @@ export function backup(to = process.env.STUDIO_BACKUP_DIR, { media = true } = {}
   fs.mkdirSync(path.join(dest, 'latest'), { recursive: true });
   fs.writeFileSync(path.join(dest, 'latest', 'STUDIO-MEMORY.md'), combined.join('\n'));
   fs.mkdirSync(path.join(dest, 'history'), { recursive: true });
-  const historyFile = path.join(dest, 'history', `${stampNow()}.json`);
+  const historyFile = path.join(dest, 'history', `${stampCompact()}.json`);
   fs.writeFileSync(historyFile, JSON.stringify(manifest));
   const total = dirBytes(dest);
   emitEvent({ type: 'learn.backup', agent: 'watch', msg: `Backed up ${files.length} files to ${dest} (${added} new, +${Math.round(addedBytes / 1024)} KB; store ${Math.round(total / 1024)} KB)` });

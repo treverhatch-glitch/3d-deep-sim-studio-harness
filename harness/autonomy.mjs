@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { weightedTokens, cacheReadWeight } from './token-weight.mjs';
 import { buildAttempts } from './metrics.mjs';
-import { escapeRe as reEsc, flagOf, pad2 as pad, pushToOf, tsMs as ts, num } from './helpers.mjs';
+import { escapeRe as reEsc, flagOf, pad2 as pad, pushToOf, tsMs as ts, num, zoneOffsetMin, zoneParts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { readJson } from './fsafe.mjs';
 
@@ -500,17 +500,6 @@ export function studioZone(env = process.env) {
   const tz = String(env.TZ || '').trim().replace(/^:/, '');
   if (tz && zoneOk(tz)) machine = tz;
   return { zone: 'UTC', source: 'default', machine };
-}
-const ZFMT = new Map();
-function zoneParts(ms, zone) {
-  const k = zone || 'UTC';
-  if (!ZFMT.has(k)) ZFMT.set(k, new Intl.DateTimeFormat('en-US', { timeZone: k, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
-  const p = Object.fromEntries(ZFMT.get(k).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return { y: Number(p.year), mo: Number(p.month) - 1, d: Number(p.day), h: Number(p.hour) % 24, mi: Number(p.minute), s: Number(p.second) };
-}
-export function zoneOffsetMin(ms, zone) {
-  const w = zoneParts(ms, zone);
-  return Math.round((Date.UTC(w.y, w.mo, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000) / 60000);
 }
 function localMidnight(y, mo, d, zone) {
   const guess = Date.UTC(y, mo, d);

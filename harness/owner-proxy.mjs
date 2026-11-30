@@ -11,6 +11,7 @@
  * approve.mjs and delegation.mjs use it and import each other).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { canonicalBytes } from './hash.mjs';
@@ -126,3 +127,6 @@ export function proxyApprovalOk(doc, pubPem, { root = null, now = Date.now() } =
   try { current = readProxyGrant({ root: root || mainCheckout(), now }); } catch { return false; }
   return Boolean(current.ok && current.doc?.signature === g.signature);
 }
+
+// Where the owner's private key lives (STUDIO_OWNER_KEY, else the owner's home folder).
+export const ownerKeyPath = (env = process.env) => env.STUDIO_OWNER_KEY || path.join(os.homedir(), '.studio-owner', 'owner-ed25519.pem');

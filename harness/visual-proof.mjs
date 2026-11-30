@@ -20,8 +20,8 @@ const fileURLToPathOf = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 import { decodePng } from './png.mjs';
 import { readJson } from './fsafe.mjs';
 import { num, onPath as has } from './helpers.mjs';
-import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
-import { gameCapture } from './visual-capture.mjs';
+import { REPO_ROOT, emitEvent } from './event.mjs';
+import { gameCapture, proofDir } from './visual-capture.mjs';
 
 /**
  * The noise baseline. "before" is captured twice per camera (before/ and before-noise/), and a camera's change must
@@ -44,7 +44,7 @@ export function noiseBar(noise, limits = visualLimits()) {
   return { need: +need.toFixed(5), noise, tooNoisy: need > limits.noiseCap };
 }
 
-export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
+export { proofDir };
 
 /**
  * Which renderer drew a capture side: <side>.renderer.json (written through qa/chromium.mjs rendererReport,
