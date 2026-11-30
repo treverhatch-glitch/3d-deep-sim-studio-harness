@@ -123,12 +123,6 @@ export const nowIso = () => new Date().toISOString();
 // Local names it replaced: num.
 export const numBlankDefault = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 
-// Local names it replaced: num.
-export const numFiniteFirst = (v, d) => (Number.isFinite(Number(v)) && String(v ?? '').trim() !== '' ? Number(v) : d);
-
-// Local names it replaced: num.
-export const numSplit = (v, d) => { const s = String(v ?? '').trim(); const n = Number(s); return s !== '' && Number.isFinite(n) ? n : d; };
-
 // Factory over ev. Local names it replaced: T, count.
 export const ofTypeIn = (ev) => (type) => ev.filter((e) => e.type === type);
 
