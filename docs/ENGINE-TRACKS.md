@@ -368,6 +368,14 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   `task.train.<x>.auto_off` event at most once an hour); `--hours N` turns it back on by itself after N hours. A person's
   `train --engine <x>` still starts one. `STUDIO_ENGINE_TRAIN_AUTO=off` still wins. Without `--engine`, `train auto` is
   the game train's daemon, as before.
+- `npm run task -- train hold <ID> --why "…" [--until <time | 2h | 30m>] --by <name> [--engine <x>]` and `train release <ID>
+  --by <name>` (3.20): a held lane keeps its place in the queue but every pick leaves it out (the batch, boarding, the check
+  and land ahead, the queue compile's waiting set; the web train too), and `train status` lists it with who, why and until.
+  Its builders may still work on the task. `--until` lifts it by itself (`task.train.hold_lifted`); the other events are
+  `task.train.hold` and `task.train.release`. A time block (`task block <ID> --until <time>`) keeps a queued lane off
+  trains the same way. A hold is read inside the train lock at the moment of the pick. After a person's `train cancel` the
+  automatic start waits `engines.<x>.cancelGapMin` minutes (default 2; 0 turns it off) so a hold can be set first; status
+  says "auto-start waits until HH:MM UTC after the cancel", and a person's `train --engine <x>` still starts at once.
 - Who may cancel or switch: the board-decision verdict (`mayDecide('board')`): the owner, the owner's stand-ins,
   Producer/Director sessions and outside agents; never a launched worker session.
 - After a reboot: `npm run studio:boot` clears a stale engine train lock (its process gone), leaves the queues as they

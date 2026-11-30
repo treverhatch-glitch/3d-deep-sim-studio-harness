@@ -19,6 +19,7 @@ import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
 import { changedPaths, rulesConfig } from './engine-rules.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
+import { heldAt } from './train-hold.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
 import { gitMax64 as git, numBlankDefault as num, short8 as short, stdoutOf as out } from './helpers.mjs';
 
@@ -131,7 +132,7 @@ export function doorCombined({ root, engine, s, lane, lanes, tip, chain, at, say
 // ---- after a landing: the waiting set compiled together once, off the train's path ----
 
 const liveState = (st) => Boolean(st?.pid) && st.state === 'running' && pidAlive(st.pid, st.identity);
-const waitingSet = (ut, root, engine, q) => { const w = ut.waitingOnTarget(root, engine, q); return q.filter((e) => !e.tag && !e.alone && !w.has(e.task)); };
+const waitingSet = (ut, root, engine, q) => { const w = ut.waitingOnTarget(root, engine, q); return q.filter((e) => !e.tag && !e.alone && !w.has(e.task) && !heldAt(root, e.task)); };
 
 /** After a train landed: start the child when the waiting set was not compiled on this target yet. The reason, or ''. */
 export async function recheckStart(root, engine = 'unity', { env = process.env } = {}) {

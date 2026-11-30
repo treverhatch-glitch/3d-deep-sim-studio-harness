@@ -45,6 +45,7 @@ import { slowLines } from './rules-slow.mjs';
 import { hangLines } from './hang.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
+import { heldAt, liftExpired, cancelGap, cancelGapWhy } from './train-hold.mjs';
 import { readHolds, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
 import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
@@ -936,16 +937,15 @@ function pickBatch(root, engine, s, queued, { only = [], tag = null, max = 0, en
 }
 
 /** 2.96 (c1): queued lanes whose task waits for another task (task after), as the train reads the board now: Map task -> why. */
-function heldLanes(queued, board, holdMod) {
+function heldLanes(root, queued, board, holdMod) {
   const m = new Map();
-  if (!board || !holdMod) return m;
-  for (const e of queued) { let w = ''; try { w = holdMod.laneWaits(e.task, board, queued); } catch { w = ''; } if (w) m.set(e.task, w); } // 3.00 (k): a stack base earlier in this list counts
+  for (const e of queued) { let w = heldAt(root, e.task); if (!w && board && holdMod) try { w = holdMod.laneWaits(e.task, board, queued); } catch { w = ''; } if (w) m.set(e.task, w); } // 3.00 (k): a stack base earlier in this list counts
   return m;
 }
 /** 2.96 (c1): the same for `train status` (task.mjs passes the board); null without one (status then shows the last train's record). */
 export async function heldNow(root, engine, board) {
   if (!board) return null;
-  try { return heldLanes(readUnityQueue(root, engine), board, await import('./task-hold.mjs')); } catch { return null; }
+  try { return heldLanes(root, readUnityQueue(root, engine), board, await import('./task-hold.mjs')); } catch { return null; }
 }
 const heldFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-held.json`);
 /**
@@ -1096,11 +1096,12 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   // 3.00 (j): one batch of every Play Mode class; the old class settings are named once per train.
   if (s.cfg.shots !== undefined) { try { const l = (await import('./after-land.mjs')).oldShotsLine(s.cfg, engine); if (l) log(`[unity-train] ${id}: ${l}`); } catch { /* a notice, never a stop */ } }
   { const old = oldBatchKeys(s.cfg); if (old.length) log(`[unity-train] ${id}: engines.${engine}.${old.join(' and engines.' + engine + '.')} ${old.length > 1 ? 'are' : 'is'} no longer read: since 3.00 one batch takes lanes of every Play Mode class (a mixed batch runs only the mapped Play Mode fixtures, and landParts lands the rule-only lanes first); remove ${old.length > 1 ? 'them' : 'it'} from studio/game.json`); }
+  if (!dryRun) await liftExpired(root);
   const queued = readUnityQueue(root, engine);
   // 2.93: the board gives a lane's task title (preQueue "titles") and the "task after" holds; 2.96 (c1): a held lane is left out before the pick.
   const board = (() => { try { return deps.board?.() || null; } catch { return null; } })();
   const holdMod = board ? await import('./task-hold.mjs') : null;
-  const heldPick = heldLanes(queued, board, holdMod);
+  const heldPick = heldLanes(root, queued, board, holdMod);
   if (!dryRun) noteHeld(root, engine, heldPick, { id, by, queued });
   if (heldPick.size) log(`[unity-train] ${id}: left out, held: ${[...heldPick].map(([t, w]) => `${t} (${w})`).join('; ')}; they stay queued`);
   let sel = pickBatch(root, engine, s, queued, { only, tag, max, env, held: heldPick });
@@ -1327,7 +1328,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const gone = new Set([...set.map((l) => l.task), ...tried, ...res.dropped.map((d) => d.task), ...res.deferred.map((d) => d.task)]);
     const qNow = readUnityQueue(root, engine).filter((e) => !gone.has(e.task));
     // Held as the batch will be after boarding (3.00 (k)): a lane built on a batch lane may board, one on a lane outside may not.
-    const nx = qNow.length ? pickBatch(root, engine, s, qNow, { tag, max: cap - set.length, env, held: heldLanes([...set, ...qNow], (() => { try { return deps.board?.() || null; } catch { return null; } })(), holdMod) }) : null;
+    const nx = qNow.length ? pickBatch(root, engine, s, qNow, { tag, max: cap - set.length, env, held: heldLanes(root, [...set, ...qNow], (() => { try { return deps.board?.() || null; } catch { return null; } })(), holdMod) }) : null;
     const cands = !nx || nx.error || nx.alone ? [] : nx.lanes;
     if (!cands.length) break;
     for (const l of cands) tried.add(l.task);
@@ -1410,7 +1411,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   // The lanes the next train would take after `group`: the same pick, without the ones that would be deferred or dropped.
   const nextLanes = (group) => {
     const inIt = new Set(group.map((l) => l.task));
-    const nx = pickBatch(root, engine, s, readUnityQueue(root, engine).filter((e) => !inIt.has(e.task)), { env, held: heldPick });
+    const rest = readUnityQueue(root, engine).filter((e) => !inIt.has(e.task));
+    const nx = pickBatch(root, engine, s, rest, { env, held: heldLanes(root, rest, board, holdMod) });
     return nx.error ? [] : laneStates(nx.lanes, { repo, target, board, holdMod, L }).filter((x) => !x.defer && !x.drop).map((x) => x.lane);
   };
   const aheadBegin = (group, landLabel) => {
@@ -2186,8 +2188,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
         // 2.96 (c3): a hold set since the pick counts until the land run starts: the lane is left out (not handed back, not blamed)
         // and the round starts again with the lanes left, as any changed set (its rules green no longer stands).
-        if (!st.byName && st.step !== 'probe' && holdMod) {
-          const now = heldLanes(group, (() => { try { return deps.board?.() || null; } catch { return null; } })(), holdMod);
+        if (!st.byName && st.step !== 'probe') {
+          const now = heldLanes(root, group, (() => { try { return deps.board?.() || null; } catch { return null; } })(), holdMod);
           if (now.size) { leaveOutHeld(now); const rest = round.filter((l) => live.has(l.task) && !res.landed.includes(l.task)); if (rest.length) pending.unshift(rest); break; }
         }
         res.rounds += 1;
@@ -2427,6 +2429,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   // 2.96 (c1): a held lane is a third, listed once (held: from the board now, else the last train's record).
   const inTrain = new Set(st.running?.lanes || []);
   const hd = held || new Map(Object.entries(readJson(heldFile(root, engine)) || {}).map(([t, h]) => [t, h?.why || 'held']));
+  for (const e of st.queue) { const f = heldAt(root, e.task); if (f) hd.set(e.task, f); else if (/^(train hold|blocked until)/.test(hd.get(e.task) || '')) hd.delete(e.task); } // 3.20 (h): read now
   const heldQ = st.queue.filter((e) => hd.has(e.task) && !inTrain.has(e.task));
   const waiting = st.queue.filter((e) => !inTrain.has(e.task) && !hd.has(e.task));
   const row = (e) => `  ${e.task}  ${e.agent || '?'}  ${e.branch} at ${short(e.head)} (queued ${String(e.at).slice(0, 16)})${e.tag ? `  tag ${e.tag}` : ''}${e.alone ? '  alone' : ''}`;
@@ -2466,6 +2469,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
     lines.push(`Last train took ${Math.round(m.total)} min: ${named.map((p) => `${p[0]} ${Math.round(p[1])}${p[2] ? ` (${p[2]})` : ''}`).join(', ') || 'no named part'}${rest >= 1 ? `; the rest ${rest}` : ''}.`);
   }
   if (st.last && !st.running) lines.push(`Last ${L} train ${st.last.id} (${String(st.last.at || '').slice(0, 16)}): ${st.last.message}${st.last.batch ? ` [batch ${st.last.batch}]` : ''}`);
+  { const g = cancelGap(root, engine, tcfg); if (g) lines.push(`${L}: ${cancelGapWhy(g)}.`); }
   if (!quiet) { try { lines.push(autoLine(root, engine)); } catch { /* the queue lines stand */ } }
   { const nj = rulesIdleLine(root, engine); if (nj) lines.push(nj); }
   { const ah = aheadLine(root, engine); if (ah) lines.push(ah); }

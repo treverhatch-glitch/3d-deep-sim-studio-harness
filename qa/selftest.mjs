@@ -5503,6 +5503,14 @@ if (inShard('selftest-320k')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (h): a lane held off trains; no pick before a hold applies; the auto-start gap after a cancel.
+if (inShard('selftest-320h')) {
+  const dir = copyRepo();
+  const { selftest320H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320h.mjs')).href);
+  await selftest320H({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.10 (y): the train bench's pure parts (arrivals, the report, kept shards, the table).
 if (inShard('selftest-310y')) {
   const dir = copyRepo();
