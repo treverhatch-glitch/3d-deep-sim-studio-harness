@@ -1,8 +1,9 @@
-// Small helpers that several harness and scripts files defined identically, kept once. To add one:
-//  - only a body that 3 or more files define the same way (whitespace, comments and own names aside);
-//  - node: built-ins only, never an import from another harness file (a leaf: it cannot make a cycle);
+// Small helpers that several harness and scripts files need, kept once. Rules since 3.2:
+//  - one helper per job: a local copy that differs only in a buffer size, a default or a name uses the helper here;
+//    a difference that a call site depends on stays its own export and says so in its comment;
+//  - node: built-ins only, never an import from another harness file (a leaf: it cannot make a cycle); what needs
+//    the safe file writes is in harness/fsafe.mjs (readJson, writeJson);
 //  - a helper that read one local constant of its file is a factory taking it (flagOf(argv));
-//  - a variant that differs in any token is its own export, never an option on an existing one.
 //  - a file that must load alone keeps its own copy (hooks-upgrade-hint, upgrade-baseline, upgrade-preflight).
 
 import crypto from 'node:crypto';
@@ -83,6 +84,12 @@ export const gitInDirOf = (dir) => (...a) => spawnSync('git', a, { cwd: dir, enc
 
 // Factory over root. Local names it replaced: g, git.
 export const gitInRootOf = (root) => (...a) => spawnSync('git', a, { windowsHide: true, cwd: root, encoding: 'utf8' });
+
+// Git in a folder: the spawnSync result (text, up to 256 MB of output). The one git helper for `(cwd, ...args)`.
+export const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+
+// A git command's trimmed output, '' when it failed.
+export const gitOut = (cwd, ...args) => { const r = git(cwd, ...args); return r.status === 0 ? String(r.stdout || '').trim() : ''; };
 
 // Local names it replaced: git.
 export const gitMax64 = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -247,3 +254,30 @@ export function freeDiskGb(root, statfs = (p) => fs.statfsSync(p)) {
 
 /** A name glob (`*` any run, `?` one character) as a whole-name regexp. */
 export const nameGlobRe = (pat) => new RegExp(`^${String(pat).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
+
+// A number from a setting: missing, blank or not a number gives d. The one number reader.
+export const num = (v, d) => { const t = String(v ?? '').trim(); const n = Number(t); return t !== '' && Number.isFinite(n) ? n : d; };
+
+// As num, and a negative number gives d too.
+export const numPos = (v, d) => { const n = num(v, null); return n !== null && n >= 0 ? n : d; };
+
+// Text on one line, at most n characters, ending in an ellipsis when cut.
+export const cut = (s, n = 110) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+// The first k of a list, then how many more.
+export const listCut = (items, k = 6) => (items.length <= k ? items.join(', ') : `${items.slice(0, k).join(', ')} +${items.length - k} more`);
+
+// The median (the mean of the middle two for an even count); null for an empty list.
+export const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// The q-quantile by nearest rank (q in 0..1); null for an empty list.
+export const pctl = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))] : null; };
+
+// One decimal.
+export const r1 = (x) => Math.round(x * 10) / 10;
+
+// Forward slashes, on every platform.
+export const slash = (p) => String(p ?? '').replace(/\\/g, '/');
+
+// A promise that resolves after ms.
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

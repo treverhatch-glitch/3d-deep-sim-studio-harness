@@ -396,3 +396,6 @@ export function sweepTempsDeep(roots, { maxAgeMs = 5 * 60000, depth = 4, dryRun 
   for (const root of roots) walk(root, root, depth);
   return out;
 }
+
+/** Writes v as pretty JSON through writeAtomic, making the folder first. Throws as writeAtomic does. */
+export function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, `${JSON.stringify(v, null, 2)}\n`); }
