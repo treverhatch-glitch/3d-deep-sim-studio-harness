@@ -21,7 +21,7 @@ import { LIMIT_STOP } from './budget.mjs';
 import { claim as claimLock, status as lockStatus } from './lock.mjs';
 import { selfIdentity, liveAs, recordAlive } from './proc-identity.mjs';
 import { harnessCaused, handBackKind } from './handback-kind.mjs';
-import { git, gitInDirOf } from './helpers.mjs';
+import { git, gitInDirOf, fileSafe } from './helpers.mjs';
 import { readJson as read, sleepMs as sleep } from './fsafe.mjs';
 
 // 2.79 (b): a record that carries the writer's start identity is judged by it (proc-identity.mjs liveAs): a reused pid is not alive.
@@ -32,7 +32,7 @@ async function stateDir() {
   return path.join(mainRoot(), '.studio');
 }
 const doneDir = (dir) => path.join(dir, 'done-running');
-const safe = (id) => String(id).replace(/[^\w.-]/g, '_');
+const safe = (id) => fileSafe(id);
 
 /** task done is running for this task (called by the CLI before the checks start). */
 export async function markDoneRunning(task, agent, { dir } = {}) {

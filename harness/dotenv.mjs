@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { sha1Hex } from './helpers.mjs';
 
 /**
  * 2.73.1 (B-60): who a shell is comes from the session, never from the studio's shared .env. The launcher sets these for
@@ -83,7 +84,7 @@ export function parseEnvText(text) {
 export function readEnvFile(file) {
   try { return parseEnvText(fs.readFileSync(file, 'utf8')); } catch { return {}; }
 }
-export const valueHash = (v) => crypto.createHash('sha1').update(String(v)).digest('hex').slice(0, 10);
+export const valueHash = (v) => sha1Hex(String(v), 10);
 /** The file's version for "did it change": mtime and size, or null when there is no file. */
 export function envFileSig(file) {
   try { const st = fs.statSync(file); return `${Math.round(st.mtimeMs)}:${st.size}`; } catch { return null; }

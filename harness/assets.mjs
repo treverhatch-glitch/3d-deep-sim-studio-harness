@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { addRef } from './refs.mjs';
-import { failExit as fail, flagValueOf, positionalOf, relPosix, sha256File } from './helpers.mjs';
+import { failExit as fail, flagValueOf, positionalOf, relPosix, sha256File, isoDay } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 
 export const MANIFEST = path.join(REPO_ROOT, 'studio', 'assets', 'manifest.json');
@@ -157,7 +157,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const flag = flagValueOf(argv);
   const pos = positionalOf(argv);
   const [cmd = 'list', a1] = pos;
-  const gen = flag('generated') ? { tool: flag('generated').split(':')[0], model: flag('generated').split(':').slice(1).join(':') || null, prompt: flag('prompt') || null, terms: flag('terms') || null, at: new Date().toISOString().slice(0, 10) } : null;
+  const gen = flag('generated') ? { tool: flag('generated').split(':')[0], model: flag('generated').split(':').slice(1).join(':') || null, prompt: flag('prompt') || null, terms: flag('terms') || null, at: isoDay() } : null;
   if (cmd === 'add') {
     const r = await addAsset({ source: a1, use: flag('use'), owner: flag('owner') || '', licence: flag('licence') || flag('license') || '', origin: flag('source') || '', by: flag('by') || '', game: flag('game') || '', feature: flag('feature') || '', author: flag('author') || '', credit: flag('credit') || '', madeBy: flag('made-by') || '', generated: gen, pack: flag('pack') || 'own' });
     if (!r.ok) fail(r.message);

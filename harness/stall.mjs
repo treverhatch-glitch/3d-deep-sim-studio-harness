@@ -28,7 +28,7 @@ import { mainOf, snapshotDirty, notTheSessions } from './drift-baseline.mjs';
 
 import { streamUsages } from './futility.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
-import { jsonFileOf, normRel as norm, num } from './helpers.mjs';
+import { jsonFileOf, normRel as norm, num, fileSafe, sha1Hex } from './helpers.mjs';
 import { readJson } from './fsafe.mjs';
 export { PLANNING_ROLES };
 /** The no-progress limit for a planning session on this model, and why: STUDIO_STALL_PLAN_MIN, else the pool's "stallMin" in studio/models.json (matched by model or "match"), else 20 for a top-tier model (slow to its first write), else 8. { min, why } */
@@ -151,7 +151,7 @@ export function progressFingerprint(agent, cwd = REPO_ROOT, events = readRecentE
     times.sort();
   }
   const ev = events.filter((e) => e.agent === agent && /^(task\.|verdict\.|visual\.)/.test(e.type || '')).length;
-  return crypto.createHash('sha1').update(`${head}\n${times.join('\n')}\n${ev}`).digest('hex');
+  return sha1Hex(`${head}\n${times.join('\n')}\n${ev}`);
 }
 
 /**
@@ -339,7 +339,7 @@ export function stallEndOf(agent, startedAt) {
 // Files the harness writes for any task, and regression replays: never "out of scope".
 const DRIFT_SCOPE_ALWAYS = ['studio/NEXT.md', 'studio/DONE.md', 'studio/CURRENT_TASK.md', 'studio/handoffs', 'studio/notes', 'studio/daily', 'studio/logs', 'studio/producer', 'qa/regressions'];
 const DRIFT_DIR = path.join(STUDIO_STATE_DIR, 'drift');
-const driftFile = (agent) => path.join(DRIFT_DIR, `${String(agent).replace(/[^\w.-]/g, '_')}.json`);
+const driftFile = (agent) => path.join(DRIFT_DIR, `${fileSafe(agent)}.json`);
 export function readDrift(agent) {
   try { return JSON.parse(fs.readFileSync(driftFile(agent), 'utf8')); } catch { return null; }
 }
@@ -347,7 +347,7 @@ const advisor = { fn: null };
 /** The advisory hook (needs STUDIO_DRIFT_ADVISOR=on): fn({ session, signal, detail }) -> a short note. */
 export function setDriftAdvisor(fn) { advisor.fn = typeof fn === 'function' ? fn : null; }
 
-const h8 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
+const h8 = (s) => sha1Hex(String(s), 12);
 /** A failure's output, normalised: numbers, times, hex ids and drive letters don't make it "different". */
 export function failureSignature(text, lines = 40) {
   const tail = String(text || '').replace(/\r/g, '').trimEnd().split('\n').slice(-lines).join('\n');
@@ -447,7 +447,7 @@ export function driftCheck(session, { cwd = REPO_ROOT, now = Date.now(), events,
     st.seen = Math.max(st.seen, t);
     for (const id of (Array.isArray(v.meta?.failed) ? v.meta.failed : []).map(String)) {
       let out = '';
-      try { out = fs.readFileSync(path.join(cwd, '.studio', 'gates', 'out', `${id.replace(/[^\w.-]/g, '_')}.log`), 'utf8'); } catch {}
+      try { out = fs.readFileSync(path.join(cwd, '.studio', 'gates', 'out', `${fileSafe(id)}.log`), 'utf8'); } catch {}
       const key = `${id}#${out ? failureSignature(out) : 'no-output'}`;
       st.fails[key] = (st.fails[key] || 0) + 1;
       if (st.fails[key] >= sameFail) raise('gate-loop', `gate ${id} failed ${st.fails[key]} times with the same output in this session`, { gate: id, signature: key.split('#')[1], count: st.fails[key] });

@@ -11,11 +11,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
-import { flagOf } from './helpers.mjs';
+import { escapeRe, flagOf } from './helpers.mjs';
 import { enginesConfig } from './engine-tracks.mjs';
 import { globRe } from './merge-lane.mjs';
 
-const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const git = (repo, args, input) => spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: repo, windowsHide: true, maxBuffer: 64 * 1024 * 1024, ...(input !== undefined ? { input } : {}) });
 
 /** engines.<x>.switches checked: { files, name, on, total, task } (compiled), { bad: why }, or null when unset. */
@@ -50,8 +49,8 @@ function repoOf(engine, root) {
 
 /** The open task that switches `name`: the studio's regex, else a title with the word "switch" and the name as a whole word. */
 export function switchTaskOf(name, open = [], taskRe = null) {
-  const re = taskRe ? new RegExp(taskRe.split('{name}').join(esc(name)), 'i') : null;
-  const word = new RegExp(`(^|[^A-Za-z0-9_])${esc(name)}($|[^A-Za-z0-9_])`, 'i');
+  const re = taskRe ? new RegExp(taskRe.split('{name}').join(escapeRe(name)), 'i') : null;
+  const word = new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(name)}($|[^A-Za-z0-9_])`, 'i');
   const t = open.find((x) => (re ? re.test(x.title) : /\bswitch(es|ed|ing)?\b/i.test(x.title) && word.test(x.title)));
   return t ? { id: t.id, title: t.title } : null;
 }

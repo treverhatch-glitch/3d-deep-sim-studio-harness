@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LAYERS } from './bible.mjs';
 import { readJson } from './fsafe.mjs';
-import { cut } from './helpers.mjs';
+import { cut, switchOf } from './helpers.mjs';
 
 export const VISION_HEADING = "## The designer's vision for this task (studio/bible, signed)";
 /** The task types whose work a player sees (the card is for these, and the scorecard counts them). */
@@ -29,7 +29,8 @@ const countWords = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).lengt
 export const sentences = (text, n) => (String(text || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*(\s|$)/g) || []).slice(0, n).join('').trim();
 
 /** The card switch and cap: STUDIO_VISION_CARD (off removes it), STUDIO_VISION_CARD_WORDS (default 300). */
-export const visionCardOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_VISION_CARD || '').trim());
+export const visionCardOn = switchOf('STUDIO_VISION_CARD');
+
 export const visionCardWords = (env = process.env) => { const n = Number(env.STUDIO_VISION_CARD_WORDS); return Number.isFinite(n) && n >= 40 ? Math.floor(n) : 300; };
 
 /**

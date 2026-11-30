@@ -18,7 +18,7 @@ import { focusFromLog, normTestPath } from './train-focus.mjs';
 import { testRngFacts, gameFolder } from './test-rng.mjs';
 import { portCollision, portCollisionWhy } from './test-ports.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
-import { flagOf, isOff as off, numPos as num } from './helpers.mjs';
+import { flagOf, isOff as off, numPos as num, switchOf, readJsonl } from './helpers.mjs';
 
 export const FLAKES_REL = '.studio/flakes.jsonl';
 export const QUARANTINE_REL = 'studio/quarantine.json';
@@ -29,15 +29,14 @@ export const FLAKY = Object.freeze(['load-flake', 'seed-flake', 'intermittent', 
 export const LOAD_SENSITIVE_REL = '.studio/load-sensitive.json';
 const DAY = 86400000;
 
-export const triageOn = (env = process.env) => !off(env.STUDIO_FLAKE_TRIAGE);
+export const triageOn = switchOf('STUDIO_FLAKE_TRIAGE');
+
 export function flakeRules(env = process.env) {
   return { after: Math.max(1, Math.floor(num(env.STUDIO_FLAKE_QUARANTINE_AFTER, 3))), days: num(env.STUDIO_FLAKE_WINDOW_DAYS, 7), maxFiles: Math.max(1, Math.floor(num(env.STUDIO_FLAKE_MAX_FILES, 5))), waitMin: num(env.STUDIO_FLAKE_WAIT_MIN, 10) };
 }
 
 /** The labels recorded so far (newest last). */
-export function readFlakes(root) {
-  try { return fs.readFileSync(path.join(root, FLAKES_REL), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
-}
+export const readFlakes = (root) => readJsonl(path.join(root, FLAKES_REL));
 function appendFlake(root, row) {
   const f = path.join(root, FLAKES_REL);
   fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -214,7 +213,7 @@ export function collisionWaitExcuse(a = {}) {
  * by STUDIO_GAME_GATE_TIMEOUT_MS; a timeout can't be split by file, so `attribute` falls back to per-file runs), and the red
  * budget (STUDIO_TRAIN_RED_BUDGET_MIN) is checked before every run.
  */
-export const togetherOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_FLAKE_TOGETHER ?? '').trim());
+export const togetherOn = switchOf('STUDIO_FLAKE_TOGETHER');
 
 /**
  * Which files of a group run failed, from that run's output: { ok: true, failing, passing } or { ok: false, why } when it

@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { untrustedBlock } from './untrusted.mjs';
+import { sha1Hex } from './helpers.mjs';
 
 /** Failure events (the kinds `npm run learn` counts as "keeps happening"). */
 export const FAILURE_KINDS = /^(task\.not_done|task\.forced|task\.reopened|route\.exhausted|watch\.alert|task\.refused)$/;
@@ -48,7 +49,7 @@ export const read = (rel) => {
   }
 };
 const oneLine = (s) => String(s || '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
-const shortHash = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 6);
+const shortHash = (s) => sha1Hex(String(s), 6);
 const day = (ts) => String(ts || '').slice(0, 10);
 
 /** A lesson's text, normalised, as a short hash: an acceptance covers this exact text (an edit needs a new one). */

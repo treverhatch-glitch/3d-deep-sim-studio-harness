@@ -589,7 +589,7 @@ export function inferLaneAtAdd({ title = '', meta = {} } = {}) {
 }
 
 /** Two lanes clash when any path of one holds a path of the other (or either is the whole game). */
-const pathsClash = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+export const pathsClash = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 export const lanesClash = (a, b) => {
   // 2.78.2 (item 9): regions of one opted-in file don't clash when they don't overlap (harness/lane-regions.mjs).
   const EA = laneEntries(a);

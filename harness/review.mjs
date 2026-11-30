@@ -26,7 +26,7 @@ import { routeChatCompletion, getRouterMatrix } from './route.mjs';
 import { scrub } from './secrets.mjs';
 import { spawnAgentSync } from './launch.mjs';
 import { WORKER_NAME, DECIDER_ROLES, AGENT_SHELL, permittedSetter, mayDecide, actorOf } from './permission.mjs';
-import { flagOf, relPosix } from './helpers.mjs';
+import { flagOf, relPosix, isoDay } from './helpers.mjs';
 import { writeJson } from './fsafe.mjs';
 
 const DIFF_CAP = 24000;
@@ -97,7 +97,7 @@ export function writeReview(g, { model, content }) {
   const verdict = first === 'APPROVE' ? 'approve' : 'request changes';
   // Only the verdict line carries verdict words, so the done-check reads one answer.
   const body = text.replace(/VERDICT\s*:\s*(APPROVE|CHANGES)\s*/i, '').replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
-  const date = new Date().toISOString().slice(0, 10);
+  const date = isoDay();
   const file = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${g.task.id}-${String(model).replace(/[^a-z0-9.-]+/gi, '-')}.md`);
   const out = [
     `model-family: ${modelFamily(model)}`,
@@ -303,7 +303,7 @@ export function recordOutsideReview(id, { by, family, file, text: given = null, 
   const verdict = /^(approve|lgtm)/.test(verdicts.at(-1)) ? 'approve' : 'request changes';
   // Only the header's verdict line carries verdict words, so the done-check reads one answer.
   const body = scrub(text.replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '').trim()).text.replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
-  const date = new Date().toISOString().slice(0, 10);
+  const date = isoDay();
   const label = String(model || by).replace(/[^a-z0-9.-]+/gi, '-');
   const abs = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${id}-${asked ? 'asked' : 'outside'}-${label}.md`);
   const out = [

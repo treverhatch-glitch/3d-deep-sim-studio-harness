@@ -19,11 +19,10 @@ import { recordAlive } from './proc-identity.mjs';
 import { readTrainStatus, trainStatusLine } from './train-status.mjs';
 import { readJson } from './fsafe.mjs';
 import { landedMeasure, landedCounts, tasksOf } from './landings.mjs';
-import { hhmmUtc as hhmm, listCut as cut } from './helpers.mjs';
+import { hhmmUtc as hhmm, listCut as cut, wordCount } from './helpers.mjs';
 
 export const BRIEF_MAX_WORDS = 99;
 export const BRIEF_MARK = () => path.join(STUDIO_STATE_DIR, 'brief-status.json');
-export const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
 
 /** Task titles from the board (studio/NEXT.md and DONE.md), read directly: { id: title }. */
 export function boardTitles(root) {

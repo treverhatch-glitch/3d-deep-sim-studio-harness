@@ -21,7 +21,7 @@ import { writeAtomic, withFileLock, pidAlive, readJson } from '../harness/fsafe.
 import { selfIdentity, liveAs as idAlive } from '../harness/proc-identity.mjs';
 import { applyGateEnv, nodeModulesDrift, porcelainZ } from '../harness/gate-env.mjs';
 import { createFence, fenceLine } from '../harness/gate-output.mjs';
-import { foldCase as norm, sleep, slash } from '../harness/helpers.mjs';
+import { foldCase as norm, sleep, slash, fileSafe, sha1Hex } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'gates.json'), 'utf8'));
@@ -299,7 +299,7 @@ for (const gate of gates) {
   // shell is recorded in the heavy holder's tree for `heavy stop`. Every gate's output goes through a fence
   // (harness/gate-output.mjs): kept whole in .studio/gates/out/<gate>.log, at most its first and last STUDIO_GATE_OUTPUT_LINES (200)
   // lines shown, and a line that looks like run-gates' own ([gates] ..., [verify] ...) is shown as `| [gates] ...`.
-  const outName = `.studio/gates/out/${String(gate.id).replace(/[^\w.-]/g, '_')}.log`;
+  const outName = `.studio/gates/out/${fileSafe(gate.id)}.log`;
   const fence = createFence({ show: compact ? null : (t) => process.stdout.write(t), logName: outName, pick: /^\[game-gates\] WARN game:/ });
   const outTmp = path.join(root, `${outName}.${process.pid}.tmp`);
   const gateEnvFor = gate.id === 'game' && trackRun?.mode === 'by-track' ? { ...process.env, STUDIO_GATE_TRACKS: trackRun.covered.join(',') } : (() => { const e = { ...process.env }; delete e.STUDIO_GATE_TRACKS; return e; })();
@@ -403,7 +403,7 @@ try {
   const em = await import('../harness/error-memory.mjs');
   const task = await em.taskOfOwner(process.env.STUDIO_LOCK_OWNER);
   if (task) {
-    const outOf = (id) => { try { return fs.readFileSync(path.join(root, '.studio', 'gates', 'out', `${String(id).replace(/[^\w.-]/g, '_')}.log`), 'utf8'); } catch { return ''; } };
+    const outOf = (id) => { try { return fs.readFileSync(path.join(root, '.studio', 'gates', 'out', `${fileSafe(id)}.log`), 'utf8'); } catch { return ''; } };
     const seen = await em.observeVerify({ task, rows, outputOf: outOf, cwd: root, head: headAtStart });
     for (const f of seen.fixed) console.log(`[gates] note: remembered the fix of ${f.sub || f.gate}'s red for ${task} (${f.commit}; .studio/error-memory.jsonl)`);
     for (const l of em.seenLinesFor(seen.pending.map((x) => x.key))) console.log(`[gates] ${l}`);
@@ -463,7 +463,7 @@ function trackedSnapshot() {
       const file = e.slice(3);
       let hash = 'gone';
       // The content too: a file changed before the run and rewritten by a check keeps the same status line.
-      if (snap.size < 5000) try { hash = crypto.createHash('sha1').update(fs.readFileSync(path.join(root, file))).digest('hex'); } catch {}
+      if (snap.size < 5000) try { hash = sha1Hex(fs.readFileSync(path.join(root, file))); } catch {}
       snap.set(file, `${e.slice(0, 2)} ${hash}`);
     }
     return snap;
@@ -487,7 +487,7 @@ function checkoutKey(dir) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
   const here = norm(real(dir));
   const own = norm(path.dirname(real(path.join(dir, '.studio')))) === here;
-  return { real: here, file: own ? 'full.json' : `full.${crypto.createHash('sha1').update(here).digest('hex').slice(0, 12)}.json` };
+  return { real: here, file: own ? 'full.json' : `full.${sha1Hex(here, 12)}.json` };
 }
 
 /** The live full verify of this checkout other than this process: its record, or null (none, or stale). */

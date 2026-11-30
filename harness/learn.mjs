@@ -24,7 +24,7 @@ import { signature, shape, signatureKey, signatureId, FAILURE_TYPES, readChanges
 import { parseNextQueue, addTask, HANDOFF_DIR } from './task.mjs';
 import { taskType } from './done-check.mjs';
 import { ownerType } from './reclassify.mjs';
-import { doneExit as done, sha256Hex as sha, stampCompact } from './helpers.mjs';
+import { doneExit as done, sha256Hex as sha, stampCompact, isoDay } from './helpers.mjs';
 
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'task', 'tasks', 'after', 'since', 'when', 'not', 'was', 'has', 'have', 'its', 'are', 'but', 'agent']);
 const keywords = (s) => [...new Set(String(s).toLowerCase().match(/[a-z][a-z-]{3,}/g) || [])].filter((w) => !STOP.has(w));
@@ -344,7 +344,7 @@ export function pruneBackups({ from = process.env.STUDIO_BACKUP_DIR, keep = 30 }
 
 /** Once a day from the HUB: rewrite LEARNED.md, and back up if STUDIO_BACKUP_DIR is set. */
 export function learnIfDue() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay();
   if (readRecentEvents(5000).some((e) => e.type === 'learn.written' && String(e.ts).startsWith(today))) return null;
   let cycle = null;
   try {

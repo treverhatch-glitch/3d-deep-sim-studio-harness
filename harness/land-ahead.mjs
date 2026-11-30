@@ -21,7 +21,7 @@ import { machineProfile } from './heavy-budget.mjs';
 import { selfIdentity } from './proc-identity.mjs';
 import { gateConfig, parallelUse, runGateChild } from './engine-gates.mjs';
 import { diskBudget } from './machine.mjs';
-import { git, sleep as pause, stdoutOf as out, short8 as short } from './helpers.mjs';
+import { git, sleep as pause, stdoutOf as out, short8 as short, sha1Hex } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const { fileOf, clear, endWith } = aheadFiles('land-ahead');
@@ -51,7 +51,7 @@ function toldCovers(ahead = {}, mine = {}) {
 /** The engine settings that are not one gate's own (land command, folders) nor this switch: one print. */
 function settingsPrint(cfg = {}) {
   const keep = Object.keys(cfg || {}).filter((k) => !['land', 'landMany', 'cwd', 'gateWorktree', 'folder', 'gates', 'landAhead'].includes(k)).sort();
-  return crypto.createHash('sha1').update(JSON.stringify(keep.map((k) => [k, cfg[k]]))).digest('hex').slice(0, 16);
+  return sha1Hex(JSON.stringify(keep.map((k) => [k, cfg[k]])), 16);
 }
 
 /** Should the train say anything about it: the switch is on or a second gate is configured. */

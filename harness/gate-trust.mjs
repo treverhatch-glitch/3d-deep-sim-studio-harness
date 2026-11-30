@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { signPayload, checkSignature, git, under } from './verify-key.mjs';
-import { foldCase as norm, sha256Hex } from './helpers.mjs';
+import { foldCase as norm, sha256Hex, sha1Hex } from './helpers.mjs';
 import { readJson as read } from './fsafe.mjs';
 
 export const realPath = (p) => { try { return norm(fs.realpathSync.native(p)); } catch { return norm(path.resolve(p)); } };
@@ -264,7 +264,7 @@ export function ignoredSnapshot(root, paths = []) {
 }
 
 const GEN_DIR = path.join('gates', 'generated'); // under .studio/
-const genFile = (studioDir, root) => path.join(studioDir, GEN_DIR, `${crypto.createHash('sha1').update(realPath(root)).digest('hex').slice(0, 16)}.json`);
+const genFile = (studioDir, root) => path.join(studioDir, GEN_DIR, `${sha1Hex(realPath(root), 16)}.json`);
 /** The files an earlier verify in this checkout wrote as its checks' output: { rel: [size, mtimeMs] } (empty when none). */
 export function readGenerated(studioDir, root) {
   try { const j = JSON.parse(fs.readFileSync(genFile(studioDir, root), 'utf8')); return j && realPath(j.root || '') === realPath(root) && j.files && typeof j.files === 'object' ? j.files : {}; } catch { return {}; }

@@ -19,7 +19,7 @@ import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { postAsk } from './ask-post.mjs';
-import { flagOf, git, gitOut, num } from './helpers.mjs';
+import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs';
 
@@ -1280,7 +1280,7 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
  * call; failing checks queue nothing and the reason goes on the task once. STUDIO_ENGINE_AUTO_QUEUE=off turns it off.
  */
 const ENGINE_AUTO_QUEUED = () => path.join(LINE_DIR(), 'engine-auto-queued.json');
-export const engineAutoQueueOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_ENGINE_AUTO_QUEUE ?? '').trim());
+export const engineAutoQueueOn = switchOf('STUDIO_ENGINE_AUTO_QUEUE');
 
 /**
  * The ready hand-backs of the last `windowMs` (3 h): [{ task, agent, at, note }], newest per task, from task.paused events

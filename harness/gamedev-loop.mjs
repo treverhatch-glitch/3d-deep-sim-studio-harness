@@ -11,11 +11,11 @@
  * landing,tiers,review,cycle skips steps. State: .studio/gamedev.json.
  */
 import fs from 'node:fs';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { STUDIO_STATE_DIR, REPO_ROOT, readRecentEvents } from './event.mjs';
 import { landedMeasure, landedTasks } from './landings.mjs';
 import { readJson as read } from './fsafe.mjs';
+import { sha1Hex } from './helpers.mjs';
 
 const FILE = () => path.join(STUDIO_STATE_DIR, 'gamedev.json');
 const skip = (k) => String(process.env.STUDIO_GAMEDEV_SKIP || '').split(',').map((s) => s.trim()).includes(k);
@@ -163,7 +163,7 @@ export async function gamedevPass(now = Date.now(), { events = readRecentEvents(
     // in this loop's own state; filed, duplicate or refused all count as the attempt. One quiet telemetry line a day.
     if (unchanged.length) {
       const day = Math.floor(now / 86400000);
-      const setKey = createHash('sha1').update([...unchanged].sort().join('|')).digest('hex').slice(0, 16);
+      const setKey = sha1Hex([...unchanged].sort().join('|'), 16);
       st.reviewSets = Object.fromEntries(Object.entries(st.reviewSets || {}).filter(([, v]) => v?.day >= day - 1));
       if (!st.reviewSets[setKey] || st.reviewSets[setKey].day !== day) {
         if (mayFile(st, 'review:unchanged', now)) {

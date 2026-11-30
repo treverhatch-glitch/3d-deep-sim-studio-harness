@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { readRecentEvents } from './event.mjs';
 import { weightedTokens } from './budget.mjs';
 import { harnessCaused } from './busy.mjs';
-import { argAfterOf } from './helpers.mjs';
+import { argAfterOf, isoDay } from './helpers.mjs';
 import { landedMeasure, landedTasks, landedCounts, landedText } from './landings.mjs';
 
 export const TARGETS = { refusalsPerLanding: 1.5, harnessCausedShare: 0.05 };
@@ -230,7 +230,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const dir = flag('--write') || (a.includes('--write') ? process.env.STUDIO_RESULTS_DIR : null);
   if (dir) {
     fs.mkdirSync(dir, { recursive: true });
-    const f = path.join(dir, `HEALTH-${new Date().toISOString().slice(0, 10)}.md`);
+    const f = path.join(dir, `HEALTH-${isoDay()}.md`);
     fs.writeFileSync(f, text);
     console.log(`Written: ${f}`);
   }

@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROOF_KINDS as ENGINE_PROOF_KINDS, INFRA_KINDS as ENGINE_INFRA_KINDS } from './engine-proof.mjs';
+import { fileSafe } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -138,7 +139,7 @@ export function engineFix(kind, engine = 'unity') {
 
 const TIMEOUT = /\btimed out\b|\bETIMEDOUT\b|\bSIGTERM\b.*\btimeout\b/i;
 
-const safeId = (id) => String(id).replace(/[^\w.-]/g, '_');
+const safeId = (id) => fileSafe(id);
 
 /** The entry for one game check id (game:qa, engine:web/x, game:unit …), or null. */
 export function gameKindFix(id) {

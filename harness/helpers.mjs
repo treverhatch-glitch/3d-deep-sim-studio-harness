@@ -88,7 +88,7 @@ export const gitInRootOf = (root) => (...a) => spawnSync('git', a, { windowsHide
 export const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
 
 // A git command's trimmed output, '' when it failed.
-export const gitOut = (cwd, ...args) => { const r = git(cwd, ...args); return r.status === 0 ? String(r.stdout || '').trim() : ''; };
+export const gitOut = (cwd, ...args) => gitText(cwd, ...args).trim();
 
 // Local names it replaced: git.
 export const gitMax64 = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -325,3 +325,34 @@ export function parseUntil(text, { now = Date.now(), zone = 'UTC' } = {}) {
   if (!Number.isFinite(ms) || Number(H) > 23 || Number(Mi) > 59) return { error: 'not a time of day' };
   return { ms, next, off, zone: off === null ? zone : null };
 }
+
+// A git command's stdout as it came, '' when it failed.
+export const gitText = (cwd, ...args) => { const r = git(cwd, ...args); return r.status === 0 ? String(r.stdout || '') : ''; };
+
+// As git, with the GIT_* repository variables of a hook or a parent git left out of the environment.
+export const gitClean = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv(), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+
+// A setting switch on unless the variable says off/0/false/no: export const xOn = switchOf('STUDIO_X'). Local names it replaced: xOn.
+export const switchOf = (name) => (env = process.env) => !isOff(env[name]);
+
+
+// The sha-1 hex of text or bytes, cut to n characters. For short ids and cache keys, not for security.
+export const sha1Hex = (data, n = 40) => crypto.createHash('sha1').update(data).digest('hex').slice(0, n);
+
+// The UTC day of a time, YYYY-MM-DD.
+export const isoDay = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
+
+// A name safe for a file name: anything but letters, digits, "_", "." and "-" becomes "_".
+export const fileSafe = (s) => String(s).replace(/[^\w.-]/g, '_');
+
+// The JSON lines of a file as a list; a line that is not JSON is skipped, an unreadable file gives [].
+export const readJsonl = (f) => { try { return fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+
+// How many whitespace-separated words a text has.
+export const wordCount = (s) => (String(s || '').match(/\S+/g) || []).length;
+
+// The first n words of a text on one line, then an ellipsis when cut.
+export const firstWords = (s, n) => { const w = String(s || '').replace(/\s+/g, ' ').trim().split(' '); return w.length <= n ? w.join(' ') : `${w.slice(0, n).join(' ')}…`; };
+
+// Is a setting on: on, 1, true or yes (any case).
+export const isOn = (v) => /^(on|1|true|yes)$/i.test(String(v ?? '').trim());

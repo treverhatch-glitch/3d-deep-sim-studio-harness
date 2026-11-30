@@ -65,11 +65,11 @@ import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
-import { stdoutOf as out, strList as strs, relPosix, git, slash } from './helpers.mjs';
+import { stdoutOf as out, strList as strs, relPosix, git, slash, switchOf } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
-export const trainOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN || ''));
+export const trainOn = switchOf('STUDIO_TRAIN');
 
 // ---- the queue ----------------------------------------------------------------------------------
 
@@ -1151,11 +1151,13 @@ function recheckWords(ctx, n) {
 }
 
 /** STUDIO_TRAIN_LAND_PREFIX (default on): once a culprit is named, verify and land the green prefix before it. */
-export const landPrefixOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_LAND_PREFIX || '').trim());
+export const landPrefixOn = switchOf('STUDIO_TRAIN_LAND_PREFIX');
+
 /** A lane that gained only merges of main after its check closes as landed (STUDIO_TRAIN_CLOSE_MAIN_MERGES, default on). */
-export const closeMainMergesOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_CLOSE_MAIN_MERGES || '').trim());
+export const closeMainMergesOn = switchOf('STUDIO_TRAIN_CLOSE_MAIN_MERGES');
+
 /** A tier-A lane whose tip changes no file against main lands without a verify (STUDIO_TRAIN_EMPTY_DIFF, default on). */
-export const emptyDiffOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_EMPTY_DIFF || '').trim());
+export const emptyDiffOn = switchOf('STUDIO_TRAIN_EMPTY_DIFF');
 
 /**
  * The culprit at 0-based index k > 0 was handed back. Verify main + the lanes before it in full; green: land them now

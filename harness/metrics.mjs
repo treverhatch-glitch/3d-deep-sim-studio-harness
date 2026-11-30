@@ -30,7 +30,7 @@ const family = (model) => {
 };
 
 /** Overlap in ms between [a0, a1] and [b0, b1]. */
-const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+export const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
 /** Spans when the studio was stopped (studio.stopped → studio.resumed). */
 function stoppedSpans(events, end) {

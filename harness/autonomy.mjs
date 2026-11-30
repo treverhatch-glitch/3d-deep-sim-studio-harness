@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { weightedTokens, cacheReadWeight } from './token-weight.mjs';
-import { buildAttempts } from './metrics.mjs';
-import { escapeRe as reEsc, flagOf, pad2 as pad, pushToOf, tsMs as ts, num, zoneOffsetMin, zoneParts } from './helpers.mjs';
+import { buildAttempts, overlap } from './metrics.mjs';
+import { escapeRe as reEsc, flagOf, pad2 as pad, pushToOf, tsMs as ts, num, zoneOffsetMin, zoneParts, isoDay } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { readJson } from './fsafe.mjs';
 
@@ -551,7 +551,6 @@ export function orchestratorOf(e, isPersonName) {
   if (e.type !== 'conductor.note' && !rec && who !== 'conductor' && isPersonName(who)) return null;
   return { who, kind, type: e.type };
 }
-const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 function runningMs(a, b, runs, halts) {
   let ms = 0;
   for (const [r0, r1] of runs) {
@@ -757,7 +756,7 @@ export function buildAutonomy(events, { now = Date.now(), days = DEFAULT_AUTONOM
     tiers,
     zone: z,
     tokenWork: work,
-    tasks: landed.map((l) => ({ task: l.task, landed: new Date(l.at).toISOString(), landedLocal: localStamp(l.at, z.zone), ...(localDate(l.at, z.zone) !== new Date(l.at).toISOString().slice(0, 10) ? { landedUtcDate: new Date(l.at).toISOString().slice(0, 10) } : {}), handsFree: l.handsFree, forced: l.forced, escaped: l.escaped, viaTrain: l.viaTrain, people: [...l.people] })),
+    tasks: landed.map((l) => ({ task: l.task, landed: new Date(l.at).toISOString(), landedLocal: localStamp(l.at, z.zone), ...(localDate(l.at, z.zone) !== isoDay(l.at) ? { landedUtcDate: isoDay(l.at) } : {}), handsFree: l.handsFree, forced: l.forced, escaped: l.escaped, viaTrain: l.viaTrain, people: [...l.people] })),
     buckets,
   };
 }

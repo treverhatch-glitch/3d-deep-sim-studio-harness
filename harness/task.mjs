@@ -67,7 +67,7 @@ import { capRefusal } from './round-cap.mjs';
 import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWords } from './attempts.mjs';
 import { pinRefusal } from './task-pin.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { gitInRootOf, readTextOrNull as read } from './helpers.mjs';
+import { gitInRootOf, readTextOrNull as read, isOn } from './helpers.mjs';
 
 // The board is the main checkout's (boardRoot): a hand-made lane copy has no link to main's studio/ and would read its own git snapshot.
 export const NEXT_FILE = path.join(boardRoot(), 'studio', 'NEXT.md');
@@ -2002,7 +2002,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'list') {
     // In a launched session (STUDIO_COMPACT_OUTPUT=on) or with --mine: only this agent's tasks; --all prints the whole board.
     const holds = readHolds();
-    if (!flags.all && (flags.mine || /^(on|1|true|yes)$/i.test(process.env.STUDIO_COMPACT_OUTPUT || ''))) {
+    if (!flags.all && (flags.mine || isOn(process.env.STUDIO_COMPACT_OUTPUT))) {
       const role = typeof flags.role === 'string' ? flags.role : process.env.STUDIO_ROLE || null;
       const n = Number(flags.limit || 8);
       const slim = (t) => ({ id: t.id, title: t.title, role: t.role, priority: t.priority, ...(progress(itemsOf(t.id, holds)) ? { checklist: progress(itemsOf(t.id, holds)) } : {}) });

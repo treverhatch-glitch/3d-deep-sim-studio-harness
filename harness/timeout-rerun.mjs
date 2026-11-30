@@ -11,9 +11,10 @@
  * engine runner's failures (NUnit, dotnet test) the same way for the engine train (engines.<x>.timeoutPatterns).
  */
 import { normTestPath, failingTestFiles } from './train-focus.mjs';
+import { switchOf } from './helpers.mjs';
 
 const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
-export const timeoutRerunOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TIMEOUT_RERUN || '').trim());
+export const timeoutRerunOn = switchOf('STUDIO_TIMEOUT_RERUN');
 
 /** A line (or block) that says a test ran out of time, in any of the runners we read. */
 export const TIMEOUT_SIG = /Test timed out in \d+\s*ms|Exceeded timeout of \d+\s*ms|failureType:\s*'testTimeoutFailure'|test timed out after \d+\s*ms|Error: Timeout of \d+\s*ms exceeded/i;

@@ -11,7 +11,7 @@
  */
 import { readRecentEvents } from './event.mjs';
 import { emitOnChange } from './telemetry.mjs';
-import { laneOf, laneList, laneEntries, readHolds, trackOf, stackableOn } from './task-hold.mjs';
+import { pathsClash as meet, laneOf, laneList, laneEntries, readHolds, trackOf, stackableOn } from './task-hold.mjs';
 import { entriesClash } from './lane-regions.mjs';
 import { lanesInFlight, laneChanges, overlaps } from './hotspots.mjs';
 import { mainRoot } from './worktree.mjs';
@@ -38,7 +38,6 @@ export function titleOverlap(a, b) {
   return n / Math.max(A.size, B.size);
 }
 
-const meet = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 /** Ranges as text, joined when they touch: "120-140, 180". */
 export function rangesText(ranges) {
   const s = [...ranges].sort((x, y) => x.start - y.start);

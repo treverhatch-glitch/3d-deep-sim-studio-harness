@@ -21,7 +21,7 @@ import { JOB_KINDS } from './heavy-budget.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs';
-import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll } from './helpers.mjs';
+import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn } from './helpers.mjs';
 
 const rel = (f) => slash(path.relative(REPO_ROOT, f));
 const fwd = (f) => slash(path.resolve(f));
@@ -331,7 +331,6 @@ export function recordFlake(mainRoot, rec) {
 
 // ---- Unity speed ----
 
-const isOn = (v) => /^(on|1|true|yes)$/i.test(String(v || '').trim());
 
 /** The Unity Accelerator (a local cache server): STUDIO_UNITY_ACCELERATOR=<host:port> (default unset: off). { endpoint, namespace } or null; the namespace is the project's Unity version. */
 export function acceleratorConfig(dir, env = process.env) {

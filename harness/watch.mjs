@@ -21,7 +21,7 @@ import { emitOnChange } from './telemetry.mjs';
 import { parseNextQueue, writeNextQueue, pauseTask, addTask, readTaskHandoff, withBoard, releaseLeakedClaim, claimLeakGraceMs, boardChangedAt } from './task.mjs';
 import { holdReason, inAnyTrain, readHolds, afterWaits } from './task-hold.mjs';
 import { queueNotice } from './comm-notice.mjs';
-import { gitOut, minutesOf, numPos } from './helpers.mjs';
+import { gitOut, minutesOf, numPos, isoDay } from './helpers.mjs';
 import { listLocks, release, sweepBrokenLocks } from './lock.mjs';
 import { readJson, writeAtomic, sweepTempsDeep } from './fsafe.mjs';
 import { doneRunning, claimActive, keepClaim } from './busy.mjs';
@@ -174,7 +174,7 @@ export function staleDepPass({ now = Date.now(), dryRun = false, q = parseNextQu
     return s && now - s.at > limit ? { path: [id], s } : null;
   };
   const seen = readJson(file, {});
-  const day = new Date(now).toISOString().slice(0, 10);
+  const day = isoDay(now);
   const lines = [];
   for (const t of waiting.filter((x) => !waited.has(x.id))) {
     const r = walk(t.id, []);

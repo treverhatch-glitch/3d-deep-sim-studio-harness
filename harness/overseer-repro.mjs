@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { clean, readTasks } from './workaround.mjs';
 import { readOverseer } from './overseer.mjs';
-import { stdoutOf as out1 } from './helpers.mjs';
+import { stdoutOf as out1, isoDay } from './helpers.mjs';
 
 const WORKER_ROLES = new Set(['builder', 'qa', 'qa-playtester', 'artist', 'art', 'reviewer', 'tester', 'designer', 'sound', 'writer', 'playtester']);
 const git = (cwd, args, env = process.env) => spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', env, maxBuffer: 32 * 1024 * 1024, windowsHide: true });
@@ -52,7 +52,7 @@ export function reproTestText(t, { commands, by, now = Date.now(), harnessVersio
   return `/**
  * qa/selftest-repro-${idPart(id)}.mjs — a failing reproduction of the studio's harness task ${id}: ${comment(t.title)}
  * Signature \`${comment(t.signature)}\` (${comment(t.sig)}), seen ${Number(t.occurrences) || 0} time(s), first ${comment(t.firstSeen || '?')}, last ${comment(t.lastSeen || '?')}.
- * SCAFFOLD written by \`npm run workaround -- repro ${id} --by ${comment(by)}\` on ${new Date(now).toISOString().slice(0, 10)} (harness ${comment(harnessVersion)}).
+ * SCAFFOLD written by \`npm run workaround -- repro ${id} --by ${comment(by)}\` on ${isoDay(now)} (harness ${comment(harnessVersion)}).
  *
  * What the harness did wrong (as reported): ${(t.why || []).map(comment).join(' | ') || '(not said)'}
  * Evidence (latest first, secrets removed by the studio):

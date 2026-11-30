@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isGitSha, readTextOrNull as readText, sleep as pause } from './helpers.mjs';
+import { isGitSha, readTextOrNull as readText, sleep as pause, switchOf } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 
 export const STAMP_CACHE_MS = 60000;
@@ -93,7 +93,8 @@ export function sameCode(a, b) {
 /** "2.85.0 (1155180a)". */
 export const stampWords = (s) => (s ? `${s.version || '?'} (${String(s.head || '').slice(0, 8) || 'no commit'})` : 'unknown code');
 
-export const selfRestartOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_SUPERVISOR_SELF_RESTART ?? '').trim());
+export const selfRestartOn = switchOf('STUDIO_SUPERVISOR_SELF_RESTART');
+
 /** The systemd user unit `npm run studio:start -- --install` writes for this checkout. */
 export const systemdUnitFile = (root, home = os.homedir()) => path.join(home, '.config', 'systemd', 'user', `studio-${path.basename(root).replace(/[^a-z0-9-]/gi, '-').toLowerCase()}.service`);
 /** What a person runs to restart the supervisor by hand. */

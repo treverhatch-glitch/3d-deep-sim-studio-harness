@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { writeAtomic, pidAlive as alive, readJson } from './fsafe.mjs';
 
-const statusFile = (root, id) => path.join(root, '.studio', 'train', String(id), 'status.json');
+export const statusFile = (root, id) => path.join(root, '.studio', 'train', String(id), 'status.json');
 
 /** Seconds or minutes, in words: "40 s", "12 min", "1 h 5 min". */
 export function durText(ms) {

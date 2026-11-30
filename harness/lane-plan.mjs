@@ -18,7 +18,7 @@ import { laneList, laneEntries, laneOf, inferLaneAtAdd, gameFolders, setHold } f
 import { splitEntry, entriesClash, regionFiles } from './lane-regions.mjs';
 import { parseScope, overlapHistory, firstOverlap } from './plan-waves.mjs';
 import { matchAny } from './merge-lane.mjs';
-import { isOff, normRel as norm } from './helpers.mjs';
+import { isOff, normRel as norm, switchOf } from './helpers.mjs';
 
 const GLOB = /[*?[\]{}]/;
 
@@ -30,7 +30,7 @@ export function lineLanesMode(env = process.env) {
   return 'on';
 }
 /** STUDIO_UNSCOPED_PARALLEL: on (default) | off. */
-export const unscopedParallelOn = (env = process.env) => !isOff(env.STUDIO_UNSCOPED_PARALLEL);
+export const unscopedParallelOn = switchOf('STUDIO_UNSCOPED_PARALLEL');
 
 /**
  * Shared sim code when nothing else says: a cartridge's entry and core files, and a sim folder's core, shared systems

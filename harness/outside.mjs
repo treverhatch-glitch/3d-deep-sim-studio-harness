@@ -15,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { boardRoot, emitEvent, actor } from './event.mjs';
 import { readJson, writeAtomic, withFileLock } from './fsafe.mjs';
-import { agoText, cut, slash } from './helpers.mjs';
+import { agoText, cut, slash, fileSafe } from './helpers.mjs';
 
 export const OUTSIDE_ROLE = 'outside';
 export const OUTSIDE_HOLD = 'it is outside work: the harness starts no session for it and no train takes it; its runner delivers it (npm run task -- outside list)';
@@ -148,7 +148,7 @@ async function runChecks(root, id, kind, cfg) {
   for (const k of ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK']) delete env[k];
   const res = [];
   for (const [i, c] of list.entries()) {
-    const name = String(c.name || `check-${i + 1}`).replace(/[^\w.-]/g, '_').slice(0, 60);
+    const name = fileSafe(c.name || `check-${i + 1}`).slice(0, 60);
     const log = path.join(box, 'checks', `${name}.log`);
     fs.mkdirSync(path.dirname(log), { recursive: true });
     const cmd = c.run.replaceAll('{inbox}', `"${path.join(box, 'files')}"`).replaceAll('{manifest}', `"${path.join(box, 'manifest.json')}"`);

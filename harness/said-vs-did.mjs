@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
+import { gitText } from './helpers.mjs';
 
 export const CLAIM_ALLOWLIST = [
   /^npm run verify(\s|$)/,
@@ -102,14 +103,12 @@ export function notedFiles(note) {
   return [...new Set((String(note || '').match(/(?<![\w/.-])(?:[\w.-]+\/)+[\w.-]+\.[A-Za-z0-9]{1,8}(?![\w/])/g) || []).map((p) => p.replace(/^\.\//, '').replace(/[.,;:]+$/, '')))];
 }
 
-const git = (args, cwd) => { const r = spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8' }); return r.status === 0 ? r.stdout : ''; };
-
 /** Files the task actually touched: tagged commits, commits since base, the working tree. */
 export function taskFiles(taskId, { cwd = REPO_ROOT, base = null } = {}) {
   const out = new Set();
-  for (const sha of git(['log', '--format=%H', `--grep=Studio-Task: ${taskId}`, '-n', '100'], cwd).split('\n').filter(Boolean)) for (const f of git(['show', '--name-only', '--format=', sha], cwd).split('\n')) if (f.trim()) out.add(f.trim());
-  if (base) for (const f of git(['diff', '--name-only', `${base}..HEAD`], cwd).split('\n')) if (f.trim()) out.add(f.trim());
-  for (const l of git(['status', '--porcelain'], cwd).split('\n')) if (l.length > 3) out.add(l.slice(3).trim().replace(/^.* -> /, ''));
+  for (const sha of gitText(cwd, ...['log', '--format=%H', `--grep=Studio-Task: ${taskId}`, '-n', '100']).split('\n').filter(Boolean)) for (const f of gitText(cwd, ...['show', '--name-only', '--format=', sha]).split('\n')) if (f.trim()) out.add(f.trim());
+  if (base) for (const f of gitText(cwd, ...['diff', '--name-only', `${base}..HEAD`]).split('\n')) if (f.trim()) out.add(f.trim());
+  for (const l of gitText(cwd, ...['status', '--porcelain']).split('\n')) if (l.length > 3) out.add(l.slice(3).trim().replace(/^.* -> /, ''));
   return out;
 }
 

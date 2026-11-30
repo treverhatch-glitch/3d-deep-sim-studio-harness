@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { visionFixFlow } from './vision-fix.mjs';
-import { ofTypeIn, tsMs as at } from './helpers.mjs';
+import { ofTypeIn, tsMs as at, readJsonl } from './helpers.mjs';
 import { landings, landedText, landedCounts } from './landings.mjs';
 
 const DAY = 86400000;
@@ -25,7 +25,6 @@ const HOUR = 3600000;
 const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 const pct = (k, n) => (n > 0 ? r1((100 * k) / n) : null);
 const quantile = (xs, p) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
-const readLines = (file) => { try { return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
 
 /** The measures, in the order they print: [id, label, unit, better ('up' | 'down'), target]. Targets are the L3 bar's or the maintainer's (docs/SCORECARD.md). */
 export const MEASURES = [
@@ -337,7 +336,7 @@ export async function roundScore({ events = null, machine = null, now = null, da
   const inWin = all.filter((e) => at(e) >= from && at(e) <= end);
   const { autonomyReport } = await import('./autonomy.mjs');
   const { card } = await autonomyReport({ now: end, days, events: all, root });
-  const rest = countRest(inWin, { from, now: end, machine: machine || readLines(path.join(STUDIO_STATE_DIR, 'machine-history.jsonl')) });
+  const rest = countRest(inWin, { from, now: end, machine: machine || readJsonl(path.join(STUDIO_STATE_DIR, 'machine-history.jsonl')) });
   const supDays = (card.supervisorHours || 0) / 24;
   // 2.85: the hand-back line names the real hand-backs (handback-kind.mjs: the watchdog's and the crew breaker's rule) and,
   // apart, the claims let go while their task waited for a train.
@@ -413,9 +412,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const argv = process.argv.slice(2);
   const flag = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : null; };
   const files = flag('events') ? String(flag('events')).split(',').map((f) => f.trim()).filter(Boolean) : null;
-  const events = files ? files.flatMap(readLines) : null;
+  const events = files ? files.flatMap(readJsonl) : null;
   if (files && !events.length) { console.error(`[score] no events in ${files.join(', ')}`); process.exit(1); }
-  const score = await roundScore({ events, machine: flag('machine') ? readLines(flag('machine')) : files ? [] : null, now: flag('now') ? Date.parse(flag('now')) : null, days: Number(flag('days')) > 0 ? Number(flag('days')) : 7 });
+  const score = await roundScore({ events, machine: flag('machine') ? readJsonl(flag('machine')) : files ? [] : null, now: flag('now') ? Date.parse(flag('now')) : null, days: Number(flag('days')) > 0 ? Number(flag('days')) : 7 });
   const label = flag('record');
   if (label && !/^[\w.-]{1,60}$/.test(label)) { console.error('[score] --record takes a short label (letters, digits, . _ -), e.g. 2.81-baseline'); process.exit(1); }
   const prev = lastRecord(SCORES_DIR, label ? `${label}.json` : '');

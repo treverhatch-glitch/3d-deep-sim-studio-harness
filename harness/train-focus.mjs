@@ -13,6 +13,7 @@
 import { resolveRunner, configFlag } from './test-timeouts.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { switchOf } from './helpers.mjs';
 
 const HARNESS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -104,7 +105,7 @@ export function focusCommand(gate, files = [], opts = {}) {
 }
 
 /** 2.78.2 (f): STUDIO_FOCUS_INFER=off turns the inferred focus command off. */
-export const focusInferOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_FOCUS_INFER ?? '').trim());
+export const focusInferOn = switchOf('STUDIO_FOCUS_INFER');
 
 /**
  * The focus command a check's command implies, { focus: '<command with {files}>', runner, why } or { focus: null, why

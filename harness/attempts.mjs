@@ -20,7 +20,7 @@ import { readHolds, holdReason, queuedHeldWhy } from './task-hold.mjs';
 import { overBudget } from './task-budget.mjs';
 import { capRefusal } from './round-cap.mjs';
 import { withFileLock, writeJson } from './fsafe.mjs';
-import { foldCase, isOff, realOrResolved } from './helpers.mjs';
+import { foldCase, isOff, realOrResolved, sha1Hex } from './helpers.mjs';
 
 export const ATTEMPTS_DIR = () => path.join(STUDIO_STATE_DIR, 'attempts');
 export const attemptsOff = (env = process.env) => isOff(env.STUDIO_ATTEMPTS);
@@ -51,7 +51,7 @@ export function gitTip(root = mainRoot()) {
 }
 
 export const signatureOf = ({ reasonKey = '', mainTip = null, blockers = [], ownerOnly = false } = {}) =>
-  crypto.createHash('sha1').update(JSON.stringify({ reasonKey: String(reasonKey || ''), mainTip: mainTip || null, blockers: [...new Set(blockers || [])].sort(), ownerOnly: Boolean(ownerOnly) })).digest('hex').slice(0, 16);
+  sha1Hex(JSON.stringify({ reasonKey: String(reasonKey || ''), mainTip: mainTip || null, blockers: [...new Set(blockers || [])].sort(), ownerOnly: Boolean(ownerOnly) }), 16);
 
 export function readAttempts(taskId) {
   try {
