@@ -16,21 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { addRef } from './refs.mjs';
 import { failExit as fail, flagValueOf, positionalOf, relPosix, sha256File } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const MANIFEST = path.join(REPO_ROOT, 'studio', 'assets', 'manifest.json');
 const AGENTISH = /^(producer|director|builder|rnd|planner|reviewer|watch|agent|claude|codex|cursor|grok|gemini)(-|$)/i;
 
-export function readManifest() {
-  try {
-    return JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
-  } catch {
-    return { assets: [] };
-  }
-}
-export function writeManifest(m) {
-  fs.mkdirSync(path.dirname(MANIFEST), { recursive: true });
-  fs.writeFileSync(MANIFEST, `${JSON.stringify(m, null, 2)}\n`);
-}
+export const readManifest = () => readJson(MANIFEST, { assets: [] });
+export const writeManifest = (m) => writeJson(MANIFEST, m);
 
 // Files already where the game loads them are recorded where they are; anything else is copied into
 // assets/<pack>/ (namespaced, so two packs can both have a button_panel.glb).

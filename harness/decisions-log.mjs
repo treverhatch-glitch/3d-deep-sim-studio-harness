@@ -23,7 +23,7 @@ export const DECISIONS_REL = '.studio/decisions.jsonl';
 const H = 3600000;
 const DAY = 24 * H;
 export const decisionsFile = (root = mainRoot()) => path.join(root, DECISIONS_REL);
-const clip = (s, n) => (s === null || s === undefined ? null : String(s).replace(/\s+/g, ' ').trim().slice(0, n));
+export const clip = (s, n) => (s === null || s === undefined ? null : String(s).replace(/\s+/g, ' ').trim().slice(0, n));
 let suppress = 0;
 
 /** "as" from a decider/delegation result: { via, autonomous, at, permission }. */
