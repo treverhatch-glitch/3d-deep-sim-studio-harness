@@ -276,7 +276,6 @@ export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {
     else if (e.type === 'task.train.red' && !e.meta?.infra && !e.meta?.infrastructure && !e.meta?.flaky && !/flaky|infrastructure|lane copy (?:is )?missing|crlf|re-?queue/i.test(String(e.msg || ''))) add(`train-red:${id}`, 'fix', `Train ${id} is red on real failures: ${short(String(e.msg || '').replace(/^train \S+:\s*/, ''), 240)}`);
     else if (e.type === 'task.owner_only') add(`owner-only:${e.task || '?'}`, 'fix', `${e.task || 'A task'} waits for the owner (parked, no builder relaunched): ${short(String(e.msg || '').replace(/^T-\d+ waits for the owner:\s*/, ''), 220)}`);
     else if (e.type === 'session.stall') add(`stall:${e.task || e.meta?.target || '?'}`, 'fix', `Stuck: ${short(e.msg, 240)}`);
-    else if (e.type === 'whole.error') add('harness-error:whole', 'fix', `Harness error (the whole-game check): ${short(e.msg, 240)}`);
   }
   const err = (passWhy || []).find((w) => /^error:/i.test(String(w)));
   if (err) add('harness-error:supervisor', 'fix', `Harness error: the supervisor's pass failed (${short(String(err).replace(/^error:\s*/i, ''), 200)}). npm run studio:status`);

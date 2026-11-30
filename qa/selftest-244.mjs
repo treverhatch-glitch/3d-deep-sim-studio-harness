@@ -63,11 +63,10 @@ export async function selftest244({ dir, run, report, tmpRoot }) {
   }));
   const gg = (changed, e = {}) => run(dir, `node harness/game-gates.mjs --changed ${changed}`, { ...env, ...e });
   const rel = gg('game/harbour/src/docks.ts', { STUDIO_GATE_RELATED: 'on' });
-  const viaWhole = gg('game/harbour/src/docks.ts', { STUDIO_WHOLE_GAME: 'on' });
   const off = gg('game/harbour/src/docks.ts');
   const data = gg('game/harbour/src/docks.ts,game/harbour/levels.json', { STUDIO_GATE_RELATED: 'on' });
   const shared = gg('game/harbour/src/docks.ts,game/harbour/package.json', { STUDIO_GATE_RELATED: 'on' });
-  report('2.44.0: with the whole suite running after landing (STUDIO_WHOLE_GAME=on) or STUDIO_GATE_RELATED=on, a lane\'s code change runs only the related tests; a data file, a shared file or the setting off runs the whole suite', rel.status === 0 && /only the tests related to the 1 changed file/.test(out(rel)) && viaWhole.status === 0 && /only the tests related to the 1 changed file/.test(out(viaWhole)) && off.status !== 0 && !/only the tests related/.test(out(off)) && data.status !== 0 && !/only the tests related/.test(out(data)) && shared.status !== 0 && /is shared: every gate runs/.test(out(shared)) && !/only the tests related/.test(out(shared)), [rel, viaWhole, off, data, shared].map(out).join('\n---\n'));
+  report('2.44.0: with STUDIO_GATE_RELATED=on a lane\'s code change runs only the related tests; a data file, a shared file or the setting off runs the whole suite', rel.status === 0 && /only the tests related to the 1 changed file/.test(out(rel)) && off.status !== 0 && !/only the tests related/.test(out(off)) && data.status !== 0 && !/only the tests related/.test(out(data)) && shared.status !== 0 && /is shared: every gate runs/.test(out(shared)) && !/only the tests related/.test(out(shared)), [rel, off, data, shared].map(out).join('\n---\n'));
 
   // 3. Retry once: fails the first time, passes the second.
   const counter = path.join(tmpRoot, `count-244-${process.pid}`);

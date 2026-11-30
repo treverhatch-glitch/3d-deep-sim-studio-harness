@@ -600,7 +600,7 @@ export function whoAmI(flags = {}, root = REPO_ROOT, env = process.env) {
 }
 
 /** Task types that are code work; their uncommitted game files are refused even with no claimed paths. */
-const CODE_TYPES = ['change', 'chore', 'bug', 'system', 'whole', 'balance', 'fun'];
+const CODE_TYPES = ['change', 'chore', 'bug', 'system', 'balance', 'fun'];
 
 /**
  * Only the lock owner can finish a claimed task, and only once the done-check for its type passes
@@ -754,13 +754,12 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
   }
   // Task done --check runs every cheap precondition and stops before the game gates (a missing full verify is reported).
   const VERIFY_LABEL = 'Full verify green after the last change';
-  const TRAIN_VERIFIED = new Set([VERIFY_LABEL, 'The verify ran on the whole game (--all), not scoped to your files']);
-  const blocking = check.checks?.length ? check.checks.filter((c) => !c.ok && !(checkOnly && c.label === VERIFY_LABEL) && !(trainCheck && TRAIN_VERIFIED.has(c.label))) : check.ok ? [] : [{ why: check.missing[0] }];
+  const blocking = check.checks?.length ? check.checks.filter((c) => !c.ok && !(checkOnly && c.label === VERIFY_LABEL) && !(trainCheck && c.label === VERIFY_LABEL)) : check.ok ? [] : [{ why: check.missing[0] }];
   if (!check.ok && !force && blocking.length) {
     // Name the check that blocks; exempt rows (the verify, under --train) are listed as covered, not open.
     const first = blocking[0];
     const blocker = first.label ? `${first.label}: ${first.why}` : first.why;
-    const exempt = (c) => !c.ok && trainCheck && TRAIN_VERIFIED.has(c.label);
+    const exempt = (c) => !c.ok && trainCheck && c.label === VERIFY_LABEL;
     emitEvent({ type: 'task.not_done', agent: agent || target.role, task: target.id, status: 'blocked', msg: `${target.id} not done yet: ${blocker}`.slice(0, 600) });
     return {
       error: 'not-done',
@@ -874,7 +873,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
   if (trainCheck) shrinkAtDone({ root: REPO_ROOT, task: target.id, agent });
   if (trainCheck) {
     const g = (...a) => { const r = spawnSync('git', a, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
-    return { trainReady: true, id: target.id, type: check.type, all: check.type === 'whole', head: g('rev-parse', 'HEAD'), tree: g('rev-parse', 'HEAD^{tree}'), branch: g('symbolic-ref', '--short', 'HEAD') };
+    return { trainReady: true, id: target.id, type: check.type, head: g('rev-parse', 'HEAD'), tree: g('rev-parse', 'HEAD^{tree}'), branch: g('symbolic-ref', '--short', 'HEAD') };
   }
 
   // The studio game's own checks and, in a Godot project, the engine gate. STUDIO_DONE_GAME_GATES=skip turns it off.

@@ -32,7 +32,7 @@ export async function selftest2782A({ dir, report, tmpRoot, root }) {
     ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_RAM_FLOOR_GB: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_TEST_LOADAVG: '0',
     STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_LANE_LIVE_MIN: '0', STUDIO_LANDING_BUILD: 'off', STUDIO_TRAIN_PIPELINE: 'off',
-    STUDIO_FLAKE_TRIAGE: 'off', STUDIO_WHOLE_GAME: 'off', STUDIO_SLOW_TIER: 'off', STUDIO_HEAVY_WAIT_MIN: '5', STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, 'verify-keys-2782a'),
+    STUDIO_FLAKE_TRIAGE: 'off', STUDIO_SLOW_TIER: 'off', STUDIO_HEAVY_WAIT_MIN: '5', STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, 'verify-keys-2782a'),
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', GITHUB_BASE_REF: '', CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-2782a-${process.pid}.pem`),
   };

@@ -110,8 +110,6 @@ const isDocsFix = (title) => /^(bug|fix)\b/i.test(title) && /\b(docs?[- ]gate|ch
 const PREFIX = [
   // A rescue of a task stopped by its budget (harness/rescue.mjs).
   [/^rescue:/i, 'rescue'],
-  // The whole-game check went red after a landing (harness/whole-game.mjs).
-  [/^whole-game check red\b/i, 'whole'],
   [/^check forced done\b/i, 'none'],
   // A bug in the docs (the docs gate, a .md file) closes like a docs task, not with a sim replay, but only when the docs
   // are what is being fixed (the title's docsFixSubject), not a "see <file>.md" reference.
@@ -169,7 +167,6 @@ export const TYPES = {
   system: { skill: 'studio/skills/system.md', means: 'a spec with a hand-off in studio/bible/systems/, the sim change with a scenario in qa.mjs and updated goldens, a playtest of the current build, a green verify after the last change, and an approving review from another model family' },
   idea: { skill: 'studio/skills/ideas.md', means: 'the idea named in the title moved to its next stage (shaped, placed, or decided) since the task started' },
   art: { skill: 'studio/skills/art.md', means: 'designs proposed for the game dev since the task started (npm run art -- propose); approving them is the dev\'s call, not part of done' },
-  whole: { skill: null, means: 'a fix committed for this task, then a full verify of the whole game (npm run verify -- --all), not one scoped to the files you changed, green after your last change' },
   rescue: { skill: 'studio/skills/rescue.md', means: 'studio/rescues/<the stuck task>.md written since the rescue started, with a Diagnosis of 40+ words and one Decision: retry, split (smaller tasks naming the stuck task are queued) or needs-person' },
   none: { skill: null, means: 'nothing to check (coordination work)' },
 };
@@ -702,7 +699,7 @@ export function engineWorkChecks(task) {
   }
   return { engine: rec.engine, label: t.label, repo, branch: br, target, ahead, rows };
 }
-const ENGINE_WORK_TYPES = new Set(['change', 'chore', 'bug', 'system', 'whole', 'docs']);
+const ENGINE_WORK_TYPES = new Set(['change', 'chore', 'bug', 'system', 'docs']);
 
 /**
  * A change to the game's sim or rules comes with a test, or says why it has none. Sim files are those
@@ -956,12 +953,6 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     check(`Title names an idea (${id || 'I-…'})`, idea, id ? `no idea ${id} on the Idea Board` : 'the title names no idea (like I-001)');
     const moved = idea && (idea.history || []).some((h) => Date.parse(h.at) >= since && ['shaped', 'placed', 'approved', 'parked', 'rejected'].includes(h.stage));
     check('The idea moved to its next stage since the task started', moved, `${id || 'the idea'} hasn't moved since this task started (npm run idea -- shape|place|decide ${id || 'I-…'})`);
-  }
-  if (type === 'whole') {
-    workAndVerify();
-    // The fix must be checked the way the break was found: every check on the whole game.
-    const rec = lastFullRecord();
-    check('The verify ran on the whole game (--all), not scoped to your files', rec && !rec.scoped, rec ? 'the last verify was scoped to the files you changed; this task needs npm run verify -- --all' : 'no full verify recorded');
   }
   if (type === 'rescue') {
     const stuck = (String(task.title).match(/^Rescue:\s*(T-\d+)/i) || [])[1];

@@ -4,10 +4,8 @@
  *   1. task start records the last full check run as the task's baseline: each required check that was red, with the
  *      failing test names when printed (.studio/baseline/<task>.json);
  *   2. the done-check then fails only on checks that were green at claim, or on new failing tests;
- *   3. a red trunk: `npm run task -- trunk red --by <name> --why "<why>"`, or the whole-game check
- *      (STUDIO_WHOLE_GAME=on) last finishing red. While red, only fix tasks start (a title starting
- *      Fix/Bug/Hotfix/Repair/Revert, a [fix] or [bug] tag, or a whole-game red task). `npm run task -- trunk green --by
- *      <name>` ends it.
+ *   3. a red trunk: `npm run task -- trunk red --by <name> --why "<why>"`. While red, only fix tasks start (a title
+ *      starting Fix/Bug/Hotfix/Repair/Revert, or a [fix] or [bug] tag). `npm run task -- trunk green --by <name>` ends it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,14 +70,11 @@ export function judgeRed(rows, base) {
   return { fresh, excused };
 }
 
-/** The trunk's state: { red, why, by, source } (a person's word wins over the whole-game check). */
+/** The trunk's state: { red, why, by, source }, as a person set it. */
 export function trunkState(root = REPO_ROOT) {
   const manual = readJson(path.join(root, '.studio', 'trunk.json'));
   if (manual?.state === 'red') return { red: true, why: manual.why || 'marked red', by: manual.by || null, source: 'manual' };
   if (manual?.state === 'green') return { red: false, why: '', by: manual.by || null, source: 'manual' };
-  const whole = readJson(path.join(root, '.studio', 'whole-game.json'));
-  const last = whole?.last;
-  if (last?.result === 'red') return { red: true, why: `the whole-game check is red at ${String(last.sha || '').slice(0, 8)}${last.failed?.length ? ` (${last.failed.join(', ')})` : ''}`, by: 'whole-game', source: 'whole-game' };
   return { red: false, why: '', by: null, source: null };
 }
 
@@ -94,14 +89,14 @@ export function setTrunk(state, { by, why = '' } = {}) {
 
 /**
  * A task that fixes the trunk (its title or tags say so). 2.67.0 (B-38): `ownerTypeOf` (harness/reclassify.mjs
- * ownerType) lets a valid owner type outrank the title: an owner "bug" or "whole" is a fix task whatever the title, any
+ * ownerType) lets a valid owner type outrank the title: an owner "bug" is a fix task whatever the title, any
  * other owner type is not (a "Fix …" title the owner made "docs" no longer starts on a red trunk).
  */
 export const isFixTask = (t, ownerTypeOf = null) => {
   if (typeof ownerTypeOf === 'function' && t?.id) {
     let o = null;
     try { o = ownerTypeOf(t.id); } catch { o = null; }
-    if (o?.type) return o.type === 'bug' || o.type === 'whole';
+    if (o?.type) return o.type === 'bug';
   }
-  return /^\s*(fix|bug|hotfix|repair|revert)\b/i.test(String(t?.title || '')) || /\[(fix|bug)(:[^\]]*)?\]/i.test(String(t?.title || '')) || /^Whole-game check red\b/i.test(String(t?.title || ''));
+  return /^\s*(fix|bug|hotfix|repair|revert)\b/i.test(String(t?.title || '')) || /\[(fix|bug)(:[^\]]*)?\]/i.test(String(t?.title || ''));
 };

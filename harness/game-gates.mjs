@@ -313,8 +313,8 @@ export function slowTierEnv(slowTier, gate, env = process.env) {
   return { STUDIO_TEST_EXCLUDE: [...new Set([...mine, ...slowTier.globs])].join(',') };
 }
 
-/** Related tests only (STUDIO_GATE_RELATED=on, or STUDIO_WHOLE_GAME=on). */
-export const relatedTestsOn = (env = process.env) => /^(on|1|true|yes)$/i.test(env.STUDIO_GATE_RELATED || '') || /^(on|1|true|yes)$/i.test(env.STUDIO_WHOLE_GAME || '');
+/** Related tests only (STUDIO_GATE_RELATED=on). */
+export const relatedTestsOn = (env = process.env) => /^(on|1|true|yes)$/i.test(env.STUDIO_GATE_RELATED || '');
 
 /** The files a landing re-check was told main brought in (STUDIO_GATE_INCOMING_FILE), or null (unknown: no filter). */
 export function readIncoming(env = process.env) {
@@ -432,8 +432,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
     if (!all.length) rows.push({ id: 'game:none', ok: false, required: true, why: `the game ${game.name} declares no checks: add ${game.root || `web/${game.name}`}/studio.gates.json or ${game.sim || '<game>/sim'}/qa.mjs` });
     // Related tests only. A gate may declare `related` (a command with {files}, such as "cd game/x && npx vitest
     // related --run --passWithNoTests {files}"): when the change is known and is only code files under the game, that
-    // runs instead of the whole suite; only when the whole suite still runs after landing (STUDIO_WHOLE_GAME=on) or
-    // STUDIO_GATE_RELATED=on says so.
+    // runs instead of the whole suite; only when STUDIO_GATE_RELATED=on says so.
     const relatedOn = relatedTestsOn();
     const prefix = `${game.root}/`;
     const changedHere = (changed || []).map((f) => String(f).replace(/\\/g, '/')).filter((f) => f.startsWith(prefix));
@@ -572,7 +571,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       }
       const cmd = related ? g.related.replace('{files}', existing.map(q).join(' ')) : focused ? focused.cmd : g.command;
       curRelated = related || Boolean(focused);
-      if (related) log(`[game-gates] ${g.id}: only the tests related to the ${existing.length} changed file(s) (the whole suite runs in the whole-game check after landing)`);
+      if (related) log(`[game-gates] ${g.id}: only the tests related to the ${existing.length} changed file(s) (STUDIO_GATE_RELATED=on)`);
       let r = runOnce(cmd);
       // A focused run that fails without naming a failing test (it couldn't start, a bad path), or passes having run
       // nothing, says nothing about the question: the whole check runs instead.

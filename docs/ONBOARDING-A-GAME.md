@@ -18,7 +18,7 @@ code size by language, assets, TODOs, and every call that makes a run unrepeatab
 Unity `Random` and `Time.deltaTime`). Rerun any time: it keeps your filled-in fact sheet unless `--force`, and never queues the
 same task twice.
 
-The scan only describes the game; the studio's checks, lanes, whole-game check and unwired-code check don't reach a game that
+The scan only describes the game; the studio's checks, lanes and unwired-code check don't reach a game that
 lives elsewhere. **Adopting** (2.43.0) brings it in:
 
 ```bash
@@ -50,8 +50,8 @@ git add game/my-game studio && git commit -m "Adopt My Game" && npm run verify
   `game/<slug>/` as one commit. It refuses while the studio has unexported changes (export first). A file differing only in
   line endings doesn't refuse: it is named and put back to its committed version first (2.58.3); any other uncommitted change
   refuses.
-- **Whole-game check:** with `STUDIO_WHOLE_GAME=on` a lane's verify runs only tests related to the change (an adopted Vitest or
-  Jest game's test check declares `related`), and the whole suite runs after landing.
+- **Related tests:** with `STUDIO_GATE_RELATED=on` a lane's verify runs only tests related to the change (an adopted Vitest or
+  Jest game's test check declares `related`).
 - **Faster red trains (2.65.3):** when a train is red, re-checks run only the failing test files. A test check may declare
   `"focus": "<command with {files}>"` (e.g. `"cd game/x && npx vitest run {files}"`; `{files}` are the failing files as printed,
   quoted, forward slashes). Without `focus`, a command whose last step runs vitest, jest or `node --test` gets the files

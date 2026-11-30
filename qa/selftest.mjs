@@ -2998,14 +2998,6 @@ if (inShard('selftest-236')) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
-// 2.37.0: the whole-game check after work lands (qa/selftest-237.mjs).
-if (inShard('selftest-237')) {
-  const dir = copyRepo();
-  const { selftest237 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-237.mjs')).href);
-  await selftest237({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
 // 2.38.0: built but not wired (qa/selftest-238.mjs).
 if (inShard('selftest-238')) {
   const dir = copyRepo();
@@ -5525,6 +5517,14 @@ if (inShard('selftest-320j')) {
   const dir = copyRepo();
   const { selftest320J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320j.mjs')).href);
   await selftest320J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.20 (e): the game tester builds in its own clean copy at the run's commit (moved from the whole-game check).
+if (inShard('selftest-320e')) {
+  const dir = copyRepo();
+  const { selftest320E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320e.mjs')).href);
+  await selftest320E({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
