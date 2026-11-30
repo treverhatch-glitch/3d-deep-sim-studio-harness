@@ -5,8 +5,7 @@
  * Heavy work (full verify, Unity runs, 3D browser playtests) takes one of STUDIO_HEAVY_SLOTS (1) slots in <main
  * checkout>/.studio/locks/machine-heavy-<n>.lock, shared by every lane copy; STUDIO_HEAVY_SLOTS=0 turns it off.
  * node harness/heavy.mjs status [--json] | jobs [--json] | run [--kind K --wait-min M] --label <what> -- <cmd> | stop [--label <x> | --all] --by <name>
- * start [--kind K] --label <what> -- <cmd> (detached; prints its id) | wait <id> [--timeout-min M] | stop <id> --by <name>
- * node harness/heavy.mjs wait [--min-free-gb N] [--timeout-min M] [--kind K] [--hold <label>] | release --label <label>
+ * | start (run, detached: docs/HEAVY-JOBS.md) | wait <id> | stop <id> | wait [--min-free-gb N] [--timeout-min M] [--kind K] [--hold <label>] | release --label <label>
  * A stale holder (dead, pid reused, older than STUDIO_HEAVY_STALE_MIN, 240) is taken over; a waiter fails HEAVY_BUSY
  * after STUDIO_HEAVY_WAIT_MIN (60) and never stops a running holder. Floors: STUDIO_UNITY_MIN_FREE_GB (12),
  * STUDIO_HEAVY_RAM_FLOOR_GB, STUDIO_RAM_FLOOR_GB. Load scaling: STUDIO_CPU_BUSY_THRESHOLD,
@@ -28,7 +27,7 @@ import { readJson } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
 import { studioHold, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
 import { kindNeed } from './heavy-kinds.mjs';
-import { argAfterOf, isOffRaw as off, numBlankDefault as num, sleepSync as sleep, minutesOf as mins } from './helpers.mjs';
+import { numPos, argAfterOf, isOffRaw as off, numBlankDefault as num, sleepSync as sleep, minutesOf as mins } from './helpers.mjs';
 
 const PREFIX = 'machine-heavy';
 const SLOT_RE = /^machine-heavy-(\d+)\.lock$/;
@@ -1106,7 +1105,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     return o;
   };
   // 3.20 (a): a detached job's wait and stop name its id.
-  if (argv[0] === 'wait' && JOB_ID_RE.test(argv[1] || '')) { const r = await waitJob(root, argv[1], { timeoutMin: preOpt('--timeout-min') !== null ? num(preOpt('--timeout-min'), null) : null }); console.error(r.line); process.exit(r.code); }
+  if (argv[0] === 'wait' && JOB_ID_RE.test(argv[1] || '')) { const r = await waitJob(root, argv[1], { timeoutMin: numPos(preOpt('--timeout-min'), null) }); console.error(r.line); process.exit(r.code); }
   if (argv[0] === 'stop' && JOB_ID_RE.test(argv[1] || '')) { const r = stopJob(root, argv[1], { by: opt('--by') || '' }); for (const l of r.lines) (r.code ? console.error : console.log)(l); process.exit(r.code); }
   if (argv[0] === 'start') {
     const sep = argv.indexOf('--');
