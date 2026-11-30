@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { escapeRe, slash } from './helpers.mjs';
 import { focusFilters, playFocusConfig, rulesConfig } from './engine-rules.mjs';
 import { PROPOSALS_DIR, parseProposal, proposalRel } from './config-proposal.mjs';
 import { filterMinutes, playFixtures, timesConfig } from './rules-times.mjs';
@@ -14,14 +15,12 @@ import { filterMinutes, playFixtures, timesConfig } from './rules-times.mjs';
 const DAY = 86400000;
 const KEEP_LINES = 200;
 const gapsFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-play-gaps.jsonl`);
-const norm = (p) => String(p || '').replace(/\\/g, '/');
-const folderOf = (p) => { const d = path.posix.dirname(norm(p)); return d === '.' ? '(top folder)' : `${d}/`; };
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const folderOf = (p) => { const d = path.posix.dirname(slash(p)); return d === '.' ? '(top folder)' : `${d}/`; };
 
 /** Keep the unmatched paths of one train's play stage (mode: 'full', or 'smoke' when the smoke filter ran instead). Never throws. */
 export function noteUnmatched(root, engine, { train = '', paths = [], now = Date.now(), mode = 'full' } = {}) {
   try {
-    const list = [...new Set((paths || []).map(norm).filter(Boolean))].slice(0, 500);
+    const list = [...new Set((paths || []).map(slash).filter(Boolean))].slice(0, 500);
     if (!list.length) return;
     const f = gapsFile(root, engine);
     fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -74,12 +73,12 @@ function costOf(kind, folder, fixtures) {
  */
 export function proposeGroups(paths, { rules = null, fixtures = null } = {}) {
   const groups = new Map();
-  for (const p of new Set((paths || []).map(norm).filter(Boolean))) groups.set(folderOf(p), [...(groups.get(folderOf(p)) || []), p]);
+  for (const p of new Set((paths || []).map(slash).filter(Boolean))) groups.set(folderOf(p), [...(groups.get(folderOf(p)) || []), p]);
   const starts = autoStarts(rules?.focus?.auto);
   const judged = (p) => (rules?.focus?.map?.length && focusFilters({ changed: [p], map: rules.focus.map }).ok) || starts.some((s) => p.toLowerCase().startsWith(s));
   return [...groups].map(([folder, list]) => {
     const rule = list.every(judged);
-    const match = folder === '(top folder)' ? `^[^/]+$` : `^${esc(folder)}`;
+    const match = folder === '(top folder)' ? `^[^/]+$` : `^${escapeRe(folder)}`;
     const kind = rule ? 'skip' : 'map';
     const why = rule ? 'the rules tests already judge these paths' : 'no rules test or Play Mode filter covers these paths yet';
     return { folder, count: list.length, paths: list.slice(0, 5), kind, entry: kind === 'skip' ? match : { match, filter: '<the Play Mode tests for this folder>' }, why, cost: costOf(kind, folder, fixtures) };

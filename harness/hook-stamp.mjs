@@ -18,7 +18,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { protectRoot } from './gate-trust.mjs';
 import { readEnvFile } from './dotenv.mjs';
-import { foldRealOf, isOffRaw as falsy, realOrResolved } from './helpers.mjs';
+import { foldRealOf, isGitSha as isSha, isOff, realOrResolved } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = protectRoot(path.resolve(HERE, '..')) || path.resolve(HERE, '..'); // never in a lane copy
@@ -71,7 +71,6 @@ function gitAll(args, opts) {
   if (r.error) throw new Error(`git ${args[0]}: ${r.error.code === 'ENOBUFS' ? `output over ${MAX_BUFFER} bytes, not read` : r.error.message}`);
   return r;
 }
-const isSha = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(String(s || ''));
 
 /**
  * `git <diffArgs>` piped straight into `git patch-id`, so the diff never passes through this process (a whole-range
@@ -281,7 +280,7 @@ export async function grandfatherRange(range, cwd = ROOT, { env = process.env } 
   // range (reachable from the release tip, not from the base), and by sha only (a merge has no patch-id): the merge as
   // the release made it is exempt; a merge made later (a lane merging main) is a different commit and is judged.
   // STUDIO_GRANDFATHER_MERGES=off: non-merge commits only.
-  const merges = !/^(off|0|false|no)$/i.test(String(env.STUDIO_GRANDFATHER_MERGES || '').trim());
+  const merges = !isOff(env.STUDIO_GRANDFATHER_MERGES);
   const list = gitAll(['log', ...(merges ? [] : ['--no-merges']), '--format=%x1e%H%x1f%P%x1f%B', range], { cwd });
   if (list.status !== 0) return { ok: false, why: (list.stderr || '').trim().split('\n')[0] || `git log ${range} failed` };
   const rows = list.stdout.split('\x1e').filter((x) => x.includes('\x1f')).map((x) => x.split('\x1f')).filter(([, , msg]) => !parseStamps(msg).length).map(([sha, parents]) => ({ sha: sha.trim(), merge: String(parents || '').trim().split(/\s+/).filter(Boolean).length > 1 }));
@@ -390,7 +389,7 @@ function hooksInstalled() {
 
 /** Is the hooks gate enforced: STUDIO_HOOKS_CHECK=on, the hooks installed here, or the base's recent history stamped. */
 function hooksEnforced(base, env = process.env) {
-  if (falsy(env.STUDIO_HOOKS_CHECK)) return false;
+  if (isOff(env.STUDIO_HOOKS_CHECK)) return false;
   return truthy(env.STUDIO_HOOKS_CHECK) || hooksInstalled() || /^Studio-Hooks:/im.test(git(['log', '-50', '--format=%B', base]).stdout);
 }
 
@@ -452,7 +451,7 @@ export function harnessRefCommits(base, env = process.env, root = ROOT) {
  * Throws when the commit list is too big to read (never judges a list cut short).
  */
 export async function checkHookStamps({ env = process.env, ignoreApprovals = false, range: given = null } = {}) {
-  if (falsy(env.STUDIO_HOOKS_CHECK)) return { ok: true, off: true, enforced: false, open: [], why: 'off (STUDIO_HOOKS_CHECK=off): commits are not checked for skipped hooks' };
+  if (isOff(env.STUDIO_HOOKS_CHECK)) return { ok: true, off: true, enforced: false, open: [], why: 'off (STUDIO_HOOKS_CHECK=off): commits are not checked for skipped hooks' };
   // Restamp judges an explicit range (the lane before and after task done's rebase): { base, head } shas.
   const b = given ? { ref: given.base.slice(0, 8), base: given.base } : await changeBase(env);
   if (!b) return { ok: true, enforced: false, open: [], why: 'no base branch to compare with, so no commits to check' };
@@ -740,7 +739,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
   if (cmd === 'check') {
     // An older harness in a lane copy doesn't judge the lane's commits; the studio's branch has the fix.
-    if (!falsy(process.env.STUDIO_HOOKS_CHECK)) {
+    if (!isOff(process.env.STUDIO_HOOKS_CHECK)) {
       let d = null;
       try { d = laneHarnessDrift(); } catch {}
       if (d?.files.length && laneHarnessOwn()) console.error(`[hooks] note: STUDIO_LANE_HARNESS=own: judging with this lane copy's own harness, ${d.files.length} file(s) behind ${d.branch}`);

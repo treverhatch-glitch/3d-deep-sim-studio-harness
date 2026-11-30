@@ -13,10 +13,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { canonicalBytes } from './hash.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { OWNER_ONLY_ACTIONS } from './owner-acts.mjs';
+import { git } from './helpers.mjs';
 
 export const DELEGATION_REL = 'studio/delegation.json';
 export const OWNER_PUB_REL = 'studio/keys/owner-ed25519.pub.pem';
@@ -43,7 +43,6 @@ export function verifyGrant(doc, pubPem) {
 }
 export const isProxyGrant = (d) => Boolean(d && d.proxy === true && Array.isArray(d.actions) && d.actions.length === 1 && d.actions[0] === '*');
 
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true });
 /** The studio's main checkout, found by git from here (never from STUDIO_MAIN_ROOT, which a lane could point anywhere). */
 export function mainCheckout(from = REPO_ROOT) {
   const r = git(from, 'rev-parse', '--path-format=absolute', '--git-common-dir');

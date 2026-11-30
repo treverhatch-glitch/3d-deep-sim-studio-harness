@@ -139,9 +139,6 @@ export const optValueOf = (argv) => (k) => { const i = argv.indexOf(k); return i
 // Local names it replaced: p, pad.
 export const pad2 = (x) => String(x).padStart(2, '0');
 
-// Local names it replaced: fwd, posix.
-export const posixOf = (p) => p.split(path.sep).join('/');
-
 // Factory over byTask. Local names it replaced: add, hold, push.
 export const pushToOf = (byTask) => (t, e) => { if (!byTask.has(t)) byTask.set(t, []); byTask.get(t).push(e); };
 
@@ -281,3 +278,6 @@ export const slash = (p) => String(p ?? '').replace(/\\/g, '/');
 
 // A promise that resolves after ms.
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// A full git object id: 40 hex (sha1) or 64 hex (sha256).
+export const isGitSha = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(String(s || ''));

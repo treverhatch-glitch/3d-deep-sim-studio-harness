@@ -16,6 +16,7 @@ import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { inLaneCopy, mainRoot, MAIN_CHECKOUT_ROLES, laneWantsCopy, lanelessWantsCopy, worktreeSupport, createLaneCopy, carryTaskBranchEx, LANES_DIR } from './worktree.mjs';
 import { laneOf } from './task-hold.mjs';
 import { readJson } from './fsafe.mjs';
+import { isOff } from './helpers.mjs';
 
 const isWorktree = (dir) => { try { return fs.existsSync(path.join(dir, '.git')) && spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: dir, encoding: 'utf8', windowsHide: true }).stdout.trim() === 'true'; } catch { return false; } };
 
@@ -31,7 +32,7 @@ export function claimWantsCopy({ agent, task, env = process.env, lane: given } =
   if (inLaneCopy()) return { want: false, why: 'already in a lane copy' };
   let lane = given;
   if (lane === undefined) { try { lane = laneOf(task, readRecentEvents(20000)); } catch { lane = null; } }
-  if (/^(off|0|false|no)$/i.test(env.STUDIO_WORKTREES || '')) return { want: false, why: 'STUDIO_WORKTREES=off' };
+  if (isOff(env.STUDIO_WORKTREES)) return { want: false, why: 'STUDIO_WORKTREES=off' };
   if (!(laneWantsCopy(lane) || lanelessWantsCopy({ role, lane, task, env }))) return { want: false, why: lane ? `lane ${lane} is the board's` : 'STUDIO_LANELESS=shared' };
   return { want: true, why: '', role, lane: lane || null };
 }

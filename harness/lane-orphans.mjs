@@ -18,7 +18,7 @@ import { mainRoot, mainBranch, boardIds, createLaneCopy, removeLaneCopy, remembe
 import { listLocks } from './lock.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
-import { cleanEnv, escapeRe as esc, stdoutOf as out } from './helpers.mjs';
+import { cleanEnv, escapeRe as esc, isOff, stdoutOf as out } from './helpers.mjs';
 
 const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv(), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
 /** Does a commit message name this task id (as a word: T-10 is not T-105)? */
@@ -157,12 +157,12 @@ export async function carryTask({ id, from = null, by = null, root = mainRoot(),
   const skipped = []; // 2.78.2 (c): commits whose patch is already on the target (git cherry '-'): listed, not an error
   const already = (sha) => /^-\s/m.test(String(git(dir, 'cherry', 'HEAD', sha, `${sha}^`).stdout || ''));
   for (const c of mine) {
-    if (!/^(off|0|false|no)$/i.test(String(env.STUDIO_CARRY_SKIP_APPLIED ?? '').trim()) && already(c.sha)) { skipped.push({ sha: c.sha, subject: c.subject }); continue; }
+    if (!isOff(env.STUDIO_CARRY_SKIP_APPLIED) && already(c.sha)) { skipped.push({ sha: c.sha, subject: c.subject }); continue; }
     const p = spawnSync('git', [...ident, 'cherry-pick', '--allow-empty', c.sha], { cwd: dir, encoding: 'utf8', env: cleanEnv({ STUDIO_MAIN_ROOT: root }), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
     if (p.status === 0) { carried.push({ sha: c.sha, new: out(git(dir, 'rev-parse', 'HEAD')), subject: c.subject }); continue; }
     const files = out(git(dir, 'diff', '--name-only', '--diff-filter=U')).split('\n').filter(Boolean);
     // 2.78.2 (c): a pick that changes nothing (the same change is on the target some other way) is skipped, not a conflict.
-    if (!files.length && gd && fs.existsSync(path.join(gd, 'CHERRY_PICK_HEAD')) && git(dir, 'diff', '--cached', '--quiet').status === 0 && !/^(off|0|false|no)$/i.test(String(env.STUDIO_CARRY_SKIP_APPLIED ?? '').trim())) {
+    if (!files.length && gd && fs.existsSync(path.join(gd, 'CHERRY_PICK_HEAD')) && git(dir, 'diff', '--cached', '--quiet').status === 0 && !isOff(env.STUDIO_CARRY_SKIP_APPLIED)) {
       git(dir, 'cherry-pick', '--abort');
       skipped.push({ sha: c.sha, subject: c.subject });
       continue;

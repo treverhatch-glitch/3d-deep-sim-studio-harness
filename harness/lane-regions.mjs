@@ -16,9 +16,8 @@ import { REPO_ROOT, boardRoot } from './event.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { activeGame, isTemplateCartridge } from './cartridge.mjs';
 import { indexFile } from './codeindex.mjs';
-import { normRel as norm } from './helpers.mjs';
+import { isOff, normRel as norm } from './helpers.mjs';
 
-const OFF = /^(off|0|false|no)$/i;
 
 /** One lane entry: { path, region: null | { lines: [start, end] } | { symbol }, raw }. */
 export function splitEntry(entry) {
@@ -41,7 +40,7 @@ export const entryPath = (entry) => splitEntry(entry).path;
 /** The files that allow region lanes: { globs, from }. [] (off) unless STUDIO_REGION_FILES or the manifest names some. */
 export function regionFiles({ env = process.env, root = REPO_ROOT } = {}) {
   const v = String(env.STUDIO_REGION_FILES ?? '').trim();
-  if (OFF.test(v)) return { globs: [], from: 'STUDIO_REGION_FILES=off' };
+  if (isOff(v)) return { globs: [], from: 'STUDIO_REGION_FILES=off' };
   if (v) return { globs: v.split(',').map(norm).filter(Boolean), from: 'STUDIO_REGION_FILES' };
   try {
     const name = activeGame().name;

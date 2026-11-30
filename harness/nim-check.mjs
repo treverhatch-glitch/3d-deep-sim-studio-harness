@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { STUDIO_STATE_DIR } from './event.mjs';
 import { NIM_SESSION } from './models.config.mjs';
+import { isOff } from './helpers.mjs';
 
 export const NIM_CHECK_FILE = () => path.join(STUDIO_STATE_DIR, 'nim-models.json');
 const strip = (m) => String(m || '').trim().replace(/^openai\//, '');
@@ -22,7 +23,7 @@ export function nimModelChain(model, env = process.env) {
   return [...new Set([strip(model), ...(listed.length ? listed : NIM_SESSION.fallbackModels.map(strip))].filter(Boolean))];
 }
 
-export const nimCheckOff = (env = process.env) => /^(off|0|false|no)$/i.test(String(env.STUDIO_NIM_CHECK || '').trim());
+export const nimCheckOff = (env = process.env) => isOff(env.STUDIO_NIM_CHECK);
 const cacheMs = (env) => {
   const h = String(env.STUDIO_NIM_CHECK_HOURS ?? '').trim();
   const n = h === '' ? NIM_SESSION.checkHours : Number(h);

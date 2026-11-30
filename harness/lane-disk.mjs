@@ -10,17 +10,16 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { laneExcludeConfig, laneSparseState, studioMain } from './lane-sparse.mjs';
 import { globRe } from './merge-lane.mjs';
 import { readJson } from './fsafe.mjs';
-import { freeDiskGb, numTrimDefault as num } from './helpers.mjs';
+import { freeDiskGb, git, num } from './helpers.mjs';
 
 const GB = 1024 ** 3;
 const r2 = (x) => Math.round(x * 100) / 100;
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true });
 export const human = (b) => (b >= GB ? `${r2(b / GB)} GB` : b >= 1024 ** 2 ? `${Math.round(b / 1024 ** 2)} MB` : `${Math.round(b / 1024)} KB`);
 export const DISK_FILE = (root) => path.join(root, '.studio', 'lanes', 'disk.json');
 export const PROPOSALS_FILE = (root) => path.join(root, '.studio', 'lanes', 'proposals.json');
