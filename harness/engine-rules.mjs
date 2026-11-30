@@ -1583,11 +1583,11 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     const stopped = (why, extra = {}) => ({ status: 'error', stopped: true, why: `stopped before ${why}`, ms: Date.now() - t0, mode: s.mode, ...extra });
     const deadline = t0 + cfg.timeoutMin * 60000;
     // 2.98: a build fault (rules.infra) is not a test result: the command runs once more, alone; twice ends "not judged".
-    const runJudged = (command, label, smpOf = () => null) => {
+    const runJudged = (command, label, smpOf = () => null, shard = '') => {
       for (let a = 0; ; a += 1) {
         let smp = null;
         // 3.10 (k): a hung run is ended and run once more; hung again, it is not judged (harness/hang.mjs).
-        const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, train: id, log });
+        const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, shard, train: id, log });
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
         if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
@@ -1669,7 +1669,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         log(`[engine-rules] ${engine}: ${part.command} on ${short(sha)} (${what} ${groups.length + 1} of ${s.parts.length})${co.sparse ? ' (sparse checkout)' : ''}`);
         const g0 = Date.now();
         const sw = slowStart(root, engine, { filter: part.filter, usualSec: part.usual, train: id });
-        const { r: rp, text, smp, notJudged: nj } = runJudged(part.command, `${what} ${part.filter}`, () => runSample(root, engine, rulesKind(part.filter), { label: `${engine} rules ${part.filter}` }));
+        const { r: rp, text, smp, notJudged: nj } = runJudged(part.command, `${what} ${part.filter}`, () => runSample(root, engine, rulesKind(part.filter), { label: `${engine} rules ${part.filter}` }), part.filter);
         sw.stop();
         if (nj) { keepGreens(groups); return notJudged(nj, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }); }
         const gs = { filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), status: rp.error ? 'error' : rp.status === 0 ? 'pass' : 'red', code: rp.status ?? rp.signal, ...(runNumbers(smp) ? { measured: runNumbers(smp) } : {}) };

@@ -739,8 +739,15 @@ run") for the last day's hangs.
 | `cpuPct` | 1 | Under this share of one core the tree counts as idle. |
 | `retry` | 1 | Runs after a hang: 1 runs the step once more; 0 ends it at its first hang. |
 
+**A split's shards (3.2).** Each shard of a split (`rules.shards`, `rules.focus.split`) is a run of its own, with its
+own process tree, its own output and its own idle clock: a shard that prints or works never keeps a silent sibling
+from being judged hung. A hung shard is dumped and ended alone and runs once more at once, while the others go on; a
+second hang of the same shard is "not judged" as for a whole run. `engine.hang` carries the shard (`meta.shard`).
+`npm run engine -- runs` lists one line per running shard (its name, minutes, CPU, idle minutes), and
+`kill-hung --shard <name> --by <name>` ends only that shard's tree, under the rules below.
+
 **For an agent: `npm run engine -- runs`** lists what the harness runs now for an engine, with its CPU and how long it
-has been idle. **`npm run engine -- kill-hung --run <id> --by <name> [--why "..."]`** ends one of them through the same
+has been idle. **`npm run engine -- kill-hung --run <id> --by <name> [--why "..."]`** (or `--shard <name>`) ends one of them through the same
 road (dump, end, the step runs once more). A launched worker session may use it: the tools agents run on refuse raw
 process kills. It ends a run only when:
 - the run is in the harness's own records (its samples file), and its wrapper and its root process are still the ones

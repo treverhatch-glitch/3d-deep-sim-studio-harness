@@ -5503,6 +5503,14 @@ if (inShard('selftest-320k')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (g): the hang watch looks at each shard of a split by itself.
+if (inShard('selftest-320g')) {
+  const dir = copyRepo();
+  const { selftest320G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320g.mjs')).href);
+  await selftest320G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.10 (y): the train bench's pure parts (arrivals, the report, kept shards, the table).
 if (inShard('selftest-310y')) {
   const dir = copyRepo();
