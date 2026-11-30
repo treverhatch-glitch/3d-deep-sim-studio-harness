@@ -12,12 +12,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { STUDIO_STATE_DIR } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { gitCwdMax64 as git, short8 as short } from './helpers.mjs';
+import { git, short8 as short, isOff } from './helpers.mjs';
 
 export const MEMORY_FILE = 'error-memory.jsonl';
 const PENDING_FILE = 'error-memory-pending.json';
 const BOOKKEEPING = /^(studio|\.studio|\.lanes|node_modules|qa\/reports)(\/|$)/;
-const off = (env = process.env) => /^(off|0|false|no)$/i.test(String(env.STUDIO_ERROR_MEMORY || '').trim());
+const off = (env = process.env) => isOff(env.STUDIO_ERROR_MEMORY);
 export const memoryMax = (env = process.env) => (Number(env.STUDIO_ERROR_MEMORY_MAX) > 0 ? Math.floor(Number(env.STUDIO_ERROR_MEMORY_MAX)) : 500);
 
 /** Every remembered fix, oldest first (one per signature key). */

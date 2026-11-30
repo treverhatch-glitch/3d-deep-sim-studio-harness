@@ -11,13 +11,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR } from './event.mjs';
+import { isOff } from './helpers.mjs';
 
 export const GONE_STAMP = path.join(STUDIO_STATE_DIR, 'gone-check.json');
 
 /** The interval in ms, or 0 when the check is off. */
 function gapMs(env) {
   const raw = String(env.STUDIO_GONE_CHECK_S ?? '60').trim();
-  if (/^(off|0|false|no)$/i.test(raw)) return 0;
+  if (isOff(raw)) return 0;
   const n = Number(raw);
   return (Number.isFinite(n) && n > 0 ? n : 60) * 1000;
 }

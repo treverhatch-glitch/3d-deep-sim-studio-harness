@@ -11,7 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT } from './event.mjs';
-import { isOff as off, readJsonOrNull as readJson } from './helpers.mjs';
+import { isOff as off, slashRel } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 /** The one table: gate id -> track (or tracks). studio/gates.json "track" on a gate wins. */
 export const GATE_TRACKS = Object.freeze({
@@ -112,7 +113,7 @@ function engineProjectOf(rel, root) {
  * assets/, public/, qa/golden/, qa/regressions/: web. harness/, scripts/, qa/, tools/, .github/: harness.
  */
 export function pathTrack(file, { root = REPO_ROOT, engines = null } = {}) {
-  const f = String(file || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  const f = slashRel(file);
   if (!f) return [];
   if (/^studio\//.test(f)) {
     if (!/\.json$/i.test(f)) return ['docs'];

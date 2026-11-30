@@ -15,7 +15,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { signPayload, checkSignature } from './verify-key.mjs';
-import { foldCase as norm, readJsonOrNull as read } from './helpers.mjs';
+import { foldCase as norm } from './helpers.mjs';
+import { readJson as read } from './fsafe.mjs';
 
 const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CEILING_DIRECTORIES|DISCOVERY_ACROSS_FILESYSTEM)$/.test(k)));
 const git = (cwd, args) => {

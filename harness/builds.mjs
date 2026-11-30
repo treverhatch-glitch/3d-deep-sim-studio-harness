@@ -18,7 +18,8 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
-import { flagOf, readJsonOrNull as readJson } from './helpers.mjs';
+import { flagOf, gitOut } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 export const BUILDS_DIR = path.join(STUDIO_STATE_DIR, 'builds');
 const KEEP = 6;
@@ -53,8 +54,8 @@ const hashFiles = (files, base) => {
 /** Save the build the browser gate just played. Skips when nothing changed since the last saved one. */
 export function snapshotBuild(cart, report = {}) {
   const b = cart.browser || {};
-  const sha = (spawnSync('git', ['rev-parse', '--short', 'HEAD'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).stdout || '').trim() || null;
-  const dirty = Boolean((spawnSync('git', ['status', '--porcelain'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).stdout || '').trim());
+  const sha = gitOut(REPO_ROOT, 'rev-parse', '--short', 'HEAD') || null;
+  const dirty = Boolean(gitOut(REPO_ROOT, 'status', '--porcelain'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-build-'));
   const files = [];
   let page;

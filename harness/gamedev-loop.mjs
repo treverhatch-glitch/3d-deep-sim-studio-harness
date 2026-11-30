@@ -14,8 +14,8 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { STUDIO_STATE_DIR, REPO_ROOT, readRecentEvents } from './event.mjs';
-import { readJsonOr as read } from './helpers.mjs';
 import { landedMeasure, landedTasks } from './landings.mjs';
+import { readJson as read } from './fsafe.mjs';
 
 const FILE = () => path.join(STUDIO_STATE_DIR, 'gamedev.json');
 const skip = (k) => String(process.env.STUDIO_GAMEDEV_SKIP || '').split(',').map((s) => s.trim()).includes(k);

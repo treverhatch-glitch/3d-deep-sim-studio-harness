@@ -16,6 +16,7 @@ import path from 'node:path';
 import { ALLOWED, engineGitReadVerbs, engineGitVerbs } from './allowlist.mjs';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { writeAtomic } from './fsafe.mjs';
+import { escapeRe } from './helpers.mjs';
 import { betaActor, recordBetaUse } from './beta-mode.mjs';
 
 /** Where agy's rules are written, per scope (null: agy has no such file). studio: the harness's own file, which the
@@ -34,7 +35,6 @@ export const NO_RULES_HINT = `agy has no allow-rules: run ${HINT_CMD}`;
 // backtick, $( ), except the redirect >& (2>&1). Written without a bare parenthesis (\x28 is "("), so the rule's
 // own parentheses stay balanced for agy's action(target) parser.
 const REST = '(?:[^;&|`$\\r\\n]|>&|\\$[^\\x28\\r\\n])*';
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * One harness entry (a Claude pattern such as "npm *" or "git status*") as agy rules: the word prefix, and the

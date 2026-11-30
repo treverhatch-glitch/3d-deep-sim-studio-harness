@@ -15,11 +15,10 @@ import fs from 'node:fs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { appendLine } from './fsafe.mjs';
 import { mainRoot } from './worktree.mjs';
-import { decisionsFile, asOf, decisionsWithState } from './decisions-log.mjs';
+import { clip, decisionsFile, asOf, decisionsWithState } from './decisions-log.mjs';
 
 export const AUDIT_DEFAULT_RATE = 0.1;
 const DAY = 86400000;
-const clip = (s, n) => (s === null || s === undefined ? null : String(s).replace(/\s+/g, ' ').trim().slice(0, n));
 
 /** The seeded draw: a number in [0, 1) from the seed alone. */
 export function auditDraw(seed) {

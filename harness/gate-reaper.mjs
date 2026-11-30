@@ -10,12 +10,11 @@
  * record names it (hostPid) as running, up to STUDIO_VERIFY_MAX_MIN (360). Never the hop stage, this process or its
  * ancestors. Returns { scanned, ended: [{ pid, ageMin, args, why }], skipped, why }.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 import { listProcesses, processArgs } from './proc-identity.mjs';
 import { readJson } from './fsafe.mjs';
+import { num } from './helpers.mjs';
 
-const num = (v, d) => (v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
 const off = (v) => /^(off|false|no)$/i.test(String(v ?? '').trim());
 /** STUDIO_ORPHAN_GATE_MIN: minutes a parentless gate run may run before it is ended (default 60; 0/off: never). */
 export function orphanGateMin(env = process.env) {

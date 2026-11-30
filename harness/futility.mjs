@@ -15,7 +15,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { weightedTokens, cacheReadWeight } from './token-weight.mjs';
 import { emitSampled } from './telemetry.mjs';
 import { readJson } from './fsafe.mjs';
-import { numTrimDefault as num, tsMs as ts } from './helpers.mjs';
+import { num, tsMs as ts } from './helpers.mjs';
 
 const STATE = () => path.join(STUDIO_STATE_DIR, 'futility.json');
 export const FUTILITY_LOG = () => path.join(STUDIO_STATE_DIR, 'futility-log.jsonl');

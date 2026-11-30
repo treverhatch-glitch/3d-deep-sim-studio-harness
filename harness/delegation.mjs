@@ -14,7 +14,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
@@ -26,7 +25,7 @@ import { autonomousFor, ownerPub, policyNeverWhy, embeddedAutonomyOk } from './p
 import { logDecision } from './decisions-log.mjs';
 import { grantBody, isProxyGrant, PROXY_MAX_DAYS, PROXY_DEFAULT_DAYS, PROXY_NEVER } from './owner-proxy.mjs';
 import { betaActor, BETA_NEVER, recordBetaUse, readBeta } from './beta-mode.mjs';
-import { optValueOf, shortIso16 as short } from './helpers.mjs';
+import { git, optValueOf, shortIso16 as short } from './helpers.mjs';
 const readBetaOn = (root) => readBeta({ root }).on;
 
 export const DELEGATION_REL = 'studio/delegation.json';
@@ -39,7 +38,6 @@ export const DELEGATION_REL = 'studio/delegation.json';
 export const DELEGABLE = ['train-release', 'type', 'visual', 'yes', 'hold', 'upgrade-auto', 'asset-review', 'janitor-lanes', 'purity-baseline'];
 export const NEVER_DELEGATED = 'signing protected-file approvals (npm run approve), changing gates or the protected list, and the owner\'s own acts (harness/owner-acts.mjs)';
 export const MAX_HOURS = 72;
-const git = (root, ...args) => spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 // A proxy grant also signs `proxy: true` (harness/owner-proxy.mjs); an older grant's body is unchanged.
 const body = (d) => grantBody(d);
 

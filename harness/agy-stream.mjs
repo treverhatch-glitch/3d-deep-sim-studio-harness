@@ -12,17 +12,17 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isOff, num as sharedNum } from './helpers.mjs';
 
 export const AGY_STREAM_FLAGS = Object.freeze(['--input-format', 'stream-json', '--output-format', 'stream-json']);
 /** Roles whose session is one turn by design: they never get a follow-up and keep the one-turn launch. */
 export const ONE_TURN_ROLES = /^(reviewer|producer|director)$/i;
 
-const num = (v, d, { min = 0 } = {}) => (v === undefined || v === null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? d : Math.max(min, Number(v)));
+const num = (v, d) => Math.max(0, sharedNum(v, d));
 
-const OFF = /^(off|0|false|no)$/i;
 /** Is the stream launch on? On unless STUDIO_AGY_STREAM=0/off. STUDIO_AGY_PROMPT=arg keeps the -p launch either way. The
  * failure record (.studio/agy-stream.json) is checked by the launcher. */
-export const agyStreamOn = (env = process.env) => !OFF.test(String(env.STUDIO_AGY_STREAM ?? '').trim()) && !/^(arg|argument|p)$/i.test(String(env.STUDIO_AGY_PROMPT || '').trim());
+export const agyStreamOn = (env = process.env) => !isOff(env.STUDIO_AGY_STREAM) && !/^(arg|argument|p)$/i.test(String(env.STUDIO_AGY_PROMPT || '').trim());
 /** Does a session of this role get the stream launch? */
 export const agyStreamWanted = ({ role = '', env = process.env } = {}) => agyStreamOn(env) && !ONE_TURN_ROLES.test(String(role || '').trim());
 

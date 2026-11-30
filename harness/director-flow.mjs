@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { readJsonOrNull as readJson } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 export const FLOW_FILE = () => path.join(STUDIO_STATE_DIR, 'director-flow.json');
 

@@ -14,9 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { untrustedBlock } from './untrusted.mjs';
+import { isOff, num } from './helpers.mjs';
 
 export const AIDER_MAX_FILE_KB_DEFAULT = 200;
-const num = (v, d) => { const n = Number(v); return v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(n) ? n : d; };
 /** STUDIO_AIDER_MAX_FILE_KB: a tracked file bigger than this stays out of aider's map and chat unless the lane names it. */
 export const aiderMaxFileKb = (env = process.env) => { const n = num(env.STUDIO_AIDER_MAX_FILE_KB, AIDER_MAX_FILE_KB_DEFAULT); return n > 0 ? n : AIDER_MAX_FILE_KB_DEFAULT; };
 
@@ -35,7 +35,7 @@ export function isAiderCommand(line) {
  */
 export function aiderDriven({ tool, custom = null, rehearsal = false, regCommand = null, role, task, copy, env = process.env }) {
   // STUDIO_AIDER_PROTOCOL=off: the 2.79.1 launch (aider gets the kickoff and the brief with --read, and nothing else).
-  if (/^(off|0|false|no)$/i.test(String(env.STUDIO_AIDER_PROTOCOL || '').trim())) return { on: false, why: 'STUDIO_AIDER_PROTOCOL is off' };
+  if (isOff(env.STUDIO_AIDER_PROTOCOL)) return { on: false, why: 'STUDIO_AIDER_PROTOCOL is off' };
   const aider = (!custom && ['nim', 'aider', 'vertex'].includes(tool)) || (Boolean(custom) && Boolean(regCommand) && custom === regCommand && isAiderCommand(regCommand));
   if (!aider || rehearsal) return { on: false, why: 'not an aider session' };
   if (role !== 'builder') return { on: false, why: `${role} sessions on aider run as before (the protocol is the builder's)` };

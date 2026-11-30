@@ -13,13 +13,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
+import { git } from './helpers.mjs';
 import { builderOrder, pickManual, poolNames } from './api-pool.mjs';
 import { BUDGET_FILE } from './budget.mjs';
 
 const AGENT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'agent.mjs');
 const TASK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'task.mjs');
 const KEY = (role) => String(role).toUpperCase().replace(/[^A-Z0-9]+/g, '_');
-const git = (cwd, args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8' });
 const node = (script, args, env) => spawnSync(process.execPath, [script, ...args], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env, timeout: 120000 });
 const SPENDS = 'agent smoke starts a real session and spends real tokens (a plan session, or the API key for the pool).';
 
@@ -42,10 +42,10 @@ const lineOf = (s) => String(s || '').trim().split('\n').filter(Boolean).pop() |
 
 /** Remove a lane: the worktree, then its branch (kept by the launcher when it holds commits). */
 function removeLane({ repo, dir, branch }) {
-  if (dir && fs.existsSync(dir)) git(repo, ['worktree', 'remove', '--force', dir]);
+  if (dir && fs.existsSync(dir)) git(repo, 'worktree', 'remove', '--force', dir);
   if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
-  git(repo, ['worktree', 'prune']);
-  if (branch) git(repo, ['branch', '-D', branch]);
+  git(repo, 'worktree', 'prune');
+  if (branch) git(repo, 'branch', '-D', branch);
 }
 
 /** One smoke. Returns { ok, lines, agent, task }. */
@@ -87,7 +87,7 @@ export async function smokeOne({ role, entry, engine = null, minutes = 10, deps,
   const rec = readJson(path.join(STUDIO_STATE_DIR, 'agents', `${agent}.json`));
   const eng = eventsOf(agent, 'engine.lane').pop()?.meta || null;
   const lane = eng ? { repo: eng.repo, dir: eng.dir, branch: eng.branch } : rec?.copy ? { repo: REPO_ROOT, dir: path.join(REPO_ROOT, rec.copy.dir), branch: rec.copy.branch } : null;
-  const log = lane?.branch ? git(lane.repo, ['log', '--format=%h', '-n', '1', lane.branch, '--', file]) : null;
+  const log = lane?.branch ? git(lane.repo, 'log', '--format=%h', '-n', '1', lane.branch, '--', file) : null;
   const commit = log?.status === 0 ? log.stdout.trim() : '';
   lines.push(`lane made: ${lane ? `yes, ${String(lane.dir).split(path.sep).join('/')} on branch ${lane.branch}` : 'no'}`);
   lines.push(`first tool call allowed: ${commit ? `yes, commit ${commit} on ${lane.branch}` : 'no, no commit with that file'}`);

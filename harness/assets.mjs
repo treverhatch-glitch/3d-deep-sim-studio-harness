@@ -12,32 +12,22 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { addRef } from './refs.mjs';
-import { failExit as fail, flagValueOf, positionalOf } from './helpers.mjs';
+import { failExit as fail, flagValueOf, positionalOf, relPosix, sha256File } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const MANIFEST = path.join(REPO_ROOT, 'studio', 'assets', 'manifest.json');
 const AGENTISH = /^(producer|director|builder|rnd|planner|reviewer|watch|agent|claude|codex|cursor|grok|gemini)(-|$)/i;
 
-export const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-export function readManifest() {
-  try {
-    return JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
-  } catch {
-    return { assets: [] };
-  }
-}
-export function writeManifest(m) {
-  fs.mkdirSync(path.dirname(MANIFEST), { recursive: true });
-  fs.writeFileSync(MANIFEST, `${JSON.stringify(m, null, 2)}\n`);
-}
+export const readManifest = () => readJson(MANIFEST, { assets: [] });
+export const writeManifest = (m) => writeJson(MANIFEST, m);
 
 // Files already where the game loads them are recorded where they are; anything else is copied into
 // assets/<pack>/ (namespaced, so two packs can both have a button_panel.glb).
 const IN_PLACE = /^(assets|public|web)\/|^cartridges\/[^/]+\/assets\//;
-const relOf = (abs) => path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+const relOf = (abs) => relPosix(REPO_ROOT, abs);
 
 /**
  * One ledger entry. Fields kept apart, because a CC0 author doesn't own the copy the game uses: author, source,
@@ -59,7 +49,7 @@ export function entryFor(rel, { id, owner, licence, origin, by, author = '', cre
     file: rel,
     kind: kind || inferKind(rel),
     pack: pack || rel.split('/').slice(1, -1).join('/').replace(/^(approved|staging)\//, '') || null,
-    sha256: sha256(path.join(REPO_ROOT, rel)),
+    sha256: sha256File(path.join(REPO_ROOT, rel)),
     use: 'game',
     owner: holder,
     rightsHolder: holder,
@@ -94,7 +84,7 @@ export async function addAsset({ source, use, owner = '', licence = '', origin =
     const safePack = String(pack || 'own').replace(/[^a-z0-9/_-]/gi, '-').replace(/^\/+|\/+$/g, '') || 'own';
     rel = `assets/${safePack}/${path.basename(file)}`;
     const dest = path.join(REPO_ROOT, rel);
-    if (fs.existsSync(dest) && path.resolve(dest) !== file && sha256(dest) !== sha256(file)) return { ok: false, message: `${rel} already exists with different content; use --pack <name> or rename the file.` };
+    if (fs.existsSync(dest) && path.resolve(dest) !== file && sha256File(dest) !== sha256File(file)) return { ok: false, message: `${rel} already exists with different content; use --pack <name> or rename the file.` };
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     if (path.resolve(dest) !== file) fs.copyFileSync(file, dest);
   }
@@ -117,7 +107,7 @@ export function updateAsset(file, by) {
   if (!a) return { ok: false, message: `${rel} has no record yet: npm run asset -- add ${rel} …` };
   if (!fs.existsSync(path.join(REPO_ROOT, rel))) return { ok: false, message: `${rel} is gone.` };
   const was = a.sha256;
-  Object.assign(a, { sha256: sha256(path.join(REPO_ROOT, rel)), updatedBy: by, updatedAt: new Date().toISOString() });
+  Object.assign(a, { sha256: sha256File(path.join(REPO_ROOT, rel)), updatedBy: by, updatedAt: new Date().toISOString() });
   writeManifest(m);
   emitEvent({ type: 'asset.updated', agent: by, msg: `${a.id} ${rel} re-recorded by ${by}${was === a.sha256 ? ' (unchanged)' : ''}` });
   return { ok: true, asset: a };

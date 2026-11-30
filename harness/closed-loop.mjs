@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { addTask } from './task.mjs';
 import { cartridgeFromArgv } from './cartridge.mjs';
+import { readJson } from './fsafe.mjs';
 
 const STATE_FILE = path.join(STUDIO_STATE_DIR, 'closed-loop-state.json');
 const SEED_FAILURE_FILE = path.join(STUDIO_STATE_DIR, 'last-seed-failure.json');
@@ -26,14 +27,6 @@ const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
 const simulateFail = argv.includes('--simulate-fail');
 const cartridge = cartridgeFromArgv(argv);
-
-function readJson(file, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
