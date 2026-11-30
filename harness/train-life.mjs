@@ -16,10 +16,9 @@ import { Worker } from 'node:worker_threads';
 import { emitEvent } from './event.mjs';
 import { jobDone } from './jobs.mjs';
 import { stallMs, stallGraceMs } from './train-watch.mjs';
-import { writeAtomic, pidAlive, readJson } from './fsafe.mjs';
+import { writeJsonQuiet as writeJson, pidAlive, readJson } from './fsafe.mjs';
 
 const TRAIN_DIR = path.join('.studio', 'train');
-const writeJson = (f, j) => { try { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(j, null, 2)}\n`); } catch {} };
 export { pidAlive };
 export const lifeFile = (root, id) => path.join(root, TRAIN_DIR, String(id), 'life.json');
 const beatFile = (root, id) => path.join(root, TRAIN_DIR, String(id), 'beat');

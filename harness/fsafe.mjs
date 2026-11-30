@@ -399,3 +399,6 @@ export function sweepTempsDeep(roots, { maxAgeMs = 5 * 60000, depth = 4, dryRun 
 
 /** Writes v as pretty JSON through writeAtomic, making the folder first. Throws as writeAtomic does. */
 export function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, `${JSON.stringify(v, null, 2)}\n`); }
+
+/** As writeJson, and a write that fails is dropped (a status file that must not stop its caller). */
+export function writeJsonQuiet(file, v) { try { writeJson(file, v); } catch { /* a status file is not worth a stop */ } }

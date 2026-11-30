@@ -28,7 +28,7 @@ import { mainOf, snapshotDirty, notTheSessions } from './drift-baseline.mjs';
 
 import { streamUsages } from './futility.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
-import { jsonFileOf, numBlankDefault as num, readJsonOr as readJson, readJsonOrNull as rd } from './helpers.mjs';
+import { jsonFileOf, normRel as norm, numBlankDefault as num, readJsonOr as readJson, readJsonOrNull as rd } from './helpers.mjs';
 export { PLANNING_ROLES };
 /** The no-progress limit for a planning session on this model, and why: STUDIO_STALL_PLAN_MIN, else the pool's "stallMin" in studio/models.json (matched by model or "match"), else 20 for a top-tier model (slow to its first write), else 8. { min, why } */
 export const SLOW_THINKER_STALL_MIN = 20;
@@ -352,7 +352,6 @@ export function failureSignature(text, lines = 40) {
   const tail = String(text || '').replace(/\r/g, '').trimEnd().split('\n').slice(-lines).join('\n');
   return h8(tail.replace(/\b[0-9a-f]{7,40}\b/gi, '#').replace(/\d+(\.\d+)?/g, '#').replace(/[A-Za-z]:\\/g, '/').replace(/\\/g, '/').replace(/[ \t]+/g, ' '));
 }
-const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
 const under = (f, p) => { const a = norm(f).toLowerCase(); const b = norm(p).toLowerCase(); return Boolean(b) && (a === b || a.startsWith(`${b}/`)); };
 
 /** The working copy's changed files: [{ file, mtime|null }], plus HEAD and its commit time. */

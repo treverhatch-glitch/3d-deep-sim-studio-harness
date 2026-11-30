@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { scrub, normMode } from './det-math.mjs';
 import { isTestPath } from './test-weakening.mjs';
 import { readJson } from './fsafe.mjs';
-import { toPosix } from './helpers.mjs';
+import { slash, walkCodeFiles } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
@@ -50,7 +50,7 @@ export function testRngConfig(root = DEFAULT_ROOT, { folder = gameFolder(root), 
   const rx = (s) => { try { return new RegExp(s, 'g'); } catch { return null; } };
   const bad = [];
   const compile = (key) => list(raw[key]).map((s) => { const r = rx(s); if (!r) bad.push(`${key}: ${s}`); return r; }).filter(Boolean);
-  const resolve = (p) => { const s = toPosix(p).replace(/\/+$/, ''); return fs.existsSync(path.join(root, s)) ? s : `${folder}/${s.replace(/^\.\//, '')}`; };
+  const resolve = (p) => { const s = slash(p).replace(/\/+$/, ''); return fs.existsSync(path.join(root, s)) ? s : `${folder}/${s.replace(/^\.\//, '')}`; };
   return {
     folder,
     source: `${folder}/studio.gates.json`,
@@ -62,17 +62,6 @@ export function testRngConfig(root = DEFAULT_ROOT, { folder = gameFolder(root), 
     paths: (list(raw.paths).length ? list(raw.paths) : [folder]).map(resolve),
     bad,
   };
-}
-
-function walk(root, rel, out) {
-  let st;
-  try { st = fs.statSync(path.join(root, rel)); } catch { return out; }
-  if (st.isFile()) { if (CODE_EXT.test(rel)) out.push(toPosix(rel)); return out; }
-  for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
-    if (e.name === 'node_modules' || e.name === '.git' || e.name === 'dist' || e.name === 'build') continue;
-    walk(root, path.join(rel, e.name), out);
-  }
-  return out;
 }
 
 const lineOf = (text, idx) => { let n = 1; for (let i = 0; i < idx && i < text.length; i++) if (text[i] === '\n') n += 1; return n; };
@@ -105,7 +94,7 @@ function sharedLines(code, cfg) {
  */
 export function scanTestRng(root = DEFAULT_ROOT, cfg = testRngConfig(root)) {
   if (!cfg || !cfg.seededCalls.length) return { files: 0, setups: [], findings: [] };
-  const all = [...new Set(cfg.paths.flatMap((p) => walk(root, p, [])))].sort();
+  const all = [...new Set(cfg.paths.flatMap((p) => walkCodeFiles(root, p, [], CODE_EXT)))].sort();
   const tests = all.filter((f) => isTestPath(f));
   const setupCands = cfg.setupFiles.length ? cfg.setupFiles : all.filter((f) => SETUP_NAME.test(path.basename(f)));
   const code = (f) => { try { return scrub(fs.readFileSync(path.join(root, f), 'utf8')).code; } catch { return null; } };

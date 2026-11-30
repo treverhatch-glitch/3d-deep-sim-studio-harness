@@ -17,11 +17,10 @@ import { ramFile } from './engine-ram.mjs';
 import { claimOf } from './heavy-budget.mjs';
 import { sampleCpuBusy } from './machine.mjs';
 import { readFreeGb, floorGbOf } from './rules-parts.mjs';
-import { sleepSync, numSplit as num } from './helpers.mjs';
+import { num, r1, sleepSync } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
 import { hangOf } from './hang.mjs';
 
-const r1 = (x) => Math.round(x * 10) / 10;
 const PEAK_RUNS = 5;
 const KEEP_RUNS = 20;
 const KEEP_FILES = 60;

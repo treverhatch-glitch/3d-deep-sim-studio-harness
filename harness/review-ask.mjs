@@ -19,6 +19,7 @@ import { toolForModel } from './model-tool.mjs';
 import { modelFamily } from './families.mjs';
 import { scrub } from './secrets.mjs';
 import { vertexConfigured } from './vertex.mjs';
+import { git } from './helpers.mjs';
 
 const HARNESS = path.dirname(fileURLToPath(import.meta.url));
 export const REVIEW_DIFF_KB_DEFAULT = 200;
@@ -40,7 +41,6 @@ export const reviewDiffKb = (env = process.env) => { const n = Number(String(env
 const INFLIGHT_DIR = () => path.join(STUDIO_STATE_DIR, 'review-ask');
 const INFLIGHT_MAX_MS = 20 * 60000;
 const label = (m) => String(m || 'model').replace(/[^a-z0-9.-]+/gi, '-');
-const git = (cwd, ...a) => spawnSync('git', a, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 /** One line, with the given secrets and anything secrets.mjs knows of removed. */
 const clean = (s, secrets = []) => { let t = String(s ?? ''); for (const k of secrets) if (k && k.length >= 6) t = t.split(k).join('<key>'); return scrub(t).text.replace(/\s+/g, ' ').trim(); };
 
