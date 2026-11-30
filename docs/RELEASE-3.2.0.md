@@ -108,6 +108,11 @@ With the Idea Board gone, an R&D task defaults to the study check and a planner 
   target that moves during the check must stop the train): fixed in the product; its stand-in now waits for the
   paired by-name run it was built around.
 - `2791c`: `studio:status` after a stop begins "No supervisor is running", as R5 asks; it began "Not running".
+- Units `259d`, `260d`, `2672a` and the supervisor-halt check took the test machine's memory: on an 8 GB machine the
+  budget answered "waiting for RAM" before the heavy lock could answer, and seven checks went red. They now run with no
+  machine scan and a fixed free figure (`pinnedMachine()` in `qa/kit.mjs`, two settings that existed). No assert changed.
+- `320g` (g1): its busy stand-in worked for a fixed 13 seconds and a loaded machine overran it; it now works until the
+  idle shard's retry has started. A retry that waited for the sibling would still fail the check.
 - Removed with their features: `qa/selftest-237.mjs` (whole game); the Idea Board steps and the `idea --help` check in
   `qa/selftest.mjs`; whole-game cases in `240` and `244`; the line that switched whole game on in six units. The closed-loop
   check in `qa/selftest.mjs` still proves a replay stops at its tick, from a hand-written trace.
