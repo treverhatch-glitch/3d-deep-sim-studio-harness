@@ -22,7 +22,7 @@ import { seenBefore, seenLine } from './error-memory.mjs';
 import { laneOf } from './task-hold.mjs';
 import { readJson } from './fsafe.mjs';
 import { noteMissingPaths, noteMissingLine, recordNoteUnverified } from './said-vs-did.mjs';
-import { gitMax64 as git, mtimeMs as mtime, readTextOrNull as readText, slashPath as slash } from './helpers.mjs';
+import { git, mtimeMs as mtime, readTextOrNull as readText, slash } from './helpers.mjs';
 
 export const FACTS_HEAD = 'Hand-back facts (written by the harness from git and the gate logs; the note after them is the agent\'s or the train\'s):';
 export const FACTS_END = 'End of hand-back facts.';

@@ -18,7 +18,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { engineTask } from './engine-tracks.mjs';
 import { unityTrainSettings } from './unity-train.mjs';
 import { taskBranch } from './unity-gate.mjs';
-import { flagOf, gitMax64 as git, numBlankDefault as num, short8 as short, stdoutOf as out } from './helpers.mjs';
+import { flagOf, git, num, short8 as short, stdoutOf as out } from './helpers.mjs';
 
 const safe = (x) => String(x).replace(/[^A-Za-z0-9._-]/g, '_');
 const KEEP_MAX = 300;

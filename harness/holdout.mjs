@@ -13,13 +13,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { holdoutDir, mainRootOf, isBuilderSession } from './holdout-dir.mjs';
+import { sha256Hex } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sha = (s) => crypto.createHash('sha256').update(String(s).replace(/\r\n/g, '\n')).digest('hex');
+const sha = (s) => sha256Hex(String(s).replace(/\r\n/g, '\n'));
 export const atTrain = (env = process.env) => String(env.STUDIO_GATE_PRIORITY || '') === 'landing';
 
 export function loadCases(dir) {

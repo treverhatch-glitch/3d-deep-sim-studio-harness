@@ -11,19 +11,16 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { enginesConfig, engineTarget } from './engine-tracks.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
-import { flagOf, quoteArg as q } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { flagOf, git, gitOut, quoteArg as q } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { readSwitches } from './switches.mjs';
 
 const short = (s) => String(s || '').slice(0, 7);
-const git = (repo, ...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-const gitOut = (repo, ...a) => { const r = git(repo, ...a); return r.status === 0 ? String(r.stdout || '').trim() : ''; };
-const writeJson = (f, v) => writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`);
 const buildsFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-land-builds.json`);
 export const playtestFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-playtest.json`);
 const FOLDER_RE = /^\d{4}-\d{2}-\d{2}-[0-9a-f]{7}(-\d+)?$/;

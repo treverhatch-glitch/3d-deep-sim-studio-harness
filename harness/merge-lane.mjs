@@ -9,13 +9,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { busyCode, pidAlive as alive } from './fsafe.mjs';
-import { sleepSync as sleep } from './helpers.mjs';
+import { git, normRel as norm, sleepSync as sleep } from './helpers.mjs';
 
 export const ALWAYS_SHARED = ['harness/**', 'scripts/**', 'studio/gates.json', 'package.json', 'package-lock.json'];
 
-const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
 
 /** Glob → RegExp: ** any depth, * one segment, ? one char; a bare folder ("web/") covers what's under it. */
 export function globRe(glob) {
@@ -87,7 +85,6 @@ export function scopeOf(ranGates, shared = []) {
   return [...new Set([...ranGates.flatMap((g) => g.paths), ...shared, ...ALWAYS_SHARED])];
 }
 
-const git = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8' });
 export const changedSince = (cwd, base, head = 'HEAD') => {
   if (!base) return [];
   // 2.71.1 (B, G14): -z and core.quotePath=false, so a non-ASCII path is its name, not a quoted "web/\340..." no glob matches.

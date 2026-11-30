@@ -5516,6 +5516,8 @@ if (inShard('selftest-320h')) {
   const dir = copyRepo();
   const { selftest320H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320h.mjs')).href);
   await selftest320H({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
 
 // 3.20 (g): the hang watch looks at each shard of a split by itself.
 if (inShard('selftest-320g')) {

@@ -18,20 +18,19 @@ import { laneList, laneEntries, laneOf, inferLaneAtAdd, gameFolders, setHold } f
 import { splitEntry, entriesClash, regionFiles } from './lane-regions.mjs';
 import { parseScope, overlapHistory, firstOverlap } from './plan-waves.mjs';
 import { matchAny } from './merge-lane.mjs';
-import { normRel as norm } from './helpers.mjs';
+import { isOff, normRel as norm } from './helpers.mjs';
 
-const OFF = /^(off|0|false|no)$/i;
 const GLOB = /[*?[\]{}]/;
 
 /** STUDIO_LINE_LANES: on (default) | report | off. */
 export function lineLanesMode(env = process.env) {
   const v = String(env.STUDIO_LINE_LANES ?? '').trim().toLowerCase();
-  if (OFF.test(v)) return 'off';
+  if (isOff(v)) return 'off';
   if (/^(report|shadow|dry)$/.test(v)) return 'report';
   return 'on';
 }
 /** STUDIO_UNSCOPED_PARALLEL: on (default) | off. */
-export const unscopedParallelOn = (env = process.env) => !OFF.test(String(env.STUDIO_UNSCOPED_PARALLEL ?? '').trim());
+export const unscopedParallelOn = (env = process.env) => !isOff(env.STUDIO_UNSCOPED_PARALLEL);
 
 /**
  * Shared sim code when nothing else says: a cartridge's entry and core files, and a sim folder's core, shared systems
@@ -45,7 +44,7 @@ export const DEFAULT_SHARED_SIM = [
 /** The shared sim globs in force: { globs, from }. globs [] when STUDIO_SHARED_SIM=off. */
 export function sharedSimGlobs({ env = process.env, root = REPO_ROOT } = {}) {
   const v = String(env.STUDIO_SHARED_SIM ?? '').trim();
-  if (OFF.test(v)) return { globs: [], from: 'STUDIO_SHARED_SIM=off' };
+  if (isOff(v)) return { globs: [], from: 'STUDIO_SHARED_SIM=off' };
   if (v) return { globs: v.split(',').map(norm).filter(Boolean), from: 'STUDIO_SHARED_SIM' };
   try {
     const f = gameFolders();

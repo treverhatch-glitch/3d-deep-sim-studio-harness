@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { gitMax64 as git, sha256Hex as sha } from './helpers.mjs';
+import { git, sha256Hex as sha } from './helpers.mjs';
 
 const gitBuf = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, maxBuffer: 256 * 1024 * 1024 });
 

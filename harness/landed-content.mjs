@@ -9,7 +9,7 @@
  *   gitMainRoot(root), mainRefOf(root)  the main checkout (from a lane copy too: git's common dir) and its branch.
  */
 import path from 'node:path';
-import { gitCwdMax64 as git, stdoutOf as out } from './helpers.mjs';
+import { git, stdoutOf as out } from './helpers.mjs';
 
 
 /** The main checkout of the repository `root` is in (a lane copy shares its git's common dir). */

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { impossibleExit } from './busy.mjs';
-import { flagOf, tsMs as ts } from './helpers.mjs';
+import { flagOf, pctl, tsMs as ts } from './helpers.mjs';
 
 const min = (ms) => Math.round((ms / 60000) * 10) / 10;
 const family = (model) => {
@@ -258,13 +258,12 @@ export function attemptRows(events = readRecentEvents(200000), { now = Date.now(
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
-const p90 = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(s.length * 0.9) - 1)] : null; };
 
 export function summarize(rows) {
   const by = (key) => {
     const m = new Map();
     for (const r of rows) { const k = r[key] ?? '(none)'; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
-    return [...m].map(([k, rs]) => ({ [key]: k, attempts: rs.length, done: rs.filter((r) => r.outcome === 'done').length, medianMin: median(rs.map((r) => r.minutes)), p90Min: p90(rs.map((r) => r.minutes)), medianTokens: median(rs.map((r) => r.tokensIn + r.tokensOut)) }));
+    return [...m].map(([k, rs]) => ({ [key]: k, attempts: rs.length, done: rs.filter((r) => r.outcome === 'done').length, medianMin: median(rs.map((r) => r.minutes)), p90Min: pctl(rs.map((r) => r.minutes), 0.9), medianTokens: median(rs.map((r) => r.tokensIn + r.tokensOut)) }));
   };
   const failures = {};
   for (const r of rows) if (r.failure) failures[r.failure] = (failures[r.failure] || 0) + 1;

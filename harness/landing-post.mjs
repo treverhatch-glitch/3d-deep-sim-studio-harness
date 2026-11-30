@@ -6,13 +6,12 @@
  */
 import { enginesConfig, engineTarget } from './engine-tracks.mjs';
 import { landedCounts, tasksOf } from './landings.mjs';
-import { tsMs } from './helpers.mjs';
+import { hhmm, tsMs } from './helpers.mjs';
 
 const DAY = 86400000;
 const MAX_TASKS = 8;
 const ENGINE_LANDED = /^task\.train\.([a-z][a-z0-9-]{1,30})\.landed$/;
 const line = (s, n) => { const t = String(s ?? '').replace(/\[ref:[^\]]*\]/g, '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
-const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 /** The landings of the last 24 h not posted yet (keys in `seen`): [{ key, engine, tasks, at }], oldest first. */
 export function pendingLandings(events, seen = [], { now = Date.now(), root } = {}) {

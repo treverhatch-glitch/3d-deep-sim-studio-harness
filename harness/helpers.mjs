@@ -129,9 +129,6 @@ export const numFiniteFirst = (v, d) => (Number.isFinite(Number(v)) && String(v 
 // Local names it replaced: num.
 export const numSplit = (v, d) => { const s = String(v ?? '').trim(); const n = Number(s); return s !== '' && Number.isFinite(n) ? n : d; };
 
-// Local names it replaced: num, numOr.
-export const numTrimDefault = (v, d) => (v === undefined || v === null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? d : Number(v));
-
 // Factory over ev. Local names it replaced: T, count.
 export const ofTypeIn = (ev) => (type) => ev.filter((e) => e.type === type);
 
@@ -140,9 +137,6 @@ export const optValueOf = (argv) => (k) => { const i = argv.indexOf(k); return i
 
 // Local names it replaced: p, pad.
 export const pad2 = (x) => String(x).padStart(2, '0');
-
-// Local names it replaced: fwd, posix.
-export const posixOf = (p) => p.split(path.sep).join('/');
 
 // Factory over byTask. Local names it replaced: add, hold, push.
 export const pushToOf = (byTask) => (t, e) => { if (!byTask.has(t)) byTask.set(t, []); byTask.get(t).push(e); };
@@ -295,3 +289,6 @@ export const localDate = (now = Date.now()) => { const d = new Date(now); return
 
 // A path with forward slashes and no leading "./".
 export const slashRel = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
+
+// A full git object id: 40 hex (sha1) or 64 hex (sha256).
+export const isGitSha = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(String(s || ''));

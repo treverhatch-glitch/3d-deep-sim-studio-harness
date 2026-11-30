@@ -11,7 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { isPerson } from './verdict.mjs';
-import { flagValueOf, readJsonOrNull as readJson } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
+import { flagValueOf } from './helpers.mjs';
 
 export const ECHO_DIR = path.join(STUDIO_STATE_DIR, 'intent');
 

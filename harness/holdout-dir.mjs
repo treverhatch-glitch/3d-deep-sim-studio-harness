@@ -8,12 +8,11 @@
  * is readable from a lane.
  */
 import path from 'node:path';
-
-const norm = (p) => String(p).replace(/\\/g, '/');
+import { slash } from './helpers.mjs';
 
 export function mainRootOf(start, env = process.env) {
   if (env.STUDIO_MAIN_ROOT) return path.resolve(env.STUDIO_MAIN_ROOT);
-  const m = norm(path.resolve(start)).match(/^(.*?)\/\.lanes\/[^/]+(\/.*)?$/);
+  const m = slash(path.resolve(start)).match(/^(.*?)\/\.lanes\/[^/]+(\/.*)?$/);
   return m ? path.resolve(m[1]) : path.resolve(start);
 }
 
@@ -28,6 +27,6 @@ export function isBuilderSession(start, env = process.env) {
   const role = String(env.STUDIO_ROLE || '').toLowerCase();
   if (/^(reviewer|producer|director|owner)$/.test(role)) return false;
   if (role === 'builder') return true;
-  if (/\/\.lanes\/[^/]+/.test(norm(path.resolve(start)))) return true;
+  if (/\/\.lanes\/[^/]+/.test(slash(path.resolve(start)))) return true;
   return Boolean(env.STUDIO_MAIN_ROOT) && path.resolve(env.STUDIO_MAIN_ROOT) !== path.resolve(start);
 }
