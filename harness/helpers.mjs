@@ -289,3 +289,12 @@ export const slashRel = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\
 
 // A full git object id: 40 hex (sha1) or 64 hex (sha256).
 export const isGitSha = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(String(s || ''));
+
+// A span in ms as "12 min", "5 h" or "3 days".
+export const agoText = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+
+// A time as a file-name stamp: 2026-01-02T03-04-05-678Z.
+export const stampCompact = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-');
+
+// A plain object (not null, not a list).
+export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

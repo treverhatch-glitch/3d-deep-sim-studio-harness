@@ -14,18 +14,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson } from './fsafe.mjs';
+import { readJson, sleepMs } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { listProcesses, liveAs, processArgs, psEnv } from './proc-identity.mjs';
-import { flagOf, sleepSync } from './helpers.mjs';
+import { flagOf, r1, relPosix, stampCompact } from './helpers.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { hungLine } from './run-limited.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const WATCHED = /^(rules\b|compile$|after-land\b|land\b)/;
-const r1 = (x) => Math.round(x * 10) / 10;
 const minText = (ms) => `${r1(ms / 60000)} min`;
-const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 
 /** engines.<x>.hang with defaults: { min: 15, land: 0, cpuPct: 1, retry: 1 }; min (or land) 0 turns the watch off. */
 export function hangCfg(root, engine) {
@@ -88,7 +86,7 @@ export function writeDump({ file, meta, command = '', rows = [], tail = '', why 
     const dir = path.join(path.dirname(path.dirname(file)), `${meta.engine || 'engine'}-hangs`);
     fs.mkdirSync(dir, { recursive: true });
     const id = path.basename(file, '.csv');
-    const out = path.join(dir, `${stamp()}-${id}.txt`);
+    const out = path.join(dir, `${stampCompact()}-${id}.txt`);
     const cores = Number(meta.cores) || 1;
     const lines = [
       `Hung run ${id} (${meta.label || meta.kind || '?'}), ended by ${by || 'the watch'} at ${new Date().toISOString()}`,
@@ -135,7 +133,7 @@ export function startWatch({ file, meta, hang, command, tail, end }) {
 }
 
 const hangsFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-hangs`, 'hangs.jsonl');
-const rel = (root, f) => (f ? path.relative(root, f).split(path.sep).join('/') : 'none');
+const rel = (root, f) => (f ? relPosix(root, f) : 'none');
 
 /** One hang of a step: one engine.hang event and a record; the last one (no retry left) also one notice. Never throws. */
 export function noteHang({ root, engine, step, shard = '', train = '', hung, attempt = 1, last = false, log = () => {} }) {
@@ -241,7 +239,7 @@ export async function killHung(root, { run = '', shard = '', by = '', why = '', 
     if (end) { const hu = hungLine(file); return hu ? say(true, 0, `${id} ended (${hu.why}); the step runs once more, as after the hang watch. Dump: ${rel(root, hu.dump)}`, { dump: rel(root, hu.dump) }) : say(false, 3, `${id} ended by itself before it was ended`); }
     const ans = readJson(`${file}.kill-answer`, null);
     if (ans) { try { fs.rmSync(`${file}.kill-answer`, { force: true }); } catch { /* read once */ } return say(false, 3, `${id} was not ended: ${ans.why}`); }
-    sleepSync(200);
+    sleepMs(200);
   }
   try { fs.rmSync(`${file}.kill`, { force: true }); } catch { /* it reads nothing then */ }
   return say(false, 3, `${id}: its wrapper did not answer in ${Math.round((waitMs ?? 3 * everyMs + 15000) / 1000)} s: nothing was ended (an alarm only; npm run engine -- runs)`);

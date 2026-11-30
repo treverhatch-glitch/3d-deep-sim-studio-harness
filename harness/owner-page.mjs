@@ -13,13 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { boardRoot, readRecentEvents } from './event.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 import { trialLines } from './upgrade-trial.mjs';
+import { agoText, cut, hhmmUtc } from './helpers.mjs';
 
 export const PAGE_MAX_LINES = 60;
 const DAY = 86400000;
 const NEXT = ['npm run ask   (answer what waits for you)', 'npm run task -- train status   (the trains, one by one)', 'npm run harness-health -- --brief   (the checks, and what is off target)'];
-const cut = (s, n = 110) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
-const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
-const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const safe = async (fn, fallback) => { try { return await fn(); } catch { return fallback; } };
 
 /** The page's data, one source at a time: { landed, waits, wrong, trains, outside, cost }, each a list of lines. */
@@ -39,7 +37,7 @@ export async function pageFacts({ root = boardRoot(), now = Date.now() } = {}) {
     for (const r of rows.slice(0, 5)) landed.push(`  ${r.task}${r.engine ? ` (${r.engine})` : ''} ${cut(titles[r.task] || '', 80)}`.trimEnd());
   }
   const waits = [];
-  for (const a of (f?.asks || []).slice(0, 3)) waits.push(`${a.id} waited ${ago(now - (Date.parse(a.at) || now))}: "${cut(a.question, 80)}"`);
+  for (const a of (f?.asks || []).slice(0, 3)) waits.push(`${a.id} waited ${agoText(now - (Date.parse(a.at) || now))}: "${cut(a.question, 80)}"`);
   if ((f?.asks || []).length > 3) waits.push(`and ${f.asks.length - 3} more open asks`);
   for (const n of (f?.needs || []).filter((x) => !(x.kind === 'bible' && /^\d+ (open question|ask)/.test(x.line))).slice(0, 4)) waits.push(cut(n.line));
   waits.push(...trialLines(root).filter((l) => /^FAILED/.test(l)).map((l) => cut(l, 160)));
@@ -68,7 +66,7 @@ async function trainLines({ root, f, now }) {
   const out = [];
   const ts = await safe(() => import('./train-status.mjs'), null);
   const web = f?.queue || [];
-  const oldest = (q) => (q.length ? ` queued ${q.length}, the oldest waits ${ago(now - Math.min(...q.map((e) => Date.parse(e.at) || now)))}` : '');
+  const oldest = (q) => (q.length ? ` queued ${q.length}, the oldest waits ${agoText(now - Math.min(...q.map((e) => Date.parse(e.at) || now)))}` : '');
   if (f?.train && ts) out.push(`web: ${cut(ts.trainStatusLine(f.train, { short: true }), 130)};${oldest(web) || ' nothing queued'}`);
   else if (web.length) out.push(`web: no train running;${oldest(web)}`);
   const ut = await safe(() => import('./unity-train.mjs'), null);
@@ -79,7 +77,7 @@ async function trainLines({ root, f, now }) {
     if (!e.running && !q.length) continue;
     const mins = run ? et?.expectedMinutes(e.engine, { root })?.minutes : null;
     const at = run ? Date.parse(run.at) : NaN;
-    out.push(`${e.label || e.engine}: ${run ? `running ${e.batch} branch(es)${mins && Number.isFinite(at) ? `, expected to finish about ${hhmm(at + mins * 60000)} UTC` : ''}` : 'no train running'};${oldest(q.filter((x) => !(run?.lanes || []).includes(x.task))) || ' nothing queued'}`);
+    out.push(`${e.label || e.engine}: ${run ? `running ${e.batch} branch(es)${mins && Number.isFinite(at) ? `, expected to finish about ${hhmmUtc(at + mins * 60000)} UTC` : ''}` : 'no train running'};${oldest(q.filter((x) => !(run?.lanes || []).includes(x.task))) || ' nothing queued'}`);
   }
   return out;
 }

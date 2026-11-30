@@ -15,11 +15,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { readMachine } from './machine.mjs';
 import { pidAlive as aliveP, readJson } from './fsafe.mjs';
+import { isOff as off, num, r1 } from './helpers.mjs';
 
-const num = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
-const off = (v) => /^(off|0|false|no)$/i.test(String(v || ''));
-const r1 = (x) => Math.round(x * 10) / 10;
-const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 
 /** Default claims per job kind; studio/machine-budget.json "jobs": { "<kind>": { ramGb, cpuThreads, vramGb, gpuOnly } } overrides. */
 export const JOB_KINDS = {
@@ -120,13 +117,13 @@ export function unityMinFreeGb({ env = process.env, profile = null, totalGb = nu
   const raw = env.STUDIO_UNITY_MIN_FREE_GB;
   if (raw !== undefined && raw !== null && String(raw).trim() !== '' && (off(raw) || !(Number(raw) > 0))) return { gb: 0, setGb: 0, capGb: null, totalGb: null, why: `STUDIO_UNITY_MIN_FREE_GB=${raw}: no free-RAM floor for Unity` };
   const setGb = num(raw, 12);
-  const total = fin(totalGb) ? totalGb : totalRamGb(profile) ?? r1(os.totalmem() / 1024 ** 3);
-  const capGb = fin(total) && total > 0 ? r1(total * 0.6) : null;
+  const total = Number.isFinite(totalGb) ? totalGb : totalRamGb(profile) ?? r1(os.totalmem() / 1024 ** 3);
+  const capGb = Number.isFinite(total) && total > 0 ? r1(total * 0.6) : null;
   const gb = capGb !== null ? Math.min(setGb, capGb) : setGb;
   return { gb, setGb, capGb, totalGb: total, why: `STUDIO_UNITY_MIN_FREE_GB ${setGb} GB${capGb !== null && capGb < setGb ? `, capped at 60% of this machine's ${total} GB: ${capGb} GB` : ''}` };
 }
 
-const toMs = (at) => (fin(at) ? at : Number.isFinite(Date.parse(at)) ? Date.parse(at) : NaN);
+const toMs = (at) => (Number.isFinite(at) ? at : Number.isFinite(Date.parse(at)) ? Date.parse(at) : NaN);
 
 /**
  * The machine profile admission uses (sync): opts.machine (an object, null, or a function giving one), else
@@ -163,12 +160,12 @@ const cfgEnv = (root, env) => {
 
 const isWin = (p) => /^win/i.test(String(p?.os?.platform || p?.os?.name || p?.os || ''));
 export const logicalCores = (p) => Math.max(1, num(p?.cores?.logical, (os.availableParallelism ? os.availableParallelism() : os.cpus().length) || 1));
-export const totalRamGb = (p) => (fin(p?.ram?.totalGb) ? p.ram.totalGb : null);
+export const totalRamGb = (p) => (Number.isFinite(p?.ram?.totalGb) ? p.ram.totalGb : null);
 /** Free RAM by the scan: commit headroom on Windows (where "available" can stay high with commit nearly full), else freeGb. */
 export function scanFreeGb(p) {
   const r = p?.ram || {};
-  if (isWin(p) && fin(r.commitLimitGb) && fin(r.commitUsedGb)) return Math.max(0, r.commitLimitGb - r.commitUsedGb);
-  return fin(r.freeGb) ? r.freeGb : null;
+  if (isWin(p) && Number.isFinite(r.commitLimitGb) && Number.isFinite(r.commitUsedGb)) return Math.max(0, r.commitLimitGb - r.commitUsedGb);
+  return Number.isFinite(r.freeGb) ? r.freeGb : null;
 }
 export function reserveGb(p, env = process.env) {
   const t = totalRamGb(p);
@@ -176,7 +173,7 @@ export function reserveGb(p, env = process.env) {
 }
 /** The GPU the area is about (most VRAM), or null. */
 export function mainGpu(p) {
-  const g = (Array.isArray(p?.gpus) ? p.gpus : []).filter((x) => x && fin(Number(x.vramGb)) && Number(x.vramGb) > 0);
+  const g = (Array.isArray(p?.gpus) ? p.gpus : []).filter((x) => x && Number.isFinite(Number(x.vramGb)) && Number(x.vramGb) > 0);
   return g.sort((a, b) => Number(b.vramGb) - Number(a.vramGb))[0] || null;
 }
 export const gpuReserveGb = (g, env = process.env) => Math.max(0, num(env.STUDIO_GPU_RESERVE_GB, g && g.display === false ? 0 : 2.5));
@@ -211,17 +208,17 @@ export function budgetState(p, holders = [], { env = process.env } = {}) {
   const free = scanFreeGb(p);
   const claimedAll = sum(claims, (x) => x.c.ramGb);
   const claimedSince = sum(claims.filter((x) => after(x.h)), (x) => x.c.ramGb);
-  const parts = [fin(free) ? free - res - claimedSince : null, fin(total) ? total - res - claimedAll : null].filter(fin);
+  const parts = [Number.isFinite(free) ? free - res - claimedSince : null, Number.isFinite(total) ? total - res - claimedAll : null].filter(Number.isFinite);
   const g = mainGpu(p);
   const gres = gpuReserveGb(g, env);
   const vAll = sum(claims, (x) => x.c.gpu?.vramGb);
   const vSince = sum(claims.filter((x) => after(x.h)), (x) => x.c.gpu?.vramGb);
-  const vFree = g ? [fin(Number(g.vramFreeGb)) ? Number(g.vramFreeGb) - gres - vSince : null, Number(g.vramGb) - gres - vAll].filter(fin) : [];
+  const vFree = g ? [Number.isFinite(Number(g.vramFreeGb)) ? Number(g.vramFreeGb) - gres - vSince : null, Number(g.vramGb) - gres - vAll].filter(Number.isFinite) : [];
   return {
     known: true,
     freeRamGb: parts.length ? r1(Math.max(0, Math.min(...parts))) : null,
     totalRamGb: total,
-    usableRamGb: fin(total) ? r1(Math.max(0, total - res)) : null,
+    usableRamGb: Number.isFinite(total) ? r1(Math.max(0, total - res)) : null,
     reserveGb: r1(res),
     claimedGb: r1(claimedAll),
     freeVramGb: g ? r1(Math.max(0, Math.min(...vFree))) : null,
@@ -374,7 +371,7 @@ export function jobClaim(kind, { root = process.cwd(), env = process.env, label 
   if (k === 'verify') {
     const cores = logicalCores(profile);
     const ew = envWorkers(e);
-    const ramW = state?.known && fin(state.freeRamGb) ? workersFor(state.freeRamGb - 1, cores, e) : 2;
+    const ramW = state?.known && Number.isFinite(state.freeRamGb) ? workersFor(state.freeRamGb - 1, cores, e) : 2;
     let w = ew ?? ramW;
     // A verify run as a landing is the merge train's; it and a builder's verify get their share of the cores beside what
     // runs (state.jobs) and the train's verify that is coming (coreShare).
@@ -421,10 +418,10 @@ export function engineLineRoom(p, engineClaim, { root = process.cwd(), env = pro
   const ram = (Number(engineClaim?.ramGb) || 0) + (Number(game.ramGb) || 0);
   const threads = (Number(engineClaim?.cpuThreads) || 0) + (Number(game.cpuThreads) || 0);
   const total = totalRamGb(p);
-  const usable = fin(total) ? r1(Math.max(0, total - reserveGb(p, cfgEnv(root, env).env))) : null;
+  const usable = Number.isFinite(total) ? r1(Math.max(0, total - reserveGb(p, cfgEnv(root, env).env))) : null;
   const cores = logicalCores(p);
   const short = [];
-  if (fin(usable) && ram > usable + 1e-9) short.push(`${r1(ram)} GB of RAM (${usable} GB usable)`);
+  if (Number.isFinite(usable) && ram > usable + 1e-9) short.push(`${r1(ram)} GB of RAM (${usable} GB usable)`);
   if (threads > cores) short.push(`${threads} threads (${cores} logical cores, no overcommit)`);
   const what = `an engine land (${r1(Number(engineClaim?.ramGb) || 0)} GB, ${Number(engineClaim?.cpuThreads) || 0} threads) beside a game job (${r1(Number(game.ramGb) || 0)} GB, ${Number(game.cpuThreads) || 0} threads)`;
   return short.length ? { ok: false, why: `this machine has no room for the engine line: ${what} needs ${short.join(' and ')}; the land shares the game's slots (STUDIO_ENGINE_LINE_ROOM=off opens the line anyway)` } : { ok: true, why: `room for ${what}` };
@@ -460,12 +457,12 @@ export function admit(claim, state, { slots = 1, holders = [], kindMax = null, g
   if (!state.known) return { ok: true, area: null, line: '' };
   let alone = '';
   const ram = Number(claim.ramGb) || 0;
-  if (ram > 0 && fin(state.freeRamGb) && ram > state.freeRamGb + 1e-9) {
-    if (fin(state.usableRamGb) && ram > state.usableRamGb && !state.ramHolders) alone = `needs ${r1(ram)} GB of RAM, more than the whole budget (${state.usableRamGb} GB): runs alone`;
+  if (ram > 0 && Number.isFinite(state.freeRamGb) && ram > state.freeRamGb + 1e-9) {
+    if (Number.isFinite(state.usableRamGb) && ram > state.usableRamGb && !state.ramHolders) alone = `needs ${r1(ram)} GB of RAM, more than the whole budget (${state.usableRamGb} GB): runs alone`;
     else return { ok: false, area: 'ram', line: `waiting for RAM: needs ${r1(ram)} GB${claim.ramSrc === 'measured' ? ' (measured)' : ''}, ${state.freeRamGb} free (${state.totalRamGb ?? '?'} GB, ${state.reserveGb} GB kept back: STUDIO_RESERVE_RAM_GB; heavy claims ${state.claimedGb} GB)` };
   }
   const v = Number(claim.gpu?.vramGb) || 0;
-  if (v > 0 && fin(state.freeVramGb) && v > state.freeVramGb + 1e-9) {
+  if (v > 0 && Number.isFinite(state.freeVramGb) && v > state.freeVramGb + 1e-9) {
     if (v > state.usableVramGb && !state.gpuHolders) alone = `${alone ? `${alone}; ` : ''}needs ${r1(v)} GB of VRAM, more than the GPU area (${state.usableVramGb} GB): runs alone on the GPU`;
     else return { ok: false, area: 'gpu', line: `waiting for the GPU: needs ${r1(v)} GB VRAM, ${state.freeVramGb} free on ${state.gpuName || 'the GPU'} (${state.gpuReserve} GB kept back: STUDIO_GPU_RESERVE_GB; GPU claims ${state.gpuClaimedGb} GB)` };
   }
@@ -497,7 +494,7 @@ export function testWorkers({ profile = null, env = process.env, holdClaim = nul
   if (holdClaim && Number(holdClaim.workers) > 0) return { workers: Number(holdClaim.workers), why: `the ${holdClaim.label || 'heavy job'}'s claim (${holdClaim.ramGb} GB${holdClaim.workersWhy ? `; ${holdClaim.workersWhy}` : ''})`, ...(holdClaim.share ? { share: holdClaim.share } : {}), machineWorkers: machineOf(Number(holdClaim.workers)) };
   if (!profile) return { workers: 2, why: 'no machine scan: 2, as CI=true gave before' };
   const st = budgetState(profile, holders, { env: e });
-  if (!fin(st.freeRamGb)) return { workers: 2, why: 'the scan has no free-RAM figure: 2' };
+  if (!Number.isFinite(st.freeRamGb)) return { workers: 2, why: 'the scan has no free-RAM figure: 2' };
   const share = st.freeRamGb / (laneChecks + 1);
   const ramW = workersFor(share, cores, e);
   const ramWhy = `${r1(share)} GB of ${st.freeRamGb} GB free${laneChecks ? ` shared with ${laneChecks} other running lane check${laneChecks === 1 ? '' : 's'}` : ''} / ${WORKER_GB(e)} GB per worker, 2..cores-2`;
@@ -551,7 +548,7 @@ export function sessionCap({ configured, profile = null, holders = [], env = pro
   if (!profile) return { cap: configured, why: '' };
   const { env: e } = cfgEnv(root, env);
   const st = budgetState(profile, holders, { env: e });
-  if (!fin(st.usableRamGb)) return { cap: configured, why: '' };
+  if (!Number.isFinite(st.usableRamGb)) return { cap: configured, why: '' };
   const per = Math.max(0.05, num(e.STUDIO_SESSION_RAM_GB, 0.6));
   const er = engineTrainReserve(heavyRoot || root, holders, { env: e });
   const room = Math.max(0, st.usableRamGb - st.claimedGb - er.gb);
