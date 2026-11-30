@@ -284,10 +284,10 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, dropped: 
     const runs = runsOf(ctl);
     const byName = runs.filter((x) => x.probe === '1');
     const be = evs(/^task\.train\.unity\.bisect$/);
-    await guard('2.86 (b) the search by name: [a,b,c,d] red on a named test; [a,b] by name red, [a] by name green, b alone by name red (the confirm, kept), each with STUDIO_LAND_PROBE=1 and only the failing test, none landing or moving the target; b is handed back; a, c, d land on ONE complete run: 5 runs, 2 complete; the log says "by name: 1 test(s), does not land" (fails before this fix: every step was a complete land run, 5 complete runs)', () => [
-      r.runs === 5 && runs.length === 5 && byName.length === 3 && byName.every((x) => x.retryTests === BAD && x.before === tip0)
-        && runs[4].retryTests === null && runs[4].probe === null && r.dropped?.map((d) => d.task).join() === 'T-672' && r.landed?.join() === 'T-671,T-673,T-674'
-        && be.length === 1 && be[0].meta?.byName === true && r.logs?.filter((l) => /by name: 1 test\(s\), does not land/.test(l)).length === 3,
+    await guard('2.86 (b) the search by name: [a,b,c,d] red on a named test; [a,b] by name red, [a] by name green, b alone by name red (the confirm, kept), each with STUDIO_LAND_PROBE=1 and only the failing test, none landing or moving the target; b is handed back; a, c, d land on ONE complete run: 6 runs, 2 complete (3.20: the first by-name run is the check of the target alone, green); the log says "by name: 1 test(s), does not land" (fails before this fix: every step was a complete land run, 5 complete runs)', () => [
+      r.runs === 6 && runs.length === 6 && byName.length === 4 && byName.every((x) => x.retryTests === BAD && x.before === tip0)
+        && runs[5].retryTests === null && runs[5].probe === null && r.dropped?.map((d) => d.task).join() === 'T-672' && r.landed?.join() === 'T-671,T-673,T-674'
+        && be.length === 1 && be[0].meta?.byName === true && r.logs?.filter((l) => /by name: 1 test\(s\), does not land/.test(l)).length === 4,
       JSON.stringify({ n: r.runs, landed: r.landed, dropped: r.dropped?.map((d) => d.task), logs: r.logs, runs: runs.map((x) => [x.srcs, x.probe, x.retryTests, x.before === tip0]), be: be.map((e) => e.meta) }).slice(0, 3000)]);
   }
   {
