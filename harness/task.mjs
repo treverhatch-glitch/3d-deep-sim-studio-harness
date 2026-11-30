@@ -2396,8 +2396,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
-      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
       process.exit(2);
     }
     const tr = await import('./train.mjs');
@@ -2460,6 +2460,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       try { back = pauseTask(tid, entry.agent || null, `Taken out of ${which} by ${by}; nothing failed. Start it again and queue it with task done ${tid} --train.`, { force: true, cause: 'person' }); } catch { back = null; }
       console.log(`${tid} is out of ${which}${back && !back.error ? ' and handed back: it can be started again' : ''}.`);
       process.exit(0);
+    }
+    // 3.20 (h): `train hold <ID> --why "…" [--until <time|2h|30m>] --by <name> [--engine <x>]` and its release (harness/train-hold.mjs).
+    if (arg1 === 'hold' || (arg1 === 'release' && (await import('./train-hold.mjs')).hasHold(mainRoot(), flags._[2]))) {
+      const th = await import('./train-hold.mjs');
+      const r = arg1 === 'hold' ? await th.holdLane(mainRoot(), { task: flags._[2], engine: typeof flags.engine === 'string' ? flags.engine : null, why: flags.why, until: flags.until ?? null, by: flags.by }) : await th.releaseLane(mainRoot(), { task: flags._[2], by: flags.by });
+      (r.ok ? console.log : console.error)(r.message);
+      process.exit(r.ok ? 0 : 1);
     }
     if (arg1 === 'release') {
       const tid = flags._[2];
@@ -2808,7 +2815,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         console.error('--until takes a task id (T-011) or a time (2026-10-22T09:00).');
         process.exit(1);
       }
-      console.log(`${arg1} is blocked until ${u}.${/^[A-Z]+-\d+$/.test(u) ? '' : ` npm run task -- unblock ${arg1} --by <name> clears it sooner.`}`);
+      console.log(`${arg1} is blocked until ${u}.${/^[A-Z]+-\d+$/.test(u) ? '' : ` A queued lane of it stays out of trains meanwhile; npm run task -- unblock ${arg1} --by <name> clears it sooner (npm run task -- train hold keeps a lane off trains while builders work).`}`);
     } else {
       const folders = flags._.slice(2);
       const folder = folders.join(',');

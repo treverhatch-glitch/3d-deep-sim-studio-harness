@@ -23,6 +23,7 @@ import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
 import { sameBlocker, attemptsRefuse } from './attempts.mjs';
 import { hhmm, readJsonOrNull as readJ, gitInDirOf, short8 } from './helpers.mjs';
 import { mainRoot } from './worktree.mjs';
+import { holdWhy } from './train-hold.mjs';
 import { engineTask, engineTarget, engineRepo } from './engine-tracks.mjs';
 import { listLocks, release } from './lock.mjs';
 import { pinnedTask } from './task-pin.mjs';
@@ -137,6 +138,8 @@ export function stackLine(taskId, q, holds = readHolds(), root = mainRoot(), sta
  * queued and comes earlier in `order`: a stacked lane never lands on a tree that does not hold its base.
  */
 export function laneWaits(taskId, board, order = null, holds = readHolds(), root = mainRoot()) {
+  const th = holdWhy(holds[taskId]); // 3.20 (h): a train hold or a time block
+  if (th) return th;
   const w = afterWaits(taskId, board, holds);
   const st = stackOf(taskId, holds);
   if (!st) return w.length ? `waits for ${w.join(', ')} (task after)` : '';

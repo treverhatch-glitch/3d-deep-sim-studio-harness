@@ -63,6 +63,7 @@ import { checkStamped, stampWrite } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive } from './fsafe.mjs';
+import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
 import { gitMax64 as git, sleepSync as sleep, stdoutOf as out, strList as strs } from './helpers.mjs';
 
@@ -113,10 +114,10 @@ const requeue = (root, lane, patch) => withQueue(root, (q) => { const e = q.find
 
 /** The `task hold` record for a task (studio/task-holds.json, main's), or null. */
 export function taskHoldOf(root, task) {
-  try { return JSON.parse(fs.readFileSync(path.join(root, 'studio', 'task-holds.json'), 'utf8')).tasks?.[task]?.held || null; } catch { return null; }
+  try { const h = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'task-holds.json'), 'utf8')).tasks?.[task]; const w = h?.held ? '' : holdWhy(h); return h?.held || (w ? { trainHold: true, why: w } : null); } catch { return null; }
 }
 /** Words for a held task left out of a train. */
-export const heldOutWhy = (h) => `held for landing by ${h.by || 'someone'}${h.why ? `: ${h.why}` : ''}; it stays out of trains until npm run task -- unhold <ID> --by <name>`;
+export const heldOutWhy = (h) => h.trainHold ? `${h.why}; it stays out of trains and keeps its place in the queue until then` : `held for landing by ${h.by || 'someone'}${h.why ? `: ${h.why}` : ''}; it stays out of trains until npm run task -- unhold <ID> --by <name>`;
 
 /** Who left the train queue on purpose, newest last: .studio/train/left.json [{ task, by, why, at, head, branch }]. */
 export function readLeft(root) {

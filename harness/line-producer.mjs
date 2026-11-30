@@ -1142,6 +1142,8 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
   const autoOn = !/^(off|0|false|no)$/i.test(String(env.STUDIO_ENGINE_TRAIN_AUTO ?? ''));
   const acting = !dryRun && lineMode(env) === 'on';
   const ctl = await import('./engine-train-control.mjs');
+  const th = await import('./train-hold.mjs');
+  if (acting) await th.liftExpired(root, now);
   const told = readJson(ENGINE_AUTO_TOLD(), {}) || {};
   let toldChanged = false;
   const out = [];
@@ -1215,6 +1217,9 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
       const tc = ctl.tagCounts(qAll);
       w.why = `no untagged ${t.label} branch queued; ${taggedN} tagged lane(s) wait (${Object.entries(tc).map(([k, v]) => `${k} ${v}`).join(', ')}): the automatic start takes untagged lanes only, npm run task -- train --engine ${t.name} --tag <tag> lands them`;
     }
+    // 3.20 (h): after a person's cancel the automatic start waits engines.<x>.cancelGapMin, so a hold can be set first.
+    const cg = autoOn && t.trainAuto && w.start ? th.cancelGap(root, t.name, t.cfg, now) : null;
+    if (cg) { w.start = false; w.wait = true; w.why = th.cancelGapWhy(cg); }
     // The batch window applies only to this automatic start (a person's `task train --engine <x>` starts at once).
     const br = engineBatchRules(t.cfg, env);
     let batchWaiting = false;
