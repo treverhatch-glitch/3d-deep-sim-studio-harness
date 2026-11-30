@@ -56,8 +56,9 @@ const cfg = rulesConfig('unity', { root, repo, ref: 'port/main' });
 const k = n(); const logs = [];
 const r = shardsRun({ engine: 'unity', repo, sha: tip, cfg, from: [repo], root, id: 'k', log: (m) => logs.push(m) });
 const ran = fs.readFileSync(ctl, 'utf8').trim().split('\\n').filter(Boolean).slice(k).map((l) => JSON.parse(l).filter).sort();
-console.log(JSON.stringify({ ran, green: r.status === 'pass', logs: logs.filter((l) => /ran again/.test(l)).map((l) => l.replace(/^.*ran again: /, '')) }));`);
-    const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, env: { ...base, STUDIO_MAIN_ROOT: S, ...env }, encoding: 'utf8', timeout: 400000 });
+const evs = (() => { try { return fs.readFileSync(process.env.AGENT_EVENTS_FILE, 'utf8').split('\\n').filter((l) => l.includes('engine.rules_input_written')).length; } catch { return 0; } })();
+console.log(JSON.stringify({ ran, evs, green: r.status === 'pass', logs: logs.filter((l) => /ran again/.test(l)).map((l) => l.replace(/^.*ran again: /, '')) }));`);
+    const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, env: { ...base, STUDIO_MAIN_ROOT: S, AGENT_EVENTS_FILE: path.join(S, '.studio', 'events-320k.jsonl'), ...env }, encoding: 'utf8', timeout: 400000 });
     try { fs.rmSync(f, { force: true }); } catch { /* left for the sweep */ }
     try { return JSON.parse(String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop()); } catch { return { _raw: out(r).slice(-2000) }; }
   };
@@ -123,6 +124,26 @@ console.log(JSON.stringify({ ran, green: r.status === 'pass', logs: logs.filter(
     const sets = { fifteen: [R, ...lanes.slice(1)], reversed: [R, ...lanes.slice().reverse()], plain: [R, ...lanes.map((l) => l.dir)], plain15: [R, ...lanes.slice(2).map((l) => l.dir)] };
     await guard('3.20 (k6) the inputs fingerprint (and each input file digest) is the same for 16 lane copies, 15 of them, the copies in reverse order and the copies as plain folders, when no input file differs (it holds today: a lane drop alone does not move it; it moves only when the lanes\' rules.pins differ)', () => [
       Object.values(sets).every((x) => fp(x) === f16), J(Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, fp(v) === f16])))]);
+
+    // A run rewrites an input file: the stand-in land run (the gate's last record) brackets the rewrite.
+    const landRan = () => { write(S, '.studio/gates/unity-last.json', JSON.stringify({ status: 'pass', ms: 60000, at: new Date(Date.now() + 2000).toISOString() })); };
+    setRules('', { inputs: ['Ext/one', 'Ext/two'] });
+    write(R, 'Ext/two/save.dat', 'run 1');
+    warm();
+    landRan();
+    write(R, 'Ext/two/save.dat', 'run 2');
+    const w1 = warm();
+    await guard('3.20 (k8) after a green check a stand-in land run rewrites Ext/two/save.dat (inside a rules.inputs folder): the next check runs every shard again (today\'s behaviour, seen in a studio) and each line says "input folder Ext/two (Ext/two/save.dat) was rewritten during this train\'s land run at HH:MM: ... rules.inputsIgnore", with ONE warn event engine.rules_input_written (fails before: no such line, no event)', () => [
+      w1.ran.join() === all && w1.logs.length === 4 && w1.logs.every((l) => /^input folder Ext\/two \(Ext\/two\/save\.dat\) was rewritten during this train's land run at \d\d:\d\d: if runs write it, add it to rules\.inputsIgnore/.test(l)) && w1.evs === 1, J({ w1 })]);
+    setRules('', { inputs: ['Ext/one', 'Ext/two'], inputsIgnore: ['Ext/two/save.dat'] });
+    warm();
+    landRan();
+    write(R, 'Ext/two/save.dat', 'run 3');
+    const w2 = warm();
+    await guard('3.20 (k9) with rules.inputsIgnore ["Ext/two/save.dat"] the same kind of rewrite moves no fingerprint: every shard is kept, no line, no new event (fails before: every shard ran again)', () => [w2.ran.length === 0 && w2.logs.length === 0 && w2.evs === 1, J({ w2 })]);
+    const ic = { inputs: ['Ext/two'], inputsIgnore: ['Ext/two/save.dat'] };
+    const idx = inputIndex(ic, [R]).map((x) => x.name);
+    await guard('3.20 (k9b) the ignored file is in neither the fingerprint nor the per-file digests, and without rules.inputsIgnore it is in both (the file is still copied into a checkout)', () => [!idx.includes('Ext/two/save.dat') && idx.includes('Ext/two/b.bin') && inputsPrint(ic, [R]) !== inputsPrint({ inputs: ['Ext/two'] }, [R]) && inputIndex({ inputs: ['Ext/two'] }, [R]).some((x) => x.name === 'Ext/two/save.dat'), J({ idx })]);
   } finally {
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
     try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
