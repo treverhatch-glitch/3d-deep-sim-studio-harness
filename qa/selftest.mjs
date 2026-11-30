@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fileUrlOf as fileUrlRelOf, pause } from './kit.mjs';
+import { fileUrlOf as fileUrlRelOf, pause, pinnedMachine } from './kit.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-selftest-'));
@@ -1428,7 +1428,7 @@ if (inShard()) {
   for (const s of liveNow) run(dir, `node harness/agent.mjs stop ${s}`, env);
   // A halt names the program, not "custom".
   for (const t of ['Probe one', 'Probe two', 'Probe three']) run(dir, `node harness/task.mjs add "${t}" --role rnd`, env);
-  run(dir, `node harness/supervisor.mjs --no-hub --until ${secs(8)} --foreground`, { ...env, STUDIO_RND_CMD: 'no-such-agent-tool {agent}' });
+  run(dir, `node harness/supervisor.mjs --no-hub --until ${secs(8)} --foreground`, { ...env, ...pinnedMachine(), STUDIO_RND_CMD: 'no-such-agent-tool {agent}' });
   const halted = JSON.parse(fs.readFileSync(path.join(dir, '.studio/supervisor.json'), 'utf8')).halted;
   report('when the supervisor halts, it names the program that wasn\'t found', /no-such-agent-tool wasn't found/.test(halted?.why || ''), JSON.stringify(halted));
   // Token counts from the tool's own final report; cache reads kept apart.

@@ -124,6 +124,9 @@ export const out = (r) => `${r.stdout || ''}${r.stderr || ''}`;
 export const parseLastLine = (r) => { try { return JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch { return {}; } };
 // the tests' local name: pause
 export const pause = (ms) => spawnSync(process.execPath, ['-e', `setTimeout(()=>{},${ms})`], { windowsHide: true });
+// No machine scan and plenty of free memory (STUDIO_TEST_MACHINE=none, STUDIO_TEST_FREEMEM_MB): one heavy slot and the RAM
+// floor alone decide, the same on any runner (a scan of a small machine adds "waiting for RAM" before the lock's answer).
+export const pinnedMachine = () => ({ STUDIO_TEST_MACHINE: 'none', STUDIO_TEST_FREEMEM_MB: '64000' });
 // bound to run; the tests' local name: queueIt
 export const queueDoneOf = (run) => (l) => run(l.dir, `node harness/task.mjs done ${l.id} --agent ${l.agent} --train`, l.as);
 // bound to dir; the tests' local name: queue
