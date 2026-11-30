@@ -12,6 +12,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LAYERS } from './bible.mjs';
+import { readJson } from './fsafe.mjs';
+import { cut } from './helpers.mjs';
 
 export const VISION_HEADING = "## The designer's vision for this task (studio/bible, signed)";
 /** The task types whose work a player sees (the card is for these, and the scorecard counts them). */
@@ -23,7 +25,6 @@ const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'that', 'this
 
 const wordsOf = (s) => [...new Set(String(s || '').toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) || [])].filter((w) => !STOP.has(w));
 const countWords = (lines) => lines.join(' ').split(/\s+/).filter(Boolean).length;
-const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 /** The first n sentences of a text. */
 export const sentences = (text, n) => (String(text || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*(\s|$)/g) || []).slice(0, n).join('').trim();
 
@@ -48,7 +49,7 @@ export function neverItems(never, { about = '', max = NEVER_MAX } = {}) {
 
 /** The Bible at root (null when missing or unreadable). */
 export function readBibleAt(root) {
-  try { return JSON.parse(fs.readFileSync(path.join(root, 'studio', 'bible', 'bible.json'), 'utf8').replace(/^﻿/, '')); } catch { return null; }
+  return readJson(path.join(root, 'studio', 'bible', 'bible.json'));
 }
 
 /** The pillar a --serves value names (the same prefix match as task add's gate), or null. */

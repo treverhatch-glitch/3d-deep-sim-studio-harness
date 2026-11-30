@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { mainBranch } from '../harness/worktree.mjs';
-import { readTextOrEmpty as read, relPosix as rel } from '../harness/helpers.mjs';
+import { readTextOrEmpty as read, relPosix as rel, walkFiles } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NAME = /STUDIO_[A-Z0-9_]+/g;
@@ -37,18 +37,7 @@ export function topLists(root = ROOT) {
   } catch { return { top: [], passed: [] }; }
 }
 
-
-export function walk(dir, test, out = []) {
-  let entries = [];
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
-  for (const e of entries) {
-    if (SKIP.has(e.name)) continue;
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) walk(full, test, out);
-    else if (e.isFile() && test(e.name)) out.push(full);
-  }
-  return out;
-}
+export const walk = (dir, test, out = []) => walkFiles(dir, test, (n) => SKIP.has(n), out);
 
 /** The code files scanned: harness/, scripts/ (recursive) and qa/*.mjs (top level only). Sorted. */
 export function codeFiles(root = ROOT) {

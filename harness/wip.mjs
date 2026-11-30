@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { git, slashPath } from './helpers.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
 
 export const WIP_DIR = path.join(STUDIO_STATE_DIR, 'wip');
@@ -13,13 +13,13 @@ export const WIP_DIR = path.join(STUDIO_STATE_DIR, 'wip');
 export function savePatch(agent, taskId, claims, { suffix = '', cwd = REPO_ROOT } = {}) {
   const paths = claims.filter((k) => k.startsWith('path:')).map((k) => k.slice(5)).filter(Boolean);
   const scope = paths.length ? ['--', ...paths] : [];
-  const tracked = spawnSync('git', ['diff', 'HEAD', ...scope], { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout || '';
-  const untracked = (spawnSync('git', ['ls-files', '--others', '--exclude-standard', ...scope], { windowsHide: true, cwd, encoding: 'utf8' }).stdout || '').split('\n').filter(Boolean);
-  const extra = untracked.map((f) => spawnSync('git', ['diff', '--no-index', '--', '/dev/null', f], { windowsHide: true, cwd, encoding: 'utf8' }).stdout || '').join('');
+  const tracked = git(cwd, 'diff', 'HEAD', ...scope).stdout || '';
+  const untracked = (git(cwd, 'ls-files', '--others', '--exclude-standard', ...scope).stdout || '').split('\n').filter(Boolean);
+  const extra = untracked.map((f) => git(cwd, 'diff', '--no-index', '--', '/dev/null', f).stdout || '').join('');
   const patch = tracked + extra;
   if (!patch.trim()) return null;
   fs.mkdirSync(WIP_DIR, { recursive: true });
   const file = path.join(WIP_DIR, `${taskId || 'no-task'}-${agent}${suffix}.patch`);
   fs.writeFileSync(file, patch);
-  return path.relative(REPO_ROOT, file).split(path.sep).join('/');
+  return slashPath(path.relative(REPO_ROOT, file));
 }

@@ -14,15 +14,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { emitEvent } from './event.mjs';
-import { pidAlive, readJson } from './fsafe.mjs';
-import { stdoutOf as out1 } from './helpers.mjs';
+import { pidAlive, readJson, writeJson } from './fsafe.mjs';
+import { isOff, stdoutOf as out1 } from './helpers.mjs';
 
 export const UPGRADE_REL = 'studio/upgrade.json';
 const git = (root, args, opts = {}) => spawnSync('git', ['-c', 'core.quotePath=false', ...args], { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, ...opts });
 const stateFile = (root) => path.join(root, '.studio', 'upgrade-watch.json');
 // upgrade-guard.mjs as its CLI passes itself in (a module whose top-level await is still running can't import itself back).
 const loadGuard = async (g) => g || import('./upgrade-guard.mjs');
-const off = (v) => /^(off|0|false|no)$/i.test(String(v || '').trim());
 
 /** studio/upgrade.json as committed at HEAD (never the working copy), or null. */
 export function committedSetting(root) {
@@ -180,8 +179,7 @@ export async function setAuto({ on, by = '', permission = '', ref = '', root, en
   }
   const prev = committedSetting(root) || {};
   const doc = { auto: Boolean(on), ref: ref || prev.ref || undefined, by: rec.by.slice(0, 60), setBy: String(rec.setBy).slice(0, 80), via: rec.via, ...(rec.permission ? { permission: String(rec.permission).slice(0, 300) } : {}), at: now.toISOString() };
-  fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
-  fs.writeFileSync(path.join(root, UPGRADE_REL), `${JSON.stringify(doc, null, 2)}\n`);
+  writeJson(path.join(root, UPGRADE_REL), doc);
   let note = '';
   if (commit) {
     git(root, ['add', '--', UPGRADE_REL]);
@@ -195,7 +193,7 @@ export async function setAuto({ on, by = '', permission = '', ref = '', root, en
 }
 
 function writeState(root, s) {
-  try { fs.mkdirSync(path.dirname(stateFile(root)), { recursive: true }); fs.writeFileSync(stateFile(root), `${JSON.stringify(s, null, 2)}\n`); } catch {}
+  try { writeJson(stateFile(root), s); } catch {}
 }
 export const readWatchState = (root) => readJson(stateFile(root), {});
 
@@ -270,7 +268,7 @@ export async function upgradeWatch({ root, env = process.env, now = Date.now(), 
 /** The supervisor's hook: a check every STUDIO_UPGRADE_WATCH_MIN (60; off: never). { line } or null. Never throws. */
 export async function supervisorWatch({ now = Date.now(), dryRun = false, env = process.env, root = null, deps = {} } = {}) {
   try {
-    if (off(env.STUDIO_UPGRADE_WATCH_MIN)) return null;
+    if (isOff(env.STUDIO_UPGRADE_WATCH_MIN)) return null;
     const every = Math.max(1, Number(env.STUDIO_UPGRADE_WATCH_MIN) || 60) * 60000;
     const guard = await import('./upgrade-guard.mjs');
     const r = root || guard.repoRoot(process.cwd());

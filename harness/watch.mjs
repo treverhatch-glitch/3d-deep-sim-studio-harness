@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import { producerWake, producerLaunched } from './producer-wake.mjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
@@ -21,9 +21,9 @@ import { emitOnChange } from './telemetry.mjs';
 import { parseNextQueue, writeNextQueue, pauseTask, addTask, readTaskHandoff, withBoard, releaseLeakedClaim, claimLeakGraceMs, boardChangedAt } from './task.mjs';
 import { holdReason, inAnyTrain, readHolds, afterWaits } from './task-hold.mjs';
 import { queueNotice } from './comm-notice.mjs';
-import { numPos } from './helpers.mjs';
+import { gitOut, minutesOf, numPos } from './helpers.mjs';
 import { listLocks, release, sweepBrokenLocks } from './lock.mjs';
-import { writeAtomic, sweepTempsDeep } from './fsafe.mjs';
+import { readJson, writeAtomic, sweepTempsDeep } from './fsafe.mjs';
 import { doneRunning, claimActive, keepClaim } from './busy.mjs';
 import { codeStamp, noteRunning, noticeNewCode } from './code-stamp.mjs';
 import { mainRoot } from './worktree.mjs';
@@ -39,13 +39,12 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? Number(process.argv[i + 1]) : fallback;
 };
-const ago = (ms) => `${Math.max(0, Math.round((Date.now() - ms) / 60000))} min`;
+const ago = (ms) => `${minutesOf(Date.now() - ms)} min`;
 
 // A free, mechanical summary for the next agent: what the last one said, and what is uncommitted.
 function trail(events, agent) {
   const said = events.filter((e) => e.agent === agent && e.msg).slice(-3).map((e) => `- ${e.ts.slice(11, 16)} ${e.type}: ${e.msg}${e.target ? ` (${e.target})` : ''}`);
-  const st = spawnSync('git', ['status', '--porcelain'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });
-  const dirty = st.status === 0 ? st.stdout.split('\n').filter(Boolean).filter((l) => !/\s(\.studio|studio\/(NEXT\.md|DONE\.md|CURRENT_TASK\.md|handoffs|producer|meetings|game|memory\/retros|balance\/latest|fun\/latest))/.test(l)) : [];
+  const dirty = gitOut(REPO_ROOT, 'status', '--porcelain').split('\n').filter(Boolean).filter((l) => !/\s(\.studio|studio\/(NEXT\.md|DONE\.md|CURRENT_TASK\.md|handoffs|producer|meetings|game|memory\/retros|balance\/latest|fun\/latest))/.test(l));
   return [
     said.length ? `Its last words:\n${said.join('\n')}` : 'It left no messages.',
     dirty.length ? `Uncommitted changes in the repo (check before you continue):\n${dirty.slice(0, 8).map((l) => `- ${l.trim()}`).join('\n')}${dirty.length > 8 ? `\n- …and ${dirty.length - 8} more` : ''}` : 'No uncommitted changes.',
@@ -63,11 +62,7 @@ export function recordReport(wmsg, opts = {}) {
 }
 
 export function lastPassAt() {
-  try {
-    return Date.parse(JSON.parse(fs.readFileSync(path.join(STUDIO_STATE_DIR, 'watch-last.json'), 'utf8')).at);
-  } catch {
-    return NaN;
-  }
+  return Date.parse(readJson(path.join(STUDIO_STATE_DIR, 'watch-last.json'), null)?.at);
 }
 
 /** STUDIO_STALL_RELEASE_MIN (default 30): minutes of heartbeat silence before a live session's task is freed; 0 turns it off. */
@@ -179,8 +174,7 @@ export function staleDepPass({ now = Date.now(), dryRun = false, q = parseNextQu
     const s = !own.length || !open.has(id) ? stuck(id) : (holds[id]?.parked || last.get(id)?.type === 'task.impossible' ? stuck(id) : null);
     return s && now - s.at > limit ? { path: [id], s } : null;
   };
-  let seen = {};
-  try { seen = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
+  const seen = readJson(file, {});
   const day = new Date(now).toISOString().slice(0, 10);
   const lines = [];
   for (const t of waiting.filter((x) => !waited.has(x.id))) {

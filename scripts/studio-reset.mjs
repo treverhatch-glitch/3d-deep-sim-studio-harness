@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flagValueOf, pad2 as p } from '../harness/helpers.mjs';
+import { flagValueOf, pad2 as p, slash, walkFiles } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -28,7 +28,7 @@ const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''
 const yes = args.includes('--yes');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const archive = path.join(root, '.studio', 'archive', stamp);
-const rel = (p) => path.relative(root, p).replace(/\\/g, '/');
+const rel = (p) => slash(path.relative(root, p));
 
 // Folders whose files belong to the previous project (README.md files stay).
 const CLEAR = ['studio/meetings', 'studio/handoffs', 'studio/game', 'studio/research', 'studio/reviews', 'studio/memory/retros', 'studio/bible'];
@@ -36,16 +36,7 @@ const SIGNOFFS = [['studio/balance', /^decision-.*\.md$/], ['studio/fun', /^revi
 const REWRITE = ['studio/PLAN.md', 'studio/producer/LOG.md', 'studio/NEXT.md', 'studio/DONE.md', 'studio/CURRENT_TASK.md'];
 
 const toRemove = [];
-const walk = (dir) => {
-  const full = path.join(root, dir);
-  if (!fs.existsSync(full)) return;
-  for (const e of fs.readdirSync(full, { withFileTypes: true })) {
-    const p = path.join(full, e.name);
-    if (e.isDirectory()) walk(rel(p));
-    else if (e.name !== 'README.md') toRemove.push(p);
-  }
-};
-for (const d of CLEAR) walk(d);
+for (const d of CLEAR) walkFiles(path.join(root, d), (n) => n !== 'README.md', undefined, toRemove);
 for (const [d, re] of SIGNOFFS) {
   const full = path.join(root, d);
   if (fs.existsSync(full)) for (const f of fs.readdirSync(full)) if (re.test(f)) toRemove.push(path.join(full, f));

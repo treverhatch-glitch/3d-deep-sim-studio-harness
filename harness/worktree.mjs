@@ -23,7 +23,8 @@ import { boardStates, readDeps } from './train-deps.mjs';
 import { lanePlan, writeRecord as writeSparseRecord, removeRecord as removeSparseRecord, widenStrays } from './lane-sparse.mjs';
 import { approvedBranchFor } from './lane-approvals.mjs';
 import { writeLaneBaseline } from './drift-baseline.mjs';
-import { gitMax64 as git, sleepSync as sleepMs } from './helpers.mjs';
+import { git } from './helpers.mjs';
+import { readJson, sleepMs, writeJson } from './fsafe.mjs';
 
 export const LANES_DIR = '.lanes';
 const BRANCHES = () => path.join(STUDIO_STATE_DIR, 'lane-branches.json');
@@ -87,17 +88,10 @@ export function laneShareDirs(root = mainRoot()) {
 
 export const mainBranch = (root = mainRoot()) => git(root, 'symbolic-ref', '--short', 'HEAD').stdout.trim();
 
-function readBranches() {
-  try {
-    return JSON.parse(fs.readFileSync(BRANCHES(), 'utf8'));
-  } catch {
-    return {};
-  }
-}
+const readBranches = () => readJson(BRANCHES(), {});
 function writeBranches(b) {
   pruneUnknownTasks(b);
-  fs.mkdirSync(path.dirname(BRANCHES()), { recursive: true });
-  fs.writeFileSync(BRANCHES(), `${JSON.stringify(b, null, 2)}\n`);
+  writeJson(BRANCHES(), b);
 }
 
 /**

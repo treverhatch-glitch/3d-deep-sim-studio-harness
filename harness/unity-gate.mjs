@@ -13,7 +13,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
 import { retryHung } from './hang.mjs';
@@ -28,7 +27,7 @@ import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePa
 import { readJson } from './fsafe.mjs';
 import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
-import { flagOf, quoteArg as q } from './helpers.mjs';
+import { flagOf, gitOut, isOff, quoteArg as q } from './helpers.mjs';
 import { compilerLines } from './engine-compile.mjs';
 import { landKind, runSample, runNumbers, numbersText } from './run-cost.mjs';
 
@@ -111,7 +110,7 @@ export const emptyWhy = (target) => `empty lane: nothing to land (its tree adds 
 async function emptyLaneWhy(root, engine, task, branch) {
   const ut = await import('./unity-train.mjs');
   const s = ut.unityTrainSettings(root, engine);
-  const rev = (b) => (s.error ? '' : String(spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${b}^{commit}`], { cwd: s.repo, encoding: 'utf8', windowsHide: true }).stdout || '').trim());
+  const rev = (b) => (s.error ? '' : gitOut(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${b}^{commit}`));
   const head = rev(branch);
   if (!head) return '';
   const c = ut.chainOnTarget(s.repo, rev(s.target), [{ task, branch, head }], 'agent-run', engine, { union: ut.unionOf(s.cfg) });
@@ -122,7 +121,7 @@ async function emptyLaneWhy(root, engine, task, branch) {
  * engines.<x>.agentLandMin: an agent's own land run's time limit in minutes (default 45; 0 or off: the land run's own).
  * Only where the engine lands through a train (engines.<x>.target): without one the agent's run is the verify itself.
  */
-const agentLandMin = (cfg) => (!cfg?.target || /^(off|0|false|no)$/i.test(String(cfg?.agentLandMin ?? '')) ? 0 : Number(cfg?.agentLandMin) > 0 ? Number(cfg.agentLandMin) : 45);
+const agentLandMin = (cfg) => (!cfg?.target || isOff(cfg?.agentLandMin) ? 0 : Number(cfg?.agentLandMin) > 0 ? Number(cfg.agentLandMin) : 45);
 
 const STATUSES = new Set(['pass', 'red', 'conflict', 'refused', 'error', 'not-run', 'killed']);
 
@@ -343,8 +342,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   if (many) br = many.length === 1 ? many[0] : null;
   if (br && !validBranch(br)) return finish({ status: 'error', ok: false, code: null, why: `"${br}" is not a branch name the land command can take (letters, digits, . _ / -)` });
   if (!many && !br && /\{branch\}/.test(cfg.land)) {
-    const r = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { windowsHide: true, cwd: folder && fs.existsSync(folder) ? folder : cwd, encoding: 'utf8' });
-    const here = r.status === 0 ? r.stdout.trim() : '';
+    const here = gitOut(folder && fs.existsSync(folder) ? folder : cwd, 'rev-parse', '--abbrev-ref', 'HEAD');
     return finish({ status: 'error', ok: false, code: null, why: `the land command needs {branch} and no Unity branch is known${task ? ` for ${task}` : ''}: ${task ? `node harness/unity-gate.mjs branch ${task} <branch> records it (or add the task with --branch <branch>)` : 'pass --branch <name>'}. The Unity folder's checked-out branch${here && here !== 'HEAD' ? ` (${here})` : ''} is not used: landing it could merge the target into itself` });
   }
   if (/\{task\}/.test(template) && !task) return finish({ status: 'error', ok: false, code: null, why: 'the land command needs {task}: pass --task <ID>' });

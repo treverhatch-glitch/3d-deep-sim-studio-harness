@@ -21,17 +21,13 @@ import { taskChanges, startedAt } from './done-check.mjs';
 import { activeGame } from './cartridge.mjs';
 import { parseNextQueue } from './task.mjs';
 import { isTestPath } from './test-weakening.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const PARTS = ['build', 'logic', 'runtime', 'visual', 'viewport'];
 const file = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'verdict.json');
 
 export function readVerdict(task) {
-  try {
-    return JSON.parse(fs.readFileSync(file(task), 'utf8'));
-  } catch {
-    return { task, parts: {} };
-  }
+  return readJson(file(task), null) || { task, parts: {} };
 }
 
 export function setPart(task, part, { ok, why = '', evidence = [], by = process.env.STUDIO_LOCK_OWNER || 'harness' } = {}) {
@@ -39,8 +35,7 @@ export function setPart(task, part, { ok, why = '', evidence = [], by = process.
   const v = readVerdict(task);
   v.task = task;
   v.parts = { ...v.parts, [part]: { ok: Boolean(ok), why, evidence, by, at: new Date().toISOString() } };
-  fs.mkdirSync(path.dirname(file(task)), { recursive: true });
-  fs.writeFileSync(file(task), `${JSON.stringify(v, null, 2)}\n`);
+  writeJson(file(task), v);
   return v;
 }
 
