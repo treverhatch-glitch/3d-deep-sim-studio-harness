@@ -28,12 +28,9 @@ Full-resolution screenshots consume thousands of vision tokens and slow down age
 # Stage 1 plays the default cartridge's start-to-win scenario tick by tick; Stage 2 needs a served URL
 node qa/playtest.mjs [--cartridge name] [--scenario start-to-win] [--stage 1|2] [--url http://127.0.0.1:5173/?playtest=1]
 
-# Replay a seed and tick, or the exact failure the closed loop recorded (stops on the failing tick)
+# Replay a seed and tick, or a recorded trace (a fuzz finding, a regression; stops on the failing tick)
 node harness/replay.mjs --seed 42069 --tick 120 [--cartridge name]
-node harness/replay.mjs --trace .studio/last-seed-failure.json
-
-# Closed loop: playtest -> record failing tick + actions -> escalate after 3 failures (never edits code)
-node harness/closed-loop.mjs
+node harness/replay.mjs --trace qa/regressions/<bug-id>.json
 
 # Goldens, regressions, slice, soak, and proof that every gate can fail
 npm run golden            # npm run golden -- --update after an intended change

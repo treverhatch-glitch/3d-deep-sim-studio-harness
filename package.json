@@ -10,7 +10,6 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "brief": "node harness/prepare-brief.mjs",
-    "closed-loop": "node harness/closed-loop.mjs",
     "task": "node harness/task.mjs",
     "approve": "node harness/approve.mjs",
     "harness-health": "node harness/health.mjs",

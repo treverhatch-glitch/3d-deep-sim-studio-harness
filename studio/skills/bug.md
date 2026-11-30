@@ -1,6 +1,6 @@
 # Skill: bug
 
-**When.** A task titled `Bug…` or `Fix…`, including the `Fix BUG-…` tasks the closed loop queues.
+**When.** A task titled `Bug…` or `Fix…`, including `Fix BUG-…` tasks.
 2.65.0: if your fix turns out to change only tests, docs or config (a flaky test, a timeout setting), done-check judges
 the task a "change" from its diff and asks no replay (`type: change (evidence: …)`); any game-logic file keeps the replay.
 
@@ -8,10 +8,10 @@ the task a "change" from its diff and asks no replay (`type: change (evidence: �
 1. **Triage.** Read the report and say how bad it is: P0 (crash, lost save, broken determinism),
    P1 (a rule broken, a phase blocked), P2 (wrong but playable). Which phase and persona does it hurt?
 2. **Reproduce.** `node harness/replay.mjs --seed <seed> --tick <tick>` or
-   `--trace .studio/last-seed-failure.json`. It must fail before you touch code. No seed and tick:
+   `--trace <file>` (a fuzz finding). It must fail before you touch code. No seed and tick:
    find one first (`npm run playtest:stage1` across seeds) or hand it back.
 3. **Find where it started** when it used to work: `git bisect start <bad> <good>`, then
-   `git bisect run node harness/replay.mjs --trace .studio/last-seed-failure.json --quiet`. The first
+   `git bisect run node harness/replay.mjs --seed <seed> --tick <tick> --quiet`. The first
    bad commit's `Studio-Task` trailer names the task that caused it; file that as `--caused-by`.
 4. **Smallest fix.** Use the builder loop (`builder.md`): edit, narrow check, stop after 3 tries.
    Fix the code, never the golden.

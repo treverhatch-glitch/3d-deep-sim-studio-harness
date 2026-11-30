@@ -147,7 +147,7 @@
 ## 3. Everyday commands
 - `npm run new-game <name>` · `npm run verify` · `npm run release`
 - `node qa/playtest.mjs --stage 1 [--cartridge name] [--scenario start-to-win]` — stops on the first failing tick
-- `node harness/replay.mjs --trace .studio/last-seed-failure.json` — reproduce a closed-loop failure
+- `node harness/replay.mjs --trace <file>` — reproduce a recorded failure (a fuzz finding, a regression)
 - `npm run golden -- --update` — after an intended sim change; commit hashes with the change
 - `npm run balance` / `npm run fun` — sweep `TUNING` (studio/balance/sweep.json) / fun proxies
 - `node harness/lock.mjs claim path:<dir> --owner <unique>` · `node harness/task.mjs start <ID> --agent <unique>`

@@ -5,7 +5,7 @@
  * For each required gate in studio/gates.json: copy the repo to a temp folder, plant one specific
  * breakage, run that gate's real command there, and require a non-zero exit. A required gate with
  * no sabotage below fails this test, so new gates cannot slip in unproven.
- * Then: locks, task claims, the pre-commit hook, golden stubs, the closed loop and new-game.
+ * Then: locks, task claims, the pre-commit hook, golden stubs, replay and new-game.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -802,7 +802,7 @@ if (inShard()) {
 // The learning loop: the same failure on two days is flagged, with the lesson that didn't stick.
 if (inShard()) {
   const dir = copyRepo();
-  const day = (d, msg) => JSON.stringify({ ts: `${d}T10:00:00.000Z`, type: 'closedloop.escalate', agent: 'watch', msg });
+  const day = (d, msg) => JSON.stringify({ ts: `${d}T10:00:00.000Z`, type: 'task.reopened', agent: 'watch', msg });
   fs.appendFileSync(path.join(dir, '.studio/events.jsonl'), `${[day('2026-10-01', 'BUG-11 replay drift at tick 120: Math.random in a helper'), day('2026-10-03', 'BUG-19 replay drift at tick 340: Math.random in a helper')].join('\n')}\n`);
   const l = run(dir, 'node harness/learn.mjs');
   report('npm run learn flags a failure seen on two days and the lesson that didn\'t stick', /on 2 days/.test(l.stdout) && /didn't stick: "\[2026-10-19\] BUG-SEED-001/.test(l.stdout), l.stdout);
@@ -2035,19 +2035,12 @@ if (inShard()) {
   fs.rmSync(path.join(dir, '.env'));
 }
 
-// The closed loop records the tick the cartridge failed on, and the trace replays to it.
+// A replay trace (seed, tick, actions) stops on the tick the cartridge failed on.
 if (inShard()) {
   const dir = copyRepo();
   edit(dir, SIM, plantInvariant(37));
-  const loop = run(dir, 'node harness/closed-loop.mjs');
-  let trace = {};
-  try {
-    trace = JSON.parse(fs.readFileSync(path.join(dir, '.studio/last-seed-failure.json'), 'utf8'));
-  } catch {
-    // reported below
-  }
-  report('closed loop exits 1 and records failing tick 37 from the cartridge', loop.status === 1 && trace.tick === 37, `${loop.stdout}${loop.stderr}`);
-  const rep = run(dir, 'node harness/replay.mjs --trace .studio/last-seed-failure.json');
+  fs.writeFileSync(path.join(dir, 'trace.json'), JSON.stringify({ seed: 1337, tick: 200, actions: [] }));
+  const rep = run(dir, 'node harness/replay.mjs --trace trace.json');
   report('replaying the trace stops on tick 37', rep.status === 1 && /"failingTick": 37/.test(rep.stdout), rep.stdout);
 }
 
@@ -2541,7 +2534,7 @@ const i1 = readWake().interval;
 producerWake({ now: t0 + 50 * 60000, events: [], commit: true });
 const i2 = readWake().interval;
 const soon = producerWake({ now: t0 + 5 * 60000, events: [ev('task.done', 2)] });
-const urgent = producerWake({ now: t0 + 5 * 60000, events: [ev('closedloop.escalate', 2)] });
+const urgent = producerWake({ now: t0 + 5 * 60000, events: [ev('supervisor.halted', 2)] });
 const p0 = producerWake({ now: t0 + 5 * 60000, events: [], queue: { backlog: [{ role: 'producer', priority: 'P0' }] } });
 const later = producerWake({ now: t0 + 16 * 60000, events: [ev('task.forced', 10)] });
 const own = producerWake({ now: t0 + 16 * 60000, events: [ev('task.done', 10, { agent: 'prod-1' })] });

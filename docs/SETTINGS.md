@@ -165,10 +165,10 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## CHANGE_* (4)
 
-- `STUDIO_CHANGE_EVAL_DAYS` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:31](CLOSED-LOOP.md)
-- `STUDIO_CHANGE_EVAL_TASKS` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:30](CLOSED-LOOP.md)
-- `STUDIO_CHANGE_MARGIN` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:34](CLOSED-LOOP.md)
-- `STUDIO_CHANGE_MIN_SAMPLE` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:32](CLOSED-LOOP.md)
+- `STUDIO_CHANGE_EVAL_DAYS` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:25](CLOSED-LOOP.md)
+- `STUDIO_CHANGE_EVAL_TASKS` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:24](CLOSED-LOOP.md)
+- `STUDIO_CHANGE_MARGIN` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:28](CLOSED-LOOP.md)
+- `STUDIO_CHANGE_MIN_SAMPLE` · no simple default · harness/changes.mjs, qa/selftest-261e.mjs · [CLOSED-LOOP.md:26](CLOSED-LOOP.md)
 
 ## CHECK_* (2)
 
@@ -843,7 +843,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## STATE_* (5)
 
-- `STUDIO_STATE_DIR` · no simple default · harness/agent-smoke.mjs, harness/agent.mjs, harness/agy-allow.mjs (+84 more) · undocumented
+- `STUDIO_STATE_DIR` · no simple default · harness/agent-smoke.mjs, harness/agent.mjs, harness/agy-allow.mjs (+83 more) · undocumented
 - `STUDIO_STATE_LOCK_LIVE_MAX_MS` · no simple default · harness/fsafe.mjs · [WORK-ORGANIZATION.md:65](WORK-ORGANIZATION.md)
 - `STUDIO_STATE_LOCK_STALE_MS` · no simple default · harness/fsafe.mjs, qa/selftest-258b.mjs · undocumented
 - `STUDIO_STATE_LOCK_WAIT_MS` · no simple default · harness/fsafe.mjs · undocumented

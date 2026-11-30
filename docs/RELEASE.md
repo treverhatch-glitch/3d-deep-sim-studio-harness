@@ -19,7 +19,7 @@ npm run release -- 2.30.0-c --notes notes.md --title "short output, breakers, th
 
 Any red step before the push undoes the commit and leaves the work uncommitted; nothing is pushed. `--dry-run` stops before
 the push. Without the `gh` CLI, CI is reported as "not checked", never as green. `npm run release` with no version is the
-read-only check CI runs (syntax, required gates, closed loop, changelog).
+read-only check CI runs (syntax, required gates, changelog).
 
 **Batching (owner's rule, 2026-11-01):** approved upgrades can and should ship together in one release and one PR, each with
 its own commit and its own selftest file. Still required: a backup branch of `main` first, the full selftest, and green online

@@ -3,8 +3,7 @@
  * harness/scorecard.mjs — how each model is doing, from the event log. A script: no tokens.
  * npm run scorecard            table per model   |   node harness/scorecard.mjs --json
  * Per model: done and points (size 1-5); bugs (confirmed: a bug task added with --caused-by, or a reopened task);
- * suspected (a closed-loop failure split across the models); per 10 points; refused and forced (done-check); handed
- * back. A model is whatever agents report (STUDIO_AGENT_MODEL, task start --model); "unknown" otherwise.
+ * per 10 points; refused and forced (done-check); handed back. A model is whatever agents report (STUDIO_AGENT_MODEL, task start --model); "unknown" otherwise.
  * Load/follow telemetry (measurement only): at session end recordFollow() notes the skills and studio/PITFALLS.md
  * lines given, whether the log shows each skill opened (loaded) and its required steps (followed; the skill's
  * `evidence:` front matter, studio/skills/README.md). Counted per model in .studio/skill-follow.json (hourly
@@ -55,7 +54,6 @@ export function traceBugs(bugIds, commits = taggedCommits()) {
 }
 
 export const DEFAULT_SIZE = { docs: 1, playtest: 1, fun: 1, review: 1, study: 2, balance: 2, change: 3, bug: 3, system: 4, direction: 1, idea: 1, none: 0 };
-const BUILDS = new Set(['change', 'bug', 'system']);
 
 export function buildScorecard({ events = readRecentEvents(20000), queue = parseNextQueue() } = {}) {
   const tasks = new Map([...queue.inProgress, ...queue.backlog, ...queue.done].map((t) => [t.id, { ...t }]));
@@ -66,7 +64,7 @@ export function buildScorecard({ events = readRecentEvents(20000), queue = parse
   const rows = new Map();
   const row = (model) => {
     const key = model || 'unknown';
-    if (!rows.has(key)) rows.set(key, { model: key, agents: new Set(), done: 0, points: 0, bugs: 0, traced: 0, suspected: 0, refused: 0, forced: 0, handedBack: 0, commits: 0, bugTasks: [] });
+    if (!rows.has(key)) rows.set(key, { model: key, agents: new Set(), done: 0, points: 0, bugs: 0, traced: 0, refused: 0, forced: 0, handedBack: 0, commits: 0, bugTasks: [] });
     return rows.get(key);
   };
   const modelOf = (e) => e.model || startedBy.get(`${e.task}|${e.agent}`) || agentModel.get(e.agent) || 'unknown';
@@ -76,13 +74,7 @@ export function buildScorecard({ events = readRecentEvents(20000), queue = parse
     const t = tasks.get(id);
     return t ? DEFAULT_SIZE[taskType(t)] ?? 2 : 2;
   };
-  const isBuild = (id) => {
-    const t = tasks.get(id);
-    return t ? BUILDS.has(taskType(t)) : false;
-  };
 
-  const sinceFailureWindow = []; // build tasks finished since the last closed-loop pass or failure episode
-  let inFailure = false;
   const bugLinks = [];
 
   for (const e of events) {
@@ -99,7 +91,6 @@ export function buildScorecard({ events = readRecentEvents(20000), queue = parse
       r.agents.add(e.agent);
       r.done += 1;
       r.points += sizeOf(e.task);
-      if (isBuild(e.task)) sinceFailureWindow.push(model);
     }
     if (e.type === 'task.not_done') row(modelOf(e)).refused += 1;
     if (e.type === 'task.forced') row(modelOf(e)).forced += 1;
@@ -109,16 +100,6 @@ export function buildScorecard({ events = readRecentEvents(20000), queue = parse
       const r = row(c.model);
       r.bugs += 1;
       r.bugTasks.push(`${e.task} reopened`);
-    }
-    if (e.type === 'closedloop.pass') {
-      inFailure = false;
-      sinceFailureWindow.length = 0;
-    }
-    if ((e.type === 'closedloop.retry' || e.type === 'closedloop.escalate') && !inFailure && !/simulat/i.test(e.msg || '')) {
-      inFailure = true;
-      const suspects = [...sinceFailureWindow];
-      sinceFailureWindow.length = 0;
-      for (const m of suspects) row(m).suspected += 1 / suspects.length;
     }
   }
   for (const { bug, causedBy } of bugLinks) {
@@ -142,8 +123,8 @@ export function buildScorecard({ events = readRecentEvents(20000), queue = parse
   }
 
   const list = [...rows.values()]
-    .filter((r) => r.done || r.bugs || r.traced || r.suspected || r.refused || r.forced || r.handedBack || r.commits)
-    .map((r) => ({ ...r, agents: [...r.agents], suspected: Math.round(r.suspected * 10) / 10, per10: r.points ? Math.round(((r.bugs + r.traced) / r.points) * 100) / 10 : null }))
+    .filter((r) => r.done || r.bugs || r.traced || r.refused || r.forced || r.handedBack || r.commits)
+    .map((r) => ({ ...r, agents: [...r.agents], per10: r.points ? Math.round(((r.bugs + r.traced) / r.points) * 100) / 10 : null }))
     .sort((a, b) => (b.per10 ?? -1) - (a.per10 ?? -1) || b.bugs - a.bugs || b.done - a.done);
   return { at: new Date().toISOString(), models: list, traces, follow: followRates(events) };
 }
@@ -294,8 +275,8 @@ export function renderFollow(rows) {
 
 export function renderScorecard(sc) {
   if (!sc.models.length) return 'No finished work on record yet. Models appear once agents report them (STUDIO_AGENT_MODEL or task start --model).';
-  const head = ['model', 'done', 'points', 'commits', 'bugs', 'traced', 'per 10 pts', 'suspected', 'refused', 'forced', 'handed back'];
-  const rows = sc.models.map((m) => [m.model, m.done, m.points, m.commits, m.bugs, m.traced, m.per10 ?? '-', m.suspected || 0, m.refused, m.forced, m.handedBack]);
+  const head = ['model', 'done', 'points', 'commits', 'bugs', 'traced', 'per 10 pts', 'refused', 'forced', 'handed back'];
+  const rows = sc.models.map((m) => [m.model, m.done, m.points, m.commits, m.bugs, m.traced, m.per10 ?? '-', m.refused, m.forced, m.handedBack]);
   const w = head.map((h, i) => Math.max(String(h).length, ...rows.map((r) => String(r[i]).length)));
   const line = (r) => r.map((c, i) => (i === 0 ? String(c).padEnd(w[i]) : String(c).padStart(w[i]))).join('  ');
   return [line(head), line(w.map((n) => '-'.repeat(n))), ...rows.map(line)].join('\n');
@@ -309,7 +290,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     for (const t of sc.traces) console.log(`traced: ${t.bug} -> ${t.commit} (${t.task}, ${t.model}${t.agent ? `, ${t.agent}` : ''})`);
     console.log('\nbugs: confirmed (a bug added with --caused-by, or a task reopened). traced: the bug\'s fix commits touched code last changed by that model\'s commit (Studio-Task/Model trailers).');
     console.log('per 10 pts: (bugs + traced) per 10 points of finished work.');
-    console.log('suspected: closed-loop failures shared among models that finished code changes since the last clean pass.');
     if (sc.follow.length) {
       console.log(`\nSkills and pitfalls, per model (launched sessions):\n${renderFollow(sc.follow)}`);
       console.log('loaded: the session\'s log opened the skill (its file or its task brief). followed: the log shows every step in the skill\'s evidence list (of skills that have one). unknown: the skill has no evidence list.');

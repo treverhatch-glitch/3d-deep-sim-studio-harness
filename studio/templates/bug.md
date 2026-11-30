@@ -1,11 +1,10 @@
 # Bug & Seed-Replay Report Template (`studio/templates/bug.md`)
 
-> Automatically populated by `node harness/closed-loop.mjs` or `node qa/playtest.mjs` when a Stage 1 trajectory or Stage 2 visual/accessibility check fails.
+> Filled from `node qa/playtest.mjs` when a Stage 1 trajectory or Stage 2 visual/accessibility check fails.
 
 ```markdown
 ### [P0|P1|P2] <BUG-ID> — <One-line failure summary>
 - **Stage**: Stage 1 (Programmatic `?playtest=1` `window.__sim`) | Stage 2 (Playwright `ariaSnapshot` / `uisentinel`)
-- **Closed-Loop Attempt**: `<attempt> / <maxRetries (default 3)>` (escalate to strong model or human after max retries)
 - **Deterministic Replay Payload**:
   ```json
   {
