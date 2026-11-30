@@ -20,6 +20,7 @@ import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { engineTarget, ENGINE_NAME_RE } from './engine-tracks.mjs';
 import { failingTests, compileErrorFiles } from './unity-gate.mjs';
+import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
@@ -343,7 +344,7 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   const bu = buildConfig(o, raw, withSdk);
   const inf = infraConfig(o.infra, [raw, f?.test]);
   focusBad.push(...bu.errors, ...inf.errors);
-  const extra = { landGate, env: vars, keyEnv, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
+  const extra = { landGate, env: vars, keyEnv, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
   const test = typeof r === 'string' ? r.trim() : typeof o.test === 'string' ? o.test.trim() : '';
   if (test) return { command: withSdk(test), inputs, timeoutMin, source: `studio/game.json engines.${engine}.rules`, ...extra };
   const d = DEFAULTS[engine];
@@ -1627,7 +1628,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         if (redAt >= 0) {
           const part = s.parts.find((x) => x.filter === groups[redAt].filter) || s.parts[redAt];
           const text = texts[redAt] || '';
-          const rec = { status: 'red', why: `the rules check failed (exit ${groups[redAt].code ?? '?'}, ${what} ${part.filter})`, ms, at: new Date().toISOString(), mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce, part: { filter: part.filter, command: part.command }, failures: failingTests(text).slice(0, 40), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
+          const rec = { status: 'red', why: `the rules check failed (exit ${groups[redAt].code ?? '?'}, ${what} ${part.filter})`, ms, at: new Date().toISOString(), mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce, part: { filter: part.filter, command: part.command }, failures: failingTests(text).slice(0, 40), timeouts: engineTimeouts(text, failingTests(text), timeoutPatternsOf(cfg)), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
           keep(root, engine, key, rec);
           return rec;
         }
@@ -1702,7 +1703,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     keepParts(root, engine, [...ks.map(([filter, k]) => ({ key: k, filter, tree, ...(one ? { seconds } : {}) })), ...(!one && s.mode !== 'names' ? [{ key: null, filter: statOf, seconds }] : [])], { cfg: cfg0, print, rels: s.inNote });
     const rec = r.status === 0
       ? { status: 'pass', why: `the rules check passed (${Math.round(ms / 1000)} s${s.mode === 'focus' ? ', focus' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}) }
-      : { status: 'red', why: `the rules check failed (exit ${r.status ?? r.signal ?? '?'}${s.mode === 'focus' ? ', focus' : s.mode === 'names' ? ', the failing tests by name' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}), failures: failingTests(text).slice(0, 40), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
+      : { status: 'red', why: `the rules check failed (exit ${r.status ?? r.signal ?? '?'}${s.mode === 'focus' ? ', focus' : s.mode === 'names' ? ', the failing tests by name' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}), failures: failingTests(text).slice(0, 40), timeouts: engineTimeouts(text, failingTests(text), timeoutPatternsOf(cfg)), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
     keep(root, engine, key, rec);
     return rec;
   } finally { removeCheckout(repo, dir); } })();
@@ -1755,6 +1756,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       all.parts = (all.parts || 0) + (r.parts || 0);
       all.runs += r.runs; all.ms += r.ms;
       all.kept.push(...r.kept); all.dropped.push(...r.dropped);
+      if (r.timeoutFlake) all.timeoutFlake = [...(all.timeoutFlake || []), ...r.timeoutFlake];
       all.slices.push({ lanes: part.map((l) => l.task), why: r.why, ...(r.skipped ? { skipped: true } : {}), ...(r.groups ? { groups: r.groups } : {}) });
       if (i === 0) { all.mode = r.mode; all.filter = r.filter; }
       else if (r.mode !== all.mode) all.mode = 'mixed';
@@ -1770,6 +1772,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       all.dropped.push(...w.dropped); all.kept = w.kept;
       for (const k of ['filtered', 'wholeRuns']) if (w[k]) all[k] = { runs: (all[k]?.runs || 0) + w[k].runs, ms: (all[k]?.ms || 0) + w[k].ms };
       if (w.green) all.green = w.green;
+      if (w.timeoutFlake) all.timeoutFlake = [...(all.timeoutFlake || []), ...w.timeoutFlake];
       if (w.shards) all.shards = w.shards;
       if (w.runsSaid) all.runsSaid = w.runsSaid;
       all.wholeCheck = { lanes: all.kept.map((l) => l.task), why: w.why, green: Boolean(w.green), ...(w.skipped ? { skipped: true } : {}) };
@@ -1928,7 +1931,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       const r = atF(c.head);
       log(`[engine-rules] ${engine}: rules.first (${cfg.first.filter}) on ${left.map((l) => l.task).join(' + ')}: ${r.status}`);
       // 2.94: a check ahead runs the batch only and judges no lane.
-      if (batchOnly && r.status !== 'pass') return { ...res, ahead: r.status, why: r.why, ...(r.stopped ? { stopped: true } : {}) };
+      if (batchOnly && r.status !== 'pass') return { ...res, ahead: r.status, why: r.why, ...(r.stopped ? { stopped: true } : {}), ...(r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
       if (batchOnly) break;
       if (r.status !== 'red' || r.build) break;
       onTip = onTip || atF(tip);
@@ -1977,6 +1980,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     return r;
   };
   const asked = new Set();
+  const timeoutTried = new Set();
   let base = null;
   let rounds = 0;
   let set = lanes.slice();
@@ -1986,8 +1990,18 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     first = null;
     if (whole.error || !whole.head) { res.why = `the batch could not be built for the rules check (${whole.error || 'no head'})`; break; }
     const r = at(whole.head);
-    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}) };
+    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}), ...(r.status === 'red' && r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
     if (r.status === 'pass') { res.green = whole.head; break; }
+    // 3.20: every failing test ran out of time: those tests once more by name on the same tree (once per test); green counts.
+    const tmo = r.status === 'red' && cfg.timeoutRetry !== false && r.failures?.length && r.failures.every((t) => (r.timeouts || []).includes(t) && !timeoutTried.has(t)) ? nameFilter(cfg, r.failures) : null;
+    if (tmo) {
+      for (const t of tmo.tests) timeoutTried.add(t);
+      log(`[engine-rules] ${engine}: the batch is red only by time limits (${tmo.tests.slice(0, 3).join(', ')}): those test(s) run once more by name on the same tree before any narrowing`);
+      const again = run({ engine, repo, sha: whole.head, cfg, from, extraFrom, sel: tmo, root, id: `${id}-timeout`, env, log, useCache: false, admit });
+      res.runs += 1; res.ms += again.ms || 0;
+      if (again.status === 'pass') { res.green = whole.head; res.timeoutFlake = tmo.tests; log(`[engine-rules] ${engine}: green on the by-name retry: the rules check counts green (timeout-flake)`); break; }
+      log(`[engine-rules] ${engine}: red again on the by-name retry (${again.status}): the check goes on as before`);
+    }
     // 2.98: a build that fails (rules.build) is a compile red: the compile search (engine-compile.mjs) finds the lanes, never the tests.
     if (r.build) {
       const treeOf = (x) => out(git(repo, 'rev-parse', `${x}^{tree}`));

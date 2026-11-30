@@ -279,6 +279,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // 2.86: what a batch's rules check would run (full or focus, the parts, the kept results, the minutes); runs nothing.
   if (argv[0] === 'rules-plan') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-rules.mjs'), 'plan', ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // 2.86: the steps a red engine train would take for made-up outcomes (harness/unity-train.mjs bisect-plan; read-only).
+  // 3.20: engine tests whose red judges no lane for a while (harness/engine-quarantine.mjs).
+  if (argv[0] === 'quarantine') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-quarantine.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'bisect-plan') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), 'bisect-plan', ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'runs' || argv[0] === 'kill-hung') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'hang.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'check') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-check.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }

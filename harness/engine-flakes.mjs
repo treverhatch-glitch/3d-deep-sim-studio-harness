@@ -3,12 +3,14 @@
  * Per test, the outcomes of its last 20 land runs (red or not), none older than 7 days: a test is "flaky" only while one
  * of those runs is red. { tests: { <name>: { w: [[at, red 0|1], ...], at, probeRed?, probeGreen? } }, told: { <key>: at } }.
  * The 2.86 shape ({ runs, reds, lastRed }, counted for ever) is read as a window that starts at lastRed when that is
- * inside 7 days, else empty. noteFlakes counts one run; flakeLines is the `train status` text.
+ * inside 7 days, else empty. noteFlakes counts one run; flakeLines is the `train status` text. 3.20: noteTimeoutFlake counts
+ * a test that failed only by its time limit and passed on its by-name retry (any test, listed or not).
  */
 import path from 'node:path';
 import { withLandLock } from './merge-lane.mjs';
 import { readJson } from './fsafe.mjs';
 import { writeJsonTmp } from './helpers.mjs';
+import { emitEvent } from './event.mjs';
 
 export const FLAKE_RUNS = 20;
 export const FLAKE_DAYS = 7;
@@ -78,9 +80,17 @@ export function noteFlakes(root, engine, { cfg = {}, r, named = null, train = nu
   });
 }
 
+export function noteTimeoutFlake(root, engine, { tests = [], train = null, where = 'the land run', by = `${engine}-train`, lanes = [] } = {}) {
+  const at = new Date().toISOString();
+  editFlakes(root, engine, (f) => { for (const n of tests) { const t = f.tests[n] || { w: [] }; t.w = [...t.w, [at, 1]].slice(-FLAKE_RUNS); t.timeoutFlake = { at, train }; t.at = at; f.tests[n] = t; } });
+  const m = `${tests.length} engine test(s) in ${where} failed only by their time limit and passed when run again by name (timeout-flake; green for this train): ${tests.slice(0, 5).join(', ')}`;
+  try { emitEvent({ type: 'test.timeout_flake', agent: by, status: 'warn', track: `engine:${engine}`, msg: `train ${train}: ${m}`.slice(0, 600), meta: { source: 'engine', engine, where, train, tests: tests.slice(0, 20), lanes } }); } catch { /* the log has it */ }
+  return m;
+}
+
 /** Lines for train status: a listed test red in at least one of its last land runs (20 runs, 7 days at most). */
 export function flakeLines(root, engine = 'unity') {
   return Object.entries(readFlakes(root, engine).tests).map(([n, t]) => [n, t, t.w.filter((x) => x[1])]).filter(([, , red]) => red.length)
     .sort((a, b) => b[2].length - a[2].length).slice(0, 5)
-    .map(([n, t, red]) => `${n} red in ${red.length} of the last ${t.w.length} land runs (last red ${shortDate(red[red.length - 1][0])}): fix it or it will keep costing runs${t.probeRed ? ` (red on the target alone in a probe at ${String(t.probeRed.at).slice(0, 16)})` : ''}`);
+    .map(([n, t, red]) => `${n} red in ${red.length} of the last ${t.w.length} land runs (last red ${shortDate(red[red.length - 1][0])}): fix it or it will keep costing runs${t.probeRed ? ` (red on the target alone in a probe at ${String(t.probeRed.at).slice(0, 16)})` : ''}${t.timeoutFlake ? ` (last: only by its time limit, green on a by-name retry at ${String(t.timeoutFlake.at).slice(0, 16)})` : ''}`);
 }

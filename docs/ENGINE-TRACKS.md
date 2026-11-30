@@ -767,3 +767,81 @@ Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downl
   in a temp folder (`new-studio` cloned from this checkout, `setup`, `new-game`), has the scripted rehearsal agent do one
   task, and lands a second task, built in a lane copy, on the new studio's main with the train. It needs `npm ci` (the
   new studio installs its own packages) and nothing else; no model is called.
+
+## A red that is no lane's fault (3.20)
+
+On 3.1.0 one studio lost a day to reds no lane caused: a test red on the target itself handed four good lanes back in 70
+minutes, and a test that failed only by its own time cap under train load cost six hours of slices and blame.
+
+### The target is checked before any lane is blamed
+
+When a land run is red on tests that no single branch is tied to (the blame plan is the search by land runs, or the
+batch without the one suspect was red too), the train first runs those tests **once by name on the target alone**
+(no branch, `STUDIO_LAND_PROBE=1`, the failing names in `STUDIO_LAND_RETRY_TESTS`): event
+`task.train.<x>.target_check`. A one-lane batch is checked the same way before it is handed back. Green: the search goes
+on exactly as before. Red: no lane is handed back for those tests; the train files one fix task per distinct red
+(`harness/engine-target-red.mjs`, source `blame`), says so in one line, and then follows `engines.<x>.targetRed`:
+
+| value | what the train does |
+| --- | --- |
+| `"stop"` (default) | ends the round: the lanes stay queued in place (they wait until the target moves or the tests are quarantined); one page to the planner (`engine.red_on_target`) names the tests, the fix task and the exact `npm run engine -- quarantine add ...` command. Other failing tests of that red that the target does not fail are named and not judged in this train. |
+| `"past"` | lands the batch again with those tests quarantined **for this train only** (`STUDIO_QUARANTINE`, below), when the land script honours the quarantine list; a land script that said it does not (its last told run did not print `[quarantine] honoured`) gets `"stop"`. Red again on other tests: the search goes on with those. |
+
+The check costs one by-name run per train. A red whose tests the land script cannot be told by name (none named, more
+than 50, or a name not safe on a command line) keeps the old order, and `train status` says why on the line
+"Last train's check of the target alone". `npm run engine -- bisect-plan --target-red` shows the plan.
+
+### A red only by time limits is retried once by name
+
+When **every** failing test of a land run or of the rules check failed by a time limit, those tests run once more by
+name on the same tree before any retry, slicing, target check or blame (`task.train.<x>.timeout_retry`). The land run's
+retry is quiet: no check ahead and no land run ahead start beside it. Green: the stage counts green (the batch lands, the
+rules check is green), one `test.timeout_flake` event (`meta.source: "engine"`), and the flake window
+(`.studio/train/<x>-flakes.json`, `train status`) notes the test. Red again: the train goes on as before. One retry
+per test per train; a mixed red (one failure that is not a timeout) is a real red. In the rules check the by-name run
+needs `rules.byName` (as its narrowing does).
+
+| key | default | meaning |
+| --- | --- | --- |
+| `engines.<x>.timeoutRetry` | `true` | `false`: no retry of a timeout-only red |
+| `engines.<x>.timeoutPatterns` | NUnit `Test exceeded Timeout value`, `exceeded timeout`, `Timeout of N ms exceeded`, `timed out after`, `WaitForExit`, `TimeoutException` | regexes (strings, case-insensitive) read in a failing test's own failure text (its NUnit `<test-case>` block, or the lines after `Failed : X` / `Failed X [..]` up to the next failure or a blank line). A land script may also list them in its stage report: `"timeouts": ["<test>", ...]`. |
+
+### The quarantine list
+
+`engines.<x>.quarantine` in `studio/game.json` lists engine tests whose red judges no lane for a while:
+`[{ "test", "by", "why", "at", "until", "task" }]`. The commands:
+
+```
+npm run engine -- quarantine list [--engine x]
+npm run engine -- quarantine add --test <name> --why <text> [--until <ISO or 12h or 3d>] [--task <ID>] --by <who> [--engine x]
+npm run engine -- quarantine lift --test <name> --by <who> [--engine x]
+```
+
+- **Who may add.** It is an owner-level engine setting, decided like a protected config change
+  (`harness/permission.mjs mayDecide('protected')`): the owner's terminal, the owner proxy, beta mode's agents and an
+  outside agent may; a launched Producer or Director only with `STUDIO_PRODUCER_APPROVES=protected`; a worker never (by
+  its name, its role or `--by`). Every add is a warn event `engine.quarantine.added` to the producer, and `train status`
+  lists every entry, so no test is quarantined silently.
+- **Where it applies.** The rules check, every land run and every by-name step get `STUDIO_QUARANTINE` (the names joined
+  by `;`) and `STUDIO_QUARANTINE_FILE` (a file with one name per line). A land script that leaves those tests out says
+  `[quarantine] honoured` (or `"quarantine": true` in its stage report); the harness keeps what the last told run said
+  (`.studio/engine/<x>-quarantine-ack.json`), which is what `targetRed: "past"` needs.
+- **How a red is judged.** A quarantined test's failure is never counted against a lane: it is left out of the failing
+  tests that blame narrows on. A run red **only** on quarantined tests did not land (the land script's exit decides
+  landing; the harness never lands a tree the script refused). It counts as no lane's fault only when the studio sets
+  `engines.<x>.quarantineTrustNames: true` (it trusts that the names a red run printed are all its failures): then the
+  lanes stay queued and nobody is blamed. Without it such a red is judged by every name it gave, as before 3.20, because
+  a failure the harness could not read may hide behind them. The honest fix is a land script that honours the list.
+- **Lifting.** An entry is lifted at the start of a train when `until` passes, when it is older than
+  `engines.<x>.quarantineMaxDays` (default 7; `until` is capped there when added), or when its `task` is done; one
+  `engine.quarantine.lifted` event each, and `train status` says "Out of quarantine" for a day. At most
+  `engines.<x>.quarantineMax` entries (default 10) are in force; another add is refused. Lanes that wait for the target
+  on a test (`targetRed: "stop"`) are taken again once every test they wait on is quarantined.
+
+### The check ahead names what failed
+
+A red check ahead (`rules.ahead`) still judges no lane, but it now says what failed: its state
+(`.studio/engine/<x>-rules-ahead-out.json`: `failures`, `tied`), its last outcome (`<x>-ahead-last.json`: `red`), one
+event `task.train.<x>.rules_ahead_red`, and a `train status` line for 12 hours: "Check ahead red (...): the check ahead
+of T-1, T-2 was red on <tests>; most likely tied: T-2 (<tests>; <rule>)". The lanes are tied by the rules blame uses:
+`engines.<x>.blame` first, else the class, namespace, class-file and assembly ties of a failing test's name.
