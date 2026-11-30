@@ -1873,7 +1873,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       const r = atF(c.head);
       log(`[engine-rules] ${engine}: rules.first (${cfg.first.filter}) on ${left.map((l) => l.task).join(' + ')}: ${r.status}`);
       // 2.94: a check ahead runs the batch only and judges no lane.
-      if (batchOnly && r.status !== 'pass') return { ...res, ahead: r.status, why: r.why, ...(r.stopped ? { stopped: true } : {}) };
+      if (batchOnly && r.status !== 'pass') return { ...res, ahead: r.status, why: r.why, ...(r.stopped ? { stopped: true } : {}), ...(r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
       if (batchOnly) break;
       if (r.status !== 'red' || r.build) break;
       onTip = onTip || atF(tip);
@@ -1932,7 +1932,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     first = null;
     if (whole.error || !whole.head) { res.why = `the batch could not be built for the rules check (${whole.error || 'no head'})`; break; }
     const r = at(whole.head);
-    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}) };
+    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}), ...(r.status === 'red' && r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
     if (r.status === 'pass') { res.green = whole.head; break; }
     // 3.20: every failing test ran out of time: those tests once more by name on the same tree (once per test); green counts.
     const tmo = r.status === 'red' && cfg.timeoutRetry !== false && r.failures?.length && r.failures.every((t) => (r.timeouts || []).includes(t) && !timeoutTried.has(t)) ? nameFilter(cfg, r.failures) : null;

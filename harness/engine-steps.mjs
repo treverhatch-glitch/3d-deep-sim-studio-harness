@@ -17,11 +17,10 @@ export function retryNames(failures = []) {
 const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect', 'confirm']);
 
 /**
- * The next step of a round from the results so far: { step, group?, run: 'complete' | 'name', lands, ... }. The order:
- * retries, the target alone (a probe), the suspect, the prefix search, a culprit alone. byNameOk: narrowing runs by name.
+ * The next step of a round from the results so far: { step, group?, run, lands, ... }. Order: retries (a timeout-only red
+ * first, timeoutRetry), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name.
  * 3.20 targetCheck: tests no single branch is tied to run once by name on the target alone first; red there blames no
- * lane: 'stop' waits for the target, 'past' (pastOk) lands again with them quarantined. timeoutRetry(F): a red whose
- * every failure ran out of time (main.timeoutOnly) re-runs them by name once, first.
+ * lane: 'stop' waits for the target, 'past' (pastOk) lands again with them quarantined.
  */
 export function nextStep({ lanes = [], results = [], ties = undefined, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false } = {}) {
   const C = { run: 'complete', lands: true };

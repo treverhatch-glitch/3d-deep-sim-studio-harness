@@ -817,3 +817,11 @@ npm run engine -- quarantine lift --test <name> --by <who> [--engine x]
   `engine.quarantine.lifted` event each, and `train status` says "Out of quarantine" for a day. At most
   `engines.<x>.quarantineMax` entries (default 10) are in force; another add is refused. Lanes that wait for the target
   on a test (`targetRed: "stop"`) are taken again once every test they wait on is quarantined.
+
+### The check ahead names what failed
+
+A red check ahead (`rules.ahead`) still judges no lane, but it now says what failed: its state
+(`.studio/engine/<x>-rules-ahead-out.json`: `failures`, `tied`), its last outcome (`<x>-ahead-last.json`: `red`), one
+event `task.train.<x>.rules_ahead_red`, and a `train status` line for 12 hours: "Check ahead red (...): the check ahead
+of T-1, T-2 was red on <tests>; most likely tied: T-2 (<tests>; <rule>)". The lanes are tied by the rules blame uses:
+`engines.<x>.blame` first, else the class, namespace, class-file and assembly ties of a failing test's name.

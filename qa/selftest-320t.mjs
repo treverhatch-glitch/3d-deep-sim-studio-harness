@@ -93,7 +93,6 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: (r.dropped || 
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return JSON.parse(l); } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const engineCli = (...a) => spawnSync(process.execPath, [path.join(S, 'harness', 'engine.mjs'), ...a], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 });
   const status = () => out(spawnSync(process.execPath, [path.join(S, 'harness', 'task.mjs'), 'train', 'status', '--engine', 'unity'], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 }));
   const reset = () => { for (const x of ['train', 'engine', 'gates', 'tmp', 'locks', 'heavy']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
   const readJ = (rel) => { try { return JSON.parse(fs.readFileSync(path.join(S, rel), 'utf8')); } catch { return null; } };
@@ -282,7 +281,25 @@ done(fails.length ? 1 : 0);
       Boolean(rg.green) && rg.timeoutFlake?.join() === 'Game.Tests.Wait' && calls1.join() === 'full,names' && !off.green && !off.timeoutFlake && off.dropped?.length === 1,
       JSON.stringify({ rg, calls1, calls, off }).slice(0, 3000)]);
   }
-  void engineCli;
+  // ---- R9: the check ahead names what failed and the lanes tied to it ----
+  {
+    const E = repo({ 'feat/fees': { 'src/Fees.cs': 'class Fees {}\n' }, 'feat/menu': { 'src/Menu.cs': 'class Menu {}\n' } });
+    const tip = g(E.R, 'rev-parse', 'port/main').stdout.trim();
+    const lanesR = [{ task: 'T-011', branch: 'feat/fees', head: E.heads['feat/fees'] }, { task: 'T-012', branch: 'feat/menu', head: E.heads['feat/menu'] }];
+    const { rulesGate } = await import(pathToFileURL(path.join(S, 'harness', 'engine-rules.mjs')).href);
+    const ra = await import(pathToFileURL(path.join(S, 'harness', 'rules-ahead.mjs')).href);
+    const { tiesOf } = await import(pathToFileURL(path.join(S, 'harness', 'unity-train.mjs')).href);
+    const fake = () => ({ status: 'red', why: 'red', ms: 1, failures: ['Game.Tests.FeesTests.Pays'] });
+    const rg = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: E.heads['feat/menu'] }), cfg: { command: 'rules', inputs: [], timeoutMin: 5 }, root: S, useCache: false, run: fake, env: envOf(), batchOnly: true });
+    const red = ra.aheadTies({ repo: E.R, tip, lanes: lanesR, failures: rg.failures || [], cfg: {}, tiesOf, train: 'TR-1', tasks: ['T-011', 'T-012'] });
+    fs.mkdirSync(path.join(S, '.studio', 'engine'), { recursive: true });
+    fs.writeFileSync(path.join(S, '.studio', 'engine', 'unity-ahead-last.json'), JSON.stringify({ at: red.at, train: 'TR-1', outcome: 'red', why: '', red }));
+    const st = status();
+    await guard('3.20 (t16) R9: a red check ahead (batch only) returns its failing tests; the lanes tied to them by the blame rules are named (T-011 changes src/Fees.cs, the class under Game.Tests.FeesTests; T-012 is not), and train status says "Check ahead red ... on Game.Tests.FeesTests.Pays; most likely tied: T-011" so a person can act before the batch starts (fails before this change: the status named no test)', () => [
+      rg.ahead === 'red' && rg.failures?.join() === 'Game.Tests.FeesTests.Pays' && red.tied.map((t) => t.task).join() === 'T-011'
+        && /Check ahead red \([^)]*train TR-1\): the check ahead of T-011, T-012 was red on Game\.Tests\.FeesTests\.Pays; most likely tied: T-011 \(Game\.Tests\.FeesTests\.Pays; /.test(st),
+      JSON.stringify({ rg, red, st: st.slice(-1200) }).slice(0, 3000)]);
+  }
 
   try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
   try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
