@@ -14,21 +14,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson as put, sleepMs as sleepSyncMs } from './fsafe.mjs';
+import { sleep as pause, short8 as short } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
 import { rulesConfig, rulesGate, blameSuspect, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
 import { splitPlan, readFreeGb } from './rules-parts.mjs';
-import { heavyHolders, holderLive } from './heavy.mjs';
-import { selfIdentity, pidAlive } from './proc-identity.mjs';
+import { heavyHolders, aheadFiles, aheadLive as live } from './heavy.mjs';
+import { selfIdentity } from './proc-identity.mjs';
 import { measuredAdmit, rulesKind, partMemory } from './run-cost.mjs';
 import { noteTimeoutFlake } from './engine-flakes.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
-const fileOf = (root, engine, k) => path.join(root, '.studio', 'engine', `${engine}-rules-ahead${k}.json`);
-const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
-const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const short = (x) => String(x || '').slice(0, 10);
-const live = (m, o) => Boolean(m?.pid) && pidAlive(m.pid, o?.pid === m.pid ? o.identity : undefined) && holderLive({ pid: m.pid, at: Date.now() });
+const { fileOf, clear, endWith } = aheadFiles('rules-ahead');
 /** 2.97: the last outcome, for `rules show`; a check ahead that never started says why. */
 const lastFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-ahead-last.json`);
 // 2.99 (b): `lent` (the shard greens the last one handed to a train that checked another tree) outlives the next outcome.
@@ -37,7 +34,6 @@ const note = (root, engine, train, outcome, why = '', lent = undefined, red = un
 export const aheadNotStarted = (root, engine, train, why) => note(root, engine, train, 'not-started', why);
 export const aheadLast = (root, engine) => readJson(lastFile(root, engine));
 const tell = (root, engine, m, outcome, why = '') => { note(root, engine, m.train, outcome, why); try { emitEvent({ type: `task.train.${engine}.rules_ahead`, agent: `${engine}-train`, track: `engine:${engine}`, status: ['dropped', 'kept-red', 'not-started'].includes(outcome) ? 'warn' : 'ok', msg: `the check ahead of ${m.tasks.join(', ')}: ${outcome}${why ? ` (${why})` : ''}`.slice(0, 600), meta: { train: m.train, engine, tasks: m.tasks, head: m.head, tree: m.key, outcome, why: String(why).slice(0, 300) } }); } catch { /* the log says it */ } };
-const clear = (root, engine) => { for (const k of ['', '-out', '-job']) { try { fs.rmSync(fileOf(root, engine, k), { force: true }); } catch { /* gone */ } } };
 
 /** Start the child for `lanes` merged on `head` (its merged head is `next`). The record, after one log line. */
 export function aheadStart({ root, engine, repo, target, head, next, lanes, cfg, from, extraFrom, train, landLabel, env = process.env, log = () => {} }) {
@@ -168,10 +164,9 @@ async function lendTo(root, engine, m, o, { train, tree, log }) {
   const sec = Number(partStats(root, engine)[same]?.seconds);
   log(`of train ${m.train} runs shard ${same}, whose key is the same in this train's tree: this train runs its other shards now and waits for ${same} only${sec > 0 ? ` (about ${Math.round(sec / 6) / 10} min a run)` : ''}`);
   const limit = Number(o.limitMs) > 0 ? o.limitMs : 120 * 60000;
-  const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   const admit = ({ filter }) => {
     if (filter !== same) return true;
-    while (live(m, o) && Date.now() - Date.parse(m.at) < 3 * limit + 60000) sleep(200);
+    while (live(m, o) && Date.now() - Date.parse(m.at) < 3 * limit + 60000) sleepSyncMs(200);
     if (!keptPart(root, engine, mine[same])) return true;
     n += 1;
     return 'kept';
@@ -181,10 +176,7 @@ async function lendTo(root, engine, m, o, { train, tree, log }) {
 }
 
 /** `train cancel`: the check ahead ends with the train. */
-export async function aheadEnd(root, engine, why) {
-  const m = readJson(fileOf(root, engine, ''));
-  if (m) await endIt(root, engine, m, readJson(fileOf(root, engine, '-out')), why);
-}
+export const aheadEnd = endWith((...a) => endIt(...a));
 
 /** 3.20: what a red check ahead said, for its state and `train status`: its failing tests and the lanes tied to them. */
 export const aheadRedSay = (red) => `the check ahead of ${red.tasks.join(', ')} was red on ${red.failures.slice(0, 3).join(', ')}${red.failures.length > 3 ? `, +${red.failures.length - 3} more` : ''}; ${red.tied.length ? `most likely tied: ${red.tied.map((t) => `${t.task} (${t.tests.slice(0, 2).join(', ')}${t.rule ? `; ${t.rule}` : ''})`).join(', ')}` : 'no lane is tied to them by the blame rules (it may be the target)'}`;
@@ -248,7 +240,6 @@ async function child(jobFile) {
     // Shard by shard: each test command starts when its own measured peak (else the plan's number) fits beside the land run.
     save({ before: rulesCacheKeys(root, engine) });
     const waited = new Set();
-    const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
     const admit = ({ filter }) => {
       const need = planOf(filter).gb;
       let lack = '';
@@ -264,7 +255,7 @@ async function child(jobFile) {
         if (Date.now() - t0 >= limitMs) return `free RAM minus the floor stayed under the ${need} GB ${filter} takes for the time limit`;
         lack = md.decided ? md.line : room === null ? 'free RAM is not known' : `${room} GB free over the floor, ${need} GB needed`;
         if (!waited.has(filter)) { waited.add(filter); save({}, `${filter} waits for memory: ${lack}`); }
-        sleep(poll);
+        sleepSyncMs(poll);
       }
     };
     rg = gate(admit);

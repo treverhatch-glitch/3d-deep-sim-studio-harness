@@ -62,10 +62,10 @@ import { chainTailOn, readTails, updateTails, trainChains, touchedTests, chainFo
 import { checkStamped, stampWrite } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { refreshStaleLane } from './train-refresh.mjs';
-import { writeAtomic, pidAlive as alive } from './fsafe.mjs';
+import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
-import { gitMax64 as git, sleepSync as sleep, stdoutOf as out, strList as strs } from './helpers.mjs';
+import { stdoutOf as out, strList as strs, relPosix, git, slash } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
@@ -162,7 +162,7 @@ function writeCancel(root, id, rec) {
     const old = readCancel(root, id);
     const f = cancelFile(root, id);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `${JSON.stringify({ tasks: [...new Set([...(old?.tasks || []), rec.task])], by: rec.by, why: rec.why, at: rec.at }, null, 2)}\n`);
+    writeJson(f, { tasks: [...new Set([...(old?.tasks || []), rec.task])], by: rec.by, why: rec.why, at: rec.at });
   } catch {}
 }
 /** Running trains in this process: id -> () => the tasks still riding it (not handed back, not landed). */
@@ -430,7 +430,7 @@ function unionAttributes(root, id, files) {
   const f = path.join(root, TRAIN_DIR, String(id), 'union.gitattributes');
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, `${files.map((p) => `/${p} merge=union`).join('\n')}\n`);
-  return f.split(path.sep).join('/');
+  return slash(f);
 }
 
 /**
@@ -652,7 +652,7 @@ export function perfRerun(sc, { id, tree, rec, log = () => {} }) {
   const { r, text, busy, noCheck } = runGatesWaiting(() => spawnSync(process.execPath, [path.join(sc.dir, 'scripts', 'run-gates.mjs'), '--no-detach', '--only', ids.join(',')], { windowsHide: true, cwd: sc.dir, env: gateEnv(env), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), { log: (m) => log(`[train] ${id}: ${m}`), label: 'the game:perf re-run' });
   for (const f of [`train-${id}-perf.json`, `train-${id}-perf-full.json`]) { try { fs.rmSync(path.join(root, '.studio', 'gates', f), { force: true }); } catch {} }
   let logRel = null;
-  try { const f = path.join(root, TRAIN_DIR, `${id}-perf-${tree.slice(0, 8)}.log`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); logRel = path.relative(root, f).split(path.sep).join('/'); } catch {}
+  try { const f = path.join(root, TRAIN_DIR, `${id}-perf-${tree.slice(0, 8)}.log`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); logRel = relPosix(root, f); } catch {}
   if (r.status === 0) { log(`[train] ${id}: game:perf on tree ${tree.slice(0, 8)}: green`); return { ok: true }; }
   if (noCheck) {
     log(`[train] ${id}: game:perf on tree ${tree.slice(0, 8)} did not run (${busy || 'busy'}): the reused verify can't stand without it; busy, not red`);
@@ -766,7 +766,7 @@ export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], la
   const cause = exitCause({ ok, r, rec, tree, gates, busy, noCheck, text }); // a structured verdict (harness/verify-cause.mjs)
   emitEvent({ type: 'task.train.verify', agent: owner, status: ok ? 'ok' : 'blocked', msg: `train ${id}: verify ${n} of ${tree.slice(0, 8)} ${ok ? 'green' : why} in ${Math.round((Date.now() - t0) / 1000)} s${vparts.flakes.length ? ` (timeout-flake, green for those files only: ${vparts.flakes.slice(0, 3).join(', ')})` : ''}`, meta: { train: id, tree, ok, gates, exitCause: cause, exit: r.status ?? null, ms: Date.now() - t0, ...(vparts.subIds.length ? { subIds: vparts.subIds } : {}), ...(vparts.flakes.length ? { timeoutFlakes: vparts.flakes } : {}) } });
   if (vparts.flakes.length) log(`[train] ${id}: verify ${n}: ${vparts.flakes.length} test file(s) timed out and passed alone at low load (timeout-flake; the lane is not blamed for them): ${vparts.flakes.slice(0, 5).join(', ')}`);
-  const res = { ok, rec, gates, detail, why, exitCause: cause, log: path.relative(root, logFile).split(path.sep).join('/'), ms: Date.now() - t0, ...(ok ? {} : noCheck ? { noCheck: true, busy: busy || null } : {}), ...(trustNote ? { trustNote, closeRec: { ...rec, dirty: false, trustNote } } : {}) };
+  const res = { ok, rec, gates, detail, why, exitCause: cause, log: relPosix(root, logFile), ms: Date.now() - t0, ...(ok ? {} : noCheck ? { noCheck: true, busy: busy || null } : {}), ...(trustNote ? { trustNote, closeRec: { ...rec, dirty: false, trustNote } } : {}) };
   if (!res.noCheck) seen.set(tree, res); // a run that judged nothing is not cached: the next ask runs it again
   if (!ok && !res.noCheck) startRedClock(id, { why, gates, log: res.log, tests: failingTestsLine(text).list.slice(0, 5) });
   if (!ok && !res.noCheck) { res.triage = flakeTriage(sc, { id, tree, text, log }); if (!res.triage) delete res.triage; } // the labels decide a load-sensitive excuse
@@ -822,7 +822,7 @@ function recheckEnd(sc, { cache, res, tree, log = () => {} }, job, { r, text, bu
   for (const f of [`${job.owner}.json`, `${job.owner}-full.json`]) { try { fs.rmSync(path.join(root, '.studio', 'gates', f), { force: true }); } catch {} }
   const { gates: failed, detail } = failLines(text);
   res.recheckMs = [...(res.recheckMs || []), Date.now() - job.t0];
-  const c = { ok: r.status === 0, gates: failed, detail, text, log: path.relative(root, logFile).split(path.sep).join('/'), ...(r.status !== 0 && noCheck ? { noCheck: true, busy: busy || null } : {}) };
+  const c = { ok: r.status === 0, gates: failed, detail, text, log: relPosix(root, logFile), ...(r.status !== 0 && noCheck ? { noCheck: true, busy: busy || null } : {}) };
   if (!c.noCheck) cache.set(job.key, c);
   // The parallel search triages after all its prefixes finish (one at a time, so a low-load run is low load).
   if (triage && !c.ok && !c.noCheck) flakeTriage(sc, { id: job.id, tree, text, log });
@@ -1228,10 +1228,10 @@ function pinPlan(ctx, { prefix, label, pinsOnly }) {
     }
   }
   const dir = path.join(root, TRAIN_DIR, String(id));
-  const repRel = path.relative(root, path.join(dir, 'pins.json')).split(path.sep).join('/');
+  const repRel = relPosix(root, path.join(dir, 'pins.json'));
   const lanesMoving = set.filter((l) => moved.some((p) => movedBy[p].by.includes(l.task))).map((l) => l.task);
   const record = { train: id, at: new Date().toISOString(), main: tip, failingTests: pinsOnly.tests, lanes: set.map((l) => ({ task: l.task, head: l.head, pinMoves: declared.get(l.task) || [] })), before: R[0], after: R[set.length], prefixes: R.map((r, k) => ({ prefix: set.slice(0, k).map((l) => l.task), report: r })), moved: movedBy, invariants: pins.invariants, blocked: Object.fromEntries(blocked), refreshed: false };
-  const save = () => { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'pins.json'), `${JSON.stringify(record, null, 2)}\n`); } catch {} };
+  const save = () => { try { writeJson(path.join(dir, 'pins.json'), record); } catch {} };
   ev('pins', id, `pins report on ${set.length + 1} prefix(es): ${moved.length ? moved.map((p) => `${p} ${short(movedBy[p].from)} -> ${short(movedBy[p].to)} by ${movedBy[p].by.join(', ') || 'no lane'}`).join('; ') : 'no pin moved'}`, { meta: { moved: movedBy, report: repRel } });
   if (!moved.length) { save(); return { kind: 'none', why: 'the pins\' report shows no moved value, so the failing pins are not explained by a lane' }; }
   if (blocked.size) {
@@ -1863,7 +1863,7 @@ function relatedFirst({ sc, root, id, tip, set, built, settings, log, res, drop 
     git(sc.dir, 'reset', '-q', '--hard', built.head);
     const logFile = path.join(root, TRAIN_DIR, `${id}-related-${l.task}.log`);
     try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, run.text); } catch {}
-    const rel = path.relative(root, logFile).split(path.sep).join('/');
+    const rel = relPosix(root, logFile);
     if (!fresh.length) { log(`[train] ${id}: related-first: ${l.task}'s related tests fail on main's tip too (${run.failures.slice(0, 3).join('; ')}): not handed back; the full verify decides`); continue; }
     const why = `its related tests fail on the combined train tree (related-first, before the full verify; they pass on ${mainBranch(root)}'s tip): ${fresh.slice(0, 5).join('; ')}${fresh.length > 5 ? ` (+${fresh.length - 5} more)` : ''}; log ${rel}`;
     log(`[train] ${id}: related-first: ${l.task} handed back without a full verify: ${fresh.slice(0, 3).join('; ')}`);
@@ -1928,7 +1928,7 @@ function tailRun(sc, { id, n, focus, changed, log }) {
   try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, text); } catch {}
   for (const f of [`${owner}.json`, `${owner}-full.json`]) { try { fs.rmSync(path.join(root, '.studio', 'gates', f), { force: true }); } catch {} }
   log(`[train] ${id}: chain-tail check ${n}: ${r.status === 0 ? 'green' : 'red'} in ${Math.round((Date.now() - t0) / 1000)} s`);
-  return { ok: r.status === 0, text, log: path.relative(root, logFile).split(path.sep).join('/') };
+  return { ok: r.status === 0, text, log: relPosix(root, logFile) };
 }
 
 /**

@@ -10,10 +10,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
-import { hhmmUtc, readJsonOrNull as readJ } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
+import { hhmmUtc, parseUntil as parseWhen } from './helpers.mjs';
 
-const holdsAt = (root) => readJ(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
-const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
+const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
+export const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
 
 /** Why a task's hold record keeps its queued lane off trains ('' when it does not): a train hold or a time block. */
 export function holdWhy(h, now = Date.now()) {
@@ -25,16 +26,12 @@ export function holdWhy(h, now = Date.now()) {
 export const heldAt = (root, task, now = Date.now()) => holdWhy(holdsAt(root)[task], now);
 
 /** `2h`, `30m` (from now) or a time in the future: an ISO string, else null. */
-export function parseUntil(v, now = Date.now()) {
-  const m = /^(\d+(?:\.\d+)?)\s*([mh])$/i.exec(String(v ?? '').trim());
-  const t = m ? now + Number(m[1]) * (m[2].toLowerCase() === 'h' ? 3600000 : 60000) : Date.parse(String(v ?? ''));
-  return Number.isFinite(t) && t > now && Number(m?.[1] ?? 1) > 0 ? new Date(t).toISOString() : null;
-}
+export const parseUntil = (v, now = Date.now()) => { const p = parseWhen(v, { now }); return p.ms > now ? new Date(p.ms).toISOString() : null; };
 
 /** Where the task is queued: 'web' or an engine name (the one asked for, else the first queue that has it). */
 function queuedOn(root, task, engine) {
   const dir = path.join(root, '.studio', 'train');
-  const has = (f) => { const q = readJ(path.join(dir, f)); return Array.isArray(q) && q.some((e) => e?.task === task); };
+  const has = (f) => { const q = readJson(path.join(dir, f)); return Array.isArray(q) && q.some((e) => e?.task === task); };
   if (engine) return has(`${engine}-queue.json`) ? engine : null;
   let names = [];
   try { names = fs.readdirSync(dir).sort(); } catch { /* none */ }
@@ -97,7 +94,7 @@ export async function liftExpired(root, now = Date.now()) {
 
 /** After a person's cancel, the automatic start waits cancelGapMin: { until, by } while it does, else null. */
 export function cancelGap(root, engine, cfg = {}, now = Date.now()) {
-  const c = readJ(path.join(root, '.studio', 'train', `${engine}-cancel.json`));
+  const c = readJson(path.join(root, '.studio', 'train', `${engine}-cancel.json`));
   const gap = Number(cfg?.cancelGapMin ?? 2);
   const at = Date.parse(c?.at || '');
   if (!Number.isFinite(at) || !Number.isFinite(gap) || gap <= 0 || at + gap * 60000 <= now) return null;

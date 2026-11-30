@@ -15,6 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { boardRoot, emitEvent, actor } from './event.mjs';
 import { readJson, writeAtomic, withFileLock } from './fsafe.mjs';
+import { agoText, cut, slash } from './helpers.mjs';
 
 export const OUTSIDE_ROLE = 'outside';
 export const OUTSIDE_HOLD = 'it is outside work: the harness starts no session for it and no train takes it; its runner delivers it (npm run task -- outside list)';
@@ -25,9 +26,6 @@ const NOTES = ['notes.md', 'NOTES.md', 'README.md'];
 const stateDir = (root) => path.join(root, '.studio', 'outside');
 const itemFile = (root, id) => path.join(stateDir(root), `${id}.json`);
 const inboxOf = (root, id) => path.join(root, '.studio', 'inbox', id);
-const fwd = (p) => String(p).split(path.sep).join('/');
-const cut = (s, n = 90) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
-const ago = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 const ev = (type, item, msg, extra = {}) => { try { emitEvent({ type: `outside.${type}`, agent: extra.agent || actor(), task: item.id, msg: msg.slice(0, 600), ...(extra.to ? { to: extra.to } : {}), status: extra.status || 'ok', meta: { runner: item.runner || null, kind: item.kind, ...(extra.meta || {}) } }); } catch { /* the item's own record stands */ } };
 
 /** The studio's settings: { staleMin, kinds }. Nothing set: staleMin 60, no kinds. */
@@ -112,7 +110,7 @@ export function outsidePass({ root = boardRoot(), now = Date.now(), notice = nul
     const last = Math.max(Date.parse(it.beat?.at) || 0, Date.parse(it.claim.at) || 0);
     if (out > last) { updateItem(root, it.id, (x) => ({ ...x, beat: { at: new Date(out).toISOString(), via: 'out folder', note: '' }, silent: null })); continue; }
     if (it.silent || now - last <= cfg.staleMin * MIN) continue;
-    const text = `${it.id} (${it.runner}) has been silent ${ago(now - last)}: no beat${it.out ? ' and no change in its output folder' : ''} since ${new Date(last).toISOString().slice(11, 16)} UTC. Nothing was cancelled. Check the runner; then npm run task -- outside beat ${it.id} --note "…"`;
+    const text = `${it.id} (${it.runner}) has been silent ${agoText(now - last)}: no beat${it.out ? ' and no change in its output folder' : ''} since ${new Date(last).toISOString().slice(11, 16)} UTC. Nothing was cancelled. Check the runner; then npm run task -- outside beat ${it.id} --note "…"`;
     updateItem(root, it.id, (x) => ({ ...x, silent: { since: new Date(last).toISOString(), at: new Date(now).toISOString() } }));
     ev('silent', it, text, { agent: 'outside', to: it.claim.by, status: 'warn', meta: { minutes: Math.round((now - last) / MIN) } });
     try { (notice || (() => {}))({ key: `outside.silent:${it.id}:${last}`, kind: 'outside', text, root }); } catch { /* the event stays */ }
@@ -161,7 +159,7 @@ async function runChecks(root, id, kind, cfg) {
     const timedOut = r.error?.code === 'ETIMEDOUT';
     let tail = '';
     try { tail = fs.readFileSync(log, 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { /* no output */ }
-    res.push({ name, ok: !timedOut && r.status === 0, code: r.status, ms: Date.now() - t0, timedOut, log: fwd(path.relative(root, log)), tail: tail.slice(-1500) });
+    res.push({ name, ok: !timedOut && r.status === 0, code: r.status, ms: Date.now() - t0, timedOut, log: slash(path.relative(root, log)), tail: tail.slice(-1500) });
   }
   return res;
 }
@@ -205,7 +203,7 @@ async function deliver(root, it, flags, by, tm) {
     fs.copyFileSync(f.abs, dest);
     files.push({ path: f.rel, bytes: fs.statSync(dest).size, sha256: hashFile(dest) });
   }
-  const notesRel = typeof flags.notes === 'string' ? fwd(flags.notes).replace(/^\.\//, '') : NOTES.find((x) => files.some((f) => f.path === x)) || null;
+  const notesRel = typeof flags.notes === 'string' ? slash(flags.notes).replace(/^\.\//, '') : NOTES.find((x) => files.some((f) => f.path === x)) || null;
   const board = tm.parseNextQueue();
   const open = new Set([...board.inProgress, ...board.backlog].map((t) => t.id));
   const named = [...(typeof flags.uses === 'string' ? flags.uses.split(/[,\s]+/) : []), ...(/^[A-Z]+-\d+$/.test(it.for || '') ? [it.for] : [])].filter((x) => /^[A-Z]+-\d+$/.test(x));
@@ -357,7 +355,7 @@ function stageDelivery(root, it, cfg) {
     const src = path.join(box, 'files', ...f.path.split('/'));
     const dest = k.stageMode === 'inplace' ? src : path.join(dir, ...f.path.split('/'));
     if (dest !== src) { if (!inside(dest, dir)) continue; fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(src, dest); }
-    recs.push({ op: 'staged', file: f.path, path: fwd(path.relative(root, dest)), sha256: f.sha256, bytes: f.bytes, item: it.id, delivery: man.n || null, at });
+    recs.push({ op: 'staged', file: f.path, path: slash(path.relative(root, dest)), sha256: f.sha256, bytes: f.bytes, item: it.id, delivery: man.n || null, at });
   }
   if (recs.length) addLines(root, it.kind, recs);
   ev('staged', it, `${it.id}: ${recs.length} file(s) of delivery ${man.n || '?'} staged for ${it.kind}`, { meta: { files: recs.length } });
@@ -430,8 +428,8 @@ export function stageReport(root, { kind = null, now = Date.now() } = {}) {
   for (const k of kinds) {
     const f = stageState(root, k).files;
     const wait = f.filter((x) => !x.inGame);
-    lines.push(`${k}: ${f.length} staged, ${f.length - wait.length} in game, ${wait.length} waiting${wait.length ? ` (oldest ${ago(now - Date.parse(wait[0].at))})` : ''}`);
-    for (const x of wait) lines.push(`    ${x.path} (${x.item}), staged ${ago(now - Date.parse(x.at))} ago: ${x.task ? `integrated by ${x.task}` : `no task yet: npm run task -- outside integrate --kind ${k} --by <you>`}`);
+    lines.push(`${k}: ${f.length} staged, ${f.length - wait.length} in game, ${wait.length} waiting${wait.length ? ` (oldest ${agoText(now - Date.parse(wait[0].at))})` : ''}`);
+    for (const x of wait) lines.push(`    ${x.path} (${x.item}), staged ${agoText(now - Date.parse(x.at))} ago: ${x.task ? `integrated by ${x.task}` : `no task yet: npm run task -- outside integrate --kind ${k} --by <you>`}`);
   }
   return lines;
 }
@@ -444,8 +442,8 @@ export function ledgerLines({ root = boardRoot(), now = Date.now(), max = 40 } =
   if (!items.length) return staged.length ? [`Staged outside work: ${staged.join('; ')}`] : [];
   const row = (it) => {
     const d = (it.deliveries || []).at(-1);
-    const bits = [it.claim ? `claimed by ${it.claim.by}` : 'not claimed', it.beat ? `last beat ${ago(now - Date.parse(it.beat.at))} ago${it.beat.via === 'out folder' ? ' (output folder)' : ''}` : null,
-      `age ${ago(now - Date.parse(it.at))}`, d ? `delivery ${d.n} by ${d.by}` : null, it.silent ? `SILENT since ${it.silent.since.slice(11, 16)} UTC` : null, it.plugged?.length ? `tasks ${it.plugged.join(', ')}` : null].filter(Boolean);
+    const bits = [it.claim ? `claimed by ${it.claim.by}` : 'not claimed', it.beat ? `last beat ${agoText(now - Date.parse(it.beat.at))} ago${it.beat.via === 'out folder' ? ' (output folder)' : ''}` : null,
+      `age ${agoText(now - Date.parse(it.at))}`, d ? `delivery ${d.n} by ${d.by}` : null, it.silent ? `SILENT since ${it.silent.since.slice(11, 16)} UTC` : null, it.plugged?.length ? `tasks ${it.plugged.join(', ')}` : null].filter(Boolean);
     return `${it.id} [${it.state}] ${cut(it.title, 60)}: ${bits.join(', ')}`;
   };
   const waiting = items.filter((it) => ['waiting approval', 'checks red'].includes(it.state));

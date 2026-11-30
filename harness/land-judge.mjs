@@ -10,13 +10,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeJson } from './fsafe.mjs';
-import { cut, num, strList } from './helpers.mjs';
+import { cut, isObj, num, strList } from './helpers.mjs';
 import { scrub } from './secrets.mjs';
 
 export const MAX_VIEWS_DEFAULT = 12;
 const TOOLS = new Set(['vertex', 'claude', 'codex', 'agy']);
 const EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
-const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const stem = (f) => path.basename(f, path.extname(f));
 
 /** The judge settings, cleaned, or null when `v` is not the object form (with a tool and a rubric). */

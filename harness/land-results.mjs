@@ -11,10 +11,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
+import { isObj } from './helpers.mjs';
 
 const LAST_SHOWN = 10;
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const num = (n) => String(Math.round(n * 100) / 100);
 const change = (d) => (d > 0 ? `+${num(d)}` : num(d));
 export const historyFile = (root, engine, step) => path.join(root, '.studio', 'engine', `${engine}-after-land`, step, 'history.jsonl');
@@ -30,9 +29,9 @@ export function readResults(file) {
   if (j.scores !== undefined) {
     if (!isObj(j.scores)) return { bad: '"scores" is not an object' };
     for (const [view, s] of Object.entries(j.scores)) {
-      if (!isObj(s) || !isNum(s.score) || s.score < 0 || s.score > 100) return { bad: `score of "${view}" is not a number from 0 to 100` };
+      if (!isObj(s) || !Number.isFinite(s.score) || s.score < 0 || s.score > 100) return { bad: `score of "${view}" is not a number from 0 to 100` };
       const parts = {};
-      for (const [k, v] of Object.entries(isObj(s.parts) ? s.parts : {})) if (isNum(v)) parts[k] = v;
+      for (const [k, v] of Object.entries(isObj(s.parts) ? s.parts : {})) if (Number.isFinite(v)) parts[k] = v;
       data.scores[view] = { score: s.score, parts, artefacts: Array.isArray(s.artefacts) ? s.artefacts.map(String) : [] };
     }
   }
@@ -46,7 +45,7 @@ export function readResults(file) {
   if (j.metrics !== undefined) {
     if (!isObj(j.metrics)) return { bad: '"metrics" is not an object' };
     for (const [name, m] of Object.entries(j.metrics)) {
-      if (!isObj(m) || !isNum(m.value)) return { bad: `metric "${name}" needs a number "value"` };
+      if (!isObj(m) || !Number.isFinite(m.value)) return { bad: `metric "${name}" needs a number "value"` };
       data.metrics[name] = { value: m.value, unit: typeof m.unit === 'string' ? m.unit : '' };
     }
   }
@@ -87,9 +86,9 @@ export function findDrops({ prev, cur, alert = {}, budgets = {} }) {
     const m = cur.metrics?.[name];
     if (!m || !isObj(b)) continue;
     const u = m.unit ? ` ${m.unit}` : '';
-    if (isNum(b.max) && m.value > b.max) out.push(`${name} is ${num(m.value)}${u}, over its budget of ${num(b.max)}${u}`);
+    if (Number.isFinite(b.max) && m.value > b.max) out.push(`${name} is ${num(m.value)}${u}, over its budget of ${num(b.max)}${u}`);
     const was = prev?.metrics?.[name];
-    if (isNum(b.maxRise) && was && m.value - was.value > b.maxRise) out.push(`${name} rose from ${num(was.value)} to ${num(m.value)}${u} (${change(m.value - was.value)}; the limit is +${num(b.maxRise)})`);
+    if (Number.isFinite(b.maxRise) && was && m.value - was.value > b.maxRise) out.push(`${name} rose from ${num(was.value)} to ${num(m.value)}${u} (${change(m.value - was.value)}; the limit is +${num(b.maxRise)})`);
   }
   return out;
 }

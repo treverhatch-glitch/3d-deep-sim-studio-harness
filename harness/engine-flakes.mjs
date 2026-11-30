@@ -8,8 +8,7 @@
  */
 import path from 'node:path';
 import { withLandLock } from './merge-lane.mjs';
-import { readJson } from './fsafe.mjs';
-import { writeJsonTmp } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 
 export const FLAKE_RUNS = 20;
@@ -49,7 +48,7 @@ export const editFlakes = (root, engine, fn) => {
       fn(f);
       const live = Object.entries(f.tests).filter(([, t]) => t.w.length || t.probeRed || t.probeGreen);
       const keep = live.sort((a, b) => String(b[1]?.at || '').localeCompare(String(a[1]?.at || ''))).slice(0, 200);
-      writeJsonTmp(flakesFile(root, engine), { tests: Object.fromEntries(keep), told: Object.fromEntries(Object.entries(f.told).slice(-50)) });
+      writeJson(flakesFile(root, engine), { tests: Object.fromEntries(keep), told: Object.fromEntries(Object.entries(f.told).slice(-50)) });
     }, { name: `${engine}-train-flakes`, waitMs: 30000 });
   } catch { /* a record only */ }
 };

@@ -15,8 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
-import { readJson } from './fsafe.mjs';
-import { flagOf } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { flagOf, pad2, parseUntil as parseWhen, zoneOffsetMin } from './helpers.mjs';
 
 export const WINDDOWN_FILE = () => path.join(STUDIO_STATE_DIR, 'winddown.json');
 export const RESTART_LOG = () => path.join(STUDIO_STATE_DIR, 'restart-log.md');
@@ -61,7 +61,7 @@ function begin({ now, why, figure, threshold, manual = false, by = null, until =
   fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true });
   fs.writeFileSync(RESTART_LOG(), restartLogText({ at, why, resets, live, queued, held }));
   const st = { at, why, pct: figure ? Math.round(figure.pct * 1000) / 10 : null, threshold, tool: figure?.tool || null, resets, manual, by, until, file: RESTART_LOG_REL, running: live.length, queued: queued.length, held: held.length };
-  fs.writeFileSync(WINDDOWN_FILE(), `${JSON.stringify(st, null, 2)}\n`);
+  writeJson(WINDDOWN_FILE(), st);
   emit({ type: 'studio.winddown', agent: by || 'supervisor', to: 'producer', status: 'warn', msg: `Winding down: ${why}. No new sessions; ${live.length} running finish their task. Restart log: ${RESTART_LOG_REL}`.slice(0, 600), meta: st });
   return st;
 }
@@ -118,27 +118,16 @@ async function studioLists() {
  */
 export async function parseUntil(text, { env = process.env, now = Date.now() } = {}) {
   const t = String(text ?? '').trim();
-  const full = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i.test(t) ? Date.parse(t) : NaN;
-  if (Number.isFinite(full)) return { ms: full, echo: `${t} = ${new Date(full).toISOString()}` };
-  const m = t.match(/^(?:(\d{4})-(\d{2})-(\d{2})[T ])?(\d{1,2}):(\d{2})(?::\d{2})?\s*(Z|[+-]\d{2}:?\d{2})?$/i);
-  if (!m) return { error: `"${t}" is not a time: use 2026-12-01T09:35+07:00, 2026-12-01T09:35Z, 09:35 (today, studio zone) or 09:35+07:00` };
-  const { studioZone, zoneOffsetMin, localDate } = await import('./autonomy.mjs');
-  const [, Y, Mo, D, H, Mi, z] = m;
-  const pad = (n) => String(n).padStart(2, '0');
-  const sign = (min) => (min === 0 ? '+00:00' : `${min > 0 ? '+' : '-'}${pad(Math.floor(Math.abs(min) / 60))}:${pad(Math.abs(min) % 60)}`);
-  let off = null; let zone = null;
-  if (z) { const u = z.toUpperCase().replace(':', ''); off = u === 'Z' ? 0 : (u[0] === '-' ? -1 : 1) * (Number(u.slice(1, 3)) * 60 + Number(u.slice(3, 5))); } else zone = studioZone(env).zone;
-  const day = Y ? [Number(Y), Number(Mo) - 1, Number(D)] : (() => { const d = localDate(now + (off ?? zoneOffsetMin(now, zone)) * 60000, 'UTC').split('-').map(Number); return [d[0], d[1] - 1, d[2]]; })();
-  const at = (d) => {
-    const guess = Date.UTC(day[0], day[1], d, Number(H), Number(Mi));
-    return off !== null ? guess - off * 60000 : guess - zoneOffsetMin(guess - zoneOffsetMin(guess, zone) * 60000, zone) * 60000;
-  };
-  let ms = at(day[2]); let next = false;
-  if (!Y && ms <= now) { next = true; ms = at(day[2] + 1); }
-  if (!Number.isFinite(ms) || Number(H) > 23 || Number(Mi) > 59) return { error: `"${t}" is not a time of day` };
-  const shown = off ?? zoneOffsetMin(ms, zone);
-  const wall = new Date(ms + shown * 60000).toISOString().slice(0, 16).replace('T', ' ');
-  return { ms, echo: `${wall} ${sign(shown)}${next ? ', tomorrow' : ''}${zone ? ` (the studio's zone ${zone}${studioZone(env).source === 'default' ? ', STUDIO_TZ unset' : ''})` : ''} = ${new Date(ms).toISOString()}` };
+  const { studioZone } = await import('./autonomy.mjs');
+  const sz = studioZone(env);
+  const p = parseWhen(t, { now, zone: sz.zone });
+  if (p.error === 'not a time') return { error: `"${t}" is not a time: use 2026-12-01T09:35+07:00, 2026-12-01T09:35Z, 09:35 (today, studio zone) or 09:35+07:00` };
+  if (p.error) return { error: `"${t}" is ${p.error}` };
+  if (!('next' in p)) return { ms: p.ms, echo: `${t} = ${new Date(p.ms).toISOString()}` };
+  const shown = p.off ?? zoneOffsetMin(p.ms, p.zone);
+  const wall = new Date(p.ms + shown * 60000).toISOString().slice(0, 16).replace('T', ' ');
+  const sign = shown === 0 ? '+00:00' : `${shown > 0 ? '+' : '-'}${pad2(Math.floor(Math.abs(shown) / 60))}:${pad2(Math.abs(shown) % 60)}`;
+  return { ms: p.ms, echo: `${wall} ${sign}${p.next ? ', tomorrow' : ''}${p.zone ? ` (the studio's zone ${p.zone}${sz.source === 'default' ? ', STUDIO_TZ unset' : ''})` : ''} = ${new Date(p.ms).toISOString()}` };
 }
 
 /** `--now`: wind down on demand (until the soonest known reset; --off ends it). */
@@ -162,7 +151,7 @@ export async function winddownNow({ by, why = '', until = null, env = process.en
   if (cur && end) {
     const old = cur.until || cur.resets || null;
     const next = new Date(end).toISOString();
-    fs.writeFileSync(WINDDOWN_FILE(), `${JSON.stringify({ ...cur, until: next, resets: next, manual: true }, null, 2)}\n`);
+    writeJson(WINDDOWN_FILE(), { ...cur, until: next, resets: next, manual: true });
     try { fs.writeFileSync(RESTART_LOG(), fs.readFileSync(RESTART_LOG(), 'utf8').replace(/^Resumes: .*$/m, `Resumes: when usage resets (${next}), by itself; its studio.winddown_resumed event links this file.`)); } catch {}
     emitEvent({ type: 'studio.winddown_changed', agent: who, to: 'producer', msg: `${who} changed the wind-down's end from ${old || 'the usage reset'} to ${next}`.slice(0, 400), meta: { old, until: next, by: who } });
     return { code: 0, text: `Wind-down end changed: was ${old || 'the usage reset'}, now ${echo}.` };

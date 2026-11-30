@@ -23,11 +23,11 @@ import { ramCheck } from './ram.mjs';
 import { pushSlots } from './engine-ram.mjs';
 import { parseStudioEnv } from './dotenv.mjs';
 import { JOB_KINDS, machineProfile, slotsFor, budgetState, jobClaim, admit, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom } from './heavy-budget.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
 import { studioHold, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
 import { kindNeed } from './heavy-kinds.mjs';
-import { numPos, argAfterOf, isOffRaw as off, numBlankDefault as num, sleepSync as sleep, minutesOf as mins } from './helpers.mjs';
+import { numPos, argAfterOf, isOff as off, num, minutesOf as mins } from './helpers.mjs';
 
 const PREFIX = 'machine-heavy';
 const SLOT_RE = /^machine-heavy-(\d+)\.lock$/;
@@ -128,7 +128,6 @@ export function quietHolding(root, { now = Date.now(), skipTags = [] } = {}) {
 }
 
 // ---- the machine's slot counts are read where the machine's other settings live ----
-const isNum = (v) => v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(Number(v));
 /**
  * A machine-wide count (STUDIO_HEAVY_SLOTS, STUDIO_ENGINE_SLOTS) as it stands now: { value, from }. The main checkout's
  * .env (<root>/.env, read on every look) counts too, so lowering it reaches running processes: with both set, the lower
@@ -136,10 +135,10 @@ const isNum = (v) => v !== undefined && v !== null && String(v).trim() !== '' &&
  * process's own value only.
  */
 export function liveCount(root, key, env = process.env) {
-  const own = isNum(env[key]) ? Number(env[key]) : null;
+  const own = num(env[key], null);
   if (off(env.STUDIO_HEAVY_SLOTS_LIVE) || !root) return { value: own, from: own === null ? null : 'env' };
   let file = null;
-  try { const v = parseStudioEnv(fs.readFileSync(path.join(root, '.env'), 'utf8'))[key]; if (isNum(v)) file = Number(v); } catch {}
+  try { const v = parseStudioEnv(fs.readFileSync(path.join(root, '.env'), 'utf8'))[key]; file = num(v, null); } catch {}
   if (own !== null && file !== null) return file < own ? { value: file, from: `${key}=${file} in .env (lower than this process's ${own})` } : { value: own, from: 'env' };
   if (file !== null) return { value: file, from: `${key}=${file} in .env` };
   return { value: own, from: own === null ? null : 'env' };
@@ -156,7 +155,7 @@ export function heavySlotsAt(root, env = process.env, profile = null) {
  * game's train. 0 or off: no engine line; an engine land shares the game's slots and goes as a landing.
  */
 export function engineSlotsAt(root, env = process.env) {
-  if (off(env.STUDIO_ENGINE_SLOTS) && !isNum(env.STUDIO_ENGINE_SLOTS)) return 0;
+  if (off(env.STUDIO_ENGINE_SLOTS) && num(env.STUDIO_ENGINE_SLOTS, null) === null) return 0;
   const c = liveCount(root, 'STUDIO_ENGINE_SLOTS', env);
   const base = c.value === null ? 1 : Math.max(0, Math.floor(c.value));
   try { return pushSlots(base, root, env); } catch { return base; } // an engine push, 2 slots if the RAM allows
@@ -174,6 +173,14 @@ function zombie(pid) {
 export function holderLive(h, { staleMs = 240 * 60000 } = {}) {
   return Boolean(h?.pid) && pidAlive(h.pid, h.identity) && !zombie(h.pid) && !(Date.now() - Number(h.at || 0) > staleMs);
 }
+/** A start-ahead child (land-ahead, rules-ahead): its state files `<engine>-<name><k>.json`, the clear-all, `train cancel`'s end, and whether its process lives. */
+export function aheadFiles(name) {
+  const fileOf = (root, engine, k) => path.join(root, '.studio', 'engine', `${engine}-${name}${k}.json`);
+  const clear = (root, engine) => { for (const k of ['', '-out', '-job']) { try { fs.rmSync(fileOf(root, engine, k), { force: true }); } catch { /* gone */ } } };
+  const endWith = (endIt) => async (root, engine, why) => { const m = readJson(fileOf(root, engine, '')); if (m) await endIt(root, engine, m, readJson(fileOf(root, engine, '-out')), why); };
+  return { fileOf, clear, endWith };
+}
+export const aheadLive = (m, o) => Boolean(m?.pid) && pidAlive(m.pid, o?.pid === m.pid ? o.identity : undefined) && holderLive({ pid: m.pid, at: Date.now() });
 export const describeHolder = (h) => `${h.label || 'heavy work'}${h.owner ? ` by ${h.owner}` : ''} (pid ${h.pid}, for ${span(Date.now() - Number(h.at || 0))})`;
 
 /** Live machine:heavy holders: [{ pid, label, owner, at, file }]. Read-only (stale files are left to a waiter). */
@@ -526,7 +533,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
   const baseClaim = givenClaim || jobClaim(kind, { root, env, label, profile, state: budgetState(profile, [], { env }), ramGb, vramGb, gpuOnly, studio });
   const room = engineYield && profile ? engineLineRoom(profile, baseClaim, { root, env }) : null;
   // With no machine scan, an owner who SET STUDIO_ENGINE_SLOTS (env or .env) asked for the engine's own slot: the land takes it (a game verify never does). Unset: shares the game's slots.
-  const explicitLine = engineYield && !profile && isNum(liveCount(root, 'STUDIO_ENGINE_SLOTS', env).value);
+  const explicitLine = engineYield && !profile && Number.isFinite(liveCount(root, 'STUDIO_ENGINE_SLOTS', env).value);
   const engineLand = Boolean(room?.ok) || explicitLine;
   if (room && !room.ok) log(`[heavy] ${label}: ${room.why}`);
   const gameLanding = landing && !engineYield;
