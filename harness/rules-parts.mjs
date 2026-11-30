@@ -78,7 +78,12 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
     const p = Promise.resolve().then(() => start(parts[i], i)).catch((e) => ({ status: 'error', why: String(e?.message || e) })).then((r) => {
       running.delete(i);
       if (solo === i) solo = -1;
-      if (r.status === 'infra' && !tried.has(i)) { tried.add(i); again.push(i); say(`part ${i + 1} of ${parts.length} ${r.hung ? 'hung, and was ended' : 'met a build fault, not a test result'} (${r.line}): it runs once more, alone`); return; }
+      // 3.20 (g): a hung part runs again at once, by itself; its siblings go on. A build fault runs again alone, after them.
+      if (r.status === 'infra' && !tried.has(i)) {
+        tried.add(i);
+        if (r.hung) { say(`part ${i + 1} of ${parts.length} hung, and was ended (${r.line}): it runs once more, at once; the others go on`); launch(i, 'again, after a hang'); return; }
+        again.push(i); say(`part ${i + 1} of ${parts.length} met a build fault, not a test result (${r.line}): it runs once more, alone`); return;
+      }
       results[i] = r.status === 'infra' ? { ...r, status: 'error', notJudged: r.line } : r;
       if (results[i].status !== 'pass') stop = true;
     });
@@ -132,7 +137,7 @@ async function cli() {
     if (!h) return null;
     const a = (hangs.get(part.filter) || 0) + 1; hangs.set(part.filter, a);
     const last = a > hang.hangCfg(job.root, job.engine).retry;
-    hang.noteHang({ root: job.root, engine: job.engine, step: `rules ${part.filter}`, train: job.train || '', hung: h, attempt: a, last });
+    hang.noteHang({ root: job.root, engine: job.engine, step: `rules ${part.filter}`, shard: part.filter, train: job.train || '', hung: h, attempt: a, last });
     const line = `rules ${part.filter} hung${a > 1 ? ' twice' : ''} (${h.why})`;
     return last ? { status: 'error', notJudged: line, hung: true } : { status: 'infra', line, hung: true };
   };
