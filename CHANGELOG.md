@@ -4,6 +4,28 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.2.0] — 2026-12-01
+A red that is no lane's fault costs minutes, not hours; one helper per job. The overseer's fifteen requests after a day
+on 3.1, the owner's order to merge overlapping code, and a bench that can show the difference. Details:
+docs/RELEASE-3.2.0.md.
+- **The target is checked before lanes are blamed** (`engines.<x>.targetRed`): a test red on the target hands back
+  nobody. **A timeout-only red is run once more by name** (`timeoutRetry`, `timeoutPatterns`). **A quarantine list**
+  with owner, reason, expiry and a linked task (`quarantine`, `rules.quarantineFilter`, `npm run engine -- quarantine`).
+  **A red check ahead names its tests and lanes.**
+- **A rules shard runs again only for what it reads:** `rules.inputsIgnore` for input files that runs write,
+  `rules.keyEnv`, and a reason that names what changed.
+- **A supervisor handover never leaves zero supervisors;** `npm run upgrade -- firstday` checks a studio right after
+  an upgrade. **A hung shard is retried by itself;** `kill-hung --shard`.
+- **`npm run task -- train hold|release`;** a time block keeps a queued lane out; auto-start waits after a cancel
+  (`cancelGapMin`). **A stale-dependency alarm** (`STUDIO_STALE_DEP_HOURS`). `task add --note`; unknown options are
+  refused. Wind-down's end can be changed and `--until` reads zones.
+- **Staged outside work becomes integration tasks** (`outside.kinds.<k>.stage`, `task outside integrate|report`).
+  **Heavy jobs outlive their shell and wait for a land run** (`heavy -- start|wait|stop`, `whileLand`). **A built-in
+  judge** for the pictures taken after a landing (`afterLand[].judge` as an object).
+- **Condensed:** one helper per job (`harness/helpers.mjs`, `harness/fsafe.mjs`); the local git, number, JSON, text
+  and walker copies of some 190 files use them. **Removed:** closed loop, whole game, the Idea Board.
+- **The bench** breaks a train's time down by step and meets a red target, a timeout flake and clashing lanes.
+
 ## [3.1.0] — 2026-11-29
 Lighter, measured, and built to land engine work without a person: the cuts a month of a real studio's records
 support, a bench for the train, and the overseer's thirteen requests. Details: docs/RELEASE-3.1.0.md.
@@ -61,27 +83,9 @@ the owner's order to cut what is not used. Details: docs/RELEASE-2.99.0.md.
 - **Removed:** three commands nobody ran (`division`, `logs`, `commands-run`), the usage marks only one of them read,
   the `event:sh` alias, and the rules each new mechanism replaced.
 
-## [2.98.0] — 2026-11-24
-Keep the line full and stop losing hours: the overseer's 17 items after three days on 2.97, with the owner's order to
-take out what is replaced. Details: docs/RELEASE-2.98.0.md.
-- **The daily full land run goes in parts** (`engines.<x>.fullLand`), each a fresh process with its own limit and its
-  own measured memory; a part that passed on a tree is not run again; a try with no result backs off 12 hours.
-- **Rules parts build once** per checkout and then test with `--no-build`; a build fault (`CS2012`, a locked file) is
-  run again alone and is never a red of a lane (`rules.build`, `rules.infra`).
-- **The train reads its config before each step,** refuses an empty lane, takes the quick lanes before a full-class
-  head (`batchSkipFirst`), and runs tag groups by itself when the queue is empty (`tagsWhenIdle`).
-- **A task can carry a checklist:** every landing is a slice until the list is empty or `--final`; `task split` makes
-  child tasks from the open items.
-- **A tool is marked out only on evidence;** agy can write inside its own two folders and read the engine worktree
-  with git; `--pool api` takes the role the task needs.
-- **Disk:** idle, landed, clean copies are pruned when space is short (`disk.pruneUnderGb`, off until set); sizes are
-  measured, with their age; a cancelled train removes its checkouts.
-- **A session's record is written whole** (one writer, one reader that knows busy from gone).
-- **Removed:** the whole-machine memory learning and the `rules.peak` reader (every run is sampled since 2.96: each
-  part takes its own recent peak), the cached lane-copy size, the second slice path, two hand-written quota marks.
-
 ## Earlier releases (one line each; the full text is in git history: git log -p -- CHANGELOG.md)
 
+- **2.98.0** (2026-11-24): Keep the line full: the daily full land run in parts, rules parts that build once, a train that reads its config afresh, empty lanes left out, porters on slices, quick lanes past a slow head.
 - **2.97.0** (2026-11-21): The rules green is judged by what lands (a lane copy read at its commit); the union merge for list files; memory kinds; a drain that restarts; the first failing test's blame.
 - **2.96.0** (2026-11-20): Measured memory and CPU per run, each rules test once per tree, a red rules check narrowed by the failing tests' names; held lanes left out before the pick; landing posts.
 - **2.95.0** (2026-11-18): The full rules check in shards (`rules.shards`, a green kept per shard) and a playtest build in one command; `Systems ON: n of m` on the status pages.

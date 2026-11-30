@@ -22,6 +22,10 @@ export const CHANGED_DEFAULTS = [
   { since: '3.1', name: 'engines.<x>.queueCompile', read: async (root, cfgs) => { const q = await import('./queue-compile.mjs'); return Object.entries(cfgs).map(([e, c]) => `${e} ${q.queueCompileOn(c) ? 'on' : 'off'}`).join(', ') || 'no engine'; } },
   { since: '3.1', name: 'engines.<x>.hang', read: async (root, cfgs) => { const h = await import('./hang.mjs'); return Object.keys(cfgs).map((e) => `${e} ${h.hangCfg(root, e).min || 'off'} min`).join(', ') || 'no engine'; } },
   { since: '3.1', name: 'machine.kinds diskGb (measured)', read: async (root) => { const k = (await import('./heavy-kinds.mjs')).studioKinds(root); return Object.entries(k).map(([n, c]) => `${n} ${c.diskGb ?? 'measured'}`).join(', ') || 'no kind set: measured'; } },
+  { since: '3.2', name: 'engines.<x>.targetRed (the target is checked before lanes are blamed)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.targetRed === 'past' ? 'past' : 'stop'}`).join(', ') || 'no engine' },
+  { since: '3.2', name: 'engines.<x>.timeoutRetry', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.timeoutRetry === false ? 'off' : 'on'}`).join(', ') || 'no engine' },
+  { since: '3.2', name: 'engines.<x>.cancelGapMin (auto-start waits after a cancel)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.cancelGapMin ?? 2} min`).join(', ') || 'no engine' },
+  { since: '3.2', name: 'STUDIO_STALE_DEP_HOURS (the stale-dependency alarm)', read: () => `${process.env.STUDIO_STALE_DEP_HOURS || 12} h` },
 ];
 
 const gone = async (pid, ms = 10000) => {
