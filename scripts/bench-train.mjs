@@ -2,8 +2,8 @@
 /**
  * scripts/bench-train.mjs: a yardstick for the engine train. How many tasks land a day on a busy studio's workload?
  *
- *   node scripts/bench-train.mjs [--profile <file>] [--harness <checkout>] [--against <checkout>] [--scale <ms per
- *     simulated minute>] [--hours N] [--seed N] [--logs <dir>] [--json]
+ *   node scripts/bench-train.mjs [--profile <file>] [--harness <checkout>] [--against <checkout> | --compare <a>,<b>]
+ *     [--out <dir>] [--resume] [--scale <ms per simulated minute>] [--hours N] [--seed N] [--logs <dir>] [--json]
  *
  * Builds a studio from a harness checkout (this one, or --harness) and a made-up engine repo in a temp folder, then
  * drives the real train through its command line only: lanes arrive on a seeded clock, stand-ins sleep for the land
@@ -40,6 +40,8 @@ export function arrivals(profile, { seed = 1, hours = profile.hours } = {}) {
     const kind = r < (red.land || 0) ? 'land' : r < (red.land || 0) + (red.compile || 0) ? 'compile' : cls.name === 'rules' && r < (red.land || 0) + (red.compile || 0) + (red.rules || 0) ? 'rules' : null;
     out.push({ n, at: round1(t), cls: cls.name, folder, red: kind });
   }
+  // Pairs of neighbouring lanes that compile alone and not together (profile.clashPairs), spread over the day.
+  for (let k = 1; k <= (profile.clashPairs || 0); k += 1) { const i = Math.floor((k * out.length) / (profile.clashPairs + 1)); if (out[i + 1]) out[i].clash = out[i + 1].clash = k; }
   return out;
 }
 
@@ -52,14 +54,24 @@ const unionMs = (iv) => { let total = 0; let end = -Infinity; for (const [a, b] 
  * ({ kind, start, end }); kept: shards the train's log says it kept; scale: real ms per simulated minute; t0, t1: the
  * run's real start and end (ms). Times out are simulated minutes, except realSec and overheadSec.
  */
+const ofTypeIn = (events, engine, k) => events.filter((e) => e.type === `task.train.${engine}.${k}`);
+const atOf = (e) => Date.parse(e.ts);
+/** The trains the event log shows: [{ s (its start event), d (its done event) }]. */
+function trainWindows(events, engine) {
+  const out = [];
+  for (const d of ofTypeIn(events, engine, 'done')) {
+    const s = ofTypeIn(events, engine, 'start').filter((e) => atOf(e) <= atOf(d)).pop();
+    if (s && !out.some((t) => t.s === s)) out.push({ s, d });
+  }
+  return out;
+}
+
 export function summarize({ events, runs = [], kept = 0, engine, scale, t0, t1, version = '?' }) {
-  const ofType = (k) => events.filter((e) => e.type === `task.train.${engine}.${k}`);
-  const at = (e) => Date.parse(e.ts);
+  const ofType = (k) => ofTypeIn(events, engine, k);
+  const at = atOf;
   const sim = (ms) => round1(ms / scale);
   const trains = [];
-  for (const d of ofType('done')) {
-    const s = ofType('start').filter((e) => at(e) <= at(d)).pop();
-    if (!s || trains.some((t) => t.start === s)) continue;
+  for (const { s, d } of trainWindows(events, engine)) {
     const m = d.meta || {};
     const lanes = [...new Set([...(m.landed || []), ...(m.dropped || [])])];
     const inside = runs.filter((r) => r.start >= at(s) && r.end <= at(d)).map((r) => [r.start, r.end]);
@@ -88,11 +100,63 @@ export function keptIn(text) {
   return sum(/rules shard \S+ pass kept for/g) + sum(/: (\d+) of \d+ parts kept/g) + sum(/; (\d+) shard green\(s\) came from the check ahead/g);
 }
 
+export const STEPS = ['landFull', 'landByName', 'compile', 'rulesFirst', 'rulesRecheck', 'rulesNarrow'];
+/**
+ * Where each train's simulated minutes went, from the stand-ins' own run records (kind, names, lanes): per train and in
+ * total, minutes by step (STEPS, in the order a minute is given to when runs overlap) and `harness` (the rest). A rules run
+ * is the first check when it holds the train's biggest lane set, the re-check when it holds that set without lanes the
+ * train handed back, a narrowing step otherwise (also any by-name run). laneOf: { <task id>: <lane number> }.
+ */
+export function breakdown({ events, runs = [], engine, scale, laneOf = {} }) {
+  const trainSteps = [];
+  const count = { landRunsFull: 0, landRunsByName: 0, compileRuns: 0, rulesRuns: 0 };
+  for (const { s, d } of trainWindows(events, engine)) {
+    const a = atOf(s); const b = atOf(d);
+    const inside = runs.filter((r) => r.start >= a && r.end <= b);
+    const key = (r) => JSON.stringify(r.lanes || []);
+    const rr = inside.filter((r) => r.kind === 'rules' && !r.names);
+    const big = rr.reduce((m, r) => ((r.lanes || []).length > (m?.lanes || []).length ? r : m), null);
+    const dropped = new Set(((d.meta || {}).dropped || []).map((t) => laneOf[t]).filter((n) => n !== undefined));
+    const stepOf = (r) => {
+      if (r.kind === 'byname') return 'landByName';
+      if (r.kind === 'land') return 'landFull';
+      if (r.kind === 'compile') return 'compile';
+      if (r.names || !big) return 'rulesNarrow';
+      if (key(r) === key(big)) return 'rulesFirst';
+      const left = (big.lanes || []).filter((n) => !(r.lanes || []).includes(n));
+      return left.length && left.every((n) => dropped.has(n)) && (r.lanes || []).every((n) => big.lanes.includes(n)) ? 'rulesRecheck' : 'rulesNarrow';
+    };
+    const marks = inside.flatMap((r) => [[r.start, 1, stepOf(r)], [r.end, -1, stepOf(r)]]).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const ms = Object.fromEntries(STEPS.map((k) => [k, 0]));
+    const live = Object.fromEntries(STEPS.map((k) => [k, 0]));
+    let prev = a;
+    for (const [t, dir, k] of marks) {
+      const top = STEPS.find((x) => live[x] > 0);
+      if (top) ms[top] += t - prev;
+      live[k] += dir; prev = t;
+    }
+    const steps = Object.fromEntries(STEPS.map((k) => [k, round1(ms[k] / scale)]));
+    const min = round1((b - a) / scale);
+    trainSteps.push({ min, ...steps, harness: round1(min - STEPS.reduce((x, k) => x + steps[k], 0)) });
+    for (const r of inside) {
+      if (r.kind === 'land' || r.kind === 'byname') count[r.kind === 'byname' ? 'landRunsByName' : 'landRunsFull'] += 1;
+      else if (r.kind === 'compile') count.compileRuns += 1;
+      else if (r.kind === 'rules') count.rulesRuns += 1;
+    }
+  }
+  const total = Object.fromEntries([...STEPS, 'harness'].map((k) => [k, round1(trainSteps.reduce((x, t) => x + t[k], 0))]));
+  const ev = (k) => ofTypeIn(events, engine, k).length;
+  return { steps: total, trainSteps, ...count, targetChecks: ev('target_check'), timeoutRetries: ev('timeout_retry') };
+}
+
 const ROWS = [
   ['harness version', 'version'], ['trains run', 'trains'], ['lanes per train', 'lanesPerTrain'], ['lanes per train (avg)', 'lanesAvg'], ['landed', 'landed'],
   ['handed back', 'handedBack'], ['still queued', 'stillQueued'], ['landed per day', 'landedPerDay'], ['min per green train', 'greenTrainMin'],
   ['min per red train', 'redTrainMin'], ['wait queued to landed, median min', 'waitMedianMin'], ['wait, worst min', 'waitWorstMin'], ['rules shards run', 'shardsRun'],
   ['rules shards kept', 'shardsKept'], ['simulated min', 'simMin'], ['real seconds', 'realSec'], ['harness overhead s per train', 'overheadSecPerTrain'],
+  ['min in rules, first check', 'rulesFirst'], ['min in rules, narrowing', 'rulesNarrow'], ['min in rules, re-check after a drop', 'rulesRecheck'], ['min in compile', 'compile'],
+  ['min in land runs, full', 'landFull'], ['min in land runs, by name', 'landByName'], ['min in the harness itself', 'harness'],
+  ['land runs, full', 'landRunsFull'], ['land runs, by name', 'landRunsByName'], ['compile runs', 'compileRuns'], ['target checks', 'targetChecks'], ['timeout retries', 'timeoutRetries'], ['refused at the queue door', 'refused'],
 ];
 /** The report as a text table: one column per result, and a difference column when there are two. */
 export function table(results) {
@@ -129,28 +193,56 @@ function engineConfig(profile, version, { scale, R, GW }) {
 }
 
 // ---- the stand-ins: tiny scripts in the engine repo that sleep for the profile's minutes (scaled) ----
+// They speak the contract of a real land script (docs/NATIVE-ENGINE.md): STUDIO_LAND_ONLY=compile, STUDIO_LAND_PROBE (land
+// nothing, "[land-probe] honoured"), STUDIO_LAND_RETRY_TESTS (only those tests, by name), STUDIO_QUARANTINE ("[quarantine] honoured").
 const LIB = (cfgFile) => `import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 export const cfg = JSON.parse(fs.readFileSync(${JSON.stringify(cfgFile)}, 'utf8'));
+export const scen = cfg.scen || {};
 export function marks(dir) {
   const out = [];
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === '.git' || e.name === 'tools') continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/^lane-/.test(e.name)) out.push({ file: e.name, text: fs.readFileSync(f, 'utf8') }); } };
-  walk(dir);
+  const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === '.git' || e.name === 'tools') continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f, rel + e.name + '/'); else if (/^lane-\\d+/.test(e.name)) out.push({ file: e.name, rel: rel + e.name, n: Number(/^lane-(\\d+)/.exec(e.name)[1]), text: fs.readFileSync(f, 'utf8') }); } };
+  walk(dir, '');
   return out;
 }
 const pick = ([lo, hi], key) => lo + (hi - lo) * (crypto.createHash('sha1').update(key).digest().readUInt32BE(0) / 4294967296);
-export function nap(kind, filter, range, lanes) {
+export function nap(kind, filter, range, lanes, extra = {}) {
   const ms = Math.round(pick(range, kind + filter + lanes.map((l) => l.file).sort().join()) * cfg.scale);
   const start = Date.now();
   fs.appendFileSync(cfg.pids, process.pid + '\\n');
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  fs.appendFileSync(cfg.runs, JSON.stringify({ kind, filter, start, end: Date.now(), pid: process.pid }) + '\\n');
+  fs.appendFileSync(cfg.runs, JSON.stringify({ kind, filter, start, end: Date.now(), pid: process.pid, lanes: lanes.map((l) => l.n).sort((a, b) => a - b), ...extra }) + '\\n');
 }
 export const redOf = (lanes, kind) => lanes.flatMap((l) => [...l.text.matchAll(new RegExp('^BENCH-RED ' + kind + ' ?(\\\\S*)', 'gm'))].map((m) => m[1]));
+export const quarantined = () => new Set(String(process.env.STUDIO_QUARANTINE || '').split(';').filter(Boolean));
+export const TARGET_TEST = 'Target.broken';
+// The target itself is red on TARGET_TEST from simulated hour targetRedAt to targetFixedAt (the clock starts with the first lane).
+export function targetRed() {
+  if (scen.targetRedAt === undefined) return false;
+  try { const h = (Date.now() - JSON.parse(fs.readFileSync(cfg.clock, 'utf8')).t0) / cfg.scale / 60; return h >= scen.targetRedAt && h < (scen.targetFixedAt ?? 1e9); } catch { return false; }
+}
+// One draw per run that includes the flaky test: it fails by a time limit at the profile's rate.
+export function flakes() {
+  const f = scen.timeoutFlake;
+  if (!f || quarantined().has(f.test)) return false;
+  fs.appendFileSync(cfg.draws, 'x');
+  return crypto.createHash('sha1').update(cfg.seed + ':' + fs.statSync(cfg.draws).size).digest().readUInt32BE(0) / 4294967296 < f.rate;
+}
+export const TIMEOUT_TEXT = '    Error Message: Test exceeded Timeout value of 5000ms';
+// The later lane of every pair whose two lanes are both in the tree: it does not compile with its partner.
+export const clashLines = (lanes) => {
+  const by = {};
+  for (const l of lanes) { const m = /^BENCH-CLASH (\\d+)/m.exec(l.text); if (m) (by[m[1]] ||= []).push(l); }
+  return Object.values(by).filter((g) => g.length > 1).map((g) => g.sort((a, b) => a.n - b.n).at(-1)).map((l) => l.rel + '(3,1): error CS0111: lane ' + l.n + ' defines what its pair already defines');
+};
+export function say(fails) {
+  for (const f of fails) console.log('  Failed ' + f.name + ' [12 ms]' + (f.timeout ? '\\n' + TIMEOUT_TEXT : ''));
+  if (process.env.STUDIO_QUARANTINE) console.log('[quarantine] honoured');
+}
 `;
 const LAND = `import { spawnSync } from 'node:child_process';
-import { cfg, marks, nap, redOf } from './bench-lib.mjs';
+import { cfg, scen, marks, nap, redOf, quarantined, TARGET_TEST, targetRed, flakes, clashLines, say } from './bench-lib.mjs';
 const [gw, branch] = process.argv.slice(2);
 const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: gw, encoding: 'utf8', windowsHide: true });
 const before = git('rev-parse', 'HEAD').stdout.trim();
@@ -160,34 +252,61 @@ const back = () => { git('merge', '--abort'); git('reset', '-q', '--hard', befor
 if (git('merge', '--no-ff', '--no-commit', 'refs/heads/' + branch).status !== 0) { back(); console.log('conflict merging ' + branch); process.exit(2); }
 const lanes = marks(gw);
 const only = process.env.STUDIO_LAND_ONLY === 'compile';
-nap(only ? 'compile' : 'land', branch, only ? cfg.minutes.compile : cfg.minutes.land, lanes);
-const red = only ? [] : redOf(lanes, 'land');
-for (const t of red) console.log('  Failed ' + t + ' [12 ms]');
-if (red.length || process.env.STUDIO_LAND_PROBE === '1' || process.env.STUDIO_LAND_ONLY) back();
+const probe = process.env.STUDIO_LAND_PROBE === '1';
+const names = String(process.env.STUDIO_LAND_RETRY_TESTS || '').split(';').filter(Boolean);
+const byName = names.length > 0 && !only;
+const q = quarantined();
+if (probe) console.log('[land-probe] honoured');
+const m = cfg.minutes;
+nap(only ? 'compile' : byName ? 'byname' : 'land', branch, only ? m.compile : byName ? m.byName || [m.land[0] / 4, m.land[1] / 4] : m.land, lanes, { names: byName, probe, only });
+const errors = clashLines(lanes);
+const fails = [];
+const want = (n) => !q.has(n) && (!byName || names.includes(n));
+if (!errors.length && !only) {
+  for (const t of redOf(lanes, 'land')) if (want(t)) fails.push({ name: t });
+  if (targetRed() && want(TARGET_TEST)) fails.push({ name: TARGET_TEST });
+  if (scen.timeoutFlake && !byName && flakes()) fails.push({ name: scen.timeoutFlake.test, timeout: true });
+}
+for (const e of errors) console.log(e);
+say(fails);
+const red = errors.length + fails.length > 0;
+if (red || probe || process.env.STUDIO_LAND_ONLY) back();
 else git('commit', '-q', '-m', 'land ' + branch);
-console.log(red.length ? red.length + ' test(s) failed' : 'land run green');
-process.exit(red.length ? 1 : 0);
+console.log(red ? errors.length + fails.length + ' test(s) failed' : 'land run green');
+process.exit(red ? 1 : 0);
 `;
-const RULES = `import { cfg, marks, nap, redOf } from './bench-lib.mjs';
+const RULES = `import { cfg, scen, marks, nap, redOf, quarantined, flakes, say } from './bench-lib.mjs';
 const filter = process.argv[2] || '';
 const lanes = marks(process.cwd());
-const parts = filter ? filter.split(/[|;]/) : Object.keys(cfg.minutes.shards);
-for (const p of parts) nap('rules', p, cfg.minutes.shards[p] || [1, 2], lanes);
-const red = redOf(lanes, 'rules').filter((t) => parts.some((p) => t.startsWith(p)));
-for (const t of red) console.log('  Failed ' + t + ' [12 ms]');
-console.log(red.length ? red.length + ' test(s) failed' : 'all tests passed');
-process.exit(red.length ? 1 : 0);
+const parts = filter ? filter.split(/[|;]/).filter(Boolean) : Object.keys(cfg.minutes.shards);
+// A shard's filter ends in a dot (Fees.); anything else is a test name (rules.byName).
+const shards = parts.filter((p) => p.endsWith('.'));
+const names = parts.filter((p) => !p.endsWith('.'));
+for (const p of shards) nap('rules', p, cfg.minutes.shards[p] || [1, 2], lanes, { names: false });
+if (names.length) nap('rules', names.join(), [1, 2], lanes, { names: true });
+const q = quarantined();
+const fails = redOf(lanes, 'rules').filter((t) => !q.has(t) && (shards.some((p) => t.startsWith(p)) || names.includes(t))).map((name) => ({ name }));
+if (scen.timeoutFlake && shards.includes('Rest.') && flakes()) fails.push({ name: scen.timeoutFlake.test, timeout: true });
+say(fails);
+console.log(fails.length ? fails.length + ' test(s) failed' : 'all tests passed');
+process.exit(fails.length ? 1 : 0);
 `;
-// The done-time check and the queue door's compile pass at once: they are the builder's time, in the arrival gaps.
+// The done-time check passes at once (the builder's time). The queue door's compile is the lane with the queue on the
+// target: it passes at once too, unless a lane and its clash partner are in it together. A train's compile takes its time.
 const QUICK = `import path from 'node:path';
-import { cfg, marks, nap, redOf } from './bench-lib.mjs';
-if (!process.env.STUDIO_ENGINE_REPO || path.basename(process.cwd()).startsWith('compile-queue-')) process.exit(0);
+import { cfg, marks, nap, redOf, clashLines } from './bench-lib.mjs';
+if (!process.env.STUDIO_ENGINE_REPO) process.exit(0);
 const lanes = marks(process.cwd());
-nap('compile', 'quick', cfg.minutes.compile, lanes);
-const red = redOf(lanes, 'compile');
-for (const l of red) console.log('Game/Sim/Fees/lane.cs(3,1): error CS1002: ; expected');
-process.exit(red.length ? 1 : 0);
+const door = path.basename(process.cwd()).startsWith('compile-queue-');
+if (!door) nap('compile', 'quick', cfg.minutes.compile, lanes, { quick: true });
+const errors = [...(door ? [] : redOf(lanes, 'compile').map(() => 'Game/Sim/Fees/lane.cs(3,1): error CS1002: ; expected')), ...clashLines(lanes)];
+for (const e of errors) console.log(e);
+process.exit(errors.length ? 1 : 0);
 `;
+/** Write the stand-ins into an engine repo's tools folder; cfgFile is the JSON they read (bench.json). */
+export function writeStandIns(R, cfgFile) {
+  Object.entries({ 'bench-lib.mjs': LIB(fwd(cfgFile)), 'land.mjs': LAND, 'rules.mjs': RULES, 'quick.mjs': QUICK }).forEach(([f, t]) => { fs.mkdirSync(path.join(R, 'tools'), { recursive: true }); fs.writeFileSync(path.join(R, 'tools', f), t); });
+}
 
 // ---- one run on one harness checkout ----
 const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -203,10 +322,10 @@ const killTree = (pid, T) => {
 const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 /** A lane's one file. A red lane names the test it fails: a rules lane's test is in its folder's shard. */
-function laneText(profile, l) {
+function laneText(profile, l, clash = true) {
   const shard = profile.config.rules?.focus?.map?.find((x) => new RegExp(x.match).test(`${l.folder}/`))?.filter;
   const test = `${l.red === 'rules' && shard ? shard : `${l.cls}.`}lane${l.n}`;
-  return `lane ${l.n} (${l.cls})\n${l.red ? `BENCH-RED ${l.red} ${test}\n` : ''}`;
+  return `lane ${l.n} (${l.cls})\n${l.red ? `BENCH-RED ${l.red} ${test}\n` : ''}${l.clash && clash ? `BENCH-CLASH ${l.clash}\n` : ''}`;
 }
 
 async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
@@ -240,10 +359,10 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
     write(S, 'studio/game.json', `${JSON.stringify({ engines: { [E]: engineConfig(profile, version, { scale, R, GW }) } }, null, 2)}\n`);
     git(S, 'init', '-q', '-b', 'main'); git(S, 'add', '-A'); git(S, 'commit', '-qm', 'studio', '--no-verify');
     // The engine repo: one file per folder, the stand-ins, and the gate worktree on the target.
-    fs.writeFileSync(path.join(T, 'bench.json'), JSON.stringify({ scale, minutes: profile.minutes, runs: runsFile, pids: pidsFile }));
+    fs.writeFileSync(path.join(T, 'bench.json'), JSON.stringify({ scale, seed, minutes: profile.minutes, runs: runsFile, pids: pidsFile, clock: path.join(T, 'clock.json'), draws: path.join(T, 'draws.txt'), scen: { targetRedAt: profile.targetRedAt, targetFixedAt: profile.targetFixedAt, timeoutFlake: profile.timeoutFlake } }));
     git(T, 'init', '-q', '-b', 'main', R);
     for (const f of profile.folders) write(R, `${f}/base.txt`, `${f}\n`);
-    Object.entries({ 'bench-lib.mjs': LIB(fwd(path.join(T, 'bench.json'))), 'land.mjs': LAND, 'rules.mjs': RULES, 'quick.mjs': QUICK }).forEach(([f, t]) => write(R, `tools/${f}`, t));
+    writeStandIns(R, path.join(T, 'bench.json'));
     git(R, 'add', '-A'); git(R, 'commit', '-qm', 'start');
     git(R, 'checkout', '-q', '-b', 'dev');
     git(R, 'worktree', 'add', '-q', GW, 'main');
@@ -255,9 +374,11 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
     log(`[bench] warm-up train on the empty queue: exit ${warm.status}, ${Math.round((Date.now() - w0) / scale)} simulated min`);
     const lanes = arrivals(profile, { seed, hours });
     const t0 = Date.now();
+    fs.writeFileSync(path.join(T, 'clock.json'), JSON.stringify({ t0 }));
     const simNow = () => (Date.now() - t0) / scale;
     const trainLogs = [];
-    let next = 0; let waitNew = false; let trains = 0;
+    let next = 0; let waitNew = false; let trains = 0; let refused = 0; let fixedSeen = false;
+    const laneOf = {};
     const evFile = path.join(S, '.studio', 'events.jsonl');
     const pending = () => {
       const ev = readLines(evFile);
@@ -280,19 +401,26 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
         const l = lanes[next++];
         const br = `lane/${l.n}`;
         const idx = path.join(T, 'index.tmp');
+        // A lane cut after its clash partner landed is written against it: no clash.
+        const partnerOnMain = (x) => { const o = lanes.find((y) => y !== x && y.clash && y.clash === x.clash); return Boolean(o) && git(R, 'ls-tree', '-r', '--name-only', 'main').stdout.includes(`/lane-${o.n}.txt`); };
         const g = (...a) => spawnSync('git', a, { cwd: R, env: { ...env, GIT_INDEX_FILE: idx }, encoding: 'utf8', windowsHide: true }).stdout.trim();
-        const blob = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd: R, env, input: laneText(profile, l), encoding: 'utf8', windowsHide: true }).stdout.trim();
+        const blob = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd: R, env, input: laneText(profile, l, !partnerOnMain(l)), encoding: 'utf8', windowsHide: true }).stdout.trim();
         g('read-tree', 'main'); g('update-index', '--add', '--cacheinfo', `100644,${blob},${l.folder}/lane-${l.n}.txt`);
         git(R, 'update-ref', `refs/heads/${br}`, g('commit-tree', g('write-tree'), '-p', 'main', '-m', `${br} work`));
         fs.rmSync(idx, { force: true });
         const added = task('add', `Lane ${l.n}: ${l.cls} work in ${l.folder}`, '--role', 'engine-porter', '--track', `engine:${E}`, '--branch', br, '--priority', 'P1');
         const id = (txt(added).match(/"id":\s*"(T-\d+)"/) || [])[1];
+        if (id) laneOf[id] = l.n;
         const q = id && task('start', id, '--agent', `porter-${l.n}`).status === 0 ? task('done', id, '--train', '--branch', br, '--agent', `porter-${l.n}`) : null;
+        // The queue door's compile may refuse a lane that clashes with one queued ahead: counted, not queued.
+        if (q && q.status !== 0 && l.clash && /compile|clash|queue/i.test(txt(q))) { refused += 1; log(`[bench] ${simNow().toFixed(0)} min: ${id} refused at the queue door (clash ${l.clash})`); continue; }
         if (!q || q.status !== 0) throw new Error(`lane ${l.n} was not added, started and queued: ${txt(added).slice(-400)}${q ? txt(q).slice(-800) : ''}`);
         log(`[bench] ${simNow().toFixed(0)} min: ${id} queued (${l.cls}${l.red ? `, red in ${l.red}` : ''})`);
         waitNew = false;
         continue;
       }
+      // A train that stopped for a red target is tried again once the profile's fix is in.
+      if (waitNew && profile.targetFixedAt !== undefined && !fixedSeen && simNow() >= profile.targetFixedAt * 60) { fixedSeen = true; waitNew = false; }
       if (train?.exited) {
         // A train that took no lane (all deferred, or waiting for the target) is not started again until a lane comes.
         const m = readLines(evFile).filter((e) => e.type === `task.train.${E}.done`).pop()?.meta || {};
@@ -308,7 +436,9 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
     const t1 = Date.now();
     const kept = keptIn(trainLogs.map((f) => fs.readFileSync(f, 'utf8')).join('\n'));
     const events = readLines(evFile).filter((e) => Date.parse(e.ts) >= t0);
-    return { ...summarize({ events, runs: readLines(runsFile).filter((r) => r.start >= t0), kept, engine: E, scale, t0, t1, version }), seed, scale };
+    const ran = readLines(runsFile).filter((r) => r.start >= t0);
+    const { steps, ...more } = breakdown({ events, runs: ran, engine: E, scale, laneOf });
+    return { ...summarize({ events, runs: ran, kept, engine: E, scale, t0, t1, version }), ...steps, ...more, refused, seed, scale };
   } finally {
     // The train, a check ahead it left running (its log names the pid) and any stand-in still asleep.
     if (train && !train.exited) killTree(train.child.pid, T);
@@ -324,25 +454,45 @@ async function benchOne(H, profile, { scale, hours, seed, log, logs = '' }) {
   }
 }
 
+/** Each train's minutes by step, one line a train (the steps of STEPS, then the harness's own time). */
+function trainLines(r) {
+  return (r.trainSteps || []).map((t, i) => `train ${i + 1}: ${t.min} min = ${[...STEPS, 'harness'].filter((k) => t[k]).map((k) => `${k} ${t[k]}`).join(', ') || '-'}`);
+}
+
 async function main(argv) {
   // An option it does not know must never start a run that takes over an hour.
-  const KNOWN = ['--profile', '--harness', '--against', '--scale', '--hours', '--seed', '--logs', '--json'];
+  const KNOWN = ['--profile', '--harness', '--against', '--compare', '--out', '--resume', '--scale', '--hours', '--seed', '--logs', '--json'];
   const odd = argv.filter((a) => a.startsWith('-') && !KNOWN.includes(a));
-  if (odd.length) { console.log(`${odd.every((a) => a === '--help' || a === '-h') ? '' : `Unknown option: ${odd.join(' ')}\n`}Usage: npm run bench:train -- [--profile <file>] [--harness <checkout>] [--against <checkout>] [--scale <ms per simulated minute>] [--hours N] [--seed N] [--logs <folder>] [--json]\nSee docs/BENCH.md. The default profile takes about 75 minutes per checkout.`); process.exit(odd.every((a) => a === '--help' || a === '-h') ? 0 : 2); }
+  if (odd.length) { console.log(`${odd.every((a) => a === '--help' || a === '-h') ? '' : `Unknown option: ${odd.join(' ')}\n`}Usage: npm run bench:train -- [--profile <file>] [--harness <checkout>] [--against <checkout> | --compare <a>,<b>] [--out <folder>] [--resume] [--scale <ms per simulated minute>] [--hours N] [--seed N] [--logs <folder>] [--json]\nSee docs/BENCH.md. The default profile takes about 75 minutes per checkout.`); process.exit(odd.every((a) => a === '--help' || a === '-h') ? 0 : 2); }
   const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d; };
-  const profile = loadProfile(path.resolve(opt('--profile', path.join(ROOT, 'qa', 'bench', 'busy-day.json'))));
+  const profileFile = path.resolve(opt('--profile', path.join(ROOT, 'qa', 'bench', 'busy-day.json')));
+  const profile = loadProfile(profileFile);
   const scale = Number(opt('--scale', profile.scaleMs || 1000));
   const hours = Number(opt('--hours', profile.hours));
   const seed = Number(opt('--seed', 1));
   const json = argv.includes('--json');
   const logs = opt('--logs', '') ? path.resolve(opt('--logs')) : '';
   const log = json ? () => {} : (m) => console.error(m);
-  // --against is the baseline: its column comes first, and the difference is this one's minus its.
-  const checkouts = [...(opt('--against') ? [path.resolve(opt('--against'))] : []), path.resolve(opt('--harness', ROOT))];
+  // --against is the baseline: its column comes first, and the difference is this one's minus its. --compare a,b: a first, then b.
+  const pair = opt('--compare') ? opt('--compare').split(',').filter(Boolean).map((x) => path.resolve(x)) : null;
+  if (pair && pair.length !== 2) { console.error('[bench] --compare takes two checkouts: --compare <a>,<b>'); process.exit(2); }
+  const checkouts = pair || [...(opt('--against') ? [path.resolve(opt('--against'))] : []), path.resolve(opt('--harness', ROOT))];
   for (const h of checkouts) if (!fs.existsSync(path.join(h, 'node_modules'))) { console.error(`[bench] ${h} has no node_modules: run npm ci there first`); process.exit(2); }
+  // Each side's result is written as it finishes; --resume reuses a side that was run with the same profile, scale, hours and seed.
+  const out = path.resolve(opt('--out', path.join(ROOT, '.studio', 'bench-train')));
+  fs.mkdirSync(out, { recursive: true });
   const results = [];
-  for (const h of checkouts) results.push(await benchOne(h, profile, { scale, hours, seed, log, logs }));
-  console.log(json ? JSON.stringify(results, null, 2) : `${table(results)}\n(seed ${seed}, ${scale} ms per simulated minute, ${hours} simulated hours of arrivals)`);
+  for (const [i, h] of checkouts.entries()) {
+    const version = JSON.parse(fs.readFileSync(path.join(h, 'package.json'), 'utf8')).version;
+    const key = JSON.stringify({ h, version, profile, scale, hours, seed });
+    const file = path.join(out, `side-${i + 1}-${path.basename(h).replace(/[^\w.-]/g, '_')}.json`);
+    const kept = argv.includes('--resume') ? readLines(file)[0] : null;
+    if (kept?.key === key) { log(`[bench] ${h}: result kept from ${file}`); results.push(kept.result); continue; }
+    const r = await benchOne(h, profile, { scale, hours, seed, log, logs });
+    fs.writeFileSync(file, `${JSON.stringify({ key, result: r })}\n`);
+    results.push(r);
+  }
+  console.log(json ? JSON.stringify(results, null, 2) : `${table(results)}\n${results.flatMap((r) => [`${r.version}:`, ...trainLines(r).map((x) => `  ${x}`)]).join('\n')}\n(seed ${seed}, ${scale} ms per simulated minute, ${hours} simulated hours of arrivals)`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((e) => { console.error(`[bench] ${e.stack || e.message}`); process.exit(1); });

@@ -1,0 +1,14 @@
+{
+  "about": "A bench run of a few minutes for the scenarios of hard-day.json: ten lanes, short stand-in times, no random reds. The scenario files tiny-*.json switch one scenario on.",
+  "extends": "busy-day.json",
+  "hours": 2,
+  "scaleMs": 600,
+  "arrivalMin": [8, 14],
+  "minutes": {
+    "shards": { "Fees.": [1, 2], "MapNav.": [1, 2], "Crowd.": [1, 2], "Play.": [1, 2], "Smoke.": [3, 4], "Rest.": [1, 2] },
+    "compile": [0.5, 1],
+    "land": [3, 5]
+  },
+  "red": {},
+  "config": { "rules": { "byName": { "each": "{test}", "join": "|" } } }
+}
