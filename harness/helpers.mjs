@@ -289,3 +289,9 @@ export const sha256File = (f) => sha256Hex(fs.readFileSync(f));
 
 // "HH:MM" of a time in UTC.
 export const hhmmUtc = (ms) => new Date(ms).toISOString().slice(11, 16);
+
+// The local date, YYYY-MM-DD.
+export const localDate = (now = Date.now()) => { const d = new Date(now); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+
+// A path with forward slashes and no leading "./".
+export const slashRel = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');

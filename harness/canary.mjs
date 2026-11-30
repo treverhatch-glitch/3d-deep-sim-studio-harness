@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { writeAtomic } from './fsafe.mjs';
+import { writeJson } from './fsafe.mjs';
 
 export const CANARY_FILE = () => path.join(STUDIO_STATE_DIR, 'canaries.json');
 
@@ -22,7 +22,7 @@ export function readCanaries() {
     return { tasks: j.tasks || {}, byModel: j.byModel || {} };
   } catch { return { tasks: {}, byModel: {} }; }
 }
-const save = (c) => writeAtomic(CANARY_FILE(), `${JSON.stringify(c, null, 2)}\n`);
+const save = (c) => writeJson(CANARY_FILE(), c);
 
 export function recordCanary(id, why, by = 'producer') {
   const c = readCanaries();

@@ -42,8 +42,9 @@ import { engineTask, engineRepo, engineTarget, configuredEngines } from './engin
 import { pathTracks, missingTracks } from './gate-tracks.mjs';
 import { visualCheckRows } from './visual-check.mjs';
 import { anchorCheckRows } from './anchors.mjs';
-import { gitInDirOf, hhmmUtc, isSha40 as isSha } from './helpers.mjs';
+import { gitInDirOf, hhmmUtc, isSha40 as isSha, slashRel } from './helpers.mjs';
 import { landings } from './landings.mjs';
+import { readJson as readJsonAt } from './fsafe.mjs';
 
 /** Which part of the game a task touches (task add --part sim|renderer|both); null when not said. */
 export const partOf = (id) => readRecentEvents(20000).find((e) => e.type === 'task.added' && e.task === id)?.meta?.part || null;
@@ -76,7 +77,7 @@ export const NO_GAME_CODE_ROLES = ['director', 'reviewer'];
 export function skipGameChecks(type, files, env = process.env, { role = null, ownerTyped = false } = {}) {
   const byRole = !ownerTyped && NO_GAME_CODE_ROLES.includes(String(role || '').toLowerCase());
   if (!byRole && !NO_GAME_CODE_TYPES.includes(type)) return { skip: false, why: `a ${type} task can change game code` };
-  const list = [...new Set((files || []).map((f) => String(f).replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean))];
+  const list = [...new Set((files || []).map(slashRel).filter(Boolean))];
   const code = list.find((f) => !(/\.md$/i.test(f) || /^(studio|docs|\.studio)\//.test(f)));
   if (code) return { skip: false, why: `it changes ${code}, which isn't a note or doc` };
   return { skip: true, why: `a ${NO_GAME_CODE_TYPES.includes(type) ? type : `${role}`} task whose ${list.length} changed file(s) are notes, docs or studio records: no game code to test` };
@@ -634,13 +635,7 @@ export function gatesAfter(at, files = null, taskId = null, ch = null) {
   return `the last verify failed: ${fresh.map((f) => (f.failures?.length ? `${f.id} (new since claim: ${f.failures.slice(0, 3).join('; ')}${f.failures.length > 3 ? ` and ${f.failures.length - 3} more` : ''})` : f.id)).join(', ')}`;
 }
 
-const readJson = (rel) => {
-  try {
-    return JSON.parse(fs.readFileSync(abs(rel), 'utf8'));
-  } catch {
-    return null;
-  }
-};
+const readJson = (rel) => readJsonAt(abs(rel));
 const words = (rel) => (fs.readFileSync(abs(rel), 'utf8').match(/[A-Za-z0-9]{2,}/g) || []).length;
 
 // A gameplay task closes only on a real-input browser play whose fun probes all pass after the last change, plus a clip

@@ -20,6 +20,7 @@ import { weightedTokens, cacheReadWeight } from './token-weight.mjs';
 import { buildAttempts } from './metrics.mjs';
 import { escapeRe as reEsc, flagOf, pad2 as pad, pushToOf, tsMs as ts, num } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
+import { readJson } from './fsafe.mjs';
 
 export const AUTONOMY_REL = 'studio/autonomy.json';
 export const DEFAULT_AUTONOMY = Object.freeze({
@@ -42,7 +43,7 @@ const DAY = 86400000;
  */
 export const PRICES_REL = 'studio/prices.json';
 export const DEFAULT_PRICE_MULTIPLIERS = Object.freeze({ cacheWrite5m: 1.25, cacheWrite1h: 2, cacheRead: 0.1 });
-const readPriceFile = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, PRICES_REL), 'utf8')); } catch { return null; } };
+const readPriceFile = (root) => readJson(path.join(root, PRICES_REL));
 export function readPrices(root = REPO_ROOT) {
   const j = readPriceFile(root);
   return j?.models && typeof j.models === 'object' ? j.models : null;

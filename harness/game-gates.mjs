@@ -32,6 +32,7 @@ import { gateEnv, applyGateEnv } from './gate-env.mjs';
 import { clearRunner } from './train-focus.mjs';
 import { verifySkip, listPlan, skipFix } from './test-config-check.mjs';
 import { readJson } from './fsafe.mjs';
+import { isOff } from './helpers.mjs';
 
 const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
 
@@ -117,7 +118,7 @@ export function slowTierOf(game) {
 /** This run is the slow tier (STUDIO_GATE_TIER=slow, set by harness/slow-tier.mjs). */
 export const slowTierRun = (env = process.env) => /^slow$/i.test(String(env.STUDIO_GATE_TIER || ''));
 /** STUDIO_SLOW_TIER=off: no slow tier, every check and test runs in every verify. */
-export const slowTierOff = (env = process.env) => /^(off|0|false|no)$/i.test(String(env.STUDIO_SLOW_TIER || ''));
+export const slowTierOff = (env = process.env) => isOff(env.STUDIO_SLOW_TIER);
 
 /**
  * The perf test globs: STUDIO_PERF_TESTS (comma list; off: none), else studio/game.json "perfTests" (a list of globs,
@@ -125,7 +126,7 @@ export const slowTierOff = (env = process.env) => /^(off|0|false|no)$/i.test(Str
  */
 export function perfTestsOf(env = process.env, root = REPO_ROOT) {
   const split = (v) => String(v).split(',').map((x) => x.trim()).filter(Boolean);
-  if (env.STUDIO_PERF_TESTS !== undefined && String(env.STUDIO_PERF_TESTS).trim() !== '') return /^(off|0|false|no)$/i.test(String(env.STUDIO_PERF_TESTS).trim()) ? [] : split(env.STUDIO_PERF_TESTS);
+  if (env.STUDIO_PERF_TESTS !== undefined && String(env.STUDIO_PERF_TESTS).trim() !== '') return isOff(env.STUDIO_PERF_TESTS) ? [] : split(env.STUDIO_PERF_TESTS);
   try {
     const v = readJson(path.join(root, 'studio', 'game.json'), {}).perfTests;
     if (Array.isArray(v)) return v.filter((x) => typeof x === 'string').flatMap(split);
@@ -442,7 +443,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
     // The game's checks run with CI=true, so test runners never write or rewrite snapshots during a verify (updating
     // is a deliberate run with -u). STUDIO_GAME_GATE_CI=off leaves CI as it is. Code-loading NODE_OPTIONS, git
     // redirects and replace refs are dropped (harness/gate-env.mjs).
-    const env = gateEnv(/^(off|0|false|no)$/i.test(process.env.STUDIO_GAME_GATE_CI || '') ? process.env : { ...process.env, CI: 'true' });
+    const env = gateEnv(isOff(process.env.STUDIO_GAME_GATE_CI) ? process.env : { ...process.env, CI: 'true' });
     // The timeout is scaled for load, judged once the check has its slot (harness/heavy.mjs scaledTimeout): other heavy
     // work, other game checks, a high load average. Never below STUDIO_GAME_GATE_TIMEOUT_MS (600 s), at most
     // STUDIO_GAME_GATE_TIMEOUT_MAX_FACTOR (3) times it; the value used is printed and kept in the check's row, so a
@@ -589,7 +590,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       // A check killed for memory (heavy-budget.mjs oomSignature) runs once more (it queues for its gate
       // slot again), with a note, instead of counting red. STUDIO_HEAVY_OOM_RETRY=off: it counts as it is.
       let oomRetry = null;
-      const oom = /^(off|0|false|no)$/i.test(process.env.STUDIO_HEAVY_OOM_RETRY || '') ? '' : oomSignature(r);
+      const oom = isOff(process.env.STUDIO_HEAVY_OOM_RETRY) ? '' : oomSignature(r);
       if (oom) {
         console.error(`[game-gates] ${g.id}: died out of memory (${oom}): queued once more`);
         emitEvent({ type: 'heavy.oom_retry', agent: process.env.STUDIO_LOCK_OWNER || 'gates', status: 'warn', msg: `${g.id} died out of memory (${oom}); re-queued once`.slice(0, 400), meta: { gate: g.id, signature: oom } });

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { agentOnPermission } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
-import { flagOf, quoteArg as q, sha256File as sha } from './helpers.mjs';
+import { flagOf, quoteArg as q, isOff, sha256File as sha, slashRel as slash } from './helpers.mjs';
 
 export const MODEL_EXT = ['.glb', '.gltf', '.fbx', '.obj', '.blend', '.dae', '.usd', '.usdz'];
 export const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.tga', '.ktx2', '.exr', '.hdr'];
@@ -44,7 +44,6 @@ export const ASSET_DEFAULTS = {
   sizeRequired: false,
 };
 
-const slash = (p) => String(p).split(path.sep).join('/').replace(/^\.\//, '');
 
 /** The game's asset settings (studio/game.json "assets") merged over the defaults; declared = the block exists. */
 export function assetConfig(root = REPO_ROOT) {
@@ -340,7 +339,7 @@ export async function runRoundTrip(root, cfg, models, { env, log }) {
       const once = () => spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', env: { ...env, STUDIO_HEAVY_HELD: '1' }, timeout: timeoutMin * 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
       let r = once();
       // Killed for memory (heavy-budget.mjs oomSignature): run once more, with a note.
-      const oom = /^(off|0|false|no)$/i.test(String(env.STUDIO_HEAVY_OOM_RETRY || '')) ? '' : (await import('./heavy-budget.mjs')).oomSignature(r);
+      const oom = isOff(env.STUDIO_HEAVY_OOM_RETRY) ? '' : (await import('./heavy-budget.mjs')).oomSignature(r);
       if (oom) { log(`[asset-gate] round trip died out of memory (${oom}): running it once more`); r = once(); }
       const tail = `${r.stdout || ''}${r.stderr || ''}`.trimEnd().split('\n').slice(-8).join('\n');
       if (r.error?.code === 'ETIMEDOUT') failures.push({ file: f, why: `the round-trip command timed out after ${timeoutMin} min`, tail });

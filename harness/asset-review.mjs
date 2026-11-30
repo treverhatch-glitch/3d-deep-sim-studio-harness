@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { decodePng } from './png.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
-import { sha256File as sha } from './helpers.mjs';
+import { sha256File as sha, slashRel as slash } from './helpers.mjs';
 
 export const REVIEW_CONFIG_REL = 'studio/asset-review.json';
 export const REVIEWS_DIR_REL = '.studio/asset-reviews';
@@ -36,7 +36,6 @@ export const REVIEW_DEFAULTS = {
   bgTolerance: 48,
 };
 
-const slash = (p) => String(p).split(path.sep).join('/').replace(/^\.\//, '');
 const pct = (x) => `${Math.round(x * 1000) / 10}%`;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 

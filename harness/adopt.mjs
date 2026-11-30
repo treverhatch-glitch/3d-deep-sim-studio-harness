@@ -16,14 +16,13 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from './event.mjs';
 import { splitEolOnly } from './eol-only.mjs';
 import { git } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', 'Build', 'Builds', '.godot', '.import', 'Library', 'Temp', 'obj', 'bin', 'target', '.venv', 'venv', '__pycache__', 'coverage', '.next', '.turbo', '.cache']);
 
 export const slugOf = (name) => String(name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'game';
 export const originFile = (root = REPO_ROOT) => path.join(root, 'studio', 'game', 'ORIGIN.json');
-export function readOrigin(root = REPO_ROOT) {
-  try { return JSON.parse(fs.readFileSync(originFile(root), 'utf8')); } catch { return null; }
-}
+export const readOrigin = (root = REPO_ROOT) => readJson(originFile(root));
 
 /** The branch a repo's own docs say work goes to ("trunk", "integration branch", "PRs target `x`"), or null. */
 export function trunkHint(dir) {

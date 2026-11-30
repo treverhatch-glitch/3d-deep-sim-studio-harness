@@ -16,14 +16,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff } from './helpers.mjs';
+import { isOff, localDate } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
 export const MAX_WORDS = 200;
 const DAY = 86400000;
 const words = (s) => (String(s).match(/\S+/g) || []).length;
-/** The local date, YYYY-MM-DD. */
-export const localDate = (now = Date.now()) => { const d = new Date(now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export { localDate };
 export const digestFile = (date, root = REPO_ROOT) => path.join(root, DIGEST_DIR_REL, `${date}.md`);
 
 /** 2.90: close the open asks (both kinds) whose task is done, before they are counted. Never throws. */
