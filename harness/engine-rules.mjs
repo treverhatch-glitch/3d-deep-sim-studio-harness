@@ -23,10 +23,10 @@ import { failingTests, compileErrorFiles } from './unity-gate.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as qJudged } from './engine-quarantine.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
-import { flagOf, isOff as off, numFiniteFirst as num, pushToOf, stdoutOf as out } from './helpers.mjs';
+import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes } from './rules-times.mjs';
@@ -35,7 +35,6 @@ import { retryHung, hangLines } from './hang.mjs';
 import { rulesKind, runSample, runNumbers, costLines, partMemory } from './run-cost.mjs';
 
 const on = (v) => /^(1|true|yes|on)$/i.test(String(v ?? '').trim());
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
 const short = (sha) => String(sha || '').slice(0, 10);
 const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
 const sha1 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
@@ -531,7 +530,7 @@ export function inputFiles(rel, from = []) {
 
 const BIG = 64 * 1024 * 1024;
 const inputBytes = (src) => (typeof src === 'string' ? fs.readFileSync(src) : spawnSync('git', ['cat-file', 'blob', src.oid], { cwd: src.dir, windowsHide: true, maxBuffer: BIG + 1024 }).stdout);
-const inputWhere = (src) => (typeof src === 'string' ? src.split(path.sep).join('/') : `${src.dir.split(path.sep).join('/')} at ${short(src.sha)}`);
+const inputWhere = (src) => (typeof src === 'string' ? slash(src) : `${slash(src.dir)} at ${short(src.sha)}`);
 
 /** Feed one input file's size and bytes to h (a very large one: its time, or its blob id). false when it is gone. */
 function feedInput(h, src) {
@@ -615,7 +614,7 @@ export function shareInputs({ cfg, laneDir, to, log = () => {} } = {}) {
     };
     walk(path.join(laneDir, ...e.split('/')), e);
   }
-  if (res.copied.length) log(`[engine-rules] share: copied ${res.copied.length} file(s) to ${String(to).split(path.sep).join('/')}`);
+  if (res.copied.length) log(`[engine-rules] share: copied ${res.copied.length} file(s) to ${slash(to)}`);
   return res;
 }
 
@@ -911,8 +910,7 @@ function writeCache(root, engine, fn) {
   try {
     const j = readCache(root, engine);
     fn(j);
-    fs.mkdirSync(path.dirname(rulesFile(root, engine)), { recursive: true });
-    writeAtomic(rulesFile(root, engine), `${JSON.stringify(j, null, 2)}\n`);
+    writeJson(rulesFile(root, engine), j);
   } catch { /* the cache is a saving, never a requirement */ }
 }
 function keep(root, engine, key, rec, run = true) {
@@ -1545,7 +1543,7 @@ function buildOnce({ cfg, dir, sha, runJudged, log, engine, root }) {
   if (notJudged) return { notJudged };
   if (r.error) return { status: 'error', why: r.error.code === 'ETIMEDOUT' ? `the build timed out after ${cfg.timeoutMin} min (rules.build)` : `the build could not run: ${r.error.code || r.error.message}` };
   if (r.status === 0) { try { if (mark && tree) fs.writeFileSync(mark, `${want}\n`); } catch { /* built again next time */ } return { status: 'pass', why: 'built' }; }
-  const d = dir.split(path.sep).join('/');
+  const d = slash(dir);
   return { status: 'red', build: true, why: `the build failed (exit ${r.status ?? r.signal ?? '?'}, rules.build: ${cfg.build.command})`, lines: compilerLines(text, dir), files: compileErrorFiles(text).map((f) => (f.startsWith(`${d}/`) ? f.slice(d.length + 1) : f)), tail: text.split('\n').slice(-8).join('\n') };
 }
 

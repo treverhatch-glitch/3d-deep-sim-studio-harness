@@ -174,6 +174,14 @@ function zombie(pid) {
 export function holderLive(h, { staleMs = 240 * 60000 } = {}) {
   return Boolean(h?.pid) && pidAlive(h.pid, h.identity) && !zombie(h.pid) && !(Date.now() - Number(h.at || 0) > staleMs);
 }
+/** A start-ahead child (land-ahead, rules-ahead): its state files `<engine>-<name><k>.json`, the clear-all, `train cancel`'s end, and whether its process lives. */
+export function aheadFiles(name) {
+  const fileOf = (root, engine, k) => path.join(root, '.studio', 'engine', `${engine}-${name}${k}.json`);
+  const clear = (root, engine) => { for (const k of ['', '-out', '-job']) { try { fs.rmSync(fileOf(root, engine, k), { force: true }); } catch { /* gone */ } } };
+  const endWith = (endIt) => async (root, engine, why) => { const m = readJson(fileOf(root, engine, '')); if (m) await endIt(root, engine, m, readJson(fileOf(root, engine, '-out')), why); };
+  return { fileOf, clear, endWith };
+}
+export const aheadLive = (m, o) => Boolean(m?.pid) && pidAlive(m.pid, o?.pid === m.pid ? o.identity : undefined) && holderLive({ pid: m.pid, at: Date.now() });
 export const describeHolder = (h) => `${h.label || 'heavy work'}${h.owner ? ` by ${h.owner}` : ''} (pid ${h.pid}, for ${span(Date.now() - Number(h.at || 0))})`;
 
 /** Live machine:heavy holders: [{ pid, label, owner, at, file }]. Read-only (stale files are left to a waiter). */

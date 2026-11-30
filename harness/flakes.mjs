@@ -17,8 +17,8 @@ import { emitEvent } from './event.mjs';
 import { focusFromLog, normTestPath } from './train-focus.mjs';
 import { testRngFacts, gameFolder } from './test-rng.mjs';
 import { portCollision, portCollisionWhy } from './test-ports.mjs';
-import { readJson } from './fsafe.mjs';
-import { flagOf, isOff as off } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { flagOf, isOff as off, numPos as num } from './helpers.mjs';
 
 export const FLAKES_REL = '.studio/flakes.jsonl';
 export const QUARANTINE_REL = 'studio/quarantine.json';
@@ -28,8 +28,6 @@ export const FLAKY = Object.freeze(['load-flake', 'seed-flake', 'intermittent', 
 // quiet machine, so it is listed (LOAD_SENSITIVE_REL), never quarantined.
 export const LOAD_SENSITIVE_REL = '.studio/load-sensitive.json';
 const DAY = 86400000;
-const num = (v, d) => (String(v ?? '').trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
-const writeAtomic = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, text); fs.renameSync(t, f); };
 
 export const triageOn = (env = process.env) => !off(env.STUDIO_FLAKE_TRIAGE);
 export function flakeRules(env = process.env) {
@@ -56,7 +54,7 @@ export function readQuarantine(root) {
 const writeQuarantine = (root, list) => {
   const raw = readJson(path.join(root, QUARANTINE_REL), null);
   const body = raw && !Array.isArray(raw) && typeof raw === 'object' ? { ...raw, tests: list } : list;
-  writeAtomic(path.join(root, QUARANTINE_REL), `${JSON.stringify(body, null, 2)}\n`);
+  writeJson(path.join(root, QUARANTINE_REL), body);
 };
 /** An entry the runner skips: confirmed (status "active"), or written by hand without a status. "proposed" isn't. */
 export const isActive = (e) => !e.status || e.status === 'active';
@@ -180,7 +178,7 @@ function noteLoadSensitive(root, row) {
   const list = readLoadSensitive(root);
   const e = list.find((x) => x.check === row.check && samePath(x.test, row.test));
   if (e) { e.last = row.at; e.count = (e.count || 1) + 1; } else list.push({ test: row.test, check: row.check, first: row.at, last: row.at, count: 1 });
-  writeAtomic(path.join(root, LOAD_SENSITIVE_REL), `${JSON.stringify(list, null, 2)}\n`);
+  writeJson(path.join(root, LOAD_SENSITIVE_REL), list);
 }
 
 /**
