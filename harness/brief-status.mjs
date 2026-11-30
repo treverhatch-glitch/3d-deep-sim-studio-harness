@@ -19,10 +19,10 @@ import { recordAlive } from './proc-identity.mjs';
 import { readTrainStatus, trainStatusLine } from './train-status.mjs';
 import { readJson } from './fsafe.mjs';
 import { landedMeasure, landedCounts, tasksOf } from './landings.mjs';
+import { hhmmUtc as hhmm, listCut as cut } from './helpers.mjs';
 
 export const BRIEF_MAX_WORDS = 99;
 export const BRIEF_MARK = () => path.join(STUDIO_STATE_DIR, 'brief-status.json');
-const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 export const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
 
 /** Task titles from the board (studio/NEXT.md and DONE.md), read directly: { id: title }. */
@@ -111,8 +111,6 @@ export async function briefFacts({ root = REPO_ROOT, since = null, now = Date.no
   const lc = landedCounts(evs.filter(inWin), evs);
   return { now, from: fromMs, workers, landed, landedWord: lc.measure, closedWithoutLanding: lc.closedWithoutLanding, bugs, unity, blockers, freeGb, heavy, ...(train ? { train } : {}), ...(machine ? { machine } : {}), ...(build ? { build } : {}), ...(staleLanes ? { staleLanes } : {}), ...(switches.length ? { switches } : {}) };
 }
-
-const cut = (ids, k) => (ids.length <= k ? ids.join(', ') : `${ids.slice(0, k).join(', ')} +${ids.length - k} more`);
 
 /** The text, at most BRIEF_MAX_WORDS words: lists shrink until it fits. */
 export function briefText(f, { maxWords = BRIEF_MAX_WORDS } = {}) {

@@ -17,12 +17,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
-import { writeAtomic, readJson, withFileLock } from './fsafe.mjs';
+import { writeJson, readJson, withFileLock } from './fsafe.mjs';
 import { pidAlive, liveAs, spawnedIdentity } from './proc-identity.mjs';
 import { unityBin } from './unity.mjs';
 import { runningUnityTrain, unityRepo } from './unity-train.mjs';
 import { safeRefName } from './unity-gate.mjs';
-import { gitMax64 as git, isOff, numBlankDefault as num, slashPath as fwd, stdoutOf as gitOut } from './helpers.mjs';
+import { git, isOff, num, slashPath as fwd, stdoutOf as gitOut, sleep } from './helpers.mjs';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'quit'];
@@ -36,8 +36,6 @@ export const PROTOCOL_FIELDS = {
   args: ['-studioService', '-studioHeartbeatSec'],
 };
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
 const safeName = (s) => String(s || 'x').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
 let seq = 0;
 

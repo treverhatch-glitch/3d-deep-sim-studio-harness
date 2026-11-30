@@ -21,9 +21,9 @@ import { identityLines, SESSION_IDENTITY_KEYS } from './dotenv.mjs';
 import { pidAlive, readStarts, sameProcess } from './proc-identity.mjs';
 import { which, versionAtLeast } from './upgrade-preflight.mjs';
 import { checkItem as item, relPosix as rel } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 const BY = 'studio-boot';
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return undefined; } };
 
 /** Step 1: [{ id, status: PASS|WARN|FAIL|INFO, detail, fix? }]. Values from .env are never printed. */
 export function preflightLite({ root = REPO_ROOT, env = process.env, platform = process.platform } = {}) {

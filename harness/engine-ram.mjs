@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readJson } from './fsafe.mjs';
-import { numSplit as num } from './helpers.mjs';
+import { num } from './helpers.mjs';
 
 export const ramFile = (root) => path.join(root, '.studio', 'engine-ram.json');
 export const holdStateFile = (root) => path.join(root, '.studio', 'line', 'engine-hold.json');

@@ -20,9 +20,10 @@ import { readHolds, holdReason, queuedHeldWhy } from './task-hold.mjs';
 import { overBudget } from './task-budget.mjs';
 import { capRefusal } from './round-cap.mjs';
 import { withFileLock, writeAtomic } from './fsafe.mjs';
+import { isOff } from './helpers.mjs';
 
 export const ATTEMPTS_DIR = () => path.join(STUDIO_STATE_DIR, 'attempts');
-export const attemptsOff = (env = process.env) => /^(off|0|false|no)$/i.test(env.STUDIO_ATTEMPTS || '');
+export const attemptsOff = (env = process.env) => isOff(env.STUDIO_ATTEMPTS);
 /**
  * STUDIO_ATTEMPTS: `record` (default): the ledger is written and `task next`/the supervisor offer a same-blocker task
  * last, after every other eligible one, but nothing is refused (the loop park, the breaker, the tier-up and the

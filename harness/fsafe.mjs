@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { num, relPosix } from './helpers.mjs';
 
 const DEFAULT_LOCK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.studio', 'locks');
 const HOST = os.hostname();
@@ -37,7 +38,6 @@ export function raceSafeMkdir(real, stat = fs.statSync) {
 if (!fs.mkdirSync.raceSafe) fs.mkdirSync = raceSafeMkdir(fs.mkdirSync);
 
 export const sleepMs = (ms) => { if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
-const num = (v, d) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** A temp name beside the target (same folder, so the rename never crosses a disk). Starts with a dot, ends .tmp. */
 export const tempPath = (file) => path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}-${Date.now().toString(36)}-${(seq++).toString(36)}.tmp`);
@@ -389,7 +389,7 @@ export function sweepTempsDeep(roots, { maxAgeMs = 5 * 60000, depth = 4, dryRun 
       try {
         if (now - fs.statSync(f).mtimeMs < maxAgeMs) continue;
         if (!dryRun) fs.rmSync(f, { force: true });
-        out.push(path.relative(path.dirname(root), f).split(path.sep).join('/'));
+        out.push(relPosix(path.dirname(root), f));
       } catch { /* gone already */ }
     }
   };

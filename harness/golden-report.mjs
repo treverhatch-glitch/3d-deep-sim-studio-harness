@@ -13,9 +13,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { signPayload, checkSignature } from './verify-key.mjs';
+import { stdoutOf as out } from './helpers.mjs';
 
 const git = (cwd, args) => spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-const out = (r) => (r && r.status === 0 ? String(r.stdout || '').trim() : '');
 
 export const REPORT_DIR = path.join('gates', 'divergence'); // under .studio/
 export const reportName = (rel) => `${String(rel).replace(/\\/g, '/').replace(/\.json$/i, '').replace(/[/:]+/g, '__')}.json`;

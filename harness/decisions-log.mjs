@@ -17,6 +17,7 @@ import { emitEvent, readRecentEvents } from './event.mjs';
 import { appendLine } from './fsafe.mjs';
 import { mainRoot } from './worktree.mjs';
 import { ownerStandInRole } from './permission.mjs';
+import { median } from './helpers.mjs';
 
 export const DECISIONS_REL = '.studio/decisions.jsonl';
 const H = 3600000;
@@ -267,7 +268,6 @@ export const WAITS = {
   'asset-review': { ask: ['asset.review_requested'], answer: ['asset.review'], key: (e) => e.meta?.asset },
   quarantine: { ask: ['test.quarantine_proposed'], answer: ['test.quarantined'], key: (e) => e.meta?.test, answerOk: (e) => e.agent !== 'harness' },
 };
-const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export const minWaits = (env = process.env) => (Number(env.STUDIO_DECISION_MIN_N) >= 1 ? Math.round(Number(env.STUDIO_DECISION_MIN_N)) : 10);
 
 /** Person waits per action over the window: { action: [ms] }, and each autonomous decision's own wait. */

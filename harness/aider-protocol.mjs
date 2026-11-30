@@ -14,9 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { untrustedBlock } from './untrusted.mjs';
+import { num } from './helpers.mjs';
 
 export const AIDER_MAX_FILE_KB_DEFAULT = 200;
-const num = (v, d) => { const n = Number(v); return v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(n) ? n : d; };
 /** STUDIO_AIDER_MAX_FILE_KB: a tracked file bigger than this stays out of aider's map and chat unless the lane names it. */
 export const aiderMaxFileKb = (env = process.env) => { const n = num(env.STUDIO_AIDER_MAX_FILE_KB, AIDER_MAX_FILE_KB_DEFAULT); return n > 0 ? n : AIDER_MAX_FILE_KB_DEFAULT; };
 

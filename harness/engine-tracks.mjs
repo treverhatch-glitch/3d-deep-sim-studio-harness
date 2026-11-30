@@ -17,13 +17,10 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { landNeed } from './run-cost.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { splitPhantom, phantomNote } from './eol-only.mjs';
 import { addEngineWorktree, sparsePathsFor, sparseState, sparseLine, outsideSparse, widenHint, widenEngineWorktree, reapplySparse } from './engine-worktree.mjs';
-import { foldCase as fold, gitInDirOf, isOff as off, numSplit as num } from './helpers.mjs';
-
-// 2.86: fsafe's writeAtomic retries a rename Windows refuses for a moment (EPERM/EBUSY); a bare rename killed a session's launch (setEngineTask).
-const writeJson = (f, v) => { writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
+import { foldCase as fold, gitInDirOf, isOff as off, num } from './helpers.mjs';
 
 /** The settings every engine lane may tune itself. Each: { what, check(value) -> { ok, value, why } }. */
 export const TUNE_KEYS = {

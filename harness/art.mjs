@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { isAgent } from './ask.mjs';
-import { doneExit as done, flagValueOf, nowIso as now, positionalOf } from './helpers.mjs';
+import { doneExit as done, flagValueOf, nowIso as now, positionalOf, relPosix, sha256File } from './helpers.mjs';
 
 export const DESIGNS = path.join(REPO_ROOT, 'studio', 'art', 'designs.json');
 export const ART_REFS = path.join(REPO_ROOT, 'studio', 'art', 'references.json');
@@ -25,7 +25,7 @@ const LOG = path.join(REPO_ROOT, 'studio', 'decisions', 'decided-without-you.md'
 export const KINDS = ['style', 'asset', 'concept'];
 export const IMAGE = /\.(png|jpe?g|webp|gif|svg)$/i;
 export const MODEL = /\.(glb|gltf)$/i;
-const rel = (abs) => path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+const rel = (abs) => relPosix(REPO_ROOT, abs);
 export const numberOf = (d) => Number(String(d.asset || d.id).slice(2));
 
 export function readDesigns() {
@@ -141,8 +141,7 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
     const { readBible, writeBible } = await import('./bible.mjs');
     const b = readBible();
     if (b) {
-      const { sha256 } = await import('./assets.mjs');
-      b.artReference = { design: d.id, file: d.file, sha256: sha256(path.join(REPO_ROOT, d.file)), approvedBy: by, at: now() };
+      b.artReference = { design: d.id, file: d.file, sha256: sha256File(path.join(REPO_ROOT, d.file)), approvedBy: by, at: now() };
       writeBible(b);
       out.next = `${d.file} is now the game's art reference, written into the Game Bible. Art and renderer work is checked against it.`;
     } else out.next = 'Approved. There is no Game Bible yet; it becomes the art reference once intake writes one (approve it again then).';

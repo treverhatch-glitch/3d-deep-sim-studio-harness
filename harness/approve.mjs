@@ -26,7 +26,8 @@ import { matchAny, matchAnyFold } from './merge-lane.mjs';
 import { protectRoot, trustedEnv, mainRootTrust } from './gate-trust.mjs';
 import { TOOLCHAIN_GLOBS, toolchainProtected } from './test-toolchain.mjs';
 import { gitEnv, gitRedirects, gitRedirectsWhy } from './gate-env.mjs';
-import { argAfterOf, readJsonOrNull as read } from './helpers.mjs';
+import { argAfterOf } from './helpers.mjs';
+import { readJson as read } from './fsafe.mjs';
 
 export const OWNER_PUB_REL = 'studio/keys/owner-ed25519.pub.pem';
 export const APPROVALS_REL = 'studio/approvals';

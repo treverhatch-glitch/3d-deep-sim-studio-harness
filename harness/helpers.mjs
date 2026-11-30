@@ -1,10 +1,12 @@
-// Small helpers that several harness and scripts files need, kept once. Rules since 3.2:
-//  - one helper per job: a local copy that differs only in a buffer size, a default or a name uses the helper here;
-//    a difference that a call site depends on stays its own export and says so in its comment;
-//  - node: built-ins only, never an import from another harness file (a leaf: it cannot make a cycle); what needs
-//    the safe file writes is in harness/fsafe.mjs (readJson, writeJson);
-//  - a helper that read one local constant of its file is a factory taking it (flagOf(argv));
-//  - a file that must load alone keeps its own copy (hooks-upgrade-hint, upgrade-baseline, upgrade-preflight).
+/**
+ * Small helpers that several harness and scripts files need, kept once. Rules since 3.2:
+ *  - one helper per job: a local copy that differs only in a buffer size, a default or a name uses the helper here;
+ *    a difference that a call site depends on stays its own export and says so in its comment;
+ *  - node: built-ins only, never an import from another harness file (a leaf: it cannot make a cycle); what needs
+ *    the safe file writes is in harness/fsafe.mjs (readJson, writeJson);
+ *  - a helper that read one local constant of its file is a factory taking it (flagOf(argv));
+ *  - a file that must load alone keeps its own copy (hooks-upgrade-hint, upgrade-baseline, upgrade-preflight).
+ */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -281,3 +283,9 @@ export const slash = (p) => String(p ?? '').replace(/\\/g, '/');
 
 // A promise that resolves after ms.
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The sha-256 hex of a file's bytes (throws if unreadable).
+export const sha256File = (f) => sha256Hex(fs.readFileSync(f));
+
+// "HH:MM" of a time in UTC.
+export const hhmmUtc = (ms) => new Date(ms).toISOString().slice(11, 16);

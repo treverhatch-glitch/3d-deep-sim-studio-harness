@@ -13,13 +13,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { agentOnPermission } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
-import { flagOf, quoteArg as q } from './helpers.mjs';
+import { flagOf, quoteArg as q, sha256File as sha } from './helpers.mjs';
 
 export const MODEL_EXT = ['.glb', '.gltf', '.fbx', '.obj', '.blend', '.dae', '.usd', '.usdz'];
 export const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.tga', '.ktx2', '.exr', '.hdr'];
@@ -250,7 +249,6 @@ export function manifestRows(root, cfg) {
   return by;
 }
 
-const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 /** A game dev's recorded yes for a share-alike licence on this file at this checksum (asset.licence_yes). */
 export function licenceYes(rel, hash) {

@@ -11,7 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT } from './event.mjs';
-import { isOff as off, readJsonOrNull as readJson } from './helpers.mjs';
+import { isOff as off } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 /** The one table: gate id -> track (or tracks). studio/gates.json "track" on a gate wins. */
 export const GATE_TRACKS = Object.freeze({

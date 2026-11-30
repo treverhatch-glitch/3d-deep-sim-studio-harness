@@ -73,13 +73,13 @@ import { sessionOutcome, parkIfNoWork, holdIfSameRefusal } from './session-outco
 import { freeRoads } from './no-work-road.mjs';
 import { PLANNING_OUTCOME_ROLES, boardEventsBy } from './wake-gate.mjs';
 import { startRefusal, sameBlocker, recordAttempt } from './attempts.mjs';
-import { sleepMs, writeAtomic } from './fsafe.mjs';
+import { sleepMs, writeAtomic, readJson } from './fsafe.mjs';
 import { selfIdentity, spawnedIdentity, pidAlive, recordAlive, pidExists, readStarts, sameProcess, liveAs } from './proc-identity.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { vertexModel, vertexConfigured, ensureProxy, proxyBase, sessionKey, sessionUsage, overPromptCap, promptCap } from './vertex.mjs';
 import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
-import { flagOf, jsonFileOf, readJsonOrNull as readJson, roleKey } from './helpers.mjs';
+import { flagOf, jsonFileOf, roleKey } from './helpers.mjs';
 
 export const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
 const HEARTBEAT_MS = Number(process.env.STUDIO_HEARTBEAT_SEC || 120) * 1000;

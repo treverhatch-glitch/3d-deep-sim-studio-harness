@@ -42,7 +42,7 @@ import { engineTask, engineRepo, engineTarget, configuredEngines } from './engin
 import { pathTracks, missingTracks } from './gate-tracks.mjs';
 import { visualCheckRows } from './visual-check.mjs';
 import { anchorCheckRows } from './anchors.mjs';
-import { gitInDirOf, isSha40 as isSha } from './helpers.mjs';
+import { gitInDirOf, hhmmUtc, isSha40 as isSha } from './helpers.mjs';
 import { landings } from './landings.mjs';
 
 /** Which part of the game a task touches (task add --part sim|renderer|both); null when not said. */
@@ -527,7 +527,7 @@ export function lastFullRecord() {
   }
 }
 
-const hhmm = (ms) => `${new Date(ms).toISOString().slice(11, 16)} UTC`;
+const hhmm = (ms) => `${hhmmUtc(ms)} UTC`;
 /** Who ran the studio-wide full verify: the owner whose own record (.studio/gates/<owner>-full.json) is the same run. */
 function studioRecordOwner(rec) {
   try {

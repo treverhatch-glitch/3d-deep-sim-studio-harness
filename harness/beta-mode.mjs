@@ -13,14 +13,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { canonicalBytes } from './hash.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { mainCheckout, ownerPubAt, proxyShell, inLane } from './owner-proxy.mjs';
 import { WORKER_NAME as WORKER, AGENT_SHELL, mayDecide, actorOf, recordTier, decisionClass, outsideSigners, selfNamingShell } from './permission.mjs';
 import { OWNER_ONLY_ACTIONS, ownerOnlyAction, ownerOnlyWhy } from './owner-acts.mjs';
-import { optValueOf, shortIso16 as short } from './helpers.mjs';
+import { git, optValueOf, shortIso16 as short } from './helpers.mjs';
 
 export const BETA_REL = 'studio/beta.json';
 export const BETA_ROLES = ['producer', 'director'];
@@ -28,7 +27,6 @@ export const BETA_ROLES = ['producer', 'director'];
 // publishing outside the PC, an owner tool, turning beta mode off.
 export const BETA_NEVER = OWNER_ONLY_ACTIONS;
 const FIELDS = ['on', 'by', 'at', 'why', 'agents', 'roles'];
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true });
 const body = (d) => Object.fromEntries(FIELDS.map((k) => [k, d?.[k]]));
 const keyPath = (env) => env.STUDIO_OWNER_KEY || path.join(os.homedir(), '.studio-owner', 'owner-ed25519.pem');
 

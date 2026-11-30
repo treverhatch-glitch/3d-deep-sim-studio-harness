@@ -16,7 +16,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { ask } from './ask.mjs';
-import { jsonFileOf, numFiniteFirst as num, readJsonOrNull as readJson, writeJsonPretty as writeJson } from './helpers.mjs';
+import { jsonFileOf, num } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const CHANGES_DIR = path.join(REPO_ROOT, 'studio', 'changes');
 const LADDER_FILE = path.join(CHANGES_DIR, 'ladder.json');
