@@ -462,7 +462,9 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 2.86: a land script told STUDIO_LAND_PROBE=1 (land nothing) says it honoured that: an output line "[land-probe] honoured", or
   // "probe": true in its stage report. The engine train runs by-name steps on lanes only for a script that said so.
   const probeAck = env.STUDIO_LAND_PROBE === '1' && (/^\[land-probe\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.probe === true; } catch { return false; } })());
-  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(infra ? { infra } : {}), ...(failures.length ? { failures } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
+  // 3.20: a run told STUDIO_QUARANTINE says it left those tests out: "[quarantine] honoured", or "quarantine": true in its report.
+  const quarantineAck = Boolean(env.STUDIO_QUARANTINE) && (/^\[quarantine\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.quarantine === true; } catch { return false; } })());
+  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(infra ? { infra } : {}), ...(failures.length ? { failures } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
 
   function finish(res) {
     const full = { ...res, engine, ms: Date.now() - t0, ...(ranAt ? { waitMs: ranAt - t0 } : {}), ...(task ? { task } : {}), ...(br ? { branch: br } : {}), ...(many ? { branches: many } : {}), at: new Date().toISOString() };

@@ -1,0 +1,194 @@
+/**
+ * qa/selftest-320t.mjs — 3.20 (t): a red that is no lane's fault costs minutes, not hours. The pure steps (engine-steps.mjs)
+ * are checked directly; a stand-in engine studio (a made-up repo, one gate, a land stub that runs tests by name, honours
+ * STUDIO_LAND_PROBE and STUDIO_QUARANTINE) drives real trains. A "test" is a file in the tree: red-<N>.txt fails
+ * Game.Tests.<N>; slow-<N>.txt times out except in a by-name retry; slowred-<N>.txt always times out.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { eventsOf as eventsFileOf, eventTypesOf, fileUrlOf, fwd, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, queueUnityOf, readRunsJsonl as runsOf, writeIn as write } from './kit.mjs';
+
+export async function selftest320T({ dir, report, tmpRoot }) {
+  const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const g = gitUserCrlfOf(gEnvOf(ident));
+  const guard = guardCap3000Of(report);
+  const T = path.join(tmpRoot, `s320t-${process.pid}`);
+  fs.mkdirSync(T, { recursive: true });
+
+  // ================= pure steps =================
+  const { nextStep, bisectPlan } = await import(pathToFileURL(path.join(dir, 'harness', 'engine-steps.mjs')).href);
+  const red = (failures, extra = {}) => ({ kind: 'land', group: ['A', 'B', 'C'], status: 'red', failures, ...extra });
+  const probeR = (status, failures = []) => ({ kind: 'probe', group: [], status, failures, check: true, byName: true });
+  const lanes = ['A', 'B', 'C'];
+  const s = {
+    first: nextStep({ lanes, results: [red(['X'])], ties: null, byNameOk: true, targetCheck: true }),
+    ties: nextStep({ lanes, results: [red(['X'])], byNameOk: true, targetCheck: true }),
+    old: nextStep({ lanes, results: [red(['X'])], ties: null, byNameOk: true }),
+    suspect: nextStep({ lanes, results: [red(['X'])], ties: { suspect: 'B', tied: ['B'], untied: ['A', 'C'] }, byNameOk: true, targetCheck: true }),
+    noNames: nextStep({ lanes, results: [red([])], ties: null, byNameOk: true, targetCheck: true }),
+    stop: nextStep({ lanes, results: [red(['X']), probeR('red', ['X'])], ties: null, byNameOk: true, targetCheck: true }),
+    mixed: nextStep({ lanes, results: [red(['X', 'Y']), probeR('red', ['X'])], ties: null, byNameOk: true, targetCheck: true }),
+    past: nextStep({ lanes, results: [red(['X']), probeR('red', ['X'])], ties: null, byNameOk: true, targetCheck: true, targetRedMode: 'past', pastOk: true }),
+    pastNo: nextStep({ lanes, results: [red(['X']), probeR('red', ['X'])], ties: null, byNameOk: true, targetCheck: true, targetRedMode: 'past', pastOk: false }),
+    green: nextStep({ lanes, results: [red(['X']), probeR('pass')], ties: null, byNameOk: true, targetCheck: true }),
+    oneLane: nextStep({ lanes: ['A'], results: [{ kind: 'land', group: ['A'], status: 'red', failures: ['X'] }], byNameOk: true, targetCheck: true }),
+  };
+  await guard('3.20 (t1) nextStep with targetCheck: a red on tests no single branch is tied to runs those tests once by name on the target alone (a probe with check) before any narrowing; ties are worked out first; a suspect, a red with no names, or no targetCheck keep the old order; one lane is checked too (fails before this change: the search by land runs started at once)', () => [
+    s.first.step === 'probe' && s.first.check && s.first.tests.join() === 'X' && s.first.run === 'name' && !s.first.lands && s.ties.step === 'ties'
+      && s.old.step === 'bisect' && s.suspect.step === 'without' && s.noNames.step !== 'probe' && s.oneLane.step === 'probe',
+    JSON.stringify(s)]);
+  await guard('3.20 (t2) nextStep after the check: red on the target: wait-target with proof "check" ("stop"), naming the other failing tests it did not judge; "past" with pastOk: a known-red land run of all lanes with those tests quarantined (complete, lands), else "stop"; green: the search goes on exactly as without the check (fails before this change: no check result was read)', () => [
+    s.stop.step === 'wait-target' && s.stop.proof === 'check' && s.stop.group.join() === 'A,B,C' && s.mixed.step === 'wait-target' && s.mixed.others.join() === 'Y'
+      && s.past.step === 'known-red' && s.past.quarantine && s.past.known.join() === 'X' && s.past.run === 'complete' && s.pastNo.step === 'wait-target'
+      && JSON.stringify(s.green) === JSON.stringify(s.old),
+    JSON.stringify(s)]);
+  const fmt = (o) => bisectPlan(o).map((x) => `${x.step}:${x.group.join('+')}:${x.status || x.cause || ''}`).join(' | ');
+  const bp = { tred: fmt({ lanes: ['A', 'B', 'C', 'D'], targetRed: true, targetCheck: true }), green: fmt({ lanes: ['A', 'B', 'C', 'D'], red: ['B'], targetCheck: true }), old: fmt({ lanes: ['A', 'B', 'C', 'D'], red: ['B'] }) };
+  await guard('3.20 (t3) bisectPlan: a test red on the target alone costs one land run and one run by name, no lane handed back (the 3.1 day: four lanes handed back); with the target green the plan is today\'s with one by-name run more (fails before this change: no check step)', () => [
+    bp.tred === 'land:A+B+C+D:red | probe::red | wait-target:A+B+C+D:' && bp.green === bp.old.replace('land:A+B+C+D:red | ', 'land:A+B+C+D:red | probe::pass | '),
+    JSON.stringify(bp)]);
+
+  // ================= a stand-in studio =================
+  const clean = {};
+  for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
+  if (process.platform === 'win32') for (const k of Object.keys(process.env)) if (/^(SystemRoot|windir|SystemDrive|ComSpec|PATHEXT|PATH|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ALLUSERSPROFILE|PUBLIC|ProgramFiles|ProgramFiles\(x86\)|ProgramW6432|CommonProgramFiles|CommonProgramW6432|PSModulePath|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|OS|COMPUTERNAME|HOMEDRIVE|HOMEPATH|USERNAME)$/i.test(k)) clean[k] = process.env[k];
+  const base = {
+    ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
+    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '1', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off',
+    STUDIO_HEAVY_SLOTS: '1', STUDIO_ENGINE_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off',
+    STUDIO_ENGINE_KILLED_RETRY_SEC: '0', STUDIO_UNITY_EDITMODE_PLAN: 'off', STUDIO_ENGINE_FULL_LAND_HOURS: 'off', STUDIO_DISK_MIN_FREE_GB: '0',
+    STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-320t-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
+  };
+  const S = path.join(tmpRoot, `320t-studio-${process.pid}`);
+  fs.cpSync(dir, S, { recursive: true, filter: (src) => !/[\\/](\.git|\.lanes|node_modules)$/.test(src) });
+  for (const x of ['.studio', 'studio/beta.json', 'studio/task-holds.json', 'studio/engine', 'studio/game.json', 'studio/mode.json']) fs.rmSync(path.join(S, x), { recursive: true, force: true });
+  fs.mkdirSync(path.join(S, '.studio'), { recursive: true });
+  const setEngines = (engines) => write(S, 'studio/game.json', `${JSON.stringify({ engines }, null, 2)}\n`);
+  setEngines({});
+  g(S, 'init', '-q', '-b', 'main'); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'studio', '--no-verify');
+  const evFile = path.join(S, '.studio', 'events-320t.jsonl');
+  const envOf = (extra = {}) => ({ ...base, AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S, ...extra });
+  const evs = eventTypesOf(eventsFileOf(evFile));
+  const u = fileUrlOf(S);
+  const TRAIN = `import { runUnityTrain } from ${u('harness/unity-train.mjs')};
+const handed = []; const logs = [];
+const r = await runUnityTrain({ root: process.cwd(), log: (m) => logs.push(String(m)), deps: { handBack: (lane) => handed.push(lane.task) } });
+console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: (r.dropped || []).map((d) => d.task), handed, waitTarget: r.waitTarget || null, targetCheck: r.targetCheck || null, logs }));`;
+  const train = (env = {}) => {
+    const f = path.join(S, '.probe-320t.mjs');
+    fs.writeFileSync(f, TRAIN);
+    const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, env: envOf(env), encoding: 'utf8', timeout: 300000 });
+    const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
+    try { return JSON.parse(l); } catch { return { _raw: out(r).slice(-2500) }; }
+  };
+  const engineCli = (...a) => spawnSync(process.execPath, [path.join(S, 'harness', 'engine.mjs'), ...a], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 });
+  const status = () => out(spawnSync(process.execPath, [path.join(S, 'harness', 'task.mjs'), 'train', 'status', '--engine', 'unity'], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 }));
+  const reset = () => { for (const x of ['train', 'engine', 'gates', 'tmp', 'locks', 'heavy']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const readJ = (rel) => { try { return JSON.parse(fs.readFileSync(path.join(S, rel), 'utf8')); } catch { return null; } };
+  const next = () => { try { return fs.readFileSync(path.join(S, 'studio', 'NEXT.md'), 'utf8'); } catch { return ''; } };
+
+  const stub = path.join(T, 'land-stub.mjs');
+  fs.writeFileSync(stub, `import fs from 'node:fs'; import { spawnSync } from 'node:child_process';
+const [gw, ctl, ...srcs] = process.argv.slice(2);
+const E = process.env;
+const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: gw, encoding: 'utf8', windowsHide: true });
+const before = git('rev-parse', 'HEAD').stdout.trim();
+const rec = { srcs, probe: E.STUDIO_LAND_PROBE ?? null, named: E.STUDIO_LAND_RETRY_TESTS || null, retry: E.STUDIO_LAND_RETRY || null, q: E.STUDIO_QUARANTINE || null, qf: E.STUDIO_QUARANTINE_FILE ? fs.readFileSync(E.STUDIO_QUARANTINE_FILE, 'utf8') : null };
+const done = (code) => { fs.appendFileSync(ctl + '-runs.jsonl', JSON.stringify({ ...rec, code }) + '\\n'); process.exit(code); };
+for (const s of srcs) if (git('merge', '-q', '--no-ff', '-m', 'land ' + s, 'refs/heads/' + s).status !== 0) { git('merge', '--abort'); git('reset', '-q', '--hard', before); done(2); }
+if (E.STUDIO_LAND_RESULT) fs.writeFileSync(E.STUDIO_LAND_RESULT, JSON.stringify({ gates: { tests: { status: 'pass', seconds: 1 } } }));
+const named = E.STUDIO_LAND_RETRY_TESTS ? E.STUDIO_LAND_RETRY_TESTS.split(';') : null;
+const q = (E.STUDIO_QUARANTINE || '').split(';').filter(Boolean);
+if (q.length) console.log('[quarantine] honoured');
+if (E.STUDIO_LAND_PROBE === '1') console.log('[land-probe] honoured');
+const tests = git('ls-tree', '--name-only', 'HEAD').stdout.split('\\n').map((f) => /^(red|slow|slowred)-(.+)\\.txt$/.exec(f.trim())).filter(Boolean).map((m) => ({ kind: m[1], name: 'Game.Tests.' + m[2] }));
+const fails = tests.filter((t) => (!named || named.includes(t.name)) && !q.includes(t.name) && (t.kind !== 'slow' || !E.STUDIO_LAND_RETRY));
+rec.fails = fails.map((t) => t.name);
+for (const t of fails) console.log('Failed : ' + t.name + '\\n  ' + (t.kind === 'red' ? 'Expected: 1  But was: 2' : 'Test exceeded Timeout value of 900000ms'));
+if (fails.length) console.log(fails.length + ' test(s) failed');
+if (fails.length || E.STUDIO_LAND_PROBE === '1') git('reset', '-q', '--hard', before);
+done(fails.length ? 1 : 0);
+`);
+  let rn = 0;
+  const repo = (lanesOf, onTarget = {}) => {
+    const R = path.join(T, `repo-${++rn}`); const GW = path.join(T, `gate-${rn}`);
+    fs.mkdirSync(R, { recursive: true });
+    g(R, 'init', '-q', '-b', 'port/main'); write(R, 'base.txt', 'base\n');
+    for (const [f, t] of Object.entries(onTarget)) write(R, f, t);
+    g(R, 'add', '-A'); g(R, 'commit', '-qm', 'start');
+    g(R, 'checkout', '-q', '-b', 'dev');
+    g(R, 'worktree', 'add', '-q', GW, 'port/main');
+    const heads = {};
+    for (const [br, files] of Object.entries(lanesOf)) {
+      g(R, 'checkout', '-q', '-B', br, 'port/main');
+      for (const [f, t] of Object.entries(files)) write(R, f, t);
+      g(R, 'add', '-A'); g(R, 'commit', '-qm', `${br} work`);
+      heads[br] = g(R, 'rev-parse', br).stdout.trim();
+      g(R, 'checkout', '-q', 'dev');
+    }
+    return { R, GW, heads };
+  };
+  const four = (b = {}, onTarget = {}) => repo({ 'feat/a': { 'a.txt': 'a\n' }, 'feat/b': { 'b.txt': 'b\n', ...b }, 'feat/c': { 'c.txt': 'c\n' }, 'feat/d': { 'd.txt': 'd\n' } }, onTarget);
+  const cfgOf = (E, ctl, extra = {}) => ({ land: `node "${fwd(stub)}" "${fwd(E.GW)}" "${fwd(ctl)}" {branch}`, target: 'port/main', cwd: fwd(E.R), gateWorktree: fwd(E.GW), timeoutMin: 5, rules: false, batchMax: 4, landProbe: true, board: false, ...extra });
+  const queue = queueUnityOf(S);
+  const Q = [['T-001', 'feat/a'], ['T-002', 'feat/b'], ['T-003', 'feat/c'], ['T-004', 'feat/d']];
+  const queued = () => (readJ('.studio/train/unity-queue.json') || []).map((e) => e.task).join();
+  const probes = (ctl) => runsOf(ctl).filter((x) => x.probe === '1' && x.srcs.length === 1 && /-target$/.test(x.srcs[0]));
+  const fixTasks = () => (next().match(/Fix: port\/main is red by itself/g) || []).length;
+
+  // ---- R1, "stop": the test is red on the target itself ----
+  {
+    reset();
+    const E = four({}, { 'red-Shared.txt': 'x\n' });
+    const ctl = path.join(T, 'ctl-r1');
+    setEngines({ unity: cfgOf(E, ctl) });
+    queue(E, Q);
+    const a = train();
+    const runs = runsOf(ctl);
+    const tr = readJ('.studio/engine/unity-target-red.json');
+    const page = evs(/^engine\.red_on_target$/)[0];
+    const st = status();
+    await guard('3.20 (t4) R1 "stop": a 4-lane batch red on a test the target itself fails: one land run, then ONE run of that test by name on the target alone (STUDIO_LAND_PROBE=1, no branch), red; no lane handed back, all four stay queued; the fix task is filed (source blame) and the page names the test, the task and the exact quarantine command; train status says it (fails before this change: the by-name search handed lanes back one by one)', () => [
+      !a.handed?.length && !a.landed?.length && queued() === 'T-001,T-002,T-003,T-004' && runs.length === 2 && probes(ctl).length === 1 && probes(ctl)[0].named === 'Game.Tests.Shared'
+        && tr?.reds?.length === 1 && tr.reds[0].source === 'blame' && fixTasks() === 1 && /quarantine add --engine unity --test "Game\.Tests\.Shared" --why "red on the target alone" --task [A-Z]+-\d+ --by <you>/.test(page?.msg || '')
+        && /check of the target alone: port\/main alone \(no branch\) is red on Game\.Tests\.Shared: no lane is handed back/.test(st),
+      JSON.stringify({ a, runs, tr, page, st: st.slice(-1500) }).slice(0, 3000)]);
+    write(E.GW, 'other.txt', 'moved\n'); g(E.GW, 'add', '-A'); g(E.GW, 'commit', '-qm', 'an unrelated commit on the target');
+    const b = train();
+    await guard('3.20 (t5) R1: the target moved but is still red on the same test: the next train checks again, hands back nobody and files no second fix task (fails before this change: no check, no task)', () => [
+      !b.handed?.length && fixTasks() === 1 && probes(ctl).length === 2 && (readJ('.studio/engine/unity-target-red.json')?.reds || []).length === 1,
+      JSON.stringify({ b, n: fixTasks() }).slice(0, 2500)]);
+  }
+  // ---- R1, "past": the land script honours the quarantine list ----
+  {
+    reset();
+    const E = four({}, { 'red-Shared.txt': 'x\n' });
+    const ctl = path.join(T, 'ctl-r1p');
+    setEngines({ unity: cfgOf(E, ctl, { targetRed: 'past' }) });
+    queue(E, Q);
+    const a = train();
+    const runs = runsOf(ctl);
+    const last = runs[runs.length - 1];
+    await guard('3.20 (t6) R1 "past": after the red check of the target the batch lands again with the test quarantined for this train (STUDIO_QUARANTINE and STUDIO_QUARANTINE_FILE name it; the stub says "[quarantine] honoured"): all four land, nobody is handed back, three runs in all (fails before this change: lanes handed back)', () => [
+      a.landed?.join() === 'T-001,T-002,T-003,T-004' && !a.handed?.length && runs.length === 3 && probes(ctl).length === 1 && last.q === 'Game.Tests.Shared' && last.qf === 'Game.Tests.Shared\n' && last.code === 0,
+      JSON.stringify({ a, runs }).slice(0, 3000)]);
+  }
+  // ---- R1, the target green: the search as today ----
+  {
+    reset();
+    const E = four({ 'red-OnlyB.txt': 'x\n' });
+    const ctl = path.join(T, 'ctl-r1g');
+    setEngines({ unity: cfgOf(E, ctl) });
+    queue(E, Q);
+    const a = train();
+    await guard('3.20 (t7) R1 with the target green: the check runs the red test once on the target alone (green), then the search goes on as before: T-002 handed back, the other three land (fails before this change: no check run)', () => [
+      a.handed?.join() === 'T-002' && a.landed?.slice().sort().join() === 'T-001,T-003,T-004' && probes(ctl).length === 1 && probes(ctl)[0].code === 0,
+      JSON.stringify({ a, runs: runsOf(ctl) }).slice(0, 3000)]);
+  }
+  void engineCli;
+
+  try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
+  try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
+}

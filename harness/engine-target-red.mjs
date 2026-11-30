@@ -4,7 +4,8 @@
  *                   adds one engine-porter task (unless one for this red is still open) and one warn event
  *   targetRedSeen   a run's evidence: an entry goes when a green run ran all its tests, stays (new redAt) when a run was red
  *                   on one, and goes by age when no run was red on it for engines.<x>.knownRedDays (default 7) and 5 land runs
- *   targetRedLine   the `train status` line for an open task: its age and source
+ *   targetRedLine   the `train status` line for an open task: its age and source; the last train's target check
+ *   targetCheckSay  3.20: what a train says when its check of the target alone was red (the page, with the quarantine command)
  * Record: .studio/engine/<engine>-target-red.json, { reds: [{ key, task, at, source, tests, redAt?, runs? }] }. Two lists of
  * test names are the same red when half or more of the shorter list is in the other. STUDIO_ENGINE_TARGET_RED_TASK=off turns it off.
  * Never throws: a task that cannot be filed is one warn event and the train goes on.
@@ -78,6 +79,23 @@ export function targetRedSeen(root, engine, { source = 'a run', green = false, a
   } catch { return []; /* kept until next time */ }
 }
 
-export function targetRedLine(root, engine) {
-  try { const r = load(root, engine).find((x) => isOpen(root, x.task)); return r ? `Target red: ${r.task} (${(r.tests || []).length} test(s), from ${r.source}, ${Math.max(0, Math.floor((Date.now() - Date.parse(r.at)) / DAY))} day(s) old, since ${String(r.at).slice(0, 16)}${r.redAt ? `, last red ${String(r.redAt).slice(0, 10)}` : ''})` : ''; } catch { return ''; }
+export function targetRedLine(root, engine, last = null) {
+  const L = [];
+  try { const r = load(root, engine).find((x) => isOpen(root, x.task)); if (r) L.push(`Target red: ${r.task} (${(r.tests || []).length} test(s), from ${r.source}, ${Math.max(0, Math.floor((Date.now() - Date.parse(r.at)) / DAY))} day(s) old, since ${String(r.at).slice(0, 16)}${r.redAt ? `, last red ${String(r.redAt).slice(0, 10)}` : ''})`); } catch { /* none */ }
+  if (last?.targetCheck?.say) L.push(`Last train's check of the target alone: ${last.targetCheck.say}`);
+  return L.join('\n');
+}
+
+/** The quarantine command a person runs for these tests (harness/engine-quarantine.mjs). */
+export const quarantineCommand = (engine, tests, task) => tests.map((t) => `npm run engine -- quarantine add --engine ${engine} --test "${t}" --why "red on the target alone"${task ? ` --task ${task}` : ''} --by <you>`).join('\n');
+
+/** 3.20: the check of the target alone was red: the fix task (once per red), and the texts for the log, the event and the page. */
+export function targetCheckSay(root, { engine, target, tests, others = [], lanes = [], train, past = false }) {
+  const filed = targetRedTask(root, { engine, target, source: 'blame', tests, why: `a run of the red's tests by name on ${target} alone is red`, train });
+  const task = filed?.task || null;
+  const names = `${tests.slice(0, 3).join(', ')}${tests.length > 3 ? ', ...' : ''}`;
+  const line = `${target} alone (no branch) is red on ${names}: no lane is handed back for ${tests.length === 1 ? 'it' : 'them'}${task ? ` (fix task ${task}${filed.already ? ', already open' : ''})` : ''}`;
+  const next = past ? 'the batch lands again with them quarantined for this train (engines.' + engine + '.targetRed "past")' : `${lanes.join(', ')} stay queued until ${target} moves or the test(s) are quarantined (engines.${engine}.targetRed "stop")${others.length ? `; ${others.slice(0, 3).join(', ')} (red with the lanes, not on the target) ${others.length === 1 ? 'was' : 'were'} not judged` : ''}`;
+  const page = `${line}. ${next}. To let lanes land past ${tests.length === 1 ? 'it' : 'them'} until the fix lands (owner-level):\n${quarantineCommand(engine, tests.slice(0, 5), task)}`;
+  return { task, line: `${line}; ${next}`, page };
 }

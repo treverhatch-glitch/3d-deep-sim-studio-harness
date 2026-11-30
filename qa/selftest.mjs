@@ -5598,6 +5598,14 @@ if (inShard('selftest-310l')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (t): a red that is no lane's fault: the target checked first, timeout-only retry, quarantine, the check ahead names its tests.
+if (inShard('selftest-320t')) {
+  const dir = copyRepo();
+  const { selftest320T } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320t.mjs')).href);
+  await selftest320T({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

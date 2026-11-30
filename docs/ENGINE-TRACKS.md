@@ -747,3 +747,26 @@ Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downl
   in a temp folder (`new-studio` cloned from this checkout, `setup`, `new-game`), has the scripted rehearsal agent do one
   task, and lands a second task, built in a lane copy, on the new studio's main with the train. It needs `npm ci` (the
   new studio installs its own packages) and nothing else; no model is called.
+
+## A red that is no lane's fault (3.20)
+
+On 3.1.0 one studio lost a day to reds no lane caused: a test red on the target itself handed four good lanes back in 70
+minutes, and a test that failed only by its own time cap under train load cost six hours of slices and blame.
+
+### The target is checked before any lane is blamed
+
+When a land run is red on tests that no single branch is tied to (the blame plan is the search by land runs, or the
+batch without the one suspect was red too), the train first runs those tests **once by name on the target alone**
+(no branch, `STUDIO_LAND_PROBE=1`, the failing names in `STUDIO_LAND_RETRY_TESTS`): event
+`task.train.<x>.target_check`. A one-lane batch is checked the same way before it is handed back. Green: the search goes
+on exactly as before. Red: no lane is handed back for those tests; the train files one fix task per distinct red
+(`harness/engine-target-red.mjs`, source `blame`), says so in one line, and then follows `engines.<x>.targetRed`:
+
+| value | what the train does |
+| --- | --- |
+| `"stop"` (default) | ends the round: the lanes stay queued in place (they wait until the target moves or the tests are quarantined); one page to the planner (`engine.red_on_target`) names the tests, the fix task and the exact `npm run engine -- quarantine add ...` command. Other failing tests of that red that the target does not fail are named and not judged in this train. |
+| `"past"` | lands the batch again with those tests quarantined **for this train only** (`STUDIO_QUARANTINE`, below), when the land script honours the quarantine list; a land script that said it does not (its last told run did not print `[quarantine] honoured`) gets `"stop"`. Red again on other tests: the search goes on with those. |
+
+The check costs one by-name run per train. A red whose tests the land script cannot be told by name (none named, more
+than 50, or a name not safe on a command line) keeps the old order, and `train status` says why on the line
+"Last train's check of the target alone". `npm run engine -- bisect-plan --target-red` shows the plan.
