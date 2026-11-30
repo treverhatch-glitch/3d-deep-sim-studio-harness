@@ -545,7 +545,7 @@ shard's key.
   reads and that changes its result). Never the whole environment: another `STUDIO_*` variable, a `.env` edit and
   `studio:reload-env` move no key. (`rules.env` values and `STUDIO_DOTNET`, which the harness puts into the command, still
   count.) The reason a shard ran again names what changed: "its command changed", "N file(s) it reads changed ...: a, b",
-  "setting NAME changed (rules.keyEnv)", "the git-ignored input files (rules.inputs) changed" or "a rules setting (...)
+  "setting NAME changed (rules.keyEnv)", "input folder X (e.g. <file>) changed" (the folder of `rules.inputs` whose files differ from the last green's) or "a rules setting (...)
   changed". Each kept green now notes its command, settings and inputs (hashed) for that; a green kept by 3.1 has no note,
   stays valid under the same key, and says "kept before 3.20, which did not note which" if it has to run again. A studio
   that sets no `keyEnv` keeps every 3.1 green: no full run is needed after the upgrade.

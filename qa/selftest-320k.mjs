@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { fileUrlOf as fileUrlRelSOf, fwd, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, writeIn as write } from './kit.mjs';
 
@@ -53,7 +54,7 @@ const n = () => { try { return fs.readFileSync(ctl, 'utf8').trim().split('\\n').
 const tip = String(spawnSync('git', ['rev-parse', 'port/main'], { cwd: repo, encoding: 'utf8', windowsHide: true }).stdout).trim();
 const cfg = rulesConfig('unity', { root, repo, ref: 'port/main' });
 const k = n(); const logs = [];
-const r = shardsRun({ engine: 'unity', repo, sha: tip, cfg, root, id: 'k', log: (m) => logs.push(m) });
+const r = shardsRun({ engine: 'unity', repo, sha: tip, cfg, from: [repo], root, id: 'k', log: (m) => logs.push(m) });
 const ran = fs.readFileSync(ctl, 'utf8').trim().split('\\n').filter(Boolean).slice(k).map((l) => JSON.parse(l).filter).sort();
 console.log(JSON.stringify({ ran, green: r.status === 'pass', logs: logs.filter((l) => /ran again/.test(l)).map((l) => l.replace(/^.*ran again: /, '')) }));`);
     const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, env: { ...base, STUDIO_MAIN_ROOT: S, ...env }, encoding: 'utf8', timeout: 400000 });
@@ -95,6 +96,33 @@ console.log(JSON.stringify({ ran, green: r.status === 'pass', logs: logs.filter(
     const h = warm({ TEST_FLAVOR: 'b' });
     await guard('3.20 (k5) a changed command runs every shard again, each line saying "its command changed" (and no longer "command, inputs or settings changed")', () => [
       h.ran.join() === all && h.logs.length === 4 && h.logs.every((l) => /^its command changed/.test(l)), J({ h })]);
+
+    // Two git-ignored input folders: a change under one names that folder, not "command, inputs or settings".
+    fs.appendFileSync(path.join(R, '.git', 'info', 'exclude'), 'Ext/\n');
+    write(R, 'Ext/one/a.bin', 'a1'); write(R, 'Ext/two/b.bin', 'b1');
+    setRules('', { inputs: ['Ext/one', 'Ext/two'] });
+    warm();
+    const i1 = warm();
+    write(R, 'Ext/two/b.bin', 'b2');
+    const i2 = warm();
+    await guard('3.20 (k7) when a git-ignored input folder (rules.inputs) changes, every shard runs again and each line names the folder: "input folder Ext/two (e.g. <path>) changed since its last green", not Ext/one and not "command, inputs or settings changed" (fails before: the line named no folder)', () => [
+      i1.ran.length === 0 && i2.ran.join() === all && i2.logs.length === 4 && i2.logs.every((l) => /^input folder Ext\/two \(e\.g\. [^)]*b\.bin\) changed since its last green/.test(l) && !/Ext\/one/.test(l)), J({ i1, i2 })]);
+
+    // The fingerprint of the inputs does not depend on which lane copies are listed, nor their order (a batch of 16, then 15).
+    const { inputsPrint, inputIndex } = await import(pathToFileURL(path.join(S, 'harness', 'engine-rules.mjs')).href);
+    const lanes = [];
+    for (let n = 0; n < 16; n += 1) {
+      const d = path.join(T, `lane${n}`);
+      g(R, 'worktree', 'add', '-q', '-b', `lane/${n}`, d);
+      write(d, 'Ext/one/a.bin', 'a1'); write(d, 'Ext/two/b.bin', 'b2');
+      lanes.push({ dir: d, sha: g(d, 'rev-parse', 'HEAD').stdout.trim() });
+    }
+    const icfg = { inputs: ['Ext/one', 'Ext/two'], pins: null };
+    const fp = (from) => `${inputsPrint(icfg, from)}|${JSON.stringify(inputIndex(icfg, from).map((x) => [x.name, x.digest]))}`;
+    const f16 = fp([R, ...lanes]);
+    const sets = { fifteen: [R, ...lanes.slice(1)], reversed: [R, ...lanes.slice().reverse()], plain: [R, ...lanes.map((l) => l.dir)], plain15: [R, ...lanes.slice(2).map((l) => l.dir)] };
+    await guard('3.20 (k6) the inputs fingerprint (and each input file digest) is the same for 16 lane copies, 15 of them, the copies in reverse order and the copies as plain folders, when no input file differs (it holds today: a lane drop alone does not move it; it moves only when the lanes\' rules.pins differ)', () => [
+      Object.values(sets).every((x) => fp(x) === f16), J(Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, fp(v) === f16])))]);
   } finally {
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
     try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
