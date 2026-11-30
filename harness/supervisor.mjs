@@ -22,7 +22,7 @@ import { poolPlan, builderOrder, builderKind, orderedRole, apiTool } from './api
 const poolPlanNow = (usage, live) => poolPlan({ usage, live });
 import { writeAtomic, readJson } from './fsafe.mjs';
 import { selfIdentity, pidAlive, pidExists, readStarts, sameProcess } from './proc-identity.mjs';
-import { codeStamp, restartHow, noticeNewCode, writeHandoff, takeHandoff, waitGone, oldCodeReport, systemdUnitFile, HANDOFF_FILE, RESTART_EXIT_CODE, RESTART_BY_HAND } from './code-stamp.mjs';
+import { codeStamp, restartHow, noticeNewCode, writeHandoff, takeHandoff, waitHandover, oldCodeReport, systemdUnitFile, HANDOFF_FILE, RESTART_EXIT_CODE, RESTART_BY_HAND } from './code-stamp.mjs';
 
 export const STATUS_FILE = path.join(STUDIO_STATE_DIR, 'supervisor.json');
 const STOP_FILE = path.join(STUDIO_STATE_DIR, 'supervisor-stop');
@@ -930,6 +930,7 @@ async function sessionCapNow(configured) {
 // top-level await). Re-exported for existing callers.
 export { ramCheck } from './ram.mjs';
 import { ramCheck } from './ram.mjs';
+import { queueNotice } from './comm-notice.mjs';
 import { flagOf, numFiniteFirst as num } from './helpers.mjs';
 
 /** Says so once per pass, as an event at most every STUDIO_RAM_NOTE_MIN (15) minutes while it stays low. */
@@ -958,10 +959,17 @@ async function main(argv) {
   if (afterPid) {
     const was = readStatus();
     const ident = Number(was?.pid) === afterPid ? was.identity : null;
-    if (!(await waitGone(afterPid, { alive: (p) => pidAlive(p, ident, { eperm: false }) }))) {
-      console.error(`[supervisor] the supervisor it takes over from (pid ${afterPid}) has not ended within 60 s: not starting a second one.`);
-      process.exit(1);
-    }
+    const limitMin = num(process.env.STUDIO_SUPERVISOR_HANDOVER_MIN, 10);
+    await waitHandover(afterPid, {
+      alive: (p) => pidAlive(p, ident, { eperm: false }),
+      limitMs: limitMin * 60000,
+      onLong: () => {
+        const msg = `The supervisor this one takes over from (pid ${afterPid}) has not ended within ${limitMin} min (STUDIO_SUPERVISOR_HANDOVER_MIN): this one waits as a watcher and starts the moment it is gone. Never two at once.`;
+        console.error(`[supervisor] ${msg}`);
+        try { emitEvent({ type: 'supervisor.handover_slow', agent: 'supervisor', to: 'producer', status: 'warn', msg, meta: { after: afterPid, limitMin } }); } catch { /* the console says it */ }
+        try { queueNotice({ key: `supervisor-handover:${afterPid}`, text: msg, root: REPO_ROOT }); } catch { /* the event stands */ }
+      },
+    });
     if (fs.existsSync(STOP_FILE)) {
       try { if (was) writeAtomic(STATUS_FILE, `${JSON.stringify({ ...was, status: 'stopped', stopReason: 'studio:stop was asked while it restarted on new code' }, null, 2)}\n`); } catch {}
       try { fs.rmSync(path.join(STUDIO_STATE_DIR, HANDOFF_FILE), { force: true }); } catch {}
@@ -1231,7 +1239,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // 2.95 (b): "Systems ON: n of m" per engine that sets engines.<x>.switches.
     const switchesNow = async () => { try { const l = await (await import('./switches.mjs')).switchesLines(); return l.length ? `\n${l.join('\n')}` : ''; } catch { return ''; } };
     const oldCode = () => { try { return oldCodeReport({ stateDir: STUDIO_STATE_DIR, installed: codeStamp({ root: REPO_ROOT }), alive: (p, id) => pidAlive(p, id, { eperm: false }) }).map((o) => ` Old code: ${o.line}.`).join(''); } catch { return ''; } };
-    console.log(s ? `${s.status === 'running' && alive(s) ? 'Running' : 'Not running'} since ${s.startedAt}${s.opts?.until ? ` until ${s.opts.until}` : ''}${s.stopReason ? `; stopped: ${s.stopReason}` : ''}. Sessions started: ${s.sessions}; tasks done: ${s.tasksDone}; tokens: ${(s.tokens || 0).toLocaleString()}. Last pass: ${s.last ? `${s.last.started.join(', ') || 'nothing started'}${s.last.why?.length ? ` (${s.last.why.join('; ')})` : ''}` : 'none'}${await yesWaitText()}${oldCode()}${await trainsNow()}${await pushNow()}${await switchesNow()}` : `The supervisor has not run here yet: npm run studio:start${await trainsNow()}${await pushNow()}${await switchesNow()}`);
+    console.log(s ? `${s.status === 'running' && alive(s) ? 'Running' : `No supervisor is running (the recorded pid ${s.pid || '?'} is gone). Start one: npm run studio:start. Last record: it ran`} since ${s.startedAt}${s.opts?.until ? ` until ${s.opts.until}` : ''}${s.stopReason ? `; stopped: ${s.stopReason}` : ''}. Sessions started: ${s.sessions}; tasks done: ${s.tasksDone}; tokens: ${(s.tokens || 0).toLocaleString()}. Last pass: ${s.last ? `${s.last.started.join(', ') || 'nothing started'}${s.last.why?.length ? ` (${s.last.why.join('; ')})` : ''}` : 'none'}${await yesWaitText()}${oldCode()}${await trainsNow()}${await pushNow()}${await switchesNow()}` : `The supervisor has not run here yet: npm run studio:start${await trainsNow()}${await pushNow()}${await switchesNow()}`);
     process.exit(0);
   }
   if (argv.includes('--install') || argv.includes('--uninstall')) {

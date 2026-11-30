@@ -158,14 +158,26 @@ export function takeHandoff(stateDir, { alive = () => false, now = Date.now(), m
   return rec;
 }
 
-/** Wait until `pid` has ended (never two supervisors at once): true when it did within timeoutMs. sleep(ms) is injected in tests. */
-export async function waitGone(pid, { alive, timeoutMs = 60000, stepMs = 250, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
+/** Wait until `pid` has ended (never two supervisors at once): true when it did within timeoutMs. The step grows by half up to maxStepMs. sleep(ms) is injected in tests. */
+export async function waitGone(pid, { alive, timeoutMs = 60000, stepMs = 250, maxStepMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
   const until = now() + timeoutMs;
+  let step = stepMs;
   for (;;) {
     if (!alive(Number(pid))) return true;
     if (now() >= until) return false;
-    await sleep(stepMs);
+    await sleep(step);
+    step = Math.min(maxStepMs, Math.round(step * 1.5));
   }
+}
+
+/**
+ * A fresh supervisor's wait for the one it takes over from: never gives up (zero supervisors is worse than a slow end).
+ * After limitMs it calls onLong() once and goes on watching; it returns when the old one is gone.
+ */
+export async function waitHandover(pid, { limitMs, onLong = () => {}, ...deps } = {}) {
+  if (await waitGone(pid, { ...deps, timeoutMs: limitMs })) return;
+  try { onLong(); } catch { /* the wait goes on */ }
+  await waitGone(pid, { ...deps, timeoutMs: Infinity });
 }
 
 /** Another long-running process's record: .studio/running/<name>-<pid>.json { name, pid, code, startedAt, restart, byHand }. */

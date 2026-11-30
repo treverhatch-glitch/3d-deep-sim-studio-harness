@@ -5535,6 +5535,14 @@ if (inShard('selftest-310n')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (s): a supervisor handover never leaves zero supervisors; the first-day check after an upgrade.
+if (inShard('selftest-320s')) {
+  const dir = copyRepo();
+  const { selftest320S } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320s.mjs')).href);
+  await selftest320S({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.10 (m): engines.<x>.laneChecks, named checks that run only on lanes touching matching files.
 if (inShard('selftest-310m')) {
   const dir = copyRepo();

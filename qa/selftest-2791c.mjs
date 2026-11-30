@@ -173,8 +173,8 @@ console.log(JSON.stringify({ error: r.error || null, found: r.found }));`, env);
       const status2 = node(S, ['harness/supervisor.mjs', 'status'], env);
       const exited = await until(() => child.exitCode !== null || child.signalCode !== null, 20000);
       if (!exited) { try { child.kill('SIGKILL'); } catch {} }
-      await guard('2.79.1 (c, 3.6): a starting supervisor writes its own pid and status to supervisor.json before its first full pass; studio:status then says Running and reload-env sees it, and studio:stop marks the record stopped at once so a later status says Not running (fails on 2.79.0: the file held the previous supervisor\'s pid until the first pass ended, and a stop left it "running")', () => [
-        mine && firstSeen?.status === 'running' && firstSeen.passes === undefined && /^Running since/.test(out(status)) && !/isn't running here/.test(out(reload)) && stop.status === 0 && after?.status === 'stopped' && /^Not running/.test(out(status2)),
+      await guard('2.79.1 (c, 3.6): a starting supervisor writes its own pid and status to supervisor.json before its first full pass; studio:status then says Running and reload-env sees it, and studio:stop marks the record stopped at once so a later status says No supervisor is running (fails on 2.79.0: the file held the previous supervisor\'s pid until the first pass ended, and a stop left it "running")', () => [
+        mine && firstSeen?.status === 'running' && firstSeen.passes === undefined && /^Running since/.test(out(status)) && !/isn't running here/.test(out(reload)) && stop.status === 0 && after?.status === 'stopped' && /^No supervisor is running/.test(out(status2)),
         JSON.stringify({ mine, first: firstSeen && { pid: firstSeen.pid, status: firstSeen.status, passes: firstSeen.passes }, status: out(status).slice(0, 160), reload: out(reload).slice(0, 200), after: after && { status: after.status, why: after.stopReason }, status2: out(status2).slice(0, 120) })]);
     }
 
