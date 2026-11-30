@@ -770,3 +770,18 @@ on exactly as before. Red: no lane is handed back for those tests; the train fil
 The check costs one by-name run per train. A red whose tests the land script cannot be told by name (none named, more
 than 50, or a name not safe on a command line) keeps the old order, and `train status` says why on the line
 "Last train's check of the target alone". `npm run engine -- bisect-plan --target-red` shows the plan.
+
+### A red only by time limits is retried once by name
+
+When **every** failing test of a land run or of the rules check failed by a time limit, those tests run once more by
+name on the same tree before any retry, slicing, target check or blame (`task.train.<x>.timeout_retry`). The land run's
+retry is quiet: no check ahead and no land run ahead start beside it. Green: the stage counts green (the batch lands, the
+rules check is green), one `test.timeout_flake` event (`meta.source: "engine"`), and the flake window
+(`.studio/train/<x>-flakes.json`, `train status`) notes the test. Red again: the train goes on as before. One retry
+per test per train; a mixed red (one failure that is not a timeout) is a real red. In the rules check the by-name run
+needs `rules.byName` (as its narrowing does).
+
+| key | default | meaning |
+| --- | --- | --- |
+| `engines.<x>.timeoutRetry` | `true` | `false`: no retry of a timeout-only red |
+| `engines.<x>.timeoutPatterns` | NUnit `Test exceeded Timeout value`, `exceeded timeout`, `Timeout of N ms exceeded`, `timed out after`, `WaitForExit`, `TimeoutException` | regexes (strings, case-insensitive) read in a failing test's own failure text (its NUnit `<test-case>` block, or the lines after `Failed : X` / `Failed X [..]` up to the next failure or a blank line). A land script may also list them in its stage report: `"timeouts": ["<test>", ...]`. |

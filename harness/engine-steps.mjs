@@ -21,8 +21,9 @@ const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect
  * retries, the target alone (a probe), the suspect, the prefix search, a culprit alone. byNameOk: narrowing runs by name.
  * 3.20 targetCheck: tests no single branch is tied to run once by name on the target alone first; red there blames no
  * lane: targetRedMode 'stop' waits for the target, 'past' (pastOk) lands the batch again with them quarantined.
+ * 3.20 timeoutRetry(F): a red whose every failure ran out of time (main.timeoutOnly) re-runs them by name once, first.
  */
-export function nextStep({ lanes = [], results = [], ties = undefined, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false } = {}) {
+export function nextStep({ lanes = [], results = [], ties = undefined, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false } = {}) {
   const C = { run: 'complete', lands: true };
   if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
   const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
@@ -43,6 +44,7 @@ export function nextStep({ lanes = [], results = [], ties = undefined, flaky = (
     const probe = of('probe')[0] || null;
     const kr = of('known-red')[0] || null;
     const proven = flakyOnly && F.every((n) => targetRed.includes(n));
+    if (main.timeoutOnly && !main.compileOnly && namesOk(F) && !results.some((x) => x.timeout) && timeoutRetry(F)) return { step: 'retry', group: left, tests: F, known: false, timeout: true, n: 1, run: 'name', lands: true };
     if (flakyOnly && !probe && !proven && retries < flakyRetries) return { step: 'retry', group: left, tests: F, known: true, n: retries + 1, ...asNamed };
     if (!flakyOnly && !main.compileOnly && stageRetry && retries < 1) return { step: 'retry', group: left, tests: F, known: false, n: 1, ...asNamed };
     if (flakyOnly && !probe && !proven && namesOk(F)) return { step: 'probe', group: [], tests: F, run: 'name', lands: false };

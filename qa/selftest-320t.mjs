@@ -44,6 +44,16 @@ export async function selftest320T({ dir, report, tmpRoot }) {
       && s.past.step === 'known-red' && s.past.quarantine && s.past.known.join() === 'X' && s.past.run === 'complete' && s.pastNo.step === 'wait-target'
       && JSON.stringify(s.green) === JSON.stringify(s.old),
     JSON.stringify(s)]);
+  const tr = (failures, timeoutOnly, extra = []) => [{ kind: 'land', group: lanes, status: 'red', failures, ...(timeoutOnly ? { timeoutOnly: true } : {}) }, ...extra];
+  const t2 = {
+    on: nextStep({ lanes, results: tr(['W'], true), ties: null, byNameOk: true, targetCheck: true, timeoutRetry: () => true }),
+    mixed: nextStep({ lanes, results: tr(['W', 'X'], false), ties: null, byNameOk: true, timeoutRetry: () => true }),
+    off: nextStep({ lanes, results: tr(['W'], true), ties: null, byNameOk: true, timeoutRetry: () => false }),
+    again: nextStep({ lanes, results: tr(['W'], true, [{ kind: 'retry', group: lanes, status: 'red', failures: ['W'], timeout: true, timeoutOnly: true }]), ties: null, byNameOk: true, timeoutRetry: () => true }),
+  };
+  await guard('3.20 (t8) nextStep: a red whose every failure ran out of time is retried once by name on the same lanes first (it lands when green), before the target check or any narrowing; a mixed red, timeoutRetry off, or a second timeout red go on as before (fails before this change: a timeout-only red was sliced and blamed)', () => [
+    t2.on.step === 'retry' && t2.on.timeout && t2.on.run === 'name' && t2.on.lands && t2.on.tests.join() === 'W' && t2.mixed.step === 'bisect' && t2.off.step === 'bisect' && t2.again.step === 'bisect',
+    JSON.stringify(t2)]);
   const fmt = (o) => bisectPlan(o).map((x) => `${x.step}:${x.group.join('+')}:${x.status || x.cause || ''}`).join(' | ');
   const bp = { tred: fmt({ lanes: ['A', 'B', 'C', 'D'], targetRed: true, targetCheck: true }), green: fmt({ lanes: ['A', 'B', 'C', 'D'], red: ['B'], targetCheck: true }), old: fmt({ lanes: ['A', 'B', 'C', 'D'], red: ['B'] }) };
   await guard('3.20 (t3) bisectPlan: a test red on the target alone costs one land run and one run by name, no lane handed back (the 3.1 day: four lanes handed back); with the target green the plan is today\'s with one by-name run more (fails before this change: no check step)', () => [
@@ -186,6 +196,50 @@ done(fails.length ? 1 : 0);
     await guard('3.20 (t7) R1 with the target green: the check runs the red test once on the target alone (green), then the search goes on as before: T-002 handed back, the other three land (fails before this change: no check run)', () => [
       a.handed?.join() === 'T-002' && a.landed?.slice().sort().join() === 'T-001,T-003,T-004' && probes(ctl).length === 1 && probes(ctl)[0].code === 0,
       JSON.stringify({ a, runs: runsOf(ctl) }).slice(0, 3000)]);
+  }
+  // ---- R2: a red only by time limits, in the land run ----
+  {
+    reset();
+    const E = four({ 'slow-Wait.txt': 'x\n' });
+    const ctl = path.join(T, 'ctl-r2');
+    setEngines({ unity: cfgOf(E, ctl) });
+    queue(E, Q);
+    const a = train();
+    const runs = runsOf(ctl);
+    const tf = evs(/^test\.timeout_flake$/);
+    const fl = readJ('.studio/train/unity-flakes.json');
+    await guard('3.20 (t9) R2 green on retry: the batch is red only by a time limit (NUnit "Test exceeded Timeout value"); the timed-out test runs once more by name on the same lanes (STUDIO_LAND_RETRY, its name only), passes, and the batch lands: two runs, nobody handed back, one test.timeout_flake event (source engine), the flake window notes it (fails before this change: the red was blamed and sliced)', () => [
+      a.landed?.join() === 'T-001,T-002,T-003,T-004' && !a.handed?.length && runs.length === 2 && runs[1].named === 'Game.Tests.Wait' && runs[1].retry === '1' && runs[1].code === 0
+        && tf.length === 1 && tf[0].meta?.source === 'engine' && Boolean(fl?.tests?.['Game.Tests.Wait']?.timeoutFlake) && /only by its time limit/.test(status()),
+      JSON.stringify({ a, runs, tf, fl }).slice(0, 3000)]);
+  }
+  {
+    reset();
+    const E = four({ 'slowred-Wait.txt': 'x\n' });
+    const ctl = path.join(T, 'ctl-r2r');
+    setEngines({ unity: cfgOf(E, ctl) });
+    queue(E, Q);
+    const a = train();
+    const runs = runsOf(ctl);
+    await guard('3.20 (t10) R2 red on retry: the by-name retry times out again: no second retry, the train goes on as before (the target checked green, the search hands back T-002 alone), no timeout_flake event (fails before this change: no retry at all)', () => [
+      a.handed?.join() === 'T-002' && runs.filter((x) => x.retry === '1' && x.probe !== '1').length === 1 && probes(ctl).length === 1 && !evs(/^test\.timeout_flake$/).length,
+      JSON.stringify({ a, runs }).slice(0, 3000)]);
+  }
+  // ---- R2 in the rules check (its run stubbed: red by a time limit, green by name) ----
+  {
+    const E = four();
+    const { rulesGate } = await import(pathToFileURL(path.join(S, 'harness', 'engine-rules.mjs')).href);
+    const tip = g(E.R, 'rev-parse', 'port/main').stdout.trim();
+    const lanesR = [{ task: 'T-001', branch: 'feat/a', head: E.heads['feat/a'] }];
+    const calls = [];
+    const fake = (a2) => { calls.push(a2.sel.mode); return a2.sel.mode === 'names' ? { status: 'pass', why: 'ok', ms: 1 } : { status: 'red', why: 'red', ms: 1, failures: ['Game.Tests.Wait'], timeouts: ['Game.Tests.Wait'] }; };
+    const cfg = { command: 'rules', inputs: [], timeoutMin: 5, byName: { test: 'rules --filter {filter}', each: '{test}', join: '|' }, timeoutRetry: true };
+    const rg = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: E.heads['feat/a'] }), cfg, root: S, useCache: false, run: fake, env: envOf() });
+    const calls1 = calls.splice(0);
+    const off = rulesGate({ engine: 'unity', repo: E.R, tip, lanes: lanesR, chain: () => ({ head: E.heads['feat/a'] }), cfg: { ...cfg, timeoutRetry: false }, root: S, useCache: false, run: fake, env: envOf() });
+    await guard('3.20 (t11) R2 in the rules check: a batch red only by a time limit runs those tests once by name on the same tree; green there: the check is green (timeoutFlake names the test) with no narrowing; engines.<x>.timeoutRetry false: the old narrowing (the lane refused) (fails before this change: the check asked the target and narrowed)', () => [
+      Boolean(rg.green) && rg.timeoutFlake?.join() === 'Game.Tests.Wait' && calls1.join() === 'full,names' && !off.green && !off.timeoutFlake && off.dropped?.length === 1,
+      JSON.stringify({ rg, calls1, calls, off }).slice(0, 3000)]);
   }
   void engineCli;
 

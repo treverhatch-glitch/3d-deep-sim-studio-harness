@@ -458,8 +458,8 @@ console.log(JSON.stringify({
         && r.crewOld?.filter((x) => x.status).length === 5 && r.crewOld.filter((x) => x.run === 'complete').length === 2,
       JSON.stringify(r).slice(0, 2500)]);
     const cli = spawnSync(process.execPath, [path.join(S, 'harness', 'engine.mjs'), 'bisect-plan', '--lanes', 'A,B,C,D', '--red', 'B'], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 });
-    await guard('2.86 (b) npm run engine -- bisect-plan --lanes A,B,C,D --red B prints the steps with their kind of run and minutes: "5 land run(s): 2 complete, 3 by name; about 135 min" (fails before this fix: no such command)', () => [
-      cli.status === 0 && /handback B/.test(out(cli)) && /\[by name, ~5 min, does not land\]/.test(out(cli)) && /5 land run\(s\): 2 complete, 3 by name; about 135 min/.test(out(cli)),
+    await guard('2.86 (b) npm run engine -- bisect-plan --lanes A,B,C,D --red B prints the steps with their kind of run and minutes: "6 land run(s): 2 complete, 4 by name; about 140 min" (3.20: one by-name check of the target alone first) (fails before this fix: no such command)', () => [
+      cli.status === 0 && /handback B/.test(out(cli)) && /\[by name, ~5 min, does not land\]/.test(out(cli)) && /6 land run\(s\): 2 complete, 4 by name; about 140 min/.test(out(cli)),
       out(cli).slice(0, 1500)]);
   }
 }

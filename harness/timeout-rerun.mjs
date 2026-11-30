@@ -8,6 +8,8 @@
  * - every file green alone: the check counts green, each file labelled "timeout-flake" in .studio/flakes.jsonl; any
  *   file red alone: the check stays red, with only the red files as failing files. A mixed red is a real red.
  * STUDIO_TIMEOUT_RERUN=off means no re-run; the flake triager's own runs set it off.
+ * 3.20: engineTimeouts reads an engine runner's failures (NUnit XML, NUnit console, dotnet test) the same way for the
+ * engine train (engines.<x>.timeoutPatterns).
  */
 import { normTestPath, failingTestFiles } from './train-focus.mjs';
 
@@ -119,4 +121,36 @@ export function timeoutFlakesFromLog(text) {
     if (m) { try { out[m[1]] = [...new Set([...(out[m[1]] || []), ...JSON.parse(m[2]).map(String)])]; } catch {} }
   }
   return out;
+}
+
+/** 3.20: an engine test that failed by a time limit (NUnit, dotnet test, a WaitForExit-style wait); engines.<x>.timeoutPatterns replaces it. */
+export const ENGINE_TIMEOUT_PATTERNS = ['Test exceeded Timeout value', 'exceeded timeout', 'Timeout of \\d+\\s*ms exceeded', 'timed out after', 'WaitForExit', 'TimeoutException'];
+
+export function timeoutPatternsOf(cfg = {}) {
+  const list = Array.isArray(cfg?.timeoutPatterns) ? cfg.timeoutPatterns.filter((x) => typeof x === 'string' && x.trim()) : ENGINE_TIMEOUT_PATTERNS;
+  return list.map((x) => { try { return new RegExp(x, 'i'); } catch { return null; } }).filter(Boolean);
+}
+
+/**
+ * The failures (names from the land result) whose own failure text says they ran out of time: the NUnit <test-case> block,
+ * or the lines after "Failed : X" / "Failed X [..]" / "[  FAILED  ] X" up to the next failure or a blank line (12 at most).
+ */
+export function engineTimeouts(text, failures = [], patterns = timeoutPatternsOf()) {
+  const t = String(text || '').replace(ANSI, '').replace(/\r\n?/g, '\n');
+  const hit = (body) => patterns.some((re) => re.test(body));
+  const out = new Set();
+  for (const m of t.matchAll(/<test-case\b[^>]*\bresult="(?:Failed|Error)"[^>]*>([\s\S]*?)<\/test-case>/g)) {
+    const n = (/\bfullname="([^"]+)"/.exec(m[0]) || /\bname="([^"]+)"/.exec(m[0]))?.[1];
+    if (n && failures.includes(n) && hit(m[1])) out.add(n);
+  }
+  const lines = t.split('\n');
+  const nameOf = (l) => (/^\s*(?:\d+\)\s+)?Failed\s*:\s*(\S.*?)\s*$/.exec(l) || /^\s*Failed\s+([\w.<>,()+`-]+)(?:\s*\[.*)?\s*$/.exec(l) || /^\s*\[\s*FAILED\s*\]\s+(\S.*?)\s*$/.exec(l))?.[1];
+  lines.forEach((l, i) => {
+    const n = nameOf(l);
+    if (!n || !failures.includes(n)) return;
+    const body = [];
+    for (let j = i + 1; j < lines.length && j <= i + 12 && !nameOf(lines[j]) && !/^\s*$|<test-case\b/.test(lines[j]); j++) body.push(lines[j]);
+    if (hit(body.join('\n'))) out.add(n);
+  });
+  return [...out].sort();
 }
