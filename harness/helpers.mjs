@@ -356,3 +356,15 @@ export const firstWords = (s, n) => { const w = String(s || '').replace(/\s+/g, 
 
 // Is a setting on: on, 1, true or yes (any case).
 export const isOn = (v) => /^(on|1|true|yes)$/i.test(String(v ?? '').trim());
+
+// A per-engine state file under .studio/<dir>: const gapsFile = engineFileOf('play-gaps.jsonl'); gapsFile(root, engine).
+export const engineFileOf = (name, dir = 'engine') => (root, engine) => path.join(root, '.studio', dir, `${engine}-${name}`);
+
+// A fail/warn/off setting (warn unless the variable says fail or off): export const pinMode = modeOf('STUDIO_X').
+export const modeOf = (name) => (env = process.env) => { const v = String(env[name] || 'warn').toLowerCase(); return v === 'fail' || v === 'off' ? v : 'warn'; };
+
+// Two texts equal ignoring case and outer spaces, and not blank.
+export const sameText = (a, b) => String(a || '').trim() !== '' && String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+// Is child the folder parent or inside it (by path, no links followed)?
+export const inside = (child, parent) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };

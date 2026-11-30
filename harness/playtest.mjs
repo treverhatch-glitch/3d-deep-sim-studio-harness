@@ -16,13 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { enginesConfig, engineTarget } from './engine-tracks.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
-import { flagOf, git, gitOut, quoteArg as q } from './helpers.mjs';
+import { flagOf, git, gitOut, quoteArg as q, engineFileOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { readSwitches } from './switches.mjs';
 
 const short = (s) => String(s || '').slice(0, 7);
-const buildsFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-land-builds.json`);
-export const playtestFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-playtest.json`);
+const buildsFile = engineFileOf('land-builds.json');
+export const playtestFile = engineFileOf('playtest.json');
 const FOLDER_RE = /^\d{4}-\d{2}-\d{2}-[0-9a-f]{7}(-\d+)?$/;
 const OK_STATUS = /^(pass|passed|ok|green|success|succeeded|done)$/i;
 

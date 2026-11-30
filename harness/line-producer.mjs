@@ -16,7 +16,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { readJson, writeAtomic, writeJson } from './fsafe.mjs';
+import { readJson, writeAtomic, writeJson, readJsonObj } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { postAsk } from './ask-post.mjs';
 import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
@@ -560,7 +560,7 @@ export async function protectedRoutes({ tasks, events, now = Date.now(), env = p
 // planner state, the chain gate, dangling asks, the Producer wake back-off
 
 export const LINE_STATE_FILE = () => path.join(LINE_DIR(), 'state.json');
-export const readLineState = () => { const j = readJson(LINE_STATE_FILE(), {}); return j && typeof j === 'object' ? j : {}; };
+export const readLineState = () => readJsonObj(LINE_STATE_FILE());
 export function writeLineState(st) { try { fs.mkdirSync(LINE_DIR(), { recursive: true }); writeAtomic(LINE_STATE_FILE(), `${JSON.stringify(st, null, 1)}\n`); } catch { /* the next pass tries again */ } }
 export const chainGateN = (env = process.env) => Math.max(0, num(env.STUDIO_CHAIN_GATE_N, 3));
 export const chainGateMin = (env = process.env) => Math.max(0, num(env.STUDIO_CHAIN_GATE_MIN, 60));

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { withLandLock } from './merge-lane.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
+import { engineFileOf } from './helpers.mjs';
 
 export const FLAKE_RUNS = 20;
 export const FLAKE_DAYS = 7;
@@ -17,7 +18,7 @@ const DAY = 86400000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const shortDate = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '?' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 
-const flakesFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-flakes.json`);
+const flakesFile = engineFileOf('flakes.json', 'train');
 
 /** Does a test's full name match engines.<x>.flakyTests (a full name, or a prefix ending in *)? */
 export function flakyMatcher(list) {

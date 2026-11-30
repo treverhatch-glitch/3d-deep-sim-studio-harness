@@ -25,7 +25,7 @@ import { autonomousFor, ownerPub, policyNeverWhy, embeddedAutonomyOk } from './p
 import { logDecision } from './decisions-log.mjs';
 import { ownerKeyPath, grantBody, isProxyGrant, PROXY_MAX_DAYS, PROXY_DEFAULT_DAYS, PROXY_NEVER } from './owner-proxy.mjs';
 import { betaActor, BETA_NEVER, recordBetaUse, readBeta } from './beta-mode.mjs';
-import { git, optValueOf, shortIso16 as short } from './helpers.mjs';
+import { git, optValueOf, shortIso16 as short, sameText as same } from './helpers.mjs';
 const readBetaOn = (root) => readBeta({ root }).on;
 
 export const DELEGATION_REL = 'studio/delegation.json';
@@ -160,7 +160,6 @@ function betaFor({ action, by, env, root }) {
   recordBetaUse(a, { action });
   return { ok: true, beta: true, owner, agent: me || a.who, at: a.doc.at, until: null, signed: false, proxy: false, permission: a.words.slice(0, 500), why: '', doc: a.doc };
 }
-const same = (x, y) => String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase() && String(x || '').trim() !== '';
 
 function delegationOnly({ action, by, env, root, now, lane }) {
   let who = String(by || '').trim();

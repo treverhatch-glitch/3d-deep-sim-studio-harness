@@ -16,13 +16,12 @@ import { emitEvent, readRecentEvents, boardRoot } from './event.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
-import { wakeOf, wakePass, wakeLine } from './wake.mjs';
-import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins } from './helpers.mjs';
+import { wakeOf, wakePass, wakeLine, dir as dirOf } from './wake.mjs';
+import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins, fileSafe } from './helpers.mjs';
 
 const MIN = 60000;
 const MAX_LINES = 40;
-const dirOf = (root) => path.join(root, '.studio', 'heartbeat');
-const fileOf = (root, name) => path.join(dirOf(root), `${String(name).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
+const fileOf = (root, name) => path.join(dirOf(root), `${fileSafe(name)}.json`);
 
 /** The names the studio watches: [{ name, staleMin, say }]. [] when nothing is set. */
 export function watched(root) {

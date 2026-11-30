@@ -118,9 +118,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
 
 const DIR = path.join(STUDIO_STATE_DIR, 'stall');
 const stateFile = jsonFileOf(DIR);
-export function readStall(agent) {
-  try { return JSON.parse(fs.readFileSync(stateFile(agent), 'utf8')); } catch { return null; }
-}
+export const readStall = (agent) => readJson(stateFile(agent));
 function writeStall(agent, s) {
   fs.mkdirSync(DIR, { recursive: true });
   fs.writeFileSync(stateFile(agent), `${JSON.stringify(s, null, 2)}\n`);
@@ -340,9 +338,7 @@ export function stallEndOf(agent, startedAt) {
 const DRIFT_SCOPE_ALWAYS = ['studio/NEXT.md', 'studio/DONE.md', 'studio/CURRENT_TASK.md', 'studio/handoffs', 'studio/notes', 'studio/daily', 'studio/logs', 'studio/producer', 'qa/regressions'];
 const DRIFT_DIR = path.join(STUDIO_STATE_DIR, 'drift');
 const driftFile = (agent) => path.join(DRIFT_DIR, `${fileSafe(agent)}.json`);
-export function readDrift(agent) {
-  try { return JSON.parse(fs.readFileSync(driftFile(agent), 'utf8')); } catch { return null; }
-}
+export const readDrift = (agent) => readJson(driftFile(agent));
 const advisor = { fn: null };
 /** The advisory hook (needs STUDIO_DRIFT_ADVISOR=on): fn({ session, signal, detail }) -> a short note. */
 export function setDriftAdvisor(fn) { advisor.fn = typeof fn === 'function' ? fn : null; }

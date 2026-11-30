@@ -19,7 +19,7 @@ import { sampleCpuBusy } from './machine.mjs';
 import { readFreeGb, floorGbOf } from './rules-parts.mjs';
 import { num, r1 } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
-import { hangOf } from './hang.mjs';
+import { hangOf, sampleFiles } from './hang.mjs';
 
 const PEAK_RUNS = 5;
 const KEEP_RUNS = 20;
@@ -95,18 +95,12 @@ export function summarize(run) {
   return { peakGb: Math.round(peak * 100) / 100, cpuPct: cpu === null ? null : r1(cpu), minutes: r1(Math.max(0, endAt - Number(run.meta.at)) / 60000), when, code: run.end ? run.end.code ?? null : null, at: Number(run.meta.at), endAt };
 }
 
-const allSampleFiles = (root) => {
-  const base = path.join(root, '.studio', 'engine');
-  const out = [];
-  try { for (const d of fs.readdirSync(base)) if (d.endsWith('-samples')) for (const f of fs.readdirSync(path.join(base, d))) if (f.endsWith('.csv')) out.push(path.join(base, d, f)); } catch { /* none */ }
-  return out;
-};
 const runAlive = (run, now) => !run.end && pidAlive(run.meta.pid) && now - Number(run.meta.at) < 24 * 3600000;
 
 /** Runs going on now, every engine: [{ id, engine, kind, label, holder, nowGb, peakGb, cpuPct, machineCpuPct, ageMs, everyMs, sample }]. */
 export function liveRuns(root, now = Date.now()) {
   const out = [];
-  for (const f of allSampleFiles(root)) {
+  for (const f of sampleFiles(root)) {
     const run = readRun(f);
     if (!run || !runAlive(run, now)) continue;
     const last = run.rows[run.rows.length - 1] || null;
@@ -141,7 +135,7 @@ export function foldRuns(root, engine, { now = Date.now(), emit = emitEvent } = 
   e.seen = Array.isArray(e.seen) ? e.seen : [];
   e.pairs = e.pairs && typeof e.pairs === 'object' ? e.pairs : {};
   try {
-    const files = allSampleFiles(root);
+    const files = sampleFiles(root);
     const runs = files.map(readRun).filter(Boolean);
     const span = (r) => [Number(r.meta.at), Number(r.end?.at) || (r.rows.length ? r.rows[r.rows.length - 1].t : Number(r.meta.at))];
     const seen = new Set(e.seen);

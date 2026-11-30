@@ -10,6 +10,7 @@
  * or "off".
  */
 import { emitEvent } from './event.mjs';
+import { modeOf } from './helpers.mjs';
 
 // Phrases test runners print when nothing ran. Each is specific enough not to match a normal pass.
 const NOTHING_RAN = [
@@ -25,10 +26,7 @@ const NOTHING_RAN = [
   [/\b(Total|Executed)\s*(tests?)?\s*[:=]\s*0\b(?!\.\d)/i, '0 tests in the summary'],
 ];
 
-export function silentGreenMode(env = process.env) {
-  const v = String(env.STUDIO_SILENT_GREEN || 'warn').toLowerCase();
-  return ['fail', 'off'].includes(v) ? v : 'warn';
-}
+export const silentGreenMode = modeOf('STUDIO_SILENT_GREEN');
 
 /** Why a passing run's output says nothing ran, or null. */
 export function nothingRan(output = '') {

@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { modelFamily } from './families.mjs';
+import { readJson } from './fsafe.mjs';
 
 const FILE = path.join(REPO_ROOT, 'studio', 'model-limits.json');
 // Approximate published figures (free tiers where a model has one); providers change them, so check and
@@ -35,13 +36,7 @@ export const BUILT_IN = [
   [/openrouter|:free/i, { context: 32000, rpm: 20, rpd: 50, note: 'free models: 50 requests a day without credit' }],
 ];
 
-export function readOverrides() {
-  try {
-    return JSON.parse(fs.readFileSync(FILE, 'utf8')).models || {};
-  } catch {
-    return {};
-  }
-}
+export const readOverrides = () => readJson(FILE, {})?.models || {};
 
 /** The limits on record for a model ({} when nothing is known). The studio's file wins over the table. */
 export function limitsFor(model, overrides = readOverrides()) {

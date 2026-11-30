@@ -15,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { emitEvent } from './event.mjs';
 import { linkDir, nodeModuleDirs, ignoreLanes, LANES_DIR } from './worktree.mjs';
-import { writeAtomic } from './fsafe.mjs';
+import { writeAtomic, readJsonObj } from './fsafe.mjs';
 import { git, realOrResolved as real, stdoutOf as out } from './helpers.mjs';
 
 const norm = (p) => (process.platform === 'win32' ? String(p).toLowerCase() : String(p));
@@ -99,7 +99,7 @@ export const INFRA_HANDBACK = /lane copy [^\n]{0,200}\b(is gone|was gone|missing
 export const infraHandBack = (e) => Boolean(e?.meta?.infra) || INFRA_HANDBACK.test(String(e?.msg || ''));
 
 const relFile = (root) => path.join(root, '.studio', 'train', 'releases.json');
-const readRels = (root) => { try { const j = JSON.parse(fs.readFileSync(relFile(root), 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
+const readRels = (root) => readJsonObj(relFile(root));
 const writeRels = (root, j) => { try { const f = relFile(root); fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(j, null, 2)}\n`); } catch {} };
 /** Keep a release by task and head (the newest 5 per task). */
 export function keepRelease(root, task, rel) {

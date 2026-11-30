@@ -32,13 +32,7 @@ import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs 
 export const HOLDS_FILE = path.join(REPO_ROOT, 'studio', 'task-holds.json');
 export const STOP_COOLDOWN_MIN = () => Number(process.env.STUDIO_STOP_COOLDOWN_MIN ?? 15);
 
-export function readHolds() {
-  try {
-    return JSON.parse(fs.readFileSync(HOLDS_FILE, 'utf8')).tasks || {};
-  } catch {
-    return {};
-  }
-}
+export const readHolds = () => readJson(HOLDS_FILE, {})?.tasks || {};
 /**
  * 2.90 (a): the proposals in studio/proposed.json as { open: Set of ids, became: Map id -> task id }. Read here, not
  * imported (harness/proposed.mjs imports this file); kept until the file's time or size changes.

@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { writeAtomic, readJsonObj } from './fsafe.mjs';
 import { hhmmUtc, tsMs as ts, sha1Hex } from './helpers.mjs';
 
 /**
@@ -186,7 +186,7 @@ export function wakeVerdict({ kind, fp, last = null, outcome = null, now = Date.
   return { skip: true, why: `nothing changed since ${last.agent}'s session at ${when}, which planned nothing: ${fp.summary || last.summary || 'the same situation'}` };
 }
 
-export const readWakeGate = () => { const j = readJson(WAKE_GATE_FILE(), {}); return j && typeof j === 'object' ? j : {}; };
+export const readWakeGate = () => readJsonObj(WAKE_GATE_FILE());
 function writeWakeGate(st) { try { fs.mkdirSync(path.dirname(WAKE_GATE_FILE()), { recursive: true }); writeAtomic(WAKE_GATE_FILE(), `${JSON.stringify(st, null, 1)}\n`); } catch { /* the next pass tries again */ } }
 const slotOf = (kind, role) => `${kind}:${role}`;
 

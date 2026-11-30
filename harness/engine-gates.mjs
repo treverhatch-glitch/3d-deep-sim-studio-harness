@@ -11,10 +11,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
+import { engineFileOf } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATE_KEYS = ['land', 'landMany', 'cwd', 'gateWorktree', 'folder'];
-const parallelFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-parallel.json`);
+const parallelFile = engineFileOf('parallel.json', 'train');
 
 /** Gate k's config (1: the engine's own keys; 2: engines.<x>.gates[0] over them), or null when gate k is not configured. */
 export function gateConfig(cfg = {}, k = 1) {

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { walkFiles } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => path.relative(root, p).split(path.sep).join('/');
@@ -23,16 +24,7 @@ try {
 }
 const byFile = new Map(manifest.assets.map((a) => [a.file, a]));
 
-function walk(dir, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === 'node_modules' || e.name === 'README.md' || e.name === '.gitkeep') continue;
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) walk(full, out);
-    else out.push(full);
-  }
-  return out;
-}
+const walk = (dir) => walkFiles(dir, (n) => n !== 'README.md' && n !== '.gitkeep', (n) => n === 'node_modules');
 
 // assets/staging/ is the art department's work in progress: not shipped, so not recorded yet.
 const shipped = [...walk(path.join(root, 'assets')).filter((f) => !rel(f).startsWith('assets/staging/')), ...walk(path.join(root, 'public', 'assets'))];

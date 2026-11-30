@@ -26,7 +26,7 @@ import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
-import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex } from './helpers.mjs';
+import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes, relOk } from './rules-times.mjs';
@@ -40,7 +40,7 @@ const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
 const sha1 = (s) => sha1Hex(String(s), 12);
 const lastLine = (r) => String(r.stderr || r.error?.message || '').trim().split('\n').pop();
 
-export const rulesFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-rules.json`);
+export const rulesFile = engineFileOf('rules.json');
 
 /** Default rules command per engine, used when the target branch has the files it needs. */
 const DEFAULTS = { unity: { has: 'tools/SimTests', test: 'dotnet test tools/SimTests' } };

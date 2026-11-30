@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { signPayload, checkSignature } from './verify-key.mjs';
-import { stdoutOf as out } from './helpers.mjs';
+import { stdoutOf as out, sameText as same } from './helpers.mjs';
 
 const git = (cwd, args) => spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 
@@ -142,7 +142,6 @@ export function rerecordTier(root, c, { base, head, agent = null, dirs = [], tip
   return c;
 }
 
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase() && String(a || '').trim() !== '';
 
 /**
  * Why this release of a held re-record is refused, or ''. held.rerecord from rerecordTier. who: { by (the person),

@@ -17,12 +17,12 @@ import { globRe } from './merge-lane.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { ramFile } from './engine-ram.mjs';
 import { kindCost, shortText } from './run-cost.mjs';
-import { flagOf, median } from './helpers.mjs';
+import { flagOf, median, engineFileOf } from './helpers.mjs';
 
 const DAY = 86400000;
 const KEEP_TESTS = 200;
 const MAX_FILE = 64 * 1024 * 1024;
-const timesFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-times.json`);
+const timesFile = engineFileOf('times.json');
 export const relOk = (s) => Boolean(s) && !s.startsWith('/') && !/^[A-Za-z]:/.test(s) && !s.split('/').includes('..');
 const unxml = (s) => String(s).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? unxml(m[1]) : ''; };

@@ -7,14 +7,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { escapeRe, slash } from './helpers.mjs';
+import { escapeRe, slash, engineFileOf } from './helpers.mjs';
 import { focusFilters, playFocusConfig, rulesConfig } from './engine-rules.mjs';
 import { PROPOSALS_DIR, parseProposal, proposalRel } from './config-proposal.mjs';
 import { filterMinutes, playFixtures, timesConfig } from './rules-times.mjs';
 
 const DAY = 86400000;
 const KEEP_LINES = 200;
-const gapsFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-play-gaps.jsonl`);
+const gapsFile = engineFileOf('play-gaps.jsonl');
 const folderOf = (p) => { const d = path.posix.dirname(slash(p)); return d === '.' ? '(top folder)' : `${d}/`; };
 
 /** Keep the unmatched paths of one train's play stage (mode: 'full', or 'smoke' when the smoke filter ran instead). Never throws. */
