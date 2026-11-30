@@ -15,7 +15,8 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, getEventPaths, rolledEventFiles } from './event.mjs';
 import { readHolds, lanesClash } from './task-hold.mjs';
 import { bringsNothing, gitMainRoot, mainRefOf } from './landed-content.mjs';
-import { readJsonOr as readJson } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
+import { isOff } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 
 const WAIT_FILE = () => path.join(STUDIO_STATE_DIR, 'handout-waiting.json');
@@ -40,7 +41,7 @@ function closingOnBoard(taskId, events) {
 
 // The rescue title (harness/rescue.mjs RESCUE_RE; not imported: that module pulls in the budget and routing).
 const RESCUE_OF = /^Rescue:\s*(T-\d+)\b/;
-const evidenceOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_DEP_LANDED_EVIDENCE ?? '').trim());
+const evidenceOn = (env = process.env) => !isOff(env.STUDIO_DEP_LANDED_EVIDENCE);
 const contentCache = new Map();
 /** Does `branch` bring nothing to main (its work landed under other hashes)? Cached per branch and main tip. */
 function branchOnMain(branch, root) {

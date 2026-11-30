@@ -18,7 +18,7 @@ import { mainRoot, mainBranch, laneCopies } from './worktree.mjs';
 import { listLocks } from './lock.mjs';
 import { withLandLock } from './merge-lane.mjs';
 import { readJson } from './fsafe.mjs';
-import { gitMax64 as git, isSha40 as isSha, stdoutOf as out } from './helpers.mjs';
+import { git, isSha40 as isSha, stdoutOf as out } from './helpers.mjs';
 
 const NEAR = 2;
 export const askAt = (env = process.env) => Math.max(1, Number(env.STUDIO_HOTSPOT_ASK) || 3);

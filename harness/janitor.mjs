@@ -14,16 +14,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, getEventPaths } from './event.mjs';
 import { pidAlive, readJson } from './fsafe.mjs';
-import { bytesUnder, flagOf, freeDiskGb, mtimeMs as mtime, numTrimDefault as num } from './helpers.mjs';
+import { bytesUnder, flagOf, freeDiskGb, git, mtimeMs as mtime, num } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { sweepEvent, sweepPlan, sweepRemove, sweepRules } from './disk-sweep.mjs';
 
 const H = 3600000;
-const git = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 export const MARKER = '.studio-temp.json';
 /** Name prefixes of the temp copies the harness itself makes in the system temp folder (builds.mjs snapshotBuild). */
 export const HARNESS_TEMP_PREFIXES = ['studio-build-'];

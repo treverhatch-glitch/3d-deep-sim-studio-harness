@@ -16,7 +16,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { readJsonOr as read, writeJsonPretty as write } from './helpers.mjs';
+import { readJson as read, writeJson as write } from './fsafe.mjs';
 
 const CHARTER = () => process.env.STUDIO_CHARTER || path.join(REPO_ROOT, 'studio', 'bible', 'CHARTER.md');
 const ASSETS = () => path.join(REPO_ROOT, 'studio', 'bible', 'ASSETS.md');

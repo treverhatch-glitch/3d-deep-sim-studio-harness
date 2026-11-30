@@ -111,7 +111,6 @@ export const harnessKind = (kind) => HARNESS_KINDS.includes(kind);
 export const LAUNCH_NOTE = /\bit never got going \(launch failure\b/i;
 /** 2.93: agy's tools were refused by headless mode (agent.mjs agyDeniedWhy): a permission the harness did not give, not the task's fault. */
 export const TOOL_DENIED_NOTE = /\bagy could not use its tools: headless mode denied\b/i;
-const commitsOf = (o) => (Number(o?.commits) || 0) + (Number(o?.engineCommits) || 0);
 
 /**
  * 2.86: why a session ended, when the reason is the harness's: one of HARNESS_KINDS, or null (the task's own end: work,
@@ -125,9 +124,9 @@ export function sessionEndKind(end) {
   if (m.toolDenied) return 'tool-permission';
   if (m.refreshed || /^refreshed \(session cap\)/.test(String(m.reason || ''))) {
     if (typeof m.refreshNoWork === 'boolean') return m.refreshNoWork ? 'refresh-no-work' : 'refresh';
-    return o && !o.done && !commitsOf(o) && !/Uncommitted work saved/.test(String(end?.msg || '')) ? 'refresh-no-work' : 'refresh';
+    return o && !o.done && !newCommits(o) && !/Uncommitted work saved/.test(String(end?.msg || '')) ? 'refresh-no-work' : 'refresh';
   }
-  if (o?.foreignRefusal && !commitsOf(o)) return 'foreign-refusal';
+  if (o?.foreignRefusal && !newCommits(o)) return 'foreign-refusal';
   return null;
 }
 
@@ -168,7 +167,7 @@ export function handBackKind(e, events = [], { limit = null } = {}) {
   if (READY_FOR_TRAIN.test(noteOf(e))) return 'ready';
   if (ratchetCaused(e)) return 'ratchet';
   const end = endFor(e, events);
-  if (Number(e?.meta?.commits) > 0 || commitsOf(end?.meta?.outcome) > 0) return 'progress';
+  if (Number(e?.meta?.commits) > 0 || newCommits(end?.meta?.outcome) > 0) return 'progress';
   if (end && sameRefusalAgain(end, events)) return 'refused';
   return 'real';
 }
