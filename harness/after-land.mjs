@@ -7,6 +7,7 @@
  * time, a newer landing replaces a waiting one. Output: .studio/engine/<x>-after-land/<name>/<train>/ (last 5 kept).
  * Then one post (the webhook landing posts use) with the task ids, titles and files. No editor slot is taken.
  * 3.10: also results (a file the step writes), judge (a second command), alert, budgets, historyKeep: harness/land-results.mjs.
+ * 3.20: judge may instead be { tool, rubric, ... }: the built-in picture judge (harness/land-judge.mjs).
  * `task preview <ID> --files "<glob>"` posts files from the task's own lane copy. Nothing configured: nothing runs.
  */
 import fs from 'node:fs';
@@ -19,6 +20,7 @@ import { globRe } from './merge-lane.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { SECRETS, fill } from './studio-cmd.mjs';
 import { appendHistory, findDrops, postLines, readHistory, readResults, resultLine } from './land-results.mjs';
+import { judgePictures, judgeSpec } from './land-judge.mjs';
 import { retryHung } from './hang.mjs';
 import { runSample } from './run-cost.mjs';
 
@@ -36,7 +38,7 @@ export const oldShotsLine = (cfg, engine) => (cfg?.shots !== undefined ? `engine
 /** `files`: a glob or a list of globs under {out}; default the pictures. */
 const globsOf = (v) => { const l = (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x); return l.length ? l : ['*.png']; };
 /** The results file name under {out}: `results`, else results.json when a judge is set, else '' (none). Never outside {out}. */
-const resultsName = (s) => { const n = typeof s.results === 'string' && s.results.trim() ? s.results.trim() : (typeof s.judge === 'string' && s.judge.trim() ? 'results.json' : ''); return n && !path.isAbsolute(n) && !/^[A-Za-z]:/.test(n) && !fwd(n).split('/').includes('..') ? n : ''; };
+const resultsName = (s) => { const n = typeof s.results === 'string' && s.results.trim() ? s.results.trim() : ((typeof s.judge === 'string' && s.judge.trim()) || judgeSpec(s.judge) ? 'results.json' : ''); return n && !path.isAbsolute(n) && !/^[A-Za-z]:/.test(n) && !fwd(n).split('/').includes('..') ? n : ''; };
 
 /** The valid steps of engines.<x>.afterLand: [{ name, when, run, timeoutMin, files: [glob], first, compare, results, judge, ... }]. */
 export function stepsOf(root, engine) {
@@ -46,9 +48,11 @@ export function stepsOf(root, engine) {
     name: s.name, run: s.run, when: (Array.isArray(s.when) ? s.when : []).map(re).filter(Boolean),
     timeoutMin: Number(s.timeoutMin) > 0 ? Number(s.timeoutMin) : 5, files: globsOf(s.files),
     first: (Array.isArray(s.first) ? s.first : []).map(String), compare: s.compare === true,
-    judge: typeof s.judge === 'string' && s.judge.trim() ? s.judge : '', judgeTimeoutMin: Number(s.judgeTimeoutMin) > 0 ? Number(s.judgeTimeoutMin) : 5,
+    judge: typeof s.judge === 'string' && s.judge.trim() ? s.judge : judgeSpec(s.judge) || '', judgeTimeoutMin: Number(s.judgeTimeoutMin) > 0 ? Number(s.judgeTimeoutMin) : 5,
     results: resultsName(s), historyKeep: Number(s.historyKeep) >= 1 ? Math.floor(Number(s.historyKeep)) : 200,
-    alert: { scoreDrop: Number(s.alert?.scoreDrop) > 0 ? Number(s.alert.scoreDrop) : 0, newArtefacts: s.alert?.newArtefacts === true, assertFail: s.alert?.assertFail === true },
+    // 3.20 (j): the built-in judge with no alert set alerts on a fall of more than 2 (of 10) or a newly named regression.
+    alert: !s.alert && judgeSpec(s.judge) ? { scoreDrop: 2, newArtefacts: true, assertFail: false }
+      : { scoreDrop: Number(s.alert?.scoreDrop) > 0 ? Number(s.alert.scoreDrop) : 0, newArtefacts: s.alert?.newArtefacts === true, assertFail: s.alert?.assertFail === true },
     budgets: s.budgets && typeof s.budgets === 'object' && !Array.isArray(s.budgets) ? s.budgets : {},
   }));
 }
@@ -155,7 +159,14 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
       return { status: 'failed', why };
     }
     const notes = [];
-    if (step.judge) {
+    if (step.judge && typeof step.judge === 'object') {
+      const j = await judgePictures({ root, engine, step, out, prev, resFile, globFiles, env, deps: deps.judge || {} });
+      if (j.notJudged.length) {
+        const list = j.notJudged.slice(0, 6).map((x) => `${x.view} (${x.why})`).join('; ');
+        notes.push(`Not judged: ${list}${j.notJudged.length > 6 ? ` and ${j.notJudged.length - 6} more` : ''}.`);
+        ev(engine, 'judge', 'warn', `After-land step ${step.name} (train ${train}): ${j.notJudged.length} view(s) not judged: ${list}. No score is recorded for them`, { ...meta, judge: true, judged: j.judged, calls: j.calls, notJudged: j.notJudged.length });
+      }
+    } else if (step.judge) {
       const jw = execLogged({ cmd: fill(step.judge, vars), min: step.judgeTimeoutMin, out, logName: 'judge.log', root, env });
       if (jw) { notes.push(`The judge did not answer: ${jw}.`); ev(engine, 'judge', 'warn', `After-land step ${step.name} (train ${train}): the judge did not answer: ${jw}. Its log: ${fwd(path.join(out, 'judge.log'))}. The pictures are still posted`, { ...meta, judge: true }); }
     }

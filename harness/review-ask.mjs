@@ -104,7 +104,8 @@ export async function vertexAsk({ model, messages, task = null, root = null, fet
   const id = vx.vertexId(model);
   let res; let text = '';
   try {
-    res = await fetchImpl(`${up.base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ model: id, messages, max_tokens: maxTokens }) });
+    const sent = messages.map((m) => ({ ...m, content: partsFor(m.content, 'vertex') }));
+    res = await fetchImpl(`${up.base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ model: id, messages: sent, max_tokens: maxTokens }) });
     text = await res.text();
   } catch (e) { return { ok: false, why: `the request to Vertex failed: ${clean(e?.message || e, [key]).slice(0, 200)}` }; }
   if (!res.ok) {
@@ -130,9 +131,27 @@ export async function vertexAsk({ model, messages, task = null, root = null, fet
   return out.trim() ? { ok: true, text: out } : { ok: false, why: 'Vertex answered with no text' };
 }
 
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+/**
+ * 3.20 (j): a message's content may be a list of { type: 'text', text } and { type: 'image', path } parts. Vertex gets
+ * each picture inline (OpenAI image_url, a data URI); a CLI gets its path to open. A plain string passes as it is.
+ */
+function partsFor(content, to) {
+  if (!Array.isArray(content)) return content;
+  const img = (p) => (to === 'vertex' ? { type: 'image_url', image_url: { url: `data:${MIME[path.extname(p.path).toLowerCase()] || 'image/png'};base64,${fs.readFileSync(p.path).toString('base64')}` } } : `[picture: ${p.path} (open this image file and look at it)]`);
+  const out = content.map((p) => (p?.type === 'image' ? img(p) : to === 'vertex' ? { type: 'text', text: String(p?.text ?? '') } : String(p?.text ?? '')));
+  return to === 'vertex' ? out : out.join('\n');
+}
+
+/** One request on a review tool's road: Vertex over HTTP (its .env from vertexRoot, else the studio's), else the tool's read-only CLI. */
+export async function askTool({ tool, model, messages, task = null, root = REPO_ROOT, vertexRoot = null, maxTokens = reviewMaxTokens(), fetchImpl = globalThis.fetch }) {
+  try { return tool === 'vertex' ? await vertexAsk({ model, messages, task, root: vertexRoot, maxTokens, fetchImpl }) : await cliAsk({ tool, model, messages, root }); }
+  catch (e) { return { ok: false, why: clean(e?.message || e).slice(0, 200) }; }
+}
+
 /** A CLI transport (claude, codex, agy): the read-only review command, the prompt on stdin. */
 export async function cliAsk({ tool, model, messages, root = REPO_ROOT } = {}) {
-  const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${m.content}`).join('\n\n');
+  const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${partsFor(m.content, 'cli')}`).join('\n\n');
   let argv;
   if (tool === 'agy') { const { agyOptions } = await import('./agent.mjs'); argv = ['agy', ...agyOptions(model, { ...process.env, STUDIO_AGY_PRINT_TIMEOUT: '900s', STUDIO_AGY_MODE: 'off' })]; }
   else if (tool === 'claude' || tool === 'codex') argv = (await import('./review.mjs')).reviewArgv(tool, model, text);
@@ -173,11 +192,8 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   messages[1].content += `\n\nThe diff above is ${d.from}${capped.cut ? `; ${capped.note}` : ''}.\n\nThe done-check's summary (node harness/done-check.mjs ${taskId}):\n${summary}\n\nAnswer with the text of the review only. Your FIRST line, before any finding, must be exactly one of: VERDICT: approve | VERDICT: changes | VERDICT: unsure. Then WHY and ISSUES, as asked.`;
   const maxTokens = reviewMaxTokens(env);
   const call = async (msgs) => {
-    try {
-      return deps.transport ? await deps.transport({ tool, model, messages: msgs, task: taskId, maxTokens })
-        : tool === 'vertex' ? await vertexAsk({ model, messages: msgs, task: taskId, maxTokens, fetchImpl: deps.fetchImpl || globalThis.fetch })
-          : await cliAsk({ tool, model, messages: msgs, root });
-    } catch (e) { return { ok: false, why: String(e?.message || e) }; }
+    if (!deps.transport) return askTool({ tool, model, messages: msgs, task: taskId, maxTokens, fetchImpl: deps.fetchImpl || globalThis.fetch, root });
+    try { return await deps.transport({ tool, model, messages: msgs, task: taskId, maxTokens }); } catch (e) { return { ok: false, why: String(e?.message || e) }; }
   };
   const r = await call(messages);
   if (!r?.ok) return fail(r?.why || 'the model gave no answer', r?.status ? { status: r.status } : {});

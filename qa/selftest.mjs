@@ -5519,6 +5519,14 @@ if (inShard('selftest-320h')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.20 (j): the built-in judge for the pictures taken after a landing.
+if (inShard('selftest-320j')) {
+  const dir = copyRepo();
+  const { selftest320J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320j.mjs')).href);
+  await selftest320J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.20 (g): the hang watch looks at each shard of a split by itself.
 if (inShard('selftest-320g')) {
   const dir = copyRepo();
