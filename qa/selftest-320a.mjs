@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { guardCap3000Of, out } from './kit.mjs';
+import { fileUrlIn as u, gEnvOf, gitArgsOf, guardCap3000Of, nextLine as line, out, readJsonl as events, readText } from './kit.mjs';
 
 export async function selftest320A({ dir, report, tmpRoot }) {
   const guard = guardCap3000Of(report);
@@ -30,6 +30,67 @@ export async function selftest320A({ dir, report, tmpRoot }) {
   const startJob = (kind, label, args, env = {}) => { const r = run(['start', '--kind', kind, '--label', label, '--', 'node', q(job), ...args], env); return { ...r, id: (r.text.match(/started job (hj-[a-z0-9]+)/) || [])[1] || null }; };
   const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
   const kids = [];
+
+  // ---- a5-a8: staged deliveries -> one integration task per batch, in order; landing marks them in game; the report ----
+  const stagedPart = async () => {
+    const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+    const g = gitArgsOf(gEnvOf(ident));
+    const T = path.join(tmpRoot, `320a-s-${process.pid}`);
+    const S = path.join(T, 'S');
+    const ev = path.join(S, '.studio', 'events-320a.jsonl');
+    const env = (x = {}) => ({ ...process.env, ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_HOOKS_CHECK: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_QUOTA_PROBE: 'off', STUDIO_MODEL_ROUTING: 'off', STUDIO_LANELESS: 'shared', STUDIO_LANE_INFER: 'off', STUDIO_REACHABILITY: 'off', STUDIO_TRAIN_AUTO: 'off', STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-320a-${process.pid}.pem`), AGENT_EVENTS_FILE: ev, npm_lifecycle_event: '', NODE_OPTIONS: '', ...x });
+    const task = (args, x = {}) => { const r = spawnSync(process.execPath, ['harness/task.mjs', ...args], { windowsHide: true, cwd: S, encoding: 'utf8', env: env(x), timeout: 180000 }); return { code: r.status, text: out(r) }; };
+    const probe = (code) => { const pf = path.join(S, '.probe-320a.mjs'); fs.writeFileSync(pf, code); const r = spawnSync(process.execPath, [pf], { windowsHide: true, cwd: S, encoding: 'utf8', env: env(), timeout: 180000 }); const t = String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop(); try { return JSON.parse(t); } catch { return { _err: out(r).slice(-1500) }; } };
+    const W = (rel, text) => { const p = path.join(T, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); return p; };
+    const idOf = (r) => (r.text.match(/(?:Queued|Filed) (T-\d+)/) || [])[1] || null;
+    const holds = () => JSON.parse(readText(path.join(S, 'studio', 'task-holds.json')) || '{}').tasks || {};
+    const gf = path.join(S, 'studio', 'game.json');
+    const setKind = (extra = {}) => { let gm = {}; try { gm = JSON.parse(fs.readFileSync(gf, 'utf8')); } catch { gm = {}; } fs.writeFileSync(gf, `${JSON.stringify({ ...gm, outside: { kinds: { model: { stage: true, stageDir: 'Game/Staged', integrate: { title: 'Integrate {n} staged {kind} file(s)', lane: 'Game/Art', after: ['{for}'], ...extra } } } } }, null, 2)}\n`); };
+    const deliverApprove = (id, folder, files) => { for (const [n, t] of Object.entries(files)) W(`${folder}/${n}`, t); const d = task(['outside', 'deliver', id, '--from', path.join(T, folder), '--by', 'overseer']); const a = task(['outside', 'approve', id, '--by', 'pat']); return { d, a }; };
+    try {
+      fs.cpSync(dir, S, { recursive: true, filter: (src) => !/[\\/](\.git|\.lanes|node_modules)$/.test(src) });
+      for (const x of ['.studio', '.env', 'studio/beta.json', 'studio/task-holds.json', 'studio/policy.json', 'studio/handoffs']) fs.rmSync(path.join(S, x), { recursive: true, force: true });
+      fs.mkdirSync(path.dirname(ev), { recursive: true });
+      fs.writeFileSync(path.join(S, 'studio', 'NEXT.md'), `# Studio Task Queue (\`studio/NEXT.md\`)\n\n## IN_PROGRESS\n\n## BACKLOG\n${line({ id: 'T-001', title: 'Work T-001' })}\n\n## DONE\n`);
+      setKind();
+      g(S, ['init', '-q', '-b', 'main']); g(S, ['config', 'core.autocrlf', 'false']); g(S, ['add', '-A']); g(S, ['commit', '-qm', 'studio', '--no-verify']);
+      const A = idOf(task(['add', 'Crate family', '--kind', 'outside', '--runner', '3d-tool', '--manifest', 'model', '--for', 'T-001', '--agent', 'prod-1']));
+      const B = idOf(task(['add', 'Barrel family', '--kind', 'outside', '--runner', '3d-tool', '--manifest', 'model', '--for', 'T-001', '--agent', 'prod-1']));
+      const da = deliverApprove(A, 'del-a', { 'crate.obj': 'v 0 0 0\n', 'crate-lid.obj': 'v 0 1 0\n' });
+      const staged = JSON.parse(readText(path.join(S, '.studio', 'outside', `${A}.json`)) || '{}').state;
+      const i1 = task(['outside', 'integrate', '--kind', 'model', '--by', 'prod-1']);
+      const t1 = idOf(i1);
+      const db = deliverApprove(B, 'del-b', { 'barrel.obj': 'v 1 0 0\n' });
+      const i2 = task(['outside', 'integrate', '--kind', 'model', '--by', 'prod-1']);
+      const t2 = idOf(i2);
+      const hand1 = readText(path.join(S, 'studio', 'handoffs', `${t1}.md`));
+      const board = readText(path.join(S, 'studio', 'NEXT.md'));
+      await guard('3.20 (a5) with outside.kinds.model.stage, an approved delivery is copied into the stageDir and the item is "staged"; `outside integrate --kind model` files ONE task listing the staged files (lane, after {for}), and the next batch waits for the previous one (fails before this fix: staging and per-batch tasks with their order were made by hand)', () => [
+        da.a.code === 0 && staged === 'staged' && readText(path.join(S, 'Game', 'Staged', 'crate.obj')) === 'v 0 0 0\n' && i1.code === 0 && t1 && /crate\.obj/.test(hand1) && /crate-lid\.obj/.test(hand1) && !/barrel/.test(hand1)
+          && new RegExp(`\\*\\*${t1}\\*\\* .*Integrate 2 staged model file`).test(board) && JSON.stringify(holds()[t1]?.after) === '["T-001"]' && db.a.code === 0 && t2 && JSON.stringify(holds()[t2]?.after) === `["T-001","${t1}"]`,
+        JSON.stringify({ A, B, da: da.a.text.slice(-300), staged, i1: i1.text, i2: i2.text, h: holds(), hand1: hand1.slice(0, 400) })]);
+      const before = task(['outside', 'report', '--kind', 'model']).text;
+      const landed = probe(`const t = await import(${u(S, 'harness/task.mjs')}); t.closeOutsideTask(${JSON.stringify(t1)}, 'landed', 'tester'); const o = await import(${u(S, 'harness/outside.mjs')}); console.log(JSON.stringify({ ledger: o.ledgerLines({ root: process.cwd() }) }));`);
+      const after = task(['outside', 'report', '--kind', 'model']).text;
+      await guard('3.20 (a6) `outside report` shows staged vs in game, the oldest waiting and each waiting file with the task that integrates it; when that task lands its files count as in game and the owner page\'s outside block shows the two counts (fails before this fix: nobody could see staged-vs-in-game)', () => [
+        /model: 3 staged, 0 in game, 3 waiting \(oldest/.test(before) && new RegExp(`crate\\.obj \\(${A}\\), staged .* integrated by ${t1}`).test(before) && /model: 3 staged, 2 in game, 1 waiting/.test(after) && new RegExp(`barrel\\.obj \\(${B}\\).*integrated by ${t2}`).test(after) && !/crate\.obj/.test(after)
+          && (landed.ledger || []).some((l) => /model: 1 staged, 2 in game/.test(l)) && events(ev).some((e) => e.type === 'outside.in_game' && e.task === t1),
+        JSON.stringify({ before, after, landed })]);
+      setKind({ auto: { count: 2 } });
+      const C = idOf(task(['add', 'Lamp family', '--kind', 'outside', '--runner', '3d-tool', '--manifest', 'model', '--agent', 'prod-1']));
+      const dc = deliverApprove(C, 'del-c', { 'lamp.obj': 'v 2 0 0\n', 'lamp-shade.obj': 'v 2 1 0\n' });
+      const t3 = (dc.a.text.match(/filed (T-\d+) on its own/) || [])[1];
+      const none = task(['outside', 'integrate', '--kind', 'model', '--by', 'prod-1']);
+      await guard('3.20 (a7) integrate.auto { count: 2 }: the approval that stages a second waiting file files the integration task by itself, after the previous open batch; a manual integrate then finds nothing waiting (fails before this fix: no auto filing)', () => [
+        dc.a.code === 0 && t3 && JSON.stringify(holds()[t3]?.after) === `["${t2}"]` && none.code === 0 && /nothing staged for model waits/.test(none.text), JSON.stringify({ dc: dc.a.text, h: holds()[t3], none: none.text })]);
+      const worker = task(['outside', 'integrate', '--kind', 'model', '--by', 'builder-s1'], { STUDIO_ROLE: 'builder', STUDIO_LOCK_OWNER: 'builder-s1' });
+      const off = task(['outside', 'integrate', '--kind', 'note', '--by', 'prod-1']);
+      await guard('3.20 (a8) a worker session may not file the integration task, and a kind without stage: true says so (exit 1) (fails before this fix: no integrate command)', () => [
+        worker.code === 3 && off.code === 1 && /stage is not true/.test(off.text), JSON.stringify({ worker, off })]);
+    } finally {
+      try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* swept later */ }
+    }
+  };
   try {
     fs.mkdirSync(R, { recursive: true });
     fs.writeFileSync(job, jobText);
@@ -81,6 +142,7 @@ export async function selftest320A({ dir, report, tmpRoot }) {
     const wd = run(['wait', d.id, '--timeout-min', '1']);
     await guard('3.20 (a4) while a land run holds 2 GB of its measured 8 GB peak, a 4 GB whileLand "wait" job at 12 GB free (floor 3 GB) waits, `heavy jobs` says "the unity land run, about N min", and it starts once the run ends; a whileLand "run" kind started beside it first (fails before this fix: a running land run was counted as having all its memory)', () => [
       d.code === 0 && dWaits && notYet && /waits for: the unity land run, about \d+ min/.test(dText) && small.code === 0 && fs.existsSync(f('m5')) && wd.code === 0 && fs.existsSync(f('m4')), `${dWaits} ${notYet} ${dText.slice(0, 500)} | ${small.code} ${small.text.slice(-300)} | ${wd.code} ${wd.text}`]);
+    await stagedPart();
   } finally {
     for (const k of kids) { if (k.exitCode === null) { try { fs.writeFileSync(f('land-done'), ''); } catch { /* gone */ } await new Promise((r) => { k.once('exit', r); setTimeout(r, 5000); }); } }
     for (const n of ['stop1', 'stop3-never']) { try { fs.writeFileSync(f(n), ''); } catch { /* gone */ } }
