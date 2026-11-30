@@ -9,7 +9,7 @@ and the supervisor backs up once a day.
 | Kept | Where it comes from |
 | --- | --- |
 | Lessons, LEARNED.md, harness notes and the overseer's evaluations | `studio/memory/`, `studio/harness-notes/` |
-| The Game Bible, NOT-DOING, storyboard, Director reviews, ideas | `studio/bible/` |
+| The Game Bible, NOT-DOING, storyboard, Director reviews | `studio/bible/` |
 | Plan, vision, decisions, meetings, reviews, Producer log and inbox | `studio/` |
 | Reference notes (not the media) | `studio/references/` |
 | The data-sharing answer | `studio/data-consent.json` |

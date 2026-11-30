@@ -30,7 +30,6 @@
     "intake": "node harness/intake.mjs",
     "bible": "node harness/bible.mjs",
     "director": "node harness/director.mjs",
-    "idea": "node harness/ideas.mjs",
     "ref": "node harness/refs.mjs",
     "asset": "node harness/assets.mjs",
     "rehearse": "node harness/rehearsal.mjs",

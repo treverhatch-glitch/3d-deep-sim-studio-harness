@@ -27,7 +27,6 @@ import { writeAtomic, sweepTempsDeep } from './fsafe.mjs';
 import { doneRunning, claimActive, keepClaim } from './busy.mjs';
 import { codeStamp, noteRunning, noticeNewCode } from './code-stamp.mjs';
 import { mainRoot } from './worktree.mjs';
-import { collectIdeas } from './ideas.mjs';
 import { sessions, fillAgents, startAgent, markGone, saveWorkOf, AGENTS_DIR } from './agent.mjs';
 import { effectiveMode, AUTOSTART_OFF } from './mode.mjs';
 import { expireAsks } from './ask.mjs';
@@ -392,8 +391,6 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
     });
     if (closed) emitEvent({ type: 'task.done', agent: 'watch', task: closed.id, msg: `${closed.id} closed by the watcher: what it reported (Watch:) has cleared` });
   }
-  // New ideas from the Idea Board: one "Ideas:" task for the Producer, never one per idea.
-  const ideas = dryRun ? null : collectIdeas();
   // A game made before 2.25 gets its ID here, without anyone asking.
   if (!dryRun) import('./game-id.mjs').then(({ ensureGameId }) => import('./cartridge.mjs').then(({ activeCartridge }) => ensureGameId(activeCartridge().name, { by: 'watch' }))).catch(() => {});
   // The mode decides whether agents start on their own, and how often the Producer checks in.
@@ -431,7 +428,7 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
   // 2.30 (G1): the opt-in watchdog (off unless the dev turned it on).
   if (!dryRun) import('./watchdog.mjs').then(({ watchdogPass }) => watchdogPass(now)).catch(() => {});
   const checkin = dryRun ? null : producerCheckinIfDue(now, events);
-  const report = { at: new Date(now).toISOString(), findings, pinged: pinged?.id || null, openWatchTask: open?.id || null, ideas, launched: launched?.started || [], checkin, decided };
+  const report = { at: new Date(now).toISOString(), findings, pinged: pinged?.id || null, openWatchTask: open?.id || null, launched: launched?.started || [], checkin, decided };
   if (!dryRun) {
     writeAtomic(path.join(STUDIO_STATE_DIR, 'watch-last.json'), JSON.stringify(report, null, 2) + '\n', { fsync: false });
   }

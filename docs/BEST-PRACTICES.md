@@ -98,7 +98,6 @@ running (`npm run studio:start`) so the watcher and retros run.
   game; longer games need more of your own time.
 - **Cross out freely.** A "no" is a gift to the studio: agents never build it.
 - **Ping the Director before making tasks.** Its review keeps new work tied to a pillar or layer.
-- **Ideas go through the Idea Board.** Shaped, placed and approved before anyone builds them.
   Guide: `docs/GAME-BIBLE.md`.
 
 ## Bringing in an existing game

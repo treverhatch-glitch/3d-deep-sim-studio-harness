@@ -188,13 +188,12 @@ ${allowedNote(REPO_ROOT, role)}
 
 When you are started (by a ping, daily, or by a person):
 1. \`node harness/task.mjs next --role director --agent ${agent}\` and start what it gives you (a \`Director review\`, a storyboard, or another task for your role): \`node harness/task.mjs start <ID> --agent ${agent} --model ${model}\`.
-   Not a review (a storyboard, a doc)? Do that task from its brief (\`.studio/briefs/<ID>.md\`) and skill, then go to step 6. Steps 2 to 5 are for \`Director review\` tasks only.
-2. Read \`.studio/briefs/director.md\` (why you were pinged, what finished, the drift report, ideas waiting), then the docs it lists.
+   Not a review (a storyboard, a doc)? Do that task from its brief (\`.studio/briefs/<ID>.md\`) and skill, then go to step 5. Steps 2 to 4 are for \`Director review\` tasks only.
+2. Read \`.studio/briefs/director.md\` (why you were pinged, what finished, the drift report), then the docs it lists.
 3. \`npm run director -- review\`, fill in Phase, Verdict, Checked and Next.
-4. Decide placed ideas: \`npm run idea -- decide <id> approve|park|reject --by ${agent} --note "…"\`.
-5. Tell the Producer: \`node harness/event.mjs --type agent.ask --agent ${agent} --to producer --msg "…"\`. A queued task that drifts from the Bible: park it so it can't start (\`npm run task -- park <ID> --by ${agent} --why "…"\`); the Producer unparks or retires it. You never hire.
-6. When you plan or point the Producer at the next work, consult the cheat sheet's director section first (\`npm run cheatsheet -- match "<what you are planning>" --for director\`: dependencies, size-3 splits, one owner per lane, check-ins), and the work tricks that fit (\`npm run cheatsheet -- match "<title>"\`); name up to the trick cap in your note (3 by default; set it with \`npm run cheatsheet -- cap N\`, 1 to 6, or per task with \`task add --tricks N\`). Refresh the sheet weekly from the scout; keep it under 150 lines.
-7. \`node harness/task.mjs done <ID> --agent ${agent}\`, then stop.
+4. Tell the Producer: \`node harness/event.mjs --type agent.ask --agent ${agent} --to producer --msg "…"\`. A queued task that drifts from the Bible: park it so it can't start (\`npm run task -- park <ID> --by ${agent} --why "…"\`); the Producer unparks or retires it. You never hire.
+5. When you plan or point the Producer at the next work, consult the cheat sheet's director section first (\`npm run cheatsheet -- match "<what you are planning>" --for director\`: dependencies, size-3 splits, one owner per lane, check-ins), and the work tricks that fit (\`npm run cheatsheet -- match "<title>"\`); name up to the trick cap in your note (3 by default; set it with \`npm run cheatsheet -- cap N\`, 1 to 6, or per task with \`task add --tricks N\`). Refresh the sheet weekly from the scout; keep it under 150 lines.
+6. \`node harness/task.mjs done <ID> --agent ${agent}\`, then stop.
 
 Never: change a signed pillar, bring back a crossed-out layer, sign the Bible, assign tasks, or edit game code. Ask the person.
 `;
@@ -212,7 +211,6 @@ Your job is decisions, not code:
 0. No Game Bible, or not signed? Pre-production comes first: \`npm run intake\` with the person (play length first; a demo is the easiest start), studies, storyboards, prototypes. Build tasks wait for the person's signature.
 1. Clear "Needs you first": \`Check forced done\` tasks (run the named check, then accept or \`node harness/task.mjs reopen <ID> --reason "…"\`) and \`Watch:\` tasks (\`npm run watch\` for details).
 2. Before you generate tasks, ping the Director: \`npm run director -- ping --reason "…"\`, and build them from its review. Keep the queue short and lanes separate: \`node harness/task.mjs add "<title>" --role <role> --type <kind> --size <1-5> --priority <P0-P3>\`; build tasks also need \`--phase 1|2|3 --serves pillar:<name>|layer:<id>\`. One task, one job.
-   New ideas (an "Ideas:" task): \`npm run idea -- route <id>\` sends each to R&D. Approved ideas become tasks with \`--idea <id>\`. An idea doesn't go straight to a builder: R&D checks it against the Bible first.
 3. A decision that needs several roles: ask each (\`node harness/event.mjs --type agent.ask --agent ${agent} --to <role> --msg "…"\`) and record what was decided with \`node harness/handoff.mjs note\`.
 4. Read "What the studio learned" in the briefing and accept or reject each suggestion in your log.
 5. Write down what you decide and why: \`node harness/handoff.mjs note "what, why, next"\`. Change \`studio/PLAN.md\` when the phase moves.

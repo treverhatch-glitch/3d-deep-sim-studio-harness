@@ -175,7 +175,7 @@ export function engineFlow(events) {
 
 /**
  * Does the landed work follow the owner's design? events: sorted, the whole log up to the window's end; from: the
- * window's start. A done task is traced when it says what it serves (task add --serves), comes from an approved idea,
+ * window's start. A done task is traced when it says what it serves (task add --serves),
  * was asked for by the owner (origin dev-asked), or fixes a traced task. { done, tracedPct, devAskedPct,
  * agentProposedPct, byServes, untraced } or null.
  */
@@ -189,7 +189,6 @@ export function visionFlow(events, { from = 0 } = {}) {
     const m = added.get(id);
     if (!m) return null;
     if (m.serves) return String(m.serves);
-    if (m.idea) return `idea:${m.idea}`;
     const p = parentOf(m);
     return p && depth < 4 && p !== id ? servesOf(String(p), depth + 1) : null;
   };
@@ -255,7 +254,7 @@ export function visionText(v, prev = null) {
   if (!v) return [];
   const was = (k) => (prev && Number.isFinite(prev[k]) ? ` (was ${prev[k]}%)` : '');
   return [
-    `Design link: ${v.tracedPct}% of ${v.done} done task(s) trace to a pillar, a kept layer, an approved idea or the owner's own ask${was('tracedPct')}; ${v.untraced} do not`,
+    `Design link: ${v.tracedPct}% of ${v.done} done task(s) trace to a pillar, a kept layer or the owner's own ask${was('tracedPct')}; ${v.untraced} do not`,
     `  Asked for by the owner: ${v.devAskedPct}%${was('devAskedPct')}; proposed by agents: ${v.agentProposedPct}%${was('agentProposedPct')}`,
     v.byServes.length ? `  Done work by what it serves: ${v.byServes.map((r) => `${r.serves} ${r.done}`).join(', ')}` : '  No done task says what it serves (task add --serves pillar:<name>)',
   ];

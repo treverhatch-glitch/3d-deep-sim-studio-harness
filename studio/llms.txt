@@ -15,11 +15,9 @@
 - `npm run intake [-- --answers game.json | --questions]`
   Pre-production: questions (play length first; a demo is the easiest start), three phases, every layer yes/explore/no. Writes `studio/bible/bible.json` and `BIBLE.md`, queues studies, storyboards, R&D and the person's sign-off.
 - `npm run bible -- [show | check | json | layer <id> yes|explore|no --by <name> | sign --by <person> | phase open <2|3> --by <name>]`
-  The Game Bible. Until a person signs, build tasks are refused; after, they need `--phase 1|2|3` and `--serves pillar:<name>|layer:<id>` (or `--idea I-001`), and can't touch a crossed-out layer. `--prototype` and `--infra` pass in pre-production.
+  The Game Bible. Until a person signs, build tasks are refused; after, they need `--phase 1|2|3` and `--serves pillar:<name>|layer:<id>` and can't touch a crossed-out layer. `--prototype` and `--infra` pass in pre-production.
 - `npm run director -- ping --reason "…" | review | drift`
   The Director guards the Bible. Pinged daily by the supervisor and by the Producer before it makes tasks; a ping queues one review task, writes `.studio/briefs/director.md`, and starts `STUDIO_DIRECTOR_CMD` (at most hourly). `drift` is a free report.
-- `npm run idea -- add "…" | route <id> | shape <id> --notes | place <id> --phase n | decide <id> approve|park|reject --by <name> | list`
-  The Idea Board: captured, shaped (R&D), placed (planner, pings the Director), decided, scheduled (`task add --idea`). The watcher hands new ideas to the Producer.
 - `npm run intake -- --followups [--model | --json | --answers f.json]`
   Follow-up questions per phase and per kept or explore layer (a fixed bank; `--model` adds checked ones from a cheap model).
 - `npm run ref -- add <url|file> --game … --feature … [--at 1:23] | attach R-001 <file> | frames R-001 | list`

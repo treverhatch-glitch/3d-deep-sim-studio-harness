@@ -24,7 +24,7 @@ import { watchPass } from './watch.mjs';
 import { buildScorecard, renderScorecard } from './scorecard.mjs';
 import { latestRetro } from './retro.mjs';
 import { readNotes } from './notes.mjs';
-import { readBible, checkBible, latestReview, readIdeas, PLAY_LENGTHS } from './bible.mjs';
+import { readBible, checkBible, latestReview, PLAY_LENGTHS } from './bible.mjs';
 import { driftReport } from './director.mjs';
 import { repeats, staleSuggestions } from './learn.mjs';
 import { buildConstraints, constraintsBlock } from './learning-edge.mjs';
@@ -162,8 +162,7 @@ export function buildHandoff() {
       if (!b) return null;
       const c = checkBible(b);
       const r = latestReview();
-      const ideas = readIdeas();
-      return { title: b.answers.title, playLength: b.answers.playLength, signed: b.signed, open: b.phase?.open || 0, missing: c.missing, kept: c.kept, crossed: c.crossed, review: r ? { file: r.file, verdict: r.verdict, phase: r.phase, at: r.at } : null, drift: driftReport().items, ideas: { captured: ideas.filter((i) => i.stage === 'captured'), placed: ideas.filter((i) => i.stage === 'placed'), approved: ideas.filter((i) => i.stage === 'approved') } };
+      return { title: b.answers.title, playLength: b.answers.playLength, signed: b.signed, open: b.phase?.open || 0, missing: c.missing, kept: c.kept, crossed: c.crossed, review: r ? { file: r.file, verdict: r.verdict, phase: r.phase, at: r.at } : null, drift: driftReport().items };
     })(),
     inbox: (read('studio/producer/INBOX.md') || '').split('\n').filter((l) => /^- \[\d{4}-\d\d-\d\d/.test(l)).filter((l) => Date.now() - Date.parse(l.slice(3, 19).replace(' ', 'T')) < 7 * 86400000).slice(-6),
     bugs,
@@ -230,9 +229,6 @@ export function renderHandoff(h) {
     ...h.forced.map((t) => `- ${t.id} ${t.title}`),
     ...(h.gates && (h.gates.rows || []).some((r) => r.required && !r.ok) ? [`- Last verify failed: ${h.gates.rows.filter((r) => r.required && !r.ok).map((r) => r.id).join(', ')}`] : []),
     ...(h.inbox || []).map((l) => `- Message ${l.slice(2)}`),
-    ...(h.bible?.ideas.captured.filter((i) => !i.routed).map((i) => `- New idea ${i.id}: ${i.title} (route it: npm run idea -- route ${i.id})`) || []),
-    ...(h.bible?.ideas.approved.map((i) => `- Approved idea ${i.id} isn't scheduled: task add "…" --idea ${i.id} --phase ${i.place?.phase}`) || []),
-    ...(h.bible?.ideas.placed.length ? [`- ${h.bible.ideas.placed.length} idea(s) wait for the Director's decision`] : []),
     ...(h.splitAdvice || []).map((l) => `- ${l}`),
     ...(h.pitfallProposals?.length ? [`- ${h.pitfallProposals.length} pitfall proposal(s) from agents wait for you: npm run pitfall -- proposed, then accept (with --scope <role>) or reject`] : []),
   ];

@@ -995,7 +995,7 @@ The baseline from the crew's log (2026-10-31 to 2026-11-08): 67 land runs, 11 la
 320 minutes per landed lane; 16.4% passed; 25.4% refused or not run (495 minutes waiting, 16 of 17 for free memory);
 53% of the minutes in red runs; a passing run 101 minutes. No stage report and no rules check yet.
 
-Below it, the **design link**: the share of done tasks that trace to a Bible pillar, a kept layer, an approved idea
+Below it, the **design link**: the share of done tasks that trace to a Bible pillar, a kept layer
 or the owner's own ask (directly, or through the task they fix), the owner-asked and agent-proposed shares, and the
 done work by what it serves. It measures the link, not the quality: a pillar with no landed work, or a rising
 untraced share, is the Director's and the owner's signal. The same log: 57.3% of 358 done tasks traced, 7.8% asked

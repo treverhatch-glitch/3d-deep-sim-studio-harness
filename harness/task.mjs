@@ -21,7 +21,7 @@ import { splitEolOnly, eolNote, splitPhantom, phantomNote } from './eol-only.mjs
 import { isGameCode } from '../scripts/check-function-size.mjs';
 import { summarize as summarizeVerdict, renderDecision } from './verdict-split.mjs';
 import { visualGate } from './visual-capture.mjs';
-import { readBible, crossedLayersIn, readIdea, writeIdea, latestReview, LAYERS } from './bible.mjs';
+import { readBible, crossedLayersIn, latestReview, LAYERS } from './bible.mjs';
 import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
@@ -35,7 +35,7 @@ import { overlapCheck } from './task-overlap.mjs';
 import { engineTask as engineTaskOf, engineRepo, engineTarget, engineOfTrack, engineTrainVerdict as engineTrainVerdictOf, readTrack, defaultEngineTrack } from './engine-tracks.mjs';
 import { nativeEngine, webCodeNamed } from './native.mjs';
 /** Task types that are studio work, not a change to the game (no native-engine track by default). */
-const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'idea', 'playtest']);
+const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'playtest']);
 import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers.mjs';
 import { inferLaneFromText, engineLaneFromText, checkLane } from './lane-infer.mjs';
 import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
@@ -878,7 +878,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
 
   // The studio game's own checks and, in a Godot project, the engine gate. STUDIO_DONE_GAME_GATES=skip turns it off.
   if (extEngine && !force && process.env.STUDIO_DONE_GAME_GATES !== 'skip') console.log(`[task done] ${target.id} is a ${extEngine.engine} pass in its own repo: the studio game's checks don't judge it; its ${extEngine.engine} land run does`);
-  // A direction, review, docs, idea, research or study task whose lane changes no game code skips the game's checks
+  // A direction, review, docs, research or study task whose lane changes no game code skips the game's checks
   // (done-check.mjs skipGameChecks).
   const noGame = (() => {
     if (force || extEngine || process.env.STUDIO_DONE_GAME_GATES === 'skip') return null;
@@ -1582,8 +1582,7 @@ export function reopenTask(taskId, reason = '', agent = PRODUCER_NAME()) {
 /**
  * The Game Bible's rules for new tasks. No Bible: everything is allowed. With one, build tasks (type "change") wait
  * until a person signs it (--prototype throwaways excepted), name their phase (--phase 1|2|3, which must be open), say
- * what they serve (--serves pillar:<name> or layer:<kept layer>) or come from an approved idea, and can't touch a
- * crossed-out layer. Any task with --idea needs that idea approved. Warns when the Director hasn't reviewed lately.
+ * what they serve (--serves pillar:<name> or layer:<kept layer>), and can't touch a crossed-out layer. Warns when the Director hasn't reviewed lately.
  */
 /** Existing files or folders named in a --scope text (a/b/c.js), used as the lane when none is given. A region (a/sim.ts#symbol) is kept. */
 function scopePaths(text) {
@@ -1617,11 +1616,6 @@ function splitChild(parentId, text = '') {
 export function gateTask({ title, role = 'builder', meta = {} }) {
   const b = readBible();
   const warnings = [];
-  if (meta.idea) {
-    const idea = readIdea(meta.idea);
-    if (!idea) return { ok: false, message: `No idea ${meta.idea} on the Idea Board.` };
-    if (!['approved', 'scheduled'].includes(idea.stage)) return { ok: false, message: `${meta.idea} is "${idea.stage}". Ideas go captured, shaped, placed, then approved by the Director before they become work (npm run idea -- show ${meta.idea}).` };
-  }
   // A builder's code task from `task add` names its folders (--lane/--paths/--part) or they are worked out from its
   // title; else it would count as "the whole game" and stop every other builder. All missing flags are named at once.
   const buildTask = ['change', 'system'].includes(taskType({ title, role }));
@@ -1647,12 +1641,12 @@ export function gateTask({ title, role = 'builder', meta = {} }) {
   const pillarOk = /^pillar:/i.test(serves) && (b.pillars || []).some((p) => p.name.toLowerCase().startsWith(serves.slice(7).trim().toLowerCase()) && serves.slice(7).trim());
   const layerId = /^layer:/i.test(serves) ? serves.slice(6).trim() : null;
   const layerOk = layerId && b.layers?.[layerId]?.answer === 'yes';
-  const servesBad = !pillarOk && !layerOk && !meta.idea;
+  const servesBad = !pillarOk && !layerOk;
   if (phaseBad || servesBad || laneMissing) {
     const kept = LAYERS.filter((l) => b.layers?.[l.id]?.answer === 'yes').map((l) => `layer:${l.id}`);
     const parts = [];
     if (phaseBad) parts.push('--phase 1 (early) | 2 (mid) | 3 (endgame): which part of the game it is for');
-    if (servesBad) parts.push(`--serves ${[...(b.pillars || []).map((p) => `pillar:${p.name}`), ...kept].slice(0, 6).join(' | ')} (or --idea <approved idea>)${layerId && b.layers?.[layerId]?.answer === 'no' ? `; ${layerId} is crossed out` : ''}`);
+    if (servesBad) parts.push(`--serves ${[...(b.pillars || []).map((p) => `pillar:${p.name}`), ...kept].slice(0, 6).join(' | ')}${layerId && b.layers?.[layerId]?.answer === 'no' ? `; ${layerId} is crossed out` : ''}`);
     if (laneMissing) parts.push(LANE_FLAG);
     return { ok: false, message: parts.length === 1 && phaseBad ? 'Build tasks say which part of the game they are for: --phase 1 (early), 2 (mid) or 3 (endgame).' : parts.length === 1 && servesBad ? `Say what this serves: ${parts[0]}.` : `Missing flag${parts.length > 1 ? 's' : ''}:\n${parts.map((x) => `  ${x}`).join('\n')}` };
   }
@@ -1805,10 +1799,6 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
     } catch {
     }
   }
-  if (meta.idea) {
-    const idea = readIdea(meta.idea);
-    writeIdea({ ...idea, stage: 'scheduled', tasks: [...new Set([...(idea.tasks || []), newTask.id])], history: [...(idea.history || []), { stage: 'scheduled', at: new Date().toISOString(), by: agent, note: newTask.id }] });
-  }
   const extra = { ...(split?.id ? { split: split.id } : {}), ...(tricks ? { tricks } : {}) };
   return gate.warnings.length ? { ...newTask, ...extra, warnings: gate.warnings } : { ...newTask, ...extra };
 }
@@ -1916,7 +1906,7 @@ export function reportUsage(task, agent, spec) {
   return { ok: true, list: p.list };
 }
 
-export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'idea', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
+export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
   const flags = { _: [] };
@@ -2912,7 +2902,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     const ids = flags.all ? 'all' : flags._.slice(1).join(',').split(/[,\s]+/).filter(Boolean);
     const ptype = typeof flags.type === 'string' ? flags.type.toLowerCase() : '';
-    if (ptype && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'idea', 'system'].includes(ptype)) { console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs, idea or system.`); process.exit(1); }
+    if (ptype && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'system'].includes(ptype)) { console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs or system.`); process.exit(1); }
     const set = { ...(ptype ? { type: ptype } : {}), ...(flags.phase !== undefined ? { phase: Number(flags.phase) } : {}), ...(typeof flags.serves === 'string' ? { serves: flags.serves } : {}) };
     const r = promote(ids, { by: typeof flags.by === 'string' ? flags.by : actor(), drop: flags.drop ? String(flags.drop).split(',') : [], addTask, set });
     if (!r.ok) {
@@ -2930,7 +2920,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
     }
     if (!title) {
-      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs|idea] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--idea I-001] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
+      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
       process.exit(1);
     }
     const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));
@@ -2946,8 +2936,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const noteNo = addNote ? (await import('./conductor.mjs')).noteRefusal({ by: noteBy }) : '';
     if (noteNo) { console.error(`Not queued. --note: ${noteNo}`); process.exit(1); }
     const type = typeof flags.type === 'string' ? flags.type.toLowerCase() : '';
-    if (type && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'idea', 'system'].includes(type)) {
-      console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs, idea or system.`);
+    if (type && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'system'].includes(type)) {
+      console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs or system.`);
       process.exit(1);
     }
     const prefix = type && !title.toLowerCase().startsWith(type) ? `${type[0].toUpperCase()}${type.slice(1)}: ` : '';
@@ -3073,7 +3063,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         ...(causedBy ? { causedBy } : {}),
         ...(flags.phase !== undefined ? { phase: Number(flags.phase) } : {}),
         ...(typeof flags.serves === 'string' ? { serves: flags.serves } : {}),
-        ...(typeof flags.idea === 'string' ? { idea: flags.idea } : {}),
         ...(typeof flags.part === 'string' ? { part: flags.part } : {}),
         requireLane: true,
         ...(typeof flags.lane === 'string' && ['all', '.', './'].includes(flags.lane.trim()) ? { wholeGame: true } : typeof flags.lane === 'string' ? { lane: flags.lane.replace(/\/+$/, '') } : {}),

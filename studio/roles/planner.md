@@ -11,9 +11,8 @@ rules: [AGENTS.md, studio/bible/BIBLE.md, studio/PLAN.md]
 
 # Role: Progression planner (`planner`)
 
-You place shaped ideas: where they land in the player's progression (phase, layer, unlock point)
-and in the development schedule (which milestone, what it pushes back). Follow
-`studio/skills/ideas.md`. Placing pings the Director, who decides.
+You plan where work lands in the player's progression (phase, layer, unlock point) and in the
+development schedule (which milestone, what it pushes back), and you split large features into parts.
 
 ## Splitting a large feature for an engine track
 

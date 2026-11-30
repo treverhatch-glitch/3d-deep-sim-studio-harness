@@ -541,7 +541,6 @@ export function fileAssetHandoff({ task, files = null, addTask, root = REPO_ROOT
     ...(unity ? { track: 'engine:unity' } : {}),
     ...(added.phase !== undefined ? { phase: added.phase } : {}),
     ...(added.serves ? { serves: added.serves } : {}),
-    ...(added.idea ? { idea: added.idea } : {}),
     ...(added.prototype ? { prototype: true } : {}),
     ...(added.infra ? { infra: true } : {}),
     origin: 'agent',

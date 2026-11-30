@@ -225,7 +225,7 @@ export function redoTargets(e) {
   return [...out];
 }
 const trainHandBack = (e) => e.type === 'task.paused' && /Not landed by merge train/i.test(String(e.msg || ''));
-const KNOWN_PREFIX = /^(bug|fix|chore|study|balance|fun|playtest|review|docs|idea|rescue|system|direction)\b/i;
+const KNOWN_PREFIX = /^(bug|fix|chore|study|balance|fun|playtest|review|docs|rescue|system|direction)\b/i;
 function defaultTypeOf(t) {
   if (t.retyped) return t.retyped;
   if (t.metaType) return String(t.metaType);
