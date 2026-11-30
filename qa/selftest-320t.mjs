@@ -118,6 +118,7 @@ rec.fails = fails.map((t) => t.name);
 for (const t of fails) console.log('Failed : ' + t.name + '\\n  ' + (t.kind === 'red' ? 'Expected: 1  But was: 2' : 'Test exceeded Timeout value of 900000ms'));
 if (fails.length) console.log(fails.length + ' test(s) failed');
 if (fails.length || E.STUDIO_LAND_PROBE === '1') git('reset', '-q', '--hard', before);
+if (E.LAND_STUB_MOVE_CHECK && E.STUDIO_LAND_PROBE === '1' && /-target$/.test(srcs[0] || '')) { fs.writeFileSync(gw + '/moved.txt', 'x'); git('add', '-A'); git('commit', '-qm', 'moved'); }
 done(fails.length ? 1 : 0);
 `);
   let rn = 0;
@@ -210,6 +211,19 @@ done(fails.length ? 1 : 0);
     await guard('3.20 (t15) R3 expiry and limits: --until 1h is lifted once that time passes; --until 30d is capped at 7 days (quarantineMaxDays); a third entry past quarantineMax 2 is refused (fails before this change: no quarantine)', () => [
       a1.ok && capped.ok && Date.parse(longUntil) - now === 7 * 86400000 && !full.ok && /quarantineMax 2/.test(full.message) && expired.length === 1 && expired[0].e.test === 'Game.Tests.Slow' && qOf().map((x) => x.test).join() === 'Game.Tests.Long',
       JSON.stringify({ a1, capped, full, longUntil, expired, q: qOf() }).slice(0, 2500)]);
+  }
+  // ---- R1: the check of the target is a probe: a land script that moves the target during it stops the train ----
+  {
+    reset();
+    const E = four({ 'red-OnlyB.txt': 'x\n' });
+    const ctl = path.join(T, 'ctl-r1m');
+    setEngines({ unity: cfgOf(E, ctl) });
+    queue(E, Q);
+    const a = train({ LAND_STUB_MOVE_CHECK: '1' });
+    const pj = readJ('.studio/train/unity-probe.json');
+    await guard('3.20 (t24) R1: the land script moves the target during the check of the target alone: the train stops as for any probe that moved the target (nobody handed back, nothing landed, all four still queued), the probe record is revoked and a probe_moved_target event is written (fails before this change: a run of the target alone that moved it was accepted)', () => [
+      !a.handed?.length && !a.landed?.length && queued() === 'T-001,T-002,T-003,T-004' && pj?.revoked === true && evs(/^task\.train\.unity\.probe_moved_target$/).length === 1,
+      JSON.stringify({ a, pj }).slice(0, 2500)]);
   }
   // ---- R1, "past": the land script honours the quarantine list ----
   {

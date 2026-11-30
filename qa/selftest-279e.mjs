@@ -153,8 +153,8 @@ console.log('pin ok');
   };
   {
     const b = bisectScenario('names', 'names', 1);
-    await guard('2.79 (e) bisect: a red batch whose run names its failing tests is bisected only STUDIO_ENGINE_BISECT_MAX (1) time: the red subset [T-911, T-912] fails with the batch\'s names, so the search stops there and hands back both lanes (the culprit is among them) instead of re-running T-911 alone; the other lanes land (fails on 2.78.2: 4 land runs, only T-911 handed back)', () => [
-      b.r.runs === 3 && b.r.dropped?.map((d) => d.task).join() === 'T-911,T-912' && b.r.landed?.join() === 'T-913,T-914' && b.ev.some((e) => e.meta?.capped === true) && /Suite\.TestAlpha/.test(b.r.dropped?.[0]?.why || ''),
+    await guard('2.79 (e) bisect: a red batch whose run names its failing tests is bisected only STUDIO_ENGINE_BISECT_MAX (1) time: the red subset [T-911, T-912] fails with the batch\'s names, so the search stops there and hands back both lanes (the culprit is among them) instead of re-running T-911 alone; the other lanes land; 3.20: plus one by-name check of the target alone first, which is not a bisect run (fails on 2.78.2: 4 land runs, only T-911 handed back)', () => [
+      b.r.runs === 4 && /-target$/.test(b.runs[1]?.srcs.join() || '') && b.r.dropped?.map((d) => d.task).join() === 'T-911,T-912' && b.r.landed?.join() === 'T-913,T-914' && b.ev.some((e) => e.meta?.capped === true) && /Suite\.TestAlpha/.test(b.r.dropped?.[0]?.why || ''),
       JSON.stringify({ runs: b.r.runs, landed: b.r.landed, dropped: b.r.dropped?.map((d) => d.task), srcs: b.runs.map((x) => x.srcs.join('+')) }).slice(0, 2000)]);
     const d = bisectScenario('default', 'names', null);
     await guard('2.79 (e) bisect default: with STUDIO_ENGINE_BISECT_MAX at its default (3) a four-lane batch is still narrowed to the single culprit T-911 (two bisect runs) (passes on 2.78.2 too)', () => [
