@@ -113,6 +113,8 @@ With the Idea Board gone, an R&D task defaults to the study check and a planner 
   machine scan and a fixed free figure (`pinnedMachine()` in `qa/kit.mjs`, two settings that existed). No assert changed.
 - `320g` (g1): its busy stand-in worked for a fixed 13 seconds and a loaded machine overran it; it now works until the
   idle shard's retry has started. A retry that waited for the sibling would still fail the check.
+- `293b` (record): it read the job event the moment the session record said "ended"; the event is written just after,
+  and a read during the append saw no events (red once on Windows). It now waits for the event itself.
 - Removed with their features: `qa/selftest-237.mjs` (whole game); the Idea Board steps and the `idea --help` check in
   `qa/selftest.mjs`; whole-game cases in `240` and `244`; the line that switched whole game on in six units. The closed-loop
   check in `qa/selftest.mjs` still proves a replay stops at its tick, from a hand-written trace.
