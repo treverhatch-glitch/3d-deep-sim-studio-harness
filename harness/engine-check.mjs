@@ -23,7 +23,7 @@ import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { rulesConfig, runRulesAt, rulesCheckout, removeCheckout, outsideTrain } from './engine-rules.mjs';
 import { unityTrainSettings, chainOnTarget, unityRepo } from './unity-train.mjs';
 import { taskBranch } from './unity-gate.mjs';
-import { flagOf, num, slashPath as fwd } from './helpers.mjs';
+import { flagOf, num, slash as fwd } from './helpers.mjs';
 import { runSample, waitAdmit } from './run-cost.mjs';
 import { heavyHolders } from './heavy.mjs';
 

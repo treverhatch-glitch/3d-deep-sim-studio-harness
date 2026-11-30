@@ -21,7 +21,7 @@ import { writeAtomic, withFileLock, pidAlive, readJson } from '../harness/fsafe.
 import { selfIdentity, liveAs as idAlive } from '../harness/proc-identity.mjs';
 import { applyGateEnv, nodeModulesDrift, porcelainZ } from '../harness/gate-env.mjs';
 import { createFence, fenceLine } from '../harness/gate-output.mjs';
-import { foldCase as norm, sleep, slashPath } from '../harness/helpers.mjs';
+import { foldCase as norm, sleep, slash } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'gates.json'), 'utf8'));
@@ -537,7 +537,7 @@ function newRunLog(owner, runId) {
   return log;
 }
 
-const relPath = (f) => slashPath(path.relative(root, f));
+const relPath = (f) => slash(path.relative(root, f));
 function ago(iso) {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(iso || 0)) / 1000));
   return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`;

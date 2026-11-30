@@ -18,8 +18,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { gameTesterConfig, DEFAULT_STYLES, DEFAULT_GOALS, DEFAULT_AREAS } from './tester-config.mjs';
-import { pidAlive as alive, readJson } from './fsafe.mjs';
-import { flagOf, git, num, relPosix as rel, writeJsonTmp as writeJson } from './helpers.mjs';
+import { pidAlive as alive, readJson, writeJson } from './fsafe.mjs';
+import { flagOf, git, num, relPosix as rel } from './helpers.mjs';
 import { landings, tasksOf } from './landings.mjs';
 
 export const TESTER_AGENT = 'game-tester';

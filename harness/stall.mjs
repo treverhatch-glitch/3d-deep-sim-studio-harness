@@ -28,7 +28,8 @@ import { mainOf, snapshotDirty, notTheSessions } from './drift-baseline.mjs';
 
 import { streamUsages } from './futility.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
-import { jsonFileOf, normRel as norm, numBlankDefault as num, readJsonOr as readJson, readJsonOrNull as rd } from './helpers.mjs';
+import { jsonFileOf, normRel as norm, num } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 export { PLANNING_ROLES };
 /** The no-progress limit for a planning session on this model, and why: STUDIO_STALL_PLAN_MIN, else the pool's "stallMin" in studio/models.json (matched by model or "match"), else 20 for a top-tier model (slow to its first write), else 8. { min, why } */
 export const SLOW_THINKER_STALL_MIN = 20;
@@ -78,8 +79,8 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
   const fresh = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) && now - t >= -60000 && now - t < vmax; };
   const vdir = path.join(dir, 'verify-running');
   if (/^[\w.-]+$/.test(agent)) {
-    const st = rd(path.join(vdir, `${agent}.json`));
-    const res = rd(path.join(vdir, `${agent}.result.json`));
+    const st = readJson(path.join(vdir, `${agent}.json`));
+    const res = readJson(path.join(vdir, `${agent}.result.json`));
     if (st?.runId && (!st.owner || st.owner === agent) && res?.runId !== st.runId && st.state !== 'done' && fresh(st.startedAt)) {
       // A run still starting has no host yet: the process that asked for it (by) stands in for a minute.
       const pid = st.hostPid || (now - Date.parse(st.startedAt) < 60000 ? st.by : null);
@@ -89,7 +90,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
   let names = [];
   try { names = fs.readdirSync(vdir).filter((f) => /^full(\.[0-9a-f]+)?\.json$/.test(f)); } catch {}
   for (const f of names) {
-    const r = rd(path.join(vdir, f));
+    const r = readJson(path.join(vdir, f));
     if (r?.owner === agent && r.pid && fresh(r.startedAt) && alive(r.pid, r.identity)) return { kind: 'verify', since: r.startedAt, pid: r.pid, file: `verify-running/${f}` };
   }
   // 2.90: a machine:heavy slot the session holds (a test or engine check it runs itself), or its task in a running engine train.
@@ -98,7 +99,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
       if (h.owner === agent && h.pid && fresh(new Date(Number(h.at) || 0).toISOString())) return { kind: 'check', since: new Date(Number(h.at)).toISOString(), pid: h.pid, file: `locks/${h.file}` };
     }
     for (const n of fs.readdirSync(path.join(dir, 'locks')).filter((x) => /^[a-z][a-z0-9-]*-train\.lock$/.test(x))) {
-      const r = rd(path.join(dir, 'locks', n));
+      const r = readJson(path.join(dir, 'locks', n));
       if (session.task && Array.isArray(r?.lanes) && r.lanes.includes(session.task) && r.pid && fresh(new Date(Number(r.at) || 0).toISOString()) && alive(r.pid, r.identity)) return { kind: `${n.replace(/-train\.lock$/, '')} train`, since: new Date(Number(r.at)).toISOString(), pid: r.pid, file: `locks/${n}` };
     }
   } catch { /* no heavy holders or locks to read */ }
@@ -107,7 +108,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
   let dones = [];
   try { dones = fs.readdirSync(path.join(dir, 'done-running')).filter((f) => f.endsWith('.json')); } catch {}
   for (const f of dones) {
-    const r = rd(path.join(dir, 'done-running', f));
+    const r = readJson(path.join(dir, 'done-running', f));
     if (r?.agent !== agent) continue;
     const d = doneRunning(f.slice(0, -5), { dir, now, env });
     if (d) return { kind: 'task done', since: d.at, pid: d.pid, file: `done-running/${f}` };

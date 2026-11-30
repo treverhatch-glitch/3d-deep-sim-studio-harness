@@ -17,7 +17,7 @@ import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { modelFamily } from './families.mjs';
 import { setHold, readHolds, heldForLanding } from './task-hold.mjs';
 import { budgetStopFor } from './budget.mjs';
-import { isOffRaw } from './helpers.mjs';
+import { isOff } from './helpers.mjs';
 
 export const RESCUE_RE = /^Rescue:\s*(T-\d+)\b/;
 export const DECISIONS = ['retry', 'split', 'needs-person'];
@@ -47,7 +47,7 @@ export function rescueModelFor(taskId, { events = readRecentEvents(20000), env =
  * rescues are off.
  */
 export async function fileRescue(taskId, why, { now = Date.now(), env = process.env, waiting = null } = {}) {
-  if (isOffRaw(env.STUDIO_RESCUE)) return { person: 'rescues are off (STUDIO_RESCUE=off)' };
+  if (isOff(env.STUDIO_RESCUE)) return { person: 'rescues are off (STUDIO_RESCUE=off)' };
   const events = readRecentEvents(20000);
   const done = rescueLevel(taskId, events, now);
   const levels = Number(env.STUDIO_RESCUE_LEVELS ?? 2);

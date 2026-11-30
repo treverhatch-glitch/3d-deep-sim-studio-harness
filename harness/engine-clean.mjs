@@ -20,7 +20,7 @@ import { engineRepo, engineTarget, engineTargets, readEngineTasks, samePath } fr
 import { readJson } from './fsafe.mjs';
 import { sparseState } from './engine-worktree.mjs';
 import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
-import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real, isOff, slashPath as fwd } from './helpers.mjs';
+import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real, isOff, slash as fwd } from './helpers.mjs';
 
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true, timeout: 120000 });
 const say = (log, m) => { try { (log || (() => {}))(m); } catch {} };

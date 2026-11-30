@@ -12,12 +12,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJson, writeAtomic, pidAlive } from './fsafe.mjs';
+import { readJson, writeAtomic, pidAlive, sleepMs } from './fsafe.mjs';
 import { ramFile } from './engine-ram.mjs';
 import { claimOf } from './heavy-budget.mjs';
 import { sampleCpuBusy } from './machine.mjs';
 import { readFreeGb, floorGbOf } from './rules-parts.mjs';
-import { num, r1, sleepSync } from './helpers.mjs';
+import { num, r1 } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
 import { hangOf } from './hang.mjs';
 
@@ -311,7 +311,7 @@ export function measuredAdmit({ root, engine, kind, label = null, handGb = null,
  * Wait until a measured decision admits the job (or none applies). { ...decision, waitedMs, timedOut? }. log gets a line
  * each time what it waits for changes. holders(): the live heavy records, read again each poll.
  */
-export function waitAdmit({ waitMs = 20 * 60000, pollMs = 2000, log = () => {}, holders = () => [], sleep = sleepSync, ...o } = {}) {
+export function waitAdmit({ waitMs = 20 * 60000, pollMs = 2000, log = () => {}, holders = () => [], sleep = sleepMs, ...o } = {}) {
   const t0 = Date.now();
   let told = '';
   for (;;) {

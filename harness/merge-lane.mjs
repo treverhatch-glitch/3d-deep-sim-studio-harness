@@ -9,8 +9,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { busyCode, pidAlive as alive } from './fsafe.mjs';
-import { git, normRel as norm, sleepSync as sleep } from './helpers.mjs';
+import { busyCode, pidAlive as alive, sleepMs as sleep } from './fsafe.mjs';
+import { git, normRel as norm } from './helpers.mjs';
 
 export const ALWAYS_SHARED = ['harness/**', 'scripts/**', 'studio/gates.json', 'package.json', 'package-lock.json'];
 

@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { slashPath as fwd } from './helpers.mjs';
+import { slash as fwd } from './helpers.mjs';
 
 export const SPARSE_MIN_GIT = [2, 38];
 

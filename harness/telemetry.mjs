@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { withFileLock, writeAtomic, readJson } from './fsafe.mjs';
-import { numBlankDefault as num } from './helpers.mjs';
+import { num } from './helpers.mjs';
 
 export const telemetryFull = (env = process.env) => String(env.STUDIO_TELEMETRY || '').trim().toLowerCase() === 'full';
 const dirOf = () => path.join(STUDIO_STATE_DIR, 'telemetry');

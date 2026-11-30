@@ -22,7 +22,7 @@ import { pidAlive, liveAs, spawnedIdentity } from './proc-identity.mjs';
 import { unityBin } from './unity.mjs';
 import { runningUnityTrain, unityRepo } from './unity-train.mjs';
 import { safeRefName } from './unity-gate.mjs';
-import { git, isOff, num, slashPath as fwd, stdoutOf as gitOut, sleep } from './helpers.mjs';
+import { git, isOff, num, slash as fwd, stdoutOf as gitOut, sleep } from './helpers.mjs';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'quit'];

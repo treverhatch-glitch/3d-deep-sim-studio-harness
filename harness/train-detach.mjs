@@ -15,8 +15,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { launchedSession } from './agent-env.mjs';
 import { AGENT_SHELL } from './permission.mjs';
-import { pidAlive as numberInUse } from './fsafe.mjs';
-import { isOff as off, sleepSync as sleep } from './helpers.mjs';
+import { pidAlive as numberInUse, sleepMs as sleep } from './fsafe.mjs';
+import { isOff as off } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const onV = (v) => /^(on|1|true|yes)$/i.test(String(v ?? '').trim());

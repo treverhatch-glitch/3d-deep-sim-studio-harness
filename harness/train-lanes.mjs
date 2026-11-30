@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import { emitEvent } from './event.mjs';
 import { linkDir, nodeModuleDirs, ignoreLanes, LANES_DIR } from './worktree.mjs';
 import { writeAtomic } from './fsafe.mjs';
-import { gitMax64 as git, realOrResolved as real, stdoutOf as out } from './helpers.mjs';
+import { git, realOrResolved as real, stdoutOf as out } from './helpers.mjs';
 
 const norm = (p) => (process.platform === 'win32' ? String(p).toLowerCase() : String(p));
 

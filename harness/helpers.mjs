@@ -78,9 +78,6 @@ export const foldCase = (p) => (process.platform === 'win32' ? p.toLowerCase() :
 // Factory over real. Local names it replaced: fold, n.
 export const foldRealOf = (real) => (p) => (process.platform === 'win32' ? real(p).toLowerCase() : real(p));
 
-// Local names it replaced: git.
-export const gitCwdMax64 = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-
 // Factory over dir. Local names it replaced: g, git.
 export const gitInDirOf = (dir) => (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', windowsHide: true });
 
@@ -101,9 +98,6 @@ export const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 // Local names it replaced: isOff, off, offWord.
 export const isOff = (v) => /^(off|0|false|no)$/i.test(String(v ?? '').trim());
-
-// Local names it replaced: falsy, off.
-export const isOffRaw = (v) => /^(off|0|false|no)$/i.test(String(v || ''));
 
 // Local names it replaced: isSha.
 export const isSha40 = (s) => /^[0-9a-f]{40}$/.test(String(s || ''));
@@ -150,15 +144,6 @@ export const readJsonOr = (f, d) => {
 /** Whole minutes in a span of milliseconds, never under 0. */
 export const minutesOf = (ms) => Math.max(0, Math.round(ms / 60000));
 
-// Local names it replaced: rd, read, readJ, readJson, readJsonFile, readJsonQuiet.
-export const readJsonOrNull = (f) => {
-  try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
-  } catch {
-    return null;
-  }
-};
-
 // Factory over read. Local names it replaced: json, readAsmdef, readJson.
 export const readJsonVia = (read) => (rel) => {
   try {
@@ -191,12 +176,6 @@ export const short8 = (h) => String(h || '').slice(0, 8);
 
 // Local names it replaced: short.
 export const shortIso16 = (iso) => String(iso || '').slice(0, 16).replace('T', ' ');
-
-// Local names it replaced: fwd, slash.
-export const slashPath = (p) => String(p || '').split(path.sep).join('/');
-
-// Local names it replaced: sleep, sleepMs, sleepSync.
-export const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // Local names it replaced: sleep.
 export const sleepSyncClamped = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
