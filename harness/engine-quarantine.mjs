@@ -1,7 +1,8 @@
 /**
  * harness/engine-quarantine.mjs — 3.20: engine tests whose red judges no lane for a while (engines.<x>.quarantine in
  * studio/game.json: [{ test, by, why, at, until, task }]).
- *   quarantineEnv   STUDIO_QUARANTINE (names joined by ";") and STUDIO_QUARANTINE_FILE (one per line) for a run
+ *   quarantineEnv   STUDIO_QUARANTINE (names joined by ";") and STUDIO_QUARANTINE_FILE (one per line) for a run; Unity:
+ *                   STUDIO_UNITY_QUARANTINE_FILTER, the names as a ready -testFilter value ("!A;!B")
  *   noteAck / quarantineAck   did the land script say "[quarantine] honoured" (or "quarantine": true) when told names?
  *   activeQuarantine  the entries in force; liftDue lifts those past `until` or whose task is done (event, notice)
  *   judged          a run's failing tests with the quarantined ones left out, and whether nothing else was red
@@ -26,18 +27,26 @@ export const quarantineLimits = (cfg = {}) => ({ max: Number(cfg.quarantineMax) 
 const listOf = (cfg) => (Array.isArray(cfg.quarantine) ? cfg.quarantine.filter((e) => e && typeof e.test === 'string' && e.test.trim()) : []);
 const ageOf = (iso, now) => { const h = Math.max(0, Math.round((now - Date.parse(iso)) / 3600000)); return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`; };
 
-/** The variables a run is told; {} when no name is quarantined (the run is told nothing, as before 3.20). */
-export function quarantineEnv(root, engine, names = []) {
+const FILTER_UNSAFE = /[;"\r\n]/;
+/** The Unity -testFilter value that leaves names out ("!A;!B"; '' for none). A name with ; " or a newline is never in it. */
+export const unityQuarantineFilter = (names = []) => [...new Set([...names].map(String).filter((n) => n && !FILTER_UNSAFE.test(n)))].sort().map((n) => `!${n}`).join(';');
+export const unsafeQuarantineNames = (names = []) => [...new Set([...names].map(String).filter((n) => FILTER_UNSAFE.test(n)))];
+
+/** The variables a run is told; {} when no name is quarantined. `positive`: the run has a filter of its own (no Unity filter then). */
+export function quarantineEnv(root, engine, names = [], positive = false) {
   const list = [...new Set([...names].map(String).filter(Boolean))].sort();
   if (!list.length) return {};
+  const env = { STUDIO_QUARANTINE: list.join(';') };
+  const uf = engine === 'unity' && !positive ? unityQuarantineFilter(list) : '';
+  if (uf) env.STUDIO_UNITY_QUARANTINE_FILTER = uf;
   const f = path.join(root, '.studio', 'engine', `${engine}-quarantine.txt`);
-  try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${list.join('\n')}\n`); } catch { return { STUDIO_QUARANTINE: list.join(';') }; }
-  return { STUDIO_QUARANTINE: list.join(';'), STUDIO_QUARANTINE_FILE: f };
+  try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${list.join('\n')}\n`); env.STUDIO_QUARANTINE_FILE = f; } catch { /* the variable alone */ }
+  return env;
 }
 
 export function noteAck(root, engine, r, told) {
   if (!told || !r || !['pass', 'red'].includes(r.status)) return;
-  try { writeJson(ackFile(root, engine), { honoured: Boolean(r.quarantineAck), at: new Date().toISOString() }); } catch { /* a record only */ }
+  try { writeJson(ackFile(root, engine), { honoured: Boolean(r.quarantineAck), ...(r.quarantineWhy ? { why: r.quarantineWhy } : {}), at: new Date().toISOString() }); } catch { /* a record only */ }
 }
 
 export const quarantineAck = (root, engine) => { const j = readJson(ackFile(root, engine), {}); return typeof j.honoured === 'boolean' ? j.honoured : null; };
@@ -172,6 +181,8 @@ export function liftQuarantine(root, engine, { test, by } = {}) {
 
 export function quarantineLines(root, engine, now = Date.now()) {
   const L = activeQuarantine(root, engine, now).map((e) => `Quarantined: ${e.test} (${ageOf(e.at, now)} ago by ${e.by}: ${e.why}; until ${String(e.until).slice(0, 16)}${e.task ? ` or ${e.task} done` : ''})`);
+  const ack = readJson(ackFile(root, engine), {});
+  if (L.length && ack.honoured === false && ack.why) L.push(`The land script did not honour the quarantine: ${ack.why}`);
   for (const x of readJson(liftFile(root, engine), [])) if (now - Date.parse(x.at) < DAY) L.push(`Out of quarantine ${ageOf(x.at, now)} ago: ${x.test} (${x.why})`);
   return L;
 }

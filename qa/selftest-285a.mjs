@@ -53,7 +53,7 @@ export async function selftest285A({ dir, root, report, tmpRoot }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true }); fs.writeFileSync(evFile, ''); };
 
   // ---- a made-up engine repo: the target port/main lives in the land script's gate worktree ----
   let rn = 0;
@@ -140,6 +140,7 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
     queue(E, [['T-501', 'feat/a'], ['T-502', 'feat/b']]);
     fullDue(42);
     const r = probe(TRAIN, { STUDIO_PLAY_FILTER: 'Leaked', STUDIO_LAND_RETRY: '1', STUDIO_RULES_MODE: 'focus' });
+    probe(TRAIN); // 3.30: the overdue full run waits for an empty queue: the next train's
     const runs = runsOf(ctl);
     const fe = evs(/^task\.train\.unity\.full_land$/);
     const le = evs(/^engine\.land$/);
@@ -150,8 +151,8 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
       runs.length === 3 && f.only === null && f.landFull === '1' && f.probe === '1' && c.only === 'compile' && c.landFull === null && c.rulesMode === null && c.retry === null && c.playFilter === null && c.playArgs === null && c.editArgs === null
         && l.only === null && l.landFull === null && ce.length === 1 && /passed in \d+ s; the land run starts now/.test(ce[0].msg) && r.landed?.join() === 'T-501,T-502',
       JSON.stringify({ r, runs, ce: ce.map((e) => e.msg) }).slice(0, 2500)]);
-    await guard('2.85 (a) B-137, the daily full run is said everywhere (2.86: it runs on the target alone, with no task): one task.train.unity.full_land event at its start (meta train, why, no tasks, alone, minutes of the last full run; 2.91: and one before it, at the train\'s start, saying it waits for the end of the train), one engine.land with meta.full true and the batch\'s engine.land without it, the train\'s "now" line during the full run reads "..., the daily full run: every test runs, expect about 42 min", and train status says so plainly; the batch\'s run is not the full run (fails before this fix: nothing said a land run was the daily full run)', () => [
-      fe.length === 2 && fe[0].meta?.waits === 'end' && fe[1].meta?.train && /older than/.test(fe[1].meta.why || '') && fe[1].meta.tasks?.length === 0 && fe[1].meta.alone === true && fe[1].meta.minutes === 42
+    await guard('2.85 (a) B-137, the daily full run is said everywhere (2.86: it runs on the target alone, with no task): one task.train.unity.full_land event at its start (meta train, why, no tasks, alone, minutes of the last full run; 3.30: and one before it, at the first train\'s start, saying it is overdue and waits for an empty queue), one engine.land with meta.full true and the batch\'s engine.land without it, the train\'s "now" line during the full run reads "..., the daily full run: every test runs, expect about 42 min", and train status says so plainly; the batch\'s run is not the full run (fails before this fix: nothing said a land run was the daily full run)', () => [
+      fe.length === 2 && fe[0].meta?.waits === 'empty-queue' && fe[1].meta?.train && /older than/.test(fe[1].meta.why || '') && fe[1].meta.tasks?.length === 0 && fe[1].meta.alone === true && fe[1].meta.minutes === 42
         && le.length === 2 && le.filter((e) => e.meta?.full === true).length === 1 && le[1].meta?.full === true && /the daily full run: every test runs, expect about 42 min/.test(f.now || '') && f.full?.minutes === 42
         && /is the daily full run .*every test runs, expect about 42 min/.test(f.status || '') && !l.full,
       JSON.stringify({ fe: fe.map((e) => e.meta), le: le.map((e) => e.meta), f, l }).slice(0, 2500)]);
@@ -170,7 +171,8 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
     setEngines({ unity: cfgFor(E, ctl) });
     queue(E, [['T-511', 'feat/a'], ['T-512', 'feat/b']]);
     fullDue();
-    const r = probe(TRAIN);
+    const r0 = probe(TRAIN);
+    const r = { ...r0, runs: r0.runs + 1, status: probe(TRAIN).status }; // 3.30: the full run is the next train's, on an empty queue
     const runs = runsOf(ctl);
     const tr = evs(/^engine\.full_red_on_target$/);
     const b = baselineOf();
@@ -187,6 +189,7 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
     queue(E2, [['T-513', 'feat/c']]);
     fullDue();
     const r2 = probe(TRAIN);
+    probe(TRAIN); // 3.30: the full run, on the empty queue
     await guard('2.85 (a) the same target red in the next full run: the lane lands on the ordinary run again, and engine.full_red_on_target is not written a second time for the same names (fails before this fix: the lone lane was handed back for the target\'s failure)', () => [
       r2.landed?.join() === 'T-513' && !r2.dropped?.length && evs(/^engine\.full_red_on_target$/).length === 0 && baselineOf()?.failing?.join() === TARGET_RED,
       JSON.stringify({ r2, ev: events().map((e) => e.type) }).slice(0, 2000)]);
@@ -206,10 +209,11 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
     fullDue();
     setBaseline([TARGET_RED]);
     const r = probe(TRAIN);
+    probe(TRAIN); // 3.30: the full run follows on an empty queue
     const d = r.dropped || [];
     const runsT = runsOf(ctl);
-    await guard('2.85 (a) a full run red on the target\'s own test plus a branch-tied failure (2.86: the full run runs on the target alone, 2.91: after the batch\'s rounds, red only on the baseline\'s test, which stays known red; the batch\'s ordinary run is red on the tied test only): only the tied branch (T-522, whose file names ShopTests) is handed back, by evidence; the baseline\'s test is never counted against anyone, so T-521 and T-523 land; no run of the batch is a full run (fails before this fix: the two failures had no single suspect, the search by land runs blamed the first prefix that was red on the target\'s own test)', () => [
-      d.length === 1 && d[0].task === 'T-522' && d[0].cause === 'evidence' && r.landed?.slice().sort().join() === 'T-521,T-523' && r.handed?.length === 1 && r.handed[0].note.includes(TIED)
+    await guard('2.85 (a) a full run red on the target\'s own test plus a branch-tied failure (2.86: the full run runs on the target alone, 2.91: after the batch\'s rounds, red only on the baseline\'s test, which stays known red; the batch\'s ordinary run is red on the tied test only): only the tied branch (T-522, whose file names ShopTests) is handed back (3.30: it owns ShopTests, so it leaves held with cause own-tests); the baseline\'s test is never counted against anyone, so T-521 and T-523 land; no run of the batch is a full run (fails before this fix: the two failures had no single suspect, the search by land runs blamed the first prefix that was red on the target\'s own test)', () => [
+      !d.length && r.handed?.length === 1 && r.handed[0].task === 'T-522' && r.handed[0].extra?.cause === 'own-tests' && r.landed?.slice().sort().join() === 'T-521,T-523' && r.handed[0].note.includes(TIED)
         && runsT[runsT.length - 1]?.landFull === '1' && runsT[runsT.length - 1].probe === '1' && runsT.slice(0, -1).every((x) => x.landFull === null) && baselineOf()?.failing?.join() === TARGET_RED,
       JSON.stringify({ r, runs: runsT.map((x) => [x.srcs, x.landFull]) }).slice(0, 3000)]);
   }
@@ -222,9 +226,10 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
     fullDue();
     setBaseline([TARGET_RED]);
     const r = probe(TRAIN);
+    const rF = probe(TRAIN);
     const ce = evs(/^engine\.full_baseline_cleared$/);
     await guard('2.85 (a) the baseline clears when the name passes: a green full run removes the target\'s known-red test from the baseline, writes engine.full_baseline_cleared naming it, and train status no longer shows a known red (fails before this fix: there was no baseline to clear)', () => [
-      r.landed?.join() === 'T-531' && baselineOf()?.failing?.length === 0 && ce.length === 1 && ce[0].meta?.tests?.join() === TARGET_RED && !/Known red on the target/.test(r.status || ''),
+      r.landed?.join() === 'T-531' && baselineOf()?.failing?.length === 0 && ce.length === 1 && ce[0].meta?.tests?.join() === TARGET_RED && !/Known red on the target/.test(rF.status || ''),
       JSON.stringify({ r, b: baselineOf(), ce: ce.map((e) => e.meta) }).slice(0, 2000)]);
   }
 

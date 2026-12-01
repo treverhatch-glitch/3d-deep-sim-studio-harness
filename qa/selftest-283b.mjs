@@ -52,7 +52,7 @@ export async function selftest283B({ dir, root, run, report, tmpRoot }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true }); fs.writeFileSync(evFile, ''); };
 
   // ---- a made-up engine repo: the target port/main lives in the land script's gate worktree ----
   let rn = 0;
@@ -161,9 +161,11 @@ console.log(JSON.stringify({ ok: r.ok, message: r.message, entry: readUnityQueue
     queue(E, [['T-821', 'feat/a'], ['T-822', 'feat/b'], ['T-823', 'feat/c']]);
     const r = probe(TRAIN, noFull);
     const runs = runsOf(ctl);
-    const d = (r.dropped || [])[0];
-    await guard('2.83 blame by evidence: a batch of three is red on a test whose class only B\'s branch changes; the train runs the batch without B, lands A and C on that one run, and hands B back with the evidence (2 land runs, cause "evidence") (fails before this fix: a search by land runs: three or more runs, and the first lanes landed only after them)', () => [
-      r.landed?.slice().sort().join() === 'T-821,T-823' && r.dropped?.length === 1 && d.task === 'T-822' && d.cause === 'evidence' && /Blame by evidence/.test(d.why) && /FeesPanelTests\.cs/.test(d.why) && r.runs === 2 && runs.length === 2 && /feat\/a|unity-train/.test(runs[1].srcs.join()) && r.handed?.length === 1,
+    // 3.30: B's branch changes the file that declares the failing test's class, so B owns it: B leaves at once (held, handed
+    // back with cause own-tests, still queued) where the evidence step handed it back; the runs and the landings are the same.
+    const h = (r.handed || [])[0] || {};
+    await guard('2.83 blame by evidence: a batch of three is red on a test whose class only B\'s branch changes; the train runs the batch without B, lands A and C on that one run, and hands B back naming the test (2 land runs; 3.30: its own test, so B is held and handed back with cause "own-tests", still queued) (fails before this fix: a search by land runs: three or more runs, and the first lanes landed only after them)', () => [
+      r.landed?.slice().sort().join() === 'T-821,T-823' && !r.dropped?.length && r.handed?.length === 1 && h.task === 'T-822' && h.extra?.cause === 'own-tests' && /FeesPanelTests/.test(h.note) && r.queue?.join() === 'T-822' && r.runs === 2 && runs.length === 2 && /feat\/a|unity-train/.test(runs[1].srcs.join()) && runs[1].lock?.join() === 'T-821,T-823',
       JSON.stringify({ r, runs }).slice(0, 2500)]);
   }
 
@@ -218,16 +220,18 @@ console.log(JSON.stringify({ f: compileErrorFiles('Assets\\\\A\\\\B.cs(12,5): er
     setEngines({ unity: cfgFor(E1, ctl1, { rules: `node "${fwd(rulesStub)}"`, editModeArgs: '-testCategory "!Slow"' }) });
     queue(E1, [['T-841', 'feat/a']]);
     const r1 = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
+    // 3.30: with a lane waiting it never ran; the next train, with an empty queue, runs it.
+    const r1b = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
     queue(E1, [['T-842', 'feat/c']]);
     const r2 = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
     const runs0 = runsOf(ctl);
     const runs = runsOf(ctl1);
-    await guard('2.83 a full land run (2.86: on the target alone, never the batch\'s own run): a studio with no full run on record starts the clock and its first land run is an ordinary one (shortcuts given); once the last full run (or the clock\'s start) is overdue (older than 2 x STUDIO_ENGINE_FULL_LAND_HOURS), the train runs the target alone with nothing that lets it skip its own tests (STUDIO_LAND_FULL=1, no STUDIO_RULES_GREEN, no Edit Mode arguments), 2.91: after the batch\'s own land run, which gets the shortcuts (the rules check was green), with the owner\'s own Edit Mode arguments (engines.unity.editModeArgs); once the full run passed, the next train runs no full run (fails before this fix: every land run got the shortcuts, so a difference between the two runtimes could go unseen for good)', () => [
+    await guard('2.83 a full land run (2.86: on the target alone, never the batch\'s own run): a studio with no full run on record starts the clock and its first land run is an ordinary one (shortcuts given); once the last full run (or the clock\'s start) is overdue (older than 2 x STUDIO_ENGINE_FULL_LAND_HOURS), the train runs the target alone with nothing that lets it skip its own tests (STUDIO_LAND_FULL=1, no STUDIO_RULES_GREEN, no Edit Mode arguments), 3.30: not with a lane waiting; the batch\'s own land run gets the shortcuts and the full run is the next train\'s, on an empty queue (the rules check was green), with the owner\'s own Edit Mode arguments (engines.unity.editModeArgs); once the full run passed, the next train runs no full run (fails before this fix: every land run got the shortcuts, so a difference between the two runtimes could go unseen for good)', () => [
       r0.landed?.join() === 'T-840' && r0.fullLand === 0 && runs0[0]?.full === '' && runs0[0].rulesGreen === '1' && clock?.clock === 'started' && Number.isFinite(Date.parse(clock.at))
-        && r1.landed?.join() === 'T-841' && r1.fullLand === 1 && runs.length === 3 && runs[1]?.full === '1' && runs[1].rulesGreen === '' && runs[1].editArgs === '' && r1.rules?.ran === true
+        && r1.landed?.join() === 'T-841' && r1.fullLand === 0 && r1b.fullLand === 1 && runs.length === 3 && runs[1]?.full === '1' && runs[1].rulesGreen === '' && runs[1].editArgs === '' && r1.rules?.ran === true
         && runs[0]?.full === '' && runs[0].rulesGreen === '1' && runs[0].editArgs === '-testCategory "!Slow"'
         && r2.landed?.join() === 'T-842' && r2.fullLand === 0 && runs[2]?.full === '' && runs[2].rulesGreen === '1' && runs[2].rulesMode === 'full' && runs[2].editArgs === '-testCategory "!Slow"',
-      JSON.stringify({ r0, clock, r1, r2, runs0, runs }).slice(0, 3000)]);
+      JSON.stringify({ r0, clock, r1, r1b, r2, runs0, runs }).slice(0, 3000)]);
   }
 
   // ---- 6. a lane handed back is out of the train at once ----

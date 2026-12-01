@@ -141,10 +141,17 @@ export function standInMay(kind, { by = '', env = process.env, root = REPO_ROOT,
  * 2.84 (q): one beta.use event per stand-in decision, the owner's review afterwards (the digest's beta section and the
  * War Room read it): { type: 'beta.use', agent, task?, msg, meta: { kind, by, via, self?, why?, subject? } }.
  */
-export function recordStandInUse(si, { kind = si?.kind, task = null, msg = '', self = false, why = '', subject = '' } = {}) {
+export function recordStandInUse(si, { kind = si?.kind, task = null, msg = '', self = false, why = '', subject = '', act = null } = {}) {
   try {
-    emitEvent({ type: 'beta.use', agent: String(si.who).slice(0, 60), ...(task ? { task } : {}), msg: String(msg || `${si.who} made the owner's ${kind} decision in beta mode`).slice(0, 400), meta: { kind, by: String(si.who).slice(0, 60), via: si.via, ...(self ? { self: true } : {}), ...(why ? { why: String(why).slice(0, 200) } : {}), ...(subject ? { subject: String(subject).slice(0, 160) } : {}) } });
+    emitEvent({ type: 'beta.use', agent: String(si.who).slice(0, 60), ...(task ? { task } : {}), msg: String(msg || `${si.who} made the owner's ${kind} decision in beta mode`).slice(0, 400), meta: { kind, by: String(si.who).slice(0, 60), via: si.via, actor: String(si.who).slice(0, 60), onBehalfOf: si.doc?.by ? String(si.doc.by).slice(0, 60) : null, ...(act ? { act } : {}), ...(self ? { self: true } : {}), ...(why ? { why: String(why).slice(0, 200) } : {}), ...(subject ? { subject: String(subject).slice(0, 160) } : {}) } });
   } catch { /* the decision's own record is written by the command */ }
+}
+
+/** { actor, onBehalfOf } for an event of a command `by` ran: the owner's name when `by` is a beta-mode stand-in or the owner's proxy. Never throws. */
+export function whoActed(by, { env = process.env, root = REPO_ROOT, kind = 'engine-train' } = {}) {
+  const actor = String(by || '') || null;
+  try { const si = standInMay(kind, { by, env, root }); if (si.ok && si.doc?.by) return { actor, onBehalfOf: String(si.doc.by) }; } catch { /* the proxy next */ }
+  try { const p = proxyShell({ env, from: root, allowLane: true }); return { actor, onBehalfOf: p.ok && p.doc?.by ? String(p.doc.by) : null }; } catch { return { actor, onBehalfOf: null }; }
 }
 
 /** An approval made in beta mode (no signature, beta.json embedded): counts while beta mode is still on with that file. */
@@ -271,8 +278,8 @@ function logBeta({ action, by, why, evidence, root }) {
 }
 
 /** One beta-mode use, for the digest and the War Room (a delegation.used event with meta.beta). */
-export function recordBetaUse(actor, { action, subject = '', why = '' } = {}) {
-  try { emitEvent({ type: 'delegation.used', agent: String(actor.who || 'beta').slice(0, 60), msg: `${actor.who} ${action}${subject ? ` ${subject}` : ''} in beta mode${why ? `: ${String(why).slice(0, 160)}` : ''}`.slice(0, 400), meta: { beta: true, action, via: actor.via, subject: String(subject || '').slice(0, 120), why: String(why || '').slice(0, 160) } }); } catch {}
+export function recordBetaUse(actor, { action, subject = '', why = '', act = null } = {}) {
+  try { emitEvent({ type: 'delegation.used', agent: String(actor.who || 'beta').slice(0, 60), msg: `${actor.who} ${action}${subject ? ` ${subject}` : ''} in beta mode${why ? `: ${String(why).slice(0, 160)}` : ''}`.slice(0, 400), meta: { beta: true, action, via: actor.via, actor: String(actor.who || 'beta').slice(0, 60), onBehalfOf: actor.doc?.by ? String(actor.doc.by).slice(0, 60) : null, ...(act ? { act } : {}), subject: String(subject || '').slice(0, 120), why: String(why || '').slice(0, 160) } }); } catch {}
 }
 
 export const BETA_DIGEST_LINES = 30;

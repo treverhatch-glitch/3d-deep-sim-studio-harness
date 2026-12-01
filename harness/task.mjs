@@ -32,7 +32,7 @@ import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
 import { savePatch } from './wip.mjs';
 import { laneConfigWarning } from './lane-studio.mjs';
 import { overlapCheck } from './task-overlap.mjs';
-import { engineTask as engineTaskOf, engineRepo, engineTarget, engineOfTrack, engineTrainVerdict as engineTrainVerdictOf, readTrack, defaultEngineTrack } from './engine-tracks.mjs';
+import { engineTask as engineTaskOf, engineLaunch, engineRepo, engineTarget, engineOfTrack, engineTrainVerdict as engineTrainVerdictOf, readTrack, defaultEngineTrack } from './engine-tracks.mjs';
 import { nativeEngine, webCodeNamed } from './native.mjs';
 /** Task types that are studio work, not a change to the game (no native-engine track by default). */
 const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'playtest']);
@@ -67,7 +67,7 @@ import { capRefusal } from './round-cap.mjs';
 import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWords } from './attempts.mjs';
 import { pinRefusal } from './task-pin.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { gitInRootOf, readTextOrNull as read, isOn } from './helpers.mjs';
+import { actId, gitInRootOf, readTextOrNull as read, isOn } from './helpers.mjs';
 
 // The board is the main checkout's (boardRoot): a hand-made lane copy has no link to main's studio/ and would read its own git snapshot.
 export const NEXT_FILE = path.join(boardRoot(), 'studio', 'NEXT.md');
@@ -1494,7 +1494,7 @@ export function pauseTask(taskId, agent = null, note = '', { force = false, expe
   const open = deps.filter((d) => d !== target.id && !q.done.some((t) => t.id === d) && [...q.inProgress, ...q.backlog].some((t) => t.id === d));
   if (open.length) setHold(target.id, { after: [...new Set([...(readHolds()[target.id]?.after || []), ...open])] }, { by: who, msg: `${target.id} waits for ${open.join(', ')} (from ${who}'s hand-back note)` });
   // The attempt ledger (harness/attempts.mjs): a failure or owner-only hand-back, never one the harness or a person caused.
-  if (!cause && (ownerPark || isFailureNote(note))) {
+  if (!cause && handBackCause !== 'own-tests' && (ownerPark || isFailureNote(note))) {
     const doneNow = new Set(q.done.map((t) => t.id));
     const blockers = [...new Set([...open, ...(readHolds()[target.id]?.after || [])])].filter((id) => !doneNow.has(id));
     recordAttempt(target.id, { agent: who, endLabel: ownerPark ? 'owner-only' : tripped ? 'breaker' : /^Round cap\b/.test(String(note || '').trim()) ? 'cap' : 'hand-back', reasonKey: reasonKey(note), blockers, ownerOnly: Boolean(ownerPark) });
@@ -1927,10 +1927,10 @@ function parseFlags(argv) {
 }
 
 /** One decision-log record for a board decision (hold, unhold, yes; harness/decisions.mjs). Never throws. */
-async function logTaskDecision({ action, subject, by, dg = null, why = '', evidence = '', undo = null }) {
+async function logTaskDecision({ action, subject, by, dg = null, why = '', evidence = '', undo = null, act = null }) {
   try {
     const dm = await import('./decisions-log.mjs');
-    dm.logDecision({ action, subject, by, as: dg && dg.ok !== false && (dg.ok || dg.via) ? dm.asCaller(dg) : dm.asCaller(null), why, evidence, undo });
+    dm.logDecision({ action, subject, by, as: dg && dg.ok !== false && (dg.ok || dg.via) ? dm.asCaller(dg) : dm.asCaller(null), why, evidence, undo, act, actor: by, onBehalfOf: dg?.ok ? dg.owner || null : null });
   } catch { /* the board's own record stands */ }
 }
 
@@ -2126,6 +2126,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     if (atClaim) for (const l of (await import('./lane-at-claim.mjs')).laneAtClaimLines(atClaim)) console.error(l);
+    // An engine task's worktree is the launcher's to make; a task started by hand (an engine task with no branch of its own yet, and a target branch to cut from) gets it here: made once, on the target's tip.
+    try { const rec = engineTaskOf(started.id); if (rec && !rec.branch && engineTarget(rec.engine)?.cfg?.target) { const el = engineLaunch({ task: started.id, agent: whoAmI(flags), role: started.role }); if (el) console.error(el.error ? `Engine worktree: ${el.error}` : el.note); } } catch (e) { console.error(`Engine worktree: ${e.message}`); }
     if (started.brief) console.error(`Your brief: ${started.brief} (read it instead of the repo)\n${startSummary(started)}`);
     if (started.carried) console.error(`The earlier agent's commits on ${started.carried} are merged into your copy.`);
     if (started.mixedSkipped) console.error(`MIXED LANE NOT MERGED: ${started.mixedSkipped}`); // 2.77.0 (f, P2.4)
@@ -2386,8 +2388,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
-      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
       process.exit(2);
     }
     const tr = await import('./train.mjs');
@@ -2524,6 +2526,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     // Stop the running train cleanly (harness/train-cancel.mjs). `train cancel --engine <x> --by <name> [--why "…"]`
     // cancels that engine's train (harness/engine-train-control.mjs); the queue is kept, nobody handed back or blamed.
+    // 3.30: `train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
+    if (arg1 === 'decide') {
+      const r = await (await import('./train-hold.mjs')).decideTrain(mainRoot(), { train: flags._[2], hold: String(typeof flags.hold === 'string' ? flags.hold : '').split(','), restart: Boolean(flags.restart), by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
+      (r.ok ? console.log : console.error)(r.message);
+      process.exit(r.ok ? 0 : 1);
+    }
     if (arg1 === 'cancel' && (typeof flags.engine === 'string' || flags.unity)) {
       const eng = typeof flags.engine === 'string' ? flags.engine : 'unity';
       if (typeof flags.by !== 'string') { console.error(`Usage: npm run task -- train cancel --engine ${eng} --by <name> [--why "…"]`); process.exit(1); }
@@ -2538,7 +2546,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       (r.ok ? console.log : console.error)(r.message);
       process.exit(r.ok ? 0 : 1);
     }
-    if (arg1 && arg1 !== 'run') { console.error('Usage: npm run task -- train [--unity | --engine <name>] [--max N] [--now] [--dry-run] [--by <name>] [--wait <min>] [--detach | --foreground] | train status | train release <ID> --by <name> [--permission "…"] | train leave <ID> --by <name> --why "…" | train cancel [<train id>] --by <name> [--why "…"] | train config <ID> [--by <name>] | train auto [off|on --by <name>]'); process.exit(1); }
+    if (arg1 && arg1 !== 'run') { console.error('Usage: npm run task -- train [--unity | --engine <name>] [--max N] [--now] [--dry-run] [--by <name>] [--wait <min>] [--detach | --foreground] | train status | train release <ID> --by <name> [--permission "…"] | train leave <ID> --by <name> --why "…" | train cancel [<train id>] --by <name> [--why "…"] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> [--by <name>] | train auto [off|on --by <name>]'); process.exit(1); }
     const busyMod = await import('./busy.mjs');
     const by = typeof flags.by === 'string' ? flags.by : whoAmI(flags) || process.env.STUDIO_LOCK_OWNER || 'human';
     const r = await tr.runTrain({ root: mainRoot(), max: flags.max ? Number(flags.max) : 0, dryRun: Boolean(flags['dry-run']), now: Boolean(flags.now), by, waitMs: Number(flags.wait || 0) * 60000, deps: trainDeps(busyMod) });
@@ -2705,13 +2713,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const dl = await import('./delegation.mjs');
     const dg = dl.delegationFor({ action: 'hold', by });
     const under = dg.ok ? ` (${(dg.autonomous ? dg.permission : dl.delegationWords({ at: dg.at, by: dg.owner })).slice(0, 160)})` : '';
-    if (dg.ok) dl.recordUse(dg, { action: 'hold', task: t.id, detail: cmd });
+    const act = actId();
+    if (dg.ok) dl.recordUse(dg, { act, action: 'hold', task: t.id, detail: cmd });
     if (cmd === 'unhold') {
       if (!readHolds()[t.id]?.held) { console.log(`${t.id} isn't held.`); process.exit(0); }
       const wasHeld = readHolds()[t.id]?.held;
       setHold(t.id, { held: null });
       emitEvent({ type: 'task.unheld', agent: by, task: t.id, msg: `${by} released ${t.id}: its claim clock runs again${under}`, ...(dg.ok ? { meta: { delegation: dg.at, owner: dg.owner, ...(dg.autonomous ? { autonomous: true } : {}) } } : {}) });
-      await logTaskDecision({ action: 'hold', subject: t.id, by, dg, why: `unhold (was held: ${wasHeld?.why || '?'})`, evidence: 'unhold', undo: { kind: 'hold', task: t.id, held: wasHeld || null, text: `npm run task -- hold ${t.id} --by <name> --why "…"` } });
+      await logTaskDecision({ act, action: 'hold', subject: t.id, by, dg, why: `unhold (was held: ${wasHeld?.why || '?'})`, evidence: 'unhold', undo: { kind: 'hold', task: t.id, held: wasHeld || null, text: `npm run task -- hold ${t.id} --by <name> --why "…"` } });
       console.log(`${t.id} is no longer held: its claim clock runs again.`);
       process.exit(0);
     }
@@ -2719,7 +2728,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const was = readHolds()[t.id]?.parked;
     setHold(t.id, { held: { by, why, at: new Date().toISOString(), ...(dg.ok ? { delegation: dg.at, owner: dg.owner } : {}) } });
     emitEvent({ type: 'task.held', agent: by, task: t.id, to: 'producer', msg: `${by} holds ${t.id} for landing${under}: ${why}`.slice(0, 400), meta: { why, ...(dg.ok ? { delegation: dg.at, owner: dg.owner } : {}), ...(dg.autonomous ? { autonomous: true } : {}) } });
-    await logTaskDecision({ action: 'hold', subject: t.id, by, dg, why, evidence: 'hold for landing', undo: { kind: 'unhold', task: t.id, text: `npm run task -- unhold ${t.id} --by <name>` } });
+    await logTaskDecision({ act, action: 'hold', subject: t.id, by, dg, why, evidence: 'hold for landing', undo: { kind: 'unhold', task: t.id, text: `npm run task -- unhold ${t.id} --by <name>` } });
     // A stop by the claim clock while it waited to land wasn't a stuck lane: the park is lifted and its rescues closed.
     if (was?.budget) setHold(t.id, { parked: null }, { by, msg: `${by} unparked ${t.id}: held for landing, not stuck (${why})`.slice(0, 400) });
     const closed = closeRescuesFor(t.id, { by, why: `is held for landing by ${by} (${why})`, board: { parseNextQueue, dropTask } });
@@ -2850,11 +2859,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.error(`${who.message}${dg.why ? ` (${dg.why})` : ''}`);
       process.exit(1);
     }
-    if (dg.ok) dl.recordUse(dg, { action: 'yes', task: arg1 });
+    const act = actId();
+    if (dg.ok) dl.recordUse(dg, { act, action: 'yes', task: arg1 });
     const neededYes = readHolds()[arg1]?.needsYes || null; // 2.71.0 (x): the decision log's undo
     setHold(arg1, { needsYes: null }, { by: flags.by, msg: `${flags.by} said yes to ${arg1}${who.relayedBy ? ` (relayed by ${who.relayedBy}: "${flags.quote}", ${flags.source})` : ''}` });
     emitEvent({ type: 'task.dev_yes', agent: flags.by, task: arg1, msg: `${flags.by} said yes to ${arg1}: ${t.title}${dg.autonomous ? ' (autonomous mode: on the review list)' : ''}`, meta: { ...(who.relayedBy ? { relayedBy: who.relayedBy, quote: flags.quote, source: flags.source } : {}), ...(dg.autonomous ? { autonomous: true } : {}) } });
-    await logTaskDecision({ action: 'yes', subject: arg1, by: dg.ok ? dg.agent : flags.by, dg: dg.ok ? dg : (who.relayedBy ? { via: 'outside agent', permission: `${flags.quote} (${flags.source})` } : null), why: t.title, evidence: neededYes ? `proposed by ${neededYes.by || '?'}` : 'no yes was pending', undo: neededYes ? { kind: 'needs-yes', task: arg1, needsYes: neededYes, text: `the task waits for the dev's yes again` } : null });
+    await logTaskDecision({ act, action: 'yes', subject: arg1, by: dg.ok ? dg.agent : flags.by, dg: dg.ok ? dg : (who.relayedBy ? { via: 'outside agent', permission: `${flags.quote} (${flags.source})` } : null), why: t.title, evidence: neededYes ? `proposed by ${neededYes.by || '?'}` : 'no yes was pending', undo: neededYes ? { kind: 'needs-yes', task: arg1, needsYes: neededYes, text: `the task waits for the dev's yes again` } : null });
     console.log(`${arg1} can start.`);
     process.exit(0);
   }

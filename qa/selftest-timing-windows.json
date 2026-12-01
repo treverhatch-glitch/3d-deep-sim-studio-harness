@@ -374,7 +374,6 @@
   {"label":"sabotage:secrets","ms":1157},
   {"label":"selftest-2671k","ms":1157},
   {"label":"sabotage:session","ms":1150},
-  {"label":"selftest-310y","ms":1136},
   {"label":"sabotage:approvals","ms":1003},
   {"label":"selftest-281b3","ms":934},
   {"label":"sabotage:vertical-slice","ms":847},

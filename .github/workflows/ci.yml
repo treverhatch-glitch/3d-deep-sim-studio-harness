@@ -53,6 +53,9 @@ jobs:
       # 2.86: no name used and defined nowhere (a ReferenceError waiting in a branch few runs take).
       - name: No name that is used and defined nowhere
         run: node scripts/check-names.mjs
+      # 3.3: the event names scripts/baseline.py reads are still emitted.
+      - name: The event names the baseline script reads
+        run: node scripts/check-event-names.mjs
       # 2.87: a file header is at most 12 lines and any other comment at most 6.
       - name: Comments within the length rule
         run: node scripts/check-comments.mjs
@@ -114,23 +117,6 @@ jobs:
       - name: Engine merge train with a real Godot
         run: node scripts/check-engine-train.mjs
 
-  # 3.10: the train bench's quick profile (docs/BENCH.md). Report only: the table goes to the job summary; the job
-  # fails when the bench itself breaks, never on its numbers.
-  bench-train:
-    if: vars.HARNESS_RUNNER != 'self-hosted'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - run: npm ci --no-audit --no-fund # the bench's studio links this checkout's node_modules
-      - name: Train bench, quick profile
-        run: |
-          node scripts/bench-train.mjs --profile qa/bench/quick.json | tee bench.txt
-          { echo '### Train bench (quick profile, report only)'; echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
   # 3.0: a studio from nothing, the way the docs say: new-studio, setup, new-game, a rehearsal task, a lane landed by the
   # train (scripts/check-fresh-studio.mjs). Clones this checkout, so the full history is fetched.
   fresh-studio:
@@ -189,8 +175,8 @@ jobs:
           testMode: all
 
   # 2.84: the harness's own Unity readers against a real editor's output (scripts/unity-real.mjs): the Edit Mode
-  # arguments the harness plans, a failing test's name, a compile error's file. Three small copies of the template,
-  # one editor run each. Needs the licence secrets; a pull request from a fork gets none, says so and passes.
+  # arguments the harness plans, a failing test's name, a compile error's file, a quarantine filter. Small copies of the
+  # template, one editor run each. Needs the licence secrets; a pull request from a fork gets none, says so and passes.
   engine-unity-real:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
@@ -208,7 +194,7 @@ jobs:
         if: env.UNITY_LICENSE != ''
         with:
           node-version: '24'
-      - name: Three copies of the template, each with a test assembly .NET does not compile
+      - name: Copies of the template, each with a test assembly .NET does not compile
         id: prep
         if: env.UNITY_LICENSE != ''
         run: node scripts/unity-real.mjs prepare
@@ -237,6 +223,24 @@ jobs:
           projectPath: .unity-real/broken
           testMode: editmode
           artifactsPath: .unity-real/out/broken
+      - name: "quarantine: the red copy, the harness's own filter leaves the failing test out"
+        uses: game-ci/unity-test-runner@v4.3.2
+        if: env.UNITY_LICENSE != ''
+        continue-on-error: true
+        with:
+          projectPath: .unity-real/quarantine
+          testMode: editmode
+          artifactsPath: .unity-real/out/quarantine
+          customParameters: ${{ steps.prep.outputs.quarantine_args }}
+      - name: "mixed: a positive name and a negation in one filter (records what ran)"
+        uses: game-ci/unity-test-runner@v4.3.2
+        if: env.UNITY_LICENSE != ''
+        continue-on-error: true
+        with:
+          projectPath: .unity-real/mixed
+          testMode: editmode
+          artifactsPath: .unity-real/out/mixed
+          customParameters: ${{ steps.prep.outputs.mixed_args }}
       - name: The harness's readers against what the editor wrote
         if: env.UNITY_LICENSE != ''
         run: node scripts/unity-real.mjs check

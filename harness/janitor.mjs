@@ -15,8 +15,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REPO_ROOT, emitEvent, getEventPaths } from './event.mjs';
+import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, getEventPaths } from './event.mjs';
 import { pidAlive, readJson } from './fsafe.mjs';
+import { recordAlive } from './proc-identity.mjs';
 import { bytesUnder, flagOf, freeDiskGb, git, mtimeMs as mtime, num, isoDay } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { sweepEvent, sweepPlan, sweepRemove, sweepRules } from './disk-sweep.mjs';
@@ -27,6 +28,17 @@ export const MARKER = '.studio-temp.json';
 export const HARNESS_TEMP_PREFIXES = ['studio-build-'];
 const gb = (b) => Math.round((b / 1024 ** 3) * 100) / 100;
 export const human = (b) => (b >= 1024 ** 3 ? `${gb(b)} GB` : b >= 1024 ** 2 ? `${Math.round(b / 1024 ** 2)} MB` : `${Math.round(b / 1024)} KB`);
+
+/**
+ * The running agent sessions' tasks and names, read from the records (agent.mjs sessions() is the same read, but importing
+ * agent.mjs from here waits on task.mjs when `task start` runs the disk warning: a top-level await that never settles).
+ */
+function runningSessions() {
+  const dir = path.join(STUDIO_STATE_DIR, 'agents');
+  let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return []; }
+  return names.map((f) => ({ agent: f.slice(0, -5), s: readJson(path.join(dir, f)) })).filter((x) => !x.s || (x.s.status === 'running' && recordAlive(x.s))).map((x) => ({ agent: x.agent, task: x.s?.task || null }));
+}
+const runningTasks = () => new Set(runningSessions().filter((x) => x.task).map((x) => x.task));
 
 /** The main checkout (a lane copy at <main>/.lanes/<x> names it), without importing worktree.mjs. */
 export function studioRoot(env = process.env) {
@@ -206,7 +218,7 @@ export async function laneProposals({ root = studioRoot(), env = process.env, no
   const lim = janitorLimits(env);
   const { laneCopies, laneLive } = await import('./worktree.mjs');
   let running = new Set();
-  try { running = new Set((await import('./agent.mjs')).sessions().filter((s) => s.running).map((s) => s.agent)); } catch {}
+  try { running = new Set(runningSessions().map((s) => s.agent)); } catch {}
   let holds = {}; try { holds = (await import('./task-hold.mjs')).readHolds(); } catch {}
   const landed = landedLanes(root);
   // A copy whose task waits for a train is kept (the train makes the lane from its branch, but never from a copy someone
@@ -336,7 +348,7 @@ function savePatch(root, task, text, now) {
 export async function engineLeftovers({ root = studioRoot(), now = Date.now(), only = null, save = false } = {}) {
   const ec = await import('./engine-clean.mjs');
   const hours = leftoverHours(root);
-  let running = new Set(); try { running = new Set((await import('./agent.mjs')).sessions().filter((x) => x.running && x.task).map((x) => x.task)); } catch {}
+  let running = new Set(); try { running = runningTasks(); } catch {}
   const ut = await import('./unity-train.mjs').catch(() => null);
   const out = [];
   for (const l of ec.engineLaneList({ root })) {
@@ -385,7 +397,7 @@ async function judgePaused({ root, engine, task, dir, idleMs, queuedIdleMs = 30 
   const v = ec.pausedRemoval(fx);
   const keep = (why) => ({ safe: false, why });
   if (!v.safe) return keep(v.why);
-  let running; try { running = new Set((await import('./agent.mjs')).sessions().filter((x) => x.running && x.task).map((x) => x.task)); } catch { return keep('the running sessions could not be read'); }
+  let running; try { running = runningTasks(); } catch { return keep('the running sessions could not be read'); }
   if (running.has(task)) return keep('a session is on its task');
   const ut = await import('./unity-train.mjs').catch(() => null);
   if (!ut?.runningUnityTrain) return keep('the train state could not be read');
@@ -433,7 +445,7 @@ export async function pausedProposals({ root = studioRoot(), now = Date.now(), c
 /** The engine worktrees (.lanes/engine/<task>) as removal candidates, or kept with the test they failed. */
 async function engineCandidates(root, idleMs, now, cands, kept, queuedIdleMs) {
   const ec = await import('./engine-clean.mjs');
-  let running = new Set(); try { running = new Set((await import('./agent.mjs')).sessions().filter((x) => x.running && x.task).map((x) => x.task)); } catch {}
+  let running = new Set(); try { running = runningTasks(); } catch {}
   const ut = await import('./unity-train.mjs').catch(() => null);
   for (const l of ec.engineLaneList({ root })) {
     const rel = path.relative(root, l.dir).split(path.sep).join('/');
@@ -552,7 +564,7 @@ export async function pruneEnginePasses({ root = studioRoot(), dryRun = false, e
   if (!names.length) return { removed, kept };
   const landed = engineLandedTasks(root);
   let running = new Set();
-  try { running = new Set((await import('./agent.mjs')).sessions().filter((x) => x.running && x.task).map((x) => x.task)); } catch {}
+  try { running = runningTasks(); } catch {}
   for (const task of names) {
     const dir = path.join(base, task);
     const rel = path.relative(root, dir).split(path.sep).join('/');
@@ -611,11 +623,56 @@ function removeItem(root, it, env = process.env) {
   return !fs.existsSync(p);
 }
 
+export const FLOOR_MARGIN_GB = 5;
+/**
+ * Under the disk floor (machine.mjs diskBudget): the engine lane copies provably safe to go, oldest first, as many as bring the
+ * disk back over the floor plus marginGb. Safe: laneRemoval, or an open task's copy at its pushed branch's tip (pausedRemoval);
+ * and no session or running train on it. yes: remove (each judged again by its remover). { low, free, floor, picks, kept }.
+ */
+export async function floorCopies({ root = studioRoot(), env = process.env, statfs, yes = false, marginGb = FLOOR_MARGIN_GB, emit = emitEvent } = {}) {
+  const d = (await import('./machine.mjs')).diskBudget({ root, env, ...(statfs ? { statfs } : {}) });
+  if (!d.low) return { low: false, picks: [], kept: [] };
+  const ec = await import('./engine-clean.mjs');
+  const { measureTree } = await import('./lane-disk.mjs');
+  const running = runningTasks();
+  const ut = await import('./unity-train.mjs').catch(() => null);
+  const kept = []; const cands = []; const picks = [];
+  for (const l of ec.engineLaneList({ root })) {
+    const what = path.relative(root, l.dir).split(path.sep).join('/');
+    if (!l.engine) { kept.push({ what, why: l.why }); continue; }
+    let why = l.safe ? l.why : null; let paused = false;
+    if (!l.safe) {
+      const p = l.state === 'open' ? ec.pausedRemoval(ec.laneFacts({ root, engine: l.engine, task: l.task, dir: l.dir })) : null;
+      if (!p?.safe) { kept.push({ what, why: l.why }); continue; }
+      if (!git(l.dir, 'branch', '-r', '--contains', 'HEAD').stdout.trim()) { kept.push({ what, why: `${l.why}; and its branch is not pushed` }); continue; }
+      why = `${p.why}, and pushed`; paused = true;
+    }
+    if (running.has(l.task)) { kept.push({ what, why: 'a session is on its task' }); continue; }
+    if ((ut?.runningUnityTrain?.(root, l.engine)?.lanes || []).includes(l.task)) { kept.push({ what, why: 'a train that is running holds its task' }); continue; }
+    cands.push({ ...l, what, why, paused, last: Math.max(mtime(l.dir), Number((git(l.dir, 'log', '-1', '--format=%ct').stdout || '').trim()) * 1000 || 0) });
+  }
+  const free = freeDiskGb(root, statfs) ?? d.freeGb;
+  const idle = diskCfg(root);
+  let got = 0;
+  for (const c of cands.sort((a, b) => a.last - b.last)) {
+    if (free + got >= d.minGb + marginGb) { kept.push({ what: c.what, why: `free disk is back over the floor (${d.minGb} GB) plus ${marginGb} GB` }); continue; }
+    const bytes = measureTree(c.dir, Date.now() + 10000).bytes;
+    if (yes) {
+      const r = c.paused ? await removePausedCopy({ root, engine: c.engine, task: c.task, idleMs: idle.idleHours * H, queuedIdleMs: idle.queuedIdleMin * 60000 }) : ec.removeLandedLane({ root, engine: c.engine, task: c.task });
+      if (!r.removed) { kept.push({ what: c.what, why: r.why }); continue; }
+      if (c.paused) try { emit({ type: 'engine.lane.removed', agent: 'janitor', task: c.task, msg: `${c.task}: its engine lane folder was removed under the disk floor (${c.why}, nothing unsaved): ${c.what}`.slice(0, 400), meta: { engine: c.engine, folder: c.what, paused: true } }); } catch {}
+    }
+    got += bytes / 1024 ** 3;
+    picks.push({ what: c.what, bytes, why: c.why });
+  }
+  return { low: true, free, floor: d.minGb, picks, kept };
+}
+
 /**
  * Run it. yes: delete (else a dry run); lanes: also lanes (proposals; deleted with yes + by). Returns
  * { dryRun, items, deleted, freed, lanes, lanesDeleted, kept, refused, text }.
  */
-export async function runJanitor({ yes = false, lanes = false, by = '', permission = '', auto = false, env = process.env, now = Date.now(), root = studioRoot(env), emit = emitEvent } = {}) {
+export async function runJanitor({ yes = false, lanes = false, by = '', permission = '', auto = false, env = process.env, now = Date.now(), root = studioRoot(env), emit = emitEvent, statfs, marginGb } = {}) {
   const plan = janitorPlan({ root, env, now });
   const deleted = []; const failed = [];
   if (yes) {
@@ -670,6 +727,9 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
       }
     }
   }
+  // Under the disk floor the engine lane copies that are provably safe go without --lanes (floorCopies).
+  let floor = { picks: [], kept: [] };
+  try { floor = await floorCopies({ root, env, statfs, yes, emit, ...(marginGb === undefined ? {} : { marginGb }) }); } catch {}
   // The automatic run (after a train or verify job) also removes idle lane copies: pruneIdleLanes' rule is stricter than a
   // stale proposal's (nothing unsaved or unlanded, no queued task), and it keeps the branch.
   let enginePasses = null;
@@ -682,9 +742,9 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   if (lanes) {
     try { await (await import('./lane-disk.mjs')).recordProposals({ root, env, now, emit: null, props: props.filter((l) => !lanesDeleted.some((x) => x.agent === l.agent)) }); } catch {}
   }
-  const freed = deleted.reduce((s, i) => s + i.bytes, 0) + lanesDeleted.reduce((s, l) => s + l.bytes, 0);
+  const freed = deleted.reduce((s, i) => s + i.bytes, 0) + lanesDeleted.reduce((s, l) => s + l.bytes, 0) + (yes ? floor.picks.reduce((s, p) => s + p.bytes, 0) : 0);
   const staleLanes = props.filter((l) => l.stale);
-  if (plan.items.length || staleLanes.length || deleted.length) {
+  if (plan.items.length || staleLanes.length || deleted.length || floor.picks.length) {
     emit({ type: 'janitor.run', agent: auto ? 'janitor' : String(by || 'janitor').slice(0, 60), status: failed.length || refused ? 'warn' : 'ok', msg: `${yes ? `Janitor freed ${human(freed)}: ${deleted.length} item(s)${lanesDeleted.length ? ` and ${lanesDeleted.length} stale lane copy(ies) (${by})` : ''}` : `Janitor dry run: ${plan.items.length} item(s), ${human(plan.bytes)} could be freed`}${staleLanes.length && !lanesDeleted.length ? `; ${staleLanes.length} stale lane copy(ies) proposed (npm run janitor -- --lanes)` : ''}${failed.length ? `; ${failed.length} kept on re-check` : ''}${refused ? `; lanes not deleted: ${refused}` : ''}`.slice(0, 600), meta: { dryRun: !yes, auto, items: plan.items.length, deleted: deleted.length, freedBytes: freed, possibleBytes: plan.bytes, byKind: Object.fromEntries([...new Set(plan.items.map((i) => i.kind))].map((k) => [k, plan.items.filter((i) => i.kind === k).length])), staleLanes: staleLanes.map((l) => l.agent), lanesDeleted: lanesDeleted.map((l) => l.agent), failed: failed.length } });
   }
   const L = [];
@@ -692,6 +752,11 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   for (const it of yes ? deleted : plan.items) L.push(`  ${yes ? 'deleted' : 'would delete'} ${it.path} (${human(it.bytes)}): ${it.why}`);
   for (const f of failed) L.push(`  kept ${f.path}: ${f.why}`);
   for (const k of plan.kept) L.push(`  kept ${k.path}: ${k.why}`);
+  if (floor.low) {
+    L.push(`Disk is under its floor (${Math.round(floor.free)} GB free, ${floor.floor} GB wanted): ${floor.picks.length} engine lane copy(ies) ${yes ? 'removed' : 'would go'}, ${human(floor.picks.reduce((n, p) => n + p.bytes, 0))}`);
+    for (const p of floor.picks) L.push(`  ${yes ? 'removed' : 'would remove'} ${p.what} (${human(p.bytes)}): ${p.why}`);
+    for (const k of floor.kept) L.push(`  kept ${k.what}: ${k.why}`);
+  }
   if (lanes) {
     const pz = staleLanes.filter((l) => l.paused);
     const qz = pz.filter((l) => l.queued);
@@ -699,7 +764,7 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
     for (const l of props) L.push(`  ${lanesDeleted.some((x) => x.agent === l.agent) ? 'deleted' : l.stale ? 'proposed' : 'kept'} ${l.path}${l.stale ? ` (${l.atLeast ? 'at least ' : ''}${human(l.bytes)})` : ''}: ${l.why}`);
     if (refused) L.push(refused);
   }
-  return { dryRun: !yes, pruned, enginePasses, items: plan.items, deleted, freed, lanes: props, lanesDeleted, kept: plan.kept, failed, refused, text: L.join('\n') };
+  return { dryRun: !yes, pruned, enginePasses, floor, items: plan.items, deleted, freed, lanes: props, lanesDeleted, kept: plan.kept, failed, refused, text: L.join('\n') };
 }
 
 /** For the disk monitor: { bytes, gb, line } (lanes not counted: they need a person). */

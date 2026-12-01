@@ -200,10 +200,10 @@ export function embeddedDelegationOk(doc, pub, { action, agent, at } = {}) {
 }
 
 /** One delegation.used event per use (the daily digest counts them). */
-export function recordUse(d, { action, task = null, detail = '' } = {}) {
+export function recordUse(d, { action, task = null, detail = '', act = null } = {}) {
   if (d?.autonomous) return; // an autonomous decision's record is the decision log's (harness/decisions.mjs)
   try {
-    emitEvent({ type: 'delegation.used', agent: d.agent, task, to: d.owner, msg: `${d.agent} ran ${action}${task ? ` ${task}` : ''} ${delegationWords({ at: d.at, by: d.owner })}${detail ? ` (${detail})` : ''}`.slice(0, 400), meta: { action, owner: d.owner, at: d.at, until: d.until, signed: Boolean(d.signed) } });
+    emitEvent({ type: 'delegation.used', agent: d.agent, task, to: d.owner, msg: `${d.agent} ran ${action}${task ? ` ${task}` : ''} ${delegationWords({ at: d.at, by: d.owner })}${detail ? ` (${detail})` : ''}`.slice(0, 400), meta: { action, owner: d.owner, at: d.at, until: d.until, signed: Boolean(d.signed), actor: d.agent, onBehalfOf: d.owner || null, ...(act ? { act } : {}) } });
   } catch { /* the record of the action itself is written by the action */ }
 }
 

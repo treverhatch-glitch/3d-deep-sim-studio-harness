@@ -180,6 +180,42 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** the studio on record, train 20261130-144304: a batch red on two tests that two lanes had added; on a tree without those lanes the by-name filter matched nothing, the check read that as a filter that does not fit, and every later step re-ran a whole shard. 104 minutes until the overseer cancelled (its B-170).
 - **Fix:** a filter that has run a test once in the check fits; "no test" on a smaller tree then means the tests are not in it, and the tree is not red on them. A filter that matches nothing on the whole batch is still the old case.
 
+### P-426 — a red on a lane's own new tests cost a retry, a hunt and the overseer's hands · fixed 3.3
+- **Evidence:** the studio on record, 14 hours on 3.2.0: five engine trains, one landed. Three reds were each on tests a lane of the batch had added or changed (green alone, red in the batch). `task.train.unity.retry` at 2026-11-30T23:11Z ("one more run ... before anyone is blamed") on four Play Mode tests that four lanes owned, then a cancel and four `task.train.hold` by hand. 1.5 to 2.5 hours each; the overseer read the owners off the names in about a minute.
+- **Fix:** ownership is asked first on every red (which lanes add or change the file that declares the failing test's class). Unique: the owners are held, handed back with cause `own-tests` (not counted as a failed attempt), keep their place and land alone next time; the rest land in the same train. `ownTestsRed: "hunt"` gives the old steps. Known risk: a lane that only edits a test file another lane breaks is held as the owner; the next red then has no owner left and the hunt takes over (one extra land run).
+
+### P-427 — an input file the land run itself rewrites dropped every rules green, and the 3.2 hint never fired · fixed 3.3
+- **Evidence:** the studio's `rules.inputs` holds a folder that is git-ignored; the land run's play tests rewrite three save files in it (modified 2026-12-01T02:30:05Z, inside a land run; the next `engine.rules` check kept 0 of 42 parts, the one after 39). Every check after a land run started from nothing, 37 to 110 minutes. 3.2.0 answered with `rules.inputsIgnore` and a hint by file times: the studio did not set it, and the log holds no `engine.rules_input_written` event.
+- **Fix:** a snapshot of the input files' digests before and after the harness's own land run; a file that differs across the pair is recorded and left out of the fingerprint (`rules.inputsWritten: "keep"` turns that off), one warn event per file, a line in `train status`, and it comes back after 20 runs that did not rewrite it. The first discovery still costs one full check. The time-window guess is deleted.
+
+### P-428 — the daily full run started ahead of sixteen waiting lanes · fixed 3.3
+- **Evidence:** `task.train.unity.full_land`, 2026-11-30T19:19Z: "runs now: the end of the train ... expect about 228 min", right after the first landing of the day.
+- **Fix:** `fullLandWhen`: `"idle"` (empty queue and 30 quiet minutes) or a window `"HH:MM-HH:MM"` in the studio's zone, in which a due run starts at the start of a train if its usual length fits. Overdue pages once and waits. The end-of-train path is deleted. There is no command to start one by hand.
+
+### P-429 — `task start` by hand made no engine worktree, and a disk warning ended a command with "unsettled top-level await" · fixed 3.3
+- **Evidence:** the worktree was made only by the session launcher; of 312 engine tasks in the log one was started by hand three times with no `engine.lane` event. The exit 13 reproduced with the disk floor forced: the warning's size estimate reached `await import('./agent.mjs')` in the janitor while `agent.mjs` waited on `task.mjs`.
+- **Fix:** `task start` makes the worktree for a task with no branch of its own on an engine with a target; the janitor reads the running sessions itself. Open: `scripts/check-top-level-await.mjs` follows one hop of dynamic imports and does not catch this three-hop cycle.
+
+### P-430 — clean idle engine copies stayed while the disk was under its floor · fixed 3.3
+- **Evidence:** the overseer's report: 26 clean idle copies (134 GB) with 38 GB free under a 46.5 GB floor; the default janitor run proposed none.
+- **Fix:** under the floor the default run takes engine copies that are done or pushed, clean and not in use, oldest first, until the disk is 5 GB over the floor. The unsaved-work refusal is untouched.
+
+### P-431 — an outside job started twice ran unseen, and builders held by memory had no reason shown · fixed 3.3
+- **Evidence:** the overseer's report (two copies of one job for about four hours; builders at 0 to 2 with 34 tasks waiting).
+- **Fix:** `heavy start --name` refuses a second live copy by pid identity; `studio:status` and the Studio Status post name the holder of the memory once builders have been held under 2 for 30 minutes with tasks waiting (`supervisor.builders_held`).
+
+### P-432 — the quarantine list had no way into a Unity land script · fixed 3.3
+- **Evidence:** the studio's land script reads neither `STUDIO_QUARANTINE` nor its file, so `targetRed: "past"` could not be used and the target was red by itself for about 11 hours.
+- **Fix:** `STUDIO_UNITY_QUARANTINE_FILTER` (`!A;!B`), reference snippets, and two real-editor cases: with the negated name the editor ran the other 9 tests green; a positive name and a negation in one filter ran the positive only. The PowerShell snippet runs in no check.
+
+### P-433 — the records could not tie a land run to its train, a hand-back to its cause, or an act to who made it · fixed 3.3
+- **Evidence:** the baseline of the overhaul plan: land runs matched to trains by time only; `cause` on 61 of 197 engine hand-backs; 71 of 807 events under the owner's name were an agent's.
+- **Fix:** the fields named in the changelog. Not covered: `mode` `full` has no check; a `compile` run writes no `engine.land` event.
+
+### P-434 — parts checked against a few neighbouring units let older checks in four units go red on the integration branch · open
+- **Evidence:** this round. Each part ran its own unit and a handful of neighbours. Together on the integration branch one older check (a Unity task's own branch at `task done`, unit `2601m`) and checks of the blame path in `284t`, `285a` and `299a` were red; a later part's wider run found the first three, not a gate.
+- **Workaround:** the online run of the integration branch is the gate; nothing merges without it. A part's brief should name the units to run by grep on what it changes, not by guess.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

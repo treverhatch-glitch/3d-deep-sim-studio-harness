@@ -50,13 +50,14 @@ export async function cancelTrain(root, { id = null, by = '', why = '', env = pr
   const tr = await import('./train.mjs');
   const { cancelPath } = await import('./train-watch.mjs');
   const who = String(by).trim().slice(0, 60);
+  const actedFor = (await import('./beta-mode.mjs')).whoActed(who, { env, root });
   const reason = String(why || '').trim().slice(0, 300);
   const at = new Date().toISOString();
   const done = () => { const r = readJson(life.lifeFile(root, t.id)); return Boolean(r?.ended) || !life.pidAlive(t.pid); };
   const finishEvent = (how, extra = {}) => {
     const lanes = extra.lanes || t.lanes;
     const msg = `train ${t.id} cancelled by ${who}${reason ? `: ${reason}` : ''}; ${how === 'clean' ? 'it stopped its checks and ended' : how === 'ended' ? 'its process was ended' : 'it had already died'}; nobody handed back${lanes.length ? `, ${lanes.join(', ')} keep their place in the queue` : ''}`;
-    emit({ type: 'task.train.cancelled', agent: who, to: 'producer', status: 'warn', msg: msg.slice(0, 600), meta: { train: t.id, by: who, why: reason || null, how, speculative: t.speculative, lanes, ...(extra.killed ? { killed: extra.killed } : {}) } });
+    emit({ type: 'task.train.cancelled', agent: who, to: 'producer', status: 'warn', msg: msg.slice(0, 600), meta: { train: t.id, by: who, ...actedFor, why: reason || null, how, speculative: t.speculative, lanes, ...(extra.killed ? { killed: extra.killed } : {}) } });
   };
   // The process is gone already: the reaper records it (lanes kept, lock freed) as for any dead train.
   if (!life.pidAlive(t.pid)) {
@@ -64,7 +65,7 @@ export async function cancelTrain(root, { id = null, by = '', why = '', env = pr
     finishEvent('already-dead');
     return { ok: true, id: t.id, how: 'already-dead', message: `Train ${t.id} had already died (process ${t.pid || '?'} gone): recorded, its lock freed and its lanes kept in the queue.` };
   }
-  writeJson(cancelPath(root, t.id), { tasks: [], cancel: true, by: who, why: reason, at });
+  writeJson(cancelPath(root, t.id), { tasks: [], cancel: true, by: who, onBehalfOf: actedFor.onBehalfOf, why: reason, at });
   const children = kill?.children || (async (pid) => (await import('./train-watch.mjs')).stopTrainChildren(pid));
   let killed = [];
   if (!t.speculative) {

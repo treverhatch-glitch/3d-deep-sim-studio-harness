@@ -149,10 +149,9 @@ console.log(JSON.stringify({ row: rows.find((x) => x.engine === 'unity') || null
     const r = probe(TRAIN, LAND24);
     const runs = runsOf(ctl);
     const fe = evs(/^task\.train\.unity\.full_land$/);
-    await guard('2.91 full land run overdue (60 h, past 2 x 24) with a lane waiting: the lane\'s land run goes first and is told STUDIO_RULES_GREEN=1; the full run comes after it, on the target alone (STUDIO_LAND_FULL=1, STUDIO_LAND_PROBE=1) at the target as the landing left it; the log and a full_land event say it waits for the end of the train, a second full_land event says it runs now at the end (fails before this fix: the overdue full run went first, a 3 h run ahead of the batch, and its record commit cost the batch its green)', () => [
-      runs.length === 2 && runs[0].srcs.join() === 'feat/a' && runs[0].landFull === null && runs[0].rulesGreen === '1' && runs[1].landFull === '1' && runs[1].probe === '1' && runs[1].start >= runs[0].end
-        && runs[1].before === tipOf(E) && runs[1].before !== runs[0].before && r.landed?.join() === 'T-001' && r.full?.when === 'end' && landRec()?.id !== 'old'
-        && fe.length === 2 && fe[0].meta?.waits === 'end' && fe[1].meta?.when === 'end' && r.logs?.some((l) => /it runs at the end of this train, after the batch's rounds/.test(l)),
+    await guard('2.91 full land run overdue (60 h, past 2 x 24) with a lane waiting: only the lane\'s land run goes (told STUDIO_RULES_GREEN=1); 3.30: the full run does not run after it either, the record stays, and one full_land page says it waits for an empty queue (fails before this fix: the overdue full run went first or at the end of the train)', () => [
+      runs.length === 1 && runs[0].srcs.join() === 'feat/a' && runs[0].landFull === null && runs[0].rulesGreen === '1' && r.landed?.join() === 'T-001' && !r.full && landRec()?.id === 'old'
+        && fe.length === 1 && fe[0].meta?.waits === 'empty-queue' && fe[0].meta?.overdue === true,
       J({ r, runs, fe: fe.map((e) => e.meta) })]);
   }
   {
@@ -165,15 +164,48 @@ console.log(JSON.stringify({ row: rows.find((x) => x.engine === 'unity') || null
     const r = probe(TRAIN, LAND24);
     const runs = runsOf(ctl);
     const fe = evs(/^task\.train\.unity\.full_land$/);
-    await guard('2.91 full land run due but not overdue (30 h) with a lane waiting: one land run (the lane\'s), no full run in this train, the clock untouched; the full_land event says it waits for an empty queue (fails before this fix: nothing said why the due full run did not run)', () => [
-      runs.length === 1 && runs[0].landFull === null && r.landed?.join() === 'T-002' && !r.full && landRec()?.id === 'old' && fe.length === 1 && fe[0].meta?.waits === 'empty-queue',
+    await guard('2.91 full land run due but not overdue (30 h) with a lane waiting: one land run (the lane\'s), no full run in this train, the clock untouched; 3.30: nothing is said until it is overdue (no full_land event)', () => [
+      runs.length === 1 && runs[0].landFull === null && r.landed?.join() === 'T-002' && !r.full && landRec()?.id === 'old' && fe.length === 0,
       J({ r, runs, fe: fe.map((e) => e.meta) })]);
     const r2 = probe(TRAIN, LAND24);
     const runs2 = runsOf(ctl);
     await guard('2.91 full land run due, then the queue is empty: the next train runs it on the target alone at once and says it runs now because no lane waits (fails before this fix: the event did not say when or why it runs now)', () => [
-      runs2.length === 2 && runs2[1].landFull === '1' && runs2[1].probe === '1' && r2.full?.when === 'idle' && r2.full?.status === 'pass' && landRec()?.id !== 'old'
-        && evs(/^task\.train\.unity\.full_land$/).some((e) => e.meta?.when === 'idle' && /no lane waits/.test(e.msg)),
+      runs2.length === 2 && runs2[1].landFull === '1' && runs2[1].probe === '1' && r2.full?.status === 'pass' && landRec()?.id !== 'old'
+        && evs(/^task\.train\.unity\.full_land$/).some((e) => /no lane waits/.test(e.msg)),
       J({ r2, runs2 })]);
+  }
+
+  // ================= 3.30 (f3): a quiet window the studio names starts the full run first, lanes waiting =================
+  {
+    const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+    const win = `${hhmm(Date.now() - 3600000)}-${hhmm(Date.now() + 3 * 3600000)}`;
+    const setRec = (minutes) => { fs.mkdirSync(engineDir, { recursive: true }); fs.writeFileSync(path.join(engineDir, 'unity-full-land.json'), JSON.stringify({ at: hoursAgo(30), id: 'old', minutes })); };
+    resetState();
+    const E = engineRepo({ 'feat/a': { 'a.txt': 'a\n' } });
+    const ctl = path.join(T, 'ctl-window-fits');
+    setEngines({ unity: cfgFor(E, ctl, { fullLandWhen: win }) });
+    setRec(42);
+    queue(E, [['T-003', 'feat/a']]);
+    const r = probe(TRAIN, { ...LAND24, STUDIO_TZ: 'UTC' });
+    const runs = runsOf(ctl);
+    const fe = evs(/^task\.train\.unity\.full_land$/);
+    await guard('3.30 (f3a) inside the named window, full run due (30 h), a lane queued, the usual 42 min fit: the full run starts first (whole, on the target alone), its event carries the 42 min, then the lane lands in the same train (fails before this change: a due run never started with a lane waiting)', () => [
+      runs.length === 2 && runs[0].landFull === '1' && runs[0].probe === '1' && runs[1].landFull === null && runs[1].srcs.join() === 'feat/a' && r.landed?.join() === 'T-003' && fe.some((e) => e.meta?.minutes === 42 && e.meta?.alone === true),
+      J({ r, runs, fe: fe.map((e) => e.meta) })]);
+    resetState();
+    const E2 = engineRepo({ 'feat/a': { 'a.txt': 'a\n' } });
+    const ctl2 = path.join(T, 'ctl-window-nofit');
+    setEngines({ unity: cfgFor(E2, ctl2, { fullLandWhen: win }) });
+    setRec(400);
+    queue(E2, [['T-004', 'feat/a']]);
+    probe(TRAIN, { ...LAND24, STUDIO_TZ: 'UTC' });
+    queue(E2, [['T-005', 'feat/a']]);
+    const r2 = probe(TRAIN, { ...LAND24, STUDIO_TZ: 'UTC' });
+    const runs2 = runsOf(ctl2);
+    const fe2 = evs(/^task\.train\.unity\.full_land$/);
+    await guard('3.30 (f3b) inside the window but the usual 400 min do not fit before it closes: no full run, the lanes land, and the reason is said once across two trains', () => [
+      runs2.every((x) => x.landFull === null) && fe2.length === 1 && fe2[0].meta?.noFit === true && /do not fit before/.test(fe2[0].msg),
+      J({ r2, runs2, fe2: fe2.map((e) => e.msg) })]);
   }
 
   // ================= 1b. the full rules run is owed, not made the batch's check =================

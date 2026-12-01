@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
+import { handBackKind } from './handback-kind.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
 import { escapeRe as reEsc, ofTypeIn } from './helpers.mjs';
 
@@ -389,7 +390,7 @@ export async function overseerSheet({ root = REPO_ROOT, now = Date.now(), events
 
   // 7. dead ends
   const byTask = new Map();
-  for (const e of recent) if (e.type === 'task.paused' && e.task) { const r = byTask.get(e.task) || { n: 0, last: e }; r.n += 1; r.last = e; byTask.set(e.task, r); }
+  for (const e of recent) if (e.type === 'task.paused' && e.task && handBackKind(e, ev) !== 'own-tests') { const r = byTask.get(e.task) || { n: 0, last: e }; r.n += 1; r.last = e; byTask.set(e.task, r); }
   const dead = [...byTask.entries()].filter(([id, r]) => r.n >= 3 && !laterDone(r.last)).sort((a, b) => (Date.parse(b[1].last.ts) || 0) - (Date.parse(a[1].last.ts) || 0))
     .map(([id, r]) => ({ who: 'overseer', id, what: `${id} handed back ${r.n} times in ${hours} h`, since: r.last.ts, why: String(r.last.msg || '').replace(/^Handed back [A-Z]+-\d+:\s*/, '').slice(0, 160), cmd: `npm run task -- park ${id} --by <you> --why "<the blocker>"` }));
   add('dead-ends', 'Dead ends', { items: dead });

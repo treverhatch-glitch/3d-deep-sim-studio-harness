@@ -95,3 +95,11 @@ are written once per file and set of lanes, and once per task and set of overlap
 of supervisor running between unplanned person interventions, the hands-free land rate, forced and reopen rates,
 hand-backs by the labels above, halt wait, gate catches, the owner's verdicts and tokens per landed task, with an
 L2/L3 badge. See `docs/AUTONOMY.md`.
+
+## Fields the frozen baseline reads (3.3)
+
+`scripts/baseline.py` is the studio's frozen measuring script (`npm run baseline -- <folder with the .studio files>`; Python 3; never edited, its SHA-256 is checked by the self-test). `node scripts/check-event-names.mjs` fails when an event type it reads is no longer emitted in `harness/`. Events carry what it needs:
+- `engine.land` has `meta.train` (null outside a train), `meta.round`, `meta.mode` (`batch`, `by-name`, `target`, `full`) and `meta.tests` (`all` or `skipped:<stage,...>`).
+- `task.train.dropped` and `task.train.<engine>.dropped` have `meta.cause` (`land-red`, `rules`, `compile`, `conflict`, `empty`, `own-tests`, `precheck`, `target`, `infra`, `other`; the queue compile keeps `queue-compile`) and `meta.head`, the lane's head.
+- When one actor acts for another (`decision`, `task.train.*.cancelled`, `task.train.hold`, `beta.use`, `delegation.used`, `approval.*`; also the web train's `cancelled` and `cancel_ended`, the owner's proxy shell) the event has `meta.actor` and `meta.onBehalfOf` (the owner's name, or null); the top-level `agent` is unchanged. A `beta.use` or `delegation.used` event and the `decision` of the same act share `meta.act`.
+- `upgrade.merged` has `meta.duringTrain` (`why`, `trains`) when `--during-train --why "..."` took the update under a running train.

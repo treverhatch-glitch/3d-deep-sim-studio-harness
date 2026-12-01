@@ -47,7 +47,7 @@ export function asCaller(d = null, env = process.env) {
 }
 
 /** Append one decision record and one `decision` event. Never throws; returns the record (null when suppressed). */
-export function logDecision({ action, subject = null, by, as = 'person', why = '', evidence = '', undo = null, at = null, root = mainRoot() } = {}) {
+export function logDecision({ action, subject = null, by, as = 'person', why = '', evidence = '', undo = null, at = null, root = mainRoot(), act = null, actor = null, onBehalfOf = null } = {}) {
   if (suppress > 0) return null;
   try {
     const rec = { kind: 'decision', id: `D-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`, at: at || new Date().toISOString(), action: String(action || 'decision'), subject: clip(subject, 200), by: clip(by, 60) || 'someone', as: clip(as, 260) || 'person', why: clip(why, 400) || '', evidence: clip(evidence, 300) || '', undo: undo && typeof undo === 'object' ? undo : null };
@@ -61,7 +61,7 @@ export function logDecision({ action, subject = null, by, as = 'person', why = '
     fs.mkdirSync(path.dirname(f), { recursive: true });
     appendLine(f, JSON.stringify(rec));
     const task = /^[A-Z]+-\d+$/.test(String(rec.subject || '')) ? rec.subject : undefined;
-    emitEvent({ type: 'decision', agent: rec.by, task, to: rec.as === 'autonomous' ? 'human' : 'producer', msg: `${rec.by} decided ${rec.action}${rec.subject ? ` ${rec.subject}` : ''} (${rec.as === 'autonomous' ? 'autonomous: on the review list' : rec.as.split(' ')[0]})${rec.why ? `: ${rec.why}` : ''}`.slice(0, 400), meta: rec });
+    emitEvent({ type: 'decision', agent: rec.by, task, to: rec.as === 'autonomous' ? 'human' : 'producer', msg: `${rec.by} decided ${rec.action}${rec.subject ? ` ${rec.subject}` : ''} (${rec.as === 'autonomous' ? 'autonomous: on the review list' : rec.as.split(' ')[0]})${rec.why ? `: ${rec.why}` : ''}`.slice(0, 400), meta: { ...rec, actor: clip(actor, 60) || rec.by, onBehalfOf: clip(onBehalfOf, 60), ...(act ? { act } : {}) } });
     return rec;
   } catch { return null; }
 }

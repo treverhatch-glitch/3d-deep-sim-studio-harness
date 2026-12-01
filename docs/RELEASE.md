@@ -25,11 +25,7 @@ read-only check CI runs (syntax, required gates, changelog).
 its own commit and its own selftest file. Still required: a backup branch of `main` first, the full selftest, and green online
 checks before the merge.
 
-**Measure a release that touches a train (3.10).** Passing tests do not show a train got faster. Before such a release,
-run the train bench against the previous release on a quiet machine: `npm run bench:train -- --against <previous
-release's checkout>` (about 75 minutes per checkout with the busy-day profile). Put its table in the release notes. A
-lower "landed per day" or a longer wait is a reason to stop and look before shipping. [BENCH.md](BENCH.md) says how to
-read it.
+**Measure a release that touches a train.** Passing tests do not show a train got faster. The made-up train bench was removed in 3.3; `npm run baseline -- <folder with the studio's event log>` measures a real studio's records (docs/METRICS.md).
 
 **Merge commit, not squash, for a branch a studio may have merged (2.91).** A studio on the owner's say-so sometimes
 merges a release branch before it is on `main`. If that branch is then squashed into `main`, the studio's next update
@@ -173,7 +169,7 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    board with `--no-verify`. It waits up to `STUDIO_UPGRADE_LOCK_WAIT_MS` (120000) for the board lock.
 3. Other uncommitted work: commit it on a branch, or set it aside with a named stash
    (`git stash push -u -m "<unique-tag>" -- <paths>`) that leaves `studio/` out. Never `git stash` the whole checkout.
-4. **Merge:** `npm run upgrade -- --merge <ref> --by <you>`. **Not during a train (2.96):** it refuses while a web or engine train runs (a train loads some modules late, so it would run half of each version), saying which train and since when; `--during-train` takes the update anyway. 2.97: a `<remote>/<branch>` is fetched from its remote first, and the merge says what it takes (short id, date,
+4. **Merge:** `npm run upgrade -- --merge <ref> --by <you>`. **Not during a train (2.96):** it refuses while a web or engine train runs (a train loads some modules late, so it would run half of each version), saying which train and since when; `--during-train --why "<reason>"` takes the update anyway (3.3: the reason and the trains are recorded in the `upgrade.merged` event). 2.97: a `<remote>/<branch>` is fetched from its remote first, and the merge says what it takes (short id, date,
    subject); a fetch that fails merges nothing (`--no-fetch` merges the copy that is here). A branch other than the remote's
    main (or the ref the upgrade watcher watches) is refused: add `--not-main` if you mean it. A local branch or a commit id
    needs neither. After it: `npm run agent -- smoke` proves each start path. **Running processes (2.86):** nothing running is stopped. A

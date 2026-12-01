@@ -53,7 +53,7 @@ export async function selftest284T({ dir, root, report, tmpRoot }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true }); fs.writeFileSync(evFile, ''); };
 
   // ---- a made-up engine repo: the target port/main lives in the land script's gate worktree ----
   let rn = 0;
@@ -152,11 +152,13 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
     setEngines({ unity: cfgFor(E, ctl) });
     queue(E, [['T-301', 'feat/a'], ['T-302', 'feat/b'], ['T-303', 'feat/c']]);
     const r = probe(TRAIN);
-    const d = (r.dropped || [])[0] || {};
-    const ev = evs(/^task\.train\.unity\.evidence$/)[0];
-    await guard(`2.84 (t) failing tests from ${mode === 'xml' ? 'an NUnit results file the land leaves (Unity\'s default place, TestResults*.xml in the gate worktree)' : 'the "failures" list of the land\'s stage report (STUDIO_LAND_RESULT)'}: the land prints only a summary, the train still reads ${TEST}, blames T-302 by evidence and lands T-301 and T-303 on the second run; an older results file from before the run (Game.Hangar.Tests.Old.Stale) is ignored (fails before this fix: no test name was found in the output, so the train searched by land runs: four runs)`, () => [
-      r.landed?.slice().sort().join() === 'T-301,T-303' && r.runs === 2 && r.dropped?.length === 1 && d.task === 'T-302' && d.cause === 'evidence' && d.why.includes(TEST) && !d.why.includes('Old.Stale')
-        && ev && ev.meta?.tests?.join() === TEST && ev.meta.suspect === 'T-302',
+    // 3.30: T-302's diff adds the file that declares FeesTests, so it owns the only failing test: it leaves at once (held,
+    // handed back with cause own-tests, still queued) instead of the evidence step's hand-back; the red event names it.
+    const h = (r.handed || [])[0] || {};
+    const ev = evs(/^task\.train\.unity\.red$/)[0];
+    await guard(`2.84 (t) failing tests from ${mode === 'xml' ? 'an NUnit results file the land leaves (Unity\'s default place, TestResults*.xml in the gate worktree)' : 'the "failures" list of the land\'s stage report (STUDIO_LAND_RESULT)'}: the land prints only a summary, the train still reads ${TEST}, ties it to T-302 (3.30: its own test, so T-302 leaves held, handed back own-tests) and lands T-301 and T-303 on the second run; an older results file from before the run (Game.Hangar.Tests.Old.Stale) is ignored (fails before this fix: no test name was found in the output, so the train searched by land runs: four runs)`, () => [
+      r.landed?.slice().sort().join() === 'T-301,T-303' && r.runs === 2 && !r.dropped?.length && r.handed?.length === 1 && h.task === 'T-302' && h.extra?.cause === 'own-tests' && h.note.includes(TEST) && !h.note.includes('Old.Stale')
+        && r.queue?.join() === 'T-302' && ev && ev.meta?.tests?.join() === TEST && ev.meta.unique === true && ev.meta.owners?.[TEST]?.join() === 'T-302',
       JSON.stringify({ r, ev: ev?.meta }).slice(0, 2500)]);
   }
   {

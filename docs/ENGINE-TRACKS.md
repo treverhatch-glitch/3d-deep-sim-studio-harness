@@ -77,7 +77,8 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   its branch, at `.lanes/engine/<T-ID>`. If the branch doesn't exist yet, it is made from the target. The worktree is
   named in the agent's prompt and passed to the tool as an extra folder. Only `git worktree add` runs in the engine
   repo; its other checkouts and the land script's gate worktree are never touched. `STUDIO_ENGINE_LANES=off` turns
-  this off.
+  this off. 3.30: `task start` of an engine task makes it too when the launcher did not and the task has no branch of its own yet (a task started by hand, a
+  fix task filed for a red target included); it is the same call, so a worktree that exists is reused.
   2.78.1 (B-119): a branch can't be checked out twice. When the pass's branch is already checked out in another
   worktree of the engine repo and that worktree is clean, the pass works there (its note says so). With uncommitted
   work there, or when it is the land script's own `gateWorktree`, the launch is refused with what to do (commit or
@@ -562,12 +563,19 @@ shard's key.
   per-file digests, so a land run that rewrites them no longer runs every shard again; they are still copied into the
   checkout. It is a separate key because `rules.ignore` means "the tests never read this" and applies to the tree, not to
   the git-ignored inputs; mixing them would change what an existing `rules.ignore` does. Without it nothing changes.
-  When an input file changed since a shard's last green and its modified time lies inside a land run (the gate's last
-  record, `.studio/gates/<engine>-last.json`) or a running after-land step of this engine since that green, the reason
-  reads "input folder X (file) was rewritten during this train's land run at HH:MM: if runs write it, add it to
-  rules.inputsIgnore" and one `engine.rules_input_written` warn event per train names the file. It is a hint: the shard
-  still runs again until the file is ignored. Only the latest land run is on record, so an older rewrite is named as a
-  changed input folder without the hint.
+- 3.30: `rules.inputsWritten` (`"ignore"`, the default, or `"keep"`) is `rules.inputsIgnore` done by the harness. Every land
+  run it makes itself (the train's, the check ahead's, the full run's: one place, `runUnityGate`) takes the digest of every
+  `rules.inputs` file just before the command and just after it. A file that differs, appeared or vanished across that pair
+  was written by the run: it is recorded in `.studio/engine/<x>-rules-written.json` ({ file: { first, last, runs, idle } })
+  and left out of the fingerprint like an `inputsIgnore` entry, with one `engine.rules_input_written` warn event the first
+  time and a line in `train status`. A file somebody or a lane changed between runs is never added. The check after the
+  discovery runs every shard once more (the older greens were keyed with the file); after that the rewrite moves nothing.
+  An entry leaves the record after 20 land runs that did not rewrite it. `"keep"`: nothing is left out; the record, the event
+  and the status line still say what the run rewrites, and the "ran again" reason names the file. This replaces the 3.20 guess
+  from file modified times against the gate's last record.
+- 3.30: the `engine.rules` event's `meta.shards.ranBy` counts the shards that ran again by reason: `command`, `setting NAME`,
+  `input folder X`, `input file F` (a file the land run rewrites, with `"keep"`), `files it reads`, `no earlier green`,
+  `backstop`, `rules setting` (at most 12 kinds, the rest `others`). A check that keeps 0 shards names its cause there.
 - 3.10: the table holds for a focus check too. Until 3.10 it held only for a full check (one `fullEveryHours` makes, or
   `fullEveryHours: 0`, which makes every check full). A focus check (`rulesSelection` mode `focus`) was kept under the
   whole tree and never read the shard greens. So with `fullEveryHours` above 0, a view-only batch still ran the smoke
@@ -830,6 +838,32 @@ Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downl
 On 3.1.0 one studio lost a day to reds no lane caused: a test red on the target itself handed four good lanes back in 70
 minutes, and a test that failed only by its own time cap under train load cost six hours of slices and blame.
 
+### A red on a lane's own tests: the owners leave first (3.30)
+
+On every red (a land run's, the rules check's, the check ahead's) the train first works out who owns each failing test:
+the lanes of the batch whose diff against the target adds or changes the file that declares the test's class (from refs,
+`git grep` over each lane's changed files; `harness/engine-rules.mjs` testOwners). It says so in ONE event,
+`task.train.<x>.red` with `meta: { train, stage, tests (40 at most), owners: { <test>: [tasks] }, unique }`; `unique`
+is true when every failing test has an owner in the batch. Unique: no retry, no check of the target and no search. The
+owning lanes leave at once: each gets a train hold ("its own test is red with the batch", `task.train.hold`), is marked
+to land alone next time, keeps its place in the queue, and is handed back with cause `own-tests`, which the attempt
+ledger, the circuit breaker, the watchdog's loop park and the merge train's hand-back cap do not count. The rest go on in
+the same train (a new land run, or one whole rules run of the lanes left, kept results reused). The lane handed in again
+at a new head (`task done --train`) lifts its hold (`task.train.release`) and lands in a run of its own; the alone mark
+goes when it lands. The pure step is `nextStep`'s `owners` / `own` (`harness/engine-steps.mjs`).
+
+Not unique, with `engines.<x>.overseerWindowMin` above 0: after the red event the train waits that long before its retry,
+check or search (`train status` shows the stage "overseer window"). In the window,
+`npm run task -- train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` holds those lanes
+the same way and the rest go on; `--restart` ends the train and starts the rest at once in a new one. The train polls
+`.studio/train/<x>-decide.json` each second, so the wait ends when the decision comes; the decision is one `decision`
+event (`.studio/decisions.jsonl`, action `train decide`) and `train status` shows it. No decision: as before.
+
+| key | default | meaning |
+| --- | --- | --- |
+| `engines.<x>.ownTestsRed` | `"hold"` | `"hunt"`: the red event is said, then the retry and search as before 3.30 |
+| `engines.<x>.overseerWindowMin` | `0` (off) | minutes a red with no unique owner waits for `train decide` |
+
 ### The target is checked before any lane is blamed
 
 When a land run is red on tests that no single branch is tied to (the blame plan is the search by land runs, or the
@@ -884,6 +918,9 @@ npm run engine -- quarantine lift --test <name> --by <who> [--engine x]
   by `;`) and `STUDIO_QUARANTINE_FILE` (a file with one name per line). A land script that leaves those tests out says
   `[quarantine] honoured` (or `"quarantine": true` in its stage report); the harness keeps what the last told run said
   (`.studio/engine/<x>-quarantine-ack.json`), which is what `targetRed: "past"` needs.
+  A land script that cannot leave them out says `[quarantine] not honoured: <why>`; `train status` shows the reason. For
+  Unity the harness also sets `STUDIO_UNITY_QUARANTINE_FILTER` (a ready `-testFilter` value, `!A;!B`); a Unity land
+  script copies the snippets in [docs/examples/land-quarantine.md](examples/land-quarantine.md).
 - **How a red is judged.** A quarantined test's failure is never counted against a lane: it is left out of the failing
   tests that blame narrows on. A run red **only** on quarantined tests did not land (the land script's exit decides
   landing; the harness never lands a tree the script refused). It counts as no lane's fault only when the studio sets

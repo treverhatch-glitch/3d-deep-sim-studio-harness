@@ -1,1 +1,0 @@
-{ "about": "tiny.json with the target red from hour 0.3 to 1.2.", "extends": "tiny.json", "targetRedAt": 0.3, "targetFixedAt": 1.2 }

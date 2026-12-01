@@ -5499,6 +5499,14 @@ if (inShard('selftest-320j')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (k): the rules check says, in its event, how many shards ran again for which reason.
+if (inShard('selftest-330k')) {
+  const dir = copyRepo();
+  const { selftest330K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330k.mjs')).href);
+  await selftest330K({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.20 (e): the game tester builds in its own clean copy at the run's commit (moved from the whole-game check).
 if (inShard('selftest-320e')) {
   const dir = copyRepo();
@@ -5512,14 +5520,6 @@ if (inShard('selftest-320g')) {
   const dir = copyRepo();
   const { selftest320G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320g.mjs')).href);
   await selftest320G({ dir, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 3.10 (y): the train bench's pure parts (arrivals, the report, kept shards, the table).
-if (inShard('selftest-310y')) {
-  const dir = copyRepo();
-  const { selftest310Y } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310y.mjs')).href);
-  await selftest310Y({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
@@ -5639,6 +5639,70 @@ if (inShard('selftest-321b')) {
   const dir = copyRepo();
   const { selftest321B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-321b.mjs')).href);
   await selftest321B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (o): named outside jobs, and who holds the memory when builders are held.
+if (inShard('selftest-330o')) {
+  const dir = copyRepo();
+  const { selftest330O } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330o.mjs')).href);
+  await selftest330O({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (l): a Unity land script can leave quarantined tests out (STUDIO_UNITY_QUARANTINE_FILTER, "not honoured: why").
+if (inShard('selftest-330l')) {
+  const dir = copyRepo();
+  const { selftest330L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330l.mjs')).href);
+  await selftest330L({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (j): `task start` makes an engine task's worktree; the disk-low warning ends with exit 0; the janitor frees safe engine copies under the floor.
+if (inShard('selftest-330j')) {
+  const dir = copyRepo();
+  const { selftest330J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330j.mjs')).href);
+  await selftest330J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (f): the daily full land run never jumps a waiting queue.
+if (inShard('selftest-330f')) {
+  const dir = copyRepo();
+  const { selftest330F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330f.mjs')).href);
+  await selftest330F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (m): the measures the baseline lacked: engine.land fields, hand-back cause and head, actor and act, the upgrade under a train, the frozen script.
+if (inShard('selftest-330m')) {
+  const dir = copyRepo();
+  const { selftest330M } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330m.mjs')).href);
+  await selftest330M({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (t): a red on a lane's own new tests: the owners leave at once (held, alone next time), the overseer's window.
+if (inShard('selftest-330t')) {
+  const dir = copyRepo();
+  const { selftest330T } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330t.mjs')).href);
+  await selftest330T({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (z): five small gaps: train decide --restart, own-test dead ends, memory lines in the status post, actor on a cancel, the proxy's owner.
+if (inShard('selftest-330z')) {
+  const dir = copyRepo();
+  const { selftest330Z } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330z.mjs')).href);
+  await selftest330Z({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.30 (q): a lane's own changed tests run by name with the queue at hand-in (queueTests); crowded files named.
+if (inShard('selftest-330q')) {
+  const dir = copyRepo();
+  const { selftest330Q } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330q.mjs')).href);
+  await selftest330Q({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

@@ -19,7 +19,7 @@ import { pidAlive } from './proc-identity.mjs';
 import { changedPaths, playSelection, playFocusConfig, removeCheckout } from './engine-rules.mjs';
 import { measureTree } from './lane-disk.mjs';
 import { engineTarget, engineFiles } from './engine-tracks.mjs';
-import { git, foldRealOf, isOff as offWord, realOrResolved as real, slash as fwd, stdoutOf as out, engineFileOf } from './helpers.mjs';
+import { actId, git, foldRealOf, isOff as offWord, realOrResolved as real, slash as fwd, stdoutOf as out, engineFileOf } from './helpers.mjs';
 
 export { writeJson };
 export const labelOf = (engine) => engineTarget(engine)?.label || engine;
@@ -201,8 +201,11 @@ async function noteStandIn({ by, env, root, msg, why }) {
   try {
     const bm = await import('./beta-mode.mjs');
     const si = bm.standInMay('engine-train', { by, env, root });
-    if (si.ok) bm.recordStandInUse(si, { kind: 'engine-train', msg, why });
-  } catch { /* the command's own event is the record */ }
+    if (!si.ok) return { actor: by, onBehalfOf: null };
+    const act = actId();
+    bm.recordStandInUse(si, { kind: 'engine-train', msg, why, act });
+    return { actor: by, onBehalfOf: si.doc?.by ? String(si.doc.by) : null, act };
+  } catch { return { actor: by, onBehalfOf: null }; /* the command's own event is the record */ }
 }
 
 // ---- automatic start on/off --------------------------------------------------------------------------------------
@@ -382,8 +385,8 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   const reason = String(why || '').trim().slice(0, 300);
   const at = new Date().toISOString();
   // 1. The cancel file first: the train's land loop reads it and neither retries nor blames.
-  writeJson(cancelFile(root, engine), { train: h.id, by: who, at, why: reason });
-  await noteStandIn({ by: who, env, root, msg: `${who} cancelled the ${L} train ${h.id} in beta mode`, why: reason });
+  writeJson(cancelFile(root, engine), { train: h.id, by: who, at, why: reason, onBehalfOf: (await import('./beta-mode.mjs')).whoActed(who, { env, root }).onBehalfOf });
+  const acted = await noteStandIn({ by: who, env, root, msg: `${who} cancelled the ${L} train ${h.id} in beta mode`, why: reason });
   // 2. The train's process tree (the land run below it included); Windows: taskkill /T /F (harness/heavy.mjs).
   // 2.84: the lock's start identity goes with it, so a train pid another program has taken over is not killed (heavy.mjs
   // holderTree: a root whose start differs is not a member, nor are its children). What the kill saw is kept for the
@@ -422,7 +425,7 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   try { const b = await import('./busy.mjs'); for (const t of h.lanes || []) { try { await b.clearDoneRunning(t); } catch {} } } catch {}
   const lanes = (h.lanes || []).filter(Boolean);
   const msg = `${L} train ${h.id} cancelled by ${who}${reason ? `: ${reason}` : ''}; its process tree was ended${k.killed?.length ? ` (${k.killed.length} process(es))` : ''}; ${gate.done ? `the gate worktree is back at ${s.target} (${gate.steps.join(', ')})` : `the gate worktree was not touched (${gate.why})`}${refs.length ? `; integration ref(s) ${refs.join(', ')} deleted` : ''}${rules.n ? `; ${rules.n} rules checkout(s) removed, ${(rules.bytes / 1024 ** 3).toFixed(1)} GB freed` : ''}; the queue is as it was: nobody handed back, nobody blamed${lanes.length ? `, ${lanes.join(', ')} keep their place` : ''}.`;
-  try { if (ut.claimCancelEvent(root, engine, h.id)) emit({ type: `task.train.${engine}.cancelled`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { train: h.id, engine, by: who, why: reason || null, lanes, killed: k.killed || [], gate: gate.done ? gate.steps : null, refs, rulesRemoved: rules.n, freedBytes: rules.bytes } }); } catch {}
+  try { if (ut.claimCancelEvent(root, engine, h.id)) emit({ type: `task.train.${engine}.cancelled`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { train: h.id, engine, by: who, ...acted, why: reason || null, lanes, killed: k.killed || [], gate: gate.done ? gate.steps : null, refs, rulesRemoved: rules.n, freedBytes: rules.bytes } }); } catch {}
   const hint = engineAutoState(root, engine, { env }).on ? `\nThe automatic start may begin the next ${L} train at its next pass: npm run task -- train auto off --engine ${engine} --by <name> [--hours N] keeps it from starting.` : '';
   return { ok: true, id: h.id, gate, refs, message: `${msg}${moved}${hint}` };
 }

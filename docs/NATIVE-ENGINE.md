@@ -613,11 +613,18 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   run, killed), is a try: the next try is not before `backoffHours` (default 12). The record keeps every try (time,
   part, minutes, outcome); `train status` and `engine rules show` print "Daily full land run: the next try is not
   before ... (why)" and the parts green so far. A train with nothing to do says why the full run did not start.
-- **When it runs.** With lanes waiting it does not run while only due. Past `engines.<x>.fullLandMaxHours` (default
-  twice `fullLandHours`) it runs at the end of a train, after the batch's rounds, on the target as it is then, but one
-  part a train. With an empty queue (the Line Producer starts a train for it) it runs every missing part. Never while it
-  backs off. When the full rules run is owed too, it goes first (it is shorter). `fullLandNow` in
-  `harness/unity-train.mjs` answers "would a full run start now, and why not".
+- **When it runs (3.30).** Never ahead of a waiting lane, overdue or not, unless the studio names a quiet window:
+  past `engines.<x>.fullLandMaxHours` (default twice `fullLandHours`) it pages once (a `full_land` event that says to set
+  `engines.<x>.fullLandWhen`; there is no command to start it by hand) and waits. `fullLandWhen` is `"idle"` (default) or
+  `"HH:MM-HH:MM"` in the studio's zone (`STUDIO_TZ`). Idle: with an empty queue, once nothing was handed in for 30 minutes,
+  it runs every missing part (the Line Producer starts a train for it). A window: inside it a due run starts at the start of
+  a train, lanes waiting or not, whole; the lanes stay queued and the same train takes them after it (their rules check runs
+  its own stage if the full run moved the target). It starts only if the stored usual time fits before the window closes (or
+  none is on record); otherwise a `full_land` warn says once per window "the usual N min do not fit before HH:MM". Outside
+  the window it follows the idle rule. Its start event and `train status` say the usual minutes; a lane handed in while it
+  runs is queued, the run is not stopped, and `train status` says when it should end. `train cancel` ends it like any train.
+  Never while it backs off. When the full rules run is owed too, it goes first. `fullLandNow` in `harness/unity-train.mjs`
+  answers "would a full run start now, and why not".
 - **The target's own red in the full run (2.85).** A full run is the one run that sees every test, so it also sees
   what the target already fails. From 2.86 it runs on the target alone, so every failing test it names is the
   target's own: the names go to `.studio/train/<x>-full-baseline.json` (`{ at, target, failing, source }`) and the
@@ -820,6 +827,21 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   compile search finds a tree the door compiled green and does not compile it again ("recorded green"), and with
   `compileFirst` a tree the land command already compiled green on that tip is not compiled again (event `compile`,
   `meta.status: "reused"`). A green of `quickCheck` never stands in for the land command's own compile.
+- **A lane's own tests run with the queue at hand-in (3.30).** `engines.<x>.queueTests`: `"off"` (default), `"edit"` or
+  `"play"`. When on, after the combined compile passed and only when the lane's diff adds or changes test files (a
+  `tests/` or `Tests/` folder, `*.test.*`, `*Tests.<ext>`), the classes those files declare run by name (`rules.byName`;
+  `"play"` also through the land script's by-name probe, `STUDIO_LAND_PROBE=1`, once it honours that) on the target +
+  the lanes queued ahead + the lane, within `queueCompileMaxMin`, under the machine:heavy slot. Red: once more on the
+  target + the lane alone. Red there too: refused as the lane's own red. Green alone: refused, naming the tests and the
+  lanes ahead that change a file the lane changes (else every lane ahead), as candidates, not a verdict. A time-out, no
+  by-name runner, a filter that runs no test or any other unknown is not judged: queued as before, said once. Event
+  `task.train.<x>.queue_tests` (`meta.verdict` pass, red, own-red, not-run; `tests`, `runs`, `minutes`, `with`); `train
+  status` lists the last five verdicts.
+- **Crowded files named at hand-in (3.30, no setting).** At every hand-in, from refs only: the files the lane changes that
+  two or more lanes already queued also change (`merge.union`/`merge.newer` files and `rules.ignore` left out). One
+  warn line in the hand-in output and `meta.crowded` (`{ file: [tasks] }`, at most 5) on the `queue_compile`,
+  `queue_tests` and `queued` events; `train status` lists the files three or more queued lanes change. It refuses and
+  reorders nothing.
 - **A failing test tied to the files that explain it.** `engines.<x>.blame`: a list of `{ "test": "<regex on the
   failing test's full name>", "touches": "<path or glob, or a list>", "say": "<what to do>" }`. After a red land run
   (and in the rules check, with `rules.first` too) a failing test an entry matches ties the branches that change a file

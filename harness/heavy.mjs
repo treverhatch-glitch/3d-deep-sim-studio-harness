@@ -1117,8 +1117,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (argv[0] === 'start') {
     const sep = argv.indexOf('--');
     const cmd = sep >= 0 ? argv.slice(sep + 1) : [];
-    if (!cmd.length) { console.error('Usage: npm run heavy -- start --kind <kind> --label <what> -- <command> [args]'); process.exit(2); }
-    const j = startJob(root, { heavyPath: fileURLToPath(import.meta.url), pre: pre.slice(1).filter((a) => a !== '--json'), cmd, kind: preOpt('--kind') || 'heavy', label: preOpt('--label') || 'heavy command' });
+    if (!cmd.length) { console.error('Usage: npm run heavy -- start --kind <kind> --label <what> [--name <unique name>] -- <command> [args]'); process.exit(2); }
+    const j = startJob(root, { heavyPath: fileURLToPath(import.meta.url), pre: pre.slice(1).filter((a, i, l) => a !== '--json' && a !== '--name' && l[i - 1] !== '--name'), cmd, kind: preOpt('--kind') || 'heavy', label: preOpt('--label') || 'heavy command', name: preOpt('--name') });
+    if (j.refused) { console.error(j.refused); process.exit(1); }
     console.log(argv.includes('--json') ? JSON.stringify(j) : `[heavy] started job ${j.id} (pid ${j.pid}), detached: it waits at the door and runs without this shell; log ${j.log}. npm run heavy -- jobs | wait ${j.id} | stop ${j.id} --by <name>`);
     process.exit(j.pid ? 0 : 1);
   }
