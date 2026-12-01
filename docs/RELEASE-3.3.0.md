@@ -90,7 +90,18 @@ The overhaul plan's baseline could not answer three questions from the event log
 
 ## Size
 
-SIZE_TODO
+This release is bigger, not smaller, and says so. Against 3.2.1:
+
+| | 3.2.1 | 3.3.0 |
+| --- | --- | --- |
+| `harness/` lines | 90,176 | 90,668 (+492) |
+| `harness/`, `qa/` and `scripts/` lines together | 170,577 | 172,537 (+1,960; 1,383 of them checks) |
+| Settings | - | 5 new config keys (`ownTestsRed`, `overseerWindowMin`, `fullLandWhen`, `queueTests`, `rules.inputsWritten`), 1 new variable handed to land scripts |
+| Commands | - | 2 new (`task -- train decide`, `baseline`), 1 removed (`bench:train`) |
+
+Removed: the bench (498 lines, its 7 profiles, its unit and its online job), the 3.2 guess by file times, the full
+run's end-of-train path. The overhaul plan's rule that every phase lowers the four counters starts with its phase 1;
+this release is the last one before it and does not meet that rule.
 
 ## For a studio taking it
 
