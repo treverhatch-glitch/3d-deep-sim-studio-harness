@@ -5523,14 +5523,6 @@ if (inShard('selftest-320g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 3.10 (y): the train bench's pure parts (arrivals, the report, kept shards, the table).
-if (inShard('selftest-310y')) {
-  const dir = copyRepo();
-  const { selftest310Y } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-310y.mjs')).href);
-  await selftest310Y({ dir, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 3.10 (r): a focus rules check keeps and reuses shard greens (rules.shards.keep "reads").
 if (inShard('selftest-310r')) {
   const dir = copyRepo();

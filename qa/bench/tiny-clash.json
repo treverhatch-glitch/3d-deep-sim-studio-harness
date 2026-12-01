@@ -1,1 +1,0 @@
-{ "about": "tiny.json with two pairs of lanes that do not compile together.", "extends": "tiny.json", "clashPairs": 2 }

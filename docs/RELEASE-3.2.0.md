@@ -50,8 +50,7 @@ keeps the job from starting into a land run's memory.
 - **`npm run upgrade -- firstday`:** rows to run on the real machine right after an upgrade: a supervisor is running
   on the new code; the hang watch can end a process tree on this OS; each engine's quick compile command exists and
   starts; removable work copies as a dry run; the settings whose default changed.
-- **The bench meets the reds a real studio met** (`docs/BENCH.md`): a per-step breakdown of where a train's time goes;
-  profile keys `targetRedAt`, `timeoutFlake`, `clashPairs`; `qa/bench/hard-day.json`; `--compare a,b` with `--resume`.
+- **The bench** (`docs/BENCH.md`) was removed in 3.3: `npm run baseline -- <folder with the studio's event log>` measures a real studio's records (docs/METRICS.md).
 
 ## What the bench measured
 
