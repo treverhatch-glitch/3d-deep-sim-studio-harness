@@ -312,8 +312,10 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   cap): a train takes at most that many lanes, the rest wait for the next train.
 - One batch (3.00). A train takes the oldest queued lanes, up to the cap, of every Play Mode class: a mixed batch runs
   only the mapped Play Mode fixtures, and `landParts` lands the lanes that need no Play Mode first. Held lanes, tagged
-  lanes (unless it is that tag's train), lanes waiting for the target and lanes that cannot go are left out; a lane
-  marked alone still lands alone. Order: `--only` and `--tag`, then held, then alone, then the cap. The train's start
+  lanes (unless it is that tag's train), lanes waiting for the target and lanes that cannot go are left out. A lane
+  marked alone (3.31) never ends a batch: at the head of the queue it is taken by itself; behind other lanes it is
+  skipped, keeps its place and is the next train, by itself (a batch passes it at most once). Order: `--only` and
+  `--tag`, then held, then alone, then the cap. The train's start
   event and `train status --engine <x>` say why the batch is what it is ("6 of 14 queued: cap 6; 8 wait").
   `batchGroup` and `batchSkipFirst` (2.84, 2.98) are no longer read: a studio that still sets them gets one log line
   per train saying so; remove them from `studio/game.json`.
@@ -359,7 +361,8 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   by merges of the target since (`--again` overrides it).
 - `npm run task -- train cancel --engine <x> --by <name> [--why "…"]`: writes `.studio/train/<x>-cancel.json` (the train
   id from its lock) first, kills the train's process tree (its land run with it; `taskkill /T /F` on Windows) and waits
-  up to 30 s, puts the gate worktree back (`git merge --abort`, `git reset --hard <target>`, `git clean -fd`; only a
+  up to 30 s. The train ends its own run too (3.31): it sets `STUDIO_TRAIN_CANCEL` (internal: `<cancel file>|<train id>`), and the wrapper of every run it starts (`harness/run-limited.mjs`: land, rules, compile) looks for that file every 2 s and ends its own child's tree (`taskkill /PID <child> /T /F` on Windows, no process list); the run counts as cancelled, not red or timed out, and nobody is handed back (Windows, process list unreadable after one retry: `taskkill /PID <pid> /T /F` for the train's own pid, only when its
+  start matches the lock's record; else nothing is killed and the message gives that command), puts the gate worktree back (`git merge --abort`, `git reset --hard <target>`, `git clean -fd`; only a
   linked worktree of the engine repo, never its main checkout or a lane), deletes the train's integration refs, removes its rules
   checkouts (`.studio/tmp/rules-<train>-*`, about 1.3 GB each; the message says how much it freed) and
   releases its lock. The queue is left as it was: nobody is handed back or blamed (`task.train.<x>.cancelled`). It does

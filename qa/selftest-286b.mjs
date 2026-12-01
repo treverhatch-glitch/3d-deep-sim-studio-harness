@@ -352,8 +352,8 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, dropped: 
     const r1 = probe(TRAIN, NOFULL);
     const r2 = probe(TRAIN, NOFULL);
     const r3 = probe(TRAIN, NOFULL);
-    await guard('2.86 (b) engines.<x>.batchAlone: T-692 changes a path under Assets/Tests/PlayMode/Long/, so it lands alone: train 1 takes T-691 and stops before it (the batch line names the path), train 2 lands T-692 by itself, train 3 T-693 (fails before this fix: all three rode one land run)', () => [
-      r1.landed?.join() === 'T-691' && /stops before T-692, which lands alone \(it changes Assets\/Tests\/PlayMode\/Long\/WeekDriverTests\.cs/.test(r1.batch || '') && r2.landed?.join() === 'T-692' && /T-692 lands alone/.test(r2.batch || '') && r3.landed?.join() === 'T-693',
+    await guard('2.86 (b) engines.<x>.batchAlone: T-692 changes a path under Assets/Tests/PlayMode/Long/, so it lands alone: train 1 takes T-691 and T-693 and leaves it (3.31: an alone lane does not cut the batch; the batch line names the path), train 2 lands T-692 by itself, train 3 has nothing left (fails before this fix: all three rode one land run)', () => [
+      r1.landed?.join() === 'T-691,T-693' && /T-692 lands alone in the next train \(it changes Assets\/Tests\/PlayMode\/Long\/WeekDriverTests\.cs/.test(r1.batch || '') && r2.landed?.join() === 'T-692' && /T-692 lands alone/.test(r2.batch || '') && !r3.landed?.length,
       JSON.stringify({ r1: [r1.landed, r1.batch], r2: [r2.landed, r2.batch], r3: [r3.landed, r3.batch] }).slice(0, 2000)]);
   }
 

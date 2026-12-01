@@ -1090,6 +1090,8 @@ async function runUnityTrainBody(opts = {}) {
   const log = opts.log || ((m) => console.error(m));
   const deps = opts.deps || {};
   const id = `${stamp()}-${process.pid}`;
+  // 3.31 (c): every run this train starts (harness/run-limited.mjs) watches for this train's cancel file and ends its own tree.
+  process.env.STUDIO_TRAIN_CANCEL = `${cancelFile(root, opts.engine || 'unity')}|${id}`;
   const by = opts.by || process.env.STUDIO_LOCK_OWNER || 'human';
   const engine = opts.engine || 'unity';
   const L = labelOf(engine);

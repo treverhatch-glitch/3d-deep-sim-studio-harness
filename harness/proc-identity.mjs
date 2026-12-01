@@ -231,14 +231,17 @@ export function psEnv(env = process.env, platform = process.platform) {
   return e;
 }
 
+/** Why a PowerShell read failed: the error code, else the exit status and the first line of its stderr. */
+const psFailure = (r) => r.error?.code || `powershell exit ${r.status}${String(r.stderr || '').trim().split(/\r?\n/)[0] ? `: ${String(r.stderr).trim().split(/\r?\n/)[0].slice(0, 160)}` : ''}`;
+
 function winStarts(pids) {
   // No double quotes anywhere in the script: Node escapes them on the command line in a way powershell.exe 5.1 reads
   // differently. The creation time goes out as milliseconds since 1970, so no date text is parsed.
   const filter = pids.map((p) => `ProcessId=${Number(p)}`).join(' OR ');
   const script = `'self|' + $PID; Get-CimInstance Win32_Process -Filter ('${filter} OR ProcessId=' + $PID) | ForEach-Object { if ($_.CreationDate) { '{0}|{1}|{2}' -f $_.ProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(), $_.Name } else { '{0}||{1}' -f $_.ProcessId, $_.Name } }`;
   const t0 = Date.now();
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: psEnv(), encoding: 'utf8', timeout: READ_TIMEOUT_MS, windowsHide: true });
-  if (r.error || r.status !== 0) throw new Error(r.error?.code || `powershell exit ${r.status}`);
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: psEnv(), encoding: 'utf8', timeout: READ_TIMEOUT_MS * 2, windowsHide: true });
+  if (r.error || r.status !== 0) throw new Error(psFailure(r));
   const out = winStartsFrom(r.stdout, t0);
   const self = Number((String(r.stdout).match(/^self\|(\d+)/m) || [])[1]);
   if (self && !pids.includes(self)) out.delete(self);
@@ -390,7 +393,7 @@ export function listProcesses() {
     const script = `'self|' + $PID; Get-CimInstance Win32_Process | ForEach-Object { $ms = ''; if ($_.CreationDate) { $ms = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.ParentProcessId, $ms, $_.Name }`;
     const t0 = Date.now();
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: psEnv(), encoding: 'utf8', timeout: READ_TIMEOUT_MS * 2, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
-    if (r.error || r.status !== 0) throw new Error(r.error?.code || `powershell exit ${r.status}`);
+    if (r.error || r.status !== 0) throw new Error(psFailure(r));
     return winProcsFrom(r.stdout, t0);
   }
   const r = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'stat=', '-o', 'lstart=', '-o', 'comm='], { windowsHide: true, encoding: 'utf8', timeout: READ_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
