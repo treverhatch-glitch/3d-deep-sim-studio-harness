@@ -5642,6 +5642,14 @@ if (inShard('selftest-321b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.31 (d): `train decide` after the overseer's window closed does the work itself; the window is a record; the overseer is paged.
+if (inShard('selftest-331d')) {
+  const dir = copyRepo();
+  const { selftest331D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331d.mjs')).href);
+  await selftest331D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.31 (u): the steps after an upgrade's merge run in a fresh process; a studio's own file is not a harness patch.
 if (inShard('selftest-331u')) {
   const dir = copyRepo();

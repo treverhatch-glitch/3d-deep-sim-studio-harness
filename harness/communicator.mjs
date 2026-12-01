@@ -274,6 +274,7 @@ export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {
   for (const e of fresh) {
     const id = e.meta?.train || '?';
     if (/^task\.train\.(died|dead|crashed)$/.test(e.type)) add(`train-dead:${id}`, 'fix', `Train ${id} died: ${short(String(e.msg || '').replace(/^train \S+:\s*/, ''), 200)}`);
+    else if (/^task\.train\.[a-z][a-z0-9-]*\.red$/.test(e.type) && Date.parse(e.meta?.window?.until || '') > f.now) add(`train-window:${id}`, 'fix', `Train ${id} is red on ${short((e.meta.tests || []).slice(0, 3).join(', '), 120)} and waits for the overseer ${mins(Date.parse(e.meta.window.until) - f.now)} more: ${short(e.meta.window.cmd, 160)}`);
     else if (e.type === 'task.train.red_main') add('train-red-main', 'fix', `Main is red: ${short(String(e.msg || '').replace(/^train \S+:\s*/, ''), 240)}`);
     else if (e.type === 'task.train.red' && !e.meta?.infra && !e.meta?.infrastructure && !e.meta?.flaky && !/flaky|infrastructure|lane copy (?:is )?missing|crlf|re-?queue/i.test(String(e.msg || ''))) add(`train-red:${id}`, 'fix', `Train ${id} is red on real failures: ${short(String(e.msg || '').replace(/^train \S+:\s*/, ''), 240)}`);
     else if (e.type === 'task.owner_only') add(`owner-only:${e.task || '?'}`, 'fix', `${e.task || 'A task'} waits for the owner (parked, no builder relaunched): ${short(String(e.msg || '').replace(/^T-\d+ waits for the owner:\s*/, ''), 220)}`);
