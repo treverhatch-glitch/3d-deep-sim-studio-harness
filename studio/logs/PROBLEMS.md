@@ -172,6 +172,10 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** pull request 104. On an 8 GB runner seven checks of `259d`, `260d`, `2672a` and the supervisor-halt check saw "waiting for RAM" before the heavy lock's answer. Run 46450700658, Node 24: `320g` (g1) gave its busy stand-in 13 seconds; the hang watch took 15.7. Run 46458459388, Windows: `293b` read the job event the moment the record said "ended" and found none (inferred: the record was right, the job event was missing from the check's detail; the launcher writes the record first, and the test's reader returns nothing when it meets a half-written line).
 - **Fix:** a pinned machine picture for tests (`pinnedMachine()` in `qa/kit.mjs`); the two checks wait for the event itself. No assert changed. The rule for a new check stands: wait for the thing, never for a time, and never read the machine that runs the test.
 
+### P-424 — the Unity template had never compiled in a real editor · fixed 3.2.1
+- **Evidence:** run 46467148337, attempt 5, the first online run with a working Unity licence. `Assets/Game/GameDriver.cs`: CS0234, 'CreateInitialState', 'Step', 'Outcome', 'UnitCount' and 'NextUnitCost' "do not exist in the namespace 'Studio.Sim'". The editor ran no test; `unity-real` failed 2 of 3 cases. The stand-in job never compiles the files that need the engine.
+- **Fix:** inside `namespace Studio.Game` the bare name `Sim` is the sibling namespace; an alias inside the namespace makes it the class (the driver and the Play Mode controls test).
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

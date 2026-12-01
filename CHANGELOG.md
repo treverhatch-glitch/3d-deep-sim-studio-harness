@@ -4,6 +4,13 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.2.1] — 2026-12-01
+Faults that 3.2.0 met on its first real day, before it was merged. 3.2.0 itself was never on `main`: the studio on
+record pulled an early copy of its branch, and this is the first release that carries it.
+- **The Unity template compiles in a real editor.** The first online run with a working Unity licence opened
+  `engine/_unity`: `Sim` in `Studio.Game` was the namespace, not the class, and the editor ran no test.
+- Problems: P-424.
+
 ## [3.2.0] — 2026-12-01
 A red that is no lane's fault costs minutes, not hours; one helper per job. The overseer's fifteen requests after a day
 on 3.1, the owner's order to merge overlapping code, and a bench that can show the difference. Details:
@@ -65,26 +72,9 @@ the maintainer's bar for 3.0. Details: docs/RELEASE-3.0.0.md.
 - **Removed:** `batchGroup`, `batchSkipFirst`, `engines.<x>.shots` (an `afterLand` step does it). Two more commands
   that waited on themselves are fixed, one of them an agent's own engine land run since 2.99.
 
-## [2.99.0] — 2026-11-26
-Mixed trains that don't stall, checks that run only what changed: the overseer's 14 items after two days on 2.98, with
-the owner's order to cut what is not used. Details: docs/RELEASE-2.99.0.md.
-- **One red lane costs one extra land run:** the group without it is checked again on its own tree (kept shards
-  reused) and told green; the by-name run runs only the stage its names came from, has a time limit
-  (`byNameMin`), and is skipped when the failing tests are the lane's own new tests.
-- **The train goes first:** an agent's own engine run does not start while the train runs or lanes wait, is refused
-  on an empty lane, and has its own time limit (`agentLandMin`).
-- **The check ahead lends its shard greens** to the next train's normal batch instead of fixing the batch.
-- **Play Mode for a mixed batch** runs the mapped fixtures, not the whole stage; `play.times` shows what a fixture costs.
-- **A studio's allowed tool** works in the spellings a session types (quoted, both shells); an entry can name roles.
-- **A tag group runs after a day** (`tagMaxWaitHours`), **waiting lanes are tested against the target**
-  (`queueRetestHours`), and listed files merge by "newer wins" (`merge.newer`).
-- **Long checklists** are worked one item at a time and split on advice; **an ask can clear by itself** (`--clear-when`).
-- `engines.<x>.landParts` (off): a mixed batch lands in two parts.
-- **Removed:** three commands nobody ran (`division`, `logs`, `commands-run`), the usage marks only one of them read,
-  the `event:sh` alias, and the rules each new mechanism replaced.
-
 ## Earlier releases (one line each; the full text is in git history: git log -p -- CHANGELOG.md)
 
+- **2.99.0** (2026-11-26): Mixed trains that don't stall, checks that run only what changed: the overseer's 14 items after two days on 2.98.
 - **2.98.0** (2026-11-24): Keep the line full: the daily full land run in parts, rules parts that build once, a train that reads its config afresh, empty lanes left out, porters on slices, quick lanes past a slow head.
 - **2.97.0** (2026-11-21): The rules green is judged by what lands (a lane copy read at its commit); the union merge for list files; memory kinds; a drain that restarts; the first failing test's blame.
 - **2.96.0** (2026-11-20): Measured memory and CPU per run, each rules test once per tree, a red rules check narrowed by the failing tests' names; held lanes left out before the pick; landing posts.
