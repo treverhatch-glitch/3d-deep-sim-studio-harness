@@ -4,6 +4,32 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.3.0] — 2026-12-01
+A red on a lane's own tests ends in minutes. The overseer's twelve requests after fourteen hours on 3.2 (five engine
+trains, one landed), each checked against the studio's own event log first, and the measures the baseline of the
+overhaul plan lacked. Details: docs/RELEASE-3.3.0.md.
+- **A red whose failing tests all belong to lanes of the batch holds those lanes and lands the rest in the same
+  train** (`engines.<x>.ownTestsRed`, default `"hold"`): no retry, no hunt; the held lane lands alone next time and a
+  new head lifts the hold. One `red` event names the tests and their owners. When ownership is not unique the overseer
+  can get a window (`overseerWindowMin`) and decides with `npm run task -- train decide`.
+- **An input file the land run itself rewrites no longer drops every rules green** (`rules.inputsWritten`): the harness
+  fingerprints the rules inputs before and after its own land run and leaves out what the run rewrote, with one warn
+  event. A rules check says how many parts ran again for which reason. The 3.2 guess by file times is gone.
+- **The daily full run starts on an empty queue or in a quiet window the studio names** (`engines.<x>.fullLandWhen`),
+  says its usual length first, and pages once when overdue instead of going ahead of waiting lanes.
+- **A lane's own tests can meet the queue at hand-in** (`engines.<x>.queueTests`, default `"off"`), and files that
+  three or more queued lanes change are named at hand-in and in `train status`.
+- **A Unity land script gets a ready filter for quarantined tests** (`STUDIO_UNITY_QUARANTINE_FILTER`), with reference
+  snippets (docs/examples/land-quarantine.md); two cases in a real editor prove the filter.
+- `task start` makes the engine worktree for a task that has no branch yet; a disk warning no longer ends a command
+  with "unsettled top-level await"; under the disk floor the janitor removes clean engine copies that are done or
+  pushed. `heavy start --name` refuses a second live copy; the status says who holds the memory when builders are held.
+- **Measures:** train, round and kind on every `engine.land`; a cause from a fixed list and the head on every
+  hand-back; `actor` and `onBehalfOf` on owner-level events; `--during-train` needs `--why`; the frozen measuring
+  script ships as `npm run baseline`, and `scripts/check-event-names.mjs` fails when an event it reads is no longer
+  written. The made-up train bench is removed.
+- Checks: units `330t`, `330k`, `330f`, `330j`, `330m`, `330o`, `330l`, `330q`, `330z`. Problems: P-426 to P-434.
+
 ## [3.2.1] — 2026-12-01
 Two faults that 3.2.0 met on its first real day, before it was merged. 3.2.0 itself was never on `main`: the studio on
 record pulled an early copy of its branch, and this is the first release that carries it.
@@ -55,28 +81,9 @@ support, a bench for the train, and the overseer's thirteen requests. Details: d
   shard greens; two launchers racing on Windows; a disk line that said a third of the truth.
 - **The online checks:** self-test shards cut by recorded time, 10 on Windows and 4 on Linux, each with a time limit.
 
-## [3.0.0] — 2026-11-29
-Trains that leave full: the overseer's ten requests after two days on 2.99 (which had not made the train faster), and
-the maintainer's bar for 3.0. Details: docs/RELEASE-3.0.0.md.
-- **A shard runs again only when a file it reads changed** (`rules.shards.ignore`, `looseRestOnly`, `reads`), the log
-  says which file, and the check ahead is waited for only when its shard can be used.
-- **One train carries everything queued** up to the cap (`batchGroup` and `batchSkipFirst` are gone), **boards late**
-  until the land run starts (`board`, `boardRounds`, `boardMaxMin`), and lands rule-only lanes first by default.
-- **A queued lane frees its folders**; a new engine task starts built on it (`stackDepth`).
-- **The RAM floor** is read at every attempt and counts standby memory; **`train status`** shows stages, an expected
-  finish and the slowest shard; a slow shard raises an alarm.
-- **Engine tasks get engine folders**; a split's children keep track, priority and lane; a split parent closes itself.
-- **The janitor knows landed engine work**; known reds and flaky rates expire; a task whose sessions never start work
-  is tried on another tool.
-- **New:** a heartbeat for a named agent with a catch-up; pictures posted after a landing (`afterLand`) and a preview
-  without a train; the first train after an upgrade as a trial; `npm run page` for the owner.
-- **The online checks** run the engine train against a real Godot and build a studio from nothing; that check found a
-  train that had died in every studio without a supervisor since 2.79 (fixed).
-- **Removed:** `batchGroup`, `batchSkipFirst`, `engines.<x>.shots` (an `afterLand` step does it). Two more commands
-  that waited on themselves are fixed, one of them an agent's own engine land run since 2.99.
-
 ## Earlier releases (one line each; the full text is in git history: git log -p -- CHANGELOG.md)
 
+- **3.0.0** (2026-11-29): Trains that leave full: a shard runs again only when a file it reads changed; the overseer's ten requests after two days on 2.99.
 - **2.99.0** (2026-11-26): Mixed trains that don't stall, checks that run only what changed: the overseer's 14 items after two days on 2.98.
 - **2.98.0** (2026-11-24): Keep the line full: the daily full land run in parts, rules parts that build once, a train that reads its config afresh, empty lanes left out, porters on slices, quick lanes past a slow head.
 - **2.97.0** (2026-11-21): The rules green is judged by what lands (a lane copy read at its commit); the union merge for list files; memory kinds; a drain that restarts; the first failing test's blame.
