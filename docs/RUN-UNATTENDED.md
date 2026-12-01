@@ -124,6 +124,11 @@ npm run studio:status
   It never deletes a lane copy with commits not on main, uncommitted changes, a running session or a held or parked task. One
   `janitor.run` event. After each train or verify job it runs `--yes` itself, at most every `STUDIO_JANITOR_EVERY_MIN` (30)
   minutes (never lanes); `STUDIO_JANITOR=off` turns that off. `janitorEstimate()` feeds the disk-low line.
+  - 3.30: with the disk under its floor (`STUDIO_DISK_MIN_FREE_GB`) the default run (no `--lanes`) also removes engine lane
+    copies that are provably safe, oldest first, only as many as bring the disk back over the floor plus 5 GB: its task
+    done or dropped, or its commit on the target, or an open task whose branch is pushed and is the copy's HEAD; nothing
+    uncommitted, no claim, no queue entry, no session or running train. A dry run lists them; `--yes` removes them
+    (`engine.lane.removed`). Every other copy is listed with the reason it stays. Above the floor nothing changes.
   - Stale lane copies (untouched for `STUDIO_JANITOR_LANE_H`, 24 h, clean, nothing unique, nobody in them) are listed with
     `npm run janitor -- --lanes` and deleted only with `--lanes --yes --by <name>`. A copy whose work landed (its task done
     in `studio/DONE.md`, or a `lane.merged` event) is stale after `STUDIO_JANITOR_LANDED_H` (6). The supervisor runs these

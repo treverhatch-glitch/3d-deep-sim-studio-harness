@@ -5642,6 +5642,14 @@ if (inShard('selftest-321b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (j): `task start` makes an engine task's worktree; the disk-low warning ends with exit 0; the janitor frees safe engine copies under the floor.
+if (inShard('selftest-330j')) {
+  const dir = copyRepo();
+  const { selftest330J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330j.mjs')).href);
+  await selftest330J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
