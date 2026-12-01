@@ -52,7 +52,7 @@ export async function selftest283B({ dir, root, run, report, tmpRoot }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true }); fs.writeFileSync(evFile, ''); };
 
   // ---- a made-up engine repo: the target port/main lives in the land script's gate worktree ----
   let rn = 0;
@@ -161,9 +161,11 @@ console.log(JSON.stringify({ ok: r.ok, message: r.message, entry: readUnityQueue
     queue(E, [['T-821', 'feat/a'], ['T-822', 'feat/b'], ['T-823', 'feat/c']]);
     const r = probe(TRAIN, noFull);
     const runs = runsOf(ctl);
-    const d = (r.dropped || [])[0];
-    await guard('2.83 blame by evidence: a batch of three is red on a test whose class only B\'s branch changes; the train runs the batch without B, lands A and C on that one run, and hands B back with the evidence (2 land runs, cause "evidence") (fails before this fix: a search by land runs: three or more runs, and the first lanes landed only after them)', () => [
-      r.landed?.slice().sort().join() === 'T-821,T-823' && r.dropped?.length === 1 && d.task === 'T-822' && d.cause === 'evidence' && /Blame by evidence/.test(d.why) && /FeesPanelTests\.cs/.test(d.why) && r.runs === 2 && runs.length === 2 && /feat\/a|unity-train/.test(runs[1].srcs.join()) && r.handed?.length === 1,
+    // 3.30: B's branch changes the file that declares the failing test's class, so B owns it: B leaves at once (held, handed
+    // back with cause own-tests, still queued) where the evidence step handed it back; the runs and the landings are the same.
+    const h = (r.handed || [])[0] || {};
+    await guard('2.83 blame by evidence: a batch of three is red on a test whose class only B\'s branch changes; the train runs the batch without B, lands A and C on that one run, and hands B back naming the test (2 land runs; 3.30: its own test, so B is held and handed back with cause "own-tests", still queued) (fails before this fix: a search by land runs: three or more runs, and the first lanes landed only after them)', () => [
+      r.landed?.slice().sort().join() === 'T-821,T-823' && !r.dropped?.length && r.handed?.length === 1 && h.task === 'T-822' && h.extra?.cause === 'own-tests' && /FeesPanelTests/.test(h.note) && r.queue?.join() === 'T-822' && r.runs === 2 && runs.length === 2 && /feat\/a|unity-train/.test(runs[1].srcs.join()) && runs[1].lock?.join() === 'T-821,T-823',
       JSON.stringify({ r, runs }).slice(0, 2500)]);
   }
 

@@ -35,8 +35,8 @@ lanes by hand and restarted. And every rules check after a land run started from
 The overhaul plan's baseline could not answer three questions from the event log. Now it can.
 
 - Every `engine.land` event carries `train`, `round`, `mode` (`batch`, `by-name`, `target`, `full`) and `tests`.
-- Every hand-back carries `cause` (one of `land-red`, `rules`, `compile`, `conflict`, `empty`, `own-tests`, `target`,
-  `infra`, `other`) and the lane's `head`.
+- Every hand-back carries `cause` (one of `land-red`, `rules`, `compile`, `conflict`, `empty`, `own-tests`, `precheck`,
+  `target`, `infra`, `other`) and the lane's `head`.
 - Owner-level events (`decision`, `delegation.used`, `beta.use`, `approval.*`, a train cancel, a train hold) carry
   `actor` and `onBehalfOf`; one act written as two events shares `meta.act`.
 - `npm run upgrade -- --during-train` needs `--why`, and `upgrade.merged` records it with the trains that ran.
@@ -58,7 +58,7 @@ The overhaul plan's baseline could not answer three questions from the event log
 
 ## Existing checks changed on purpose
 
-- `284t` (two checks), `285a` (one), `299a` (d): where a lane adds the file of the failing test, the lane is now
+- `283b` (the 2.83 blame check), `284t` (two checks), `285a` (one), `299a` (d): where a lane adds the file of the failing test, the lane is now
   "handed back with cause `own-tests`, still queued" and no longer "dropped by evidence". Kept: the names read from the
   results file or the stage report, the run counts, the lanes that land.
 - `299a` (e, f, g) test the by-name step itself and set `ownTestsRed: "hunt"`; their assertions are unchanged.
