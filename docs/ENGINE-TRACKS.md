@@ -852,6 +852,17 @@ the same train (a new land run, or one whole rules run of the lanes left, kept r
 at a new head (`task done --train`) lifts its hold (`task.train.release`) and lands in a run of its own; the alone mark
 goes when it lands. The pure step is `nextStep`'s `owners` / `own` (`harness/engine-steps.mjs`).
 
+From 3.3.1 every failing test is judged (200 at most; a red with more is never judged by ownership, and the event says
+how many failed). A failing test is also owned by the one lane of the batch whose own commits (from its merge base with
+the target) change a file its failure names: the first 3 paths with a line number in its message and stack trace, read
+from the land run's NUnit results files and from the lines under its failed-test line in the output (the stage report
+gives names only; the rules check gives no failure text). A file several lanes change owns nothing (`stackOwners`). The
+event's `meta` adds `failed` (the count) and `byOwner` (`{ task: tests }`), and says "N of M failing tests are owned
+by ...". A partly owned red: the owners leave the same way and the lanes left are judged again by their own next run;
+the tests nobody owns are blamed on nobody by this step. A red with more than `engines.<x>.retryMaxFailures` failing
+tests that cannot be run by name (not safe on a command line, or more than 50) gets no whole-batch retry: the train goes
+straight to the evidence and the search. That retry is for a flaky test or two; a broad red is not one.
+
 Not unique, with `engines.<x>.overseerWindowMin` above 0: after the red event the train waits that long before its retry,
 check or search (`train status` shows the stage "overseer window"). In the window,
 `npm run task -- train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` holds those lanes
@@ -863,6 +874,7 @@ event (`.studio/decisions.jsonl`, action `train decide`) and `train status` show
 | --- | --- | --- |
 | `engines.<x>.ownTestsRed` | `"hold"` | `"hunt"`: the red event is said, then the retry and search as before 3.30 |
 | `engines.<x>.overseerWindowMin` | `0` (off) | minutes a red with no unique owner waits for `train decide` |
+| `engines.<x>.retryMaxFailures` | `5` | most failing tests a red may have, when they cannot be run by name, for its whole-batch retry |
 
 ### The target is checked before any lane is blamed
 

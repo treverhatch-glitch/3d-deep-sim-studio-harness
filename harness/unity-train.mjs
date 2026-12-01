@@ -51,7 +51,7 @@ import { readHolds, setHold, stackOf, stackLine, releaseFrozenPaths } from './ta
 import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
-import { retryNames, nextStep, bisectPlan, ownVerdict } from './engine-steps.mjs';
+import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP } from './engine-steps.mjs';
 import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, crowdedFiles, crowdedSay, queueTestsLines } from './queue-compile.mjs';
 
 const labelOf = (engine) => engineTarget(engine)?.label || engine;
@@ -1243,18 +1243,27 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     if (handBack) { try { deps.handBack?.(lane, `Not landed by ${L} train ${id}: ${why}`, cause ? { cause } : undefined); } catch (e) { log(`[unity-train] ${id}: could not hand ${lane.task} back: ${e.message}`); } }
   };
   // 3.30: a red's owners (testOwners), one task.train.<x>.red event; with no unique owner, engines.<x>.overseerWindowMin
-  // for a `train decide`, which ends the wait early. { owners, hold: lanes to leave (or null), restart }.
+  // for a `train decide`, which ends the wait early. { owners, hold: lanes to leave (or null), restart }. 3.31: every
+  // failing test (OWN_CAP at most) is judged, and owned also by the lane that alone changes a file its failure names (paths).
   const ownWhy = new Map();
-  const redSeen = (tests0, ls, stage) => {
+  const redSeen = (tests0, ls, stage, paths = {}) => {
     const base = new Set(readFullBaseline(root, engine).failing);
-    const tests = tests0.filter((t) => !base.has(t)).slice(0, 40);
-    let owners = {};
-    try { owners = testOwners({ repo, tip: headOf(repo, target), lanes: ls, failures: tests }); } catch { owners = {}; }
-    const v = ownVerdict({ tests, owners, lanes: ls.map((l) => l.task) });
+    const all = [...new Set(tests0)].filter((t) => !base.has(t));
+    const tests = all.slice(0, OWN_CAP);
+    const tip = headOf(repo, target);
+    const cls = Object.fromEntries(tests.map((t) => [t, []]));
+    try { for (let i = 0; i < tests.length; i += 40) Object.assign(cls, testOwners({ repo, tip, lanes: ls, failures: tests.slice(i, i + 40) })); } catch { /* no class owner known */ }
+    let byFile = {};
+    try { byFile = stackOwners({ paths: Object.fromEntries(tests.filter((t) => paths?.[t]).map((t) => [t, paths[t]])), changed: Object.fromEntries(ls.map((l) => [l.task, changedPaths(repo, out(git(repo, 'merge-base', tip, l.head)) || tip, l.head) || []])) }); } catch { byFile = {}; }
+    const owners = Object.fromEntries(tests.map((t) => [t, [...new Set([...(cls[t] || []), ...(byFile[t] || [])])]]));
+    const v = ownVerdict({ tests: all, owners, lanes: ls.map((l) => l.task) });
     const hunt = s.cfg.ownTestsRed === 'hunt';
     const said = `${tests.slice(0, 3).join(', ')}${tests.length > 3 ? ', ...' : ''}`;
-    ev('red', id, `red in ${stage} on ${said}: ${v.unique ? `every failing test is the own test of ${v.lanes.join(', ')}${hunt ? ` (engines.${engine}.ownTestsRed "hunt": the search as before)` : ': they leave the batch, held off trains and landing alone next time; the rest go on'}` : 'not every failing test has an owner in the batch: the retry and the search as before'}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests, owners, unique: v.unique } });
-    if (v.unique && !hunt) { for (const t of v.lanes) ownWhy.set(t, `its own test is red with the batch (${said})`); return { owners, hold: v.lanes }; }
+    const owned = tests.filter((t) => v.lanes.some((x) => owners[t].includes(x))).length;
+    const whose = v.lanes.map((x) => `${x} (${v.byOwner[x]})`).join(', ');
+    const then = hunt && v.leave.length ? ` (engines.${engine}.ownTestsRed "hunt": the search as before)` : v.unique ? ': they leave the batch, held off trains and landing alone next time; the rest go on' : v.leave.length ? `: they leave the batch, held off trains and landing alone next time; the other ${all.length - owned} are judged by the next run of the lanes left` : ': the retry and the search as before';
+    ev('red', id, `red in ${stage} on ${said}: ${all.length > OWN_CAP ? `${all.length} failing tests, more than ${OWN_CAP}: ownership is not judged` : `${owned} of ${all.length} failing tests are owned by ${whose || 'no lane of the batch'}`}${then}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests: tests.slice(0, 40), owners: Object.fromEntries(tests.slice(0, 40).map((t) => [t, owners[t]])), unique: v.unique, failed: all.length, byOwner: v.byOwner } });
+    if (v.leave.length && !hunt) { for (const x of v.leave) ownWhy.set(x, tests.some((t) => (cls[t] || []).includes(x)) ? `its own test is red with the batch (${said})` : `a file only it changes is named in the failure of ${tests.filter((t) => owners[t].includes(x)).slice(0, 2).join(', ')} (red with the batch)`); return { owners, hold: v.leave }; }
     const win = Number(s.cfg.overseerWindowMin) || 0;
     if (!(win > 0)) return { owners, hold: null };
     update({ stage: 'overseer window', now: `red on ${said}: waiting up to ${win} min for npm run task -- train decide ${id} --hold <IDs> [--restart] --by <name> --why "…"` });
@@ -2209,10 +2218,10 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         const first = results[0];
         const stage0 = first?.status === 'red' ? firstRedStage(first.r) : null;
         const namesOn = !nameCut && probeHonoured(root, engine, s.cfg);
-        let st = nextStep({ lanes: round.map((l) => l.task), results, ties, ownTestsRed: s.cfg.ownTestsRed === 'hunt' ? 'hunt' : 'hold', owners, hold: decided, flaky: isFlaky, flakyRetries: fRetries, stageRetry: !stageRetried && Boolean(stage0 && again.includes(String(stage0).toLowerCase())), targetRed: targetRedAt(root, engine, headOf(repo, target)), knownRed: krOn, bisectMax, byNameOk: namesOn, pair: par.ok && namesOn, targetCheck: !targetChecked, targetRedMode: s.cfg.targetRed === 'past' ? 'past' : 'stop', pastOk: quarantineAck(root, engine) !== false, timeoutRetry: (F) => s.cfg.timeoutRetry !== false && F.every((n) => !timeoutRetried.has(n)) });
+        let st = nextStep({ lanes: round.map((l) => l.task), results, ties, ownTestsRed: s.cfg.ownTestsRed === 'hunt' ? 'hunt' : 'hold', owners, hold: decided, flaky: isFlaky, flakyRetries: fRetries, stageRetry: !stageRetried && Boolean(stage0 && again.includes(String(stage0).toLowerCase())), targetRed: targetRedAt(root, engine, headOf(repo, target)), knownRed: krOn, bisectMax, byNameOk: namesOn, pair: par.ok && namesOn, targetCheck: !targetChecked, targetRedMode: s.cfg.targetRed === 'past' ? 'past' : 'stop', pastOk: quarantineAck(root, engine) !== false, timeoutRetry: (F) => s.cfg.timeoutRetry !== false && F.every((n) => !timeoutRetried.has(n)), retryMaxFailures: s.cfg.retryMaxFailures });
         if (!targetChecked && ['apart', 'bisect', 'confirm', 'handback'].includes(st.step) && !['conflict', 'compile', 'evidence'].includes(st.cause) && !results.some((x) => x.kind === 'probe')) { targetChecked = true; res.targetCheck = { say: `not run: the red names no test the land script can run by name (none, more than 50, or not safe on a command line); blame goes on as before 3.20` }; log(`[unity-train] ${id}: the check of ${target} alone ${res.targetCheck.say}`); }
         if (st.step === 'done') break;
-        if (st.step === 'owners') { const o = redSeen(st.tests, lanesOf(round.map((l) => l.task).filter((t) => live.has(t))), firstRedStage(st.red.r) || 'land'); owners = o.owners; decided = o.decided ? o.hold : null; restart = Boolean(o.restart); continue; }
+        if (st.step === 'owners') { const o = redSeen(st.tests, lanesOf(round.map((l) => l.task).filter((t) => live.has(t))), firstRedStage(st.red.r) || 'land', st.red.r?.failurePaths); owners = o.owners; decided = o.decided ? o.hold : null; restart = Boolean(o.restart); continue; }
         if (st.step === 'own') { holdOwn(lanesOf(st.lanes)); if (restart) { res.restart = true; stop = true; } else nextRounds(st.rounds); break; }
         if (st.step === 'ties') { ties = tiesFor(lanesOf(round.map((l) => l.task).filter((t) => live.has(t))), st.red.r); continue; }
         if (st.step === 'next-round') {
