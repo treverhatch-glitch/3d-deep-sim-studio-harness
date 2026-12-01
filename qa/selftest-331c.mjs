@@ -82,7 +82,8 @@ fs.writeFileSync(${JSON.stringify(lockF)}, JSON.stringify({ id: 'tr-1', pid, ide
 const calls = [];
 const real = (await import(${u('harness/proc-identity.mjs')})).listProcesses;
 const reads = { n: 0 };
-const killOpts = { platform: mode === 'ok' ? process.platform : 'win32', ...(mode === 'noid' ? { starts: (ps) => new Map(ps.map((p) => [p, { error: 'powershell exit 1' }])) } : {}), exec: (cmd, args) => { calls.push([cmd, ...args].join(' ')); if (mode === 'fail') { try { process.kill(pid); } catch {} } return { status: 0 }; },
+const killOpts = { platform: mode === 'ok' ? process.platform : 'win32', ...(mode === 'noid' ? { starts: (ps) => new Map(ps.map((p) => [p, { error: 'powershell exit 1' }])) } : {}), // 'ok' keeps the real exec: on Windows today's tree kill is itself a taskkill, and a stand-in exec would swallow it.
+  ...(mode === 'ok' ? {} : { exec: (cmd, args) => { calls.push([cmd, ...args].join(' ')); if (mode === 'fail') { try { process.kill(pid); } catch {} } return { status: 0 }; } }),
   listProcs: () => { reads.n += 1; if (mode === 'ok') return real(); throw new Error('powershell exit 1: access denied'); } };
 const r = await cancelEngineTrain(process.cwd(), { engine: 'unity', by: 'overseer', waitMs: 1500, killOpts });
 const alive = trainProcessLive(pid, null);
@@ -105,8 +106,8 @@ console.log(JSON.stringify({ ok: r.ok, msg: String(r.message).slice(0, 700), cal
   guard('3.31 (c7) the process list AND the start read both fail (PowerShell down): no identity is confirmed, so nothing is killed, the lock stays, and the message says the train reads the cancel file only between steps and ends itself when its step ends, with the manual command (fails before: "left as they are", no word on the cancel file\'s look)', () => [
     c7.ok === false && c7.calls?.length === 0 && c7.alive === true && c7.lock === true && /between steps/.test(c7.msg) && /ends itself when the step it is in ends/.test(c7.msg) && /taskkill \/PID \d+ \/T \/F/.test(c7.msg), J(c7)]);
   const c6 = await run('ok');
-  guard('3.31 (c6) the process list is readable: today\'s path, unchanged (the tree is ended through the list, no taskkill fallback, the lock released)', () => [
-    c6.ok === true && c6.calls?.length === 0 && c6.lock === false && c6.alive === false, J(c6)]);
+  guard('3.31 (c6) the process list is readable: today\'s path, unchanged (the tree is ended through the list, the message names no fallback, the lock released)', () => [
+    c6.ok === true && c6.reads >= 1 && !/could not be read|fallback/.test(c6.msg) && c6.lock === false && c6.alive === false, J(c6)]);
 
   // ---- c8..c10: a cancel file ends the run the train waits for (land, rules); the outside killer is not needed ----
   {
