@@ -562,15 +562,19 @@ shard's key.
   per-file digests, so a land run that rewrites them no longer runs every shard again; they are still copied into the
   checkout. It is a separate key because `rules.ignore` means "the tests never read this" and applies to the tree, not to
   the git-ignored inputs; mixing them would change what an existing `rules.ignore` does. Without it nothing changes.
-  When an input file changed since a shard's last green and its modified time lies inside a land run (the gate's last
-  record, `.studio/gates/<engine>-last.json`) or a running after-land step of this engine since that green, the reason
-  reads "input folder X (file) was rewritten during this train's land run at HH:MM: if runs write it, add it to
-  rules.inputsIgnore" and one `engine.rules_input_written` warn event per train names the file. It is a hint: the shard
-  still runs again until the file is ignored. Only the latest land run is on record, so an older rewrite is named as a
-  changed input folder without the hint.
+- 3.30: `rules.inputsWritten` (`"ignore"`, the default, or `"keep"`) is `rules.inputsIgnore` done by the harness. Every land
+  run it makes itself (the train's, the check ahead's, the full run's: one place, `runUnityGate`) takes the digest of every
+  `rules.inputs` file just before the command and just after it. A file that differs, appeared or vanished across that pair
+  was written by the run: it is recorded in `.studio/engine/<x>-rules-written.json` ({ file: { first, last, runs, idle } })
+  and left out of the fingerprint like an `inputsIgnore` entry, with one `engine.rules_input_written` warn event the first
+  time and a line in `train status`. A file somebody or a lane changed between runs is never added. The check after the
+  discovery runs every shard once more (the older greens were keyed with the file); after that the rewrite moves nothing.
+  An entry leaves the record after 20 land runs that did not rewrite it. `"keep"`: nothing is left out; the record, the event
+  and the status line still say what the run rewrites, and the "ran again" reason names the file. This replaces the 3.20 guess
+  from file modified times against the gate's last record.
 - 3.30: the `engine.rules` event's `meta.shards.ranBy` counts the shards that ran again by reason: `command`, `setting NAME`,
-  `input folder X`, `input file F` (a run rewrote it), `files it reads`, `no earlier green`, `backstop`, `rules setting`
-  (at most 12 kinds, the rest `others`). A check that keeps 0 shards names its cause there even when the hint above did not fire.
+  `input folder X`, `input file F` (a file the land run rewrites, with `"keep"`), `files it reads`, `no earlier green`,
+  `backstop`, `rules setting` (at most 12 kinds, the rest `others`). A check that keeps 0 shards names its cause there.
 - 3.10: the table holds for a focus check too. Until 3.10 it held only for a full check (one `fullEveryHours` makes, or
   `fullEveryHours: 0`, which makes every check full). A focus check (`rulesSelection` mode `focus`) was kept under the
   whole tree and never read the shard greens. So with `fullEveryHours` above 0, a view-only batch still ran the smoke

@@ -401,12 +401,16 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     } catch { /* a help for the script, never a condition of the land run */ }
   }
   let sample = null;
+  // 3.30: the rules.inputs files this run rewrites (play tests saving a file) are noted, from a snapshot before and after.
+  let watched = () => {};
+  if (only !== 'compile') { try { watched = (await import('./engine-rules.mjs')).landWatch({ root: REPO_ROOT, engine, from: [...new Set([folder, cfg.gateWorktree ? path.resolve(REPO_ROOT, cfg.gateWorktree) : null, cwd].filter(Boolean))], env }); } catch { /* a help, never a condition of the land run */ } }
   const landOnce = () => runLimitedSync(cmd, { sample: (sample = runSample(hroot, engine, runKind, { label: landLabel })), cwd, encoding: 'utf8', env: { ...env, ...tuneEnv, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || '' }, maxBuffer: 256 * 1024 * 1024, timeoutMs: timeoutMin * 60000, windowsHide: true });
   try {
     log(`[unity-gate] running the studio's ${L} land command${task ? ` for ${task}` : ''}${many ? ` (branches ${many.join(' ')})` : br ? ` (branch ${br})` : ''} in ${path.relative(REPO_ROOT, cwd) || '.'}; up to ${timeoutMin} min`);
     r = retryHung(landOnce, { root: hroot, engine, step: 'land run', train: task || '', log });
   } finally {
     lk.release();
+    try { watched(); } catch { /* as above */ }
   }
   const measured = runNumbers(sample);
   // A run killed for memory (heavy-budget.mjs oomSignature) queues once more.
@@ -423,7 +427,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
       if (err.floor) return finish({ status: 'not-run', ok: false, code: 3, infra: { kind: 'out-of-memory', text: `the Unity land command died out of memory (${oom})` }, why: `not run: the Unity land command died out of memory (${oom}), and free RAM stayed under the floor for its one retry: ${err.message.replace(/^\[heavy\]\s*NOT RUN\s*/, '')}` });
       return finish({ status: 'refused', ok: false, code: 3, why: `out of memory (${oom}), and the machine:heavy lock stayed busy for its one retry: ${err.message.replace(/^\[heavy\]\s*/, '')}` });
     }
-    try { r = landOnce(); } finally { lk.release(); }
+    try { r = landOnce(); } finally { lk.release(); try { watched(); } catch { /* as above */ } }
   }
   const text = `${r.stdout || ''}${r.stderr || ''}`;
   const out = path.join(REPO_ROOT, '.studio', 'gates', 'out', withGs(et.files.gateLog));

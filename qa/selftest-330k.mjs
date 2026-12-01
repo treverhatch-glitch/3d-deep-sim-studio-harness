@@ -85,19 +85,59 @@ console.log(JSON.stringify({ ran, evs, green: r.status === 'pass', by: r.shards?
     await guard('3.30 (k3) a changed setting counts under "setting TEST_FLAVOR" and a changed command under "command", each for all four shards', () => [
       JSON.stringify(f.by) === JSON.stringify({ 'setting TEST_FLAVOR': 4 }) && JSON.stringify(h.by) === JSON.stringify({ command: 4 }), J({ f, h })]);
 
-    // The 3.20 stand-in land run (the gate's last record) brackets a rewrite of an input file; a plain edit of another is no run's.
+    // k8: a restart whose batch has two lanes fewer. Greens are per tree content a shard reads, so the dropped lanes' shards fall back to base greens.
+    setRules();
+    warm();
+    const tip0 = g(R, 'rev-parse', 'port/main').stdout.trim();
+    for (const [f, c, m] of [['Sim/Move/Move.cs', 'class Move { int m; }\n', 'lane 1'], ['Sim/Fees/Fees.cs', 'class Fees { int g; }\n', 'lane 2'], ['Sim/Move/Move2.cs', 'class Move2 { }\n', 'lane 3']]) { write(R, f, c); g(R, 'add', '-A'); g(R, 'commit', '-qm', m); if (m === 'lane 1') var one = g(R, 'rev-parse', 'HEAD').stdout.trim(); }
+    const three = warm();
+    g(R, 'update-ref', 'refs/heads/port/main', one);
+    const restart = warm();
+    g(R, 'update-ref', 'refs/heads/port/main', tip0);
+    await guard('3.30 (k8) a batch of three lanes (one in Move, one in Fees, one more in Move) ran Cat=Fees and Cat=Move; cancelled and restarted with the last two lanes fewer, only Cat=Move runs again (its files differ from every green), Cat=Fees falls back to its base green and Smoke and Rest are kept (the code already did this: a plain check)', () => [
+      three.ran.join() === 'Cat=Fees,Cat=Move' && restart.ran.join() === 'Cat=Move', J({ three, restart })]);
+
+    // Input folders. A land run of the harness is stood in by landWatch around a write; a plain edit is no run's.
     fs.appendFileSync(path.join(R, '.git', 'info', 'exclude'), 'Ext/\n');
-    write(R, 'Ext/one/a.bin', 'a1'); write(R, 'Ext/two/b.bin', 'b1'); write(R, 'Ext/two/save.dat', 'run 1');
+    write(R, 'Ext/one/a.bin', 'a1'); write(R, 'Ext/two/b.bin', 'b1'); write(R, 'Ext/two/save.dat', 'run 0');
+    const recFile = path.join(S, '.studio', 'engine', 'unity-rules-written.json');
+    const evFile = path.join(S, '.studio', 'events-330k.jsonl');
+    const evs = () => { try { return fs.readFileSync(evFile, 'utf8').split('\n').filter((l) => l.includes('engine.rules_input_written')).length; } catch { return 0; } };
+    let ln = 0;
+    const landRun = (rel, content) => {
+      const f = path.join(S, `.probe-330k-land-${++ln}.mjs`);
+      fs.writeFileSync(f, `import fs from 'node:fs'; import path from 'node:path';
+import { landWatch } from ${u('harness/engine-rules.mjs')};
+const done = landWatch({ root: process.cwd(), engine: 'unity', from: [${JSON.stringify(R)}], env: process.env });
+fs.writeFileSync(path.join(${JSON.stringify(R)}, process.env.LAND_FILE), process.env.LAND_TEXT);
+done();`);
+      const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, env: { ...base, STUDIO_MAIN_ROOT: S, AGENT_EVENTS_FILE: evFile, LAND_FILE: rel, LAND_TEXT: content }, encoding: 'utf8', timeout: 120000 });
+      try { fs.rmSync(f, { force: true }); } catch { /* left for the sweep */ }
+      return r.status === 0;
+    };
     setRules('', { inputs: ['Ext/one', 'Ext/two'] });
     warm();
     write(R, 'Ext/one/a.bin', 'a2');
     const i1 = warm();
+    await guard('3.30 (k6) a file changed between runs by something else (an edit by hand) is not recorded as a run\'s: no record, no event, and the greens drop, the count naming "input folder Ext/one"', () => [
+      JSON.stringify(i1.by) === JSON.stringify({ 'input folder Ext/one': 4 }) && !fs.existsSync(recFile) && evs() === 0, J({ i1, ev: evs() })]);
+
     warm();
-    write(S, '.studio/gates/unity-last.json', JSON.stringify({ status: 'pass', ms: 60000, at: new Date(Date.now() + 2000).toISOString() }));
-    write(R, 'Ext/two/save.dat', 'run 2');
-    const i2 = warm();
-    await guard('3.30 (k4) an input folder edited by hand counts "input folder Ext/one": 4; a file a land run rewrote counts "input file Ext/two/save.dat": 4 (the 0-kept check after a land run names its cause in the event)', () => [
-      JSON.stringify(i1.by) === JSON.stringify({ 'input folder Ext/one': 4 }) && JSON.stringify(i2.by) === JSON.stringify({ 'input file Ext/two/save.dat': 4 }), J({ i1, i2 })]);
+    const ok1 = landRun('Ext/two/save.dat', 'run 1');
+    const d1 = warm();
+    const ok2 = landRun('Ext/two/save.dat', 'run 2');
+    const d2 = warm();
+    const rec = (() => { try { return JSON.parse(fs.readFileSync(recFile, 'utf8')); } catch { return {}; } })();
+    await guard('3.30 (k5) a land run of the harness rewrites a git-ignored file under an input folder: the file is recorded (twice seen: runs 2), ONE warn event says so, the check after the discovery runs every shard once more, and the NEXT check after another such rewrite keeps every shard (before: every check after a run ran all shards again)', () => [
+      ok1 && ok2 && d1.ran.join() === all && d2.ran.length === 0 && d2.green && Object.keys(rec).join() === 'Ext/two/save.dat' && rec['Ext/two/save.dat'].runs === 2 && evs() === 1, J({ ok1, ok2, d1: d1.ran.length, d2, rec, ev: evs() })]);
+
+    fs.rmSync(recFile, { force: true });
+    setRules('', { inputs: ['Ext/one', 'Ext/two'], inputsWritten: 'keep' });
+    warm();
+    landRun('Ext/two/save.dat', 'run 3');
+    const k1 = warm();
+    await guard('3.30 (k7) with rules.inputsWritten "keep" the rewrite is recorded and said (a second event) but nothing is left out: the next check runs every shard, each line naming the rewritten file', () => [
+      k1.ran.join() === all && JSON.stringify(k1.by) === JSON.stringify({ 'input file Ext/two/save.dat': 4 }) && evs() === 2, J({ k1, ev: evs() })]);
   } finally {
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
     try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
