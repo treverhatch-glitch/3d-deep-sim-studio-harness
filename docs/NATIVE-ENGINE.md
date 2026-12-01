@@ -144,7 +144,7 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   built (narrowing by whole runs, as before) when a name holds anything but letters, digits and `_ . + -`, when there
   are more than 40, or when the filter is over 3000 characters. A by-name run that says it ran no test (`No test
   matches the given testcase filter`, `Total tests: 0`) is an error, never a green: the check says so and goes on with
-  whole runs. Once the culprits are out, ONE whole check (as shards when `rules.shards` is set, kept shards reused) on
+  whole runs. 3.21: "no test" has two meanings. If the same filter has already run a test in this check, a tree that finds none lacks the lane that adds the failing tests: it counts as not red there (said in the log, kept as no green). If it has not, the filter runs once on the red batch tree: no test there either means it does not fit the runner (by-name off, as above), tests there mean it fits. Once the culprits are out, ONE whole check (as shards when `rules.shards` is set, kept shards reused) on
   the lanes left decides; a new failing test there is narrowed again the same way, and the target is asked about it
   by name. A lane is handed back only after a run shows the failing tests green without it, with the batch's whole
   run red with it; a batch is called green only by a whole check. The `engine.rules` event's `meta.filtered` and
