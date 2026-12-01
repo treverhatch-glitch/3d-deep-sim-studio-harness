@@ -412,7 +412,7 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   for (const until = Date.now() + waitMs; trainProcessLive(h.pid, h.identity) && Date.now() < until;) sleep(200);
   if (trainProcessLive(h.pid, h.identity)) {
     const saw = k.error ? `the process list could not be read: ${k.error}` : k.rootLive === false ? 'its process start did not match the lock\'s record, so it was not killed' : `${(k.killed || []).length} of ${(k.members || []).length} process(es) of its tree ended, ${(k.survivors || []).length} still running`;
-    const m = `The ${L} train ${h.id} (pid ${h.pid}) did not end within ${Math.round(waitMs / 1000)} s of being killed (${saw}); its gate worktree, refs and lock were left as they are (the cancel file is written: it neither retries nor blames). Try again, or stop it by hand: taskkill /PID ${h.pid} /T /F (Windows) or kill ${h.pid} (elsewhere).`;
+    const m = `The ${L} train ${h.id} (pid ${h.pid}) did not end within ${Math.round(waitMs / 1000)} s of being killed (${saw}); its gate worktree, refs and lock were left as they are (the cancel file is written: it neither retries nor blames).${k.error ? ' The train reads that file only between steps: it ends itself when the step it is in ends (a land run can last up to its time limit), and not before.' : ''} Try again, or stop it by hand: taskkill /PID ${h.pid} /T /F (Windows) or kill ${h.pid} (elsewhere).`;
     try { emit({ type: `task.train.${engine}.cancel_failed`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'blocked', msg: m.slice(0, 600), meta: { train: h.id, engine, pid: h.pid } }); } catch {}
     return { ok: false, id: h.id, message: m };
   }
