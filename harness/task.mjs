@@ -1494,7 +1494,7 @@ export function pauseTask(taskId, agent = null, note = '', { force = false, expe
   const open = deps.filter((d) => d !== target.id && !q.done.some((t) => t.id === d) && [...q.inProgress, ...q.backlog].some((t) => t.id === d));
   if (open.length) setHold(target.id, { after: [...new Set([...(readHolds()[target.id]?.after || []), ...open])] }, { by: who, msg: `${target.id} waits for ${open.join(', ')} (from ${who}'s hand-back note)` });
   // The attempt ledger (harness/attempts.mjs): a failure or owner-only hand-back, never one the harness or a person caused.
-  if (!cause && (ownerPark || isFailureNote(note))) {
+  if (!cause && handBackCause !== 'own-tests' && (ownerPark || isFailureNote(note))) {
     const doneNow = new Set(q.done.map((t) => t.id));
     const blockers = [...new Set([...open, ...(readHolds()[target.id]?.after || [])])].filter((id) => !doneNow.has(id));
     recordAttempt(target.id, { agent: who, endLabel: ownerPark ? 'owner-only' : tripped ? 'breaker' : /^Round cap\b/.test(String(note || '').trim()) ? 'cap' : 'hand-back', reasonKey: reasonKey(note), blockers, ownerOnly: Boolean(ownerPark) });
@@ -2388,8 +2388,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
-      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
       process.exit(2);
     }
     const tr = await import('./train.mjs');
@@ -2526,6 +2526,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     // Stop the running train cleanly (harness/train-cancel.mjs). `train cancel --engine <x> --by <name> [--why "…"]`
     // cancels that engine's train (harness/engine-train-control.mjs); the queue is kept, nobody handed back or blamed.
+    // 3.30: `train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
+    if (arg1 === 'decide') {
+      const r = await (await import('./train-hold.mjs')).decideTrain(mainRoot(), { train: flags._[2], hold: String(typeof flags.hold === 'string' ? flags.hold : '').split(','), restart: Boolean(flags.restart), by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
+      (r.ok ? console.log : console.error)(r.message);
+      process.exit(r.ok ? 0 : 1);
+    }
     if (arg1 === 'cancel' && (typeof flags.engine === 'string' || flags.unity)) {
       const eng = typeof flags.engine === 'string' ? flags.engine : 'unity';
       if (typeof flags.by !== 'string') { console.error(`Usage: npm run task -- train cancel --engine ${eng} --by <name> [--why "…"]`); process.exit(1); }
@@ -2540,7 +2546,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       (r.ok ? console.log : console.error)(r.message);
       process.exit(r.ok ? 0 : 1);
     }
-    if (arg1 && arg1 !== 'run') { console.error('Usage: npm run task -- train [--unity | --engine <name>] [--max N] [--now] [--dry-run] [--by <name>] [--wait <min>] [--detach | --foreground] | train status | train release <ID> --by <name> [--permission "…"] | train leave <ID> --by <name> --why "…" | train cancel [<train id>] --by <name> [--why "…"] | train config <ID> [--by <name>] | train auto [off|on --by <name>]'); process.exit(1); }
+    if (arg1 && arg1 !== 'run') { console.error('Usage: npm run task -- train [--unity | --engine <name>] [--max N] [--now] [--dry-run] [--by <name>] [--wait <min>] [--detach | --foreground] | train status | train release <ID> --by <name> [--permission "…"] | train leave <ID> --by <name> --why "…" | train cancel [<train id>] --by <name> [--why "…"] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> [--by <name>] | train auto [off|on --by <name>]'); process.exit(1); }
     const busyMod = await import('./busy.mjs');
     const by = typeof flags.by === 'string' ? flags.by : whoAmI(flags) || process.env.STUDIO_LOCK_OWNER || 'human';
     const r = await tr.runTrain({ root: mainRoot(), max: flags.max ? Number(flags.max) : 0, dryRun: Boolean(flags['dry-run']), now: Boolean(flags.now), by, waitMs: Number(flags.wait || 0) * 60000, deps: trainDeps(busyMod) });

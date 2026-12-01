@@ -838,6 +838,32 @@ Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downl
 On 3.1.0 one studio lost a day to reds no lane caused: a test red on the target itself handed four good lanes back in 70
 minutes, and a test that failed only by its own time cap under train load cost six hours of slices and blame.
 
+### A red on a lane's own tests: the owners leave first (3.30)
+
+On every red (a land run's, the rules check's, the check ahead's) the train first works out who owns each failing test:
+the lanes of the batch whose diff against the target adds or changes the file that declares the test's class (from refs,
+`git grep` over each lane's changed files; `harness/engine-rules.mjs` testOwners). It says so in ONE event,
+`task.train.<x>.red` with `meta: { train, stage, tests (40 at most), owners: { <test>: [tasks] }, unique }`; `unique`
+is true when every failing test has an owner in the batch. Unique: no retry, no check of the target and no search. The
+owning lanes leave at once: each gets a train hold ("its own test is red with the batch", `task.train.hold`), is marked
+to land alone next time, keeps its place in the queue, and is handed back with cause `own-tests`, which the attempt
+ledger, the circuit breaker, the watchdog's loop park and the merge train's hand-back cap do not count. The rest go on in
+the same train (a new land run, or one whole rules run of the lanes left, kept results reused). The lane handed in again
+at a new head (`task done --train`) lifts its hold (`task.train.release`) and lands in a run of its own; the alone mark
+goes when it lands. The pure step is `nextStep`'s `owners` / `own` (`harness/engine-steps.mjs`).
+
+Not unique, with `engines.<x>.overseerWindowMin` above 0: after the red event the train waits that long before its retry,
+check or search (`train status` shows the stage "overseer window"). In the window,
+`npm run task -- train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` holds those lanes
+the same way and the rest go on; `--restart` ends the train and starts the rest at once in a new one. The train polls
+`.studio/train/<x>-decide.json` each second, so the wait ends when the decision comes; the decision is one `decision`
+event (`.studio/decisions.jsonl`, action `train decide`) and `train status` shows it. No decision: as before.
+
+| key | default | meaning |
+| --- | --- | --- |
+| `engines.<x>.ownTestsRed` | `"hold"` | `"hunt"`: the red event is said, then the retry and search as before 3.30 |
+| `engines.<x>.overseerWindowMin` | `0` (off) | minutes a red with no unique owner waits for `train decide` |
+
 ### The target is checked before any lane is blamed
 
 When a land run is red on tests that no single branch is tied to (the blame plan is the search by land runs, or the

@@ -6,11 +6,13 @@
  * in the queue and takes no seat. A time block (`task block --until <time>`) keeps a queued lane off trains the same way.
  * Events: task.train.hold, task.train.release, task.train.hold_lifted (--until passed). After a person's cancel the
  * automatic start of an engine train waits engines.<x>.cancelGapMin (default 2) minutes (cancelGap).
+ * 3.30: npm run task -- train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]: the
+ * overseer's answer in a running train's window (engines.<x>.overseerWindowMin), one `decision` event; waitDecision.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { hhmmUtc, parseUntil as parseWhen } from './helpers.mjs';
 
 const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
@@ -101,3 +103,41 @@ export function cancelGap(root, engine, cfg = {}, now = Date.now()) {
   return { until: new Date(at + gap * 60000).toISOString(), by: c.by || 'a person' };
 }
 export const cancelGapWhy = (g) => `auto-start waits until ${clock(g.until)} after the cancel by ${g.by}; a person's train start is not held`;
+
+// ---- 3.30: the overseer's decision in a red train's window ----
+const decideFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-decide.json`);
+
+/** The running train polls the decision file (1 s) until `minutes` pass; a decision for `train` not yet taken is taken. */
+export function waitDecision(root, engine, train, minutes) {
+  const end = Date.now() + minutes * 60000;
+  for (;;) {
+    const d = readJson(decideFile(root, engine));
+    if (d?.train === train && !d.taken) { writeJson(decideFile(root, engine), { ...d, taken: new Date().toISOString() }); return d; }
+    if (Date.now() >= end) return null;
+    sleepMs(Math.min(1000, end - Date.now()));
+  }
+}
+
+/** `train decide`: { ok, message }. The train must be running and the lanes in it. */
+export async function decideTrain(root, { train, hold = [], restart = false, by = '', why = '', engine = 'unity', env = process.env } = {}) {
+  const who = String(by || '').trim().slice(0, 60);
+  const reason = String(why || '').trim().slice(0, 300);
+  const ids = [...new Set(hold.map((x) => String(x).trim()).filter(Boolean))];
+  if (!train || !ids.length || !who || !reason) return { ok: false, message: 'Usage: npm run task -- train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "<text>" [--engine <x>].' };
+  const refused = await mayHold(who, env);
+  if (refused) return { ok: false, message: refused };
+  const run = (await import('./unity-train.mjs')).runningUnityTrain(root, engine);
+  if (run?.id !== train) return { ok: false, message: `No ${engine} train ${train} is running${run ? ` (${run.id} is)` : ''}, so nothing was decided.` };
+  const out = ids.filter((t) => !(run.lanes || []).includes(t));
+  if (out.length) return { ok: false, message: `${out.join(', ')} ${out.length === 1 ? 'is' : 'are'} not in train ${train} (${(run.lanes || []).join(', ') || 'no lane'}), so nothing was decided.` };
+  writeJson(decideFile(root, engine), { train, engine, hold: ids, restart: Boolean(restart), by: who, why: reason, at: new Date().toISOString() });
+  try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train decide', subject: train, by: who, as: dl.asCaller(null, env), why: reason, evidence: `hold ${ids.join(', ')}${restart ? '; restart' : ''} (${engine} train)`, root }); } catch { /* the file is the decision */ }
+  return { ok: true, message: `Train ${train} takes it at its next look (within a second while it waits): ${ids.join(', ')} held off trains and landing alone next time; ${restart ? 'the train ends and the rest start at once in a new train' : 'the rest go on in this train'}.` };
+}
+
+/** The last decision, for `train status` (12 h). */
+export function decideLine(root, engine, now = Date.now()) {
+  const d = readJson(decideFile(root, engine));
+  if (!d?.at || now - Date.parse(d.at) > 12 * 3600000) return '';
+  return `Overseer decision on train ${d.train} (${clock(d.at)}, by ${d.by}): hold ${d.hold.join(', ')}${d.restart ? ', restart' : ''}: ${d.why}; ${d.taken ? `taken at ${clock(d.taken)}` : 'not taken yet'}.`;
+}

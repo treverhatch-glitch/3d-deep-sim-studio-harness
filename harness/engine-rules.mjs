@@ -229,6 +229,26 @@ export function blameSuspect({ repo, tip, lanes = [], failures = [], blame = [],
   return by.size > 1 ? { tied: [...by.values()].map((x) => x.lane), tests: hit.flatMap((x) => x.tests), ...(words ? { byWords: [...by.values()] } : {}) } : null;
 }
 
+/**
+ * 3.30: which lanes own each failing test: those whose diff against the target adds or changes the file that declares the
+ * test's class (git grep at the lane's head, over its changed files only; refs, no checkout). { test: [task] }.
+ */
+export function testOwners({ repo, tip, lanes = [], failures = [] } = {}) {
+  const cls = (t) => { const p = String(t).replace(/\(.*$/, '').split('.').filter(Boolean); const c = p.length >= 2 ? p[p.length - 2] : ''; return /^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(c) ? c : ''; };
+  const tests = [...new Set(failures.map(String))].slice(0, 40);
+  const owners = Object.fromEntries(tests.map((t) => [t, []]));
+  const want = [...new Set(tests.map(cls).filter(Boolean))];
+  if (!want.length) return owners;
+  for (const lane of lanes) {
+    const files = (changedPaths(repo, tip, lane.head) || []).slice(0, 300);
+    if (!files.length) continue;
+    const r = git(repo, 'grep', '-h', '-o', '-E', '-e', `(class|struct|record|class_name)[[:space:]]+(${want.join('|')})([^A-Za-z0-9_]|$)`, lane.head, '--', ...files);
+    const has = new Set(String(r.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[1]?.replace(/[^A-Za-z0-9_].*$/, '')).filter(Boolean));
+    for (const t of tests) if (has.has(cls(t))) owners[t].push(lane.task);
+  }
+  return owners;
+}
+
 /** 2.97: a path's own names: its folder names and its file's base name (no extension), each at least 3 characters. */
 const pathNames = (p) => { const s = String(p).split('/'); const f = s.pop().replace(/\.[^.]*$/, ''); return [...s, f].filter((n) => n.length >= 3); };
 const wordIn = (t, w) => new RegExp(`(?<![\\p{L}\\p{N}_])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(t);
@@ -1773,20 +1793,20 @@ export function rulesGate(o = {}) {
 }
 
 /** rulesGate's body; its run throws on a "not judged" result (2.98). */
-function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], extraFrom = [], full = false, owe = false, useCache = true, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, run = runRulesAt, slice = null, batchOnly = false, admit = null, later = null, noSlice = false } = {}) {
+function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], extraFrom = [], full = false, owe = false, useCache = true, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, run = runRulesAt, slice = null, batchOnly = false, admit = null, later = null, noSlice = false, onRed = null } = {}) {
   const src = [...from, ...extraFrom];
-  const res = { ran: false, kept: lanes.slice(), dropped: [], runs: 0, ms: 0, why: '', inputs: inputsPrint(cfg, src), mode: 'full', filter: '' };
+  const res = { ran: false, kept: lanes.slice(), dropped: [], owned: [], runs: 0, ms: 0, why: '', inputs: inputsPrint(cfg, src), mode: 'full', filter: '' };
   if (!cfg) return { ...res, skipped: true, why: 'no rules check is configured' };
   if (!lanes.length) return { ...res, skipped: true, why: 'no lane to check' };
   // rules.maxLanes (0: off): a bigger batch is checked in slices on the same target, a red slice narrowed within itself.
   // 2.96: then once as the whole batch (noSlice), so a green tells the land run the rules are green.
   if (!slice && !noSlice && cfg.maxLanes > 0 && lanes.length > cfg.maxLanes) {
     const n = Math.ceil(lanes.length / cfg.maxLanes);
-    const all = { ...res, ran: false, kept: [], sliced: n, slices: [] };
+    const all = { ...res, ran: false, kept: [], owned: [], sliced: n, slices: [] };
     for (let i = 0; i < n; i += 1) {
       const part = lanes.slice(i * cfg.maxLanes, (i + 1) * cfg.maxLanes);
       log(`[engine-rules] ${engine}: slice ${i + 1} of ${n} (rules.maxLanes ${cfg.maxLanes}): ${part.map((l) => l.task).join(', ')}`);
-      const r = rulesGate({ engine, repo, tip, lanes: part, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-s${i + 1}`, env, log, run, slice: { i: i + 1, n }, batchOnly, admit, later });
+      const r = rulesGate({ engine, repo, tip, lanes: part, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-s${i + 1}`, env, log, run, slice: { i: i + 1, n }, batchOnly, admit, later, onRed });
       if (r.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged });
       if (batchOnly) all.ahead = all.ahead && all.ahead !== 'pass' ? all.ahead : r.ahead;
       all.ran = all.ran || r.ran;
@@ -1794,7 +1814,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       if (r.selWhy) all.selWhy = all.selWhy ? `${all.selWhy}; ${r.selWhy}`.slice(0, 400) : r.selWhy;
       all.parts = (all.parts || 0) + (r.parts || 0);
       all.runs += r.runs; all.ms += r.ms;
-      all.kept.push(...r.kept); all.dropped.push(...r.dropped);
+      all.kept.push(...r.kept); all.dropped.push(...r.dropped); all.owned.push(...(r.owned || []));
       if (r.timeoutFlake) all.timeoutFlake = [...(all.timeoutFlake || []), ...r.timeoutFlake];
       all.slices.push({ lanes: part.map((l) => l.task), why: r.why, ...(r.skipped ? { skipped: true } : {}), ...(r.groups ? { groups: r.groups } : {}) });
       if (i === 0) { all.mode = r.mode; all.filter = r.filter; }
@@ -1804,11 +1824,11 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     let w = null;
     if (all.kept.length && (!batchOnly || all.ahead === 'pass')) {
       log(`[engine-rules] ${engine}: the ${n} slices are done; one check of the whole batch left (${all.kept.map((l) => l.task).join(', ')}) decides what the land run is told`);
-      w = rulesGate({ engine, repo, tip, lanes: all.kept, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-whole`, env, log, run, batchOnly, admit, later, noSlice: true });
+      w = rulesGate({ engine, repo, tip, lanes: all.kept, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-whole`, env, log, run, batchOnly, admit, later, noSlice: true, onRed });
       if (w.notJudged) throw Object.assign(new Error(w.why), { notJudged: w.notJudged });
       if (batchOnly) all.ahead = w.ahead;
       all.ran = all.ran || w.ran; all.runs += w.runs; all.ms += w.ms;
-      all.dropped.push(...w.dropped); all.kept = w.kept;
+      all.dropped.push(...w.dropped); all.owned.push(...(w.owned || [])); all.kept = w.kept;
       for (const k of ['filtered', 'wholeRuns']) if (w[k]) all[k] = { runs: (all[k]?.runs || 0) + w[k].runs, ms: (all[k]?.ms || 0) + w[k].ms };
       if (w.green) all.green = w.green;
       if (w.timeoutFlake) all.timeoutFlake = [...(all.timeoutFlake || []), ...w.timeoutFlake];
@@ -2045,6 +2065,14 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     if (whole.error || !whole.head) { res.why = `the batch could not be built for the rules check (${whole.error || 'no head'})`; break; }
     batchSha = whole.head;
     let r = at(whole.head);
+    // 3.30: ownership first (onRed, the train's): lanes that own every failing test leave before any retry or narrowing.
+    const own = r.status === 'red' && !r.build && !batchOnly && set.length > 1 && r.failures?.length && onRed ? onRed({ tests: r.failures, lanes: set }) : null;
+    if (own?.hold?.length) {
+      res.owned.push(...set.filter((l) => own.hold.includes(l.task)).map((lane) => ({ lane, tests: r.failures.slice(0, 40) })));
+      set = set.filter((l) => !own.hold.includes(l.task));
+      log(`[engine-rules] ${engine}: ${own.hold.join(', ')} leave the check (their own tests are red with the batch): one whole check of the lanes left decides`);
+      continue;
+    }
     // 3.20: every failing test ran out of time: those tests once more by name on the same tree (once per test); green counts.
     const tmo = r.status === 'red' && cfg.timeoutRetry !== false && r.failures?.length && r.failures.every((t) => (r.timeouts || []).includes(t) && !timeoutTried.has(t)) ? nameFilter(cfg, r.failures) : null;
     if (tmo) {

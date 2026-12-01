@@ -5690,6 +5690,14 @@ if (inShard('selftest-330m')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (t): a red on a lane's own new tests: the owners leave at once (held, alone next time), the overseer's window.
+if (inShard('selftest-330t')) {
+  const dir = copyRepo();
+  const { selftest330T } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330t.mjs')).href);
+  await selftest330T({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
