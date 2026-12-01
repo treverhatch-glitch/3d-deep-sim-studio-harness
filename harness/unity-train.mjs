@@ -25,7 +25,7 @@ import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeComman
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
 import { writeAtomic, readJson, writeJson, sleepMs as sleep } from './fsafe.mjs';
-import { writtenLines, rulesConfig, rulesGate, testOwners, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
+import { writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
 import { noteUnmatched, playCostLines, proposeGaps, playMap } from './play-gaps.mjs';
 import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
@@ -1252,18 +1252,23 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const tests = all.slice(0, OWN_CAP);
     const tip = headOf(repo, target);
     const cls = Object.fromEntries(tests.map((t) => [t, []]));
-    try { for (let i = 0; i < tests.length; i += 40) Object.assign(cls, testOwners({ repo, tip, lanes: ls, failures: tests.slice(i, i + 40) })); } catch { /* no class owner known */ }
+    const capped = [];
+    try { for (let i = 0; i < tests.length; i += 40) { const o = testOwners({ repo, tip, lanes: ls, failures: tests.slice(i, i + 40) }); Object.assign(cls, o); for (const x of o.capped || []) if (!capped.includes(x)) capped.push(x); } } catch { /* no class owner known */ }
     let byFile = {};
-    try { byFile = stackOwners({ paths: Object.fromEntries(tests.filter((t) => paths?.[t]).map((t) => [t, paths[t]])), changed: Object.fromEntries(ls.map((l) => [l.task, changedPaths(repo, out(git(repo, 'merge-base', tip, l.head)) || tip, l.head) || []])) }); } catch { byFile = {}; }
+    try { byFile = stackOwners({ paths: Object.fromEntries(tests.filter((t) => paths?.[t]).map((t) => [t, paths[t]])), changed: Object.fromEntries(ls.map((l) => [l.task, ownPaths(repo, tip, l.head) || []])) }); } catch { byFile = {}; }
     const owners = Object.fromEntries(tests.map((t) => [t, [...new Set([...(cls[t] || []), ...(byFile[t] || [])])]]));
+    Object.defineProperty(owners, 'capped', { value: capped });
     const v = ownVerdict({ tests: all, owners, lanes: ls.map((l) => l.task) });
     const hunt = s.cfg.ownTestsRed === 'hunt';
     const said = `${tests.slice(0, 3).join(', ')}${tests.length > 3 ? ', ...' : ''}`;
     const owned = tests.filter((t) => v.lanes.some((x) => owners[t].includes(x))).length;
     const whose = v.lanes.map((x) => `${x} (${v.byOwner[x]})`).join(', ');
     const then = hunt && v.leave.length ? ` (engines.${engine}.ownTestsRed "hunt": the search as before)` : v.unique ? ': they leave the batch, held off trains and landing alone next time; the rest go on' : v.leave.length ? `: they leave the batch, held off trains and landing alone next time; the other ${all.length - owned} are judged by the next run of the lanes left` : ': the retry and the search as before';
-    ev('red', id, `red in ${stage} on ${said}: ${all.length > OWN_CAP ? `${all.length} failing tests, more than ${OWN_CAP}: ownership is not judged` : `${owned} of ${all.length} failing tests are owned by ${whose || 'no lane of the batch'}`}${then}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests: tests.slice(0, 40), owners: Object.fromEntries(tests.slice(0, 40).map((t) => [t, owners[t]])), unique: v.unique, failed: all.length, byOwner: v.byOwner } });
-    if (v.leave.length && !hunt) { for (const x of v.leave) ownWhy.set(x, tests.some((t) => (cls[t] || []).includes(x)) ? `its own test is red with the batch (${said})` : `a file only it changes is named in the failure of ${tests.filter((t) => owners[t].includes(x)).slice(0, 2).join(', ')} (red with the batch)`); return { owners, hold: v.leave }; }
+    ev('red', id, `red in ${stage} on ${said}: ${all.length > OWN_CAP ? `${all.length} failing tests, more than ${OWN_CAP}: ownership is not judged` : `${owned} of ${all.length} failing tests are owned by ${whose || 'no lane of the batch'}`}${capped.length ? ` (the own change of ${capped.join(', ')} is too large to read: nobody leaves on ownership)` : ''}${then}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests: tests.slice(0, 40), owners: Object.fromEntries(tests.slice(0, 40).map((t) => [t, owners[t]])), unique: v.unique, failed: all.length, byOwner: v.byOwner, ...(capped.length ? { capped } : {}) } });
+    if (v.leave.length && !hunt) { const hs = (() => { try { return readHolds(); } catch { return {}; } })();
+      for (const x of v.leave) { const b = stackOf(x, hs)?.task; const on = b && v.leave.includes(b) ? `; it is built on ${b}, which is held with it` : b ? `; it is built on ${b}` : '';
+        ownWhy.set(x, `${tests.some((t) => (cls[t] || []).includes(x)) ? `its own test is red with the batch (${said})` : `a file only it changes is named in the failure of ${tests.filter((t) => owners[t].includes(x)).slice(0, 2).join(', ')} (red with the batch)`}${on}`); }
+      return { owners, hold: v.leave }; }
     const win = Number(s.cfg.overseerWindowMin) || 0;
     if (!(win > 0)) return { owners, hold: null };
     update({ stage: 'overseer window', now: `red on ${said}: waiting up to ${win} min for npm run task -- train decide ${id} --hold <IDs> [--restart] --by <name> --why "…"` });

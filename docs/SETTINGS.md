@@ -552,11 +552,11 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_LAND_LOCK_WAIT_MS` · default `180000` · harness/merge-lane.mjs · undocumented
 - `STUDIO_LAND_ONLY` · no simple default · harness/land-ahead.mjs, harness/unity-gate.mjs, harness/unity-train.mjs (+9 more) · [NATIVE-ENGINE.md:500](NATIVE-ENGINE.md)
 - `STUDIO_LAND_PART` · default `'whole'` · harness/land-ahead.mjs, harness/run-cost.mjs, harness/unity-gate.mjs (+2 more) · [NATIVE-ENGINE.md:495](NATIVE-ENGINE.md)
-- `STUDIO_LAND_PROBE` · no simple default · harness/engine-gates.mjs, harness/engine-steps.mjs, harness/land-ahead.mjs (+19 more) · [ENGINE-TRACKS.md:883](ENGINE-TRACKS.md)
+- `STUDIO_LAND_PROBE` · no simple default · harness/engine-gates.mjs, harness/engine-steps.mjs, harness/land-ahead.mjs (+19 more) · [ENGINE-TRACKS.md:884](ENGINE-TRACKS.md)
 - `STUDIO_LAND_RESULT` · no simple default · harness/engine-rules.mjs, harness/playtest.mjs, harness/score.mjs (+20 more) · [ENGINE-TRACKS.md:520](ENGINE-TRACKS.md)
 - `STUDIO_LAND_RETRY` · no simple default · harness/land-ahead.mjs, harness/unity-train.mjs, qa/selftest-284t.mjs (+7 more) · [NATIVE-ENGINE.md:501](NATIVE-ENGINE.md)
 - `STUDIO_LAND_RETRY_STAGE` · no simple default · harness/land-ahead.mjs, harness/unity-train.mjs, qa/selftest-284t.mjs (+3 more) · [NATIVE-ENGINE.md:502](NATIVE-ENGINE.md)
-- `STUDIO_LAND_RETRY_TESTS` · no simple default · harness/land-ahead.mjs, harness/unity-train.mjs, qa/selftest-284t.mjs (+9 more) · [ENGINE-TRACKS.md:883](ENGINE-TRACKS.md)
+- `STUDIO_LAND_RETRY_TESTS` · no simple default · harness/land-ahead.mjs, harness/unity-train.mjs, qa/selftest-284t.mjs (+9 more) · [ENGINE-TRACKS.md:884](ENGINE-TRACKS.md)
 - `STUDIO_LAND_RETRY_TESTS_EDIT` · no simple default · harness/land-ahead.mjs, harness/unity-train.mjs, qa/selftest-299a.mjs · [NATIVE-ENGINE.md:504](NATIVE-ENGINE.md)
 - `STUDIO_LAND_RETRY_TESTS_PLAY` · no simple default · harness/land-ahead.mjs, harness/unity-train.mjs, qa/selftest-299a.mjs · [NATIVE-ENGINE.md:505](NATIVE-ENGINE.md)
 - `STUDIO_LAND_STASH` · no simple default · harness/worktree.mjs, qa/selftest-230q.mjs · undocumented
@@ -708,8 +708,8 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## QUARANTINE_* (3)
 
-- `STUDIO_QUARANTINE` · no simple default · harness/engine-quarantine.mjs, harness/unity-gate.mjs, harness/unity-train.mjs (+2 more) · [ENGINE-TRACKS.md:891](ENGINE-TRACKS.md)
-- `STUDIO_QUARANTINE_FILE` · no simple default · harness/engine-quarantine.mjs, harness/unity-train.mjs, qa/selftest-320t.mjs · [ENGINE-TRACKS.md:930](ENGINE-TRACKS.md)
+- `STUDIO_QUARANTINE` · no simple default · harness/engine-quarantine.mjs, harness/unity-gate.mjs, harness/unity-train.mjs (+2 more) · [ENGINE-TRACKS.md:892](ENGINE-TRACKS.md)
+- `STUDIO_QUARANTINE_FILE` · no simple default · harness/engine-quarantine.mjs, harness/unity-train.mjs, qa/selftest-320t.mjs · [ENGINE-TRACKS.md:931](ENGINE-TRACKS.md)
 - `STUDIO_QUARANTINE_VERIFY` · no simple default · harness/test-config-check.mjs, qa/selftest-2782f.mjs · [ONBOARDING-A-GAME.md:274](ONBOARDING-A-GAME.md)
 
 ## QUEUE_* (4)
@@ -1004,7 +1004,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_UNITY_ONE_EDITOR` · no simple default · harness/unity.mjs, qa/selftest-270u.mjs, qa/selftest-272c.mjs (+2 more) · [UNITY-TRACK.md:265](UNITY-TRACK.md)
 - `STUDIO_UNITY_PIN` · no simple default · harness/unity.mjs, qa/selftest-246.mjs, qa/selftest-2601m.mjs (+4 more) · [UNITY-TRACK.md:391](UNITY-TRACK.md)
 - `STUDIO_UNITY_PLAYMODE_ARGS` · no simple default · harness/land-ahead.mjs, harness/unity-train.mjs, qa/selftest-284h.mjs (+4 more) · [NATIVE-ENGINE.md:417](NATIVE-ENGINE.md)
-- `STUDIO_UNITY_QUARANTINE_FILTER` · no simple default · harness/engine-quarantine.mjs, qa/selftest-330l.mjs, qa/selftest.mjs · [ENGINE-TRACKS.md:934](ENGINE-TRACKS.md)
+- `STUDIO_UNITY_QUARANTINE_FILTER` · no simple default · harness/engine-quarantine.mjs, qa/selftest-330l.mjs, qa/selftest.mjs · [ENGINE-TRACKS.md:935](ENGINE-TRACKS.md)
 - `STUDIO_UNITY_TRAIN_ONLY` · no simple default · harness/unity-train.mjs, qa/selftest-284u.mjs · [ENGINE-TRACKS.md:294](ENGINE-TRACKS.md)
 - `STUDIO_UNITY_TRAIN_RETRIES` · no simple default · harness/unity-train.mjs, qa/selftest-263j.mjs, qa/selftest-2732e.mjs (+50 more) · [UNITY-TRACK.md:171](UNITY-TRACK.md)
 - `STUDIO_UNITY_TRAIN_RETRY_MIN` · no simple default · harness/unity-train.mjs, qa/selftest-263j.mjs, qa/selftest-2732e.mjs (+50 more) · [UNITY-TRACK.md:171](UNITY-TRACK.md)

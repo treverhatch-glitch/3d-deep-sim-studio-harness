@@ -19,14 +19,14 @@ export function retryNames(failures = []) {
 export const OWN_CAP = 200;
 /**
  * 3.30: owners { test: [task] } (the lanes whose diff adds or changes the file of that test). unique: every test has an
- * owner among `lanes`; lanes: those owners, in batch order. 3.31: leave: the owners when at most `cap` tests failed (all
- * of them when unique, else the owners of the owned part: the rest is judged by the next run of the lanes left);
- * byOwner: { task: failing tests it owns }.
+ * owner among `lanes`; lanes: those owners, in batch order. 3.31: leave: the owners when at most `cap` tests failed (the
+ * rest is judged by the next run of the lanes left); byOwner: { task: failing tests it owns }. owners.capped (lanes too
+ * large to read): not unique and nobody leaves, because an unread lane may be the owner.
  */
 export function ownVerdict({ tests = [], owners = {}, lanes = [], cap = OWN_CAP } = {}) {
   const of = (t) => (owners?.[t] || []).filter((x) => lanes.includes(x));
   const own = lanes.filter((x) => tests.some((t) => of(t).includes(x)));
-  const ok = tests.length > 0 && tests.length <= cap;
+  const ok = tests.length > 0 && tests.length <= cap && !owners?.capped?.length;
   return { unique: ok && tests.every((t) => of(t).length > 0), lanes: own, leave: ok ? own : [], byOwner: Object.fromEntries(own.map((x) => [x, tests.filter((t) => of(t).includes(x)).length])) };
 }
 

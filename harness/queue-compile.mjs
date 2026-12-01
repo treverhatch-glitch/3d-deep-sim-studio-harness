@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
-import { changedPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt } from './engine-rules.mjs';
+import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt } from './engine-rules.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
 import { heldAt } from './train-hold.mjs';
@@ -112,7 +112,7 @@ export function doorCombined({ root, engine, s, lane, lanes, tip, chain, at, say
   if (r2.status !== 'pass') return notJudged(r2.why);
   // Only the branch is blamed. Which queued lane does it meet? Lanes that change a file the compiler names first, then a bisect.
   const named = (r1.files || []);
-  const touches = (l) => (changedPaths(s.repo, tip, l.head) || []).some((f) => named.some((e) => e === f || e.endsWith(`/${f}`) || f.endsWith(`/${e}`)));
+  const touches = (l) => (ownPaths(s.repo, tip, l.head) || []).some((f) => named.some((e) => e === f || e.endsWith(`/${f}`) || f.endsWith(`/${e}`)));
   const order = [...ahead.filter(touches), ...ahead.filter((l) => !touches(l))];
   const maxMin = maxMinOf(s.cfg);
   const end = Date.now() + maxMin * 60000;
@@ -132,7 +132,6 @@ export function doorCombined({ root, engine, s, lane, lanes, tip, chain, at, say
 
 // ---- 3.30: a lane's own tests with the queue, and crowded files, at the queue door ----
 
-const baseOf = (repo, tip, head) => out(git(repo, 'merge-base', tip, head)) || tip;
 /** engines.<x>.queueTests: "edit" or "play"; anything else is "off". */
 export const queueTestsMode = (cfg) => { const v = String(cfg?.queueTests ?? '').trim().toLowerCase(); return ['edit', 'play'].includes(v) ? v : 'off'; };
 
@@ -145,7 +144,7 @@ export const queueTestsMode = (cfg) => { const v = String(cfg?.queueTests ?? '')
 export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt }) {
   const mode = queueTestsMode(s.cfg);
   if (mode === 'off') return null;
-  const tests = [...laneClasses(s.repo, baseOf(s.repo, tip, lane.head), lane.head, { tests: true })].sort().slice(0, 40);
+  const tests = [...laneClasses(s.repo, tip, lane.head, { tests: true })].sort().slice(0, 40);
   if (!tests.length) return null;
   const t0 = Date.now(); const maxMin = maxMinOf(s.cfg); let runs = 0;
   const done = (verdict, say, x = {}) => {
@@ -174,8 +173,8 @@ export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, fro
     const names = ((r2.status === 'red' ? r2 : r1).failures || []).slice(0, 8).join(', ') || tests.join(', ');
     if (r2.status === 'red') return done('own-red', `its own tests are red on ${s.target} with ${lane.branch} alone (${names}): fix them, then task done ${lane.task} --train again.`, { refused: true });
     if (r2.status !== 'pass') { whys.push(r2.why); continue; }
-    const mine = changedPaths(s.repo, baseOf(s.repo, tip, lane.head), lane.head) || [];
-    const near = lanes.filter((l) => (changedPaths(s.repo, baseOf(s.repo, tip, l.head), l.head) || []).some((f) => mine.includes(f)));
+    const mine = ownPaths(s.repo, tip, lane.head) || [];
+    const near = lanes.filter((l) => (ownPaths(s.repo, tip, l.head) || []).some((f) => mine.includes(f)));
     const w = near.length ? near : lanes;
     return done('red', `its own tests are green on ${s.target} with ${lane.branch} alone and red with the ${lanes.length} lane(s) queued ahead (${names}). Candidates, not a verdict: ${tasksOf(w)}${near.length ? ' (they change files it changes)' : ' (every lane ahead)'}. Once they have landed, bring ${s.target} in (${targetMergeCommand(lane.task)}) and fix the tests, then task done ${lane.task} --train again.`, { refused: true, with: w.map((l) => l.task) });
   }
@@ -193,7 +192,7 @@ export function crowdedFiles(repo, tip, mine, lanes, { union = [], ignore = [], 
   const globs = union.map((x) => x?.file || x);
   for (const l of lanes) {
     const skip = (f) => (mine && !mine.includes(f)) || matchAny(f, globs) || ignore.some((p) => f === p || f.startsWith(`${p}/`));
-    for (const f of (changedPaths(repo, baseOf(repo, tip, l.head), l.head) || []).filter((x) => !skip(x))) by.set(f, [...(by.get(f) || []), l.task]);
+    for (const f of (ownPaths(repo, tip, l.head) || []).filter((x) => !skip(x))) by.set(f, [...(by.get(f) || []), l.task]);
   }
   return Object.fromEntries([...by].filter(([, t]) => t.length >= min).sort((a, b) => b[1].length - a[1].length).slice(0, 5));
 }

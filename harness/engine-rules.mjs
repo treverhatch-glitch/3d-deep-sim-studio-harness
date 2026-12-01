@@ -218,7 +218,7 @@ export function blameSuspect({ repo, tip, lanes = [], failures = [], blame = [],
   if (!hit.length) return null;
   const by = new Map();
   for (const lane of lanes) {
-    const changed = changedPaths(repo, tip, lane.head) || [];
+    const changed = ownPaths(repo, tip, lane.head) || [];
     for (const { b, tests, names } of hit) {
       const globs = names ? names.flatMap((n) => b.touches.map((t) => t.split('{name}').join(n).toLowerCase())) : b.touches;
       const files = changed.filter((f) => matchAny(names ? f.toLowerCase() : f, globs));
@@ -237,10 +237,14 @@ export const isTestPath = (f) => isTestFile(f) || /(^|\/)Tests\/|Tests?\.[A-Za-z
  * checkout). names: only these classes; tests: only in test files (isTestPath). A Set.
  */
 export function laneClasses(repo, tip, head, { names = null, tests = false } = {}) {
-  const files = (changedPaths(repo, tip, head) || []).filter((f) => !tests || isTestPath(f)).slice(0, 300);
-  if (!files.length || names?.length === 0) return new Set();
+  const all = (ownPaths(repo, tip, head) || []).filter((f) => !tests || isTestPath(f));
+  const files = all.slice(0, 300);
+  const set = new Set();
+  Object.defineProperty(set, 'capped', { value: all.length > files.length });
+  if (!files.length || names?.length === 0) return set;
   const r = git(repo, 'grep', '-h', '-o', '-E', '-e', `(class|struct|record|class_name)[[:space:]]+(${names ? names.join('|') : '[A-Za-z_][A-Za-z0-9_]{2,}'})([^A-Za-z0-9_]|$)`, head, '--', ...files);
-  return new Set(String(r.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[1]?.replace(/[^A-Za-z0-9_].*$/, '')).filter(Boolean));
+  for (const l of String(r.stdout || '').split('\n')) { const c = l.trim().split(/\s+/)[1]?.replace(/[^A-Za-z0-9_].*$/, ''); if (c) set.add(c); }
+  return set;
 }
 
 /** 3.30: which lanes own each failing test: those whose diff adds or changes the file declaring its class (laneClasses). */
@@ -249,9 +253,12 @@ export function testOwners({ repo, tip, lanes = [], failures = [] } = {}) {
   const tests = [...new Set(failures.map(String))].slice(0, 40);
   const owners = Object.fromEntries(tests.map((t) => [t, []]));
   const want = [...new Set(tests.map(cls).filter(Boolean))];
+  const capped = [];
+  Object.defineProperty(owners, 'capped', { value: capped });
   if (!want.length) return owners;
   for (const lane of lanes) {
     const has = laneClasses(repo, tip, lane.head, { names: want });
+    if (has.capped) capped.push(lane.task);
     for (const t of tests) if (has.has(cls(t))) owners[t].push(lane.task);
   }
   return owners;
@@ -266,8 +273,8 @@ const wordIn = (t, w) => new RegExp(`(?<![\\p{L}\\p{N}_])${w.replace(/[.*+?^${}(
  * (pathNames) that no other lane of the batch changes; one that is a whole word of `text` (letter case aside) makes the
  * lane a suspect. [{ lane, names, files }] when some lanes are named but not all, else null.
  */
-function ownSuspects({ repo, tip, lanes, text }) {
-  const per = lanes.map((lane) => ({ lane, names: new Map((changedPaths(repo, tip, lane.head) || []).flatMap((f) => pathNames(f).map((n) => [n.toLowerCase(), { n, f }]))) }));
+export function ownSuspects({ repo, tip, lanes, text }) {
+  const per = lanes.map((lane) => ({ lane, names: new Map((ownPaths(repo, tip, lane.head) || []).flatMap((f) => pathNames(f).map((n) => [n.toLowerCase(), { n, f }]))) }));
   const t = String(text || '').toLowerCase();
   const hits = per.map((x) => {
     const own = [...x.names].filter(([k]) => per.every((y) => y === x || !y.names.has(k)) && wordIn(t, k)).map(([, v]) => v);
@@ -704,6 +711,11 @@ export function changedPaths(repo, a, b) {
   if (r.status !== 0) return null;
   return String(r.stdout || '').split('\0').filter(Boolean);
 }
+
+/** 3.31: where a lane left the target: the merge base of the tip and its head (the tip when git can't tell). */
+const baseOf = (repo, tip, head) => out(git(repo, 'merge-base', tip, head)) || tip;
+/** 3.31: the paths the lane's OWN commits change (merge base to head), not what the target gained since it branched; or null. */
+export const ownPaths = (repo, tip, head) => changedPaths(repo, baseOf(repo, tip, head), head);
 
 /**
  * What a batch runs. changed: the batch's changed repo paths (null: unknown); full: a full run is forced.
@@ -1953,7 +1965,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     if (bs || !nf || !cfg.focus) return null;
     const hits = new Map();
     for (const lane of set) {
-      for (const p of changedPaths(repo, tip, lane.head) || []) {
+      for (const p of ownPaths(repo, tip, lane.head) || []) {
         const ff = focusFilters({ changed: [p], map: cfg.focus.map, auto: sys ? cfg.focus.auto : null, names: sys?.names || [] });
         for (const f of ff.ok ? ff.filters : []) {
           const tests = f === cfg.focus.smoke ? [] : fails.filter((t) => filterTakes(f, t));

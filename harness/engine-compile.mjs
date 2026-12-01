@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { runLimitedSync } from './run-limited.mjs';
-import { rulesCheckout, removeCheckout, changedPaths } from './engine-rules.mjs';
+import { rulesCheckout, removeCheckout, ownPaths } from './engine-rules.mjs';
 import { compileErrorFiles } from './unity-gate.mjs';
 import { num } from './helpers.mjs';
 import { runSample } from './run-cost.mjs';
@@ -97,7 +97,7 @@ export function compileSearch({ repo, tip, lanes = [], chain, at, maxRuns = 12 }
     const lane = set[hi - 1];
     const before = set.slice(0, hi - 1);
     const files = bad.files || [];
-    const touching = before.filter((l) => (changedPaths(repo, tip, l.head) || []).some((f) => files.some((e) => e === f || e.endsWith(`/${f}`) || f.endsWith(`/${e}`))));
+    const touching = before.filter((l) => (ownPaths(repo, tip, l.head) || []).some((f) => files.some((e) => e === f || e.endsWith(`/${f}`) || f.endsWith(`/${e}`))));
     res.left.push({ lane, with: touching.length ? touching : before, lines: bad.lines || [], files, tail: bad.tail || '' });
     set = set.filter((l) => l.task !== lane.task);
     if (!set.length || res.runs >= maxRuns) break;
