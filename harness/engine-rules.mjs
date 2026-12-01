@@ -28,6 +28,7 @@ import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
 import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
+import { isTestFile } from './train-tail.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes, relOk } from './rules-times.mjs';
 import { slowStart, slowLines } from './rules-slow.mjs';
@@ -229,10 +230,20 @@ export function blameSuspect({ repo, tip, lanes = [], failures = [], blame = [],
   return by.size > 1 ? { tied: [...by.values()].map((x) => x.lane), tests: hit.flatMap((x) => x.tests), ...(words ? { byWords: [...by.values()] } : {}) } : null;
 }
 
+/** 3.30: a test file by its path (train-tail's rule, plus an engine's Tests/ folder or *Tests.<ext> file). */
+export const isTestPath = (f) => isTestFile(f) || /(^|\/)Tests\/|Tests?\.[A-Za-z0-9]+$/.test(f);
 /**
- * 3.30: which lanes own each failing test: those whose diff against the target adds or changes the file that declares the
- * test's class (git grep at the lane's head, over its changed files only; refs, no checkout). { test: [task] }.
+ * 3.30: the classes the files a lane adds or changes (against the target) declare, read at its head by git grep (refs, no
+ * checkout). names: only these classes; tests: only in test files (isTestPath). A Set.
  */
+export function laneClasses(repo, tip, head, { names = null, tests = false } = {}) {
+  const files = (changedPaths(repo, tip, head) || []).filter((f) => !tests || isTestPath(f)).slice(0, 300);
+  if (!files.length || names?.length === 0) return new Set();
+  const r = git(repo, 'grep', '-h', '-o', '-E', '-e', `(class|struct|record|class_name)[[:space:]]+(${names ? names.join('|') : '[A-Za-z_][A-Za-z0-9_]{2,}'})([^A-Za-z0-9_]|$)`, head, '--', ...files);
+  return new Set(String(r.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[1]?.replace(/[^A-Za-z0-9_].*$/, '')).filter(Boolean));
+}
+
+/** 3.30: which lanes own each failing test: those whose diff adds or changes the file declaring its class (laneClasses). */
 export function testOwners({ repo, tip, lanes = [], failures = [] } = {}) {
   const cls = (t) => { const p = String(t).replace(/\(.*$/, '').split('.').filter(Boolean); const c = p.length >= 2 ? p[p.length - 2] : ''; return /^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(c) ? c : ''; };
   const tests = [...new Set(failures.map(String))].slice(0, 40);
@@ -240,10 +251,7 @@ export function testOwners({ repo, tip, lanes = [], failures = [] } = {}) {
   const want = [...new Set(tests.map(cls).filter(Boolean))];
   if (!want.length) return owners;
   for (const lane of lanes) {
-    const files = (changedPaths(repo, tip, lane.head) || []).slice(0, 300);
-    if (!files.length) continue;
-    const r = git(repo, 'grep', '-h', '-o', '-E', '-e', `(class|struct|record|class_name)[[:space:]]+(${want.join('|')})([^A-Za-z0-9_]|$)`, lane.head, '--', ...files);
-    const has = new Set(String(r.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[1]?.replace(/[^A-Za-z0-9_].*$/, '')).filter(Boolean));
+    const has = laneClasses(repo, tip, lane.head, { names: want });
     for (const t of tests) if (has.has(cls(t))) owners[t].push(lane.task);
   }
   return owners;

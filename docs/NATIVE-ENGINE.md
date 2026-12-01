@@ -827,6 +827,21 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   compile search finds a tree the door compiled green and does not compile it again ("recorded green"), and with
   `compileFirst` a tree the land command already compiled green on that tip is not compiled again (event `compile`,
   `meta.status: "reused"`). A green of `quickCheck` never stands in for the land command's own compile.
+- **A lane's own tests run with the queue at hand-in (3.30).** `engines.<x>.queueTests`: `"off"` (default), `"edit"` or
+  `"play"`. When on, after the combined compile passed and only when the lane's diff adds or changes test files (a
+  `tests/` or `Tests/` folder, `*.test.*`, `*Tests.<ext>`), the classes those files declare run by name (`rules.byName`;
+  `"play"` also through the land script's by-name probe, `STUDIO_LAND_PROBE=1`, once it honours that) on the target +
+  the lanes queued ahead + the lane, within `queueCompileMaxMin`, under the machine:heavy slot. Red: once more on the
+  target + the lane alone. Red there too: refused as the lane's own red. Green alone: refused, naming the tests and the
+  lanes ahead that change a file the lane changes (else every lane ahead), as candidates, not a verdict. A time-out, no
+  by-name runner, a filter that runs no test or any other unknown is not judged: queued as before, said once. Event
+  `task.train.<x>.queue_tests` (`meta.verdict` pass, red, own-red, not-run; `tests`, `runs`, `minutes`, `with`); `train
+  status` lists the last five verdicts.
+- **Crowded files named at hand-in (3.30, no setting).** At every hand-in, from refs only: the files the lane changes that
+  two or more lanes already queued also change (`merge.union`/`merge.newer` files and `rules.ignore` left out). One
+  warn line in the hand-in output and `meta.crowded` (`{ file: [tasks] }`, at most 5) on the `queue_compile`,
+  `queue_tests` and `queued` events; `train status` lists the files three or more queued lanes change. It refuses and
+  reorders nothing.
 - **A failing test tied to the files that explain it.** `engines.<x>.blame`: a list of `{ "test": "<regex on the
   failing test's full name>", "touches": "<path or glob, or a list>", "say": "<what to do>" }`. After a red land run
   (and in the rules check, with `rules.first` too) a failing test an entry matches ties the branches that change a file

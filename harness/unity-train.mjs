@@ -52,7 +52,7 @@ import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict } from './engine-steps.mjs';
-import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine } from './queue-compile.mjs';
+import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, crowdedFiles, crowdedSay, queueTestsLines } from './queue-compile.mjs';
 
 const labelOf = (engine) => engineTarget(engine)?.label || engine;
 const evTop = (type, id, msg, extra = {}) => { const e = extra.engine || 'unity'; try { emitEvent({ type: `task.train.${e}.${type}`, agent: extra.agent || `${e}-train`, task: extra.task, to: extra.to, status: extra.status, track: `engine:${e}`, msg: `${labelOf(e)} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine: e, ...(extra.meta || {}) } }); } catch {} };
@@ -217,7 +217,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
   const inQueue = q0.find((e) => e.task === task);
   // 2.92: what the door found is kept on the entry (preQueue: the target tip it judged; clash: the queued lanes it does not compile with).
   let kept = inQueue && inQueue.head === head ? { ...(inQueue.preQueue ? { preQueue: inQueue.preQueue } : {}), ...(inQueue.clash ? { clash: inQueue.clash } : {}) } : {};
-  let say = '';
+  let say = ''; let crowdMeta = {};
   if (!inQueue || inQueue.head !== head) {
     const pq = runPreQueue(s, { task, branch: br, head, title }, { root });
     say += badWords(pq.bad, engine);
@@ -232,13 +232,26 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     const apart = (alone == null ? Boolean(rec0?.alone || inQueue?.alone) : Boolean(alone)) || Boolean(tag == null ? rec0?.tag || inQueue?.tag : tag);
     const waits = waitingOnTarget(root, engine, q0);
     const ahead = apart ? [] : q0.slice(0, inQueue ? q0.indexOf(inQueue) : q0.length).filter((e) => !e.tag && !e.alone && !waits.has(e.task));
+    // 3.30: crowded files (2 or more queued lanes change them too), from refs; said, never refused.
+    const rc = (() => { try { return rulesConfig(engine, { root, repo: s.repo, ref: s.target }); } catch { return null; } })();
+    const lanesOf = (es) => es.map((e) => ({ task: e.task, branch: e.branch, head: headOf(s.repo, e.branch) || e.head })).filter((l) => l.head);
+    const crowded = (() => { try { return crowdedFiles(s.repo, tipAt, changedPaths(s.repo, out(git(s.repo, 'merge-base', tipAt, head)) || tipAt, head) || [], lanesOf(q0.filter((e) => e.task !== task)), { union: unionOf(s.cfg), ignore: rc?.ignore || [] }); } catch { return {}; } })();
+    crowdMeta = Object.keys(crowded).length ? { crowded } : {};
     const qc = queueCompile(s, { task, branch: br, head }, { root, engine, ahead });
     if (qc) {
-      evTop('queue_compile', 'queue', `${task}: ${qc.verdict}: ${qc.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qc.refused || qc.clash ? agent || 'producer' : undefined, status: qc.refused ? 'blocked' : qc.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qc.verdict, runs: qc.runs, ahead: ahead.length, ...(qc.clash ? { with: qc.clash.with } : {}), ...(qc.cause ? { cause: qc.cause } : {}) } });
+      evTop('queue_compile', 'queue', `${task}: ${qc.verdict}: ${qc.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qc.refused || qc.clash ? agent || 'producer' : undefined, status: qc.refused ? 'blocked' : qc.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qc.verdict, runs: qc.runs, ahead: ahead.length, ...(qc.clash ? { with: qc.clash.with } : {}), ...(qc.cause ? { cause: qc.cause } : {}), ...crowdMeta } });
       if (qc.refused) return { ok: false, error: 'compile', message: `${task} was not queued: ${qc.say}` };
       if (qc.clash) kept.clash = qc.clash;
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
     }
+    // 3.30 (engines.<x>.queueTests): the lane's own changed tests by name with the lanes queued ahead.
+    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }) }) : null;
+    if (qt) {
+      evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ...crowdMeta } });
+      if (qt.refused) return { ok: false, error: 'queue-tests', message: `${task} was not queued: ${qt.say}` };
+      say += `\n${qt.say}`;
+    }
+    if (crowdMeta.crowded) say += `\n${crowdedSay(crowded)}`;
   }
   const holds = readHolds();
   const entry = withQueue(root, (q) => {
@@ -259,7 +272,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
   }, engine);
   try { const f = fullLandFile(root, engine); writeJson(f, { ...(readJson(f) || {}), handedAt: entry.at }); } catch { /* the idle time counts from the older hand-in */ }
   if (tag !== null && tag !== undefined) { try { const r0 = engineTask(task, { root }); if (r0?.engine === engine || !r0) setEngineTask(task, { engine, ...(r0?.track ? { track: r0.track } : {}), tag: tag || null }, { root }); } catch { /* the queue entry carries it */ } }
-  evTop('queued', 'queue', `${task}: ${br} at ${short(head)} waits for the next ${L} train${entry.alone ? ' (it lands alone)' : ''}${entry.tag ? ` (tag ${entry.tag}: only train --engine ${engine} --tag ${entry.tag} takes it)` : ''}`, { engine, agent: agent || `${engine}-train`, task, to: 'producer', meta: { branch: br, head, ...(entry.alone ? { alone: true } : {}), ...(entry.tag ? { tag: entry.tag } : {}), ...(meta && typeof meta === 'object' ? meta : {}) } }); // 2.85: meta.auto when the harness queued it
+  evTop('queued', 'queue', `${task}: ${br} at ${short(head)} waits for the next ${L} train${entry.alone ? ' (it lands alone)' : ''}${entry.tag ? ` (tag ${entry.tag}: only train --engine ${engine} --tag ${entry.tag} takes it)` : ''}`, { engine, agent: agent || `${engine}-train`, task, to: 'producer', meta: { branch: br, head, ...(entry.alone ? { alone: true } : {}), ...(entry.tag ? { tag: entry.tag } : {}), ...crowdMeta, ...(meta && typeof meta === 'object' ? meta : {}) } }); // 2.85: meta.auto when the harness queued it
   // The lane's new shared input files (engines.<x>.rules.share: content-addressed files a lane adds, git-ignored) go to the
   // engine's input folder now, so the rules check and the land run find them. Never overwrites.
   try { shareLaneInputs(root, engine, s, task, (m) => console.error(m)); } catch { /* the train tries again */ }
@@ -268,6 +281,21 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
   try { const sl = stackLine(task, null, holds, root); if (sl) say = `${say}\n${sl}`; } catch { /* the queue entry stands */ }
   return { ok: true, entry, message: `${task} is checked and its ${L} branch ${br} (at ${short(head)}, ${ahead} commit(s) ahead of ${s.target}) is queued for the next ${L} train${entry.tag ? `, tagged ${entry.tag}: npm run task -- train --engine ${engine} --tag ${entry.tag} takes it${tagsWhenIdle(s.cfg) ? `, and the automatic start once no untagged lane waits${tagMaxWaitHours(s.cfg) ? ` or the group has waited ${tagMaxWaitHours(s.cfg)} h` : ''}` : ' (the automatic start never does)'}` : ''}. npm run task -- train --engine ${engine} lands every queued branch on ONE land run (the Line Producer starts it in a quiet window); until then the task stays in progress.${say}` };
 }
+
+/** 3.30: queueTests "play": the door's by-name probe on the land script (lands nothing), only once it honours STUDIO_LAND_PROBE. */
+const doorProbe = (root, engine, s) => (!probeHonoured(root, engine, s.cfg) ? null : (sha, tests, min) => {
+  const ref = `${refPrefix(engine)}door-${process.pid}`;
+  const tip = headOf(s.repo, s.target);
+  if (git(s.repo, 'update-ref', `refs/heads/${ref}`, sha, '').status !== 0) return { status: 'error', why: `could not make the ref ${ref}` };
+  const e = { ...process.env, STUDIO_MAIN_ROOT: root, STUDIO_LAND_PROBE: '1', STUDIO_LAND_RETRY: '1', STUDIO_LAND_RETRY_STAGE: 'play', STUDIO_LAND_RETRY_TESTS: tests.join(';'), STUDIO_LAND_RETRY_TESTS_PLAY: tests.join(';'), ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: unityFilterArg(tests) } : {}) };
+  for (const x of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_FULL', 'STUDIO_LAND_PART', 'STUDIO_LAND_VERIFIED', 'STUDIO_RULES_GREEN', 'STUDIO_RULES_MODE', 'STUDIO_PLAY_FILTER']) delete e[x];
+  try {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./unity-gate.mjs', import.meta.url)), '--json', '--engine', engine, ...(s.many ? ['--branches', ref] : ['--branch', ref])], { cwd: root, env: e, encoding: 'utf8', windowsHide: true, timeout: min * 60000 });
+    const why = headOf(s.repo, s.target) !== tip ? `${s.target} moved during a probe that must land nothing: a land script does not honour STUDIO_LAND_PROBE` : '';
+    if (why) { noteProbe(root, engine, { honoured: false, revoked: true, why }); return { status: 'error', why }; }
+    try { return JSON.parse(String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop()); } catch { return { status: 'error', why: `the land script gave no result (exit ${r.status ?? r.signal ?? '?'})` }; }
+  } finally { git(s.repo, 'update-ref', '-d', `refs/heads/${ref}`); }
+});
 
 /** The 2.90 compile hand-back words: x { lane, with: [lane], lines, tail }, where: what the lanes in `with` are doing. */
 export function noCompileText(x, { target, engine, cc, where }) {
@@ -2550,6 +2578,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   { const ah = aheadLine(root, engine); if (ah) lines.push(ah); }
   try { lines.push(...writtenLines(root, engine)); } catch { /* the queue lines stand */ }
   try { const s0 = unityTrainSettings(root, engine); const qcl = queueCompileLine(root, engine, s0.error ? null : headOf(s0.repo, s0.target)); if (qcl) lines.push(qcl); } catch { /* the queue lines stand */ }
+  try { const s0 = unityTrainSettings(root, engine); if (!s0.error) lines.push(...queueTestsLines(root, engine, { repo: s0.repo, tip: headOf(s0.repo, s0.target), lanes: readUnityQueue(root, engine).map((e) => ({ task: e.task, head: headOf(s0.repo, e.branch) || e.head })), union: unionOf(s0.cfg), ignore: (() => { try { return rulesConfig(engine, { root, repo: s0.repo, ref: s0.target }).ignore; } catch { return []; } })() })); } catch { /* the queue lines stand */ }
   { const la = landAheadLine(root, engine); if (la) lines.push(la); }
   for (const l of slowLines(root, engine)) lines.push(`Rules check running slow: ${l}`);
   for (const l of hangLines(root, engine)) lines.push(`Hang watch: ${l}`);

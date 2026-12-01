@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
-import { changedPaths, rulesConfig } from './engine-rules.mjs';
+import { changedPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt } from './engine-rules.mjs';
+import { matchAny } from './merge-lane.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
 import { heldAt } from './train-hold.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
@@ -27,6 +28,7 @@ const SELF = fileURLToPath(import.meta.url);
 const KEEP = 300;
 const cacheFile = engineFileOf('compiled.json');
 const stateFile = engineFileOf('queue-compile.json');
+const testsFile = engineFileOf('queue-tests.json');
 const treeOf = (repo, sha) => out(git(repo, 'rev-parse', `${sha}^{tree}`));
 const headOf = (repo, br) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${br}^{commit}`));
 const tasksOf = (ls) => ls.map((l) => l.task).join(', ');
@@ -126,6 +128,83 @@ export function doorCombined({ root, engine, s, lane, lanes, tip, chain, at, say
   const text = say({ lane, with: w, lines: bad.lines || [], tail: bad.tail || '' });
   const short0 = cut ? `\nThe search for the other lane was cut short after ${rn.runs} compile(s) (${cut}): it is one of ${tasksOf(w)}.` : '';
   return { ...refuse('clash', w, `${lane.branch}: ${text}${short0}`), runs: rn.runs, ...(cut ? { cut } : {}) };
+}
+
+// ---- 3.30: a lane's own tests with the queue, and crowded files, at the queue door ----
+
+const baseOf = (repo, tip, head) => out(git(repo, 'merge-base', tip, head)) || tip;
+/** engines.<x>.queueTests: "edit" or "play"; anything else is "off". */
+export const queueTestsMode = (cfg) => { const v = String(cfg?.queueTests ?? '').trim().toLowerCase(); return ['edit', 'play'].includes(v) ? v : 'off'; };
+
+/**
+ * After the combined compile passed: the classes the lane's test files declare run by name (rules.byName; "play" also
+ * probe(sha, tests, min), the land script's probe) on target + `lanes` ahead + lane, within queueCompileMaxMin. Red: again
+ * on target + lane; red there, refused as its own red; green, refused, naming the lanes ahead that change a file it
+ * changes (candidates). An unknown is not judged. null when off or no test file changed, else { verdict, tests, runs, ... }.
+ */
+export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt }) {
+  const mode = queueTestsMode(s.cfg);
+  if (mode === 'off') return null;
+  const tests = [...laneClasses(s.repo, baseOf(s.repo, tip, lane.head), lane.head, { tests: true })].sort().slice(0, 40);
+  if (!tests.length) return null;
+  const t0 = Date.now(); const maxMin = maxMinOf(s.cfg); let runs = 0;
+  const done = (verdict, say, x = {}) => {
+    const r = { verdict, tests, runs, minutes: Math.round((Date.now() - t0) / 6000) / 10, with: [], say, ...x };
+    try { put(testsFile(root, engine), [...(readJson(testsFile(root, engine)) || []), { task: lane.task, verdict, with: r.with, at: new Date().toISOString() }].slice(-5)); } catch { /* the event says it */ }
+    return r;
+  };
+  const sel = rules ? nameFilter(rules, tests) : null;
+  const byRules = sel ? (sha, left) => outsideTrain(root, engine, () => run({ engine, repo: s.repo, sha, cfg: { ...rules, timeoutMin: left, timeoutSet: true, timeoutFrom: `engines.${engine}.queueCompileMaxMin` }, from, sel, root, id: `queue-tests-${lane.task}`, env }), { env, label: 'queue tests' }) : null;
+  const runners = [byRules, mode === 'play' && probe ? (sha, left) => probe(sha, tests, left) : null].filter(Boolean);
+  const at = (one, ls) => {
+    const c = chain(tip, [...ls, lane]);
+    if (c.error || !c.head || !c.included?.some((l) => l.task === lane.task)) return { status: 'error', why: c.error || `${lane.branch} did not merge in as a train merges it` };
+    const left = maxMin - (Date.now() - t0) / 60000;
+    if (left <= 0.01) return { status: 'error', why: `engines.${engine}.queueCompileMaxMin, ${maxMin} min` };
+    runs += 1;
+    return one(c.head, left);
+  };
+  const whys = [];
+  let green = false;
+  for (const one of runners) {
+    const r1 = at(one, lanes);
+    if (r1.status === 'pass') { green = true; continue; }
+    if (r1.status !== 'red') { whys.push(r1.why); continue; }
+    const r2 = lanes.length ? at(one, []) : r1;
+    const names = ((r2.status === 'red' ? r2 : r1).failures || []).slice(0, 8).join(', ') || tests.join(', ');
+    if (r2.status === 'red') return done('own-red', `its own tests are red on ${s.target} with ${lane.branch} alone (${names}): fix them, then task done ${lane.task} --train again.`, { refused: true });
+    if (r2.status !== 'pass') { whys.push(r2.why); continue; }
+    const mine = changedPaths(s.repo, baseOf(s.repo, tip, lane.head), lane.head) || [];
+    const near = lanes.filter((l) => (changedPaths(s.repo, baseOf(s.repo, tip, l.head), l.head) || []).some((f) => mine.includes(f)));
+    const w = near.length ? near : lanes;
+    return done('red', `its own tests are green on ${s.target} with ${lane.branch} alone and red with the ${lanes.length} lane(s) queued ahead (${names}). Candidates, not a verdict: ${tasksOf(w)}${near.length ? ' (they change files it changes)' : ' (every lane ahead)'}. Once they have landed, bring ${s.target} in (${targetMergeCommand(lane.task)}) and fix the tests, then task done ${lane.task} --train again.`, { refused: true, with: w.map((l) => l.task) });
+  }
+  if (!runners.length) whys.push(`engines.${engine}.rules has no by-name runner (rules.byName)${mode === 'play' ? ' and the land script does not honour STUDIO_LAND_PROBE' : ''}`);
+  if (green && !whys.length) return done('pass', `${lane.task}'s own tests (${tests.join(', ')}) are green with the ${lanes.length} lane(s) queued ahead.`);
+  return done(green ? 'pass' : 'not-run', `${lane.task}'s own tests (${tests.join(', ')}) ${green ? 'are green where they ran, and ' : ''}were not judged ${green ? 'elsewhere ' : ''}with the queue (${[...new Set(whys)].join('; ')}): queued as before.`);
+}
+
+/**
+ * Crowded files: those `mine` (null: any) holds that `min` or more of `lanes` change too, leaving out merge.union/newer
+ * files and rules.ignore. { file: [task] }, the 5 most shared.
+ */
+export function crowdedFiles(repo, tip, mine, lanes, { union = [], ignore = [], min = 2 } = {}) {
+  const by = new Map();
+  const globs = union.map((x) => x?.file || x);
+  for (const l of lanes) {
+    const skip = (f) => (mine && !mine.includes(f)) || matchAny(f, globs) || ignore.some((p) => f === p || f.startsWith(`${p}/`));
+    for (const f of (changedPaths(repo, baseOf(repo, tip, l.head), l.head) || []).filter((x) => !skip(x))) by.set(f, [...(by.get(f) || []), l.task]);
+  }
+  return Object.fromEntries([...by].filter(([, t]) => t.length >= min).sort((a, b) => b[1].length - a[1].length).slice(0, 5));
+}
+export const crowdedSay = (c) => `Crowded files (lanes already queued change them too; a merge conflict is likely): ${Object.entries(c).map(([f, t]) => `${f} (${t.join(', ')})`).join('; ')}.`;
+
+/** `train status`: the last verdicts of the lanes' own tests at the door, and the files 3 or more queued lanes change. */
+export function queueTestsLines(root, engine, { repo, tip, lanes = [], union = [], ignore = [] } = {}) {
+  const last = readJson(testsFile(root, engine)) || [];
+  const c = repo && tip ? crowdedFiles(repo, tip, null, lanes, { union, ignore, min: 3 }) : {};
+  return [...(last.length ? [`Own tests with the queue at hand-in (last ${last.length}): ${last.map((x) => `${x.task} ${x.verdict}${x.with?.length ? ` (with ${x.with.join(', ')})` : ''}`).join('; ')}.`] : []),
+    ...(Object.keys(c).length ? [`Crowded in the queue: ${Object.entries(c).map(([f, t]) => `${f} (${t.join(', ')})`).join('; ')}.`] : [])];
 }
 
 // ---- after a landing: the waiting set compiled together once, off the train's path ----
