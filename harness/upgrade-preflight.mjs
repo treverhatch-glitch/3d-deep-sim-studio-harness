@@ -302,12 +302,20 @@ async function checkUnscoped(root) {
   } catch (e) { return [item('long-run/lanes', 'INFO', `ready tasks not read (${String(e.message || e).slice(0, 120)})`)]; }
 }
 
-/** Uncommitted changes in harness/ or scripts/: a local patch runs instead of the release's code. */
-function checkHarnessDirty(root) {
+/**
+ * Uncommitted changes in harness/ or scripts/: a local patch runs instead of the release's code. With a ref, a path that
+ * neither the ref nor the merge base with it ships is the studio's own file (listed apart, never to be dropped).
+ */
+function checkHarnessDirty(root, ref = null) {
   const r = git(['status', '--porcelain=v1', '--untracked-files=normal', '--', 'harness', 'scripts'], root);
-  const files = r.status === 0 ? String(r.stdout || '').split(/\r?\n/).filter((l) => l.length > 3).map((l) => l.slice(3).trim()) : [];
-  if (!files.length) return [item('long-run/harness', 'PASS', 'no uncommitted change in harness/ or scripts/')];
-  return [item('long-run/harness', 'WARN', `${files.length} uncommitted change(s) in the harness: ${files.slice(0, 8).join(', ')}${files.length > 8 ? ` and ${files.length - 8} more` : ''} (a local patch runs instead of the release's code)`, 'if the release fixed what the patch worked around, undo it (git diff <file>, then git checkout -- <file>); if not, keep it and report it to the harness')];
+  const all = r.status === 0 ? String(r.stdout || '').split(/\r?\n/).filter((l) => l.length > 3).map((l) => l.slice(3).trim()) : [];
+  const mb = ref ? out1(git(['merge-base', 'HEAD', ref], root)) : '';
+  const ships = (f) => !mb || [ref, mb].some((rev) => git(['cat-file', '-e', `${rev}:${f}`], root).status === 0);
+  const files = all.filter(ships);
+  const own = all.filter((f) => !ships(f));
+  const ownItem = own.length ? [item('long-run/harness-own', 'INFO', `${own.length} file(s) of the studio's own in a harness folder: ${own.slice(0, 8).join(', ')}${own.length > 8 ? ` and ${own.length - 8} more` : ''} (no release ships them: keep them; studio scripts belong in game/<name>/tools/, as AGENTS.md says, because a later release may ship a file by the same name)`)] : [];
+  if (!files.length) return [item('long-run/harness', 'PASS', 'no uncommitted change in harness/ or scripts/ to a file a release ships'), ...ownItem];
+  return [item('long-run/harness', 'WARN', `${files.length} uncommitted change(s) in the harness: ${files.slice(0, 8).join(', ')}${files.length > 8 ? ` and ${files.length - 8} more` : ''} (a local patch runs instead of the release's code)`, 'if the release fixed what the patch worked around, undo it (git diff <file>, then git checkout -- <file>); if not, keep it and report it to the harness'), ...ownItem];
 }
 
 /** Trains and gate runs still running from before the harness last changed (they run the old code). */
@@ -348,8 +356,8 @@ async function checkGameTests(root, env) {
 }
 
 /** "Before a long run": leftovers from earlier workarounds. WARN only, never a FAIL. */
-export async function longRunItems(root) {
-  return [...checkLeftoverEnv(root), ...(await checkUnscoped(root)), ...checkHarnessDirty(root), ...checkOldRuns(root)];
+export async function longRunItems(root, ref = null) {
+  return [...checkLeftoverEnv(root), ...(await checkUnscoped(root)), ...checkHarnessDirty(root, ref), ...checkOldRuns(root)];
 }
 
 /** The preflight: { ok, items, lines }. deps: { checkUpgrade, isMainCheckout } (the guard's). */
@@ -357,7 +365,7 @@ export async function preflight({ root, ref = null, env = process.env, deps = {}
   // The environment wins over .env, except where it is empty (an empty value is no value).
   const e = { ...readDotEnv(root) };
   for (const [k, v] of Object.entries(env)) if (String(v ?? '').trim() !== '' || !(k in e)) e[k] = v;
-  const items = [checkNode(root, ref), checkGit(e), checkCheckout(root, ref, deps), ...checkPullTrap(root, ref), ...checkBoard(root, deps), ...checkOwnerKey(root, e), checkSignatures(root, env), ...(await checkMachine(root, e)), ...checkTools(e), ...checkWebhook(root, e), ...checkDotEnvIdentity(root), ...checkPolicy(root), ...checkLanes(root), ...(await checkGameTests(root, e)), ...(await longRunItems(root))];
+  const items = [checkNode(root, ref), checkGit(e), checkCheckout(root, ref, deps), ...checkPullTrap(root, ref), ...checkBoard(root, deps), ...checkOwnerKey(root, e), checkSignatures(root, env), ...(await checkMachine(root, e)), ...checkTools(e), ...checkWebhook(root, e), ...checkDotEnvIdentity(root), ...checkPolicy(root), ...checkLanes(root), ...(await checkGameTests(root, e)), ...(await longRunItems(root, ref))];
   return { ok: !items.some((i) => i.status === 'FAIL'), items, lines: itemLines('preflight', items) };
 }
 

@@ -5642,6 +5642,14 @@ if (inShard('selftest-321b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.31 (u): the steps after an upgrade's merge run in a fresh process; a studio's own file is not a harness patch.
+if (inShard('selftest-331u')) {
+  const dir = copyRepo();
+  const { selftest331U } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331u.mjs')).href);
+  await selftest331U({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (o): named outside jobs, and who holds the memory when builders are held.
 if (inShard('selftest-330o')) {
   const dir = copyRepo();

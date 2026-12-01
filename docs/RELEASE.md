@@ -186,6 +186,19 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    owner's words, or a link to the message>"` (kept as `Upgrade-Permission`); a worker agent can't run it at all. A conflict
    stops with the files listed and nothing resolved; `git merge --abort` undoes it; resolving an update's conflicts is the
    owner's call, and a person who resolves them by hand finishes with `npm run upgrade -- --merge <ref> --by <you> --continue`.
+   - **The steps after the merge run on the new code (3.3.1).** Once the merge commit exists, the guard starts a fresh node
+     process from the merged checkout's own `harness/upgrade-guard.mjs --after-merge` for the exempt-commit list, the
+     engine-tracks backfill, the upgrade trial, the lanes refresh and the old-code report, and passes its output and exit code
+     through, so every module they load is the new release's. If that process can't start, the merge is committed but the
+     output says those steps did NOT run and names the command: `npm run upgrade -- --after-merge` (no arguments: it reads
+     `Upgrade-Versions`, `Upgrade-Ref`, `Upgrade-Backup` and `Upgrade-By` from the last update merge commit). **The limit:**
+     this protects every upgrade FROM 3.3.1 on. A studio upgrading from an older release still runs that older guard, whose
+     late loads can fail on the new modules ("does not provide an export named ...", "code-stamp.mjs is missing", no trial
+     marker); for that one upgrade, when the merge printed a WARN, run `npm run upgrade -- --after-merge` by hand after it.
+     The preflight's "uncommitted change in the harness" lists only files the ref or the merge base ships; a studio's own file
+     in `harness/` or `scripts/` is listed apart as INFO (`long-run/harness-own`): keep it, and put studio scripts in
+     `game/<name>/tools/`, since a later release may ship a file by the same name.
+   
    - **Goldens:** a commit changing `qa/golden/` needs a `Golden-Reason:` trailer (the commit-msg hook). `--merge` adds
      `Golden-Reason: from <ref> (upgrade): <files>` for golden files that arrive exactly as `<ref>` has them. A golden the
      merge combined with the studio's own change isn't upstream's answer: `--merge` stops and asks for `--golden-reason "<why>"`.
