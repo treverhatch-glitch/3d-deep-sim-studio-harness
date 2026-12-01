@@ -219,7 +219,7 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, dropped: r.dropped, han
       const r1 = gate(E, ['feat/a', 'feat/bad']);
       const rr = rulesRuns(ctl).map((x) => x.filter);
       await guard('2.96 (b7) a by-name filter that runs no test ("No test matches") is not taken as green: the check says so and narrows with whole runs, and still hands back the right lane (fails before this fix: no by-name runs; guards that a wrong filter can never hand a lane back)', () => [
-        r1.dropped?.map((d) => d.task).join() === 'bad' && r1.kept?.join() === 'a' && rr[1] === 'Nope~Game.Tests.Fees.FeesTests.Works' && rr.slice(2).every((f) => f === 'ALL') && r1.logs?.some((l) => /ran no test.*whole runs/.test(l)), J({ r1, rr })]);
+        r1.dropped?.map((d) => d.task).join() === 'bad' && r1.kept?.join() === 'a' && rr[1] === 'Nope~Game.Tests.Fees.FeesTests.Works' && rr[2] === rr[1] && rr.slice(3).every((f) => f === 'ALL') && r1.logs?.some((l) => /ran no test.*whole runs/.test(l)), J({ r1, rr })]);
     }
 
     // ================= (b8) count ratchets, and the green after a drop reaches the land run =================
