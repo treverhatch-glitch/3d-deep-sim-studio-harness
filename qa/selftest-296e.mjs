@@ -234,7 +234,7 @@ console.log(JSON.stringify({ starts, why: r.why }));`);
     lock(U, 'unity-train.lock', { id: '20260101-130000-77', pid: holder() });
     const eng = upgrade(U, ['--merge', 'origin/main', '--by', 'Dana']);
     const untouched = head(U) === h0 && !fs.existsSync(path.join(U, 'harness', 'zz-296e-update.mjs'));
-    const over = upgrade(U, ['--merge', 'origin/main', '--by', 'Dana', '--during-train']);
+    const over = upgrade(U, ['--merge', 'origin/main', '--by', 'Dana', '--during-train', '--why', 'a test of the override']);
     fs.rmSync(path.join(U, '.studio', 'locks', 'unity-train.lock'), { force: true });
     await guard('2.96 (e7) upgrade: `--merge` refuses (exit 1, nothing merged) while a web train or an engine train runs, saying which train, its pid and since when, and that --during-train takes the update anyway; with --during-train it merges (exit 0) (fails before this fix: it merged under a running train, which then ran half of each version)', () => [
       web.status === 1 && /a web train is running \(train 20260101-120000-4242, pid \d+, since \d{4}-\d\d-\d\d \d\d:\d\d UTC\)/.test(out(web)) && /Nothing was merged/.test(out(web)) && /--during-train/.test(out(web))

@@ -19,13 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, boardRoot } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 import { proxyApprovalOk, proxyShell, ownerKeyPath } from './owner-proxy.mjs';
-import { betaActor, betaRecordVerdict, standInMay, recordStandInUse } from './beta-mode.mjs';
+import { whoActed, betaActor, betaRecordVerdict, standInMay, recordStandInUse } from './beta-mode.mjs';
 import { ownerOnlyAction, ownerOnlyWhy } from './owner-acts.mjs';
 import { matchAny, matchAnyFold } from './merge-lane.mjs';
 import { protectRoot, trustedEnv, mainRootTrust } from './gate-trust.mjs';
 import { TOOLCHAIN_GLOBS, toolchainProtected } from './test-toolchain.mjs';
 import { gitEnv, gitRedirects, gitRedirectsWhy } from './gate-env.mjs';
-import { argAfterOf } from './helpers.mjs';
+import { actId, argAfterOf } from './helpers.mjs';
 import { readJson as read } from './fsafe.mjs';
 
 export const OWNER_PUB_REL = 'studio/keys/owner-ed25519.pub.pem';
@@ -405,9 +405,10 @@ function signOrProxy(approval) {
     const self = selfAuthored(approval, si.who);
     const a = { ...approval, recordedBy: si.who, via: si.via === 'signer' ? 'beta signer' : 'beta agent', decides: 'protected', ...(self.length ? { self: true } : {}), ...(yes ? { permission: yes.slice(0, 500) } : {}) };
     const what = approval.kind === 'force' ? `closing ${approval.task} without its check` : approval.kind === 'protected' ? `${(approval.files || []).length} protected change(s) (${(approval.files || []).map((f) => f.path).slice(0, 4).join(', ')})` : `${approval.kind}`;
-    recordStandInUse(si, { kind: approval.kind === 'force' ? 'force' : 'protected', task: approval.task || null, self: self.length > 0, why: approval.note || approval.reason || '', subject: approval.change || approval.task || approval.kind,
+    const act = actId();
+    recordStandInUse(si, { act, kind: approval.kind === 'force' ? 'force' : 'protected', task: approval.task || null, self: self.length > 0, why: approval.note || approval.reason || '', subject: approval.change || approval.task || approval.kind,
       msg: self.length ? `${si.who} approved its own change to ${self.slice(0, 4).join(', ')} in beta mode` : `${si.who} approved ${what} in beta mode` });
-    import('./decisions-log.mjs').then((dm) => dm.logDecision({ action: `approve-${approval.kind}`, subject: approval.change || approval.task || approval.kind, by: String(si.doc.by).slice(0, 60), as: 'beta', why: String(approval.note || approval.reason || '').slice(0, 300), evidence: `${si.via} ${si.who}${self.length ? ` (its own change: ${self.slice(0, 4).join(', ')})` : ''}`, undo: null })).catch(() => {});
+    import('./decisions-log.mjs').then((dm) => dm.logDecision({ action: `approve-${approval.kind}`, subject: approval.change || approval.task || approval.kind, by: String(si.doc.by).slice(0, 60), as: 'beta', why: String(approval.note || approval.reason || '').slice(0, 300), evidence: `${si.via} ${si.who}${self.length ? ` (its own change: ${self.slice(0, 4).join(', ')})` : ''}`, undo: null, act, actor: si.who, onBehalfOf: si.doc.by })).catch(() => {});
     return { approval: a, signature: null, beta: { by: si.doc.by, at: si.doc.at } };
   }
   const b = betaActor({ allowLane: true, kind: approval.kind, by: approval.by });
@@ -417,8 +418,9 @@ function signOrProxy(approval) {
     const yes = String(proxyPermission || '').trim();
     // decides: the class it was made as (2.78.2); a record without it was made before 2.78.2 (see betaRecordVerdict).
     const a = { ...approval, recordedBy: String(b.who), via: b.via, decides: b.decides, ...(yes ? { permission: yes.slice(0, 500) } : {}) };
-    emitEvent({ type: 'delegation.used', agent: String(b.who).slice(0, 60), msg: `${b.who} approved ${approval.kind} in beta mode${approval.note ? `: ${String(approval.note).slice(0, 160)}` : ''}`.slice(0, 400), meta: { beta: true, action: `approve-${approval.kind}`, by: approval.by } });
-    import('./decisions-log.mjs').then((dm) => dm.logDecision({ action: `approve-${approval.kind}`, subject: approval.change || approval.task || approval.kind, by: String(b.doc.by).slice(0, 60), as: 'beta', why: String(approval.note || approval.reason || '').slice(0, 300), evidence: `${b.via} ${b.who}${yes ? `: ${yes.slice(0, 160)}` : ''}`, undo: null })).catch(() => {});
+    const act = actId();
+    emitEvent({ type: 'delegation.used', agent: String(b.who).slice(0, 60), msg: `${b.who} approved ${approval.kind} in beta mode${approval.note ? `: ${String(approval.note).slice(0, 160)}` : ''}`.slice(0, 400), meta: { beta: true, action: `approve-${approval.kind}`, by: approval.by, actor: String(b.who).slice(0, 60), onBehalfOf: String(b.doc.by).slice(0, 60), act } });
+    import('./decisions-log.mjs').then((dm) => dm.logDecision({ action: `approve-${approval.kind}`, subject: approval.change || approval.task || approval.kind, by: String(b.doc.by).slice(0, 60), as: 'beta', why: String(approval.note || approval.reason || '').slice(0, 300), evidence: `${b.via} ${b.who}${yes ? `: ${yes.slice(0, 160)}` : ''}`, undo: null, act, actor: b.who, onBehalfOf: b.doc.by })).catch(() => {});
     return { approval: a, signature: null, beta: { by: b.doc.by, at: b.doc.at } };
   }
   const p = proxyShell({ allowLane: true });
@@ -426,8 +428,9 @@ function signOrProxy(approval) {
   const yes = String(proxyPermission || '').trim();
   if (yes.length < 10) throw new Error(`the owner proxy (${p.doc.agent}) signs approvals only with the owner's yes recorded: --permission "<the owner's words, or a link to the message>" (10+ characters)`);
   const a = { ...approval, recordedBy: String(p.doc.agent), permission: yes.slice(0, 500), via: 'owner proxy' };
-  emitEvent({ type: 'delegation.used', agent: String(p.doc.agent), msg: `${p.doc.agent} approved ${approval.kind} as the owner's proxy on ${p.doc.by}'s yes: "${yes.slice(0, 160)}"`.slice(0, 400), meta: { proxy: true, action: `approve-${approval.kind}`, permission: yes.slice(0, 300), by: approval.by } });
-  import('./decisions-log.mjs').then((dm) => dm.logDecision({ action: `approve-${approval.kind}`, subject: approval.change || approval.task || approval.kind, by: String(approval.by || p.doc.by).slice(0, 60), as: dm.asOf ? dm.asOf({ via: 'outside agent', permission: yes }) : 'outside agent', why: String(approval.note || approval.reason || '').slice(0, 300), evidence: `owner proxy ${p.doc.agent}: ${yes.slice(0, 200)}`, undo: null })).catch(() => {});
+  const act = actId();
+  emitEvent({ type: 'delegation.used', agent: String(p.doc.agent), msg: `${p.doc.agent} approved ${approval.kind} as the owner's proxy on ${p.doc.by}'s yes: "${yes.slice(0, 160)}"`.slice(0, 400), meta: { proxy: true, action: `approve-${approval.kind}`, permission: yes.slice(0, 300), by: approval.by, actor: String(p.doc.agent).slice(0, 60), onBehalfOf: String(p.doc.by).slice(0, 60), act } });
+  import('./decisions-log.mjs').then((dm) => dm.logDecision({ action: `approve-${approval.kind}`, subject: approval.change || approval.task || approval.kind, by: String(approval.by || p.doc.by).slice(0, 60), as: dm.asOf ? dm.asOf({ via: 'outside agent', permission: yes }) : 'outside agent', why: String(approval.note || approval.reason || '').slice(0, 300), evidence: `owner proxy ${p.doc.agent}: ${yes.slice(0, 200)}`, undo: null, act, actor: p.doc.agent, onBehalfOf: p.doc.by })).catch(() => {});
   return { approval: a, signature: null, proxy: { grant: p.doc } };
 }
 /**
@@ -496,7 +499,7 @@ async function approveListed(cmd, note, by) {
   const id = crypto.createHash('sha256').update(canonicalBytes(items)).digest('hex');
   const file = writeApproval(`${cmd}-${id.slice(0, 16)}`, { kind: cmd, [cmd === 'tests' ? 'findings' : 'commits']: items, base: b.ref, by, note, at: new Date().toISOString() });
   const task = approvalTask(note);
-  emitEvent({ type: `approval.${cmd}`, agent: by, ...(task ? { task } : {}), msg: `${by} approved ${items.length} ${cmd === 'tests' ? 'weakened test(s)' : 'commit(s) made without the hooks'}: ${note.slice(0, 200)}` });
+  emitEvent({ type: `approval.${cmd}`, agent: by, ...(task ? { task } : {}), msg: `${by} approved ${items.length} ${cmd === 'tests' ? 'weakened test(s)' : 'commit(s) made without the hooks'}: ${note.slice(0, 200)}`, meta: whoActed(by, { kind: 'protected' }) });
   checkSigned(file, b.key || keyFor(b));
   console.log(`Approved ${items.length} ${cmd === 'tests' ? 'weakened test(s)' : 'commit(s)'}. Commit ${file}. Anything else changed later needs a new approval.`);
 }
@@ -543,7 +546,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       for (const c of changes) console.log(`  ${c.path}  ${c.sha256 === 'deleted' ? 'deleted' : c.sha256.slice(0, 12)}`);
       const file = writeApproval(`protected-${id.slice(0, 16)}`, { kind: 'protected', change: id, files: changes, base: b.ref, by, note, at: new Date().toISOString() });
       const task = approvalTask(note);
-      emitEvent({ type: 'approval.protected', agent: by, ...(task ? { task } : {}), msg: `${by} approved ${changes.length} protected change(s)${task && !note.includes(task) ? ` for ${task}` : ''}: ${note.slice(0, 200)}` });
+      emitEvent({ type: 'approval.protected', agent: by, ...(task ? { task } : {}), msg: `${by} approved ${changes.length} protected change(s)${task && !note.includes(task) ? ` for ${task}` : ''}: ${note.slice(0, 200)}`, meta: whoActed(by, { kind: 'protected' }) });
       checkSigned(file, b.key);
       console.log(`Approved ${changes.length} protected change(s). Commit ${file} with them. Any later edit to these files needs a new approval.`);
       // 2.77.1 (H7): the train and the gates read approvals from the studio's main branch (a lane copy's studio/ is main's).
@@ -555,7 +558,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       if (reason.trim().length < 10) throw new Error('say why, in 10+ characters: --reason "…"');
       const file = writeApproval(`force-${task}`, { kind: 'force', task, reason, by, at: new Date().toISOString() });
       checkSigned(file, judgeBase()?.key);
-      emitEvent({ type: 'approval.force', agent: by, task, msg: `${by} approved closing ${task} without its check: ${reason.slice(0, 200)}` });
+      emitEvent({ type: 'approval.force', agent: by, task, msg: `${by} approved closing ${task} without its check: ${reason.slice(0, 200)}`, meta: whoActed(by, { kind: 'force' }) });
       console.log(`Approved: ${task} may close with task done --force. Commit ${file}.`);
     } else if (cmd === 'proposal') {
       // 2.65.0 (B-40): the protected part of a lane's config proposal, by content (file, keys, values). Not awaited:
@@ -575,7 +578,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         for (const c of part.changes) for (const [k, v] of Object.entries(c.set)) console.log(`  ${c.file}  ${k} = ${JSON.stringify(v).slice(0, 100)}`);
         const file = writeApproval(`proposal-${task}-${part.hash.slice(0, 12)}`, { kind: 'proposal', task, change: part.hash, changes: part.changes, by, note, at: new Date().toISOString() });
         checkSigned(file, judgeBase()?.key);
-        emitEvent({ type: 'approval.proposal', agent: by, task, msg: `${by} approved ${task}'s protected config change(s) (${part.changes.map((c) => c.file).join(', ')}): ${note.slice(0, 200)}` });
+        emitEvent({ type: 'approval.proposal', agent: by, task, msg: `${by} approved ${task}'s protected config change(s) (${part.changes.map((c) => c.file).join(', ')}): ${note.slice(0, 200)}`, meta: whoActed(by, { kind: 'protected' }) });
         console.log(`Approved ${task}'s protected config change(s). Commit ${file} to the studio's main branch: the merge train applies the proposal when the lane lands (or npm run task -- train config ${task} if it is held on main). A different value needs a new approval.`);
       }).catch((e) => { console.error(e.message); process.exit(1); });
     } else if (cmd === 'tests' || cmd === 'hooks') {

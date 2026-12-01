@@ -3,7 +3,7 @@
  * harness/upgrade-guard.mjs — commits the board before a harness upgrade, never stashes it, and merges the update.
  *   npm run upgrade -- --check      exit 1 while a board file is uncommitted; also names stashes with board changes
  *   npm run upgrade -- --snapshot   copy the board files to .studio/board-snapshots/<time>/ (gitignored), then check
- *   npm run upgrade -- --merge <ref> --by <person> [--permission "…"] [--golden-reason "<why>"] [--during-train] [--not-main] [--no-fetch]
+ *   npm run upgrade -- --merge <ref> --by <person> [--permission "…"] [--golden-reason "<why>"] [--during-train --why "<why now>"] [--not-main] [--no-fetch]
  *       needs --check to pass; fetches a <remote>/<branch> first; backs up as backup/pre-<version>; merges through the hooks
  *   npm run upgrade -- --restore-stash <sha> --by <person>   three-way merges a stash's board files back, keeps it
  *   npm run upgrade -- --rollback --by <person> [--permission "…"]   revert the last update's merge commit, no reset
@@ -397,7 +397,7 @@ export function remoteRef(root, ref) {
 }
 
 /** `--merge` (see the header; `cont` = --continue). Returns { ok, code, lines, commit?, backup?, conflicts? }. */
-export async function upgradeMerge({ ref, by, permission = '', goldenReason = '', cont = false, duringTrain = false, notMain = false, noFetch = false, root = ROOT, env = process.env, now = new Date(), deps = {} } = {}) {
+export async function upgradeMerge({ ref, by, permission = '', goldenReason = '', cont = false, duringTrain = false, why = '', notMain = false, noFetch = false, root = ROOT, env = process.env, now = new Date(), deps = {} } = {}) {
   const lines = [];
   const stop = (why, extra = {}) => ({ ok: false, code: 1, lines: [...lines, `[upgrade] Not merged: ${why}`], ...extra });
   if (!root || !repoRoot(root)) return stop('this isn\'t a git checkout; run it in the studio\'s main checkout');
@@ -431,8 +431,10 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
   if (!cont && git(['merge-base', '--is-ancestor', sha, 'HEAD'], root).status === 0) return { ok: true, code: 0, lines: [...lines, `[upgrade] ${branch} already has ${ref} (${sha.slice(0, 10)}): nothing to merge.`] };
 
   // 2.96: a train loads some modules late, so an upgrade under it leaves it on half of each version.
-  const trains = cont || duringTrain ? [] : runningTrains(root, env, now.getTime());
-  if (trains.length) return stop(`${trains.map((t) => `a ${t.kind === 'next' ? 'next (speculative)' : t.kind} train is running (train ${t.id || '?'}, pid ${t.pid}, since ${t.at ? t.at.slice(0, 16).replace('T', ' ') : 'a time not recorded'} UTC)`).join('; ')}. Nothing was merged. Wait for it to end (npm run lanes shows it), then run this again. To take the update anyway: add --during-train.`);
+  const running = cont ? [] : runningTrains(root, env, now.getTime());
+  const trains = duringTrain ? [] : running;
+  if (running.length && duringTrain && !String(why).trim()) return stop('--during-train takes the update under a running train only with the reason: add --why "<why now>" (it is recorded in the upgrade.merged event)');
+  if (trains.length) return stop(`${trains.map((t) => `a ${t.kind === 'next' ? 'next (speculative)' : t.kind} train is running (train ${t.id || '?'}, pid ${t.pid}, since ${t.at ? t.at.slice(0, 16).replace('T', ' ') : 'a time not recorded'} UTC)`).join('; ')}. Nothing was merged. Wait for it to end (npm run lanes shows it), then run this again. To take the update anyway: add --during-train --why "<why now>".`);
   if (!cont && !(rr && rr.branch === rr.main) && !(await releaseRefs(root, env)).has(ref)) lines.push('[upgrade] this is not main: a branch can still change and its online checks may not have finished');
   // The scorecard just before the update (.studio/upgrades/<from>-to-<to>.json; kept on --continue).
   const snap = await beforeSnapshot({ root, from, to, ref, sha, by, env, now });
@@ -475,7 +477,7 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
   await emit(root, {
     type: 'upgrade.merged', agent: String(by).trim().slice(0, 60),
     msg: `harness update ${ref} (${from} -> ${to}) merged into ${branch} as ${commit.slice(0, 10)} for ${String(by).trim()}${who.permission ? ` (recorded by ${who.recordedBy} on their permission: "${who.permission.slice(0, 120)}")` : ''}; backup ${backup}`.slice(0, 600),
-    meta: { ref, sha, from, to, branch, backup, commit, by: String(by).trim().slice(0, 60), recordedBy: who.recordedBy, permission: who.permission || null, goldens: g.fromRef.length + g.combined.length, ...(snap.file ? { baseline: snap.file } : {}) },
+    meta: { ref, sha, from, to, branch, backup, commit, by: String(by).trim().slice(0, 60), recordedBy: who.recordedBy, permission: who.permission || null, goldens: g.fromRef.length + g.combined.length, ...(running.length ? { duringTrain: { why: String(why).trim().slice(0, 300), trains: running.map(({ kind, id, at }) => ({ kind, id, at })) } } : {}), ...(snap.file ? { baseline: snap.file } : {}) },
   });
   // 3.0: the first train of each kind on the new harness is a trial (harness/upgrade-trial.mjs, from the merged tree).
   try {
@@ -865,7 +867,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
   if (a.includes('--help') || a.includes('-h')) {
     console.log([
       'Usage: npm run upgrade -- --check | --snapshot   (before taking a harness update: the board must be committed, never stashed)',
-      '       npm run upgrade -- --merge <ref> --by <person> [--permission "<their words or a link>"] [--golden-reason "<why>"] [--continue] [--during-train] [--not-main] [--no-fetch]',
+      '       npm run upgrade -- --merge <ref> --by <person> [--permission "<their words or a link>"] [--golden-reason "<why>"] [--continue] [--during-train --why "<why now>"] [--not-main] [--no-fetch]',
       '         (2.97: a <remote>/<branch> is fetched first; a branch other than the remote\'s main needs --not-main; --no-fetch merges the copy here)',
       '       npm run upgrade -- --restore-stash <sha> --by <person>',
       '       npm run upgrade -- --rollback --by <person> [--permission "<their words or a link>"]   (2.71.1: reverts the last update\'s merge; never resets or deletes)',
@@ -935,7 +937,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
     process.exit(0);
   }
   if (a.includes('--merge')) {
-    show(await upgradeMerge({ ref: flag('--merge'), by: flag('--by'), permission: flag('--permission') || '', goldenReason: flag('--golden-reason') || '', cont: a.includes('--continue'), duringTrain: a.includes('--during-train'), notMain: a.includes('--not-main'), noFetch: a.includes('--no-fetch') }));
+    show(await upgradeMerge({ ref: flag('--merge'), by: flag('--by'), permission: flag('--permission') || '', goldenReason: flag('--golden-reason') || '', cont: a.includes('--continue'), duringTrain: a.includes('--during-train'), why: flag('--why') || '', notMain: a.includes('--not-main'), noFetch: a.includes('--no-fetch') }));
   }
   if (a.includes('--rollback')) {
     show(await upgradeRollback({ by: flag('--by'), permission: flag('--permission') || '' }));
