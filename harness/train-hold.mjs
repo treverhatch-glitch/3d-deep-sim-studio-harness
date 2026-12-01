@@ -59,7 +59,7 @@ export async function holdLane(root, { task, engine = null, why = '', until = nu
   const { setHold } = await import('./task-hold.mjs');
   setHold(task, { trainHold: { by: who, why: reason, at: new Date(now).toISOString(), engine: where, ...(stamp ? { until: stamp } : {}) } });
   const msg = `${who} held ${task} off the ${where} train${stamp ? ` until ${clock(stamp)}` : ''}: ${reason}`;
-  try { emitEvent({ type: 'task.train.hold', agent: who, task, to: 'producer', status: 'warn', msg, meta: { engine: where, until: stamp, why: reason } }); } catch { /* the hold stands */ }
+  try { emitEvent({ type: 'task.train.hold', agent: who, task, to: 'producer', status: 'warn', msg, meta: { engine: where, until: stamp, why: reason, ...(await import('./beta-mode.mjs')).whoActed(who, { env, root }) } }); } catch { /* the hold stands */ }
   return { ok: true, message: `${task} is held: every ${where} train leaves it out, it keeps its place in the queue and its builders may still work on it${stamp ? `; it lifts by itself at ${clock(stamp)}` : ''}. npm run task -- train release ${task} --by <name> lifts it.` };
 }
 

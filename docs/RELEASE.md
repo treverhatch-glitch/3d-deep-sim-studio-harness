@@ -173,7 +173,7 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    board with `--no-verify`. It waits up to `STUDIO_UPGRADE_LOCK_WAIT_MS` (120000) for the board lock.
 3. Other uncommitted work: commit it on a branch, or set it aside with a named stash
    (`git stash push -u -m "<unique-tag>" -- <paths>`) that leaves `studio/` out. Never `git stash` the whole checkout.
-4. **Merge:** `npm run upgrade -- --merge <ref> --by <you>`. **Not during a train (2.96):** it refuses while a web or engine train runs (a train loads some modules late, so it would run half of each version), saying which train and since when; `--during-train` takes the update anyway. 2.97: a `<remote>/<branch>` is fetched from its remote first, and the merge says what it takes (short id, date,
+4. **Merge:** `npm run upgrade -- --merge <ref> --by <you>`. **Not during a train (2.96):** it refuses while a web or engine train runs (a train loads some modules late, so it would run half of each version), saying which train and since when; `--during-train --why "<reason>"` takes the update anyway (3.3: the reason and the trains are recorded in the `upgrade.merged` event). 2.97: a `<remote>/<branch>` is fetched from its remote first, and the merge says what it takes (short id, date,
    subject); a fetch that fails merges nothing (`--no-fetch` merges the copy that is here). A branch other than the remote's
    main (or the ref the upgrade watcher watches) is refused: add `--not-main` if you mean it. A local branch or a commit id
    needs neither. After it: `npm run agent -- smoke` proves each start path. **Running processes (2.86):** nothing running is stopped. A

@@ -65,7 +65,7 @@ import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
-import { stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
+import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
@@ -1476,12 +1476,13 @@ export function releaseLane(root, task, { by, permission = '', env = process.env
   if (!r.ok) return r;
   const e = r.entry;
   keepRelease(root, task, e.released); // survives the lane leaving and re-entering the queue at this head
-  if (si.ok) recordStandInUse(si, { kind: 'release', task, msg: `${si.who} released ${task} (tier ${e.held.tier}) for the merge train in beta mode, at ${String(e.head).slice(0, 8)}`, why: e.held.why });
-  else if (dg.ok) recordUse(dg, { action: 'train-release', task, detail: `tier ${e.held.tier} at ${String(e.head).slice(0, 8)}` });
-  if (ba.ok) recordBetaUse(ba, { action: 'train-release', subject: task, why: e.held.why });
+  const act = actId();
+  if (si.ok) recordStandInUse(si, { act, kind: 'release', task, msg: `${si.who} released ${task} (tier ${e.held.tier}) for the merge train in beta mode, at ${String(e.head).slice(0, 8)}`, why: e.held.why });
+  else if (dg.ok) recordUse(dg, { act, action: 'train-release', task, detail: `tier ${e.held.tier} at ${String(e.head).slice(0, 8)}` });
+  if (ba.ok) recordBetaUse(ba, { act, action: 'train-release', subject: task, why: e.held.why });
   emitEvent({ type: 'task.train.released', agent: e.released.recordedBy || e.released.by, task, to: e.agent, status: 'ok', msg: `${task} (tier ${e.held.tier}: ${String(e.held.why).slice(0, 200)}) released for the merge train by ${dg.autonomous ? `${dg.agent} in autonomous mode (allowed by ${e.released.by}; on the review list)` : e.released.by}${dg.autonomous ? '' : e.released.recordedBy ? ` (recorded by ${e.released.recordedBy} on ${e.released.by}'s permission: "${e.released.permission.slice(0, 120)}")` : ''}, at ${String(e.head).slice(0, 8)}`.slice(0, 600), meta: { by: e.released.by, head: e.head, tier: e.held.tier, ...(e.released.permission ? { permission: e.released.permission, recordedBy: e.released.recordedBy } : {}), ...(dg.autonomous ? { autonomous: true } : {}) } });
   // One record in the decision log (harness/decisions.mjs).
-  logDecision({ action: 'train-release', subject: task, by: dg.ok ? dg.agent : e.released.by, as: si.ok ? 'beta' : asOf(dg.ok ? dg : { via: rec?.via, permission: e.released.permission }), why: `tier ${e.held.tier}: ${e.held.why}`, evidence: `${e.held.rerecord ? `${rerecordEvidence(e.held)}; ` : ''}${e.held.tier} at ${String(e.head).slice(0, 8)}`, undo: { kind: 'rehold-lane', task, head: e.head, text: `npm run decisions -- revert <id> (holds ${task} again if it hasn't landed; else files a revert task)` }, root });
+  logDecision({ action: 'train-release', subject: task, by: dg.ok ? dg.agent : e.released.by, as: si.ok ? 'beta' : asOf(dg.ok ? dg : { via: rec?.via, permission: e.released.permission }), why: `tier ${e.held.tier}: ${e.held.why}`, evidence: `${e.held.rerecord ? `${rerecordEvidence(e.held)}; ` : ''}${e.held.tier} at ${String(e.head).slice(0, 8)}`, undo: { kind: 'rehold-lane', task, head: e.head, text: `npm run decisions -- revert <id> (holds ${task} again if it hasn't landed; else files a revert task)` }, root, act, actor: dg.ok ? dg.agent : e.released.by, onBehalfOf: dg.ok ? dg.owner : null });
   return { ok: true, entry: e, message: `${task} is released (tier ${e.held.tier}: ${e.held.why}) by ${e.released.by}${e.released.recordedBy ? `, recorded by ${e.released.recordedBy}` : ''}, for ${String(e.head).slice(0, 8)}. It lands with the next train (npm run task -- train); new commits on the lane need a new release.` };
 }
 
@@ -1776,7 +1777,7 @@ function waitActions(root, waits, { id, by, dryRun, res, log, deps = {} }) {
       res.dropped.push({ task: lane.task, why });
       if (dryRun) continue;
       if (lane.fromQueue) dequeue(root, lane.task);
-      ev('dropped', id, `${lane.task} handed back: ${why}`, { task: lane.task, agent: by, to: lane.agent, status: 'blocked', meta: { deps: true } });
+      ev('dropped', id, `${lane.task} handed back: ${why}`, { task: lane.task, agent: by, to: lane.agent, status: 'blocked', meta: { deps: true, cause: 'other', head: lane.head || null } });
       if (!lane.own) {
         try { if (lane.branch) rememberTaskBranch(lane.task, lane.branch); } catch {}
         try { deps.handBack?.(lane, `Not landed by merge train ${id}: ${why}`, { cause: /\b(EPERM|EBUSY)\b/.test(String(why)) ? 'infra' : 'red' }); } catch (e) { log(`[train] ${id}: could not hand ${lane.task} back: ${e.message}`); }
@@ -2166,14 +2167,14 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
   if (!lanes.length) { res.message = res.held.length ? `No lane can land now: ${res.held.map((h) => `${h.task} needs the owner (tier ${h.tier})`).join('; ')}.` : 'No lane is waiting to land (the train queue is empty: task done <ID> --train adds one).'; return res; }
   ev('start', id, `${lanes.length} lane(s): ${lanes.map((l) => l.task).join(', ')}${dryRun ? ' (dry run)' : ''}`, { agent: by, meta: { lanes: lanes.map((l) => l.task), dryRun, ...(lanes.some((l) => l.rider) ? { riders: lanes.filter((l) => l.rider).map((l) => l.task) } : {}) } });
   (await import('./hotspots.mjs')).trainStart(root, lanes, log, id);
-  const drop = (lane, why, { handBack = true, infra = false, cause = null } = {}) => {
+  const drop = (lane, why, { handBack = true, infra = false, cause = null, as = null } = {}) => {
     // Why the lane left, as a field the hand-back cap counts by (handBackCount): 'red' (its own check failed),
     // 'conflict', or 'infra' (the harness or the machine: a copy made again, a dead train, EPERM). Never read from prose.
     const why0 = cause || (infra || /\b(EPERM|EBUSY)\b/.test(String(why)) || INFRA_HANDBACK.test(String(why)) ? 'infra' : 'red');
     res.dropped.push({ task: lane.task, why });
     if (dryRun) return;
     if (queued || lane.fromQueue) dequeue(root, lane.task);
-    ev('dropped', id, `${lane.task} handed back: ${why}`, { task: lane.task, agent: by, to: lane.agent, status: 'blocked', ...(why0 === 'infra' ? { meta: { infra: true } } : {}) });
+    ev('dropped', id, `${lane.task} handed back: ${why}`, { task: lane.task, agent: by, to: lane.agent, status: 'blocked', meta: { cause: dropCause(as || (why0 === 'infra' ? 'infra' : null), why0, handBack), head: lane.head || null, ...(why0 === 'infra' ? { infra: true } : {}) } });
     if (handBack && !lane.own) {
       try { if (lane.branch) rememberTaskBranch(lane.task, lane.branch); } catch {}
       // A train red is a round of the lane's task (harness/round-cap.mjs); red twice in a row on one failure adds
@@ -2274,9 +2275,9 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     if (c.tier === 'C' && !released) { hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'C', c.why.join('; '), c.rerecord ? { rerecord: c.rerecord } : {}); continue; }
     if (c.needs.goldenReason.length) {
       const mis = misplacedTrailers(root, tip0, now.head, 'Golden-Reason'); // the line may be there, but not as a trailer
-      drop(lane, `it is tier B and moves goldens (${c.needs.goldenReason.slice(0, 3).join(', ')}) with no Golden-Reason trailer on its commits: say why the recorded answers changed (git commit --amend, or a new commit, with -m "Golden-Reason: <why>"), then task done again${mis.length ? `. ${misplacedTrailerText(mis, 'Golden-Reason')}` : ''}`); continue;
+      drop(lane, `it is tier B and moves goldens (${c.needs.goldenReason.slice(0, 3).join(', ')}) with no Golden-Reason trailer on its commits: say why the recorded answers changed (git commit --amend, or a new commit, with -m "Golden-Reason: <why>"), then task done again${mis.length ? `. ${misplacedTrailerText(mis, 'Golden-Reason')}` : ''}`, { as: 'rules' }); continue;
     }
-    if (c.needs.pinMoves.length) { drop(lane, `it is tier B and changes pinned expectations (${c.needs.pinMoves.slice(0, 3).join(', ')}) with no Pin-Moves trailer on its commits: declare the pins it moves ("Pin-Moves: <pin>"), then task done again`); continue; }
+    if (c.needs.pinMoves.length) { drop(lane, `it is tier B and changes pinned expectations (${c.needs.pinMoves.slice(0, 3).join(', ')}) with no Pin-Moves trailer on its commits: declare the pins it moves ("Pin-Moves: <pin>"), then task done again`, { as: 'rules' }); continue; }
     if (c.tier === 'B' && !released) {
       const n = (deps.handBacks || handBackCount)(lane.task);
       if (n > maxHandBacks()) {
@@ -2301,7 +2302,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     // harness predates the train: out of the queue, nobody's claim touched. Any other refusal (hooks, protected files,
     // secrets, done-check) is handed back with its message.
     if (!pre.ok && pre.error === 'uncommitted') { defer(lane, pre.message || 'uncommitted work in its copy'); continue; }
-    if (!pre.ok) { drop(lane, pre.message || 'its checks failed', { handBack: !['locked', 'not-found', 'old-harness'].includes(pre.error) }); continue; }
+    if (!pre.ok) { drop(lane, pre.message || 'its checks failed', { as: 'own-tests', handBack: !['locked', 'not-found', 'old-harness'].includes(pre.error) }); continue; }
     if (pre.head && pre.head !== now.head) { drop(lane, 'its copy changed while it was checked; queue it again', { handBack: false }); continue; }
     const main = mainBranch(root);
     const ahead = Number(out(git(root, 'rev-list', '--count', `refs/heads/${main}..${now.head}`))) || 0;
@@ -2355,7 +2356,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
       let built = buildInOrder(sc, tip, set, { id, unionFiles }, depInfo);
       for (const l of built.depWait) defer(l, l.why);
       if (!dryRun) (await import('./hotspots.mjs')).noteTrainConflicts(root, tip, built, { id, log });
-      for (const l of built.conflictMain) drop(l, `${l.why}. Merge it into your copy (git merge ${main}), resolve the conflicts, commit, run npm run verify, then task done again`);
+      for (const l of built.conflictMain) drop(l, `${l.why}. Merge it into your copy (git merge ${main}), resolve the conflicts, commit, run npm run verify, then task done again`, { as: 'conflict' });
       for (const l of built.deferred) defer(l, l.why);
       set = built.included;
       if (dryRun) {
@@ -2398,7 +2399,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
           if (!set.length) break;
           built = buildInOrder(sc, tip, set, { id, unionFiles }, depInfo);
           for (const l of built.depWait) defer(l, l.why);
-          for (const l of built.conflictMain) drop(l, l.why);
+          for (const l of built.conflictMain) drop(l, l.why, { as: 'conflict' });
           for (const l of built.deferred) defer(l, l.why);
           set = built.included;
           if (!set.length) break;
@@ -2417,7 +2418,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
         res.round = round + 1;
         if (round > 0) { built = buildInOrder(sc, tip, set, { id, unionFiles }, depInfo); for (const l of built.depWait) defer(l, l.why); }
         if (round > 0 && (built.conflictMain.length || built.deferred.length || built.depWait.length)) {
-          for (const l of built.conflictMain) drop(l, l.why);
+          for (const l of built.conflictMain) drop(l, l.why, { as: 'conflict' });
           for (const l of built.deferred) defer(l, l.why);
           set = built.included;
           if (!set.length) break;
@@ -2551,7 +2552,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
         const alone = [];
         for (const l of set) {
           const b1 = buildIntegration(sc, tip, [l], { id, unionFiles });
-          if (!b1.included.length) { drop(l, (b1.conflictMain[0] || b1.deferred[0])?.why || 'it no longer merges onto main'); continue; }
+          if (!b1.included.length) { drop(l, (b1.conflictMain[0] || b1.deferred[0])?.why || 'it no longer merges onto main', { as: 'conflict' }); continue; }
           const v1 = verifyTree(sc, { id, n: res.verifies + 1, tree: b1.tree, changed: changedVs(sc.dir, tip, b1.head), all: Boolean(l.all), seen, tasks: [l.task], log });
           if (!v1.cached && !v1.reused) res.verifies += 1;
           if (v1.reused) res.reused += 1;

@@ -346,3 +346,11 @@ export const inside = (child, parent) => { const r = path.relative(parent, child
 
 // A UTC stamp for ids and file names: 20261201-093500.
 export const stampId = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+
+// A hand-back's cause in the fixed words of its event (meta.cause): `as` when the call site knows, else the recorded cause.
+const CAUSES = ['land-red', 'rules', 'compile', 'conflict', 'empty', 'own-tests', 'target', 'infra'];
+const CAUSE_OF = { precheck: 'own-tests', 'pre-queue': 'own-tests', red: 'land-red', evidence: 'land-red', capped: 'land-red', ratchet: 'land-red', 'queue-compile': 'compile' };
+export const dropCause = (as, cause, handBack = true) => [as, CAUSE_OF[cause] || cause, handBack ? 'land-red' : 'other'].find((c) => CAUSES.includes(c)) || 'other';
+
+// One id for one act, written on every record of it (an event and its decision, meta.act).
+export const actId = () => `A-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;

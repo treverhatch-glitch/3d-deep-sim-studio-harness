@@ -183,7 +183,7 @@ export async function recheckQueue(root, engine = 'unity', { by = `${engine}-tra
     const words = ut.noCompileText(x, { target: L, engine, cc, where: 'queued ahead of it' });
     const note = `Not landed: once ${L} moved to ${short(tip)}, the waiting lanes were compiled together (the queue compile) and ${x.lane.task} ${words}`;
     ut.dequeueUnity(root, x.lane.task, engine);
-    try { emitEvent({ type: `task.train.${engine}.dropped`, agent: by, task: x.lane.task, to: e.agent || undefined, status: 'blocked', track: `engine:${engine}`, msg: `queue compile: ${x.lane.task} handed back: it does not compile ${x.with.length ? `with ${tasksOf(x.with)}` : `on ${L}`} (the newest of them)`.slice(0, 600), meta: { check: 'queue-compile', cause: 'queue-compile', engine, target: tip, with: x.with.map((l) => l.task), files: (x.files || []).slice(0, 10) } }); } catch { /* the state file says it */ }
+    try { emitEvent({ type: `task.train.${engine}.dropped`, agent: by, task: x.lane.task, to: e.agent || undefined, status: 'blocked', track: `engine:${engine}`, msg: `queue compile: ${x.lane.task} handed back: it does not compile ${x.with.length ? `with ${tasksOf(x.with)}` : `on ${L}`} (the newest of them)`.slice(0, 600), meta: { check: 'queue-compile', cause: 'queue-compile', head: x.lane.head, engine, target: tip, with: x.with.map((l) => l.task), files: (x.files || []).slice(0, 10) } }); } catch { /* the state file says it */ }
     try { await handBack?.({ ...e, head: x.lane.head }, note, { cause: 'queue-compile' }); } catch { /* the event and the state stand */ }
     res.handed.push({ task: x.lane.task, with: x.with.map((l) => l.task) });
     st.out.push({ task: x.lane.task, with: x.with.map((l) => l.task), at: new Date().toISOString() });
