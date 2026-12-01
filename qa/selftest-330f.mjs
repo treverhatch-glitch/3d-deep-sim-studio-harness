@@ -34,14 +34,19 @@ export async function selftest330F({ dir, report, tmpRoot }) {
     busy.run === false && /handed in/.test(busy.why) && quiet.run === true && quiet.parts.length === 1, JSON.stringify({ busy, quiet })]);
 
   // 20:00 UTC is 03:00 in Bangkok, 10:00 UTC is 17:00.
-  rec({ at: '2026-11-25T00:00:00Z', id: 'old', handedAt: '2026-12-01T19:55:00Z' });
-  const at = (iso, cfg) => T.fullLandNow(R, 'unity', cfg, { lanes: 0, env, now: Date.parse(iso) });
+  rec({ at: '2026-11-25T00:00:00Z', id: 'old', minutes: 90, handedAt: '2026-12-01T19:55:00Z' });
+  const at = (iso, cfg, lanes = 0) => T.fullLandNow(R, 'unity', cfg, { lanes, env, now: Date.parse(iso) });
   const win = { fullLandWhen: '01:00-05:00' };
   const wrap = { fullLandWhen: '22:00-06:00' };
-  await guard('3.30 (f3) quiet window 01:00-05:00 in Asia/Bangkok: runs at 03:00 local, not at 17:00 local (a hand-in 5 min before 03:00 does not matter: the window is the rule); a window across midnight (22:00-06:00) holds 03:00 and not 17:00', () => [
-    at('2026-12-01T20:00:00Z', win).run === true && at('2026-12-01T10:00:00Z', win).run === false && at('2026-12-01T20:00:00Z', wrap).run === true && at('2026-12-01T10:00:00Z', wrap).run === false
-      && /quiet window/.test(at('2026-12-01T10:00:00Z', win).why),
-    JSON.stringify([at('2026-12-01T20:00:00Z', win).why, at('2026-12-01T10:00:00Z', win).why])]);
+  const inWin = at('2026-12-01T20:00:00Z', win, 3);
+  await guard('3.30 (f3a) quiet window 01:00-05:00 in Asia/Bangkok, 03:00 local, due, 3 lanes waiting, the usual 90 min fit before 05:00: it starts; a window across midnight (22:00-06:00) too (fails before this change: a window needed an empty queue)', () => [
+    inWin.run === true && at('2026-12-01T20:00:00Z', wrap, 3).run === true, JSON.stringify(inWin)]);
+  rec({ at: '2026-11-25T00:00:00Z', id: 'old', minutes: 228 });
+  const nofit = at('2026-12-01T20:00:00Z', win, 3);
+  const out3 = at('2026-12-01T10:00:00Z', win, 3);
+  const outIdle = at('2026-12-01T10:00:00Z', win, 0);
+  await guard('3.30 (f3b) the usual 228 min do not fit before 05:00 (03:00 local): no start and it says why; outside the window (17:00 local) with 3 lanes: no start; outside it with an empty queue and nothing handed in: the idle rule starts it', () => [
+    nofit.run === false && nofit.noFit === true && /the usual 228 min do not fit before 05:00/.test(nofit.why) && out3.run === false && outIdle.run === true, JSON.stringify({ nofit, out3, outIdle })]);
 
   // A train is running its full run; a lane is handed in: it is queued, and the status line says when the run ends.
   fs.mkdirSync(path.join(R, '.studio', 'locks'), { recursive: true });

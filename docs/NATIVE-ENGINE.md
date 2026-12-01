@@ -613,14 +613,18 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   run, killed), is a try: the next try is not before `backoffHours` (default 12). The record keeps every try (time,
   part, minutes, outcome); `train status` and `engine rules show` print "Daily full land run: the next try is not
   before ... (why)" and the parts green so far. A train with nothing to do says why the full run did not start.
-- **When it runs (3.30).** Never while a lane waits, overdue or not: past `engines.<x>.fullLandMaxHours` (default
-  twice `fullLandHours`) it pages once (a `full_land` event, "the full run is overdue ... the queue has not been empty")
-  and waits. With an empty queue (the Line Producer starts a train for it) it runs every missing part once
-  `engines.<x>.fullLandWhen` allows: `"idle"` (default) when nothing was handed in for 30 minutes, or a quiet window
-  `"HH:MM-HH:MM"` in the studio's zone (`STUDIO_TZ`). Its event and `train status` say the usual minutes before it starts.
-  A lane handed in while it runs is queued, the full run is not stopped, and `train status` says when it should end;
-  `train cancel` ends it like any train. Never while it backs off. When the full rules run is owed too, it goes first.
-  `fullLandNow` in `harness/unity-train.mjs` answers "would a full run start now, and why not".
+- **When it runs (3.30).** Never ahead of a waiting lane, overdue or not, unless the studio names a quiet window:
+  past `engines.<x>.fullLandMaxHours` (default twice `fullLandHours`) it pages once (a `full_land` event that says to set
+  `engines.<x>.fullLandWhen`; there is no command to start it by hand) and waits. `fullLandWhen` is `"idle"` (default) or
+  `"HH:MM-HH:MM"` in the studio's zone (`STUDIO_TZ`). Idle: with an empty queue, once nothing was handed in for 30 minutes,
+  it runs every missing part (the Line Producer starts a train for it). A window: inside it a due run starts at the start of
+  a train, lanes waiting or not, whole; the lanes stay queued and the same train takes them after it (their rules check runs
+  its own stage if the full run moved the target). It starts only if the stored usual time fits before the window closes (or
+  none is on record); otherwise a `full_land` warn says once per window "the usual N min do not fit before HH:MM". Outside
+  the window it follows the idle rule. Its start event and `train status` say the usual minutes; a lane handed in while it
+  runs is queued, the run is not stopped, and `train status` says when it should end. `train cancel` ends it like any train.
+  Never while it backs off. When the full rules run is owed too, it goes first. `fullLandNow` in `harness/unity-train.mjs`
+  answers "would a full run start now, and why not".
 - **The target's own red in the full run (2.85).** A full run is the one run that sees every test, so it also sees
   what the target already fails. From 2.86 it runs on the target alone, so every failing test it names is the
   target's own: the names go to `.studio/train/<x>-full-baseline.json` (`{ at, target, failing, source }`) and the

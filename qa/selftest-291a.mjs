@@ -175,6 +175,39 @@ console.log(JSON.stringify({ row: rows.find((x) => x.engine === 'unity') || null
       J({ r2, runs2 })]);
   }
 
+  // ================= 3.30 (f3): a quiet window the studio names starts the full run first, lanes waiting =================
+  {
+    const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
+    const win = `${hhmm(Date.now() - 3600000)}-${hhmm(Date.now() + 3 * 3600000)}`;
+    const setRec = (minutes) => { fs.mkdirSync(engineDir, { recursive: true }); fs.writeFileSync(path.join(engineDir, 'unity-full-land.json'), JSON.stringify({ at: hoursAgo(30), id: 'old', minutes })); };
+    resetState();
+    const E = engineRepo({ 'feat/a': { 'a.txt': 'a\n' } });
+    const ctl = path.join(T, 'ctl-window-fits');
+    setEngines({ unity: cfgFor(E, ctl, { fullLandWhen: win }) });
+    setRec(42);
+    queue(E, [['T-003', 'feat/a']]);
+    const r = probe(TRAIN, { ...LAND24, STUDIO_TZ: 'UTC' });
+    const runs = runsOf(ctl);
+    const fe = evs(/^task\.train\.unity\.full_land$/);
+    await guard('3.30 (f3a) inside the named window, full run due (30 h), a lane queued, the usual 42 min fit: the full run starts first (whole, on the target alone), its event carries the 42 min, then the lane lands in the same train (fails before this change: a due run never started with a lane waiting)', () => [
+      runs.length === 2 && runs[0].landFull === '1' && runs[0].probe === '1' && runs[1].landFull === null && runs[1].srcs.join() === 'feat/a' && r.landed?.join() === 'T-003' && fe.some((e) => e.meta?.minutes === 42 && e.meta?.alone === true),
+      J({ r, runs, fe: fe.map((e) => e.meta) })]);
+    resetState();
+    const E2 = engineRepo({ 'feat/a': { 'a.txt': 'a\n' } });
+    const ctl2 = path.join(T, 'ctl-window-nofit');
+    setEngines({ unity: cfgFor(E2, ctl2, { fullLandWhen: win }) });
+    setRec(400);
+    queue(E2, [['T-004', 'feat/a']]);
+    probe(TRAIN, { ...LAND24, STUDIO_TZ: 'UTC' });
+    queue(E2, [['T-005', 'feat/a']]);
+    const r2 = probe(TRAIN, { ...LAND24, STUDIO_TZ: 'UTC' });
+    const runs2 = runsOf(ctl2);
+    const fe2 = evs(/^task\.train\.unity\.full_land$/);
+    await guard('3.30 (f3b) inside the window but the usual 400 min do not fit before it closes: no full run, the lanes land, and the reason is said once across two trains', () => [
+      runs2.every((x) => x.landFull === null) && fe2.length === 1 && fe2[0].meta?.noFit === true && /do not fit before/.test(fe2[0].msg),
+      J({ r2, runs2, fe2: fe2.map((e) => e.msg) })]);
+  }
+
   // ================= 1b. the full rules run is owed, not made the batch's check =================
   {
     resetState();

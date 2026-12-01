@@ -697,24 +697,30 @@ function fullLandTodo(root, engine, cfg, tree) {
   return todo.length ? todo : parts;
 }
 /**
- * 3.30 (f): would a full land run start now, and why not? { run, parts, why, due }. Never while a lane waits (overdue it only
- * pages, once). engines.<x>.fullLandWhen: "idle" (default: nothing handed in for FULL_IDLE_MIN) or "HH:MM-HH:MM" (a quiet
- * window in the studio's zone). Never while it backs off.
+ * 3.30 (f): would a full land run start now, and why not? { run, parts, why, due, noFit }. engines.<x>.fullLandWhen:
+ * "HH:MM-HH:MM" (studio zone): inside it a due run starts at the start of a train, lanes waiting or not, if the usual time
+ * fits before the window closes (or none is on record). Otherwise never with a lane waiting; on an empty queue once nothing was
+ * handed in for FULL_IDLE_MIN. Never while it backs off.
  */
 const FULL_IDLE_MIN = 30;
 export function fullLandNow(root, engine, cfg = {}, { lanes = 0, tree = null, env = process.env, now = Date.now(), start = false } = {}) {
   const due = fullLandDue(root, engine, cfg, env, now, { start });
   if (!due.why) return { run: false, due, why: due.wait ? `it backs off until ${due.wait.until.slice(0, 16)} UTC: ${due.wait.why}` : 'it is not due' };
-  if (lanes) return { run: false, due, why: `${lanes} lane(s) wait, so it waits for an empty queue` };
+  const rec = readJson(fullLandFile(root, engine)) || {};
   const win = /^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/.exec(String(cfg.fullLandWhen ?? '').trim());
   if (win) {
     const zone = studioZone(env).zone;
     const [from, to] = win.slice(1).map((t) => parseUntil(t, { now, zone }).ms);
-    if (!(to < from)) return { run: false, due, why: `it waits for its quiet window ${win[0]} (${zone}; engines.${engine}.fullLandWhen)` };
-  } else {
-    const handed = Date.parse((readJson(fullLandFile(root, engine)) || {}).handedAt || '');
-    if (now - handed < FULL_IDLE_MIN * 60000) return { run: false, due, why: `a lane was handed in at ${new Date(handed).toISOString().slice(0, 16)} UTC: it waits until nothing came in for ${FULL_IDLE_MIN} min` };
+    if (to < from) {
+      const parts = fullLandTodo(root, engine, cfg, tree);
+      const usual = parts.reduce((n, p) => n + (Number(rec.partMin?.[partKey(p)] ?? (p ? 0 : rec.minutes)) || 0), 0);
+      if (usual && now + usual * 60000 > to) return { run: false, due, noFit: true, windowEnd: new Date(to).toISOString(), why: `the usual ${usual} min do not fit before ${win[2]} (engines.${engine}.fullLandWhen)` };
+      return { run: true, due, parts, why: due.why };
+    }
   }
+  if (lanes) return { run: false, due, why: `${lanes} lane(s) wait, so it waits for an empty queue${win ? ` or its quiet window ${win[0]}` : ''}` };
+  const handed = Date.parse(rec.handedAt || '');
+  if (now - handed < FULL_IDLE_MIN * 60000) return { run: false, due, why: `a lane was handed in at ${new Date(handed).toISOString().slice(0, 16)} UTC: it waits until nothing came in for ${FULL_IDLE_MIN} min` };
   return { run: true, due, parts: fullLandTodo(root, engine, cfg, tree), why: due.why };
 }
 /**
@@ -1144,6 +1150,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const fullNow = dryRun ? { run: false, due: { why: '' } } : fullLandNow(root, engine, s.cfg, { lanes: lanes.length, env, start: true });
   const fullDue = fullNow.due;
   const fullFirst = fullNow.run;
+  // The usual time does not fit the window: said once per window.
+  if (fullNow.noFit) { const f0 = fullLandFile(root, engine); const r0 = readJson(f0) || {}; if (r0.fitTold !== fullNow.windowEnd) { log(`[unity-train] ${id}: the daily full run does not start: ${fullNow.why}`); try { writeJson(f0, { ...r0, fitTold: fullNow.windowEnd }); } catch { /* said again next time */ } ev('full_land', id, `the daily full run does not start: ${fullNow.why}; it waits for the next window`, { agent: by, to: 'producer', status: 'warn', meta: { why: fullDue.why, noFit: true, windowEnd: fullNow.windowEnd } }); } }
   const rulesFirst = Boolean(owed0.why && !lanes.length);
   if (owed0.blocked) log(`[unity-train] ${id}: the full rules run is owed (${owed0.blocked.owed}) but was ${owed0.blocked.status} on ${target} at ${short(owed0.blocked.tip)} (${String(owed0.blocked.at).slice(0, 16)}) and the rules tests see no change since: not run again yet`);
   if (!lanes.length && !fullFirst && !rulesFirst) { res.message = `${queued.length ? `No ${L} branch for this train (${sel.why}).` : `No ${L} branch is waiting to land (task done <ID> --train on a ${L}-track task queues one).`}${fullDue.wait || fullDue.why ? ` The daily full land run does not start: ${fullNow.why}.` : ''}`; return finish(); }
@@ -1154,11 +1162,11 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   if (formed.repicked) { sel = formed.sel; lanes = formed.lanes; res.batch = sel.why; }
   if (sel.alone) res.alone = sel.alone;
   if (sel.waiting || formed.repicked) log(`[unity-train] ${id}: batch ${sel.why}`);
-  if (lanes.length && fullDue.overdue) {
+  if (lanes.length && fullDue.overdue && !fullFirst) {
     // Overdue never lets it go ahead of waiting lanes: one page per overdue stretch (the record's last pass is its key).
     const f0 = fullLandFile(root, engine); const rec0 = readJson(f0) || {};
     if (rec0.pagedFor !== (rec0.at || 'none')) {
-      const m = `the full run is overdue (older than ${fullDue.maxHours} h) and the queue has not been empty (${lanes.length} lane(s) wait): it waits for an empty queue (engines.${engine}.fullLandWhen)`;
+      const m = `the full run is overdue (older than ${fullDue.maxHours} h) and the queue has not been empty (${lanes.length} lane(s) wait): it waits for an empty queue. Set engines.${engine}.fullLandWhen to a quiet window ("HH:MM-HH:MM", studio time zone) and it starts at the first train inside it, even with lanes waiting; there is no command to start it by hand`;
       log(`[unity-train] ${id}: ${m}`);
       try { writeJson(f0, { ...rec0, pagedFor: rec0.at || 'none' }); } catch { /* paged again next time */ }
       ev('full_land', id, m, { agent: by, to: 'producer', status: 'warn', meta: { why: fullDue.why, tasks: lanes.map((l) => l.task), waits: 'empty-queue', overdue: true } });
@@ -1611,7 +1619,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         update({ stage: 'land', now: `${runText}: ${group.map((l) => l.task).join(', ') || `${target} alone`}${a ? ` (try ${a + 1})` : ''}`, runs: res.runs + 1, full: fullWhy ? { why: fullWhy, minutes: fullMin, ...(opts.part ? { part: opts.part } : {}) } : null });
         log(`[unity-train] ${id}: ${what}: ${alone ? `the target alone, no branch (${ref} at ${short(tip)}; STUDIO_LAND_PROBE=1)` : `${noLand ? 'run' : 'land'} ${group.map((l) => `${l.task} (${l.branch})`).join(', ')}`} on ${target} at ${short(tip)}${ref && !alone ? ` through ${ref}` : ''}${noLand && opts.retry?.tests?.length ? `; by name: ${opts.retry.tests.length} test(s), does not land` : noLand ? '; does not land' : ''}`);
         if (fullWhy) log(`[unity-train] ${id}: a full land run (${fullWhy}): the land command is not told the rules are green and gets no Edit Mode plan`);
-        if (fullWhy && a === 0 && !dryRun) ev('full_land', id, `the daily full run${opts.part ? `, part ${opts.part},` : ','} on ${target} alone with no branch (${fullWhy}), runs now: no lane waits${fullMin ? `, expect about ${fullMin} min` : ', no usual time on record yet'}; every test runs; its red goes to the target's own full-run failures`, { agent: by, to: 'producer', meta: { why: fullWhy, tasks: [], alone: true, ...(opts.part ? { part: opts.part } : {}), ...(fullMin ? { minutes: fullMin } : {}) } });
+        if (fullWhy && a === 0 && !dryRun) ev('full_land', id, `the daily full run${opts.part ? `, part ${opts.part},` : ','} on ${target} alone with no branch (${fullWhy}), runs now: ${lanes.length ? 'at the start of the train, inside its quiet window' : 'no lane waits'}${fullMin ? `, expect about ${fullMin} min` : ', no usual time on record yet'}; every test runs; its red goes to the target's own full-run failures`, { agent: by, to: 'producer', meta: { why: fullWhy, tasks: [], alone: true, ...(opts.part ? { part: opts.part } : {}), ...(fullMin ? { minutes: fullMin } : {}) } });
         // The Play Mode focus (engines.<x>.play.focus): a hint the land script may use. Never on a full land run; a retry of a red play stage
         // gets the selection of the run it repeats.
         const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playSelection({ changed: batchPaths(), cfg: s.cfg, full: false, fixtures: playFixtures(root, engine) }));
