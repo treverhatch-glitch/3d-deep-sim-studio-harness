@@ -2126,8 +2126,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     if (atClaim) for (const l of (await import('./lane-at-claim.mjs')).laneAtClaimLines(atClaim)) console.error(l);
-    // An engine task's worktree is the launcher's to make; a task started by hand (any engine task) gets it here: made once, on the target's tip.
-    try { if (engineTaskOf(started.id)) { const el = engineLaunch({ task: started.id, agent: whoAmI(flags), role: started.role }); if (el) console.error(el.error ? `Engine worktree: ${el.error}` : el.note); } } catch (e) { console.error(`Engine worktree: ${e.message}`); }
+    // An engine task's worktree is the launcher's to make; a task started by hand (an engine task with no branch of its own yet, and a target branch to cut from) gets it here: made once, on the target's tip.
+    try { const rec = engineTaskOf(started.id); if (rec && !rec.branch && engineTarget(rec.engine)?.cfg?.target) { const el = engineLaunch({ task: started.id, agent: whoAmI(flags), role: started.role }); if (el) console.error(el.error ? `Engine worktree: ${el.error}` : el.note); } } catch (e) { console.error(`Engine worktree: ${e.message}`); }
     if (started.brief) console.error(`Your brief: ${started.brief} (read it instead of the repo)\n${startSummary(started)}`);
     if (started.carried) console.error(`The earlier agent's commits on ${started.carried} are merged into your copy.`);
     if (started.mixedSkipped) console.error(`MIXED LANE NOT MERGED: ${started.mixedSkipped}`); // 2.77.0 (f, P2.4)
