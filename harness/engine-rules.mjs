@@ -1992,10 +1992,25 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
   res.filtered = { runs: 0, ms: 0 };
   res.wholeRuns = { runs: 0, ms: 0 };
   let nfOff = '';
-  const atN = (sha, nfx, what, fallback) => {
-    if (nfOff || !nfx) return fallback();
+  let fitFilter = '';
+  let batchSha = '';
+  const byNameRun = (sha, nfx) => {
     const r = run({ engine, repo, sha, cfg, from, extraFrom, sel: nfx, root, id: `${id}-names`, env, log, useCache, admit });
     if (!r.cached) { res.runs += 1; res.ms += r.ms || 0; res.filtered.runs += 1; res.filtered.ms += r.ms || 0; }
+    if (!r.noTests) fitFilter = nfx.filter;
+    return r;
+  };
+  // 3.21: "no test" is one of two things. Once this filter has run a test in this check, the tests are not in this tree:
+  // not red here (a pass, kept nowhere). Else the same filter runs once on the red batch tree: no test there either means
+  // the filter does not fit the runner (by-name off), tests there mean it fits.
+  const atN = (sha, nfx, what, fallback) => {
+    if (nfOff || !nfx) return fallback();
+    const r = byNameRun(sha, nfx);
+    if (r.noTests && fitFilter !== nfx.filter && batchSha && sha !== batchSha) byNameRun(batchSha, nfx);
+    if (r.noTests && fitFilter === nfx.filter) {
+      log(`[engine-rules] ${engine}: the failing tests by name on ${short(sha)} (${what}): the failing tests are not in this tree (no lane in it adds them): not red here`);
+      return { status: 'pass', absent: true, why: 'the failing tests are not in this tree', mode: 'names', ms: r.ms };
+    }
     if (r.noTests) { nfOff = r.why; log(`[engine-rules] ${engine}: ${r.why}: the narrowing goes on with whole runs`); return fallback(); }
     log(`[engine-rules] ${engine}: the failing tests by name on ${short(sha)} (${what}): ${r.status}${r.cached ? ' (a kept result of this tree)' : ''}`);
     return r;
@@ -2010,6 +2025,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     const whole = first || chain(tip, set);
     first = null;
     if (whole.error || !whole.head) { res.why = `the batch could not be built for the rules check (${whole.error || 'no head'})`; break; }
+    batchSha = whole.head;
     let r = at(whole.head);
     // 3.20: every failing test ran out of time: those tests once more by name on the same tree (once per test); green counts.
     const tmo = r.status === 'red' && cfg.timeoutRetry !== false && r.failures?.length && r.failures.every((t) => (r.timeouts || []).includes(t) && !timeoutTried.has(t)) ? nameFilter(cfg, r.failures) : null;
@@ -2102,7 +2118,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
   }
   res.kept = set;
   for (const d of res.dropped.filter((x) => x.ratchet)) { try { emitEvent({ type: 'engine.ratchet', agent: env.STUDIO_LOCK_OWNER || 'gates', track: `engine:${engine}`, task: d.lane.task, status: 'warn', msg: `${engine} rules check: a count ratchet tripped with ${d.lane.task} (${(d.failures || []).slice(0, 3).join(', ')}): raise the count in that branch`.slice(0, 400), meta: { engine, lane: d.lane.task, tests: (d.failures || []).slice(0, 10) } }); } catch { /* counted where it can be */ } }
-  if ((res.green || base?.status === 'pass') && rulesNoJudge(root, engine)) writeCache(root, engine, (j) => { delete j.noJudge; });
+  if ((res.green || (base?.status === 'pass' && !base.absent)) && rulesNoJudge(root, engine)) writeCache(root, engine, (j) => { delete j.noJudge; });
   if (groupSecs.size) res.groups = [...groupSecs.entries()].map(([filter, seconds]) => ({ filter, seconds }));
   if (!res.why) res.why = res.dropped.length ? `${res.dropped.length} lane(s) refused by the rules check, ${set.length} go to the land run` : `the rules check is green for ${set.map((l) => l.task).join(', ')}`;
   if (sel.mode === 'focus') res.why += ` (focus: ${res.filter})`;

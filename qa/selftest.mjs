@@ -5634,6 +5634,14 @@ if (inShard('selftest-320t')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.21 (b): a by-name run that finds no test on a tree without the lane that adds it is "not red here", not a bad filter.
+if (inShard('selftest-321b')) {
+  const dir = copyRepo();
+  const { selftest321B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-321b.mjs')).href);
+  await selftest321B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

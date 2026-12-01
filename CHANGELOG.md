@@ -5,11 +5,14 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 ---
 
 ## [3.2.1] — 2026-12-01
-Faults that 3.2.0 met on its first real day, before it was merged. 3.2.0 itself was never on `main`: the studio on
+Two faults that 3.2.0 met on its first real day, before it was merged. 3.2.0 itself was never on `main`: the studio on
 record pulled an early copy of its branch, and this is the first release that carries it.
+- **A by-name rules run that finds no test on a smaller tree no longer turns narrowing off** (the overseer's B-170).
+  "No test matches" on a tree without the lane that adds the failing test means the test is not there, so that tree is
+  not red on it. Only a filter that matches nothing on the whole batch does not fit the runner.
 - **The Unity template compiles in a real editor.** The first online run with a working Unity licence opened
   `engine/_unity`: `Sim` in `Studio.Game` was the namespace, not the class, and the editor ran no test.
-- Problems: P-424.
+- Checks: unit `321b`; `296b` (b7) expects the one confirming by-name run. Problems: P-424, P-425.
 
 ## [3.2.0] — 2026-12-01
 A red that is no lane's fault costs minutes, not hours; one helper per job. The overseer's fifteen requests after a day

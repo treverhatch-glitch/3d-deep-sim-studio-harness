@@ -176,6 +176,10 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** run 46467148337, attempt 5, the first online run with a working Unity licence. `Assets/Game/GameDriver.cs`: CS0234, 'CreateInitialState', 'Step', 'Outcome', 'UnitCount' and 'NextUnitCost' "do not exist in the namespace 'Studio.Sim'". The editor ran no test; `unity-real` failed 2 of 3 cases. The stand-in job never compiles the files that need the engine.
 - **Fix:** inside `namespace Studio.Game` the bare name `Sim` is the sibling namespace; an alias inside the namespace makes it the class (the driver and the Play Mode controls test).
 
+### P-425 — one "no test matches" turned by-name narrowing off for a whole rules check · fixed 3.2.1
+- **Evidence:** the studio on record, train 20261130-144304: a batch red on two tests that two lanes had added; on a tree without those lanes the by-name filter matched nothing, the check read that as a filter that does not fit, and every later step re-ran a whole shard. 104 minutes until the overseer cancelled (its B-170).
+- **Fix:** a filter that has run a test once in the check fits; "no test" on a smaller tree then means the tests are not in it, and the tree is not red on them. A filter that matches nothing on the whole batch is still the old case.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
