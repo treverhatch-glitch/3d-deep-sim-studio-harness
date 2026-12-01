@@ -33,7 +33,8 @@ import { parallelState, parallelUse, parallelLine, runGateChild } from './engine
 import { engineSlotsAt, heavySlotsAt, floorFree } from './heavy.mjs';
 import { maxConcurrent, capGroup } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
-import { flagOf, foldRealOf, git, num, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
+import { studioZone } from './autonomy.mjs';
+import { flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay } from './engine-target-red.mjs';
 import { quarantineEnv, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
@@ -251,6 +252,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     else q.push(rec);
     return rec;
   }, engine);
+  try { const f = fullLandFile(root, engine); writeJson(f, { ...(readJson(f) || {}), handedAt: entry.at }); } catch { /* the idle time counts from the older hand-in */ }
   if (tag !== null && tag !== undefined) { try { const r0 = engineTask(task, { root }); if (r0?.engine === engine || !r0) setEngineTask(task, { engine, ...(r0?.track ? { track: r0.track } : {}), tag: tag || null }, { root }); } catch { /* the queue entry carries it */ } }
   evTop('queued', 'queue', `${task}: ${br} at ${short(head)} waits for the next ${L} train${entry.alone ? ' (it lands alone)' : ''}${entry.tag ? ` (tag ${entry.tag}: only train --engine ${engine} --tag ${entry.tag} takes it)` : ''}`, { engine, agent: agent || `${engine}-train`, task, to: 'producer', meta: { branch: br, head, ...(entry.alone ? { alone: true } : {}), ...(entry.tag ? { tag: entry.tag } : {}), ...(meta && typeof meta === 'object' ? meta : {}) } }); // 2.85: meta.auto when the harness queued it
   // The lane's new shared input files (engines.<x>.rules.share: content-addressed files a lane adds, git-ignored) go to the
@@ -695,15 +697,25 @@ function fullLandTodo(root, engine, cfg, tree) {
   return todo.length ? todo : parts;
 }
 /**
- * 2.98: would a full land run start now, and why not? { run, when ('idle' | 'end'), parts, why, due }. With lanes waiting it
- * runs only when overdue, at the end of the train, one part; with none, every missing part. Never while it backs off.
+ * 3.30 (f): would a full land run start now, and why not? { run, parts, why, due }. Never while a lane waits (overdue it only
+ * pages, once). engines.<x>.fullLandWhen: "idle" (default: nothing handed in for FULL_IDLE_MIN) or "HH:MM-HH:MM" (a quiet
+ * window in the studio's zone). Never while it backs off.
  */
+const FULL_IDLE_MIN = 30;
 export function fullLandNow(root, engine, cfg = {}, { lanes = 0, tree = null, env = process.env, now = Date.now(), start = false } = {}) {
   const due = fullLandDue(root, engine, cfg, env, now, { start });
   if (!due.why) return { run: false, due, why: due.wait ? `it backs off until ${due.wait.until.slice(0, 16)} UTC: ${due.wait.why}` : 'it is not due' };
-  if (lanes && !due.overdue) return { run: false, due, why: `${lanes} lane(s) wait, so it waits for an empty queue (past engines.${engine}.fullLandMaxHours it runs one part at the end of a train)` };
-  const todo = fullLandTodo(root, engine, cfg, tree);
-  return { run: true, due, when: lanes ? 'end' : 'idle', parts: lanes ? todo.slice(0, 1) : todo, why: due.why };
+  if (lanes) return { run: false, due, why: `${lanes} lane(s) wait, so it waits for an empty queue` };
+  const win = /^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/.exec(String(cfg.fullLandWhen ?? '').trim());
+  if (win) {
+    const zone = studioZone(env).zone;
+    const [from, to] = win.slice(1).map((t) => parseUntil(t, { now, zone }).ms);
+    if (!(to < from)) return { run: false, due, why: `it waits for its quiet window ${win[0]} (${zone}; engines.${engine}.fullLandWhen)` };
+  } else {
+    const handed = Date.parse((readJson(fullLandFile(root, engine)) || {}).handedAt || '');
+    if (now - handed < FULL_IDLE_MIN * 60000) return { run: false, due, why: `a lane was handed in at ${new Date(handed).toISOString().slice(0, 16)} UTC: it waits until nothing came in for ${FULL_IDLE_MIN} min` };
+  }
+  return { run: true, due, parts: fullLandTodo(root, engine, cfg, tree), why: due.why };
 }
 /**
  * 2.98: one part's outcome into the record: every try (time, part, minutes, outcome) and the parts green on the tree. All
@@ -1128,14 +1140,13 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   }
   const fromAll = rulesFromOf(root, s);
   const owed0 = rcfg ? fullRulesOwed(root, engine, rcfg, { repo, tip: headOf(repo, target), from: fromAll }) : { why: '' };
-  // 2.98: overdue with lanes waiting, one part of it at the end; never while it backs off (fullLandNow).
-  let fullNow = dryRun ? { run: false, due: { why: '' } } : fullLandNow(root, engine, s.cfg, { lanes: lanes.length, env, start: true });
+  // 3.30 (f): the daily full run starts only on an empty queue (fullLandNow); never while it backs off.
+  const fullNow = dryRun ? { run: false, due: { why: '' } } : fullLandNow(root, engine, s.cfg, { lanes: lanes.length, env, start: true });
   const fullDue = fullNow.due;
-  const fullFirst = fullNow.run && fullNow.when === 'idle';
-  let fullLast = fullNow.run && fullNow.when === 'end';
+  const fullFirst = fullNow.run;
   const rulesFirst = Boolean(owed0.why && !lanes.length);
   if (owed0.blocked) log(`[unity-train] ${id}: the full rules run is owed (${owed0.blocked.owed}) but was ${owed0.blocked.status} on ${target} at ${short(owed0.blocked.tip)} (${String(owed0.blocked.at).slice(0, 16)}) and the rules tests see no change since: not run again yet`);
-  if (!lanes.length && !fullFirst && !rulesFirst) { res.message = `${queued.length ? `No ${L} branch for this train (${sel.why}).` : `No ${L} branch is waiting to land (task done <ID> --train on a ${L}-track task queues one).`}${fullDue.wait ? ` The daily full land run does not start: ${fullNow.why}.` : ''}`; return finish(); }
+  if (!lanes.length && !fullFirst && !rulesFirst) { res.message = `${queued.length ? `No ${L} branch for this train (${sel.why}).` : `No ${L} branch is waiting to land (task done <ID> --train on a ${L}-track task queues one).`}${fullDue.wait || fullDue.why ? ` The daily full land run does not start: ${fullNow.why}.` : ''}`; return finish(); }
   // 2.96 (c2): a lane that cannot go (deferred, dropped, a conflict) is taken out and the batch picked again without it.
   const tip0 = headOf(repo, target);
   const formed = formBatch(fixed ? { ...sel, lanes } : sel, { repick: fixed || only.length ? null : (skip) => pickBatch(root, engine, s, queued.filter((e) => !skip.has(e.task)), { only, tag, max, env, held: heldPick }), repo, target, tip: tip0, board, holdMod, L, id, engine, union });
@@ -1143,10 +1154,15 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   if (formed.repicked) { sel = formed.sel; lanes = formed.lanes; res.batch = sel.why; }
   if (sel.alone) res.alone = sel.alone;
   if (sel.waiting || formed.repicked) log(`[unity-train] ${id}: batch ${sel.why}`);
-  if (lanes.length && fullDue.why) {
-    const m = `the daily full land run is due (${fullDue.why}) and ${lanes.length} lane(s) wait: it does not go ahead of them; ${fullLast ? `it runs at the end of this train, after the batch's rounds, on ${target} as it is then${fullLandCfg(s.cfg).parts.length > 1 ? ', one part (the rest wait for an empty queue or the next train)' : ''}` : `it waits for an empty queue (past engines.${engine}.fullLandMaxHours it runs one part at the end of a train)`}`;
-    log(`[unity-train] ${id}: ${m}`);
-    ev('full_land', id, m, { agent: by, to: 'producer', meta: { why: fullDue.why, tasks: lanes.map((l) => l.task), waits: fullLast ? 'end' : 'empty-queue', overdue: Boolean(fullDue.overdue) } });
+  if (lanes.length && fullDue.overdue) {
+    // Overdue never lets it go ahead of waiting lanes: one page per overdue stretch (the record's last pass is its key).
+    const f0 = fullLandFile(root, engine); const rec0 = readJson(f0) || {};
+    if (rec0.pagedFor !== (rec0.at || 'none')) {
+      const m = `the full run is overdue (older than ${fullDue.maxHours} h) and the queue has not been empty (${lanes.length} lane(s) wait): it waits for an empty queue (engines.${engine}.fullLandWhen)`;
+      log(`[unity-train] ${id}: ${m}`);
+      try { writeJson(f0, { ...rec0, pagedFor: rec0.at || 'none' }); } catch { /* paged again next time */ }
+      ev('full_land', id, m, { agent: by, to: 'producer', status: 'warn', meta: { why: fullDue.why, tasks: lanes.map((l) => l.task), waits: 'empty-queue', overdue: true } });
+    }
   }
   if (lanes.length && owed0.why) {
     const m = `the full rules run is owed (${owed0.why}) and ${lanes.length} lane(s) wait: this train's rules check runs as if it were not, and the full run ${owed0.overdue ? `runs on ${target} alone at the end of this train, after the batch's rounds` : `waits for an empty queue (past rules.focus.fullEveryMaxHours it runs at the end of a train)`}`;
@@ -1595,7 +1611,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         update({ stage: 'land', now: `${runText}: ${group.map((l) => l.task).join(', ') || `${target} alone`}${a ? ` (try ${a + 1})` : ''}`, runs: res.runs + 1, full: fullWhy ? { why: fullWhy, minutes: fullMin, ...(opts.part ? { part: opts.part } : {}) } : null });
         log(`[unity-train] ${id}: ${what}: ${alone ? `the target alone, no branch (${ref} at ${short(tip)}; STUDIO_LAND_PROBE=1)` : `${noLand ? 'run' : 'land'} ${group.map((l) => `${l.task} (${l.branch})`).join(', ')}`} on ${target} at ${short(tip)}${ref && !alone ? ` through ${ref}` : ''}${noLand && opts.retry?.tests?.length ? `; by name: ${opts.retry.tests.length} test(s), does not land` : noLand ? '; does not land' : ''}`);
         if (fullWhy) log(`[unity-train] ${id}: a full land run (${fullWhy}): the land command is not told the rules are green and gets no Edit Mode plan`);
-        if (fullWhy && a === 0 && !dryRun) ev('full_land', id, `the daily full run${opts.part ? `, part ${opts.part},` : ','} on ${target} alone with no branch (${fullWhy}), runs now: ${opts.when === 'end' ? 'the end of the train, after the batch\'s rounds' : 'no lane waits'}; every test runs${fullMin ? `, expect about ${fullMin} min` : ''}; its red goes to the target's own full-run failures`, { agent: by, to: 'producer', meta: { why: fullWhy, tasks: [], alone: true, when: opts.when || 'idle', ...(opts.part ? { part: opts.part } : {}), ...(fullMin ? { minutes: fullMin } : {}) } });
+        if (fullWhy && a === 0 && !dryRun) ev('full_land', id, `the daily full run${opts.part ? `, part ${opts.part},` : ','} on ${target} alone with no branch (${fullWhy}), runs now: no lane waits${fullMin ? `, expect about ${fullMin} min` : ', no usual time on record yet'}; every test runs; its red goes to the target's own full-run failures`, { agent: by, to: 'producer', meta: { why: fullWhy, tasks: [], alone: true, ...(opts.part ? { part: opts.part } : {}), ...(fullMin ? { minutes: fullMin } : {}) } });
         // The Play Mode focus (engines.<x>.play.focus): a hint the land script may use. Never on a full land run; a retry of a red play stage
         // gets the selection of the run it repeats.
         const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playSelection({ changed: batchPaths(), cfg: s.cfg, full: false, fixtures: playFixtures(root, engine) }));
@@ -2007,9 +2023,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   // 2.91: the periodic full runs on the target alone, the full rules run first (it is shorter), then the full land run. when:
   // 'idle' (no lane: the due ones) or 'end' (after the batch's rounds: the overdue ones). true when the train was cancelled.
   const fullsOnTarget = async (when) => {
-    // 2.98 (b): an overdue full run at the end goes only if it is still overdue with the settings as they are now.
     fresh('the full run');
-    if (when === 'end' && !dryRun) { fullNow = fullLandNow(root, engine, s.cfg, { lanes: lanes.length || 1, env }); fullLast = fullNow.run && fullNow.when === 'end'; }
     const tipN = headOf(repo, target);
     const ow = when === 'idle' ? (rulesFirst ? owed0 : { why: '' }) : rcfg ? fullRulesOwed(root, engine, rcfg, { repo, tip: tipN, from: fromAll }) : { why: '' };
     if (ow.why && (when === 'idle' || ow.overdue)) {
@@ -2026,31 +2040,31 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       ev('rules_full', id, m, { agent: by, to: 'producer', status: ok && !fr.notFull ? 'ok' : 'warn', meta: { status: fr.status, ...(fr.notFull ? { notFull: true } : {}), why: ow.why, overdue: Boolean(ow.overdue), when, tip: tipN, ...(fr.failures?.length ? { failures: fr.failures.slice(0, 10) } : {}), ...(fr.timedOut ? { timeout: true } : {}) } });
       if (cancelledTrain(root, engine, id)) return true;
     }
-    if (when === 'idle' ? !fullFirst : !fullLast) return false;
-    // 2.98: the parts still missing on the target's tree, each its own land run; one part at the end of a train. A try with no
+    if (when !== 'idle' || !fullFirst) return false;
+    // 2.98: the parts still missing on the target's tree, each its own land run. A try with no
     // result ends the run and backs off (fullPartDone); a red part ends it as a red full run does.
     const fc = fullLandCfg(s.cfg);
     const treeOf = (sha) => out(git(repo, 'rev-parse', `${sha}^{tree}`)) || null;
     let tree = treeOf(headOf(repo, target));
     const todo = fullLandTodo(root, engine, s.cfg, tree);
-    for (const part of when === 'end' ? todo.slice(0, 1) : todo) {
+    for (const part of todo) {
       update({ stage: 'land', now: `the daily full run on the target alone${part ? `, part ${part}` : ''}` });
       const t0f = Date.now();
-      const fr = await landGroup([], `${target} alone`, { full: fullDue.why, when, part, timeoutMin: fc.timeoutMin });
+      const fr = await landGroup([], `${target} alone`, { full: fullDue.why, part, timeoutMin: fc.timeoutMin });
       const minutes = Math.max(1, Math.round((Date.now() - t0f) / 60000));
       const after = fr.movedAlone ? treeOf(fr.movedAlone) : null;
       const names = fr.status === 'red' && Array.isArray(fr.failures) ? fr.failures.length : 0;
       const done = fullPartDone(root, engine, s.cfg, { part, tree, after, status: fr.status, timedOut: Boolean(fr.timedOut), names, minutes, train: id });
       fullRunVerdict(fr, fc.parts.length === 1 || done.complete);
       if (after) tree = after;
-      res.full = { status: fr.status, why: fullDue.why, overdue: fullDue.overdue, when, ...(part ? { part } : {}), ...(done.complete ? { complete: true } : {}) };
+      res.full = { status: fr.status, why: fullDue.why, overdue: fullDue.overdue, ...(part ? { part } : {}), ...(done.complete ? { complete: true } : {}) };
       res.fullParts = [...(res.fullParts || []), { part, status: fr.status, minutes }];
       if (done.complete && fc.parts.length > 1) log(`[unity-train] ${id}: the daily full run passed: every part (${fc.parts.join(', ')}) is green on ${target}'s tree ${short(tree)}`);
       if (fr.status === 'pass') continue;
       if (done.next) {
         const m = `the daily full run${part ? `, part ${part},` : ''} on ${target} alone gave no result (${fr.status}: ${String(fr.why || '').split('\n')[0]}): it counts as a try, and the next try is not before ${done.next.slice(0, 16)} UTC (engines.${engine}.fullLand.backoffHours ${fc.backoffHours} h)${fr.timedOut ? '' : '. A land script must take a branch that is the target itself and land nothing (STUDIO_LAND_PROBE=1, docs/NATIVE-ENGINE.md)'}`;
         log(`[unity-train] ${id}: ${m}`);
-        ev('full_land', id, m, { agent: by, to: 'producer', status: 'warn', meta: { status: fr.status, why: fullDue.why, alone: true, when, ...(part ? { part } : {}), next: done.next, ...(fr.timedOut ? { timeout: true } : {}) } });
+        ev('full_land', id, m, { agent: by, to: 'producer', status: 'warn', meta: { status: fr.status, why: fullDue.why, alone: true, ...(part ? { part } : {}), next: done.next, ...(fr.timedOut ? { timeout: true } : {}) } });
       }
       return fr.status === 'cancelled' || Boolean(cancelledTrain(root, engine, id));
     }
@@ -2237,7 +2251,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       }
     }
     // 2.91: the batch's rounds are over (landed or handed back): an overdue full run goes now, on the target as it is now.
-    if (!fullCancelled && lanes.length && (fullLast || owed0.overdue)) {
+    if (!fullCancelled && lanes.length && owed0.overdue) {
       if (held) log(`[unity-train] ${id}: the overdue full run(s) wait for the next train: this train stopped (${held})`);
       else if (await fullsOnTarget('end')) res.cancelled = res.cancelled || { at: new Date().toISOString(), why: 'the train was cancelled during the full run at its end' };
     }
@@ -2441,7 +2455,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   if (st.running) lines.push(`${L} train running: ${st.running.id} by ${st.running.by || '?'} (pid ${st.running.pid}, since ${new Date(st.running.at).toISOString().slice(11, 16)} UTC)${st.running.lanes?.length ? `, ${st.running.lanes.join(', ')}` : ''}${st.running.now ? `; now: ${st.running.now}` : ''}`);
   if (st.running) { try { lines.push(...stageLines(root, engine, st.running)); } catch { /* the line above stands */ } }
   // 2.85 (B-137): the daily full run is said plainly while it runs.
-  if (st.running?.full) lines.push(`This ${L} land run is the daily full run${st.running.full.part ? `, part ${st.running.full.part}` : ''} (${st.running.full.why}): every test runs, expect about ${st.running.full.minutes ? `${st.running.full.minutes} min` : 'the longest land run of the day'}.`);
+  if (st.running?.full) lines.push(`This ${L} land run is the daily full run${st.running.full.part ? `, part ${st.running.full.part}` : ''} (${st.running.full.why}): every test runs, expect about ${st.running.full.minutes ? `${st.running.full.minutes} min` : 'the longest land run of the day'}.${waiting.length && st.running.full.minutes && st.running.stage?.at ? ` It is not stopped for a hand-in: ${waiting.length} lane(s) wait behind it, and it is expected to end about ${new Date(st.running.stage.at + st.running.full.minutes * 60000).toISOString().slice(11, 16)} UTC.` : ''}`);
   // 2.85: the tests the target itself fails in the full run (not counted against any branch).
   { const fl = fullLandLine(root, engine); if (fl) lines.push(fl); }
   { const b = readFullBaseline(root, engine); if (b.failing.length) lines.push(`Known red on the target in the full run: ${b.failing.length} test(s): ${b.failing.slice(0, 3).join(', ')}${b.failing.length > 3 ? ', ...' : ''} (not counted against any branch; a fix task is wanted)`); }

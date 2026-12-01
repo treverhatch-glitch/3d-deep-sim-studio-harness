@@ -265,9 +265,9 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, dropped: 
     queue(E, [['T-661', 'feat/a']]);
     const r = probe(TRAIN);
     const runs = runsOf(ctl);
-    // 2.91: the overdue full run no longer goes ahead of a waiting lane: it runs at the end of the train (qa/selftest-291a.mjs).
-    await guard('2.86 (b) the full run is overdue (50 h, past fullLandMaxHours = 2 x 24): it runs on the target alone, as its own run, not on the lane\'s land run; 2.91: after the lane\'s ordinary run (no STUDIO_LAND_FULL), at the end of the train (fails before this fix: the full run rode the lane\'s land run)', () => [
-      runs.length === 2 && runs[1].landFull === '1' && runs[1].probe === '1' && runs[0].landFull === null && runs[0].probe === null && runs[0].srcs.join() === 'feat/a' && r.landed?.join() === 'T-661' && r.full?.overdue === true && r.full?.when === 'end',
+    // 3.30 (f): an overdue full run no longer runs at all while a lane waits: it pages once (qa/selftest-330f.mjs).
+    await guard('2.86 (b) the full run is overdue (50 h, past fullLandMaxHours = 2 x 24): 3.30: with a lane waiting only the lane\'s ordinary land run goes (no STUDIO_LAND_FULL) and one overdue page is written (fails before this fix: the full run rode the lane\'s land run, then ran at the end of the train)', () => [
+      runs.length === 1 && runs[0].landFull === null && runs[0].probe === null && runs[0].srcs.join() === 'feat/a' && r.landed?.join() === 'T-661' && !r.full,
       JSON.stringify({ r, runs }).slice(0, 2500)]);
   }
 

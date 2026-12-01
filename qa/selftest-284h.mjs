@@ -240,10 +240,11 @@ console.log(JSON.stringify({
     // 2.86: the full run is overdue (49 h, past 2 x 24), so it runs on the target alone; 2.91: after the lane.
     fs.writeFileSync(path.join(S, '.studio', 'engine', 'unity-full-land.json'), JSON.stringify({ at: new Date(Date.now() - 49 * 3600000).toISOString(), id: null }));
     queue(E, [['T-921', 'feat/a']]);
-    const r = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
+    const r0 = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
+    const r = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' }); // 3.30: the full run goes on the next train, the queue empty
     const runs = runsOf(ctl);
     await guard('2.84 play focus, a full land run due (2.86: the full run is its own run on the target alone, so the batch\'s play focus is unaffected by it): the daily full land run (STUDIO_LAND_FULL=1) gets STUDIO_PLAY_MODE=full and no filter; the lane\'s own land run (2.91: before it), every path mapped, gets STUDIO_PLAY_MODE=focus and its filter (fails before this fix: STUDIO_PLAY_MODE was never set)', () => [
-      r.landed?.join() === 'T-921' && r.fullLand === 1 && runs.length === 2 && runs[1].full === '1' && runs[1].playMode === 'full' && runs[1].playFilter === null && runs[1].playArgs === null
+      r0.landed?.join() === 'T-921' && r.fullLand === 1 && runs.length === 2 && runs[1].full === '1' && runs[1].playMode === 'full' && runs[1].playFilter === null && runs[1].playArgs === null
         && runs[0].full !== '1' && runs[0].playMode === 'focus' && Boolean(runs[0].playFilter),
       JSON.stringify({ r, runs }).slice(0, 2000)]);
   }

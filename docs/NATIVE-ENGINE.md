@@ -613,11 +613,14 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   run, killed), is a try: the next try is not before `backoffHours` (default 12). The record keeps every try (time,
   part, minutes, outcome); `train status` and `engine rules show` print "Daily full land run: the next try is not
   before ... (why)" and the parts green so far. A train with nothing to do says why the full run did not start.
-- **When it runs.** With lanes waiting it does not run while only due. Past `engines.<x>.fullLandMaxHours` (default
-  twice `fullLandHours`) it runs at the end of a train, after the batch's rounds, on the target as it is then, but one
-  part a train. With an empty queue (the Line Producer starts a train for it) it runs every missing part. Never while it
-  backs off. When the full rules run is owed too, it goes first (it is shorter). `fullLandNow` in
-  `harness/unity-train.mjs` answers "would a full run start now, and why not".
+- **When it runs (3.30).** Never while a lane waits, overdue or not: past `engines.<x>.fullLandMaxHours` (default
+  twice `fullLandHours`) it pages once (a `full_land` event, "the full run is overdue ... the queue has not been empty")
+  and waits. With an empty queue (the Line Producer starts a train for it) it runs every missing part once
+  `engines.<x>.fullLandWhen` allows: `"idle"` (default) when nothing was handed in for 30 minutes, or a quiet window
+  `"HH:MM-HH:MM"` in the studio's zone (`STUDIO_TZ`). Its event and `train status` say the usual minutes before it starts.
+  A lane handed in while it runs is queued, the full run is not stopped, and `train status` says when it should end;
+  `train cancel` ends it like any train. Never while it backs off. When the full rules run is owed too, it goes first.
+  `fullLandNow` in `harness/unity-train.mjs` answers "would a full run start now, and why not".
 - **The target's own red in the full run (2.85).** A full run is the one run that sees every test, so it also sees
   what the target already fails. From 2.86 it runs on the target alone, so every failing test it names is the
   target's own: the names go to `.studio/train/<x>-full-baseline.json` (`{ at, target, failing, source }`) and the

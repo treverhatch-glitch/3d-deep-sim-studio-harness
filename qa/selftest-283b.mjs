@@ -218,16 +218,18 @@ console.log(JSON.stringify({ f: compileErrorFiles('Assets\\\\A\\\\B.cs(12,5): er
     setEngines({ unity: cfgFor(E1, ctl1, { rules: `node "${fwd(rulesStub)}"`, editModeArgs: '-testCategory "!Slow"' }) });
     queue(E1, [['T-841', 'feat/a']]);
     const r1 = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
+    // 3.30: with a lane waiting it never ran; the next train, with an empty queue, runs it.
+    const r1b = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
     queue(E1, [['T-842', 'feat/c']]);
     const r2 = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: '24' });
     const runs0 = runsOf(ctl);
     const runs = runsOf(ctl1);
-    await guard('2.83 a full land run (2.86: on the target alone, never the batch\'s own run): a studio with no full run on record starts the clock and its first land run is an ordinary one (shortcuts given); once the last full run (or the clock\'s start) is overdue (older than 2 x STUDIO_ENGINE_FULL_LAND_HOURS), the train runs the target alone with nothing that lets it skip its own tests (STUDIO_LAND_FULL=1, no STUDIO_RULES_GREEN, no Edit Mode arguments), 2.91: after the batch\'s own land run, which gets the shortcuts (the rules check was green), with the owner\'s own Edit Mode arguments (engines.unity.editModeArgs); once the full run passed, the next train runs no full run (fails before this fix: every land run got the shortcuts, so a difference between the two runtimes could go unseen for good)', () => [
+    await guard('2.83 a full land run (2.86: on the target alone, never the batch\'s own run): a studio with no full run on record starts the clock and its first land run is an ordinary one (shortcuts given); once the last full run (or the clock\'s start) is overdue (older than 2 x STUDIO_ENGINE_FULL_LAND_HOURS), the train runs the target alone with nothing that lets it skip its own tests (STUDIO_LAND_FULL=1, no STUDIO_RULES_GREEN, no Edit Mode arguments), 3.30: not with a lane waiting; the batch\'s own land run gets the shortcuts and the full run is the next train\'s, on an empty queue (the rules check was green), with the owner\'s own Edit Mode arguments (engines.unity.editModeArgs); once the full run passed, the next train runs no full run (fails before this fix: every land run got the shortcuts, so a difference between the two runtimes could go unseen for good)', () => [
       r0.landed?.join() === 'T-840' && r0.fullLand === 0 && runs0[0]?.full === '' && runs0[0].rulesGreen === '1' && clock?.clock === 'started' && Number.isFinite(Date.parse(clock.at))
-        && r1.landed?.join() === 'T-841' && r1.fullLand === 1 && runs.length === 3 && runs[1]?.full === '1' && runs[1].rulesGreen === '' && runs[1].editArgs === '' && r1.rules?.ran === true
+        && r1.landed?.join() === 'T-841' && r1.fullLand === 0 && r1b.fullLand === 1 && runs.length === 3 && runs[1]?.full === '1' && runs[1].rulesGreen === '' && runs[1].editArgs === '' && r1.rules?.ran === true
         && runs[0]?.full === '' && runs[0].rulesGreen === '1' && runs[0].editArgs === '-testCategory "!Slow"'
         && r2.landed?.join() === 'T-842' && r2.fullLand === 0 && runs[2]?.full === '' && runs[2].rulesGreen === '1' && runs[2].rulesMode === 'full' && runs[2].editArgs === '-testCategory "!Slow"',
-      JSON.stringify({ r0, clock, r1, r2, runs0, runs }).slice(0, 3000)]);
+      JSON.stringify({ r0, clock, r1, r1b, r2, runs0, runs }).slice(0, 3000)]);
   }
 
   // ---- 6. a lane handed back is out of the train at once ----

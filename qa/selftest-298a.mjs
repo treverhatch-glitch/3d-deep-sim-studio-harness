@@ -159,7 +159,7 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, full: r.f
         runs3.map((x) => x.part).join() === 'play-a,play-b' && r3.full?.complete === true && fullRec()?.id !== 'old' && !fullRec()?.next, JSON.stringify({ r3, runs3, rec: fullRec() }).slice(0, 2500)]);
     }
 
-    // ---- (a4) lanes waiting and the run overdue: at most one part, at the end of the train ----
+    // ---- (a4) lanes waiting and the run overdue: no part runs (3.30) ----
     {
       resetState();
       const E = engineRepo({ 'feat/a': { 'a.txt': 'a\n' } });
@@ -169,8 +169,8 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, full: r.f
       queue(E, [['T-981', 'feat/a']]);
       const r = probe(TRAIN);
       const runs = runsOf(ctl);
-      await guard('2.98 (a4) overdue (50 h) with a lane waiting: the lane lands first, then one part (edit) runs at the end of the train; the full pass is not recorded and edit is kept on the target\'s tree (fails before this fix: the whole full run ran at the end of every train)', () => [
-        runs.length === 2 && runs[0].landFull === null && runs[1].part === 'edit' && r.landed?.join() === 'T-981' && r.full?.when === 'end' && r.full?.part === 'edit' && fullRec()?.id === 'old' && fullRec()?.parts?.edit,
+      await guard('2.98 (a4) overdue (50 h) with a lane waiting: 3.30: the lane lands and no part runs after it; the record is untouched (fails before this fix: one part ran at the end of the train)', () => [
+        runs.length === 1 && runs[0].landFull === null && r.landed?.join() === 'T-981' && !r.full && fullRec()?.id === 'old' && !fullRec()?.parts,
         JSON.stringify({ r, runs, rec: fullRec() }).slice(0, 2500)]);
     }
 

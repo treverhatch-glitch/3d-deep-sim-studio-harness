@@ -5642,6 +5642,14 @@ if (inShard('selftest-321b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (f): the daily full land run never jumps a waiting queue.
+if (inShard('selftest-330f')) {
+  const dir = copyRepo();
+  const { selftest330F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330f.mjs')).href);
+  await selftest330F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
