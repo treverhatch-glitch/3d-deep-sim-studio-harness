@@ -5698,6 +5698,14 @@ if (inShard('selftest-330t')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (z): five small gaps: train decide --restart, own-test dead ends, memory lines in the status post, actor on a cancel, the proxy's owner.
+if (inShard('selftest-330z')) {
+  const dir = copyRepo();
+  const { selftest330Z } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330z.mjs')).href);
+  await selftest330Z({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

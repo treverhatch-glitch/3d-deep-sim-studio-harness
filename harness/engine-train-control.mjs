@@ -385,7 +385,7 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   const reason = String(why || '').trim().slice(0, 300);
   const at = new Date().toISOString();
   // 1. The cancel file first: the train's land loop reads it and neither retries nor blames.
-  writeJson(cancelFile(root, engine), { train: h.id, by: who, at, why: reason });
+  writeJson(cancelFile(root, engine), { train: h.id, by: who, at, why: reason, onBehalfOf: (await import('./beta-mode.mjs')).whoActed(who, { env, root }).onBehalfOf });
   const acted = await noteStandIn({ by: who, env, root, msg: `${who} cancelled the ${L} train ${h.id} in beta mode`, why: reason });
   // 2. The train's process tree (the land run below it included); Windows: taskkill /T /F (harness/heavy.mjs).
   // 2.84: the lock's start identity goes with it, so a train pid another program has taken over is not killed (heavy.mjs

@@ -65,7 +65,7 @@ export async function cancelTrain(root, { id = null, by = '', why = '', env = pr
     finishEvent('already-dead');
     return { ok: true, id: t.id, how: 'already-dead', message: `Train ${t.id} had already died (process ${t.pid || '?'} gone): recorded, its lock freed and its lanes kept in the queue.` };
   }
-  writeJson(cancelPath(root, t.id), { tasks: [], cancel: true, by: who, why: reason, at });
+  writeJson(cancelPath(root, t.id), { tasks: [], cancel: true, by: who, onBehalfOf: actedFor.onBehalfOf, why: reason, at });
   const children = kill?.children || (async (pid) => (await import('./train-watch.mjs')).stopTrainChildren(pid));
   let killed = [];
   if (!t.speculative) {
