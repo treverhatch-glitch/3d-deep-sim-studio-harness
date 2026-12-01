@@ -841,10 +841,11 @@ minutes, and a test that failed only by its own time cap under train load cost s
 ### A red on a lane's own tests: the owners leave first (3.30)
 
 On every red (a land run's, the rules check's, the check ahead's) the train first works out who owns each failing test:
-the lanes of the batch whose diff against the target adds or changes the file that declares the test's class (from refs,
-`git grep` over each lane's changed files; `harness/engine-rules.mjs` testOwners). It says so in ONE event,
+the lanes of the batch whose own commits (merge base to head, not what the target gained since the lane branched; 3.31)
+add or change the file that declares the test's class (from refs, `git grep` over each lane's changed files, 300 at most; `harness/engine-rules.mjs` testOwners). It says so in ONE event,
 `task.train.<x>.red` with `meta: { train, stage, tests (40 at most), owners: { <test>: [tasks] }, unique }`; `unique`
-is true when every failing test has an owner in the batch. Unique: no retry, no check of the target and no search. The
+is true when every failing test has an owner in the batch and no lane's own change is over the 300-file cap (those
+lanes are listed in `meta.capped`: an unread lane could own any test, so the red is not unique). Unique: no retry, no check of the target and no search. The
 owning lanes leave at once: each gets a train hold ("its own test is red with the batch", `task.train.hold`), is marked
 to land alone next time, keeps its place in the queue, and is handed back with cause `own-tests`, which the attempt
 ledger, the circuit breaker, the watchdog's loop park and the merge train's hand-back cap do not count. The rest go on in

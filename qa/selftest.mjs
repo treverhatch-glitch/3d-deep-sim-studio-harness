@@ -5706,6 +5706,14 @@ if (inShard('selftest-330z')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.31 (a): a lane owns what its own commits change, not what the target gained since it branched.
+if (inShard('selftest-331a')) {
+  const dir = copyRepo();
+  const { selftest331A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331a.mjs')).href);
+  await selftest331A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (q): a lane's own changed tests run by name with the queue at hand-in (queueTests); crowded files named.
 if (inShard('selftest-330q')) {
   const dir = copyRepo();

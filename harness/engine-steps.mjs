@@ -16,11 +16,12 @@ export function retryNames(failures = []) {
 
 /**
  * 3.30: owners { test: [task] } (the lanes whose diff adds or changes the file of that test). unique: every test has an
- * owner among `lanes`; lanes: those owners, in batch order.
+ * owner among `lanes`; lanes: those owners, in batch order. 3.31: owners.capped (lanes whose own change is over the
+ * cap, so unread) makes it not unique.
  */
 export function ownVerdict({ tests = [], owners = {}, lanes = [] } = {}) {
   const of = (t) => (owners?.[t] || []).filter((x) => lanes.includes(x));
-  return { unique: tests.length > 0 && tests.every((t) => of(t).length > 0), lanes: lanes.filter((x) => tests.some((t) => of(t).includes(x))) };
+  return { unique: !owners?.capped?.length && tests.length > 0 && tests.every((t) => of(t).length > 0), lanes: lanes.filter((x) => tests.some((t) => of(t).includes(x))) };
 }
 
 /** Kinds of step whose pass lands its group, when it is a complete run (a by-name step lands nothing). */

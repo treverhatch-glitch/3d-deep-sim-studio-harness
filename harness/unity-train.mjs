@@ -1253,8 +1253,10 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const v = ownVerdict({ tests, owners, lanes: ls.map((l) => l.task) });
     const hunt = s.cfg.ownTestsRed === 'hunt';
     const said = `${tests.slice(0, 3).join(', ')}${tests.length > 3 ? ', ...' : ''}`;
-    ev('red', id, `red in ${stage} on ${said}: ${v.unique ? `every failing test is the own test of ${v.lanes.join(', ')}${hunt ? ` (engines.${engine}.ownTestsRed "hunt": the search as before)` : ': they leave the batch, held off trains and landing alone next time; the rest go on'}` : 'not every failing test has an owner in the batch: the retry and the search as before'}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests, owners, unique: v.unique } });
-    if (v.unique && !hunt) { for (const t of v.lanes) ownWhy.set(t, `its own test is red with the batch (${said})`); return { owners, hold: v.lanes }; }
+    ev('red', id, `red in ${stage} on ${said}: ${v.unique ? `every failing test is the own test of ${v.lanes.join(', ')}${hunt ? ` (engines.${engine}.ownTestsRed "hunt": the search as before)` : ': they leave the batch, held off trains and landing alone next time; the rest go on'}` : 'not every failing test has an owner in the batch: the retry and the search as before'}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests, owners, unique: v.unique, ...(owners.capped?.length ? { capped: owners.capped } : {}) } });
+    if (v.unique && !hunt) { const hs = (() => { try { return readHolds(); } catch { return {}; } })();
+      for (const t of v.lanes) { const b = stackOf(t, hs)?.task; ownWhy.set(t, `its own test is red with the batch (${said})${b && v.lanes.includes(b) ? `; it is built on ${b}, which adds that test` : b ? `; it is built on ${b}` : ''}`); }
+      return { owners, hold: v.lanes }; }
     const win = Number(s.cfg.overseerWindowMin) || 0;
     if (!(win > 0)) return { owners, hold: null };
     update({ stage: 'overseer window', now: `red on ${said}: waiting up to ${win} min for npm run task -- train decide ${id} --hold <IDs> [--restart] --by <name> --why "…"` });
