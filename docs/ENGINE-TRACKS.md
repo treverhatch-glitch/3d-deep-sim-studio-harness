@@ -859,6 +859,14 @@ the same way and the rest go on; `--restart` ends the train and starts the rest 
 `.studio/train/<x>-decide.json` each second, so the wait ends when the decision comes; the decision is one `decision`
 event (`.studio/decisions.jsonl`, action `train decide`) and `train status` shows it. No decision: as before.
 
+3.31: while it waits the train keeps `.studio/train/<x>-window.json` (`{ train, until, tests }`; one whose `until` has
+passed counts as closed), and when the window ends the status line says what the train does next. The red event of a
+window that opens carries the window (`meta.window`: `until`, the `train decide` command) and the Studio Status alert
+list pages the overseer once (`train-window:<train>`: the tests, the minutes left, the command). A `train decide` after
+the window does the work at once: the lanes are held and marked alone (the same hold as above), and the answer says that
+the running train goes on with them; with `--restart` it also ends the train by `train cancel`'s own permission check and
+starts one new train. Lanes that are queued but not in the train are held too; lanes neither in it nor queued refuse.
+
 | key | default | meaning |
 | --- | --- | --- |
 | `engines.<x>.ownTestsRed` | `"hold"` | `"hunt"`: the red event is said, then the retry and search as before 3.30 |
