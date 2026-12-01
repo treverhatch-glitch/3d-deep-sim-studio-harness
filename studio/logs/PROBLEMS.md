@@ -212,9 +212,42 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** the baseline of the overhaul plan: land runs matched to trains by time only; `cause` on 61 of 197 engine hand-backs; 71 of 807 events under the owner's name were an agent's.
 - **Fix:** the fields named in the changelog. Not covered: `mode` `full` has no check; a `compile` run writes no `engine.land` event.
 
-### P-434 — parts checked against a few neighbouring units let older checks in four units go red on the integration branch · open
+### P-434 — parts checked against a few neighbouring units let older checks in four units go red on the integration branch · open (3.3.1's parts ran every unit found by grep; the online run stays the gate)
 - **Evidence:** this round. Each part ran its own unit and a handful of neighbours. Together on the integration branch one older check (a Unity task's own branch at `task done`, unit `2601m`) and checks of the blame path in `284t`, `285a` and `299a` were red; a later part's wider run found the first three, not a gate.
 - **Workaround:** the online run of the integration branch is the gate; nothing merges without it. A part's brief should name the units to run by grep on what it changes, not by guess.
+
+### P-435 — a lane days behind the target was not named as the owner of its own test; the lanes built on it were · fixed 3.3.1
+- **Evidence:** the studio on record, train 20261201-091008, first day on 3.3.0. A batch of six went red on one Play Mode test. The lane that added the test's file was two days behind the target: `git diff <tip> <head>` listed 1,253 paths (its own change is 17) and `laneClasses` read the first 300, so its file was never looked at. Four lanes built on its earlier commits (250 paths by the same measure, 21 to 31 of their own) were named, held, and the train went on with the culprit in. The overseer cancelled after 15 minutes of the next land run.
+- **Fix:** a lane's own paths are the merge base to its head (`ownPaths`), in the owner rule, the blame ties, the suspects by name, the focus ties, the compile search and the hand-in compile. Over the cap on its own paths: the red event says `capped` and nobody leaves on ownership. Unit `331a` (a5) is the case as a stand-in train: 10 land runs before, 2 after.
+- **Why the checks missed it:** every stand-in lane in the 3.3 units was cut from the target's tip.
+
+### P-436 — `train decide` after the window had closed answered "takes it" and did nothing · fixed 3.3.1
+- **Evidence:** twice on the first day (the overseer's B-174 and B-176): decided 7 and 16 minutes after the red with a 5 minute window; no hold was recorded and a restart took the same lanes again. `train status` still read "waiting up to 5 min" 17 minutes after the red, though the window had closed on time (the retry event is exactly 5 minutes after the red).
+- **Fix:** the train records its window; `train decide` outside it holds at once and, with `--restart`, ends the train through the same permission check as `train cancel`; the status line is replaced when the window closes; the opening is one Studio Status alert.
+
+### P-437 — a red with 99 failing tests was run again whole · fixed 3.3.1
+- **Evidence:** train 20261201-055735: a 117 minute land run, 99 of 147 Play Mode tests failed; the names could not be run by name, so the retry "before anyone is blamed" was the whole batch. The overseer traced 39 failures to one assert in a file only one lane changes, by hand.
+- **Fix:** owners also by the file a failure's message or stack names; every failing test counted; no whole-batch retry above `retryMaxFailures`. Not covered: the rules check and the check ahead have no failure text.
+
+### P-438 — a lane marked "alone" cut the batch to one lane · fixed 3.3.1
+- **Evidence:** train 20261201-105137: one lane of 26 queued ("stops before T-x, which lands alone"). 3.3.0 marks more lanes alone than before.
+- **Fix:** the batch skips an alone lane; it is the next train.
+
+### P-439 — a cancel could not end the train when the process list could not be read · fixed 3.3.1 (the cause of the read failure is unknown)
+- **Evidence:** twice within four minutes: "did not end within 30 s of being killed (the process list could not be read: powershell exit 1)"; the overseer ended the tree by hand. The identity read uses the same PowerShell call, so an outside kill had no safe fallback. The train read its cancel file only between steps.
+- **Fix:** the run wrapper looks for the train's cancel file every 2 seconds and ends its own child. The reader's first error line is now in the message. Untested on Windows: the wrapper's `taskkill` of its child under a real cancel.
+
+### P-440 — the upgrade's steps after the merge ran on the old release's modules · fixed 3.3.1
+- **Evidence:** the upgrade to 3.3.0 from an early 3.2.0 copy: "helpers.mjs does not provide an export named sha1Hex" from the engine-tracks backfill and the upgrade trial; the trial marker was never written (the overseer's B-173).
+- **Fix:** `--after-merge` in a fresh process from the merged checkout. An upgrade from an older guard still needs it run by hand once. Not reproduced: the "code-stamp.mjs is missing" line.
+
+### P-441 — the preflight asked a studio to drop a change to its own script · fixed 3.3.1
+- **Evidence:** B-173 (3): a script the studio had added under `scripts/`, never shipped by the harness, was listed as a local harness patch.
+- **Fix:** a path neither release ships is listed apart as the studio's own, with where such files belong.
+
+### P-442 — a check went red by the hour of the day · fixed 3.3.1
+- **Evidence:** `main`'s run after the 3.3.0 merge (46592436193): `3.20 (a1)` of `320d` red on three shards, Linux and Windows, while the same tree had been green an hour earlier. It asked for "none again the same day" at 40 h and 41 h from now; from 07:00 to 07:59 UTC the second is the next day.
+- **Fix:** one clock, and the repeat pass inside the same UTC day. Red at 07:32 UTC before, green in the same hour after.
 
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
