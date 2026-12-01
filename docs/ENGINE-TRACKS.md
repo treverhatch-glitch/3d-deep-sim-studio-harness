@@ -568,6 +568,9 @@ shard's key.
   rules.inputsIgnore" and one `engine.rules_input_written` warn event per train names the file. It is a hint: the shard
   still runs again until the file is ignored. Only the latest land run is on record, so an older rewrite is named as a
   changed input folder without the hint.
+- 3.30: the `engine.rules` event's `meta.shards.ranBy` counts the shards that ran again by reason: `command`, `setting NAME`,
+  `input folder X`, `input file F` (a run rewrote it), `files it reads`, `no earlier green`, `backstop`, `rules setting`
+  (at most 12 kinds, the rest `others`). A check that keeps 0 shards names its cause there even when the hint above did not fire.
 - 3.10: the table holds for a focus check too. Until 3.10 it held only for a full check (one `fullEveryHours` makes, or
   `fullEveryHours: 0`, which makes every check full). A focus check (`rulesSelection` mode `focus`) was kept under the
   whole tree and never read the shard greens. So with `fullEveryHours` above 0, a view-only batch still ran the smoke

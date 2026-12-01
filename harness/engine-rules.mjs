@@ -1183,12 +1183,12 @@ function runWindows(root, engine, since) {
   return w;
 }
 function unreadWhy({ cfg, inputs }, part, print, rec, last, root, engine) {
-  if (rec.cmd === undefined) return { text: `its command, a keyEnv setting or its inputs changed since its last green (kept before 3.20, which did not note which; on tree ${short(last)})`, short: 'changed (not noted)' };
+  if (rec.cmd === undefined) return { text: `its command, a keyEnv setting or its inputs changed since its last green (kept before 3.20, which did not note which; on tree ${short(last)})`, short: 'changed (not noted)', by: 'changed, not noted' };
   const now = partNote(cfg, part.filter, print);
-  if (now.cmd !== rec.cmd) return { text: `its command changed since its last green (on tree ${short(last)})`, short: 'command changed' };
+  if (now.cmd !== rec.cmd) return { text: `its command changed since its last green (on tree ${short(last)})`, short: 'command changed', by: 'command' };
   const ks = Object.keys(now.kenv).filter((k) => now.kenv[k] !== (rec.kenv || {})[k]);
   const gone = Object.keys(rec.kenv || {}).filter((k) => !(k in now.kenv));
-  if (ks.length || gone.length) { const n = [...ks, ...gone]; return { text: `setting ${n.join(', ')} changed since its last green (rules.keyEnv)`, short: `setting ${n[0]} changed` }; }
+  if (ks.length || gone.length) { const n = [...ks, ...gone]; return { text: `setting ${n.join(', ')} changed since its last green (rules.keyEnv)`, short: `setting ${n[0]} changed`, by: `setting ${n[0]}` }; }
   if (now.in !== rec.in) {
     const nr = relNote(inputs);
     const rels = Object.keys(rec.inr || {}).concat(Object.keys(nr)).filter((k, i, a) => a.indexOf(k) === i && nr[k] !== (rec.inr || {})[k]);
@@ -1199,30 +1199,32 @@ function unreadWhy({ cfg, inputs }, part, print, rec, last, root, engine) {
     for (const x of wins.length ? inputs.filter((i) => rels.includes(i.rel) && i.name && !i.where.includes(' at ')).slice(0, 5000) : []) {
       let m; try { m = fs.statSync(x.where).mtimeMs; } catch { continue; }
       const win = wins.find((v) => m >= v.start - 1000 && m <= v.end + 1000 && m >= since);
-      if (win) { const hm = new Date(m).toTimeString().slice(0, 5); return { text: `input folder ${x.rel} (${x.name}) was rewritten during this train's ${win.what} at ${hm}: if runs write it, add it to rules.inputsIgnore (the shard runs again until it is ignored)`, short: `input ${x.name} rewritten by a run`, hint: { rel: x.rel, file: x.name, at: hm, what: win.what } }; }
+      if (win) { const hm = new Date(m).toTimeString().slice(0, 5); return { text: `input folder ${x.rel} (${x.name}) was rewritten during this train's ${win.what} at ${hm}: if runs write it, add it to rules.inputsIgnore (the shard runs again until it is ignored)`, short: `input ${x.name} rewritten by a run`, by: `input file ${x.name}`, hint: { rel: x.rel, file: x.name, at: hm, what: win.what } }; }
     }
-    return { text: `${rels.length ? `input folder ${at.slice(0, 3).join(', ')} changed` : 'the git-ignored input files (rules.inputs) changed'} since its last green`, short: rels.length ? `input ${rels[0]} changed` : 'inputs changed' };
+    return { text: `${rels.length ? `input folder ${at.slice(0, 3).join(', ')} changed` : 'the git-ignored input files (rules.inputs) changed'} since its last green`, short: rels.length ? `input ${rels[0]} changed` : 'inputs changed', by: rels.length ? `input folder ${rels[0]}` : 'input folder' };
   }
-  if (now.set !== rec.set) return { text: 'a rules setting (rules.env, paths, ignore, lfs or inputs) changed since its last green', short: 'rules setting changed' };
-  return { text: `the files it reads are the same as at its last green (on tree ${short(last)}); its kept green was pushed out or forgotten`, short: 'green forgotten' };
+  if (now.set !== rec.set) return { text: 'a rules setting (rules.env, paths, ignore, lfs or inputs) changed since its last green', short: 'rules setting changed', by: 'rules setting' };
+  return { text: `the files it reads are the same as at its last green (on tree ${short(last)}); its kept green was pushed out or forgotten`, short: 'green forgotten', by: 'green forgotten' };
 }
 const commonDir = (ps) => { let d = ps[0].split('/').slice(0, -1); for (const p of ps) { const s = p.split('/'); let k = 0; while (k < d.length && s[k] === d[k]) k += 1; d = d.slice(0, k); } return d.join('/'); };
 /**
  * 3.00: why a shard that is not kept runs again: the files it reads (shardReads) that changed since its last green, by a
  * diff of that green's tree and this one (memo: one diff per tree). { text, short } ("<n> file(s) changed under X/").
  */
+/** 3.30: counts by reason, two maps added (at most 12 reasons: the rest is "others"). */
+const sumBy = (a = {}, b = {}) => { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = (o[k] || 0) + v; const ks = Object.keys(o).sort((x, y) => o[y] - o[x]); if (ks.length <= 12) return o; const top = Object.fromEntries(ks.slice(0, 11).map((k) => [k, o[k]])); top.others = ks.slice(11).reduce((n, k) => n + o[k], 0); return top; };
 function ranWhy(ctx, root, engine, { sha, tree, part, fresh, hit, memo, print = '' }) {
-  if (fresh && hit) return { text: `the backstop is due (${fresh})`, short: 'backstop due' };
+  if (fresh && hit) return { text: `the backstop is due (${fresh})`, short: 'backstop due', by: 'backstop' };
   const rec = lastGreen(root, engine, part.filter);
   const last = rec?.tree;
-  if (!last) return { text: 'no green of it is on record', short: 'no green on record' };
+  if (!last) return { text: 'no green of it is on record', short: 'no green on record', by: 'no earlier green' };
   if (!memo.has(last)) memo.set(last, last === tree ? [] : changedPaths(ctx.repo, last, tree) || []);
   const now = ownersAt(ctx, sha); const then = ownersAt(ctx, last);
   const ps = memo.get(last).filter((p) => shardReads(ctx.cfg, part, p, now?.paths.has(p) ? now : then));
   if (!ps.length) return unreadWhy(ctx, part, print, rec, last, root, engine);
   const whole = part.whole && ctx.cfg.shards.keep === 'reads' && !wholeReads(ctx.cfg, part) ? ' (whole tree)' : '';
   const dir = commonDir(ps);
-  return { text: `${ps.length} file(s) it reads changed since its last green: ${ps.slice(0, 5).join(', ')}${ps.length > 5 ? ', ...' : ''}${whole}`, short: `${ps.length} file(s) changed${dir ? ` under ${dir}/` : ''}` };
+  return { text: `${ps.length} file(s) it reads changed since its last green: ${ps.slice(0, 5).join(', ')}${ps.length > 5 ? ', ...' : ''}${whole}`, short: `${ps.length} file(s) changed${dir ? ` under ${dir}/` : ''}`, by: 'files it reads' };
 }
 
 /**
@@ -1251,6 +1253,7 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   const todo = [];
   const keys = {};
   const whys = {};
+  const ranBy = {};
   const memo = new Map();
   for (const p of list) {
     const key = shardKey(ctx, sha, p, print);
@@ -1264,11 +1267,11 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
     todo.push({ filter: p.filter, command: p.command });
     if (key) keys[p.filter] = key;
     // 3.00: why it runs again, said once per shard and kept on the result (rules show says the same for the target).
-    if (useCache && !only) { const w = ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo, print }); whys[p.filter] = w.short; if (w.hint) rewrittenWarn(engine, id, w.hint, env); log(`[engine-rules] ${engine}: rules shard ${p.filter} ran again: ${w.text}`); }
+    if (useCache && !only) { const w = ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo, print }); whys[p.filter] = w.short; ranBy[w.by] = (ranBy[w.by] || 0) + 1; if (w.hint) rewrittenWarn(engine, id, w.hint, env); log(`[engine-rules] ${engine}: rules shard ${p.filter} ran again: ${w.text}`); }
   }
   log(`[engine-rules] ${engine}: ${list.length} shard(s) on ${short(sha)}: ${info.kept} kept${info.keptOther ? ` (${info.keptOther} from another tree)` : ''}, ${todo.length} to run; ${complete ? 'with rules.shards.rest this is a full run' : only ? 'a narrowing step' : 'not a full run: rules.shards has no rest, so a test no shard filter matches does not run'}`);
   const wk = Object.keys(whys);
-  if (wk.length) { info.why = Object.fromEntries(wk.slice(0, 50).map((f) => [f, whys[f]])); log(`[engine-rules] ${engine}: ${list.length} shards: ${info.kept} kept, ${todo.length} ran (${wk.slice(0, 3).map((f) => `${f}: ${whys[f]}`).join(', ')}${wk.length > 3 ? ', ...' : ''})`); }
+  if (wk.length) { info.ranBy = ranBy; info.why = Object.fromEntries(wk.slice(0, 50).map((f) => [f, whys[f]])); log(`[engine-rules] ${engine}: ${list.length} shards: ${info.kept} kept, ${todo.length} ran (${wk.slice(0, 3).map((f) => `${f}: ${whys[f]}`).join(', ')}${wk.length > 3 ? ', ...' : ''})`); }
   // 3.00: later (the shards the check ahead runs for the same key) go last, so the others run beside it.
   if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));
   const sel = { mode, filter: complete ? '' : list.map((p) => p.filter).join(cfg.focus?.join || '|'), command: cfg.command, parts: todo, partKeys: keys, inNote: relNote(ctx.inputs), shards: true };
@@ -1860,7 +1863,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     const r = shardsRun({ engine, repo, sha, cfg, from, extraFrom, only: ps ? ps.map((p) => p.filter) : null, root, id, env, log, useCache, admit, later, run });
     const x = r.shards || {};
     const t = res.shards || { n: 0, kept: 0, keptOther: 0, ran: 0, complete: Boolean(cfg.shards.rest), keep: cfg.shards.keep };
-    res.shards = { ...t, n: Math.max(t.n, x.n || 0), kept: t.kept + (x.kept || 0), keptOther: t.keptOther + (x.keptOther || 0), ran: t.ran + (x.ran || 0), ...(x.fresh ? { fresh: true } : {}) };
+    res.shards = { ...t, n: Math.max(t.n, x.n || 0), kept: t.kept + (x.kept || 0), keptOther: t.keptOther + (x.keptOther || 0), ran: t.ran + (x.ran || 0), ...(x.fresh ? { fresh: true } : {}), ...(x.ranBy || t.ranBy ? { ranBy: sumBy(t.ranBy, x.ranBy) } : {}) };
     res.parts = Math.max(res.parts || 1, x.n || 0);
     res.reused += x.kept || 0;
     return r;
