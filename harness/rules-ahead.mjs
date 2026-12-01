@@ -17,12 +17,13 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put, sleepMs as sleepSyncMs } from './fsafe.mjs';
 import { sleep as pause, short8 as short, engineFileOf } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
-import { rulesConfig, rulesGate, blameSuspect, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
+import { rulesConfig, rulesGate, blameSuspect, testOwners, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
 import { splitPlan, readFreeGb } from './rules-parts.mjs';
 import { heavyHolders, aheadFiles, aheadLive as live } from './heavy.mjs';
 import { selfIdentity } from './proc-identity.mjs';
 import { measuredAdmit, rulesKind, partMemory } from './run-cost.mjs';
 import { noteTimeoutFlake } from './engine-flakes.mjs';
+import { ownVerdict } from './engine-steps.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const { fileOf, clear, endWith } = aheadFiles('rules-ahead');
@@ -197,7 +198,9 @@ export function aheadTies({ repo, tip, lanes, failures, cfg, tiesOf, train, task
     else if (bs?.tied?.length) tied = bs.tied.map((l) => ({ task: l.task, tests: bs.tests.slice(0, 5), rule: 'blame' }));
     else { const t = tiesOf({ repo, tip, lanes, failures }); tied = [...t.byLane.values()].map((x) => ({ task: x.lane.task, tests: x.tests.slice(0, 5), rule: x.rules.join('+') })); }
   } catch { tied = []; }
-  return { at: new Date().toISOString(), train, tasks, failures: failures.slice(0, 40), tied };
+  let owners = {};
+  try { owners = testOwners({ repo, tip, lanes, failures }); } catch { owners = {}; }
+  return { at: new Date().toISOString(), train, tasks, failures: failures.slice(0, 40), tied, owners };
 }
 
 async function child(jobFile) {
@@ -266,7 +269,10 @@ async function child(jobFile) {
   // 3.20: red: the failing tests and the lanes the blame rules tie to them (engines.<x>.blame, else tiesOf), in the state and the last outcome.
   const red = rg.ahead === 'red' && rg.failures?.length ? aheadTies({ repo, tip: job.head, lanes: job.lanes, failures: rg.failures, cfg, tiesOf, train, tasks: me.tasks }) : null;
   save({ state: 'done', status: rg.stopped ? 'partial' : rg.ahead || 'error', why: String(rg.why || '').slice(0, 300), ...(red ? { failures: red.failures, tied: red.tied } : {}) }, red ? aheadRedSay(red) : '');
-  if (red) { note(root, engine, train, 'red', red.failures.slice(0, 3).join(', '), undefined, red); try { emitEvent({ type: `task.train.${engine}.rules_ahead_red`, agent: `${engine}-train`, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: aheadRedSay(red).slice(0, 600), meta: { train, failures: red.failures.slice(0, 20), tied: red.tied } }); } catch { /* the state has it */ } }
+  if (red) { note(root, engine, train, 'red', red.failures.slice(0, 3).join(', '), undefined, red); try { emitEvent({ type: `task.train.${engine}.rules_ahead_red`, agent: `${engine}-train`, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: aheadRedSay(red).slice(0, 600), meta: { train, failures: red.failures.slice(0, 20), tied: red.tied } }); } catch { /* the state has it */ }
+    // 3.30: the same task.train.<x>.red as a train's red (stage "ahead"); the train's own rules check acts on it.
+    const v = ownVerdict({ tests: red.failures, owners: red.owners, lanes: me.tasks });
+    try { emitEvent({ type: `task.train.${engine}.red`, agent: `${engine}-train`, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: `${engine} check ahead red on ${red.failures.slice(0, 3).join(', ')}: ${v.unique ? `every failing test is the own test of ${v.lanes.join(', ')}` : 'not every failing test has an owner in the batch'}`.slice(0, 600), meta: { train, stage: 'ahead', tests: red.failures, owners: red.owners, unique: v.unique } }); } catch { /* the state has it */ } }
   const m = readJson(fileOf(root, engine, ''));
   if (m?.verdict === 'kept') news(root, engine, m);
   return 0;

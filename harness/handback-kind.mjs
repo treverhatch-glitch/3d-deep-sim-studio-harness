@@ -4,10 +4,10 @@
  * when a session gave the work back or failed; not real when
  *   - the harness caused it (claim ran out, the land lock, a merge the main checkout refused): 'harness';
  *   - a person stopped or paused the session, or it reported the task impossible: 'person';
- *   - the session stopped at its usage limit (the caller passes busy.mjs's LIMIT_STOP): 'limit';
- *   - its note says the work is ready and waits for a train: 'ready'; `task done` refused as before, no new commit: 'refused';
+ *   - its usage limit (busy.mjs LIMIT_STOP): 'limit'; a note that it waits for a train: 'ready'; done refused again: 'refused';
  *   - 2.90: the session committed to the task (a slice of a big unit) before handing it back: 'progress';
- *   - 2.96: an engine train handed it back on a count ratchet only: 'ratchet'.
+ *   - 2.96 / 3.30: an engine train handed it back on a count ratchet only, or held it for its own test red with a batch:
+ *     'ratchet' / 'own-tests'.
  * A claim released quietly while the task waits for a train (task.claim.released) is no hand-back. No imports.
  */
 
@@ -153,7 +153,7 @@ const RATCHET_NOTE = /\ba count ratchet tripped\b/i;
 const ratchetCaused = (e) => e?.meta?.handBackCause === 'ratchet' || RATCHET_NOTE.test(noteOf(e));
 
 /**
- * 2.85: what kind of hand-back a task.paused event is: 'real' | 'harness' | 'person' | 'limit' | 'ready' | 'ratchet' | 'refused', and
+ * 2.85: what kind of hand-back a task.paused event is: 'real' | 'harness' | 'person' | 'limit' | 'ready' | 'ratchet' | 'own-tests' | 'refused', and
  * (2.86) one of HARNESS_KINDS. events: the log around it (for the session's end). limit: the usage-limit note (busy.mjs passes
  * budget.mjs LIMIT_STOP).
  */
@@ -166,6 +166,7 @@ export function handBackKind(e, events = [], { limit = null } = {}) {
   if (limit && limit.test(String(e?.msg || ''))) return 'limit';
   if (READY_FOR_TRAIN.test(noteOf(e))) return 'ready';
   if (ratchetCaused(e)) return 'ratchet';
+  if (e?.meta?.handBackCause === 'own-tests') return 'own-tests';
   const end = endFor(e, events);
   if (Number(e?.meta?.commits) > 0 || newCommits(end?.meta?.outcome) > 0) return 'progress';
   if (end && sameRefusalAgain(end, events)) return 'refused';

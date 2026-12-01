@@ -3,7 +3,8 @@
  *   retryNames   the failing tests a by-name run can be told (or null: the whole land runs)
  *   nextStep     the next step of a round from the results so far
  *   bisectPlan   the steps nextStep takes for made-up outcomes (`unity-train.mjs bisect-plan`)
- * harness/unity-train.mjs runs the steps; qa/selftest-286b.mjs, -296b and -320t check them directly.
+ *   ownVerdict   3.30: which lanes own a red's failing tests ({ unique, lanes })
+ * harness/unity-train.mjs runs the steps; qa/selftest-286b.mjs, -296b, -320t and -330t check them directly.
  */
 import { PLAY_FILTER_SAFE } from './engine-rules.mjs';
 /** The failing tests a retry can be told to re-run: the names when every one is safe on a command line (PLAY_FILTER_SAFE, no ";", 50 at most), else null (the whole land runs again). */
@@ -13,16 +14,25 @@ export function retryNames(failures = []) {
   return names.every((n) => !n.includes(';') && PLAY_FILTER_SAFE.test(n)) ? names : null;
 }
 
+/**
+ * 3.30: owners { test: [task] } (the lanes whose diff adds or changes the file of that test). unique: every test has an
+ * owner among `lanes`; lanes: those owners, in batch order.
+ */
+export function ownVerdict({ tests = [], owners = {}, lanes = [] } = {}) {
+  const of = (t) => (owners?.[t] || []).filter((x) => lanes.includes(x));
+  return { unique: tests.length > 0 && tests.every((t) => of(t).length > 0), lanes: lanes.filter((x) => tests.some((t) => of(t).includes(x))) };
+}
+
 /** Kinds of step whose pass lands its group, when it is a complete run (a by-name step lands nothing). */
 const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect', 'confirm']);
 
 /**
- * The next step of a round from the results so far: { step, group?, run, lands, ... }. Order: retries (a timeout-only red
- * first, timeoutRetry), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name.
- * 3.20 targetCheck: tests no single branch is tied to run once by name on the target alone first; red there blames no
- * lane: 'stop' waits for the target, 'past' (pastOk) lands again with them quarantined.
+ * The next step of a round: { step, group?, run, lands, ... }. Order: 3.30 owners (ownTestsRed 'hold' | 'hunt': the opening
+ * red asks 'owners'; 'hold' with every test owned, or a person's `hold`, lets those lanes leave: 'own'), retries (timeout-only
+ * first), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name. 3.20 targetCheck:
+ * tests no branch is tied to run by name on the target first; red there: 'stop' waits, 'past' (pastOk) quarantines them.
  */
-export function nextStep({ lanes = [], results = [], ties = undefined, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false } = {}) {
+export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false } = {}) {
   const C = { run: 'complete', lands: true };
   if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
   const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
@@ -36,6 +46,12 @@ export function nextStep({ lanes = [], results = [], ties = undefined, flaky = (
   const main = [...opening].reverse().find((x) => x.status === 'red' || x.status === 'conflict') || results[0];
   const F = [...new Set(Array.isArray(main.failures) ? main.failures : [])];
   const flakyOnly = F.length > 0 && F.every((n) => flaky(n)) && !main.compileOnly;
+  if (ownTestsRed && results.length === 1 && main.status === 'red' && !main.compileOnly && F.length && left.length > 1) {
+    if (owners === undefined) return { step: 'owners', red: main, tests: F };
+    const v = ownVerdict({ tests: F, owners, lanes: left });
+    const out = hold?.length ? left.filter((t) => hold.includes(t)) : ownTestsRed === 'hold' && v.unique ? v.lanes : [];
+    if (out.length) return { step: 'own', lanes: out, tests: F, decided: Boolean(hold?.length), rounds: [left.filter((t) => !out.includes(t))] };
+  }
   const asNamed = F.length > 0 && namesOk(F) ? { run: 'name', lands: true } : C;
   const inOpening = results.every((x) => ['land', 'retry', 'known-red', 'probe'].includes(x.kind));
   if (inOpening) {
