@@ -5650,6 +5650,14 @@ if (inShard('selftest-330o')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (l): a Unity land script can leave quarantined tests out (STUDIO_UNITY_QUARANTINE_FILTER, "not honoured: why").
+if (inShard('selftest-330l')) {
+  const dir = copyRepo();
+  const { selftest330L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330l.mjs')).href);
+  await selftest330L({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
