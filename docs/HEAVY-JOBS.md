@@ -34,6 +34,15 @@ A job still waiting at the door when its starter ended gets its turn all the sam
 
 Records and logs of jobs that ended more than 7 days ago are removed when the next job starts. Event: `heavy.started`.
 
+3.30: `--name <name>` makes a job unique, for outside agents (a detached command-line model session) that must not run
+twice: a second `start` with the name of a live job exits 1 and names the running one (id, pid, since). Live means the
+pid with its start identity, never the log's text. `jobs` and `npm run studio:status` show each running named job (name,
+kind, minutes). An ended job whose log is stream-json shows the last `"total_cost_usd"` in its last 64 KB.
+
+When memory holds the builders under 2 for over 30 minutes with tasks waiting, `studio:status` says which holder has it
+(a named job, the land run, the rules parts, the engine train's reserve), how many GB, and when it should end if the
+budget knows the kind's usual length. One `supervisor.builders_held` event per episode.
+
 ## Say what a kind needs
 
 In `studio/game.json`, under `machine`:

@@ -495,6 +495,7 @@ export async function supervise(opts, state, now = Date.now()) {
     // The session cap by RAM (harness/heavy-budget.mjs sessionCap): the RAM budget less the heavy jobs' claims, STUDIO_SESSION_RAM_GB
     // (0.6) a session; no machine scan: the pace's cap.
   const ramCap = await sessionCapNow(configured);
+  if (!opts.dryRun) { try { const h = await import('./heavy.mjs'); const hr = await h.heavyRoot(); (await import('./heavy-jobs.mjs')).ramHeldPass(state, { ramCap, holders: h.heavyHolders(hr), waiting: parseNextQueue().backlog.length, now, root: hr }); } catch { /* a note, never a crash */ } }
     // The queue-depth target (harness/queue-depth.mjs): fewer startable builder tasks than STUDIO_QUEUE_DEPTH (default this cap)
     // asks the Producer, naming what blocks. It never adds a task.
   if (!opts.watcher) {
@@ -1225,8 +1226,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // 2.86: "supervisor runs <old>, installed <new>" while a running supervisor is on old harness code.
     // 2.95 (b): "Systems ON: n of m" per engine that sets engines.<x>.switches.
     const switchesNow = async () => { try { const l = await (await import('./switches.mjs')).switchesLines(); return l.length ? `\n${l.join('\n')}` : ''; } catch { return ''; } };
+    const heldNow = async (st) => { try { const h = await import('./heavy.mjs'); const hr = await h.heavyRoot(); const l = [(await import('./heavy-jobs.mjs')).namedJobsLine(hr, h.heavyHolders(hr)), st?.ramHeld?.line].filter(Boolean); return l.length ? `. ${l.join('. ')}` : ''; } catch { return ''; } };
     const oldCode = () => { try { return oldCodeReport({ stateDir: STUDIO_STATE_DIR, installed: codeStamp({ root: REPO_ROOT }), alive: (p, id) => pidAlive(p, id, { eperm: false }) }).map((o) => ` Old code: ${o.line}.`).join(''); } catch { return ''; } };
-    console.log(s ? `${s.status === 'running' && alive(s) ? 'Running' : `No supervisor is running (the recorded pid ${s.pid || '?'} is gone). Start one: npm run studio:start. Last record: it ran`} since ${s.startedAt}${s.opts?.until ? ` until ${s.opts.until}` : ''}${s.stopReason ? `; stopped: ${s.stopReason}` : ''}. Sessions started: ${s.sessions}; tasks done: ${s.tasksDone}; tokens: ${(s.tokens || 0).toLocaleString()}. Last pass: ${s.last ? `${s.last.started.join(', ') || 'nothing started'}${s.last.why?.length ? ` (${s.last.why.join('; ')})` : ''}` : 'none'}${await yesWaitText()}${oldCode()}${await trainsNow()}${await pushNow()}${await switchesNow()}` : `The supervisor has not run here yet: npm run studio:start${await trainsNow()}${await pushNow()}${await switchesNow()}`);
+    console.log(s ? `${s.status === 'running' && alive(s) ? 'Running' : `No supervisor is running (the recorded pid ${s.pid || '?'} is gone). Start one: npm run studio:start. Last record: it ran`} since ${s.startedAt}${s.opts?.until ? ` until ${s.opts.until}` : ''}${s.stopReason ? `; stopped: ${s.stopReason}` : ''}. Sessions started: ${s.sessions}; tasks done: ${s.tasksDone}; tokens: ${(s.tokens || 0).toLocaleString()}. Last pass: ${s.last ? `${s.last.started.join(', ') || 'nothing started'}${s.last.why?.length ? ` (${s.last.why.join('; ')})` : ''}` : 'none'}${await yesWaitText()}${await heldNow(s)}${oldCode()}${await trainsNow()}${await pushNow()}${await switchesNow()}` : `The supervisor has not run here yet: npm run studio:start${await trainsNow()}${await pushNow()}${await switchesNow()}`);
     process.exit(0);
   }
   if (argv.includes('--install') || argv.includes('--uninstall')) {

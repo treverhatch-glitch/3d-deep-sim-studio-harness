@@ -112,12 +112,20 @@ const startedJobs = (root) => { try { return fs.readdirSync(jobsDir(root)).filte
  * `heavy start`: run `heavy run <pre> -- <cmd>` in a process of its own (POSIX: its own session; Windows: no console tie),
  * its output into the log, and return at once: { id, pid, log }. It waits at the door like `run` and outlives its starter.
  */
-export function startJob(root, { heavyPath, pre, cmd, kind = 'heavy', label = 'heavy command', env = process.env }) {
+export function startJob(root, { heavyPath, pre, cmd, kind = 'heavy', label = 'heavy command', name = null, env = process.env }) {
   const id = `hj-${Date.now().toString(36)}${process.pid.toString(36)}`;
   const log = path.join(root, '.studio', 'heavy', 'logs', `${id}.log`);
   fs.mkdirSync(path.dirname(log), { recursive: true });
   for (const j of startedJobs(root)) if (j.end && Date.now() - Date.parse(j.end.at) > 7 * 86400000) { try { fs.rmSync(jobFile(root, j.id), { force: true }); fs.rmSync(path.join(root, j.log), { force: true }); } catch { /* next time */ } }
-  patchJob(root, id, () => ({ id, kind, label, command: cmd.join(' '), log: relPosix(root, log), at: Date.now(), by: env.STUDIO_LOCK_OWNER || null, starter: process.pid, pid: null }));
+  // 3.30 (o): one live copy per name, by the pid and its start identity (a job still starting, under 30 s, counts).
+  const first = () => {
+    const live = name && startedJobs(root).find((j) => j.name === name && !j.end && (j.pid ? pidAlive(j.pid, j.identity) : Date.now() - j.at < 30000));
+    if (live) return live;
+    patchJob(root, id, () => ({ id, kind, label, ...(name ? { name } : {}), command: cmd.join(' '), log: relPosix(root, log), at: Date.now(), by: env.STUDIO_LOCK_OWNER || null, starter: process.pid, pid: null }));
+    return null;
+  };
+  const running = name ? withFileLock(`heavy-name-${name}`, first, { dir: heavyDir(root) }) : first();
+  if (running) return { refused: `[heavy] a job named "${name}" is running: ${running.id}, pid ${running.pid}, since ${new Date(running.at).toISOString()} (stop it: npm run heavy -- stop ${running.id} --by <name>)`, id: running.id, pid: running.pid };
   // Its own slot: a hold of the starter's (STUDIO_HEAVY_HELD) ends with the starter, the job does not.
   const jenv = { ...env, STUDIO_HEAVY_JOB: id };
   for (const k of ['STUDIO_HEAVY_HELD', 'STUDIO_HEAVY_REEXEC']) delete jenv[k];
@@ -167,6 +175,20 @@ export function stopJob(root, id, { by = '', env = process.env } = {}) {
   return { code: res.code, lines: [...res.lines, `[heavy] job ${id} stopped by ${by}`] };
 }
 
+/** The last "total_cost_usd" in the last 64 KB of a stream-json log, or null. */
+function lastCost(file) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    try {
+      const n = Math.min(65536, fs.fstatSync(fd).size);
+      const buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, fs.fstatSync(fd).size - n);
+      const all = [...buf.toString('utf8').matchAll(/"total_cost_usd"\s*:\s*([0-9.]+(?:e[+-]?\d+)?)/gi)];
+      return all.length ? Number(all[all.length - 1][1]) : null;
+    } finally { fs.closeSync(fd); }
+  } catch { return null; }
+}
+
 const nowGb = (sample) => { const run = sample ? readRun(sample) : null; const last = run?.rows[run.rows.length - 1]; return last ? r1(last.treeGb) : null; };
 
 /** Every job that went through the door: running (holders) and waiting (queue files). */
@@ -183,10 +205,10 @@ export function jobsList(root, holders) {
   // Detached jobs: an id and a log on the rows above; one still starting, or ended (the last day), is a row of its own.
   for (const j of startedJobs(root)) {
     const row = out.find((o) => j.pid && Number(o.pid) === Number(j.pid));
-    if (row) { Object.assign(row, { id: j.id, log: j.log }); continue; }
+    if (row) { Object.assign(row, { id: j.id, log: j.log, name: j.name || null }); continue; }
     if (j.end && Date.now() - Date.parse(j.end.at) > 86400000) continue;
     const live = !j.end && j.pid && pidAlive(j.pid, j.identity);
-    out.push({ state: j.end ? 'ended' : live ? 'starting' : 'lost', id: j.id, kind: j.kind, label: j.label, pid: j.pid, since: j.at, need: null, nowGb: null, waitsFor: null, code: j.end ? j.end.code : null, log: j.log });
+    out.push({ state: j.end ? 'ended' : live ? 'starting' : 'lost', id: j.id, kind: j.kind, label: j.label, pid: j.pid, since: j.at, need: null, nowGb: null, waitsFor: null, code: j.end ? j.end.code : null, log: j.log, name: j.name || null, ...(j.end ? { costUsd: lastCost(path.join(root, j.log)) } : {}) });
   }
   return out;
 }
@@ -196,6 +218,45 @@ export function jobsText(jobs, now = Date.now()) {
   return jobs.map((j) => {
     const mins = j.since ? Math.max(0, Math.round((now - j.since) / 60000)) : '?';
     const need = j.need ? `needs ${j.need.ramGb} GB (${j.need.src})` : 'need unknown';
-    return `${j.state} ${j.kind || '?'} "${j.label || ''}"${j.id ? ` ${j.id}` : ''} pid ${j.pid}, since ${j.since ? new Date(j.since).toISOString().slice(11, 19) : '?'} UTC (${mins} min), ${need}${j.nowGb !== null ? `, now ${j.nowGb} GB` : ''}${j.waitsFor ? `; waits for: ${j.waitsFor}` : ''}${j.state === 'ended' ? `; exit ${j.code ?? 'unknown'}` : ''}${j.log ? `; log ${j.log}` : ''}`;
+    return `${j.state} ${j.kind || '?'} "${j.name || j.label || ''}"${j.id ? ` ${j.id}` : ''} pid ${j.pid}, since ${j.since ? new Date(j.since).toISOString().slice(11, 19) : '?'} UTC (${mins} min), ${need}${j.nowGb !== null ? `, now ${j.nowGb} GB` : ''}${j.waitsFor ? `; waits for: ${j.waitsFor}` : ''}${j.state === 'ended' ? `; exit ${j.code ?? 'unknown'}${j.costUsd != null ? `, cost $${j.costUsd}` : ''}` : ''}${j.log ? `; log ${j.log}` : ''}`;
   }).join('\n');
+}
+
+/** Running named jobs for studio:status: one line, or ''. */
+export function namedJobsLine(root, holders, now = Date.now()) {
+  const on = jobsList(root, holders).filter((j) => j.name && (j.state === 'running' || j.state === 'starting'));
+  return on.length ? `Heavy jobs: ${on.map((j) => `${j.name} (${j.kind}, ${j.since ? Math.max(0, Math.round((now - j.since) / 60000)) : '?'} min)`).join(', ')}` : '';
+}
+
+/** Who holds the memory, by the budget's records: { text, gb }. Biggest claim, or the engine train's reserve. */
+function memoryHolder(root, holders, ramCap, now) {
+  const top = [...holders].sort((a, b) => (Number(claimOf(b).ramGb) || 0) - (Number(claimOf(a).ramGb) || 0))[0];
+  const reserve = Number(ramCap.engineReserveGb) || 0;
+  const gb = top ? Number(claimOf(top).ramGb) || 0 : 0;
+  if (!top || reserve > gb) return { text: reserve ? 'the engine train\'s land reserve' : 'the memory budget (no heavy job holds it)', gb: reserve };
+  const c = claimOf(top);
+  const job = startedJobs(root).find((j) => j.pid && Number(j.pid) === Number(top.pid));
+  const text = job?.name ? `the job "${job.name}"` : c.engine || top.landing || /\bland\b/.test(`${c.kind} ${top.label}`) ? `the ${c.engine || ''} land run`.replace('  ', ' ') : /rules/i.test(`${c.kind} ${top.label}`) ? 'the rules parts run' : `${c.kind} "${top.label || ''}"`;
+  let left = null;
+  try {
+    const land = landRunsNow(root).find((l) => l.engine === c.engine);
+    const typ = kindCost(foldRuns(root, c.engine || 'studio', { now }), c.kind)?.minutes;
+    left = land ? land.minLeft : typ ? Math.max(1, Math.round(typ - (now - Number(top.at || now)) / 60000)) : null;
+  } catch { /* the usual length is not known */ }
+  return { text, gb, left };
+}
+
+/**
+ * 3.30 (o): builders held under 2 by memory for over 30 min with tasks waiting: state.ramHeld = { since, line }, and one
+ * supervisor.builders_held event per episode. Returns the line or null; the episode ends when the cap lifts or nothing waits.
+ */
+export function ramHeldPass(state, { ramCap, holders = [], waiting = 0, now = Date.now(), root, minMin = 30, emit = emitEvent }) {
+  if (!ramCap?.why || !(ramCap.cap < 2) || !waiting) { delete state.ramHeld; return null; }
+  const h = (state.ramHeld ||= { since: now });
+  const mins = Math.round((now - h.since) / 60000);
+  if (mins < minMin) return null;
+  const w = memoryHolder(root, holders, ramCap, now);
+  h.line = `Builders held at ${ramCap.cap} by memory for ${mins} min, ${waiting} task${waiting === 1 ? '' : 's'} waiting: ${w.text} holds ${w.gb} GB${w.left ? `, expected to end in about ${w.left} min` : ''}`;
+  if (!h.said) { h.said = true; emit({ type: 'supervisor.builders_held', agent: 'supervisor', to: 'producer', status: 'warn', msg: h.line.slice(0, 400), meta: { cap: ramCap.cap, minutes: mins, waiting, holder: w.text, gb: w.gb, minLeft: w.left ?? null } }); }
+  return h.line;
 }
