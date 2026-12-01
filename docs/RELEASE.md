@@ -25,11 +25,7 @@ read-only check CI runs (syntax, required gates, changelog).
 its own commit and its own selftest file. Still required: a backup branch of `main` first, the full selftest, and green online
 checks before the merge.
 
-**Measure a release that touches a train (3.10).** Passing tests do not show a train got faster. Before such a release,
-run the train bench against the previous release on a quiet machine: `npm run bench:train -- --against <previous
-release's checkout>` (about 75 minutes per checkout with the busy-day profile). Put its table in the release notes. A
-lower "landed per day" or a longer wait is a reason to stop and look before shipping. [BENCH.md](BENCH.md) says how to
-read it.
+**Measure a release that touches a train.** Passing tests do not show a train got faster. The made-up train bench was removed in 3.3; `npm run baseline -- <folder with the studio's event log>` measures a real studio's records (docs/METRICS.md).
 
 **Merge commit, not squash, for a branch a studio may have merged (2.91).** A studio on the owner's say-so sometimes
 merges a release branch before it is on `main`. If that branch is then squashed into `main`, the studio's next update

@@ -1,8 +1,0 @@
-{
-  "about": "busy-day squeezed into an hour and a half: lanes every 10 to 20 minutes, more reds, a faster clock. For the CI job and a quick look, not for conclusions.",
-  "extends": "busy-day.json",
-  "hours": 1.5,
-  "scaleMs": 500,
-  "arrivalMin": [10, 20],
-  "red": { "land": 0.2, "compile": 0.1, "rules": 0.1 }
-}

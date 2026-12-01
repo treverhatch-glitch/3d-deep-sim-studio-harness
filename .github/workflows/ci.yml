@@ -117,23 +117,6 @@ jobs:
       - name: Engine merge train with a real Godot
         run: node scripts/check-engine-train.mjs
 
-  # 3.10: the train bench's quick profile (docs/BENCH.md). Report only: the table goes to the job summary; the job
-  # fails when the bench itself breaks, never on its numbers.
-  bench-train:
-    if: vars.HARNESS_RUNNER != 'self-hosted'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - run: npm ci --no-audit --no-fund # the bench's studio links this checkout's node_modules
-      - name: Train bench, quick profile
-        run: |
-          node scripts/bench-train.mjs --profile qa/bench/quick.json | tee bench.txt
-          { echo '### Train bench (quick profile, report only)'; echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
   # 3.0: a studio from nothing, the way the docs say: new-studio, setup, new-game, a rehearsal task, a lane landed by the
   # train (scripts/check-fresh-studio.mjs). Clones this checkout, so the full history is fetched.
   fresh-studio:
