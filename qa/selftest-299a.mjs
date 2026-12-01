@@ -47,7 +47,7 @@ export async function selftest299A({ dir, report, tmpRoot }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return JSON.parse(l); } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true }); fs.writeFileSync(evFile, ''); };
   const events = (re) => { try { return fs.readFileSync(evFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => re.test(e.type || '')); } catch { return []; } };
 
   // The engine repo: Sim/<system> folders (rules.focus.auto systems), Game/Rules (no shard takes it), Art (rules.ignore).
@@ -224,9 +224,10 @@ export default () => { fs.writeFileSync(path.join(${JSON.stringify(path.join(S, 
       queue(E, [['T-1', 'port/a'], ['T-2', 'port/v']]);
       const r1 = probe(TRAIN(ctl));
       const runs = lines(`${ctl}-runs.jsonl`);
-      const bl = events(/\.blame$/).find((e) => e.meta?.ownTests);
-      await guard('2.99 (d) the land run is red only on a test class the red lane adds (ViewTests): no by-name run without it (none told STUDIO_LAND_PROBE=1), the land run without it lands T-1 at once, and the log and the blame event say "the failing tests are the lane\'s own new tests" (fails before this fix: a by-name run looked for tests that are not there, and the studio\'s script ran all of Edit Mode)', () => [
-        r1.landed?.join() === 'T-1' && r1.handed?.map((h) => h.task).join() === 'T-2' && runs.length === 2 && runs.every((x) => x.probe === null) && /the failing tests are the lane's own new tests/.test(bl?.msg || '') && r1.logs?.some((l) => /own new tests/.test(l)), J({ r1, runs, bl })]);
+      // 3.30: T-2 owns the failing test, so it leaves at the first red (own step, cause own-tests), not by the 2.99 blame step.
+      const bl = events(/\.red$/)[0];
+      await guard('2.99 (d) the land run is red only on a test class the red lane adds (ViewTests): no by-name run without it (none told STUDIO_LAND_PROBE=1), the land run without it lands T-1 at once; 3.30: the red event names T-2 as the only owner and T-2 leaves with cause own-tests (fails before this fix: a by-name run looked for tests that are not there, and the studio\'s script ran all of Edit Mode)', () => [
+        r1.landed?.join() === 'T-1' && r1.handed?.map((h) => `${h.task}:${h.cause}`).join() === 'T-2:own-tests' && runs.length === 2 && runs.every((x) => x.probe === null) && bl?.meta?.unique === true && Object.values(bl.meta.owners || {}).flat().join() === 'T-2', J({ r1, runs, bl })]);
     }
     // ================= (e, g) a by-name run after an Edit Mode red: one stage, no rules stage; the whole red path =================
     const CORE_RED = { 'Game/Tests/CoreTests.cs': 'class CoreTests { } // LANDRED edit Game.Core.Tests.CoreTests.Works\n' };
@@ -234,7 +235,8 @@ export default () => { fs.writeFileSync(path.join(${JSON.stringify(path.join(S, 
       resetState();
       const E = engineRepo({ 'port/a': RULES_LANE, 'port/v': { ...RED_VIEW, ...CORE_RED, 'Art/View/ViewTests.cs': 'class ViewTests { }\n' } });
       const ctl = path.join(T, 'ctl-e');
-      setEngines({ unity: cfgFor(E, ctl, rulesOf(ctl), { landProbe: true }) });
+      // 3.30: T-2 owns the red test; "hunt" keeps the by-name path these checks are about (the default lets T-2 leave at once).
+      setEngines({ unity: cfgFor(E, ctl, rulesOf(ctl), { landProbe: true, ownTestsRed: 'hunt' }) });
       queue(E, [['T-1', 'port/a'], ['T-2', 'port/v']]);
       const r1 = probe(TRAIN(ctl));
       const runs = lines(`${ctl}-runs.jsonl`);
@@ -249,7 +251,7 @@ export default () => { fs.writeFileSync(path.join(${JSON.stringify(path.join(S, 
       resetState();
       const E = engineRepo({ 'port/a': RULES_LANE, 'port/v': { ...RED_VIEW, ...CORE_RED, 'Art/View/ViewTests.cs': 'class ViewTests { }\n' } });
       const ctl = path.join(T, 'ctl-f');
-      setEngines({ unity: cfgFor(E, ctl, rulesOf(ctl), { landProbe: true, byNameMin: 0.05 }) });
+      setEngines({ unity: cfgFor(E, ctl, rulesOf(ctl), { landProbe: true, byNameMin: 0.05, ownTestsRed: 'hunt' }) });
       fs.writeFileSync(`${ctl}-slow`, '1');
       queue(E, [['T-1', 'port/a'], ['T-2', 'port/v']]);
       const t0 = Date.now();

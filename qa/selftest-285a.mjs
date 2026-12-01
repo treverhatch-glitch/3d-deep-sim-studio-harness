@@ -53,7 +53,7 @@ export async function selftest285A({ dir, root, report, tmpRoot }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.writeFileSync(evFile, ''); };
+  const resetState = () => { for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true }); fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true }); fs.writeFileSync(evFile, ''); };
 
   // ---- a made-up engine repo: the target port/main lives in the land script's gate worktree ----
   let rn = 0;
@@ -208,8 +208,8 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, compileRuns: r.compileRuns 
     const r = probe(TRAIN);
     const d = r.dropped || [];
     const runsT = runsOf(ctl);
-    await guard('2.85 (a) a full run red on the target\'s own test plus a branch-tied failure (2.86: the full run runs on the target alone, 2.91: after the batch\'s rounds, red only on the baseline\'s test, which stays known red; the batch\'s ordinary run is red on the tied test only): only the tied branch (T-522, whose file names ShopTests) is handed back, by evidence; the baseline\'s test is never counted against anyone, so T-521 and T-523 land; no run of the batch is a full run (fails before this fix: the two failures had no single suspect, the search by land runs blamed the first prefix that was red on the target\'s own test)', () => [
-      d.length === 1 && d[0].task === 'T-522' && d[0].cause === 'evidence' && r.landed?.slice().sort().join() === 'T-521,T-523' && r.handed?.length === 1 && r.handed[0].note.includes(TIED)
+    await guard('2.85 (a) a full run red on the target\'s own test plus a branch-tied failure (2.86: the full run runs on the target alone, 2.91: after the batch\'s rounds, red only on the baseline\'s test, which stays known red; the batch\'s ordinary run is red on the tied test only): only the tied branch (T-522, whose file names ShopTests) is handed back (3.30: it owns ShopTests, so it leaves held with cause own-tests); the baseline\'s test is never counted against anyone, so T-521 and T-523 land; no run of the batch is a full run (fails before this fix: the two failures had no single suspect, the search by land runs blamed the first prefix that was red on the target\'s own test)', () => [
+      !d.length && r.handed?.length === 1 && r.handed[0].task === 'T-522' && r.handed[0].extra?.cause === 'own-tests' && r.landed?.slice().sort().join() === 'T-521,T-523' && r.handed[0].note.includes(TIED)
         && runsT[runsT.length - 1]?.landFull === '1' && runsT[runsT.length - 1].probe === '1' && runsT.slice(0, -1).every((x) => x.landFull === null) && baselineOf()?.failing?.join() === TARGET_RED,
       JSON.stringify({ r, runs: runsT.map((x) => [x.srcs, x.landFull]) }).slice(0, 3000)]);
   }
