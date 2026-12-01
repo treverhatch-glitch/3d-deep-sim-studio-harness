@@ -5650,6 +5650,14 @@ if (inShard('selftest-331u')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.31 (e): a red with many failing tests: owners by the files a failure names, every failure judged, no blind retry.
+if (inShard('selftest-331e')) {
+  const dir = copyRepo();
+  const { selftest331E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331e.mjs')).href);
+  await selftest331E({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (o): named outside jobs, and who holds the memory when builders are held.
 if (inShard('selftest-330o')) {
   const dir = copyRepo();

@@ -33,9 +33,9 @@ export async function selftest330T({ dir, report, tmpRoot }) {
     off: nextStep({ lanes: L4, results: [red(['X', 'Y'])], ties: null, byNameOk: true, targetCheck: true }),
     v: ownVerdict({ tests: ['X', 'Y'], owners: { X: ['B', 'Q'], Y: ['D'] }, lanes: L4 }),
   };
-  await guard('3.30 (t7) nextStep with ownTestsRed: a round\'s opening red asks for its owners first; every failing test owned and "hold": "own" (those lanes leave, the rest are the next round, no retry, no check, no search); a test with no owner, one lane, a compile red or a later step go on as before; a person\'s hold takes the lanes it names in the round; unset: unchanged (fails before this change: no such step)', () => [
+  await guard('3.30 (t7) nextStep with ownTestsRed: a round\'s opening red asks for its owners first; every failing test owned and "hold": "own" (those lanes leave, the rest are the next round, no retry, no check, no search); 3.31: a partly owned red lets its owners leave too (B for X; Z, owned by nobody, is judged by the next run of A, C, D); one lane, a compile red or a later step go on as before; a person\'s hold takes the lanes it names in the round; unset: unchanged (fails before this change: no such step)', () => [
     p.ask.step === 'owners' && p.ask.tests.join() === 'X,Y' && p.hold.step === 'own' && p.hold.lanes.join() === 'B,D' && p.hold.rounds[0].join() === 'A,C' && !p.hold.decided
-      && p.part.step === 'probe' && p.decided.step === 'own' && p.decided.lanes.join() === 'C' && p.decided.decided && p.decided.rounds[0].join() === 'A,B,D'
+      && p.part.step === 'own' && p.part.lanes.join() === 'B' && p.part.rounds[0].join() === 'A,C,D' && p.decided.step === 'own' && p.decided.lanes.join() === 'C' && p.decided.decided && p.decided.rounds[0].join() === 'A,B,D'
       && p.one.step !== 'own' && p.one.step !== 'owners' && p.compile.step !== 'owners' && p.later.step !== 'owners' && p.off.step === 'probe'
       && p.v.unique && p.v.lanes.join() === 'B,D' && !ownVerdict({ tests: [], owners: {}, lanes: L4 }).unique,
     JSON.stringify(p)]);
