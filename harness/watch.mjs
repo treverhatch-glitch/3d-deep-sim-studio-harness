@@ -13,19 +13,20 @@
  */
 import fs from 'node:fs';
 import { producerWake, producerLaunched } from './producer-wake.mjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { emitOnChange } from './telemetry.mjs';
 import { parseNextQueue, writeNextQueue, pauseTask, addTask, readTaskHandoff, withBoard, releaseLeakedClaim, claimLeakGraceMs, boardChangedAt } from './task.mjs';
-import { holdReason, inAnyTrain } from './task-hold.mjs';
+import { holdReason, inAnyTrain, readHolds, afterWaits } from './task-hold.mjs';
+import { queueNotice } from './comm-notice.mjs';
+import { gitOut, minutesOf, numPos, isoDay } from './helpers.mjs';
 import { listLocks, release, sweepBrokenLocks } from './lock.mjs';
-import { writeAtomic, sweepTempsDeep } from './fsafe.mjs';
+import { readJson, writeAtomic, sweepTempsDeep } from './fsafe.mjs';
 import { doneRunning, claimActive, keepClaim } from './busy.mjs';
 import { codeStamp, noteRunning, noticeNewCode } from './code-stamp.mjs';
 import { mainRoot } from './worktree.mjs';
-import { collectIdeas } from './ideas.mjs';
 import { sessions, fillAgents, startAgent, markGone, saveWorkOf, AGENTS_DIR } from './agent.mjs';
 import { effectiveMode, AUTOSTART_OFF } from './mode.mjs';
 import { expireAsks } from './ask.mjs';
@@ -37,13 +38,12 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? Number(process.argv[i + 1]) : fallback;
 };
-const ago = (ms) => `${Math.max(0, Math.round((Date.now() - ms) / 60000))} min`;
+const ago = (ms) => `${minutesOf(Date.now() - ms)} min`;
 
 // A free, mechanical summary for the next agent: what the last one said, and what is uncommitted.
 function trail(events, agent) {
   const said = events.filter((e) => e.agent === agent && e.msg).slice(-3).map((e) => `- ${e.ts.slice(11, 16)} ${e.type}: ${e.msg}${e.target ? ` (${e.target})` : ''}`);
-  const st = spawnSync('git', ['status', '--porcelain'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });
-  const dirty = st.status === 0 ? st.stdout.split('\n').filter(Boolean).filter((l) => !/\s(\.studio|studio\/(NEXT\.md|DONE\.md|CURRENT_TASK\.md|handoffs|producer|meetings|game|memory\/retros|balance\/latest|fun\/latest))/.test(l)) : [];
+  const dirty = gitOut(REPO_ROOT, 'status', '--porcelain').split('\n').filter(Boolean).filter((l) => !/\s(\.studio|studio\/(NEXT\.md|DONE\.md|CURRENT_TASK\.md|handoffs|producer|meetings|game|memory\/retros|balance\/latest|fun\/latest))/.test(l));
   return [
     said.length ? `Its last words:\n${said.join('\n')}` : 'It left no messages.',
     dirty.length ? `Uncommitted changes in the repo (check before you continue):\n${dirty.slice(0, 8).map((l) => `- ${l.trim()}`).join('\n')}${dirty.length > 8 ? `\n- …and ${dirty.length - 8} more` : ''}` : 'No uncommitted changes.',
@@ -61,11 +61,7 @@ export function recordReport(wmsg, opts = {}) {
 }
 
 export function lastPassAt() {
-  try {
-    return Date.parse(JSON.parse(fs.readFileSync(path.join(STUDIO_STATE_DIR, 'watch-last.json'), 'utf8')).at);
-  } catch {
-    return NaN;
-  }
+  return Date.parse(readJson(path.join(STUDIO_STATE_DIR, 'watch-last.json'), null)?.at);
 }
 
 /** STUDIO_STALL_RELEASE_MIN (default 30): minutes of heartbeat silence before a live session's task is freed; 0 turns it off. */
@@ -146,6 +142,57 @@ export function laneInTrain(id, { stateDir = STUDIO_STATE_DIR } = {}) {
     if (Array.isArray(q) && q.some((e) => e?.task === id)) return true;
   } catch { /* no game queue */ }
   try { return Boolean(inAnyTrain(id, { stateDir })); } catch { return false; }
+}
+
+/**
+ * 3.20 (d): a task that waits (task add --after) for a task stuck for more than STUDIO_STALE_DEP_HOURS (12) is named once a
+ * day per chain (a warn event task.dep_stale and one notice), with the fix. Stuck: parked, paused, marked impossible or
+ * obsolete, dropped from the board, or not moved for that long. Only the head of a chain speaks. Returns the lines.
+ */
+export function staleDepPass({ now = Date.now(), dryRun = false, q = parseNextQueue(), holds = readHolds(), events = readRecentEvents(20000), env = process.env, file = path.join(STUDIO_STATE_DIR, 'stale-dep.json') } = {}) {
+  const limit = (numPos(env.STUDIO_STALE_DEP_HOURS, 12) || 12) * 3600000;
+  const waiting = q.backlog.filter((t) => afterWaits(t.id, q, holds).length);
+  const waited = new Set(waiting.flatMap((t) => afterWaits(t.id, q, holds)));
+  const open = new Map([...q.inProgress, ...q.backlog].map((t) => [t.id, t]));
+  const last = new Map();
+  for (const e of events) if (e.task && e.ts) last.set(e.task, e);
+  const stuck = (id) => {
+    const p = holds[id]?.parked;
+    const e = last.get(id);
+    const at = (x) => Date.parse(x) || now;
+    if (!open.has(id)) return { at: e ? at(e.ts) : now, by: e?.agent || 'someone', what: 'dropped from the board', fix: `npm run task -- after <waiting> --remove ${id}` };
+    if (q.inProgress.some((t) => t.id === id)) return null;
+    if (p) return { at: at(p.at), by: p.by || 'someone', why: p.why, what: 'parked', fix: `npm run task -- unpark ${id} --by <name>` };
+    const what = { 'task.impossible': 'marked impossible', 'task.obsolete': 'marked obsolete', 'task.paused': 'paused' }[e?.type] || 'not moved';
+    return { at: e ? at(e.ts) : now, by: e?.agent || 'nobody', what, fix: what === 'not moved' || what === 'paused' ? `npm run task -- start ${id} --agent <name>` : `npm run task -- after <waiting> --remove ${id}` };
+  };
+  const walk = (id, seen) => {
+    if (seen.includes(id)) return null;
+    const own = open.has(id) ? afterWaits(id, q, holds) : [];
+    for (const d of own) { const r = walk(d, [...seen, id]); if (r) return { path: [id, ...r.path], s: r.s }; }
+    const s = !own.length || !open.has(id) ? stuck(id) : (holds[id]?.parked || last.get(id)?.type === 'task.impossible' ? stuck(id) : null);
+    return s && now - s.at > limit ? { path: [id], s } : null;
+  };
+  const seen = readJson(file, {});
+  const day = isoDay(now);
+  const lines = [];
+  for (const t of waiting.filter((x) => !waited.has(x.id))) {
+    const r = walk(t.id, []);
+    if (!r) continue;
+    const blocker = r.path.at(-1);
+    const key = `${t.id}>${blocker}`;
+    if (seen[key] === day) continue;
+    const hours = Math.round((now - r.s.at) / 3600000);
+    const chain = `${r.path[0]} waits for ${r.path[1]}${r.path.slice(2).map((id) => `, which waits for ${id}`).join('')}`;
+    const msg = `${chain} (${r.s.what} ${hours} h ago by ${r.s.by}${r.s.why ? `: "${String(r.s.why).slice(0, 120)}"` : ''}). Fix: ${r.s.fix.replace('<waiting>', r.path.at(-2) || t.id)}`;
+    lines.push(msg);
+    if (dryRun) continue;
+    seen[key] = day;
+    emitEvent({ type: 'task.dep_stale', agent: 'watch', to: 'producer', status: 'warn', task: t.id, msg: msg.slice(0, 600), meta: { chain: r.path, hours, what: r.s.what } });
+    try { queueNotice({ key: `stale-dep:${key}:${day}`, kind: 'watch', text: msg }); } catch { /* the event stands */ }
+  }
+  if (lines.length && !dryRun) { for (const [k, d] of Object.entries(seen)) if (d !== day) delete seen[k]; try { writeAtomic(file, `${JSON.stringify(seen)}\n`, { fsync: false }); } catch { /* next pass says it again */ } }
+  return lines;
 }
 
 export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) {
@@ -297,6 +344,8 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
     }
   }
 
+  try { for (const msg of staleDepPass({ now, dryRun, q })) findings.push({ kind: 'stale-dep', msg, producer: false }); } catch { /* a help, never a stop */ }
+
   const capped = events.filter((e) => e.type === 'route.capped' && now - Date.parse(e.ts) < 3600000);
   if (capped.length) findings.push({ kind: 'exhausted', msg: `The daily spend cap stopped ${capped.length} model call(s) in the last hour (STUDIO_DAILY_TOKEN_CAP)`, producer: true });
   // An outage the Producer already closed never pages again, and one failed call isn't an outage
@@ -336,8 +385,6 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
     });
     if (closed) emitEvent({ type: 'task.done', agent: 'watch', task: closed.id, msg: `${closed.id} closed by the watcher: what it reported (Watch:) has cleared` });
   }
-  // New ideas from the Idea Board: one "Ideas:" task for the Producer, never one per idea.
-  const ideas = dryRun ? null : collectIdeas();
   // A game made before 2.25 gets its ID here, without anyone asking.
   if (!dryRun) import('./game-id.mjs').then(({ ensureGameId }) => import('./cartridge.mjs').then(({ activeCartridge }) => ensureGameId(activeCartridge().name, { by: 'watch' }))).catch(() => {});
   // The mode decides whether agents start on their own, and how often the Producer checks in.
@@ -375,7 +422,7 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
   // 2.30 (G1): the opt-in watchdog (off unless the dev turned it on).
   if (!dryRun) import('./watchdog.mjs').then(({ watchdogPass }) => watchdogPass(now)).catch(() => {});
   const checkin = dryRun ? null : producerCheckinIfDue(now, events);
-  const report = { at: new Date(now).toISOString(), findings, pinged: pinged?.id || null, openWatchTask: open?.id || null, ideas, launched: launched?.started || [], checkin, decided };
+  const report = { at: new Date(now).toISOString(), findings, pinged: pinged?.id || null, openWatchTask: open?.id || null, launched: launched?.started || [], checkin, decided };
   if (!dryRun) {
     writeAtomic(path.join(STUDIO_STATE_DIR, 'watch-last.json'), JSON.stringify(report, null, 2) + '\n', { fsync: false });
   }

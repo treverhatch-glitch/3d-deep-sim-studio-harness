@@ -21,7 +21,8 @@ import { LIMIT_STOP } from './budget.mjs';
 import { claim as claimLock, status as lockStatus } from './lock.mjs';
 import { selfIdentity, liveAs, recordAlive } from './proc-identity.mjs';
 import { harnessCaused, handBackKind } from './handback-kind.mjs';
-import { gitInDirOf, readJsonOr as read, sleepSync as sleep } from './helpers.mjs';
+import { git, gitInDirOf, fileSafe } from './helpers.mjs';
+import { readJson as read, sleepMs as sleep } from './fsafe.mjs';
 
 // 2.79 (b): a record that carries the writer's start identity is judged by it (proc-identity.mjs liveAs): a reused pid is not alive.
 const alive = (pid, identity = null) => liveAs(Number(pid), identity);
@@ -31,7 +32,7 @@ async function stateDir() {
   return path.join(mainRoot(), '.studio');
 }
 const doneDir = (dir) => path.join(dir, 'done-running');
-const safe = (id) => String(id).replace(/[^\w.-]/g, '_');
+const safe = (id) => fileSafe(id);
 
 /** task done is running for this task (called by the CLI before the checks start). */
 export async function markDoneRunning(task, agent, { dir } = {}) {
@@ -241,7 +242,6 @@ function laneAhead(task, owner, root, now, env, asker = null) {
   if (!(max > 0)) return null;
   const lanes = path.join(root, '.lanes');
   if (!fs.existsSync(lanes)) return null;
-  const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
   const main = git(root, 'symbolic-ref', '--short', 'HEAD').stdout?.trim();
   if (!main) return null;
   const want = read(path.join(root, '.studio', 'lane-branches.json'), {})[task] || null;

@@ -15,22 +15,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, actor } from './event.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 // Studio data (committed), like the queue: which gameplay work went into which wave, and how each wave did.
 export const WAVES_FILE = path.join(REPO_ROOT, 'studio', 'waves.json');
 
 function readWavesState() {
-  try {
-    return { on: true, next: 1, waves: [], ...JSON.parse(fs.readFileSync(WAVES_FILE, 'utf8')) };
-  } catch {
-    return { on: true, next: 1, waves: [] };
-  }
+  return { on: true, next: 1, waves: [], ...readJson(WAVES_FILE, {}) };
 }
 
-function writeWavesState(state) {
-  fs.mkdirSync(path.dirname(WAVES_FILE), { recursive: true });
-  fs.writeFileSync(WAVES_FILE, JSON.stringify(state, null, 2) + '\n');
-}
+const writeWavesState = (state) => writeJson(WAVES_FILE, state);
 
 export function wavesOn(env = process.env) {
   if (env.STUDIO_FUN_WAVES === '0') return false;

@@ -16,14 +16,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { ask } from './ask.mjs';
-import { jsonFileOf, numFiniteFirst as num, readJsonOrNull as readJson, writeJsonPretty as writeJson } from './helpers.mjs';
+import { jsonFileOf, num, sha1Hex } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const CHANGES_DIR = path.join(REPO_ROOT, 'studio', 'changes');
 const LADDER_FILE = path.join(CHANGES_DIR, 'ladder.json');
 export const CHANGE_KINDS = ['harness', 'skill', 'pitfall', 'rule'];
 
 /** The failure events whose shapes the studio counts ("the same failure on two or more days"). */
-export const FAILURE_TYPES = /^(closedloop\.(retry|escalate)|task\.not_done|task\.forced|task\.reopened|route\.exhausted|watch\.alert|task\.refused)$/;
+export const FAILURE_TYPES = /^(task\.not_done|task\.forced|task\.reopened|route\.exhausted|watch\.alert|task\.refused)$/;
 
 /** A text's shape without the parts that change every time (ids, numbers, hashes, names in quotes), uncut. */
 export function shape(msg) {
@@ -41,7 +42,7 @@ export const signature = (msg) => shape(msg).slice(0, 140);
 /** "<event type>: <signature>", the key `npm run learn` groups failures by. */
 export const signatureKey = (e) => `${e.type}: ${signature(e.msg)}`;
 /** A short, stable id for a signature key: what lessons, change records and ladder tasks name. */
-export const signatureId = (key) => `sig-${crypto.createHash('sha1').update(String(key)).digest('hex').slice(0, 8)}`;
+export const signatureId = (key) => `sig-${sha1Hex(String(key), 8)}`;
 
 export function evalConfig(env = process.env) {
   return {

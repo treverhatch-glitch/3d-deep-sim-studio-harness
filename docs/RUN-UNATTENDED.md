@@ -64,7 +64,8 @@ npm run studio:status
   values of keys that look secret (`*_TOKEN`, `*_KEY`, `*_SECRET`, `*PASSWORD*`, webhooks) are never written). 2.84: a name
   the harness no longer reads is named again after the list with the closest current name, or "none is close". It also lists
   the `STUDIO_*` names `.env` sets and marks those the harness no longer reads (not in `docs/SETTINGS.md`) "unknown (removed
-  or misspelled)" (2.79).
+  or misspelled)" (2.79). 3.20 removed the whole-game check: a `.env` that still sets one of its settings gets that
+  notice, and the harness ignores the line.
   - Precedence: a variable in the environment a process was started with (your shell, a scheduled task) wins over `.env`; a
     value that came from `.env`, directly or through its parent (`STUDIO_ENV_FROM_FILE` is the internal note of which
     names, never values), follows the file; a line removed from `.env` gives the default back. Identity settings
@@ -329,9 +330,17 @@ npm run budget -- order claude,codex,agy
   tool's week used (`npm run budget`; out of quota counts as 100%) reaches it, no new session starts, running ones finish,
   `.studio/restart-log.md` lists what was running, queued and held with the next steps, and `studio.winddown` is emitted.
   When usage resets the supervisor resumes (`studio.winddown_resumed` links the log). `npm run studio:winddown -- --now --by
-  <name>` does it on demand (until the soonest reset); `-- --off --by <name>` ends it early.
+  <name>` does it on demand (until the soonest reset); `-- --off --by <name>` ends it early. `--until <time>` takes an ISO time
+  with a zone (`2026-12-01T09:35+07:00`, `...Z`) or a clock time (`09:35`, `09:35+07:00`); a time without a zone is read in
+  the studio's zone (`STUDIO_TZ`, else UTC) and the answer echoes it with its UTC offset. A bare clock time that has already passed today means its next occurrence and the echo says "tomorrow" with the full date and offset; a full date-time in the past is refused.
+  Run with `--until` while a wind-down is active, it changes the end and says the old and the new one (event
+  `studio.winddown_changed`).
 
 ## Lanes, dependencies and parked work
+
+`task add` refuses an option it does not know, naming it and the closest known option (nothing is dropped silently). `--note "<text>"` keeps the text as
+the task's first note (`task note`, shown in its brief); who may write notes follows `task note`. A part filed by a planner
+session pinned to a split task (or with `--split-of` naming the planner's own task) takes the parent's track, lane and priority.
 
 Two agents in the same files clash, so parallel work needs separate folders. Give tasks a lane (`npm run task -- add "…" --lane
 game/<game>/src/floors`, or later `npm run task -- lane T-041 <folder>`). `--part sim` or `--part renderer` implies the
@@ -343,6 +352,7 @@ npm run task -- add "Playtest the merged build" --role qa-playtester --after T-1
 npm run task -- block T-122 --until T-146 --by producer-1     # or --until 2026-10-22T09:00
 npm run task -- park T-100 --by director-1 --why "after the Bible change"
 npm run task -- unpark T-100 --by producer-1
+npm run task -- add "Tidy the notes" --lane game/x/notes --note "keep the old names"   # the first note, shown in the brief
 npm run task -- holds                                         # everything that can't start yet, and why
 ```
 

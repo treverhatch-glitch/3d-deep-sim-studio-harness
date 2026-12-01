@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
 import { envValue } from './launch.mjs';
+import { fileSafe } from './helpers.mjs';
 
 /** The harness's own folders and files, which an aider session never adds to its chat or edits (AGENTS.lite.md "Never"). */
 const AIDER_IGNORE_BASE = ['/harness/', '/scripts/', '/tools/', '/studio/', '/qa/*.mjs', '/.env', '/.env.*', '/.lanes/'];
@@ -81,7 +82,7 @@ export function aiderIgnoreLines(root = REPO_ROOT) {
 export function writeAiderIgnore(agent, { env = process.env, first = [] } = {}) {
   const dir = path.join(stateDirOf(env), 'aider');
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${String(agent).replace(/[^\w.-]/g, '_')}.aiderignore`);
+  const file = path.join(dir, `${fileSafe(agent)}.aiderignore`);
   // 2.79.2 (a): first: a driven session's lane whitelist and its large files (harness/aider-protocol.mjs laneIgnoreLines),
   // before the harness's own lines, so a lane can never re-include a harness folder.
   const lines = [...(first || []), ...aiderIgnoreLines(mainRootOf(env))];

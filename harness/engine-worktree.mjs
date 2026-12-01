@@ -12,9 +12,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { slash as fwd } from './helpers.mjs';
 
 export const SPARSE_MIN_GIT = [2, 38];
-const fwd = (p) => String(p).split(path.sep).join('/');
 
 /** The default git runner: no shell, hidden window, long paths allowed on Windows (core.longpaths). */
 export function runGit(cwd, args) {

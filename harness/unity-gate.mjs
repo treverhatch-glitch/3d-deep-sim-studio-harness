@@ -13,7 +13,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
 import { retryHung } from './hang.mjs';
@@ -27,7 +26,8 @@ import { landWaitMin } from './engine-ram.mjs';
 import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePath } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
 import { gateConfig } from './engine-gates.mjs';
-import { flagOf, quoteArg as q } from './helpers.mjs';
+import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
+import { flagOf, gitOut, isOff, quoteArg as q } from './helpers.mjs';
 import { compilerLines } from './engine-compile.mjs';
 import { landKind, runSample, runNumbers, numbersText } from './run-cost.mjs';
 
@@ -110,7 +110,7 @@ export const emptyWhy = (target) => `empty lane: nothing to land (its tree adds 
 async function emptyLaneWhy(root, engine, task, branch) {
   const ut = await import('./unity-train.mjs');
   const s = ut.unityTrainSettings(root, engine);
-  const rev = (b) => (s.error ? '' : String(spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${b}^{commit}`], { cwd: s.repo, encoding: 'utf8', windowsHide: true }).stdout || '').trim());
+  const rev = (b) => (s.error ? '' : gitOut(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${b}^{commit}`));
   const head = rev(branch);
   if (!head) return '';
   const c = ut.chainOnTarget(s.repo, rev(s.target), [{ task, branch, head }], 'agent-run', engine, { union: ut.unionOf(s.cfg) });
@@ -121,7 +121,7 @@ async function emptyLaneWhy(root, engine, task, branch) {
  * engines.<x>.agentLandMin: an agent's own land run's time limit in minutes (default 45; 0 or off: the land run's own).
  * Only where the engine lands through a train (engines.<x>.target): without one the agent's run is the verify itself.
  */
-const agentLandMin = (cfg) => (!cfg?.target || /^(off|0|false|no)$/i.test(String(cfg?.agentLandMin ?? '')) ? 0 : Number(cfg?.agentLandMin) > 0 ? Number(cfg.agentLandMin) : 45);
+const agentLandMin = (cfg) => (!cfg?.target || isOff(cfg?.agentLandMin) ? 0 : Number(cfg?.agentLandMin) > 0 ? Number(cfg.agentLandMin) : 45);
 
 const STATUSES = new Set(['pass', 'red', 'conflict', 'refused', 'error', 'not-run', 'killed']);
 
@@ -342,8 +342,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   if (many) br = many.length === 1 ? many[0] : null;
   if (br && !validBranch(br)) return finish({ status: 'error', ok: false, code: null, why: `"${br}" is not a branch name the land command can take (letters, digits, . _ / -)` });
   if (!many && !br && /\{branch\}/.test(cfg.land)) {
-    const r = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { windowsHide: true, cwd: folder && fs.existsSync(folder) ? folder : cwd, encoding: 'utf8' });
-    const here = r.status === 0 ? r.stdout.trim() : '';
+    const here = gitOut(folder && fs.existsSync(folder) ? folder : cwd, 'rev-parse', '--abbrev-ref', 'HEAD');
     return finish({ status: 'error', ok: false, code: null, why: `the land command needs {branch} and no Unity branch is known${task ? ` for ${task}` : ''}: ${task ? `node harness/unity-gate.mjs branch ${task} <branch> records it (or add the task with --branch <branch>)` : 'pass --branch <name>'}. The Unity folder's checked-out branch${here && here !== 'HEAD' ? ` (${here})` : ''} is not used: landing it could merge the target into itself` });
   }
   if (/\{task\}/.test(template) && !task) return finish({ status: 'error', ok: false, code: null, why: 'the land command needs {task}: pass --task <ID>' });
@@ -444,11 +443,14 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   const tail = text.trimEnd().split('\n').slice(-12).join('\n');
   // A red run's failing test names: from the output, results files (engines.<x>.results) and the stage report.
   const gw = cfg.gateWorktree ? path.resolve(REPO_ROOT, cfg.gateWorktree) : cwd;
+  let resultsText = '';
   const failures = m.status === 'red' ? (() => {
     const names = new Set(failingTests(text));
     try {
       const pats = Array.isArray(cfg.results) ? cfg.results : engine === 'unity' ? UNITY_RESULTS : [];
-      for (const n of resultFailures(resultFiles(pats, { base: gw, sinceMs: landStart }))) names.add(n);
+      const rf = resultFiles(pats, { base: gw, sinceMs: landStart });
+      for (const n of resultFailures(rf)) names.add(n);
+      resultsText = rf.filter((f) => f.size < 8 * 1024 * 1024).map((f) => { try { return fs.readFileSync(f.file, 'utf8'); } catch { return ''; } }).join('\n');
     } catch { /* the output's names stand */ }
     for (const n of reportFailures(stageFile)) names.add(n);
     return [...names].sort();
@@ -462,7 +464,11 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 2.86: a land script told STUDIO_LAND_PROBE=1 (land nothing) says it honoured that: an output line "[land-probe] honoured", or
   // "probe": true in its stage report. The engine train runs by-name steps on lanes only for a script that said so.
   const probeAck = env.STUDIO_LAND_PROBE === '1' && (/^\[land-probe\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.probe === true; } catch { return false; } })());
-  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(infra ? { infra } : {}), ...(failures.length ? { failures } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
+  // 3.20: the failures that ran out of time (engines.<x>.timeoutPatterns), or the stage report's "timeouts".
+  const timeouts = failures.length ? [...new Set([...engineTimeouts(`${text}\n${resultsText}`, failures, timeoutPatternsOf(cfg)), ...(() => { try { const j = JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, '')); return Array.isArray(j?.timeouts) ? j.timeouts.filter((x) => failures.includes(x)) : []; } catch { return []; } })()])].sort() : [];
+  // 3.20: a run told STUDIO_QUARANTINE says it left those tests out: "[quarantine] honoured", or "quarantine": true in its report.
+  const quarantineAck = Boolean(env.STUDIO_QUARANTINE) && (/^\[quarantine\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.quarantine === true; } catch { return false; } })());
+  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(failures.length ? { failures } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
 
   function finish(res) {
     const full = { ...res, engine, ms: Date.now() - t0, ...(ranAt ? { waitMs: ranAt - t0 } : {}), ...(task ? { task } : {}), ...(br ? { branch: br } : {}), ...(many ? { branches: many } : {}), at: new Date().toISOString() };

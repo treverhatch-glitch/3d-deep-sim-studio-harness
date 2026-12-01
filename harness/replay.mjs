@@ -3,7 +3,7 @@
  * harness/replay.mjs — replay any cartridge to an exact seed + tick, twice, and prove it matches.
  *
  *   node harness/replay.mjs --seed 1337 --tick 200 [--cartridge example-sim]
- *   node harness/replay.mjs --trace .studio/last-seed-failure.json
+ *   node harness/replay.mjs --trace <file>          (seed, tick and actions, e.g. a fuzz finding)
  *   node harness/replay.mjs --golden qa/golden/example-sim-start-to-win.json [--state-out state.json]
  *   node harness/replay.mjs --scenario start-to-win
  *

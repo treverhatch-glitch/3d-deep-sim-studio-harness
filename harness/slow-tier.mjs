@@ -15,6 +15,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { emitEvent } from './event.mjs';
 import { pidAlive as alive } from './fsafe.mjs';
+import { localDate } from './helpers.mjs';
 
 const stateFile = (root) => path.join(root, '.studio', 'slow-tier.json');
 const OFF = /^(off|0|false|no|never)$/i;
@@ -36,7 +37,6 @@ export function slowHour(env = process.env) {
   const n = Number(v);
   return v !== '' && Number.isInteger(n) && n >= 0 && n <= 23 ? n : 3;
 }
-const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** Is the daily slow run due now? { due, why }. Once per local day, from STUDIO_SLOW_HOUR on, never two at once. */
 export function slowTierDue(root, { now = Date.now(), env = process.env, declared = true } = {}) {
@@ -114,7 +114,7 @@ export async function runSlowTier({ root, env = process.env, log = (m) => consol
   updateSlowState(root, (s) => { s.lastStart = { at, date: localDate(Date.now()), head }; s.running = { pid: process.pid, at }; });
   log(`[slow-tier] running the slow tier on ${main} at ${String(head || '?').slice(0, 8)}: ${[...tier.gates, ...(tier.globs.length ? [`tests ${tier.globs.join(', ')}`] : [])].join('; ')}`);
   const runEnv = { ...env, STUDIO_GATE_TIER: 'slow', STUDIO_LOCK_OWNER: env.STUDIO_LOCK_OWNER || 'slow-tier' };
-  for (const k of ['STUDIO_GATE_CHANGED', 'STUDIO_GATE_PATHS', 'STUDIO_GATE_RELATED', 'STUDIO_GATE_RELATED_ONLY', 'STUDIO_WHOLE_GAME', 'STUDIO_GATE_FOCUS', 'STUDIO_GATE_INCOMING_FILE', 'STUDIO_TEST_EXCLUDE']) delete runEnv[k];
+  for (const k of ['STUDIO_GATE_CHANGED', 'STUDIO_GATE_PATHS', 'STUDIO_GATE_RELATED', 'STUDIO_GATE_RELATED_ONLY', 'STUDIO_GATE_FOCUS', 'STUDIO_GATE_INCOMING_FILE', 'STUDIO_TEST_EXCLUDE']) delete runEnv[k];
   const r = spawnSync(process.execPath, [path.join(root, 'harness', 'game-gates.mjs'), '--json'], { cwd: root, env: runEnv, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true });
   const text = `${r.stdout || ''}${r.stderr || ''}`;
   const logFile = path.join(root, '.studio', 'slow-tier-last.log');

@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { eventsOf, fileUrlOf, gitAsT as g, guardSyncBoolOf, napSync as nap, out, readJsonFile as readJson, untilNapOf, writeIn as write } from './kit.mjs';
+import { eventsOf, fileUrlOf, gitAsT as g, guardSyncBoolOf, napSync as nap, out, readJsonFile as readJson, untilNapOf, writeIn as write, pinnedMachine } from './kit.mjs';
 
 export async function selftest2672A({ dir, run, report, tmpRoot }) {
   const SLOW = Number(process.env.STUDIO_SELFTEST_SLOW) || (process.platform === 'win32' ? 2.5 : 1);
@@ -22,7 +22,7 @@ export async function selftest2672A({ dir, run, report, tmpRoot }) {
   const events = path.join(dir, '.studio', 'events-2672a.jsonl');
   const evs = eventsOf(events);
   const env = {
-    STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_MAIN_ROOT: '',
+    ...pinnedMachine(), STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_MAIN_ROOT: '',
     STUDIO_PROTECT_BASE: '', GITHUB_BASE_REF: '', STUDIO_GAME: '', STUDIO_REACHABILITY: 'off', STUDIO_GATE_INCOMING_FILE: '', STUDIO_GATE_PRIORITY: '',
     STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_TRAIN: '', STUDIO_TRAIN_BISECT: '', STUDIO_HOOKS_CHECK: 'off', STUDIO_COMPACT_OUTPUT: 'off',
     STUDIO_VERIFY_DETACH: 'off', STUDIO_VERIFY_RUN: '', STUDIO_LOCK_OWNER: '', STUDIO_HEAVY_SLOTS: '2', STUDIO_HEAVY_HELD: '', STUDIO_HEAVY_POLL_MS: '100',

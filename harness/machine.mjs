@@ -16,9 +16,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson } from './fsafe.mjs';
+import { readJson, sleepMs } from './fsafe.mjs';
 import { laneCopiesSize, laneSizeText } from './lane-disk.mjs';
-import { isOff, numTrimDefault as numOr } from './helpers.mjs';
+import { isOff, num } from './helpers.mjs';
 
 export const MACHINE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const machineFile = (root = MACHINE_ROOT) => path.join(root, '.studio', 'machine.json');
@@ -28,8 +28,7 @@ const diskStateFile = (root) => path.join(root, '.studio', 'machine-disk.json');
 const GB = 1024 ** 3;
 const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 export const scanOff = (env = process.env) => isOff(env.STUDIO_MACHINE_SCAN);
-export const sampleMs = (env = process.env) => Math.max(10, numOr(env.STUDIO_MACHINE_SAMPLE_S, 300)) * 1000;
-const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
+export const sampleMs = (env = process.env) => Math.max(10, num(env.STUDIO_MACHINE_SAMPLE_S, 300)) * 1000;
 
 /** The default probe runner: no shell, hidden window on Windows, a timeout. { ok, stdout, why }. */
 export function defaultRun(cmd, args = [], { timeoutMs = 15000 } = {}) {
@@ -45,7 +44,7 @@ const defaultRead = (f) => fs.readFileSync(f, 'utf8');
 const defaultList = (d) => fs.readdirSync(d);
 
 /** CPU busy fraction from two os.cpus() samples `ms` apart (sync); null when unreadable. */
-export function sampleCpuBusy({ cpus = os.cpus, wait = sleepSync, ms = 250 } = {}) {
+export function sampleCpuBusy({ cpus = os.cpus, wait = sleepMs, ms = 250 } = {}) {
   const sum = (list) => (list || []).reduce((a, c) => { const t = c?.times || {}; const b = (t.user || 0) + (t.nice || 0) + (t.sys || 0) + (t.irq || 0); a.idle += t.idle || 0; a.total += b + (t.idle || 0); return a; }, { idle: 0, total: 0 });
   try { const a = sum(cpus()); wait(ms); const b = sum(cpus()); const tot = b.total - a.total; return tot > 0 ? Math.min(1, Math.max(0, 1 - (b.idle - a.idle) / tot)) : null; } catch { return null; }
 }
@@ -182,8 +181,8 @@ export function parseWindows(text) {
  * read(file) → text (throws when missing), list(dir) → names, statfs(path) → { bavail, blocks, bsize }, cpus (os.cpus),
  * wait(ms), platform, arch, totalmem/freemem (fallbacks), now.
  */
-export function scanMachine({ root = MACHINE_ROOT, env = process.env, platform = process.platform, arch = process.arch, run = defaultRun, read = defaultRead, list = defaultList, statfs = (p) => fs.statfsSync(p), cpus = os.cpus, wait = sleepSync, totalmem = os.totalmem, freemem = os.freemem, now = Date.now() } = {}) {
-  const timeoutMs = Math.max(500, numOr(env.STUDIO_MACHINE_PROBE_TIMEOUT_MS, 15000));
+export function scanMachine({ root = MACHINE_ROOT, env = process.env, platform = process.platform, arch = process.arch, run = defaultRun, read = defaultRead, list = defaultList, statfs = (p) => fs.statfsSync(p), cpus = os.cpus, wait = sleepMs, totalmem = os.totalmem, freemem = os.freemem, now = Date.now() } = {}) {
+  const timeoutMs = Math.max(500, num(env.STUDIO_MACHINE_PROBE_TIMEOUT_MS, 15000));
   const errors = {};
   const probe = (field, fn) => { try { return fn(); } catch (e) { errors[field] = String(e?.message || e).slice(0, 200); return null; } };
   const call = (field, cmd, args) => { let r = null; try { r = run(cmd, args, { timeoutMs }); } catch (e) { r = { ok: false, why: `${cmd}: ${e.message}` }; } if (!r?.ok) { errors[field] = r?.why || `${cmd} failed`; return null; } return r.stdout; };
@@ -334,7 +333,7 @@ export function machineLine(p) {
 export function diskBudget({ root = MACHINE_ROOT, env = process.env, statfs = (p) => fs.statfsSync(p), profile = null } = {}) {
   let freeGb = profile?.disk?.freeGb ?? null; let totalGb = profile?.disk?.totalGb ?? null;
   if (freeGb === null) { try { const s = statfs(root); freeGb = r1((Number(s.bavail) * Number(s.bsize)) / GB); totalGb = r1((Number(s.blocks) * Number(s.bsize)) / GB); } catch { return { low: false, freeGb: null, totalGb: null, minGb: null }; } }
-  const minGb = numOr(env.STUDIO_DISK_MIN_FREE_GB, Math.max(20, Number.isFinite(totalGb) ? r1(totalGb * 0.05) : 20));
+  const minGb = num(env.STUDIO_DISK_MIN_FREE_GB, Math.max(20, Number.isFinite(totalGb) ? r1(totalGb * 0.05) : 20));
   const low = minGb > 0 && Number.isFinite(freeGb) && freeGb < minGb;
   return { low, freeGb, totalGb, minGb, why: low ? `disk low: ${fmt(freeGb)} GB free (under ${fmt(minGb)} GB, STUDIO_DISK_MIN_FREE_GB)` : '' };
 }
@@ -342,9 +341,9 @@ export function diskBudget({ root = MACHINE_ROOT, env = process.env, statfs = (p
 // 2.86 (f): the volumes the studio writes to, a warning level and a stop level. A crew's disk fell from 133 to 78 GB in a
 // day of engine worktrees with nothing saying so. STUDIO_DISK_WARN_GB (60): one machine.disk_low a day naming the biggest
 // users; under the disk budget (STUDIO_DISK_MIN_FREE_GB) the supervisor starts no new engine worktree and no new lane copy.
-export const diskWarnGb = (env = process.env) => (isOff(env.STUDIO_DISK_WARN_GB) ? 0 : numOr(env.STUDIO_DISK_WARN_GB, 60));
+export const diskWarnGb = (env = process.env) => (isOff(env.STUDIO_DISK_WARN_GB) ? 0 : num(env.STUDIO_DISK_WARN_GB, 60));
 // The stop level is the disk budget itself (STUDIO_DISK_MIN_FREE_GB, default max(20, 5% of the volume)): one setting, two uses.
-export const diskMinGb = (env = process.env, totalGb = null) => (isOff(env.STUDIO_DISK_MIN_FREE_GB) ? 0 : numOr(env.STUDIO_DISK_MIN_FREE_GB, Math.max(20, Number.isFinite(totalGb) ? r1(totalGb * 0.05) : 20)));
+export const diskMinGb = (env = process.env, totalGb = null) => (isOff(env.STUDIO_DISK_MIN_FREE_GB) ? 0 : num(env.STUDIO_DISK_MIN_FREE_GB, Math.max(20, Number.isFinite(totalGb) ? r1(totalGb * 0.05) : 20)));
 const nearestDir = (p) => { let d = path.resolve(p); while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d); return d; };
 const devOf = (p) => { try { return fs.statSync(p).dev; } catch { return null; } };
 
@@ -435,7 +434,7 @@ export function appendHistory(root, sample, env = process.env) {
   try {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.appendFileSync(f, `${JSON.stringify(sample)}\n`);
-    const cap = Math.max(4, numOr(env.STUDIO_MACHINE_HISTORY_KB, 256)) * 1024;
+    const cap = Math.max(4, num(env.STUDIO_MACHINE_HISTORY_KB, 256)) * 1024;
     if (fs.statSync(f).size > cap) {
       const lines = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean);
       let keep = lines.slice(Math.floor(lines.length / 2));

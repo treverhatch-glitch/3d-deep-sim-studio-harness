@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, emitEvent } from './event.mjs';
+import { isoDay } from './helpers.mjs';
 
 const DAY = 86400000;
 
@@ -61,7 +62,7 @@ export async function runCanaries({ root = REPO_ROOT, env = process.env, log = (
   log(`[canaries] ${game.name}: ${counts.proven} proven, ${counts.silent} silently green, ${counts.unproven} unproven, ${counts.broken} with a broken canary (report only; never blocks a landing)`);
   if (!record) return { game: game.name, rows, counts };
   try { emitEvent({ type: 'gate.canaries', agent: env.STUDIO_LOCK_OWNER || 'canaries', status: counts.silent ? 'warn' : 'ok', msg: `canaries for ${game.name}: ${counts.proven} proven, ${counts.silent} silently green${counts.silent ? ` (${rows.filter((r) => r.status === 'silent').map((r) => r.id).join(', ')})` : ''}, ${counts.unproven} unproven, ${counts.broken} broken`.slice(0, 500), meta: { game: game.name, counts, rows: rows.map((r) => ({ id: r.id, status: r.status })) } }); } catch {}
-  const day = new Date().toISOString().slice(0, 10);
+  const day = isoDay();
   for (const r of rows.filter((x) => x.status === 'silent')) {
     try { emitEvent({ type: 'gate.silently_green', agent: 'canaries', to: 'producer', status: 'warn', msg: `${r.id} is silently green: ${r.why}`.slice(0, 500), meta: { game: game.name, gate: r.id, canary: r.cmd } }); } catch {}
     try {

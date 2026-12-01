@@ -26,7 +26,8 @@ import { routeChatCompletion, getRouterMatrix } from './route.mjs';
 import { scrub } from './secrets.mjs';
 import { spawnAgentSync } from './launch.mjs';
 import { WORKER_NAME, DECIDER_ROLES, AGENT_SHELL, permittedSetter, mayDecide, actorOf } from './permission.mjs';
-import { flagOf } from './helpers.mjs';
+import { flagOf, relPosix, isoDay } from './helpers.mjs';
+import { writeJson } from './fsafe.mjs';
 
 const DIFF_CAP = 24000;
 const VERDICT_WORDS = /\b(approve[sd]?|lgtm|request(ed)? changes|changes requested|reject(ed)?|blocking)\b/gi;
@@ -96,7 +97,7 @@ export function writeReview(g, { model, content }) {
   const verdict = first === 'APPROVE' ? 'approve' : 'request changes';
   // Only the verdict line carries verdict words, so the done-check reads one answer.
   const body = text.replace(/VERDICT\s*:\s*(APPROVE|CHANGES)\s*/i, '').replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
-  const date = new Date().toISOString().slice(0, 10);
+  const date = isoDay();
   const file = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${g.task.id}-${String(model).replace(/[^a-z0-9.-]+/gi, '-')}.md`);
   const out = [
     `model-family: ${modelFamily(model)}`,
@@ -116,7 +117,7 @@ export function writeReview(g, { model, content }) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, out);
   emitEvent({ type: 'review.written', agent: `reviewer:${model}`, task: g.task.id, to: 'producer', msg: `${g.task.id} reviewed by ${model}: ${verdict}` });
-  return { file: path.relative(REPO_ROOT, file).split(path.sep).join('/'), verdict };
+  return { file: relPosix(REPO_ROOT, file), verdict };
 }
 
 /**
@@ -155,7 +156,7 @@ export function readOwed() {
 }
 function writeOwed(list) {
   fs.mkdirSync(path.dirname(OWED), { recursive: true });
-  fs.writeFileSync(OWED, `${JSON.stringify({ owed: list }, null, 2)}\n`);
+  writeJson(OWED, { owed: list });
 }
 export async function oweReview(taskId, why, builder) {
   const { exhaustedUntil } = await import('./budget.mjs');
@@ -302,7 +303,7 @@ export function recordOutsideReview(id, { by, family, file, text: given = null, 
   const verdict = /^(approve|lgtm)/.test(verdicts.at(-1)) ? 'approve' : 'request changes';
   // Only the header's verdict line carries verdict words, so the done-check reads one answer.
   const body = scrub(text.replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '').trim()).text.replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
-  const date = new Date().toISOString().slice(0, 10);
+  const date = isoDay();
   const label = String(model || by).replace(/[^a-z0-9.-]+/gi, '-');
   const abs = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${id}-${asked ? 'asked' : 'outside'}-${label}.md`);
   const out = [
@@ -324,7 +325,7 @@ export function recordOutsideReview(id, { by, family, file, text: given = null, 
   ].join('\n');
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, out);
-  const rel = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+  const rel = relPosix(REPO_ROOT, abs);
   emitEvent({ type: 'review.recorded', agent: String(env.STUDIO_LOCK_OWNER || (asked ? 'review-ask' : 'person')), task: id, to: 'producer', msg: asked ? `${id}: the harness asked ${model} (${asked.tool}, ${fam}) for a review and recorded it: ${verdict}` : `${id}: a review by ${by} (${fam}, outside the harness) was recorded: ${verdict}`, meta: { by, family: fam, model, verdict, file: rel, ...(asked ? { via: 'harness-asked', tool: asked.tool, ...(asked.forTask ? { forTask: asked.forTask } : {}) } : {}) } });
   settleOwed(id);
   let committed = null;
@@ -386,7 +387,7 @@ export async function setSameFamily(value, { by, why = '', env = process.env, ro
   const rec = { sameFamily: v, by: a.by, at, why: String(why || '').replace(/\s+/g, ' ').trim().slice(0, 300), ...(a.via !== 'person' ? { via: a.via } : {}) };
   const f = path.join(root, 'studio', 'review.json');
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, `${JSON.stringify(rec, null, 2)}\n`);
+  writeJson(f, rec);
   const line = `Same-family reviews ${v === 'auto' ? 'back to auto' : v} (was ${was}), set by ${a.by}${a.via !== 'person' ? ` (${a.via})` : ''}${rec.why ? `: ${rec.why}` : ''}`;
   try { const { logDecision } = await import('./decisions-log.mjs'); logDecision({ action: 'same-family-review', subject: SAME_FAMILY_FILE_REL, by: a.by, as: a.via === 'person' ? 'person' : `agent (${a.via})`, why: `${was} -> ${v}${rec.why ? `: ${rec.why}` : ''}`, undo: { kind: 'text', text: `npm run review -- same-family ${was} --by <name>` }, root }); } catch { /* the file is written; the log is best effort */ }
   emitEvent({ type: 'review.same_family', agent: a.by, to: 'producer', msg: line, meta: { to: v, was, by: a.by, via: a.via } });

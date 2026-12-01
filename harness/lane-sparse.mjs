@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { globRe } from './merge-lane.mjs';
 import { readJson } from './fsafe.mjs';
+import { git, isOff as off } from './helpers.mjs';
 
 /** The patterns every lane copy has: everything but the shared studio/ and .studio/ links. */
 export const BASE_SPARSE = ['/*', '!/studio/', '!/.studio/'];
@@ -34,8 +35,6 @@ export const CHECK_NEEDS = {
   secrets: [],
 };
 
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true });
-const off = (v) => /^(off|0|false|no)$/i.test(String(v || '').trim());
 const norm = (p) => String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '').replace(/\/+$/, '');
 const hasWild = (g) => /[*?[]/.test(g);
 const uniq = (a) => [...new Set(a)];

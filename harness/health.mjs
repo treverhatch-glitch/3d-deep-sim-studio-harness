@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { readRecentEvents } from './event.mjs';
 import { weightedTokens } from './budget.mjs';
 import { harnessCaused } from './busy.mjs';
-import { argAfterOf } from './helpers.mjs';
+import { argAfterOf, isoDay } from './helpers.mjs';
 import { landedMeasure, landedTasks, landedCounts, landedText } from './landings.mjs';
 
 export const TARGETS = { refusalsPerLanding: 1.5, harnessCausedShare: 0.05 };
@@ -86,12 +86,10 @@ export function health(events, { since = 0, now = Date.now() } = {}) {
     tokensPerLanding: landings ? Math.round((sessionTokens + reported) / landings) : null,
     untrackedDones,
     // 2.40.0: the watchdog's own noise (the research pack measured 11-23 watchdog events per finished task),
-    // and the 2.36-2.38 signals: checks that ran nothing, whole-game reds, unwired code at done.
+    // and the 2.36-2.38 signals: checks that ran nothing, unwired code at done.
     watchdogEvents: evs.filter((e) => e.type === 'watchdog.action').length,
     watchdogPerLanding: landings ? +(evs.filter((e) => e.type === 'watchdog.action').length / landings).toFixed(1) : null,
     silentGreens: evs.filter((e) => e.type === 'gate.silent_green').length,
-    wholeRed: evs.filter((e) => e.type === 'whole.red').length,
-    wholeEnvironment: evs.filter((e) => e.type === 'whole.environment').length,
     unwired: evs.filter((e) => e.type === 'task.unwired').length,
   };
   out.misses = [];
@@ -114,7 +112,7 @@ export function renderHealth(h) {
     `- Forced dones: ${h.forced}; stopped by budget: ${h.budgetStops}; stalled sessions: ${h.stalls}; launches skipped: ${h.launchesSkipped}`,
     `- Verify (median): ${v.scoped !== null ? `${Math.round(v.scoped)} s scoped` : 'no scoped runs'}, ${v.unscoped !== null ? `${Math.round(v.unscoped)} s unscoped` : 'no unscoped runs'} (${v.runs} runs); task done to landed: ${h.doneMedianMin !== null ? `${h.doneMedianMin} min` : 'n/a'}`,
     `- Tokens: ${(h.tokens / 1e6).toFixed(2)}M${h.tokensPerLanding !== null ? ` (${(h.tokensPerLanding / 1e6).toFixed(2)}M per landing)` : ''}; dones with no usage recorded: ${h.untrackedDones}`,
-    `- Watchdog log lines: ${h.watchdogEvents ?? 0}${h.watchdogPerLanding != null ? ` (${h.watchdogPerLanding} per landing)` : ''}; checks that ran nothing: ${h.silentGreens ?? 0}; whole-game reds: ${h.wholeRed ?? 0} (environment ${h.wholeEnvironment ?? 0}); unwired code noted at done: ${h.unwired ?? 0}`,
+    `- Watchdog log lines: ${h.watchdogEvents ?? 0}${h.watchdogPerLanding != null ? ` (${h.watchdogPerLanding} per landing)` : ''}; checks that ran nothing: ${h.silentGreens ?? 0}; unwired code noted at done: ${h.unwired ?? 0}`,
   ];
   // 2.86: a long-running process (the supervisor, a watcher loop) still on old harness code after an update.
   for (const l of h.oldCode || []) lines.push(`- Old harness code: ${l}`);
@@ -149,7 +147,6 @@ export async function needsYou(events, { since = 0 } = {}) {
   } catch {}
   try { const { listPending } = await import('./pending-review.mjs'); out.pending = listPending().map((i) => ({ id: i.task, why: String(i.reason || i.missing || '').slice(0, 120) })); } catch {}
   try { const { checkProtected } = await import('./approve.mjs'); const r = checkProtected(); if (r.enforced && !r.ok) out.protectedChanges = r.changes.map((c) => c.path); } catch {}
-  try { const { wholeLine } = await import('./whole-game.mjs'); out.whole = wholeLine(); } catch {}
   try { const { readStop } = await import('./task.mjs'); const st = readStop(); if (st) out.stopped = `${st.by}${st.reason ? `: ${st.reason}` : ''}`; } catch {}
   // The main branch's CI on GitHub, when the GitHub CLI is there and signed in (a week of red CI went unseen).
   if (process.env.STUDIO_HEALTH_CI !== 'off') {
@@ -181,8 +178,8 @@ export async function briefLines(h, n, { since = '24h' } = {}) {
   // 2.46.0: an engine port's lag behind the web rules it follows.
   let port = null;
   try { const e = await import('./engine.mjs'); const t = e.readTrack(); const d = t ? e.portDrift(t) : null; if (d?.pinned) port = d.commits.length ? `${t.label} port ${d.commits.length} web change(s) behind` : `${t.label} port up to date`; } catch {}
-  lines.push(`Checks: ${[ci, n.whole ? 'whole-game RED' : null, port, `verify ${v.scoped != null ? `${Math.round(v.scoped)} s scoped` : 'n/a'}`, h.silentGreens ? `${h.silentGreens} ran nothing` : null].filter(Boolean).join(' · ')}`);
-  const needs = [n.stopped ? `studio stopped (${n.stopped})` : null, n.whole || null, ...(n.parked || []).map((p) => `${p.id} ${p.shelved ? 'shelved' : 'parked'}`), ...(n.pending || []).map((p) => `${p.id} forced, needs review`), n.protectedChanges?.length ? 'protected files changed' : null].filter(Boolean);
+  lines.push(`Checks: ${[ci, port, `verify ${v.scoped != null ? `${Math.round(v.scoped)} s scoped` : 'n/a'}`, h.silentGreens ? `${h.silentGreens} ran nothing` : null].filter(Boolean).join(' · ')}`);
+  const needs = [n.stopped ? `studio stopped (${n.stopped})` : null, ...(n.parked || []).map((p) => `${p.id} ${p.shelved ? 'shelved' : 'parked'}`), ...(n.pending || []).map((p) => `${p.id} forced, needs review`), n.protectedChanges?.length ? 'protected files changed' : null].filter(Boolean);
   lines.push(needs.length ? `Needs you (${needs.length}): ${needs.slice(0, 3).join('; ')}${needs.length > 3 ? ' …' : ''}` : 'Needs you: nothing');
   lines.push(h.misses.length ? `Off target: ${h.misses.join('; ')}` : `On target (refusals ${h.refusalsPerLanding ?? 'n/a'}/landing, tokens ${h.tokensPerLanding != null ? `${(h.tokensPerLanding / 1e6).toFixed(1)}M` : 'n/a'}/landing)`);
   return lines.map((l) => l.slice(0, 300));
@@ -191,7 +188,6 @@ export async function briefLines(h, n, { since = '24h' } = {}) {
 export function renderNeeds(n) {
   const lines = ['', '## Landed', n.landed.length ? n.landed.join(', ') : 'nothing', '', '## Needs you'];
   if (n.stopped) lines.push(`- The studio is stopped (${n.stopped}).`);
-  if (n.whole) lines.push(`- ${n.whole}`);
   if (n.ci && n.ci.status === 'completed' && n.ci.conclusion !== 'success') lines.push(`- CI on main is ${n.ci.conclusion} (${n.ci.sha}, ${String(n.ci.at).slice(0, 16).replace('T', ' ')} UTC): nothing new should land until it is green.`);
   for (const p of n.parked) lines.push(p.shelved ? `- ${p.id} is shelved (the studio works around it): ${p.why.replace(/^shelved:\s*/, '')}` : `- ${p.id} is parked by ${p.by}: ${p.why}`);
   for (const p of n.pending) lines.push(`- ${p.id} was forced done and waits for your review: ${p.why}`);
@@ -234,7 +230,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const dir = flag('--write') || (a.includes('--write') ? process.env.STUDIO_RESULTS_DIR : null);
   if (dir) {
     fs.mkdirSync(dir, { recursive: true });
-    const f = path.join(dir, `HEALTH-${new Date().toISOString().slice(0, 10)}.md`);
+    const f = path.join(dir, `HEALTH-${isoDay()}.md`);
     fs.writeFileSync(f, text);
     console.log(`Written: ${f}`);
   }

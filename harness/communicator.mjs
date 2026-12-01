@@ -18,8 +18,9 @@ import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { loadDotEnv } from './dotenv.mjs';
 import { webhookFrom, maskWebhook, scrub, formatFor, postOnce, DISCORD_MAX } from './report-post.mjs';
 import { digestHours as askDigestHours } from './ask-post.mjs';
-import { pidAlive as alive, readJson } from './fsafe.mjs';
+import { pidAlive as alive, readJson, writeJson } from './fsafe.mjs';
 import { pendingLandings, landingText } from './landing-post.mjs';
+import { cut as short, hhmm, listCut as cut } from './helpers.mjs';
 
 export const CONFIG_REL = 'studio/communicator.json';
 export const ROLES = ['orchestrator', 'keys', 'owner'];
@@ -29,11 +30,7 @@ const LOW_BUILDERS_MS = 10 * 60000;
 const LINE_FRESH_MS = 10 * 60000;
 const ID_RE = /^\d{5,25}$/;
 const stateFile = (root) => path.join(root, '.studio', 'comm', 'state.json');
-const writeJson = (f, v) => { try { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${JSON.stringify(v, null, 2)}\n`); fs.renameSync(t, f); } catch {} };
-const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const mins = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
-const cut = (ids, k = 6) => (ids.length <= k ? ids.join(', ') : `${ids.slice(0, k).join(', ')} +${ids.length - k} more`);
-const short = (s, n = 160) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 /** Harness data put into a post can't ping anyone: no raw mentions, no @everyone/@here. */
 const quiet = (s) => String(s ?? '').replace(/<@[!&]?(\d+)>/g, '@$1').replace(/<!(channel|here|everyone)>/g, '!$1').replace(/@(everyone|here)\b/g, '@​$1');
 
@@ -279,7 +276,6 @@ export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {
     else if (e.type === 'task.train.red' && !e.meta?.infra && !e.meta?.infrastructure && !e.meta?.flaky && !/flaky|infrastructure|lane copy (?:is )?missing|crlf|re-?queue/i.test(String(e.msg || ''))) add(`train-red:${id}`, 'fix', `Train ${id} is red on real failures: ${short(String(e.msg || '').replace(/^train \S+:\s*/, ''), 240)}`);
     else if (e.type === 'task.owner_only') add(`owner-only:${e.task || '?'}`, 'fix', `${e.task || 'A task'} waits for the owner (parked, no builder relaunched): ${short(String(e.msg || '').replace(/^T-\d+ waits for the owner:\s*/, ''), 220)}`);
     else if (e.type === 'session.stall') add(`stall:${e.task || e.meta?.target || '?'}`, 'fix', `Stuck: ${short(e.msg, 240)}`);
-    else if (e.type === 'whole.error') add('harness-error:whole', 'fix', `Harness error (the whole-game check): ${short(e.msg, 240)}`);
   }
   const err = (passWhy || []).find((w) => /^error:/i.test(String(w)));
   if (err) add('harness-error:supervisor', 'fix', `Harness error: the supervisor's pass failed (${short(String(err).replace(/^error:\s*/i, ''), 200)}). npm run studio:status`);
@@ -492,7 +488,7 @@ export async function communicatorPass({ now = Date.now(), dryRun = false, env =
     st.held = held.map((k) => ({ key: k, since: (st.held || []).find((h) => h.key === k)?.since || new Date(now).toISOString() }));
     st.cursor = new Date(Math.max(now, Date.parse(st.cursor || '') || 0)).toISOString();
     st.checkedAt = new Date(now).toISOString();
-    writeJson(stateFile(root), st);
+    try { writeJson(stateFile(root), st); } catch {}
     return result;
   } catch (e) {
     return { posted: false, why: scrub(`the communicator failed: ${e?.message || e}`, hook?.url).slice(0, 300) };

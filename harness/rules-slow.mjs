@@ -12,9 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { pidAlive } from './proc-identity.mjs';
+import { engineFileOf } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
-const fileOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-rules-running.json`);
+const fileOf = engineFileOf('rules-running.json');
 const edit = (root, engine, fn) => { try { const j = readJson(fileOf(root, engine), null) || {}; fn(j); fs.mkdirSync(path.dirname(fileOf(root, engine)), { recursive: true }); writeAtomic(fileOf(root, engine), `${JSON.stringify(j)}\n`); } catch { /* the alarm is a help, never a requirement */ } };
 const mins = (ms) => { const m = ms / 60000; return m >= 10 ? Math.round(m) : Math.round(m * 100) / 100; };
 let seq = 0;

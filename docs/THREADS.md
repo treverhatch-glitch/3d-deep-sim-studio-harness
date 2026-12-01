@@ -27,7 +27,7 @@ Threads are off by default. Switch them on (`STUDIO_THREADS=on`: CI and merge-tr
 | `ask:A-001` | the task its asker holds when the answer comes (`ask.open`), or the Producer task of a reversal |
 | `away:AW-3` | the task an away item is about (`away.verdict`) |
 | `wave:W-2` | the tasks in a fun-check wave (`wave.joined`) |
-| `bug:BUG-…` | the closed-loop bug's fix task (`Fix BUG-…` in its title) |
+| `bug:BUG-…` | the bug's fix task (`Fix BUG-…` in its title) |
 | `discord:<message id>`, `pr:<n>`, `issue:<n>` | linked by hand: `npm run thread -- link <key> <ID> --by <name>` |
 
 Nothing is guessed: there are no similar titles and no fuzzy matches. If no key matches, the event goes to the Producer.

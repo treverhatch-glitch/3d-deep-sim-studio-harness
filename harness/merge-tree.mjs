@@ -12,7 +12,7 @@
  */
 import { matchAny } from './merge-lane.mjs';
 import { conflictPlaces } from './hotspots.mjs';
-import { gitCwdMax64 as git, stdoutOf as out } from './helpers.mjs';
+import { git, stdoutOf as out } from './helpers.mjs';
 
 
 let cachedVersion; // undefined: not read yet in this process

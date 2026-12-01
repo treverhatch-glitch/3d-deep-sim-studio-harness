@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent, getEventPaths, rolledEventFiles, readRecentEvents, STUDIO_STATE_DIR } from './event.mjs';
-import { argAfterOf } from './helpers.mjs';
+import { argAfterOf, isOff, fileSafe } from './helpers.mjs';
 
 export const JOB_KINDS = ['verify', 'train', 'game-gates', 'heavy', 'unity-gate', 'unity-test', 'unity-build', 'session'];
 
@@ -55,7 +55,7 @@ export function jobDone({ kind, id = null, code = null, result = null, ms = null
  */
 export function janitorAfterJob(kind, { env = process.env } = {}) {
   try {
-    if (!['train', 'verify'].includes(kind) || /^(off|0|false|no)$/i.test(String(env.STUDIO_JANITOR || '').trim())) return false;
+    if (!['train', 'verify'].includes(kind) || isOff(env.STUDIO_JANITOR)) return false;
     const every = (Number.isFinite(Number(env.STUDIO_JANITOR_EVERY_MIN)) && String(env.STUDIO_JANITOR_EVERY_MIN ?? '').trim() !== '' ? Math.max(0, Number(env.STUDIO_JANITOR_EVERY_MIN)) : 30) * 60000;
     const root = env.STUDIO_MAIN_ROOT ? path.resolve(env.STUDIO_MAIN_ROOT) : path.resolve(STUDIO_STATE_DIR, '..').replace(/[\\/]\.lanes[\\/][^\\/]+$/, '');
     const stamp = path.join(root, '.studio', 'janitor-last.json');
@@ -103,7 +103,7 @@ export function eventMatches(e, { type = null, matches = [], after = 0 } = {}) {
 
 // ---- cursors --------------------------------------------------------------------------------------
 
-const cursorFile = (name) => path.join(STUDIO_STATE_DIR, 'events-wait', `${String(name || 'default').replace(/[^\w.-]/g, '_')}.json`);
+const cursorFile = (name) => path.join(STUDIO_STATE_DIR, 'events-wait', `${fileSafe(name || 'default')}.json`);
 export function readCursor(name) {
   try { return JSON.parse(fs.readFileSync(cursorFile(name), 'utf8')); } catch { return null; }
 }

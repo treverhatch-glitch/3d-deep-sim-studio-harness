@@ -17,14 +17,13 @@ import { globRe } from './merge-lane.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { ramFile } from './engine-ram.mjs';
 import { kindCost, shortText } from './run-cost.mjs';
-import { flagOf } from './helpers.mjs';
+import { flagOf, median, engineFileOf } from './helpers.mjs';
 
 const DAY = 86400000;
 const KEEP_TESTS = 200;
-const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const MAX_FILE = 64 * 1024 * 1024;
-const timesFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-times.json`);
-const relOk = (s) => Boolean(s) && !s.startsWith('/') && !/^[A-Za-z]:/.test(s) && !s.split('/').includes('..');
+const timesFile = engineFileOf('times.json');
+export const relOk = (s) => Boolean(s) && !s.startsWith('/') && !/^[A-Za-z]:/.test(s) && !s.split('/').includes('..');
 const unxml = (s) => String(s).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? unxml(m[1]) : ''; };
 const secs = (v) => { const m = /^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(v); return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number(v); };

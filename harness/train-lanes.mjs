@@ -15,8 +15,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { emitEvent } from './event.mjs';
 import { linkDir, nodeModuleDirs, ignoreLanes, LANES_DIR } from './worktree.mjs';
-import { writeAtomic } from './fsafe.mjs';
-import { gitMax64 as git, realOrResolved as real, stdoutOf as out } from './helpers.mjs';
+import { writeAtomic, readJsonObj } from './fsafe.mjs';
+import { git, realOrResolved as real, stdoutOf as out, stampId } from './helpers.mjs';
 
 const norm = (p) => (process.platform === 'win32' ? String(p).toLowerCase() : String(p));
 
@@ -48,7 +48,7 @@ export function recreateLaneCopy(root, lane, { log = () => {} } = {}) {
     // 2.79 (b): a folder that is not its own worktree (no .git) counts as missing: moved aside, not deleted, then made again.
     if (fs.existsSync(dir)) {
       if (ownWorktree(dir)) return no(`${lane.dir} exists`);
-      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+      const stamp = stampId();
       const left = path.join(root, '.studio', 'lane-leftovers', `${path.basename(dir)}-${stamp}`);
       try { fs.mkdirSync(path.dirname(left), { recursive: true }); fs.renameSync(dir, left); }
       catch (e) { return no(`${lane.dir} is a leftover folder (no git worktree) and could not be moved aside (${e.code || e.message})`); }
@@ -99,7 +99,7 @@ export const INFRA_HANDBACK = /lane copy [^\n]{0,200}\b(is gone|was gone|missing
 export const infraHandBack = (e) => Boolean(e?.meta?.infra) || INFRA_HANDBACK.test(String(e?.msg || ''));
 
 const relFile = (root) => path.join(root, '.studio', 'train', 'releases.json');
-const readRels = (root) => { try { const j = JSON.parse(fs.readFileSync(relFile(root), 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; } };
+const readRels = (root) => readJsonObj(relFile(root));
 const writeRels = (root, j) => { try { const f = relFile(root); fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(j, null, 2)}\n`); } catch {} };
 /** Keep a release by task and head (the newest 5 per task). */
 export function keepRelease(root, task, rel) {

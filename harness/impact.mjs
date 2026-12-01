@@ -10,17 +10,15 @@
  * A before snapshot from `upgrade --merge` (.studio/upgrades/<from>-to-<to>.json, harness/upgrade-baseline.mjs) is the
  * before side. Predictions (docs/releases/<version>.json, harness/release-predict.mjs) are scored.
  */
-import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { weightedTokens } from './token-weight.mjs';
 import { perDayIn, workaroundStats, workaroundTrend } from './workaround-stats.mjs';
 import { baselineMeasures, readSnapshot } from './upgrade-baseline.mjs';
 import { readPredictions, scorePredictions } from './release-predict.mjs';
-import { flagOf, tsMs as ts } from './helpers.mjs';
+import { flagOf, git, pctl, tsMs as ts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 
 const DAY = 86400000;
-const git = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 export const impactMinN = (env = process.env) => (Number(env.STUDIO_IMPACT_MIN_N) >= 1 ? Math.round(Number(env.STUDIO_IMPACT_MIN_N)) : 30);
 const verOf = (text) => { try { return JSON.parse(text).version || null; } catch { return null; } };
 
@@ -52,7 +50,6 @@ export function upgradePoints({ root = REPO_ROOT, events = [], maxCommits = 400 
   return [...pts.values()].sort((a, b) => a.at - b.at);
 }
 
-const pctl = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)] : null; };
 const round = (x, d = 2) => (x === null || !Number.isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d);
 // Web landings and closes, as harness/upgrade-baseline.mjs counts them: the before snapshots older harnesses wrote
 // use this measure, so a narrower one here would read as a false drop after the update.

@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { readJsonOrNull as readJsonFile, readTextOrNull as readText } from './helpers.mjs';
+import { isGitSha, readTextOrNull as readText, sleep as pause, switchOf } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const STAMP_CACHE_MS = 60000;
 /** The exit code that asks a service manager (systemd Restart=on-failure, launchd KeepAlive) to start the supervisor again. */
@@ -24,7 +25,6 @@ export const HANDOFF_MAX_AGE_MS = 15 * 60000;
 /** The supervisor's in-memory state that a restart carries over (as a person's restart would want it kept). */
 export const HANDOFF_KEYS = ['halted', 'haltCheckFrom', 'extended', 'names', 'roleBackoff', 'roleBackoffSeen', 'startBackoffSeen', 'timed', 'probed'];
 
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /** The checkout's git folder and the common one (a worktree's .git is a file naming its folder). */
 function gitDirs(root) {
@@ -44,16 +44,16 @@ export function readHead(root) {
   const d = gitDirs(root);
   if (!d) return null;
   const head = (readText(path.join(d.gitDir, 'HEAD')) || '').trim();
-  if (SHA.test(head)) return head;
+  if (isGitSha(head)) return head;
   const m = /^ref:\s*(\S+)$/.exec(head);
   if (!m) return null;
   for (const dir of [d.gitDir, d.commonDir]) {
     const v = (readText(path.join(dir, ...m[1].split('/'))) || '').trim();
-    if (SHA.test(v)) return v;
+    if (isGitSha(v)) return v;
   }
   for (const line of (readText(path.join(d.commonDir, 'packed-refs')) || '').split('\n')) {
     const [sha, ref] = line.trim().split(/\s+/);
-    if (ref === m[1] && SHA.test(sha || '')) return sha;
+    if (ref === m[1] && isGitSha(sha || '')) return sha;
   }
   return null;
 }
@@ -67,14 +67,14 @@ export function codeStamp({ root, now = Date.now(), fresh = false, git = runGit 
   const key = path.resolve(String(root || '.'));
   const c = cache.get(key);
   if (!fresh && c && now - c.at >= 0 && now - c.at < STAMP_CACHE_MS) return c.stamp;
-  const version = readJsonFile(path.join(key, 'package.json'))?.version || null;
+  const version = readJson(path.join(key, 'package.json'))?.version || null;
   let head = readHead(key);
-  if (!head) { const h = git(key, ['rev-parse', '--verify', '-q', 'HEAD']); head = SHA.test(h) ? h : null; }
+  if (!head) { const h = git(key, ['rev-parse', '--verify', '-q', 'HEAD']); head = isGitSha(h) ? h : null; }
   let harness = null;
   if (head) {
     const tk = `${key}\n${head}`;
     if (trees.has(tk)) harness = trees.get(tk);
-    else { const t = git(key, ['rev-parse', '--verify', '-q', `${head}:harness`]); harness = SHA.test(t) ? t : null; if (harness) trees.set(tk, harness); }
+    else { const t = git(key, ['rev-parse', '--verify', '-q', `${head}:harness`]); harness = isGitSha(t) ? t : null; if (harness) trees.set(tk, harness); }
   }
   const stamp = { version, head, harness, at: new Date(now).toISOString() };
   cache.set(key, { at: now, stamp });
@@ -93,7 +93,8 @@ export function sameCode(a, b) {
 /** "2.85.0 (1155180a)". */
 export const stampWords = (s) => (s ? `${s.version || '?'} (${String(s.head || '').slice(0, 8) || 'no commit'})` : 'unknown code');
 
-export const selfRestartOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_SUPERVISOR_SELF_RESTART ?? '').trim());
+export const selfRestartOn = switchOf('STUDIO_SUPERVISOR_SELF_RESTART');
+
 /** The systemd user unit `npm run studio:start -- --install` writes for this checkout. */
 export const systemdUnitFile = (root, home = os.homedir()) => path.join(home, '.config', 'systemd', 'user', `studio-${path.basename(root).replace(/[^a-z0-9-]/gi, '-').toLowerCase()}.service`);
 /** What a person runs to restart the supervisor by hand. */
@@ -142,14 +143,14 @@ export function writeHandoff(stateDir, state, { pid = process.pid, now = Date.no
   keep.startBackoffSeen ??= state.startedAt;
   const rec = { from: pid, at: new Date(now).toISOString(), opts: state.opts || {}, state: keep, startedAt: state.startedAt ? new Date(state.startedAt).toISOString() : null };
   fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(path.join(stateDir, HANDOFF_FILE), `${JSON.stringify(rec, null, 2)}\n`);
+  writeJson(path.join(stateDir, HANDOFF_FILE), rec);
   return rec;
 }
 
 /** The handed-off state, taken once (the file is removed): null when there is none, it is stale, or its writer still runs. */
 export function takeHandoff(stateDir, { alive = () => false, now = Date.now(), maxAgeMs = HANDOFF_MAX_AGE_MS } = {}) {
   const f = path.join(stateDir, HANDOFF_FILE);
-  const rec = readJsonFile(f);
+  const rec = readJson(f);
   if (!rec) return null;
   if (rec.from && alive(Number(rec.from))) return null;
   try { fs.rmSync(f, { force: true }); } catch { /* read once anyway */ }
@@ -158,14 +159,26 @@ export function takeHandoff(stateDir, { alive = () => false, now = Date.now(), m
   return rec;
 }
 
-/** Wait until `pid` has ended (never two supervisors at once): true when it did within timeoutMs. sleep(ms) is injected in tests. */
-export async function waitGone(pid, { alive, timeoutMs = 60000, stepMs = 250, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
+/** Wait until `pid` has ended (never two supervisors at once): true when it did within timeoutMs. The step grows by half up to maxStepMs. sleep(ms) is injected in tests. */
+export async function waitGone(pid, { alive, timeoutMs = 60000, stepMs = 250, maxStepMs = 5000, sleep = pause, now = () => Date.now() } = {}) {
   const until = now() + timeoutMs;
+  let step = stepMs;
   for (;;) {
     if (!alive(Number(pid))) return true;
     if (now() >= until) return false;
-    await sleep(stepMs);
+    await sleep(step);
+    step = Math.min(maxStepMs, Math.round(step * 1.5));
   }
+}
+
+/**
+ * A fresh supervisor's wait for the one it takes over from: never gives up (zero supervisors is worse than a slow end).
+ * After limitMs it calls onLong() once and goes on watching; it returns when the old one is gone.
+ */
+export async function waitHandover(pid, { limitMs, onLong = () => {}, ...deps } = {}) {
+  if (await waitGone(pid, { ...deps, timeoutMs: limitMs })) return;
+  try { onLong(); } catch { /* the wait goes on */ }
+  await waitGone(pid, { ...deps, timeoutMs: Infinity });
 }
 
 /** Another long-running process's record: .studio/running/<name>-<pid>.json { name, pid, code, startedAt, restart, byHand }. */
@@ -173,7 +186,7 @@ export function noteRunning(stateDir, { name, pid = process.pid, code, restart =
   const dir = path.join(stateDir, 'running');
   try {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${name}-${pid}.json`), `${JSON.stringify({ name, pid, code, startedAt: new Date(now).toISOString(), restart, byHand }, null, 2)}\n`);
+    writeJson(path.join(dir, `${name}-${pid}.json`), { name, pid, code, startedAt: new Date(now).toISOString(), restart, byHand });
   } catch { /* a report, never a crash */ }
 }
 /** The records in .studio/running/ whose process is still there (the others are removed). */
@@ -183,7 +196,7 @@ export function runningRecords(stateDir, { alive = () => false } = {}) {
   let names = [];
   try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')); } catch { return out; }
   for (const n of names) {
-    const r = readJsonFile(path.join(dir, n));
+    const r = readJson(path.join(dir, n));
     if (r?.pid && alive(Number(r.pid))) out.push(r);
     else { try { fs.rmSync(path.join(dir, n), { force: true }); } catch {} }
   }
@@ -197,7 +210,7 @@ export function runningRecords(stateDir, { alive = () => false } = {}) {
  */
 export function oldCodeReport({ stateDir, installed, since = null, alive = () => false, env = process.env } = {}) {
   const out = [];
-  const s = readJsonFile(path.join(stateDir, 'supervisor.json'));
+  const s = readJson(path.join(stateDir, 'supervisor.json'));
   if (s && s.status === 'running' && s.pid && alive(Number(s.pid), s.identity)) {
     const same = sameCode(s.code, installed);
     const before = since !== null && Date.parse(s.startedAt || '') < since;
@@ -228,13 +241,13 @@ export function workStillRunning(stateDir, { alive = () => false } = {}) {
   let names = [];
   try { names = fs.readdirSync(path.join(stateDir, 'agents')).filter((n) => n.endsWith('.json')); } catch { names = []; }
   for (const n of names) {
-    const r = readJsonFile(path.join(stateDir, 'agents', n));
+    const r = readJson(path.join(stateDir, 'agents', n));
     if (r?.status === 'running' && r.supervisor && alive(Number(r.supervisor))) sessions.push(r.agent || n.replace(/\.json$/, ''));
   }
   let locks = [];
   try { locks = fs.readdirSync(path.join(stateDir, 'locks')).filter((n) => /^([a-z][a-z0-9-]{1,30}-)?train\.lock$/.test(n)); } catch { locks = []; }
   for (const n of locks.sort()) {
-    const r = readJsonFile(path.join(stateDir, 'locks', n));
+    const r = readJson(path.join(stateDir, 'locks', n));
     if (r?.pid && alive(Number(r.pid))) trains.push(`${n === 'train.lock' ? 'the merge train' : `the ${n.replace(/-train\.lock$/, '')} train`}${r.id ? ` ${r.id}` : ''} (pid ${r.pid})`);
   }
   return { sessions, trains };

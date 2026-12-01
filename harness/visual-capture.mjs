@@ -6,8 +6,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT } from './event.mjs';
+import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
+import { readJson } from './fsafe.mjs';
 import { activeGame } from './cartridge.mjs';
+
+// A task's visual proof folder (before/ and after/). Here so visual-check and visual-proof share it without an import cycle.
+export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
 
 /** 2.59.0: the studio game's root and its manifest's visual capture command (null when none). */
 export function gameCapture() {
@@ -18,8 +22,7 @@ export function gameCapture() {
   const root = [`game/${name}`, `web/${name}`].find((r) => fs.existsSync(path.join(REPO_ROOT, r))) || null;
   if (!root) return { root: null, capture: null, manifest: null };
   const manifest = `${root}/studio.gates.json`;
-  let capture = null;
-  try { capture = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, manifest), 'utf8'))?.visual?.capture || null; } catch { capture = null; }
+  const capture = readJson(path.join(REPO_ROOT, manifest))?.visual?.capture || null;
   return { root, capture: typeof capture === 'string' && capture.trim() ? capture.trim() : null, manifest, godot: fs.existsSync(path.join(REPO_ROOT, root, 'project.godot')) };
 }
 

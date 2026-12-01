@@ -6,9 +6,8 @@
  *
  * 1. Syntax-checks every JS module and Python tool.
  * 2. Runs every required gate (scripts/run-gates.mjs --required-only; --except <ids> leaves some to CI jobs of their own).
- * 3. Proves the closed loop still records and exits 1 on a failure.
- * 4. Fails if any gate modified a tracked file (gates must be read-only).
- * 5. Checks CHANGELOG.md has an entry for the package.json version.
+ * 3. Fails if any gate modified a tracked file (gates must be read-only).
+ * 4. Checks CHANGELOG.md has an entry for the package.json version.
  * Exit 1 if anything fails.
  */
 import { findPython } from '../qa/run-python.mjs';
@@ -16,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { walkFiles } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 2.73.0 (f): `npm run release -- predict --metric <name> --expect "-30%"` records what the release expects to move
@@ -38,16 +38,7 @@ const step = (label, ok, detail = '') => {
   console.log(`[release] ${ok ? 'PASS' : 'FAIL'} ${label}${ok || !detail ? '' : `\n${detail}`}`);
 };
 
-function walk(dir, re, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      if (!['node_modules', 'dist', '.git', '__pycache__'].includes(e.name)) walk(full, re, out);
-    } else if (re.test(e.name)) out.push(full);
-  }
-  return out;
-}
+const walk = (dir, re) => walkFiles(dir, (n) => re.test(n), (n) => ['node_modules', 'dist', '.git', '__pycache__'].includes(n));
 
 // 1. Syntax
 const js = ['harness', 'qa', 'scripts', 'cartridges', 'tools'].flatMap((d) => walk(path.join(root, d), /\.(mjs|js)$/));
@@ -58,7 +49,7 @@ const python = findPython();
 const pyRes = python ? run(python.cmd, [...python.pre, '-m', 'py_compile', ...py], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }) : { status: 1, stderr: 'no Python 3 found (tried python3, python, py -3)' };
 step(`syntax: ${py.length} Python file(s)`, pyRes.status === 0, pyRes.stderr);
 
-// 4 (before): what git sees now
+// 3 (before): what git sees now
 const isGit = run('git', ['rev-parse', '--is-inside-work-tree']).stdout.trim() === 'true';
 const tracked = () => (isGit ? run('git', ['diff', '--name-only']).stdout.trim() : '');
 const before = tracked();
@@ -71,15 +62,11 @@ if (exceptArg !== null) console.log(`[release] note: --except ${exceptArg}: thos
 const gates = spawnSync(process.execPath, [path.join(root, 'scripts', 'run-gates.mjs'), '--required-only', '--deep', ...(exceptArg !== null ? ['--except', exceptArg] : [])], { windowsHide: true, cwd: root, stdio: 'inherit' });
 step(exceptArg !== null ? `required gates (except ${exceptArg})` : 'required gates', gates.status === 0);
 
-// 3. Closed loop still fails loudly
-const loop = run(process.execPath, [path.join(root, 'harness', 'closed-loop.mjs'), '--simulate-fail']);
-step('closed loop exits 1 on a simulated failure', loop.status === 1, loop.stdout + loop.stderr);
-
-// 4 (after)
+// 3 (after)
 const after = tracked();
 step('gates left tracked files unchanged', before === after, `changed by gates:\n${after}`);
 
-// 5. Changelog
+// 4. Changelog
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const changelog = fs.existsSync(path.join(root, 'CHANGELOG.md')) ? fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8') : '';
 step(`CHANGELOG.md has an entry for ${version}`, changelog.includes(version));

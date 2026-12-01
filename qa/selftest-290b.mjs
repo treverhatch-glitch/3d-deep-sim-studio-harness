@@ -137,9 +137,10 @@ const rd = (f) => fs.readFileSync(path.join(gw, f), 'utf8');
 if (!rd('pins/web.json').includes(rd('vectors/pin.txt').trim())) red('  Failed Game.Rules.Tests.PinTests.VectorsMatchPin [3 ms]\\n1 test(s) failed');
 stages(null);
 if (E.STUDIO_LAND_PROBE === '1' && fs.existsSync(ctl + '-moveonprobe')) {
-  // The other gate's probe puts the target back when it ends (its reset): move it after that run's record is written.
+  // The other gate's paired probe puts the target back when it ends (its reset): move it after that run's record is written
+  // (3.20: the paired one; the check of the target alone before it is a probe on that gate too).
   const done = ctl.slice(0, -4) + '-runs.jsonl';
-  for (let t = Date.now(); !(fs.existsSync(done) && fs.readFileSync(done, 'utf8').includes('"probe":"1"')) && Date.now() - t < 60000;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  for (let t = Date.now(); !(fs.existsSync(done) && fs.readFileSync(done, 'utf8').includes('"paired":true')) && Date.now() - t < 60000;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   git(gw, 'update-ref', 'refs/heads/port/main', 'HEAD'); process.exit(0);
 }
 if (E.STUDIO_LAND_PROBE === '1') { git(gw, 'reset', '-q', '--hard', before); process.exit(0); }
@@ -365,8 +366,8 @@ console.log(JSON.stringify({ first: c.first, bad: c.focusBad || [] }));`);
     queue(E, [['T-041', 'feat/p'], ['T-042', 'feat/q'], ['T-043', 'feat/r'], ['T-044', 'feat/pin']]);
     const r = probe(TRAIN, PAR);
     oneGate = r;
-    await guard('2.90 (t) parallel: off by default: with a second gate configured and room for two runs, the train uses one gate (no run on the second gate\'s record), T-044 is handed back, T-041..T-043 land; the rounds are counted (5: the batch, two steps by name, the confirm, the survivors)', () => [
-      runsOf(`${ctl}-two`).length === 0 && r.parallel === undefined && r.landed?.join() === 'T-041,T-042,T-043' && r.dropped?.map((d) => d.task).join() === 'T-044' && r.rounds === 5,
+    await guard('2.90 (t) parallel: off by default: with a second gate configured and room for two runs, the train uses one gate (no run on the second gate\'s record), T-044 is handed back, T-041..T-043 land; the rounds are counted (6: the batch, the 3.20 check of the target alone, two steps by name, the confirm, the survivors)', () => [
+      runsOf(`${ctl}-two`).length === 0 && r.parallel === undefined && r.landed?.join() === 'T-041,T-042,T-043' && r.dropped?.map((d) => d.task).join() === 'T-044' && r.rounds === 6,
       JSON.stringify(r).slice(0, 2500)]);
   }
   {
@@ -392,9 +393,9 @@ console.log(JSON.stringify({ first: c.first, bad: c.focusBad || [] }));`);
     const r1 = runsOf(ctl); const r2 = runsOf(`${ctl}-two`);
     const pe = evs(/^task\.train\.unity\.parallel$/);
     const overlap = r2.some((b) => b.paired && r1.some((a) => a.probe === '1' && a.paired));
-    await guard('2.90 (t) parallel: on, the land script honours the probe, two runs admitted: the search after the red runs two steps by name at once, one on each gate (their times overlap, both told STUDIO_LAND_PROBE=1, neither moved the target), and finishes in fewer rounds than one gate (4 against 5) while landing exactly what one gate lands (T-045..T-047; T-048 handed back) (fails before part D: one gate, no rounds counted)', () => [
+    await guard('2.90 (t) parallel: on, the land script honours the probe, two runs admitted: the search after the red runs two steps by name at once, one on each gate (their times overlap, both told STUDIO_LAND_PROBE=1, neither moved the target), and finishes in fewer rounds than one gate (5 against 6, each with the 3.20 check of the target alone) while landing exactly what one gate lands (T-045..T-047; T-048 handed back) (fails before part D: one gate, no rounds counted)', () => [
       r.landed?.join() === 'T-045,T-046,T-047' && r.dropped?.map((d) => d.task).join() === 'T-048' && oneGate?.landed?.join() === 'T-041,T-042,T-043'
-        && r.rounds === 4 && r.rounds < oneGate.rounds && r.parallel === 1 && r2.length === 1 && r2[0].probe === '1' && overlap && pe.length === 1,
+        && r.rounds === 5 && r.rounds < oneGate.rounds && r.parallel === 1 && r2.length === 1 && r2[0].probe === '1' && overlap && pe.length === 1,
       JSON.stringify({ rounds: r.rounds, parallel: r.parallel, runs: r.runs, landed: r.landed, dropped: r.dropped?.map((d) => d.task), r1, r2, pe: pe.length, raw: String(r._raw || "").slice(0, 600) }).slice(0, 3000)]);
   }
   {
@@ -421,7 +422,7 @@ console.log(JSON.stringify({ first: c.first, bad: c.focusBad || [] }));`);
     queue(E, [['T-055', 'feat/p'], ['T-056', 'feat/q'], ['T-057', 'feat/r'], ['T-058', 'feat/pin']]);
     const r = probe(TRAIN, { ...PAR, STUDIO_ENGINE_SLOTS: '1' });
     await guard('2.90 (t) parallel: on, but the machine budget admits one engine land run (STUDIO_ENGINE_SLOTS=1): one gate, the same result and rounds as with it off', () => [
-      runsOf(`${ctl}-two`).length === 0 && r.parallel === undefined && r.landed?.join() === 'T-055,T-056,T-057' && r.rounds === 5,
+      runsOf(`${ctl}-two`).length === 0 && r.parallel === undefined && r.landed?.join() === 'T-055,T-056,T-057' && r.rounds === 6,
       JSON.stringify(r).slice(0, 2500)]);
   }
   {

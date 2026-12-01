@@ -22,13 +22,12 @@ import { canonicalBytes } from './hash.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { SHIPPED_PROTECTED } from './tiers.mjs';
 import { emitEvent } from './event.mjs';
-import { stdoutOf as out } from './helpers.mjs';
+import { slash as norm, stdoutOf as out } from './helpers.mjs';
 
 export const PROPOSALS_DIR = 'studio-proposals';
 export const OWNER_PUB_REL = 'studio/keys/owner-ed25519.pub.pem';
 export const CONFIG_TRAILER = 'Config-From';
 export const proposalRel = (task) => `${PROPOSALS_DIR}/${task}.json`;
-const norm = (p) => String(p || '').replace(/\\/g, '/');
 export const isProposalPath = (rel) => /^studio-proposals\/[^/]+\.json$/i.test(norm(rel));
 /** The board's own records (written by the board commands): never a proposal's target. */
 const RECORDS = new Set(['studio/task-holds.json', 'studio/pending-review.json', 'studio/task-types.json']);

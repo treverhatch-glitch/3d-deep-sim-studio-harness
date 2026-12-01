@@ -16,7 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { isAgent } from './ask.mjs';
-import { doneExit as done, flagValueOf, nowIso as now, positionalOf } from './helpers.mjs';
+import { doneExit as done, flagValueOf, nowIso as now, positionalOf, relPosix, sha256File } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 export const DESIGNS = path.join(REPO_ROOT, 'studio', 'art', 'designs.json');
 export const ART_REFS = path.join(REPO_ROOT, 'studio', 'art', 'references.json');
@@ -25,20 +26,11 @@ const LOG = path.join(REPO_ROOT, 'studio', 'decisions', 'decided-without-you.md'
 export const KINDS = ['style', 'asset', 'concept'];
 export const IMAGE = /\.(png|jpe?g|webp|gif|svg)$/i;
 export const MODEL = /\.(glb|gltf)$/i;
-const rel = (abs) => path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+const rel = (abs) => relPosix(REPO_ROOT, abs);
 export const numberOf = (d) => Number(String(d.asset || d.id).slice(2));
 
-export function readDesigns() {
-  try {
-    return JSON.parse(fs.readFileSync(DESIGNS, 'utf8')).designs || [];
-  } catch {
-    return [];
-  }
-}
-function writeDesigns(list) {
-  fs.mkdirSync(path.dirname(DESIGNS), { recursive: true });
-  fs.writeFileSync(DESIGNS, `${JSON.stringify({ designs: list }, null, 2)}\n`);
-}
+export const readDesigns = () => readJson(DESIGNS)?.designs || [];
+const writeDesigns = (list) => writeJson(DESIGNS, { designs: list });
 export const waitingDesigns = () => readDesigns().filter((d) => d.status === 'proposed');
 /** The latest round of every asset: what the Asset studio shows. */
 export const latestRounds = (list = readDesigns()) => list.filter((d) => d.status !== 'replaced');
@@ -50,13 +42,7 @@ export function findDesign(ref, list = readDesigns()) {
   return list.filter((d) => (d.asset || d.id) === asset && d.status !== 'replaced').pop() || null;
 }
 
-export function readArtRefs() {
-  try {
-    return JSON.parse(fs.readFileSync(ART_REFS, 'utf8')).references || [];
-  } catch {
-    return [];
-  }
-}
+export const readArtRefs = () => readJson(ART_REFS)?.references || [];
 
 export function propose({ file, title, kind = 'asset', task = null, licence = '', source = '', author = '', generated = null, thumb = null, pack = '', roundOf = null, replaces = null, by = process.env.STUDIO_LOCK_OWNER || 'art' }) {
   if (!KINDS.includes(kind)) return { ok: false, message: `--kind is one of ${KINDS.join(', ')}` };
@@ -141,8 +127,7 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
     const { readBible, writeBible } = await import('./bible.mjs');
     const b = readBible();
     if (b) {
-      const { sha256 } = await import('./assets.mjs');
-      b.artReference = { design: d.id, file: d.file, sha256: sha256(path.join(REPO_ROOT, d.file)), approvedBy: by, at: now() };
+      b.artReference = { design: d.id, file: d.file, sha256: sha256File(path.join(REPO_ROOT, d.file)), approvedBy: by, at: now() };
       writeBible(b);
       out.next = `${d.file} is now the game's art reference, written into the Game Bible. Art and renderer work is checked against it.`;
     } else out.next = 'Approved. There is no Game Bible yet; it becomes the art reference once intake writes one (approve it again then).';
@@ -276,8 +261,7 @@ export async function addArtReference({ file, label, kind = 'look', by }) {
     if (!r.ok) return r;
     entry = { id, kind, label: String(label).slice(0, 160), asset: r.asset.id, file: r.asset.file, image: IMAGE.test(abs), model: MODEL.test(abs), by, at: now() };
   }
-  fs.mkdirSync(path.dirname(ART_REFS), { recursive: true });
-  fs.writeFileSync(ART_REFS, `${JSON.stringify({ references: [...list, entry] }, null, 2)}\n`);
+  writeJson(ART_REFS, { references: [...list, entry] });
   emitEvent({ type: 'art.reference', agent: by, to: 'art', msg: `${by} added ${kind === 'look' ? 'a look reference' : 'their own asset'}: ${entry.label} (${entry.file || entry.ref})` });
   return { ok: true, reference: entry, next: kind === 'look' ? `"${entry.label}" is in the art references (never shipped). The art department reads studio/art/references.json.` : `"${entry.label}" is recorded as your own asset (${entry.file}) and listed for the art department.` };
 }

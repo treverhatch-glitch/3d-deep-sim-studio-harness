@@ -46,7 +46,7 @@ See `docs/ROUTING.md`.
 
 ---
 
-## 3. Cartridges, Seed System & Closed-Loop QA
+## 3. Cartridges, Seed System & Replay QA
 
 1. The game sim lives in `cartridges/<name>/` and follows the contract in `cartridges/README.md`.
    Start one with `npm run new-game <name>`. Pick it with `--cartridge <name>` or `"cartridge"` in `studio/gates.json`.
@@ -54,10 +54,9 @@ See `docs/ROUTING.md`.
 3. Failures are recorded as `{ cartridge, seed, tick, description, actions }` where `tick` is the tick the cartridge broke on.
 4. Replay with:
    - `node harness/replay.mjs --seed <seed> --tick <tick> [--cartridge <name>]`
-   - or `node harness/replay.mjs --trace .studio/last-seed-failure.json` (stops on the failing tick)
-5. Closed loop (`node harness/closed-loop.mjs`) records the real failure and escalates after `MAX_FIX_ATTEMPTS` (default 3). It does **not** auto-fix code.
-6. A sim change that changes behaviour changes hashes: `npm run golden -- --update` and commit the hashes with the change.
-7. After a human or strong model fixes a bug, add a replay to `qa/regressions/` and distill the lesson into `studio/memory/failures.md`.
+   - or `node harness/replay.mjs --trace <file>` (a fuzz finding or a regression; stops on the failing tick)
+5. A sim change that changes behaviour changes hashes: `npm run golden -- --update` and commit the hashes with the change.
+6. After a human or strong model fixes a bug, add a replay to `qa/regressions/` and distill the lesson into `studio/memory/failures.md`.
 
 ---
 

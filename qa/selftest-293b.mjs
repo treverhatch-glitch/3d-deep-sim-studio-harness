@@ -147,6 +147,9 @@ process.stdin.resume();
     const laneAge = (() => { try { return Math.round(Date.now() - fs.statSync(path.join(S, '.lanes', 'builder-api2')).mtimeMs); } catch { return null; } })();
     const a = agent(['start', '--pool', 'api', '--role', 'engine-porter', '--task', 'T-13', '--tool', 'aider', '--model', 'qwen'], { STUDIO_AIDER_CMD: path.join(T, 'no-such-aider') });
     ended('builder-api2');
+    // The record ends first, the job event follows: wait for the event itself (a read while it is appended sees no events).
+    const jobSays = (re) => until(() => re.test(jobs('builder-api2').pop()?.meta?.tail || ''));
+    jobSays(/aider/);
     const r = rec('builder-api2');
     const j = jobs('builder-api2').pop();
     // A crash inside the detached launcher before its agent starts: the kickoff folder is a file, so writing the kickoff throws.
@@ -154,6 +157,7 @@ process.stdin.resume();
     fs.writeFileSync(path.join(S, '.studio', 'kickoff'), 'not a folder\n');
     const b = agent(['start', '--pool', 'api', '--role', 'engine-porter', '--task', 'T-13', ...claudeOpus]);
     ended('builder-api2');
+    jobSays(/launcher crashed/);
     const gone = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(path.join(S, 'harness', 'agent.mjs')).href)}).then((m) => console.log(JSON.stringify(m.markGone())))`], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(), timeout: 60000 });
     const rc = rec('builder-api2');
     const jc = jobs('builder-api2').pop();

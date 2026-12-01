@@ -49,7 +49,7 @@ Read `studio/CURRENT_TASK.md`; a clear next step in `IN_PROGRESS` is yours. If i
   its focus brief, with the instruction to read only those lines (2.90). A task whose `--after` dependency is done but has commits on its lane branch (`.studio/lane-branches.json`) not on main waits,
   unless it landed another way (a landing record in the last 20000 events, older ones too up to `STUDIO_DEP_HISTORY_MB`, 200; a done
   rescue; a branch adding nothing to main). `STUDIO_DEP_LANDED_EVIDENCE=off`: only the window's own record counts.
-- **Non-code tasks** (direction, review, docs, idea, research, study; changes all Markdown or under `studio/`, `docs/`, `.studio/`) skip
+- **Non-code tasks** (direction, review, docs, research, study; changes all Markdown or under `studio/`, `docs/`, `.studio/`) skip
   the game suite at `task done` (2.78.2).
 - **Relaunch** (2.78.2): a new lane copy starts from the task's remembered lane branch when it has commits the studio's branch lacks
   (`STUDIO_LANE_START_FROM_PREV=off`: from the studio's branch). `npm run lanes -- carry` skips commits the target already has

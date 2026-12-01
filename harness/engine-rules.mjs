@@ -4,7 +4,7 @@
  *   "engines": { "<x>": { "rules": "<command>" } }  or  "rules": { "test": "<command>", "inputs": ["<folder>", ...] }
  * Default for unity when "rules" is absent: `dotnet test tools/SimTests` when the target branch has that folder. "rules": false
  * or STUDIO_ENGINE_RULES=off: no check. Other keys: "inputs" (git-ignored files the tests read), "timeoutMin" (30), "env", "lfs",
- * "paths", "ignore", "focus" (changed systems only, a full run every fullEveryHours; "focus.auto", "focus.shared"), "share", "maxLanes",
+ * "keyEnv", "inputsIgnore", "paths", "ignore", "focus" (changed systems only, a full run every fullEveryHours; "focus.auto", "focus.shared"), "share", "maxLanes",
  * "play.focus", "landGate", "ahead", "shards", "byName", "ratchets", "build", "infra" (docs/NATIVE-ENGINE.md). The batch runs first; a red batch asks the
  * target, a red target judges no lane, and a red is narrowed by its failing tests by name. Results are kept per tree, command and inputs.
  *   node harness/engine-rules.mjs [--engine unity] [--ref <branch|commit>] [--full] [--fresh] [--json] | show [--engine unity]
@@ -20,26 +20,27 @@ import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { engineTarget, ENGINE_NAME_RE } from './engine-tracks.mjs';
 import { failingTests, compileErrorFiles } from './unity-gate.mjs';
+import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
+import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as qJudged } from './engine-quarantine.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
-import { flagOf, isOff as off, numFiniteFirst as num, pushToOf, stdoutOf as out } from './helpers.mjs';
+import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
-import { recordTimes, partLines, filterMinutes } from './rules-times.mjs';
+import { recordTimes, partLines, filterMinutes, relOk } from './rules-times.mjs';
 import { slowStart, slowLines } from './rules-slow.mjs';
 import { retryHung, hangLines } from './hang.mjs';
 import { rulesKind, runSample, runNumbers, costLines, partMemory } from './run-cost.mjs';
 
 const on = (v) => /^(1|true|yes|on)$/i.test(String(v ?? '').trim());
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
 const short = (sha) => String(sha || '').slice(0, 10);
 const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
-const sha1 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
+const sha1 = (s) => sha1Hex(String(s), 12);
 const lastLine = (r) => String(r.stderr || r.error?.message || '').trim().split('\n').pop();
 
-export const rulesFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-rules.json`);
+export const rulesFile = engineFileOf('rules.json');
 
 /** Default rules command per engine, used when the target branch has the files it needs. */
 const DEFAULTS = { unity: { has: 'tools/SimTests', test: 'dotnet test tools/SimTests' } };
@@ -48,7 +49,6 @@ const DEFAULTS = { unity: { has: 'tools/SimTests', test: 'dotnet test tools/SimT
 const relList = (list) => (Array.isArray(list) ? list : []).map((x) => String(x || '').trim().replace(/\\/g, '/').replace(/\/+$/, '')).filter((x) => x && !x.startsWith('/') && !/(^|\/)\.\.(\/|$)/.test(x) && !/^[A-Za-z]:/.test(x));
 
 /** 2.86: a repo-relative path or template: no absolute path, no drive, no `..`. */
-const relOk = (s) => Boolean(s) && !s.startsWith('/') && !/^[A-Za-z]:/.test(s) && !s.split('/').includes('..');
 /** 2.86: the characters a system's name may hold to reach a filter (the filter goes onto a command line, as focusFilters' groups). */
 const NAME_SAFE = /^[A-Za-z0-9._-]+$/;
 
@@ -312,6 +312,8 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
       splitGb: Number(f.splitGb) > 0 ? Number(f.splitGb) : null,
     } : null;
   const maxLanes = Math.max(0, Math.floor(num(o.maxLanes, 0)));
+  // 3.20: rules.keyEnv, the STUDIO_* (or any) settings that change what the command does: a green is kept under their values.
+  const keyEnv = Object.fromEntries([...new Set(Array.isArray(o.keyEnv) ? o.keyEnv.map((k) => String(k ?? '').trim()).filter((k) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) : [])].sort().map((k) => [k, String(env[k] ?? '')]));
   if (f && typeof f === 'object' && f.auto !== undefined && !(typeof f.test === 'string' && f.test.includes('{filter}'))) focusBad.push('rules.focus.auto needs rules.focus.test with {filter} in it');
   // 2.90: rules.first, a test filter run before anything else (with rules.focus.test), and engines.<x>.blame.
   let first = null;
@@ -340,8 +342,9 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   const raw = typeof r === 'string' ? r.trim() : typeof o.test === 'string' && o.test.trim() ? o.test.trim() : DEFAULTS[engine]?.test || '';
   const bu = buildConfig(o, raw, withSdk);
   const inf = infraConfig(o.infra, [raw, f?.test]);
-  focusBad.push(...bu.errors, ...inf.errors);
-  const extra = { landGate, env: vars, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
+  const qfx = quarantineFilterOf(o.quarantineFilter);
+  focusBad.push(...bu.errors, ...inf.errors, ...qfx.errors);
+  const extra = { landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
   const test = typeof r === 'string' ? r.trim() : typeof o.test === 'string' ? o.test.trim() : '';
   if (test) return { command: withSdk(test), inputs, timeoutMin, source: `studio/game.json engines.${engine}.rules`, ...extra };
   const d = DEFAULTS[engine];
@@ -526,7 +529,7 @@ export function inputFiles(rel, from = []) {
 
 const BIG = 64 * 1024 * 1024;
 const inputBytes = (src) => (typeof src === 'string' ? fs.readFileSync(src) : spawnSync('git', ['cat-file', 'blob', src.oid], { cwd: src.dir, windowsHide: true, maxBuffer: BIG + 1024 }).stdout);
-const inputWhere = (src) => (typeof src === 'string' ? src.split(path.sep).join('/') : `${src.dir.split(path.sep).join('/')} at ${short(src.sha)}`);
+const inputWhere = (src) => (typeof src === 'string' ? slash(src) : `${slash(src.dir)} at ${short(src.sha)}`);
 
 /** Feed one input file's size and bytes to h (a very large one: its time, or its blob id). false when it is gone. */
 function feedInput(h, src) {
@@ -554,6 +557,9 @@ function pinFilter(pins, from) {
   return (name) => { const m = re.exec(name); return Boolean(m) && !pinned.has(m[1]); };
 }
 
+/** 3.20: rules.inputsIgnore, plain repo paths of input files that runs write: left out of the fingerprint and the digests (still copied). */
+const writtenByRuns = (cfg, name) => (cfg?.inputsIgnore || []).some((x) => underPath(name, x));
+
 /** A fingerprint of the git-ignored inputs ('' with none), over inputFiles' merged view. They are not in the tree, so a kept result and STUDIO_RULES_GREEN are valid only for the same inputs. */
 export function inputsPrint(cfg, from = []) {
   if (!cfg?.inputs?.length) return '';
@@ -562,7 +568,7 @@ export function inputsPrint(cfg, from = []) {
   for (const rel of cfg.inputs) {
     const { found, files } = inputFiles(rel, from);
     if (!found) { h.update(`${rel}\0missing\n`); continue; }
-    for (const [name, p] of files) { if (unpinned(name)) continue; h.update(`${name}\0`); if (!feedInput(h, p)) h.update('gone\n'); }
+    for (const [name, p] of files) { if (unpinned(name) || writtenByRuns(cfg, name)) continue; h.update(`${name}\0`); if (!feedInput(h, p)) h.update('gone\n'); }
   }
   return h.digest('hex').slice(0, 12);
 }
@@ -607,7 +613,7 @@ export function shareInputs({ cfg, laneDir, to, log = () => {} } = {}) {
     };
     walk(path.join(laneDir, ...e.split('/')), e);
   }
-  if (res.copied.length) log(`[engine-rules] share: copied ${res.copied.length} file(s) to ${String(to).split(path.sep).join('/')}`);
+  if (res.copied.length) log(`[engine-rules] share: copied ${res.copied.length} file(s) to ${slash(to)}`);
   return res;
 }
 
@@ -895,15 +901,15 @@ export function fullDue(root, engine, cfg, { env = process.env, full = false, ow
 
 const cmdKey = (c) => {
   const vars = Object.keys(c.env || {}).sort().map((k) => `${k}=${c.env[k]}`);
-  return sha1(`${c.command}\n${c.inputs.join('\n')}${vars.length ? `\nenv:${vars.join('\n')}` : ''}${c.paths?.length ? `\npaths:${c.paths.join('\n')}` : ''}${c.ignore?.length ? `\nignore:${c.ignore.join('\n')}` : ''}${c.lfs ? '\nlfs' : ''}`);
+  const kv = Object.keys(c.keyEnv || {}).sort().map((k) => `${k}=${c.keyEnv[k]}`);
+  return sha1(`${c.command}\n${c.inputs.join('\n')}${vars.length ? `\nenv:${vars.join('\n')}` : ''}${kv.length ? `\nkeyenv:${kv.join('\n')}` : ''}${c.paths?.length ? `\npaths:${c.paths.join('\n')}` : ''}${c.ignore?.length ? `\nignore:${c.ignore.join('\n')}` : ''}${c.lfs ? '\nlfs' : ''}`);
 };
 const readCache = (root, engine) => { const j = readJson(rulesFile(root, engine), null); return j && typeof j === 'object' && j.trees && typeof j.trees === 'object' ? j : { trees: {}, runs: [] }; };
 function writeCache(root, engine, fn) {
   try {
     const j = readCache(root, engine);
     fn(j);
-    fs.mkdirSync(path.dirname(rulesFile(root, engine)), { recursive: true });
-    writeAtomic(rulesFile(root, engine), `${JSON.stringify(j, null, 2)}\n`);
+    writeJson(rulesFile(root, engine), j);
   } catch { /* the cache is a saving, never a requirement */ }
 }
 function keep(root, engine, key, rec, run = true) {
@@ -985,6 +991,7 @@ export function inputIndex(cfg, src) {
     const { found, files } = inputFiles(rel, src);
     if (!found) { list.push({ rel, missing: true }); continue; }
     for (const [name, p] of files) {
+      if (writtenByRuns(cfg, name)) continue;
       const h = crypto.createHash('sha1');
       list.push({ rel, name, digest: feedInput(h, p) ? h.digest('hex') : 'gone', where: inputWhere(p) });
     }
@@ -1143,25 +1150,76 @@ function shardsFreshDue(root, engine, cfg, now = Date.now()) {
   return now - at >= h * 3600000 ? `the last sharded run that reused nothing from another tree is older than ${h} h (rules.shards.freshEveryHours)` : '';
 }
 
-/** 3.00: the tree of the last green of a shard filter (any key), or ''. Read from the kept parts: nothing more is stored. */
-function lastGreenTree(root, engine, filter) {
+/** 3.00: the last green of a shard filter (any key) that names its tree, or null. Read from the kept parts. */
+function lastGreen(root, engine, filter) {
   const ps = Object.values(readCache(root, engine).parts || {});
-  for (let i = ps.length - 1; i >= 0; i -= 1) if (ps[i].filter === filter && ps[i].status === 'pass' && ps[i].tree) return ps[i].tree;
-  return '';
+  for (let i = ps.length - 1; i >= 0; i -= 1) if (ps[i].filter === filter && ps[i].status === 'pass' && ps[i].tree) return ps[i];
+  return null;
+}
+/** 3.20: what a kept shard green says about its key, to name later what changed: command, other settings, keyEnv values, inputs. */
+const relNote = (inputs) => { const by = {}; for (const x of inputs || []) (by[x.rel] ||= []).push(x.missing ? 'missing' : `${x.name}\0${x.digest}`); return Object.fromEntries(Object.entries(by).map(([k, v]) => [k, sha1(v.join('\n')).slice(0, 10)])); };
+const partNote = (cfg, filter, print, rels = null) => {
+  const t = cfg.shards ? cfg.shards.test : cfg.focus?.test;
+  const h = (x) => sha1(String(x)).slice(0, 10);
+  return { cmd: h(t ? t.split('{filter}').join(filter) : ''), set: h(cmdKey({ ...cfg, command: '' })), kenv: Object.fromEntries(Object.entries(cfg.keyEnv || {}).map(([k, v]) => [k, h(v)])), in: print || '', ...(rels ? { inr: rels } : {}) };
+};
+/** 3.20: no file it reads changed: its command, a keyEnv setting, its inputs or another rules setting did (the green's note says which). */
+const warnedWrites = new Set();
+/** 3.20: one warn event per train naming an input file a run rewrote. */
+function rewrittenWarn(engine, id, h, env) {
+  const k = `${engine}|${id}|${h.file}`;
+  if (warnedWrites.has(k)) return;
+  warnedWrites.add(k);
+  try { emitEvent({ type: 'engine.rules_input_written', agent: env.STUDIO_LOCK_OWNER || 'gates', track: `engine:${engine}`, status: 'warn', msg: `${engine} rules check: input file ${h.file} (folder ${h.rel}) was rewritten during a ${h.what} at ${h.at}; every shard that keys on it runs again: if runs write it, add it to engines.${engine}.rules.inputsIgnore`.slice(0, 400), meta: { engine, folder: h.rel, file: h.file, at: h.at, train: id } }); } catch { /* the hint stands in the log */ }
+}
+/** 3.20: the land run and after-land step this harness ran on the engine since a green (the gate's last record, the running step): [{ start, end, what }]. */
+function runWindows(root, engine, since) {
+  const w = [];
+  const g = readJson(path.join(root, '.studio', 'gates', engineTarget(engine)?.files.gateLast || ''), null);
+  const end = Date.parse(g?.at || '');
+  if (Number.isFinite(end) && end >= since) w.push({ start: end - Math.max(0, (g.ms || 0) - (g.waitMs || 0)), end, what: 'land run' });
+  const a = Date.parse(readJson(path.join(root, '.studio', 'engine', `${engine}-after-land`, 'running.json'), null)?.at || '');
+  if (Number.isFinite(a)) w.push({ start: a, end: Date.now(), what: 'after-land step' });
+  return w;
+}
+function unreadWhy({ cfg, inputs }, part, print, rec, last, root, engine) {
+  if (rec.cmd === undefined) return { text: `its command, a keyEnv setting or its inputs changed since its last green (kept before 3.20, which did not note which; on tree ${short(last)})`, short: 'changed (not noted)' };
+  const now = partNote(cfg, part.filter, print);
+  if (now.cmd !== rec.cmd) return { text: `its command changed since its last green (on tree ${short(last)})`, short: 'command changed' };
+  const ks = Object.keys(now.kenv).filter((k) => now.kenv[k] !== (rec.kenv || {})[k]);
+  const gone = Object.keys(rec.kenv || {}).filter((k) => !(k in now.kenv));
+  if (ks.length || gone.length) { const n = [...ks, ...gone]; return { text: `setting ${n.join(', ')} changed since its last green (rules.keyEnv)`, short: `setting ${n[0]} changed` }; }
+  if (now.in !== rec.in) {
+    const nr = relNote(inputs);
+    const rels = Object.keys(rec.inr || {}).concat(Object.keys(nr)).filter((k, i, a) => a.indexOf(k) === i && nr[k] !== (rec.inr || {})[k]);
+    const at = rels.map((k) => { const w = (inputs.find((x) => x.rel === k && x.where) || {}).where; return w ? `${k} (e.g. ${w})` : k; });
+    // A changed file whose modified time lies inside a run this harness made since the green: the run wrote it.
+    const since = Date.parse(rec.at || '');
+    const wins = rels.length && Number.isFinite(since) ? runWindows(root, engine, since) : [];
+    for (const x of wins.length ? inputs.filter((i) => rels.includes(i.rel) && i.name && !i.where.includes(' at ')).slice(0, 5000) : []) {
+      let m; try { m = fs.statSync(x.where).mtimeMs; } catch { continue; }
+      const win = wins.find((v) => m >= v.start - 1000 && m <= v.end + 1000 && m >= since);
+      if (win) { const hm = new Date(m).toTimeString().slice(0, 5); return { text: `input folder ${x.rel} (${x.name}) was rewritten during this train's ${win.what} at ${hm}: if runs write it, add it to rules.inputsIgnore (the shard runs again until it is ignored)`, short: `input ${x.name} rewritten by a run`, hint: { rel: x.rel, file: x.name, at: hm, what: win.what } }; }
+    }
+    return { text: `${rels.length ? `input folder ${at.slice(0, 3).join(', ')} changed` : 'the git-ignored input files (rules.inputs) changed'} since its last green`, short: rels.length ? `input ${rels[0]} changed` : 'inputs changed' };
+  }
+  if (now.set !== rec.set) return { text: 'a rules setting (rules.env, paths, ignore, lfs or inputs) changed since its last green', short: 'rules setting changed' };
+  return { text: `the files it reads are the same as at its last green (on tree ${short(last)}); its kept green was pushed out or forgotten`, short: 'green forgotten' };
 }
 const commonDir = (ps) => { let d = ps[0].split('/').slice(0, -1); for (const p of ps) { const s = p.split('/'); let k = 0; while (k < d.length && s[k] === d[k]) k += 1; d = d.slice(0, k); } return d.join('/'); };
 /**
  * 3.00: why a shard that is not kept runs again: the files it reads (shardReads) that changed since its last green, by a
  * diff of that green's tree and this one (memo: one diff per tree). { text, short } ("<n> file(s) changed under X/").
  */
-function ranWhy(ctx, root, engine, { sha, tree, part, fresh, hit, memo }) {
+function ranWhy(ctx, root, engine, { sha, tree, part, fresh, hit, memo, print = '' }) {
   if (fresh && hit) return { text: `the backstop is due (${fresh})`, short: 'backstop due' };
-  const last = lastGreenTree(root, engine, part.filter);
+  const rec = lastGreen(root, engine, part.filter);
+  const last = rec?.tree;
   if (!last) return { text: 'no green of it is on record', short: 'no green on record' };
   if (!memo.has(last)) memo.set(last, last === tree ? [] : changedPaths(ctx.repo, last, tree) || []);
   const now = ownersAt(ctx, sha); const then = ownersAt(ctx, last);
   const ps = memo.get(last).filter((p) => shardReads(ctx.cfg, part, p, now?.paths.has(p) ? now : then));
-  if (!ps.length) return { text: `its command, inputs or settings changed since its last green (on tree ${short(last)})`, short: 'command, inputs or settings changed' };
+  if (!ps.length) return unreadWhy(ctx, part, print, rec, last, root, engine);
   const whole = part.whole && ctx.cfg.shards.keep === 'reads' && !wholeReads(ctx.cfg, part) ? ' (whole tree)' : '';
   const dir = commonDir(ps);
   return { text: `${ps.length} file(s) it reads changed since its last green: ${ps.slice(0, 5).join(', ')}${ps.length > 5 ? ', ...' : ''}${whole}`, short: `${ps.length} file(s) changed${dir ? ` under ${dir}/` : ''}` };
@@ -1196,7 +1254,7 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   const memo = new Map();
   for (const p of list) {
     const key = shardKey(ctx, sha, p, print);
-    const hit = useCache ? keptPart(root, engine, key) : null;
+    const hit = useCache ? keptPart(root, engine, key, log) : null;
     if (hit && !(fresh && hit.tree !== tree)) {
       info.kept += 1;
       if (hit.tree !== tree) info.keptOther += 1;
@@ -1206,14 +1264,14 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
     todo.push({ filter: p.filter, command: p.command });
     if (key) keys[p.filter] = key;
     // 3.00: why it runs again, said once per shard and kept on the result (rules show says the same for the target).
-    if (useCache && !only) { const w = ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo }); whys[p.filter] = w.short; log(`[engine-rules] ${engine}: rules shard ${p.filter} ran again: ${w.text}`); }
+    if (useCache && !only) { const w = ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo, print }); whys[p.filter] = w.short; if (w.hint) rewrittenWarn(engine, id, w.hint, env); log(`[engine-rules] ${engine}: rules shard ${p.filter} ran again: ${w.text}`); }
   }
   log(`[engine-rules] ${engine}: ${list.length} shard(s) on ${short(sha)}: ${info.kept} kept${info.keptOther ? ` (${info.keptOther} from another tree)` : ''}, ${todo.length} to run; ${complete ? 'with rules.shards.rest this is a full run' : only ? 'a narrowing step' : 'not a full run: rules.shards has no rest, so a test no shard filter matches does not run'}`);
   const wk = Object.keys(whys);
   if (wk.length) { info.why = Object.fromEntries(wk.slice(0, 50).map((f) => [f, whys[f]])); log(`[engine-rules] ${engine}: ${list.length} shards: ${info.kept} kept, ${todo.length} ran (${wk.slice(0, 3).map((f) => `${f}: ${whys[f]}`).join(', ')}${wk.length > 3 ? ', ...' : ''})`); }
   // 3.00: later (the shards the check ahead runs for the same key) go last, so the others run beside it.
   if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));
-  const sel = { mode, filter: complete ? '' : list.map((p) => p.filter).join(cfg.focus?.join || '|'), command: cfg.command, parts: todo, partKeys: keys, shards: true };
+  const sel = { mode, filter: complete ? '' : list.map((p) => p.filter).join(cfg.focus?.join || '|'), command: cfg.command, parts: todo, partKeys: keys, inNote: relNote(ctx.inputs), shards: true };
   const markFresh = () => { if (!only && cfg.shards.keep === 'reads' && !info.keptOther) writeCache(root, engine, (j) => { j.shardsFreshAt = new Date().toISOString(); }); };
   if (!todo.length) {
     const rec = { status: 'pass', why: `every shard has a kept green (${list.length})`, ms: 0, at: new Date().toISOString(), mode, ...(info.keptOther ? { reads: true } : {}) };
@@ -1247,7 +1305,7 @@ function shardsState(root, engine, { repo, cfg, sha, src = [] }) {
     const hit = whole && !(fresh && whole.reads) ? { tree } : keptPart(root, engine, shardKey(ctx, sha, p, print));
     const kept = hit && !(fresh && hit.tree !== tree) ? (hit.tree === tree ? 'this tree' : 'another tree') : '';
     const st = stats[p.filter] || {};
-    const why = kept ? '' : ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo }).text;
+    const why = kept ? '' : ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo, print }).text;
     return { filter: p.filter, kept, ...(why ? { why } : {}), ...(mem.list[i].measured ? { peakGb: mem.list[i].gb } : {}), ...(st.seconds ? { seconds: st.seconds } : {}) };
   });
 }
@@ -1264,9 +1322,11 @@ export function shardKeysAt({ repo, sha, cfg, from = [], extraFrom = [] }) {
 }
 
 /** A part's kept green at a key, or null. */
-export function keptPart(root, engine, key) {
+export function keptPart(root, engine, key, log = null) {
   const hit = key ? readCache(root, engine).parts?.[key] : null;
-  return hit && hit.status === 'pass' ? hit : null;
+  const stale = hit ? staleGreen(root, engine, hit) : '';
+  if (stale && log) log(`[engine-rules] ${engine}: rules part ${hit.filter || key}: ${stale}`);
+  return hit && hit.status === 'pass' && !stale ? hit : null;
 }
 /** The last measured seconds of each part filter: { <filter>: { seconds, at, runs (3.00: the last 5) } }. */
 export const partStats = (root, engine) => readCache(root, engine).partStats || {};
@@ -1278,7 +1338,7 @@ export function usualSeconds(root, engine, filter) {
 }
 
 /** Keep parts' greens (bounded) and their measurements. list: [{ key, filter, seconds, tree? }]. 2.95: tree, the tree it ran on. */
-function keepParts(root, engine, list) {
+function keepParts(root, engine, list, meta = null) {
   if (!list.length) return;
   writeCache(root, engine, (j) => {
     // 3.00: a list of times only (a whole run) adds no parts table.
@@ -1286,7 +1346,7 @@ function keepParts(root, engine, list) {
     j.partStats = j.partStats && typeof j.partStats === 'object' ? j.partStats : {};
     const at = new Date().toISOString();
     for (const x of list) {
-      if (x.key) { delete j.parts[x.key]; j.parts[x.key] = { status: 'pass', at, filter: x.filter, ...(Number.isFinite(x.seconds) ? { seconds: x.seconds } : {}), ...(x.tree ? { tree: x.tree } : {}) }; }
+      if (x.key) { delete j.parts[x.key]; j.parts[x.key] = { status: 'pass', at, filter: x.filter, ...(meta?.excluded?.length ? { excluded: meta.excluded } : {}), ...(Number.isFinite(x.seconds) ? { seconds: x.seconds } : {}), ...(x.tree ? { tree: x.tree } : {}), ...(x.key && meta ? partNote(meta.cfg, x.filter, meta.print, meta.rels) : {}) }; }
       if (Number.isFinite(x.seconds)) { const was = j.partStats[x.filter]; delete j.partStats[x.filter]; j.partStats[x.filter] = { seconds: x.seconds, at, runs: [...(was?.runs || (was?.seconds ? [was.seconds] : [])), x.seconds].slice(-5) }; }
     }
     const keys = Object.keys(j.parts || {});
@@ -1482,7 +1542,7 @@ function buildOnce({ cfg, dir, sha, runJudged, log, engine, root }) {
   if (notJudged) return { notJudged };
   if (r.error) return { status: 'error', why: r.error.code === 'ETIMEDOUT' ? `the build timed out after ${cfg.timeoutMin} min (rules.build)` : `the build could not run: ${r.error.code || r.error.message}` };
   if (r.status === 0) { try { if (mark && tree) fs.writeFileSync(mark, `${want}\n`); } catch { /* built again next time */ } return { status: 'pass', why: 'built' }; }
-  const d = dir.split(path.sep).join('/');
+  const d = slash(dir);
   return { status: 'red', build: true, why: `the build failed (exit ${r.status ?? r.signal ?? '?'}, rules.build: ${cfg.build.command})`, lines: compilerLines(text, dir), files: compileErrorFiles(text).map((f) => (f.startsWith(`${d}/`) ? f.slice(d.length + 1) : f)), tail: text.split('\n').slice(-8).join('\n') };
 }
 
@@ -1504,10 +1564,15 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
   const tmo = rulesTimeout(root, engine, cfg, s.mode === 'shards' ? 'full' : s.mode);
   const cfg0 = cfg;
   cfg = { ...cfg, timeoutMin: tmo.min };
+  // 3.20: rules.quarantineFilter leaves the quarantined tests out of every command; a green says which it left out.
+  const qx = cfg.quarantineFilter ? namesInForce(root, engine, env) : [];
   if (useCache) {
-    const hit = readCache(root, engine).trees[key] || (s.mode !== 'full' ? keptFull(root, engine, { repo, sha, cfg: cfg0, print }) : null);
+    const hit0 = readCache(root, engine).trees[key] || (s.mode !== 'full' ? keptFull(root, engine, { repo, sha, cfg: cfg0, print }) : null);
+    const stale = hit0?.status === 'pass' ? staleGreen(root, engine, hit0) : '';
+    if (stale) log(`[engine-rules] ${engine}: ${short(sha)}: ${stale}`);
+    const hit = stale ? null : hit0;
     // 2.86: a kept whole pass of these parts is each part's green too.
-    if (hit?.status === 'pass' && s.partKeys) keepParts(root, engine, Object.entries(s.partKeys).map(([filter, k]) => ({ key: k, filter, tree })));
+    if (hit?.status === 'pass' && s.partKeys) keepParts(root, engine, Object.entries(s.partKeys).map(([filter, k]) => ({ key: k, filter, tree })), { cfg: cfg0, print, rels: s.inNote, excluded: hit.excluded });
     if (hit && ['pass', 'red'].includes(hit.status)) return { ...hit, cached: true };
   }
   const was = useCache ? readCache(root, engine).timedOut?.[key] : null;
@@ -1525,11 +1590,11 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     const stopped = (why, extra = {}) => ({ status: 'error', stopped: true, why: `stopped before ${why}`, ms: Date.now() - t0, mode: s.mode, ...extra });
     const deadline = t0 + cfg.timeoutMin * 60000;
     // 2.98: a build fault (rules.infra) is not a test result: the command runs once more, alone; twice ends "not judged".
-    const runJudged = (command, label, smpOf = () => null) => {
+    const runJudged = (command, label, smpOf = () => null, shard = '') => {
       for (let a = 0; ; a += 1) {
         let smp = null;
         // 3.10 (k): a hung run is ended and run once more; hung again, it is not judged (harness/hang.mjs).
-        const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, train: id, log });
+        const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, shard, train: id, log });
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
         if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
@@ -1547,20 +1612,23 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       if (b.status !== 'pass' || s.mode === 'build') return { ...b, ms: Date.now() - t0, mode: s.mode };
       tc = (c) => afterBuild(cfg.build, c);
     }
+    const tcB = tc;
+    tc = (c, f = '') => withQuarantine(tcB(c), f, cfg.quarantineFilter, qx);
+    if (qx.length) log(`[engine-rules] ${engine}: ${qx.length} quarantined test(s) left out of the rules check (rules.quarantineFilter): ${qx.slice(0, 3).join(', ')}`);
     // rules.focus.split: one command per group. 2.85: how many run at once is decided by free RAM (harness/rules-parts.mjs): at least
     // one, more only while free RAM - the floor holds another splitGb, never over rules.focus.splitMax (unset: 1, in sequence).
     // Red on the first red (its output kept). The time limit covers the whole.
     // 2.95: rules.shards runs here too, one shard or more (s.shards); each part needs its own recent sampled peak.
     if (Array.isArray(s.parts) && (s.parts.length > 1 || (s.shards && s.parts.length))) {
       const plan = splitPlan(cfg.focus || {}, { env, memory: partMemory(root, engine, s.parts.map((p) => p.filter)) });
-      const parts = s.parts.map((p, k) => ({ ...p, command: tc(p.command), usual: usualSeconds(root, engine, p.filter), ...(plan.parts ? { gb: plan.parts[k].gb } : {}) }));
+      const parts = s.parts.map((p, k) => ({ ...p, command: tc(p.command, p.filter), usual: usualSeconds(root, engine, p.filter), ...(plan.parts ? { gb: plan.parts[k].gb } : {}) }));
       const what = s.shards ? 'shard' : 'focus, group';
       const timedOut = (n, filter) => `the rules check timed out after ${cfg.timeoutMin} min (${tmo.why}), ${filter ? `in group ${filter}` : `split: ${n} of ${s.parts.length} group(s) done`}`;
       // 2.86: each green part is kept under its own key (s.partKeys), also when a later part is red; 2.95: with the tree it ran on.
       // 3.00: a red part's seconds are recorded too (its usual time, for the slow alarm).
       const keepGreens = (groups) => {
         const list = groups.filter((gr) => ['pass', 'red'].includes(gr.status) && !gr.lent).map((gr) => ({ key: gr.status === 'pass' ? s.partKeys?.[gr.filter] : null, filter: gr.filter, seconds: gr.seconds, tree }));
-        if (list.length) keepParts(root, engine, list);
+        if (list.length) keepParts(root, engine, list, { cfg: cfg0, print, rels: s.inNote, excluded: qx });
       };
       const finish = (groups, texts, splitAtOnce) => {
         const ms = Date.now() - t0;
@@ -1569,7 +1637,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         if (redAt >= 0) {
           const part = s.parts.find((x) => x.filter === groups[redAt].filter) || s.parts[redAt];
           const text = texts[redAt] || '';
-          const rec = { status: 'red', why: `the rules check failed (exit ${groups[redAt].code ?? '?'}, ${what} ${part.filter})`, ms, at: new Date().toISOString(), mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce, part: { filter: part.filter, command: part.command }, failures: failingTests(text).slice(0, 40), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
+          const rec = { status: 'red', why: `the rules check failed (exit ${groups[redAt].code ?? '?'}, ${what} ${part.filter})`, ms, at: new Date().toISOString(), mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce, part: { filter: part.filter, command: part.command }, failures: failingTests(text).slice(0, 40), timeouts: engineTimeouts(text, failingTests(text), timeoutPatternsOf(cfg)), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
           keep(root, engine, key, rec);
           return rec;
         }
@@ -1611,7 +1679,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         log(`[engine-rules] ${engine}: ${part.command} on ${short(sha)} (${what} ${groups.length + 1} of ${s.parts.length})${co.sparse ? ' (sparse checkout)' : ''}`);
         const g0 = Date.now();
         const sw = slowStart(root, engine, { filter: part.filter, usualSec: part.usual, train: id });
-        const { r: rp, text, smp, notJudged: nj } = runJudged(part.command, `${what} ${part.filter}`, () => runSample(root, engine, rulesKind(part.filter), { label: `${engine} rules ${part.filter}` }));
+        const { r: rp, text, smp, notJudged: nj } = runJudged(part.command, `${what} ${part.filter}`, () => runSample(root, engine, rulesKind(part.filter), { label: `${engine} rules ${part.filter}` }), part.filter);
         sw.stop();
         if (nj) { keepGreens(groups); return notJudged(nj, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }); }
         const gs = { filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), status: rp.error ? 'error' : rp.status === 0 ? 'pass' : 'red', code: rp.status ?? rp.signal, ...(runNumbers(smp) ? { measured: runNumbers(smp) } : {}) };
@@ -1626,9 +1694,9 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     const statOf = s.mode === 'full' ? FULL_STAT : s.filter;
     const ok = admit ? admit({ filter: statOf }) : true;
     if (ok !== true) return stopped(`${s.mode === 'full' ? 'the full run' : statOf}: ${ok}`);
-    log(`[engine-rules] ${engine}: ${tc(s.command)} on ${short(sha)}${s.mode === 'focus' ? ' (focus)' : ''}${co.sparse ? ' (sparse checkout)' : ''}; up to ${tmo.min} min (${tmo.why})`);
+    log(`[engine-rules] ${engine}: ${tc(s.command, s.filter)} on ${short(sha)}${s.mode === 'focus' ? ' (focus)' : ''}${co.sparse ? ' (sparse checkout)' : ''}; up to ${tmo.min} min (${tmo.why})`);
     const sw = s.mode === 'names' ? { stop() {} } : slowStart(root, engine, { filter: statOf, usualSec: usualSeconds(root, engine, statOf), train: id });
-    const { r, text, smp, notJudged: nj } = runJudged(tc(s.command), s.mode === 'full' ? 'the full run' : statOf, () => runSample(root, engine, rulesKind(statOf), { label: `${engine} rules ${statOf}` }));
+    const { r, text, smp, notJudged: nj } = runJudged(tc(s.command, s.filter), s.mode === 'full' ? 'the full run' : statOf, () => runSample(root, engine, rulesKind(statOf), { label: `${engine} rules ${statOf}` }));
     sw.stop();
     if (nj) return notJudged(nj);
     const ms = Date.now() - t0;
@@ -1641,10 +1709,10 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     // 3.00: the seconds of every judged run (a by-name run aside) are recorded under its filter, or one part's when it is one.
     const ks = r.status === 0 && s.partKeys ? Object.entries(s.partKeys) : [];
     const one = ks.length === 1; const seconds = Math.round(ms / 1000);
-    keepParts(root, engine, [...ks.map(([filter, k]) => ({ key: k, filter, tree, ...(one ? { seconds } : {}) })), ...(!one && s.mode !== 'names' ? [{ key: null, filter: statOf, seconds }] : [])]);
+    keepParts(root, engine, [...ks.map(([filter, k]) => ({ key: k, filter, tree, ...(one ? { seconds } : {}) })), ...(!one && s.mode !== 'names' ? [{ key: null, filter: statOf, seconds }] : [])], { cfg: cfg0, print, rels: s.inNote, excluded: qx });
     const rec = r.status === 0
-      ? { status: 'pass', why: `the rules check passed (${Math.round(ms / 1000)} s${s.mode === 'focus' ? ', focus' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}) }
-      : { status: 'red', why: `the rules check failed (exit ${r.status ?? r.signal ?? '?'}${s.mode === 'focus' ? ', focus' : s.mode === 'names' ? ', the failing tests by name' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}), failures: failingTests(text).slice(0, 40), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
+      ? { status: 'pass', why: `the rules check passed (${Math.round(ms / 1000)} s${s.mode === 'focus' ? ', focus' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(qx.length ? { excluded: qx } : {}), ...(measured ? { measured } : {}) }
+      : { status: 'red', why: `the rules check failed (exit ${r.status ?? r.signal ?? '?'}${s.mode === 'focus' ? ', focus' : s.mode === 'names' ? ', the failing tests by name' : ''})`, ms, at: new Date().toISOString(), mode: s.mode, ...(measured ? { measured } : {}), failures: failingTests(text).slice(0, 40), timeouts: engineTimeouts(text, failingTests(text), timeoutPatternsOf(cfg)), tail: text.split('\n').slice(-12).join('\n'), ...saidOf(cfg, text) };
     keep(root, engine, key, rec);
     return rec;
   } finally { removeCheckout(repo, dir); } })();
@@ -1665,7 +1733,19 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
  */
 export function rulesGate(o = {}) {
   const run0 = o.run || runRulesAt;
-  const run = (a) => { const r = run0(a); if (r?.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged }); return r; };
+  // 3.20: a quarantined test's red judges no lane, as in the land run (harness/engine-quarantine.mjs judged).
+  const qn = o.cfg ? namesInForce(o.root || mainRoot(), o.engine || 'unity', o.env || process.env) : [];
+  const run = (a) => {
+    const r = run0(a);
+    if (r?.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged });
+    if (r?.status !== 'red' || !qn.length || !r.failures?.length) return r;
+    const jq = qJudged(r.failures, qn);
+    if (!jq.only) return jq.failures.length < r.failures.length ? { ...r, failures: jq.failures } : r;
+    const m = `red only on quarantined test(s) (${r.failures.slice(0, 3).join(', ')})`;
+    if (o.cfg.quarantineTrustNames) { o.log?.(`[engine-rules] ${o.engine || 'unity'}: ${m}: engines.<x>.quarantineTrustNames: no lane's fault, it counts green`); return { ...r, status: 'pass', quarantinedOnly: true, failures: [] }; }
+    o.log?.(`[engine-rules] ${o.engine || 'unity'}: ${m}; without quarantineTrustNames its red is judged by every name it gave`);
+    return r;
+  };
   try { return gateRun({ ...o, run }); } catch (e) {
     if (!e?.notJudged) throw e;
     const why = `not judged: ${e.notJudged} (${/\bhung\b/.test(e.notJudged) ? 'a hang' : 'a build fault twice'}, not a test result): no lane is narrowed or handed back, the batch stays queued`;
@@ -1697,6 +1777,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       all.parts = (all.parts || 0) + (r.parts || 0);
       all.runs += r.runs; all.ms += r.ms;
       all.kept.push(...r.kept); all.dropped.push(...r.dropped);
+      if (r.timeoutFlake) all.timeoutFlake = [...(all.timeoutFlake || []), ...r.timeoutFlake];
       all.slices.push({ lanes: part.map((l) => l.task), why: r.why, ...(r.skipped ? { skipped: true } : {}), ...(r.groups ? { groups: r.groups } : {}) });
       if (i === 0) { all.mode = r.mode; all.filter = r.filter; }
       else if (r.mode !== all.mode) all.mode = 'mixed';
@@ -1712,6 +1793,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       all.dropped.push(...w.dropped); all.kept = w.kept;
       for (const k of ['filtered', 'wholeRuns']) if (w[k]) all[k] = { runs: (all[k]?.runs || 0) + w[k].runs, ms: (all[k]?.ms || 0) + w[k].ms };
       if (w.green) all.green = w.green;
+      if (w.timeoutFlake) all.timeoutFlake = [...(all.timeoutFlake || []), ...w.timeoutFlake];
       if (w.shards) all.shards = w.shards;
       if (w.runsSaid) all.runsSaid = w.runsSaid;
       all.wholeCheck = { lanes: all.kept.map((l) => l.task), why: w.why, green: Boolean(w.green), ...(w.skipped ? { skipped: true } : {}) };
@@ -1761,7 +1843,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     const tree = byShard ? out(git(repo, 'rev-parse', '--verify', '--quiet', `${sha}^{tree}`)) : '';
     for (const p of ps) {
       const k = focusPartKey(ctx, sha, p, res.inputs);
-      const hit = useCache ? keptPart(root, engine, k) : null;
+      const hit = useCache ? keptPart(root, engine, k, log) : null;
       // As shardsRun: while the backstop is due, a green from another tree does not answer.
       if (hit && !(freshDue && hit.tree !== tree)) { res.reused += 1; log(`[engine-rules] ${engine}: ${byShard ? `rules shard ${p.filter} pass kept for ${short(sha)} (${what}; ${hit.tree === tree ? 'this tree' : 'a green of what it reads, from another tree'}): not run again` : `rules part ${p.filter} pass kept for ${short(sha)} (${what}; a kept green of what this part reads: not run again)`}`); continue; }
       todo.push(p);
@@ -1770,7 +1852,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     if (!todo.length) { if (byShard) log(`[engine-rules] ${engine}: every shard of this focus check has a kept green (${ps.map((p) => p.filter).join(', ')}): no rules test runs for ${what}`); return { status: 'pass', why: `every part has a kept green (${ps.length})`, cached: true, mode: 'focus', allKept: true }; }
     if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));
     if (freshDue) log(`[engine-rules] ${engine}: rules.shards: this focus check reuses no green from another tree (${freshDue})`);
-    const r = run({ engine, repo, sha, cfg, from, extraFrom, sel: { ...subSel(todo), partKeys: keys }, root, id, env, log, useCache, admit });
+    const r = run({ engine, repo, sha, cfg, from, extraFrom, sel: { ...subSel(todo), partKeys: keys, inNote: relNote(ctx.inputs) }, root, id, env, log, useCache, admit });
     // One part run alone is named as the red part (a run of several parts names its own red group when split).
     return r.status === 'red' && !r.part && todo.length === 1 ? { ...r, part: { filter: todo[0].filter, command: todo[0].command } } : r;
   };
@@ -1870,7 +1952,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       const r = atF(c.head);
       log(`[engine-rules] ${engine}: rules.first (${cfg.first.filter}) on ${left.map((l) => l.task).join(' + ')}: ${r.status}`);
       // 2.94: a check ahead runs the batch only and judges no lane.
-      if (batchOnly && r.status !== 'pass') return { ...res, ahead: r.status, why: r.why, ...(r.stopped ? { stopped: true } : {}) };
+      if (batchOnly && r.status !== 'pass') return { ...res, ahead: r.status, why: r.why, ...(r.stopped ? { stopped: true } : {}), ...(r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
       if (batchOnly) break;
       if (r.status !== 'red' || r.build) break;
       onTip = onTip || atF(tip);
@@ -1910,15 +1992,31 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
   res.filtered = { runs: 0, ms: 0 };
   res.wholeRuns = { runs: 0, ms: 0 };
   let nfOff = '';
-  const atN = (sha, nfx, what, fallback) => {
-    if (nfOff || !nfx) return fallback();
+  let fitFilter = '';
+  let batchSha = '';
+  const byNameRun = (sha, nfx) => {
     const r = run({ engine, repo, sha, cfg, from, extraFrom, sel: nfx, root, id: `${id}-names`, env, log, useCache, admit });
     if (!r.cached) { res.runs += 1; res.ms += r.ms || 0; res.filtered.runs += 1; res.filtered.ms += r.ms || 0; }
+    if (!r.noTests) fitFilter = nfx.filter;
+    return r;
+  };
+  // 3.21: "no test" is one of two things. Once this filter has run a test in this check, the tests are not in this tree:
+  // not red here (a pass, kept nowhere). Else the same filter runs once on the red batch tree: no test there either means
+  // the filter does not fit the runner (by-name off), tests there mean it fits.
+  const atN = (sha, nfx, what, fallback) => {
+    if (nfOff || !nfx) return fallback();
+    const r = byNameRun(sha, nfx);
+    if (r.noTests && fitFilter !== nfx.filter && batchSha && sha !== batchSha) byNameRun(batchSha, nfx);
+    if (r.noTests && fitFilter === nfx.filter) {
+      log(`[engine-rules] ${engine}: the failing tests by name on ${short(sha)} (${what}): the failing tests are not in this tree (no lane in it adds them): not red here`);
+      return { status: 'pass', absent: true, why: 'the failing tests are not in this tree', mode: 'names', ms: r.ms };
+    }
     if (r.noTests) { nfOff = r.why; log(`[engine-rules] ${engine}: ${r.why}: the narrowing goes on with whole runs`); return fallback(); }
     log(`[engine-rules] ${engine}: the failing tests by name on ${short(sha)} (${what}): ${r.status}${r.cached ? ' (a kept result of this tree)' : ''}`);
     return r;
   };
   const asked = new Set();
+  const timeoutTried = new Set();
   let base = null;
   let rounds = 0;
   let set = lanes.slice();
@@ -1927,8 +2025,19 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     const whole = first || chain(tip, set);
     first = null;
     if (whole.error || !whole.head) { res.why = `the batch could not be built for the rules check (${whole.error || 'no head'})`; break; }
-    const r = at(whole.head);
-    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}) };
+    batchSha = whole.head;
+    let r = at(whole.head);
+    // 3.20: every failing test ran out of time: those tests once more by name on the same tree (once per test); green counts.
+    const tmo = r.status === 'red' && cfg.timeoutRetry !== false && r.failures?.length && r.failures.every((t) => (r.timeouts || []).includes(t) && !timeoutTried.has(t)) ? nameFilter(cfg, r.failures) : null;
+    if (tmo) {
+      for (const t of tmo.tests) timeoutTried.add(t);
+      log(`[engine-rules] ${engine}: the batch is red only by time limits (${tmo.tests.slice(0, 3).join(', ')}): those test(s) run once more by name on the same tree before any narrowing${batchOnly ? ' (the check ahead)' : ''}`);
+      const again = run({ engine, repo, sha: whole.head, cfg, from, extraFrom, sel: tmo, root, id: `${id}-timeout`, env, log, useCache: false, admit });
+      res.runs += 1; res.ms += again.ms || 0;
+      if (again.status === 'pass') { res.timeoutFlake = tmo.tests; log(`[engine-rules] ${engine}: green on the by-name retry: the rules check counts green (timeout-flake)`); r = { ...again, status: 'pass' }; }
+      else log(`[engine-rules] ${engine}: red again on the by-name retry (${again.status}): the check goes on as before`);
+    }
+    if (batchOnly) return { ...res, ahead: r.status, why: r.why, ...(r.status === 'pass' ? { green: whole.head } : {}), ...(r.stopped ? { stopped: true } : {}), ...(r.status === 'red' && r.failures?.length ? { failures: r.failures.slice(0, 40) } : {}) };
     if (r.status === 'pass') { res.green = whole.head; break; }
     // 2.98: a build that fails (rules.build) is a compile red: the compile search (engine-compile.mjs) finds the lanes, never the tests.
     if (r.build) {
@@ -2009,7 +2118,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
   }
   res.kept = set;
   for (const d of res.dropped.filter((x) => x.ratchet)) { try { emitEvent({ type: 'engine.ratchet', agent: env.STUDIO_LOCK_OWNER || 'gates', track: `engine:${engine}`, task: d.lane.task, status: 'warn', msg: `${engine} rules check: a count ratchet tripped with ${d.lane.task} (${(d.failures || []).slice(0, 3).join(', ')}): raise the count in that branch`.slice(0, 400), meta: { engine, lane: d.lane.task, tests: (d.failures || []).slice(0, 10) } }); } catch { /* counted where it can be */ } }
-  if ((res.green || base?.status === 'pass') && rulesNoJudge(root, engine)) writeCache(root, engine, (j) => { delete j.noJudge; });
+  if ((res.green || (base?.status === 'pass' && !base.absent)) && rulesNoJudge(root, engine)) writeCache(root, engine, (j) => { delete j.noJudge; });
   if (groupSecs.size) res.groups = [...groupSecs.entries()].map(([filter, seconds]) => ({ filter, seconds }));
   if (!res.why) res.why = res.dropped.length ? `${res.dropped.length} lane(s) refused by the rules check, ${set.length} go to the land run` : `the rules check is green for ${set.map((l) => l.task).join(', ')}`;
   if (sel.mode === 'focus') res.why += ` (focus: ${res.filter})`;

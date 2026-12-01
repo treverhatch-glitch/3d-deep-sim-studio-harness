@@ -13,8 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT } from './event.mjs';
 import { readJson } from './fsafe.mjs';
+import { listCut } from './helpers.mjs';
 
-const cut = (ids, k = 6) => (ids.length <= k ? ids.join(', ') : `${ids.slice(0, k).join(', ')} +${ids.length - k} more`);
 
 /** Open tasks (in progress or waiting) whose hold says they wait for the dev's yes, in board order. */
 export function yesWaiting({ holds = {}, queue = { inProgress: [], backlog: [] } } = {}) {
@@ -25,7 +25,7 @@ export function yesWaiting({ holds = {}, queue = { inProgress: [], backlog: [] }
 
 /** "waiting on yes: N (ids)" for a status line, or '' when nothing waits. */
 export function yesLine(w, { k = 6 } = {}) {
-  return w?.count ? `waiting on yes: ${w.count} (${cut(w.ids, k)})` : '';
+  return w?.count ? `waiting on yes: ${w.count} (${listCut(w.ids, k)})` : '';
 }
 
 /** Who beta mode lets say yes, in words ('' when beta mode is off). */

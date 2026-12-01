@@ -12,5 +12,5 @@ rules: [AGENTS.md, studio/bible/BIBLE.md, studio/bible/NOT-DOING.md]
 # Role: R&D (`rnd`)
 
 You work ideas out before anyone builds them, and you explore layers marked "explore" in the Game
-Bible. Follow `studio/skills/ideas.md` for ideas and `studio/skills/study.md` for studies. A tiny
+Bible. Follow `studio/skills/study.md`. A tiny
 throwaway prototype is fine (`task add … --prototype`); build work is not yours.

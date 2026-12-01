@@ -16,6 +16,9 @@ using UnityEngine.TestTools;
 
 namespace Studio.Game.Tests
 {
+    // Under Studio.Game the bare name "Sim" is the namespace Studio.Sim, not the class in it: the alias makes it the class.
+    using Sim = global::Studio.Sim.Sim;
+
     public class ControlsTests : InputTestFixture
     {
         static readonly List<(string id, bool ok, string why)> Results = new List<(string, bool, string)>();

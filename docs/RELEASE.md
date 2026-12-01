@@ -19,7 +19,7 @@ npm run release -- 2.30.0-c --notes notes.md --title "short output, breakers, th
 
 Any red step before the push undoes the commit and leaves the work uncommitted; nothing is pushed. `--dry-run` stops before
 the push. Without the `gh` CLI, CI is reported as "not checked", never as green. `npm run release` with no version is the
-read-only check CI runs (syntax, required gates, closed loop, changelog).
+read-only check CI runs (syntax, required gates, changelog).
 
 **Batching (owner's rule, 2026-11-01):** approved upgrades can and should ship together in one release and one PR, each with
 its own commit and its own selftest file. Still required: a backup branch of `main` first, the full selftest, and green online
@@ -229,6 +229,16 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    one), the machine scan, and one supervisor pass in dry run (no agent starts). PASS / FAIL per item with `Fix:` lines, exit 1
    on a FAIL, an `upgrade.smoke` event. `--keep` keeps the copy. On a FAIL read its Fix line, or `npm run upgrade -- --rollback
    --by <you>`.
+   **A handover never leaves zero supervisors (3.20).** A fresh supervisor that finds the one it takes over from still alive waits
+   (a growing step, up to 5 s) and starts the moment it is gone. After `STUDIO_SUPERVISOR_HANDOVER_MIN` minutes (default 10) it
+   posts one `supervisor.handover_slow` warn event and a notice, and stays as a watcher; it never gives up and never works beside the old one.
+   `npm run studio:status` starts with "No supervisor is running" and the start command when the recorded pid is gone.
+6b. **First day (3.20):** `npm run upgrade -- firstday [--quick] [--json]` on the real machine right after the update (a person or the
+   overseer). Read-only (scratch files in the OS temp folder only). Rows: supervisor running on the new code; the hang watch ends a
+   stand-in process tree on this OS (through run-limited.mjs); each engine's queue-compile command exists and, without `--quick`,
+   starts (within `engines.<x>.quickCheckTimeoutMin`); removable work copies as a dry run (count and GB); the settings whose default changed
+   in this version (`CHANGED_DEFAULTS` in harness/upgrade-firstday.mjs, extended per release; 3.1's: `queueCompile`, `hang`, measured disk).
+   Exit 0 when every row is PASS or INFO, 1 on a FAIL (each with a `Fix:` line).
 7. `npm run verify`, then `npm run task -- drain off --by <you>`.
 8. **Roll back (2.71.1):** `npm run upgrade -- --rollback --by <you> [--permission "…"]` returns the studio to the harness it
    had before the last update (`backup/pre-<version>`) in one step: it reverts that update's merge commit (`git revert -m 1`,

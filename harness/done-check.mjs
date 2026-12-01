@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { isSha256 } from './hash.mjs';
 import { parseNextQueue } from './task.mjs';
-import { parseReview, readIdea } from './bible.mjs';
+import { parseReview } from './bible.mjs';
 import { failsBefore, regressionKind } from '../qa/fails-before.mjs';
 import { ownerType, ownerTypeWords } from './reclassify.mjs';
 import { renderDecision, readVerdict } from './verdict-split.mjs';
@@ -42,8 +42,9 @@ import { engineTask, engineRepo, engineTarget, configuredEngines } from './engin
 import { pathTracks, missingTracks } from './gate-tracks.mjs';
 import { visualCheckRows } from './visual-check.mjs';
 import { anchorCheckRows } from './anchors.mjs';
-import { gitInDirOf, isSha40 as isSha } from './helpers.mjs';
+import { gitInDirOf, hhmmUtc, isSha40 as isSha, slashRel, fileSafe, isoDay } from './helpers.mjs';
 import { landings } from './landings.mjs';
+import { readJson as readJsonAt } from './fsafe.mjs';
 
 /** Which part of the game a task touches (task add --part sim|renderer|both); null when not said. */
 export const partOf = (id) => readRecentEvents(20000).find((e) => e.type === 'task.added' && e.task === id)?.meta?.part || null;
@@ -64,7 +65,7 @@ export const reviewApproves = (text) => {
 };
 
 /** Task types that produce notes, reviews and docs, never game code. */
-export const NO_GAME_CODE_TYPES = ['direction', 'review', 'docs', 'idea', 'research', 'study'];
+export const NO_GAME_CODE_TYPES = ['direction', 'review', 'docs', 'research', 'study'];
 /** Roles whose tasks write notes, reviews and plans, never game code (a title like "Fix …" doesn't change that). */
 export const NO_GAME_CODE_ROLES = ['director', 'reviewer'];
 /**
@@ -76,7 +77,7 @@ export const NO_GAME_CODE_ROLES = ['director', 'reviewer'];
 export function skipGameChecks(type, files, env = process.env, { role = null, ownerTyped = false } = {}) {
   const byRole = !ownerTyped && NO_GAME_CODE_ROLES.includes(String(role || '').toLowerCase());
   if (!byRole && !NO_GAME_CODE_TYPES.includes(type)) return { skip: false, why: `a ${type} task can change game code` };
-  const list = [...new Set((files || []).map((f) => String(f).replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean))];
+  const list = [...new Set((files || []).map(slashRel).filter(Boolean))];
   const code = list.find((f) => !(/\.md$/i.test(f) || /^(studio|docs|\.studio)\//.test(f)));
   if (code) return { skip: false, why: `it changes ${code}, which isn't a note or doc` };
   return { skip: true, why: `a ${NO_GAME_CODE_TYPES.includes(type) ? type : `${role}`} task whose ${list.length} changed file(s) are notes, docs or studio records: no game code to test` };
@@ -109,8 +110,6 @@ const isDocsFix = (title) => /^(bug|fix)\b/i.test(title) && /\b(docs?[- ]gate|ch
 const PREFIX = [
   // A rescue of a task stopped by its budget (harness/rescue.mjs).
   [/^rescue:/i, 'rescue'],
-  // The whole-game check went red after a landing (harness/whole-game.mjs).
-  [/^whole-game check red\b/i, 'whole'],
   [/^check forced done\b/i, 'none'],
   // A bug in the docs (the docs gate, a .md file) closes like a docs task, not with a sim replay, but only when the docs
   // are what is being fixed (the title's docsFixSubject), not a "see <file>.md" reference.
@@ -129,9 +128,8 @@ const PREFIX = [
   [/^review\b/i, 'review'],
   [/^docs?\b/i, 'docs'],
   [/^director review\b/i, 'direction'],
-  [/^idea\b/i, 'idea'],
   [/^art\b/i, 'art'],
-  [/^(plan|sign the game bible|ideas:)\b/i, 'none'],
+  [/^(plan|sign the game bible)\b/i, 'none'],
 ];
 const BY_ROLE = {
   producer: 'none',
@@ -146,8 +144,8 @@ const BY_ROLE = {
   reviewer: 'review',
   'reference-scout': 'study',
   director: 'direction',
-  rnd: 'idea',
-  planner: 'idea',
+  rnd: 'study',
+  planner: 'none',
   art: 'art',
   artist: 'art',
   'art-director': 'art',
@@ -166,9 +164,7 @@ export const TYPES = {
   docs: { skill: 'studio/skills/docs.md', means: 'a changed .md file, and a full `npm run verify` after the last change' },
   direction: { skill: 'studio/skills/direction.md', means: 'a dated review in studio/bible/reviews/ since the task started, naming the phase, what it checked, a verdict, and next tasks' },
   system: { skill: 'studio/skills/system.md', means: 'a spec with a hand-off in studio/bible/systems/, the sim change with a scenario in qa.mjs and updated goldens, a playtest of the current build, a green verify after the last change, and an approving review from another model family' },
-  idea: { skill: 'studio/skills/ideas.md', means: 'the idea named in the title moved to its next stage (shaped, placed, or decided) since the task started' },
   art: { skill: 'studio/skills/art.md', means: 'designs proposed for the game dev since the task started (npm run art -- propose); approving them is the dev\'s call, not part of done' },
-  whole: { skill: null, means: 'a fix committed for this task, then a full verify of the whole game (npm run verify -- --all), not one scoped to the files you changed, green after your last change' },
   rescue: { skill: 'studio/skills/rescue.md', means: 'studio/rescues/<the stuck task>.md written since the rescue started, with a Diagnosis of 40+ words and one Decision: retry, split (smaller tasks naming the stuck task are queued) or needs-person' },
   none: { skill: null, means: 'nothing to check (coordination work)' },
 };
@@ -486,7 +482,7 @@ export function sizeGrowth(taskId, files, info = null) {
 /** The size-growth items for a message: all of them up to 10; past that, 10, "and N more", and where the full list is. */
 export function sizeList(taskId, grew, max = 10) {
   if (grew.length <= max) return `${grew.length > 1 ? `${grew.length} items: ` : ''}${grew.join('; ')}`;
-  const rel = `.studio/size-growth/${String(taskId).replace(/[^\w.-]/g, '_')}.txt`;
+  const rel = `.studio/size-growth/${fileSafe(taskId)}.txt`;
   let written = true;
   try {
     fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
@@ -527,7 +523,7 @@ export function lastFullRecord() {
   }
 }
 
-const hhmm = (ms) => `${new Date(ms).toISOString().slice(11, 16)} UTC`;
+const hhmm = (ms) => `${hhmmUtc(ms)} UTC`;
 /** Who ran the studio-wide full verify: the owner whose own record (.studio/gates/<owner>-full.json) is the same run. */
 function studioRecordOwner(rec) {
   try {
@@ -634,13 +630,7 @@ export function gatesAfter(at, files = null, taskId = null, ch = null) {
   return `the last verify failed: ${fresh.map((f) => (f.failures?.length ? `${f.id} (new since claim: ${f.failures.slice(0, 3).join('; ')}${f.failures.length > 3 ? ` and ${f.failures.length - 3} more` : ''})` : f.id)).join(', ')}`;
 }
 
-const readJson = (rel) => {
-  try {
-    return JSON.parse(fs.readFileSync(abs(rel), 'utf8'));
-  } catch {
-    return null;
-  }
-};
+const readJson = (rel) => readJsonAt(abs(rel));
 const words = (rel) => (fs.readFileSync(abs(rel), 'utf8').match(/[A-Za-z0-9]{2,}/g) || []).length;
 
 // A gameplay task closes only on a real-input browser play whose fun probes all pass after the last change, plus a clip
@@ -707,7 +697,7 @@ export function engineWorkChecks(task) {
   }
   return { engine: rec.engine, label: t.label, repo, branch: br, target, ahead, rows };
 }
-const ENGINE_WORK_TYPES = new Set(['change', 'chore', 'bug', 'system', 'whole', 'docs']);
+const ENGINE_WORK_TYPES = new Set(['change', 'chore', 'bug', 'system', 'docs']);
 
 /**
  * A change to the game's sim or rules comes with a test, or says why it has none. Sim files are those
@@ -827,7 +817,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     if (part !== 'renderer') check('Regression saved (a cartridge replay with seed, tick and a pinned hash, or a seeded game test)', regs.length, `no regression in qa/regressions/ since this task started${lacking.length ? `; written since the claim but not counted: ${lacking.join('; ')}` : ''}. ${regressionHowTo(task.id, { fix: fix0 || null }).join(' ')} (studio/skills/bug.md)`);
     const lessons = fs.existsSync(abs('studio/memory/failures.md')) ? fs.readFileSync(abs('studio/memory/failures.md'), 'utf8').match(/^### .+$/gm) || [] : [];
     const ids = [task.id, ...(task.title.match(/\b(BUG|REG)-[\w-]+/g) || []), ...regs.map(({ j }) => j.id).filter(Boolean)];
-    const day = new Date(since).toISOString().slice(0, 10);
+    const day = isoDay(since);
     const named = lessons.some((h) => ids.some((id) => h.includes(id)));
     const dated = lessons.some((h) => (h.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] >= day) && mtime('studio/memory/failures.md') >= since;
     // The regression has to catch the bug: replayed on the code before the fix, it must fail.
@@ -954,19 +944,6 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     const m = task.title.match(/\b(\w+) placeholder assets?\b/i);
     const want = m ? { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m[1].toLowerCase()] || Number(m[1]) || 0 : 0;
     if (want) check(`${want} placeholder assets among them`, mine.filter((d) => d.kind === 'asset').length >= want, `${mine.filter((d) => d.kind === 'asset').length} of ${want} placeholder assets proposed`);
-  }
-  if (type === 'idea') {
-    const id = (task.title.match(/\bI-\d+\b/) || [])[0];
-    const idea = id ? readIdea(id) : null;
-    check(`Title names an idea (${id || 'I-…'})`, idea, id ? `no idea ${id} on the Idea Board` : 'the title names no idea (like I-001)');
-    const moved = idea && (idea.history || []).some((h) => Date.parse(h.at) >= since && ['shaped', 'placed', 'approved', 'parked', 'rejected'].includes(h.stage));
-    check('The idea moved to its next stage since the task started', moved, `${id || 'the idea'} hasn't moved since this task started (npm run idea -- shape|place|decide ${id || 'I-…'})`);
-  }
-  if (type === 'whole') {
-    workAndVerify();
-    // The fix must be checked the way the break was found: every check on the whole game.
-    const rec = lastFullRecord();
-    check('The verify ran on the whole game (--all), not scoped to your files', rec && !rec.scoped, rec ? 'the last verify was scoped to the files you changed; this task needs npm run verify -- --all' : 'no full verify recorded');
   }
   if (type === 'rescue') {
     const stuck = (String(task.title).match(/^Rescue:\s*(T-\d+)/i) || [])[1];

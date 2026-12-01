@@ -20,10 +20,9 @@ import { engineRepo, engineTarget, engineTargets, readEngineTasks, samePath } fr
 import { readJson } from './fsafe.mjs';
 import { sparseState } from './engine-worktree.mjs';
 import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
-import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real } from './helpers.mjs';
+import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real, isOff, slash as fwd } from './helpers.mjs';
 
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true, timeout: 120000 });
-const fwd = (p) => String(p).split(path.sep).join('/');
 const say = (log, m) => { try { (log || (() => {}))(m); } catch {} };
 
 /** The worktrees git lists for `repo`: [{ dir, head, branch }]. null when git can't say. */
@@ -245,7 +244,7 @@ export function buildsConfig(engine, { root = REPO_ROOT, env = process.env } = {
   let keep = Number.isFinite(Number(b.keep)) && Number(b.keep) >= 1 ? Math.floor(Number(b.keep)) : 3;
   const ov = String(env.STUDIO_ENGINE_KEEP_BUILDS ?? '').trim();
   if (ov) {
-    if (/^(off|0|false|no)$/i.test(ov)) return null;
+    if (isOff(ov)) return null;
     if (Number(ov) >= 1) keep = Math.floor(Number(ov));
   }
   return { dir: path.resolve(root, b.dir), keep, pattern: typeof b.pattern === 'string' && b.pattern ? b.pattern : 'gate-*' };
@@ -341,7 +340,7 @@ function capSize(p, max = 50000) { return bytesUnder(p, max); }
  * the engine worktrees laneRemoval says are safe. STUDIO_ENGINE_LANE_CLEAN=off turns it off (as for the train's removal).
  */
 export function engineLanesPass({ root = REPO_ROOT, env = process.env, now = Date.now(), inline = false } = {}) {
-  if (/^(off|0|false|no)$/i.test(String(env.STUDIO_ENGINE_LANE_CLEAN || ''))) return { ran: false, why: 'STUDIO_ENGINE_LANE_CLEAN=off' };
+  if (isOff(env.STUDIO_ENGINE_LANE_CLEAN)) return { ran: false, why: 'STUDIO_ENGINE_LANE_CLEAN=off' };
   if (!fs.existsSync(path.join(root, '.lanes', 'engine'))) return { ran: false, why: 'no engine lanes' };
   const f = path.join(root, '.studio', 'engine', 'lanes-pass.json');
   const last = Date.parse(readJson(f)?.at || '') || 0;

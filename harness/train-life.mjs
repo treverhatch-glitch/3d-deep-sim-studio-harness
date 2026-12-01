@@ -16,14 +16,13 @@ import { Worker } from 'node:worker_threads';
 import { emitEvent } from './event.mjs';
 import { jobDone } from './jobs.mjs';
 import { stallMs, stallGraceMs } from './train-watch.mjs';
-import { writeAtomic, pidAlive, readJson } from './fsafe.mjs';
+import { writeJsonQuiet as writeJson, pidAlive, readJson } from './fsafe.mjs';
+import { statusFile } from './train-status.mjs';
 
 const TRAIN_DIR = path.join('.studio', 'train');
-const writeJson = (f, j) => { try { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(j, null, 2)}\n`); } catch {} };
 export { pidAlive };
 export const lifeFile = (root, id) => path.join(root, TRAIN_DIR, String(id), 'life.json');
 const beatFile = (root, id) => path.join(root, TRAIN_DIR, String(id), 'beat');
-const statusFile = (root, id) => path.join(root, TRAIN_DIR, String(id), 'status.json');
 const ENDED = new Set(['done', 'died', 'ended']);
 export const deadMin = (env = process.env) => { const v = Number(String(env.STUDIO_TRAIN_DEAD_MIN ?? '').trim()); return Number.isFinite(v) && v > 0 ? v : 30; };
 /** The process id a train id carries (<yyyymmdd>-<hhmmss>-<pid>[-k]), or null. */

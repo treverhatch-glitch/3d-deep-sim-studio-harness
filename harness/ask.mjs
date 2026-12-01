@@ -20,7 +20,8 @@ import { betaActor } from './beta-mode.mjs';
 import { ownerOnlyTopic, ownerOnlyWhy, ownerOnlyReadAs } from './owner-acts.mjs';
 import { selfNamingShell, DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { logDecision } from './decisions-log.mjs';
-import { doneExit as out, flagOf, readJsonOrNull as read, freeDiskGb } from './helpers.mjs';
+import { doneExit as out, flagOf, freeDiskGb } from './helpers.mjs';
+import { readJson as read } from './fsafe.mjs';
 
 export const ASKS_DIR = path.join(REPO_ROOT, 'studio', 'asks');
 const LOG = path.join(REPO_ROOT, 'studio', 'decisions', 'decided-without-you.md');

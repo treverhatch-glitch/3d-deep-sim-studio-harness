@@ -9,13 +9,13 @@
  * lands on a fully green verify clears every entry. `npm run task -- train status` and the War Room's train card show
  * the count. Never throws.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 const file = (root) => path.join(root, '.studio', 'train', 'known-red.json');
-const read = (root) => { try { const j = JSON.parse(fs.readFileSync(file(root), 'utf8')); return Array.isArray(j?.tests) ? j.tests : []; } catch { return []; } };
-const write = (root, tests) => { try { const f = file(root); fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, `${JSON.stringify({ note: 'Tests red on main itself (harness/known-red.mjs). A train whose only reds are these, on files its lanes do not change, lands when they still fail on main alone.', tests }, null, 2)}\n`); fs.renameSync(t, f); } catch {} };
+const read = (root) => { const j = readJson(file(root)); return Array.isArray(j?.tests) ? j.tests : []; };
+const write = (root, tests) => { try { writeJson(file(root), { note: 'Tests red on main itself (harness/known-red.mjs). A train whose only reds are these, on files its lanes do not change, lands when they still fail on main alone.', tests }); } catch {} };
 
 export const readKnownRed = (root) => read(root);
 /** A sub-id that names a test file (<gate>:<check>:<file>, or <gate>:<file>): only those are ever excused. */

@@ -19,7 +19,8 @@ import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { spawnAgentSync } from './launch.mjs';
 import { cacheReadWeight, weightedTokens } from './token-weight.mjs';
 import { cutFor } from './spend-budget.mjs';
-import { flagOf, readJsonOr as readJson } from './helpers.mjs';
+import { flagOf, isOff } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 export const BUDGET_FILE = path.join(REPO_ROOT, 'studio', 'budget.json');
 export const QUOTA_FILE = path.join(STUDIO_STATE_DIR, 'tool-quota.json');
@@ -417,7 +418,7 @@ export function budgetStopFor({ tool = '', model = '', cmd = '', keys = [] } = {
   // A spend budget at 100% (harness/spend-budget.mjs) cuts new sessions on its tool or key. It is a money cap an owner
   // set, so STUDIO_BUDGET_STOP=off doesn't lift it (raise or resume the budget).
   { const cut = cutFor([tool, ...(keys || [])]); if (cut) return { stopped: true, by: 'spend budget', until: null, why: cut }; }
-  if (/^(off|0|false|no)$/i.test(env.STUDIO_BUDGET_STOP || '')) return { stopped: false };
+  if (isOff(env.STUDIO_BUDGET_STOP)) return { stopped: false };
   const names = new Set();
   const add = (x) => { const v = String(x || '').toLowerCase().trim(); if (v && v !== 'unknown' && v !== 'custom') names.add(v); };
   add(tool); add(model); if (tool && model) add(`${tool}:${model}`);

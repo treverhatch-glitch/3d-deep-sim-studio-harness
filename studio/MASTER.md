@@ -8,10 +8,9 @@ in a chat.
 
 | Document | What it holds | Who updates it |
 | --- | --- | --- |
-| `studio/bible/BIBLE.md` | The Game Bible: pitch, play length, pillars, Phase 1/2/3, layers kept or crossed out, approved ideas. Written from `bible.json`. | Intake, `npm run bible`, the Director, a person signs (`npm run bible -- sign`) |
+| `studio/bible/BIBLE.md` | The Game Bible: pitch, play length, pillars, Phase 1/2/3, layers kept or crossed out. Written from `bible.json`. | Intake, `npm run bible`, the Director, a person signs (`npm run bible -- sign`) |
 | `studio/bible/NOT-DOING.md` | Crossed-out layers and what the game must never be. Agents never build these. | Written from `bible.json`; only a person brings a layer back |
 | `studio/bible/reviews/` | The Director's dated reviews: verdict, what it checked, next tasks. | The Director |
-| `studio/bible/ideas/` | The Idea Board: captured, shaped, placed, decided, scheduled. | `npm run idea` |
 | `studio/memory/LEARNED.md` | What keeps happening, lessons that didn't stick, suggestions never handled. Generated daily. | `npm run learn` |
 | `studio/references/LIBRARY.md` | The reference library: games, features, timestamps, what to take and avoid. | `npm run ref` |
 | `studio/assets/manifest.json` | Every shipped asset and who stated they may use it. | `npm run asset` (a person) |

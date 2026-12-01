@@ -16,11 +16,11 @@ import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { verifyCause } from './handback-facts.mjs';
 import { limitsFor } from './model-limits.mjs';
-import { flagOf, jsonFileOf } from './helpers.mjs';
+import { flagOf, jsonFileOf, num } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 
 export const REFRESH_DIR = path.join(STUDIO_STATE_DIR, 'refresh');
 const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
-const num = (v, d) => (v === undefined || v === null || v === '' ? d : Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** 2.78.1 (e): roles that re-read big diffs or engine logs and drift: they refresh earlier by default. */
 export const EARLY_REFRESH_ROLES = 'reviewer,engine-porter';
@@ -151,13 +151,7 @@ export function refreshRuleDecision({ turns = 0, context = 0, idleTurns = 0, mod
 }
 
 const flagFile = jsonFileOf(REFRESH_DIR);
-export function readFlag(agent) {
-  try {
-    return JSON.parse(fs.readFileSync(flagFile(agent), 'utf8'));
-  } catch {
-    return null;
-  }
-}
+export const readFlag = (agent) => readJson(flagFile(agent));
 function writeFlag(agent, f) {
   fs.mkdirSync(REFRESH_DIR, { recursive: true });
   fs.writeFileSync(flagFile(agent), `${JSON.stringify(f, null, 2)}\n`);

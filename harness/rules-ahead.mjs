@@ -14,28 +14,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson as put, sleepMs as sleepSyncMs } from './fsafe.mjs';
+import { sleep as pause, short8 as short, engineFileOf } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
-import { rulesConfig, rulesGate, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
+import { rulesConfig, rulesGate, blameSuspect, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
 import { splitPlan, readFreeGb } from './rules-parts.mjs';
-import { heavyHolders, holderLive } from './heavy.mjs';
-import { selfIdentity, pidAlive } from './proc-identity.mjs';
+import { heavyHolders, aheadFiles, aheadLive as live } from './heavy.mjs';
+import { selfIdentity } from './proc-identity.mjs';
 import { measuredAdmit, rulesKind, partMemory } from './run-cost.mjs';
+import { noteTimeoutFlake } from './engine-flakes.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
-const fileOf = (root, engine, k) => path.join(root, '.studio', 'engine', `${engine}-rules-ahead${k}.json`);
-const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
-const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const short = (x) => String(x || '').slice(0, 10);
-const live = (m, o) => Boolean(m?.pid) && pidAlive(m.pid, o?.pid === m.pid ? o.identity : undefined) && holderLive({ pid: m.pid, at: Date.now() });
+const { fileOf, clear, endWith } = aheadFiles('rules-ahead');
 /** 2.97: the last outcome, for `rules show`; a check ahead that never started says why. */
-const lastFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-ahead-last.json`);
+const lastFile = engineFileOf('ahead-last.json');
 // 2.99 (b): `lent` (the shard greens the last one handed to a train that checked another tree) outlives the next outcome.
-const note = (root, engine, train, outcome, why = '', lent = undefined) => { try { put(lastFile(root, engine), { at: new Date().toISOString(), train, outcome, why: String(why).slice(0, 300), lent: lent ?? readJson(lastFile(root, engine))?.lent }); } catch { /* the log says it */ } };
+// 3.20: `red` (the failing tests of a red check ahead and the lanes tied to them) outlives later outcomes of the same train.
+const note = (root, engine, train, outcome, why = '', lent = undefined, red = undefined) => { try { const p = readJson(lastFile(root, engine)); put(lastFile(root, engine), { at: new Date().toISOString(), train, outcome, why: String(why).slice(0, 300), lent: lent ?? p?.lent, red: red ?? (p?.train === train ? p?.red : undefined) }); } catch { /* the log says it */ } };
 export const aheadNotStarted = (root, engine, train, why) => note(root, engine, train, 'not-started', why);
 export const aheadLast = (root, engine) => readJson(lastFile(root, engine));
 const tell = (root, engine, m, outcome, why = '') => { note(root, engine, m.train, outcome, why); try { emitEvent({ type: `task.train.${engine}.rules_ahead`, agent: `${engine}-train`, track: `engine:${engine}`, status: ['dropped', 'kept-red', 'not-started'].includes(outcome) ? 'warn' : 'ok', msg: `the check ahead of ${m.tasks.join(', ')}: ${outcome}${why ? ` (${why})` : ''}`.slice(0, 600), meta: { train: m.train, engine, tasks: m.tasks, head: m.head, tree: m.key, outcome, why: String(why).slice(0, 300) } }); } catch { /* the log says it */ } };
-const clear = (root, engine) => { for (const k of ['', '-out', '-job']) { try { fs.rmSync(fileOf(root, engine, k), { force: true }); } catch { /* gone */ } } };
 
 /** Start the child for `lanes` merged on `head` (its merged head is `next`). The record, after one log line. */
 export function aheadStart({ root, engine, repo, target, head, next, lanes, cfg, from, extraFrom, train, landLabel, env = process.env, log = () => {} }) {
@@ -166,10 +164,9 @@ async function lendTo(root, engine, m, o, { train, tree, log }) {
   const sec = Number(partStats(root, engine)[same]?.seconds);
   log(`of train ${m.train} runs shard ${same}, whose key is the same in this train's tree: this train runs its other shards now and waits for ${same} only${sec > 0 ? ` (about ${Math.round(sec / 6) / 10} min a run)` : ''}`);
   const limit = Number(o.limitMs) > 0 ? o.limitMs : 120 * 60000;
-  const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   const admit = ({ filter }) => {
     if (filter !== same) return true;
-    while (live(m, o) && Date.now() - Date.parse(m.at) < 3 * limit + 60000) sleep(200);
+    while (live(m, o) && Date.now() - Date.parse(m.at) < 3 * limit + 60000) sleepSyncMs(200);
     if (!keptPart(root, engine, mine[same])) return true;
     n += 1;
     return 'kept';
@@ -179,17 +176,28 @@ async function lendTo(root, engine, m, o, { train, tree, log }) {
 }
 
 /** `train cancel`: the check ahead ends with the train. */
-export async function aheadEnd(root, engine, why) {
-  const m = readJson(fileOf(root, engine, ''));
-  if (m) await endIt(root, engine, m, readJson(fileOf(root, engine, '-out')), why);
-}
+export const aheadEnd = endWith((...a) => endIt(...a));
 
-/** The line for `train status` while it runs, or ''. */
+/** 3.20: what a red check ahead said, for its state and `train status`: its failing tests and the lanes tied to them. */
+export const aheadRedSay = (red) => `the check ahead of ${red.tasks.join(', ')} was red on ${red.failures.slice(0, 3).join(', ')}${red.failures.length > 3 ? `, +${red.failures.length - 3} more` : ''}; ${red.tied.length ? `most likely tied: ${red.tied.map((t) => `${t.task} (${t.tests.slice(0, 2).join(', ')}${t.rule ? `; ${t.rule}` : ''})`).join(', ')}` : 'no lane is tied to them by the blame rules (it may be the target)'}`;
+
+/** The line for `train status` while it runs, or the last red check ahead (12 h), or ''. */
 export function aheadLine(root, engine) {
   const m = readJson(fileOf(root, engine, ''));
   const o = readJson(fileOf(root, engine, '-out')) || {};
-  if (!m || !live(m, o) || !['waiting', 'running'].includes(o.state)) return '';
+  if (!m || !live(m, o) || !['waiting', 'running'].includes(o.state)) { const red = aheadLast(root, engine)?.red; return red?.failures?.length && Date.now() - Date.parse(red.at) < 12 * 3600000 ? `Check ahead red (${String(red.at).slice(0, 16)}, train ${red.train}): ${aheadRedSay(red)}. A person can act before that batch starts.` : ''; }
   return `Checking the next batch ahead: ${m.tasks.join(', ')}, since ${Math.round((Date.now() - Date.parse(m.at)) / 60000)} min${o.state === 'waiting' ? ' (waiting for the land run to hold the machine)' : ''}`;
+}
+
+export function aheadTies({ repo, tip, lanes, failures, cfg, tiesOf, train, tasks }) {
+  let tied = [];
+  try {
+    const bs = cfg.blame?.length ? blameSuspect({ repo, tip, lanes, failures, blame: cfg.blame }) : null;
+    if (bs?.lane) tied = [{ task: bs.lane.task, tests: bs.tests.slice(0, 5), rule: 'blame' }];
+    else if (bs?.tied?.length) tied = bs.tied.map((l) => ({ task: l.task, tests: bs.tests.slice(0, 5), rule: 'blame' }));
+    else { const t = tiesOf({ repo, tip, lanes, failures }); tied = [...t.byLane.values()].map((x) => ({ task: x.lane.task, tests: x.tests.slice(0, 5), rule: x.rules.join('+') })); }
+  } catch { tied = []; }
+  return { at: new Date().toISOString(), train, tasks, failures: failures.slice(0, 40), tied };
 }
 
 async function child(jobFile) {
@@ -216,7 +224,7 @@ async function child(jobFile) {
   const roomNow = () => { const free = readFreeGb(env); return free === null ? null : Math.round((free - plan.floorGb) * 10) / 10; };
   // 2.96 (a): measured admission (studio/game.json machine.admit) beside the land run's remaining growth; undecided: as before.
   const measured = (filter) => measuredAdmit({ root, engine, kind: rulesKind(filter), label: `the rules ${filter || 'run'} ahead`, handGb: Number(cfg.focus?.splitGb) > 0 ? Number(cfg.focus.splitGb) : null, holders: heavyHolders(root, { env }), env });
-  const { chainOnTarget } = await import('./unity-train.mjs');
+  const { chainOnTarget, tiesOf } = await import('./unity-train.mjs');
   const gate = (admit) => rulesGate({ engine, repo, tip: job.head, lanes: job.lanes, cfg, from: job.from, extraFrom: job.extraFrom, owe: true, root, id: `${train}-ahead`, env, chain: (t, ls) => chainOnTarget(repo, t, ls, `${train}-ahead`, engine), batchOnly: true, admit });
   let rg;
   let started = 0;
@@ -232,7 +240,6 @@ async function child(jobFile) {
     // Shard by shard: each test command starts when its own measured peak (else the plan's number) fits beside the land run.
     save({ before: rulesCacheKeys(root, engine) });
     const waited = new Set();
-    const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
     const admit = ({ filter }) => {
       const need = planOf(filter).gb;
       let lack = '';
@@ -248,14 +255,18 @@ async function child(jobFile) {
         if (Date.now() - t0 >= limitMs) return `free RAM minus the floor stayed under the ${need} GB ${filter} takes for the time limit`;
         lack = md.decided ? md.line : room === null ? 'free RAM is not known' : `${room} GB free over the floor, ${need} GB needed`;
         if (!waited.has(filter)) { waited.add(filter); save({}, `${filter} waits for memory: ${lack}`); }
-        sleep(poll);
+        sleepSyncMs(poll);
       }
     };
     rg = gate(admit);
     if (rg.stopped && !started) return notStarted(String(rg.why || '').replace(/^stopped before /, ''));
     if (!started) { save({ state: 'running' }); tell(root, engine, me, 'started'); }
   }
-  save({ state: 'done', status: rg.stopped ? 'partial' : rg.ahead || 'error', why: String(rg.why || '').slice(0, 300) });
+  if (rg.timeoutFlake?.length) save({}, noteTimeoutFlake(root, engine, { tests: rg.timeoutFlake, train, where: 'the check ahead', lanes: me.tasks }));
+  // 3.20: red: the failing tests and the lanes the blame rules tie to them (engines.<x>.blame, else tiesOf), in the state and the last outcome.
+  const red = rg.ahead === 'red' && rg.failures?.length ? aheadTies({ repo, tip: job.head, lanes: job.lanes, failures: rg.failures, cfg, tiesOf, train, tasks: me.tasks }) : null;
+  save({ state: 'done', status: rg.stopped ? 'partial' : rg.ahead || 'error', why: String(rg.why || '').slice(0, 300), ...(red ? { failures: red.failures, tied: red.tied } : {}) }, red ? aheadRedSay(red) : '');
+  if (red) { note(root, engine, train, 'red', red.failures.slice(0, 3).join(', '), undefined, red); try { emitEvent({ type: `task.train.${engine}.rules_ahead_red`, agent: `${engine}-train`, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: aheadRedSay(red).slice(0, 600), meta: { train, failures: red.failures.slice(0, 20), tied: red.tied } }); } catch { /* the state has it */ } }
   const m = readJson(fileOf(root, engine, ''));
   if (m?.verdict === 'kept') news(root, engine, m);
   return 0;

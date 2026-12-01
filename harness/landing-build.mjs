@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readJson } from './fsafe.mjs';
-import { isOffRaw as off, numBlankDefault as num } from './helpers.mjs';
+import { isOff as off, num } from './helpers.mjs';
 
 export const lbDir = (root) => path.join(root, '.studio', 'landing-build');
 const pendingFile = (root) => path.join(lbDir(root), 'pending.json');

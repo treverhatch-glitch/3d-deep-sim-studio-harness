@@ -16,9 +16,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { weightedTokens } from './token-weight.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { readyForTrain, sessionEndRefusedAgain, sessionEndKind, harnessKind } from './handback-kind.mjs';
-import { flagOf, numTrimDefault as num, tsMs as ts, writeJsonTmp as writeJson } from './helpers.mjs';
+import { flagOf, num, tsMs as ts, isOff } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 
 export const PAUSED_FILE = () => path.join(STUDIO_STATE_DIR, 'crew-paused.json');
@@ -27,7 +27,7 @@ export const RESUME_FILE = () => path.join(STUDIO_STATE_DIR, 'crew-resume.json')
 /** The watchdog's settings. */
 export function crewLimits(env = process.env) {
   return {
-    off: /^(off|0|false|no)$/i.test(String(env.STUDIO_CREW_WATCH || '').trim()),
+    off: isOff(env.STUDIO_CREW_WATCH),
     maxSessions: Math.max(1, num(env.STUDIO_CREW_MAX_SESSIONS, 6)),
     windowMs: Math.max(1, num(env.STUDIO_CREW_WINDOW_MIN, 60)) * 60000,
     shortMs: Math.max(1, num(env.STUDIO_CREW_SHORT_SEC, 180)) * 1000,

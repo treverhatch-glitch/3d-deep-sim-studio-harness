@@ -24,7 +24,7 @@ import { signature, shape, signatureKey, signatureId, FAILURE_TYPES, readChanges
 import { parseNextQueue, addTask, HANDOFF_DIR } from './task.mjs';
 import { taskType } from './done-check.mjs';
 import { ownerType } from './reclassify.mjs';
-import { doneExit as done, sha256Hex as sha } from './helpers.mjs';
+import { doneExit as done, sha256Hex as sha, stampCompact, isoDay } from './helpers.mjs';
 
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'task', 'tasks', 'after', 'since', 'when', 'not', 'was', 'has', 'have', 'its', 'are', 'but', 'agent']);
 const keywords = (s) => [...new Set(String(s).toLowerCase().match(/[a-z][a-z-]{3,}/g) || [])].filter((w) => !STOP.has(w));
@@ -194,7 +194,7 @@ export function writeLearned(l = buildLearned()) {
 /** Every file that holds what the studio learned or decided. */
 function learningFiles() {
   const files = ['studio/memory/failures.md', 'studio/memory/LEARNED.md', 'studio/data-consent.json', 'studio/harness-notes/NOTES.md', 'studio/producer/LOG.md', 'studio/producer/INBOX.md', 'studio/PLAN.md', 'studio/VISION_LOCK.md', 'studio/bible/BIBLE.md', 'studio/bible/bible.json', 'studio/bible/NOT-DOING.md', 'studio/bible/STORYBOARD.md'];
-  for (const dir of ['studio/memory/retros', 'studio/decisions', 'studio/bible/reviews', 'studio/bible/ideas', 'studio/meetings', 'studio/reviews', 'studio/references', 'studio/experiments']) {
+  for (const dir of ['studio/memory/retros', 'studio/decisions', 'studio/bible/reviews', 'studio/meetings', 'studio/reviews', 'studio/references', 'studio/experiments']) {
     const full = path.join(REPO_ROOT, dir);
     if (fs.existsSync(full)) for (const f of fs.readdirSync(full)) if (/\.(md|json)$/.test(f)) files.push(`${dir}/${f}`);
   }
@@ -210,7 +210,6 @@ const MEDIA = /\.(png|jpe?g|webp|gif)$/i;
 const MEDIA_KEEP = Number(process.env.STUDIO_BACKUP_MEDIA || 20);
 const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 const REPORTS_KEEP = 50;
-const stampNow = () => new Date().toISOString().replace(/[:.]/g, '-');
 
 /** Playtest reports and screenshots: the newest ones only, so a long project doesn't fill the drive. */
 export function mediaFiles() {
@@ -285,7 +284,7 @@ export function backup(to = process.env.STUDIO_BACKUP_DIR, { media = true } = {}
   fs.mkdirSync(path.join(dest, 'latest'), { recursive: true });
   fs.writeFileSync(path.join(dest, 'latest', 'STUDIO-MEMORY.md'), combined.join('\n'));
   fs.mkdirSync(path.join(dest, 'history'), { recursive: true });
-  const historyFile = path.join(dest, 'history', `${stampNow()}.json`);
+  const historyFile = path.join(dest, 'history', `${stampCompact()}.json`);
   fs.writeFileSync(historyFile, JSON.stringify(manifest));
   const total = dirBytes(dest);
   emitEvent({ type: 'learn.backup', agent: 'watch', msg: `Backed up ${files.length} files to ${dest} (${added} new, +${Math.round(addedBytes / 1024)} KB; store ${Math.round(total / 1024)} KB)` });
@@ -345,7 +344,7 @@ export function pruneBackups({ from = process.env.STUDIO_BACKUP_DIR, keep = 30 }
 
 /** Once a day from the HUB: rewrite LEARNED.md, and back up if STUDIO_BACKUP_DIR is set. */
 export function learnIfDue() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay();
   if (readRecentEvents(5000).some((e) => e.type === 'learn.written' && String(e.ts).startsWith(today))) return null;
   let cycle = null;
   try {

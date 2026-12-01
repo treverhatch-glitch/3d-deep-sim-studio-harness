@@ -7,25 +7,25 @@
  * (sizes, sha256); the studio's checks (studio/game.json outside.kinds.<kind>.checks) run on it. The owner or the
  * owner's stand-in approves; then the kind's `integrate` template files the integration task(s). Docs: docs/OUTSIDE-WORK.md.
  *   npm run task -- outside list | show <ID> | claim <ID> --by <you> --runner <name> | beat <ID> [--note] |
- *     deliver <ID> --from <dir> [--uses T-a,T-b] [--notes <file>] | approve <ID> --by <name> [--despite "…"] | reject <ID> --by <name> --why "…"
+ *     deliver <ID> --from <dir> | approve <ID> --by <name> | reject <ID> --by <name> --why "…" | integrate --kind <k> --by <you> | report
+ * 3.20 (a): a `stage: true` kind stages an approved delivery; integrate files one task for what waits (docs/OUTSIDE-WORK.md).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { boardRoot, emitEvent, actor } from './event.mjs';
 import { readJson, writeAtomic, withFileLock } from './fsafe.mjs';
+import { agoText, cut, slash, fileSafe, inside } from './helpers.mjs';
 
 export const OUTSIDE_ROLE = 'outside';
 export const OUTSIDE_HOLD = 'it is outside work: the harness starts no session for it and no train takes it; its runner delivers it (npm run task -- outside list)';
 const MIN = 60000;
-const STATES = ['checks red', 'waiting approval', 'delivered', 'rejected', 'claimed', 'queued', 'approved', 'plugged in'];
+const STATES = ['checks red', 'waiting approval', 'delivered', 'rejected', 'claimed', 'queued', 'approved', 'plugged in', 'staged'];
+const DONE = ['approved', 'plugged in', 'staged'];
 const NOTES = ['notes.md', 'NOTES.md', 'README.md'];
 const stateDir = (root) => path.join(root, '.studio', 'outside');
 const itemFile = (root, id) => path.join(stateDir(root), `${id}.json`);
 const inboxOf = (root, id) => path.join(root, '.studio', 'inbox', id);
-const fwd = (p) => String(p).split(path.sep).join('/');
-const cut = (s, n = 90) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
-const ago = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 const ev = (type, item, msg, extra = {}) => { try { emitEvent({ type: `outside.${type}`, agent: extra.agent || actor(), task: item.id, msg: msg.slice(0, 600), ...(extra.to ? { to: extra.to } : {}), status: extra.status || 'ok', meta: { runner: item.runner || null, kind: item.kind, ...(extra.meta || {}) } }); } catch { /* the item's own record stands */ } };
 
 /** The studio's settings: { staleMin, kinds }. Nothing set: staleMin 60, no kinds. */
@@ -102,15 +102,15 @@ function newestIn(dir, depth = 2) {
  * The supervisor's timed pass: a claimed item whose last beat (or --out folder change) is older than outside.staleMin
  * gets one notice to its claimer and one line in the ledger; nothing is handed back or cancelled. A new beat clears it.
  */
-export function outsidePass({ root = boardRoot(), now = Date.now(), notice = null } = {}) {
+export function outsidePass({ root = boardRoot(), now = Date.now(), notice = null, tm = null } = {}) {
   const cfg = outsideConfig(root);
-  const actions = [];
+  const actions = tm ? autoIntegrate(root, tm, now).map((f) => `filed ${f.id} (integrate.auto): ${f.title}`) : [];
   for (const it of listItems(root).filter((x) => x.state === 'claimed' && x.claim)) {
     const out = it.out ? newestIn(it.out) : 0;
     const last = Math.max(Date.parse(it.beat?.at) || 0, Date.parse(it.claim.at) || 0);
     if (out > last) { updateItem(root, it.id, (x) => ({ ...x, beat: { at: new Date(out).toISOString(), via: 'out folder', note: '' }, silent: null })); continue; }
     if (it.silent || now - last <= cfg.staleMin * MIN) continue;
-    const text = `${it.id} (${it.runner}) has been silent ${ago(now - last)}: no beat${it.out ? ' and no change in its output folder' : ''} since ${new Date(last).toISOString().slice(11, 16)} UTC. Nothing was cancelled. Check the runner; then npm run task -- outside beat ${it.id} --note "…"`;
+    const text = `${it.id} (${it.runner}) has been silent ${agoText(now - last)}: no beat${it.out ? ' and no change in its output folder' : ''} since ${new Date(last).toISOString().slice(11, 16)} UTC. Nothing was cancelled. Check the runner; then npm run task -- outside beat ${it.id} --note "…"`;
     updateItem(root, it.id, (x) => ({ ...x, silent: { since: new Date(last).toISOString(), at: new Date(now).toISOString() } }));
     ev('silent', it, text, { agent: 'outside', to: it.claim.by, status: 'warn', meta: { minutes: Math.round((now - last) / MIN) } });
     try { (notice || (() => {}))({ key: `outside.silent:${it.id}:${last}`, kind: 'outside', text, root }); } catch { /* the event stays */ }
@@ -136,7 +136,6 @@ function walk(dir, rel = '', acc = { files: [], skipped: [] }) {
   }
   return acc;
 }
-const inside = (child, parent) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
 /** The kind's checks, run on the inbox: [{ name, ok, code, ms, timedOut, log, tail }]. Nothing configured: []. */
 async function runChecks(root, id, kind, cfg) {
@@ -148,7 +147,7 @@ async function runChecks(root, id, kind, cfg) {
   for (const k of ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK']) delete env[k];
   const res = [];
   for (const [i, c] of list.entries()) {
-    const name = String(c.name || `check-${i + 1}`).replace(/[^\w.-]/g, '_').slice(0, 60);
+    const name = fileSafe(c.name || `check-${i + 1}`).slice(0, 60);
     const log = path.join(box, 'checks', `${name}.log`);
     fs.mkdirSync(path.dirname(log), { recursive: true });
     const cmd = c.run.replaceAll('{inbox}', `"${path.join(box, 'files')}"`).replaceAll('{manifest}', `"${path.join(box, 'manifest.json')}"`);
@@ -159,7 +158,7 @@ async function runChecks(root, id, kind, cfg) {
     const timedOut = r.error?.code === 'ETIMEDOUT';
     let tail = '';
     try { tail = fs.readFileSync(log, 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { /* no output */ }
-    res.push({ name, ok: !timedOut && r.status === 0, code: r.status, ms: Date.now() - t0, timedOut, log: fwd(path.relative(root, log)), tail: tail.slice(-1500) });
+    res.push({ name, ok: !timedOut && r.status === 0, code: r.status, ms: Date.now() - t0, timedOut, log: slash(path.relative(root, log)), tail: tail.slice(-1500) });
   }
   return res;
 }
@@ -203,7 +202,7 @@ async function deliver(root, it, flags, by, tm) {
     fs.copyFileSync(f.abs, dest);
     files.push({ path: f.rel, bytes: fs.statSync(dest).size, sha256: hashFile(dest) });
   }
-  const notesRel = typeof flags.notes === 'string' ? fwd(flags.notes).replace(/^\.\//, '') : NOTES.find((x) => files.some((f) => f.path === x)) || null;
+  const notesRel = typeof flags.notes === 'string' ? slash(flags.notes).replace(/^\.\//, '') : NOTES.find((x) => files.some((f) => f.path === x)) || null;
   const board = tm.parseNextQueue();
   const open = new Set([...board.inProgress, ...board.backlog].map((t) => t.id));
   const named = [...(typeof flags.uses === 'string' ? flags.uses.split(/[,\s]+/) : []), ...(/^[A-Z]+-\d+$/.test(it.for || '') ? [it.for] : [])].filter((x) => /^[A-Z]+-\d+$/.test(x));
@@ -287,7 +286,7 @@ async function judgeCli(root, it, flags, verdict, tm) {
     console.log(`${it.id}: delivery ${n} rejected (${why}). ${it.claim?.by || 'The claimer'} is told; a new delivery brings it back for review.`);
     return 0;
   }
-  if (['approved', 'plugged in'].includes(it.state)) { console.log(`${it.id} is already ${it.state}${it.plugged?.length ? ` (${it.plugged.join(', ')})` : ''}.`); return 0; }
+  if (DONE.includes(it.state)) { console.log(`${it.id} is already ${it.state}${it.plugged?.length ? ` (${it.plugged.join(', ')})` : ''}.`); return 0; }
   if (!['waiting approval', 'checks red', 'delivered'].includes(it.state)) { console.error(`${it.id} is ${it.state}: nothing to approve.`); return 1; }
   const despite = typeof flags.despite === 'string' ? flags.despite.trim() : '';
   if (it.state === 'checks red' && despite.length < 10) { console.error(`${it.id}'s checks are red (.studio/inbox/${it.id}/checks.json). Approve anyway only with --despite "<why it is fine>" (10+ characters).`); return 1; }
@@ -296,7 +295,16 @@ async function judgeCli(root, it, flags, verdict, tm) {
   updateItem(root, it.id, (x) => ({ ...x, state: 'approved', approvals: [...(x.approvals || []), { verdict: 'approved', by: v.by, via: v.via, recordedBy: v.recordedBy || null, at, delivery: n, ...(note ? { note } : {}), ...(despite ? { despite } : {}) }] }));
   if (standIn && v.standIn) { try { (await import('./beta-mode.mjs')).recordStandInUse(v.standIn, { kind: 'outside', task: it.id, msg: `${v.by} approved outside item ${it.id} in beta mode`, why: despite || note }); } catch { /* the item's record stands */ } }
   ev('approved', it, `${it.id} delivery ${n} approved by ${v.by} (${v.via})${despite ? ` despite red checks: ${despite}` : ''}`, { agent: v.by, meta: { by: v.by, via: v.via, n, ...(despite ? { despite } : {}) } });
-  const p = await plugIn(root, it, v.by, outsideConfig(root), tm);
+  const cfg = outsideConfig(root);
+  if (cfg.kinds[it.kind]?.stage === true) {
+    const st = stageDelivery(root, it, cfg);
+    updateItem(root, it.id, (x) => ({ ...x, state: 'staged' }));
+    tm.closeOutsideTask(it.id, `approved by ${v.by}; ${st.length} file(s) staged`, v.by);
+    console.log(`${it.id}: approved by ${v.by} (${v.via}); ${st.length} file(s) staged for ${it.kind} (${st[0]?.path ? path.posix.dirname(st[0].path) : 'none'}). One task integrates what waits: npm run task -- outside integrate --kind ${it.kind} --by <you> (outside report shows it).`);
+    for (const f of autoIntegrate(root, tm)) console.log(`  filed ${f.id} on its own (integrate.auto): ${f.title}`);
+    return 0;
+  }
+  const p = await plugIn(root, it, v.by, cfg, tm);
   if (p.filed.length) {
     updateItem(root, it.id, (x) => ({ ...x, state: 'plugged in', plugged: p.filed.map((f) => f.id) }));
     ev('plugged', it, `${it.id} plugged in: ${p.filed.map((f) => `${f.id} ${f.title}`).join('; ')}`, { agent: v.by, meta: { tasks: p.filed.map((f) => f.id) } });
@@ -309,15 +317,132 @@ async function judgeCli(root, it, flags, verdict, tm) {
   return 0;
 }
 
+// ---- 3.20 (a): staged deliveries and their integration tasks ----
+const KIND_RE = /^[A-Za-z0-9][\w.-]{0,40}$/;
+const stageFile = (root, kind) => path.join(stateDir(root), 'staged', `${kind}.jsonl`);
+const addLines = (root, kind, recs) => { fs.mkdirSync(path.dirname(stageFile(root, kind)), { recursive: true }); fs.appendFileSync(stageFile(root, kind), recs.map((r) => `${JSON.stringify(r)}\n`).join('')); };
+/** The kinds with staging: set `stage: true`, or with a staged file on record. */
+function stageKinds(root) {
+  let rec = [];
+  try { rec = fs.readdirSync(path.join(stateDir(root), 'staged')).filter((n) => n.endsWith('.jsonl')).map((n) => n.slice(0, -6)); } catch { /* none */ }
+  return [...new Set([...Object.keys(outsideConfig(root).kinds).filter((k) => outsideConfig(root).kinds[k]?.stage === true), ...rec])].filter((k) => KIND_RE.test(k)).sort();
+}
+/** A kind's staged files (a later staging of the same path replaces it) and its integration batches, from its log. */
+function stageState(root, kind) {
+  const files = new Map();
+  const batches = [];
+  let text = '';
+  try { text = fs.readFileSync(stageFile(root, kind), 'utf8'); } catch { /* nothing staged */ }
+  for (const l of text.split('\n')) {
+    let r; try { r = l.trim() ? JSON.parse(l) : null; } catch { r = null; }
+    if (r?.op === 'staged') files.set(r.path, { ...r, task: null, inGame: null });
+    else if (r?.op === 'integrate') { batches.push({ task: r.task, at: r.at, files: r.files, inGame: null }); for (const p of r.files || []) if (files.has(p) && !files.get(p).task) files.get(p).task = r.task; }
+    else if (r?.op === 'in-game') { for (const b of batches.filter((x) => x.task === r.task)) b.inGame = r.at; for (const f of files.values()) if (f.task === r.task) f.inGame = r.at; }
+  }
+  return { files: [...files.values()].sort((a, b) => String(a.at).localeCompare(String(b.at))), batches };
+}
+
+/** Stage an approved delivery: each file copied into stageDir (stageMode "inplace": left in the inbox), one line each. */
+function stageDelivery(root, it, cfg) {
+  const k = cfg.kinds[it.kind];
+  const box = inboxOf(root, it.id);
+  const man = readJson(path.join(box, 'manifest.json'), {}) || {};
+  const dir = path.resolve(root, typeof k.stageDir === 'string' && k.stageDir.trim() ? k.stageDir : path.join('.studio', 'staged', it.kind));
+  const at = new Date().toISOString();
+  const recs = [];
+  for (const f of man.files || []) {
+    const src = path.join(box, 'files', ...f.path.split('/'));
+    const dest = k.stageMode === 'inplace' ? src : path.join(dir, ...f.path.split('/'));
+    if (dest !== src) { if (!inside(dest, dir)) continue; fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(src, dest); }
+    recs.push({ op: 'staged', file: f.path, path: slash(path.relative(root, dest)), sha256: f.sha256, bytes: f.bytes, item: it.id, delivery: man.n || null, at });
+  }
+  if (recs.length) addLines(root, it.kind, recs);
+  ev('staged', it, `${it.id}: ${recs.length} file(s) of delivery ${man.n || '?'} staged for ${it.kind}`, { meta: { files: recs.length } });
+  return recs;
+}
+
+/**
+ * File ONE integration task for what `kind` has staged and not yet given a task (the oldest first, at most `max`): the
+ * kind's integrate title, role, track, lane, after ({for} of each item), and after the kind's previous integration task
+ * while that one is open (integrate.chain false: not). { filed: { id, title, files } } or { none: why }.
+ */
+function integrateStaged(root, kind, { max = 0, by, tm, auto = false }) {
+  const k = outsideConfig(root).kinds[kind];
+  if (!KIND_RE.test(String(kind || '')) || k?.stage !== true) return { none: `outside.kinds.${kind}.stage is not true in studio/game.json: nothing is staged for it` };
+  const st = stageState(root, kind);
+  const waiting = st.files.filter((f) => !f.task);
+  if (!waiting.length) return { none: `nothing staged for ${kind} waits for a task (${st.files.length} staged, ${st.files.filter((f) => f.inGame).length} in game)` };
+  const take = max > 0 ? waiting.slice(0, max) : waiting;
+  const tpl = (Array.isArray(k.integrate) ? k.integrate[0] : k.integrate) || {};
+  const board = tm.parseNextQueue();
+  const open = new Set([...board.inProgress, ...board.backlog].map((t) => t.id));
+  const prev = tpl.chain === false ? null : st.batches.filter((b) => !b.inGame && open.has(b.task)).at(-1);
+  const items = [...new Set(take.map((f) => f.item))].map((id) => readItem(root, id) || { id });
+  const after = [...new Set([...items.flatMap((it) => (Array.isArray(tpl.after) ? tpl.after : tpl.after ? [tpl.after] : []).map((a) => fill(a, it))), ...(prev ? [prev.task] : [])])].filter((a) => /^[A-Z]+-\d+$/.test(a));
+  const title = String(tpl.title && !/\{(id|title|runner|for|inbox)\}/.test(tpl.title) ? tpl.title : 'Integrate {n} staged {kind} file(s)').replace(/\{n\}/g, String(take.length)).replace(/\{kind\}/g, kind);
+  const r = tm.addTask({ title, role: tpl.role || 'builder', priority: tpl.priority || 'P1', agent: by,
+    meta: { promoted: true, outsideStage: kind, ...(tpl.lane ? { lane: String(tpl.lane) } : {}), ...(tpl.track ? { track: String(tpl.track) } : {}), ...(after.length ? { after } : {}), ...(tpl.phase ? { phase: Number(tpl.phase) } : {}), ...(tpl.serves ? { serves: String(tpl.serves) } : {}), ...(tpl.type ? { type: String(tpl.type) } : {}) } });
+  if (!r?.id || r.error || r.proposed) return { none: `not filed: ${r?.message || 'the board refused it'}` };
+  const hand = [`# Integrates ${take.length} staged ${kind} file(s)`, '', `From outside item(s) ${items.map((it) => it.id).join(', ')}; staged by approval, filed by ${by}${auto ? ' (integrate.auto)' : ''}.${prev ? ` Waits for ${prev.task}, the previous ${kind} batch.` : ''}`, 'When this task lands, these files count as in game (npm run task -- outside report).', '',
+    ...take.slice(0, 200).map((f) => `- ${f.path} (${f.sha256 ? f.sha256.slice(0, 12) : '?'}, ${f.item} delivery ${f.delivery ?? '?'})`), ...(take.length > 200 ? [`- and ${take.length - 200} more`] : []), ''].join('\n');
+  if (!r.duplicate) { fs.mkdirSync(tm.HANDOFF_DIR, { recursive: true }); fs.appendFileSync(path.join(tm.HANDOFF_DIR, `${r.id}.md`), `${hand}\n`); }
+  addLines(root, kind, [{ op: 'integrate', task: r.id, files: take.map((f) => f.path), at: new Date().toISOString(), by, ...(auto ? { auto: true } : {}) }]);
+  ev('integrate', { id: r.id, kind }, `${r.id} integrates ${take.length} staged ${kind} file(s)${after.length ? `, after ${after.join(', ')}` : ''}`, { agent: by, meta: { files: take.length, after } });
+  return { filed: { id: r.id, title: r.title || title, files: take.length, after } };
+}
+
+/** integrate.auto { count, hours }: file the integration task once `count` files wait or the oldest waits `hours`. */
+export function autoIntegrate(root, tm, now = Date.now()) {
+  const filed = [];
+  for (const kind of stageKinds(root)) {
+    const a = outsideConfig(root).kinds[kind]?.integrate?.auto;
+    if (!a || typeof a !== 'object') continue;
+    const waiting = stageState(root, kind).files.filter((f) => !f.task);
+    const old = waiting.length ? now - Date.parse(waiting[0].at) : 0;
+    if ((Number(a.count) > 0 && waiting.length >= Number(a.count)) || (Number(a.hours) > 0 && waiting.length && old >= Number(a.hours) * 60 * MIN)) {
+      const r = integrateStaged(root, kind, { by: 'outside', tm, auto: true });
+      if (r.filed) filed.push(r.filed);
+    }
+  }
+  return filed;
+}
+
+/** A task closed (task.mjs afterClose): the staged files it integrated are in game. Never throws. */
+export function stagedLanded(taskId, root = boardRoot()) {
+  try {
+    for (const kind of stageKinds(root)) {
+      const b = stageState(root, kind).batches.find((x) => x.task === taskId);
+      if (!b || b.inGame) continue;
+      addLines(root, kind, [{ op: 'in-game', task: taskId, at: new Date().toISOString() }]);
+      ev('in_game', { id: taskId, kind }, `${taskId} landed: ${(b.files || []).length} staged ${kind} file(s) are in game`, { agent: 'outside', meta: { files: (b.files || []).length } });
+    }
+  } catch { /* the report reads the log as it is */ }
+}
+
+/** `outside report [--kind k]`: staged vs in game per kind, the oldest waiting, and each waiting file with its task. */
+export function stageReport(root, { kind = null, now = Date.now() } = {}) {
+  const kinds = kind ? [kind] : stageKinds(root);
+  if (!kinds.length) return ['Nothing staged: no outside kind sets stage: true (studio/game.json outside.kinds.<kind>.stage).'];
+  const lines = [];
+  for (const k of kinds) {
+    const f = stageState(root, k).files;
+    const wait = f.filter((x) => !x.inGame);
+    lines.push(`${k}: ${f.length} staged, ${f.length - wait.length} in game, ${wait.length} waiting${wait.length ? ` (oldest ${agoText(now - Date.parse(wait[0].at))})` : ''}`);
+    for (const x of wait) lines.push(`    ${x.path} (${x.item}), staged ${agoText(now - Date.parse(x.at))} ago: ${x.task ? `integrated by ${x.task}` : `no task yet: npm run task -- outside integrate --kind ${k} --by <you>`}`);
+  }
+  return lines;
+}
+
 /** The ledger: everything outside, approvals waiting first, then by runner. Done items stay listed for a day. */
 export function ledgerLines({ root = boardRoot(), now = Date.now(), max = 40 } = {}) {
-  const recent = (it) => !['approved', 'plugged in'].includes(it.state) || now - (Date.parse((it.approvals || []).at(-1)?.at) || 0) < 24 * 60 * MIN;
+  const recent = (it) => !DONE.includes(it.state) || now - (Date.parse((it.approvals || []).at(-1)?.at) || 0) < 24 * 60 * MIN;
   const items = listItems(root).filter(recent);
-  if (!items.length) return [];
+  const staged = stageKinds(root).map((k) => { const f = stageState(root, k).files; return `${k}: ${f.length - f.filter((x) => x.inGame).length} staged, ${f.filter((x) => x.inGame).length} in game (npm run task -- outside report --kind ${k})`; });
+  if (!items.length) return staged.length ? [`Staged outside work: ${staged.join('; ')}`] : [];
   const row = (it) => {
     const d = (it.deliveries || []).at(-1);
-    const bits = [it.claim ? `claimed by ${it.claim.by}` : 'not claimed', it.beat ? `last beat ${ago(now - Date.parse(it.beat.at))} ago${it.beat.via === 'out folder' ? ' (output folder)' : ''}` : null,
-      `age ${ago(now - Date.parse(it.at))}`, d ? `delivery ${d.n} by ${d.by}` : null, it.silent ? `SILENT since ${it.silent.since.slice(11, 16)} UTC` : null, it.plugged?.length ? `tasks ${it.plugged.join(', ')}` : null].filter(Boolean);
+    const bits = [it.claim ? `claimed by ${it.claim.by}` : 'not claimed', it.beat ? `last beat ${agoText(now - Date.parse(it.beat.at))} ago${it.beat.via === 'out folder' ? ' (output folder)' : ''}` : null,
+      `age ${agoText(now - Date.parse(it.at))}`, d ? `delivery ${d.n} by ${d.by}` : null, it.silent ? `SILENT since ${it.silent.since.slice(11, 16)} UTC` : null, it.plugged?.length ? `tasks ${it.plugged.join(', ')}` : null].filter(Boolean);
     return `${it.id} [${it.state}] ${cut(it.title, 60)}: ${bits.join(', ')}`;
   };
   const waiting = items.filter((it) => ['waiting approval', 'checks red'].includes(it.state));
@@ -325,6 +450,7 @@ export function ledgerLines({ root = boardRoot(), now = Date.now(), max = 40 } =
   if (waiting.length) lines.push('Waiting for approval (npm run task -- outside approve <ID> --by <owner>):', ...waiting.map((it) => `    ${row(it)}${it.state === 'checks red' ? ' (needs --despite)' : ''}`));
   const rest = items.filter((it) => !waiting.includes(it)).sort((a, b) => a.runner.localeCompare(b.runner) || STATES.indexOf(a.state) - STATES.indexOf(b.state));
   for (const r of [...new Set(rest.map((it) => it.runner))]) lines.push(`${r}:`, ...rest.filter((it) => it.runner === r).map((it) => `    ${row(it)}`));
+  if (staged.length) lines.splice(1, 0, `Staged: ${staged.join('; ')}`);
   return lines.slice(0, max);
 }
 
@@ -336,8 +462,18 @@ export async function outsideCli(flags, tm) {
   const root = boardRoot();
   const [, sub = 'list', id] = flags._;
   if (sub === 'list') { const l = ledgerLines({ root, max: 400 }); console.log(l.length ? l.join('\n') : 'Nothing outside: no outside item on file (npm run task -- add "<title>" --kind outside --runner <name>).'); return 0; }
+  if (sub === 'report') { console.log(stageReport(root, { kind: typeof flags.kind === 'string' ? flags.kind : null }).join('\n')); return 0; }
+  if (sub === 'integrate') {
+    const by = typeof flags.by === 'string' ? flags.by.trim() : '';
+    const no = await routeRefusal(by);
+    if (no) { console.error(no); return 3; }
+    const r = integrateStaged(root, typeof flags.kind === 'string' ? flags.kind : '', { max: Number(flags.max) > 0 ? Math.floor(Number(flags.max)) : 0, by, tm });
+    if (r.none) { console.log(r.none); return /stage is not true|not filed/.test(r.none) ? 1 : 0; }
+    console.log(`Filed ${r.filed.id}: ${r.filed.title} (${r.filed.files} file(s))${r.filed.after.length ? `, after ${r.filed.after.join(', ')}` : ''}; its hand-off lists the files. When it lands they count as in game.`);
+    return 0;
+  }
   const it = readItem(root, id);
-  if (!it) { console.error(id ? `${id} is not an outside item (npm run task -- outside list).` : 'Usage: npm run task -- outside <list|show|claim|beat|deliver|approve|reject> <ID> …'); return 1; }
+  if (!it) { console.error(id ? `${id} is not an outside item (npm run task -- outside list).` : 'Usage: npm run task -- outside <list|show|claim|beat|deliver|approve|reject> <ID> … | integrate --kind <k> --by <you> | report'); return 1; }
   if (sub === 'show') { console.log(JSON.stringify({ ...it, manifest: readJson(path.join(inboxOf(root, id), 'manifest.json'), null), checks: readJson(path.join(inboxOf(root, id), 'checks.json'), null) }, null, 2)); return 0; }
   if (sub === 'approve' || sub === 'reject') return judgeCli(root, it, flags, sub, tm);
   const by = typeof flags.by === 'string' ? flags.by.trim() : String(process.env.STUDIO_LOCK_OWNER || '').trim();

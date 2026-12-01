@@ -7,6 +7,7 @@
  * time, a newer landing replaces a waiting one. Output: .studio/engine/<x>-after-land/<name>/<train>/ (last 5 kept).
  * Then one post (the webhook landing posts use) with the task ids, titles and files. No editor slot is taken.
  * 3.10: also results (a file the step writes), judge (a second command), alert, budgets, historyKeep: harness/land-results.mjs.
+ * 3.20: judge may instead be { tool, rubric, ... }: the built-in picture judge (harness/land-judge.mjs).
  * `task preview <ID> --files "<glob>"` posts files from the task's own lane copy. Nothing configured: nothing runs.
  */
 import fs from 'node:fs';
@@ -15,16 +16,17 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, pidAlive } from './fsafe.mjs';
+import { slash, engineFileOf } from './helpers.mjs';
 import { globRe } from './merge-lane.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { SECRETS, fill } from './studio-cmd.mjs';
 import { appendHistory, findDrops, postLines, readHistory, readResults, resultLine } from './land-results.mjs';
+import { judgePictures, judgeSpec } from './land-judge.mjs';
 import { retryHung } from './hang.mjs';
 import { runSample } from './run-cost.mjs';
 
 const KEEP_RUNS = 5;
-const dirOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-after-land`);
-const fwd = (p) => String(p).split(path.sep).join('/');
+const dirOf = engineFileOf('after-land');
 const ev = (engine, type, status, msg, meta = {}) => { try { emitEvent({ type: `engine.afterland.${type}`, agent: `${engine}-after-land`, to: status === 'ok' ? undefined : 'producer', status, track: `engine:${engine}`, msg: msg.slice(0, 500), meta: { engine, ...meta } }); } catch { /* the step stands without its record */ } };
 /** The run folders under base, newest first: [{ name, p, t }]. */
 const runDirs = (base) => { try { return fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ name: e.name, p: path.join(base, e.name), t: fs.statSync(path.join(base, e.name)).mtimeMs })).sort((a, b) => b.t - a.t); } catch { return []; } };
@@ -36,7 +38,7 @@ export const oldShotsLine = (cfg, engine) => (cfg?.shots !== undefined ? `engine
 /** `files`: a glob or a list of globs under {out}; default the pictures. */
 const globsOf = (v) => { const l = (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x); return l.length ? l : ['*.png']; };
 /** The results file name under {out}: `results`, else results.json when a judge is set, else '' (none). Never outside {out}. */
-const resultsName = (s) => { const n = typeof s.results === 'string' && s.results.trim() ? s.results.trim() : (typeof s.judge === 'string' && s.judge.trim() ? 'results.json' : ''); return n && !path.isAbsolute(n) && !/^[A-Za-z]:/.test(n) && !fwd(n).split('/').includes('..') ? n : ''; };
+const resultsName = (s) => { const n = typeof s.results === 'string' && s.results.trim() ? s.results.trim() : ((typeof s.judge === 'string' && s.judge.trim()) || judgeSpec(s.judge) ? 'results.json' : ''); return n && !path.isAbsolute(n) && !/^[A-Za-z]:/.test(n) && !slash(n).split('/').includes('..') ? n : ''; };
 
 /** The valid steps of engines.<x>.afterLand: [{ name, when, run, timeoutMin, files: [glob], first, compare, results, judge, ... }]. */
 export function stepsOf(root, engine) {
@@ -46,9 +48,11 @@ export function stepsOf(root, engine) {
     name: s.name, run: s.run, when: (Array.isArray(s.when) ? s.when : []).map(re).filter(Boolean),
     timeoutMin: Number(s.timeoutMin) > 0 ? Number(s.timeoutMin) : 5, files: globsOf(s.files),
     first: (Array.isArray(s.first) ? s.first : []).map(String), compare: s.compare === true,
-    judge: typeof s.judge === 'string' && s.judge.trim() ? s.judge : '', judgeTimeoutMin: Number(s.judgeTimeoutMin) > 0 ? Number(s.judgeTimeoutMin) : 5,
+    judge: typeof s.judge === 'string' && s.judge.trim() ? s.judge : judgeSpec(s.judge) || '', judgeTimeoutMin: Number(s.judgeTimeoutMin) > 0 ? Number(s.judgeTimeoutMin) : 5,
     results: resultsName(s), historyKeep: Number(s.historyKeep) >= 1 ? Math.floor(Number(s.historyKeep)) : 200,
-    alert: { scoreDrop: Number(s.alert?.scoreDrop) > 0 ? Number(s.alert.scoreDrop) : 0, newArtefacts: s.alert?.newArtefacts === true, assertFail: s.alert?.assertFail === true },
+    // 3.20 (j): the built-in judge with no alert set alerts on a fall of more than 2 (of 10) or a newly named regression.
+    alert: !s.alert && judgeSpec(s.judge) ? { scoreDrop: 2, newArtefacts: true, assertFail: false }
+      : { scoreDrop: Number(s.alert?.scoreDrop) > 0 ? Number(s.alert.scoreDrop) : 0, newArtefacts: s.alert?.newArtefacts === true, assertFail: s.alert?.assertFail === true },
     budgets: s.budgets && typeof s.budgets === 'object' && !Array.isArray(s.budgets) ? s.budgets : {},
   }));
 }
@@ -72,7 +76,7 @@ export function latestBuild(root, engine) {
 
 /** Files under dir whose path (forward slashes, relative to dir) matches the glob: [{ rel, abs }], sorted. */
 export function globFiles(dir, glob, { limit = 20000 } = {}) {
-  const re = globRe(fwd(glob).replace(/^\.\//, ''));
+  const re = globRe(slash(glob).replace(/^\.\//, ''));
   const out = [];
   const walk = (d, pre) => {
     let ents = [];
@@ -128,7 +132,7 @@ function execLogged({ cmd, min, out, logName, root, env, hang = null }) {
 async function raiseDrop({ root, engine, step, train, tasks, drops, deps, files }) {
   try {
     const at = files.findIndex((f) => f.name.startsWith('before-'));
-    const pair = step.compare && at > 0 ? ` Before: ${fwd(files[at].path)} After: ${fwd(files[at - 1].path)}.` : '';
+    const pair = step.compare && at > 0 ? ` Before: ${slash(files[at].path)} After: ${slash(files[at - 1].path)}.` : '';
     const text = `After-land step ${step.name} (train ${train}, landed ${tasks.length ? tasks.join(', ') : 'no task named'}): ${drops.join('; ')}.${pair} The landing stands; nothing was rolled back.`;
     (deps.queueNotice || (await import('./comm-notice.mjs')).queueNotice)({ key: `afterland:${engine}:${step.name}:${train}`, kind: 'afterland', text, root });
     ev(engine, 'drop', 'warn', text, { step: step.name, train, tasks, drops });
@@ -147,22 +151,29 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
     fs.mkdirSync(out, { recursive: true });
     const resFile = step.results ? path.join(out, step.results) : '';
     const vars = { build, out, train, prev: prev || '', results: resFile };
-    ev(engine, 'start', 'ok', `After-land step ${step.name} (train ${train}) started; its pictures go to ${fwd(out)}`, { ...meta, out: fwd(out) });
+    ev(engine, 'start', 'ok', `After-land step ${step.name} (train ${train}) started; its pictures go to ${slash(out)}`, { ...meta, out: slash(out) });
     const why = execLogged({ cmd: fill(step.run, vars), min: step.timeoutMin, out, logName: 'after-land.log', root, env, hang: { engine, step: `afterLand ${step.name}`, train } });
-    if (why.startsWith('hung: ')) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) not run: the ${why.slice(6)}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, hung: true }); return { status: 'not-run', why: why.slice(6) }; }
+    if (why.startsWith('hung: ')) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) not run: the ${why.slice(6)}. Its log: ${slash(path.join(out, 'after-land.log'))}`, { ...meta, hung: true }); return { status: 'not-run', why: why.slice(6) }; }
     if (why) {
-      ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) failed: ${why}. Its log: ${fwd(path.join(out, 'after-land.log'))}`, { ...meta, timedOut: /ran over/.test(why) });
+      ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}) failed: ${why}. Its log: ${slash(path.join(out, 'after-land.log'))}`, { ...meta, timedOut: /ran over/.test(why) });
       return { status: 'failed', why };
     }
     const notes = [];
-    if (step.judge) {
+    if (step.judge && typeof step.judge === 'object') {
+      const j = await judgePictures({ root, engine, step, out, prev, resFile, globFiles, env, deps: deps.judge || {} });
+      if (j.notJudged.length) {
+        const list = j.notJudged.slice(0, 6).map((x) => `${x.view} (${x.why})`).join('; ');
+        notes.push(`Not judged: ${list}${j.notJudged.length > 6 ? ` and ${j.notJudged.length - 6} more` : ''}.`);
+        ev(engine, 'judge', 'warn', `After-land step ${step.name} (train ${train}): ${j.notJudged.length} view(s) not judged: ${list}. No score is recorded for them`, { ...meta, judge: true, judged: j.judged, calls: j.calls, notJudged: j.notJudged.length });
+      }
+    } else if (step.judge) {
       const jw = execLogged({ cmd: fill(step.judge, vars), min: step.judgeTimeoutMin, out, logName: 'judge.log', root, env });
-      if (jw) { notes.push(`The judge did not answer: ${jw}.`); ev(engine, 'judge', 'warn', `After-land step ${step.name} (train ${train}): the judge did not answer: ${jw}. Its log: ${fwd(path.join(out, 'judge.log'))}. The pictures are still posted`, { ...meta, judge: true }); }
+      if (jw) { notes.push(`The judge did not answer: ${jw}.`); ev(engine, 'judge', 'warn', `After-land step ${step.name} (train ${train}): the judge did not answer: ${jw}. Its log: ${slash(path.join(out, 'judge.log'))}. The pictures are still posted`, { ...meta, judge: true }); }
     }
     const res = resFile ? readResults(resFile) : { none: true };
     let lines = [];
     let drops = [];
-    if (res.bad) { notes.push(`The results file ${step.results} could not be read: ${res.bad}.`); ev(engine, 'results', 'warn', `After-land step ${step.name} (train ${train}): results unreadable: ${res.bad} (${fwd(resFile)})`, { ...meta, results: false }); }
+    if (res.bad) { notes.push(`The results file ${step.results} could not be read: ${res.bad}.`); ev(engine, 'results', 'warn', `After-land step ${step.name} (train ${train}): results unreadable: ${res.bad} (${slash(resFile)})`, { ...meta, results: false }); }
     if (res.ok) {
       const old = readHistory(root, engine, step.name).at(-1) || null;
       const cur = { train, tasks, at: new Date().toISOString(), ...res.data };
@@ -175,13 +186,13 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
     for (const e of runDirs(base).slice(KEEP_RUNS)) fs.rmSync(e.p, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
     if (drops.length) await raiseDrop({ root, engine, step, train, tasks, drops, deps, files });
     const extra = [...lines, ...notes];
-    if (!files.length && !extra.length) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) ran but wrote no file matching ${step.files.join(', ')} in ${fwd(out)}`, { ...meta, files: 0 }); return { status: 'done', files: 0 }; }
+    if (!files.length && !extra.length) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) ran but wrote no file matching ${step.files.join(', ')} in ${slash(out)}`, { ...meta, files: 0 }); return { status: 'done', files: 0 }; }
     const hook = deps.hook !== undefined ? deps.hook : (await import('./communicator.mjs')).commWebhook(env, root);
-    if (!hook?.url) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) made ${files.length} file(s) in ${fwd(out)}; nothing was posted: no webhook is set`, { ...meta, files: files.length, posted: false }); return { status: 'done', files: files.length, posted: false, results: res.ok ? true : res.bad ? false : undefined }; }
+    if (!hook?.url) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) made ${files.length} file(s) in ${slash(out)}; nothing was posted: no webhook is set`, { ...meta, files: files.length, posted: false }); return { status: 'done', files: files.length, posted: false, results: res.ok ? true : res.bad ? false : undefined }; }
     const { postFiles } = await import('./report-post.mjs');
     const head = `${step.name}: landed in train ${train}\n${await titleLines(tasks, deps)}${step.compare && files.some((f) => f.name.startsWith('before-')) ? '\n(before-<name> is the same shot from the previous run)' : ''}`;
     const post = await postFiles(hook.url, { content: `${head}${extra.length ? `\n${extra.join('\n')}` : ''}`, files }, { root, deps: deps.post || {} });
-    if (!post.ok) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}): the pictures were made (${fwd(out)}) but the post failed: ${post.why}`, { ...meta, files: files.length }); return { status: 'failed', why: post.why }; }
+    if (!post.ok) { ev(engine, 'failed', 'warn', `After-land step ${step.name} (train ${train}): the pictures were made (${slash(out)}) but the post failed: ${post.why}`, { ...meta, files: files.length }); return { status: 'failed', why: post.why }; }
     ev(engine, 'done', 'ok', `After-land step ${step.name} (train ${train}) done: ${post.sent} file(s) posted${post.left ? `, ${post.left} left out` : ''}`, { ...meta, files: post.sent, left: post.left });
     return { status: 'done', files: post.sent, left: post.left, posted: true, results: res.ok ? true : res.bad ? false : undefined };
   } catch (e) {
@@ -256,11 +267,11 @@ export function afterLandStart({ root, engine, train, tasks = [], from = null, t
 export async function previewFiles({ root, id, title = '', glob, note = '', laneDir, env = process.env, deps = {} }) {
   if (!id || typeof glob !== 'string' || !glob.trim()) return { ok: false, why: 'Usage: npm run task -- preview <ID> --files "<glob>" [--note "..."]' };
   if (!laneDir || !fs.existsSync(laneDir)) return { ok: false, why: `${id} has no lane copy to preview from` };
-  const g = fwd(glob.trim());
-  if (path.isAbsolute(glob) || /^[A-Za-z]:/.test(g) || g.split('/').includes('..')) return { ok: false, why: `${glob} is outside the lane copy (${fwd(laneDir)}): give a path under it` };
+  const g = slash(glob.trim());
+  if (path.isAbsolute(glob) || /^[A-Za-z]:/.test(g) || g.split('/').includes('..')) return { ok: false, why: `${glob} is outside the lane copy (${slash(laneDir)}): give a path under it` };
   const real = fs.realpathSync(laneDir);
   const files = globFiles(laneDir, g).filter((f) => { try { const r = fs.realpathSync(f.abs); return r === real || r.startsWith(real + path.sep); } catch { return false; } });
-  if (!files.length) return { ok: false, why: `no file in ${fwd(laneDir)} matches ${glob}` };
+  if (!files.length) return { ok: false, why: `no file in ${slash(laneDir)} matches ${glob}` };
   const hook = deps.hook !== undefined ? deps.hook : (await import('./communicator.mjs')).commWebhook(env, root);
   if (!hook?.url) return { ok: false, why: 'no webhook is set (STUDIO_COMM_WEBHOOK or STUDIO_REPORT_WEBHOOK, in the environment or .env)' };
   const { postFiles } = await import('./report-post.mjs');

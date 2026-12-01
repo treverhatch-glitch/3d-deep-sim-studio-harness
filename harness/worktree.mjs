@@ -23,7 +23,10 @@ import { boardStates, readDeps } from './train-deps.mjs';
 import { lanePlan, writeRecord as writeSparseRecord, removeRecord as removeSparseRecord, widenStrays } from './lane-sparse.mjs';
 import { approvedBranchFor } from './lane-approvals.mjs';
 import { writeLaneBaseline } from './drift-baseline.mjs';
-import { gitMax64 as git, sleepSync as sleepMs } from './helpers.mjs';
+import { foldCase, git, realOrResolved } from './helpers.mjs';
+import { readJson, sleepMs, writeJson } from './fsafe.mjs';
+
+const norm = (p) => foldCase(realOrResolved(path.resolve(p)));
 
 export const LANES_DIR = '.lanes';
 const BRANCHES = () => path.join(STUDIO_STATE_DIR, 'lane-branches.json');
@@ -87,17 +90,10 @@ export function laneShareDirs(root = mainRoot()) {
 
 export const mainBranch = (root = mainRoot()) => git(root, 'symbolic-ref', '--short', 'HEAD').stdout.trim();
 
-function readBranches() {
-  try {
-    return JSON.parse(fs.readFileSync(BRANCHES(), 'utf8'));
-  } catch {
-    return {};
-  }
-}
+const readBranches = () => readJson(BRANCHES(), {});
 function writeBranches(b) {
   pruneUnknownTasks(b);
-  fs.mkdirSync(path.dirname(BRANCHES()), { recursive: true });
-  fs.writeFileSync(BRANCHES(), `${JSON.stringify(b, null, 2)}\n`);
+  writeJson(BRANCHES(), b);
 }
 
 /**
@@ -689,7 +685,6 @@ export function landFastForward(root, main, branch, { taskId = '' } = {}) {
  * inside it walks up to the main checkout and answers for main, so nothing runs git there.
  */
 export function laneWorktrees(root = mainRoot()) {
-  const norm = (p) => { let r = path.resolve(p); try { r = fs.realpathSync.native(r); } catch {} return process.platform === 'win32' ? r.toLowerCase() : r; };
   const list = (git(root, 'worktree', 'list', '--porcelain').stdout || '').split(/\r?\n/).filter((l) => l.startsWith('worktree ')).map((l) => norm(l.slice(9).trim()));
   return { list, has: (dir) => fs.existsSync(path.join(dir, '.git')) && list.includes(norm(dir)) };
 }
@@ -765,7 +760,6 @@ export function cheapLaneCopies(root = mainRoot()) {
   const d = path.join(root, LANES_DIR);
   const cg = commonGitDir(root);
   if (!cg || !fs.existsSync(d)) return [];
-  const norm = (p) => { let r = path.resolve(p); try { r = fs.realpathSync.native(r); } catch {} return process.platform === 'win32' ? r.toLowerCase() : r; };
   const byDir = new Map();
   let ids = []; try { ids = fs.readdirSync(path.join(cg, 'worktrees')); } catch {}
   for (const id of ids) {

@@ -1,18 +1,12 @@
 # Closed Loop
 
-`node harness/closed-loop.mjs` does **not** auto-fix code.
-
-It:
-1. Runs the playtest
-2. On failure, writes the real seed/tick/actions to `.studio/last-seed-failure.json`
-3. Opens a bug report
-4. After `MAX_FIX_ATTEMPTS` (default 3), escalates to a stronger model or a human
-
+A failure is recorded, never auto-fixed: a playtest or fuzz finding names its seed and failing tick,
+`node harness/replay.mjs` reproduces it, and a bug task fixes it with a regression (`studio/skills/bug.md`).
 Auto-fix is intentionally out of scope. A wrong automatic edit is worse than a recorded failure.
 
 ## The learning edge (2.61.0)
 
-The loop above fixes this run. The learning edge checks whether what the studio changed afterwards helped. All of it
+A fix mends one failure. The learning edge checks whether what the studio changed afterwards helped. All of it
 is plain code in `harness/changes.mjs` and `harness/learn.mjs`: no model grades anything, and nothing is reverted or
 promoted to a gate by itself.
 

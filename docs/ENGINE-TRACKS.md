@@ -368,6 +368,14 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   `task.train.<x>.auto_off` event at most once an hour); `--hours N` turns it back on by itself after N hours. A person's
   `train --engine <x>` still starts one. `STUDIO_ENGINE_TRAIN_AUTO=off` still wins. Without `--engine`, `train auto` is
   the game train's daemon, as before.
+- `npm run task -- train hold <ID> --why "…" [--until <time | 2h | 30m>] --by <name> [--engine <x>]` and `train release <ID>
+  --by <name>` (3.20): a held lane keeps its place in the queue but every pick leaves it out (the batch, boarding, the check
+  and land ahead, the queue compile's waiting set; the web train too), and `train status` lists it with who, why and until.
+  Its builders may still work on the task. `--until` lifts it by itself (`task.train.hold_lifted`); the other events are
+  `task.train.hold` and `task.train.release`. A time block (`task block <ID> --until <time>`) keeps a queued lane off
+  trains the same way. A hold is read inside the train lock at the moment of the pick. After a person's `train cancel` the
+  automatic start waits `engines.<x>.cancelGapMin` minutes (default 2; 0 turns it off) so a hold can be set first; status
+  says "auto-start waits until HH:MM UTC after the cancel", and a person's `train --engine <x>` still starts at once.
 - Who may cancel or switch: the board-decision verdict (`mayDecide('board')`): the owner, the owner's stand-ins,
   Producer/Director sessions and outside agents; never a launched worker session.
 - After a reboot: `npm run studio:boot` clears a stale engine train lock (its process gone), leaves the queues as they
@@ -540,6 +548,26 @@ shard's key.
   act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
 - A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
   last green: a/b.cs, ... (whole tree)".
+- 3.20: a shard's kept green is keyed by its command, the content of what it reads and the settings in
+  `rules.keyEnv` (a list of variable names, default empty: `"keyEnv": ["TEST_FLAVOR"]` for a setting the test command
+  reads and that changes its result). Never the whole environment: another `STUDIO_*` variable, a `.env` edit and
+  `studio:reload-env` move no key. (`rules.env` values and `STUDIO_DOTNET`, which the harness puts into the command, still
+  count.) The reason a shard ran again names what changed: "its command changed", "N file(s) it reads changed ...: a, b",
+  "setting NAME changed (rules.keyEnv)", "input folder X (e.g. <file>) changed" (the folder of `rules.inputs` whose files differ from the last green's) or "a rules setting (...)
+  changed". Each kept green now notes its command, settings and inputs (hashed) for that; a green kept by 3.1 has no note,
+  stays valid under the same key, and says "kept before 3.20, which did not note which" if it has to run again. A studio
+  that sets no `keyEnv` keeps every 3.1 green: no full run is needed after the upgrade.
+- 3.20: `rules.inputsIgnore`, a list of plain repo paths (files or folders under `rules.inputs`, no glob), names input files
+  that runs write themselves (a save file a play test rewrites). They are left out of the inputs fingerprint and of the
+  per-file digests, so a land run that rewrites them no longer runs every shard again; they are still copied into the
+  checkout. It is a separate key because `rules.ignore` means "the tests never read this" and applies to the tree, not to
+  the git-ignored inputs; mixing them would change what an existing `rules.ignore` does. Without it nothing changes.
+  When an input file changed since a shard's last green and its modified time lies inside a land run (the gate's last
+  record, `.studio/gates/<engine>-last.json`) or a running after-land step of this engine since that green, the reason
+  reads "input folder X (file) was rewritten during this train's land run at HH:MM: if runs write it, add it to
+  rules.inputsIgnore" and one `engine.rules_input_written` warn event per train names the file. It is a hint: the shard
+  still runs again until the file is ignored. Only the latest land run is on record, so an older rewrite is named as a
+  changed input folder without the hint.
 - 3.10: the table holds for a focus check too. Until 3.10 it held only for a full check (one `fullEveryHours` makes, or
   `fullEveryHours: 0`, which makes every check full). A focus check (`rulesSelection` mode `focus`) was kept under the
   whole tree and never read the shard greens. So with `fullEveryHours` above 0, a view-only batch still ran the smoke
@@ -633,14 +661,14 @@ closes nothing; it leaves one `task.preview` event. Use it for work that is slow
 
 ### Scores, scenarios and frame time after a landing (3.10)
 
-A step can also measure the landing and keep the numbers. The harness runs your commands and calls no model itself: a
-judge command may show the pictures to whatever model you chose; a scenario script may play the built game. Nothing
+A step can also measure the landing and keep the numbers. The harness runs your commands: a judge command may show the
+pictures to whatever model you chose (or use the built-in judge below); a scenario script may play the built game. Nothing
 below is read unless a step sets it. A step with none of these keys behaves as in 3.0.
 
 | Key | What it does |
 | --- | --- |
 | `"results": "results.json"` | A file the step's command writes under `{out}` (no `..`, no absolute path). With `judge` set and no `results`, `results.json` is used. |
-| `"judge": "<command>"` | Runs after `run`. `{out}`, `{build}`, `{train}`, `{results}` as before, and `{prev}`: the previous run's folder, or empty. It may write or extend the results file. A judge that fails or runs over `"judgeTimeoutMin": 5` does not fail the step: the files are still posted, and the post says the judge did not answer. |
+| `"judge": "<command>"` | Runs after `run` (the object form is the built-in judge, below). `{out}`, `{build}`, `{train}`, `{results}` as before, and `{prev}`: the previous run's folder, or empty. It may write or extend the results file. A judge that fails or runs over `"judgeTimeoutMin": 5` does not fail the step: the files are still posted, and the post says the judge did not answer. |
 | `"historyKeep": 200` | Runs kept in the history. |
 | `"alert": { "scoreDrop": 10, "newArtefacts": true, "assertFail": true }` | What raises an alert (each key is off until you write it). |
 | `"budgets": { "<metric>": { "max": 16.7 } }` | A metric over `max`, or (`{ "maxRise": 2 }`) up by more than that since the run before, raises an alert. |
@@ -675,6 +703,48 @@ handed back. A check that must REFUSE a lane belongs in the land run (`engines.<
 { "name": "looks", "when": ["^Game/"], "run": "ShotTool \"{build}\" \"{out}\"",
   "judge": "JudgeTool \"{out}\" \"{prev}\" \"{results}\"", "compare": true,
   "first": ["showcase.png"], "alert": { "scoreDrop": 10, "newArtefacts": true } }
+```
+
+### The built-in picture judge (3.20)
+
+Set `judge` to an object instead of a command and the harness judges the pictures itself, with one of the review tools:
+
+```json
+{ "name": "tour", "when": ["^Game/"], "run": "ShotTool \"{build}\" \"{out}\"",
+  "judge": { "tool": "vertex:gemini-3-flash-preview", "rubric": "studio/look-rubric.md",
+             "reference": "art/reference-shots", "views": ["hangar", "night", "apron"], "min": 6, "maxViews": 12 } }
+```
+
+| Key | What it does |
+| --- | --- |
+| `"tool"` | The review tool: `<tool>:<model>`, a bare tool, or a model id whose tool is known (as in `STUDIO_REVIEW_TOOLS`). Vertex gets the pictures inline; `claude`, `codex` and `agy` get their file paths, to open with their own read-only review command. |
+| `"rubric"` | A text file (studio root relative) of what a good picture is. Yours to write; the example below is neutral. |
+| `"reference"` | A folder holding `<view>.png` (or `.jpg`, `.jpeg`, `.webp`), or a list of files named by view: how each view is meant to look. Optional. |
+| `"views"` | The view names, each the stem of a picture the step wrote under `{out}`. Default: every picture the step's `files` match. |
+| `"min"` | A score from 0 to 10: a view under it is a failed assert. Optional. |
+| `"maxViews": 12` | The most pictures sent per landing; the rest are "not judged". |
+
+For each view the tool gets the rubric, the picture, the reference picture of that view and the same view after the last
+landing, and must answer with ONE JSON object: `{ "score": 0-10, "regressions": ["<short name>", ...], "note": "..." }`.
+The answers become the results file above: a score per view (its regressions as the view's `artefacts`), a failed assert
+`<view>: <regression>` per named regression and, with `min`, an assert per view. History, the table, the post lines and
+the alert work as for any results file. With no `alert` set, the built-in judge alerts on a fall of more than 2 and on a
+newly named regression (`{ "scoreDrop": 2, "newArtefacts": true }`).
+
+A tool that fails, an answer that is not that JSON, a picture missing, a view past `maxViews` or a tool stopped by its
+budget (`npm run budget`, the same check reviews use) leaves the view **not judged**: no score is recorded, the post says
+so and ONE `engine.afterland.judge` warn event per landing names the views and why. Vertex spend is logged as for a review
+(`.studio/vertex-usage.jsonl`, task `afterland:<engine>:<step>`). No key or endpoint is written to the results. It reports
+after the landing and never refuses one.
+
+An example rubric:
+
+```text
+The scene is lit so that objects are readable; no view is too dark to see what is in it.
+No object is solid black unless it is meant to be (a texture or paint that failed to load).
+No figure intersects a vehicle or a wall; nothing floats above the ground or sinks into it.
+No missing-texture colour (bright magenta) and no flickering or overlapping surfaces.
+Text and signs in the scene are legible and not stretched.
 ```
 
 **A scenario** (a script plays the built game, asserts on its state and records a clip):
@@ -719,8 +789,15 @@ run") for the last day's hangs.
 | `cpuPct` | 1 | Under this share of one core the tree counts as idle. |
 | `retry` | 1 | Runs after a hang: 1 runs the step once more; 0 ends it at its first hang. |
 
+**A split's shards (3.2).** Each shard of a split (`rules.shards`, `rules.focus.split`) is a run of its own, with its
+own process tree, its own output and its own idle clock: a shard that prints or works never keeps a silent sibling
+from being judged hung. A hung shard is dumped and ended alone and runs once more at once, while the others go on; a
+second hang of the same shard is "not judged" as for a whole run. `engine.hang` carries the shard (`meta.shard`).
+`npm run engine -- runs` lists one line per running shard (its name, minutes, CPU, idle minutes), and
+`kill-hung --shard <name> --by <name>` ends only that shard's tree, under the rules below.
+
 **For an agent: `npm run engine -- runs`** lists what the harness runs now for an engine, with its CPU and how long it
-has been idle. **`npm run engine -- kill-hung --run <id> --by <name> [--why "..."]`** ends one of them through the same
+has been idle. **`npm run engine -- kill-hung --run <id> --by <name> [--why "..."]`** (or `--shard <name>`) ends one of them through the same
 road (dump, end, the step runs once more). A launched worker session may use it: the tools agents run on refuse raw
 process kills. It ends a run only when:
 - the run is in the harness's own records (its samples file), and its wrapper and its root process are still the ones
@@ -747,3 +824,95 @@ Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downl
   in a temp folder (`new-studio` cloned from this checkout, `setup`, `new-game`), has the scripted rehearsal agent do one
   task, and lands a second task, built in a lane copy, on the new studio's main with the train. It needs `npm ci` (the
   new studio installs its own packages) and nothing else; no model is called.
+
+## A red that is no lane's fault (3.20)
+
+On 3.1.0 one studio lost a day to reds no lane caused: a test red on the target itself handed four good lanes back in 70
+minutes, and a test that failed only by its own time cap under train load cost six hours of slices and blame.
+
+### The target is checked before any lane is blamed
+
+When a land run is red on tests that no single branch is tied to (the blame plan is the search by land runs, or the
+batch without the one suspect was red too), the train first runs those tests **once by name on the target alone**
+(no branch, `STUDIO_LAND_PROBE=1`, the failing names in `STUDIO_LAND_RETRY_TESTS`): event
+`task.train.<x>.target_check`. A one-lane batch is checked the same way before it is handed back. Green: the search goes
+on exactly as before. Red: no lane is handed back for those tests; the train files one fix task per distinct red
+(`harness/engine-target-red.mjs`, source `blame`), says so in one line, and then follows `engines.<x>.targetRed`:
+
+| value | what the train does |
+| --- | --- |
+| `"stop"` (default) | ends the round: the lanes stay queued in place (they wait until the target moves or the tests are quarantined); one page to the planner (`engine.red_on_target`) names the tests, the fix task and the exact `npm run engine -- quarantine add ...` command. Other failing tests of that red that the target does not fail are named and not judged in this train. |
+| `"past"` | lands the batch again with those tests quarantined **for this train only** (`STUDIO_QUARANTINE`, below), when the land script honours the quarantine list; a land script that said it does not (its last told run did not print `[quarantine] honoured`) gets `"stop"`. Red again on other tests: the search goes on with those. |
+
+The check costs one by-name run per train. A red whose tests the land script cannot be told by name (none named, more
+than 50, or a name not safe on a command line) keeps the old order, and `train status` says why on the line
+"Last train's check of the target alone". `npm run engine -- bisect-plan --target-red` shows the plan.
+
+### A red only by time limits is retried once by name
+
+When **every** failing test of a land run or of the rules check failed by a time limit, those tests run once more by
+name on the same tree before any retry, slicing, target check or blame (`task.train.<x>.timeout_retry`). The land run's
+retry is quiet: no check ahead and no land run ahead start beside it. Green: the stage counts green (the batch lands, the
+rules check is green), one `test.timeout_flake` event (`meta.source: "engine"`), and the flake window
+(`.studio/train/<x>-flakes.json`, `train status`) notes the test. Red again: the train goes on as before. One retry
+per test per train; a mixed red (one failure that is not a timeout) is a real red. In the rules check, and in the check
+ahead (`rules.ahead`), the by-name run needs `rules.byName` (as the narrowing does); a check ahead green on the retry
+counts green and notes the flake.
+
+| key | default | meaning |
+| --- | --- | --- |
+| `engines.<x>.timeoutRetry` | `true` | `false`: no retry of a timeout-only red |
+| `engines.<x>.timeoutPatterns` | NUnit `Test exceeded Timeout value`, `exceeded timeout`, `Timeout of N ms exceeded`, `timed out after`, `WaitForExit`, `TimeoutException` | regexes (strings, case-insensitive) read in a failing test's own failure text (its NUnit `<test-case>` block, or the lines after `Failed : X` / `Failed X [..]` up to the next failure or a blank line). A land script may also list them in its stage report: `"timeouts": ["<test>", ...]`. |
+
+### The quarantine list
+
+`engines.<x>.quarantine` in `studio/game.json` lists engine tests whose red judges no lane for a while:
+`[{ "test", "by", "why", "at", "until", "task" }]`. The commands:
+
+```
+npm run engine -- quarantine list [--engine x]
+npm run engine -- quarantine add --test <name> --why <text> [--until <ISO or 12h or 3d>] [--task <ID>] --by <who> [--engine x]
+npm run engine -- quarantine lift --test <name> --by <who> [--engine x]
+```
+
+- **Who may add.** It is an owner-level engine setting, decided like a protected config change
+  (`harness/permission.mjs mayDecide('protected')`): the owner's terminal, the owner proxy, beta mode's agents and an
+  outside agent may; a launched Producer or Director only with `STUDIO_PRODUCER_APPROVES=protected`; a worker never (by
+  its name, its role or `--by`). Every add is a warn event `engine.quarantine.added` to the producer, and `train status`
+  lists every entry, so no test is quarantined silently.
+- **Where it applies.** The rules check, every land run and every by-name step get `STUDIO_QUARANTINE` (the names joined
+  by `;`) and `STUDIO_QUARANTINE_FILE` (a file with one name per line). A land script that leaves those tests out says
+  `[quarantine] honoured` (or `"quarantine": true` in its stage report); the harness keeps what the last told run said
+  (`.studio/engine/<x>-quarantine-ack.json`), which is what `targetRed: "past"` needs.
+- **How a red is judged.** A quarantined test's failure is never counted against a lane: it is left out of the failing
+  tests that blame narrows on. A run red **only** on quarantined tests did not land (the land script's exit decides
+  landing; the harness never lands a tree the script refused). It counts as no lane's fault only when the studio sets
+  `engines.<x>.quarantineTrustNames: true` (it trusts that the names a red run printed are all its failures): then the
+  lanes stay queued and nobody is blamed. Without it such a red is judged by every name it gave, as before 3.20, because
+  a failure the harness could not read may hide behind them. The honest fix is a land script that honours the list.
+- **Lifting.** An entry is lifted at the start of a train when `until` passes, when it is older than
+  `engines.<x>.quarantineMaxDays` (default 7; `until` is capped there when added), or when its `task` is done; one
+  `engine.quarantine.lifted` event each, and `train status` says "Out of quarantine" for a day. At most
+  `engines.<x>.quarantineMax` entries (default 10) are in force; another add is refused. Lanes that wait for the target
+  on a test (`targetRed: "stop"`) are taken again once every test they wait on is quarantined.
+
+### The check ahead names what failed
+
+A red check ahead (`rules.ahead`) still judges no lane, but it now says what failed: its state
+(`.studio/engine/<x>-rules-ahead-out.json`: `failures`, `tied`), its last outcome (`<x>-ahead-last.json`: `red`), one
+event `task.train.<x>.rules_ahead_red`, and a `train status` line for 12 hours: "Check ahead red (...): the check ahead
+of T-1, T-2 was red on <tests>; most likely tied: T-2 (<tests>; <rule>)". The lanes are tied by the rules blame uses:
+`engines.<x>.blame` first, else the class, namespace, class-file and assembly ties of a failing test's name.
+
+### Quarantine in the rules check (`rules.quarantineFilter`)
+
+A studio need not edit its test scripts for the rules check to leave quarantined tests out. With
+`engines.<x>.rules.quarantineFilter: { "term": "FullyQualifiedName!={test}", "join": "&", "whole": "--filter \"{terms}\"" }`
+every rules command is told the names in force (the list, plus a train's own from `targetRed: "past"`): a command built
+with a filter (a focus part, a shard, a by-name run) gets `(<filter>)<join><terms>` in the filter's place; a command with
+no filter (the whole run, a shard without one) gets `whole` appended with `{terms}`. A green kept by the rules check
+records the names it left out (`excluded`): it stays valid when a name is added later, and is stale once one of its names
+is lifted (that tree, part or shard runs again; the log says "its kept green was earned with <test> left out by the
+quarantine, now lifted"). The rules check judges a red as the land run does: a quarantined name is never counted against
+a lane, and a red only on quarantined names counts green only with `quarantineTrustNames`. `STUDIO_QUARANTINE*` still
+goes to the land script.

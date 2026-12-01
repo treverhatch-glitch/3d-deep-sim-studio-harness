@@ -17,13 +17,13 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { loadDotEnv } from './dotenv.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJsonQuiet as writeJson } from './fsafe.mjs';
+import { sleep as sleepMs, localDate } from './helpers.mjs';
 
 export const WHATS = ['status', 'next', 'digest', 'page'];
 export const DISCORD_MAX = 2000;
 export const RETRY_MAX_MS = 30000;
 const STATE = (root) => path.join(root, '.studio', 'report-post.json');
-const writeJson = (f, v) => { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(v, null, 2)}\n`); } catch {} };
 
 /** The webhook: { url, source: 'env' | '.env' }, { bad: true } for a value that isn't an http(s) URL, or null. */
 export function webhookFrom(env = process.env, root = REPO_ROOT) {
@@ -99,8 +99,6 @@ export function retryAfterMs(v, now = Date.now()) {
   if (!Number.isFinite(ms)) ms = 1000;
   return Math.max(0, Math.min(RETRY_MAX_MS, Math.round(ms)));
 }
-
-const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** POST one body (JSON, or a FormData as it is); one retry on 5xx/429. Never throws: { ok, status, attempts, why }. */
 export async function postOnce(url, body, { fetchImpl = globalThis.fetch, sleep = sleepMs, timeoutMs = 15000 } = {}) {
@@ -211,9 +209,6 @@ export async function postReport({ what = 'status', dryRun = false, env = proces
     return { ok: false, what, why: scrub(`the report failed: ${e?.message || e}`, hook?.url).slice(0, 300) };
   }
 }
-
-/** The local date, YYYY-MM-DD. */
-const localDate = (now) => { const d = new Date(now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** Whether the board changed a lot: at least 3 items in or out, or half of the last board's items. */
 export function changedALot(prev, cur) {

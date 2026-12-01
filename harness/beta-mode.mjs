@@ -10,17 +10,15 @@
  * Imports only owner-proxy.mjs, hash.mjs, event.mjs, permission.mjs (used inside functions).
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { canonicalBytes } from './hash.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
-import { mainCheckout, ownerPubAt, proxyShell, inLane } from './owner-proxy.mjs';
+import { mainCheckout, ownerPubAt, proxyShell, inLane, ownerKeyPath } from './owner-proxy.mjs';
 import { WORKER_NAME as WORKER, AGENT_SHELL, mayDecide, actorOf, recordTier, decisionClass, outsideSigners, selfNamingShell } from './permission.mjs';
 import { OWNER_ONLY_ACTIONS, ownerOnlyAction, ownerOnlyWhy } from './owner-acts.mjs';
-import { optValueOf, shortIso16 as short } from './helpers.mjs';
+import { git, optValueOf, shortIso16 as short } from './helpers.mjs';
 
 export const BETA_REL = 'studio/beta.json';
 export const BETA_ROLES = ['producer', 'director'];
@@ -28,9 +26,7 @@ export const BETA_ROLES = ['producer', 'director'];
 // publishing outside the PC, an owner tool, turning beta mode off.
 export const BETA_NEVER = OWNER_ONLY_ACTIONS;
 const FIELDS = ['on', 'by', 'at', 'why', 'agents', 'roles'];
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true });
 const body = (d) => Object.fromEntries(FIELDS.map((k) => [k, d?.[k]]));
-const keyPath = (env) => env.STUDIO_OWNER_KEY || path.join(os.homedir(), '.studio-owner', 'owner-ed25519.pem');
 
 function verifyBeta(doc, pub) {
   try { return Boolean(doc?.signature && pub) && crypto.verify(null, Buffer.from(canonicalBytes(body(doc))), crypto.createPublicKey(pub), Buffer.from(String(doc.signature), 'base64')); } catch { return false; }
@@ -227,7 +223,7 @@ export function setBeta({ on, by, agents = '', why = '', permission = '', env = 
     const doc = { on: true, by: viaProxy ? String(p.doc.by) : who.slice(0, 60), at: new Date(now).toISOString(), why: String(why || '').trim().slice(0, 300) || 'beta: the harness is still being built; the owner reviews afterwards', agents: list, roles: BETA_ROLES };
     if (viaProxy) Object.assign(doc, { recordedBy: String(p.doc.agent), permission: yes.slice(0, 500) });
     const pub = ownerPubAt(root);
-    const kf = keyPath(env);
+    const kf = ownerKeyPath(env);
     if (pub && !viaProxy && fs.existsSync(kf)) {
       try { doc.signature = crypto.sign(null, Buffer.from(canonicalBytes(body(doc))), crypto.createPrivateKey(fs.readFileSync(kf, 'utf8'))).toString('base64'); } catch (e) { return refuse(`signing failed (${e.message})`); }
       if (!verifyBeta(doc, pub)) return refuse(`the private key at ${kf} doesn't match the studio's owner key`);

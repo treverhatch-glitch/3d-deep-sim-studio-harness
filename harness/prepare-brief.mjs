@@ -19,7 +19,7 @@ import { routeChatCompletion } from './route.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 import { constraintsBlock, read } from './learning-edge.mjs';
 import { pitfallPartsForRole } from './pitfalls.mjs';
-import { posixOf as posix } from './helpers.mjs';
+import { slash, wordCount as words } from './helpers.mjs';
 
 // 2.61 (the learning edge): roles whose work is planning and cutting work get the constraints from past failures.
 const PLANNING_ROLES = new Set(['planner', 'producer', 'director']);
@@ -29,7 +29,6 @@ const MAX_WORDS = 300;
 const SECTIONS = ['Goal', 'Relevant history', 'Known pitfalls', 'Files to touch', 'Verify'];
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'when', 'then', 'task', 'tasks', 'fix', 'bug', 'study', 'docs', 'review', 'balance', 'playtest', 'your', 'one', 'new']);
 
-const words = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
 
 /** Cheap providers only: local first, then free tiers. STUDIO_PREPARE_CHAIN overrides (comma-separated ids). */
 export function cheapChain() {
@@ -214,11 +213,11 @@ export async function prepareBrief({ taskId = null, mode = 'auto', force = false
     provider,
     model,
     task: task.id,
-    target: posix(path.relative(REPO_ROOT, file)),
+    target: slash(path.relative(REPO_ROOT, file)),
     msg: `Brief for ${task.id}: ${w.sourceWords} words of history in, ${outWords} out, by ${by}. ${note}`,
     meta: { wordsIn: w.sourceWords, wordsOut: outWords, tokens },
   });
-  return { ok: true, taskId: task.id, by, provider, model, note, wordsIn: w.sourceWords, wordsOut: outWords, file: posix(path.relative(REPO_ROOT, file)), brief: md };
+  return { ok: true, taskId: task.id, by, provider, model, note, wordsIn: w.sourceWords, wordsOut: outWords, file: slash(path.relative(REPO_ROOT, file)), brief: md };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {

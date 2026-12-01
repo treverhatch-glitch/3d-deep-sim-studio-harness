@@ -306,7 +306,7 @@ function formatMarkdownReport(report) {
           `- **Failing tick**: \`${report.stage1.failingTick ?? 'none'}\``,
           `- **State hash (display, FNV-1a 64)**: \`${report.stage1.finalHash}\``,
           `- **State SHA-256 (verification)**: \`${report.stage1.finalSha256}\``,
-          `- **Replay**: \`node harness/replay.mjs --trace .studio/last-seed-failure.json\` after a closed-loop failure`,
+          `- **Replay**: \`node harness/replay.mjs --cartridge ${report.stage1.cartridge}${report.stage1.scenario ? ` --scenario ${report.stage1.scenario}` : ''} --seed ${report.stage1.seed}${report.stage1.scenario ? '' : ` --tick ${report.stage1.failingTick ?? report.stage1.ticksRun}`}\``,
           `- **Duration**: \`${report.stage1.durationMs}ms\``,
         ].join('\n')
       : '_Stage 1 not run._',

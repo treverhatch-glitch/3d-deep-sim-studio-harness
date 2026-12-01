@@ -13,12 +13,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { decodePng } from './png.mjs';
-import { readJson } from './fsafe.mjs';
-import { writeJsonPretty as writeJson } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { sha256File as sha, slashRel as slash } from './helpers.mjs';
 
 export const REVIEW_CONFIG_REL = 'studio/asset-review.json';
 export const REVIEWS_DIR_REL = '.studio/asset-reviews';
@@ -37,10 +36,8 @@ export const REVIEW_DEFAULTS = {
   bgTolerance: 48,
 };
 
-const slash = (p) => String(p).split(path.sep).join('/').replace(/^\.\//, '');
 const pct = (x) => `${Math.round(x * 1000) / 10}%`;
 const r3 = (x) => Math.round(x * 1000) / 1000;
-const sha = (abs) => crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
 
 /** studio/asset-review.json over the defaults (a bad value keeps its default). */
 export function reviewConfig(root = REPO_ROOT) {

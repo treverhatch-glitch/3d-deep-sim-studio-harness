@@ -22,7 +22,7 @@ import { seenBefore, seenLine } from './error-memory.mjs';
 import { laneOf } from './task-hold.mjs';
 import { readJson } from './fsafe.mjs';
 import { noteMissingPaths, noteMissingLine, recordNoteUnverified } from './said-vs-did.mjs';
-import { gitMax64 as git, mtimeMs as mtime, readTextOrNull as readText, slashPath as slash } from './helpers.mjs';
+import { git, mtimeMs as mtime, readTextOrNull as readText, slash, fileSafe, sha1Hex } from './helpers.mjs';
 
 export const FACTS_HEAD = 'Hand-back facts (written by the harness from git and the gate logs; the note after them is the agent\'s or the train\'s):';
 export const FACTS_END = 'End of hand-back facts.';
@@ -38,7 +38,7 @@ const SUBJECT_MAX = 72;
 const REFUSALS_DIR = () => path.join(STUDIO_STATE_DIR, 'handback-facts');
 const BOOKKEEPING = /^(studio|\.studio|\.lanes|node_modules|qa\/reports)(\/|$)/;
 const mainRootOf = () => (process.env.STUDIO_MAIN_ROOT ? path.resolve(process.env.STUDIO_MAIN_ROOT) : REPO_ROOT);
-const safeName = (s) => String(s || '').replace(/[^\w.-]/g, '_');
+const safeName = (s) => fileSafe(s || '');
 
 /** The commit and time a task started from: its first task.start since it was last done or reopened (done-check's taskBase). */
 export function taskStart(taskId) {
@@ -87,7 +87,7 @@ export function normaliseLine(line) {
     .trim()
     .slice(0, 160);
 }
-const hash = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 8);
+const hash = (s) => sha1Hex(String(s), 8);
 /** The signature's key: the gate and the line with numbers and hex ids taken out (two runs of one failure match). */
 export const signatureKey = (gate, line) => hash(`${gate}|${String(line || '').replace(/\b[0-9a-f]{7,40}\b/gi, '#').replace(/\d+(\.\d+)?/g, '#')}`);
 

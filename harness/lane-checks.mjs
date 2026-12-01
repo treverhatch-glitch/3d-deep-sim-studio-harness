@@ -18,7 +18,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { engineTask } from './engine-tracks.mjs';
 import { unityTrainSettings } from './unity-train.mjs';
 import { taskBranch } from './unity-gate.mjs';
-import { flagOf, gitMax64 as git, numBlankDefault as num, short8 as short, stdoutOf as out } from './helpers.mjs';
+import { flagOf, git, num, short8 as short, stdoutOf as out, sha1Hex } from './helpers.mjs';
 
 const safe = (x) => String(x).replace(/[^A-Za-z0-9._-]/g, '_');
 const KEEP_MAX = 300;
@@ -42,7 +42,7 @@ export function laneChecksOf(cfg = {}) {
 }
 
 const keptFile = (root) => path.join(root, '.studio', 'engine', 'lane-checks.json');
-const keyOf = (c, head) => `${c.name}|${crypto.createHash('sha1').update(c.run).digest('hex').slice(0, 8)}|${head}`;
+const keyOf = (c, head) => `${c.name}|${sha1Hex(c.run, 8)}|${head}`;
 
 /** The paths the lane changed against the target (since the two diverged), or null when git cannot say. */
 function lanePaths(repo, target, head) {

@@ -12,8 +12,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { git, switchOf } from './helpers.mjs';
 
-export const divergenceOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_GOLDEN_DIVERGENCE || '').trim());
+export const divergenceOn = switchOf('STUDIO_GOLDEN_DIVERGENCE');
 
 /** Canonical JSON: object keys sorted, so a digest never depends on insertion order. */
 export function canonical(v) {
@@ -103,24 +104,23 @@ export function lockstep(refCart, curCart, spec, { groupActions }) {
   return { found: false, refTicks: A.ticks, curTicks: B.ticks, refEnd: A.err ? null : refCart.sha256(A.state) };
 }
 
-const git = (cwd, args, opts = {}) => spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, ...opts });
 
 /** The reference commit for a golden file: STUDIO_DIVERGENCE_REF, else the last commit that changed it. { ref, why } or { error }. */
 export function goldenReference(root, rels, env = process.env) {
   const given = String(env.STUDIO_DIVERGENCE_REF || '').trim();
   if (given) {
-    const r = git(root, ['rev-parse', '--verify', '--quiet', `${given}^{commit}`]);
+    const r = git(root, 'rev-parse', '--verify', '--quiet', `${given}^{commit}`);
     return r.status === 0 ? { ref: r.stdout.trim(), why: `STUDIO_DIVERGENCE_REF ${given}` } : { error: `STUDIO_DIVERGENCE_REF ${given} is not a commit here` };
   }
   const list = (Array.isArray(rels) ? rels : [rels]).filter(Boolean);
-  const r = git(root, ['log', '-1', '--format=%H', '--', ...list]);
+  const r = git(root, 'log', '-1', '--format=%H', '--', ...list);
   const ref = r.status === 0 ? r.stdout.trim() : '';
   return ref ? { ref, why: 'the commit that recorded it' } : { error: `no commit has ${list.join(', ')} (a new, uncommitted golden, or not a git checkout: no reference to compare with)` };
 }
 
 /** Write a folder of a commit (`git show` per file, binary-safe) under `dest`. Returns the number of files. */
 export function materialize(root, ref, rel, dest) {
-  const ls = git(root, ['ls-tree', '-r', '-z', '--name-only', ref, '--', rel]);
+  const ls = git(root, 'ls-tree', '-r', '-z', '--name-only', ref, '--', rel);
   if (ls.status !== 0) throw new Error(`git ls-tree ${ref.slice(0, 8)} ${rel}: ${String(ls.stderr).trim().slice(0, 200)}`);
   const files = ls.stdout.split('\0').filter(Boolean);
   for (const f of files) {
@@ -151,7 +151,7 @@ export function relativeSpecifiers(text) {
 }
 
 /** What `ref:rel` is: 'blob', 'tree' or '' (not in that commit). */
-const objType = (root, ref, rel) => { const r = git(root, ['cat-file', '-t', `${ref}:${rel}`]); return r.status === 0 ? r.stdout.trim() : ''; };
+const objType = (root, ref, rel) => { const r = git(root, 'cat-file', '-t', `${ref}:${rel}`); return r.status === 0 ? r.stdout.trim() : ''; };
 
 /**
  * Write a cartridge folder of a commit under `dest` and, following its relative imports, every file it needs from
@@ -161,7 +161,7 @@ const objType = (root, ref, rel) => { const r = git(root, ['cat-file', '-t', `${
  */
 export function materializeClosure(root, ref, rel, dest, { maxFiles = 4000 } = {}) {
   const have = new Set();
-  const list = (sub) => { const ls = git(root, ['ls-tree', '-r', '-z', '--name-only', ref, '--', sub]); return ls.status === 0 ? ls.stdout.split('\0').filter(Boolean) : []; };
+  const list = (sub) => { const ls = git(root, 'ls-tree', '-r', '-z', '--name-only', ref, '--', sub); return ls.status === 0 ? ls.stdout.split('\0').filter(Boolean) : []; };
   const write = (f) => {
     if (have.has(f)) return false;
     const b = spawnSync('git', ['show', `${ref}:${f}`], { cwd: root, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
@@ -351,9 +351,9 @@ export function gameReference(root, conf, env = process.env) {
     const r = goldenReference(root, Array.isArray(conf.goldens) ? conf.goldens.map(String) : [], env);
     if (!r.error || String(env.STUDIO_DIVERGENCE_REF || '').trim()) return r;
   }
-  const head = git(root, ['rev-parse', 'HEAD']).stdout.trim();
+  const head = git(root, 'rev-parse', 'HEAD').stdout.trim();
   for (const b of ['main', 'master']) {
-    const mb = git(root, ['merge-base', 'HEAD', `refs/heads/${b}`]);
+    const mb = git(root, 'merge-base', 'HEAD', `refs/heads/${b}`);
     const ref = mb.status === 0 ? mb.stdout.trim() : '';
     if (ref && ref !== head) return { ref, why: `the merge base with ${b}` };
   }
@@ -374,7 +374,7 @@ export async function gameDivergence({ root, game, conf, gate, env = process.env
   const wt = path.join(tmp, 'ref');
   const runEnv = { ...env, STUDIO_DIVERGENCE: 'trace', ...tempEnv(tmp) };
   try {
-    const add = git(root, ['worktree', 'add', '--detach', '--quiet', wt, ref.ref]);
+    const add = git(root, 'worktree', 'add', '--detach', '--quiet', wt, ref.ref);
     if (add.status !== 0) return { gate, ref: ref.ref, error: `couldn't check out the reference ${ref.ref.slice(0, 8)} (git worktree add: ${String(add.stderr).trim().slice(0, 160)})` };
     linkModules(root, wt);
     if (game?.root) linkModules(path.join(root, game.root), path.join(wt, game.root));
@@ -398,8 +398,8 @@ export async function gameDivergence({ root, game, conf, gate, env = process.env
   } catch (e) {
     return { gate, error: String(e.message || e).slice(0, 200) };
   } finally {
-    try { git(root, ['worktree', 'remove', '--force', wt]); } catch {}
+    try { git(root, 'worktree', 'remove', '--force', wt); } catch {}
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
-    try { git(root, ['worktree', 'prune']); } catch {}
+    try { git(root, 'worktree', 'prune'); } catch {}
   }
 }

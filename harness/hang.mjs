@@ -6,24 +6,24 @@
  * carries the watch: a dump first (.studio/engine/<x>-hangs/), then the tree is ended as a timeout ends it, and the
  * caller runs the step once more (retryHung). A second hang is an infrastructure error: "not run", nobody blamed.
  *   npm run engine -- runs                                                  what the harness runs now
- *   npm run engine -- kill-hung --run <id> --by <name> [--why "..."] [--force]
+ *   npm run engine -- kill-hung --run <id> | --shard <name> --by <name> [--why "..."] [--force]
+ * 3.20 (g): each shard of a split is its own run with its own tree, output and idle clock; one that hangs is ended and
+ * run once more by itself while its siblings go on, and engine.hang names it (meta.shard).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson } from './fsafe.mjs';
+import { readJson, sleepMs } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { listProcesses, liveAs, processArgs, psEnv } from './proc-identity.mjs';
-import { flagOf, sleepSync } from './helpers.mjs';
+import { flagOf, r1, relPosix, stampCompact } from './helpers.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { hungLine } from './run-limited.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const WATCHED = /^(rules\b|compile$|after-land\b|land\b)/;
-const r1 = (x) => Math.round(x * 10) / 10;
 const minText = (ms) => `${r1(ms / 60000)} min`;
-const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 
 /** engines.<x>.hang with defaults: { min: 15, land: 0, cpuPct: 1, retry: 1 }; min (or land) 0 turns the watch off. */
 export function hangCfg(root, engine) {
@@ -86,7 +86,7 @@ export function writeDump({ file, meta, command = '', rows = [], tail = '', why 
     const dir = path.join(path.dirname(path.dirname(file)), `${meta.engine || 'engine'}-hangs`);
     fs.mkdirSync(dir, { recursive: true });
     const id = path.basename(file, '.csv');
-    const out = path.join(dir, `${stamp()}-${id}.txt`);
+    const out = path.join(dir, `${stampCompact()}-${id}.txt`);
     const cores = Number(meta.cores) || 1;
     const lines = [
       `Hung run ${id} (${meta.label || meta.kind || '?'}), ended by ${by || 'the watch'} at ${new Date().toISOString()}`,
@@ -133,10 +133,10 @@ export function startWatch({ file, meta, hang, command, tail, end }) {
 }
 
 const hangsFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-hangs`, 'hangs.jsonl');
-const rel = (root, f) => (f ? path.relative(root, f).split(path.sep).join('/') : 'none');
+const rel = (root, f) => (f ? relPosix(root, f) : 'none');
 
 /** One hang of a step: one engine.hang event and a record; the last one (no retry left) also one notice. Never throws. */
-export function noteHang({ root, engine, step, train = '', hung, attempt = 1, last = false, log = () => {} }) {
+export function noteHang({ root, engine, step, shard = '', train = '', hung, attempt = 1, last = false, log = () => {} }) {
   const msg = last
     ? `${engine} ${step}${train ? ` (train ${train})` : ''} hung ${attempt > 1 ? 'again' : ''}: ${hung.why}. Ended; not run: an infrastructure error, nobody is blamed and the lanes keep their place. Dump: ${rel(root, hung.dump)}`
     : `${engine} ${step}${train ? ` (train ${train})` : ''} hung: ${hung.why}. Ended and run once more. Dump: ${rel(root, hung.dump)}`;
@@ -145,7 +145,7 @@ export function noteHang({ root, engine, step, train = '', hung, attempt = 1, la
     fs.mkdirSync(path.dirname(hangsFile(root, engine)), { recursive: true });
     fs.appendFileSync(hangsFile(root, engine), `${JSON.stringify({ at: new Date().toISOString(), engine, step, train, attempt, result: last ? 'not-run' : 'retried', by: hung.by, dump: rel(root, hung.dump) })}\n`);
   } catch { /* the event is the record */ }
-  try { emitEvent({ type: 'engine.hang', agent: `${engine}-train`, track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { engine, step, train, attempt, result: last ? 'not-run' : 'retried', by: hung.by, dump: rel(root, hung.dump) } }); } catch { /* said in the log */ }
+  try { emitEvent({ type: 'engine.hang', agent: `${engine}-train`, track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { engine, step, ...(shard ? { shard } : {}), train, attempt, result: last ? 'not-run' : 'retried', by: hung.by, dump: rel(root, hung.dump) } }); } catch { /* said in the log */ }
   if (last) { try { queueNotice({ key: `hang:${engine}:${train}:${step}`, text: msg, root }); } catch { /* the event stands */ } }
 }
 
@@ -153,12 +153,12 @@ export function noteHang({ root, engine, step, train = '', hung, attempt = 1, la
  * Run `once` (a runLimitedSync call); while it comes back hung and a retry is left (hang.retry, 1), note it and run it
  * once more. The result; hungOut (the line to say) when the last try hung: the caller ends the step "not run".
  */
-export function retryHung(once, { root, engine, step, train = '', log = () => {} }) {
+export function retryHung(once, { root, engine, step, shard = '', train = '', log = () => {} }) {
   const cfg = hangCfg(root, engine);
   let r = once();
   for (let a = 1; r?.hung; a += 1) {
     const last = a > cfg.retry;
-    noteHang({ root, engine, step, train, hung: r.hung, attempt: a, last, log });
+    noteHang({ root, engine, step, shard, train, hung: r.hung, attempt: a, last, log });
     if (last) return Object.assign(r, { hungOut: `${step} hung${a > 1 ? ' twice' : ''} (${r.hung.why})` });
     r = once();
   }
@@ -175,7 +175,7 @@ export function hangLines(root, engine, now = Date.now()) {
 
 // ---- the verbs ----------------------------------------------------------------------------------------------------
 
-const sampleFiles = (root) => {
+export const sampleFiles = (root) => {
   const base = path.join(root, '.studio', 'engine');
   const out = [];
   try { for (const d of fs.readdirSync(base)) if (d.endsWith('-samples')) for (const f of fs.readdirSync(path.join(base, d))) if (f.endsWith('.csv')) out.push(path.join(base, d, f)); } catch { /* none */ }
@@ -199,14 +199,21 @@ export async function runsNow(root, now = Date.now()) {
  * hang test agrees it is idle for a third of its step's minutes, or with --force by the owner or a stand-in (train
  * cancel's test). The wrapper ends it (dump, the timeout's kill, the step retried once). { ok, code, lines }.
  */
-export async function killHung(root, { run = '', by = '', why = '', force = false, env = process.env, waitMs = null } = {}) {
+export async function killHung(root, { run = '', shard = '', by = '', why = '', force = false, env = process.env, waitMs = null } = {}) {
   const who = String(by || '').trim();
-  const id = String(run || '').trim();
+  let id = String(run || '').trim();
   const say = (ok, code, line, extra = {}) => {
     try { emitEvent({ type: 'engine.kill_hung', agent: who || 'unknown', status: ok ? 'warn' : 'blocked', msg: `kill-hung ${id || '?'} by ${who || '?'}${force ? ' --force' : ''}: ${line}`.slice(0, 600), meta: { run: id, by: who, why: why || null, force, ok, ...extra } }); } catch { /* the line is printed */ }
     return { ok, code, lines: [`[kill-hung] ${line}`] };
   };
-  if (!who || !id) return { ok: false, code: 2, lines: ['[kill-hung] say which run and who: npm run engine -- kill-hung --run <id> --by <name> [--why "..."] (npm run engine -- runs lists the runs)'] };
+  // 3.20 (g): --shard <name> names the one running shard of a split (its own run); two engines running it: say --run.
+  if (shard && !id) {
+    const cost = await import('./run-cost.mjs');
+    const hit = cost.liveRuns(root).filter((x) => x.kind === cost.rulesKind(shard));
+    if (hit.length === 1) id = hit[0].id;
+    else return say(false, 3, hit.length ? `${hit.length} runs of shard ${shard} are running: say which with --run <id> (npm run engine -- runs)` : `no running shard named ${shard} (npm run engine -- runs lists them): nothing was ended`);
+  }
+  if (!who || !id) return { ok: false, code: 2, lines: ['[kill-hung] say which run and who: npm run engine -- kill-hung --run <id> | --shard <name> --by <name> [--why "..."] (npm run engine -- runs lists the runs)'] };
   const file = /^[A-Za-z0-9._-]+$/.test(id) ? sampleFiles(root).find((f) => path.basename(f, '.csv') === id) : null;
   const rec = file ? (await import('./run-cost.mjs')).readRun(file) : null;
   if (!rec) return say(false, 3, `${id} is not a run the harness started (npm run engine -- runs lists them): nothing was ended`);
@@ -232,7 +239,7 @@ export async function killHung(root, { run = '', by = '', why = '', force = fals
     if (end) { const hu = hungLine(file); return hu ? say(true, 0, `${id} ended (${hu.why}); the step runs once more, as after the hang watch. Dump: ${rel(root, hu.dump)}`, { dump: rel(root, hu.dump) }) : say(false, 3, `${id} ended by itself before it was ended`); }
     const ans = readJson(`${file}.kill-answer`, null);
     if (ans) { try { fs.rmSync(`${file}.kill-answer`, { force: true }); } catch { /* read once */ } return say(false, 3, `${id} was not ended: ${ans.why}`); }
-    sleepSync(200);
+    sleepMs(200);
   }
   try { fs.rmSync(`${file}.kill`, { force: true }); } catch { /* it reads nothing then */ }
   return say(false, 3, `${id}: its wrapper did not answer in ${Math.round((waitMs ?? 3 * everyMs + 15000) / 1000)} s: nothing was ended (an alarm only; npm run engine -- runs)`);
@@ -247,11 +254,11 @@ async function cli(argv) {
     return 0;
   }
   if (argv[0] === 'kill-hung') {
-    const r = await killHung(root, { run: flag('run'), by: flag('by'), why: flag('why') || '', force: argv.includes('--force') });
+    const r = await killHung(root, { run: flag('run'), shard: flag('shard'), by: flag('by'), why: flag('why') || '', force: argv.includes('--force') });
     for (const l of r.lines) (r.ok ? console.log : console.error)(l);
     return r.code;
   }
-  console.error('usage: npm run engine -- runs | kill-hung --run <id> --by <name> [--why "..."] [--force]');
+  console.error('usage: npm run engine -- runs | kill-hung --run <id> | --shard <name> --by <name> [--why "..."] [--force]');
   return 2;
 }
 

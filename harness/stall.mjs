@@ -28,7 +28,8 @@ import { mainOf, snapshotDirty, notTheSessions } from './drift-baseline.mjs';
 
 import { streamUsages } from './futility.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
-import { jsonFileOf, numBlankDefault as num, readJsonOr as readJson, readJsonOrNull as rd } from './helpers.mjs';
+import { jsonFileOf, normRel as norm, num, fileSafe, sha1Hex } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
 export { PLANNING_ROLES };
 /** The no-progress limit for a planning session on this model, and why: STUDIO_STALL_PLAN_MIN, else the pool's "stallMin" in studio/models.json (matched by model or "match"), else 20 for a top-tier model (slow to its first write), else 8. { min, why } */
 export const SLOW_THINKER_STALL_MIN = 20;
@@ -78,8 +79,8 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
   const fresh = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) && now - t >= -60000 && now - t < vmax; };
   const vdir = path.join(dir, 'verify-running');
   if (/^[\w.-]+$/.test(agent)) {
-    const st = rd(path.join(vdir, `${agent}.json`));
-    const res = rd(path.join(vdir, `${agent}.result.json`));
+    const st = readJson(path.join(vdir, `${agent}.json`));
+    const res = readJson(path.join(vdir, `${agent}.result.json`));
     if (st?.runId && (!st.owner || st.owner === agent) && res?.runId !== st.runId && st.state !== 'done' && fresh(st.startedAt)) {
       // A run still starting has no host yet: the process that asked for it (by) stands in for a minute.
       const pid = st.hostPid || (now - Date.parse(st.startedAt) < 60000 ? st.by : null);
@@ -89,7 +90,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
   let names = [];
   try { names = fs.readdirSync(vdir).filter((f) => /^full(\.[0-9a-f]+)?\.json$/.test(f)); } catch {}
   for (const f of names) {
-    const r = rd(path.join(vdir, f));
+    const r = readJson(path.join(vdir, f));
     if (r?.owner === agent && r.pid && fresh(r.startedAt) && alive(r.pid, r.identity)) return { kind: 'verify', since: r.startedAt, pid: r.pid, file: `verify-running/${f}` };
   }
   // 2.90: a machine:heavy slot the session holds (a test or engine check it runs itself), or its task in a running engine train.
@@ -98,7 +99,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
       if (h.owner === agent && h.pid && fresh(new Date(Number(h.at) || 0).toISOString())) return { kind: 'check', since: new Date(Number(h.at)).toISOString(), pid: h.pid, file: `locks/${h.file}` };
     }
     for (const n of fs.readdirSync(path.join(dir, 'locks')).filter((x) => /^[a-z][a-z0-9-]*-train\.lock$/.test(x))) {
-      const r = rd(path.join(dir, 'locks', n));
+      const r = readJson(path.join(dir, 'locks', n));
       if (session.task && Array.isArray(r?.lanes) && r.lanes.includes(session.task) && r.pid && fresh(new Date(Number(r.at) || 0).toISOString()) && alive(r.pid, r.identity)) return { kind: `${n.replace(/-train\.lock$/, '')} train`, since: new Date(Number(r.at)).toISOString(), pid: r.pid, file: `locks/${n}` };
     }
   } catch { /* no heavy holders or locks to read */ }
@@ -107,7 +108,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
   let dones = [];
   try { dones = fs.readdirSync(path.join(dir, 'done-running')).filter((f) => f.endsWith('.json')); } catch {}
   for (const f of dones) {
-    const r = rd(path.join(dir, 'done-running', f));
+    const r = readJson(path.join(dir, 'done-running', f));
     if (r?.agent !== agent) continue;
     const d = doneRunning(f.slice(0, -5), { dir, now, env });
     if (d) return { kind: 'task done', since: d.at, pid: d.pid, file: `done-running/${f}` };
@@ -117,9 +118,7 @@ export function busyWait(session, { dir = STUDIO_STATE_DIR, now = Date.now(), en
 
 const DIR = path.join(STUDIO_STATE_DIR, 'stall');
 const stateFile = jsonFileOf(DIR);
-export function readStall(agent) {
-  try { return JSON.parse(fs.readFileSync(stateFile(agent), 'utf8')); } catch { return null; }
-}
+export const readStall = (agent) => readJson(stateFile(agent));
 function writeStall(agent, s) {
   fs.mkdirSync(DIR, { recursive: true });
   fs.writeFileSync(stateFile(agent), `${JSON.stringify(s, null, 2)}\n`);
@@ -150,7 +149,7 @@ export function progressFingerprint(agent, cwd = REPO_ROOT, events = readRecentE
     times.sort();
   }
   const ev = events.filter((e) => e.agent === agent && /^(task\.|verdict\.|visual\.)/.test(e.type || '')).length;
-  return crypto.createHash('sha1').update(`${head}\n${times.join('\n')}\n${ev}`).digest('hex');
+  return sha1Hex(`${head}\n${times.join('\n')}\n${ev}`);
 }
 
 /**
@@ -338,21 +337,18 @@ export function stallEndOf(agent, startedAt) {
 // Files the harness writes for any task, and regression replays: never "out of scope".
 const DRIFT_SCOPE_ALWAYS = ['studio/NEXT.md', 'studio/DONE.md', 'studio/CURRENT_TASK.md', 'studio/handoffs', 'studio/notes', 'studio/daily', 'studio/logs', 'studio/producer', 'qa/regressions'];
 const DRIFT_DIR = path.join(STUDIO_STATE_DIR, 'drift');
-const driftFile = (agent) => path.join(DRIFT_DIR, `${String(agent).replace(/[^\w.-]/g, '_')}.json`);
-export function readDrift(agent) {
-  try { return JSON.parse(fs.readFileSync(driftFile(agent), 'utf8')); } catch { return null; }
-}
+const driftFile = (agent) => path.join(DRIFT_DIR, `${fileSafe(agent)}.json`);
+export const readDrift = (agent) => readJson(driftFile(agent));
 const advisor = { fn: null };
 /** The advisory hook (needs STUDIO_DRIFT_ADVISOR=on): fn({ session, signal, detail }) -> a short note. */
 export function setDriftAdvisor(fn) { advisor.fn = typeof fn === 'function' ? fn : null; }
 
-const h8 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 12);
+const h8 = (s) => sha1Hex(String(s), 12);
 /** A failure's output, normalised: numbers, times, hex ids and drive letters don't make it "different". */
 export function failureSignature(text, lines = 40) {
   const tail = String(text || '').replace(/\r/g, '').trimEnd().split('\n').slice(-lines).join('\n');
   return h8(tail.replace(/\b[0-9a-f]{7,40}\b/gi, '#').replace(/\d+(\.\d+)?/g, '#').replace(/[A-Za-z]:\\/g, '/').replace(/\\/g, '/').replace(/[ \t]+/g, ' '));
 }
-const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
 const under = (f, p) => { const a = norm(f).toLowerCase(); const b = norm(p).toLowerCase(); return Boolean(b) && (a === b || a.startsWith(`${b}/`)); };
 
 /** The working copy's changed files: [{ file, mtime|null }], plus HEAD and its commit time. */
@@ -447,7 +443,7 @@ export function driftCheck(session, { cwd = REPO_ROOT, now = Date.now(), events,
     st.seen = Math.max(st.seen, t);
     for (const id of (Array.isArray(v.meta?.failed) ? v.meta.failed : []).map(String)) {
       let out = '';
-      try { out = fs.readFileSync(path.join(cwd, '.studio', 'gates', 'out', `${id.replace(/[^\w.-]/g, '_')}.log`), 'utf8'); } catch {}
+      try { out = fs.readFileSync(path.join(cwd, '.studio', 'gates', 'out', `${fileSafe(id)}.log`), 'utf8'); } catch {}
       const key = `${id}#${out ? failureSignature(out) : 'no-output'}`;
       st.fails[key] = (st.fails[key] || 0) + 1;
       if (st.fails[key] >= sameFail) raise('gate-loop', `gate ${id} failed ${st.fails[key]} times with the same output in this session`, { gate: id, signature: key.split('#')[1], count: st.fails[key] });

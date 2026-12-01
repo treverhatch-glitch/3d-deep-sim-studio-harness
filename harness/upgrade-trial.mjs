@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent, readRecentEvents } from './event.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 
 export const trialFile = (root) => path.join(root, '.studio', 'upgrade-trial.json');
@@ -18,8 +18,7 @@ export const readTrial = (root) => readJson(trialFile(root), null);
 const first = (s) => String(s ?? '').split(/\r?\n/).find((l) => l.trim())?.trim().slice(0, 200) || 'no message';
 const save = (root, t) => {
   if (!t.pending.length && !Object.keys(t.failed).length) { fs.rmSync(trialFile(root), { force: true }); return; }
-  fs.mkdirSync(path.dirname(trialFile(root)), { recursive: true });
-  writeAtomic(trialFile(root), `${JSON.stringify(t, null, 2)}\n`);
+  writeJson(trialFile(root), t);
 };
 
 /** An upgrade just merged: every kind (web and each engine) waits for its first train. */

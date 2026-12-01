@@ -20,12 +20,12 @@ import { spawnDetached } from './train-detach.mjs';
 import { pidAlive as alive, readJson } from './fsafe.mjs';
 import { isOff as off } from './helpers.mjs';
 import { trainAuto } from './train-auto.mjs';
+import { statusFile } from './train-status.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const NEXT_BY = 'train-next';
 export const nextLockFile = (root) => path.join(root, '.studio', 'locks', 'train-next.lock');
 const trainLockFile = (root) => path.join(root, '.studio', 'locks', 'train.lock');
-const statusFile = (root, id) => path.join(root, '.studio', 'train', String(id), 'status.json');
 const lifeFile = (root, id) => path.join(root, '.studio', 'train', String(id), 'life.json');
 export const staleMs = (env) => (Number(env.STUDIO_TRAIN_STALE_MIN) > 0 ? Number(env.STUDIO_TRAIN_STALE_MIN) : 360) * 60000;
 

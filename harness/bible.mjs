@@ -16,11 +16,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { phaseExitGaps } from './verdict.mjs';
-import { flagValueOf, nowIso as now, positionalOf } from './helpers.mjs';
+import { flagValueOf, nowIso as now, positionalOf, relPosix } from './helpers.mjs';
 
 export const BIBLE_DIR = path.join(REPO_ROOT, 'studio', 'bible');
 export const BIBLE_FILE = path.join(BIBLE_DIR, 'bible.json');
-export const IDEAS_DIR = path.join(BIBLE_DIR, 'ideas');
 export const REVIEWS_DIR = path.join(BIBLE_DIR, 'reviews');
 
 export const GENRES = ['management', 'simulation', 'strategy', 'rpg', 'roguelike', 'action', 'puzzle', 'story', 'sandbox', 'multiplayer'];
@@ -145,7 +144,7 @@ export function answerFollowup(b, key, a, by = 'game-dev') {
   return true;
 }
 
-const rel = (p) => path.relative(REPO_ROOT, p).split(path.sep).join('/');
+const rel = (p) => relPosix(REPO_ROOT, p);
 
 export function emptyBible() {
   return { version: 1, answers: {}, pillars: [], phases: { 1: {}, 2: {}, 3: {} }, layers: {}, signed: null, phase: { open: 0, history: [] }, updatedAt: now() };
@@ -382,28 +381,6 @@ export function crossedLayersIn(title, b = readBible()) {
   return out;
 }
 
-// ---- Ideas (stored here so the task gate can read them without import cycles) ----
-export const IDEA_STAGES = ['captured', 'shaped', 'placed', 'approved', 'parked', 'rejected', 'scheduled'];
-export function readIdeas() {
-  if (!fs.existsSync(IDEAS_DIR)) return [];
-  return fs.readdirSync(IDEAS_DIR).filter((f) => /^I-\d+\.json$/.test(f)).sort().map((f) => {
-    try {
-      return JSON.parse(fs.readFileSync(path.join(IDEAS_DIR, f), 'utf8'));
-    } catch {
-      return null;
-    }
-  }).filter(Boolean);
-}
-export function readIdea(id) {
-  return readIdeas().find((i) => i.id === id) || null;
-}
-export function writeIdea(idea) {
-  fs.mkdirSync(IDEAS_DIR, { recursive: true });
-  idea.updatedAt = now();
-  fs.writeFileSync(path.join(IDEAS_DIR, `${idea.id}.json`), `${JSON.stringify(idea, null, 2)}\n`);
-  return idea;
-}
-
 // ---- Rendering for agents ----
 export function renderBible(b) {
   const a = b.answers || {};
@@ -440,8 +417,6 @@ export function renderBible(b) {
   }
   const refs = a.references ? asList(a.references) : [];
   if (refs.length) L.push('', '## References', ...refs.map((r) => `- ${r}`));
-  const ideas = readIdeas().filter((i) => i.stage === 'approved' || i.stage === 'scheduled');
-  if (ideas.length) L.push('', '## Approved ideas', ...ideas.map((i) => `- ${i.id} ${i.title}${i.place ? ` (Phase ${i.place.phase}${i.place.layer ? `, ${i.place.layer}` : ''})` : ''}`));
   fs.mkdirSync(BIBLE_DIR, { recursive: true });
   fs.writeFileSync(path.join(BIBLE_DIR, 'BIBLE.md'), `${L.join('\n')}\n`);
   const crossed = LAYERS.filter((l) => b.layers?.[l.id]?.answer === 'no');
@@ -455,11 +430,10 @@ export function renderBible(b) {
     ['REFERENCES.md', '# References\n\nComparable games and what we take from each. Studies live in `studio/research/`.\n'],
   ]) if (!fs.existsSync(path.join(BIBLE_DIR, f))) fs.writeFileSync(path.join(BIBLE_DIR, f), body);
   fs.mkdirSync(REVIEWS_DIR, { recursive: true });
-  fs.mkdirSync(IDEAS_DIR, { recursive: true });
 }
 
 export function catalog() {
-  return { questions: QUESTIONS, layers: LAYERS, playLengths: PLAY_LENGTHS, genres: GENRES, ideaStages: IDEA_STAGES };
+  return { questions: QUESTIONS, layers: LAYERS, playLengths: PLAY_LENGTHS, genres: GENRES };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {

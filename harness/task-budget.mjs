@@ -18,9 +18,8 @@ import { readRecentEvents, emitEvent } from './event.mjs';
 import { weightedTokens } from './budget.mjs';
 import { readHolds, setHold, heldForLanding, heldWords } from './task-hold.mjs';
 import { sessionEndKind, harnessKind } from './handback-kind.mjs';
-import { numBlankDefault as num } from './helpers.mjs';
+import { isOff, num } from './helpers.mjs';
 
-const off = (env) => /^(off|0|false|no)$/i.test(String(env.STUDIO_TASK_BUDGET || ''));
 
 export function taskBudgetLimits(env = process.env) {
   return {
@@ -127,7 +126,7 @@ export function taskSpend(taskId, events = readRecentEvents(20000), now = Date.n
 /** { over, why, spend, limits }. why names the first limit reached, in plain words. */
 export function overBudget(taskId, { events, now = Date.now(), env = process.env } = {}) {
   const limits = taskBudgetLimits(env);
-  if (off(env)) return { over: false, why: null, spend: null, limits };
+  if (isOff(env.STUDIO_TASK_BUDGET)) return { over: false, why: null, spend: null, limits };
   const spend = taskSpend(taskId, events || readRecentEvents(20000), now);
   const hits = [];
   if (limits.sessions > 0 && spend.sessions >= limits.sessions) hits.push(`${spend.sessions} sessions (limit ${limits.sessions})`);

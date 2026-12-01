@@ -26,7 +26,7 @@ Tagged `director`; `npm run cheatsheet -- match "<what you are planning>" --for 
 ## The harness's own tricks
 - C-09 [verify, gates, test, done] Run the narrowest gate first, then `npm run verify` once in the foreground → scripts/run-gates.mjs (MIT; this repo)
 - C-10 [golden, hash, sim, determinism] A changed golden hash: `npm run golden -- --update` in the same commit; see what moved with scripts/golden-diff.mjs → qa/golden (this repo)
-- C-11 [bug, replay, regression, seed] Replay the failing seed/tick instead of re-running the game: `node harness/replay.mjs --trace .studio/last-seed-failure.json` → harness/replay.mjs (this repo)
+- C-11 [bug, replay, regression, seed] Replay the failing seed/tick instead of re-running the game: `node harness/replay.mjs --seed <seed> --tick <tick>` → harness/replay.mjs (this repo)
 - C-12 [bug, lesson, memory] Distil a fixed bug into 4 bullets so the next agent doesn't relearn it → scripts/distill-bug.mjs (this repo)
 - C-13 [find, function, code, search, map] One call finds a function, constant or TUNING key: `npm run map -- find <name>` → harness/map.mjs (this repo)
 - C-14 [context, refresh, handoff, long] Refresh at the task boundary or ~120k tokens / 40 turns: hand back with done / failed / next / rules, a fresh session continues → harness/session-cap.mjs (this repo)

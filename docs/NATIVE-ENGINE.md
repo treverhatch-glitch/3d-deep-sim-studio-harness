@@ -144,7 +144,7 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   built (narrowing by whole runs, as before) when a name holds anything but letters, digits and `_ . + -`, when there
   are more than 40, or when the filter is over 3000 characters. A by-name run that says it ran no test (`No test
   matches the given testcase filter`, `Total tests: 0`) is an error, never a green: the check says so and goes on with
-  whole runs. Once the culprits are out, ONE whole check (as shards when `rules.shards` is set, kept shards reused) on
+  whole runs. 3.21: "no test" has two meanings. If the same filter has already run a test in this check, a tree that finds none lacks the lane that adds the failing tests: it counts as not red there (said in the log, kept as no green). If it has not, the filter runs once on the red batch tree: no test there either means it does not fit the runner (by-name off, as above), tests there mean it fits. Once the culprits are out, ONE whole check (as shards when `rules.shards` is set, kept shards reused) on
   the lanes left decides; a new failing test there is narrowed again the same way, and the target is asked about it
   by name. A lane is handed back only after a run shows the failing tests green without it, with the batch's whole
   run red with it; a batch is called green only by a whole check. The `engine.rules` event's `meta.filtered` and
@@ -995,7 +995,7 @@ The baseline from the crew's log (2026-10-31 to 2026-11-08): 67 land runs, 11 la
 320 minutes per landed lane; 16.4% passed; 25.4% refused or not run (495 minutes waiting, 16 of 17 for free memory);
 53% of the minutes in red runs; a passing run 101 minutes. No stage report and no rules check yet.
 
-Below it, the **design link**: the share of done tasks that trace to a Bible pillar, a kept layer, an approved idea
+Below it, the **design link**: the share of done tasks that trace to a Bible pillar, a kept layer
 or the owner's own ask (directly, or through the task they fix), the owner-asked and agent-proposed shares, and the
 done work by what it serves. It measures the link, not the quality: a pillar with no landed work, or a rising
 untraced share, is the Director's and the owner's signal. The same log: 57.3% of 358 done tasks traced, 7.8% asked

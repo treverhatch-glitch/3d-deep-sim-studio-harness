@@ -18,10 +18,11 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 const fileURLToPathOf = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 import { decodePng } from './png.mjs';
-import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
-import { gameCapture } from './visual-capture.mjs';
+import { readJson } from './fsafe.mjs';
+import { num, onPath as has } from './helpers.mjs';
+import { REPO_ROOT, emitEvent } from './event.mjs';
+import { gameCapture, proofDir } from './visual-capture.mjs';
 
-const num = (v, d) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 /**
  * The noise baseline. "before" is captured twice per camera (before/ and before-noise/), and a camera's change must
  * reach max(diffMin, noiseK x its measured noise) (STUDIO_VISUAL_NOISE_K, 2). The bar is capped
@@ -43,7 +44,7 @@ export function noiseBar(noise, limits = visualLimits()) {
   return { need: +need.toFixed(5), noise, tooNoisy: need > limits.noiseCap };
 }
 
-export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
+export { proofDir };
 
 /**
  * Which renderer drew a capture side: <side>.renderer.json (written through qa/chromium.mjs rendererReport,
@@ -54,8 +55,7 @@ export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'vi
 export const RENDERER_SUFFIX = '.renderer.json';
 const rendererFile = (sideDir) => `${path.resolve(sideDir)}${RENDERER_SUFFIX}`;
 export function rendererOf(sideDir) {
-  let r = null;
-  try { r = JSON.parse(fs.readFileSync(rendererFile(sideDir), 'utf8')); } catch { return null; }
+  const r = readJson(rendererFile(sideDir));
   if (!r || typeof r !== 'object') return null;
   const key = r.renderer ? String(r.renderer) : r.gpu ? `browser GPU flags ${r.gpu}` : null;
   return key ? { key, gpu: r.gpu || null, renderer: r.renderer || null } : null;
@@ -237,7 +237,6 @@ func _process(_d: float) -> bool:
 `;
 }
 
-const has = (bin) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, stdio: 'ignore' }).status === 0;
 
 /** Capture a Godot project's named cameras into outDir. Returns { ok, files, why, log }. */
 export function captureGodot(project, outDir, { cams = [], frames = 30, bin = process.env.STUDIO_GODOT || 'godot', timeoutMs = num(process.env.STUDIO_GODOT_TIMEOUT_MS, 300000) } = {}) {

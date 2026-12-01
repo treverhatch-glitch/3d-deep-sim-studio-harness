@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf } from './helpers.mjs';
 
 export const SPEC_DIR = (root = REPO_ROOT) => path.join(root, 'studio', 'vfx');
@@ -177,7 +177,7 @@ export async function checkEffect(spec, { url = null, task = null, log = console
     const contact = path.join(out, 'contact.png');
     await contactSheet(helper, spec, frames, contact);
     const report = { id: spec.id, at: new Date().toISOString(), ok: verdict.ok, checks: verdict.checks, url: pageUrl, frames: frames.map((f) => f.t), contact: path.relative(REPO_ROOT, contact).split(path.sep).join('/'), stats: { frames: stats.frames, seam: stats.seam ?? null, same: stats.same } };
-    fs.writeFileSync(path.join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+    writeJson(path.join(out, 'report.json'), report);
     if (task) {
       const dest = path.join(REPO_ROOT, 'studio', 'proof', task);
       fs.mkdirSync(dest, { recursive: true });

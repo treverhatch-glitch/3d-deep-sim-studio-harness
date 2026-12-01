@@ -14,6 +14,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { appendLine, readJson } from './fsafe.mjs';
+import { foldCase, realOrResolved } from './helpers.mjs';
 import { loadStudioEnvAtStart } from './dotenv.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -47,7 +48,7 @@ export const actor = (explicit = null) => explicit || process.env.STUDIO_AGENT |
 
 export const DEFAULT_EVENTS_FILE = path.join(STUDIO_STATE_DIR, 'events.jsonl');
 
-const realOr = (p) => { try { const r = fs.realpathSync.native(p); return process.platform === 'win32' ? r.toLowerCase() : r; } catch { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; } };
+const realOr = (p) => foldCase(realOrResolved(p));
 const boardMemo = new Map();
 /**
  * The checkout whose board this one writes to: REPO_ROOT itself, except in a lane copy (a folder at

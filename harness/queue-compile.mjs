@@ -14,19 +14,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
 import { changedPaths, rulesConfig } from './engine-rules.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
+import { heldAt } from './train-hold.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
-import { gitMax64 as git, numBlankDefault as num, short8 as short, stdoutOf as out } from './helpers.mjs';
+import { git, num, short8 as short, stdoutOf as out, engineFileOf } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const KEEP = 300;
-const cacheFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-compiled.json`);
-const stateFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-queue-compile.json`);
-const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
+const cacheFile = engineFileOf('compiled.json');
+const stateFile = engineFileOf('queue-compile.json');
 const treeOf = (repo, sha) => out(git(repo, 'rev-parse', `${sha}^{tree}`));
 const headOf = (repo, br) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${br}^{commit}`));
 const tasksOf = (ls) => ls.map((l) => l.task).join(', ');
@@ -131,7 +131,7 @@ export function doorCombined({ root, engine, s, lane, lanes, tip, chain, at, say
 // ---- after a landing: the waiting set compiled together once, off the train's path ----
 
 const liveState = (st) => Boolean(st?.pid) && st.state === 'running' && pidAlive(st.pid, st.identity);
-const waitingSet = (ut, root, engine, q) => { const w = ut.waitingOnTarget(root, engine, q); return q.filter((e) => !e.tag && !e.alone && !w.has(e.task)); };
+const waitingSet = (ut, root, engine, q) => { const w = ut.waitingOnTarget(root, engine, q); return q.filter((e) => !e.tag && !e.alone && !w.has(e.task) && !heldAt(root, e.task)); };
 
 /** After a train landed: start the child when the waiting set was not compiled on this target yet. The reason, or ''. */
 export async function recheckStart(root, engine = 'unity', { env = process.env } = {}) {

@@ -10,11 +10,12 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent } from './event.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { engineFileOf } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATE_KEYS = ['land', 'landMany', 'cwd', 'gateWorktree', 'folder'];
-const parallelFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-parallel.json`);
+const parallelFile = engineFileOf('parallel.json', 'train');
 
 /** Gate k's config (1: the engine's own keys; 2: engines.<x>.gates[0] over them), or null when gate k is not configured. */
 export function gateConfig(cfg = {}, k = 1) {
@@ -84,7 +85,7 @@ export async function setEngineParallel(root, { engine, on, by = '', why = '', e
   const reason = String(why || '').trim().slice(0, 300);
   const at = new Date(now).toISOString();
   fs.mkdirSync(path.dirname(parallelFile(root, engine)), { recursive: true });
-  writeAtomic(parallelFile(root, engine), `${JSON.stringify({ on, engine, by: who, at, why: reason }, null, 2)}\n`);
+  writeJson(parallelFile(root, engine), { on, engine, by: who, at, why: reason });
   try { emit({ type: `task.train.${engine}.parallel_${on ? 'on' : 'off'}`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'ok', msg: `${who} turned two ${engine} land runs at once ${on ? 'on' : 'off'}${reason ? `: ${reason}` : ''}`.slice(0, 600), meta: { engine, on, by: who, why: reason || null } }); } catch {}
   return { ok: true, message: on ? `Two ${engine} land runs at once are on: when a second gate is configured, the land script honours STUDIO_LAND_PROBE and the machine admits two runs, the search after a red runs two steps by name at once (npm run task -- train status --engine ${engine} says whether it is used).` : `Two ${engine} land runs at once are off: the train uses one gate.` };
 }

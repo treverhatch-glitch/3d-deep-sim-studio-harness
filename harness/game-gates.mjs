@@ -32,6 +32,7 @@ import { gateEnv, applyGateEnv } from './gate-env.mjs';
 import { clearRunner } from './train-focus.mjs';
 import { verifySkip, listPlan, skipFix } from './test-config-check.mjs';
 import { readJson } from './fsafe.mjs';
+import { isOff } from './helpers.mjs';
 
 const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
 
@@ -117,7 +118,7 @@ export function slowTierOf(game) {
 /** This run is the slow tier (STUDIO_GATE_TIER=slow, set by harness/slow-tier.mjs). */
 export const slowTierRun = (env = process.env) => /^slow$/i.test(String(env.STUDIO_GATE_TIER || ''));
 /** STUDIO_SLOW_TIER=off: no slow tier, every check and test runs in every verify. */
-export const slowTierOff = (env = process.env) => /^(off|0|false|no)$/i.test(String(env.STUDIO_SLOW_TIER || ''));
+export const slowTierOff = (env = process.env) => isOff(env.STUDIO_SLOW_TIER);
 
 /**
  * The perf test globs: STUDIO_PERF_TESTS (comma list; off: none), else studio/game.json "perfTests" (a list of globs,
@@ -125,7 +126,7 @@ export const slowTierOff = (env = process.env) => /^(off|0|false|no)$/i.test(Str
  */
 export function perfTestsOf(env = process.env, root = REPO_ROOT) {
   const split = (v) => String(v).split(',').map((x) => x.trim()).filter(Boolean);
-  if (env.STUDIO_PERF_TESTS !== undefined && String(env.STUDIO_PERF_TESTS).trim() !== '') return /^(off|0|false|no)$/i.test(String(env.STUDIO_PERF_TESTS).trim()) ? [] : split(env.STUDIO_PERF_TESTS);
+  if (env.STUDIO_PERF_TESTS !== undefined && String(env.STUDIO_PERF_TESTS).trim() !== '') return isOff(env.STUDIO_PERF_TESTS) ? [] : split(env.STUDIO_PERF_TESTS);
   try {
     const v = readJson(path.join(root, 'studio', 'game.json'), {}).perfTests;
     if (Array.isArray(v)) return v.filter((x) => typeof x === 'string').flatMap(split);
@@ -312,8 +313,8 @@ export function slowTierEnv(slowTier, gate, env = process.env) {
   return { STUDIO_TEST_EXCLUDE: [...new Set([...mine, ...slowTier.globs])].join(',') };
 }
 
-/** Related tests only (STUDIO_GATE_RELATED=on, or STUDIO_WHOLE_GAME=on). */
-export const relatedTestsOn = (env = process.env) => /^(on|1|true|yes)$/i.test(env.STUDIO_GATE_RELATED || '') || /^(on|1|true|yes)$/i.test(env.STUDIO_WHOLE_GAME || '');
+/** Related tests only (STUDIO_GATE_RELATED=on). */
+export const relatedTestsOn = (env = process.env) => /^(on|1|true|yes)$/i.test(env.STUDIO_GATE_RELATED || '');
 
 /** The files a landing re-check was told main brought in (STUDIO_GATE_INCOMING_FILE), or null (unknown: no filter). */
 export function readIncoming(env = process.env) {
@@ -431,8 +432,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
     if (!all.length) rows.push({ id: 'game:none', ok: false, required: true, why: `the game ${game.name} declares no checks: add ${game.root || `web/${game.name}`}/studio.gates.json or ${game.sim || '<game>/sim'}/qa.mjs` });
     // Related tests only. A gate may declare `related` (a command with {files}, such as "cd game/x && npx vitest
     // related --run --passWithNoTests {files}"): when the change is known and is only code files under the game, that
-    // runs instead of the whole suite; only when the whole suite still runs after landing (STUDIO_WHOLE_GAME=on) or
-    // STUDIO_GATE_RELATED=on says so.
+    // runs instead of the whole suite; only when STUDIO_GATE_RELATED=on says so.
     const relatedOn = relatedTestsOn();
     const prefix = `${game.root}/`;
     const changedHere = (changed || []).map((f) => String(f).replace(/\\/g, '/')).filter((f) => f.startsWith(prefix));
@@ -442,7 +442,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
     // The game's checks run with CI=true, so test runners never write or rewrite snapshots during a verify (updating
     // is a deliberate run with -u). STUDIO_GAME_GATE_CI=off leaves CI as it is. Code-loading NODE_OPTIONS, git
     // redirects and replace refs are dropped (harness/gate-env.mjs).
-    const env = gateEnv(/^(off|0|false|no)$/i.test(process.env.STUDIO_GAME_GATE_CI || '') ? process.env : { ...process.env, CI: 'true' });
+    const env = gateEnv(isOff(process.env.STUDIO_GAME_GATE_CI) ? process.env : { ...process.env, CI: 'true' });
     // The timeout is scaled for load, judged once the check has its slot (harness/heavy.mjs scaledTimeout): other heavy
     // work, other game checks, a high load average. Never below STUDIO_GAME_GATE_TIMEOUT_MS (600 s), at most
     // STUDIO_GAME_GATE_TIMEOUT_MAX_FACTOR (3) times it; the value used is printed and kept in the check's row, so a
@@ -571,7 +571,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       }
       const cmd = related ? g.related.replace('{files}', existing.map(q).join(' ')) : focused ? focused.cmd : g.command;
       curRelated = related || Boolean(focused);
-      if (related) log(`[game-gates] ${g.id}: only the tests related to the ${existing.length} changed file(s) (the whole suite runs in the whole-game check after landing)`);
+      if (related) log(`[game-gates] ${g.id}: only the tests related to the ${existing.length} changed file(s) (STUDIO_GATE_RELATED=on)`);
       let r = runOnce(cmd);
       // A focused run that fails without naming a failing test (it couldn't start, a bad path), or passes having run
       // nothing, says nothing about the question: the whole check runs instead.
@@ -589,7 +589,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       // A check killed for memory (heavy-budget.mjs oomSignature) runs once more (it queues for its gate
       // slot again), with a note, instead of counting red. STUDIO_HEAVY_OOM_RETRY=off: it counts as it is.
       let oomRetry = null;
-      const oom = /^(off|0|false|no)$/i.test(process.env.STUDIO_HEAVY_OOM_RETRY || '') ? '' : oomSignature(r);
+      const oom = isOff(process.env.STUDIO_HEAVY_OOM_RETRY) ? '' : oomSignature(r);
       if (oom) {
         console.error(`[game-gates] ${g.id}: died out of memory (${oom}): queued once more`);
         emitEvent({ type: 'heavy.oom_retry', agent: process.env.STUDIO_LOCK_OWNER || 'gates', status: 'warn', msg: `${g.id} died out of memory (${oom}); re-queued once`.slice(0, 400), meta: { gate: g.id, signature: oom } });

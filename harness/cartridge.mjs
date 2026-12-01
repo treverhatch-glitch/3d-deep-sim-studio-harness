@@ -1,7 +1,7 @@
 /**
  * harness/cartridge.mjs — load any cartridge by name and drive it the same way everywhere.
  *
- * Every gate, playtest, replay, golden check, balance sweep and closed loop goes through this file, so a new game only
+ * Every gate, playtest, replay, golden check, and balance sweep goes through this file, so a new game only
  * has to meet the contract in cartridges/README.md:
  * cartridges/<name>/index.mjs  createInitialState(seed, tuning?) · step(state, actions|null)
  *                              optional: invariants(state) · outcome(state) · hashState(state) · TUNING

@@ -78,7 +78,7 @@ log says "closed". `--json` has the same numbers (`landed`, `closedWithoutLandin
 
 Baseline from the same log: 67 land runs, 11 lanes landed, 320.3 land-run minutes per landed lane, 16.4% of land runs
 passed, 25.4% refused or not run (495.4 minutes waiting), 53% of the minutes in red runs, a passing run 101 minutes
-(median). Design link: 57.3% of 358 done tasks trace to a pillar, a kept layer, an approved idea or the owner's ask;
+(median). Design link: 57.3% of 358 done tasks trace to a pillar, a kept layer or the owner's ask;
 7.8% were asked for by the owner and 92.2% proposed by agents.
 
 ## A studio's own progress number (2.83)

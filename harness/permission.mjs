@@ -13,7 +13,8 @@ import path from 'node:path';
 import { proxyShell, mainCheckout } from './owner-proxy.mjs';
 import { parseStudioEnv } from './dotenv.mjs';
 import { betaActor, standInMay } from './beta-mode.mjs';
-import { readJsonOrNull as readJsonQuiet } from './helpers.mjs';
+import { readJson } from './fsafe.mjs';
+import { fileSafe } from './helpers.mjs';
 // 2.84 (q): the one rule for the owner's decisions a stand-in makes in beta mode (defined in beta-mode.mjs, beside readBeta).
 export { standInMay, STAND_IN_KINDS, recordStandInUse } from './beta-mode.mjs';
 
@@ -117,7 +118,7 @@ export function launchedRole(name, root = process.cwd()) {
   let main = root;
   try { main = mainCheckout(root); } catch { /* root as given */ }
   for (const r of new Set([root, main])) {
-    const s = readJsonQuiet(path.join(r, '.studio', 'agents', `${n.replace(/[^\w.-]/g, '_')}.json`));
+    const s = readJson(path.join(r, '.studio', 'agents', `${fileSafe(n)}.json`));
     if (s && String(s.role || '').trim()) return String(s.role).trim().toLowerCase();
   }
   const shape = n.match(/^(producer|director)(?:-|_|\d|$)/i);

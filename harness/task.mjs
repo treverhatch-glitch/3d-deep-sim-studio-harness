@@ -21,11 +21,11 @@ import { splitEolOnly, eolNote, splitPhantom, phantomNote } from './eol-only.mjs
 import { isGameCode } from '../scripts/check-function-size.mjs';
 import { summarize as summarizeVerdict, renderDecision } from './verdict-split.mjs';
 import { visualGate } from './visual-capture.mjs';
-import { readBible, crossedLayersIn, readIdea, writeIdea, latestReview, LAYERS } from './bible.mjs';
+import { readBible, crossedLayersIn, latestReview, LAYERS } from './bible.mjs';
 import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
-import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine } from './task-hold.mjs';
+import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine, plannerSplits } from './task-hold.mjs';
 import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
@@ -35,7 +35,7 @@ import { overlapCheck } from './task-overlap.mjs';
 import { engineTask as engineTaskOf, engineRepo, engineTarget, engineOfTrack, engineTrainVerdict as engineTrainVerdictOf, readTrack, defaultEngineTrack } from './engine-tracks.mjs';
 import { nativeEngine, webCodeNamed } from './native.mjs';
 /** Task types that are studio work, not a change to the game (no native-engine track by default). */
-const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'idea', 'playtest']);
+const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'playtest']);
 import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers.mjs';
 import { inferLaneFromText, engineLaneFromText, checkLane } from './lane-infer.mjs';
 import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
@@ -48,6 +48,7 @@ import { checkBreaker, isFailureNote, reasonKey, unblockTask } from './breaker.m
 import { parkIfOwnerOnly, ownerStepOfChecks, ownerStepForHandBack } from './owner-only.mjs';
 import { canaryEnd, recordCanary, modelFor } from './canary.mjs';
 import { claimActive, claimOwner } from './busy.mjs';
+import { stagedLanded } from './outside.mjs';
 import { restartSelf as restartTrain, drainLine } from './train-gate.mjs';
 import { startSummary, carryForward } from './carry.mjs';
 import { openPending } from './pending-review.mjs';
@@ -55,7 +56,7 @@ import { isDecider, propose, SIZE_CAP } from './proposed.mjs';
 import { attachTricks } from './cheatsheet.mjs';
 import { readBaseline, recordBaseline, setTrunk, trunkState, judgeRed } from './baseline.mjs';
 import { recordAlive } from './proc-identity.mjs';
-import { withFileLock, writeAtomic, readJson } from './fsafe.mjs';
+import { withFileLock, writeAtomic, readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { factsFor, splitFacts, recordGateRefusal } from './handback-facts.mjs';
 import { assetGateApplies, assetGateText, fileAssetHandoff } from './asset-gate.mjs';
 import { reviewsAtDone } from './asset-review.mjs';
@@ -66,7 +67,7 @@ import { capRefusal } from './round-cap.mjs';
 import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWords } from './attempts.mjs';
 import { pinRefusal } from './task-pin.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { gitInRootOf, readTextOrNull as read } from './helpers.mjs';
+import { gitInRootOf, readTextOrNull as read, isOn } from './helpers.mjs';
 
 // The board is the main checkout's (boardRoot): a hand-made lane copy has no link to main's studio/ and would read its own git snapshot.
 export const NEXT_FILE = path.join(boardRoot(), 'studio', 'NEXT.md');
@@ -379,7 +380,7 @@ export function readStop() {
 }
 export function setStop(by = 'owner', reason = '') {
   const s = { by, reason: String(reason || '').slice(0, 300), at: new Date().toISOString() };
-  writeAtomic(STOP_FILE, `${JSON.stringify(s, null, 2)}\n`);
+  writeJson(STOP_FILE, s);
   emitEvent({ type: 'studio.stopped', agent: by, to: 'producer', status: 'blocked', msg: `Studio stopped by ${by}${s.reason ? `: ${s.reason}` : ''}. No new tasks start until it resumes.` });
   return s;
 }
@@ -599,7 +600,7 @@ export function whoAmI(flags = {}, root = REPO_ROOT, env = process.env) {
 }
 
 /** Task types that are code work; their uncommitted game files are refused even with no claimed paths. */
-const CODE_TYPES = ['change', 'chore', 'bug', 'system', 'whole', 'balance', 'fun'];
+const CODE_TYPES = ['change', 'chore', 'bug', 'system', 'balance', 'fun'];
 
 /**
  * Only the lock owner can finish a claimed task, and only once the done-check for its type passes
@@ -753,13 +754,12 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
   }
   // Task done --check runs every cheap precondition and stops before the game gates (a missing full verify is reported).
   const VERIFY_LABEL = 'Full verify green after the last change';
-  const TRAIN_VERIFIED = new Set([VERIFY_LABEL, 'The verify ran on the whole game (--all), not scoped to your files']);
-  const blocking = check.checks?.length ? check.checks.filter((c) => !c.ok && !(checkOnly && c.label === VERIFY_LABEL) && !(trainCheck && TRAIN_VERIFIED.has(c.label))) : check.ok ? [] : [{ why: check.missing[0] }];
+  const blocking = check.checks?.length ? check.checks.filter((c) => !c.ok && !(checkOnly && c.label === VERIFY_LABEL) && !(trainCheck && c.label === VERIFY_LABEL)) : check.ok ? [] : [{ why: check.missing[0] }];
   if (!check.ok && !force && blocking.length) {
     // Name the check that blocks; exempt rows (the verify, under --train) are listed as covered, not open.
     const first = blocking[0];
     const blocker = first.label ? `${first.label}: ${first.why}` : first.why;
-    const exempt = (c) => !c.ok && trainCheck && TRAIN_VERIFIED.has(c.label);
+    const exempt = (c) => !c.ok && trainCheck && c.label === VERIFY_LABEL;
     emitEvent({ type: 'task.not_done', agent: agent || target.role, task: target.id, status: 'blocked', msg: `${target.id} not done yet: ${blocker}`.slice(0, 600) });
     return {
       error: 'not-done',
@@ -873,12 +873,12 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
   if (trainCheck) shrinkAtDone({ root: REPO_ROOT, task: target.id, agent });
   if (trainCheck) {
     const g = (...a) => { const r = spawnSync('git', a, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
-    return { trainReady: true, id: target.id, type: check.type, all: check.type === 'whole', head: g('rev-parse', 'HEAD'), tree: g('rev-parse', 'HEAD^{tree}'), branch: g('symbolic-ref', '--short', 'HEAD') };
+    return { trainReady: true, id: target.id, type: check.type, head: g('rev-parse', 'HEAD'), tree: g('rev-parse', 'HEAD^{tree}'), branch: g('symbolic-ref', '--short', 'HEAD') };
   }
 
   // The studio game's own checks and, in a Godot project, the engine gate. STUDIO_DONE_GAME_GATES=skip turns it off.
   if (extEngine && !force && process.env.STUDIO_DONE_GAME_GATES !== 'skip') console.log(`[task done] ${target.id} is a ${extEngine.engine} pass in its own repo: the studio game's checks don't judge it; its ${extEngine.engine} land run does`);
-  // A direction, review, docs, idea, research or study task whose lane changes no game code skips the game's checks
+  // A direction, review, docs, research or study task whose lane changes no game code skips the game's checks
   // (done-check.mjs skipGameChecks).
   const noGame = (() => {
     if (force || extEngine || process.env.STUDIO_DONE_GAME_GATES === 'skip') return null;
@@ -1222,6 +1222,7 @@ function afterClose(target, agent, { msg, meta }) {
   emitEvent({ type: 'task.done', agent: agent || target.role, task: target.id, status: 'done', to: 'producer', msg, ...(Object.keys(meta).length ? { meta } : {}) });
   try { canaryEnd(target.id, 'cheated', { agent: agent || target.role }); } catch { /* a record, never a blocker */ }
   assetHandoffAfterLanding(target.id, agent); // 2.67.1 (j)
+  stagedLanded(target.id); // 3.20 (a): the staged outside files it integrated are in game
   if (taskType(target) === 'rescue') { try { applyRescue(target, { by: agent || 'rescue' }); } catch { /* the rescue's own record stays */ } }
   else { try { closeRescuesFor(target.id, { by: agent || target.role || 'harness', why: 'has landed', board: { parseNextQueue, dropTask } }); } catch { /* 2.60.1 (B-39): the watchdog's pass sweeps it */ } }
   joinWaveIfGameplay(target, agent || target.role);
@@ -1281,7 +1282,7 @@ async function queueLaneForTrain(targetId, flags, noopFlag, { kick = false, forc
   const predicted = await predictAtQueue(pre, who);
   if (predicted.refuse) { console.error(predicted.refuse); return 1; }
   const { enqueue } = await import('./train.mjs');
-  const e = enqueue(mainRoot(), { task: pre.id, agent: who, dir: REPO_ROOT, branch: pre.branch, head: pre.head, all: pre.all, note: typeof flags.note === 'string' ? flags.note : '', ...(predicted.after ? { after: predicted.after } : {}), ...(forced?.ok ? { forced: { by: forced.by, file: forced.file, reason: String(forced.reason || '').slice(0, 300) } } : {}) });
+  const e = enqueue(mainRoot(), { task: pre.id, agent: who, dir: REPO_ROOT, branch: pre.branch, head: pre.head, note: typeof flags.note === 'string' ? flags.note : '', ...(predicted.after ? { after: predicted.after } : {}), ...(forced?.ok ? { forced: { by: forced.by, file: forced.file, reason: String(forced.reason || '').slice(0, 300) } } : {}) });
   if (forced?.ok) { try { const bm = await import('./beta-mode.mjs'); const si = bm.standInMay('force', { by: who || '' }); if (si.ok) bm.recordStandInUse(si, { kind: 'force', task: pre.id, msg: `${si.who} queued ${pre.id} forced for the merge train (force approval ${forced.file})`, why: forced.reason }); } catch { /* logged by the approval */ } }
   for (const l of predicted.lines || []) console.log(l);
   emitEvent({ type: 'task.train.queued', agent: who, task: pre.id, to: 'producer', msg: `${pre.id} is checked and waits for the next merge train (${pre.branch} at ${String(pre.head).slice(0, 8)})`, meta: { head: pre.head, branch: pre.branch, ...(kick ? { viaDone: true } : {}) } });
@@ -1581,8 +1582,7 @@ export function reopenTask(taskId, reason = '', agent = PRODUCER_NAME()) {
 /**
  * The Game Bible's rules for new tasks. No Bible: everything is allowed. With one, build tasks (type "change") wait
  * until a person signs it (--prototype throwaways excepted), name their phase (--phase 1|2|3, which must be open), say
- * what they serve (--serves pillar:<name> or layer:<kept layer>) or come from an approved idea, and can't touch a
- * crossed-out layer. Any task with --idea needs that idea approved. Warns when the Director hasn't reviewed lately.
+ * what they serve (--serves pillar:<name> or layer:<kept layer>), and can't touch a crossed-out layer. Warns when the Director hasn't reviewed lately.
  */
 /** Existing files or folders named in a --scope text (a/b/c.js), used as the lane when none is given. A region (a/sim.ts#symbol) is kept. */
 function scopePaths(text) {
@@ -1616,11 +1616,6 @@ function splitChild(parentId, text = '') {
 export function gateTask({ title, role = 'builder', meta = {} }) {
   const b = readBible();
   const warnings = [];
-  if (meta.idea) {
-    const idea = readIdea(meta.idea);
-    if (!idea) return { ok: false, message: `No idea ${meta.idea} on the Idea Board.` };
-    if (!['approved', 'scheduled'].includes(idea.stage)) return { ok: false, message: `${meta.idea} is "${idea.stage}". Ideas go captured, shaped, placed, then approved by the Director before they become work (npm run idea -- show ${meta.idea}).` };
-  }
   // A builder's code task from `task add` names its folders (--lane/--paths/--part) or they are worked out from its
   // title; else it would count as "the whole game" and stop every other builder. All missing flags are named at once.
   const buildTask = ['change', 'system'].includes(taskType({ title, role }));
@@ -1646,12 +1641,12 @@ export function gateTask({ title, role = 'builder', meta = {} }) {
   const pillarOk = /^pillar:/i.test(serves) && (b.pillars || []).some((p) => p.name.toLowerCase().startsWith(serves.slice(7).trim().toLowerCase()) && serves.slice(7).trim());
   const layerId = /^layer:/i.test(serves) ? serves.slice(6).trim() : null;
   const layerOk = layerId && b.layers?.[layerId]?.answer === 'yes';
-  const servesBad = !pillarOk && !layerOk && !meta.idea;
+  const servesBad = !pillarOk && !layerOk;
   if (phaseBad || servesBad || laneMissing) {
     const kept = LAYERS.filter((l) => b.layers?.[l.id]?.answer === 'yes').map((l) => `layer:${l.id}`);
     const parts = [];
     if (phaseBad) parts.push('--phase 1 (early) | 2 (mid) | 3 (endgame): which part of the game it is for');
-    if (servesBad) parts.push(`--serves ${[...(b.pillars || []).map((p) => `pillar:${p.name}`), ...kept].slice(0, 6).join(' | ')} (or --idea <approved idea>)${layerId && b.layers?.[layerId]?.answer === 'no' ? `; ${layerId} is crossed out` : ''}`);
+    if (servesBad) parts.push(`--serves ${[...(b.pillars || []).map((p) => `pillar:${p.name}`), ...kept].slice(0, 6).join(' | ')}${layerId && b.layers?.[layerId]?.answer === 'no' ? `; ${layerId} is crossed out` : ''}`);
     if (laneMissing) parts.push(LANE_FLAG);
     return { ok: false, message: parts.length === 1 && phaseBad ? 'Build tasks say which part of the game they are for: --phase 1 (early), 2 (mid) or 3 (endgame).' : parts.length === 1 && servesBad ? `Say what this serves: ${parts[0]}.` : `Missing flag${parts.length > 1 ? 's' : ''}:\n${parts.map((x) => `  ${x}`).join('\n')}` };
   }
@@ -1804,10 +1799,6 @@ function addTaskInner({ title, role = 'builder', priority = 'P1', agent = PRODUC
     } catch {
     }
   }
-  if (meta.idea) {
-    const idea = readIdea(meta.idea);
-    writeIdea({ ...idea, stage: 'scheduled', tasks: [...new Set([...(idea.tasks || []), newTask.id])], history: [...(idea.history || []), { stage: 'scheduled', at: new Date().toISOString(), by: agent, note: newTask.id }] });
-  }
   const extra = { ...(split?.id ? { split: split.id } : {}), ...(tricks ? { tricks } : {}) };
   return gate.warnings.length ? { ...newTask, ...extra, warnings: gate.warnings } : { ...newTask, ...extra };
 }
@@ -1827,10 +1818,7 @@ function recordEngineTaskAtAdd(id, meta = {}) {
     let all = {};
     try { all = JSON.parse(fs.readFileSync(f, 'utf8')) || {}; } catch { all = {}; }
     all[id] = { ...rec, at: new Date().toISOString() };
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    const tmp = `${f}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`);
-    fs.renameSync(tmp, f);
+    writeJson(f, all);
   } catch { /* the task.added event still carries the track */ }
 }
 
@@ -1914,6 +1902,8 @@ export function reportUsage(task, agent, spec) {
   for (const u of p.list) emitEvent({ type: 'usage.reported', agent: agent || 'unknown', task, model: u.model, provider: 'self-report', tokensIn: u.tokensIn, tokensOut: u.tokensOut, msg: `${agent || 'an agent'} reported ${u.tokensIn} in / ${u.tokensOut} out on ${u.model} for ${task} (untracked: outside the harness)`, meta: { tracked: false, source: 'self' } });
   return { ok: true, list: p.list };
 }
+
+export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
   const flags = { _: [] };
@@ -2001,7 +1991,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         const run = await b.runningDones();
         if (!run.length) { console.log('No task done is running.'); process.exit(0); }
         if (Date.now() - t0 > max) { console.error(`Still running after ${Math.round(max / 60000)} min: ${run.map((x) => x.task).join(', ')}`); process.exit(1); }
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.STUDIO_DRAIN_POLL_MS ?? 10000));
+        sleepMs(Number(process.env.STUDIO_DRAIN_POLL_MS ?? 10000));
       }
     }
     const d = await b.readDrain(); const run = await b.runningDones();
@@ -2012,7 +2002,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'list') {
     // In a launched session (STUDIO_COMPACT_OUTPUT=on) or with --mine: only this agent's tasks; --all prints the whole board.
     const holds = readHolds();
-    if (!flags.all && (flags.mine || /^(on|1|true|yes)$/i.test(process.env.STUDIO_COMPACT_OUTPUT || ''))) {
+    if (!flags.all && (flags.mine || isOn(process.env.STUDIO_COMPACT_OUTPUT))) {
       const role = typeof flags.role === 'string' ? flags.role : process.env.STUDIO_ROLE || null;
       const n = Number(flags.limit || 8);
       const slim = (t) => ({ id: t.id, title: t.title, role: t.role, priority: t.priority, ...(progress(itemsOf(t.id, holds)) ? { checklist: progress(itemsOf(t.id, holds)) } : {}) });
@@ -2359,7 +2349,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
           // It rides along with lanes already queued for the next train; only this lane's result is the caller's.
           // Wait for a running train: STUDIO_TRAIN_LOCK_WAIT_MIN (older name STUDIO_TRAIN_WAIT_MIN), 120.
           const lockWait = Number([process.env.STUDIO_TRAIN_LOCK_WAIT_MIN, process.env.STUDIO_TRAIN_WAIT_MIN].map((v) => String(v ?? '').trim()).find((v) => v !== '' && Number.isFinite(Number(v))) ?? 120);
-          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, all: pre.all, prechecked: true, note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !/^(off|0|false|no)$/i.test(String(process.env.STUDIO_TRAIN_RIDE_ALONG || '')), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
+          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, prechecked: true, note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !/^(off|0|false|no)$/i.test(String(process.env.STUDIO_TRAIN_RIDE_ALONG || '')), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
           const others = r.landed.filter((t) => t !== pre.id);
           if (others.length) console.error(`[task done] ${others.join(', ')} rode along in the same train (queued lanes) and landed too.`);
           const mine = (list) => (list || []).find((x) => x.task === pre.id);
@@ -2396,8 +2386,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
-      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
       process.exit(2);
     }
     const tr = await import('./train.mjs');
@@ -2460,6 +2450,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       try { back = pauseTask(tid, entry.agent || null, `Taken out of ${which} by ${by}; nothing failed. Start it again and queue it with task done ${tid} --train.`, { force: true, cause: 'person' }); } catch { back = null; }
       console.log(`${tid} is out of ${which}${back && !back.error ? ' and handed back: it can be started again' : ''}.`);
       process.exit(0);
+    }
+    // 3.20 (h): `train hold <ID> --why "…" [--until <time|2h|30m>] --by <name> [--engine <x>]` and its release (harness/train-hold.mjs).
+    if (arg1 === 'hold' || (arg1 === 'release' && (await import('./train-hold.mjs')).hasHold(mainRoot(), flags._[2]))) {
+      const th = await import('./train-hold.mjs');
+      const r = arg1 === 'hold' ? await th.holdLane(mainRoot(), { task: flags._[2], engine: typeof flags.engine === 'string' ? flags.engine : null, why: flags.why, until: flags.until ?? null, by: flags.by }) : await th.releaseLane(mainRoot(), { task: flags._[2], by: flags.by });
+      (r.ok ? console.log : console.error)(r.message);
+      process.exit(r.ok ? 0 : 1);
     }
     if (arg1 === 'release') {
       const tid = flags._[2];
@@ -2808,7 +2805,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         console.error('--until takes a task id (T-011) or a time (2026-10-22T09:00).');
         process.exit(1);
       }
-      console.log(`${arg1} is blocked until ${u}.${/^[A-Z]+-\d+$/.test(u) ? '' : ` npm run task -- unblock ${arg1} --by <name> clears it sooner.`}`);
+      console.log(`${arg1} is blocked until ${u}.${/^[A-Z]+-\d+$/.test(u) ? '' : ` A queued lane of it stays out of trains meanwhile; npm run task -- unblock ${arg1} --by <name> clears it sooner (npm run task -- train hold keeps a lane off trains while builders work).`}`);
     } else {
       const folders = flags._.slice(2);
       const folder = folders.join(',');
@@ -2902,7 +2899,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     const ids = flags.all ? 'all' : flags._.slice(1).join(',').split(/[,\s]+/).filter(Boolean);
     const ptype = typeof flags.type === 'string' ? flags.type.toLowerCase() : '';
-    if (ptype && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'idea', 'system'].includes(ptype)) { console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs, idea or system.`); process.exit(1); }
+    if (ptype && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'system'].includes(ptype)) { console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs or system.`); process.exit(1); }
     const set = { ...(ptype ? { type: ptype } : {}), ...(flags.phase !== undefined ? { phase: Number(flags.phase) } : {}), ...(typeof flags.serves === 'string' ? { serves: flags.serves } : {}) };
     const r = promote(ids, { by: typeof flags.by === 'string' ? flags.by : actor(), drop: flags.drop ? String(flags.drop).split(',') : [], addTask, set });
     if (!r.ok) {
@@ -2920,12 +2917,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
     }
     if (!title) {
-      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs|idea] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--idea I-001] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
+      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
       process.exit(1);
     }
+    const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));
+    if (unknown.length) {
+      const { closestSetting } = await import('./env-reload.mjs');
+      const near = (k) => { const c = closestSetting(k, [...ADD_FLAGS]); return c ? ` (did you mean --${c}?)` : ''; };
+      console.error(`Not queued. Unknown option${unknown.length > 1 ? 's' : ''} for task add: ${unknown.map((k) => `--${k}${near(k)}`).join(', ')}. Nothing is silently dropped: see npm run task -- add --help.`);
+      process.exit(1);
+    }
+    const addNote = typeof flags.note === 'string' ? flags.note.trim() : '';
+    if (flags.note !== undefined && addNote.length < 3) { console.error('Not queued. --note takes the first note of the task, 3+ characters: --note "<what the builder should know>".'); process.exit(1); }
+    const noteBy = typeof flags.agent === 'string' ? flags.agent : actor();
+    const noteNo = addNote ? (await import('./conductor.mjs')).noteRefusal({ by: noteBy }) : '';
+    if (noteNo) { console.error(`Not queued. --note: ${noteNo}`); process.exit(1); }
     const type = typeof flags.type === 'string' ? flags.type.toLowerCase() : '';
-    if (type && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'idea', 'system'].includes(type)) {
-      console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs, idea or system.`);
+    if (type && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'system'].includes(type)) {
+      console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs or system.`);
       process.exit(1);
     }
     const prefix = type && !title.toLowerCase().startsWith(type) ? `${type[0].toUpperCase()}${type.slice(1)}: ` : '';
@@ -2970,14 +2979,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     // 3.00 (b): a child of a split (--split-of) takes its parent's priority, track and lane unless it sets them.
-    const inherit = typeof flags['split-of'] === 'string' ? splitChild(flags['split-of'], [title, flags.why].filter((x) => typeof x === 'string').join(' ')) : null;
+    // A planner session pinned to a split task files parts of the task it splits; naming the planner's own task means that task.
+    const splitOf = (() => {
+      const named = typeof flags['split-of'] === 'string' ? flags['split-of'] : null;
+      const planned = (id) => readRecentEvents(20000).filter((e) => e.type === 'task.added' && e.task === id).pop()?.meta?.splits || null;
+      const parent = named ? planned(named) || named : plannerSplits();
+      return parent && splitChild(parent) ? parent : named;
+    })();
+    const inherit = splitOf ? splitChild(splitOf, [title, flags.why].filter((x) => typeof x === 'string').join(' ')) : null;
     if (inherit) {
       const took = [];
       if (!flags.priority) { flags.priority = inherit.priority; took.push(`priority ${inherit.priority}`); }
       if (typeof flags.track !== 'string' && inherit.track) { flags.track = inherit.track; took.push(`track ${inherit.track}`); }
       if (typeof flags.scope !== 'string' && inherit.scope) flags.scope = inherit.scope;
       if (typeof flags.lane !== 'string' && typeof flags.paths !== 'string' && inherit.lane) { flags.lane = inherit.lane; took.push(`lane ${inherit.lane}`); }
-      if (took.length) console.log(`A part of ${flags['split-of']}: it takes its ${took.join(', ')}.`);
+      if (took.length) console.log(`A part of ${splitOf}: it takes its ${took.join(', ')}.`);
     }
     // An engine-porter task with no --track gets the studio's only engine (else refused with the list).
     const roleFlag = flags.role || 'builder';
@@ -3044,7 +3060,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         ...(causedBy ? { causedBy } : {}),
         ...(flags.phase !== undefined ? { phase: Number(flags.phase) } : {}),
         ...(typeof flags.serves === 'string' ? { serves: flags.serves } : {}),
-        ...(typeof flags.idea === 'string' ? { idea: flags.idea } : {}),
         ...(typeof flags.part === 'string' ? { part: flags.part } : {}),
         requireLane: true,
         ...(typeof flags.lane === 'string' && ['all', '.', './'].includes(flags.lane.trim()) ? { wholeGame: true } : typeof flags.lane === 'string' ? { lane: flags.lane.replace(/\/+$/, '') } : {}),
@@ -3065,7 +3080,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         ...(flags.mechanic ? { mechanic: true } : {}),
         ...(type ? { type } : {}),
         ...(typeof flags.why === 'string' ? { why: flags.why } : {}),
-        ...(typeof flags['split-of'] === 'string' ? { splitOf: flags['split-of'] } : {}),
+        ...(splitOf ? { splitOf } : {}),
         ...(flags['vision-fix'] !== undefined ? { visionFix: true, visionWhy: String(flags.why).trim().slice(0, 300) } : {}),
       },
     });
@@ -3078,6 +3093,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     if (listItems.length && created.id && !created.duplicate) console.error(changeChecklist(created.id, 'add', listItems, { by: typeof flags.agent === 'string' ? flags.agent : actor() }).message);
+    if (addNote && created.id && !created.duplicate) {
+      const nr = (await import('./conductor.mjs')).addConductorNote(created.id, addNote, { by: noteBy });
+      console.error(nr.ok ? `note: first note kept on ${created.id} (shown in its brief).` : `note: --note not kept: ${nr.why}`);
+    }
     if (canaryWhy && created.id && !created.duplicate) recordCanary(created.id, canaryWhy, typeof flags.agent === 'string' ? flags.agent : actor());
     for (const w of created.warnings || []) console.error(`note: ${w}`);
     if (startFor && created.started) console.error(`Started ${created.id} for ${startFor}${created.brief ? `. Your brief: ${created.brief}` : ''}`);

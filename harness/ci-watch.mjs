@@ -15,7 +15,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { routeNow } from './threads.mjs';
-import { flagOf, sleepSync as sleep } from './helpers.mjs';
+import { flagOf, gitOut } from './helpers.mjs';
+import { sleepMs as sleep } from './fsafe.mjs';
 
 export const CI_FILE = () => path.join(STUDIO_STATE_DIR, 'ci-watch.json');
 // STUDIO_GH may be a command line ("node fake-gh.mjs"); the arguments here never hold spaces or quotes.
@@ -46,7 +47,7 @@ function jobsOf(id) {
 }
 
 export function watchCi({ sha, timeoutMin = 60, pollSec = 30 } = {}) {
-  sha = sha || spawnSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim();
+  sha = sha || gitOut(REPO_ROOT, 'rev-parse', 'HEAD');
   const rec = { sha, startedAt: new Date().toISOString(), state: 'watching', first: null, rerun: null };
   const save = () => {
     fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true });

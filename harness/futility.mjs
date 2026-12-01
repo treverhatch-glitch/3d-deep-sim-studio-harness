@@ -15,7 +15,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { weightedTokens, cacheReadWeight } from './token-weight.mjs';
 import { emitSampled } from './telemetry.mjs';
 import { readJson } from './fsafe.mjs';
-import { numTrimDefault as num, tsMs as ts } from './helpers.mjs';
+import { num, tsMs as ts, readJsonl } from './helpers.mjs';
 
 const STATE = () => path.join(STUDIO_STATE_DIR, 'futility.json');
 export const FUTILITY_LOG = () => path.join(STUDIO_STATE_DIR, 'futility-log.jsonl');
@@ -32,9 +32,7 @@ export const futilityAutoMinShadow = (env = process.env) => Math.max(1, Math.rou
 export const futilityMinN = (env = process.env) => Math.max(1, Math.round(num(env.STUDIO_FUTILITY_MIN_N, 20)));
 
 /** The shadow log's records (.studio/futility-log.jsonl), oldest first. */
-export function readShadowLog(file = FUTILITY_LOG()) {
-  try { return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
-}
+export const readShadowLog = (file = FUTILITY_LOG()) => readJsonl(file);
 
 /**
  * PU-62: should `auto` enforce the cap for `type`? Pure. norms: successNorms(); log: the shadow records. Only records made in

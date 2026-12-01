@@ -1,6 +1,6 @@
 {
   "name": "3d-deep-sim-studio-harness",
-  "version": "3.1.0",
+  "version": "3.2.1",
   "description": "Agent-agnostic, file-based workflow harness for deep simulation games: pure sim cartridges, seed + tick replay, 64-bit golden hashes, locks, gates, a closed QA loop and a zero-token War Room.",
   "type": "module",
   "license": "UNLICENSED",
@@ -10,11 +10,9 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "brief": "node harness/prepare-brief.mjs",
-    "closed-loop": "node harness/closed-loop.mjs",
     "task": "node harness/task.mjs",
     "approve": "node harness/approve.mjs",
     "harness-health": "node harness/health.mjs",
-    "whole-game": "node harness/whole-game.mjs",
     "reach": "node harness/reachability.mjs",
     "next": "node harness/task.mjs next",
     "status": "node harness/brief-status.mjs",
@@ -32,7 +30,6 @@
     "intake": "node harness/intake.mjs",
     "bible": "node harness/bible.mjs",
     "director": "node harness/director.mjs",
-    "idea": "node harness/ideas.mjs",
     "ref": "node harness/refs.mjs",
     "asset": "node harness/assets.mjs",
     "rehearse": "node harness/rehearsal.mjs",

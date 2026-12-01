@@ -13,16 +13,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { emitEvent } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 import { mainRoot, inLaneCopy } from './worktree.mjs';
-import { OWNER_PUB_REL, ownerKeyPath, verifyApproval, OWNER_KEY_HOWTO } from './approve.mjs';
+import { OWNER_PUB_REL, verifyApproval, OWNER_KEY_HOWTO } from './approve.mjs';
+import { ownerKeyPath } from './owner-proxy.mjs';
 import { WORKER_NAME } from './permission.mjs';
 import { agentLikeName } from './agent-env.mjs';
 import { DEFAULT_TIER_RULES } from './tiers.mjs';
 import { readJson } from './fsafe.mjs';
-import { shortIso16 as short, strList as strs } from './helpers.mjs';
+import { git, shortIso16 as short, strList as strs } from './helpers.mjs';
 
 export const POLICY_REL = 'studio/policy.json';
 export const PROPOSAL_REL = '.studio/policy-proposal.json';
@@ -42,7 +42,6 @@ export const NEVER_ACTIONS = { 'delete-lanes': ['janitor-lanes'], deletes: ['jan
  */
 export const NEVER_RELEASE_RULES = ['protected', 'harness', 'test-deleted', 'golden-deleted', 'regression-deleted', 'irreversible', 'upgrade', 'config-proposal-protected', 'silencer', 'config-proposal-silencer'];
 
-const git = (root, ...args) => spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 export const policyBody = (d) => { const { signature, ...rest } = d || {}; return rest; };
 
 export function ownerPub(root) {

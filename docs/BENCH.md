@@ -7,11 +7,15 @@ engine train of a harness checkout through a made-up busy day and says how many 
 npm run bench:train                                    # this checkout, qa/bench/busy-day.json
 npm run bench:train -- --against ../harness-2.99       # the older release first, this one second, and the difference
 npm run bench:train -- --profile qa/bench/quick.json   # a short run (about 2 minutes): does the bench still work?
+npm run bench:train -- --profile qa/bench/hard-day.json --compare ../harness-3.1,.   # two checkouts, side by side
 ```
 
 Options: `--profile <file>`, `--harness <checkout>` (the one to measure, default this one), `--against <checkout>` (the
 baseline), `--scale <real ms per simulated minute>`, `--hours <simulated hours of arrivals>`, `--seed <n>`, `--logs <dir>`
-(keep each train's log there; the temp studio is removed), `--json`.
+(keep each train's log there; the temp studio is removed), `--json`, `--compare <a>,<b>` (two checkouts one after the other,
+`a` first), `--out <dir>` (default `.studio/bench-train`) and `--resume`. Each checkout's result is written to `--out` as it
+finishes; after a stop (a 2-hour wall-clock limit, say) `--resume` with the same profile, scale, hours and seed keeps the
+finished sides and runs the rest. A side that was cut off starts again from its beginning.
 A checkout needs its `node_modules` (`npm ci` there). Each run builds its studio in a temp folder and removes it.
 
 ## What it does
@@ -29,7 +33,11 @@ A checkout needs its `node_modules` (`npm ci` there). Each run builds its studio
 The land run, the compile check and the rules tests are stand-ins: small scripts that sleep for the profile's minutes and
 then pass, or fail a named test for a lane the profile made red. The train's own code decides everything else: batches,
 boarding, the compile search, which rules shards run or are kept, the check ahead, land parts, bisects and hand-backs.
-The stand-in land run commits its merge only when it is green, as a real land script must
+The stand-in land run speaks a real land script's contract: `STUDIO_LAND_ONLY=compile`, `STUDIO_LAND_PROBE=1` (lands
+nothing, prints `[land-probe] honoured`), `STUDIO_LAND_RETRY_TESTS` (only those tests: a run by name, a quarter of the land
+time unless `minutes.byName` says) and `STUDIO_QUARANTINE` (those tests are left out; prints `[quarantine] honoured`).
+Before 3.20's bench the stand-in ignored the names and never printed the probe line, so by-name steps did not happen: a
+run made then does not compare with a later one. The stand-in land run commits its merge only when it is green, as a real land script must
 (`docs/ENGINE-TRACKS.md`). Until 3.10's last day it committed first and reset on red, so a lane that arrived during a
 land run was cut from a target that held the whole unlanded batch, red lanes included, and failed later with another
 lane's test. Every run made before that fix counted such lanes as red: their numbers are not comparable with later ones.
@@ -42,6 +50,33 @@ lane's test. Every run made before that fix counted such lanes as red: their num
   `Min` or `Hours`. Some times are fixed in the code and cannot be scaled (below).
 - The harness's own work (git, files, Node starting) runs in real time. At 3000 ms per simulated minute, 3 real seconds
   look like 1 simulated minute. The report shows it as "harness overhead s per train".
+
+## Where the minutes went
+
+The report gives, in total and for each train, simulated minutes by step: rules check (first run), rules narrowing, rules
+re-check after a drop, compile, land runs (full), land runs (by name), and the harness's own time, plus how many land,
+compile and rules runs were made. It is read from the stand-ins' own run log (`runs.jsonl`: kind, whether by name, the
+lane numbers in the tree), so it works on an old checkout too. A rules run is the first check when it holds the train's
+biggest lane set, the re-check when it holds that set without lanes the train handed back, narrowing otherwise. Where runs
+overlap (shards at once, a check ahead beside a land run) a minute goes to the first step of this list: land full, land
+by name, compile, rules first, rules re-check, rules narrowing. The steps and the harness's time add up to the train's time.
+The rows "target checks" and "timeout retries" count the train's own events of those names (a checkout without them shows 0).
+
+## Hard days: what the real studio met
+
+`qa/bench/hard-day.json` extends `busy-day` with three scenarios; all are off in `busy-day`:
+
+- `targetRedAt` (hour), `targetFixedAt` (hour, default never): from then on the test `Target.broken` is red on the target
+  itself: every full land run fails it, and so does a run by name that asks for it, also on the target alone.
+- `timeoutFlake: { test, rate }`: the test fails by a time limit (`Test exceeded Timeout value of 5000ms`) in that share
+  of the full land runs and of the rules runs of the `Rest.` shard, and passes when run by name.
+- `clashPairs: n`: n pairs of neighbouring lanes that compile alone and not together. The done-time check and a lane's own
+  compile pass at once; the queue door's compile of the queue with the lane, a train's compile and a land run fail on a tree
+  that holds both lanes and name the later lane's file. A lane the door refuses is counted ("refused at the queue door").
+  A lane cut after its partner landed is written against it and does not clash.
+
+`rules.byName` is set in `hard-day`, so rules narrowing can run by test name. `tiny.json` and `tiny-target-red.json`,
+`tiny-flake.json`, `tiny-clash.json` are the same scenarios on a ten-lane day of a few real minutes.
 
 ## Reading the report
 
@@ -75,6 +110,7 @@ changes some keys. The keys:
 - `folders`: the engine repo's folders. `classes`: `{ name, share, paths }`, the kinds of lanes and where they write.
 - `arrivalMin`: `[lo, hi]` simulated minutes between two lanes.
 - `minutes`: `shards` (a rules filter to `[lo, hi]` minutes), `compile` and `land`.
+- `targetRedAt`, `targetFixedAt`, `timeoutFlake`, `clashPairs`: the scenarios above.
 - `red`: the share of lanes red in `land`, `compile` or (rules lanes only) `rules`.
 - `config`: `engines.<x>` settings in simulated minutes. The bench adds the land, rules and compile commands.
 - `versions`: `{ "<version prefix>": { settings } }`, merged over `config` for a harness whose version starts with the

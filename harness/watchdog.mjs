@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { writeAtomic } from './fsafe.mjs';
+import { readJson, writeAtomic, writeJson } from './fsafe.mjs';
+import { tsMs as ts, fileSafe } from './helpers.mjs';
 import { postAsk, closeStaleAsks } from './ask-post.mjs';
 import { reloadEnvIfChanged } from './env-reload.mjs';
 import { landings } from './landings.mjs';
@@ -24,11 +25,7 @@ const ENGINE_QUEUED = /^task\.train\.[a-z][a-z0-9-]{1,30}\.queued$/;
 
 export const WATCHDOG_FILE = path.join(STUDIO_STATE_DIR, 'watchdog.json');
 export function readWatchdog() {
-  try {
-    return { on: false, ...JSON.parse(fs.readFileSync(WATCHDOG_FILE, 'utf8')) };
-  } catch {
-    return { on: false };
-  }
+  return { on: false, ...readJson(WATCHDOG_FILE, {}) };
 }
 export function watchdogLimits(env = process.env) {
   const n = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== '' ? Number(v) : d);
@@ -37,7 +34,7 @@ export function watchdogLimits(env = process.env) {
 export function setWatchdog(on, by) {
   if (!by) return { ok: false, message: 'Say who: --by <name>.' };
   const w = { ...readWatchdog(), on: Boolean(on), by, at: new Date().toISOString() };
-  writeAtomic(WATCHDOG_FILE, `${JSON.stringify(w, null, 2)}\n`);
+  writeJson(WATCHDOG_FILE, w);
   emitEvent({ type: 'watchdog.switch', agent: by, to: 'producer', msg: `Watchdog ${on ? 'on' : 'off'} (${by})${on ? ': unanswered refresh checks hand off, looping tasks park, an idle studio stops' : ''}` });
   return { ok: true, watchdog: w };
 }
@@ -50,7 +47,6 @@ export function setWatchdog(on, by) {
 export function idleStopReason(now, { events = [], lim = watchdogLimits(), w = {}, auto = false, supervisorStartedAt = 0 } = {}) {
   if (!(lim.idleHours > 0)) return null;
   const win = now - lim.idleHours * 3600000;
-  const ts = (e) => Date.parse(e.ts) || 0;
   // The studio's start: its first event, when the log still holds it (a full buffer means an older studio).
   const studioStart = events.length && events.length < 5000 ? Math.min(...events.map(ts).filter(Boolean)) : 0;
   const switchedOn = !auto ? Date.parse(w.at || '') || 0 : 0;
@@ -109,8 +105,7 @@ export async function launcherState() {
  * time it was stopped is kept in .studio/rescue-clock.json; once agents can start again the wait counts from then.
  */
 export async function rescueClock(now = Date.now(), { file = path.join(STUDIO_STATE_DIR, 'rescue-clock.json') } = {}) {
-  let st = {};
-  try { st = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  let st = readJson(file, {});
   const launcher = await launcherState();
   const actions = [];
   if (!launcher.picking) {
@@ -215,15 +210,6 @@ export async function watchdogPass(now = Date.now(), { events = readRecentEvents
   } catch (e) {
     actions.push({ kind: 'error', msg: `rescues: ${e.message}` });
   }
-  // 2d. 2.37.0: the whole-game check (STUDIO_WHOLE_GAME=on): a new commit on the studio's branch starts a
-  // background run of every check on the whole game (harness/whole-game.mjs).
-  try {
-    const { wholeKick } = await import('./whole-game.mjs');
-    const a = wholeKick();
-    if (a) actions.push(a);
-  } catch (e) {
-    actions.push({ kind: 'error', msg: `whole-game check: ${e.message}` });
-  }
   // 2e. 2.64.0: drift checks for running sessions nobody observed lately (heartbeats run them too). Check events only.
   // Each Check is its own drift.check event, so it isn't logged a second time as a watchdog action.
   let checks = [];
@@ -262,7 +248,7 @@ export async function driftPass(now = Date.now(), { events = readRecentEvents(50
   for (const s of running) {
     const d = readDrift(s.agent);
     let at = 0;
-    try { at = d?.startedAt === s.startedAt ? fs.statSync(path.join(STUDIO_STATE_DIR, 'drift', `${String(s.agent).replace(/[^\w.-]/g, '_')}.json`)).mtimeMs : 0; } catch {}
+    try { at = d?.startedAt === s.startedAt ? fs.statSync(path.join(STUDIO_STATE_DIR, 'drift', `${fileSafe(s.agent)}.json`)).mtimeMs : 0; } catch {}
     if (at && now - at < every) continue;
     const cwd = s.copy?.dir ? path.join(REPO_ROOT, s.copy.dir) : REPO_ROOT;
     for (const c of driftCheck(s, { cwd, now, events, env })) out.push({ agent: s.agent, task: c.detail?.task || s.task || undefined, signal: c.signal });
@@ -278,8 +264,7 @@ export async function driftPass(now = Date.now(), { events = readRecentEvents(50
  */
 export function logActions(actions, { now = Date.now(), env = process.env, file = path.join(STUDIO_STATE_DIR, 'watchdog-quiet.json') } = {}) {
   const quietMs = Number(env.STUDIO_WATCHDOG_QUIET_MIN || 0) * 60000;
-  let seen = {};
-  if (quietMs > 0) { try { seen = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {} }
+  const seen = quietMs > 0 ? readJson(file, {}) : {};
   const logged = [];
   for (const a of actions) {
     const key = `${a.kind}|${a.task || ''}|${String(a.msg || '').replace(/\d+(\.\d+)?/g, '#')}`;

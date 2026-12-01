@@ -41,7 +41,6 @@ What `harness/prepare-brief.mjs` does:
 
 When to use it: long or handed-back tasks, escalated bugs, and before giving work to an expensive
 model. Skip it for short, clear tasks; the focus brief from `task start` is already enough.
-The closed loop still does not auto-fix: it records the failure and escalates after N attempts.
 
 ---
 

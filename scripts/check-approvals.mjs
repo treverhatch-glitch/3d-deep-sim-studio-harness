@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walkFiles } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const approvalsPath = path.join(root, 'studio', 'references', 'APPROVALS.md');
@@ -21,15 +22,7 @@ for (const line of approvals.split('\n')) {
 }
 
 const scanDirs = ['cartridges', 'src', 'public'].map((d) => path.join(root, d)).filter((d) => fs.existsSync(d));
-function walk(dir, out = []) {
-  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, ent.name);
-    if (ent.isDirectory()) walk(full, out);
-    else if (/\.(mjs|js|ts|tsx|md|json|html)$/.test(ent.name)) out.push(full);
-  }
-  return out;
-}
-const files = scanDirs.flatMap((d) => walk(d));
+const files = scanDirs.flatMap((d) => walkFiles(d, (n) => /\.(mjs|js|ts|tsx|md|json|html)$/.test(n)));
 const urlRe = /https?:\/\/[^\s)'"]+/g;
 let failed = 0;
 for (const file of files) {

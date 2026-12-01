@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
-import { readTextOrEmpty as read, relPosix as rel } from './helpers.mjs';
+import { readTextOrEmpty as read, relPosix as rel, modeOf, walkFiles } from './helpers.mjs';
 
 const JS = /\.(m?js|cjs|jsx|ts|tsx|mts)$/;
 const GD = /\.gd$/;
@@ -23,20 +23,8 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.studio', '.lanes', '.godot'
 export const NOT_GAME = /(^|\/)(tests?|__tests__|spec|specs|tools|scripts|qa|harness|hub|docs|fixtures|demos?)\//i;
 export const TESTISH = /(\.|_|-)(test|spec|e2e)\.[a-z]+$|(^|\/)test_[^/]*\.gd$|(^|\/)qa\.mjs$/i;
 
-export function reachMode(env = process.env) {
-  const v = String(env.STUDIO_REACHABILITY || 'warn').toLowerCase();
-  return ['fail', 'off'].includes(v) ? v : 'warn';
-}
+export const reachMode = modeOf('STUDIO_REACHABILITY');
 
-
-function walk(dir, out = []) {
-  let list = [];
-  try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
-  for (const e of list) {
-    if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(path.join(dir, e.name), out); } else out.push(path.join(dir, e.name));
-  }
-  return out;
-}
 
 /** The import specifiers in a JS/TS source (static, re-export, dynamic with a literal, require, new URL). */
 export function specifiers(text) {
@@ -111,7 +99,7 @@ export function webReach(root = REPO_ROOT, extra = []) {
   const seen = new Set();
   // Each file keeps the folder "/x" means for it: its page's folder (a Vite or static site root).
   const push = (f, site = root) => { if (f && !seen.has(f)) { seen.add(f); queue.push([f, site]); } };
-  const all = ['web', 'game', 'cartridges'].flatMap((d) => walk(path.join(root, d)));
+  const all = ['web', 'game', 'cartridges'].flatMap((d) => walkFiles(path.join(root, d), undefined, (n) => SKIP_DIRS.has(n)));
   for (const f of all.filter((f) => /(^|[\\/])index\.html$/.test(f) && !NOT_GAME.test(rel(root, f)))) {
     for (const s of htmlEntries(read(f))) push(resolveJs(f, s, path.dirname(f)), path.dirname(f));
   }
@@ -134,10 +122,10 @@ export function webReach(root = REPO_ROOT, extra = []) {
 /** Every Godot resource reachable from each project's main scene and autoloads: Set of repo-relative paths. */
 export function godotReach(root = REPO_ROOT) {
   const out = new Set();
-  const projects = ['engine', 'game', 'godot'].flatMap((d) => walk(path.join(root, d))).filter((f) => path.basename(f) === 'project.godot');
+  const projects = ['engine', 'game', 'godot'].flatMap((d) => walkFiles(path.join(root, d), undefined, (n) => SKIP_DIRS.has(n))).filter((f) => path.basename(f) === 'project.godot');
   for (const proj of projects) {
     const dir = path.dirname(proj);
-    const files = walk(dir).filter((f) => RES.test(f));
+    const files = walkFiles(dir, undefined, (n) => SKIP_DIRS.has(n)).filter((f) => RES.test(f));
     const classes = new Map();
     for (const f of files.filter((x) => GD.test(x))) {
       const m = read(f).match(/^\s*class_name\s+(\w+)/m);

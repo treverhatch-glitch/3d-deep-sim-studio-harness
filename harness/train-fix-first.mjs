@@ -12,15 +12,15 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { TOOLCHAIN_GLOBS, testKeys, manifestScripts } from './test-toolchain.mjs';
 import { matchAny } from './merge-lane.mjs';
+import { writeJsonQuiet } from './fsafe.mjs';
+import { git, switchOf } from './helpers.mjs';
 
 const KEEP = 6;
 const file = (root) => path.join(root, '.studio', 'train', 'red-streak.json');
 const read = (root) => { try { const j = JSON.parse(fs.readFileSync(file(root), 'utf8')); return { trains: Array.isArray(j.trains) ? j.trains : [], tried: j.tried && typeof j.tried === 'object' ? j.tried : {} }; } catch { return { trains: [], tried: {} }; } };
-const write = (root, j) => { try { fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), `${JSON.stringify(j, null, 2)}\n`); } catch {} };
-export const fixFirstOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_FIX_FIRST || ''));
+export const fixFirstOn = switchOf('STUDIO_TRAIN_FIX_FIRST');
 
 /** A train's red: the checks that failed (merged per train id); redMain: the train found them red on main itself. */
 export function noteTrainRed(root, { id, gates = [], redMain = false, now = Date.now() } = {}) {
@@ -30,19 +30,19 @@ export function noteTrainRed(root, { id, gates = [], redMain = false, now = Date
   if (e) { e.gates = [...new Set([...e.gates, ...list])]; e.redMain = Boolean(e.redMain || redMain); e.at = new Date(now).toISOString(); }
   else j.trains.push({ id: String(id), at: new Date(now).toISOString(), gates: list, redMain: Boolean(redMain) });
   j.trains = j.trains.slice(-KEEP);
-  write(root, j);
+  writeJsonQuiet(file(root), j);
 }
 
 /** A train landed something: main passed its checks, so the streak is over (the fix lanes tried are forgotten too). */
 export function noteTrainLanded(root) {
-  if (fs.existsSync(file(root))) write(root, { trains: [], tried: {} });
+  if (fs.existsSync(file(root))) writeJsonQuiet(file(root), { trains: [], tried: {} });
 }
 
 /** A fix lane was put first at this head (it won't be put first again at the same head). */
 export function noteFixTried(root, task, head) {
   const j = read(root);
   j.tried[task] = head;
-  write(root, j);
+  writeJsonQuiet(file(root), j);
 }
 
 /**
@@ -80,7 +80,7 @@ export function checkConfigFiles(root, { base, head, git = defaultGit }) {
   }
   return [...new Set(out)];
 }
-const defaultGit = (cwd, args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const defaultGit = (cwd, args) => git(cwd, ...args);
 
 /**
  * The lanes with the first one that changes a stuck check's configuration moved to the front and marked to run alone:

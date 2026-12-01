@@ -1,9 +1,12 @@
-// Small helpers that several harness and scripts files defined identically, kept once. To add one:
-//  - only a body that 3 or more files define the same way (whitespace, comments and own names aside);
-//  - node: built-ins only, never an import from another harness file (a leaf: it cannot make a cycle);
-//  - a helper that read one local constant of its file is a factory taking it (flagOf(argv));
-//  - a variant that differs in any token is its own export, never an option on an existing one.
-//  - a file that must load alone keeps its own copy (hooks-upgrade-hint, upgrade-baseline, upgrade-preflight).
+/**
+ * Small helpers that several harness and scripts files need, kept once. Rules since 3.2:
+ *  - one helper per job: a local copy that differs only in a buffer size, a default or a name uses the helper here;
+ *    a difference that a call site depends on stays its own export and says so in its comment;
+ *  - node: built-ins only, never an import from another harness file (a leaf: it cannot make a cycle); what needs
+ *    the safe file writes is in harness/fsafe.mjs (readJson, writeJson);
+ *  - a helper that read one local constant of its file is a factory taking it (flagOf(argv));
+ *  - a file that must load alone keeps its own copy (hooks-upgrade-hint, upgrade-baseline, upgrade-preflight).
+ */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -75,26 +78,23 @@ export const foldCase = (p) => (process.platform === 'win32' ? p.toLowerCase() :
 // Factory over real. Local names it replaced: fold, n.
 export const foldRealOf = (real) => (p) => (process.platform === 'win32' ? real(p).toLowerCase() : real(p));
 
-// Local names it replaced: git.
-export const gitCwdMax64 = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-
 // Factory over dir. Local names it replaced: g, git.
 export const gitInDirOf = (dir) => (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', windowsHide: true });
 
 // Factory over root. Local names it replaced: g, git.
 export const gitInRootOf = (root) => (...a) => spawnSync('git', a, { windowsHide: true, cwd: root, encoding: 'utf8' });
 
-// Local names it replaced: git.
-export const gitMax64 = (cwd, ...args) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+// Git in a folder: the spawnSync result (text, up to 256 MB of output). The one git helper for `(cwd, ...args)`.
+export const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+
+// A git command's trimmed output, '' when it failed.
+export const gitOut = (cwd, ...args) => gitText(cwd, ...args).trim();
 
 // Local names it replaced: hhmm, hm.
 export const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 // Local names it replaced: isOff, off, offWord.
 export const isOff = (v) => /^(off|0|false|no)$/i.test(String(v ?? '').trim());
-
-// Local names it replaced: falsy, off.
-export const isOffRaw = (v) => /^(off|0|false|no)$/i.test(String(v || ''));
 
 // Local names it replaced: isSha.
 export const isSha40 = (s) => /^[0-9a-f]{40}$/.test(String(s || ''));
@@ -111,18 +111,6 @@ export const normRel = (p) => String(p || '').trim().replace(/\\/g, '/').replace
 // Local names it replaced: now.
 export const nowIso = () => new Date().toISOString();
 
-// Local names it replaced: num.
-export const numBlankDefault = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
-
-// Local names it replaced: num.
-export const numFiniteFirst = (v, d) => (Number.isFinite(Number(v)) && String(v ?? '').trim() !== '' ? Number(v) : d);
-
-// Local names it replaced: num.
-export const numSplit = (v, d) => { const s = String(v ?? '').trim(); const n = Number(s); return s !== '' && Number.isFinite(n) ? n : d; };
-
-// Local names it replaced: num, numOr.
-export const numTrimDefault = (v, d) => (v === undefined || v === null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? d : Number(v));
-
 // Factory over ev. Local names it replaced: T, count.
 export const ofTypeIn = (ev) => (type) => ev.filter((e) => e.type === type);
 
@@ -132,35 +120,14 @@ export const optValueOf = (argv) => (k) => { const i = argv.indexOf(k); return i
 // Local names it replaced: p, pad.
 export const pad2 = (x) => String(x).padStart(2, '0');
 
-// Local names it replaced: fwd, posix.
-export const posixOf = (p) => p.split(path.sep).join('/');
-
 // Factory over byTask. Local names it replaced: add, hold, push.
 export const pushToOf = (byTask) => (t, e) => { if (!byTask.has(t)) byTask.set(t, []); byTask.get(t).push(e); };
 
 // Local names it replaced: q.
 export const quoteArg = (s) => (/[\s"]/.test(s) ? `"${String(s).replace(/"/g, '\\"')}"` : s);
 
-// Local names it replaced: read, readJson.
-export const readJsonOr = (f, d) => {
-  try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
-  } catch {
-    return d;
-  }
-};
-
 /** Whole minutes in a span of milliseconds, never under 0. */
 export const minutesOf = (ms) => Math.max(0, Math.round(ms / 60000));
-
-// Local names it replaced: rd, read, readJ, readJson, readJsonFile, readJsonQuiet.
-export const readJsonOrNull = (f) => {
-  try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
-  } catch {
-    return null;
-  }
-};
 
 // Factory over read. Local names it replaced: json, readAsmdef, readJson.
 export const readJsonVia = (read) => (rel) => {
@@ -195,15 +162,6 @@ export const short8 = (h) => String(h || '').slice(0, 8);
 // Local names it replaced: short.
 export const shortIso16 = (iso) => String(iso || '').slice(0, 16).replace('T', ' ');
 
-// Local names it replaced: fwd, slash.
-export const slashPath = (p) => String(p || '').split(path.sep).join('/');
-
-// Local names it replaced: sleep, sleepMs, sleepSync.
-export const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-// Local names it replaced: sleep.
-export const sleepSyncClamped = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
-
 // Local names it replaced: gitOut, ok1, out, out1.
 export const stdoutOf = (r) => (r.status === 0 ? String(r.stdout || '').trim() : '');
 
@@ -215,7 +173,7 @@ export function walkCodeFiles(root, rel, out, code, depth = 0) {
   if (depth > 12) return out;
   let st;
   try { st = fs.statSync(path.join(root, rel)); } catch { return out; }
-  if (st.isFile()) { if (code.test(rel)) out.push(toPosix(rel)); return out; }
+  if (st.isFile()) { if (code.test(rel)) out.push(slash(rel)); return out; }
   let list = [];
   try { list = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch { return out; }
   for (const e of list) {
@@ -225,17 +183,8 @@ export function walkCodeFiles(root, rel, out, code, depth = 0) {
   return out;
 }
 
-// Local names it replaced: toPosix.
-export const toPosix = (p) => String(p).replace(/\\/g, '/');
-
 // Local names it replaced: at, ts.
 export const tsMs = (e) => Date.parse(e?.ts) || 0;
-
-// Local names it replaced: write, writeJson.
-export const writeJsonPretty = (f, j) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(j, null, 2)}\n`); };
-
-// Local names it replaced: writeJson.
-export const writeJsonTmp = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, `${JSON.stringify(v, null, 2)}\n`); fs.renameSync(tmp, f); };
 
 // Local names it replaced: read (repo-relative text, CRLF as LF).
 export const readTextLf = (f) => readTextOrNull(f)?.replace(/\r\n/g, '\n') ?? null;
@@ -247,3 +196,153 @@ export function freeDiskGb(root, statfs = (p) => fs.statfsSync(p)) {
 
 /** A name glob (`*` any run, `?` one character) as a whole-name regexp. */
 export const nameGlobRe = (pat) => new RegExp(`^${String(pat).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
+
+// A number from a setting: missing, blank or not a number gives d. The one number reader.
+export const num = (v, d) => { const t = String(v ?? '').trim(); const n = Number(t); return t !== '' && Number.isFinite(n) ? n : d; };
+
+// As num, and a negative number gives d too.
+export const numPos = (v, d) => { const n = num(v, null); return n !== null && n >= 0 ? n : d; };
+
+// Text on one line, at most n characters, ending in an ellipsis when cut.
+export const cut = (s, n = 110) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+// The first k of a list, then how many more.
+export const listCut = (items, k = 6) => (items.length <= k ? items.join(', ') : `${items.slice(0, k).join(', ')} +${items.length - k} more`);
+
+// The median (the mean of the middle two for an even count); null for an empty list.
+export const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// The q-quantile by nearest rank (q in 0..1); null for an empty list.
+export const pctl = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))] : null; };
+
+// One decimal.
+export const r1 = (x) => Math.round(x * 10) / 10;
+
+// Forward slashes, on every platform.
+export const slash = (p) => String(p ?? '').replace(/\\/g, '/');
+
+// A promise that resolves after ms.
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The sha-256 hex of a file's bytes (throws if unreadable).
+export const sha256File = (f) => sha256Hex(fs.readFileSync(f));
+
+// "HH:MM" of a time in UTC.
+export const hhmmUtc = (ms) => new Date(ms).toISOString().slice(11, 16);
+
+// The local date, YYYY-MM-DD.
+export const localDate = (now = Date.now()) => { const d = new Date(now); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+
+// A path with forward slashes and no leading "./".
+export const slashRel = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
+
+// A full git object id: 40 hex (sha1) or 64 hex (sha256).
+export const isGitSha = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(String(s || ''));
+
+// Full paths of the files under dir, folders first-to-last as listed; keep(name) picks files, skipDir(name) prunes folders. [] when unreadable.
+export function walkFiles(dir, keep = () => true, skipDir = () => false, out = []) {
+  let ents = [];
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of ents) {
+    if (e.isDirectory()) { if (!skipDir(e.name)) walkFiles(path.join(dir, e.name), keep, skipDir, out); } else if (keep(e.name)) out.push(path.join(dir, e.name));
+  }
+  return out;
+}
+
+// Is a program on the PATH (where on Windows, which elsewhere)?
+export const onPath = (bin) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { windowsHide: true, stdio: 'ignore' }).status === 0;
+
+// A span in ms as "12 min", "5 h" or "3 days".
+export const agoText = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+
+// A time as a file-name stamp: 2026-01-02T03-04-05-678Z.
+export const stampCompact = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-');
+
+// A plain object (not null, not a list).
+export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// The wall-clock parts of a moment in an IANA zone (month 0-11). The formatter is kept per zone.
+const ZFMT = new Map();
+export function zoneParts(ms, zone) {
+  const k = zone || 'UTC';
+  if (!ZFMT.has(k)) ZFMT.set(k, new Intl.DateTimeFormat('en-US', { timeZone: k, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+  const p = Object.fromEntries(ZFMT.get(k).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), mo: Number(p.month) - 1, d: Number(p.day), h: Number(p.hour) % 24, mi: Number(p.minute), s: Number(p.second) };
+}
+
+// A zone's offset from UTC in minutes at a moment (zone: an IANA name).
+export const zoneOffsetMin = (ms, zone) => { const w = zoneParts(ms, zone); return Math.round((Date.UTC(w.y, w.mo, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000) / 60000); };
+
+/**
+ * "--until" as an instant: { ms } for `2h`, `+30m`, `90s`, a full ISO time with a zone or any text Date.parse reads;
+ * { ms, next, off, zone } for a clock time ("09:35", "tonight 09:35", "2026-12-01 09:35", "09:35+07:00", "09:35Z"): read in `zone`
+ * unless it names an offset (then zone is null); a bare clock is today's, or tomorrow's (next) when it has passed.
+ * { error: 'not a time' | 'not a time of day' } otherwise.
+ */
+export function parseUntil(text, { now = Date.now(), zone = 'UTC' } = {}) {
+  const t = String(text ?? '').trim();
+  const rel = /^\+?\s*(\d+(?:\.\d+)?)\s*([hms])$/i.exec(t);
+  if (rel) return { ms: now + Number(rel[1]) * { h: 3600000, m: 60000, s: 1000 }[rel[2].toLowerCase()] };
+  const full = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i.test(t) ? Date.parse(t) : NaN;
+  if (Number.isFinite(full)) return { ms: full };
+  const m = t.match(/^(?:(\d{4})-(\d{2})-(\d{2})[T ]|(?:tonight|today)\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(Z|[+-]\d{2}:?\d{2})?$/i);
+  if (!m) { const any = Date.parse(t); return Number.isFinite(any) ? { ms: any } : { error: 'not a time' }; }
+  const [, Y, Mo, D, H, Mi, z] = m;
+  let off = null;
+  if (z) { const u = z.toUpperCase().replace(':', ''); off = u === 'Z' ? 0 : (u[0] === '-' ? -1 : 1) * (Number(u.slice(1, 3)) * 60 + Number(u.slice(3, 5))); }
+  const w = new Date(now + (off ?? zoneOffsetMin(now, zone)) * 60000);
+  const day = Y ? [Number(Y), Number(Mo) - 1, Number(D)] : [w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()];
+  const at = (d) => {
+    const guess = Date.UTC(day[0], day[1], d, Number(H), Number(Mi));
+    return off !== null ? guess - off * 60000 : guess - zoneOffsetMin(guess - zoneOffsetMin(guess, zone) * 60000, zone) * 60000;
+  };
+  let ms = at(day[2]); let next = false;
+  if (!Y && ms <= now) { next = true; ms = at(day[2] + 1); }
+  if (!Number.isFinite(ms) || Number(H) > 23 || Number(Mi) > 59) return { error: 'not a time of day' };
+  return { ms, next, off, zone: off === null ? zone : null };
+}
+
+// A git command's stdout as it came, '' when it failed.
+export const gitText = (cwd, ...args) => { const r = git(cwd, ...args); return r.status === 0 ? String(r.stdout || '') : ''; };
+
+// As git, with the GIT_* repository variables of a hook or a parent git left out of the environment.
+export const gitClean = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv(), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+
+// A setting switch on unless the variable says off/0/false/no: export const xOn = switchOf('STUDIO_X'). Local names it replaced: xOn.
+export const switchOf = (name) => (env = process.env) => !isOff(env[name]);
+
+// The sha-1 hex of text or bytes, cut to n characters. For short ids and cache keys, not for security.
+export const sha1Hex = (data, n = 40) => crypto.createHash('sha1').update(data).digest('hex').slice(0, n);
+
+// The UTC day of a time, YYYY-MM-DD.
+export const isoDay = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
+
+// A name safe for a file name: anything but letters, digits, "_", "." and "-" becomes "_".
+export const fileSafe = (s) => String(s).replace(/[^\w.-]/g, '_');
+
+// The JSON lines of a file as a list; a line that is not JSON is skipped, an unreadable file gives [].
+export const readJsonl = (f) => { try { return fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+
+// How many whitespace-separated words a text has.
+export const wordCount = (s) => (String(s || '').match(/\S+/g) || []).length;
+
+// The first n words of a text on one line, then an ellipsis when cut.
+export const firstWords = (s, n) => { const w = String(s || '').replace(/\s+/g, ' ').trim().split(' '); return w.length <= n ? w.join(' ') : `${w.slice(0, n).join(' ')}…`; };
+
+// Is a setting on: on, 1, true or yes (any case).
+export const isOn = (v) => /^(on|1|true|yes)$/i.test(String(v ?? '').trim());
+
+// A per-engine state file under .studio/<dir>: const gapsFile = engineFileOf('play-gaps.jsonl'); gapsFile(root, engine).
+export const engineFileOf = (name, dir = 'engine') => (root, engine) => path.join(root, '.studio', dir, `${engine}-${name}`);
+
+// A fail/warn/off setting (warn unless the variable says fail or off): export const pinMode = modeOf('STUDIO_X').
+export const modeOf = (name) => (env = process.env) => { const v = String(env[name] || 'warn').toLowerCase(); return v === 'fail' || v === 'off' ? v : 'warn'; };
+
+// Two texts equal ignoring case and outer spaces, and not blank.
+export const sameText = (a, b) => String(a || '').trim() !== '' && String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+// Is child the folder parent or inside it (by path, no links followed)?
+export const inside = (child, parent) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+
+// A UTC stamp for ids and file names: 20261201-093500.
+export const stampId = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');

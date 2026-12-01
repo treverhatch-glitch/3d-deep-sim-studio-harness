@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveRunner, configFlag, findUp, CONFIG_EXT } from './test-timeouts.mjs';
 import { normTestPath, focusCommand, clearRunner } from './train-focus.mjs';
-import { checkItem as item, isOff as off } from './helpers.mjs';
+import { checkItem as item, switchOf } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -26,7 +26,8 @@ const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
 const rel = (root, f) => path.relative(root, f).split(path.sep).join('/') || '.';
 const q = (s) => (/^[\w./\\:-]+$/.test(s) ? s : `"${String(s).replace(/"/g, '\\"')}"`);
 
-export const quarantineVerifyOn = (env = process.env) => !off(env.STUDIO_QUARANTINE_VERIFY);
+export const quarantineVerifyOn = switchOf('STUDIO_QUARANTINE_VERIFY');
+
 export const listTimeoutMs = (env = process.env) => { const n = Number(env.STUDIO_TEST_LIST_TIMEOUT_MS); return Number.isFinite(n) && n > 0 ? n : 120000; };
 const CACHE = 'test-config-check.json';
 

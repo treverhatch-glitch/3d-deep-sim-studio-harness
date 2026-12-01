@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { visionFixFlow } from './vision-fix.mjs';
-import { ofTypeIn, tsMs as at } from './helpers.mjs';
+import { ofTypeIn, tsMs as at, readJsonl } from './helpers.mjs';
 import { landings, landedText, landedCounts } from './landings.mjs';
 
 const DAY = 86400000;
@@ -25,7 +25,6 @@ const HOUR = 3600000;
 const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 const pct = (k, n) => (n > 0 ? r1((100 * k) / n) : null);
 const quantile = (xs, p) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
-const readLines = (file) => { try { return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
 
 /** The measures, in the order they print: [id, label, unit, better ('up' | 'down'), target]. Targets are the L3 bar's or the maintainer's (docs/SCORECARD.md). */
 export const MEASURES = [
@@ -175,7 +174,7 @@ export function engineFlow(events) {
 
 /**
  * Does the landed work follow the owner's design? events: sorted, the whole log up to the window's end; from: the
- * window's start. A done task is traced when it says what it serves (task add --serves), comes from an approved idea,
+ * window's start. A done task is traced when it says what it serves (task add --serves),
  * was asked for by the owner (origin dev-asked), or fixes a traced task. { done, tracedPct, devAskedPct,
  * agentProposedPct, byServes, untraced } or null.
  */
@@ -189,7 +188,6 @@ export function visionFlow(events, { from = 0 } = {}) {
     const m = added.get(id);
     if (!m) return null;
     if (m.serves) return String(m.serves);
-    if (m.idea) return `idea:${m.idea}`;
     const p = parentOf(m);
     return p && depth < 4 && p !== id ? servesOf(String(p), depth + 1) : null;
   };
@@ -255,7 +253,7 @@ export function visionText(v, prev = null) {
   if (!v) return [];
   const was = (k) => (prev && Number.isFinite(prev[k]) ? ` (was ${prev[k]}%)` : '');
   return [
-    `Design link: ${v.tracedPct}% of ${v.done} done task(s) trace to a pillar, a kept layer, an approved idea or the owner's own ask${was('tracedPct')}; ${v.untraced} do not`,
+    `Design link: ${v.tracedPct}% of ${v.done} done task(s) trace to a pillar, a kept layer or the owner's own ask${was('tracedPct')}; ${v.untraced} do not`,
     `  Asked for by the owner: ${v.devAskedPct}%${was('devAskedPct')}; proposed by agents: ${v.agentProposedPct}%${was('agentProposedPct')}`,
     v.byServes.length ? `  Done work by what it serves: ${v.byServes.map((r) => `${r.serves} ${r.done}`).join(', ')}` : '  No done task says what it serves (task add --serves pillar:<name>)',
   ];
@@ -338,7 +336,7 @@ export async function roundScore({ events = null, machine = null, now = null, da
   const inWin = all.filter((e) => at(e) >= from && at(e) <= end);
   const { autonomyReport } = await import('./autonomy.mjs');
   const { card } = await autonomyReport({ now: end, days, events: all, root });
-  const rest = countRest(inWin, { from, now: end, machine: machine || readLines(path.join(STUDIO_STATE_DIR, 'machine-history.jsonl')) });
+  const rest = countRest(inWin, { from, now: end, machine: machine || readJsonl(path.join(STUDIO_STATE_DIR, 'machine-history.jsonl')) });
   const supDays = (card.supervisorHours || 0) / 24;
   // 2.85: the hand-back line names the real hand-backs (handback-kind.mjs: the watchdog's and the crew breaker's rule) and,
   // apart, the claims let go while their task waited for a train.
@@ -414,9 +412,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const argv = process.argv.slice(2);
   const flag = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : null; };
   const files = flag('events') ? String(flag('events')).split(',').map((f) => f.trim()).filter(Boolean) : null;
-  const events = files ? files.flatMap(readLines) : null;
+  const events = files ? files.flatMap(readJsonl) : null;
   if (files && !events.length) { console.error(`[score] no events in ${files.join(', ')}`); process.exit(1); }
-  const score = await roundScore({ events, machine: flag('machine') ? readLines(flag('machine')) : files ? [] : null, now: flag('now') ? Date.parse(flag('now')) : null, days: Number(flag('days')) > 0 ? Number(flag('days')) : 7 });
+  const score = await roundScore({ events, machine: flag('machine') ? readJsonl(flag('machine')) : files ? [] : null, now: flag('now') ? Date.parse(flag('now')) : null, days: Number(flag('days')) > 0 ? Number(flag('days')) : 7 });
   const label = flag('record');
   if (label && !/^[\w.-]{1,60}$/.test(label)) { console.error('[score] --record takes a short label (letters, digits, . _ -), e.g. 2.81-baseline'); process.exit(1); }
   const prev = lastRecord(SCORES_DIR, label ? `${label}.json` : '');

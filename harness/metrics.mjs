@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { impossibleExit } from './busy.mjs';
-import { flagOf, tsMs as ts } from './helpers.mjs';
+import { flagOf, pctl, tsMs as ts } from './helpers.mjs';
 
 const min = (ms) => Math.round((ms / 60000) * 10) / 10;
 const family = (model) => {
@@ -30,7 +30,7 @@ const family = (model) => {
 };
 
 /** Overlap in ms between [a0, a1] and [b0, b1]. */
-const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+export const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
 /** Spans when the studio was stopped (studio.stopped → studio.resumed). */
 function stoppedSpans(events, end) {
@@ -159,7 +159,7 @@ export function labelFailure(a, inWin, all, index = null) {
   if (a.outcome === 'forced' || has(/no full `?npm run verify|didn't run|no changes found/i, ['task.not_done'])) return 'verify-missing';
   if (has(/over (its|the) (task )?budget|refresh check went unanswered|session cap/i, ['task.budget', 'watchdog.action', 'agent.stopped', 'task.paused'])) return 'no-stop';
   if (mine.some((e) => e.type === 'task.refused' || e.type === 'task.scope_override') || has(/missed the task|off the spec|not what the task asked/i, ['review.verdict', 'task.reopened'])) return 'spec-ignored';
-  if (mine.some((e) => ['studio.stopped', 'gate.flaky', 'whole.environment'].includes(e.type)) || has(/harness|merge refused|land lock|claim ran out|main checkout/i, ['task.paused'])) return 'env-harness';
+  if (mine.some((e) => ['studio.stopped', 'gate.flaky'].includes(e.type)) || has(/harness|merge refused|land lock|claim ran out|main checkout/i, ['task.paused'])) return 'env-harness';
   if (a.outcome === 'session-ended' || /ended without task done|without task done or a hand-back|finished without task done|session ended .* while it held/i.test(txt(a.endEvent))) {
     // A hand-back for a session that had already ended before this claim began is the harness's mistake (an old
     // record under the same agent name), not the agent stopping early.
@@ -258,13 +258,12 @@ export function attemptRows(events = readRecentEvents(200000), { now = Date.now(
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
-const p90 = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(s.length * 0.9) - 1)] : null; };
 
 export function summarize(rows) {
   const by = (key) => {
     const m = new Map();
     for (const r of rows) { const k = r[key] ?? '(none)'; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
-    return [...m].map(([k, rs]) => ({ [key]: k, attempts: rs.length, done: rs.filter((r) => r.outcome === 'done').length, medianMin: median(rs.map((r) => r.minutes)), p90Min: p90(rs.map((r) => r.minutes)), medianTokens: median(rs.map((r) => r.tokensIn + r.tokensOut)) }));
+    return [...m].map(([k, rs]) => ({ [key]: k, attempts: rs.length, done: rs.filter((r) => r.outcome === 'done').length, medianMin: median(rs.map((r) => r.minutes)), p90Min: pctl(rs.map((r) => r.minutes), 0.9), medianTokens: median(rs.map((r) => r.tokensIn + r.tokensOut)) }));
   };
   const failures = {};
   for (const r of rows) if (r.failure) failures[r.failure] = (failures[r.failure] || 0) + 1;

@@ -14,25 +14,21 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
-import { heavyHolders, holderLive, floorFree, killHolderTree } from './heavy.mjs';
+import { heavyHolders, aheadFiles, aheadLive as live, floorFree, killHolderTree } from './heavy.mjs';
 import { machineProfile } from './heavy-budget.mjs';
-import { selfIdentity, pidAlive } from './proc-identity.mjs';
+import { selfIdentity } from './proc-identity.mjs';
 import { gateConfig, parallelUse, runGateChild } from './engine-gates.mjs';
 import { diskBudget } from './machine.mjs';
-import { gitMax64 as git, stdoutOf as out, short8 as short } from './helpers.mjs';
+import { git, sleep as pause, stdoutOf as out, short8 as short, sha1Hex } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
-const fileOf = (root, engine, k) => path.join(root, '.studio', 'engine', `${engine}-land-ahead${k}.json`);
-const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeAtomic(f, `${JSON.stringify(v, null, 2)}\n`); };
-const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const { fileOf, clear, endWith } = aheadFiles('land-ahead');
 const treeOf = (repo, c) => (c ? out(git(repo, 'rev-parse', '--verify', '--quiet', `${c}^{tree}`)) : '');
-const live = (m, o) => Boolean(m?.pid) && pidAlive(m.pid, o?.pid === m.pid ? o.identity : undefined) && holderLive({ pid: m.pid, at: Date.now() });
 const refOf = (engine, train) => `${engine}-ahead/${train}`;
 const dropRef = (repo, engine, train) => { try { git(repo, 'update-ref', '-d', `refs/heads/${refOf(engine, train)}`); } catch { /* gone */ } };
 const tell = (engine, m, outcome, why = '') => { try { emitEvent({ type: `task.train.${engine}.land_ahead`, agent: `${engine}-train`, track: `engine:${engine}`, status: ['ended', 'red', 'error', 'tree-differs'].includes(outcome) ? 'warn' : 'ok', msg: `the land run ahead of ${(m.tasks || []).join(', ')} on gate 2: ${outcome}${why ? ` (${why})` : ''}`.slice(0, 600), meta: { train: m.train, engine, tasks: m.tasks, tree: m.tree || null, outcome, why: String(why).slice(0, 300) } }); } catch { /* the log says it */ } };
-const clear = (root, engine) => { for (const k of ['', '-out', '-job']) { try { fs.rmSync(fileOf(root, engine, k), { force: true }); } catch { /* gone */ } } };
 
 /** What the harness tells a land script about which tests to run: the part of a land run's inputs outside the tree. */
 const TOLD = ['STUDIO_RULES_GREEN', 'STUDIO_RULES_MODE', 'STUDIO_PLAY_MODE', 'STUDIO_PLAY_FILTER', 'STUDIO_UNITY_PLAYMODE_ARGS', 'STUDIO_UNITY_EDITMODE_ARGS', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_FULL', 'STUDIO_LAND_PART', 'STUDIO_LAND_ONLY', 'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT', 'STUDIO_LAND_RETRY_TESTS_PLAY'];
@@ -55,7 +51,7 @@ function toldCovers(ahead = {}, mine = {}) {
 /** The engine settings that are not one gate's own (land command, folders) nor this switch: one print. */
 function settingsPrint(cfg = {}) {
   const keep = Object.keys(cfg || {}).filter((k) => !['land', 'landMany', 'cwd', 'gateWorktree', 'folder', 'gates', 'landAhead'].includes(k)).sort();
-  return crypto.createHash('sha1').update(JSON.stringify(keep.map((k) => [k, cfg[k]]))).digest('hex').slice(0, 16);
+  return sha1Hex(JSON.stringify(keep.map((k) => [k, cfg[k]])), 16);
 }
 
 /** Should the train say anything about it: the switch is on or a second gate is configured. */
@@ -159,10 +155,7 @@ export function landAheadLanded(root, engine, { used, r, repo, newTip }) {
 }
 
 /** `train cancel`: the land run ahead ends with the train. */
-export async function landAheadEnd(root, engine, why) {
-  const m = readJson(fileOf(root, engine, ''));
-  if (m) await endIt(root, engine, m, readJson(fileOf(root, engine, '-out')), why);
-}
+export const landAheadEnd = endWith((...a) => endIt(...a));
 
 /** The line for `train status`, or ''. */
 export function landAheadLine(root, engine, now = Date.now()) {

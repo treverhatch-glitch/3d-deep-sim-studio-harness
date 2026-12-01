@@ -19,6 +19,7 @@ import { toolForModel } from './model-tool.mjs';
 import { modelFamily } from './families.mjs';
 import { scrub } from './secrets.mjs';
 import { vertexConfigured } from './vertex.mjs';
+import { git, relPosix, isoDay } from './helpers.mjs';
 
 const HARNESS = path.dirname(fileURLToPath(import.meta.url));
 export const REVIEW_DIFF_KB_DEFAULT = 200;
@@ -40,7 +41,6 @@ export const reviewDiffKb = (env = process.env) => { const n = Number(String(env
 const INFLIGHT_DIR = () => path.join(STUDIO_STATE_DIR, 'review-ask');
 const INFLIGHT_MAX_MS = 20 * 60000;
 const label = (m) => String(m || 'model').replace(/[^a-z0-9.-]+/gi, '-');
-const git = (cwd, ...a) => spawnSync('git', a, { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 /** One line, with the given secrets and anything secrets.mjs knows of removed. */
 const clean = (s, secrets = []) => { let t = String(s ?? ''); for (const k of secrets) if (k && k.length >= 6) t = t.split(k).join('<key>'); return scrub(t).text.replace(/\s+/g, ' ').trim(); };
 
@@ -104,7 +104,8 @@ export async function vertexAsk({ model, messages, task = null, root = null, fet
   const id = vx.vertexId(model);
   let res; let text = '';
   try {
-    res = await fetchImpl(`${up.base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ model: id, messages, max_tokens: maxTokens }) });
+    const sent = messages.map((m) => ({ ...m, content: partsFor(m.content, 'vertex') }));
+    res = await fetchImpl(`${up.base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ model: id, messages: sent, max_tokens: maxTokens }) });
     text = await res.text();
   } catch (e) { return { ok: false, why: `the request to Vertex failed: ${clean(e?.message || e, [key]).slice(0, 200)}` }; }
   if (!res.ok) {
@@ -130,9 +131,27 @@ export async function vertexAsk({ model, messages, task = null, root = null, fet
   return out.trim() ? { ok: true, text: out } : { ok: false, why: 'Vertex answered with no text' };
 }
 
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+/**
+ * 3.20 (j): a message's content may be a list of { type: 'text', text } and { type: 'image', path } parts. Vertex gets
+ * each picture inline (OpenAI image_url, a data URI); a CLI gets its path to open. A plain string passes as it is.
+ */
+function partsFor(content, to) {
+  if (!Array.isArray(content)) return content;
+  const img = (p) => (to === 'vertex' ? { type: 'image_url', image_url: { url: `data:${MIME[path.extname(p.path).toLowerCase()] || 'image/png'};base64,${fs.readFileSync(p.path).toString('base64')}` } } : `[picture: ${p.path} (open this image file and look at it)]`);
+  const out = content.map((p) => (p?.type === 'image' ? img(p) : to === 'vertex' ? { type: 'text', text: String(p?.text ?? '') } : String(p?.text ?? '')));
+  return to === 'vertex' ? out : out.join('\n');
+}
+
+/** One request on a review tool's road: Vertex over HTTP (its .env from vertexRoot, else the studio's), else the tool's read-only CLI. */
+export async function askTool({ tool, model, messages, task = null, root = REPO_ROOT, vertexRoot = null, maxTokens = reviewMaxTokens(), fetchImpl = globalThis.fetch }) {
+  try { return tool === 'vertex' ? await vertexAsk({ model, messages, task, root: vertexRoot, maxTokens, fetchImpl }) : await cliAsk({ tool, model, messages, root }); }
+  catch (e) { return { ok: false, why: clean(e?.message || e).slice(0, 200) }; }
+}
+
 /** A CLI transport (claude, codex, agy): the read-only review command, the prompt on stdin. */
 export async function cliAsk({ tool, model, messages, root = REPO_ROOT } = {}) {
-  const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${m.content}`).join('\n\n');
+  const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${partsFor(m.content, 'cli')}`).join('\n\n');
   let argv;
   if (tool === 'agy') { const { agyOptions } = await import('./agent.mjs'); argv = ['agy', ...agyOptions(model, { ...process.env, STUDIO_AGY_PRINT_TIMEOUT: '900s', STUDIO_AGY_MODE: 'off' })]; }
   else if (tool === 'claude' || tool === 'codex') argv = (await import('./review.mjs')).reviewArgv(tool, model, text);
@@ -173,11 +192,8 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   messages[1].content += `\n\nThe diff above is ${d.from}${capped.cut ? `; ${capped.note}` : ''}.\n\nThe done-check's summary (node harness/done-check.mjs ${taskId}):\n${summary}\n\nAnswer with the text of the review only. Your FIRST line, before any finding, must be exactly one of: VERDICT: approve | VERDICT: changes | VERDICT: unsure. Then WHY and ISSUES, as asked.`;
   const maxTokens = reviewMaxTokens(env);
   const call = async (msgs) => {
-    try {
-      return deps.transport ? await deps.transport({ tool, model, messages: msgs, task: taskId, maxTokens })
-        : tool === 'vertex' ? await vertexAsk({ model, messages: msgs, task: taskId, maxTokens, fetchImpl: deps.fetchImpl || globalThis.fetch })
-          : await cliAsk({ tool, model, messages: msgs, root });
-    } catch (e) { return { ok: false, why: String(e?.message || e) }; }
+    if (!deps.transport) return askTool({ tool, model, messages: msgs, task: taskId, maxTokens, fetchImpl: deps.fetchImpl || globalThis.fetch, root });
+    try { return await deps.transport({ tool, model, messages: msgs, task: taskId, maxTokens }); } catch (e) { return { ok: false, why: String(e?.message || e) }; }
   };
   const r = await call(messages);
   if (!r?.ok) return fail(r?.why || 'the model gave no answer', r?.status ? { status: r.status } : {});
@@ -192,10 +208,10 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   }
   // An unsure verdict is no verdict: the answer is kept as a draft and nothing is recorded (a person or another model decides).
   if (verdictOf(answer) === 'unsure') {
-    const date = new Date().toISOString().slice(0, 10);
+    const date = isoDay();
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Unsure: ${model} answered VERDICT: unsure. Asked on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
-    const rel = path.relative(REPO_ROOT, draft).split(path.sep).join('/');
+    const rel = relPosix(REPO_ROOT, draft);
     const out = fail(`${model} answered VERDICT: unsure; the answer is saved as ${rel}`, { draft: rel, unsure: true });
     return { ...out, draft: rel };
   }
@@ -204,10 +220,10 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   const closer = forTask ? startForClose(forTask, { root }) : null;
   const rec = rv.recordOutsideReview(taskId, { by: model, family: modelFamily(model), text: answer, model, implementer: g.builder, noCommit, env, asked: { tool, forTask, by: 'review-ask' } });
   if (!rec.ok) {
-    const date = new Date().toISOString().slice(0, 10);
+    const date = isoDay();
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Rejected draft: ${clean(rec.error)}\nAsked: ${model} on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
-    const rel = path.relative(REPO_ROOT, draft).split(path.sep).join('/');
+    const rel = relPosix(REPO_ROOT, draft);
     if (closer?.started) runTask(['pause', forTask, '--note', `the harness-asked review of ${taskId} recorded nothing; ${forTask} is handed back`], { root });
     const out = fail(`${rec.noVerdict ? `the answer has no VERDICT line${followUp?.asked ? ' (and a second, verdict-only request gave none)' : ''}` : rec.error}; the answer is saved as ${rel}`, { draft: rel });
     return { ...out, draft: rel };

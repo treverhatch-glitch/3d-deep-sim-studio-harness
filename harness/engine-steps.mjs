@@ -1,0 +1,156 @@
+/**
+ * harness/engine-steps.mjs — the engine train's order of steps after a red, as pure functions (no git, no file):
+ *   retryNames   the failing tests a by-name run can be told (or null: the whole land runs)
+ *   nextStep     the next step of a round from the results so far
+ *   bisectPlan   the steps nextStep takes for made-up outcomes (`unity-train.mjs bisect-plan`)
+ * harness/unity-train.mjs runs the steps; qa/selftest-286b.mjs, -296b and -320t check them directly.
+ */
+import { PLAY_FILTER_SAFE } from './engine-rules.mjs';
+/** The failing tests a retry can be told to re-run: the names when every one is safe on a command line (PLAY_FILTER_SAFE, no ";", 50 at most), else null (the whole land runs again). */
+export function retryNames(failures = []) {
+  const names = [...new Set((Array.isArray(failures) ? failures : []).map((x) => String(x || '').trim()).filter(Boolean))];
+  if (!names.length || names.length > 50) return null;
+  return names.every((n) => !n.includes(';') && PLAY_FILTER_SAFE.test(n)) ? names : null;
+}
+
+/** Kinds of step whose pass lands its group, when it is a complete run (a by-name step lands nothing). */
+const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect', 'confirm']);
+
+/**
+ * The next step of a round from the results so far: { step, group?, run, lands, ... }. Order: retries (a timeout-only red
+ * first, timeoutRetry), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name.
+ * 3.20 targetCheck: tests no single branch is tied to run once by name on the target alone first; red there blames no
+ * lane: 'stop' waits for the target, 'past' (pastOk) lands again with them quarantined.
+ */
+export function nextStep({ lanes = [], results = [], ties = undefined, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false } = {}) {
+  const C = { run: 'complete', lands: true };
+  if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
+  const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
+  const left = lanes.filter((t) => !landed.has(t));
+  if (!left.length) return { step: 'done' };
+  const last = results[results.length - 1];
+  // A lane the merge itself names is handed back for its conflict; the rest go on as a new round.
+  if (last.kind !== 'probe' && last.status === 'conflict' && last.lane) return { step: 'handback', lanes: [last.lane], cause: 'conflict', red: last, rounds: [left.filter((t) => t !== last.lane)] };
+  const of = (k) => results.filter((x) => x.kind === k);
+  const opening = results.filter((x) => ['land', 'retry', 'known-red'].includes(x.kind));
+  const main = [...opening].reverse().find((x) => x.status === 'red' || x.status === 'conflict') || results[0];
+  const F = [...new Set(Array.isArray(main.failures) ? main.failures : [])];
+  const flakyOnly = F.length > 0 && F.every((n) => flaky(n)) && !main.compileOnly;
+  const asNamed = F.length > 0 && namesOk(F) ? { run: 'name', lands: true } : C;
+  const inOpening = results.every((x) => ['land', 'retry', 'known-red', 'probe'].includes(x.kind));
+  if (inOpening) {
+    const retries = of('retry').length;
+    const probe = of('probe')[0] || null;
+    const kr = of('known-red')[0] || null;
+    const proven = flakyOnly && F.every((n) => targetRed.includes(n));
+    if (main.timeoutOnly && !main.compileOnly && namesOk(F) && !results.some((x) => x.timeout) && timeoutRetry(F)) return { step: 'retry', group: left, tests: F, known: false, timeout: true, n: 1, run: 'name', lands: true };
+    if (flakyOnly && !probe && !proven && retries < flakyRetries) return { step: 'retry', group: left, tests: F, known: true, n: retries + 1, ...asNamed };
+    if (!flakyOnly && !main.compileOnly && stageRetry && retries < 1) return { step: 'retry', group: left, tests: F, known: false, n: 1, ...asNamed };
+    if (flakyOnly && !probe && !proven && namesOk(F)) return { step: 'probe', group: [], tests: F, run: 'name', lands: false };
+    const onTarget = proven ? F : probe?.status === 'red' ? ((probe.failures || []).filter((n) => F.includes(n)).length ? (probe.failures || []).filter((n) => F.includes(n)) : F) : [];
+    if (flakyOnly && onTarget.length) {
+      const otherRed = kr && kr.status === 'red' && (kr.failures || []).some((n) => !onTarget.includes(n));
+      if (!otherRed) {
+        if (knownRed && !kr) return { step: 'known-red', group: left, tests: F, known: onTarget, ...asNamed };
+        return { step: 'wait-target', group: left, tests: onTarget, proof: probe ? 'probe' : 'earlier' };
+      }
+    }
+    const checkRed = probe?.check && probe.status === 'red' ? ((probe.failures || []).length ? probe.failures.filter((n) => F.includes(n)) : F) : [];
+    if (!flakyOnly && checkRed.length) {
+      if (targetRedMode === 'past' && pastOk && !kr) return { step: 'known-red', group: left, tests: F, known: checkRed, quarantine: true, ...C };
+      return { step: 'wait-target', group: left, tests: checkRed, proof: 'check', others: F.filter((n) => !checkRed.includes(n)) };
+    }
+  }
+  // The narrowing steps: by name (land nothing) when the red names its tests and the land script honours STUDIO_LAND_PROBE.
+  const byName = byNameOk && main.status === 'red' && !main.compileOnly && F.length > 0 && namesOk(F);
+  const N = byName ? { run: 'name', lands: false, tests: F, byName: true } : C;
+  const w = of('without')[0];
+  const a = of('apart')[0];
+  const suspectHolds = ties?.suspect && left.includes(ties.suspect) && !(w && w.status !== 'pass');
+  if (targetCheck && !of('probe').length && !of('bisect').length && main.status === 'red' && !main.compileOnly && F.length && namesOk(F)) {
+    if (left.length > 1 && ties === undefined) return { step: 'ties', red: main };
+    if (!suspectHolds && !ties?.compile?.length) return { step: 'probe', group: [], tests: F, run: 'name', lands: false, check: true };
+  }
+  if (w?.status === 'pass') return { step: 'handback', lanes: [w.suspect], cause: 'evidence', red: main, rounds: byName ? [left.filter((t) => t !== w.suspect)] : [] };
+  if (a?.status === 'pass' && !byName) return { step: 'next-round', rounds: [a.tied || []] };
+  const bis = of('bisect');
+  if (left.length === 1 && !bis.length && !of('confirm').length) return { step: 'handback', lanes: left, cause: 'red', red: main, rounds: [], proof: 'alone' };
+  const apartGreen = byName && a?.status === 'pass';
+  if (!bis.length && !apartGreen) {
+    if (ties === undefined) return { step: 'ties', red: main };
+    if (!w && !a && ties?.compile?.length) return { step: 'handback', lanes: ties.compile, cause: 'compile', red: main, rounds: [left.filter((t) => !ties.compile.includes(t))] };
+    if (!w && !a && ties?.suspect && left.includes(ties.suspect)) return { step: 'without', group: left.filter((t) => t !== ties.suspect), suspect: ties.suspect, ...N };
+    if (!w && !a && (ties?.tied || []).length >= 2 && (ties?.untied || []).length) return { step: 'apart', group: ties.untied.slice(), tied: ties.tied.slice(), ...N };
+  }
+  // The prefix search. Complete runs: a green prefix lands and the search goes on past it. By name: nothing lands, so each step
+  // runs the whole prefix; an untied group found green by name is a green prefix to start from.
+  const order = apartGreen ? [...a.group, ...a.tied.filter((t) => !a.group.includes(t))] : lanes.slice();
+  const sig = F.length ? new Set(F) : null;
+  let lo = apartGreen ? a.group.length : 0;
+  let hi = order.length;
+  let bad = main;
+  // 2.90: a step's prefix length (n) when every step has one (two steps of one round, on two gates); else the halving order.
+  if (bis.length && bis.every((b) => Number.isFinite(b.n))) {
+    for (const b of bis) if (b.status !== 'pass' && b.n > lo && b.n < hi) { hi = b.n; bad = b; }
+    for (const b of bis) if (b.status === 'pass' && b.n > lo && b.n < hi) lo = b.n;
+  } else for (const b of bis) { const mid = Math.floor((lo + hi) / 2); if (b.status === 'pass') lo = mid; else { hi = mid; bad = b; } }
+  const after = (t) => (byName ? order.filter((x) => x !== t) : order.slice(order.indexOf(t) + 1));
+  if (!byName && hi - lo > 1 && sig && bis.length >= bisectMax) return { step: 'handback', lanes: order.slice(lo, hi), cause: 'capped', red: bad, rounds: [order.slice(hi)], green: order.slice(0, lo), runs: bis.length };
+  // 2.90 (pair: a second gate): by name, two prefixes at a third and two thirds, run at once; neither lands.
+  if (pair && byName && hi - lo >= 3) { const a = lo + Math.round((hi - lo) / 3); const b = lo + Math.round((2 * (hi - lo)) / 3); return { step: 'bisect', group: order.slice(0, a), prefix: order.slice(0, a), ...N, also: { group: order.slice(0, b), prefix: order.slice(0, b) } }; }
+  if (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); return { step: 'bisect', group: byName ? order.slice(0, mid) : order.slice(lo, mid), prefix: order.slice(0, mid), ...N }; }
+  const culprit = order[hi - 1];
+  const conf = of('confirm')[0];
+  if (conf) {
+    if (conf.status === 'pass') return { step: 'next-round', passedAlone: culprit, rounds: byName ? [order.slice(0, hi - 1), [culprit], order.slice(hi)].filter((x) => x.length) : [order.slice(hi)] };
+    return { step: 'handback', lanes: [culprit], cause: 'red', red: conf, rounds: [after(culprit)], proof: 'alone', green: order.slice(0, hi - 1) };
+  }
+  // No blame by elimination (2.83): a culprit that was not red by itself is run alone first (by name when the names are known).
+  if (!((bad.group || []).length === 1 && bad.group[0] === culprit)) return { step: 'confirm', group: [culprit], ...N };
+  return { step: 'handback', lanes: [culprit], cause: 'red', red: bad, rounds: [after(culprit)], proof: 'alone', green: order.slice(0, hi - 1) };
+}
+
+/**
+ * `bisect-plan`: the steps nextStep would take for made-up outcomes (read-only, nothing runs). lanes: task ids in
+ * order; red: lanes that break any group; flakyRed; targetRed; passOnRetry; tied; byName: the land script honours
+ * STUDIO_LAND_PROBE; noNames: the red names no test. landMin / nameMin: minutes of a complete run and of a run by
+ * name. targetCheck / targetRedMode: as nextStep (one check per plan). [{ step, group, status, run, lands, minutes }].
+ */
+export function bisectPlan({ lanes = [], red = [], flakyRed = false, targetRed = false, passOnRetry = 0, tied = [], flakyRetries = 2, bisectMax = 3, knownRed = false, byName = true, noNames = false, landMin = 60, nameMin = 5, targetCheck = false, targetRedMode = 'stop' } = {}) {
+  const TF = 'Made.Up.Flaky.Test';
+  const TR = 'Made.Up.Red.Test';
+  const steps = [];
+  const pending = [lanes.slice()];
+  for (let guard = 0; guard < 80 && pending.length;) {
+    const round = pending.shift();
+    if (!round.length) continue;
+    const results = [];
+    let retry = 0;
+    for (; guard < 80; guard += 1) {
+      const t = results.length ? (tied.length === 1 && round.includes(tied[0]) ? { suspect: tied[0], tied, untied: round.filter((x) => !tied.includes(x)) } : tied.filter((x) => round.includes(x)).length >= 2 ? { suspect: null, tied: tied.filter((x) => round.includes(x)), untied: round.filter((x) => !tied.includes(x)) } : null) : undefined;
+      const st = nextStep({ lanes: round, results, ties: t, flaky: (n) => n === TF, flakyRetries, stageRetry: false, knownRed, bisectMax, byNameOk: byName, namesOk: () => !noNames, targetCheck: targetCheck && !steps.some((x) => x.step === 'probe'), targetRedMode, pastOk: true });
+      if (st.step === 'done') break;
+      if (['handback', 'next-round', 'wait-target'].includes(st.step)) {
+        steps.push({ step: st.step, group: st.lanes || st.group || [], ...(st.cause ? { cause: st.cause } : {}) });
+        if (st.step !== 'wait-target') pending.unshift(...(st.rounds || []).filter((x) => x.length));
+        else pending.length = 0;
+        break;
+      }
+      const g = st.group || [];
+      if (st.step === 'retry') retry += 1;
+      const lanesRed = g.some((x) => red.includes(x));
+      // Made-up outcomes: a red lane breaks every group it is in; a test red on the target breaks every run but one that leaves it
+      // out (known-red); a flaky test that passes on retry N breaks the first land run and the retries before N.
+      let bad = false;
+      if (st.step === 'known-red') bad = lanesRed;
+      else if (st.step === 'probe') bad = targetRed && (flakyRed || Boolean(st.check));
+      else if (lanesRed || (targetRed && (flakyRed || targetCheck))) bad = true;
+      else if (flakyRed && passOnRetry > 0) bad = (st.step === 'land' && !results.length && steps.filter((x) => x.status).length === 0) || (st.step === 'retry' && retry < passOnRetry);
+      const status = bad ? 'red' : 'pass';
+      steps.push({ step: st.step, group: g, status, run: st.run, lands: st.lands, minutes: st.run === 'name' ? nameMin : landMin });
+      results.push({ kind: st.step, group: g, status, failures: bad ? [flakyRed ? TF : TR] : [], byName: Boolean(st.byName), ...(st.check ? { check: true } : {}), ...(st.suspect ? { suspect: st.suspect } : {}), ...(st.tied ? { tied: st.tied } : {}) });
+      guard += 1;
+    }
+  }
+  return steps;
+}

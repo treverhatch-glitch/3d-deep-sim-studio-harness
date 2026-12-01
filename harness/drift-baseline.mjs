@@ -13,9 +13,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { STUDIO_STATE_DIR } from './event.mjs';
+import { slashRel as norm, fileSafe } from './helpers.mjs';
 
 const git = (cwd, args, input) => spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 });
-const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
 const real = (p) => { try { return fs.realpathSync.native(p).replace(/\\/g, '/').toLowerCase(); } catch { return path.resolve(p).replace(/\\/g, '/').toLowerCase(); } };
 
 /** The paths `git status` lists as changed in a folder (the same filter as the drift check's working state). */
@@ -53,7 +53,7 @@ export function mainOf(cwd) {
   return { main, lane: real(main) !== real(String(top.stdout || '').trim()) };
 }
 
-const recFile = (agent, stateDir = STUDIO_STATE_DIR) => path.join(stateDir, 'lanes', `${String(agent).replace(/[^\w.-]/g, '_')}.dirty.json`);
+const recFile = (agent, stateDir = STUDIO_STATE_DIR) => path.join(stateDir, 'lanes', `${fileSafe(agent)}.dirty.json`);
 
 /** At lane creation: the main checkout's dirty paths with their content hashes, kept for the drift check. Never throws. */
 export function writeLaneBaseline(agent, mainDir, { stateDir = STUDIO_STATE_DIR } = {}) {

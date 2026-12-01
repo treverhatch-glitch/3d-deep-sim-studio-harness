@@ -19,10 +19,11 @@ import { mainRoot } from './worktree.mjs';
 import { readHolds, holdReason, queuedHeldWhy } from './task-hold.mjs';
 import { overBudget } from './task-budget.mjs';
 import { capRefusal } from './round-cap.mjs';
-import { withFileLock, writeAtomic } from './fsafe.mjs';
+import { withFileLock, writeJson } from './fsafe.mjs';
+import { foldCase, isOff, realOrResolved, sha1Hex } from './helpers.mjs';
 
 export const ATTEMPTS_DIR = () => path.join(STUDIO_STATE_DIR, 'attempts');
-export const attemptsOff = (env = process.env) => /^(off|0|false|no)$/i.test(env.STUDIO_ATTEMPTS || '');
+export const attemptsOff = (env = process.env) => isOff(env.STUDIO_ATTEMPTS);
 /**
  * STUDIO_ATTEMPTS: `record` (default): the ledger is written and `task next`/the supervisor offer a same-blocker task
  * last, after every other eligible one, but nothing is refused (the loop park, the breaker, the tier-up and the
@@ -43,14 +44,14 @@ export function gitTip(root = mainRoot()) {
     if (!/^[0-9a-f]{40}$/.test(sha || '') || !top) return null;
     // The same folder in two spellings is one folder: git prints forward slashes and the long name, a Windows temp path
     // can be the 8.3 short name (RUNNER~1), and the drive letter's case varies. The native realpath resolves all three.
-    const canon = (p) => { let r; try { r = fs.realpathSync.native(p); } catch { r = path.resolve(p); } return process.platform === 'win32' ? r.toLowerCase() : r; };
+    const canon = (p) => foldCase(realOrResolved(p));
     if (canon(top) !== canon(root)) return null;
     return sha;
   } catch { return null; }
 }
 
 export const signatureOf = ({ reasonKey = '', mainTip = null, blockers = [], ownerOnly = false } = {}) =>
-  crypto.createHash('sha1').update(JSON.stringify({ reasonKey: String(reasonKey || ''), mainTip: mainTip || null, blockers: [...new Set(blockers || [])].sort(), ownerOnly: Boolean(ownerOnly) })).digest('hex').slice(0, 16);
+  sha1Hex(JSON.stringify({ reasonKey: String(reasonKey || ''), mainTip: mainTip || null, blockers: [...new Set(blockers || [])].sort(), ownerOnly: Boolean(ownerOnly) }), 16);
 
 export function readAttempts(taskId) {
   try {
@@ -76,7 +77,7 @@ export function recordAttempt(taskId, fields = {}) {
       const cur = readAttempts(taskId);
       const a = { n: (cur.attempts.at(-1)?.n || 0) + 1, at: new Date().toISOString(), agent: fields.agent || null, mainTip, laneHead, endLabel: fields.endLabel || 'hand-back', reasonKey, blockers, ownerOnly, signature: signatureOf({ reasonKey, mainTip, blockers, ownerOnly }) };
       fs.mkdirSync(ATTEMPTS_DIR(), { recursive: true });
-      writeAtomic(fileOf(taskId), `${JSON.stringify({ task: taskId, attempts: [...cur.attempts, a].slice(-KEEP) }, null, 2)}\n`);
+      writeJson(fileOf(taskId), { task: taskId, attempts: [...cur.attempts, a].slice(-KEEP) });
       return a;
     }, { dir: path.join(STUDIO_STATE_DIR, 'locks'), what: 'The attempt ledger (.studio/attempts)' });
   } catch { return null; /* a record, never a blocker */ }
@@ -90,7 +91,7 @@ export function clearAttempts(taskId) {
       const last = cur.attempts.at(-1);
       if (!last || last.cleared) return false;
       last.cleared = true;
-      writeAtomic(fileOf(taskId), `${JSON.stringify(cur, null, 2)}\n`);
+      writeJson(fileOf(taskId), cur);
       return true;
     }, { dir: path.join(STUDIO_STATE_DIR, 'locks'), what: 'The attempt ledger (.studio/attempts)' });
   } catch { return false; }

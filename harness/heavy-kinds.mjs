@@ -1,12 +1,12 @@
 /**
  * harness/heavy-kinds.mjs — a studio's own job kinds for the one door (`npm run heavy -- run --kind <kind>`).
- * studio/game.json machine.kinds: { "<kind>": { ramGb, gpuGb, cpuThreads, max, diskGb } }, every key optional.
+ * studio/game.json machine.kinds: { "<kind>": { ramGb, gpuGb, cpuThreads, max, diskGb, whileLand } }, every key optional.
  * Each run through the door is sampled; its peak memory is kept per kind (.studio/heavy-peaks.json, the last 10).
  * A kind with no ramGb, or whose recorded peak is higher than ramGb, uses the peak ("measured"). A kind with neither
  * is admitted alone of its kind and measured. Pure file reading: no scheduler here (heavy.mjs admits).
  */
 import path from 'node:path';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 
 const KEEP = 10;
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,40}$/i;
@@ -14,14 +14,14 @@ const pos = (v) => (v !== undefined && v !== null && v !== '' && Number.isFinite
 
 export const peaksFile = (root) => path.join(root, '.studio', 'heavy-peaks.json');
 
-/** machine.kinds as { name: { ramGb, gpuGb, cpuThreads, max, diskGb } } (a missing key is null). */
+/** machine.kinds as { name: { ramGb, gpuGb, cpuThreads, max, diskGb, whileLand } } (a missing key is null). */
 export function studioKinds(root) {
   const k = readJson(path.join(root, 'studio', 'game.json'), null)?.machine?.kinds;
   const out = {};
   if (!k || typeof k !== 'object') return out;
   for (const [name, c] of Object.entries(k)) {
     if (!NAME_RE.test(name) || !c || typeof c !== 'object') continue;
-    out[name] = { ramGb: pos(c.ramGb), gpuGb: pos(c.gpuGb), cpuThreads: pos(c.cpuThreads), max: pos(c.max) ? Math.floor(pos(c.max)) : null, diskGb: pos(c.diskGb) };
+    out[name] = { ramGb: pos(c.ramGb), gpuGb: pos(c.gpuGb), cpuThreads: pos(c.cpuThreads), max: pos(c.max) ? Math.floor(pos(c.max)) : null, diskGb: pos(c.diskGb), whileLand: ['wait', 'run'].includes(c.whileLand) ? c.whileLand : null };
   }
   return out;
 }
@@ -35,7 +35,7 @@ export function recordPeak(root, kind, gb, code = null) {
     if (!(Number(gb) > 0)) return;
     const all = readJson(peaksFile(root), {}) || {};
     all[kind] = [...(Array.isArray(all[kind]) ? all[kind] : []), { gb: Math.round(Number(gb) * 100) / 100, at: Date.now(), code }].slice(-KEEP);
-    writeAtomic(peaksFile(root), `${JSON.stringify(all, null, 2)}\n`);
+    writeJson(peaksFile(root), all);
   } catch { /* the next run records it */ }
 }
 
@@ -52,5 +52,5 @@ export function kindNeed(root, kind, { kinds = studioKinds(root) } = {}) {
   const first = !c.ramGb && peakGb === null;
   const ramGb = measured ? peakGb : c.ramGb || 0;
   const why = measured ? `measured: the highest of its last ${peaks.length} run${peaks.length === 1 ? '' : 's'} is ${peakGb} GB${c.ramGb ? `, over the ${c.ramGb} GB set` : ''}` : first ? 'first run: it runs alone of its kind and is measured' : `set: ${c.ramGb} GB`;
-  return { kind, ramGb, gpuGb: c.gpuGb || 0, cpuThreads: c.cpuThreads || 0, max: first ? 1 : c.max, diskGb: c.diskGb || 0, measured, first, peakGb, runs: peaks.length, why };
+  return { kind, ramGb, gpuGb: c.gpuGb || 0, cpuThreads: c.cpuThreads || 0, max: first ? 1 : c.max, diskGb: c.diskGb || 0, whileLand: c.whileLand, measured, first, peakGb, runs: peaks.length, why };
 }

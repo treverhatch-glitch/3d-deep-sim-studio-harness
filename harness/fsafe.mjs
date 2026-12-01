@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { num, relPosix } from './helpers.mjs';
 
 const DEFAULT_LOCK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.studio', 'locks');
 const HOST = os.hostname();
@@ -37,7 +38,6 @@ export function raceSafeMkdir(real, stat = fs.statSync) {
 if (!fs.mkdirSync.raceSafe) fs.mkdirSync = raceSafeMkdir(fs.mkdirSync);
 
 export const sleepMs = (ms) => { if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
-const num = (v, d) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** A temp name beside the target (same folder, so the rename never crosses a disk). Starts with a dot, ends .tmp. */
 export const tempPath = (file) => path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}-${Date.now().toString(36)}-${(seq++).toString(36)}.tmp`);
@@ -389,10 +389,19 @@ export function sweepTempsDeep(roots, { maxAgeMs = 5 * 60000, depth = 4, dryRun 
       try {
         if (now - fs.statSync(f).mtimeMs < maxAgeMs) continue;
         if (!dryRun) fs.rmSync(f, { force: true });
-        out.push(path.relative(path.dirname(root), f).split(path.sep).join('/'));
+        out.push(relPosix(path.dirname(root), f));
       } catch { /* gone already */ }
     }
   };
   for (const root of roots) walk(root, root, depth);
   return out;
 }
+
+/** Writes v as pretty JSON through writeAtomic, making the folder first. Throws as writeAtomic does. */
+export function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, `${JSON.stringify(v, null, 2)}\n`); }
+
+/** As writeJson, and a write that fails is dropped (a status file that must not stop its caller). */
+export function writeJsonQuiet(file, v) { try { writeJson(file, v); } catch { /* a status file is not worth a stop */ } }
+
+/** A JSON file's top-level value when it is an object (a list counts), else {}. As readJson, for state files that are maps. */
+export const readJsonObj = (f) => { const j = readJson(f, {}); return j && typeof j === 'object' ? j : {}; };

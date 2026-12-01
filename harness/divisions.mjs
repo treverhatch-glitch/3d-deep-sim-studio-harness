@@ -6,14 +6,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, emitEvent } from './event.mjs';
+import { readJson as readJsonAt } from './fsafe.mjs';
 
-const readJson = (rel, fallback = null) => {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'));
-  } catch {
-    return fallback;
-  }
-};
+const readJson = (rel, fallback = null) => readJsonAt(path.join(REPO_ROOT, rel), fallback);
 
 // Core divisions and Art are on; the rest ship switched off. studio/divisions.json overrides this list.
 export const DEFAULT_DIVISIONS = [

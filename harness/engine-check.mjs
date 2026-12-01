@@ -19,11 +19,11 @@ import { runLimitedSync } from './run-limited.mjs';
 import { mainRoot } from './worktree.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
 import { engineTarget, engineTask } from './engine-tracks.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { rulesConfig, runRulesAt, rulesCheckout, removeCheckout, outsideTrain } from './engine-rules.mjs';
 import { unityTrainSettings, chainOnTarget, unityRepo } from './unity-train.mjs';
 import { taskBranch } from './unity-gate.mjs';
-import { flagOf, numBlankDefault as num, sleepSyncClamped as sleep } from './helpers.mjs';
+import { flagOf, num, slash as fwd } from './helpers.mjs';
 import { runSample, waitAdmit } from './run-cost.mjs';
 import { heavyHolders } from './heavy.mjs';
 
@@ -70,7 +70,6 @@ export function runEngineQuickCheck({ engine = 'unity', root = mainRoot(), task 
   const cmd = quick || rulesCmd;
   if (!cmd) return { status: 'skipped', why: `no quickCheck is configured for ${engine} (studio/game.json "engines": { "${engine}": { "quickCheck": "<command>" } }, or "rules": the same command the train checks a batch with)` };
   // 2.83: where it runs. A missing --dir or lane folder no longer falls back to the current folder (B-125).
-  const fwd = (p) => String(p).split(path.sep).join('/');
   let cwd = dir ? path.resolve(dir) : task ? path.join(root, '.lanes', 'engine', String(task)) : process.cwd();
   let onBranch = null; // { repo, branch, head }: the task's recorded engine branch, when its lane folder is gone
   if (!fs.existsSync(cwd)) {

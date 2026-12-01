@@ -14,11 +14,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { withFileLock, writeAtomic, readJson } from './fsafe.mjs';
-import { numBlankDefault as num } from './helpers.mjs';
+import { num, fileSafe } from './helpers.mjs';
 
 export const telemetryFull = (env = process.env) => String(env.STUDIO_TELEMETRY || '').trim().toLowerCase() === 'full';
 const dirOf = () => path.join(STUDIO_STATE_DIR, 'telemetry');
-const fileOf = (type) => path.join(dirOf(), `${type.replace(/[^\w.-]/g, '_')}.json`);
+const fileOf = (type) => path.join(dirOf(), `${fileSafe(type)}.json`);
 const TOP = 10;
 
 function summaryEvent(type, c, now) {

@@ -16,11 +16,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
+import { firstWords as short, wordCount } from './helpers.mjs';
 
 export const NEXT_BOARD_MAX_WORDS = 149;
 const PRI = { P0: 0, P1: 1, P2: 2, P3: 3 };
-export const wordCount = (s) => String(s || '').split(/\s+/).filter(Boolean).length;
-const short = (s, n) => { const w = String(s || '').replace(/\s+/g, ' ').trim().split(' '); return w.length <= n ? w.join(' ') : `${w.slice(0, n).join(' ')}…`; };
 
 /**
  * The board's facts: { now, startable, inProgress, roles: [{ role, ready: [{ id, title }], blocked: [{ id, why }] }],

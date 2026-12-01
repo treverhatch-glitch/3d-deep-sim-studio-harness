@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { heavyHolders, laneCheckSlots, implicitHolders, describeHolder, describeImplicit } from './heavy.mjs';
 import { recordAlive } from './proc-identity.mjs';
-import { sleepSync } from './helpers.mjs';
+import { sleepMs } from './fsafe.mjs';
 
 
 /** 2.78.2 (b): STUDIO_QUIET_BUSY_ROLES as a list (default engine-porter,engine-worker, also when empty; off: none). */
@@ -57,7 +57,7 @@ export function otherWork(root, { env = process.env, self = process.pid } = {}) 
 }
 
 /** Wait up to waitMin minutes for otherWork() to be empty: { quiet, waitedMs, busy }. Injectable: busy, sleep, now, pollMs. */
-export function waitQuiet(root, { waitMin = 10, env = process.env, log = () => {}, busy = null, sleep = sleepSync, now = Date.now, pollMs = 2000, what = 'the confirming re-run' } = {}) {
+export function waitQuiet(root, { waitMin = 10, env = process.env, log = () => {}, busy = null, sleep = sleepMs, now = Date.now, pollMs = 2000, what = 'the confirming re-run' } = {}) {
   const t0 = now();
   const limit = Math.max(0, Number(waitMin) || 0) * 60000;
   let told = '';

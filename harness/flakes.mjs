@@ -17,8 +17,8 @@ import { emitEvent } from './event.mjs';
 import { focusFromLog, normTestPath } from './train-focus.mjs';
 import { testRngFacts, gameFolder } from './test-rng.mjs';
 import { portCollision, portCollisionWhy } from './test-ports.mjs';
-import { readJson } from './fsafe.mjs';
-import { flagOf, isOff as off } from './helpers.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { flagOf, isOff as off, numPos as num, switchOf, readJsonl } from './helpers.mjs';
 
 export const FLAKES_REL = '.studio/flakes.jsonl';
 export const QUARANTINE_REL = 'studio/quarantine.json';
@@ -28,18 +28,15 @@ export const FLAKY = Object.freeze(['load-flake', 'seed-flake', 'intermittent', 
 // quiet machine, so it is listed (LOAD_SENSITIVE_REL), never quarantined.
 export const LOAD_SENSITIVE_REL = '.studio/load-sensitive.json';
 const DAY = 86400000;
-const num = (v, d) => (String(v ?? '').trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
-const writeAtomic = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, text); fs.renameSync(t, f); };
 
-export const triageOn = (env = process.env) => !off(env.STUDIO_FLAKE_TRIAGE);
+export const triageOn = switchOf('STUDIO_FLAKE_TRIAGE');
+
 export function flakeRules(env = process.env) {
   return { after: Math.max(1, Math.floor(num(env.STUDIO_FLAKE_QUARANTINE_AFTER, 3))), days: num(env.STUDIO_FLAKE_WINDOW_DAYS, 7), maxFiles: Math.max(1, Math.floor(num(env.STUDIO_FLAKE_MAX_FILES, 5))), waitMin: num(env.STUDIO_FLAKE_WAIT_MIN, 10) };
 }
 
 /** The labels recorded so far (newest last). */
-export function readFlakes(root) {
-  try { return fs.readFileSync(path.join(root, FLAKES_REL), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
-}
+export const readFlakes = (root) => readJsonl(path.join(root, FLAKES_REL));
 function appendFlake(root, row) {
   const f = path.join(root, FLAKES_REL);
   fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -56,7 +53,7 @@ export function readQuarantine(root) {
 const writeQuarantine = (root, list) => {
   const raw = readJson(path.join(root, QUARANTINE_REL), null);
   const body = raw && !Array.isArray(raw) && typeof raw === 'object' ? { ...raw, tests: list } : list;
-  writeAtomic(path.join(root, QUARANTINE_REL), `${JSON.stringify(body, null, 2)}\n`);
+  writeJson(path.join(root, QUARANTINE_REL), body);
 };
 /** An entry the runner skips: confirmed (status "active"), or written by hand without a status. "proposed" isn't. */
 export const isActive = (e) => !e.status || e.status === 'active';
@@ -180,7 +177,7 @@ function noteLoadSensitive(root, row) {
   const list = readLoadSensitive(root);
   const e = list.find((x) => x.check === row.check && samePath(x.test, row.test));
   if (e) { e.last = row.at; e.count = (e.count || 1) + 1; } else list.push({ test: row.test, check: row.check, first: row.at, last: row.at, count: 1 });
-  writeAtomic(path.join(root, LOAD_SENSITIVE_REL), `${JSON.stringify(list, null, 2)}\n`);
+  writeJson(path.join(root, LOAD_SENSITIVE_REL), list);
 }
 
 /**
@@ -216,7 +213,7 @@ export function collisionWaitExcuse(a = {}) {
  * by STUDIO_GAME_GATE_TIMEOUT_MS; a timeout can't be split by file, so `attribute` falls back to per-file runs), and the red
  * budget (STUDIO_TRAIN_RED_BUDGET_MIN) is checked before every run.
  */
-export const togetherOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_FLAKE_TOGETHER ?? '').trim());
+export const togetherOn = switchOf('STUDIO_FLAKE_TOGETHER');
 
 /**
  * Which files of a group run failed, from that run's output: { ok: true, failing, passing } or { ok: false, why } when it

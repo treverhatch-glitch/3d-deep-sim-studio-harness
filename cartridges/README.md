@@ -1,7 +1,7 @@
 # Cartridges: one folder per game sim
 
 A cartridge is your game's pure simulation. The harness never imports your renderer; every tool
-(playtest, replay, goldens, closed loop, balance, fun, soak, purity) loads a cartridge through
+(playtest, replay, goldens, balance, fun, soak, purity) loads a cartridge through
 `harness/cartridge.mjs`, so the same commands work for any game.
 
 ```bash

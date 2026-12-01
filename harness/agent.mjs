@@ -73,13 +73,13 @@ import { sessionOutcome, parkIfNoWork, holdIfSameRefusal } from './session-outco
 import { freeRoads } from './no-work-road.mjs';
 import { PLANNING_OUTCOME_ROLES, boardEventsBy } from './wake-gate.mjs';
 import { startRefusal, sameBlocker, recordAttempt } from './attempts.mjs';
-import { sleepMs, writeAtomic } from './fsafe.mjs';
+import { sleepMs, writeAtomic, readJson } from './fsafe.mjs';
 import { selfIdentity, spawnedIdentity, pidAlive, recordAlive, pidExists, readStarts, sameProcess, liveAs } from './proc-identity.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { vertexModel, vertexConfigured, ensureProxy, proxyBase, sessionKey, sessionUsage, overPromptCap, promptCap } from './vertex.mjs';
 import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
-import { flagOf, jsonFileOf, readJsonOrNull as readJson, roleKey } from './helpers.mjs';
+import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex } from './helpers.mjs';
 
 export const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
 const HEARTBEAT_MS = Number(process.env.STUDIO_HEARTBEAT_SEC || 120) * 1000;
@@ -404,7 +404,7 @@ function markAgentExited(agent, startedAt, info) {
 export function claimSessionEnd(agent, startedAt, by = 'launcher') {
   if (!agent || !startedAt) return true;
   const dir = path.join(STUDIO_STATE_DIR, 'session-ends');
-  const name = `${String(agent).replace(/[^\w.-]/g, '_')}.${crypto.createHash('sha1').update(String(startedAt)).digest('hex').slice(0, 12)}`;
+  const name = `${fileSafe(agent)}.${sha1Hex(String(startedAt), 12)}`;
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, name), `${JSON.stringify({ agent, startedAt, by, at: new Date().toISOString(), pid: process.pid })}\n`, { flag: 'wx' });
@@ -497,7 +497,7 @@ function caps(role, extra = 0) {
 export function spentToday(now = Date.now(), events = readRecentEvents(50000)) {
   const cap = dailyCap();
   if (!cap) return { over: false, used: null, cap: 0 };
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = isoDay(now);
   const used = Math.round(events.filter((e) => String(e.ts).startsWith(today)).reduce((n, e) => n + weightedTokens(e), 0));
   return { over: used >= cap, used, cap };
 }

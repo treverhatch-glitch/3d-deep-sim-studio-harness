@@ -17,9 +17,10 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { weightedTokens, cacheReadWeight } from './token-weight.mjs';
-import { buildAttempts } from './metrics.mjs';
-import { escapeRe as reEsc, flagOf, pad2 as pad, pushToOf, tsMs as ts } from './helpers.mjs';
+import { buildAttempts, overlap } from './metrics.mjs';
+import { escapeRe as reEsc, flagOf, pad2 as pad, pushToOf, tsMs as ts, num, zoneOffsetMin, zoneParts, isoDay } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
+import { readJson } from './fsafe.mjs';
 
 export const AUTONOMY_REL = 'studio/autonomy.json';
 export const DEFAULT_AUTONOMY = Object.freeze({
@@ -42,7 +43,7 @@ const DAY = 86400000;
  */
 export const PRICES_REL = 'studio/prices.json';
 export const DEFAULT_PRICE_MULTIPLIERS = Object.freeze({ cacheWrite5m: 1.25, cacheWrite1h: 2, cacheRead: 0.1 });
-const readPriceFile = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, PRICES_REL), 'utf8')); } catch { return null; } };
+const readPriceFile = (root) => readJson(path.join(root, PRICES_REL));
 export function readPrices(root = REPO_ROOT) {
   const j = readPriceFile(root);
   return j?.models && typeof j.models === 'object' ? j.models : null;
@@ -76,7 +77,6 @@ export function readPriceMultipliers(root = REPO_ROOT) {
   if (m && typeof m === 'object') for (const k of Object.keys(out)) if (m[k] !== null && m[k] !== '' && Number.isFinite(Number(m[k])) && Number(m[k]) >= 0) out[k] = Number(m[k]);
   return out;
 }
-const num = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
 /**
  * Dollars for session-end events at a price table (by model, else tool): { usd, unpriced, reported }. A session whose tool
  * reported its own cost (meta.costUsd) counts at that cost; the others are priced from the table, with tokensIn split
@@ -87,19 +87,19 @@ export function dollarsOf(ends, prices, multipliers = DEFAULT_PRICE_MULTIPLIERS)
   let usd = 0; let unpriced = 0; let reported = 0; let priced = 0;
   for (const e of ends) {
     const tin = Number(e.tokensIn) || 0; const tout = Number(e.tokensOut) || 0; const cr = Number(e.meta?.cacheRead ?? e.cacheRead) || 0;
-    const cost = num(e.meta?.costUsd);
+    const cost = num(e.meta?.costUsd, null);
     if (cost !== null && cost >= 0 && (cost > 0 || !(tin + tout + cr))) { usd += cost; reported += 1; continue; }
     const p = priceFor(prices, e.model, e.meta?.tool);
     if (!p) { if (tin + tout + cr) unpriced += 1; continue; }
     if (tin + tout + cr) priced += 1;
-    const w1hSplit = num(e.meta?.cacheWrite1h); const w5mSplit = num(e.meta?.cacheWrite5m);
-    const cw = Math.min(tin, num(e.meta?.cacheWrite) ?? ((w1hSplit || 0) + (w5mSplit || 0)));
+    const w1hSplit = num(e.meta?.cacheWrite1h, null); const w5mSplit = num(e.meta?.cacheWrite5m, null);
+    const cw = Math.min(tin, num(e.meta?.cacheWrite, null) ?? ((w1hSplit || 0) + (w5mSplit || 0)));
     let w1h;
     if (w1hSplit !== null || w5mSplit !== null) w1h = Math.min(cw, w1hSplit ?? Math.max(0, cw - (w5mSplit || 0)));
     else w1h = e.meta?.cacheTtl === '1h' ? cw : 0;
     const w5m = cw - w1h;
     const pin = Number(p.in) || 0;
-    const price = (k) => num(p[k]) ?? pin * mult[k];
+    const price = (k) => num(p[k], null) ?? pin * mult[k];
     usd += ((tin - cw) * pin + w5m * price('cacheWrite5m') + w1h * price('cacheWrite1h') + tout * (Number(p.out) || 0) + cr * price('cacheRead')) / 1e6;
   }
   return { usd, unpriced, reported, priced };
@@ -225,7 +225,7 @@ export function redoTargets(e) {
   return [...out];
 }
 const trainHandBack = (e) => e.type === 'task.paused' && /Not landed by merge train/i.test(String(e.msg || ''));
-const KNOWN_PREFIX = /^(bug|fix|chore|study|balance|fun|playtest|review|docs|idea|rescue|system|direction)\b/i;
+const KNOWN_PREFIX = /^(bug|fix|chore|study|balance|fun|playtest|review|docs|rescue|system|direction)\b/i;
 function defaultTypeOf(t) {
   if (t.retyped) return t.retyped;
   if (t.metaType) return String(t.metaType);
@@ -501,17 +501,6 @@ export function studioZone(env = process.env) {
   if (tz && zoneOk(tz)) machine = tz;
   return { zone: 'UTC', source: 'default', machine };
 }
-const ZFMT = new Map();
-function zoneParts(ms, zone) {
-  const k = zone || 'UTC';
-  if (!ZFMT.has(k)) ZFMT.set(k, new Intl.DateTimeFormat('en-US', { timeZone: k, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
-  const p = Object.fromEntries(ZFMT.get(k).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return { y: Number(p.year), mo: Number(p.month) - 1, d: Number(p.day), h: Number(p.hour) % 24, mi: Number(p.minute), s: Number(p.second) };
-}
-export function zoneOffsetMin(ms, zone) {
-  const w = zoneParts(ms, zone);
-  return Math.round((Date.UTC(w.y, w.mo, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000) / 60000);
-}
 function localMidnight(y, mo, d, zone) {
   const guess = Date.UTC(y, mo, d);
   const first = guess - zoneOffsetMin(guess, zone) * 60000;
@@ -562,7 +551,6 @@ export function orchestratorOf(e, isPersonName) {
   if (e.type !== 'conductor.note' && !rec && who !== 'conductor' && isPersonName(who)) return null;
   return { who, kind, type: e.type };
 }
-const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 function runningMs(a, b, runs, halts) {
   let ms = 0;
   for (const [r0, r1] of runs) {
@@ -768,7 +756,7 @@ export function buildAutonomy(events, { now = Date.now(), days = DEFAULT_AUTONOM
     tiers,
     zone: z,
     tokenWork: work,
-    tasks: landed.map((l) => ({ task: l.task, landed: new Date(l.at).toISOString(), landedLocal: localStamp(l.at, z.zone), ...(localDate(l.at, z.zone) !== new Date(l.at).toISOString().slice(0, 10) ? { landedUtcDate: new Date(l.at).toISOString().slice(0, 10) } : {}), handsFree: l.handsFree, forced: l.forced, escaped: l.escaped, viaTrain: l.viaTrain, people: [...l.people] })),
+    tasks: landed.map((l) => ({ task: l.task, landed: new Date(l.at).toISOString(), landedLocal: localStamp(l.at, z.zone), ...(localDate(l.at, z.zone) !== isoDay(l.at) ? { landedUtcDate: isoDay(l.at) } : {}), handsFree: l.handsFree, forced: l.forced, escaped: l.escaped, viaTrain: l.viaTrain, people: [...l.people] })),
     buckets,
   };
 }

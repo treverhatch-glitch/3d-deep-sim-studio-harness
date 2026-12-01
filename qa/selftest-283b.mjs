@@ -195,8 +195,8 @@ console.log(JSON.stringify({ f: compileErrorFiles('Assets\\\\A\\\\B.cs(12,5): er
     queue(E, [['T-831', 'feat/a'], ['T-832', 'feat/c']]);
     const r = probe(TRAIN, noFull);
     const runs = runsOf(ctl);
-    await guard('2.83 no blame by elimination: a batch of two is red once on a test neither lane changes; the search lands the first lane, and the second, the one left, is run by itself before any hand-back; it passes and lands (fails before this fix: the lane left over was handed back as "first not green" without ever being run by itself)', () => [
-      r.landed?.join() === 'T-831,T-832' && !r.dropped?.length && !r.handed?.length && runs.length === 3 && runs[2].srcs.join() === 'feat/c',
+    await guard('2.83 no blame by elimination: a batch of two is red once on a test neither lane changes; the search lands the first lane, and the second, the one left, is run by itself before any hand-back; it passes and lands; 3.20: after one by-name check of the target alone (green) (fails before this fix: the lane left over was handed back as "first not green" without ever being run by itself)', () => [
+      r.landed?.join() === 'T-831,T-832' && !r.dropped?.length && !r.handed?.length && runs.length === 4 && /-target$/.test(runs[1].srcs.join()) && runs[3].srcs.join() === 'feat/c',
       JSON.stringify({ r, runs }).slice(0, 2500)]);
   }
 

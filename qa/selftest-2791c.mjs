@@ -31,7 +31,7 @@ export async function selftest2791C({ dir, report, tmpRoot, root }) {
     ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_RAM_FLOOR_GB: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_TEST_LOADAVG: '0',
     STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_LANE_LIVE_MIN: '0', STUDIO_LANDING_BUILD: 'off',
-    STUDIO_FLAKE_TRIAGE: 'off', STUDIO_WHOLE_GAME: 'off', STUDIO_SLOW_TIER: 'off', STUDIO_LINE_PRODUCER: 'off', STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, 'verify-keys-2791c'),
+    STUDIO_FLAKE_TRIAGE: 'off', STUDIO_SLOW_TIER: 'off', STUDIO_LINE_PRODUCER: 'off', STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, 'verify-keys-2791c'),
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', GITHUB_BASE_REF: '', CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-2791c-${process.pid}.pem`),
   };
@@ -173,8 +173,8 @@ console.log(JSON.stringify({ error: r.error || null, found: r.found }));`, env);
       const status2 = node(S, ['harness/supervisor.mjs', 'status'], env);
       const exited = await until(() => child.exitCode !== null || child.signalCode !== null, 20000);
       if (!exited) { try { child.kill('SIGKILL'); } catch {} }
-      await guard('2.79.1 (c, 3.6): a starting supervisor writes its own pid and status to supervisor.json before its first full pass; studio:status then says Running and reload-env sees it, and studio:stop marks the record stopped at once so a later status says Not running (fails on 2.79.0: the file held the previous supervisor\'s pid until the first pass ended, and a stop left it "running")', () => [
-        mine && firstSeen?.status === 'running' && firstSeen.passes === undefined && /^Running since/.test(out(status)) && !/isn't running here/.test(out(reload)) && stop.status === 0 && after?.status === 'stopped' && /^Not running/.test(out(status2)),
+      await guard('2.79.1 (c, 3.6): a starting supervisor writes its own pid and status to supervisor.json before its first full pass; studio:status then says Running and reload-env sees it, and studio:stop marks the record stopped at once so a later status says No supervisor is running (fails on 2.79.0: the file held the previous supervisor\'s pid until the first pass ended, and a stop left it "running")', () => [
+        mine && firstSeen?.status === 'running' && firstSeen.passes === undefined && /^Running since/.test(out(status)) && !/isn't running here/.test(out(reload)) && stop.status === 0 && after?.status === 'stopped' && /^No supervisor is running/.test(out(status2)),
         JSON.stringify({ mine, first: firstSeen && { pid: firstSeen.pid, status: firstSeen.status, passes: firstSeen.passes }, status: out(status).slice(0, 160), reload: out(reload).slice(0, 200), after: after && { status: after.status, why: after.stopReason }, status2: out(status2).slice(0, 120) })]);
     }
 

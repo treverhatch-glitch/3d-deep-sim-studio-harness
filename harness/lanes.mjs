@@ -28,10 +28,8 @@ import { recordAlive } from './proc-identity.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { protectSharedLinks } from './lane-sparse.mjs';
 import { readJson } from './fsafe.mjs';
-import { argAfterOf, cleanEnv, stdoutOf as out } from './helpers.mjs';
+import { argAfterOf, cleanEnv, gitClean as git, isGitSha as isSha, stdoutOf as out } from './helpers.mjs';
 
-const isSha = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(String(s || ''));
-const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv(), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
 const TASK_ID = /^[A-Z]+-\d+$/;
 
 export const REFRESH_FILE = (root = mainRoot()) => path.join(root, '.studio', 'lanes', 'refresh.json');

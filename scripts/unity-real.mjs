@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { editModePlan, parseNUnit } from '../harness/unity.mjs';
 import { failingTests, compileErrorFiles } from '../harness/unity-gate.mjs';
-import { flagOf } from '../harness/helpers.mjs';
+import { flagOf, slash } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMPLATE = path.join(ROOT, 'engine', '_unity');
@@ -114,7 +114,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const out = path.resolve(ROOT, flag('out') || '.unity-real');
   const cmd = argv[0];
   if (cmd === 'prepare') {
-    for (const n of CASES) console.log(`[unity-real] ${n}: ${path.relative(ROOT, prepareCase(out, n)).split(path.sep).join('/')}`);
+    for (const n of CASES) console.log(`[unity-real] ${n}: ${slash(path.relative(ROOT, prepareCase(out, n)))}`);
     const plan = editModePlan(path.join(out, 'plan'));
     console.log(`[unity-real] plan: ${plan.why}`);
     console.log(`[unity-real] plan_args: ${plan.args.join(' ')}`);
@@ -127,7 +127,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const dir = path.join(out, 'out', n);
       const xmls = filesUnder(dir, /\.xml$/i);
       const logs = filesUnder(dir, /\.(log|txt)$/i);
-      console.log(`[unity-real] ${n}: the editor left ${xmls.length} results file(s) and ${logs.length} log(s) in ${path.relative(ROOT, dir).split(path.sep).join('/')}: ${[...xmls, ...logs].map((f) => path.basename(f)).join(', ') || 'nothing'}`);
+      console.log(`[unity-real] ${n}: the editor left ${xmls.length} results file(s) and ${logs.length} log(s) in ${slash(path.relative(ROOT, dir))}: ${[...xmls, ...logs].map((f) => path.basename(f)).join(', ') || 'nothing'}`);
       const r = judgeCase(n, { xml: readAll(xmls), log: `${readAll(logs)}\n${readAll(xmls)}`, planArgs });
       console.log(`[unity-real] ${r.ok ? 'PASS' : 'FAIL'} ${n}: ${r.why}`);
       if (!r.ok) { bad += 1; console.log(`[unity-real]   ${JSON.stringify(r.detail).slice(0, 1500)}`); }

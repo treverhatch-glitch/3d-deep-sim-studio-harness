@@ -1,0 +1,9 @@
+{
+  "about": "busy-day plus what the real studio met: the target itself red for three hours, a test that fails only by its time limit in a third of the runs, and three pairs of lanes that compile alone and not together. Rules narrow by test name.",
+  "extends": "busy-day.json",
+  "targetRedAt": 8,
+  "targetFixedAt": 11,
+  "timeoutFlake": { "test": "Flaky.timing", "rate": 0.3 },
+  "clashPairs": 3,
+  "config": { "rules": { "byName": { "each": "{test}", "join": "|" } } }
+}

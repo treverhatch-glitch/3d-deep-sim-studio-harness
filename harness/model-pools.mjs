@@ -19,7 +19,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { readJson } from './fsafe.mjs';
 import { endNotAFailure } from './busy.mjs';
-import { tsMs as ts } from './helpers.mjs';
+import { isOff, num, tsMs as ts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 
 export const MODELS_REL = 'studio/models.json';
@@ -28,7 +28,6 @@ export const OUTCOMES_FILE = () => path.join(ROUTING_DIR(), 'outcomes.json');
 export const AGY_QUOTA_FILE = () => path.join(ROUTING_DIR(), 'agy-quota.json');
 export const SIZE_CLASSES = ['small', 'normal', 'hard'];
 const H = 3600000;
-const num = (v, d) => { const n = Number(v); return v !== null && v !== undefined && String(v).trim() !== '' && Number.isFinite(n) ? n : d; };
 
 /** The defaults. Every limit is a GUESS: no provider publishes these pools for agy or a Claude plan. */
 export const DEFAULT_MODELS = {
@@ -83,7 +82,7 @@ export function readModels({ root = REPO_ROOT } = {}) {
 /** { on, why }: STUDIO_MODEL_ROUTING on|off|auto (auto: on with studio/models.json or agy enrolled). */
 export function modelRoutingOn({ env = process.env, root = REPO_ROOT } = {}) {
   const v = String(env.STUDIO_MODEL_ROUTING ?? '').trim().toLowerCase();
-  if (/^(off|0|false|no)$/.test(v)) return { on: false, why: 'STUDIO_MODEL_ROUTING=off: the 2.76 tier routing' };
+  if (isOff(v)) return { on: false, why: 'STUDIO_MODEL_ROUTING=off: the 2.76 tier routing' };
   if (/^(on|1|true|yes)$/.test(v)) return { on: true, why: 'STUDIO_MODEL_ROUTING=on' };
   if (fs.existsSync(path.join(root, MODELS_REL))) return { on: true, why: `${MODELS_REL} is there` };
   if (fs.existsSync(path.join(root, '.studio', 'agy-settings.json'))) return { on: true, why: 'agy is enrolled (.studio/agy-settings.json): Gemini first' };

@@ -16,14 +16,12 @@ import { emitEvent, readRecentEvents, boardRoot } from './event.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
-import { wakeOf, wakePass, wakeLine } from './wake.mjs';
-import { hhmm, tsMs, flagValueOf, minutesOf as mins } from './helpers.mjs';
+import { wakeOf, wakePass, wakeLine, dir as dirOf } from './wake.mjs';
+import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins, fileSafe } from './helpers.mjs';
 
 const MIN = 60000;
 const MAX_LINES = 40;
-const dirOf = (root) => path.join(root, '.studio', 'heartbeat');
-const fileOf = (root, name) => path.join(dirOf(root), `${String(name).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
-const cut = (s, n = 150) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const fileOf = (root, name) => path.join(dirOf(root), `${fileSafe(name)}.json`);
 
 /** The names the studio watches: [{ name, staleMin, say }]. [] when nothing is set. */
 export function watched(root) {
@@ -108,7 +106,7 @@ export function catchUp({ since, now = Date.now(), root = boardRoot(), events = 
   const win = events.filter((e) => tsMs(e) >= since && tsMs(e) <= now + MIN);
   const titles = titlesOf(root);
   const L = [];
-  const section = (head, items) => { if (!items.length) return; L.push(`${head}:`); for (const i of items.slice(0, 5)) L.push(`- ${cut(i)}`); if (items.length > 5) L.push(`- and ${items.length - 5} more`); };
+  const section = (head, items) => { if (!items.length) return; L.push(`${head}:`); for (const i of items.slice(0, 5)) L.push(`- ${cut(i, 150)}`); if (items.length > 5) L.push(`- and ${items.length - 5} more`); };
   const named = (id) => `${id}${titles[id] ? ` ${titles[id]}` : ''}`;
   const byTrain = new Map();
   for (const l of landings(win, landedMeasure(events), { since })) {

@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pidAlive as pidExists } from './fsafe.mjs';
+import { pidAlive as pidExists, sleepMs } from './fsafe.mjs';
 
 const STUB = process.env.STUDIO_PROC_IDENTITY_STUB || '';
 // The cheap /proc checks at launch and in listings. Off under the stub, so a Linux run takes the Windows path.
@@ -150,10 +150,6 @@ export function recordAlive(s) {
 
 // ---- kill: one OS query ----
 
-const sleep = (ms) => {
-  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-};
-
 function linuxStarts(pids) {
   const out = new Map();
   let up = null;
@@ -269,7 +265,7 @@ export function readStarts(pids) {
       fs.appendFileSync(process.env.STUDIO_PROC_IDENTITY_LOG, `${JSON.stringify({ at: new Date().toISOString(), pids: want, by: [path.basename(process.argv[1] || ''), process.argv[2] || ''].join(' ').trim() })}\n`);
     } catch {}
   }
-  sleep(Number(process.env.STUDIO_PROC_IDENTITY_DELAY_MS) || 0);
+  sleepMs(Number(process.env.STUDIO_PROC_IDENTITY_DELAY_MS) || 0);
   let rest = want;
   if (STUB) {
     let map = null;

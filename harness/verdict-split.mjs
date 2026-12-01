@@ -21,17 +21,14 @@ import { taskChanges, startedAt } from './done-check.mjs';
 import { activeGame } from './cartridge.mjs';
 import { parseNextQueue } from './task.mjs';
 import { isTestPath } from './test-weakening.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { isOn } from './helpers.mjs';
 
 export const PARTS = ['build', 'logic', 'runtime', 'visual', 'viewport'];
 const file = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'verdict.json');
 
 export function readVerdict(task) {
-  try {
-    return JSON.parse(fs.readFileSync(file(task), 'utf8'));
-  } catch {
-    return { task, parts: {} };
-  }
+  return readJson(file(task), null) || { task, parts: {} };
 }
 
 export function setPart(task, part, { ok, why = '', evidence = [], by = process.env.STUDIO_LOCK_OWNER || 'harness' } = {}) {
@@ -39,8 +36,7 @@ export function setPart(task, part, { ok, why = '', evidence = [], by = process.
   const v = readVerdict(task);
   v.task = task;
   v.parts = { ...v.parts, [part]: { ok: Boolean(ok), why, evidence, by, at: new Date().toISOString() } };
-  fs.mkdirSync(path.dirname(file(task)), { recursive: true });
-  fs.writeFileSync(file(task), `${JSON.stringify(v, null, 2)}\n`);
+  writeJson(file(task), v);
   return v;
 }
 
@@ -51,7 +47,7 @@ export function isRenderTask(t = {}) {
 }
 
 // Owner types that say the work is not a render change (bug, whole and art keep the detection).
-export const NOT_RENDER_TYPES = ['change', 'chore', 'docs', 'system', 'balance', 'fun', 'playtest', 'study', 'research', 'review', 'direction', 'idea', 'trick'];
+export const NOT_RENDER_TYPES = ['change', 'chore', 'docs', 'system', 'balance', 'fun', 'playtest', 'study', 'research', 'review', 'direction', 'trick'];
 /** The game's render paths (globs) and the strict switch: studio/game.json, else the game's studio.gates.json. */
 export function renderPaths(root = REPO_ROOT, env = process.env) {
   const g = readJson(path.join(root, 'studio', 'game.json')) || {};
@@ -65,7 +61,7 @@ export function renderPaths(root = REPO_ROOT, env = process.env) {
       if (Array.isArray(j?.visualPaths)) { globs = j.visualPaths.map((p) => `${top}/${name}/${String(p).replace(/^\.\//, '')}`); from = `${top}/${name}/studio.gates.json visualPaths`; break; }
     }
   }
-  const strict = g.visualStrict === true || /^(on|1|true|yes)$/i.test(String(env.STUDIO_VISUAL_STRICT || ''));
+  const strict = g.visualStrict === true || isOn(env.STUDIO_VISUAL_STRICT);
   return { globs: (globs || []).map(String).filter(Boolean), from, strict };
 }
 /**

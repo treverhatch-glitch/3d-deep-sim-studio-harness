@@ -62,13 +62,14 @@ import { chainTailOn, readTails, updateTails, trainChains, touchedTests, chainFo
 import { checkStamped, stampWrite } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { refreshStaleLane } from './train-refresh.mjs';
-import { writeAtomic, pidAlive as alive } from './fsafe.mjs';
+import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
+import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
-import { gitMax64 as git, sleepSync as sleep, stdoutOf as out, strList as strs } from './helpers.mjs';
+import { stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
-export const trainOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN || ''));
+export const trainOn = switchOf('STUDIO_TRAIN');
 
 // ---- the queue ----------------------------------------------------------------------------------
 
@@ -113,10 +114,10 @@ const requeue = (root, lane, patch) => withQueue(root, (q) => { const e = q.find
 
 /** The `task hold` record for a task (studio/task-holds.json, main's), or null. */
 export function taskHoldOf(root, task) {
-  try { return JSON.parse(fs.readFileSync(path.join(root, 'studio', 'task-holds.json'), 'utf8')).tasks?.[task]?.held || null; } catch { return null; }
+  try { const h = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'task-holds.json'), 'utf8')).tasks?.[task]; const w = h?.held ? '' : holdWhy(h); return h?.held || (w ? { trainHold: true, why: w } : null); } catch { return null; }
 }
 /** Words for a held task left out of a train. */
-export const heldOutWhy = (h) => `held for landing by ${h.by || 'someone'}${h.why ? `: ${h.why}` : ''}; it stays out of trains until npm run task -- unhold <ID> --by <name>`;
+export const heldOutWhy = (h) => h.trainHold ? `${h.why}; it stays out of trains and keeps its place in the queue until then` : `held for landing by ${h.by || 'someone'}${h.why ? `: ${h.why}` : ''}; it stays out of trains until npm run task -- unhold <ID> --by <name>`;
 
 /** Who left the train queue on purpose, newest last: .studio/train/left.json [{ task, by, why, at, head, branch }]. */
 export function readLeft(root) {
@@ -161,7 +162,7 @@ function writeCancel(root, id, rec) {
     const old = readCancel(root, id);
     const f = cancelFile(root, id);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `${JSON.stringify({ tasks: [...new Set([...(old?.tasks || []), rec.task])], by: rec.by, why: rec.why, at: rec.at }, null, 2)}\n`);
+    writeJson(f, { tasks: [...new Set([...(old?.tasks || []), rec.task])], by: rec.by, why: rec.why, at: rec.at });
   } catch {}
 }
 /** Running trains in this process: id -> () => the tasks still riding it (not handed back, not landed). */
@@ -429,7 +430,7 @@ function unionAttributes(root, id, files) {
   const f = path.join(root, TRAIN_DIR, String(id), 'union.gitattributes');
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, `${files.map((p) => `/${p} merge=union`).join('\n')}\n`);
-  return f.split(path.sep).join('/');
+  return slash(f);
 }
 
 /**
@@ -651,7 +652,7 @@ export function perfRerun(sc, { id, tree, rec, log = () => {} }) {
   const { r, text, busy, noCheck } = runGatesWaiting(() => spawnSync(process.execPath, [path.join(sc.dir, 'scripts', 'run-gates.mjs'), '--no-detach', '--only', ids.join(',')], { windowsHide: true, cwd: sc.dir, env: gateEnv(env), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), { log: (m) => log(`[train] ${id}: ${m}`), label: 'the game:perf re-run' });
   for (const f of [`train-${id}-perf.json`, `train-${id}-perf-full.json`]) { try { fs.rmSync(path.join(root, '.studio', 'gates', f), { force: true }); } catch {} }
   let logRel = null;
-  try { const f = path.join(root, TRAIN_DIR, `${id}-perf-${tree.slice(0, 8)}.log`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); logRel = path.relative(root, f).split(path.sep).join('/'); } catch {}
+  try { const f = path.join(root, TRAIN_DIR, `${id}-perf-${tree.slice(0, 8)}.log`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); logRel = relPosix(root, f); } catch {}
   if (r.status === 0) { log(`[train] ${id}: game:perf on tree ${tree.slice(0, 8)}: green`); return { ok: true }; }
   if (noCheck) {
     log(`[train] ${id}: game:perf on tree ${tree.slice(0, 8)} did not run (${busy || 'busy'}): the reused verify can't stand without it; busy, not red`);
@@ -765,7 +766,7 @@ export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], la
   const cause = exitCause({ ok, r, rec, tree, gates, busy, noCheck, text }); // a structured verdict (harness/verify-cause.mjs)
   emitEvent({ type: 'task.train.verify', agent: owner, status: ok ? 'ok' : 'blocked', msg: `train ${id}: verify ${n} of ${tree.slice(0, 8)} ${ok ? 'green' : why} in ${Math.round((Date.now() - t0) / 1000)} s${vparts.flakes.length ? ` (timeout-flake, green for those files only: ${vparts.flakes.slice(0, 3).join(', ')})` : ''}`, meta: { train: id, tree, ok, gates, exitCause: cause, exit: r.status ?? null, ms: Date.now() - t0, ...(vparts.subIds.length ? { subIds: vparts.subIds } : {}), ...(vparts.flakes.length ? { timeoutFlakes: vparts.flakes } : {}) } });
   if (vparts.flakes.length) log(`[train] ${id}: verify ${n}: ${vparts.flakes.length} test file(s) timed out and passed alone at low load (timeout-flake; the lane is not blamed for them): ${vparts.flakes.slice(0, 5).join(', ')}`);
-  const res = { ok, rec, gates, detail, why, exitCause: cause, log: path.relative(root, logFile).split(path.sep).join('/'), ms: Date.now() - t0, ...(ok ? {} : noCheck ? { noCheck: true, busy: busy || null } : {}), ...(trustNote ? { trustNote, closeRec: { ...rec, dirty: false, trustNote } } : {}) };
+  const res = { ok, rec, gates, detail, why, exitCause: cause, log: relPosix(root, logFile), ms: Date.now() - t0, ...(ok ? {} : noCheck ? { noCheck: true, busy: busy || null } : {}), ...(trustNote ? { trustNote, closeRec: { ...rec, dirty: false, trustNote } } : {}) };
   if (!res.noCheck) seen.set(tree, res); // a run that judged nothing is not cached: the next ask runs it again
   if (!ok && !res.noCheck) startRedClock(id, { why, gates, log: res.log, tests: failingTestsLine(text).list.slice(0, 5) });
   if (!ok && !res.noCheck) { res.triage = flakeTriage(sc, { id, tree, text, log }); if (!res.triage) delete res.triage; } // the labels decide a load-sensitive excuse
@@ -821,7 +822,7 @@ function recheckEnd(sc, { cache, res, tree, log = () => {} }, job, { r, text, bu
   for (const f of [`${job.owner}.json`, `${job.owner}-full.json`]) { try { fs.rmSync(path.join(root, '.studio', 'gates', f), { force: true }); } catch {} }
   const { gates: failed, detail } = failLines(text);
   res.recheckMs = [...(res.recheckMs || []), Date.now() - job.t0];
-  const c = { ok: r.status === 0, gates: failed, detail, text, log: path.relative(root, logFile).split(path.sep).join('/'), ...(r.status !== 0 && noCheck ? { noCheck: true, busy: busy || null } : {}) };
+  const c = { ok: r.status === 0, gates: failed, detail, text, log: relPosix(root, logFile), ...(r.status !== 0 && noCheck ? { noCheck: true, busy: busy || null } : {}) };
   if (!c.noCheck) cache.set(job.key, c);
   // The parallel search triages after all its prefixes finish (one at a time, so a low-load run is low load).
   if (triage && !c.ok && !c.noCheck) flakeTriage(sc, { id: job.id, tree, text, log });
@@ -1150,11 +1151,13 @@ function recheckWords(ctx, n) {
 }
 
 /** STUDIO_TRAIN_LAND_PREFIX (default on): once a culprit is named, verify and land the green prefix before it. */
-export const landPrefixOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_LAND_PREFIX || '').trim());
+export const landPrefixOn = switchOf('STUDIO_TRAIN_LAND_PREFIX');
+
 /** A lane that gained only merges of main after its check closes as landed (STUDIO_TRAIN_CLOSE_MAIN_MERGES, default on). */
-export const closeMainMergesOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_CLOSE_MAIN_MERGES || '').trim());
+export const closeMainMergesOn = switchOf('STUDIO_TRAIN_CLOSE_MAIN_MERGES');
+
 /** A tier-A lane whose tip changes no file against main lands without a verify (STUDIO_TRAIN_EMPTY_DIFF, default on). */
-export const emptyDiffOn = (env = process.env) => !/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_EMPTY_DIFF || '').trim());
+export const emptyDiffOn = switchOf('STUDIO_TRAIN_EMPTY_DIFF');
 
 /**
  * The culprit at 0-based index k > 0 was handed back. Verify main + the lanes before it in full; green: land them now
@@ -1227,10 +1230,10 @@ function pinPlan(ctx, { prefix, label, pinsOnly }) {
     }
   }
   const dir = path.join(root, TRAIN_DIR, String(id));
-  const repRel = path.relative(root, path.join(dir, 'pins.json')).split(path.sep).join('/');
+  const repRel = relPosix(root, path.join(dir, 'pins.json'));
   const lanesMoving = set.filter((l) => moved.some((p) => movedBy[p].by.includes(l.task))).map((l) => l.task);
   const record = { train: id, at: new Date().toISOString(), main: tip, failingTests: pinsOnly.tests, lanes: set.map((l) => ({ task: l.task, head: l.head, pinMoves: declared.get(l.task) || [] })), before: R[0], after: R[set.length], prefixes: R.map((r, k) => ({ prefix: set.slice(0, k).map((l) => l.task), report: r })), moved: movedBy, invariants: pins.invariants, blocked: Object.fromEntries(blocked), refreshed: false };
-  const save = () => { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'pins.json'), `${JSON.stringify(record, null, 2)}\n`); } catch {} };
+  const save = () => { try { writeJson(path.join(dir, 'pins.json'), record); } catch {} };
   ev('pins', id, `pins report on ${set.length + 1} prefix(es): ${moved.length ? moved.map((p) => `${p} ${short(movedBy[p].from)} -> ${short(movedBy[p].to)} by ${movedBy[p].by.join(', ') || 'no lane'}`).join('; ') : 'no pin moved'}`, { meta: { moved: movedBy, report: repRel } });
   if (!moved.length) { save(); return { kind: 'none', why: 'the pins\' report shows no moved value, so the failing pins are not explained by a lane' }; }
   if (blocked.size) {
@@ -1533,7 +1536,6 @@ export function waitForBatch(root, { log = () => {}, rules = batchRules(), id = 
 
 // ---- the train ---------------------------------------------------------------------------------------
 
-const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
 const ev = (type, id, msg, extra = {}) => emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}) } });
 
 /** Read a queue entry's lane copy as it is now: { dir, branch, head } or { error }. */
@@ -1862,7 +1864,7 @@ function relatedFirst({ sc, root, id, tip, set, built, settings, log, res, drop 
     git(sc.dir, 'reset', '-q', '--hard', built.head);
     const logFile = path.join(root, TRAIN_DIR, `${id}-related-${l.task}.log`);
     try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, run.text); } catch {}
-    const rel = path.relative(root, logFile).split(path.sep).join('/');
+    const rel = relPosix(root, logFile);
     if (!fresh.length) { log(`[train] ${id}: related-first: ${l.task}'s related tests fail on main's tip too (${run.failures.slice(0, 3).join('; ')}): not handed back; the full verify decides`); continue; }
     const why = `its related tests fail on the combined train tree (related-first, before the full verify; they pass on ${mainBranch(root)}'s tip): ${fresh.slice(0, 5).join('; ')}${fresh.length > 5 ? ` (+${fresh.length - 5} more)` : ''}; log ${rel}`;
     log(`[train] ${id}: related-first: ${l.task} handed back without a full verify: ${fresh.slice(0, 3).join('; ')}`);
@@ -1927,7 +1929,7 @@ function tailRun(sc, { id, n, focus, changed, log }) {
   try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.writeFileSync(logFile, text); } catch {}
   for (const f of [`${owner}.json`, `${owner}-full.json`]) { try { fs.rmSync(path.join(root, '.studio', 'gates', f), { force: true }); } catch {} }
   log(`[train] ${id}: chain-tail check ${n}: ${r.status === 0 ? 'green' : 'red'} in ${Math.round((Date.now() - t0) / 1000)} s`);
-  return { ok: r.status === 0, text, log: path.relative(root, logFile).split(path.sep).join('/') };
+  return { ok: r.status === 0, text, log: relPosix(root, logFile) };
 }
 
 /**
@@ -2294,7 +2296,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
       }
     }
     if (!dryRun) writeTrainStatus(root, id, { step: 'precheck', text: `checking ${lane.task} in its own copy`, lanes: lanes.length, eta: null });
-    const pre = lane.prechecked && now.head === lane.head ? { ok: true, head: now.head, all: lane.all } : (deps.precheck || ((l) => precheckChild(root, l)))({ ...lane, head: now.head });
+    const pre = lane.prechecked && now.head === lane.head ? { ok: true, head: now.head } : (deps.precheck || ((l) => precheckChild(root, l)))({ ...lane, head: now.head });
     // Uncommitted work: its agent is still at it, so it waits (queued). Not this agent's claim any more, or a copy whose
     // harness predates the train: out of the queue, nobody's claim touched. Any other refusal (hooks, protected files,
     // secrets, done-check) is handed back with its message.
@@ -2305,7 +2307,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     const ahead = Number(out(git(root, 'rev-list', '--count', `refs/heads/${main}..${now.head}`))) || 0;
     if (!ahead) { drop(lane, `it has no commits that ${main} doesn't have; task done ${lane.task} closes it`, { handBack: false }); continue; }
     // Tier B and C (released) lanes verify the whole game (--all).
-    ready.push({ ...lane, head: now.head, branch: now.branch || lane.branch, all: Boolean(pre.all || lane.all || c.needs.all), tier: c.tier, runAlone: lane.fixFirst ? { yes: true, why: lane.fixFirst.why } : c.runAlone, released: released ? entry?.released || kept : null });
+    ready.push({ ...lane, head: now.head, branch: now.branch || lane.branch, all: Boolean(lane.all || c.needs.all), tier: c.tier, runAlone: lane.fixFirst ? { yes: true, why: lane.fixFirst.why } : c.runAlone, released: released ? entry?.released || kept : null });
   }
   // Run alone: a large or sim-wide lane (manifest "runAlone") trains by itself. The caller's own lane goes
   // first; in a queued train the oldest decides: a run-alone lane first goes alone, else the others go without them.
@@ -3173,7 +3175,7 @@ async function nextBody({ root, log, deps, id, by, after, a0, lock, life }) {
     const lane = { ...r.lane, head: r.head, branch: r.branch };
     const pre = (deps.precheck || ((x) => precheckChild(root, x)))(lane);
     if (!pre.ok || (pre.head && pre.head !== r.head)) { L(`${r.task} is left for the next normal train: ${pre.ok ? 'its copy changed while it was checked' : String(pre.message || 'its checks failed').split('\n')[0].slice(0, 300)}`); continue; }
-    ready.push({ ...lane, all: Boolean(pre.all || lane.all || r.all), tier: r.tier, runAlone: r.runAlone, released: r.released || null });
+    ready.push({ ...lane, all: Boolean(lane.all || r.all), tier: r.tier, runAlone: r.runAlone, released: r.released || null });
     res.tiers[r.task] = r.tier;
   }
   if (!ready.length) return end(`no lane behind train ${after} can go speculatively`);

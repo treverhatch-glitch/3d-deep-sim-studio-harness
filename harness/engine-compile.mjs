@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { runLimitedSync } from './run-limited.mjs';
 import { rulesCheckout, removeCheckout, changedPaths } from './engine-rules.mjs';
 import { compileErrorFiles } from './unity-gate.mjs';
-import { numBlankDefault as num } from './helpers.mjs';
+import { num } from './helpers.mjs';
 import { runSample } from './run-cost.mjs';
 import { retryHung } from './hang.mjs';
 

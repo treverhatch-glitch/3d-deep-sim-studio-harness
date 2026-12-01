@@ -13,6 +13,7 @@ import { setHold, readHolds, unparkRefusal } from './task-hold.mjs';
 import { harnessCaused, personCaused } from './busy.mjs';
 import { clearAttempts } from './attempts.mjs';
 import { handBackKind, harnessKind } from './handback-kind.mjs';
+import { isOff } from './helpers.mjs';
 
 const NOT_A_FAILURE = /\brefresh|session cap|turn ceiling|context (?:is |reached|at)|studio was stopped|paused from the war room|stopped by|out of (?:quota|usage)|usage limit|running low/i;
 export const isFailureNote = (note) => Boolean(String(note || '').trim()) && !NOT_A_FAILURE.test(String(note)) && !harnessCaused({ msg: note }) && !personCaused({ msg: note });
@@ -38,7 +39,7 @@ export function reasonKey(note) {
 
 /** Called on every hand-back (task.mjs pauseTask). Returns the park reason when the breaker trips. */
 export function checkBreaker(taskId, note, who = 'launcher', now = Date.now()) {
-  if (/^(off|0|false|no)$/i.test(process.env.STUDIO_BREAKER || '')) return null;
+  if (isOff(process.env.STUDIO_BREAKER)) return null;
   if (!isFailureNote(note)) return null;
   const key = reasonKey(note);
   if (!key) return null;

@@ -18,7 +18,7 @@ import { untrustedBlock } from './untrusted.mjs';
 import { isAgent } from './ask.mjs';
 import { WORKER_NAME } from './permission.mjs';
 import { FAILURE_KINDS, keywords } from './learning-edge.mjs';
-import { flagOf } from './helpers.mjs';
+import { flagOf, isoDay } from './helpers.mjs';
 
 export const PITFALLS = path.join(REPO_ROOT, 'studio', 'PITFALLS.md');
 export const PITFALLS_STATE = path.join(REPO_ROOT, 'studio', 'pitfalls.json');
@@ -27,7 +27,6 @@ export const pitfallBudget = (env = process.env) => Math.max(1, Number(env.STUDI
 const HEAD = '# Pitfalls seen here (`studio/PITFALLS.md`)\n\n> One-line rules for this game, learned the hard way. Every agent reads this list in its prompt (a line starting "[role] " only that role). Add one with `npm run pitfall -- "never …"` (an agent\'s line waits for the Producer: `npm run pitfall -- proposed`); drop one that no longer holds with `npm run pitfall -- remove <n>`.\n\n';
 export const RULE = /\b(don'?t|do not|never|always|must|avoid|only ever)\b/i;
 
-const today = () => new Date().toISOString().slice(0, 10);
 const clean = (t, max = 240) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const norm = (x) => String(x || '').toLowerCase().replace(/\s*\([^)]*\)\s*$/, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 const SCOPE_RE = /^\[([a-z][a-z0-9, -]*)\]\s+/i;
@@ -65,7 +64,7 @@ export function loadPitfalls() {
     if (hit) return { ...hit, scope };
     // A line written by hand or before 2.61: "text (by, date)".
     const m = body.match(/^(.*?)\s*\(([^,()]+),\s*(\d{4}-\d{2}-\d{2})\)\s*$/);
-    return { id: `PF-${st.next++}`, text: m ? m[1] : body, body, by: m ? m[2].trim() : 'unknown', at: m ? m[3] : today(), scope, acceptedBy: m ? m[2].trim() : 'unknown', acceptedAt: m ? `${m[3]}T00:00:00.000Z` : new Date(0).toISOString(), tie: null };
+    return { id: `PF-${st.next++}`, text: m ? m[1] : body, body, by: m ? m[2].trim() : 'unknown', at: m ? m[3] : isoDay(), scope, acceptedBy: m ? m[2].trim() : 'unknown', acceptedAt: m ? `${m[3]}T00:00:00.000Z` : new Date(0).toISOString(), tie: null };
   });
   // Ids for hand-written or pre-2.61 lines are given in file order from the stored counter, so the same file reads the
   // same way every time; they are stored with the next change (reading never writes).
@@ -152,7 +151,7 @@ function evictOverBudget(st, { protect = [], dryRun = false, by = 'pitfalls', en
   if (!dryRun && evicted.length) {
     const gone = new Set(evicted.map((x) => x.l.id));
     st.lines = st.lines.filter((l) => !gone.has(l.id));
-    fs.appendFileSync(ARCHIVE, `${evicted.map((x) => `- ${render(x.l)} (evicted ${today()}: ${x.use} matching failure(s) while in context)`).join('\n')}\n`);
+    fs.appendFileSync(ARCHIVE, `${evicted.map((x) => `- ${render(x.l)} (evicted ${isoDay()}: ${x.use} matching failure(s) while in context)`).join('\n')}\n`);
     emitEvent({ type: 'pitfall.evicted', agent: by, msg: `Pitfalls over the budget of ${pitfallBudget(env)}: moved ${evicted.map((x) => `${x.l.id} (used ${x.use}×)`).join(', ')} to studio/PITFALLS-ARCHIVE.md, least useful first`.slice(0, 300) });
   }
   if (refused.length) emitEvent({ type: 'pitfall.evict.refused', agent: by, to: 'producer', status: 'warn', msg: `Pitfalls over the budget of ${pitfallBudget(env)}, but ${refused.map((x) => `${x.l.id} (${x.ties[0]})`).join(', ')} can't be evicted without a person`.slice(0, 300) });
@@ -161,7 +160,7 @@ function evictOverBudget(st, { protect = [], dryRun = false, by = 'pitfalls', en
 export const refusalText = (r) => r.map((x) => `${x.id} is tied to ${x.ties.join(' and ')}: it stays over the budget; a person removes it (npm run pitfall -- remove ${x.id} --by <your name>)`).join('\n');
 
 function acceptInto(st, { text, by, scope, acceptedBy, tie = null, from = null, env }) {
-  const line = { id: `PF-${st.next++}`, text, body: `${text} (${by}, ${today()})`, by, at: today(), scope: cleanScope(scope), acceptedBy, acceptedAt: new Date().toISOString(), tie: tie && (tie.regression || tie.cause) ? tie : null, ...(from ? { proposal: from } : {}) };
+  const line = { id: `PF-${st.next++}`, text, body: `${text} (${by}, ${isoDay()})`, by, at: isoDay(), scope: cleanScope(scope), acceptedBy, acceptedAt: new Date().toISOString(), tie: tie && (tie.regression || tie.cause) ? tie : null, ...(from ? { proposal: from } : {}) };
   st.lines.push(line);
   const ev = evictOverBudget(st, { protect: [line.id], by: acceptedBy, env });
   return { line, ...ev };

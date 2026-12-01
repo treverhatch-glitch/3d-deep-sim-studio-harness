@@ -5,7 +5,7 @@
  * Heavy work (full verify, Unity runs, 3D browser playtests) takes one of STUDIO_HEAVY_SLOTS (1) slots in <main
  * checkout>/.studio/locks/machine-heavy-<n>.lock, shared by every lane copy; STUDIO_HEAVY_SLOTS=0 turns it off.
  * node harness/heavy.mjs status [--json] | jobs [--json] | run [--kind K --wait-min M] --label <what> -- <cmd> | stop [--label <x> | --all] --by <name>
- * node harness/heavy.mjs wait [--min-free-gb N] [--timeout-min M] [--kind K] [--hold <label>] | release --label <label>
+ * | start (run, detached: docs/HEAVY-JOBS.md) | wait <id> | stop <id> | wait [--min-free-gb N] [--timeout-min M] [--kind K] [--hold <label>] | release --label <label>
  * A stale holder (dead, pid reused, older than STUDIO_HEAVY_STALE_MIN, 240) is taken over; a waiter fails HEAVY_BUSY
  * after STUDIO_HEAVY_WAIT_MIN (60) and never stops a running holder. Floors: STUDIO_UNITY_MIN_FREE_GB (12),
  * STUDIO_HEAVY_RAM_FLOOR_GB, STUDIO_RAM_FLOOR_GB. Load scaling: STUDIO_CPU_BUSY_THRESHOLD,
@@ -23,11 +23,11 @@ import { ramCheck } from './ram.mjs';
 import { pushSlots } from './engine-ram.mjs';
 import { parseStudioEnv } from './dotenv.mjs';
 import { JOB_KINDS, machineProfile, slotsFor, budgetState, jobClaim, admit, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom } from './heavy-budget.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
-import { studioHold, sampleJob, unknownKind, jobsList, jobsText } from './heavy-jobs.mjs';
+import { studioHold, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
 import { kindNeed } from './heavy-kinds.mjs';
-import { argAfterOf, isOffRaw as off, numBlankDefault as num, sleepSync as sleep, minutesOf as mins } from './helpers.mjs';
+import { numPos, argAfterOf, isOff as off, num, minutesOf as mins } from './helpers.mjs';
 
 const PREFIX = 'machine-heavy';
 const SLOT_RE = /^machine-heavy-(\d+)\.lock$/;
@@ -128,7 +128,6 @@ export function quietHolding(root, { now = Date.now(), skipTags = [] } = {}) {
 }
 
 // ---- the machine's slot counts are read where the machine's other settings live ----
-const isNum = (v) => v !== undefined && v !== null && String(v).trim() !== '' && Number.isFinite(Number(v));
 /**
  * A machine-wide count (STUDIO_HEAVY_SLOTS, STUDIO_ENGINE_SLOTS) as it stands now: { value, from }. The main checkout's
  * .env (<root>/.env, read on every look) counts too, so lowering it reaches running processes: with both set, the lower
@@ -136,10 +135,10 @@ const isNum = (v) => v !== undefined && v !== null && String(v).trim() !== '' &&
  * process's own value only.
  */
 export function liveCount(root, key, env = process.env) {
-  const own = isNum(env[key]) ? Number(env[key]) : null;
+  const own = num(env[key], null);
   if (off(env.STUDIO_HEAVY_SLOTS_LIVE) || !root) return { value: own, from: own === null ? null : 'env' };
   let file = null;
-  try { const v = parseStudioEnv(fs.readFileSync(path.join(root, '.env'), 'utf8'))[key]; if (isNum(v)) file = Number(v); } catch {}
+  try { const v = parseStudioEnv(fs.readFileSync(path.join(root, '.env'), 'utf8'))[key]; file = num(v, null); } catch {}
   if (own !== null && file !== null) return file < own ? { value: file, from: `${key}=${file} in .env (lower than this process's ${own})` } : { value: own, from: 'env' };
   if (file !== null) return { value: file, from: `${key}=${file} in .env` };
   return { value: own, from: own === null ? null : 'env' };
@@ -156,7 +155,7 @@ export function heavySlotsAt(root, env = process.env, profile = null) {
  * game's train. 0 or off: no engine line; an engine land shares the game's slots and goes as a landing.
  */
 export function engineSlotsAt(root, env = process.env) {
-  if (off(env.STUDIO_ENGINE_SLOTS) && !isNum(env.STUDIO_ENGINE_SLOTS)) return 0;
+  if (off(env.STUDIO_ENGINE_SLOTS) && num(env.STUDIO_ENGINE_SLOTS, null) === null) return 0;
   const c = liveCount(root, 'STUDIO_ENGINE_SLOTS', env);
   const base = c.value === null ? 1 : Math.max(0, Math.floor(c.value));
   try { return pushSlots(base, root, env); } catch { return base; } // an engine push, 2 slots if the RAM allows
@@ -174,6 +173,14 @@ function zombie(pid) {
 export function holderLive(h, { staleMs = 240 * 60000 } = {}) {
   return Boolean(h?.pid) && pidAlive(h.pid, h.identity) && !zombie(h.pid) && !(Date.now() - Number(h.at || 0) > staleMs);
 }
+/** A start-ahead child (land-ahead, rules-ahead): its state files `<engine>-<name><k>.json`, the clear-all, `train cancel`'s end, and whether its process lives. */
+export function aheadFiles(name) {
+  const fileOf = (root, engine, k) => path.join(root, '.studio', 'engine', `${engine}-${name}${k}.json`);
+  const clear = (root, engine) => { for (const k of ['', '-out', '-job']) { try { fs.rmSync(fileOf(root, engine, k), { force: true }); } catch { /* gone */ } } };
+  const endWith = (endIt) => async (root, engine, why) => { const m = readJson(fileOf(root, engine, '')); if (m) await endIt(root, engine, m, readJson(fileOf(root, engine, '-out')), why); };
+  return { fileOf, clear, endWith };
+}
+export const aheadLive = (m, o) => Boolean(m?.pid) && pidAlive(m.pid, o?.pid === m.pid ? o.identity : undefined) && holderLive({ pid: m.pid, at: Date.now() });
 export const describeHolder = (h) => `${h.label || 'heavy work'}${h.owner ? ` by ${h.owner}` : ''} (pid ${h.pid}, for ${span(Date.now() - Number(h.at || 0))})`;
 
 /** Live machine:heavy holders: [{ pid, label, owner, at, file }]. Read-only (stale files are left to a waiter). */
@@ -420,7 +427,7 @@ export function trainFirst(root, engine, { env = process.env, task = '' } = {}) 
  * `heavy.mjs stop`: kill each chosen holder's tree, free its slot once its root is gone, record heavy.stop.
  * Returns { ok, code, lines, stopped: [{ label, pid, killed, survivors, freed }] }.
  */
-export function stopHeavy(root, { label = null, all = false, by = '', env = process.env, ...opts } = {}) {
+export function stopHeavy(root, { label = null, pid = null, all = false, by = '', env = process.env, ...opts } = {}) {
   const lines = [];
   const refused = stopRefusal(env);
   if (refused) return { ok: false, code: 3, lines: [`[heavy] stop refused: ${refused}`], stopped: [] };
@@ -429,7 +436,7 @@ export function stopHeavy(root, { label = null, all = false, by = '', env = proc
   try { list = opts.listProcs ? opts.listProcs() : listProcesses(); } catch (err) { return { ok: false, code: 1, lines: [`[heavy] stop: couldn't list the processes: ${String(err.message || err).slice(0, 120)}`], stopped: [] }; }
   const recs = heavyRecords(root, { env }).map((r) => ({ r, t: holderTree(r, list, { self: opts.self || process.pid }) })).filter(({ r, t }) => r.live || t.members.length);
   const want = label ? String(label).toLowerCase() : null;
-  let pick = want ? recs.filter(({ r }) => String(r.label || '').toLowerCase() === want) : recs;
+  let pick = pid ? recs.filter(({ r }) => Number(r.pid) === Number(pid)) : want ? recs.filter(({ r }) => String(r.label || '').toLowerCase() === want) : recs;
   if (want && !pick.length) pick = recs.filter(({ r }) => String(r.label || '').toLowerCase().includes(want));
   const shown = (xs) => xs.map(({ r }) => `${describeHolder(r)}${r.live ? '' : ' (gone; its tree still runs)'}`).join('; ');
   if (!pick.length) return { ok: false, code: 1, lines: [recs.length ? `[heavy] stop: no machine:heavy holder matches "${label}"; holding: ${shown(recs)}` : '[heavy] stop: machine:heavy is free; nothing to stop'], stopped: [] };
@@ -526,7 +533,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
   const baseClaim = givenClaim || jobClaim(kind, { root, env, label, profile, state: budgetState(profile, [], { env }), ramGb, vramGb, gpuOnly, studio });
   const room = engineYield && profile ? engineLineRoom(profile, baseClaim, { root, env }) : null;
   // With no machine scan, an owner who SET STUDIO_ENGINE_SLOTS (env or .env) asked for the engine's own slot: the land takes it (a game verify never does). Unset: shares the game's slots.
-  const explicitLine = engineYield && !profile && isNum(liveCount(root, 'STUDIO_ENGINE_SLOTS', env).value);
+  const explicitLine = engineYield && !profile && Number.isFinite(liveCount(root, 'STUDIO_ENGINE_SLOTS', env).value);
   const engineLand = Boolean(room?.ok) || explicitLine;
   if (room && !room.ok) log(`[heavy] ${label}: ${room.why}`);
   const gameLanding = landing && !engineYield;
@@ -636,7 +643,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       // With holders running, a hold or the train that also keeps this one back is named too.
       const keptBy = ahead.filter((w) => w.hold || w.yieldTo || w.train);
       const busyWith = holders.length ? `${holders.map(describeHolder).join('; ')}${keptBy.length ? `; and ${keptBy.map((w) => w.label).join(', ')}` : ''}` : ahead.length ? `${ahead.some((w) => w.hold) && !gameLanding ? 'a quiet hold on the machine' : ahead.some((w) => w.yieldTo) ? "the game's merge train" : ahead.some((w) => w.landing) && !gameLanding ? 'a landing waiting first' : 'earlier waiters'} (${ahead.map((w) => w.label).join(', ')})` : 'nobody';
-      const why = [['ram', 'gpu', 'cpu', 'kind', 'pair', 'train', 'disk'].includes(adm.area) || (adm.area === 'slots' && claim?.engine) ? adm.line : '', floorLine].filter(Boolean).join('; ');
+      const why = [['ram', 'gpu', 'cpu', 'kind', 'pair', 'train', 'disk', 'land'].includes(adm.area) || (adm.area === 'slots' && claim?.engine) ? adm.line : '', floorLine].filter(Boolean).join('; ');
       if (Date.now() - t0 >= waitMs) {
         throw Object.assign(new Error(`[heavy] waited ${span(Date.now() - t0)} for the machine:heavy lock and it is still held: ${why ? `${why}; ` : ''}${busyWith}. ${label} did not run (it never runs on top of other heavy work). Run it again when that ends (node harness/heavy.mjs status shows the holder); STUDIO_HEAVY_WAIT_MIN sets the wait.`), { code: 'HEAVY_BUSY', holders, ...(why ? { area: adm.area } : {}) });
       }
@@ -1104,6 +1111,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (tm !== null) { if (!(Number(tm) >= 0)) { console.error(`[heavy] --timeout-min takes a number of minutes (got "${tm}")`); process.exit(2); } o.waitMin = Number(tm); }
     return o;
   };
+  // 3.20 (a): a detached job's wait and stop name its id.
+  if (argv[0] === 'wait' && JOB_ID_RE.test(argv[1] || '')) { const r = await waitJob(root, argv[1], { timeoutMin: numPos(preOpt('--timeout-min'), null) }); console.error(r.line); process.exit(r.code); }
+  if (argv[0] === 'stop' && JOB_ID_RE.test(argv[1] || '')) { const r = stopJob(root, argv[1], { by: opt('--by') || '' }); for (const l of r.lines) (r.code ? console.error : console.log)(l); process.exit(r.code); }
+  if (argv[0] === 'start') {
+    const sep = argv.indexOf('--');
+    const cmd = sep >= 0 ? argv.slice(sep + 1) : [];
+    if (!cmd.length) { console.error('Usage: npm run heavy -- start --kind <kind> --label <what> -- <command> [args]'); process.exit(2); }
+    const j = startJob(root, { heavyPath: fileURLToPath(import.meta.url), pre: pre.slice(1).filter((a) => a !== '--json'), cmd, kind: preOpt('--kind') || 'heavy', label: preOpt('--label') || 'heavy command' });
+    console.log(argv.includes('--json') ? JSON.stringify(j) : `[heavy] started job ${j.id} (pid ${j.pid}), detached: it waits at the door and runs without this shell; log ${j.log}. npm run heavy -- jobs | wait ${j.id} | stop ${j.id} --by <name>`);
+    process.exit(j.pid ? 0 : 1);
+  }
   if (argv[0] === 'wait' || argv[0] === 'hold' || argv[0] === 'release') process.exit(await heavyWaitCli(root, argv, { preOpt, floorOpts }));
   if (argv[0] === 'run') {
     const sep = argv.indexOf('--');
@@ -1111,6 +1129,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const cmd = sep >= 0 ? argv.slice(sep + 1) : [];
     if (!cmd.length) { console.error('Usage: node harness/heavy.mjs run --label <what> -- <command> [args]'); process.exit(2); }
     const t0Run = Date.now();
+    if (JOB_ID_RE.test(process.env.STUDIO_HEAVY_JOB || '')) process.on('exit', (c) => jobEnded(root, process.env.STUDIO_HEAVY_JOB, c));
     // The job's claim: --kind (browser-playtest, gpu-playtest, blender-preview, unity, asset-roundtrip, verify, unity-bake,
     // unity-visual, build-clip; default heavy), --ram-gb / --vram-gb / --gpu-only to override it. A mostly-GPU kind takes the
     // GPU area when the scan shows a GPU (heavy-budget.mjs gpuAreaClaim).

@@ -148,6 +148,38 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** the studio on record, 29 November: 930 GB drive, 32 GB free; the studio folder 246 GB; 31 engine work copies of open, paused tasks at about 5 GB each (one measured: 5.06 GB). The `machine.disk_low` event said "~47.5 GB ... the janitor can free 0 GB": the figure was the target's tracked file sizes times the number of copies, never a measurement. Builders stopped at the disk floor three times.
 - **Fix:** the size is measured ("at least" when the walk is cut short); an idle, clean copy of a paused task may be removed on the janitor's existing roads, with plain `git worktree remove`; the branch is kept and the copy is added back when the task starts again. Unit `310g`.
 
+### P-418 — a test red on the target sent the search after innocent lanes · fixed 3.2
+- **Evidence:** the studio on record, 30 November, train 20261130-082007: a test was red on the target itself; blame said "no single branch is tied"; the by-name search ended four times with "target + lane: red; first not green with lane" and handed back four good lanes in 70 minutes until a person cancelled. The target alone was never run; the target-red record stayed empty.
+- **Fix:** before any lane is handed back for tests no branch is tied to, they run once by name on the target alone; red there files the fix task, hands back nobody, and `engines.<x>.targetRed` (`stop`, `past`) decides the rest. Unit `320t`. The bench's `targetRedAt` scenario: 5 lanes handed back on 3.1.0, none now.
+
+### P-419 — a test that failed only by its time limit cost a train six hours · fixed 3.2
+- **Evidence:** the same studio, train 20261129-163208: one test with a 15-minute wait inside it needs about 43 minutes under train load; every by-name re-run passed; the train went through slices, "6 branches are tied", the untied apart, and was cancelled after 6 hours. The overseer then took a shard out of the config by hand.
+- **Fix:** a red whose every failure is a time limit runs those tests once more by name before any slicing or blame (rules check, check ahead, land run); a quarantine list with expiry replaces hand edits. Unit `320t`.
+
+### P-420 — every kept rules shard ran again after a lane was dropped · fixed 3.2 (the cause is inferred)
+- **Evidence:** the same studio, train 20261130-004905: 43 shards green, a lane dropped by the land run, then 43 shards run again, 0 kept, "command, inputs or settings changed". The overseer suspected a settings edit; an unrelated setting never enters the key. One file under `rules.inputs` is rewritten by the land run itself (its modified time lies inside a land run).
+- **Fix:** `rules.inputsIgnore`; the reason names the folder and file and says when it was rewritten during the train's own land run. Unit `320k`. Confirmed or refuted by that reason text the next time.
+
+### P-421 — after an upgrade no supervisor was running · fixed 3.2
+- **Evidence:** the same studio, upgrade to 3.1.0: the fresh supervisor logged "has not ended within 60 s: not starting a second one" and exited; the old one then ended. No trains, no builders, and `studio:status` named a dead pid as taking over.
+- **Fix:** the fresh one waits and takes over when the old is gone; the status says "No supervisor is running" for a dead pid; `npm run upgrade -- firstday`. Unit `320s`.
+
+### P-422 — the shared helper module bred near-twins · fixed 3.2
+- **Evidence:** 52 files with their own git wrapper, 18 with their own number reader, 17 file walkers, 12 JSON writers; the module's own rule kept a separate export for every body that differed in one token (four number readers, three git wrappers, two sleeps).
+- **Fix:** one helper per job; the local copies moved, range by range; the old twins deleted as their last user went. What is left differs on purpose and is listed in the range reports.
+
+### P-423 — checks that waited for a time, or read the test machine, went red online with nothing wrong · fixed 3.2
+- **Evidence:** pull request 104. On an 8 GB runner seven checks of `259d`, `260d`, `2672a` and the supervisor-halt check saw "waiting for RAM" before the heavy lock's answer. Run 46450700658, Node 24: `320g` (g1) gave its busy stand-in 13 seconds; the hang watch took 15.7. Run 46458459388, Windows: `293b` read the job event the moment the record said "ended" and found none (inferred: the record was right, the job event was missing from the check's detail; the launcher writes the record first, and the test's reader returns nothing when it meets a half-written line).
+- **Fix:** a pinned machine picture for tests (`pinnedMachine()` in `qa/kit.mjs`); the two checks wait for the event itself. No assert changed. The rule for a new check stands: wait for the thing, never for a time, and never read the machine that runs the test.
+
+### P-424 — the Unity template had never compiled in a real editor · fixed 3.2.1
+- **Evidence:** run 46467148337, attempt 5, the first online run with a working Unity licence. `Assets/Game/GameDriver.cs`: CS0234, 'CreateInitialState', 'Step', 'Outcome', 'UnitCount' and 'NextUnitCost' "do not exist in the namespace 'Studio.Sim'". The editor ran no test; `unity-real` failed 2 of 3 cases. The stand-in job never compiles the files that need the engine.
+- **Fix:** inside `namespace Studio.Game` the bare name `Sim` is the sibling namespace; an alias inside the namespace makes it the class (the driver and the Play Mode controls test).
+
+### P-425 — one "no test matches" turned by-name narrowing off for a whole rules check · fixed 3.2.1
+- **Evidence:** the studio on record, train 20261130-144304: a batch red on two tests that two lanes had added; on a tree without those lanes the by-name filter matched nothing, the check read that as a filter that does not fit, and every later step re-ran a whole shard. 104 minutes until the overseer cancelled (its B-170).
+- **Fix:** a filter that has run a test once in the check fits; "no test" on a smaller tree then means the tests are not in it, and the tree is not red on them. A filter that matches nothing on the whole batch is still the old case.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

@@ -20,9 +20,9 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { poolPlan, builderOrder, builderKind, orderedRole, apiTool } from './api-pool.mjs';
 const poolPlanNow = (usage, live) => poolPlan({ usage, live });
-import { writeAtomic, readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { selfIdentity, pidAlive, pidExists, readStarts, sameProcess } from './proc-identity.mjs';
-import { codeStamp, restartHow, noticeNewCode, writeHandoff, takeHandoff, waitGone, oldCodeReport, systemdUnitFile, HANDOFF_FILE, RESTART_EXIT_CODE, RESTART_BY_HAND } from './code-stamp.mjs';
+import { codeStamp, restartHow, noticeNewCode, writeHandoff, takeHandoff, waitHandover, oldCodeReport, systemdUnitFile, HANDOFF_FILE, RESTART_EXIT_CODE, RESTART_BY_HAND } from './code-stamp.mjs';
 
 export const STATUS_FILE = path.join(STUDIO_STATE_DIR, 'supervisor.json');
 const STOP_FILE = path.join(STUDIO_STATE_DIR, 'supervisor-stop');
@@ -182,7 +182,7 @@ export async function extendCli({ until = null, by = null, why = null, permissio
   const from = s.opts?.until || null;
   const rec = { until: none ? null : new Date(t).toISOString(), from, by: String(d.by).slice(0, 60), why: String(why || '').trim().slice(0, 300), via: d.via, at: new Date(now).toISOString(), ...(d.via !== 'person' ? { recordedBy: d.recordedBy, permission: String(d.permission || '').slice(0, 300) } : {}) };
   fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true });
-  fs.writeFileSync(EXTEND_FILE, `${JSON.stringify(rec, null, 2)}\n`);
+  writeJson(EXTEND_FILE, rec);
   try { const dm = await import('./decisions-log.mjs'); dm.logDecision({ action: 'supervisor-extend', subject: 'supervisor', by: rec.by, as: dm.asOf(d), why: rec.why || 'new end time', evidence: `until ${from || 'none'} -> ${rec.until || 'none'}`, undo: from ? { kind: 'supervisor-extend', text: `npm run studio:extend -- --until ${from} --by <name>` } : null }); } catch {}
   emitEvent({ type: 'supervisor.extend_asked', agent: String(d.recordedBy || d.by).slice(0, 60), to: 'supervisor', msg: `${rec.by} asked the supervisor to run ${rec.until ? `until ${rec.until}` : 'with no end time'} (was ${from || 'no end time'})${d.via !== 'person' ? ` (recorded by ${d.recordedBy}, ${d.via})` : ''}${rec.why ? `: ${rec.why}` : ''}`.slice(0, 600), meta: rec });
   return { code: 0, text: `The supervisor runs ${rec.until ? `until ${rec.until} (${new Date(t).toString().slice(0, 21)} here)` : 'with no end time'} from its next pass (within ${Math.round(LOOP_MS / 1000)} s); it was ${from || 'no end time'}. Its supervisor.extended event names ${rec.by}.` };
@@ -221,20 +221,7 @@ async function clearStaleHalt({ who, why, permRec = {}, env = process.env, now =
 const alive = (st) => Boolean(st?.pid) && pidAlive(st.pid, st.identity, { eperm: false });
 
 /** "23:00" (today, or tomorrow if past), "8h", "90m" or "+8h" (from now), or an ISO time. */
-export function parseUntil(s, now = Date.now()) {
-  if (!s) return null;
-  const rel = String(s).trim().match(/^\+?\s*(\d+(?:\.\d+)?)\s*(h|m|s)$/i);
-  if (rel) return now + Number(rel[1]) * { h: 3600000, m: 60000, s: 1000 }[rel[2].toLowerCase()];
-  const hm = String(s).match(/^(?:tonight\s+|today\s+)?(\d{1,2}):(\d{2})$/i);
-  if (hm) {
-    const d = new Date(now);
-    d.setHours(Number(hm[1]), Number(hm[2]), 0, 0);
-    if (d.getTime() <= now) d.setDate(d.getDate() + 1);
-    return d.getTime();
-  }
-  const t = Date.parse(s);
-  return Number.isFinite(t) ? t : null;
-}
+export const parseUntil = (s, now = Date.now()) => (s ? parseWhen(s, { now, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }).ms ?? null : null);
 /** Inside a daily window "09:00-23:00" (it may cross midnight)? */
 export function inWindow(win, now = Date.now()) {
   const m = String(win || '').match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
@@ -589,7 +576,7 @@ export async function supervise(opts, state, now = Date.now()) {
   if (!state.startBackoff) { const f = readJson(START_BACKOFF_FILE, {}) || {}; state.startBackoff = f.tasks || {}; state.startBackoffSeen ??= f.seen; }
   try { ingestRefusals(state, evs, sigOf, now); } catch { /* a backoff is a courtesy, never a crash */ }
   const backedOff = [];
-  const saveBackoff = () => { if (opts.dryRun) return; try { fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true }); fs.writeFileSync(START_BACKOFF_FILE, `${JSON.stringify({ seen: state.startBackoffSeen, tasks: state.startBackoff }, null, 2)}\n`); } catch { /* best effort */ } };
+  const saveBackoff = () => { if (opts.dryRun) return; try { writeJson(START_BACKOFF_FILE, { seen: state.startBackoffSeen, tasks: state.startBackoff }); } catch { /* best effort */ } };
 
   for (const t of waiting) {
     const bo = startBackedOff(state, t.id, sigOf(t.id), now);
@@ -930,7 +917,8 @@ async function sessionCapNow(configured) {
 // top-level await). Re-exported for existing callers.
 export { ramCheck } from './ram.mjs';
 import { ramCheck } from './ram.mjs';
-import { flagOf, numFiniteFirst as num } from './helpers.mjs';
+import { queueNotice } from './comm-notice.mjs';
+import { flagOf, num, parseUntil as parseWhen } from './helpers.mjs';
 
 /** Says so once per pass, as an event at most every STUDIO_RAM_NOTE_MIN (15) minutes while it stays low. */
 function ramNote(ram, now) {
@@ -958,12 +946,19 @@ async function main(argv) {
   if (afterPid) {
     const was = readStatus();
     const ident = Number(was?.pid) === afterPid ? was.identity : null;
-    if (!(await waitGone(afterPid, { alive: (p) => pidAlive(p, ident, { eperm: false }) }))) {
-      console.error(`[supervisor] the supervisor it takes over from (pid ${afterPid}) has not ended within 60 s: not starting a second one.`);
-      process.exit(1);
-    }
+    const limitMin = num(process.env.STUDIO_SUPERVISOR_HANDOVER_MIN, 10);
+    await waitHandover(afterPid, {
+      alive: (p) => pidAlive(p, ident, { eperm: false }),
+      limitMs: limitMin * 60000,
+      onLong: () => {
+        const msg = `The supervisor this one takes over from (pid ${afterPid}) has not ended within ${limitMin} min (STUDIO_SUPERVISOR_HANDOVER_MIN): this one waits as a watcher and starts the moment it is gone. Never two at once.`;
+        console.error(`[supervisor] ${msg}`);
+        try { emitEvent({ type: 'supervisor.handover_slow', agent: 'supervisor', to: 'producer', status: 'warn', msg, meta: { after: afterPid, limitMin } }); } catch { /* the console says it */ }
+        try { queueNotice({ key: `supervisor-handover:${afterPid}`, text: msg, root: REPO_ROOT }); } catch { /* the event stands */ }
+      },
+    });
     if (fs.existsSync(STOP_FILE)) {
-      try { if (was) writeAtomic(STATUS_FILE, `${JSON.stringify({ ...was, status: 'stopped', stopReason: 'studio:stop was asked while it restarted on new code' }, null, 2)}\n`); } catch {}
+      try { if (was) writeJson(STATUS_FILE, { ...was, status: 'stopped', stopReason: 'studio:stop was asked while it restarted on new code' }); } catch {}
       try { fs.rmSync(path.join(STUDIO_STATE_DIR, HANDOFF_FILE), { force: true }); } catch {}
       console.log('[supervisor] studio:stop was asked while it restarted on new code: not starting.');
       process.exit(0);
@@ -988,7 +983,7 @@ async function main(argv) {
     if (handoff.opts && 'until' in handoff.opts) { opts.until = handoff.opts.until ? Date.parse(handoff.opts.until) : null; state.opts.until = handoff.opts.until || null; }
     state.tookOver = { from: handoff.from, at: handoff.at };
   }
-  const save = (extra = {}) => writeAtomic(STATUS_FILE, `${JSON.stringify({ ...state, ...extra, startedAt: new Date(state.startedAt).toISOString(), lastLoop: new Date().toISOString(), tasksDone: parseNextQueue().done.length - state.doneAtStart }, null, 2)}\n`);
+  const save = (extra = {}) => writeJson(STATUS_FILE, { ...state, ...extra, startedAt: new Date(state.startedAt).toISOString(), lastLoop: new Date().toISOString(), tasksDone: parseNextQueue().done.length - state.doneAtStart });
   // Write this supervisor's own pid, identity and status now, before the first full pass (which can take minutes): studio:status and
   // studio:reload-env right after a restart would otherwise read the OLD record and say "Not running".
   try { save(); } catch { /* the first pass writes it */ }
@@ -1169,7 +1164,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
   if (argv[0] === 'stop') {
-    const markStopped = (rec, why) => { try { writeAtomic(STATUS_FILE, `${JSON.stringify({ ...rec, status: 'stopped', stopReason: why }, null, 2)}\n`); } catch { /* the stop file still stops it */ } };
+    const markStopped = (rec, why) => { try { writeJson(STATUS_FILE, { ...rec, status: 'stopped', stopReason: why }); } catch { /* the stop file still stops it */ } };
     fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true });
     fs.writeFileSync(STOP_FILE, new Date().toISOString());
     const s = readStatus();
@@ -1196,7 +1191,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         emitEvent({ type: 'agent.pid_reused', agent: 'supervisor', status: 'warn', msg: `studio:stop: ${why}: nothing was killed`, meta: { pid: s.pid, verified: same === false } });
         if (same === false) {
           try {
-            fs.writeFileSync(STATUS_FILE, `${JSON.stringify({ ...s, status: 'stopped', stopReason: `its process is gone (${why})` }, null, 2)}\n`);
+            writeJson(STATUS_FILE, { ...s, status: 'stopped', stopReason: `its process is gone (${why})` });
           } catch {}
         }
       }
@@ -1231,7 +1226,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // 2.95 (b): "Systems ON: n of m" per engine that sets engines.<x>.switches.
     const switchesNow = async () => { try { const l = await (await import('./switches.mjs')).switchesLines(); return l.length ? `\n${l.join('\n')}` : ''; } catch { return ''; } };
     const oldCode = () => { try { return oldCodeReport({ stateDir: STUDIO_STATE_DIR, installed: codeStamp({ root: REPO_ROOT }), alive: (p, id) => pidAlive(p, id, { eperm: false }) }).map((o) => ` Old code: ${o.line}.`).join(''); } catch { return ''; } };
-    console.log(s ? `${s.status === 'running' && alive(s) ? 'Running' : 'Not running'} since ${s.startedAt}${s.opts?.until ? ` until ${s.opts.until}` : ''}${s.stopReason ? `; stopped: ${s.stopReason}` : ''}. Sessions started: ${s.sessions}; tasks done: ${s.tasksDone}; tokens: ${(s.tokens || 0).toLocaleString()}. Last pass: ${s.last ? `${s.last.started.join(', ') || 'nothing started'}${s.last.why?.length ? ` (${s.last.why.join('; ')})` : ''}` : 'none'}${await yesWaitText()}${oldCode()}${await trainsNow()}${await pushNow()}${await switchesNow()}` : `The supervisor has not run here yet: npm run studio:start${await trainsNow()}${await pushNow()}${await switchesNow()}`);
+    console.log(s ? `${s.status === 'running' && alive(s) ? 'Running' : `No supervisor is running (the recorded pid ${s.pid || '?'} is gone). Start one: npm run studio:start. Last record: it ran`} since ${s.startedAt}${s.opts?.until ? ` until ${s.opts.until}` : ''}${s.stopReason ? `; stopped: ${s.stopReason}` : ''}. Sessions started: ${s.sessions}; tasks done: ${s.tasksDone}; tokens: ${(s.tokens || 0).toLocaleString()}. Last pass: ${s.last ? `${s.last.started.join(', ') || 'nothing started'}${s.last.why?.length ? ` (${s.last.why.join('; ')})` : ''}` : 'none'}${await yesWaitText()}${oldCode()}${await trainsNow()}${await pushNow()}${await switchesNow()}` : `The supervisor has not run here yet: npm run studio:start${await trainsNow()}${await pushNow()}${await switchesNow()}`);
     process.exit(0);
   }
   if (argv.includes('--install') || argv.includes('--uninstall')) {
