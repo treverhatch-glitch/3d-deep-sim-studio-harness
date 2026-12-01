@@ -35,7 +35,7 @@ import { maxConcurrent, capGroup } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { flagOf, foldRealOf, git, num, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay } from './engine-target-red.mjs';
-import { quarantineEnv, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
+import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
@@ -96,7 +96,9 @@ export function unityTrainSettings(root = REPO_ROOT, engine = 'unity') {
 const headOf = (repo, branch) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`));
 const isAncestor = (repo, a, b) => git(repo, 'merge-base', '--is-ancestor', a, b).status === 0;
 /** The Play Mode variables a land run is told for a selection (playSelection). */
-const playEnvOf = (play, engine) => ({ STUDIO_PLAY_MODE: play.mode, ...(play.mode === 'focus' ? { STUDIO_PLAY_FILTER: play.filter, ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: `-testFilter "${play.filter}"` } : {}) } : {}) });
+// A Unity -testFilter of names: the quarantined ones are left out of a positive list (all quarantined: the list as it was).
+const unityFilterArg = (tests, q = []) => { const l = tests.filter((n) => !q.includes(n)); return `-testFilter "${(l.length ? l : tests).join(';')}"`; };
+const playEnvOf = (play, engine, q = []) => ({ STUDIO_PLAY_MODE: play.mode, ...(play.mode === 'focus' ? { STUDIO_PLAY_FILTER: play.filter, ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: unityFilterArg(play.filter.split(';'), q) } : {}) } : {}) });
 
 /** 2.90: engines.<x>.preQueue, checked: [{ touches: [glob], titles: [regex], run, say, timeoutMin, env }]; an entry needs a run and touches or titles (2.93); a bad regex leaves it out and is added to `bad`. */
 const envVars = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === 'string')) : {});
@@ -623,7 +625,7 @@ export function parallelNow(root, engine, cfg = {}, env = process.env) {
   return { ...parallelUse({ state, cfg, probeOk: probeHonoured(root, engine, cfg), admit, env }), state, admit };
 }
 
-export { retryNames, nextStep, bisectPlan };
+export { retryNames, nextStep, bisectPlan, unityFilterArg };
 
 /** The cancel file a person's `train cancel` writes before it stops a train (read only, never written here). */
 export const cancelFile = (root, engine = 'unity') => path.join(root, '.studio', 'train', `${engine}-cancel.json`);
@@ -1068,7 +1070,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   if (!dryRun) liftDue(root, engine, Date.now(), by);
   const qActive = activeQuarantine(root, engine).map((e) => e.test);
   const trainQ = new Set();
-  const qNames = () => [...new Set([...qActive, ...trainQ])];
+  // A Unity name with ; " or a newline cannot be in the filter: it stays judged (not quarantined) and the train says so once.
+  const qNames = () => [...new Set([...qActive, ...trainQ])].filter((n) => engine !== 'unity' || !unsafeQuarantineNames([n]).length);
+  if (engine === 'unity' && !dryRun) { const bad = unsafeQuarantineNames([...qActive, ...trainQ]); if (bad.length) log(`[unity-train] ${id}: WARN quarantine: ${bad.length} name(s) with ; " or a newline cannot go in a -testFilter and stay judged (not quarantined): ${bad.slice(0, 3).map((n) => JSON.stringify(n)).join(', ')}`); }
   const L = labelOf(engine);
   const UNITY_REF_PREFIX = refPrefix(engine);
   const ev = (type, idd, msg, extra = {}) => evTop(type, idd, msg, { engine, ...extra });
@@ -1606,7 +1610,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         // 2.85: a full play stage says why, naming the paths no play.focus.map entry takes.
         else if (play.unmatched?.length) { log(`[unity-train] ${id}: play stage in full: ${play.why}`); res.playUnmatched = play.unmatched; if (!dryRun) noteUnmatched(root, engine, { train: id, paths: play.unmatchedAll }); }
         if (play.mode === 'focus' && play.unmatchedAll?.length && !dryRun) noteUnmatched(root, engine, { train: id, paths: play.unmatchedAll, mode: 'smoke' });
-        const playEnv = playEnvOf(play, engine);
+        const playEnv = playEnvOf(play, engine, qNames());
         const landEnv = { ...env, STUDIO_GATE_PRIORITY: 'landing', ...(fullWhy ? { STUDIO_LAND_FULL: '1', ...(opts.part ? { STUDIO_LAND_PART: opts.part } : {}) } : checked ? { STUDIO_RULES_GREEN: '1', STUDIO_RULES_MODE: kept0 ? 'full' : greenUsed ? rulesGreen.mode : again.mode } : {}), ...playEnv };
         if (play.mode !== 'focus') { delete landEnv.STUDIO_PLAY_FILTER; delete landEnv.STUDIO_UNITY_PLAYMODE_ARGS; }
         // What the harness tells a land script is its own: nothing of these comes from the train's environment.
@@ -1629,7 +1633,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
         if (!noLand && knownRedUsed) landEnv.STUDIO_LAND_KNOWN_RED = knownRedUsed.join(';');
         for (const k of ['STUDIO_QUARANTINE', 'STUDIO_QUARANTINE_FILE']) delete landEnv[k];
-        Object.assign(landEnv, quarantineEnv(root, engine, qNames()));
+        Object.assign(landEnv, quarantineEnv(root, engine, qNames(), Boolean(landEnv.STUDIO_UNITY_PLAYMODE_ARGS || opts.retry?.tests?.length)));
         // The warm editor (engines.<x>.warm, harness/editor-service.mjs): offered to the land script, never required. Not healthy after one restart:
         // the variables stay unset (the cold path) and engine.warm.fallback says why.
         if (s.cfg.warm && !dryRun) { try { Object.assign(landEnv, await (await import('./editor-service.mjs')).warmLandEnv({ root, engine, cfg: s.cfg, env, log })); } catch { /* the cold path */ } }
@@ -1651,7 +1655,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
             if (redSt.some((x) => x.startsWith('edit'))) landEnv.STUDIO_LAND_RETRY_TESTS_EDIT = rt.tests.join(';');
             if (namedPlay) landEnv.STUDIO_LAND_RETRY_TESTS_PLAY = rt.tests.join(';');
             // Only for a red play stage: a filter of other tests would make the Play Mode stage run none of its own.
-            if (engine === 'unity' && String(rt.stage || '').toLowerCase() === 'play') landEnv.STUDIO_UNITY_PLAYMODE_ARGS = `-testFilter "${rt.tests.join(';')}"`;
+            if (engine === 'unity' && String(rt.stage || '').toLowerCase() === 'play') landEnv.STUDIO_UNITY_PLAYMODE_ARGS = unityFilterArg(rt.tests, qNames());
           }
         }
         const land = deps.land || runUnityGate;
@@ -1978,9 +1982,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         const ref = `${UNITY_REF_PREFIX}${id}-g${k + 1}`;
         if (git(repo, 'update-ref', `refs/heads/${ref}`, c.head, '').status !== 0) return Promise.resolve(null);
         refs.push(ref);
-        const e = { ...env, STUDIO_MAIN_ROOT: root, STUDIO_GATE_PRIORITY: 'landing', STUDIO_LAND_PROBE: '1', STUDIO_LAND_RETRY: '1', STUDIO_HEAVY_WAIT_MIN: String(Math.min(num(env.STUDIO_HEAVY_WAIT_MIN, 2), 2)), ...(stage ? { STUDIO_LAND_RETRY_STAGE: stage } : {}), ...(tests.length ? { STUDIO_LAND_RETRY_TESTS: tests.join(';') } : {}), ...(firstRun?.play?.mode ? { STUDIO_PLAY_MODE: firstRun.play.mode } : {}), ...quarantineEnv(root, engine, qNames()) };
+        const e = { ...env, STUDIO_MAIN_ROOT: root, STUDIO_GATE_PRIORITY: 'landing', STUDIO_LAND_PROBE: '1', STUDIO_LAND_RETRY: '1', STUDIO_HEAVY_WAIT_MIN: String(Math.min(num(env.STUDIO_HEAVY_WAIT_MIN, 2), 2)), ...(stage ? { STUDIO_LAND_RETRY_STAGE: stage } : {}), ...(tests.length ? { STUDIO_LAND_RETRY_TESTS: tests.join(';') } : {}), ...(firstRun?.play?.mode ? { STUDIO_PLAY_MODE: firstRun.play.mode } : {}), ...quarantineEnv(root, engine, qNames(), tests.length > 0) };
         for (const x of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_FULL', 'STUDIO_LAND_PART', 'STUDIO_RULES_GREEN', 'STUDIO_RULES_MODE', 'STUDIO_HEAVY_HELD', 'STUDIO_EDITOR_SERVICE', 'STUDIO_EDITOR_SERVICE_CLI', 'STUDIO_PLAY_FILTER', 'STUDIO_UNITY_PLAYMODE_ARGS']) delete e[x];
-        if (engine === 'unity' && String(stage || '').toLowerCase() === 'play' && tests.length) e.STUDIO_UNITY_PLAYMODE_ARGS = `-testFilter "${tests.join(';')}"`;
+        if (engine === 'unity' && String(stage || '').toLowerCase() === 'play' && tests.length) e.STUDIO_UNITY_PLAYMODE_ARGS = unityFilterArg(tests, qNames());
         log(`[unity-train] ${id}: gate ${k + 1}: run ${st.group.join(', ')} on ${target} at ${short(tip)} through ${ref}; by name, does not land`);
         return runGateChild({ root, engine, gate: k + 1, args: s.many ? ['--branches', ref] : ['--branch', ref], env: e }).then((r) => ({ ...r, tree, kind }));
       });

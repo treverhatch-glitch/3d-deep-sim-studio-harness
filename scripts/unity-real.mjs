@@ -1,29 +1,32 @@
 #!/usr/bin/env node
 /**
- * scripts/unity-real.mjs — the harness's Unity readers, checked against a real editor's own output. It makes three
- * small copies of the Unity template (engine/_unity), each with one more Edit Mode test assembly the .NET project
- * does not compile; the online check (.github/workflows/ci.yml job engine-unity-real) runs the real editor on each,
- * and the harness's functions are held against what it wrote:
+ * scripts/unity-real.mjs — the harness's Unity readers, checked against a real editor's own output. It makes small
+ * copies of the Unity template (engine/_unity), each with one more Edit Mode test assembly the .NET project
+ * does not compile; the online job engine-unity-real (.github/workflows/ci.yml) runs the real editor on each and the
+ * harness's functions are held against what it wrote:
  * plan: the editor starts with harness/unity.mjs editModePlan's arguments (-assemblyNames); only those tests may have
- * run. red: one test fails on purpose; harness/unity-gate.mjs failingTests must name it. broken: one file does not
- * compile; compileErrorFiles must name it from the log.
- *    node scripts/unity-real.mjs prepare [--out <dir>]   make the copies; prints plan_args (also to $GITHUB_OUTPUT)
- *    node scripts/unity-real.mjs check   [--out <dir>]   judge what the editor left under <dir>/out/<name>/
- * Without a Unity licence the workflow runs neither step and says so. Nothing here reads or prints a secret.
+ * run. red: one test fails on purpose; failingTests must name it. broken: one file does not compile; compileErrorFiles
+ * must name it. quarantine: the red copy with the harness's own "!<name>" filter: green, that test not run. mixed: the
+ * same with a positive name and a negation in one filter; it only records what ran (never fails the job).
+ *    node scripts/unity-real.mjs prepare [--out <dir>]   make the copies; prints the arguments (also to $GITHUB_OUTPUT)
+ *    node scripts/unity-real.mjs check   [--out <dir>]   judge what the editor left under <dir>/out/<name>/ (no licence: neither step runs)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { editModePlan, parseNUnit } from '../harness/unity.mjs';
 import { failingTests, compileErrorFiles } from '../harness/unity-gate.mjs';
+import { unityQuarantineFilter } from '../harness/engine-quarantine.mjs';
 import { flagOf, slash } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMPLATE = path.join(ROOT, 'engine', '_unity');
-export const CASES = ['plan', 'red', 'broken'];
+export const CASES = ['plan', 'red', 'broken', 'quarantine', 'mixed'];
 export const EXTRA_ASM = 'StudioRealExtraTests';
 export const EXTRA_DIR = 'Assets/Tests/RealExtra';
 export const FAILING = 'Studio.RealExtra.Tests.ExtraTests.FailsOnPurpose';
+export const PASSING = 'Studio.RealExtra.Tests.ExtraTests.OneAndOne';
+export const FILTERS = { quarantine: unityQuarantineFilter([FAILING]), mixed: `${PASSING};${unityQuarantineFilter([FAILING])}` };
 export const BROKEN_FILE = `${EXTRA_DIR}/Broken.cs`;
 
 const ASMDEF = `${JSON.stringify({
@@ -67,7 +70,7 @@ export function prepareCase(out, name) {
   const extra = path.join(dir, ...EXTRA_DIR.split('/'));
   fs.mkdirSync(extra, { recursive: true });
   fs.writeFileSync(path.join(extra, `${EXTRA_ASM}.asmdef`), ASMDEF);
-  fs.writeFileSync(path.join(extra, 'ExtraTests.cs'), testsCs(name === 'red'));
+  fs.writeFileSync(path.join(extra, 'ExtraTests.cs'), testsCs(name === 'red' || name in FILTERS));
   if (name === 'broken') fs.writeFileSync(path.join(extra, 'Broken.cs'), BROKEN_CS);
   return dir;
 }
@@ -105,6 +108,15 @@ export function judgeCase(name, { xml = '', log = '', planArgs = [] } = {}) {
     const lines = String(log).split(/\r?\n/).filter((l) => /error CS\d+/.test(l)).slice(0, 4);
     return { name, ok, why: ok ? `compileErrorFiles names ${BROKEN_FILE} from the editor's log` : `compileErrorFiles gave ${JSON.stringify(files)}; expected ${BROKEN_FILE}. Error lines the editor printed: ${JSON.stringify(lines)}`, detail: { files, lines, ran: names.length } };
   }
+  if (name === 'quarantine') {
+    const res = xml ? parseNUnit(xml) : null;
+    const ok = Boolean(res) && res.failed === 0 && !names.includes(FAILING) && extra.length >= 2;
+    return { name, ok, why: ok ? `with -testFilter "${FILTERS.quarantine}" the editor was green, ran ${names.length} test(s) (${extra.length} of ${EXTRA_ASM}) and did not run ${FAILING}` : `with -testFilter "${FILTERS.quarantine}" the editor ran ${names.length} test(s), ${extra.length} of ${EXTRA_ASM}${names.includes(FAILING) ? `, including ${FAILING}` : ''}${res ? `, ${res.failed} failed` : '; no results file was read'}`, detail: { extra, results: res } };
+  }
+  if (name === 'mixed') {
+    const has = (n) => names.includes(n) ? 'ran' : 'did not run';
+    return { name, ok: true, why: `with -testFilter "${FILTERS.mixed}" the editor ran ${names.length} test(s): ${PASSING} ${has(PASSING)}, ${FAILING} ${has(FAILING)}, ${extra.length} of ${EXTRA_ASM}${xml ? '' : '; no results file was read'} (recorded only)`, detail: { extra } };
+  }
   return { name, ok: false, why: 'unknown case', detail: {} };
 }
 
@@ -118,7 +130,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const plan = editModePlan(path.join(out, 'plan'));
     console.log(`[unity-real] plan: ${plan.why}`);
     console.log(`[unity-real] plan_args: ${plan.args.join(' ')}`);
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `plan_args=${plan.args.join(' ')}\n`);
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `plan_args=${plan.args.join(' ')}\n${Object.entries(FILTERS).map(([k, v]) => `${k}_args=-testFilter "${v}"\n`).join('')}`);
     process.exit(plan.args[0] === '-assemblyNames' ? 0 : 1);
   } else if (cmd === 'check') {
     const planArgs = editModePlan(path.join(out, 'plan')).args;
@@ -130,6 +142,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.log(`[unity-real] ${n}: the editor left ${xmls.length} results file(s) and ${logs.length} log(s) in ${slash(path.relative(ROOT, dir))}: ${[...xmls, ...logs].map((f) => path.basename(f)).join(', ') || 'nothing'}`);
       const r = judgeCase(n, { xml: readAll(xmls), log: `${readAll(logs)}\n${readAll(xmls)}`, planArgs });
       console.log(`[unity-real] ${r.ok ? 'PASS' : 'FAIL'} ${n}: ${r.why}`);
+      if (n === 'mixed' && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `mixed filter: ${r.why}\n`);
       if (!r.ok) { bad += 1; console.log(`[unity-real]   ${JSON.stringify(r.detail).slice(0, 1500)}`); }
     }
     console.log(bad ? `[unity-real] ${bad} of ${CASES.length} case(s) failed against the real editor` : `[unity-real] all ${CASES.length} cases hold against the real editor`);

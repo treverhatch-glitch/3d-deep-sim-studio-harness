@@ -884,6 +884,9 @@ npm run engine -- quarantine lift --test <name> --by <who> [--engine x]
   by `;`) and `STUDIO_QUARANTINE_FILE` (a file with one name per line). A land script that leaves those tests out says
   `[quarantine] honoured` (or `"quarantine": true` in its stage report); the harness keeps what the last told run said
   (`.studio/engine/<x>-quarantine-ack.json`), which is what `targetRed: "past"` needs.
+  A land script that cannot leave them out says `[quarantine] not honoured: <why>`; `train status` shows the reason. For
+  Unity the harness also sets `STUDIO_UNITY_QUARANTINE_FILTER` (a ready `-testFilter` value, `!A;!B`); a Unity land
+  script copies the snippets in [docs/examples/land-quarantine.md](examples/land-quarantine.md).
 - **How a red is judged.** A quarantined test's failure is never counted against a lane: it is left out of the failing
   tests that blame narrows on. A run red **only** on quarantined tests did not land (the land script's exit decides
   landing; the harness never lands a tree the script refused). It counts as no lane's fault only when the studio sets
