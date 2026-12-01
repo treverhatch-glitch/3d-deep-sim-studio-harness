@@ -147,9 +147,11 @@ export function recordStandInUse(si, { kind = si?.kind, task = null, msg = '', s
   } catch { /* the decision's own record is written by the command */ }
 }
 
-/** { actor, onBehalfOf } for an event of a command `by` ran: the owner's name when `by` is a beta-mode stand-in. Never throws. */
+/** { actor, onBehalfOf } for an event of a command `by` ran: the owner's name when `by` is a beta-mode stand-in or the owner's proxy. Never throws. */
 export function whoActed(by, { env = process.env, root = REPO_ROOT, kind = 'engine-train' } = {}) {
-  try { const si = standInMay(kind, { by, env, root }); return { actor: String(by || '') || null, onBehalfOf: si.ok && si.doc?.by ? String(si.doc.by) : null }; } catch { return { actor: String(by || '') || null, onBehalfOf: null }; }
+  const actor = String(by || '') || null;
+  try { const si = standInMay(kind, { by, env, root }); if (si.ok && si.doc?.by) return { actor, onBehalfOf: String(si.doc.by) }; } catch { /* the proxy next */ }
+  try { const p = proxyShell({ env, from: root, allowLane: true }); return { actor, onBehalfOf: p.ok && p.doc?.by ? String(p.doc.by) : null }; } catch { return { actor, onBehalfOf: null }; }
 }
 
 /** An approval made in beta mode (no signature, beta.json embedded): counts while beta mode is still on with that file. */

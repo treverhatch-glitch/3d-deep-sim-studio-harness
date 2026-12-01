@@ -2641,13 +2641,13 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
       res.prefixMore = false;
       res.message = `Train ${id} was cancelled by ${e.marker.by || '?'}${e.marker.why ? ` (${e.marker.why})` : ''}: its running checks were stopped and nothing more lands from it; nobody was handed back.${kept.length ? ` ${kept.join(', ')} keep their place in the train queue.` : ''}${res.landed.length ? ` ${summary(res)}` : ''}`;
       log(`[train] ${id}: ${res.message}`);
-      ev('cancel_ended', id, res.message, { agent: by, to: 'producer', status: 'warn', meta: { by: e.marker.by || null, why: e.marker.why || null, kept } });
+      ev('cancel_ended', id, res.message, { agent: by, to: 'producer', status: 'warn', meta: { by: e.marker.by || null, actor: e.marker.by || null, onBehalfOf: e.marker.onBehalfOf || null, why: e.marker.why || null, kept } });
     } else {
       const stay = ready.map((l) => l.task).filter((t) => !e.marker.tasks.includes(t) && !res.dropped.some((d) => d.task === t) && !res.landed.includes(t));
       res.cancelled = e.marker;
       res.message = `Train ${id} stopped: ${e.marker.tasks.join(', ')} left the train (by ${e.marker.by || '?'}: ${e.marker.why || '-'}); no further checks.${stay.length ? ` ${stay.join(', ')} stay queued for the next train (nobody handed back).` : ''}${res.landed.length ? ` ${summary(res)}` : ''}`;
       log(`[train] ${id}: ${res.message}`);
-      ev('cancelled', id, res.message, { agent: by, status: 'warn', meta: { left: e.marker.tasks, leftBy: e.marker.by || null, why: e.marker.why || null, stay } });
+      ev('cancelled', id, res.message, { agent: by, status: 'warn', meta: { left: e.marker.tasks, leftBy: e.marker.by || null, actor: e.marker.by || null, onBehalfOf: e.marker.onBehalfOf || null, why: e.marker.why || null, stay } });
     }
   } finally {
     activeLanes.delete(String(id));

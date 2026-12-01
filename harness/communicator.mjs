@@ -181,6 +181,8 @@ export async function commFacts({ root = REPO_ROOT, env = process.env, now = Dat
   // 2.96 (d): how many open builder tasks can start now (harness/producer-refill.mjs); null when it cannot be read.
   try { f.stuck = deps.stuck !== undefined ? deps.stuck : await (await import('./producer-refill.mjs')).stuckCounts(); } catch { f.stuck = null; }
   f.line = readLineStatus(root, now);
+  // 3.30 (z): the builders-held line (supervisor.json ramHeld) and the running named jobs, each only when there is one.
+  try { const h = await import('./heavy.mjs'); const hr = await h.heavyRoot(); f.heldLines = deps.heldLines || [(await import('./heavy-jobs.mjs')).namedJobsLine(hr, h.heavyHolders(hr), now), sup?.ramHeld?.line].filter(Boolean); } catch { f.heldLines = []; }
   f.stopFiles = [];
   const stopJson = readJson(path.join(root, '.studio', 'STOP.json'), null) || (fs.existsSync(path.join(root, '.studio', 'STOP.json')) ? { by: 'unknown' } : null);
   if (stopJson) f.stopFiles.push({ key: 'studio', text: `the studio is stopped${stopJson.by ? ` by ${short(stopJson.by, 40)}` : ''}${stopJson.reason ? `: ${short(stopJson.reason, 100)}` : ''} (no new tasks start)` });
@@ -356,6 +358,7 @@ export function statusText(f, { alerts = [] } = {}) {
     const why = idle ? `${f.line.text ? '; ' : ': '}${w.n} task${w.n === 1 ? ' waits' : 's wait'} on the ${w.label} train` : '';
     L.push(`Line Producer: ${f.line.text || `${f.line.running ?? '?'} of ${f.line.target} builders busy`}${why}${f.line.fresh ? '' : ' (stale)'}`);
   }
+  for (const l of f.heldLines || []) L.push(short(l, 300));
   const bl = f.blockers.map((b) => (b.ids ? `${b.text}: ${cut(b.ids, 4)}` : b.text));
   for (const b of f.line?.blocked || []) bl.push(b);
   L.push(bl.length ? `Blocked: ${short(bl.join('; '), 400)}` : 'Blocked: nothing');
