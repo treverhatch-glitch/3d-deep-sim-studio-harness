@@ -5642,6 +5642,14 @@ if (inShard('selftest-321b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (o): named outside jobs, and who holds the memory when builders are held.
+if (inShard('selftest-330o')) {
+  const dir = copyRepo();
+  const { selftest330O } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330o.mjs')).href);
+  await selftest330O({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
