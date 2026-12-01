@@ -13,6 +13,9 @@ using UnityEngine.UI;
 
 namespace Studio.Game
 {
+    // Under Studio.Game the bare name "Sim" is the namespace Studio.Sim, not the class in it: the alias makes it the class.
+    using Sim = global::Studio.Sim.Sim;
+
     public sealed class GameDriver : MonoBehaviour
     {
         public const float TickSeconds = 0.05f; // 20 ticks a second
