@@ -5499,6 +5499,14 @@ if (inShard('selftest-320j')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.30 (k): the rules check says, in its event, how many shards ran again for which reason.
+if (inShard('selftest-330k')) {
+  const dir = copyRepo();
+  const { selftest330K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330k.mjs')).href);
+  await selftest330K({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.20 (e): the game tester builds in its own clean copy at the run's commit (moved from the whole-game check).
 if (inShard('selftest-320e')) {
   const dir = copyRepo();
