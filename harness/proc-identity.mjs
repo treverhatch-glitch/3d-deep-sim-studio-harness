@@ -390,7 +390,7 @@ export function listProcesses() {
     const script = `'self|' + $PID; Get-CimInstance Win32_Process | ForEach-Object { $ms = ''; if ($_.CreationDate) { $ms = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.ParentProcessId, $ms, $_.Name }`;
     const t0 = Date.now();
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: psEnv(), encoding: 'utf8', timeout: READ_TIMEOUT_MS * 2, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
-    if (r.error || r.status !== 0) throw new Error(r.error?.code || `powershell exit ${r.status}`);
+    if (r.error || r.status !== 0) throw new Error(r.error?.code || `powershell exit ${r.status}${String(r.stderr || '').trim().split(/\r?\n/)[0] ? `: ${String(r.stderr).trim().split(/\r?\n/)[0].slice(0, 160)}` : ''}`);
     return winProcsFrom(r.stdout, t0);
   }
   const r = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'stat=', '-o', 'lstart=', '-o', 'comm='], { windowsHide: true, encoding: 'utf8', timeout: READ_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });

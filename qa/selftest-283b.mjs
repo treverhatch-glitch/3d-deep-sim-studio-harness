@@ -121,8 +121,9 @@ console.log(JSON.stringify({ ok: r.ok, runs: r.runs, landed: r.landed, dropped: 
     queue(E, [['T-801', 'feat/a'], ['T-802', 'feat/b', { alone: true }], ['T-803', 'feat/c']]);
     const t1 = probe(TRAIN, noFull); const t2 = probe(TRAIN, noFull); const t3 = probe(TRAIN, noFull);
     const runs = runsOf(ctl);
-    await guard('2.83 land alone: with A, B (marked alone) and C queued, the first engine train lands only A and stops before B, the second gives B a land run of its own, the third lands C (fails before this fix: one land run took A, B and C together, so a switch-over was judged inside a batch)', () => [
-      t1.landed?.join() === 'T-801' && t1.queue?.join() === 'T-802,T-803' && t2.landed?.join() === 'T-802' && t2.alone === 'T-802' && t2.queue?.join() === 'T-803' && t3.landed?.join() === 'T-803' && runs.length === 3 && runs.map((r) => r.srcs.join('+')).join(' ') === 'feat/a feat/b feat/c',
+    // 3.31 (c): changed on purpose: an alone lane no longer cuts the batch (A and C ride together, B is the next train by itself).
+    await guard('2.83 land alone: with A, B (marked alone) and C queued, the first engine train lands A and C and leaves B (3.31: an alone lane does not cut the batch), the second gives B a land run of its own, the third has nothing left (fails before this fix: one land run took A, B and C together, so a switch-over was judged inside a batch)', () => [
+      t1.landed?.join() === 'T-801,T-803' && t1.queue?.join() === 'T-802' && t2.landed?.join() === 'T-802' && t2.alone === 'T-802' && t2.queue?.join() === '' && !t3.landed?.length && runs.length === 2 && runs[1].srcs.join('+') === 'feat/b',
       JSON.stringify({ t1, t2, t3, runs }).slice(0, 2500)]);
     // The flag from the board: task alone <ID> on marks the record; queueing reads it.
     write(S, '.studio/engine/tasks.json', JSON.stringify({ 'T-804': { engine: 'unity', track: 'engine:unity', branch: 'feat/a' } }));

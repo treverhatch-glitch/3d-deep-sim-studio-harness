@@ -5650,6 +5650,14 @@ if (inShard('selftest-331u')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.31 (c): an alone lane does not cut the batch; a cancel that cannot read the process list still ends the train.
+if (inShard('selftest-331c')) {
+  const dir = copyRepo();
+  const { selftest331C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331c.mjs')).href);
+  await selftest331C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (o): named outside jobs, and who holds the memory when builders are held.
 if (inShard('selftest-330o')) {
   const dir = copyRepo();
