@@ -361,7 +361,7 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   by merges of the target since (`--again` overrides it).
 - `npm run task -- train cancel --engine <x> --by <name> [--why "…"]`: writes `.studio/train/<x>-cancel.json` (the train
   id from its lock) first, kills the train's process tree (its land run with it; `taskkill /T /F` on Windows) and waits
-  up to 30 s (Windows, process list unreadable after one retry: `taskkill /PID <pid> /T /F` for the train's own pid, only when its
+  up to 30 s. The train ends its own run too (3.31): it sets `STUDIO_TRAIN_CANCEL` (internal: `<cancel file>|<train id>`), and the wrapper of every run it starts (`harness/run-limited.mjs`: land, rules, compile) looks for that file every 2 s and ends its own child's tree (`taskkill /PID <child> /T /F` on Windows, no process list); the run counts as cancelled, not red or timed out, and nobody is handed back (Windows, process list unreadable after one retry: `taskkill /PID <pid> /T /F` for the train's own pid, only when its
   start matches the lock's record; else nothing is killed and the message gives that command), puts the gate worktree back (`git merge --abort`, `git reset --hard <target>`, `git clean -fd`; only a
   linked worktree of the engine repo, never its main checkout or a lane), deletes the train's integration refs, removes its rules
   checkouts (`.studio/tmp/rules-<train>-*`, about 1.3 GB each; the message says how much it freed) and

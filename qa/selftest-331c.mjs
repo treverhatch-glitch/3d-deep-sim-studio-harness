@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileUrlOf as fileUrlRelSOf, gEnvOf, gitUserCrlfOf, guardCap3000Of, out } from './kit.mjs';
+import { eventsOf as eventsFileOf, eventTypesOf, fileUrlOf as fileUrlRelSOf, fwd, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, queueUnityOf, readJsonFile as readJson, sleep as wait, writeIn as write } from './kit.mjs';
 
 export async function selftest331C({ dir, report, tmpRoot }) {
   const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -107,5 +107,109 @@ console.log(JSON.stringify({ ok: r.ok, msg: String(r.message).slice(0, 700), cal
   const c6 = await run('ok');
   guard('3.31 (c6) the process list is readable: today\'s path, unchanged (the tree is ended through the list, no taskkill fallback, the lock released)', () => [
     c6.ok === true && c6.calls?.length === 0 && c6.lock === false && c6.alive === false, J(c6)]);
+
+  // ---- c8..c10: a cancel file ends the run the train waits for (land, rules); the outside killer is not needed ----
+  {
+    const S2 = path.join(T, 'train-studio');
+    fs.cpSync(dir, S2, { recursive: true, filter: (src) => !/[\\/](\.git|\.lanes)$/.test(src) });
+    for (const x of ['.studio', 'studio/beta.json', 'studio/task-holds.json', 'studio/engine', 'studio/game.json', 'studio/mode.json']) fs.rmSync(path.join(S2, x), { recursive: true, force: true });
+    fs.mkdirSync(path.join(S2, '.studio'), { recursive: true });
+    const setEngines = (engines) => write(S2, 'studio/game.json', `${JSON.stringify({ engines }, null, 2)}\n`);
+    setEngines({});
+    g(S2, 'init', '-q', '-b', 'main'); g(S2, 'add', '-A'); g(S2, 'commit', '-qm', 'studio', '--no-verify');
+    const evFile = path.join(S2, '.studio', 'events-331c2.jsonl');
+    const base = { ...env, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '0.03', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_HEAVY_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_TRAIN_DETACH: 'off', STUDIO_ENGINE_FULL_LAND_HOURS: 'off', AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S2 };
+    const evs = eventTypesOf(eventsFileOf(evFile));
+    const u2 = fileUrlRelSOf(S2);
+    let pn = 0;
+    const probeFile = (code) => { const f = path.join(S2, `.probe-331c2-${++pn}.mjs`); fs.writeFileSync(f, code); return f; };
+    let rn = 0;
+    const engineRepo = (lanes, shared = {}) => {
+      const R = path.join(T, `repo-${++rn}`); const GW = path.join(T, `gate-${rn}`);
+      fs.mkdirSync(R, { recursive: true });
+      g(R, 'init', '-q', '-b', 'port/main');
+      for (const [f, t] of Object.entries(shared)) write(R, f, t);
+      write(R, 'base.txt', 'base\n');
+      g(R, 'add', '-A'); g(R, 'commit', '-qm', 'start'); g(R, 'checkout', '-q', '-b', 'dev'); g(R, 'worktree', 'add', '-q', GW, 'port/main');
+      const heads = {};
+      for (const [br, files] of Object.entries(lanes)) {
+        g(R, 'checkout', '-q', '-B', br, 'port/main');
+        for (const [f, t] of Object.entries(files)) write(R, f, t);
+        g(R, 'add', '-A'); g(R, 'commit', '-qm', `${br} work`);
+        heads[br] = g(R, 'rev-parse', br).stdout.trim();
+        g(R, 'checkout', '-q', 'dev');
+      }
+      return { R, GW, heads };
+    };
+    // A command that runs until a stop file appears or 60 s pass, and says when it started (its first argument is that file).
+    const waiter = path.join(T, 'waiter.mjs');
+    fs.writeFileSync(waiter, `import fs from 'node:fs';
+const [started, stop] = process.argv.slice(2);
+fs.writeFileSync(started, String(process.pid));
+const t0 = Date.now();
+const iv = setInterval(() => { if (fs.existsSync(stop) || Date.now() - t0 > 60000) { clearInterval(iv); process.exit(0); } }, 200);
+`);
+    const landOk = path.join(T, 'land-ok.mjs');
+    fs.writeFileSync(landOk, "console.log('landed');\n");
+    const queue = queueUnityOf(S2);
+    const QTASKS = () => (readJson(path.join(S2, '.studio', 'train', 'unity-queue.json')) || []).map((e) => e.task);
+    const TRAIN = `import { runUnityTrain } from ${u2('harness/unity-train.mjs')};
+const handed = [];
+const r = await runUnityTrain({ root: process.cwd(), log: () => {}, deps: { handBack: (lane) => handed.push(lane.task) } });
+console.log(JSON.stringify({ ok: r.ok, landed: r.landed, handed, message: String(r.message || "").slice(0, 400) }));`;
+    const CANCEL = `import { cancelEngineTrain } from ${u2('harness/engine-train-control.mjs')};
+let killerCalls = 0;
+const t0 = Date.now();
+const r = await cancelEngineTrain(process.cwd(), { engine: 'unity', by: 'overseer', why: 'test', waitMs: 40000, kill: async () => { killerCalls += 1; throw new Error('the outside killer could not run'); } });
+console.log(JSON.stringify({ ok: r.ok, msg: String(r.message).slice(0, 500), killerCalls, ms: Date.now() - t0 }));`;
+    const trainRun = async (name, cfgExtra, landWaits) => {
+      for (const x of ['train', 'engine', 'comm', 'gates', 'tmp', 'locks']) fs.rmSync(path.join(S2, '.studio', x), { recursive: true, force: true });
+      fs.writeFileSync(evFile, '');
+      const E = engineRepo({ 'feat/a': { 'a.txt': 'a\n' }, 'feat/b': { 'b.txt': 'b\n' } }, { 'Assets/Tests/EditMode/Rules.Tests.asmdef': JSON.stringify({ name: 'Game.Rules.Tests', includePlatforms: ['Editor'], defineConstraints: ['UNITY_INCLUDE_TESTS'] }), 'Assets/Tests/EditMode/FeesTests.cs': 'class FeesTests {}\n', 'tools/SimTests/SimTests.csproj': '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../../Assets/Tests/EditMode/**/*.cs" /></ItemGroup></Project>\n' });
+      write(E.GW, 'Private~/key.txt', 'k\n');
+      const ctl = path.join(T, `ctl-${name}`);
+      const started = `${ctl}-started`; const stop = `${ctl}-stop`;
+      const waitCmd = `node "${fwd(waiter)}" "${fwd(started)}" "${fwd(stop)}"`;
+      setEngines({ unity: { land: landWaits ? `${waitCmd} {branch}` : `node "${fwd(landOk)}" {branch}`, target: 'port/main', cwd: fwd(E.R), gateWorktree: fwd(E.GW), timeoutMin: 5, ...cfgExtra(waitCmd) } });
+      queue(E, [['T-1', 'feat/a'], ['T-2', 'feat/b']]);
+      return { E, started, stop };
+    };
+    const startTrain = (extraEnv = {}) => spawn(process.execPath, [probeFile(TRAIN)], { windowsHide: true, cwd: S2, env: { ...base, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const finish = async (name, { started, stop }) => {
+      const trainP = startTrain();
+      let tout = ''; trainP.stdout.on('data', (d) => { tout += d; });
+      let sp = null;
+      for (let i = 0; i < 600 && !sp; i += 1) { try { sp = Number(fs.readFileSync(started, 'utf8')) || null; } catch { await wait(100); } }
+      const cr = spawnSync(process.execPath, [probeFile(CANCEL)], { windowsHide: true, cwd: S2, env: base, encoding: 'utf8', timeout: 120000 });
+      let cj = null; try { cj = JSON.parse(String(cr.stdout).split('\n').filter((x) => x.startsWith('{')).pop()); } catch { cj = { raw: out(cr).slice(-800) }; }
+      for (let i = 0; i < 100 && trainP.exitCode === null; i += 1) await wait(100);
+      const trainEnded = trainP.exitCode !== null;
+      try { fs.writeFileSync(stop, 'x'); } catch {}
+      try { if (!trainEnded) trainP.kill(); } catch {}
+      const handedBack = (() => { try { return JSON.parse(tout.split('\n').filter((x) => x.startsWith('{')).pop()).handed; } catch { return null; } })();
+      return { sp, cj, trainEnded, tout: tout.slice(-500), handedBack, cancelled: evs(/^task\.train\.unity\.cancelled$/).length, failed: evs(/cancel_failed/).length, queue: QTASKS(), lock: fs.existsSync(path.join(S2, '.studio', 'locks', 'unity-train.lock')) };
+    };
+    const c8 = await finish('land', await trainRun('land', () => ({ rules: false }), true));
+    guard('3.31 (c8) a cancel file written while the land run runs: the train ends the run itself at its next look (the outside killer failed and was never needed), one cancelled event, nobody handed back, T-1 and T-2 still queued, the lock released (fails before: the cancel waited on the outside kill alone and, with that failing, the run lived on)', () => [
+      c8.sp && c8.cj?.ok === true && c8.cj.killerCalls === 1 && !/did not end/.test(c8.cj.msg || '') && c8.trainEnded && c8.cancelled === 1 && c8.failed === 0 && (c8.handedBack || []).length === 0 && c8.queue.join() === 'T-1,T-2' && c8.lock === false, J(c8)]);
+    const c9 = await finish('rules', await trainRun('rules', (cmd) => ({ rules: { test: cmd, inputs: ['Private~'] } }), false));
+    guard('3.31 (c9) the same during a rules run: the rules command is ended by the cancel file, the rules check is "not judged" (no lane blamed), the lanes stay queued, one cancelled event, the lock released', () => [
+      c9.sp && c9.cj?.ok === true && c9.trainEnded && c9.cancelled === 1 && (c9.handedBack || []).length === 0 && c9.queue.join() === 'T-1,T-2' && c9.lock === false, J(c9)]);
+  }
+  // c10: a run that reaches its own time limit with no cancel file is still a time-out
+  {
+    const was = process.env.STUDIO_TRAIN_CANCEL;
+    const { runLimitedSync } = await import(JSON.parse(fileUrlRelSOf(dir)('harness/run-limited.mjs')));
+    const sleeper = `node -e "setTimeout(() => {}, 60000)"`;
+    try {
+      process.env.STUDIO_TRAIN_CANCEL = `${path.join(T, 'no-such-cancel.json')}|tr-9`;
+      const a = runLimitedSync(sleeper, { timeoutMs: 1500, encoding: 'utf8' });
+      fs.writeFileSync(path.join(T, 'other-cancel.json'), JSON.stringify({ train: 'tr-other' }));
+      process.env.STUDIO_TRAIN_CANCEL = `${path.join(T, 'other-cancel.json')}|tr-9`;
+      const b = runLimitedSync(sleeper, { timeoutMs: 1500, encoding: 'utf8' });
+      guard('3.31 (c10) a run that reaches its own time limit is a time-out (ETIMEDOUT, not cancelled) when there is no cancel file, and when the cancel file names another train', () => [
+        a.error?.code === 'ETIMEDOUT' && !a.cancelled && b.error?.code === 'ETIMEDOUT' && !b.cancelled, J({ a: [a.status, a.error?.code, a.cancelled], b: [b.status, b.error?.code, b.cancelled] })]);
+    } finally { if (was === undefined) delete process.env.STUDIO_TRAIN_CANCEL; else process.env.STUDIO_TRAIN_CANCEL = was; }
+  }
   try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }

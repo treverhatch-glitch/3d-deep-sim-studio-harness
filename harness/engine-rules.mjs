@@ -1643,6 +1643,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, shard, train: id, log });
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
         if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
+        if (r.cancelled) return { r, text, smp, notJudged: 'the train was cancelled' };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
         if (j?.status !== 'infra') return { r, text, smp };
         if (a) return { r, text, smp, notJudged: j.line };
