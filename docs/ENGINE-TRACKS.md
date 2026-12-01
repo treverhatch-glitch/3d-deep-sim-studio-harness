@@ -77,7 +77,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   its branch, at `.lanes/engine/<T-ID>`. If the branch doesn't exist yet, it is made from the target. The worktree is
   named in the agent's prompt and passed to the tool as an extra folder. Only `git worktree add` runs in the engine
   repo; its other checkouts and the land script's gate worktree are never touched. `STUDIO_ENGINE_LANES=off` turns
-  this off. 3.30: `task start` of an engine task makes it too when the launcher did not (a task started by hand, a
+  this off. 3.30: `task start` of an engine task makes it too when the launcher did not and the task has no branch of its own yet (a task started by hand, a
   fix task filed for a red target included); it is the same call, so a worktree that exists is reused.
   2.78.1 (B-119): a branch can't be checked out twice. When the pass's branch is already checked out in another
   worktree of the engine repo and that worktree is clean, the pass works there (its note says so). With uncommitted
