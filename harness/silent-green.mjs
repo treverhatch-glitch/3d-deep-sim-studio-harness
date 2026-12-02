@@ -5,9 +5,8 @@
  * exits 0; gdUnit4 leaves an older report behind; vitest and jest can find no test files and still pass with
  * the wrong flags. A gate built on such a runner goes green when the tests are broken.
  *
- * STUDIO_SILENT_GREEN: "warn" (the default: the gate still passes, the output says so and a
- * gate.silent_green event is logged), "fail" (the gate fails: opt in for a studio whose checks are set up),
- * or "off".
+ * STUDIO_SILENT_GREEN: "fail" (the default since 3.4.0: the gate fails), "warn" (the gate still passes,
+ * the output says so and a gate.silent_green event is logged), or "off".
  */
 import { emitEvent } from './event.mjs';
 import { modeOf } from './helpers.mjs';
@@ -26,7 +25,7 @@ const NOTHING_RAN = [
   [/\b(Total|Executed)\s*(tests?)?\s*[:=]\s*0\b(?!\.\d)/i, '0 tests in the summary'],
 ];
 
-export const silentGreenMode = modeOf('STUDIO_SILENT_GREEN');
+export const silentGreenMode = modeOf('STUDIO_SILENT_GREEN', 'fail');
 
 /** Why a passing run's output says nothing ran, or null. */
 export function nothingRan(output = '') {
@@ -49,5 +48,5 @@ export function judgePass(id, { output = '', count = null, env = process.env } =
   try { emitEvent({ type: 'gate.silent_green', agent: 'gates', to: 'producer', status: 'warn', msg, meta: { gate: id, why, mode } }); } catch { /* a log line, never a crash */ }
   return mode === 'fail'
     ? { ok: false, why: `${msg}: a check that ran nothing is not a pass (STUDIO_SILENT_GREEN=fail)`, note: '' }
-    : { ok: true, why: '', note: `${msg}; set STUDIO_SILENT_GREEN=fail to make this fail the gate` };
+    : { ok: true, why: '', note: `${msg}; STUDIO_SILENT_GREEN=fail makes this fail the gate` };
 }

@@ -33,6 +33,14 @@ async function closeAsksOfDoneTasks(now) {
   } catch { /* counted as they are */ }
 }
 
+/** One warning line while the required holdout gate has no held-out cases (it is not run at the train), else ''. */
+async function holdoutLine(root) {
+  const g = (readJson(path.join(root, 'studio', 'gates.json'))?.gates || []).find((x) => x.id === 'holdout');
+  if (!g || g.required === false) return '';
+  const { loadCases } = await import('./holdout.mjs');
+  return loadCases((await import('./holdout-dir.mjs')).holdoutDir(root)).length ? '' : 'Warning: the required holdout gate has no held-out cases, so it is not run at the train (docs/HOLDOUT.md).';
+}
+
 /** What needs a person now: [{ kind, line }]. Each source is optional. */
 export async function needsPerson({ now = Date.now(), root = REPO_ROOT, events = null } = {}) {
   const out = [];
@@ -155,6 +163,8 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   const flakeLine = unityFlakeLine(ev, now); // 2.67.1 (k)
   let canaryLine = ''; // 2.72.0 (b): the newest must-fail canary run (harness/canaries.mjs): silently green checks
   try { canaryLine = (await import('./canaries.mjs')).canaryDigestLine(ev, now); } catch { canaryLine = ''; }
+  let holdLine = ''; // 3.4.0: a required holdout gate with no cases tests nothing at the train (harness/holdout.mjs)
+  try { holdLine = await holdoutLine(root); } catch { holdLine = ''; }
   let diskLine = ''; // 2.68.0 (m): the studio's disk under STUDIO_DISK_MIN_FREE_GB in the last 24 h
   try { diskLine = (await import('./machine.mjs')).diskDigestLine(ev, now); } catch { diskLine = ''; }
   // 2.68.0: the latest harness upgrade's verdict, once enough data exists on both sides (harness/impact.mjs).
@@ -195,7 +205,7 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch {} gapLine = (await import('./play-gaps.mjs')).gapsDigestLine(mroot, { now }); } catch { gapLine = ''; }
   let beatLine = ''; // 3.00: a watched agent that is silent (harness/heartbeat.mjs status), one line, only when there is one
   try { const q = (await import('./heartbeat.mjs')).status({ now, root, events: ev }).filter((r) => /silent for more than/.test(r.text)); beatLine = q.length ? `Silent: ${q.map((r) => r.text).join('; ')}.` : ''; } catch { beatLine = ''; }
-  const compose = (items) => [head, '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
+  const compose = (items) => [head, '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
   // Under MAX_WORDS: drop list items from the end, then shorten the scorecard line.
   let items = [...need];
   let text = compose(items);

@@ -97,3 +97,12 @@ Tasks carry the part of the game they touch: `npm run task -- add "…" --part s
   images and the approved art reference. The screenshots are copied to `studio/proof/<task>/`.
 - A renderer bug closes with a browser regression, `qa/regressions/browser/<task>.mjs`, that a
   passing `npm run play:browser` ran after the fix (`studio/skills/bug.md`).
+
+## The studio game's own build, and what replaces the stage-1 playtest
+
+`studio/game.json` may carry a `"tester"` object (`{ "build", "dist", "page"?, "url"? }`; the key keeps its name from the removed web game tester, 3.4.0): the build the landing snapshot makes after a merge (`harness/landing-build.mjs`). If a studio's game has its own build or its own checks (its `studio.gates.json`, or `<sim>/qa.mjs`), the template cartridge's stage-1 playtest no longer runs for each task; the done-check's playtest rows and the `playtest` gate say "replaced by the game's own checks". A template studio (no game, or a cartridge game) keeps it. A tester run's `summary.json` no longer meets a playtest row.
+
+| Setting | Default | What |
+|---|---|---|
+| `STUDIO_VISUAL_GATE` | (unset) | `off`: a render task needs no visual result. `on`: it always does. Unset: it does, unless the game has its own folder and no capture command (`"visual": { "capture" }` in its `studio.gates.json`, or a Godot project): then the gate is off and `task done` says so (2.79.1). |
+| `STUDIO_HEARTBEAT_EVENT_MIN` | `10` | Minutes between a session's `agent.heartbeat` events (the beat itself, and `lastBeat`, stay every `STUDIO_HEARTBEAT_SEC`); `0`: every beat. |

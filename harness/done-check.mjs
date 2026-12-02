@@ -35,7 +35,7 @@ import { sizeRuleFor, freeImportLines } from './size-rule.mjs';
 import { judgeFiles, manifestSettings, evidenceWords } from './type-evidence.mjs';
 import { activeGame } from './cartridge.mjs';
 import { isTestPath } from './test-weakening.mjs';
-import { stage1Replaced, studioGameSync } from './tester-config.mjs';
+import { stage1Replaced } from './tester-config.mjs';
 import { regressionHowTo, regressionMissing } from './regression-howto.mjs';
 import { checkResearch, ensureResearchTemplate } from './research.mjs';
 import { engineTask, engineRepo, engineTarget, configuredEngines } from './engine-tracks.mjs';
@@ -499,18 +499,6 @@ function lastGameChange() {
   for (const d of ['cartridges', 'src']) walkSince(d, 0, out);
   return out.reduce((m, f) => Math.max(m, mtime(f)), 0);
 }
-/**
- * Game tester runs (qa/reports/tester/<id>/summary.json, harness/tester.mjs) newer than `min` and than the last change
- * to the game (the cartridge, or the studio's own game folder). One satisfies a "playtest of the current build" row
- * where the template's stage-1 playtest would have, because it played the real build. [] when none.
- */
-function testerRunsSince(min) {
-  const out = [];
-  try { const g = studioGameSync(); if (g?.root) walkSince(g.root, 0, out); } catch { /* no game folder */ }
-  // build output (dist/, build/ ...) is written by the build the tester itself runs: not a change to the game
-  const fresh = Math.max(min, lastGameChange(), out.filter((f) => !/(^|\/)(dist|build|out|coverage|test-results|playwright-report)\//.test(f)).reduce((m, f) => Math.max(m, mtime(f)), 0));
-  return newestSince(filesUnder('qa/reports/tester', (n) => n === 'summary.json', true), fresh).filter((f) => { const j = readJson(f); return j && typeof j === 'object' && !Array.isArray(j); });
-}
 /** The record gatesAfter reads (the agent's own full run, else the studio's). */
 export function lastFullRecord() {
   try {
@@ -861,15 +849,13 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     check('Fun report since the task started', mtime('studio/fun/latest.md') >= since, 'no fun report since this task started (`npm run fun`)');
     check('Fun report is newer than the last game change', mtime('studio/fun/latest.md') >= fresh, 'the game changed after the fun report; run `npm run fun` again');
   }
-  // A studio whose game has its own build or checks doesn't play the template cartridge per task: the game tester
-  // (harness/tester.mjs) plays the real build on its own schedule. A template studio keeps the stage-1 rows.
+  // A studio whose game has its own build or checks doesn't play the template cartridge per task.
+  // A template studio keeps the stage-1 rows.
   const s1 = stage1Replaced();
   if (type === 'playtest' && s1.replaced) check(`Stage-1 playtest: ${s1.words}`, true, '');
-  else if (type === 'playtest' && testerRunsSince(since).length) {
-    check(`Playtest of the current build: a game tester run (${testerRunsSince(since)[0]}) is newer than the task start and the last game change`, true, '');
-  } else if (type === 'playtest') {
+  else if (type === 'playtest') {
     const reps = newestSince(filesUnder('qa/reports', (n) => /^qa_.*\.json$/.test(n)), since).map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1);
-    check('Playtest report since the task started', reps.length, 'no playtest report in qa/reports/ since this task started (`npm run playtest:stage1`, or a game tester run: `npm run tester`)');
+    check('Playtest report since the task started', reps.length, 'no playtest report in qa/reports/ since this task started (`npm run playtest:stage1`)');
     const good = reps.filter(({ f, j }) => mtime(f) >= fresh && j.stage1.seed != null && j.stage1.ticksRun != null && isSha256(j.stage1.finalSha256) && (j.passed || j.stage1.failingTick != null));
     check('Report covers the current build with seed, ticks and hash (and the failing tick if it failed)', good.length, 'no report on the current build with a seed, ticks, a hash and (if it failed) the failing tick; run the playtest again');
     stage1Warnings(good.length ? good : reps);
@@ -904,10 +890,8 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     check('Goldens updated with it', ch.files.some((f) => f.startsWith('qa/golden/')), 'no golden changed: the system changes the game, so regenerate (npm run golden -- --update) and commit the goldens with it');
     const fresh2 = lastGameChange();
     const reps = s1.replaced ? [] : newestSince(filesUnder('qa/reports', (n) => /^qa_.*\.json$/.test(n)), since).filter((f) => mtime(f) >= fresh2);
-    const tr = s1.replaced ? [] : testerRunsSince(since);
     if (s1.replaced) check(`Stage-1 playtest of the current build: ${s1.words}`, true, '');
-    else if (tr.length) check(`Playtest of the current build: a game tester run (${tr[0]}) is newer than the task start and the last game change`, true, '');
-    else check('Playtest of the current build', reps.length, 'no playtest report newer than the last game change (npm run playtest:stage1, or a game tester run: npm run tester)');
+    else check('Playtest of the current build', reps.length, 'no playtest report newer than the last game change (npm run playtest:stage1)');
     if (!s1.replaced) stage1Warnings(reps.map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1));
     workAndVerify();
     const implementer = (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === task.id).pop() || {}).model;

@@ -21,7 +21,6 @@ const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 /** What native mode switches off, in plain words (docs/NATIVE-ENGINE.md lists the same). */
 export const NATIVE_OFF = Object.freeze([
-  'the game tester on the web build (npm run tester -- now still runs one on demand)',
   'the playable web build and clip after a landing',
   'engine twins of web tasks, and port tasks from web commits',
   'a web lane for a builder task that names no track',
