@@ -44,7 +44,7 @@ import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-l
 import { recordTrust } from './gate-trust.mjs';
 import { isEngineChurn, engineGates, relatedTestsOn } from './game-gates.mjs';
 import { isMechanic, originOf, devSays } from './intent.mjs';
-import { checkBreaker, isFailureNote, reasonKey, unblockTask } from './breaker.mjs';
+import { CAUSES, checkBreaker, isFailureNote, parkForCause, reasonKey, unblockTask } from './breaker.mjs';
 import { parkIfOwnerOnly, ownerStepOfChecks, ownerStepForHandBack } from './owner-only.mjs';
 import { canaryEnd, recordCanary, modelFor } from './canary.mjs';
 import { claimActive, claimOwner } from './busy.mjs';
@@ -1431,7 +1431,7 @@ function laneCommitsSinceStart(id) {
   return r && r.status === 0 ? Number(r.stdout.trim()) : undefined;
 }
 
-export function pauseTask(taskId, agent = null, note = '', { force = false, expect, cause, handBackCause, ownerStep, commits } = {}) {
+export function pauseTask(taskId, agent = null, note = '', { force = false, expect, cause, handBackCause, ownerStep, commits, fixedCause } = {}) {
   let lock = lockStatus(`task:${taskId}`);
   if (lock.locked && lock.lock.owner !== agent && !force && holderRunning(lock.lock.owner)) {
     return { error: 'locked', message: `Task ${taskId} is claimed by ${lock.lock.owner}, which is still running. Only that owner can hand it back (or stop it: npm run agent -- stop ${lock.lock.owner}).` };
@@ -1485,11 +1485,11 @@ export function pauseTask(taskId, agent = null, note = '', { force = false, expe
   syncCurrentTaskCheckpoint(q.inProgress[0] || null, `Paused ${target.id}: ${note || 'handed back'}`);
   let ownerStepNow = ownerStep || null;
   if (!ownerStepNow && !cause) { try { ownerStepNow = ownerStepForHandBack(target.id, readRecentEvents(20000)); } catch { /* a hint, never a blocker */ } }
-  emitEvent({ type: 'task.paused', agent: who, task: target.id, status: 'paused', msg: `Handed back ${target.id}: ${note || 'no note'}`, meta: { ...(isFailureNote(note) ? { reasonKey: reasonKey(note) } : {}), ...(cause ? { cause } : {}), ...(handBackCause ? { handBackCause } : {}), ...(ownerStepNow ? { ownerStep: ownerStepNow } : {}), ...(Number(commits) > 0 ? { commits: Number(commits) } : {}) } });
+  emitEvent({ type: 'task.paused', agent: who, task: target.id, status: 'paused', msg: `Handed back ${target.id}: ${note || 'no note'}`, meta: { ...(isFailureNote(note) ? { reasonKey: reasonKey(note) } : {}), ...(cause || fixedCause ? { cause: cause || fixedCause } : {}), ...(handBackCause ? { handBackCause } : {}), ...(ownerStepNow ? { ownerStep: ownerStepNow } : {}), ...(Number(commits) > 0 ? { commits: Number(commits) } : {}) } });
   if (!cause && isFailureNote(note)) { try { canaryEnd(target.id, 'handed-back', { agent: who }); } catch { /* a record, never a blocker */ } }
   // A hand-back that names a step only the owner can do waits for the owner (harness/owner-only.mjs), before the breaker.
   const ownerPark = cause ? null : parkIfOwnerOnly(target.id, `${given.prose || ''}\n${note || ''}`, { who });
-  const tripped = ownerPark ? ownerPark.why : checkBreaker(target.id, note, who);
+  const tripped = ownerPark ? ownerPark.why : checkBreaker(target.id, note, who, Date.now(), fixedCause) || (cause ? null : parkForCause(target.id, fixedCause, note, who));
   const deps = [...String(note || '').matchAll(/\b(?:blocked (?:by|on)|waits? (?:for|on)|needs|after)\s+((?:T-\d+(?:\s*(?:,|and)\s*)?)+)/gi)].flatMap((m) => m[1].match(/T-\d+/g) || []);
   const open = deps.filter((d) => d !== target.id && !q.done.some((t) => t.id === d) && [...q.inProgress, ...q.backlog].some((t) => t.id === d));
   if (open.length) setHold(target.id, { after: [...new Set([...(readHolds()[target.id]?.after || []), ...open])] }, { by: who, msg: `${target.id} waits for ${open.join(', ')} (from ${who}'s hand-back note)` });
@@ -1497,7 +1497,7 @@ export function pauseTask(taskId, agent = null, note = '', { force = false, expe
   if (!cause && handBackCause !== 'own-tests' && (ownerPark || isFailureNote(note))) {
     const doneNow = new Set(q.done.map((t) => t.id));
     const blockers = [...new Set([...open, ...(readHolds()[target.id]?.after || [])])].filter((id) => !doneNow.has(id));
-    recordAttempt(target.id, { agent: who, endLabel: ownerPark ? 'owner-only' : tripped ? 'breaker' : /^Round cap\b/.test(String(note || '').trim()) ? 'cap' : 'hand-back', reasonKey: reasonKey(note), blockers, ownerOnly: Boolean(ownerPark) });
+    recordAttempt(target.id, { agent: who, endLabel: ownerPark ? 'owner-only' : tripped ? 'breaker' : /^Round cap\b/.test(String(note || '').trim()) ? 'cap' : 'hand-back', reasonKey: reasonKey(note), blockers, ownerOnly: Boolean(ownerPark), cause: fixedCause });
   }
   return { ...target, handoffFile: path.relative(REPO_ROOT, file), waitsFor: open, ...(tripped ? { parked: tripped } : {}) };
 }
@@ -2171,9 +2171,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'pause') {
     const targetId = arg1;
     if (targetId && flags.usage !== undefined) { const u = reportUsage(targetId, whoAmI(flags), flags.usage); if (u.error) { console.error(u.error); process.exit(1); } }
-    const res = targetId && pauseTask(targetId, whoAmI(flags), typeof flags.note === 'string' ? flags.note : '', { force: Boolean(flags.force) });
+    if (flags.cause !== undefined && !CAUSES.includes(flags.cause)) { console.error(`--cause takes one of ${CAUSES.join(', ')} (why it is handed back: env = the environment blocks it, scope = done already or out of scope, blocked = waits for another task, train = waits for the merge train).`); process.exit(1); }
+    const res = targetId && pauseTask(targetId, whoAmI(flags), typeof flags.note === 'string' ? flags.note : '', { force: Boolean(flags.force), fixedCause: flags.cause });
     if (!res) {
-      if (!targetId) console.error('Usage: node harness/task.mjs pause <TASK_ID> --agent <owner> --note "where you stopped and what is left"');
+      if (!targetId) console.error('Usage: node harness/task.mjs pause <TASK_ID> --agent <owner> --note "where you stopped and what is left" [--cause env|scope|blocked|train|other]');
       else {
         const q = parseNextQueue();
         const where = q.backlog.some((t) => t.id === targetId) ? 'is already in the queue (not in progress), so there is nothing to hand back' : q.done.some((t) => t.id === targetId) ? 'is done; to send it back use npm run task -- reopen ' + targetId + ' --reason "…"' : 'is not on the board (studio/NEXT.md)';

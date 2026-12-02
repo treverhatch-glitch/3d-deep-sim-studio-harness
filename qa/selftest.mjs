@@ -5746,6 +5746,14 @@ if (inShard('selftest-330q')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (e): a hand-back's fixed cause parks env and scope tasks; the same cause twice trips the breaker; no Producer wake for what it cannot clear.
+if (inShard('selftest-340e')) {
+  const dir = copyRepo();
+  const { selftest340E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340e.mjs')).href);
+  await selftest340E({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

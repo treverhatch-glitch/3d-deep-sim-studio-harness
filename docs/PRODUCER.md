@@ -50,6 +50,13 @@ The Producer is the most expensive seat, so only decisions should reach it:
 | You, the Producer | `Watch:` and `Check forced done` tasks, the plan, who does what next |
 | The person | Design, balance, releases, anything that can't be undone |
 
+## No wake for what you cannot clear (3.40)
+
+The "nothing can start" wake is skipped when every open builder task is parked, held (by the owner, a time block or a cooldown), queued
+for or riding a train, or waiting only for such a task: nothing a planning session can change. The watchdog records one
+`line.producer_wake_skipped` event per hour with the counts per state. One task you could unblock (a brief missing, a task to split, a
+dependency that is itself startable) and the wake goes out as before.
+
 ## Decisions that need several roles
 
 Ask each role (`node harness/event.mjs --type agent.ask --agent <you> --to <role> --msg "…"`) and record what was
