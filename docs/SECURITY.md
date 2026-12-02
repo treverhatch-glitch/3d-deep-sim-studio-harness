@@ -64,7 +64,7 @@ the owner's. The action names `delete` and `wipe` are refused to every stand-in.
   - **Always protected**: `studio/beta.json`, `studio/protected.json` and `studio/keys/**` stay protected whatever the
     studio's own `studio/protected.json` lists (`harness/approve.mjs ALWAYS_PROTECTED`).
   - **What no stand-in decides** (`STAND_IN_NEVER` in `harness/owner-acts.mjs`, next to the owner's own acts). A beta agent, a
-    beta role, an outside signer or the owner proxy is refused ("owner key only: <path or key>") a release, a protected or
+    beta role, an outside signer, the owner proxy, a plain delegation, autonomous mode or an agent recording a person's permission (anything but the owner's key or a person's own terminal) is refused ("owner key only: <path or key>") a release, a protected or
     force approval, or a config proposal's decision when the lane or approval changes: `studio/protected.json`,
     `studio/beta.json`, `studio/keys/**`, `studio/gates.json`, `game/*/studio.gates.json`, `web/*/studio.gates.json`,
     `studio/policy.json`, `studio/delegation.json`, `studio/overseer.json`, `studio/tools.json`, `studio/allowlist.json`,
