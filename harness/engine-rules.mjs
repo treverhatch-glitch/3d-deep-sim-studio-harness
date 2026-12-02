@@ -1856,6 +1856,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       all.parts = (all.parts || 0) + (r.parts || 0);
       all.runs += r.runs; all.ms += r.ms;
       all.kept.push(...r.kept); all.dropped.push(...r.dropped); all.owned.push(...(r.owned || []));
+      if (r.stopped) { all.stopped = true; all.ran = true; all.why = r.why; return all; }
       if (r.timeoutFlake) all.timeoutFlake = [...(all.timeoutFlake || []), ...r.timeoutFlake];
       all.slices.push({ lanes: part.map((l) => l.task), why: r.why, ...(r.skipped ? { skipped: true } : {}), ...(r.groups ? { groups: r.groups } : {}) });
       if (i === 0) { all.mode = r.mode; all.filter = r.filter; }
@@ -2111,6 +2112,8 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     if (own?.hold?.length) {
       res.owned.push(...set.filter((l) => own.hold.includes(l.task)).map((lane) => ({ lane, tests: r.failures.slice(0, 40) })));
       set = set.filter((l) => !own.hold.includes(l.task));
+      // 3.40 (a): a decision that ends the check (train decide --restart): no further run, nothing is green.
+      if (own.stop) { res.stopped = true; res.why = `ended by the overseer's decision: ${own.hold.join(', ')} held, the lanes left start again`; log(`[engine-rules] ${engine}: ${res.why}`); break; }
       log(`[engine-rules] ${engine}: ${own.hold.join(', ')} leave the check (their own tests are red with the batch): one whole check of the lanes left decides`);
       continue;
     }

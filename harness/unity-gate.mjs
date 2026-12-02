@@ -270,18 +270,19 @@ export function landInfra(text, { status = null, signal = null, timedOut = false
  * [{ name, status, seconds }] in order ([] when none); they go on the engine.land event.
  */
 export function landStages(file, text = '') {
-  const clean = (name, status, seconds) => {
+  // 3.40 (a): a stage's "total" (the tests it ran) is kept when the report gives one.
+  const clean = (name, status, seconds, total) => {
     const n = String(name || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 24);
     const sec = Number(seconds);
     if (!n) return null;
-    return { name: n, status: String(status || '').trim().toLowerCase().replace(/[^a-z-]/g, '').slice(0, 12) || 'unknown', seconds: Number.isFinite(sec) && sec >= 0 ? Math.round(sec) : null };
+    return { name: n, status: String(status || '').trim().toLowerCase().replace(/[^a-z-]/g, '').slice(0, 12) || 'unknown', seconds: Number.isFinite(sec) && sec >= 0 ? Math.round(sec) : null, ...(Number.isInteger(total) && total >= 0 ? { total } : {}) };
   };
   let rows = [];
   try {
     const j = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) : null;
     const g = Array.isArray(j) ? j : j && typeof j === 'object' ? j.stages || j.gates : null;
-    if (Array.isArray(g)) rows = g.map((x) => clean(x?.name, x?.status, x?.seconds ?? x?.durationSec));
-    else if (g && typeof g === 'object') rows = Object.entries(g).map(([k, v]) => clean(k, v?.status, v?.seconds ?? v?.durationSec));
+    if (Array.isArray(g)) rows = g.map((x) => clean(x?.name, x?.status, x?.seconds ?? x?.durationSec, x?.total));
+    else if (g && typeof g === 'object') rows = Object.entries(g).map(([k, v]) => clean(k, v?.status, v?.seconds ?? v?.durationSec, v?.total));
   } catch { rows = []; }
   rows = rows.filter(Boolean);
   if (!rows.length) for (const m of String(text || '').matchAll(/^\[land-stage\]\s+(\S+)\s+(\S+)(?:\s+([0-9.]+))?\s*$/gm)) rows.push(clean(m[1], m[2], m[3]));
@@ -338,6 +339,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // engine.land event or duration. stagesBefore: the train's earlier stages, first in the report.
   const t0 = Date.now();
   let ranAt = 0;
+  const probe = env.STUDIO_LAND_PROBE === '1';
   const et = engineTarget(engine) || engineTarget('unity');
   const L = et.label;
   if (task && onlyUnityTask) {
@@ -410,6 +412,9 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   let r;
   const landStart = Date.now();
   ranAt = landStart;
+  // 3.40 (a): the target's tip before and after: a pass says "landed" only when it moved.
+  const tipNow = () => (safeRefName(cfg.target) ? gitOut(cwd, 'rev-parse', '--verify', '--quiet', `refs/heads/${cfg.target}`) : '');
+  const tip0 = only || probe ? '' : tipNow();
   // The land command may write its stages' results there (landStages).
   const stageFile = path.join(REPO_ROOT, '.studio', 'gates', `${engine}-land-stages${gs}.json`);
   try { fs.mkdirSync(path.dirname(stageFile), { recursive: true }); fs.rmSync(stageFile, { force: true }); } catch { /* an old file is only ever read after a run that wrote it again */ }
@@ -472,7 +477,8 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     m = { status: 'not-run', why: `not run (${infra.kind}): ${infra.text}; the land command exited ${r.status ?? r.signal ?? '?'} (${m.status} by its contract), but nothing in its output shows a failing test or a compile error: ${WORDS['not-run']}` };
   } else if (m.status === 'not-run' && !(timedOut && agentLimited)) m = { ...m, why: `not run: ${m.why}` };
   // 2.95 (b): a green land run's built player (gates.build.output in its result) is kept for npm run engine -- playtest.
-  if (m.status === 'pass' && !only && env.STUDIO_LAND_PROBE !== '1') { try { (await import('./playtest.mjs')).recordLandBuild(engine, stageFile, { cwd, tasks: task ? String(task).split(',') : [] }); } catch { /* a record only */ } }
+  if (m.status === 'pass' && !only) m = probe ? { ...m, why: 'probe passed (nothing landed)' } : tip0 && tip0 === tipNow() ? { ...m, why: `passed, but ${cfg.target} did not move: nothing landed` } : m;
+  if (m.status === 'pass' && !only && !probe) { try { (await import('./playtest.mjs')).recordLandBuild(engine, stageFile, { cwd, tasks: task ? String(task).split(',') : [] }); } catch { /* a record only */ } }
   const tail = text.trimEnd().split('\n').slice(-12).join('\n');
   // A red run's failing test names: from the output, results files (engines.<x>.results) and the stage report.
   const gw = cfg.gateWorktree ? path.resolve(REPO_ROOT, cfg.gateWorktree) : cwd;
@@ -512,10 +518,12 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     try { fs.mkdirSync(path.join(REPO_ROOT, '.studio', 'gates'), { recursive: true }); fs.writeFileSync(path.join(REPO_ROOT, '.studio', 'gates', withGs(et.files.gateLast)), JSON.stringify({ ...full, engine }, null, 2)); } catch {}
     // A run that ran to the end keeps its length for the Line Producer's schedule.
     if (!only && ['pass', 'red', 'conflict'].includes(full.status)) { try { recordDuration(engine, { kind: 'land', ms: full.ms, status: full.status }); } catch {} }
-    if (!only) try { emitEvent({ type: 'engine.land', agent: env.STUDIO_LOCK_OWNER || 'gates', task: task && !String(task).includes(',') ? task : undefined, track: `engine:${engine}`, status: full.ok ? 'ok' : full.status === 'refused' || full.status === 'not-run' || full.status === 'killed' ? 'warn' : 'blocked', msg: `${L} land${task ? ` for ${task}` : ''}: ${full.status} (${full.why})`.slice(0, 400), meta: { engine, train: landMeta?.train ?? null, round: landMeta?.round ?? null, mode: landMeta?.mode || 'batch', tests: landMeta?.tests || 'all', status: full.status, code: full.code ?? null, ms: full.ms, ...(full.infra ? { infra: full.infra.kind } : {}), ...(full.stages ? { stages: full.stages } : {}), ...(many ? { branches: many } : {}), ...(String(task || '').includes(',') ? { tasks: String(task).split(',') } : {}), ...(env.STUDIO_PLAY_MODE ? { playMode: env.STUDIO_PLAY_MODE, playFilter: env.STUDIO_PLAY_FILTER || '' } : {}), ...(env.STUDIO_LAND_FULL === '1' ? { full: true, ...(env.STUDIO_LAND_PART ? { part: env.STUDIO_LAND_PART } : {}) } : {}), ...(full.measured ? { kind: runKind, ...full.measured } : {}) } }); } catch {}
+    // 3.40 (a): a run told STUDIO_LAND_PROBE=1 (a probe, a by-name step, the target alone) lands nothing and says so.
+    const said = probe && full.status === 'pass' ? full.why : `${full.status} (${full.why})`;
+    if (!only) try { emitEvent({ type: 'engine.land', agent: env.STUDIO_LOCK_OWNER || 'gates', task: task && !String(task).includes(',') ? task : undefined, track: `engine:${engine}`, status: full.ok ? 'ok' : full.status === 'refused' || full.status === 'not-run' || full.status === 'killed' ? 'warn' : 'blocked', msg: `${L} land${task ? ` for ${task}` : ''}: ${said}`.slice(0, 400), meta: { engine, ...(probe ? { probe: true } : {}), train: landMeta?.train ?? null, round: landMeta?.round ?? null, mode: landMeta?.mode || 'batch', tests: landMeta?.tests || 'all', status: full.status, code: full.code ?? null, ms: full.ms, ...(full.infra ? { infra: full.infra.kind } : {}), ...(full.stages ? { stages: full.stages } : {}), ...(many ? { branches: many } : {}), ...(String(task || '').includes(',') ? { tasks: String(task).split(',') } : {}), ...(env.STUDIO_PLAY_MODE ? { playMode: env.STUDIO_PLAY_MODE, playFilter: env.STUDIO_PLAY_FILTER || '' } : {}), ...(env.STUDIO_LAND_FULL === '1' ? { full: true, ...(env.STUDIO_LAND_PART ? { part: env.STUDIO_LAND_PART } : {}) } : {}), ...(full.measured ? { kind: runKind, ...full.measured } : {}) } }); } catch {}
     // playMode / playFilter: what the train told the Play Mode stage. 2.85 (B-137): full, the daily full land run (STUDIO_LAND_FULL=1). job.done (harness/jobs.mjs) goes beside engine.land.
     if (full.status !== 'skipped') jobDone({ kind: `${engine}-gate`, id: task || br || null, code: full.code ?? null, result: full.status, ms: full.ms, tail: full.tail || full.why || '', log: full.log || null, task: task && !String(task).includes(',') ? task : null, agent: env.STUDIO_LOCK_OWNER || 'gates' });
-    try { logEngine(`${engine} land${task ? ` ${task}` : ''}: ${full.status === 'not-run' ? `not run${full.infra ? ` (${full.infra.kind})` : ''}` : full.status}${full.code !== null && full.code !== undefined ? ` (exit ${full.code})` : ''}`, env.STUDIO_LOCK_OWNER || undefined); } catch {}
+    try { logEngine(`${engine} land${task ? ` ${task}` : ''}: ${full.status === 'not-run' ? `not run${full.infra ? ` (${full.infra.kind})` : ''}` : probe && full.status === 'pass' ? full.why : full.status}${full.code !== null && full.code !== undefined ? ` (exit ${full.code})` : ''}`, env.STUDIO_LOCK_OWNER || undefined); } catch {}
     return full;
   }
 }

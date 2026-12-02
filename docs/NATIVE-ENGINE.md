@@ -693,6 +693,14 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   When every failing test is declared only in the suspect lane's own files (its class is not in the tree of the batch
   without it), no by-name run is tried: it could find none of them. The land run without the lane goes at once and
   the blame event says "the failing tests are the lane's own new tests".
+  3.40: a run told `STUDIO_LAND_PROBE=1` (a probe, a by-name step, the target alone) is logged and sent as
+  `engine.land` "probe passed (nothing landed)" with `meta.probe: true`; "passed and landed" is said only for a run
+  whose target moved. A by-name *landing* retry (the train's retry of a red stage's failed tests, which lands on green)
+  proves nothing when its stage report shows the named stage(s) ran no test (status `skipped`, or `"total": 0` on the
+  stage): the run counts as red on the same names, nothing is closed, and the search goes on, with one
+  `task.train.<x>.empty_retry` event. If the land script landed anyway, the train stops as for a probe that moved the
+  target (nobody blamed, the lanes stay queued) and the event is blocked: the script's fault, a person must look. A
+  probe that ran no test keeps its answer (for a search step: the failing tests are not in that subset).
 - **When a run that must land nothing moves the target (2.86, 2.86.1).** After every run told `STUDIO_LAND_PROBE=1`
   the train compares the target's tip with the one before.
   - *A run of the target alone* (the daily full run, the probe of a flaky test) carries no branch, so a moved tip

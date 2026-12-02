@@ -5752,6 +5752,14 @@ if (inShard('selftest-340d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (a): `train decide` in a rules-stage window, stale decisions, a probe's land record, an empty by-name landing retry.
+if (inShard('selftest-340a')) {
+  const dir = copyRepo();
+  const { selftest340A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340a.mjs')).href);
+  await selftest340A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (q): a lane's own changed tests run by name with the queue at hand-in (queueTests); crowded files named.
 if (inShard('selftest-330q')) {
   const dir = copyRepo();
