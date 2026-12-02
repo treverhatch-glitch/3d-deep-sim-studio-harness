@@ -6,8 +6,9 @@
  * 2.96 (a): `sample` ({ file, meta, everyMs }, harness/run-cost.mjs runSample) samples the run's tree (run-sampler.mjs,
  * loaded only then). 3.10 (k): with `sample.hang` the output is counted and a hung run is ended (harness/hang.mjs); the
  * result then has `hung`. 3.31 (c): inside a train (STUDIO_TRAIN_CANCEL = "<cancel file>|<train id>") the wrapper looks for that
- * train's cancel file every 2 s and ends its own child's tree at once; the result then has `cancelled`. <ms> 0: no time
- * limit. Otherwise Node built-ins only, so it loads fast and alone.
+ * train's cancel file every 2 s and ends its own child's tree at once; the result then has `cancelled`. 3.40 (b): `watch`
+ * (harness/land-watch.mjs) reads the run's test log on that tick; a hung test ends the tree the same way (`landHung`).
+ * <ms> 0: no time limit. Otherwise Node built-ins only, so it loads fast and alone.
  */
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -20,18 +21,21 @@ const MARK = '[run-limited] ended after';
 const HUNG = 125;
 const CANCELLED = 122;
 const CANCEL_TICK_MS = 2000;
+const WATCHED = 123;
+const WATCH_MARK = '[land-watch] ended a hung test:';
 
 /** The wrapper's arguments: <ms> [--sample <json>] -- <command>. */
-export const limitedArgs = (ms, command, sample = null, cancel = '') => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), ...(cancel ? ['--cancel', cancel] : []), '--', command];
+export const limitedArgs = (ms, command, sample = null, cancel = '', watch = null) => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), ...(cancel ? ['--cancel', cancel] : []), ...(watch ? ['--watch', JSON.stringify(watch)] : []), '--', command];
 
-export function runLimitedSync(command, { timeoutMs, sample = null, ...options } = {}) {
+export function runLimitedSync(command, { timeoutMs, sample = null, watch = null, ...options } = {}) {
   const cancel = process.env.STUDIO_TRAIN_CANCEL || '';
-  if (!(Number(timeoutMs) > 0) && !sample?.file && !cancel) return spawnSync(command, { shell: true, ...options, windowsHide: true });
+  if (!(Number(timeoutMs) > 0) && !sample?.file && !cancel && !watch) return spawnSync(command, { shell: true, ...options, windowsHide: true });
   const { shell, timeout, ...rest } = options;
-  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: timeoutMs + 60000 } : {}), windowsHide: true });
+  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel, watch), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: timeoutMs + 60000 } : {}), windowsHide: true });
   const hit = (r.status === 124 && (r.stderr == null || String(r.stderr).includes(MARK))) || r.error?.code === 'ETIMEDOUT';
   if (hit) Object.assign(r, { error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), signal: 'SIGTERM', status: null });
   if (r.status === CANCELLED && cancel) r.cancelled = true;
+  if (r.status === WATCHED && watch) { try { r.landHung = JSON.parse(String(r.stderr || '').split(WATCH_MARK).pop().split('\n')[0]); } catch { /* not ours */ } }
   if (r.status === HUNG && sample?.file) { const m = hungLine(sample.file); if (m) r.hung = m; }
   return r;
 }
@@ -55,6 +59,9 @@ function run(argv) {
   // 3.10 (k): a watched run's output goes through this wrapper, counted, its tail kept for a dump.
   let cancelAt = null;
   try { const i = argv.indexOf('--cancel'); if (i > 0 && i < sep) cancelAt = String(argv[i + 1]).split('|'); } catch { cancelAt = null; }
+  let lw = null;
+  try { const i = argv.indexOf('--watch'); if (i > 0 && i < sep) lw = JSON.parse(argv[i + 1]); } catch { lw = null; }
+  const t0 = Date.now();
   const watched = Boolean(sample?.file && Number(sample?.hang?.min) > 0);
   const child = spawn(command, { shell: true, stdio: watched ? ['inherit', 'pipe', 'pipe'] : 'inherit', detached: !win, windowsHide: true });
   let outB = 0; let tail = '';
@@ -79,8 +86,19 @@ function run(argv) {
   const hungStop = (h) => { if (ending) return; clearTimeout(timer); stop(() => { console.error(`[run-limited] ended a hung run: ${h.why}; dump ${h.dump || 'none'}`); leave(HUNG); }, { signal: 'hung', more: h }); };
   // 3.31 (c): the train's cancel file names the train: end this run's tree (taskkill /T /F of its own child on Windows: no list).
   const askedCancel = () => { try { const j = JSON.parse(fs.readFileSync(cancelAt[0], 'utf8').replace(/^\uFEFF/, '')); return [j?.train, j?.id, j?.trainId].map(String).includes(cancelAt[1]); } catch { return false; } };
-  if (cancelAt?.length === 2) {
-    const tick = setInterval(() => { if (ending || fin || !askedCancel()) return; clearInterval(tick); clearTimeout(timer); stop(() => { console.error('[run-limited] ended: the train was cancelled'); leave(CANCELLED); }, { signal: 'cancelled' }); }, CANCEL_TICK_MS);
+  // 3.40 (b): the land watch looks on the same tick (every lw.everySec); a hit ends the tree by the same stop. It never cancels the train.
+  let look = null; let nextLook = 0;
+  const lookMs = lw ? Math.max(100, Number(lw.everySec) * 1000 || 30000) : 0;
+  if (lw) import('./land-watch.mjs').then((m) => { look = m.startLook(lw, t0); }).catch(() => {});
+  if (cancelAt?.length === 2 || lw) {
+    const tick = setInterval(() => {
+      if (ending || fin) return;
+      if (cancelAt?.length === 2 && askedCancel()) { clearInterval(tick); clearTimeout(timer); stop(() => { console.error('[run-limited] ended: the train was cancelled'); leave(CANCELLED); }, { signal: 'cancelled' }); return; }
+      if (!look || Date.now() < nextLook) return;
+      nextLook = Date.now() + lookMs;
+      let hit = null; try { hit = look.look(Date.now()); } catch { /* a log being rewritten: the next look */ }
+      if (hit) { clearInterval(tick); clearTimeout(timer); stop(() => { console.error(`${WATCH_MARK}${JSON.stringify(hit)}`); leave(WATCHED); }, { signal: 'hung-test' }); }
+    }, lw ? Math.min(CANCEL_TICK_MS, lookMs) : CANCEL_TICK_MS);
   }
   if (sample?.file && child.pid) {
     Promise.all([import('./run-sampler.mjs'), import('./hang.mjs').catch(() => null)]).then(([m, hm]) => {

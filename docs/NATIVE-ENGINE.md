@@ -977,6 +977,31 @@ max(0.5 GB, 10%), once at least one of them passed.
 - On Windows the helper calls no cmdlet (two WMI queries a sample, about 0.1 s of work): it has run on online Windows
   machines, not yet in a studio. CPU is each process's own kernel and user time since the last sample.
 
+## A test that hangs (3.40)
+
+A Play Mode test can wait forever while the game under test sits paused and keeps printing a heartbeat: the run's tree
+is busy, so the idle-tree hang check sees nothing, and only the land run's time limit would end it. With
+`engines.<x>.play.watch` the land run reads its own test log while it runs and ends such a test itself:
+
+```json
+{ "play": { "watch": { "log": "Logs/play-*.log", "test": "^Running test (\\S+)", "testMaxMin": 15,
+  "stuck": [ { "line": "^\\[heartbeat\\] paused at tick (\\d+)", "maxMin": 10 } ], "everySec": 30 } } }
+```
+
+- `log`: a glob relative to the folder the land command runs in; the newest match that changed after the run started
+  is read, only the bytes added since the last look (every `everySec`, default 30). A log cut short starts over.
+- `test`: a regex whose group 1 is the test now running. `testMaxMin`: the same test running longer ends the run
+  (unset: no limit; the name is still used below).
+- `stuck`: a line that keeps appearing with the same group 1 (no group: the same line) for `maxMin` ends the run.
+- A rule holds only at a look that found new lines. Nothing else is read: no process list.
+
+The command's tree is ended the way a train cancel ends it (harness/run-limited.mjs), and the train is not cancelled.
+The run is red with that test as its one failure (`hung: ...`), or red on the batch with the stuck line when no test
+was named; the train then treats it as any red on that test (own-test hold, by-name steps), but never as a timeout
+flake and with no quiet retry. Event `engine.land.hung` { test, rule, minutes, lastLine }; the land result carries
+`hung: { test, rule, minutes }`. A run that ends by itself is never changed. While a land run is past 1.5 times its
+usual length, `train status` says which test it is on and for how long.
+
 ## The land's stage report
 
 A land command knows where its time went; the harness didn't. Now it names a file in `STUDIO_LAND_RESULT` and reads

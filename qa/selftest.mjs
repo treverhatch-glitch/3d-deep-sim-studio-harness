@@ -5738,6 +5738,14 @@ if (inShard('selftest-331a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (b): a land run ends a hung test itself (engines.<x>.play.watch) and train status names the test a long run is on.
+if (inShard('selftest-340b')) {
+  const dir = copyRepo();
+  const { selftest340B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340b.mjs')).href);
+  await selftest340B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (q): a lane's own changed tests run by name with the queue at hand-in (queueTests); crowded files named.
 if (inShard('selftest-330q')) {
   const dir = copyRepo();

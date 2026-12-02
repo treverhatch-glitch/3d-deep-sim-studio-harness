@@ -37,6 +37,7 @@ import { studioZone } from './autonomy.mjs';
 import { dropCause, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
+import { stateFileOf } from './land-watch.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
@@ -2343,7 +2344,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           if (s.cfg.quarantineTrustNames === true) { log(`[unity-train] ${id}: ${m}; engines.${engine}.quarantineTrustNames: nobody is blamed, the lanes stay queued`); hold(lanesOf(round.map((l) => l.task).filter((t) => live.has(t) && !res.landed.includes(t))), { status: 'error', why: m }); stop = true; break; }
           log(`[unity-train] ${id}: ${m}; without engines.${engine}.quarantineTrustNames its red is judged by every name it gave`);
         }
-        results.push({ kind: st.step, group: st.group.slice(), status: r.status, failures: jq.only ? (r.failures || []).filter((x) => !baseNames.has(x)) : jq.failures, byName: Boolean(st.byName), compileOnly: Boolean(r.compileOnly), ...(r.lane ? { lane: r.lane.task, laneObj: r.lane } : {}), ...(st.suspect ? { suspect: st.suspect } : {}), ...(st.tied ? { tied: st.tied } : {}), ...(st.prefix ? { n: st.prefix.length } : {}), ...(st.check ? { check: true } : {}), ...(st.timeout ? { timeout: true } : {}), ...(r.status === 'red' && r.failures?.length && r.failures.every((n) => (r.timeouts || []).includes(n)) ? { timeoutOnly: true } : {}), r });
+        results.push({ kind: st.step, group: st.group.slice(), status: r.status, failures: jq.only ? (r.failures || []).filter((x) => !baseNames.has(x)) : jq.failures, byName: Boolean(st.byName), compileOnly: Boolean(r.compileOnly), ...(r.lane ? { lane: r.lane.task, laneObj: r.lane } : {}), ...(st.suspect ? { suspect: st.suspect } : {}), ...(st.tied ? { tied: st.tied } : {}), ...(st.prefix ? { n: st.prefix.length } : {}), ...(st.check ? { check: true } : {}), ...(st.timeout ? { timeout: true } : {}), ...(r.hung ? { hung: true } : {}), ...(r.status === 'red' && r.failures?.length && r.failures.every((n) => (r.timeouts || []).includes(n)) ? { timeoutOnly: true } : {}), r });
         if (st.step === 'probe') {
           if (!['pass', 'red'].includes(r.status)) log(`[unity-train] ${id}: the run of the target alone could not tell (${r.status}: ${String(r.why || '').split('\n')[0]}); blame goes on as before`);
           else log(`[unity-train] ${id}: the target alone is ${r.status === 'pass' ? 'green' : 'red'} on ${tests.join(', ')}${r.status === 'pass' ? ': a branch makes it red; blame goes on' : ''}`);
@@ -2545,6 +2546,9 @@ function stageLines(root, engine, run, now = Date.now()) {
     const left = (cur.name === 'land' ? Math.max(0, exp.minutes - sec / 60) : (shard?.usual ? Math.max(0, (shard.usual - shard.seconds) / 60) : 0) + exp.minutes);
     lines.push(`Expected finish: about ${new Date(now + left * 60000).toISOString().slice(11, 16)} UTC (about ${Math.round(left)} min), from the median of the last ${exp.n} land run(s)${cur.name === 'land' && left === 0 ? '; this one is past that length' : ''}.`);
   }
+  // 3.40 (b): a long land run names the test it is on (engines.<x>.play.watch keeps it in harness/land-watch.mjs's file).
+  const lw = cur.name === 'land' && exp.n && sec / 60 > 1.5 * exp.minutes ? readJson(stateFileOf(root, engine)) : null;
+  if (lw?.test && lw.at >= cur.at) lines.push(`Test now running: ${lw.test}, ${minText((now - lw.since) / 1000)} so far; this land run is past 1.5 times its usual ${exp.minutes} min.`);
   return lines;
 }
 
