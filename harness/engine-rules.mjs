@@ -971,6 +971,25 @@ function keep(root, engine, key, rec, run = true) {
  * about that tree whatever the land run did. Greens kept by what they read, reds and timeouts are forgotten as before.
  */
 export function rulesCacheKeys(root, engine) { const j = readCache(root, engine); return { trees: Object.keys(j.trees), parts: Object.keys(j.parts || {}), timedOut: Object.keys(j.timedOut || {}) }; }
+/** 3.40 (measure only): a dropped check ahead's finished shard greens, kept in a side file nothing else reads. */
+const droppedFile = engineFileOf('ahead-dropped.json');
+export function aheadDropNote(root, engine, before) {
+  try {
+    const parts = Object.entries(readCache(root, engine).parts || {}).filter(([k, v]) => v?.status === 'pass' && !(before?.parts || []).includes(k)).map(([key, v]) => ({ filter: v.filter, key, seconds: Number(v.seconds) || 0 }));
+    writeJson(droppedFile(root, engine), { at: new Date().toISOString(), parts });
+  } catch { /* a measurement only */ }
+}
+/** The next rules check, once it knows which shards run: what the side file's greens would have saved. Event once; file removed. */
+function aheadMissed(root, engine, keys, ran) {
+  try {
+    const f = droppedFile(root, engine); const d = readJson(f, null);
+    if (!d || !Array.isArray(d.parts) || !(Date.now() - Date.parse(d.at) < 864e5)) return;
+    const hit = d.parts.filter((x) => x && Object.values(keys).includes(x.key));
+    const seconds = hit.reduce((n, x) => n + (Number(x.seconds) || 0), 0);
+    fs.rmSync(f, { force: true });
+    emitEvent({ type: 'engine.rules.ahead_missed', agent: 'gates', track: `engine:${engine}`, status: 'ok', msg: `${engine} rules check: ${hit.length} of the ${d.parts.length} shard green(s) of a dropped check ahead match the ${ran} shard(s) run now (${seconds} s)`, meta: { engine, shards: hit.length, seconds, of: ran, dropped: d.parts.length } });
+  } catch { /* a measurement only */ }
+}
 export function rulesCacheForget(root, engine, before, { keepTree = false } = {}) {
   if (!before) return;
   const exact = (k, x, v) => keepTree && v?.status === 'pass' && (k === 'trees' ? !v.reads : k === 'parts' && x.startsWith('shard:tree:'));
@@ -1327,6 +1346,7 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   log(`[engine-rules] ${engine}: ${list.length} shard(s) on ${short(sha)}: ${info.kept} kept${info.keptOther ? ` (${info.keptOther} from another tree)` : ''}, ${todo.length} to run; ${complete ? 'with rules.shards.rest this is a full run' : only ? 'a narrowing step' : 'not a full run: rules.shards has no rest, so a test no shard filter matches does not run'}`);
   const wk = Object.keys(whys);
   if (wk.length) { info.ranBy = ranBy; info.why = Object.fromEntries(wk.slice(0, 50).map((f) => [f, whys[f]])); log(`[engine-rules] ${engine}: ${list.length} shards: ${info.kept} kept, ${todo.length} ran (${wk.slice(0, 3).map((f) => `${f}: ${whys[f]}`).join(', ')}${wk.length > 3 ? ', ...' : ''})`); }
+  if (!only && !String(id).endsWith('-ahead')) aheadMissed(root, engine, keys, todo.length);
   // 3.00: later (the shards the check ahead runs for the same key) go last, so the others run beside it.
   if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));
   const sel = { mode, filter: complete ? '' : list.map((p) => p.filter).join(cfg.focus?.join || '|'), command: cfg.command, parts: todo, partKeys: keys, inNote: relNote(ctx.inputs), shards: true };

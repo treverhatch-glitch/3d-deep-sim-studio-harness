@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put, sleepMs as sleepSyncMs } from './fsafe.mjs';
 import { sleep as pause, short8 as short, engineFileOf } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
-import { rulesConfig, rulesGate, blameSuspect, testOwners, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
+import { rulesConfig, rulesGate, blameSuspect, testOwners, rulesKey, rulesTimeout, rulesCacheKeys, rulesCacheForget, aheadDropNote, removeCheckout, keptPart, partStats, shardKeysAt } from './engine-rules.mjs';
 import { splitPlan, readFreeGb } from './rules-parts.mjs';
 import { heavyHolders, aheadFiles, aheadLive as live } from './heavy.mjs';
 import { selfIdentity } from './proc-identity.mjs';
@@ -60,7 +60,7 @@ async function endIt(root, engine, m, o, why) {
     if (live(m, o) && process.platform !== 'win32') { try { process.kill(-m.pid, 'SIGKILL'); } catch { /* gone */ } }
   }
   // 2.96: an exact-tree green it finished stays kept (a fact about that tree); the rest it added is forgotten.
-  if (o?.before) rulesCacheForget(root, engine, o.before, { keepTree: true });
+  if (o?.before) { aheadDropNote(root, engine, o.before); rulesCacheForget(root, engine, o.before, { keepTree: true }); }
   // A run ended mid-way leaves its throwaway checkout (runRulesAt's own clean-up did not run).
   const job = readJson(fileOf(root, engine, '-job')); const tmp = path.join(root, '.studio', 'tmp');
   try { for (const d of fs.readdirSync(tmp)) if (job?.repo && d.startsWith(`rules-${m.train}-ahead`)) removeCheckout(job.repo, path.join(tmp, d)); } catch { /* none */ }
