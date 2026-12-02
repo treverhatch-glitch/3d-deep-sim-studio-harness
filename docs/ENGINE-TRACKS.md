@@ -882,6 +882,17 @@ the window does the work at once: the lanes are held and marked alone (the same 
 the running train goes on with them; with `--restart` it also ends the train by `train cancel`'s own permission check and
 starts one new train. Lanes that are queued but not in the train are held too; lanes neither in it nor queued refuse.
 
+3.40: the window of the rules check works as the land run's: a decision with `--restart` ends the rules check at once
+(no narrowing after it) and the rest start in a new train; without it the held lanes leave and one check of the lanes
+left decides. The window record also lists its batch (`lanes`): a decision that names a lane an earlier decision already
+held is refused, never taken as "hold none". A decision is taken once. One that was not taken in its window (it came in
+as the window closed, or the train moved past it: the harness judged the batch itself, or the train ended) is stale:
+`.studio/train/<x>-decide.json` gets `stale`, one `task.train.<x>.decision_stale` event (agent: who decided; `meta.why`:
+why it lapsed) and `train status` says STALE; it is never applied later. A lane held by a decision stays queued and
+held. Its "land alone" mark goes when `train release` lifts that hold, or when a later rules check or search hands
+another lane back for the tests of the decision's window (the hold itself stays until a person releases it); a lane
+queued alone keeps the mark.
+
 | key | default | meaning |
 | --- | --- | --- |
 | `engines.<x>.ownTestsRed` | `"hold"` | `"hunt"`: the red event is said, then the retry and search as before 3.30 |

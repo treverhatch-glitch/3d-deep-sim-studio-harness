@@ -46,7 +46,7 @@ import { slowLines } from './rules-slow.mjs';
 import { hangLines } from './hang.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
-import { heldAt, liftExpired, cancelGap, cancelGapWhy, waitDecision, decideLine } from './train-hold.mjs';
+import { heldAt, liftExpired, cancelGap, cancelGapWhy, waitDecision, decideLine, staleDecision } from './train-hold.mjs';
 import { readHolds, setHold, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
 import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
@@ -165,13 +165,19 @@ export function readUnityQueue(root = mainRoot(), engine = 'unity') {
   return Array.isArray(q) ? q : [];
 }
 const withQueue = (root, fn, engine = 'unity') => withLandLock(root, () => { const q = readUnityQueue(root, engine); const r = fn(q); writeJson(queueFile(root, engine), q); return r; }, { name: `${engine}-train-queue`, waitMs: 30000 });
-/** 3.30: one lane held off trains and marked to land alone; the train's own-tests hold and `train decide` outside the window both call it. '' or why it failed. */
-export function holdOwnLane(root, engine, task, { why, head = null, train = null } = {}) {
-  try { setHold(task, { trainHold: { by: `${engine}-train`, why, at: new Date().toISOString(), engine, ownRed: { head, train } } }); } catch (e) { return `could not hold ${task}: ${e.message}`; }
+/**
+ * 3.30: one lane held off trains and marked to land alone; the train's own-tests hold and `train decide` both call it. '' or
+ * why it failed. 3.40 (a): a decision's hold records who decided, the tests of its window and whether the lane was queued alone.
+ */
+export function holdOwnLane(root, engine, task, { why, head = null, train = null, decided = null, tests = null } = {}) {
+  const was = readUnityQueue(root, engine).some((e) => e.task === task && e.alone);
+  try { setHold(task, { trainHold: { by: `${engine}-train`, why, at: new Date().toISOString(), engine, ownRed: { head, train, ...(decided ? { decided, tests: (tests || []).slice(0, 40), ...(was ? { alone: true } : {}) } : {}) } } }); } catch (e) { return `could not hold ${task}: ${e.message}`; }
   try { withQueue(root, (q) => { for (const e of q) if (e.task === task) e.alone = true; }, engine); } catch { /* the hold keeps it out */ }
   try { emitEvent({ type: 'task.train.hold', agent: `${engine}-train`, task, to: 'producer', status: 'warn', msg: `${labelOf(engine)} train ${train} held ${task} off the ${engine} train: ${why}; it keeps its place, lands alone next time, and a new head lifts the hold`.slice(0, 600), meta: { engine, why, cause: 'own-tests', head, train } }); } catch { /* the hold stands */ }
   return '';
 }
+/** 3.40 (a): a queued lane no longer lands alone (a decision's hold that was wrong). */
+export const clearAlone = (root, task, engine = 'unity') => withQueue(root, (q) => { for (const e of q) if (e.task === task) delete e.alone; }, engine);
 export const dequeueUnity = (root, task, engine = 'unity') => withQueue(root, (q) => { const i = q.findIndex((e) => e.task === task); if (i >= 0) q.splice(i, 1); return i >= 0; }, engine);
 /** Set (a word) or clear (null) a queued lane's tag in place. The entry, or null when the task is not queued. */
 /** 2.99 (e): tagAt is when the lane joined its tag group (a tag's wait counts from it); the same tag again keeps it. */
@@ -1255,6 +1261,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   // for a `train decide`, which ends the wait early. { owners, hold: lanes to leave (or null), restart }. 3.31: every
   // failing test (OWN_CAP at most) is judged, and owned also by the lane that alone changes a file its failure names (paths).
   const ownWhy = new Map();
+  const decidedBy = new Map();
   const redSeen = (tests0, ls, stage, paths = {}) => {
     const base = new Set(readFullBaseline(root, engine).failing);
     const all = [...new Set(tests0)].filter((t) => !base.has(t));
@@ -1287,11 +1294,11 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     update({ stage: 'overseer window', now: `red on ${said}: waiting up to ${win} min for ${cmd}` });
     log(`[unity-train] ${id}: the overseer window (engines.${engine}.overseerWindowMin ${win}): waiting for a decision before ${stage === 'rules' ? 'the narrowing' : 'the retry or the search'}`);
     const t0 = Date.now();
-    const d = waitDecision(root, engine, id, win, tests);
+    const d = waitDecision(root, engine, id, win, tests, ls.map((l) => l.task));
     const hold = (d?.hold || []).filter((t) => ls.some((l) => l.task === t));
     update({ now: d ? `${d.by}'s decision taken: hold ${hold.join(', ') || 'none of this batch'}${d.restart ? ', then restart' : ''}` : `no decision in ${win} min: the ${stage === 'rules' ? 'narrowing' : 'retry or the search'} as before` });
     log(`[unity-train] ${id}: ${d ? `${d.by}'s decision after ${Math.round((Date.now() - t0) / 1000)} s: hold ${hold.join(', ') || 'none of this batch'}${d.restart ? ', then restart' : ''}` : `no decision in ${win} min: as before`}`);
-    for (const t of hold) ownWhy.set(t, `held by ${d.by}'s decision (train decide): ${d.why}`);
+    for (const t of hold) { ownWhy.set(t, `held by ${d.by}'s decision (train decide): ${d.why}`); decidedBy.set(t, { decided: d.by, tests }); }
     return { owners, hold: hold.length ? hold : null, decided: hold.length > 0, restart: Boolean(d?.restart && hold.length) };
   };
   // 3.30: lanes whose own test is red with the batch (or a person's decision): held off trains, marked to land alone, handed
@@ -1301,12 +1308,24 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const why = ownWhy.get(l.task) || 'its own test is red with the batch';
       live.delete(l.task);
       res.held = [...(res.held || []), { task: l.task, why, at: 'own' }];
-      const bad = holdOwnLane(root, engine, l.task, { why, head: l.head, train: id });
+      const bad = holdOwnLane(root, engine, l.task, { why, head: l.head, train: id, ...decidedBy.get(l.task) });
       if (bad) log(`[unity-train] ${id}: ${bad}`);
       try { deps.clearRunning?.(l.task); } catch { /* the finally clears it too */ }
       try { deps.handBack?.(l, `Not landed by ${L} train ${id}: ${why}. It stays queued, held off trains, and lands alone next time; fix it on ${l.branch}, then task done ${l.task} --train again (a new head lifts the hold).`, { cause: 'own-tests' }); } catch (e) { log(`[unity-train] ${id}: could not hand ${l.task} back: ${e.message}`); }
     }
     liveNow();
+  };
+  // 3.40 (a): a lane a decision held for tests that another lane (the culprit found) breaks no longer lands alone; the hold stays the person's.
+  const innocent = (fails, culprits) => {
+    let hs = {};
+    try { hs = readHolds(); } catch { return; }
+    const q = readUnityQueue(root, engine);
+    for (const [t, h] of Object.entries(hs)) {
+      const o = h?.trainHold?.ownRed;
+      if (!o?.decided || o.alone || h.trainHold.engine !== engine || culprits.includes(t) || !q.some((e) => e.task === t && e.alone) || !(o.tests || []).some((x) => fails.includes(x))) continue;
+      try { clearAlone(root, t, engine); } catch { continue; }
+      log(`[unity-train] ${id}: ${t} was held by ${o.decided}'s decision on ${o.tests.slice(0, 2).join(', ')}, which ${culprits.join(', ')} turned out to break: it no longer lands alone (the hold stays until a person releases it)`);
+    }
   };
   // 2.96 (c3): lanes whose hold was set after the pick: out of this train, still queued, nobody blamed.
   const leaveOutHeld = (now) => {
@@ -1409,7 +1428,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       spent.rules += Date.now() - aw0;
       const rg0 = Date.now();
       let restart = false;
-      const onRed = (x) => { const o = redSeen(x.tests, x.lanes, 'rules'); restart = restart || Boolean(o.restart); return o.hold ? { hold: o.hold } : null; };
+      // 3.40 (a): a decision with --restart ends the check at once, as in the land stage.
+      const onRed = (x) => { const o = redSeen(x.tests, x.lanes, 'rules'); restart = restart || Boolean(o.restart); return o.hold ? { hold: o.hold, stop: Boolean(o.restart) } : null; };
       const rg = (deps.rulesGate || rulesGate)({ engine, repo, tip: tip0, lanes: set, cfg: rc, from, extraFrom, owe: true, root, id, env: { ...env, ...quarantineEnv(root, engine, qNames()) }, log, onRed, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), ...(aw?.admit ? { admit: aw.admit, later: aw.later } : {}) });
       if (aw?.settle) Object.assign(aw, await aw.settle());
       spent.rules += Date.now() - rg0;
@@ -1421,6 +1441,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       // 2.98: a lane whose build fails (rules.build) is a compile red, said as the compile search says one.
       for (const d of rg.dropped) dropRules(d);
       holdOwn((rg.owned || []).map((o) => o.lane));
+      for (const d of rg.dropped) innocent(d.failures || [], [d.lane.task]);
+      staleDecision(root, engine, id, 'the rules check ended without it (the harness judged the batch itself)');
       set = rg.kept;
       if (restart) { res.restart = true; set = []; }
       // 2.98: a build fault twice is no answer: nobody is handed back, the batch stays queued for the next train.
@@ -1916,6 +1938,16 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       if (noLand && r.status === 'pass' && !r.moved && merged) { const tree = out(git(repo, 'rev-parse', `${merged}^{tree}`)); if (tree) noteGreen(root, engine, { tree, target: tip, kind, train: id }); }
     }
     if (r.status === 'pass' && noLand) return { ...r, noLand: true };
+    // 3.40 (a): a by-name landing retry whose stage report shows its named stage(s) ran no test (skipped, or a total of 0)
+    // proved nothing: red on the same names, nothing is closed. A target that moved anyway stops the train (the script landed).
+    const asked = opts.retry?.tests?.length ? (r.stages || []).filter((x) => redSt.includes(x.name)) : [];
+    if (r.status === 'pass' && !dryRun && asked.length && asked.every((x) => x.status === 'skipped' || x.total === 0)) {
+      const now = headOf(repo, target);
+      const why = `the by-name retry ran no test (${asked.map((x) => `${x.name} ${x.status === 'skipped' ? 'skipped' : '0 tests'}`).join(', ')}): it proves nothing`;
+      r = now === tip ? { ...r, status: 'red', ok: false, failures: opts.retry.tests.slice(), why: `${why}; red, nothing landed` } : { ...r, status: 'error', ok: false, moved: now, why: `${why}, yet the land script landed it (${target} ${short(tip)} -> ${short(now)}): the script's fault, a person must look` };
+      log(`[unity-train] ${id}: ${what}: ${r.why}`);
+      ev('empty_retry', id, `${what}: ${r.why}`, { agent: by, to: 'producer', status: r.moved ? 'blocked' : 'warn', meta: { stages: asked, tests: opts.retry.tests.slice(0, 10), lanes: group.map((l) => l.task), ...(r.moved ? { from: tip, to: now } : {}) } });
+    }
     if (r.status === 'pass') {
       const now = headOf(repo, target);
       const missing = group.filter((l) => !isAncestor(repo, l.head, now));
@@ -2415,6 +2447,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     }
     const culprit = ls[0];
     if (!culprit) return;
+    innocent(Array.isArray(red.failures) ? red.failures : [], [culprit.task]);
     if (results.some((x) => ['bisect', 'confirm'].includes(x.kind))) {
       const before = st.green || [];
       const nm = results.some((x) => x.byName);
@@ -2426,6 +2459,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   }
 
   function finish() {
+    if (!dryRun) staleDecision(root, engine, id, 'the train ended without it');
     res.message = res.message || summary(res);
     const one = (x) => Math.round(x / 6000) / 10;
     const minutes = { total: one(Date.now() - t0), compile: one(spent.compile), rules: one(spent.rules), wait: one(spent.wait), land: one(spent.land) };
