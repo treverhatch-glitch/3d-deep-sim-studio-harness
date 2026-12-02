@@ -1,0 +1,107 @@
+/**
+ * harness/engine-weakening.mjs — 3.40 (h): the weakened-tests check at the engine queue door, in the engine repo.
+ * The lane's OWN commits (merge base with the target to its head), test files and test configs only, go through the
+ * studio's rules (test-weakening.mjs parseDiff / weakeningsInDiff) plus two kinds: `category-added` (a test put into
+ * engines.<x>.weakening.categories, which the land command leaves out: [Category("X")], @Tag("X"), @X / @pytest.mark.X)
+ * and `owner-path` (the lane changes engines.<x>.ownerPaths; default: the land script when it lies in the engine repo).
+ * engines.<x>.weakening.mode: "report" (default: one engine.weakening event, one line, nothing blocked), "hold" (the
+ * lane keeps its place but a train hold needs the owner) or "off". A head is judged once (the entry keeps the verdict).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { emitEvent } from './event.mjs';
+import { git, stdoutOf as out, realOrResolved as real } from './helpers.mjs';
+import { matchAny } from './merge-lane.mjs';
+import { ownPaths } from './engine-rules.mjs';
+import { readHolds, setHold } from './task-hold.mjs';
+import { parseDiff, weakeningsInDiff, isTestPath, isTestConfig } from './test-weakening.mjs';
+
+const MAX_BUFFER = 64 * 1024 * 1024;
+const strs = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().replace(/\\/g, '/'));
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const norm = (l) => l.trim().replace(/\s+/g, ' ');
+
+/** The land script (engines.<x>.land or landMany) as a path inside the engine repo, else null. */
+function landScriptRel(s, root) {
+  const base = s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : s.folder || root;
+  const common = (d) => { const c = out(git(d, 'rev-parse', '--git-common-dir')); return c ? real(path.resolve(d, c)) : ''; };
+  for (const cmd of [s.cfg.land, s.cfg.landMany]) {
+    for (const w0 of typeof cmd === 'string' ? cmd.match(/"[^"]+"|'[^']+'|\S+/g) || [] : []) {
+      const file = path.resolve(base, w0.replace(/^["']|["']$/g, ''));
+      if (!/\.(ps1|sh|mjs|cjs|js|py|cmd|bat)$/i.test(file) || !fs.existsSync(file)) continue;
+      const top = out(git(path.dirname(file), 'rev-parse', '--show-toplevel'));
+      if (!top || !common(top) || common(top) !== common(s.repo)) continue;
+      const rel = path.relative(real(top), real(file)).split(path.sep).join('/');
+      if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return rel;
+    }
+  }
+  return null;
+}
+
+/** An added line that puts a test in one of the categories: [Category("X")], @Tag("X"), a decorator @X or @pytest.mark.X. */
+const categoryHit = (text, names) => names.find((n) => new RegExp(`\\[\\s*(?:[\\w.]*\\.)?Category\\s*\\(\\s*"${esc(n)}"|@Tag\\s*\\(\\s*"${esc(n)}"|@(?:pytest\\.mark\\.|[\\w.]*\\.)?${esc(n)}\\b`).test(text));
+
+function categoryFindings(files, names) {
+  const gone = new Set(files.flatMap((f) => f.hunks.flatMap((h) => h.removed.map((r) => norm(r.text)))));
+  return files.filter((f) => !f.deleted).flatMap((f) => f.hunks.flatMap((h) => h.added)
+    .filter((a) => !gone.has(norm(a.text)) && categoryHit(a.text, names))
+    .map((a) => ({ kind: 'category-added', file: f.file, line: a.line, text: norm(a.text).slice(0, 160), detail: `test put in category ${categoryHit(a.text, names)}` })));
+}
+
+/** { mode, categories, ownerPaths } from engines.<x>. */
+function settings(cfg) {
+  const w = cfg?.weakening && typeof cfg.weakening === 'object' ? cfg.weakening : {};
+  return { mode: ['hold', 'off'].includes(w.mode) ? w.mode : 'report', categories: strs(w.categories), ownerPaths: strs(cfg?.ownerPaths) };
+}
+
+/** The findings of a lane's own commits, or { why } when git could not say: { findings } | { why }. */
+function judge(s, lane, root, set) {
+  const tip = out(git(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${s.target}^{commit}`));
+  const names = tip ? ownPaths(s.repo, tip, lane.head) : null;
+  if (!names) return { why: `git could not list what ${lane.branch} changes against ${s.target}` };
+  const owner = set.ownerPaths.length ? set.ownerPaths : strs(landScriptRel(s, root));
+  const findings = names.filter((f) => owner.length && matchAny(f, owner)).map((f) => ({ kind: 'owner-path', file: f, line: 1, text: `changed ${f}`, detail: 'an owner path (the land script or engines.<x>.ownerPaths)' }));
+  const tests = names.filter((f) => isTestPath(f) || isTestConfig(f));
+  let text = '';
+  for (let i = 0; i < tests.length; i += 100) {
+    const r = spawnSync('git', ['-c', 'core.quotePath=false', 'diff', '-U0', '-M', '--no-color', '--no-ext-diff', '--no-textconv', `${tip}...${lane.head}`, '--', ...tests.slice(i, i + 100).map((f) => `:(literal)${f}`)], { cwd: s.repo, encoding: 'utf8', windowsHide: true, maxBuffer: MAX_BUFFER });
+    if (r.error || r.status !== 0) return { why: `git diff failed (${r.error?.code === 'ENOBUFS' ? `output over ${MAX_BUFFER} bytes` : r.error?.message || `exit ${r.status}`})` };
+    text += r.stdout;
+  }
+  const files = parseDiff(text);
+  return { findings: [...weakeningsInDiff(files), ...(set.categories.length ? categoryFindings(files.filter((f) => isTestPath(f.file) || isTestConfig(f.file)), set.categories) : []), ...findings], tests: tests.length };
+}
+
+/**
+ * At the queue door: judge the lane's own commits once per head. null when off or nothing to say; else
+ * { say: text for the queue message, kept: what the entry keeps }. Emits one engine.weakening event; hold mode sets the train hold.
+ */
+export function engineWeakening(s, lane, { root, engine }) {
+  const set = settings(s.cfg);
+  if (set.mode === 'off') return null;
+  let v;
+  try { v = judge(s, lane, root, set); } catch (e) { v = { why: e.message }; }
+  const held = readHolds()[lane.task]?.trainHold;
+  if (!v.why && !v.findings.length) {
+    if (held?.weakening && held.weakening !== lane.head) { try { setHold(lane.task, { trainHold: null }); emitEvent({ type: 'task.train.release', agent: `${engine}-train`, task: lane.task, to: 'producer', status: 'ok', msg: `${lane.task}: handed in again at ${lane.head.slice(0, 8)} with no weakened test in the engine repo: the train hold is lifted`, meta: { engine, head: lane.head } }); } catch { /* lifted */ } }
+    return null;
+  }
+  const n = v.findings?.length || 0;
+  const how = set.mode === 'hold' ? 'held for the owner' : 'report only';
+  const line = v.why ? `${lane.task}: weakened tests in the engine repo not checked: ${v.why} (${how})` : `${lane.task}: ${n} weakened test${n === 1 ? '' : 's'} in the engine repo (${how})`;
+  const at = (v.findings || []).slice(0, 20).map((f) => ({ file: f.file, line: f.line, kind: f.kind }));
+  if (set.mode === 'hold') {
+    const why = `${v.why ? `weakened tests not checked: ${v.why}` : `weakened tests in the engine repo: ${at.slice(0, 5).map((f) => `${f.file}:${f.line} ${f.kind}`).join('; ')}`}; it needs the owner`.slice(0, 400);
+    try { setHold(lane.task, { trainHold: { by: `${engine}-train`, why, at: new Date().toISOString(), engine, ownerOnly: true, weakening: lane.head } }); } catch (e) { return { say: `\n${line}; could not hold it: ${e.message}`, kept: { head: lane.head, n } }; }
+  }
+  try { emitEvent({ type: 'engine.weakening', agent: `${engine}-train`, task: lane.task, to: 'producer', status: set.mode === 'hold' ? 'blocked' : 'warn', msg: line, meta: { engine, branch: lane.branch, head: lane.head, mode: set.mode, count: n, findings: at, ...(v.why ? { notChecked: v.why } : {}) } }); } catch { /* the line says it */ }
+  return { say: `\n${line}${at.length ? `: ${at.slice(0, 3).map((f) => `${f.file}:${f.line} ${f.kind}`).join(', ')}` : ''}`, kept: { head: lane.head, n } };
+}
+
+/** The digest's line for the last 24 h ('' with none): the newest engine.weakening event of each task. */
+export function weakeningDigestLine(events, now = Date.now()) {
+  const last = new Map();
+  for (const e of events || []) if (e.type === 'engine.weakening' && (Date.parse(e.ts) || 0) >= now - 86400000 && e.task) last.set(e.task, e);
+  return [...last.values()].map((e) => String(e.msg || '')).filter(Boolean).slice(0, 4).join('; ');
+}

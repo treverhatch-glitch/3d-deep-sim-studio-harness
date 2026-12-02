@@ -5746,6 +5746,14 @@ if (inShard('selftest-330q')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (h): the weakened-tests check at the engine queue door, in the engine repo.
+if (inShard('selftest-340h')) {
+  const dir = copyRepo();
+  const { selftest340H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340h.mjs')).href);
+  await selftest340H({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

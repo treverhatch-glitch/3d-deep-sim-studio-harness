@@ -1058,6 +1058,20 @@ A project another editor has open (Unity's `Temp/UnityLockfile`) is refused; `st
 a domain reload during a compile (the answer still comes); `stop` (the editor quits, the lock file goes). Then
 turn on `service.check` and run one `check` end to end, and only then `warm`.
 
+## Weakened tests in the engine repo (3.40)
+
+At the queue door the lane's own commits (merge base with the target to its head) are read in the engine repo, test
+files and test configs only, with the studio's weakened-tests rules (deleted test, `[Ignore]`, removed assert ...).
+Two kinds are added: `category-added` (a test put into a listed category: `[Category("X")]`, `@Tag("X")`, `@X` or
+`@pytest.mark.X`) and `owner-path` (the lane changes an owner path). Settings in `engines.<x>`:
+
+- `weakening.mode`: `"report"` (default: one `engine.weakening` event, one line in the queue message and the digest,
+  nothing blocked), `"hold"` (the lane keeps its place in the queue but a train hold, marked `ownerOnly`, needs the
+  owner; a new head with no finding lifts it) or `"off"`.
+- `weakening.categories`: names, default none, that the land command leaves out of a normal landing.
+- `ownerPaths`: globs in the engine repo; default the land script when it lies in the engine repo. A git failure is
+  said as "not checked" (report: queued; hold: held). A head is judged once.
+
 ## Untested
 
 - Everything here on a real Unity editor and on Windows beyond the pull request's checks: the self-test uses a
