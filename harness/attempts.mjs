@@ -63,7 +63,7 @@ export const lastAttempt = (taskId) => readAttempts(taskId).attempts.at(-1) || n
 
 /**
  * Append one attempt. fields: { agent, endLabel ('hand-back'|'owner-only'|'claim-expired'|'done'|'breaker'|'cap'|'merge-conflict' (2.84)),
- * reasonKey, blockers, ownerOnly, mainTip?, laneHead? }. Returns the attempt, or null when the ledger is off.
+ * reasonKey, blockers, ownerOnly, mainTip?, laneHead?, cause? (3.40: env|scope|blocked|train|other), at? }. Returns the attempt, or null when the ledger is off.
  */
 export function recordAttempt(taskId, fields = {}) {
   if (!taskId || attemptsOff()) return null;
@@ -75,7 +75,7 @@ export function recordAttempt(taskId, fields = {}) {
   try {
     return withFileLock('attempts', () => {
       const cur = readAttempts(taskId);
-      const a = { n: (cur.attempts.at(-1)?.n || 0) + 1, at: new Date().toISOString(), agent: fields.agent || null, mainTip, laneHead, endLabel: fields.endLabel || 'hand-back', reasonKey, blockers, ownerOnly, signature: signatureOf({ reasonKey, mainTip, blockers, ownerOnly }) };
+      const a = { n: (cur.attempts.at(-1)?.n || 0) + 1, at: fields.at || new Date().toISOString(), agent: fields.agent || null, mainTip, laneHead, endLabel: fields.endLabel || 'hand-back', ...(fields.cause ? { cause: fields.cause } : {}), reasonKey, blockers, ownerOnly, signature: signatureOf({ reasonKey, mainTip, blockers, ownerOnly }) };
       fs.mkdirSync(ATTEMPTS_DIR(), { recursive: true });
       writeJson(fileOf(taskId), { task: taskId, attempts: [...cur.attempts, a].slice(-KEEP) });
       return a;

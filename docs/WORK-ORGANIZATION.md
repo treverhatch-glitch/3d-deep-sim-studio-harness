@@ -42,6 +42,12 @@ Read `studio/CURRENT_TASK.md`; a clear next step in `IN_PROGRESS` is yours. If i
   (`STUDIO_TASK_MAX_MIN` 240; `STUDIO_TASK_MAX_SESSIONS` 6 and `STUDIO_TASK_MAX_TOKENS` 10M weighted tokens still count) stops, no
   rescue is filed, and `task next`, the supervisor and `task start` skip a queued task (another agent's start of an in-progress one
   needs `--force`).
+- **Why a task was handed back** (3.40): `npm run task -- pause <ID> --note "..." --cause <env|scope|blocked|train|other>` (optional;
+  no flag records nothing). The cause rides on the `task.paused` event (`meta.cause`) and the attempt record. `env` (the environment
+  blocks it: a missing path, worktree or tool) and `scope` (already done, or out of scope) park the task at once ("environment: <first
+  line of the note>"; `npm run task -- unblock <ID>` lets it start again), so no fresh session is sent onto the same wall. Two hand-backs
+  in a row with the same cause other than `other` trip the circuit breaker though the notes differ. A start the launcher refused for a
+  missing lane copy or engine worktree is recorded with cause `env` by the Line Producer pass, without the agent; a second one parks it.
 - **Dependencies**: `npm run task -- after <ID> <T-x>[,<T-y>] | --remove <T-x> | --set <T-x>,<T-y> | --clear` (2.83) edits the
   `--after` list in `studio/task-holds.json` (an id on neither NEXT.md nor DONE.md nor open in `studio/proposed.json` is refused);
   `npm run task -- unblock <ID>` clears a park, a tripped breaker or a time block (`task block <ID> --until <time>`, 2.90). A task

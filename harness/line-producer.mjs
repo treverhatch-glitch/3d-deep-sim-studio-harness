@@ -368,6 +368,18 @@ export async function gatherFacts({ now = Date.now(), dryRun = false, env = proc
     }
     holds = th.readHolds();
   }
+  // 3.40 (e): a start the launcher refused for a missing lane copy or worktree is recorded with cause env (a second parks the task).
+  if (fix) {
+    const { refusalKind, recordRefusal, REFUSAL_CAUSE } = await import('./breaker.mjs');
+    const reset = new Map();
+    for (const e of events) if (e.task && (e.type === 'task.done' || e.type === 'task.unblocked' || (e.type === 'task.hold' && /unparked/.test(e.msg || '')))) reset.set(e.task, e.ts);
+    for (const e of events) {
+      const kind = refusalKind(e);
+      if (!kind || REFUSAL_CAUSE[kind] !== 'env' || !e.task || String(e.ts) <= String(reset.get(e.task) || '')) continue;
+      try { const r = recordRefusal(e.task, kind, e.msg, { at: e.ts, now }); if (r?.parked) fixed.push(logAction({ kind: 'park', task: e.task, what: `parked ${e.task}: ${r.parked}` })); } catch { /* a record, never a blocker */ }
+    }
+    holds = th.readHolds();
+  }
   // Lane copies gone for the train's queue: recreated from the branch (never while a train runs).
   const extraBlocked = [];
   try {
