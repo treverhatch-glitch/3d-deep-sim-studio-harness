@@ -859,6 +859,7 @@ export function pagePlanBlockers({ p, f, now = Date.now(), deps = {} } = {}) {
 export async function engineRoomPass({ now = Date.now(), env = process.env, act = true, f, deps = {} } = {}) {
   const er = await import('./engine-ram.mjs');
   const et = await import('./engine-tracks.mjs');
+  const hj = await import('./heavy-jobs.mjs');
   const ut = await import('./unity-train.mjs');
   const { mainRoot } = await import('./worktree.mjs');
   const root = deps.root || mainRoot();
@@ -871,7 +872,9 @@ export async function engineRoomPass({ now = Date.now(), env = process.env, act 
   let freeGb = Number.isFinite(deps.freeGb) ? deps.freeGb : Number.isFinite(f.rig?.freeRamGb) ? f.rig.freeRamGb : null;
   if (!Number.isFinite(freeGb) && deps.freeGb === undefined) { try { freeGb = (await import('./ram.mjs')).ramCheck({}, env).freeGb; } catch { freeGb = null; } }
   const builders = (f.sessions || []).filter((s) => s.running && s.role === 'builder').length;
-  return er.engineHoldPass({ now, env, act, builders, owner: LINE_AGENT, deps: { root, targets, near, freeGb, push: deps.push ?? f.enginePush?.engine ?? null, ...(deps.holders ? { holders: deps.holders } : {}), ...(deps.heavy ? { heavy: deps.heavy } : {}), readQueue: deps.readQueue || ((e) => ut.readUnityQueue(root, e)), needGb: deps.needGb || ((e) => et.engineFloor(e, { env, root }).gb), emit: deps.emit || ((ev) => { try { emitEvent(ev); } catch {} }) } });
+  const profile = (await import('./heavy-budget.mjs')).machineProfile(root, { env });
+  const hold = (e) => hj.engineHold(e, { env, root, profile });
+  return er.engineHoldPass({ now, env, act, builders, owner: LINE_AGENT, deps: { root, targets, near, freeGb, push: deps.push ?? f.enginePush?.engine ?? null, ...(deps.holders ? { holders: deps.holders } : {}), ...(deps.heavy ? { heavy: deps.heavy } : {}), readQueue: deps.readQueue || ((e) => ut.readUnityQueue(root, e)), needGb: deps.needGb || ((e) => hold(e).gb), needFrom: (e) => (hold(e).measured ? hold(e).from : ''), emit: deps.emit || ((ev) => { try { emitEvent(ev); } catch {} }) } });
 }
 
 // the chain-breaker push

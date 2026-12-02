@@ -85,7 +85,7 @@ export function engineHoldPlan(f, env = process.env) {
     const state = { engine: land.engine, active: false, expiredAt: now };
     return { hold: false, expired: true, cap: null, why: `the ${L} land waited ${max} min (STUDIO_ENGINE_HOLD_MAX_MIN) for ${need} GB free RAM and ${free === null ? 'free RAM is unknown' : `${free} GB is free`}: the hold is released, the land stays queued`, freeGb: free, needGb: need, holders: labels, state };
   }
-  if (enough) return { hold: true, cap: st.scaled ? Math.max(0, st.scaleBase - st.scaled) : null, until, why: `${free} GB free covers the ${L} land's ${need} GB: new verifies wait until it holds its slot`, holders: labels, state: st };
+  if (enough) return { hold: true, cap: st.scaled ? Math.max(0, st.scaleBase - st.scaled) : null, until, why: `${free} GB free covers the ${L} land's ${need} GB${land.needFrom ? ` (${land.needFrom})` : ''}: new verifies wait until it holds its slot`, holders: labels, state: st };
   // Not enough yet: the natural gap if the running verifies are about to finish; else scale down one at a time.
   const typical = Math.max(1, num(env.STUDIO_ENGINE_VERIFY_TYPICAL_MIN, 10));
   const soonMin = Math.max(0, num(env.STUDIO_ENGINE_WAIT_SOON_MIN, 5));
@@ -97,7 +97,7 @@ export function engineHoldPlan(f, env = process.env) {
     st = { ...st, scaled: st.scaled + 1, lastScaleAt: now };
     step1 = `; builder target stepped down to ${Math.max(0, st.scaleBase - st.scaled)} (one at a time, none stopped)`;
   }
-  const why = `${free === null ? 'free RAM unknown' : `${free} GB free`}, the ${L} land needs ${need} GB: new verifies wait${soon ? ` (the running ones are expected to finish within ~${Math.ceil(remaining)} min: waiting for that gap)` : verifies.length ? ` (${verifies.length} running verify(s) still have ~${Math.ceil(remaining)} min)` : ' (no verify is running: other heavy work holds the RAM)'}${step1}`;
+  const why = `${free === null ? 'free RAM unknown' : `${free} GB free`}, the ${L} land needs ${need} GB${land.needFrom ? ` (${land.needFrom})` : ''}: new verifies wait${soon ? ` (the running ones are expected to finish within ~${Math.ceil(remaining)} min: waiting for that gap)` : verifies.length ? ` (${verifies.length} running verify(s) still have ~${Math.ceil(remaining)} min)` : ' (no verify is running: other heavy work holds the RAM)'}${step1}`;
   return { hold: true, cap: st.scaled ? Math.max(0, st.scaleBase - st.scaled) : null, until, why, holders: labels, state: st };
 }
 
@@ -131,7 +131,7 @@ export async function engineHoldPass({ now = Date.now(), env = process.env, act 
     const near = deps.near ? Boolean(await deps.near(t.name)) : false;
     const holdsSlot = holders.some((h) => h?.claim?.engine === t.name);
     if (!(queued || near || holdsSlot)) continue;
-    land = { engine: t.name, label: t.label, queued, near, holdsSlot, needGb: deps.needGb(t.name), push: deps.push === t.name };
+    land = { engine: t.name, label: t.label, queued, near, holdsSlot, needGb: deps.needGb(t.name), needFrom: deps.needFrom ? deps.needFrom(t.name) : '', push: deps.push === t.name };
     if (!holdsSlot) break;
   }
   const plan = engineHoldPlan({ now, land, freeGb: deps.freeGb, holders, builders, prev }, env);

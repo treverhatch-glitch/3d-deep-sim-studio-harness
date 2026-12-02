@@ -55,7 +55,7 @@ export async function selftest296A({ dir, report, tmpRoot }) {
   const csv = (name, { kind, pid = (fakePid += 1), at, gbs, cpu = 5, everyMs = 10000, end = 0, ppid = 1, engine = 'unity' }) => {
     const rows = gbs.map((gb, i) => `${at + i * 60000},20,,,${40},${gb},${cpu},3`).join('\n');
     fs.mkdirSync(sDir, { recursive: true });
-    fs.writeFileSync(path.join(sDir, `${name}.csv`), `# ${JSON.stringify({ v: 1, kind, engine, pid, ppid, at, everyMs })}\nt,availGb,commitUsedGb,commitLimitGb,cpuPct,treeGb,treeCpuPct,procs\n${rows}\n${end === null ? '' : `# end ${JSON.stringify({ at: at + gbs.length * 60000, code: end })}\n`}`);
+    fs.writeFileSync(path.join(sDir, `${name}.csv`), `# ${JSON.stringify({ v: 1, kind, engine, scope: 'whole', pid, ppid, at, everyMs })}\nt,availGb,commitUsedGb,commitLimitGb,cpuPct,treeGb,treeCpuPct,procs\n${rows}\n${end === null ? '' : `# end ${JSON.stringify({ at: at + gbs.length * 60000, code: end })}\n`}`);
   };
   const resetCosts = () => { fs.rmSync(sDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); fs.rmSync(path.join(S, '.studio', 'engine-ram.json'), { force: true }); };
   const H = Date.now() - 6 * 3600000;
@@ -222,7 +222,7 @@ console.log(JSON.stringify({ pairs: e.pairs }));`);
     const pairWait = decide("kind: 'rules', cpuNowPct: 10", { STUDIO_TEST_FREEMEM_MB: String(60 * 1024) });
     const stoppedEv = evs(/^machine\.overlap_stopped$/);
     await guard('2.96 (a14) a pair slower together than alone by more than 10% after 3 runs each (rules: 7 min beside quick, 5 min alone: 40% slower) stops overlapping: one machine.overlap_stopped event with the numbers, and a rules check waits while a quick test runs, saying until when (fails before this fix: overlap was never checked)', () => [
-      Object.keys(R14.pairs || {}).join() === 'quick + rules' && stoppedEv.length === 1 && /7 min beside quick \(3 runs\) and 5 min alone \(3 runs\): 40% slower/.test(stoppedEv[0].msg) && pairWait.decided && !pairWait.ok && pairWait.area === 'pair' && /do not run together until/.test(pairWait.line), JSON.stringify({ R14, ev: stoppedEv, pairWait })]);
+      Object.keys(R14.pairs || {}).join() === 'quick + rules' && stoppedEv.length === 1 && /median of 7 min beside quick \(3 runs\) and 5 min alone \(3 runs\): 40% slower/.test(stoppedEv[0].msg) && pairWait.decided && !pairWait.ok && pairWait.area === 'pair' && /do not run together until/.test(pairWait.line), JSON.stringify({ R14, ev: stoppedEv, pairWait })]);
 
     // ---- 5. show the numbers ----
     const R15 = probe(`import { runningLines, costLines } from ${u('harness/run-cost.mjs')};

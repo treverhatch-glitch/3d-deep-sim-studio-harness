@@ -10,11 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { heavyDir, floorFree, trainBusy, heavyHolders, stopHeavy, stopRefusal, killHolderTree } from './heavy.mjs';
-import { claimOf, JOB_KINDS, totalRamGb } from './heavy-budget.mjs';
+import { claimOf, JOB_KINDS, totalRamGb, reserveGb } from './heavy-budget.mjs';
 import { studioKinds, recordPeak } from './heavy-kinds.mjs';
 import { engineNames, engineFloor, expectedMinutes } from './engine-tracks.mjs';
 import { diskBudget } from './machine.mjs';
-import { machineCfg, readRun, summarize, liveRuns, foldRuns, kindCost } from './run-cost.mjs';
+import { machineCfg, readRun, summarize, liveRuns, foldRuns, kindCost, landP90 } from './run-cost.mjs';
 import { floorGbOf } from './rules-parts.mjs';
 import { startSampler } from './run-sampler.mjs';
 import { pidAlive, spawnedIdentity } from './proc-identity.mjs';
@@ -33,6 +33,19 @@ export function landRunsNow(root, { env = process.env, now = Date.now() } = {}) 
     const mins = c?.minutes || expectedMinutes(r.engine, { root }).minutes;
     return { engine: r.engine, kind: r.kind, nowGb: r.nowGb, peakGb, measured: Boolean(c?.measured), growGb: r1(Math.max(0, peakGb - r.nowGb)), minLeft: mins ? Math.max(1, Math.round(mins - (now - r.at) / 60000)) : null };
   });
+}
+
+/**
+ * 3.40: the RAM an engine land HOLDS for other heavy work: the p90 peak of its kind (5+ runs), at least the floor, at most
+ * the machine's RAM less the reserve; fewer runs: the floor. { gb, from, measured }. The land's own wait stays the floor.
+ */
+export function engineHold(engine, { root, env = process.env, kind = null, profile = null } = {}) {
+  const f = engineFloor(engine, { root, env, kind });
+  const m = f.gb > 0 ? landP90(engine, kind, { root }) : null;
+  if (!m || !(m.gb > f.gb)) return { gb: f.gb, from: f.from, measured: false };
+  const cap = r1((totalRamGb(profile) ?? os.totalmem() / 1024 ** 3) - reserveGb(profile, env));
+  const gb = Math.max(f.gb, Math.min(m.gb, cap));
+  return { gb, measured: true, from: `${m.gb} GB measured, p90 of ${m.n} runs of ${m.kind}${gb < m.gb ? `, capped at the ${cap} GB the machine has beside its reserve` : ''}; floor ${f.gb} GB` };
 }
 
 /** A hold that comes after the budget fits, for one studio job: { area, why } or null. */
@@ -59,10 +72,11 @@ export function studioHold(root, studio, { env = process.env, holders = [], free
     const b = trainBusy(root, engine);
     if (!b.running && !b.n) continue;
     if (holders.some((h) => claimOf(h).engine === engine)) continue;
-    const land = engineFloor(engine, { root, env }).gb;
+    const hold = engineHold(engine, { root, env, profile });
+    const land = hold.gb;
     if (!(land > 0)) continue;
     if (free === null) free = floorFree(0.1, { env, freemem, profile }).freeGb;
-    if (Number.isFinite(free) && free - studio.ramGb < land) return { area: 'train', why: `the ${engine} train goes first: ${b.running ? `train ${b.t?.id || ''} runs` : `${b.n} lane(s) wait for it`} and its land run needs ${land} GB free; this job (${studio.ramGb} GB) would leave ${r1(free - studio.ramGb)} GB` };
+    if (Number.isFinite(free) && free - studio.ramGb < land) return { area: 'train', why: `the ${engine} train goes first: ${b.running ? `train ${b.t?.id || ''} runs` : `${b.n} lane(s) wait for it`} and its land run needs ${land} GB free (${hold.from}); this job (${studio.ramGb} GB) would leave ${r1(free - studio.ramGb)} GB` };
   }
   return null;
 }

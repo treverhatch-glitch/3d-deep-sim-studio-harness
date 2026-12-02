@@ -416,6 +416,7 @@ the land stays queued and `line.engine_hold_expired` says why. The land's own RA
 or the hold's time plus 5 min while the Line is making room. The RAM a land needs is the engine table's floor until a passed sampled run of its kind exists (`.studio/engine-ram.json`, `machine.sample`; with
 `"sample": false` it stays the table; `STUDIO_ENGINE_RAM_RUNS=0` also keeps the table); then the highest peak of that kind's last passed runs plus `STUDIO_ENGINE_RAM_MARGIN_GB` (1.5), never under
 `STUDIO_ENGINE_RAM_MIN_GB` (4). The owner's `STUDIO_UNITY_MIN_FREE_GB` and the lane's tuned `ram-floor` still win.
+What a land HOLDS for others (the Line Producer's engine hold, the train-first check of other heavy work) is the p90 peak of its kind's kept runs when there are 5 or more, never under that floor and never over the machine's RAM less `STUDIO_RESERVE_RAM_GB`; the message says which ("15.5 GB measured, p90 of 12 runs"). The land's own wait before it starts stays the floor.
 
 **Engine first by default (2.81).** A studio with exactly one engine in `studio/game.json` gives that engine the push
 below without anyone switching it on: engine work is the longest and costliest queue (in the crew's first week 16% of 67
