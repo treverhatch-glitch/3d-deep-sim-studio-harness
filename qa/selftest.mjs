@@ -5753,6 +5753,14 @@ if (inShard('selftest-340c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (d): prompts name the agent, read-only git in the own engine lane, futility from logFrom, lesson lines, refresh continues.
+if (inShard('selftest-340d')) {
+  const dir = copyRepo();
+  const { selftest340D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340d.mjs')).href);
+  await selftest340D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (q): a lane's own changed tests run by name with the queue at hand-in (queueTests); crowded files named.
 if (inShard('selftest-330q')) {
   const dir = copyRepo();

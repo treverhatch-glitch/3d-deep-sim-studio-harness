@@ -206,8 +206,8 @@ export function nextCommand(f) {
   const id = f.task;
   const red = (f.gates || []).find((g) => !g.ok);
   if (red) return `fix ${red.id}${f.log ? ` (log: ${f.log})` : ''}, then npm run verify -- --only ${red.id}, then npm run verify`;
-  if (f.gates?.length && (f.commits?.total || 0) > 0) return `node harness/task.mjs done ${id} --agent $STUDIO_LOCK_OWNER --check, then node harness/task.mjs done ${id} --agent $STUDIO_LOCK_OWNER`;
-  if (f.gates?.length) return `commit the work (nothing committed since the task started), then node harness/task.mjs done ${id} --agent $STUDIO_LOCK_OWNER --check`;
+  if (f.gates?.length && (f.commits?.total || 0) > 0) return `node harness/task.mjs done ${id} --agent <you> --check, then node harness/task.mjs done ${id} --agent <you>`;
+  if (f.gates?.length) return `commit the work (nothing committed since the task started), then node harness/task.mjs done ${id} --agent <you> --check`;
   if ((f.commits?.total || 0) > 0 || (f.total || 0) > 0) return 'npm run verify (in the foreground)';
   return `node harness/task.mjs show ${id} (nothing changed or verified yet: start from the brief)`;
 }

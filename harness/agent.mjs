@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import { postAsk } from './ask-post.mjs';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { allowedToolsList } from './allowlist.mjs';
+import { allowedToolsList, deniedToolsList } from './allowlist.mjs';
 import { fillCommand, localizeCommand, launchPlan, spawnPlan, spawnAgentSync, describePlan, resolveCommand, envValue } from './launch.mjs';
 import { pinKickoff } from './task-pin.mjs';
 import { agyAllowHint, noteAgyHint, allowCli, agyStudioSettings, AGY_SHELL_RULES, writeAgyLaneRules, agyReachRules, writeAgySessionSettings } from './agy-allow.mjs';
@@ -36,6 +36,7 @@ import { taskType } from './done-check.mjs';
 import { listLocks, release, claim, renewOwner, tooBroad, holderGone } from './lock.mjs';
 import { AGY_STREAM_FLAGS, agyStreamOn, agyStreamWanted, userLine, driveAgyStream, taskStillOpen, streamFailure, readStreamRecord, writeStreamRecord, streamRecordHolds, STREAM_RECORD } from './agy-stream.mjs';
 import { savePatch } from './wip.mjs';
+import { PLANNING_ROLES } from './planning-roles.mjs';
 import { laneList, laneEntries, readHolds, laneOf, cooldown, inAnyTrain, stackFor, recordStack } from './task-hold.mjs';
 import { regionOnlyFiles } from './lane-regions.mjs';
 import { engineLaunch, syncEngineTarget, engineWork, targetMergeCommand, engineTask, isEngineRole } from './engine-tracks.mjs';
@@ -286,8 +287,9 @@ export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], a
       const bypass = process.env.STUDIO_CLAUDE_BYPASS === '1' && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'));
       // harness/allowlist.mjs: the same list the kickoff prints; each pattern is its own argument after the flag.
       const allowed = allowedToolsList({ engineDir, role }); // an engine pass may git add / commit in its own worktree; 2.99 (D): role-limited studio entries
+      const denied = deniedToolsList({ engineDir });
       const ceiling = sessionLimits().ceilingTurns;
-      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : [])], stdin: prompt };
+      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : [])], stdin: prompt };
     }
     case 'codex': {
       // In a frozen test clone, Codex's sandbox can't write .git or bind 127.0.0.1 on macOS; the clone itself is the boundary.
@@ -736,6 +738,9 @@ export function refreshDidNoWork({ outcome = null, handed = [], flag = null } = 
   return !outcome.done && !((Number(outcome.commits) || 0) + (Number(outcome.engineCommits) || 0));
 }
 
+/** How many files a saved hand-back patch (studio/wip/…patch, relative to the repo) changes. */
+const dirtyFilesOf = (patch) => { try { return (fs.readFileSync(path.join(REPO_ROOT, patch), 'utf8').match(/^diff --git /gm) || []).length; } catch { return 0; } };
+
 /** After an agent exits: record it, and if it died holding work, hand the work back cleanly. */
 export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, model, cmd = null, exit = {}, followUps = 0, nudges = 0, aider = null }) {
   const agyLine = tool === 'agy' ? agyStopLine(usageLog ?? log) : null;
@@ -857,7 +862,7 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
       const cwd = copyDir && fs.existsSync(copyDir) ? copyDir : REPO_ROOT;
       const gl = spawnSync('git', ['log', `--since=${t0}`, '--grep', oTask, '--format=%h'], { windowsHide: true, cwd, encoding: 'utf8' });
       const commits = gl.status === 0 ? gl.stdout.split('\n').filter(Boolean).length : 0;
-      outcome = sessionOutcome({ agent, task: oTask, startedAt: t0, events: readRecentEvents(20000), commits: Math.max(commits, Number(engineOf[oTask]?.commits) || 0, finished.includes(oTask) ? 1 : 0), counts: !stop && !capped && !limit && !trouble && !reasoningOnly && !launchFail && !agyDenied });
+      outcome = sessionOutcome({ agent, task: oTask, startedAt: t0, events: readRecentEvents(20000), commits: Math.max(commits, Number(engineOf[oTask]?.commits) || 0, finished.includes(oTask) ? 1 : 0), counts: !stop && !capped && !limit && !trouble && !reasoningOnly && !launchFail && !agyDenied, refreshed: capped, dirtyFiles: capped ? dirtyFilesOf(handed.find((h) => h.task === oTask)?.patch) + (engineOf[oTask]?.dirty || []).length : 0 });
       if (outcome && engineOf[oTask]?.dir) outcome = { ...outcome, engine: engineOf[oTask].engine, engineCommits: engineOf[oTask].commits, engineDirty: (engineOf[oTask].dirty || []).length };
       if (outcome && (finished.includes(oTask) || queuedForTrain.includes(oTask))) outcome = { ...outcome, done: true, noWork: false, stuck: false, why: '', ...(queuedForTrain.includes(oTask) ? { queuedForTrain: true } : {}) };
       else if (outcome && aider && aider.result !== 'queued' && aider.result !== 'done') outcome = { ...outcome, why: `the launcher claimed ${oTask} for aider; ${aider.line}` };
@@ -1021,7 +1026,7 @@ export function refreshRule({ oneTask = false, task = null, role = null, model =
   // The role's own refresh point (harness/session-cap.mjs contextPoint).
   const l = sessionLimits(process.env, { role, model });
   const id = task || '<ID>';
-  return `\nThe studio's files are the memory, not this chat: commit as you go, so the work survives the session.${oneTask ? ' Do this one task, finish it (task done) or hand it back, then stop; a fresh session starts for the next task.' : ''}${l.ceilingTurns ? ` The launcher ends a session at ${l.ceilingTurns} turns and a fresh one continues from your commits and your last note, so a long task is best handed on at a natural breakpoint: commit, then \`node harness/task.mjs pause ${id} --note "${HANDOFF_TEMPLATE}"\` and stop.` : ` Handing a task on: commit, then \`node harness/task.mjs pause ${id} --note "${HANDOFF_TEMPLATE}"\` and stop; a fresh session continues from that note.`} Mid-debug with a live repro you don't want to lose? \`npm run session -- exception "<repro>"\` tells the Director and Producer you are staying on it; they may check in.\n`;
+  return `\nThe studio's files are the memory, not this chat: commit as you go, so the work survives the session.${PLANNING_ROLES.has(role) ? '' : ' Commit a small checkpoint whenever a unit of work stands (it need not be the last): a refresh can come at any time, and uncommitted work costs the next session a re-read.'}${oneTask ? ' Do this one task, finish it (task done) or hand it back, then stop; a fresh session starts for the next task.' : ''}${l.ceilingTurns ? ` The launcher ends a session at ${l.ceilingTurns} turns and a fresh one continues from your commits and your last note, so a long task is best handed on at a natural breakpoint: commit, then \`node harness/task.mjs pause ${id} --note "${HANDOFF_TEMPLATE}"\` and stop.` : ` Handing a task on: commit, then \`node harness/task.mjs pause ${id} --note "${HANDOFF_TEMPLATE}"\` and stop; a fresh session continues from that note.`} Mid-debug with a live repro you don't want to lose? \`npm run session -- exception "<repro>"\` tells the Director and Producer you are staying on it; they may check in.\n`;
 }
 
 /**
@@ -1113,13 +1118,13 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
     // studio/PITFALLS.md is written by agents and people: last, in the marked block, never among the rules. It stays in the
     // stable part (only the lines for all and for this role), so the prompt cache holds.
     + pitfallsForPrompt(role));
-  const volatile = `You are ${agent} (role \`${role}\`), running on ${model}. $STUDIO_LOCK_OWNER is ${agent} and $STUDIO_AGENT_MODEL is ${model} in your shell.\n`
+  const volatile = `You are ${agent} (role \`${role}\`), running on ${model}. Your agent name is ${agent} and your model is ${model}: write them where the commands above say <you> or <model> (\`--agent\`, \`--owner\`), never a \`$\` variable.\n`
     + kickTail
     + (task ? `\nStart with ${task}: node harness/task.mjs start ${task} --agent ${agent} --model ${model}\n` : '')
     + (lane ? `\nYour lane is \`${lane}\` (claimed for you): edit files only under it. Work outside it goes to the Producer as a task.\n` : '')
     + (engineLane?.note ? `\n${engineLane.note}\n` : '')
     + (copy?.reused ? `\nThis copy is the one the last session under your name used (it ended and you take over): its commits and any uncommitted changes are still here. A patch the hand-back names is a copy of those changes: don't apply it again.\n` : '')
-    + (copy ? `\nYou work in your own copy of the repo (\`.lanes/${agent}\`, branch \`${copy.branch}\`): other agents' unfinished work can't reach your tests, and yours can't reach theirs. \`studio/\` and \`.studio/\` are shared with everyone. Commit your work as you go; \`task done\` adds your commits to the studio's branch once your checks pass (it rebases first and tells you if anything conflicts). Uncommitted work never leaves your copy.${copy.mixed ? ` MIXED LANE NOT MERGED: ${copy.mixed.line}` : ''}${copy.laneless ? ' Your task has no lane: claim the folders you edit (node harness/lock.mjs claim path:<dir> --owner $STUDIO_LOCK_OWNER) as usual.' : ''}\n` : '')
+    + (copy ? `\nYou work in your own copy of the repo (\`.lanes/${agent}\`, branch \`${copy.branch}\`): other agents' unfinished work can't reach your tests, and yours can't reach theirs. \`studio/\` and \`.studio/\` are shared with everyone. Commit your work as you go; \`task done\` adds your commits to the studio's branch once your checks pass (it rebases first and tells you if anything conflicts). Uncommitted work never leaves your copy.${copy.mixed ? ` MIXED LANE NOT MERGED: ${copy.mixed.line}` : ''}${copy.laneless ? ' Your task has no lane: claim the folders you edit (node harness/lock.mjs claim path:<dir> --owner ${agent}) as usual.' : ''}\n` : '')
     + refreshRule({ oneTask, task, role, model })
     // A session started on a task works only that task (harness/task-pin.mjs; task start/done refuse others).
     + (task ? pinKickoff(task) : '')

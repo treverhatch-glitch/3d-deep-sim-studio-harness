@@ -123,7 +123,14 @@ export function logWeightedTokens(text, w = cacheReadWeight()) {
   }
   return Math.round(tin + tout + cache * w);
 }
-const readLogTokens = (s) => { try { return logWeightedTokens(fs.readFileSync(path.resolve(REPO_ROOT, s.log), 'utf8')); } catch { return 0; } };
+// The log is appended to across sessions under one agent name: this session's part starts at its logFrom (3.40).
+export const readLogTokens = (s) => {
+  try {
+    const buf = fs.readFileSync(path.resolve(REPO_ROOT, s.log));
+    const from = Number(s.logFrom) || 0;
+    return logWeightedTokens((from > 0 && from <= buf.length ? buf.subarray(from) : buf).toString('utf8'));
+  } catch { return 0; }
+};
 
 /**
  * One pass. sessions: the launcher's session records (running ones are checked); events: the log; pause(agent, note):
