@@ -97,6 +97,7 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   answers a tree it did not check. `rules show` names the last outcome: `used` (same tree) or `lent` (how many shard
   greens went to the next train). A red ahead is only a red for that tree: it hands nobody back.
   Event `task.train.<x>.rules_ahead` (`started`, `kept-green`, `kept-red`, `dropped`); `train status` shows it running.
+  3.40 (measure only): a dropped check ahead writes the shard greens it finished (shard, key, seconds) to `.studio/engine/<x>-ahead-dropped.json`, which no gate or cache lookup reads. The next shard check, once it has decided which shards run, emits `engine.rules.ahead_missed` { shards, seconds, of, dropped }: how many of its shards had a key in that file and the seconds they took; they still run.
   2.95: when it does not start (memory, the land run ended first, no rules check) the event says `not-started` and why.
   2.97: with `ahead` on, every land run logs that it started or one line saying why not (the rules green was not
   used and why, no lane waits, already tried, a second gate). `npm run engine -- rules show` prints `ahead` on or off

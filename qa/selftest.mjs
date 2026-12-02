@@ -5666,6 +5666,14 @@ if (inShard('selftest-331e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (m): what a dropped check ahead would have saved the next rules check (measure only).
+if (inShard('selftest-340m')) {
+  const dir = copyRepo();
+  const { selftest340M } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340m.mjs')).href);
+  await selftest340M({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.31 (c): an alone lane does not cut the batch; a cancel that cannot read the process list still ends the train.
 if (inShard('selftest-331c')) {
   const dir = copyRepo();
