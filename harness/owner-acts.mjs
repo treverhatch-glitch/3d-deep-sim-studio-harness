@@ -35,6 +35,47 @@ export const OWNER_ONLY = Object.freeze([
     rx: /\bbeta(?: mode)? off\b|\bturn(?:s|ing)? (?:off beta|beta(?: mode)? off)\b|\bend(?:s|ing)? beta mode\b/i }),
 ]);
 
+/**
+ * 3.40 (g): what no stand-in decides (beta agents and roles, outside signers, the owner proxy), whatever the decision
+ * (release, protected, force, a config proposal): only the owner's key. Paths a lane or approval changes; keys of
+ * studio/game.json a config proposal sets (a raise only, for the time limits); quarantines past 3 at once or 72 h.
+ */
+export const STAND_IN_NEVER = Object.freeze(['studio/protected.json', 'studio/beta.json', 'studio/keys/**', 'studio/gates.json',
+  'game/*/studio.gates.json', 'web/*/studio.gates.json', 'studio/policy.json', 'studio/delegation.json', 'studio/overseer.json',
+  'studio/tools.json', 'studio/allowlist.json', 'studio/secrets-allow.json', 'studio/triggers.json', '.github/workflows/**',
+  'scripts/hooks/**', 'qa/regressions/**', 'harness/**', 'scripts/**', 'qa/*.mjs']);
+export const STAND_IN_NEVER_KEYS = Object.freeze([['land'], ['exits'], ['rules', 'test'], ['rules', 'landGate']]);
+export const STAND_IN_NEVER_RAISE = Object.freeze(['timeoutMin', 'fullLandHours', 'fullLandMaxHours']);
+export const STAND_IN_QUARANTINE = Object.freeze({ max: 3, hours: 72 });
+const globRx = (g) => new RegExp(`^${g.split('**').map((p) => p.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('.*')}$`, 'i');
+const NEVER_RX = STAND_IN_NEVER.map(globRx);
+const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x)) ?? 'undefined';
+const at = (o, segs) => segs.reduce((c, s) => (c && typeof c === 'object' ? c[s] : undefined), o);
+/** The first path on the never-list among `paths`, or null. */
+export const standInNeverPath = (paths = []) => [].concat(paths).map((p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '')).find((p) => p && NEVER_RX.some((rx) => rx.test(p))) || null;
+/**
+ * The first never-key a config change touches, or null: `set` [{ file, segs, value, before }] (before: the value at
+ * segs on main now). A parent key (engines, engines.<x>) counts when the never-keys under it change.
+ */
+export function standInNeverKey(set = []) {
+  for (const c of set) {
+    if (String(c?.file || '').replace(/\\/g, '/') !== 'studio/game.json' || c.segs?.[0] !== 'engines') continue;
+    const engines = c.segs.length === 1 ? [...new Set([...Object.keys(c.before || {}), ...Object.keys(c.value || {})])] : [c.segs[1]];
+    for (const x of engines) {
+      const k = c.segs.length === 1 ? ['engines', x] : c.segs;
+      const b = c.segs.length === 1 ? c.before?.[x] : c.before;
+      const v = c.segs.length === 1 ? c.value?.[x] : c.value;
+      const sub = (n) => { const full = ['engines', x, ...n]; const r = full.length >= k.length ? full.slice(k.length) : null; return r && k.every((s, i) => s === full[i]) ? [at(b, r), at(v, r)] : full.every((s, i) => s === k[i]) ? [b, v] : null; };
+      for (const n of STAND_IN_NEVER_KEYS) { const s = sub(n); if (s && stable(s[0]) !== stable(s[1])) return `studio/game.json engines.${x}.${n.join('.')}`; }
+      for (const n of STAND_IN_NEVER_RAISE) { const s = sub([n]); if (s && s[1] !== undefined && !(Number(s[1]) <= Number(s[0]))) return `studio/game.json engines.${x}.${n} (a raise)`; }
+    }
+  }
+  return null;
+}
+/** A quarantine add past the stand-in's limits: why, or null. `count`: tests in force with this one; `until`: ISO. */
+export const standInNeverQuarantine = ({ count = 0, until = null, now = Date.now() } = {}) => (count > STAND_IN_QUARANTINE.max ? `more than ${STAND_IN_QUARANTINE.max} quarantined tests at once (${count})` : until && Date.parse(until) - now > STAND_IN_QUARANTINE.hours * 3600000 ? `a quarantine more than ${STAND_IN_QUARANTINE.hours} h ahead (until ${String(until).slice(0, 16)})` : null);
+export const standInNeverWhy = (hit) => `owner key only: ${hit} (harness/owner-acts.mjs STAND_IN_NEVER: no stand-in decides it, beta mode, an outside signer and the owner proxy included)`;
+
 /** Every delegation action name on the list (the owner proxy and beta mode never cover these). */
 export const OWNER_ONLY_ACTIONS = Object.freeze([...new Set(OWNER_ONLY.flatMap((o) => o.actions))]);
 

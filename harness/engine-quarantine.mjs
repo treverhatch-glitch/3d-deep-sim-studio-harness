@@ -143,13 +143,19 @@ const parseUntil = (v, now) => {
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
 };
 
-/** Who may add: an owner-level (protected) decision; never a worker, never without --by. { ok, why }. */
+/**
+ * Who may add: an owner-level (protected) decision; never a worker, never without --by. { ok, why, standIn }. 3.40 (g):
+ * standIn: a launched Producer/Director session, a beta agent or outside signer, or the owner proxy (owner-acts.mjs limits).
+ */
 async function mayAdd({ by, env, root }) {
   const pm = await import('./permission.mjs');
   if (!by) return { ok: false, why: 'say who adds it: --by <name>' };
   if (pm.WORKER_NAME.test(by) || pm.WORKER_NAME.test(String(env.STUDIO_LOCK_OWNER || ''))) return { ok: false, why: `a worker (${pm.WORKER_NAME.test(by) ? by : env.STUDIO_LOCK_OWNER}) never quarantines a test: hand the task back with a note naming the test, and ask the owner` };
-  const d = pm.mayDecide('protected', pm.actorOf({ env, root }), { root });
-  return d.ok ? { ok: true } : { ok: false, why: `quarantine is an owner-level engine setting: ${d.why}` };
+  const actor = pm.actorOf({ env, root });
+  const d = pm.mayDecide('protected', actor, { root });
+  if (!d.ok) return { ok: false, why: `quarantine is an owner-level engine setting: ${d.why}` };
+  const standIn = actor.tier !== 'outside' || pm.standInMay('protected', { by, env, root }).ok || Boolean(pm.ownerStandInRole({ by, env }));
+  return { ok: true, standIn };
 }
 
 export async function addQuarantine(root, engine, { test, why, until, task, by, env = process.env, now = Date.now() } = {}) {
@@ -162,7 +168,11 @@ export async function addQuarantine(root, engine, { test, why, until, task, by, 
   if (u === undefined) return { ok: false, message: `--until ${until}: an ISO time or a span such as 12h or 3d` };
   const live = activeQuarantine(root, engine, now).filter((e) => e.test !== test);
   if (live.length >= max) return { ok: false, message: `Refused: ${live.length} test(s) are quarantined already (engines.${engine}.quarantineMax ${max}): lift one first` };
-  const cap = new Date(now + days * DAY).toISOString();
+  // 3.40 (g): a stand-in's quarantine: at most 3 in force and 72 h ahead (no --until: 72 h); more is the owner's key only.
+  const { standInNeverQuarantine, standInNeverWhy, STAND_IN_QUARANTINE } = await import('./owner-acts.mjs');
+  const cap = new Date(now + (may.standIn && !u ? Math.min(days * 24, STAND_IN_QUARANTINE.hours) * 3600000 : days * DAY)).toISOString();
+  const over = may.standIn ? standInNeverQuarantine({ count: live.length + 1, until: u && u < cap ? u : cap, now }) : null;
+  if (over) return { ok: false, message: `Refused: ${standInNeverWhy(over)}` };
   const e = { test, by, why: String(why).slice(0, 300), at: new Date(now).toISOString(), until: u && u < cap ? u : cap, ...(task ? { task } : {}) };
   writeList(root, engine, [...listOf(cfg).filter((x) => x.test !== test), e]);
   emitEvent({ type: 'engine.quarantine.added', agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: `${by} quarantined ${test} until ${e.until.slice(0, 16)}${task ? ` (until ${task} lands)` : ''}: ${e.why}. Its red judges no lane meanwhile.`.slice(0, 600), meta: { engine, entry: e } });

@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { fileUrlIn as u, gEnvOf, gitEolLfUserOf, guardOf, nodeCwd180Of, out, writeIn } from './kit.mjs';
+import { fileUrlIn as u, gEnvOf, gitEolLfUserOf, guardOf, nodeCwd180Of, out, writeIn, signedBeta } from './kit.mjs';
 
 export async function selftest279C({ dir, report, tmpRoot, root }) {
   const harnessRoot = root || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,7 +28,8 @@ export async function selftest279C({ dir, report, tmpRoot, root }) {
   let n = 0;
   const node = nodeCwd180Of(ident);
   const probe = (cwd, code, env) => { const f = path.join(cwd, `.probe-279c-${++n}.mjs`); fs.writeFileSync(f, code); const r = node(cwd, [f], env); fs.rmSync(f, { force: true }); const l = String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop(); let j = null; try { j = JSON.parse(l); } catch {} return { ...r, j }; };
-  const PROT = 'qa/controls-check.mjs';
+  // 3.40 (g): a protected file that is not on the stand-ins' never-list (qa/*.mjs is: harness/owner-acts.mjs).
+  const PROT = 'cartridges/example-sim/qa.mjs';
   const BETA_AT = '2026-11-05T01:00:00.000Z';
   const events = (S) => { try { return fs.readFileSync(path.join(S, '.studio', 'events-279c.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
   const decisions = (S) => { try { return fs.readFileSync(path.join(S, '.studio', 'decisions.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -41,9 +42,9 @@ export async function selftest279C({ dir, report, tmpRoot, root }) {
     for (const rel of ['.studio', 'studio/approvals', 'studio/keys', 'studio/beta.json', 'studio/asks', 'studio/delegation.json', 'studio/task-holds.json', '.env']) fs.rmSync(path.join(S, rel), { recursive: true, force: true });
     writeIn(S, '.studio/events-279c.jsonl', '');
     writeIn(S, '.gitignore', `${fs.existsSync(path.join(dir, '.gitignore')) ? fs.readFileSync(path.join(dir, '.gitignore'), 'utf8') : ''}\n/.lanes/\n/.studio/\n.env\n`);
-    const { publicKey } = crypto.generateKeyPairSync('ed25519');
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
     writeIn(S, 'studio/keys/owner-ed25519.pub.pem', publicKey.export({ type: 'spki', format: 'pem' }));
-    writeIn(S, 'studio/beta.json', `${JSON.stringify({ on: true, by: 'pat', at: BETA_AT, why: 'beta for the selftest', agents: ['opus-1'], roles: ['producer', 'director'] }, null, 2)}\n`);
+    writeIn(S, 'studio/beta.json', `${JSON.stringify(signedBeta({ on: true, by: 'pat', at: BETA_AT, why: 'beta for the selftest', agents: ['opus-1'], roles: ['producer', 'director'] }, privateKey), null, 2)}\n`);
     g(S, 'init', '-q', '-b', 'main'); g(S, 'config', 'core.autocrlf', 'false'); g(S, 'config', 'core.eol', 'lf');
     g(S, 'config', 'user.name', 't'); g(S, 'config', 'user.email', 't@example.invalid');
     g(S, 'add', '-A'); g(S, 'commit', '-qm', 'studio, owner key, beta on', '--no-verify');

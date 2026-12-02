@@ -318,6 +318,18 @@ started, or an unreadable proposal, hands the lane back. A protected file in it 
 proposal <ID> --note "…"` applies that part. Until then it stays in the file (`"held"`) and `npm run task -- train config <ID> [--by
 <name>]` applies it once settled. Nothing is dropped silently.
 
+3.40 (g): the protected part lands only after a **fresh verify of the tree with it applied**. The train lands the lanes first
+(their own verify stands for their code), then, outside the land lock, makes the config commit, checks it out in a train copy
+whose `studio/` is that commit's own (not the main checkout's link) and runs the verify the train runs for a lane there (scoped to the files the commit changes); a record of the lane's tree
+from before the change never counts, and a verify that ran no gate (all cached, skipped or not run) doesn't either. Green:
+main moves to the config commit. Red: the protected part stays held (`config.held`, naming the failing gate) and the rest of
+the proposal lands. The protected gate's red on exactly the config commit's own files is not counted (the proposal's
+approval or release decided them; the event's `verify.note` says so). `npm run task -- train config <ID>` runs the same
+verify; the one-lane `task done` path holds the protected part for it. It costs one more verify per landing that changes a
+protected config file; a lane with no proposal, or one that changes no protected file, gets no extra verify.
+`config.applied` carries `meta.before` (the old value of every key it set, `null` when unset) and `meta.verify` ({ gates,
+ran }), so one proposal puts the old values back. A stand-in never decides the never-list keys (docs/SECURITY.md, Beta mode).
+
 ## Heavy work shares the machine by budget
 
 Full verifies, Unity editor runs, browser playtests, Blender previews and asset round trips take the `machine:heavy` lock

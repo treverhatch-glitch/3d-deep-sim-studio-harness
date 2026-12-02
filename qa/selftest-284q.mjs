@@ -14,7 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fileUrlOf as fileUrlRelSOf, fwd, gEnvExtraOf, gitStdioOf, guardCap3500Of, out, readJsonFile as readJson, tailOf, writeIn as write } from './kit.mjs';
+import { fileUrlOf as fileUrlRelSOf, fwd, gEnvExtraOf, gitStdioOf, guardCap3500Of, out, readJsonFile as readJson, tailOf, writeIn as write, signedBeta } from './kit.mjs';
 
 export async function selftest284Q({ dir, root, report, tmpRoot }) {
   const harnessRoot = root || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,7 +47,7 @@ export async function selftest284Q({ dir, root, report, tmpRoot }) {
   fs.writeFileSync(KEY, privateKey.export({ type: 'pkcs8', format: 'pem' }));
   write(S, 'studio/keys/owner-ed25519.pub.pem', publicKey.export({ type: 'spki', format: 'pem' }));
   const BETA_ON = { on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['overseer-1'], roles: ['producer', 'director'] };
-  write(S, 'studio/beta.json', `${JSON.stringify(BETA_ON, null, 2)}\n`);
+  write(S, 'studio/beta.json', `${JSON.stringify(signedBeta(BETA_ON, privateKey), null, 2)}\n`);
   write(S, '.gitignore', `${fs.existsSync(path.join(dir, '.gitignore')) ? fs.readFileSync(path.join(dir, '.gitignore'), 'utf8') : ''}\n/.lanes/\n/.studio/\n.env\n`);
   write(S, '.env', 'STUDIO_OUTSIDE_SIGNERS=signer-1\n');
   const ev = path.join(S, '.studio', 'events-284q.jsonl');
@@ -165,7 +165,8 @@ console.log(JSON.stringify({ a: a.argv, b: b.argv }));`);
   // ---- c. protected-file approvals, their own change included ----
   {
     const res = {};
-    for (const [who, file] of [['overseer', 'studio/gates.json'], ['signer', 'studio/bible/controls.json']]) {
+    // 3.40 (g): studio/gates.json is on the stand-ins' never-list (harness/owner-acts.mjs); the overseer's file is another protected one.
+    for (const [who, file] of [['overseer', 'studio/bench/selftest-284q.json'], ['signer', 'studio/bible/controls.json']]) {
       g(S, 'checkout', '-q', 'main');
       g(S, 'checkout', '-q', '-B', `feat/self-${who}`);
       const j = readJson(path.join(S, file)) || {};
@@ -245,7 +246,7 @@ const lines = await bm.betaDigestLines({ events: evs, root: ${JSON.stringify(S)}
 console.log(JSON.stringify({ lines }));`);
     const L = (d.lines || []).join('\n');
     await guard('2.84 (q) the daily digest\'s beta section lists the stand-ins\' beta.use events (release, force, protected, crew-resume) and calls a self-approval out in plain words ("approved its own change to <file>") (fails before this fix: the digest read only delegation.used events)', () => [
-      /overseer-1/.test(L) && /signer-1/.test(L) && /approved its own change to studio\/gates\.json/.test(L) && /SELF-APPROVED/.test(L) && /release/.test(L), L.slice(0, 3000) || JSON.stringify(d)]);
+      /overseer-1/.test(L) && /signer-1/.test(L) && /approved its own change to studio\/bench\/selftest-284q\.json/.test(L) && /SELF-APPROVED/.test(L) && /release/.test(L), L.slice(0, 3000) || JSON.stringify(d)]);
   }
 
   // ---- the upgrade keeps beta mode on ----

@@ -14,7 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fileUrlIn as u, gEnvOf, gitEolLfOf, guardOf, out, readJsonl as events, writeIn } from './kit.mjs';
+import { fileUrlIn as u, gEnvOf, gitEolLfOf, guardOf, out, readJsonl as events, writeIn, signedBeta } from './kit.mjs';
 
 export async function selftest2771({ dir, run, report, tmpRoot, root }) {
   const harnessRoot = root || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -92,15 +92,16 @@ console.log(JSON.stringify({
   // ---- B-103: a beta-mode approval of a config proposal is applied ----
   {
     const { S, env } = studio('cfg');
-    const { publicKey } = crypto.generateKeyPairSync('ed25519');
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
     writeIn(S, 'studio/keys/owner-ed25519.pub.pem', publicKey.export({ type: 'spki', format: 'pem' }));
     writeIn(S, 'studio/protected.json', `${JSON.stringify({ globs: ['studio/locked-2771.json'] }, null, 2)}\n`);
     writeIn(S, 'studio/locked-2771.json', `${JSON.stringify({ limit: 1 }, null, 2)}\n`);
     const at = new Date().toISOString();
-    writeIn(S, 'studio/beta.json', `${JSON.stringify({ on: true, by: 'the-owner', at, agents: ['opus-1'] }, null, 2)}\n`);
+    writeIn(S, 'studio/beta.json', `${JSON.stringify(signedBeta({ on: true, by: 'the-owner', at, agents: ['opus-1'] }, privateKey), null, 2)}\n`);
     g(S, 'add', '-A'); g(S, 'commit', '-qm', 'studio: owner key, protected file, beta on', '--no-verify');
     const r = probe(S, `import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 import { landConfig, protectedPart, protectedGlobsAt, proposalRel } from ${u(S, 'harness/config-proposal.mjs')};
+const okVerify = () => ({ ok: true, gates: ['stub'], ran: 1 }); // 3.40 (g): a green verify of the applied tree
 const root = process.cwd();
 const g = (...a) => spawnSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: root, encoding: 'utf8', windowsHide: true });
 const changes = [{ file: 'studio/locked-2771.json', set: { limit: 9 } }];
@@ -109,12 +110,12 @@ fs.mkdirSync(path.join(root, 'studio-proposals'), { recursive: true });
 fs.writeFileSync(path.join(root, proposalRel('T-971')), JSON.stringify({ changes, why: 'raise the limit for the test' }, null, 2) + '\\n');
 g('add', '-A'); g('commit', '-qm', 'T-971 lands its proposal', '--no-verify');
 const ff = (r, main, sha) => { const m = g('merge', '--ff-only', '-q', sha); return { ok: m.status === 0, message: m.stderr }; };
-const before = landConfig(root, { task: 'T-971', main: 'main', ff, by: 'train' });
+const before = landConfig(root, { task: 'T-971', main: 'main', ff, by: 'train', verify: okVerify });
 const beta = JSON.parse(fs.readFileSync(path.join(root, 'studio/beta.json'), 'utf8'));
 fs.mkdirSync(path.join(root, 'studio/approvals'), { recursive: true });
 fs.writeFileSync(path.join(root, 'studio/approvals/proposal-T-971.json'), JSON.stringify({ approval: { kind: 'proposal', task: 'T-971', change: part.hash, changes: part.changes, by: 'opus-1', note: 'beta-mode approval of the limit', at: new Date().toISOString(), recordedBy: 'opus-1', via: 'beta agent' }, signature: null, beta: { by: beta.by, at: beta.at } }, null, 2) + '\\n');
 g('add', '-A'); g('commit', '-qm', 'approval of T-971 (beta mode)', '--no-verify');
-const after = landConfig(root, { task: 'T-971', main: 'main', ff, by: 'train' });
+const after = landConfig(root, { task: 'T-971', main: 'main', ff, by: 'train', verify: okVerify });
 const locked = JSON.parse(g('show', 'HEAD:studio/locked-2771.json').stdout);
 console.log(JSON.stringify({ beforeHeld: before?.held?.map((h) => h.why.slice(0, 80)), afterOk: after?.ok, applied: after?.applied, decision: after?.decision, limit: locked.limit }));
 `, env);

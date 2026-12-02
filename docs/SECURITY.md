@@ -52,6 +52,34 @@ the owner's. The action names `delete` and `wipe` are refused to every stand-in.
   signer, `self` for an approval of one's own change), listed in the daily digest's beta section with self-approvals marked
   "SELF-APPROVED". A harness update (`npm run upgrade -- --merge`) keeps `studio/beta.json` as the studio had it and says
   whether beta mode was on before and is on after.
+- 3.40 (g), the owner's decisions (no time limit on beta mode):
+  - **A valid signature.** In a studio with an owner key, beta mode is on only when `studio/beta.json` carries the owner key's
+    signature over exactly what it says (`on`, `by`, `at`, `why`, `agents`, `roles`). A file edited after signing (an agent
+    added), or an unsigned one, reads as off; `npm run beta -- status` says why ("the signature does not match the file: it
+    was edited after signing"), and one `beta.invalid` event is written per content of such a file. The owner proxy has no key,
+    so where an owner key exists it no longer turns beta mode on; the owner runs `npm run beta -- on` where the key is. A
+    studio with no owner key: as before (the owner proxy's recorded yes, or a person's commit).
+  - **`--roles none|producer,director`** (default both, as before): with `--roles none` launched Producer/Director sessions
+    do not act as the owner; only the named outside agents do.
+  - **Always protected**: `studio/beta.json`, `studio/protected.json` and `studio/keys/**` stay protected whatever the
+    studio's own `studio/protected.json` lists (`harness/approve.mjs ALWAYS_PROTECTED`).
+  - **What no stand-in decides** (`STAND_IN_NEVER` in `harness/owner-acts.mjs`, next to the owner's own acts). A beta agent, a
+    beta role, an outside signer or the owner proxy is refused ("owner key only: <path or key>") a release, a protected or
+    force approval, or a config proposal's decision when the lane or approval changes: `studio/protected.json`,
+    `studio/beta.json`, `studio/keys/**`, `studio/gates.json`, `game/*/studio.gates.json`, `web/*/studio.gates.json`,
+    `studio/policy.json`, `studio/delegation.json`, `studio/overseer.json`, `studio/tools.json`, `studio/allowlist.json`,
+    `studio/secrets-allow.json`, `studio/triggers.json`, `.github/workflows/**`, `scripts/hooks/**`, `qa/regressions/**`,
+    anything under `harness/**` or `scripts/**`, `qa/*.mjs`; in `studio/game.json` (a proposal, or a protected change of
+    the file itself) `engines.<x>.land`, `engines.<x>.exits`, `engines.<x>.rules.test`, `engines.<x>.rules.landGate`, and a
+    raise of `engines.<x>.timeoutMin`, `fullLandHours` or `fullLandMaxHours` (setting a parent key counts when these change
+    under it); a quarantine (`npm run engine -- quarantine add`) past 3 tests in force or more than 72 h ahead (a stand-in's
+    quarantine with no `--until` ends in 72 h). Every other key of `studio/game.json` stays the stand-ins' (focus maps,
+    shards, batch sizes, RAM floors). The owner's own key, and the owner's own terminal, pass everything as before.
+  - **Not retroactive.** The never-list is judged where a stand-in decides (`approve`, `train release`, `train config`)
+    and, when an approval is verified, only for an approval that is not at the base the check compares with (exactly as
+    it is there). Approvals and releases recorded before the upgrade keep counting, and so does a beta approval at the base
+    when beta.json reads off only for want of the owner's signature. Other beta records (task types, visual-off) do not:
+    they stop counting until the owner signs beta.json again (`npm run beta -- on` where the key is).
 - Not covered: an agent that sets another agent's name (`STUDIO_LOCK_OWNER=...`) is impersonating; the records show what it ran.
 
 ## Protected files and the owner key

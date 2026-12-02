@@ -22,6 +22,7 @@ import { canonicalBytes } from './hash.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { SHIPPED_PROTECTED } from './tiers.mjs';
 import { emitEvent } from './event.mjs';
+import { standInNeverKey } from './owner-acts.mjs';
 import { slash as norm, stdoutOf as out } from './helpers.mjs';
 
 export const PROPOSALS_DIR = 'studio-proposals';
@@ -171,6 +172,19 @@ export function laneProposal(root, { task, head, tip }) {
   return { ...checkProposal(root, { text, base, tip }), base, rel: proposalRel(task) };
 }
 
+/**
+ * 3.40 (g): the first key of `changes` ([{ file, set }]) no stand-in decides (owner-acts.mjs standInNeverKey), judged
+ * against the values at `rev`, or null.
+ */
+export function proposalNever(root, changes = [], rev = 'HEAD') {
+  const set = [];
+  for (const c of changes) {
+    const now = parseJson(show(root, rev, c.file));
+    for (const [key, value] of Object.entries(c.set || {})) { const segs = keySegments(key); if (segs) set.push({ file: c.file, segs, value, before: now.ok ? getAt(now.value, segs).value : undefined }); }
+  }
+  return standInNeverKey(set);
+}
+
 /** The owner's public key at a revision, or null. */
 export const ownerKeyAt = (root, rev) => { const pem = show(root, rev, OWNER_PUB_REL); return /BEGIN PUBLIC KEY/.test(pem || '') ? pem : null; };
 
@@ -254,12 +268,12 @@ function commitFiles(root, tip, files, message) {
 }
 
 /**
- * Apply the proposal of `task` that main's tip now holds (after its lane landed; call under the land lock).
- * base: the lane's base (merge-base of main and the lane before it landed), for conflicts; a held proposal keeps it.
- * released: a person's release of this lane ({ by, ... }) or null; without an owner key it lets a protected part apply.
- * ff(root, main, sha) moves main (worktree.mjs landFastForward). Returns null or { ok, applied, held, commit, why }.
+ * Apply the proposal of `task` that main's tip holds (after its lane landed). base: the lane's base, for conflicts.
+ * released: a person's release ({ by, ... }) or null; without an owner key it lets a protected part apply. ff moves main.
+ * 3.40 (g): a protected part lands only when verify(sha, tree, { task, files }) -> { ok, gates, ran } is green on the
+ * commit with it applied; no verify: held; defer: nothing done ({ deferred: true }). null or { ok, applied, held, ... }.
  */
-export function landConfig(root, { task, main, base = null, released = null, ff, by = 'harness' }) {
+export function landConfig(root, { task, main, base = null, released = null, ff, by = 'harness', verify = null, defer = false }) {
   const tip = out(git(root, ['rev-parse', `refs/heads/${main}`]));
   const rel = proposalRel(task);
   const text = show(root, tip, rel);
@@ -278,6 +292,8 @@ export function landConfig(root, { task, main, base = null, released = null, ff,
     const part = protectedPart(p.changes, globs);
     const signed = signedProposal(root, { task, hash: part.hash, pub });
     const betaRelease = !signed && part.changes.length > 0 && betaReleaseOk(released, root);
+    // 3.40 (g): the never-list is judged where a stand-in decides (approve, train release, train config), not here: a
+    // decision recorded before the upgrade keeps counting.
     const protOk = !part.changes.length || Boolean(signed) || (!pub && Boolean(released?.by)) || betaRelease;
     const protWhy = pub ? `this studio has an owner key: a protected file changes only with the owner's signed approval of exactly this change (on the owner's device: npm run approve -- proposal ${task} --note "…", commit the approval to main; in beta mode the owner's stand-in approves it or releases the lane), then npm run task -- train config ${task}`
       : `a protected file changes only with a person's decision: a person releases the lane (npm run task -- train release ${task} --by <name>) or applies it (npm run task -- train config ${task} --by <name>)`;
@@ -292,20 +308,42 @@ export function landConfig(root, { task, main, base = null, released = null, ff,
     }
     if (applied.length && part.changes.length && protOk) applied.decision = signed ? (signed.via === 'owner key' ? `the owner's signed approval (${signed.file})` : `${signed.recordedBy || signed.by}'s ${signed.via} approval (${signed.file})`) : betaRelease ? `${released.recordedBy || released.by}'s beta mode release of the lane (for ${released.by}; studio/beta.json at ${String(released.betaAt).slice(0, 16).replace('T', ' ')})` : released?.by ? `${released.by}'s release of the lane${released.recordedBy ? ` (recorded by ${released.recordedBy})` : ''}` : '';
   }
-  const heldChanges = held.filter((h) => h.change).map((h) => ({ file: h.change.file, set: h.change.set }));
-  if (held.length && heldChanges.length) {
-    files[rel] = `${JSON.stringify({ changes: heldChanges, why: p.why || '', task, base: baseRev, held: held.map((h) => `${h.file}: ${h.why}`).join('; ') }, null, 2)}\n`;
-  } else if (!held.length) files[rel] = null; // applied in full: the proposal goes
-  else files[rel] = text === null ? null : text; // unreadable: kept as it is, for a person
-  if (files[rel] === text) delete files[rel];
-  if (!Object.keys(files).length) return { ok: false, applied: [], held, commit: null, why: held.map((h) => `${h.file}: ${h.why}`).join('; ') };
-  const subject = applied.length ? `config from ${task}: ${applied.join(', ')}` : `config from ${task}: held for a person`;
-  const body = [subject, '', ...(p.why ? [`Why (the lane's proposal): ${p.why.slice(0, 400)}`] : []), ...(applied.length ? [`Applied: ${p.changes.filter((c) => applied.includes(c.file)).map((c) => `${c.file} ${Object.keys(c.set).join(', ')}`).join('; ').slice(0, 600)}`] : []), ...(applied.decision ? [`Protected part decided by: ${applied.decision}`] : []), ...(held.length ? [`Held (stays in ${rel}): ${held.map((h) => `${h.file}: ${h.why}`).join('; ').slice(0, 600)}`] : []), '', `${CONFIG_TRAILER}: ${task}`, 'Studio-Harness: config-from', ''].join('\n');
-  const c = commitFiles(root, tip, files, body);
+  const globs = p.ok ? protectedGlobsAt(root, tip) : [];
+  const holdProtected = (why) => { for (const f of applied.filter((x) => matchAny(x, globs))) { applied.splice(applied.indexOf(f), 1); delete files[f]; held.push({ file: f, why, change: p.changes.find((c) => c.file === f), protected: true }); } if (!applied.length) delete applied.decision; };
+  const build = () => {
+    const fs1 = { ...files };
+    const heldChanges = held.filter((h) => h.change).map((h) => ({ file: h.change.file, set: h.change.set }));
+    if (held.length && heldChanges.length) {
+      fs1[rel] = `${JSON.stringify({ changes: heldChanges, why: p.why || '', task, base: baseRev, held: held.map((h) => `${h.file}: ${h.why}`).join('; ') }, null, 2)}\n`;
+    } else if (!held.length) fs1[rel] = null; // applied in full: the proposal goes
+    else fs1[rel] = text === null ? null : text; // unreadable: kept as it is, for a person
+    if (fs1[rel] === text) delete fs1[rel];
+    if (!Object.keys(fs1).length) return { none: true };
+    const subject = applied.length ? `config from ${task}: ${applied.join(', ')}` : `config from ${task}: held for a person`;
+    const body = [subject, '', ...(p.why ? [`Why (the lane's proposal): ${p.why.slice(0, 400)}`] : []), ...(applied.length ? [`Applied: ${p.changes.filter((c) => applied.includes(c.file)).map((c) => `${c.file} ${Object.keys(c.set).join(', ')}`).join('; ').slice(0, 600)}`] : []), ...(applied.decision ? [`Protected part decided by: ${applied.decision}`] : []), ...(verified ? [`Verified with it applied: ${verified.ran} gate(s) ran (${verified.gates.join(', ').slice(0, 300)})`] : []), ...(held.length ? [`Held (stays in ${rel}): ${held.map((h) => `${h.file}: ${h.why}`).join('; ').slice(0, 600)}`] : []), '', `${CONFIG_TRAILER}: ${task}`, 'Studio-Harness: config-from', ''].join('\n');
+    return { files: Object.keys(fs1), ...commitFiles(root, tip, fs1, body) };
+  };
+  // 3.40 (g): the protected part lands only on a fresh green verify of the tree with it applied.
+  let verified = null;
+  if (applied.some((f) => matchAny(f, globs))) {
+    if (defer) return { deferred: true };
+    if (!verify) holdProtected(`it lands only after a verify of the tree with it applied: npm run task -- train config ${task} runs one`);
+    else {
+      const c0 = build();
+      const v = c0.error || c0.none ? { ok: false, why: c0.error || 'nothing to commit' } : verify(c0.sha, c0.tree, { task, files: c0.files });
+      if (v.ok && v.ran > 0) verified = { gates: v.gates || [], ran: v.ran, ...(v.note ? { note: v.note } : {}) };
+      else holdProtected(`the verify of the tree with it applied ${v.ok ? 'ran no gate (skipped, not run or reused)' : `is red${v.why ? `: ${v.why}` : ''}`}; fix it, then npm run task -- train config ${task}`);
+    }
+  }
+  const c = build();
+  if (c.none) return { ok: false, applied: [], held, commit: null, why: held.map((h) => `${h.file}: ${h.why}`).join('; ') };
   if (c.error) return { ok: false, applied: [], held: [...held, { file: rel, why: c.error }], commit: null, why: c.error };
   const f = ff(root, main, c.sha, { taskId: `config from ${task}` });
   if (!f.ok) return { ok: false, applied: [], held: [{ file: rel, why: `main didn't move to the config commit: ${f.message}` }], commit: null, why: f.message };
-  return { ok: !held.length, applied, held, commit: c.sha, decision: applied.decision || '', why: held.map((h) => `${h.file}: ${h.why}`).join('; ') };
+  // The old values of the keys set (null: not set before), so one proposal puts them back.
+  const before = {};
+  for (const ch of p.ok ? p.changes.filter((x) => applied.includes(x.file)) : []) { const was = parseJson(show(root, tip, ch.file)); before[ch.file] = Object.fromEntries(ch.keys.map((k) => { const g = was.ok ? getAt(was.value, k.segs) : { found: false }; return [k.key, g.found ? g.value : null]; })); }
+  return { ok: !held.length, applied, held, commit: c.sha, decision: applied.decision || '', before, ...(verified ? { verify: verified } : {}), why: held.map((h) => `${h.file}: ${h.why}`).join('; ') };
 }
 
 /** One line for logs and events. */
@@ -320,21 +358,23 @@ export function configLine(task, r) {
  * { task, base (its merge-base with main before it landed), released (a person's release or null) }; ff moves main
  * (worktree.mjs landFastForward). Logs, config.applied / config.held events, and res.config. Never throws.
  */
-export function applyLandedConfig(root, main, lanes, { ff, log = () => {}, by = 'train', res = null, id = '' } = {}) {
+export function applyLandedConfig(root, main, lanes, { ff, log = () => {}, by = 'train', res = null, id = '', verify = null, defer = false } = {}) {
   const outs = [];
   for (const l of lanes) {
     let r = null;
-    try { r = landConfig(root, { task: l.task, main, base: l.base || null, released: l.released || null, ff, by }); } catch (e) { r = { ok: false, applied: [], held: [{ file: proposalRel(l.task), why: `could not apply it: ${e.message}` }], why: e.message }; }
+    try { r = landConfig(root, { task: l.task, main, base: l.base || null, released: l.released || null, ff, by, verify, defer }); } catch (e) { r = { ok: false, applied: [], held: [{ file: proposalRel(l.task), why: `could not apply it: ${e.message}` }], why: e.message }; }
     if (!r) continue;
+    if (r.deferred) { outs.push({ task: l.task, deferred: true, lane: l }); continue; }
     const line = configLine(l.task, r);
     log(`[${id ? `train ${id}` : 'land'}] ${line}`);
     try {
-      if (r.applied.length) emitEvent({ type: 'config.applied', agent: by, task: l.task, status: 'ok', msg: line, meta: { files: r.applied, commit: r.commit, decision: r.decision || null } });
+      if (r.applied.length) emitEvent({ type: 'config.applied', agent: by, task: l.task, status: 'ok', msg: line, meta: { files: r.applied, commit: r.commit, decision: r.decision || null, before: r.before || {}, ...(r.verify ? { verify: r.verify } : {}) } });
       if (r.held.length) emitEvent({ type: 'config.held', agent: by, task: l.task, to: 'human', status: 'blocked', msg: `${line}. It stays in ${proposalRel(l.task)} on main; npm run task -- train config ${l.task} applies it once settled`.slice(0, 900), meta: { held: r.held.map((h) => ({ file: h.file, why: h.why })), commit: r.commit } });
     } catch { /* the commit and the log stand */ }
     outs.push({ task: l.task, applied: r.applied, held: r.held.map((h) => ({ file: h.file, why: h.why })), commit: r.commit, decision: r.decision || '' });
   }
-  if (res && outs.length) res.config = [...(res.config || []), ...outs];
+  const done = outs.filter((o) => !o.deferred);
+  if (res && done.length) res.config = [...(res.config || []), ...done];
   return outs;
 }
 

@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { fileUrlOf as fileUrlRelSOf, gEnvOf, gitStdioOf, guardCap3500Of, out, readJsonFile as readJson, tailOf, writeIn as write } from './kit.mjs';
+import { fileUrlOf as fileUrlRelSOf, gEnvOf, gitStdioOf, guardCap3500Of, out, readJsonFile as readJson, tailOf, writeIn as write, signedBeta } from './kit.mjs';
 
 export async function selftest285C({ dir, root, report, tmpRoot }) {
   const tail = tailOf(out);
@@ -37,9 +37,9 @@ export async function selftest285C({ dir, root, report, tmpRoot }) {
   fs.cpSync(dir, S, { recursive: true, filter: (src) => !/[\\/](\.git|\.lanes|node_modules)$/.test(src) });
   for (const x of ['.studio', '.env', 'studio/beta.json', 'studio/delegation.json', 'studio/approvals', 'studio/keys', 'studio/task-holds.json', 'studio/asks', 'studio/decisions', 'studio/bible', 'studio/engine', 'studio/digest']) fs.rmSync(path.join(S, x), { recursive: true, force: true });
   try { fs.symlinkSync(path.join(harnessRoot, 'node_modules'), path.join(S, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir'); } catch { /* the checks need no package */ }
-  const { publicKey } = crypto.generateKeyPairSync('ed25519');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   write(S, 'studio/keys/owner-ed25519.pub.pem', publicKey.export({ type: 'spki', format: 'pem' }));
-  write(S, 'studio/beta.json', `${JSON.stringify({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['overseer-1'], roles: ['producer', 'director'] }, null, 2)}\n`);
+  write(S, 'studio/beta.json', `${JSON.stringify(signedBeta({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['overseer-1'], roles: ['producer', 'director'] }, privateKey), null, 2)}\n`);
   write(S, '.gitignore', `${fs.existsSync(path.join(dir, '.gitignore')) ? fs.readFileSync(path.join(dir, '.gitignore'), 'utf8') : ''}\n/.lanes/\n/.studio/\n.env\n`);
   write(S, '.env', 'STUDIO_OUTSIDE_SIGNERS=signer-1\n');
   const ev = path.join(S, '.studio', 'events-285c.jsonl');
