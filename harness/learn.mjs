@@ -7,7 +7,7 @@
  *    npm run learn -- restore --from <folder> --to <empty folder> [--at <time>]  |  prune [--from <folder>] [--keep 30]
  *    npm run learn -- change add|list|eval …                change records (harness/changes.mjs)
  * The page joins lessons from fixed bugs (studio/memory/failures.md), repeated failures, retro suggestions,
- * evaluations and harness notes. It also grades due change records and files a "Make the lesson a check" task per
+ * evaluations and harness notes. It also grades due change records and adds a "Make the lesson a check" line to studio/HARNESS-TASKS.md per
  * repeated failure signature (studio/changes/ladder.json). Backups go to --to or STUDIO_BACKUP_DIR, deduplicated;
  * STUDIO_BACKUP_MEDIA keeps the newest 50 playtest reports and 20 screenshots.
  */
@@ -21,7 +21,7 @@ import { readNotes } from './notes.mjs';
 import { buildScorecard, renderScorecard, renderFollow } from './scorecard.mjs';
 import { RETRO_DIR } from './retro.mjs';
 import { signature, shape, signatureKey, signatureId, FAILURE_TYPES, readChanges, addChange, evaluateChanges, changeLine, readLadder, writeLadder } from './changes.mjs';
-import { parseNextQueue, addTask, HANDOFF_DIR } from './task.mjs';
+import { parseNextQueue } from './task.mjs';
 import { taskType } from './done-check.mjs';
 import { ownerType } from './reclassify.mjs';
 import { doneExit as done, sha256Hex as sha, stampCompact, isoDay } from './helpers.mjs';
@@ -80,7 +80,7 @@ export function repeats(events = readRecentEvents(50000)) {
 }
 
 /**
- * 2.61.0, the lesson → check ladder: a failure that keeps happening after its lesson exists gets one task, once per
+ * 2.61.0, the lesson → check ladder: a failure that keeps happening after its lesson exists gets one line in studio/HARNESS-TASKS.md, once per
  * signature ever, to turn the lesson into a mechanical check (a test, a lint rule, a done-check item or a gate) proven
  * by the fails-before / passes-after proof. The task asks; it never edits a gate itself (gates stay owner-approved).
  */
@@ -89,22 +89,21 @@ export function ladder({ rep = repeats(), by = 'learn' } = {}) {
   const filed = [];
   for (const r of rep) {
     if (!r.lesson || !(r.lessonAt ? r.afterLesson >= 1 : r.days.length >= 2) || ledger[r.id]) continue;
-    const title = `Make the lesson a check: ${r.signature}`.replace(/\s+/g, ' ').slice(0, 200);
-    const t = addTask({ title, role: 'builder', priority: 'P2', agent: by, meta: { infra: true, promoted: true, origin: 'learn', ladder: true, signature: r.id, lesson: r.lesson, size: 2 } });
-    if (!t?.id || t.error) {
-      emitEvent({ type: 'learn.ladder', agent: by, status: 'warn', msg: `Couldn't queue the check task for ${r.id}: ${t?.message || 'no id'}`, meta: { signature: r.id } });
+    // 3.40: a line in studio/HARNESS-TASKS.md, not a task on the game's board (these are about the harness's own alerts).
+    const file = path.join(REPO_ROOT, 'studio', 'HARNESS-TASKS.md');
+    const at = new Date().toISOString();
+    const line = `${at.slice(0, 10)} | ${r.signature} | ${r.count} | ${String(r.sample || '').replace(/\s+/g, ' ').slice(0, 160)}`;
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.appendFileSync(file, `${fs.existsSync(file) ? '' : '# Harness tasks: lessons that keep repeating (date | signature | count | first message)\n'}${line}\n`);
+    } catch (err) {
+      emitEvent({ type: 'learn.ladder', agent: by, status: 'warn', msg: `Couldn't write ${r.id} to studio/HARNESS-TASKS.md: ${err.message}`.slice(0, 300), meta: { signature: r.id } });
       continue;
     }
-    try {
-      fs.mkdirSync(HANDOFF_DIR, { recursive: true });
-      fs.appendFileSync(path.join(HANDOFF_DIR, `${t.id}.md`), `\n## ${new Date().toISOString()} · ${by} (lesson → check)\nThe failure ${r.id} (${r.signature}) happened on ${r.days.length} days (last ${r.days.at(-1)}), ${r.afterLesson} of them after its lesson "${r.lesson}". The lesson didn't stick as prose.\nTurn it into a mechanical check: a test, a lint rule, a done-check item or a gate. Prove it: commit a regression that fails on the old failure and passes on today's main (the fails-before proof, qa/fails-before.mjs; a seeded test is "kind": "test", qa/regressions/README.md). A new or changed gate, protected file or done-check rule goes to the owner for approval: hand it back with a note, never sign or force it.\nThen record the change: npm run learn -- change add --kind rule --target <the check> --signature ${r.id} --expect "…" --risk "…" --revert "…"\n`);
-    } catch {
-      // the note is a help; the task stands
-    }
-    ledger[r.id] = { task: t.id, at: new Date().toISOString(), lesson: r.lesson, signature: r.signature };
+    ledger[r.id] = { file: 'studio/HARNESS-TASKS.md', at, lesson: r.lesson, signature: r.signature, line };
     writeLadder(ledger);
-    emitEvent({ type: 'learn.ladder', agent: by, task: t.id, to: 'producer', msg: `${t.id}: make the lesson "${r.lesson}" a check (${r.id} repeated after it)`, meta: { signature: r.id } });
-    filed.push({ signature: r.id, task: t.id });
+    emitEvent({ type: 'learn.ladder', agent: by, to: 'producer', msg: `make the lesson "${r.lesson}" a check (${r.id} repeated after it): added to studio/HARNESS-TASKS.md`, meta: { signature: r.id, filed: 'harness-tasks' } });
+    filed.push({ signature: r.id, filed: 'harness-tasks' });
   }
   return filed;
 }
@@ -395,7 +394,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const cycle = argv.includes('--no-cycle') ? null : learnCycle();
   const l = buildLearned();
   const w = writeLearned(l);
-  if (cycle && !argv.includes('--json')) for (const x of [...cycle.changes.map((c) => `change ${c.id}: ${c.verdict}${c.proposal ? `, revert asked in ${c.proposal}` : ''}`), ...cycle.ladder.map((f) => `ladder: ${f.task} makes ${f.signature}'s lesson a check`)]) console.error(`[learn] ${x}`);
+  if (cycle && !argv.includes('--json')) for (const x of [...cycle.changes.map((c) => `change ${c.id}: ${c.verdict}${c.proposal ? `, revert asked in ${c.proposal}` : ''}`), ...cycle.ladder.map((f) => `ladder: ${f.signature}'s lesson goes to studio/HARNESS-TASKS.md`)]) console.error(`[learn] ${x}`);
   if (argv.includes('--json')) console.log(JSON.stringify(l, null, 2));
   else console.log(w.text);
 }

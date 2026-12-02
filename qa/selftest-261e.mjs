@@ -109,9 +109,10 @@ const q = parseNextQueue();
 console.log(JSON.stringify({ titles: [...q.inProgress, ...q.backlog, ...q.done].map((t) => t.title + ' |' + t.role) }));`, learnEnv('ev-261e-ladder.jsonl'));
   const ladderTasks = (board.titles || []).filter((t) => /^Make the lesson a check: task\.not_done: /.test(t));
   const ledger = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'studio/changes/ladder.json'), 'utf8')); } catch { return {}; } })();
+  const hLines = (() => { try { return fs.readFileSync(path.join(dir, 'studio/HARNESS-TASKS.md'), 'utf8').split(/\r?\n/).filter((l) => l.includes('task.not_done: ')); } catch { return []; } })();
   const learned = fs.existsSync(path.join(dir, 'studio/memory/LEARNED.md')) ? fs.readFileSync(path.join(dir, 'studio/memory/LEARNED.md'), 'utf8') : '';
-  report('2.61e: a failure that repeats after its lesson (matched by the signature id, no shared keywords) files one builder task "Make the lesson a check: <signature>", not two, recorded in studio/changes/ladder.json',
-    l1.status === 0 && l2.status === 0 && ladderTasks.length === 1 && /\|builder$/.test(ladderTasks[0]) && ledger[sig.id]?.task && /matched by signature id/.test(learned),
+  report('2.61e: a failure that repeats after its lesson (matched by the signature id, no shared keywords) 3.40: adds one line (not two, and no board task) to studio/HARNESS-TASKS.md, recorded in studio/changes/ladder.json',
+    l1.status === 0 && l2.status === 0 && ladderTasks.length === 0 && ledger[sig.id]?.line && hLines.length === 1 && /matched by signature id/.test(learned),
     `${out(l1).slice(-500)}\n${JSON.stringify(board).slice(0, 800)}\n${JSON.stringify(ledger)}\n${learned.slice(0, 800)}`);
   const exp = run(dir, 'node harness/notes.mjs export', env);
   report('2.61e: the harness upgrade notes (npm run notes -- export) carry the change records\' verdicts',

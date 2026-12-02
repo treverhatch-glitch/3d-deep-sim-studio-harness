@@ -90,7 +90,7 @@ export function kickoff(opts) {
 
 /**
  * 2.30g: the kickoff split for the prompt cache. `stable` is byte-identical for every session of a role in
- * this studio (it names the agent and model as $STUDIO_LOCK_OWNER and $STUDIO_AGENT_MODEL, which the
+ * this studio (unnamed, it uses $STUDIO_LOCK_OWNER and $STUDIO_AGENT_MODEL, which the
  * launcher sets); `volatile` holds what changes between sessions (how long the last verify took).
  * named: true writes the real name and model in (the paste-ready kickoff a person copies by hand).
  */
