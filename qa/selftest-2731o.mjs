@@ -69,17 +69,17 @@ export async function selftest2731O({ dir, run, report, tmpRoot }) {
       && /owner proxy: the standing grant to opus-1 by pat/.test(rows.wordsProxy || '') && rows.wordsOther === '' && rows.wordsWorker === '', JSON.stringify(rows).slice(0, 1400)];
   });
 
-  // A lane with a protected change (studio/gates.json is on the shipped protected list).
+  // A lane with a protected change (3.4.0: studio/bible/controls.json, a protected file not on the stand-ins' never-list; studio/gates.json is on it).
   const lane = path.join(tmpRoot, `2731o-lane-${process.pid}`);
   g(S, ['worktree', 'add', '-q', '-b', 'feat-2731o', lane]);
-  const gates = path.join(lane, 'studio', 'gates.json');
+  const gates = path.join(lane, 'studio', 'bible', 'controls.json');
   let gj = {};
   try { gj = JSON.parse(fs.readFileSync(gates, 'utf8')); } catch {}
   fs.writeFileSync(gates, `${JSON.stringify({ ...gj, note2731o: 'a protected change' }, null, 2)}\n`);
-  g(lane, ['add', 'studio/gates.json']); g(lane, ['commit', '-qm', 'gates: a protected change', '--no-verify']);
+  g(lane, ['add', 'studio/bible/controls.json']); g(lane, ['commit', '-qm', 'gates: a protected change', '--no-verify']);
   const show = (env = proxy) => run(lane, 'node harness/approve.mjs show', env);
   let apFile = null;
-  await guard('2.73.1 (o) proxy approval: without the private key, `approve -- protected --by pat` in opus-1\'s shell is refused without the owner\'s yes, and with --permission "<the yes>" writes an approval carrying the signed grant (no signature) that `approve -- show` accepts (fails on 2.73.0: "no owner key at …")', () => {
+  await guard('2.73.1 (o) proxy approval: without the private key, `approve -- protected --by pat` in opus-1\'s shell is refused without the owner\'s yes, and with --permission "<the yes>" writes an approval carrying the signed grant (no signature) that `approve -- show` accepts (fails on 2.73.0: "no owner key at …") (3.4.0: judged on studio/bible/controls.json, a protected file a stand-in may still approve; studio/gates.json is owner key only now)', () => {
     const before = show();
     const noYes = run(lane, 'node harness/approve.mjs protected --note "the owner agreed to this gates change" --by pat', proxy);
     const yes = run(lane, 'node harness/approve.mjs protected --note "the owner agreed to this gates change" --by pat --permission "Pat on chat 20:05: yes, ship the gates change"', proxy);
@@ -94,7 +94,7 @@ export async function selftest2731O({ dir, run, report, tmpRoot }) {
       `before ${before.status}: ${out(before).slice(-200)}\nnoYes ${noYes.status}: ${out(noYes).slice(-300)}\nyes ${yes.status}: ${out(yes).slice(-300)}\n${JSON.stringify(doc?.approval || null).slice(0, 300)}\nafter ${after.status}: ${out(after).slice(-200)}`];
   });
 
-  await guard('2.73.1 (o) proxy approval: committed in a builder\'s commit (Studio-Agent: builder-s1) it doesn\'t count; in the proxy\'s own commit it does; after `delegate -- revoke` on main it no longer counts (fails on 2.73.0)', () => {
+  await guard('2.73.1 (o) proxy approval: committed in a builder\'s commit (Studio-Agent: builder-s1) it doesn\'t count; in the proxy\'s own commit it does; after `delegate -- revoke` on main it no longer counts (fails on 2.73.0) (3.4.0: judged on studio/bible/controls.json, a protected file a stand-in may still approve; studio/gates.json is owner key only now)', () => {
     if (!apFile) return [false, 'no approval file from the previous check'];
     g(lane, ['add', apFile]);
     g(lane, ['commit', '-qm', 'approval\n\nStudio-Agent: builder-s1', '--no-verify']);

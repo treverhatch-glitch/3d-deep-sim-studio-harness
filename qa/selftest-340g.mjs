@@ -169,6 +169,27 @@ export async function selftest340G({ dir, report, tmpRoot, run }) {
   await guard('3.40 (g4): `beta -- on --roles none` writes roles [] and a launched Producer session then does not act as the owner; --roles builder is refused (fails on 3.3.1: --roles ignored, Producer/Director sessions act as the owner)', () => [on.status === 0 && Array.isArray(doc.roles) && doc.roles.length === 0 && prod.ok !== true && bad.status !== 0 && /--roles/.test(out(bad)), J({ on: out(on).slice(-300), doc, prod, bad: out(bad) })]);
   commitBeta({ on: false, by: 'pat', at: new Date().toISOString(), why: 'off', agents: [], roles: [] }, 'beta: off');
 
+  // ---- g20 / g21: a plain delegation and autonomous mode are not the owner's key either ----
+  heads['T-6'] = lane('T-6', () => write(S, 'docs/t6.md', '# t6\n'));
+  queue();
+  const later = new Date(Date.now() + 86400000).toISOString();
+  write(S, 'studio/delegation.json', `${JSON.stringify({ agent: 'helper-1', actions: ['train-release'], until: later, by: 'pat', at: new Date().toISOString(), why: 'releases while pat is away' }, null, 2)}\n`);
+  g(S, 'add', 'studio/delegation.json'); g(S, 'commit', '-qm', 'pat delegates train-release to helper-1', '--no-verify');
+  const hEnv = env({ STUDIO_LOCK_OWNER: 'helper-1' });
+  const d1 = rel('T-1', 'helper-1', hEnv);
+  const d6 = rel('T-6', 'helper-1', hEnv);
+  await guard('3.40 (g20): under a plain delegation (train-release to helper-1, no beta mode, no owner key) the delegated agent may not release a lane that changes harness/x-340g.mjs ("owner key only"); a lane that changes only a doc is released as before (fails on 3.3.1 and the first 3.4.0 part G: the delegation released it)', () => [d1.ok === false && /owner key only: harness\/x-340g\.mjs/.test(d1.message) && d6.ok === true, J({ d1, d6 })]);
+  g(S, 'rm', '-q', 'studio/delegation.json'); g(S, 'commit', '-qm', 'delegation over', '--no-verify');
+  queue();
+  write(S, 'studio/policy.json', `${JSON.stringify({ autonomous: { allowed: true, agent: 'auto-1', actions: ['train-release'] } }, null, 2)}\n`);
+  g(S, 'add', 'studio/policy.json'); g(S, 'commit', '-qm', 'pat turns autonomous mode on', '--no-verify');
+  const aEnv = env({ STUDIO_LOCK_OWNER: 'auto-1' });
+  const x1 = rel('T-1', 'auto-1', aEnv);
+  const x6 = rel('T-6', 'auto-1', aEnv);
+  g(S, 'rm', '-q', 'studio/policy.json'); g(S, 'commit', '-qm', 'autonomous mode off', '--no-verify');
+  console.log(`[340g autonomous] ${J({ x1, x6 })}`);
+  await guard('3.40 (g21): in autonomous mode (train-release listed for auto-1) the overseer may not release a lane that changes harness/x-340g.mjs ("owner key only"); a lane that changes only a doc is released as before', () => [x1.ok === false && /owner key only|never releases/.test(x1.message) && x6.ok === true, J({ x1, x6 })]);
+
   // ---- g10..g13: a protected config part lands on a fresh verify of the tree with it applied ----
   const onMain = (task, changes) => { write(S, `studio-proposals/${task}.json`, `${JSON.stringify({ changes, why: 'the selftest' }, null, 2)}\n`); g(S, 'add', '-A'); g(S, 'commit', '-qm', `${task}: lands`, '--no-verify'); };
   const land = (task, verify, extra = '') => probe(`import { applyLandedConfig } from ${u('harness/config-proposal.mjs')}; import { landFastForward } from ${u('harness/worktree.mjs')}; import { spawnSync } from 'node:child_process';

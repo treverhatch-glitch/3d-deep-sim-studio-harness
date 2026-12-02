@@ -1395,10 +1395,6 @@ export function applyHeldConfig(root, task, { by = '', permission = '', env = pr
     // not a Producer/Director session's unless STUDIO_PRODUCER_APPROVES=protected; never a worker's.
     const d = mayDecide('train-config', actorOf({ env, root }), { root, agents: dgb.doc?.agents || [] });
     if (!d.ok) return { ok: false, message: `Refused: ${d.why}. Nothing was applied.` };
-    // 3.40 (g): a stand-in never decides a key on the never-list (harness/owner-acts.mjs).
-    const p = parseProposal(out(git(root, 'show', `${tip}:${proposalRel(task)}`)));
-    const hit = p.changes.length ? proposalNever(root, p.changes, tip) : null;
-    if (hit) return { ok: false, message: `Refused: ${standInNeverWhy(hit)}. Nothing was applied.` };
     released = { by: String(dgb.owner || by).trim().slice(0, 60), recordedBy: String(dgb.agent || '').slice(0, 60), beta: true, betaAt: dgb.at, decides: d.cls };
   }
   else if (String(by || '').trim() && !ownerKey) {
@@ -1407,6 +1403,13 @@ export function applyHeldConfig(root, task, { by = '', permission = '', env = pr
     const perm = permissionText(permission);
     const rec = perm ? agentOnPermission({ permission: perm, env }) : null;
     released = { by: String(by).trim().slice(0, 60), ...(rec && rec.via !== 'person' ? { recordedBy: rec.recordedBy } : {}) };
+  }
+  // 3.40 (g): a decision not made by a person's own terminal (beta mode, a delegation, an agent's permission line) never
+  // covers a key on the never-list (harness/owner-acts.mjs).
+  if (dgb.ok || released?.recordedBy) {
+    const p = parseProposal(out(git(root, 'show', `${tip}:${proposalRel(task)}`)));
+    const hit = p.changes.length ? proposalNever(root, p.changes, tip) : null;
+    if (hit) return { ok: false, message: `Refused: ${standInNeverWhy(hit)}. Nothing was applied.` };
   }
   let r;
   try { r = applyLandedConfig(root, main, [{ task, released }], { by: released?.recordedBy || released?.by || 'train-config', verify: configVerifier(root, { id: `config-${task}` }), ff: lockedFF(root) })[0]; } catch (e) { return { ok: false, message: `could not apply it: ${e.message}` }; }
@@ -1497,14 +1500,14 @@ export function releaseLane(root, task, { by, permission = '', env = process.env
   const betaHeld = !dg.ok && Boolean(readQueue(root).find((x) => x.task === task)?.held?.beta);
   const ba = betaHeld ? betaActor({ env, from: root }) : { ok: false };
   if (ba.ok) by = String(by || ba.who || '').trim() || ba.who;
-  // 3.40 (g): a stand-in (beta mode, an outside signer, the owner proxy) never releases a lane that changes a path or a
-  // config key on the never-list (harness/owner-acts.mjs): only the owner's key.
-  if (si.ok || ba.ok || (dg.ok && (dg.beta || dg.proxy))) { const hit = laneNever(root, task); if (hit) return { ok: false, message: `Refused: ${standInNeverWhy(hit)}. Nothing was released.` }; }
   const refusal = dg.ok || ba.ok ? '' : releaseRefusal({ by, permission, env, ownerKey, stateDir: path.join(root, '.studio') });
   if (refusal) return { ok: false, message: `${refusal}${dg.why ? ` (${dg.why})` : ''} Nothing was released.` };
   if (dg.ok) { by = dg.owner; permission = dg.permission; }
   const perm = permissionText(permission);
   const rec = dg.ok ? { ok: true, via: 'delegation', recordedBy: dg.agent } : perm ? agentOnPermission({ permission: perm, env }) : null;
+  // 3.40 (g): only the owner's key or a person's own terminal releases a lane that changes a path or a config key on the
+  // never-list (harness/owner-acts.mjs): never beta mode, a signer, the proxy, a delegation, autonomous mode or an agent's permission line.
+  if (si.ok || ba.ok || dg.ok || (rec && rec.via !== 'person')) { const hit = laneNever(root, task); if (hit) return { ok: false, message: `Refused: ${standInNeverWhy(hit)}. Nothing was released.` }; }
   const r = withQueue(root, (q) => {
     const e = q.find((x) => x.task === task);
     if (!e) return { ok: false, message: `${task} is not in the train queue (task done ${task} --train queues it; a tier-C lane is held there).` };
