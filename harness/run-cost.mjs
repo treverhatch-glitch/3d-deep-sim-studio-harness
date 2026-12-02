@@ -5,7 +5,7 @@
  * .studio/engine-ram.json <x>.kinds (the last 20 per kind): peak GB, mean CPU %, minutes, when the peak comes, and
  * which kinds ran beside it. studio/game.json "machine": { "admit": "measured" } turns measured admission on (default
  * off: 2.95's rules); "cpuCapPct" (85), "sample" (true; false: no samples, so the table and hand-set floors only), "sampleSec" (10), "slowerPct" (10),
- * "peakDays" (7: runs older than that do not count for a part's memory).
+ * "peakDays" (7: runs older than that do not count for a part's memory), "pairMinMin" (2: a pair is judged only when both medians are that long).
  * A job starts when free RAM - the floor - what running jobs still have to grow holds its own need, and CPU now plus
  * its share stays under the cap. Need = the peak of its last 5 runs + max(0.5 GB, 10%), with at least one of them exit 0.
  * Anything missing, stale or wrong (a run above its own need) falls back to today's rule, and says so.
@@ -26,8 +26,10 @@ const KEEP_RUNS = 20;
 const KEEP_FILES = 60;
 const KEEP_DAYS = 14;
 const PAIR_RUNS = 3;
+const MIN_P90 = 5;
 const RETRY_HOURS = 24;
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null; };
 const avg = (xs) => { const m = mean(xs.filter(Number.isFinite)); return m === null ? null : r1(m); };
 /** A run too short for one sample (2.97): no peak is known. 2.96 stored it as 0 GB with no CPU and no peak time. */
 export const unknownRun = (r) => r.short === true || r.gb == null || (r.gb === 0 && r.cpu == null && r.when == null);
@@ -38,7 +40,7 @@ export function machineCfg(root) {
   const m = readJson(path.join(root, 'studio', 'game.json'), null)?.machine;
   const c = m && typeof m === 'object' ? m : {};
   const n = (v, d, lo, hi) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Number(v))) : d);
-  return { measured: c.admit === 'measured', sample: c.sample !== false, everyMs: n(c.sampleSec, 10, 0.2, 600) * 1000, cpuCapPct: n(c.cpuCapPct, 85, 1, 100), slowerPct: n(c.slowerPct, 10, 0, 1000), peakDays: n(c.peakDays, 7, 1, 365) };
+  return { measured: c.admit === 'measured', sample: c.sample !== false, everyMs: n(c.sampleSec, 10, 0.2, 600) * 1000, cpuCapPct: n(c.cpuCapPct, 85, 1, 100), slowerPct: n(c.slowerPct, 10, 0, 1000), peakDays: n(c.peakDays, 7, 1, 365), pairMinMin: n(c.pairMinMin, 2, 0, 1000) };
 }
 
 /** The kind of a land run from what the train told it: rules stage skipped or run, Play Mode or none; 2.98: the full run's part. */
@@ -47,13 +49,15 @@ export function landKind(env = process.env) {
   const part = env.STUDIO_LAND_FULL === '1' ? String(env.STUDIO_LAND_PART || '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) : '';
   return `land${env.STUDIO_RULES_GREEN === '1' ? ' no-rules' : ' with-rules'}${play && play !== 'off' ? ` play-${play}` : ''}${part ? ` part-${part}` : ''}`;
 }
+/** 3.40: what a land run covers: tests named by name, a probe (lands nothing), or the whole stage. Only runs of one scope are compared. */
+export const landScope = (env = process.env) => (env.STUDIO_LAND_RETRY_TESTS ? 'named' : env.STUDIO_LAND_PROBE === '1' ? 'probe' : 'whole');
 /** The kind of a rules command: 'rules' for the whole command, 'rules <filter>' for a part or shard. */
 export const rulesKind = (filter) => (filter && filter !== '(full run)' ? `rules ${String(filter).slice(0, 80)}` : 'rules');
 
 export const samplesDir = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-samples`);
 let seq = 0;
 /** The `sample` option for runLimitedSync, or null when sampling is off. Never throws. */
-export function runSample(root, engine, kind, { label = null } = {}) {
+export function runSample(root, engine, kind, { label = null, scope = 'whole' } = {}) {
   try {
     const cfg = machineCfg(root);
     if (!cfg.sample) return null;
@@ -62,7 +66,7 @@ export function runSample(root, engine, kind, { label = null } = {}) {
     const file = path.join(dir, `${Date.now()}-${process.pid}-${++seq}-${String(kind).replace(/[^A-Za-z0-9.-]+/g, '_').slice(0, 60)}.csv`);
     // 3.10 (k): the kind's hang watch (engines.<x>.hang), carried by the run's own sampler.
     const hang = hangOf(root, engine, kind);
-    return { file, meta: { kind, engine, ...(label ? { label: String(label).slice(0, 120) } : {}), ...(hang ? { hang } : {}) }, everyMs: cfg.everyMs, ...(hang ? { hang } : {}) };
+    return { file, meta: { kind, engine, scope, ...(label ? { label: String(label).slice(0, 120) } : {}), ...(hang ? { hang } : {}) }, everyMs: cfg.everyMs, ...(hang ? { hang } : {}) };
   } catch { return null; }
 }
 
@@ -110,15 +114,20 @@ export function liveRuns(root, now = Date.now()) {
 }
 
 const pairKey = (a, b) => [a, b].sort().join(' + ');
-/** Is pair a+b slower together than alone by more than slowerPct, after PAIR_RUNS of each? { slower, why } or null. */
-function pairVerdict(kinds, a, b, since, slowerPct) {
+/** Is pair a+b slower together than alone by more than slowerPct (medians of runs of one scope, PAIR_RUNS of each, both at least minMin)? { why } or null. */
+function pairVerdict(kinds, a, b, since, slowerPct, minMin) {
   for (const [x, y] of [[a, b], [b, a]]) {
-    const list = (kinds[x] || []).filter((r) => r.code === 0 && r.minutes > 0);
-    const alone = list.filter((r) => !(r.with || []).length).map((r) => r.minutes);
-    const together = list.filter((r) => (r.with || []).includes(y) && r.at > since).map((r) => r.minutes);
-    if (alone.length < PAIR_RUNS || together.length < PAIR_RUNS) continue;
-    const pct = (mean(together) / mean(alone) - 1) * 100;
-    if (pct > slowerPct) return { why: `${x} took ${r1(mean(together))} min beside ${y} (${together.length} runs) and ${r1(mean(alone))} min alone (${alone.length} runs): ${Math.round(pct)}% slower, over the ${slowerPct}% limit (studio/game.json machine.slowerPct)` };
+    const list = (kinds[x] || []).filter((r) => r.code === 0 && r.minutes > 0 && r.scope);
+    for (const scope of new Set(list.map((r) => r.scope))) {
+      const own = list.filter((r) => r.scope === scope);
+      const alone = own.filter((r) => !(r.with || []).length).map((r) => r.minutes);
+      const together = own.filter((r) => (r.with || []).includes(y) && r.at > since).map((r) => r.minutes);
+      if (alone.length < PAIR_RUNS || together.length < PAIR_RUNS) continue;
+      const [ma, mt] = [median(alone), median(together)];
+      if (ma < minMin || mt < minMin) continue;
+      const pct = (mt / ma - 1) * 100;
+      if (pct > slowerPct) return { why: `${x} (${scope}) took a median of ${r1(mt)} min beside ${y} (${together.length} runs) and ${r1(ma)} min alone (${alone.length} runs): ${Math.round(pct)}% slower, over the ${slowerPct}% limit (studio/game.json machine.slowerPct)` };
+    }
   }
   return null;
 }
@@ -141,6 +150,13 @@ export function foldRuns(root, engine, { now = Date.now(), emit = emitEvent } = 
     const seen = new Set(e.seen);
     let changed = false;
     const cfg = machineCfg(root);
+    // 3.40: a pair stopped under the old rule (no `v`) is tried again, once, with one event for all of them.
+    const old = Object.keys(e.pairs).filter((k) => !e.pairs[k]?.v);
+    if (old.length) {
+      for (const k of old) delete e.pairs[k];
+      changed = true;
+      try { emit?.({ type: 'machine.overlap_restarted', agent: 'harness', msg: `${old.length} pair(s) stopped under the old rule (means of a few runs, any scope) are tried together again: ${old.slice(0, 6).join('; ')}${old.length > 6 ? '; ...' : ''}`.slice(0, 600), meta: { engine, count: old.length } }); } catch { /* the store says it */ }
+    }
     for (const run of runs) {
       if (run.meta.engine !== engine || seen.has(run.id) || runAlive(run, now)) continue;
       const s = summarize(run);
@@ -148,7 +164,7 @@ export function foldRuns(root, engine, { now = Date.now(), emit = emitEvent } = 
       const beside = [...new Set(runs.filter((o) => o !== run && o.meta.pid !== run.meta.pid && span(o)[0] < a1 && (runAlive(o, now) ? now : span(o)[1]) > a0).map((o) => o.meta.kind))].sort();
       const list = (e.kinds[run.meta.kind] || []).filter((x) => x.id !== run.id);
       const short = !run.rows.length;
-      list.push({ id: run.id, at: s.at, gb: short ? null : s.peakGb, ...(short ? { short: true } : {}), cpu: s.cpuPct, minutes: s.minutes, when: s.when, code: s.code, ...(beside.length ? { with: beside } : {}) });
+      list.push({ id: run.id, at: s.at, gb: short ? null : s.peakGb, ...(short ? { short: true } : {}), cpu: s.cpuPct, minutes: s.minutes, when: s.when, code: s.code, ...(run.meta.scope ? { scope: run.meta.scope } : {}), ...(beside.length ? { with: beside } : {}) });
       e.kinds[run.meta.kind] = list.slice(-KEEP_RUNS);
       seen.add(run.id);
       changed = true;
@@ -156,9 +172,9 @@ export function foldRuns(root, engine, { now = Date.now(), emit = emitEvent } = 
         const k = pairKey(run.meta.kind, other);
         const p = e.pairs[k];
         if (p && now < p.stoppedAt + RETRY_HOURS * 3600000) continue;
-        const v = pairVerdict(e.kinds, run.meta.kind, other, p ? p.stoppedAt : 0, cfg.slowerPct);
+        const v = pairVerdict(e.kinds, run.meta.kind, other, p ? p.stoppedAt : 0, cfg.slowerPct, cfg.pairMinMin);
         if (!v) continue;
-        e.pairs[k] = { stoppedAt: now, why: v.why };
+        e.pairs[k] = { stoppedAt: now, why: v.why, v: 2 };
         try { emit?.({ type: 'machine.overlap_stopped', agent: 'harness', status: 'warn', msg: `${k} no longer run at the same time: ${v.why}. They are tried together again after ${RETRY_HOURS} h.`.slice(0, 600), meta: { engine, pair: [run.meta.kind, other].sort(), retryAt: new Date(now + RETRY_HOURS * 3600000).toISOString() } }); } catch { /* the store says it */ }
       }
     }
@@ -210,6 +226,19 @@ export function landNeed(engine, kind, { root, env = process.env } = {}) {
   const top = all.filter(Boolean).sort((x, y) => y.gb - x.gb)[0];
   if (!top) return null;
   return { ...top, from: `${kind ? '' : 'no kind given, so the heaviest land kind measured: '}need of ${top.kind} (peak of its last ${top.n} passed run${top.n > 1 ? 's' : ''} plus ${margin} GB)` };
+}
+
+/**
+ * 3.40: the p90 peak of a land kind's kept runs (the heaviest land kind measured when none is given), from MIN_P90 or more
+ * runs with a known peak. { gb, n, kind } or null. What a land run HOLDS for others, not what it waits for itself.
+ */
+export function landP90(engine, kind, { root }) {
+  const entry = (readJson(ramFile(root), {}) || {})[engine];
+  const one = (k) => {
+    const xs = (entry?.kinds?.[k] || []).filter((r) => !unknownRun(r)).map((r) => Number(r.gb)).sort((a, b) => a - b);
+    return xs.length >= MIN_P90 ? { kind: k, n: xs.length, gb: xs[Math.ceil(0.9 * xs.length) - 1] } : null;
+  };
+  return (kind ? [one(kind)] : Object.keys(entry?.kinds || {}).filter((k) => k.startsWith('land')).map(one)).filter(Boolean).sort((a, b) => b.gb - a.gb)[0] || null;
 }
 
 /**

@@ -968,9 +968,12 @@ max(0.5 GB, 10%), once at least one of them passed.
 - When a number is missing (a kind never measured or never passed), stale (a running job's last sample is old) or looks
   wrong (a running job uses more than its own need), today's rule decides, and the log says why. The first run of a
   kind measures it.
-- Overlap that does not pay: after 3 passing runs of a kind alone and 3 beside another kind, if it took more than
-  `slowerPct` longer beside it, that pair is not run together for 24 hours (`machine.overlap_stopped`, with the numbers),
-  then tried again on fresh runs.
+- Overlap that does not pay: after 3 passing runs of a kind alone and 3 beside another kind, all of one scope (a run
+  records `scope`: `whole`, `probe` or `named` tests; runs from before 3.40 have none and are not compared), if the
+  median took more than `slowerPct` longer beside it, that pair is not run together for 24 hours
+  (`machine.overlap_stopped`, with the numbers), then tried again on fresh runs. No verdict unless both medians are at
+  least `pairMinMin` minutes (default 2). Pairs stopped under the older rule are started again once, with one
+  `machine.overlap_restarted` event.
 - `npm run engine -- rules show` lists each kind's measured peak, need, CPU and minutes, including the land kinds: the
   number a land script's own wait for free RAM can use. `train status` shows each running job's RAM and CPU now, its
   peak so far and its reservation. The land result line and the `engine.land` and `engine.rules` events carry

@@ -29,7 +29,7 @@ import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { flagOf, gitOut, isOff, quoteArg as q } from './helpers.mjs';
 import { compilerLines } from './engine-compile.mjs';
-import { landKind, runSample, runNumbers, numbersText } from './run-cost.mjs';
+import { landKind, landScope, runSample, runNumbers, numbersText } from './run-cost.mjs';
 
 export const UNITY_EXIT = { 0: 'pass', 1: 'red', 2: 'conflict', 3: 'refused', 4: 'error' };
 const WORDS = {
@@ -433,7 +433,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 3.30: the rules.inputs files this run rewrites (play tests saving a file) are noted, from a snapshot before and after.
   let watched = () => {};
   if (only !== 'compile') { try { watched = (await import('./engine-rules.mjs')).landWatch({ root: REPO_ROOT, engine, from: [...new Set([folder, cfg.gateWorktree ? path.resolve(REPO_ROOT, cfg.gateWorktree) : null, cwd].filter(Boolean))], env }); } catch { /* a help, never a condition of the land run */ } }
-  const landOnce = () => runLimitedSync(cmd, { sample: (sample = runSample(hroot, engine, runKind, { label: landLabel })), cwd, encoding: 'utf8', env: { ...env, ...tuneEnv, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || '' }, maxBuffer: 256 * 1024 * 1024, timeoutMs: timeoutMin * 60000, windowsHide: true });
+  const landOnce = () => runLimitedSync(cmd, { sample: (sample = runSample(hroot, engine, runKind, { label: landLabel, scope: landScope(env) })), cwd, encoding: 'utf8', env: { ...env, ...tuneEnv, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || '' }, maxBuffer: 256 * 1024 * 1024, timeoutMs: timeoutMin * 60000, windowsHide: true });
   try {
     log(`[unity-gate] running the studio's ${L} land command${task ? ` for ${task}` : ''}${many ? ` (branches ${many.join(' ')})` : br ? ` (branch ${br})` : ''} in ${path.relative(REPO_ROOT, cwd) || '.'}; up to ${timeoutMin} min`);
     r = retryHung(landOnce, { root: hroot, engine, step: 'land run', train: task || '', log });

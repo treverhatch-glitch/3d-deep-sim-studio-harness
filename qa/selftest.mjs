@@ -5746,6 +5746,13 @@ if (inShard('selftest-331a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+if (inShard('selftest-340c')) {
+  const dir = copyRepo();
+  const { selftest340C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340c.mjs')).href);
+  await selftest340C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (q): a lane's own changed tests run by name with the queue at hand-in (queueTests); crowded files named.
 if (inShard('selftest-330q')) {
   const dir = copyRepo();
