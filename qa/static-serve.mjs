@@ -1,9 +1,8 @@
 /**
  * qa/static-serve.mjs — 2.79 (t): one small static file server for the QA tools.
  *
- * `npm run shot` (qa/clip.mjs) serves the repo's web/, cartridges/, assets/ and public/ folders; the game tester's driver
- * (qa/tester-drive.mjs) serves a built game's dist folder. Both use this, so a bundled game's build is served the same way
- * as the template's page: a file under `root` (and matching `allow`, when given), a folder's index.html, 404 otherwise,
+ * `npm run shot` (qa/clip.mjs) serves the repo's web/, cartridges/, assets/ and public/ folders, or a built game's dist
+ * folder: a file under `root` (and matching `allow`, when given), a folder's index.html, 404 otherwise,
  * never a path outside `root`.
  *
  *   const s = await serveStatic({ root, allow: /^(web|public)\// });   // { server, port, url, close() }

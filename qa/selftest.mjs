@@ -4403,15 +4403,6 @@ if (inShard('selftest-279b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.79 (t): the game tester on the Line Producer's schedule (harness/tester.mjs, qa/tester-drive.mjs), never a slot or a
-// hold; its report, bug tasks and notices; wire-it tasks; the stage-1 playtest it replaces in a game studio.
-if (inShard('selftest-279t')) {
-  const dir = copyRepo();
-  const { selftest279T } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-279t.mjs')).href);
-  await selftest279T({ dir, run, report, tmpRoot, root });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 2.79 (f): measuring and trimming: gate stats, hourly telemetry summaries, reload-env names, RAM-aware heavy slots, the API-key builder pool, owner-only re-ends.
 if (inShard('selftest-279f')) {
   const dir = copyRepo();
@@ -5507,14 +5498,6 @@ if (inShard('selftest-330k')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 3.20 (e): the game tester builds in its own clean copy at the run's commit (moved from the whole-game check).
-if (inShard('selftest-320e')) {
-  const dir = copyRepo();
-  const { selftest320E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320e.mjs')).href);
-  await selftest320E({ dir, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 3.20 (g): the hang watch looks at each shard of a split by itself.
 if (inShard('selftest-320g')) {
   const dir = copyRepo();
@@ -5679,6 +5662,14 @@ if (inShard('selftest-331c')) {
   const dir = copyRepo();
   const { selftest331C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331c.mjs')).href);
   await selftest331C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (f): a holdout gate with no cases is "not run"; a check that ran nothing fails by default.
+if (inShard('selftest-340f')) {
+  const dir = copyRepo();
+  const { selftest340F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340f.mjs')).href);
+  await selftest340F({ dir, run, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

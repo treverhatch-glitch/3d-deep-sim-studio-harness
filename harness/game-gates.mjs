@@ -649,7 +649,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       // (harness/divergence.mjs gameDivergence: the game's per-tick digests on this tree and the reference commit).
       if (r.status !== 0) await divergenceForCheck(game, g, log);
       const tail = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').filter((l) => /FAIL|Error|error/.test(l)).slice(0, 3).join(' | ');
-      // Exit 0 with "nothing was run" is a silent green (harness/silent-green.mjs; warn by default).
+      // Exit 0 with "nothing was run" is a silent green (harness/silent-green.mjs; fail by default).
       // A related run with no related tests is fine: the whole suite runs after landing.
       const sg = r.status === 0 ? (related ? { ok: true, why: '', note: '' } : judgePass(g.id, { output: `${r.stdout || ''}${r.stderr || ''}` })) : null;
       if (sg?.note) log(`[game-gates] WARN ${sg.note}`);
