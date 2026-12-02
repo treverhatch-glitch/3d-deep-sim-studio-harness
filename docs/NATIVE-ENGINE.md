@@ -897,6 +897,10 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   check again on the branch merged with its tip, before the compile search and the rules check, and a failure there
   hands that branch back (cause `pre-queue`) while the rest go on. Example: `"preQueue": [ { "touches": "Rules~/pin.json", "run": "dotnet run --project tools/VectorCheck",
   "say": "Re-record the vectors at the new pin and commit them in this branch." } ]`.
+  A ratchet is one more use of it (3.4.0, no new setting): a number that may only go one way for the lanes that
+  touch one area. The command measures the number in its checkout (the lane as it would land), reads the same
+  number as the target has it committed (`git -C %STUDIO_ENGINE_REPO% show %STUDIO_TARGET_COMMIT%:<report file>`),
+  and exits non-zero when the lane's is worse. Lanes that do not touch the entry's `touches` never run it.
 
 
 ## Two land runs at once (2.90, off by default)
