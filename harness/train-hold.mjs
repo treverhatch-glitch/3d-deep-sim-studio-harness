@@ -8,6 +8,7 @@
  * automatic start of an engine train waits engines.<x>.cancelGapMin (default 2) minutes (cancelGap).
  * 3.30: npm run task -- train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]: the
  * overseer's answer in a running train's window (engines.<x>.overseerWindowMin), one `decision` event; waitDecision.
+ * 3.31: after the window `train decide` holds at once; --restart cancels (as `train cancel` may) and starts one new train.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -107,18 +108,29 @@ export const cancelGapWhy = (g) => `auto-start waits until ${clock(g.until)} aft
 // ---- 3.30: the overseer's decision in a red train's window ----
 const decideFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-decide.json`);
 
-/** The running train polls the decision file (1 s) until `minutes` pass; a decision for `train` not yet taken is taken. */
-export function waitDecision(root, engine, train, minutes) {
-  const end = Date.now() + minutes * 60000;
-  for (;;) {
-    const d = readJson(decideFile(root, engine));
-    if (d?.train === train && !d.taken) { writeJson(decideFile(root, engine), { ...d, taken: new Date().toISOString() }); return d; }
-    if (Date.now() >= end) return null;
-    sleepMs(Math.min(1000, end - Date.now()));
-  }
+const windowFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-window.json`);
+
+/** 3.31: the open window of `train`: { train, until, tests } while its `until` has not passed, else null (no file, or one a dead train left). */
+export function windowOpen(root, engine, train, now = Date.now()) {
+  const w = readJson(windowFile(root, engine));
+  return w?.train === train && Date.parse(w.until) > now ? w : null;
 }
 
-/** `train decide`: { ok, message }. The train must be running and the lanes in it. */
+/** The running train polls the decision file (1 s) until `minutes` pass; a decision for `train` not yet taken is taken. The window record stands meanwhile. */
+export function waitDecision(root, engine, train, minutes, tests = []) {
+  const end = Date.now() + minutes * 60000;
+  writeJson(windowFile(root, engine), { train, until: new Date(end).toISOString(), tests });
+  try {
+    for (;;) {
+      const d = readJson(decideFile(root, engine));
+      if (d?.train === train && !d.taken) { writeJson(decideFile(root, engine), { ...d, taken: new Date().toISOString() }); return d; }
+      if (Date.now() >= end) return null;
+      sleepMs(Math.min(1000, end - Date.now()));
+    }
+  } finally { try { fs.rmSync(windowFile(root, engine), { force: true }); } catch { /* until has passed anyway */ } }
+}
+
+/** `train decide`: { ok, message }. In the window the train takes it; after it, this does the work (hold, and with --restart the cancel and a new train). */
 export async function decideTrain(root, { train, hold = [], restart = false, by = '', why = '', engine = 'unity', env = process.env } = {}) {
   const who = String(by || '').trim().slice(0, 60);
   const reason = String(why || '').trim().slice(0, 300);
@@ -126,13 +138,36 @@ export async function decideTrain(root, { train, hold = [], restart = false, by 
   if (!train || !ids.length || !who || !reason) return { ok: false, message: 'Usage: npm run task -- train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "<text>" [--engine <x>].' };
   const refused = await mayHold(who, env);
   if (refused) return { ok: false, message: refused };
-  const run = (await import('./unity-train.mjs')).runningUnityTrain(root, engine);
-  if (run?.id !== train) return { ok: false, message: `No ${engine} train ${train} is running${run ? ` (${run.id} is)` : ''}, so nothing was decided.` };
-  const out = ids.filter((t) => !(run.lanes || []).includes(t));
-  if (out.length) return { ok: false, message: `${out.join(', ')} ${out.length === 1 ? 'is' : 'are'} not in train ${train} (${(run.lanes || []).join(', ') || 'no lane'}), so nothing was decided.` };
-  writeJson(decideFile(root, engine), { train, engine, hold: ids, restart: Boolean(restart), by: who, why: reason, at: new Date().toISOString() });
-  try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train decide', subject: train, by: who, as: dl.asCaller(null, env), why: reason, evidence: `hold ${ids.join(', ')}${restart ? '; restart' : ''} (${engine} train)`, root }); } catch { /* the file is the decision */ }
-  return { ok: true, message: `Train ${train} takes it at its next look (within a second while it waits): ${ids.join(', ')} held off trains and landing alone next time; ${restart ? 'the train ends and the rest start at once in a new train' : 'the rest go on in this train'}.` };
+  const ut = await import('./unity-train.mjs');
+  const run = ut.runningUnityTrain(root, engine);
+  const inRun = run?.id === train ? run.lanes || [] : [];
+  const log = async (evidence) => { try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train decide', subject: train, by: who, as: dl.asCaller(null, env), why: reason, evidence: `${evidence} (${engine} train)`, root }); } catch { /* the file or the hold is the decision */ } };
+  if (windowOpen(root, engine, train) && run?.id === train) {
+    const out = ids.filter((t) => !inRun.includes(t));
+    if (out.length) return { ok: false, message: `${out.join(', ')} ${out.length === 1 ? 'is' : 'are'} not in train ${train} (${inRun.join(', ') || 'no lane'}), so nothing was decided.` };
+    writeJson(decideFile(root, engine), { train, engine, hold: ids, restart: Boolean(restart), by: who, why: reason, at: new Date().toISOString() });
+    await log(`hold ${ids.join(', ')}${restart ? '; restart' : ''}`);
+    return { ok: true, message: `Train ${train} takes it at its next look (within a second while it waits): ${ids.join(', ')} held off trains and landing alone next time; ${restart ? 'the train ends and the rest start at once in a new train' : 'the rest go on in this train'}.` };
+  }
+  // The window is closed (or never opened): nothing waits for this answer, so do it now.
+  if (run && run.id !== train) return { ok: false, message: `No ${engine} train ${train} is running (${run.id} is), so nothing was decided.` };
+  const bad = ids.filter((t) => !inRun.includes(t) && !queuedOn(root, t, engine));
+  if (bad.length) return { ok: false, message: `${bad.join(', ')} ${bad.length === 1 ? 'is' : 'are'} neither in train ${train} nor queued for the ${engine} train, so nothing was decided.` };
+  if (restart && run) {
+    const may = await (await import('./engine-train-control.mjs')).mayControl({ by: who, env, root, what: `cancel the ${engine} train` });
+    if (!may.ok) return { ok: false, message: `Not decided: --restart ends the train, and ${may.why}` };
+  }
+  const heads = new Map((ut.readUnityQueue(root, engine) || []).map((e) => [e.task, e.head]));
+  for (const t of ids) ut.holdOwnLane(root, engine, t, { why: `held by ${who}'s decision (train decide): ${reason}`, head: heads.get(t) || null, train });
+  await log(`hold ${ids.join(', ')}${restart ? '; restart' : ''}; applied at once (window closed)`);
+  const held = `${ids.join(', ')} held off trains and marked to land alone${ids.some((t) => !inRun.includes(t)) && run ? ` (${ids.filter((t) => !inRun.includes(t)).join(', ')} queued, not in train ${train})` : ''}`;
+  const after = 'the window had closed, so nothing waited for the answer';
+  if (!run) return { ok: true, message: `${held}: ${after}; no ${engine} train is running, so nothing was ended and the next train leaves them out.` };
+  if (!restart) return { ok: true, message: `${held}: ${after}. Train ${train} goes on with these lanes as it is running; the hold applies from the next train. --restart ends it and starts a new train without them.` };
+  const c = await (await import('./engine-train-control.mjs')).cancelEngineTrain(root, { engine, by: who, why: `train decide --restart: ${reason}`, env });
+  if (!c.ok) return { ok: false, message: `${held}, but train ${train} was NOT ended: ${c.message}` };
+  const st = (await import('./line-producer.mjs')).startEngineTrain(root, engine, env);
+  return { ok: true, message: `${held}: ${after}. Train ${train} is cancelled and one new ${engine} train (pid ${st.pid}) takes the rest without them.` };
 }
 
 /** The last decision, for `train status` (12 h). */

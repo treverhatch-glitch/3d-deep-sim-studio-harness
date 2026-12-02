@@ -312,8 +312,10 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   cap): a train takes at most that many lanes, the rest wait for the next train.
 - One batch (3.00). A train takes the oldest queued lanes, up to the cap, of every Play Mode class: a mixed batch runs
   only the mapped Play Mode fixtures, and `landParts` lands the lanes that need no Play Mode first. Held lanes, tagged
-  lanes (unless it is that tag's train), lanes waiting for the target and lanes that cannot go are left out; a lane
-  marked alone still lands alone. Order: `--only` and `--tag`, then held, then alone, then the cap. The train's start
+  lanes (unless it is that tag's train), lanes waiting for the target and lanes that cannot go are left out. A lane
+  marked alone (3.31) never ends a batch: at the head of the queue it is taken by itself; behind other lanes it is
+  skipped, keeps its place and is the next train, by itself (a batch passes it at most once). Order: `--only` and
+  `--tag`, then held, then alone, then the cap. The train's start
   event and `train status --engine <x>` say why the batch is what it is ("6 of 14 queued: cap 6; 8 wait").
   `batchGroup` and `batchSkipFirst` (2.84, 2.98) are no longer read: a studio that still sets them gets one log line
   per train saying so; remove them from `studio/game.json`.
@@ -359,7 +361,8 @@ The land run itself still takes `machine:heavy` as that engine's job kind, with 
   by merges of the target since (`--again` overrides it).
 - `npm run task -- train cancel --engine <x> --by <name> [--why "…"]`: writes `.studio/train/<x>-cancel.json` (the train
   id from its lock) first, kills the train's process tree (its land run with it; `taskkill /T /F` on Windows) and waits
-  up to 30 s, puts the gate worktree back (`git merge --abort`, `git reset --hard <target>`, `git clean -fd`; only a
+  up to 30 s. The train ends its own run too (3.31): it sets `STUDIO_TRAIN_CANCEL` (internal: `<cancel file>|<train id>`), and the wrapper of every run it starts (`harness/run-limited.mjs`: land, rules, compile) looks for that file every 2 s and ends its own child's tree (`taskkill /PID <child> /T /F` on Windows, no process list); the run counts as cancelled, not red or timed out, and nobody is handed back (Windows, process list unreadable after one retry: `taskkill /PID <pid> /T /F` for the train's own pid, only when its
+  start matches the lock's record; else nothing is killed and the message gives that command), puts the gate worktree back (`git merge --abort`, `git reset --hard <target>`, `git clean -fd`; only a
   linked worktree of the engine repo, never its main checkout or a lane), deletes the train's integration refs, removes its rules
   checkouts (`.studio/tmp/rules-<train>-*`, about 1.3 GB each; the message says how much it freed) and
   releases its lock. The queue is left as it was: nobody is handed back or blamed (`task.train.<x>.cancelled`). It does
@@ -841,16 +844,28 @@ minutes, and a test that failed only by its own time cap under train load cost s
 ### A red on a lane's own tests: the owners leave first (3.30)
 
 On every red (a land run's, the rules check's, the check ahead's) the train first works out who owns each failing test:
-the lanes of the batch whose diff against the target adds or changes the file that declares the test's class (from refs,
-`git grep` over each lane's changed files; `harness/engine-rules.mjs` testOwners). It says so in ONE event,
+the lanes of the batch whose own commits (merge base to head, not what the target gained since the lane branched; 3.31)
+add or change the file that declares the test's class (from refs, `git grep` over each lane's changed files, 300 at most; `harness/engine-rules.mjs` testOwners). It says so in ONE event,
 `task.train.<x>.red` with `meta: { train, stage, tests (40 at most), owners: { <test>: [tasks] }, unique }`; `unique`
-is true when every failing test has an owner in the batch. Unique: no retry, no check of the target and no search. The
+is true when every failing test has an owner in the batch and no lane's own change is over the 300-file cap (those
+lanes are listed in `meta.capped`: an unread lane could own any test, so the red is not unique). Unique: no retry, no check of the target and no search. The
 owning lanes leave at once: each gets a train hold ("its own test is red with the batch", `task.train.hold`), is marked
 to land alone next time, keeps its place in the queue, and is handed back with cause `own-tests`, which the attempt
 ledger, the circuit breaker, the watchdog's loop park and the merge train's hand-back cap do not count. The rest go on in
 the same train (a new land run, or one whole rules run of the lanes left, kept results reused). The lane handed in again
 at a new head (`task done --train`) lifts its hold (`task.train.release`) and lands in a run of its own; the alone mark
 goes when it lands. The pure step is `nextStep`'s `owners` / `own` (`harness/engine-steps.mjs`).
+
+From 3.3.1 every failing test is judged (200 at most; a red with more is never judged by ownership, and the event says
+how many failed). A failing test is also owned by the one lane of the batch whose own commits (from its merge base with
+the target) change a file its failure names: the first 3 paths with a line number in its message and stack trace, read
+from the land run's NUnit results files and from the lines under its failed-test line in the output (the stage report
+gives names only; the rules check gives no failure text). A file several lanes change owns nothing (`stackOwners`). The
+event's `meta` adds `failed` (the count) and `byOwner` (`{ task: tests }`), and says "N of M failing tests are owned
+by ...". A partly owned red: the owners leave the same way and the lanes left are judged again by their own next run;
+the tests nobody owns are blamed on nobody by this step. A red with more than `engines.<x>.retryMaxFailures` failing
+tests that cannot be run by name (not safe on a command line, or more than 50) gets no whole-batch retry: the train goes
+straight to the evidence and the search. That retry is for a flaky test or two; a broad red is not one.
 
 Not unique, with `engines.<x>.overseerWindowMin` above 0: after the red event the train waits that long before its retry,
 check or search (`train status` shows the stage "overseer window"). In the window,
@@ -859,10 +874,19 @@ the same way and the rest go on; `--restart` ends the train and starts the rest 
 `.studio/train/<x>-decide.json` each second, so the wait ends when the decision comes; the decision is one `decision`
 event (`.studio/decisions.jsonl`, action `train decide`) and `train status` shows it. No decision: as before.
 
+3.31: while it waits the train keeps `.studio/train/<x>-window.json` (`{ train, until, tests }`; one whose `until` has
+passed counts as closed), and when the window ends the status line says what the train does next. The red event of a
+window that opens carries the window (`meta.window`: `until`, the `train decide` command) and the Studio Status alert
+list pages the overseer once (`train-window:<train>`: the tests, the minutes left, the command). A `train decide` after
+the window does the work at once: the lanes are held and marked alone (the same hold as above), and the answer says that
+the running train goes on with them; with `--restart` it also ends the train by `train cancel`'s own permission check and
+starts one new train. Lanes that are queued but not in the train are held too; lanes neither in it nor queued refuse.
+
 | key | default | meaning |
 | --- | --- | --- |
 | `engines.<x>.ownTestsRed` | `"hold"` | `"hunt"`: the red event is said, then the retry and search as before 3.30 |
 | `engines.<x>.overseerWindowMin` | `0` (off) | minutes a red with no unique owner waits for `train decide` |
+| `engines.<x>.retryMaxFailures` | `5` | most failing tests a red may have, when they cannot be run by name, for its whole-batch retry |
 
 ### The target is checked before any lane is blamed
 

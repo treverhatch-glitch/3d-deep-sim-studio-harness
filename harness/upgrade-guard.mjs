@@ -287,7 +287,7 @@ export function commitBoardSnapshot({ root, ref, to, by, env = process.env, trie
 
 /**
  * The git half of --merge, synchronous so it can run under the board lock: the board snapshot commit, the backup branch,
- * the merge and its commit. { lines, stop?, conflicts?, backup?, g?, head?, boardCommits? }. deps.inLock (tests) runs
+ * the merge and its commit. { lines, stop?, conflicts?, backup?, g?, boardCommits? }. deps.inLock (tests) runs
  * once the locks are held, before anything is committed.
  */
 function mergeSection({ root, ref, sha, by, who, cont, from, to, branch, now, env, goldenReason, betaBefore, inLock }) {
@@ -351,7 +351,7 @@ function mergeSection({ root, ref, sha, by, who, cont, from, to, branch, now, en
   if (c.status !== 0) {
     return { lines, backup, stop: `the hooks refused the merge commit (the merge is still in progress; fix what they say and run --continue, or undo it with git merge --abort):\n${`${c.stdout}${c.stderr}`.trim().split('\n').slice(-15).map((l) => `  ${l}`).join('\n')}` };
   }
-  return { lines, backup, g, head, boardCommits };
+  return { lines, backup, g, boardCommits };
 }
 
 /**
@@ -452,57 +452,88 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
     return { ok: false, code: 1, conflicts: res.conflicts, backup: res.backup, lines };
   }
   if (res.stop) return stop(res.stop, { ...(res.backup ? { backup: res.backup } : {}), ...(res.extra || {}) });
-  const { backup, g, head } = res;
+  const { backup, g } = res;
   const commit = out1(git(['rev-parse', 'HEAD'], root));
   lines.push(betaAcrossLine(betaBefore, betaAt(root, 'HEAD')));
-  // List the update's commits (made without this studio's hooks) as exempt; a failure is said, never fatal.
-  try {
-    const hs = await import(pathToFileURL(path.join(root, 'harness', 'hook-stamp.mjs')).href);
-    // From the hooks gate's own base, so an earlier unlisted update is covered too.
-    const b = hs.changeBase ? await hs.changeBase(env).catch(() => null) : null;
-    const gf = hs.grandfatherRange ? await hs.grandfatherRange(`${b?.base || head}..${sha}`, root) : null;
-    if (gf?.ok && gf.added) lines.push(`[upgrade] ${gf.added} commit(s) of the update listed as made without this studio's hooks (exempt from the hooks gate)${gf.merges ? `, ${gf.merges} of them its own merge commits (2.78.1)` : ''}.`);
-    else if (gf && !gf.ok) lines.push(`[upgrade] WARN couldn't list the update's commits for the hooks gate (${gf.why}): node harness/hook-stamp.mjs grandfather adds them by hand.`);
-  } catch (e) { lines.push(`[upgrade] WARN couldn't list the update's commits for the hooks gate (${String(e?.message || e).slice(0, 160)}).`); }
-  // Open engine-porter tasks get their track (the studio's only engine; with several they are listed for a person);
-  // "unity" reads as engine:unity. A missing helper or failure is said, never fatal.
-  try {
-    const etf = path.join(root, 'harness', 'engine-tracks.mjs');
-    const et = fs.existsSync(etf) ? await import(pathToFileURL(etf).href) : null;
-    if (et?.backfillEngineTracks) {
-      const bf = await et.backfillEngineTracks({ root, by: String(by).trim().slice(0, 60), env });
-      lines.push(...bf.lines);
-    }
-  } catch (e) { lines.push(`[upgrade] WARN couldn't backfill the engine tracks of open engine-porter tasks (${String(e?.message || e).slice(0, 160)}): node harness/engine-tracks.mjs backfill --by <you> does it.`); }
   await emit(root, {
     type: 'upgrade.merged', agent: String(by).trim().slice(0, 60),
     msg: `harness update ${ref} (${from} -> ${to}) merged into ${branch} as ${commit.slice(0, 10)} for ${String(by).trim()}${who.permission ? ` (recorded by ${who.recordedBy} on their permission: "${who.permission.slice(0, 120)}")` : ''}; backup ${backup}`.slice(0, 600),
     meta: { ref, sha, from, to, branch, backup, commit, by: String(by).trim().slice(0, 60), recordedBy: who.recordedBy, permission: who.permission || null, goldens: g.fromRef.length + g.combined.length, ...(running.length ? { duringTrain: { why: String(why).trim().slice(0, 300), trains: running.map(({ kind, id, at }) => ({ kind, id, at })) } } : {}), ...(snap.file ? { baseline: snap.file } : {}) },
   });
-  // 3.0: the first train of each kind on the new harness is a trial (harness/upgrade-trial.mjs, from the merged tree).
-  try {
-    const kinds = ['web'];
-    const etf = path.join(root, 'harness', 'engine-tracks.mjs');
-    if (fs.existsSync(etf)) kinds.push(...(await importFile(etf)).engineTargets({ root }).filter((t) => t.land).map((t) => t.name));
-    (await importFile(path.join(root, 'harness', 'upgrade-trial.mjs'))).startTrial(root, { from, to, backup, by: String(by).trim(), kinds, now: now.getTime() });
-    lines.push(`[upgrade] trial: the first ${kinds.join(' / ')} train on ${to} decides it: a harness error pauses automatic trains (npm run upgrade -- trial).`);
-  } catch (e) { lines.push(`[upgrade] WARN no upgrade trial was set (${String(e?.message || e).slice(0, 160)})`); }
-  // Lane copies take the update now, so the next train doesn't hand them back as stale.
-  const lanes = refreshLanesAfterUpgrade({ root, by: String(by).trim(), env });
-  // 2.86 (B-139): which long-running processes still run the old code, and what happens to each.
-  const old = await oldCodeAfterUpgrade({ root, since: now.getTime(), from, to, by, env });
-  // 2.90: the studio's branch still tracks the harness's remote: one line, and the one command (the config is not touched here).
-  let trap = null;
-  try { trap = (await loadHelper('upgrade-preflight.mjs', root))?.pullTrap?.(root, ref) || null; } catch { trap = null; }
+  // 3.3.1: every step after the merge commit runs in a fresh node process from the merged files (the modules this
+  // process loaded are the old release's).
+  const post = runAfterMerge({ root, ref, from, to, backup, by: String(by).trim(), since: now.getTime(), env });
+  if (!post.ok) return { ok: false, code: 1, commit, backup, lanes: null, oldCode: [], boardCommits: res.boardCommits || [], lines: [...lines, ...post.lines] };
+  const { pre, lanes, old, trap } = post;
   return {
     ok: true, code: 0, commit, backup, lanes, oldCode: old.processes, boardCommits: res.boardCommits || [],
-    lines: [...lines, `[upgrade] PASS merged ${ref} (${sha.slice(0, 10)}, harness ${from} -> ${to}) into ${branch}: ${commit.slice(0, 10)}, recorded for ${String(by).trim()}${who.permission ? ` on their permission (recorded by ${who.recordedBy})` : ''}.`,
+    lines: [...lines, ...pre, `[upgrade] PASS merged ${ref} (${sha.slice(0, 10)}, harness ${from} -> ${to}) into ${branch}: ${commit.slice(0, 10)}, recorded for ${String(by).trim()}${who.permission ? ` on their permission (recorded by ${who.recordedBy})` : ''}.`,
       ...(g.fromRef.length ? [`[upgrade] ${g.fromRef.length} golden file(s) came unchanged from ${ref}: Golden-Reason added for them only.`] : []),
       ...lanes.lines,
       ...old.lines,
       ...(trap ? [`[upgrade] Note: ${trap.detail}. Remove the trap: ${trap.fix}`] : []),
       '[upgrade] Next: npm run verify -- --all, then npm run task -- drain off --by <you>. Undo: git reset --hard ' + backup + ' (only before anything else lands).'],
   };
+}
+
+/**
+ * 3.3.1: what follows the merge commit, run by the merged checkout's own guard (`--after-merge`): the hooks gate's exempt
+ * list, the engine-tracks backfill, the upgrade trial, the lanes refresh, the long-running processes report and the
+ * pull-trap note. Returns { pre, lanes, old, trap }; every failure is a line, never a throw.
+ */
+export async function afterMerge({ root = ROOT, ref, from, to, backup, by, since = Date.now(), env = process.env } = {}) {
+  const pre = [];
+  const head = out1(git(['rev-parse', 'HEAD^1'], root));
+  const sha = out1(git(['rev-parse', 'HEAD^2'], root)) || out1(git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], root));
+  // List the update's commits (made without this studio's hooks) as exempt; a failure is said, never fatal.
+  try {
+    const hs = await importFile(path.join(root, 'harness', 'hook-stamp.mjs'));
+    // From the hooks gate's own base, so an earlier unlisted update is covered too.
+    const b = hs.changeBase ? await hs.changeBase(env).catch(() => null) : null;
+    const gf = hs.grandfatherRange ? await hs.grandfatherRange(`${b?.base || head}..${sha}`, root) : null;
+    if (gf?.ok && gf.added) pre.push(`[upgrade] ${gf.added} commit(s) of the update listed as made without this studio's hooks (exempt from the hooks gate)${gf.merges ? `, ${gf.merges} of them its own merge commits (2.78.1)` : ''}.`);
+    else if (gf && !gf.ok) pre.push(`[upgrade] WARN couldn't list the update's commits for the hooks gate (${gf.why}): node harness/hook-stamp.mjs grandfather adds them by hand.`);
+  } catch (e) { pre.push(`[upgrade] WARN couldn't list the update's commits for the hooks gate (${String(e?.message || e).slice(0, 160)}).`); }
+  // Open engine-porter tasks get their track (the studio's only engine; with several they are listed for a person);
+  // "unity" reads as engine:unity. A missing helper or failure is said, never fatal.
+  const etf = path.join(root, 'harness', 'engine-tracks.mjs');
+  const et = fs.existsSync(etf) ? await importFile(etf).catch((e) => e) : null;
+  try {
+    if (et instanceof Error) throw et;
+    if (et?.backfillEngineTracks) pre.push(...(await et.backfillEngineTracks({ root, by: String(by).trim().slice(0, 60), env })).lines);
+  } catch (e) { pre.push(`[upgrade] WARN couldn't backfill the engine tracks of open engine-porter tasks (${String(e?.message || e).slice(0, 160)}): node harness/engine-tracks.mjs backfill --by <you> does it.`); }
+  // 3.0: the first train of each kind on the new harness is a trial (harness/upgrade-trial.mjs, from the merged tree).
+  try {
+    const kinds = ['web'];
+    if (et && !(et instanceof Error)) kinds.push(...et.engineTargets({ root }).filter((t) => t.land).map((t) => t.name));
+    (await importFile(path.join(root, 'harness', 'upgrade-trial.mjs'))).startTrial(root, { from, to, backup, by: String(by).trim(), kinds, now: since });
+    pre.push(`[upgrade] trial: the first ${kinds.join(' / ')} train on ${to} decides it: a harness error pauses automatic trains (npm run upgrade -- trial).`);
+  } catch (e) { pre.push(`[upgrade] WARN no upgrade trial was set (${String(e?.message || e).slice(0, 160)})`); }
+  // Lane copies take the update now, so the next train doesn't hand them back as stale.
+  const lanes = refreshLanesAfterUpgrade({ root, by: String(by).trim(), env });
+  // 2.86 (B-139): which long-running processes still run the old code, and what happens to each.
+  const old = await oldCodeAfterUpgrade({ root, since, from, to, by, env });
+  // 2.90: the studio's branch still tracks the harness's remote: one line, and the one command (the config is not touched here).
+  let trap = null;
+  try { trap = (await loadHelper('upgrade-preflight.mjs', root))?.pullTrap?.(root, ref) || null; } catch { trap = null; }
+  return { pre, lanes, old, trap };
+}
+
+/** The by-hand command for `afterMerge` (it reads the merge commit's trailers). */
+const AFTER_HAND = 'npm run upgrade -- --after-merge';
+
+/** Start `afterMerge` as a fresh node process from the merged checkout and wait for it. { ok, pre, lanes, old, trap } or { ok: false, lines }. */
+export function runAfterMerge({ root, ref, from, to, backup, by, since, env = process.env }) {
+  const script = path.join(root, 'harness', 'upgrade-guard.mjs');
+  const args = [script, '--after-merge', '--json', '--ref', ref, '--from', from, '--to', to, '--backup', backup, '--by', by, '--since', String(since)];
+  const fail = (why) => ({ ok: false, lines: [`[upgrade] The merge is committed, but its last steps did NOT run (${why}): nothing below is done (the upgrade trial, the lanes refresh, the engine-tracks backfill, the old-code report). Run them by hand from the merged checkout: ${AFTER_HAND}`] });
+  if (!fs.existsSync(script)) return fail('the merged checkout has no harness/upgrade-guard.mjs');
+  const r = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) return fail(`couldn't start node: ${String(r.error.message).slice(0, 160)}`);
+  let j = null;
+  try { j = JSON.parse(String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop()); } catch { j = null; }
+  if (!j?.pre) return fail(`the fresh process gave no result, exit ${r.status}: ${`${r.stderr || ''}${r.stdout || ''}`.trim().split('\n').slice(-3).join(' / ').slice(0, 300)}`);
+  return { ok: true, ...j };
 }
 
 /**
@@ -617,7 +648,7 @@ export function lastUpgradeMerge(root = ROOT, { depth = 2000 } = {}) {
     const backup = trailer('Upgrade-Backup');
     if (!backup || String(parents).trim().split(/\s+/).length < 2) continue;
     if ([...undone].some((u) => sha.startsWith(u))) continue;
-    return { sha, backup, ref: trailer('Upgrade-Ref'), versions: trailer('Upgrade-Versions'), first: String(parents).trim().split(/\s+/)[0] };
+    return { sha, backup, by: trailer('Upgrade-By'), ref: trailer('Upgrade-Ref'), versions: trailer('Upgrade-Versions'), first: String(parents).trim().split(/\s+/)[0] };
   }
   return null;
 }
@@ -869,6 +900,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
       'Usage: npm run upgrade -- --check | --snapshot   (before taking a harness update: the board must be committed, never stashed)',
       '       npm run upgrade -- --merge <ref> --by <person> [--permission "<their words or a link>"] [--golden-reason "<why>"] [--continue] [--during-train --why "<why now>"] [--not-main] [--no-fetch]',
       '         (2.97: a <remote>/<branch> is fetched first; a branch other than the remote\'s main needs --not-main; --no-fetch merges the copy here)',
+      '       npm run upgrade -- --after-merge   (3.3.1: the steps after a merge: trial, lanes refresh, engine tracks, old-code report; reads the last merge\'s trailers)',
       '       npm run upgrade -- --restore-stash <sha> --by <person>',
       '       npm run upgrade -- --rollback --by <person> [--permission "<their words or a link>"]   (2.71.1: reverts the last update\'s merge; never resets or deletes)',
       '       npm run upgrade -- --preflight [--ref <ref>] [--json]   (2.73.0: before an update, read-only: PASS/WARN/FAIL per item, exit 1 on a FAIL)',
@@ -934,6 +966,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
     }
     const lines = tr.trialLines(root);
     console.log(lines.length ? lines.join('\n') : '[upgrade] no upgrade trial is open.');
+    process.exit(0);
+  }
+  if (a.includes('--after-merge')) {
+    // 3.3.1: the steps after a merge commit, from this checkout's own files; no arguments = the last merge's trailers.
+    const root = repoRoot();
+    if (!root) { console.error('[upgrade] not a git checkout: run it in the studio\'s main checkout'); process.exit(1); }
+    const last = lastUpgradeMerge(root);
+    const [vf, vt] = String(last?.versions || '').split(/\s*->\s*/);
+    const v = { ref: flag('--ref') || String(last?.ref || '').split(/\s+/)[0], from: flag('--from') || vf, to: flag('--to') || vt, backup: flag('--backup') || last?.backup, by: flag('--by') || last?.by };
+    const miss = Object.keys(v).filter((k) => !v[k]);
+    if (miss.length) { console.error(`[upgrade] --after-merge: no update merge in this branch's history to read ${miss.join(', ')} from; give --ref --from --to --backup --by`); process.exit(1); }
+    const r = await afterMerge({ root, ...v, since: Number(flag('--since')) || Date.now() });
+    if (a.includes('--json')) console.log(JSON.stringify(r));
+    else console.log([...r.pre, ...r.lanes.lines, ...r.old.lines, ...(r.trap ? [`[upgrade] Note: ${r.trap.detail}. Remove the trap: ${r.trap.fix}`] : [])].join('\n'));
     process.exit(0);
   }
   if (a.includes('--merge')) {

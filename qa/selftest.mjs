@@ -5642,6 +5642,38 @@ if (inShard('selftest-321b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.31 (d): `train decide` after the overseer's window closed does the work itself; the window is a record; the overseer is paged.
+if (inShard('selftest-331d')) {
+  const dir = copyRepo();
+  const { selftest331D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331d.mjs')).href);
+  await selftest331D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.31 (u): the steps after an upgrade's merge run in a fresh process; a studio's own file is not a harness patch.
+if (inShard('selftest-331u')) {
+  const dir = copyRepo();
+  const { selftest331U } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331u.mjs')).href);
+  await selftest331U({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.31 (e): a red with many failing tests: owners by the files a failure names, every failure judged, no blind retry.
+if (inShard('selftest-331e')) {
+  const dir = copyRepo();
+  const { selftest331E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331e.mjs')).href);
+  await selftest331E({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.31 (c): an alone lane does not cut the batch; a cancel that cannot read the process list still ends the train.
+if (inShard('selftest-331c')) {
+  const dir = copyRepo();
+  const { selftest331C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331c.mjs')).href);
+  await selftest331C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (o): named outside jobs, and who holds the memory when builders are held.
 if (inShard('selftest-330o')) {
   const dir = copyRepo();
@@ -5695,6 +5727,14 @@ if (inShard('selftest-330z')) {
   const dir = copyRepo();
   const { selftest330Z } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330z.mjs')).href);
   await selftest330Z({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.31 (a): a lane owns what its own commits change, not what the target gained since it branched.
+if (inShard('selftest-331a')) {
+  const dir = copyRepo();
+  const { selftest331A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331a.mjs')).href);
+  await selftest331A({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

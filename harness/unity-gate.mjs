@@ -138,10 +138,39 @@ export function failingTests(text) {
     if (n) names.add(n);
   }
   for (const l of t.split('\n')) {
-    const x = /^\s*(?:\d+\)\s+)?Failed\s*:\s*(\S.*?)\s*$/.exec(l) || /^\s*Failed\s+([\w.<>,()+`-]+)(?:\s*\[.*)?\s*$/.exec(l) || /^\s*\[\s*FAILED\s*\]\s+(\S.*?)\s*$/.exec(l);
+    const x = failedLine(l);
     if (x) names.add(x[1]);
   }
   return [...names].sort();
+}
+const failedLine = (l) => /^\s*(?:\d+\)\s+)?Failed\s*:\s*(\S.*?)\s*$/.exec(l) || /^\s*Failed\s+([\w.<>,()+`-]+)(?:\s*\[.*)?\s*$/.exec(l) || /^\s*\[\s*FAILED\s*\]\s+(\S.*?)\s*$/.exec(l);
+const unXml = (x) => x.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+/**
+ * 3.31: the files each failing test's own words name (its message and stack trace): an NUnit <test-case> body, or the
+ * lines under an output's failed-test line (as failingTests) up to the next test line. A file: a path with a folder and
+ * an extension, then a line number. { test: [path, 3 at most] }, 200 tests at most.
+ */
+export function failurePaths(text) {
+  const t = String(text || '').replace(/\r\n?/g, '\n');
+  const by = new Map();
+  const add = (name, words) => {
+    const ps = by.get(name) || [];
+    if (!name || ps.length >= 3 || (!ps.length && by.size >= 200)) return;
+    for (const m of String(words).matchAll(/((?:[A-Za-z]:)?[^\s:*?"<>|()[\]]*[\\/][^\s:*?"<>|()[\]\\/]+\.[A-Za-z][A-Za-z0-9]{0,7})(?::line \d|:\d|\(\d)/g)) { const p = m[1].replace(/\\/g, '/'); if (ps.length < 3 && !ps.includes(p)) ps.push(p); }
+    if (ps.length) by.set(name, ps);
+  };
+  for (const m of t.matchAll(/<test-case\b([^>]*[^/>])?>([\s\S]*?)<\/test-case>/g)) {
+    const n = /\bresult="(?:Failed|Error)"/.test(m[1] || '') && (/\bfullname="([^"]+)"/.exec(m[1]) || /\bname="([^"]+)"/.exec(m[1]))?.[1];
+    if (n) add(unXml(n), unXml(m[2]));
+  }
+  let cur = null; let n = 0;
+  for (const l of t.split('\n')) {
+    const x = failedLine(l);
+    if (x) { cur = x[1]; n = 0; } else if (/^\s*(?:\d+\)\s+)?(?:Passed|Skipped)\b|^\s*\[\s*(?:OK|RUN)\s*\]|<test-/.test(l)) cur = null;
+    else if (cur && n++ < 40) add(cur, l);
+  }
+  return Object.fromEntries(by);
 }
 
 /**
@@ -151,7 +180,7 @@ export function nunitFailures(text) {
   for (const m of String(text || '').matchAll(/<test-case\b[^>]*>/g)) {
     if (!/\bresult="(?:Failed|Error)"/.test(m[0])) continue;
     const n = (/\bfullname="([^"]+)"/.exec(m[0]) || /\bname="([^"]+)"/.exec(m[0]))?.[1];
-    if (n) names.add(n.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&'));
+    if (n) names.add(unXml(n));
   }
   return [...names].sort();
 }
@@ -468,12 +497,15 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 2.86: a land script told STUDIO_LAND_PROBE=1 (land nothing) says it honoured that: an output line "[land-probe] honoured", or
   // "probe": true in its stage report. The engine train runs by-name steps on lanes only for a script that said so.
   const probeAck = env.STUDIO_LAND_PROBE === '1' && (/^\[land-probe\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.probe === true; } catch { return false; } })());
+  // 3.31: what each failing test's own words name (the output and the results files; the stage report gives names only).
+  const fpAll = failures.length ? failurePaths(`${text}\n${resultsText}`) : {};
+  const fp = Object.fromEntries(failures.filter((n) => fpAll[n]).slice(0, 200).map((n) => [n, fpAll[n]]));
   // 3.20: the failures that ran out of time (engines.<x>.timeoutPatterns), or the stage report's "timeouts".
   const timeouts = failures.length ? [...new Set([...engineTimeouts(`${text}\n${resultsText}`, failures, timeoutPatternsOf(cfg)), ...(() => { try { const j = JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, '')); return Array.isArray(j?.timeouts) ? j.timeouts.filter((x) => failures.includes(x)) : []; } catch { return []; } })()])].sort() : [];
   // 3.20: a run told STUDIO_QUARANTINE says it left those tests out: "[quarantine] honoured", or "quarantine": true in its report.
   const quarantineAck = Boolean(env.STUDIO_QUARANTINE) && (/^\[quarantine\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.quarantine === true; } catch { return false; } })());
   const quarantineWhy = Boolean(env.STUDIO_QUARANTINE) && !quarantineAck ? (/^\[quarantine\]\s+not honoured:?[ \t]*(.*)$/m.exec(text)?.[1] || '').trim().slice(0, 300) : '';
-  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(failures.length ? { failures } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
+  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(failures.length ? { failures } : {}), ...(Object.keys(fp).length ? { failurePaths: fp } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
 
   function finish(res) {
     const full = { ...res, engine, ms: Date.now() - t0, ...(ranAt ? { waitMs: ranAt - t0 } : {}), ...(task ? { task } : {}), ...(br ? { branch: br } : {}), ...(many ? { branches: many } : {}), at: new Date().toISOString() };

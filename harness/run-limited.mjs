@@ -5,7 +5,9 @@
  *   runLimitedSync(command, { timeoutMs, sample, ...spawnSyncOptions })   a spawnSync that reports a time-out as spawnSync does
  * 2.96 (a): `sample` ({ file, meta, everyMs }, harness/run-cost.mjs runSample) samples the run's tree (run-sampler.mjs,
  * loaded only then). 3.10 (k): with `sample.hang` the output is counted and a hung run is ended (harness/hang.mjs); the
- * result then has `hung`. <ms> 0: no time limit. Otherwise Node built-ins only, so it loads fast and alone.
+ * result then has `hung`. 3.31 (c): inside a train (STUDIO_TRAIN_CANCEL = "<cancel file>|<train id>") the wrapper looks for that
+ * train's cancel file every 2 s and ends its own child's tree at once; the result then has `cancelled`. <ms> 0: no time
+ * limit. Otherwise Node built-ins only, so it loads fast and alone.
  */
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,16 +18,20 @@ import { fileURLToPath } from 'node:url';
 export const RUN_LIMITED = fileURLToPath(import.meta.url);
 const MARK = '[run-limited] ended after';
 const HUNG = 125;
+const CANCELLED = 122;
+const CANCEL_TICK_MS = 2000;
 
 /** The wrapper's arguments: <ms> [--sample <json>] -- <command>. */
-export const limitedArgs = (ms, command, sample = null) => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), '--', command];
+export const limitedArgs = (ms, command, sample = null, cancel = '') => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), ...(cancel ? ['--cancel', cancel] : []), '--', command];
 
 export function runLimitedSync(command, { timeoutMs, sample = null, ...options } = {}) {
-  if (!(Number(timeoutMs) > 0) && !sample?.file) return spawnSync(command, { shell: true, ...options, windowsHide: true });
+  const cancel = process.env.STUDIO_TRAIN_CANCEL || '';
+  if (!(Number(timeoutMs) > 0) && !sample?.file && !cancel) return spawnSync(command, { shell: true, ...options, windowsHide: true });
   const { shell, timeout, ...rest } = options;
-  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: timeoutMs + 60000 } : {}), windowsHide: true });
+  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: timeoutMs + 60000 } : {}), windowsHide: true });
   const hit = (r.status === 124 && (r.stderr == null || String(r.stderr).includes(MARK))) || r.error?.code === 'ETIMEDOUT';
   if (hit) Object.assign(r, { error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), signal: 'SIGTERM', status: null });
+  if (r.status === CANCELLED && cancel) r.cancelled = true;
   if (r.status === HUNG && sample?.file) { const m = hungLine(sample.file); if (m) r.hung = m; }
   return r;
 }
@@ -47,6 +53,8 @@ function run(argv) {
   let sample = null;
   try { const i = argv.indexOf('--sample'); if (i > 0 && i < sep) sample = JSON.parse(argv[i + 1]); } catch { sample = null; }
   // 3.10 (k): a watched run's output goes through this wrapper, counted, its tail kept for a dump.
+  let cancelAt = null;
+  try { const i = argv.indexOf('--cancel'); if (i > 0 && i < sep) cancelAt = String(argv[i + 1]).split('|'); } catch { cancelAt = null; }
   const watched = Boolean(sample?.file && Number(sample?.hang?.min) > 0);
   const child = spawn(command, { shell: true, stdio: watched ? ['inherit', 'pipe', 'pipe'] : 'inherit', detached: !win, windowsHide: true });
   let outB = 0; let tail = '';
@@ -69,6 +77,11 @@ function run(argv) {
   const timer = ms > 0 ? setTimeout(() => stop(() => { console.error(`${MARK} ${Math.round(ms / 600) / 100} min: the time limit`); leave(124); }), ms) : null;
   // 3.10 (k): the hang watch rides on the sampler's rows; a hung run is ended by the same stop as a time-out.
   const hungStop = (h) => { if (ending) return; clearTimeout(timer); stop(() => { console.error(`[run-limited] ended a hung run: ${h.why}; dump ${h.dump || 'none'}`); leave(HUNG); }, { signal: 'hung', more: h }); };
+  // 3.31 (c): the train's cancel file names the train: end this run's tree (taskkill /T /F of its own child on Windows: no list).
+  const askedCancel = () => { try { const j = JSON.parse(fs.readFileSync(cancelAt[0], 'utf8').replace(/^\uFEFF/, '')); return [j?.train, j?.id, j?.trainId].map(String).includes(cancelAt[1]); } catch { return false; } };
+  if (cancelAt?.length === 2) {
+    const tick = setInterval(() => { if (ending || fin || !askedCancel()) return; clearInterval(tick); clearTimeout(timer); stop(() => { console.error('[run-limited] ended: the train was cancelled'); leave(CANCELLED); }, { signal: 'cancelled' }); }, CANCEL_TICK_MS);
+  }
   if (sample?.file && child.pid) {
     Promise.all([import('./run-sampler.mjs'), import('./hang.mjs').catch(() => null)]).then(([m, hm]) => {
       if (ended) return;

@@ -52,9 +52,12 @@ export async function selftest320D({ dir, report, tmpRoot }) {
     const A = idOf(task(['add', 'Dependency work', ...lane]));
     const B = idOf(task(['add', 'Waiting work', ...lane, '--after', A]));
     task(['park', A, '--by', 'owner-x', '--why', 'wait for the art']);
-    const pass = (hours) => spawnSync(process.execPath, ['--input-type=module', '-e', `import { staleDepPass } from ${JSON.stringify(pathToFileURL(path.join(S, 'harness/watch.mjs')).href)}; console.log(JSON.stringify(staleDepPass({ now: Date.now() + ${hours} * 3600000 })));`], { windowsHide: true, cwd: S, env: { ...base }, encoding: 'utf8', timeout: 120000 });
-    const lines = (h) => { try { return JSON.parse(out(pass(h)).trim().split('\n').pop()); } catch { return ['no answer']; } };
-    const [early, late, again] = [lines(1), lines(40), lines(41)];
+    const pass = (at) => spawnSync(process.execPath, ['--input-type=module', '-e', `import { staleDepPass } from ${JSON.stringify(pathToFileURL(path.join(S, 'harness/watch.mjs')).href)}; console.log(JSON.stringify(staleDepPass({ now: ${Math.round(at)} })));`], { windowsHide: true, cwd: S, env: { ...base }, encoding: 'utf8', timeout: 120000 });
+    const lines = (at) => { try { return JSON.parse(out(pass(at)).trim().split('\n').pop()); } catch { return ['no answer']; } };
+    // One clock for the three passes, and "again" inside the UTC day of the 40 h pass whatever hour this runs at: as
+    // "41 h" it crossed midnight when the unit ran between 07:00 and 07:59 UTC, and the second warning was a new day's.
+    const t0 = Date.now(); const t40 = t0 + 40 * 3600000; const dayEnd = (Math.floor(t40 / 86400000) + 1) * 86400000;
+    const [early, late, again] = [lines(t0 + 3600000), lines(t40), lines(t40 + Math.min(3600000, (dayEnd - t40) / 2))];
     await guard('3.20 (a1) a task waiting 40 h for a parked task gets one warn event and one line naming the chain, who parked it, why and the fix; none under 12 h, none again the same day (fails before this fix: nothing said a thing)', () => [
       early.length === 0 && late.length === 1 && late[0] !== 'no answer' && late[0].includes(`${B} waits for ${A} (parked 40 h ago by owner-x: "wait for the art")`) && /unpark/.test(late[0]) && again.length === 0
         && evs().filter((e) => e.type === 'task.dep_stale' && e.task === B && e.status === 'warn').length === 1,

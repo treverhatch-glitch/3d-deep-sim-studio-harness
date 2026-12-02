@@ -4,6 +4,29 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.3.1] — 2026-12-01
+The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults
+in 3.3.0 itself. Every fix here was first reproduced in a stand-in.
+- **A lane owns what its own commits change.** The owner rule compared a lane with the target's tip, so a lane days
+  behind seemed to change everything the target had changed, and only the first 300 paths were read: the lane that
+  added a failing test was not named, the lanes built on it were, and the culprit stayed in the batch. Now the diff is
+  from the merge base (`ownPaths`), in the owner rule and in five older per-lane questions. A lane too large to read
+  makes ownership not unique, and nobody leaves on it.
+- **`train decide` outside the overseer window does the work itself** (holds at once; with `--restart` ends the train
+  and starts the rest) or refuses plainly; it no longer answers "takes it" to a train that is not waiting. The status
+  says when the window closed, and a window that opens pages the overseer through the Studio Status alerts.
+- **A red with many failing tests.** A test is also owned by the one lane that changes a file its failure's message or
+  stack names; every failing test is counted (up to 200); owners of part of a red leave and the rest is judged by the
+  next run; and a red of more than `engines.<x>.retryMaxFailures` tests (default 5) that cannot be run by name gets no
+  whole-batch retry.
+- **A lane marked "alone" no longer cuts the batch**: it is the next train, by itself.
+- **A train ends its own run when its cancel file appears** (every run looks every 2 seconds), so a cancel no longer
+  depends on reading the process list from outside; when that list cannot be read the message says what happens next.
+- **The upgrade's steps after the merge run in a fresh process on the new code** (`npm run upgrade -- --after-merge`);
+  the preflight no longer calls a studio's own file in a harness folder a patch to drop.
+- A check that failed by the hour (`320d`, 07:00 to 07:59 UTC) has one clock.
+- Checks: units `331a`, `331c`, `331d`, `331e`, `331u`. Problems: P-435 to P-442.
+
 ## [3.3.0] — 2026-12-01
 A red on a lane's own tests ends in minutes. The overseer's twelve requests after fourteen hours on 3.2 (five engine
 trains, one landed), each checked against the studio's own event log first, and the measures the baseline of the
@@ -62,27 +85,9 @@ docs/RELEASE-3.2.0.md.
   and walker copies of some 190 files use them. **Removed:** closed loop, whole game, the Idea Board.
 - **The bench** breaks a train's time down by step and meets a red target, a timeout flake and clashing lanes.
 
-## [3.1.0] — 2026-11-29
-Lighter, measured, and built to land engine work without a person: the cuts a month of a real studio's records
-support, a bench for the train, and the overseer's thirteen requests. Details: docs/RELEASE-3.1.0.md.
-- **Removed:** the asset-finding pipeline (`scout`, `adapt`, `asset need`), task contracts, phone alerts, the
-  results-folder report, the plugins, `studio:restart`, `public-guard` and `causes` commands, four doc pages and 18
-  command aliases nothing named.
-- **A lane is compiled with the queue before it boards** (`queueCompile`); a clash is refused at hand-in, naming the
-  other lane. **View-only work runs the Play Mode smoke**, not the full stage (`play.focus.view`, `unmatched`).
-- **Work copies stop filling the disk:** measured sizes, idle clean copies of paused and queued tasks removed with
-  the branch kept (`dropQueued`, `disk.copiesMaxGb`), a sweeper for the owner's temp patterns (`disk.sweep`).
-- **A hung run is ended and retried** (`hang`), and agents get `engine -- runs` and `kill-hung`. **Lane checks** by
-  path (`laneChecks`). **A landing's results are scored and remembered** (`results`, `judge`, `alert`, `budgets`).
-- **Outside work** is queued, checked on delivery, approved and plugged in (`task add --kind outside`,
-  `task outside ...`). **One door for heavy jobs** (`machine.kinds`, `heavy -- jobs`). **Land ahead** on the second
-  gate (`landAhead`, off). **The supervisor wakes a watched agent** (`watch.heartbeats[].wake`); `onLanded` hooks.
-- **New:** `npm run bench:train` compares two releases on a made-up busy day. **Fixed:** a focus rules check reuses
-  shard greens; two launchers racing on Windows; a disk line that said a third of the truth.
-- **The online checks:** self-test shards cut by recorded time, 10 on Windows and 4 on Linux, each with a time limit.
-
 ## Earlier releases (one line each; the full text is in git history: git log -p -- CHANGELOG.md)
 
+- **3.1.0** (2026-11-29): A lane is compiled with the queue before it is queued, a hang watch for engine runs, a bench for the train, and the overseer's thirteen requests.
 - **3.0.0** (2026-11-29): Trains that leave full: a shard runs again only when a file it reads changed; the overseer's ten requests after two days on 2.99.
 - **2.99.0** (2026-11-26): Mixed trains that don't stall, checks that run only what changed: the overseer's 14 items after two days on 2.98.
 - **2.98.0** (2026-11-24): Keep the line full: the daily full land run in parts, rules parts that build once, a train that reads its config afresh, empty lanes left out, porters on slices, quick lanes past a slow head.

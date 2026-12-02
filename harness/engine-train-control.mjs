@@ -15,7 +15,8 @@ import path from 'node:path';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { visionFixIds, visionFirst } from './vision-fix.mjs';
 import { writeJson, readJson, sleepMs as sleep } from './fsafe.mjs';
-import { pidAlive } from './proc-identity.mjs';
+import { spawnSync } from 'node:child_process';
+import { pidAlive, liveAs } from './proc-identity.mjs';
 import { changedPaths, playSelection, playFocusConfig, removeCheckout } from './engine-rules.mjs';
 import { measureTree } from './lane-disk.mjs';
 import { engineTarget, engineFiles } from './engine-tracks.mjs';
@@ -76,8 +77,8 @@ export function laneAloneWhy({ repo, target, cfg = {}, lane }) {
 /**
  * This train's batch from the queue (in queue order, oldest first). opts: only (task ids), tag, max (--max), batchMax,
  * held (2.96: Map task -> why; left out first, even with --only). Order: --only and --tag (neither: untagged lanes only),
- * held, a vision fix first, lanes waiting for the target, an alone lane by itself, the cap. { lanes, why, total, waiting,
- * alone, tagged, held } or { error: 'unknown', unknown, why } when an --only id is not queued.
+ * held, vision fix, lanes waiting for the target, alone (head: by itself; behind: skipped, next train), the cap.
+ * { lanes, why, total, waiting, alone, tagged, held } or { error: 'unknown', unknown, why } when an --only id is not queued.
  */
 export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 0, isVision = null, waits = null, aloneOf = null, held = null } = {}) {
   const q = Array.isArray(queue) ? queue.filter((e) => e && e.task) : [];
@@ -110,7 +111,7 @@ export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 
   let alone = null;
   const soloAt = pool.findIndex(solo);
   if (soloAt === 0) { alone = pool[0].task; pool = [pool[0]]; parts.push(`${alone} lands alone${why1(pool[0])}`); }
-  else if (soloAt > 0) { parts.push(`stops before ${pool[soloAt].task}, which lands alone${why1(pool[soloAt])}`); pool = pool.slice(0, soloAt); }
+  else if (soloAt > 0) { const skip = pool.filter(solo); parts.push(skip.map((l) => `${l.task} lands alone in the next train${why1(l)}`).join(', ')); pool = pool.filter((l) => !skip.includes(l)); }
   const caps = [Number(max) || 0, Number(batchMax) || 0].filter((n) => n > 0);
   const cap = caps.length ? Math.min(...caps) : 0;
   if (cap && pool.length > cap) pool = pool.slice(0, cap);
@@ -372,7 +373,7 @@ export function resetGate({ gate, repo, target, root }) {
  * survivors }, emit }. { ok, message, id?, gate?, refs? }. The queue is left as it was: every lane still queued, nobody
  * handed back, nobody blamed.
  */
-export async function cancelEngineTrain(root, { engine = 'unity', by = '', why = '', env = process.env, waitMs = CANCEL_WAIT_MS, kill = null, emit = emitEvent } = {}) {
+export async function cancelEngineTrain(root, { engine = 'unity', by = '', why = '', env = process.env, waitMs = CANCEL_WAIT_MS, kill = null, killOpts = {}, emit = emitEvent } = {}) {
   const L = labelOf(engine);
   const who = String(by || '').trim().slice(0, 60);
   if (!who) return { ok: false, message: `Say who cancels it: npm run task -- train cancel --engine ${engine} --by <name> [--why "…"].` };
@@ -391,13 +392,27 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   // 2.84: the lock's start identity goes with it, so a train pid another program has taken over is not killed (heavy.mjs
   // holderTree: a root whose start differs is not a member, nor are its children). What the kill saw is kept for the
   // message: on Windows the process list is one PowerShell call, and when it fails nothing can be confirmed or killed.
-  const killer = kill || (async (holder) => { const hv = await import('./heavy.mjs'); const r = hv.killHolderTree(holder, { self: process.pid }); return { killed: r.killed || [], survivors: r.survivors || [], members: r.members || [], rootLive: r.rootLive }; });
+  const killer = kill || (async (holder) => {
+    const hv = await import('./heavy.mjs');
+    let err = null;
+    for (let i = 0; i < 2; i += 1) { // the list is read first and a failed read killed nothing: once more, then the fallback
+      try { const r = hv.killHolderTree(holder, { ...killOpts, self: process.pid }); return { killed: r.killed || [], survivors: r.survivors || [], members: r.members || [], rootLive: r.rootLive }; } catch (e) { err = e; }
+    }
+    const why = String(err?.message || err).slice(0, 200);
+    if ((killOpts.platform || process.platform) !== 'win32') throw err;
+    // Windows, process list unreadable: taskkill needs no list, but only a CONFIRMED same process is ended (strict identity).
+    const note = {};
+    if (!liveAs(holder.pid, holder.identity, { strict: true, note, ...(killOpts.starts ? { starts: killOpts.starts } : {}) })) return { killed: [], survivors: [], error: `${why}; taskkill was not run: ${note.why || 'the pid is not the train\'s recorded process'}` };
+    const exec = killOpts.exec || ((c, a) => spawnSync(c, a, { stdio: 'ignore', windowsHide: true, timeout: 30000 }));
+    exec('taskkill', ['/PID', String(holder.pid), '/T', '/F']);
+    return { killed: [holder.pid], survivors: [], members: [holder.pid], fallback: `taskkill /PID ${holder.pid} /T /F (the process list could not be read: ${why})` };
+  });
   let k = { killed: [], survivors: [] };
   try { k = await killer({ pid: h.pid, identity: h.identity, tree: { root: h.pid, groups: [] } }) || k; } catch (e) { k = { killed: [], survivors: [], error: String(e?.message || e).slice(0, 200) }; }
   for (const until = Date.now() + waitMs; trainProcessLive(h.pid, h.identity) && Date.now() < until;) sleep(200);
   if (trainProcessLive(h.pid, h.identity)) {
     const saw = k.error ? `the process list could not be read: ${k.error}` : k.rootLive === false ? 'its process start did not match the lock\'s record, so it was not killed' : `${(k.killed || []).length} of ${(k.members || []).length} process(es) of its tree ended, ${(k.survivors || []).length} still running`;
-    const m = `The ${L} train ${h.id} (pid ${h.pid}) did not end within ${Math.round(waitMs / 1000)} s of being killed (${saw}); its gate worktree, refs and lock were left as they are (the cancel file is written: it neither retries nor blames). Try again, or stop pid ${h.pid} by hand.`;
+    const m = `The ${L} train ${h.id} (pid ${h.pid}) did not end within ${Math.round(waitMs / 1000)} s of being killed (${saw}); its gate worktree, refs and lock were left as they are (the cancel file is written: it neither retries nor blames).${k.error ? ' The train reads that file only between steps: it ends itself when the step it is in ends (a land run can last up to its time limit), and not before.' : ''} Try again, or stop it by hand: taskkill /PID ${h.pid} /T /F (Windows) or kill ${h.pid} (elsewhere).`;
     try { emit({ type: `task.train.${engine}.cancel_failed`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'blocked', msg: m.slice(0, 600), meta: { train: h.id, engine, pid: h.pid } }); } catch {}
     return { ok: false, id: h.id, message: m };
   }
@@ -424,7 +439,7 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   try { if (readJson(lockF)?.id === h.id) fs.rmSync(lockF, { force: true }); } catch {}
   try { const b = await import('./busy.mjs'); for (const t of h.lanes || []) { try { await b.clearDoneRunning(t); } catch {} } } catch {}
   const lanes = (h.lanes || []).filter(Boolean);
-  const msg = `${L} train ${h.id} cancelled by ${who}${reason ? `: ${reason}` : ''}; its process tree was ended${k.killed?.length ? ` (${k.killed.length} process(es))` : ''}; ${gate.done ? `the gate worktree is back at ${s.target} (${gate.steps.join(', ')})` : `the gate worktree was not touched (${gate.why})`}${refs.length ? `; integration ref(s) ${refs.join(', ')} deleted` : ''}${rules.n ? `; ${rules.n} rules checkout(s) removed, ${(rules.bytes / 1024 ** 3).toFixed(1)} GB freed` : ''}; the queue is as it was: nobody handed back, nobody blamed${lanes.length ? `, ${lanes.join(', ')} keep their place` : ''}.`;
+  const msg = `${L} train ${h.id} cancelled by ${who}${reason ? `: ${reason}` : ''}; its process tree was ended${k.fallback ? ` by ${k.fallback}` : ''}${k.killed?.length ? ` (${k.killed.length} process(es))` : ''}; ${gate.done ? `the gate worktree is back at ${s.target} (${gate.steps.join(', ')})` : `the gate worktree was not touched (${gate.why})`}${refs.length ? `; integration ref(s) ${refs.join(', ')} deleted` : ''}${rules.n ? `; ${rules.n} rules checkout(s) removed, ${(rules.bytes / 1024 ** 3).toFixed(1)} GB freed` : ''}; the queue is as it was: nobody handed back, nobody blamed${lanes.length ? `, ${lanes.join(', ')} keep their place` : ''}.`;
   try { if (ut.claimCancelEvent(root, engine, h.id)) emit({ type: `task.train.${engine}.cancelled`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { train: h.id, engine, by: who, ...acted, why: reason || null, lanes, killed: k.killed || [], gate: gate.done ? gate.steps : null, refs, rulesRemoved: rules.n, freedBytes: rules.bytes } }); } catch {}
   const hint = engineAutoState(root, engine, { env }).on ? `\nThe automatic start may begin the next ${L} train at its next pass: npm run task -- train auto off --engine ${engine} --by <name> [--hours N] keeps it from starting.` : '';
   return { ok: true, id: h.id, gate, refs, message: `${msg}${moved}${hint}` };
