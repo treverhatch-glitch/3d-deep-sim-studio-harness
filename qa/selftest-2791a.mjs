@@ -16,7 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { fileUrlIn as u, freePortOf, gEnvOf, gitEolLfOf, out, readText, writeIn } from './kit.mjs';
+import { fileUrlIn as u, freePortOf, gEnvOf, gitEolLfOf, out, readText, writeIn, signedBeta } from './kit.mjs';
 
 const FAKE_KEY = 'fake-vertex-key-for-selftest-2791a';
 
@@ -361,7 +361,7 @@ fs.writeFileSync(path.join(${JSON.stringify(rec)}, (process.env.STUDIO_LOCK_OWNE
     const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
     fs.writeFileSync(keyFile, privateKey.export({ type: 'pkcs8', format: 'pem' }));
     writeIn(S, 'studio/keys/owner-ed25519.pub.pem', publicKey.export({ type: 'spki', format: 'pem' }));
-    writeIn(S, 'studio/beta.json', `${JSON.stringify({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['opus-1'], roles: ['producer', 'director'] }, null, 2)}\n`);
+    writeIn(S, 'studio/beta.json', `${JSON.stringify(signedBeta({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['opus-1'], roles: ['producer', 'director'] }, privateKey), null, 2)}\n`);
     g(S, 'add', '-A'); g(S, 'commit', '-qm', 'owner key, beta on', '--no-verify');
     writeIn(S, 'studio/tools.json', `${JSON.stringify({ tools: [{ name: 'deepseek', command: 'node x.js {model}', provider: 'DeepSeek', keyEnv: ['DEEPSEEK_API_KEY'], models: ['deepseek-chat'], roles: ['builder'] }] }, null, 2)}\n`);
     const apprDir = path.join(S, 'studio', 'approvals');

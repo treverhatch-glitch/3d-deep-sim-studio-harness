@@ -1,6 +1,6 @@
 /**
  * harness/beta-mode.mjs — beta mode: one switch that lets named agents and planning sessions act as the owner.
- *   npm run beta -- on --by <owner> [--agents opus-1,patch] [--why "…"] [--permission "<the owner's words or a link>"]
+ *   npm run beta -- on --by <owner> [--agents opus-1,patch] [--roles none|producer,director] [--why "…"] [--permission "<the owner's words or a link>"]
  *   npm run beta -- off --by <owner>           the owner's own (harness/owner-acts.mjs), in their own terminal
  *   npm run beta -- status [--json]
  * studio/beta.json { on, by, at, why, agents, roles, signature? | recordedBy+permission? } as committed in the main
@@ -34,8 +34,9 @@ function verifyBeta(doc, pub) {
 
 /**
  * Beta mode as committed in the main checkout: { on, doc, why, signed, setBy }. Never throws. `on` needs the file
- * committed with on: true and one of: the owner key's valid signature; the owner proxy's recorded yes (recordedBy is the
- * proxy agent, a permission line); or a commit that is a person's or an outside agent's (no worker's Studio-Agent).
+ * committed with on: true, not from a worker's commit, and, where the studio has an owner key, the key's valid signature
+ * over it (3.40 (g); an unsigned or edited file is off, a beta.invalid event once per content). A studio with NO owner
+ * key: as before, the owner proxy's recorded yes or a person's or outside agent's commit turns it on.
  */
 export function readBeta({ root = mainCheckout(), now = Date.now() } = {}) {
   const shown = git(root, 'show', `HEAD:${BETA_REL}`);
@@ -51,8 +52,26 @@ export function readBeta({ root = mainCheckout(), now = Date.now() } = {}) {
   const committer = agent.trim();
   if (committer && WORKER.test(committer)) return { on: false, doc, why: `${BETA_REL} was set in a worker's commit (${committer}); only the owner or the owner's proxy turns beta mode on` };
   if (doc.recordedBy && String(doc.permission || '').trim().length < 10) return { on: false, doc, why: `${BETA_REL} was recorded by ${doc.recordedBy} without the owner's yes (--permission)` };
+  if (pub && !signed) {
+    const why = doc.signature ? 'the signature does not match the file: it was edited after signing' : 'it carries no owner signature, and this studio has an owner key';
+    betaInvalid(root, shown.stdout, why);
+    return { on: false, doc, invalid: true, why: `beta mode is off: ${BETA_REL} ${why} (the owner turns it on where the key is: npm run beta -- on --by <owner>)` };
+  }
   void now;
   return { on: true, doc, signed, commit: sha.slice(0, 8), setBy: committer || 'a person', why: '' };
+}
+/** One beta.invalid event per content of an invalid beta.json (.studio/beta-invalid.json keeps the last hash). */
+function betaInvalid(root, text, why) {
+  try {
+    const hash = crypto.createHash('sha256').update(String(text)).digest('hex');
+    const f = path.join(root, '.studio', 'beta-invalid.json');
+    let last = '';
+    try { last = JSON.parse(fs.readFileSync(f, 'utf8')).hash; } catch { /* none yet */ }
+    if (last === hash) return;
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, JSON.stringify({ hash, at: new Date().toISOString() }));
+    emitEvent({ type: 'beta.invalid', agent: 'beta-mode', to: 'human', status: 'warn', msg: `${BETA_REL} says on, but beta mode is off: ${why}`, meta: { hash, why } });
+  } catch { /* the status line says it */ }
 }
 export const betaWords = (doc) => `beta mode: set by ${doc.by} at ${short(doc.at)} (${BETA_REL}${doc.why ? `: ${String(doc.why).slice(0, 120)}` : ''})`;
 
@@ -160,6 +179,9 @@ export function betaApprovalOk(doc, { root = null } = {}) {
   if (!e || doc?.signature) return false;
   const cur = readBeta({ root: root || mainCheckout() });
   if (!cur.on) return false;
+  // 3.40 (g): a record made as a launched role beta mode no longer lets act (--roles) doesn't count.
+  const role = (String(doc.approval?.via || '').match(/^beta (producer|director)$/i) || [])[1];
+  if (role && Array.isArray(cur.doc.roles) && !cur.doc.roles.includes(role.toLowerCase())) return false;
   return String(cur.doc.at) === String(e.at) && String(cur.doc.by) === String(e.by) && String(doc.approval?.recordedBy || '').trim() !== '' && !WORKER.test(String(doc.approval.recordedBy));
 }
 
@@ -209,7 +231,7 @@ export function betaRecordVerdict(root, rel, doc) {
 export const betaRecordCommitted = (root, rel, doc) => betaRecordVerdict(root, rel, doc).ok;
 
 /** `beta on|off`. Returns { ok, message, doc? }. */
-export function setBeta({ on, by, agents = '', why = '', permission = '', env = process.env, root = mainCheckout(), commit = true, now = Date.now() } = {}) {
+export function setBeta({ on, by, agents = '', why = '', permission = '', roles = null, env = process.env, root = mainCheckout(), commit = true, now = Date.now() } = {}) {
   const who = String(by || '').trim();
   const refuse = (m) => ({ ok: false, message: `Beta mode not changed: ${m}.` });
   if (!who) return refuse('say who: --by <your name>');
@@ -227,20 +249,24 @@ export function setBeta({ on, by, agents = '', why = '', permission = '', env = 
     const list = [...new Set([...(String(agents || '').split(/[,\s]+/).map((x) => x.trim()).filter(Boolean)), ...(viaProxy ? [String(p.doc.agent)] : [])])];
     const bad = list.find((a) => !/^[\w.-]{1,60}$/.test(a) || WORKER.test(a));
     if (bad) return refuse(`${bad} isn't an outside agent's name (workers never act as the owner)`);
-    const doc = { on: true, by: viaProxy ? String(p.doc.by) : who.slice(0, 60), at: new Date(now).toISOString(), why: String(why || '').trim().slice(0, 300) || 'beta: the harness is still being built; the owner reviews afterwards', agents: list, roles: BETA_ROLES };
+    const rl = parseRoles(roles);
+    if (rl.error) return refuse(rl.error);
+    const doc = { on: true, by: viaProxy ? String(p.doc.by) : who.slice(0, 60), at: new Date(now).toISOString(), why: String(why || '').trim().slice(0, 300) || 'beta: the harness is still being built; the owner reviews afterwards', agents: list, roles: rl.roles };
     if (viaProxy) Object.assign(doc, { recordedBy: String(p.doc.agent), permission: yes.slice(0, 500) });
     const pub = ownerPubAt(root);
     const kf = ownerKeyPath(env);
-    if (pub && !viaProxy && fs.existsSync(kf)) {
+    // 3.40 (g): with an owner key only a signed file turns beta mode on (readBeta), so nothing unsigned is written.
+    if (pub && (viaProxy || !fs.existsSync(kf))) return refuse(`this studio has an owner key, and beta mode is on only with the owner's signature: the owner runs this where the key is (${viaProxy ? `the owner proxy ${p.doc.agent} has no key` : `no key at ${kf}`})`);
+    if (pub) {
       try { doc.signature = crypto.sign(null, Buffer.from(canonicalBytes(body(doc))), crypto.createPrivateKey(fs.readFileSync(kf, 'utf8'))).toString('base64'); } catch (e) { return refuse(`signing failed (${e.message})`); }
       if (!verifyBeta(doc, pub)) return refuse(`the private key at ${kf} doesn't match the studio's owner key`);
     }
     fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
     fs.writeFileSync(path.join(root, BETA_REL), `${JSON.stringify(doc, null, 2)}\n`);
     const c = commit ? commitBeta(root, `beta: on (by ${doc.by}${viaProxy ? `, recorded by ${doc.recordedBy}` : ''})`, doc.why) : { committed: false, note: ' Not committed (--no-commit).' };
-    emitEvent({ type: 'beta.on', agent: viaProxy ? doc.recordedBy : doc.by, msg: `beta mode on: ${list.length ? `${list.join(', ')} and ` : ''}Producer/Director sessions act as the owner (${doc.why})`.slice(0, 400), meta: { agents: list, roles: BETA_ROLES, by: doc.by, recordedBy: doc.recordedBy || null, signed: Boolean(doc.signature) } });
-    logBeta({ action: 'beta-on', by: doc.by, why: doc.why, evidence: `${list.join(', ') || 'Producer/Director sessions'}${viaProxy ? `; recorded by ${doc.recordedBy}: ${yes.slice(0, 160)}` : ''}`, root });
-    return { ok: true, doc, committed: c.committed, message: `Beta mode is on${c.committed ? ` (committed ${BETA_REL})` : ''}.${c.note || ''} ${list.length ? `${list.join(', ')} and ` : ''}Producer/Director sessions now act as the owner, with --by <their name>, no owner key and no --permission: every owner action, owner asks and golden releases; approvals of protected files, weakened tests, hooks, forced dones and protected config changes are the outside agents' only (Producer/Director sessions too with STUDIO_PRODUCER_APPROVES=protected), and count once committed. Every use is logged (npm run decisions; the digest; the War Room). Tests and the train's full verify stay on; the owner's own acts (deleting data, keys and credentials, publishing outside the PC, an owner tool, turning beta mode off: harness/owner-acts.mjs) stay the owner's. The owner ends it in their own terminal: npm run beta -- off --by <owner>.`.replace(/\s+/g, ' ').trim() };
+    emitEvent({ type: 'beta.on', agent: viaProxy ? doc.recordedBy : doc.by, msg: `beta mode on: ${actorsWords(list, rl.roles)} act as the owner (${doc.why})`.slice(0, 400), meta: { agents: list, roles: rl.roles, by: doc.by, recordedBy: doc.recordedBy || null, signed: Boolean(doc.signature) } });
+    logBeta({ action: 'beta-on', by: doc.by, why: doc.why, evidence: `${actorsWords(list, rl.roles)}${viaProxy ? `; recorded by ${doc.recordedBy}: ${yes.slice(0, 160)}` : ''}`, root });
+    return { ok: true, doc, committed: c.committed, message: `Beta mode is on${c.committed ? ` (committed ${BETA_REL})` : ''}.${c.note || ''} ${actorsWords(list, rl.roles)} now act as the owner, with --by <their name>, no owner key and no --permission: every owner action, owner asks and golden releases; approvals of protected files, weakened tests, hooks, forced dones and protected config changes are the outside agents' only (Producer/Director sessions too with STUDIO_PRODUCER_APPROVES=protected), and count once committed. Every use is logged (npm run decisions; the digest; the War Room). Tests and the train's full verify stay on; the owner's own acts (deleting data, keys and credentials, publishing outside the PC, an owner tool, turning beta mode off: harness/owner-acts.mjs) stay the owner's. The owner ends it in their own terminal: npm run beta -- off --by <owner>.`.replace(/\s+/g, ' ').trim() };
   }
   // 2.79 (c): turning beta mode off is the owner's own (harness/owner-acts.mjs): never a launched session, an agent's
   // shell (STUDIO_LOCK_OWNER or a coding agent's marker), nor --by naming beta mode's agents, an outside signer or the proxy.
@@ -267,6 +293,16 @@ export function setBeta({ on, by, agents = '', why = '', permission = '', env = 
   logBeta({ action: 'beta-off', by: who, why: doc.why, evidence: 'off', root });
   return { ok: true, doc, committed: c.committed, message: `Beta mode is off${c.committed ? ` (committed ${BETA_REL})` : ''}.${c.note || ''} The owner gates are back: protected files, gates and approvals need the owner key (or the owner proxy with the owner's yes).`.replace(/\s+/g, ' ').trim() };
 }
+/** --roles: none, or a list of producer/director; omitted: both (as before). { roles } or { error }. */
+export function parseRoles(v) {
+  if (v === null || v === undefined || v === true || String(v).trim() === '') return { roles: [...BETA_ROLES] };
+  const t = String(v).trim().toLowerCase();
+  if (t === 'none') return { roles: [] };
+  const list = [...new Set(t.split(/[,\s]+/).filter(Boolean))];
+  const bad = list.find((r) => !BETA_ROLES.includes(r));
+  return bad ? { error: `--roles takes none or ${BETA_ROLES.join(',')} (not ${bad})` } : { roles: list };
+}
+const actorsWords = (agents, roles) => [...agents, ...(roles.length ? [`${roles.map((r) => `${r[0].toUpperCase()}${r.slice(1)}`).join('/')} sessions`] : [])].join(', ') || 'no one';
 function commitBeta(root, msg, why) {
   if (git(root, 'rev-parse', '--verify', 'HEAD').status !== 0) return { committed: false, note: ' Not a git checkout: nothing committed.' };
   git(root, 'add', '--', BETA_REL);
@@ -336,16 +372,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const opt = optValueOf(argv);
   const cmd = argv[0] || 'status';
   if (argv.includes('--help') || argv.includes('-h')) {
-    console.log('Usage: npm run beta -- on --by <owner> [--agents a,b] [--why "…"] [--permission "<the owner\'s yes>"] [--no-commit]\n       npm run beta -- off --by <name> [--why "…"] [--no-commit]\n       npm run beta -- status [--json]');
+    console.log('Usage: npm run beta -- on --by <owner> [--agents a,b] [--roles none|producer,director] [--why "…"] [--permission "<the owner\'s yes>"] [--no-commit]\n       npm run beta -- off --by <name> [--why "…"] [--no-commit]\n       npm run beta -- status [--json]');
     process.exit(0);
   }
   if (cmd === 'on' || cmd === 'off') {
-    const r = setBeta({ on: cmd === 'on', by: opt('--by'), agents: opt('--agents') || '', why: opt('--why') || '', permission: opt('--permission') || '', commit: !argv.includes('--no-commit') });
+    const r = setBeta({ on: cmd === 'on', by: opt('--by'), agents: opt('--agents') || '', why: opt('--why') || '', permission: opt('--permission') || '', roles: opt('--roles'), commit: !argv.includes('--no-commit') });
     (r.ok ? console.log : console.error)(r.message);
     process.exit(r.ok ? 0 : 1);
   }
   const b = readBeta();
   if (argv.includes('--json')) { console.log(JSON.stringify(b, null, 2)); process.exit(0); }
-  console.log(b.on ? `Beta mode is ON: ${betaWords(b.doc)}; acting as the owner: ${[...(b.doc.agents || []), 'Producer/Director sessions'].join(', ')}${b.signed ? ' (signed)' : b.doc.recordedBy ? ` (recorded by ${b.doc.recordedBy} on the owner's yes)` : ''}.` : `Beta mode is off. ${b.why}`);
+  console.log(b.on ? `Beta mode is ON: ${betaWords(b.doc)}; acting as the owner: ${actorsWords(b.doc.agents || [], Array.isArray(b.doc.roles) ? b.doc.roles : BETA_ROLES)}${b.signed ? ' (signed)' : b.doc.recordedBy ? ` (recorded by ${b.doc.recordedBy} on the owner's yes)` : ''}.` : `Beta mode is off. ${b.why}`);
   process.exit(0);
 }

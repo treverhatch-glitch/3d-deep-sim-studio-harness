@@ -5674,6 +5674,14 @@ if (inShard('selftest-331c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (g): beta mode needs a valid signature; the stand-ins' never-list; a protected config part lands on a fresh verify.
+if (inShard('selftest-340g')) {
+  const dir = copyRepo();
+  const { selftest340G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340g.mjs')).href);
+  await selftest340G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (o): named outside jobs, and who holds the memory when builders are held.
 if (inShard('selftest-330o')) {
   const dir = copyRepo();
