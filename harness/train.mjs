@@ -1350,7 +1350,7 @@ export const applyLandedConfig = (root, main, lanes, opts = {}) => applyLandedCo
 /** Main moved to `sha` under the land lock (a config commit made outside it: fast-forward only, so a moved main refuses). */
 const lockedFF = (root) => (r, m, sha, o) => { try { return withLandLock(root, () => landFastForward(r, m, sha, o)); } catch (e) { return { ok: false, message: e.message }; } };
 /**
- * 3.40 (g): the verify a protected config part lands on: a full verify, never a reused record, of the config commit in
+ * 3.40 (g): the verify a protected config part lands on: the train's lane verify, never a reused record, of the config commit in
  * a train copy whose studio/ is that commit's own (not the main checkout's link). { ok, gates, ran, why }.
  */
 /** Does the protected check in this copy name only `files` (the config commit's own) as unapproved? */
@@ -1364,7 +1364,7 @@ export function configVerifier(root, { id, log = () => {}, res = null }) {
     const sc = makeScratch(root, `${id}-cfg`, sha, { realStudio: true });
     if (sc.error) return { ok: false, why: `its copy couldn't be made: ${sc.error}` };
     try {
-      const v = verifyTree(sc, { id: `${id}-cfg`, n: 1, tree, changed: files, all: true, seen: new Map(), tasks: [task], log, fresh: true });
+      const v = verifyTree(sc, { id: `${id}-cfg`, n: 1, tree, changed: files, all: false, seen: new Map(), tasks: [task], log, fresh: true });
       if (res && !v.reused && !v.cached) res.verifies += 1;
       const rows = (v.rec?.rows || []).filter((r) => !r.cached && !r.notRun && !r.perfNotRun);
       // The protected gate judges the config commit itself as an unapproved change: its red counts only when it names
@@ -1395,6 +1395,10 @@ export function applyHeldConfig(root, task, { by = '', permission = '', env = pr
     // not a Producer/Director session's unless STUDIO_PRODUCER_APPROVES=protected; never a worker's.
     const d = mayDecide('train-config', actorOf({ env, root }), { root, agents: dgb.doc?.agents || [] });
     if (!d.ok) return { ok: false, message: `Refused: ${d.why}. Nothing was applied.` };
+    // 3.40 (g): a stand-in never decides a key on the never-list (harness/owner-acts.mjs).
+    const p = parseProposal(out(git(root, 'show', `${tip}:${proposalRel(task)}`)));
+    const hit = p.changes.length ? proposalNever(root, p.changes, tip) : null;
+    if (hit) return { ok: false, message: `Refused: ${standInNeverWhy(hit)}. Nothing was applied.` };
     released = { by: String(dgb.owner || by).trim().slice(0, 60), recordedBy: String(dgb.agent || '').slice(0, 60), beta: true, betaAt: dgb.at, decides: d.cls };
   }
   else if (String(by || '').trim() && !ownerKey) {

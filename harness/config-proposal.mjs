@@ -22,7 +22,7 @@ import { canonicalBytes } from './hash.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { SHIPPED_PROTECTED } from './tiers.mjs';
 import { emitEvent } from './event.mjs';
-import { standInNeverKey, standInNeverWhy } from './owner-acts.mjs';
+import { standInNeverKey } from './owner-acts.mjs';
 import { slash as norm, stdoutOf as out } from './helpers.mjs';
 
 export const PROPOSALS_DIR = 'studio-proposals';
@@ -292,12 +292,10 @@ export function landConfig(root, { task, main, base = null, released = null, ff,
     const part = protectedPart(p.changes, globs);
     const signed = signedProposal(root, { task, hash: part.hash, pub });
     const betaRelease = !signed && part.changes.length > 0 && betaReleaseOk(released, root);
-    let protOk = !part.changes.length || Boolean(signed) || (!pub && Boolean(released?.by)) || betaRelease;
-    // 3.40 (g): a stand-in's decision (beta mode, the proxy, a delegation) never covers a key on the never-list.
-    const owners = signed ? signed.via === 'owner key' : !betaRelease && !released?.beta && !released?.delegation;
-    const never = protOk && part.changes.length && !owners ? proposalNever(root, part.changes, tip) : null;
-    if (never) protOk = false;
-    const protWhy = never ? standInNeverWhy(never) : pub ? `this studio has an owner key: a protected file changes only with the owner's signed approval of exactly this change (on the owner's device: npm run approve -- proposal ${task} --note "…", commit the approval to main; in beta mode the owner's stand-in approves it or releases the lane), then npm run task -- train config ${task}`
+    // 3.40 (g): the never-list is judged where a stand-in decides (approve, train release, train config), not here: a
+    // decision recorded before the upgrade keeps counting.
+    const protOk = !part.changes.length || Boolean(signed) || (!pub && Boolean(released?.by)) || betaRelease;
+    const protWhy = pub ? `this studio has an owner key: a protected file changes only with the owner's signed approval of exactly this change (on the owner's device: npm run approve -- proposal ${task} --note "…", commit the approval to main; in beta mode the owner's stand-in approves it or releases the lane), then npm run task -- train config ${task}`
       : `a protected file changes only with a person's decision: a person releases the lane (npm run task -- train release ${task} --by <name>) or applies it (npm run task -- train config ${task} --by <name>)`;
     for (const c of p.changes) {
       const bad = chk.conflicts.filter((x) => x.file === c.file);

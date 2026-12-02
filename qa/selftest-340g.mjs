@@ -2,15 +2,16 @@
  * qa/selftest-340g.mjs — 3.40 (g): beta mode needs a valid signature where the studio has an owner key; --roles; the
  * always-protected files; the stand-ins' never-list (harness/owner-acts.mjs) for releases, approvals and quarantines; a
  * protected config part lands only after a fresh verify of the tree with it applied; config.applied keeps the old values.
- * One studio, three phases: with an owner key, without one, then the config landings.
+ * One studio, three phases: with an owner key, without one, then the config landings; then a merge train end to end
+ * (g16..g18) on the unit's own copy, driven as qa/selftest-265s.mjs drives it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { eventsOf, fileUrlOf, gEnvOf, gitEolLfUserOf, guardCap3000Of, out, signedBeta, writeIn as write } from './kit.mjs';
+import { doneBoardOf, eventsOf, fileUrlOf, gEnvOf, gitEolLfUserOf, guardCap3000Of, out, signedBeta, writeIn as write } from './kit.mjs';
 
-export async function selftest340G({ dir, report, tmpRoot }) {
+export async function selftest340G({ dir, report, tmpRoot, run }) {
   const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
   const g = gitEolLfUserOf(gEnvOf(ident));
   const guard = guardCap3000Of(report);
@@ -120,6 +121,41 @@ export async function selftest340G({ dir, report, tmpRoot }) {
   g(S, 'checkout', '-q', '--', 'studio/game.json');
   await guard('3.40 (g9): the overseer\'s quarantine of a 4th test, or one 96 h ahead, is refused ("owner key only"); without --until its quarantine ends in 72 h; the owner adds the 4th for 96 h (fails on 3.3.1: both accepted, 7 days by default)', () => [q96.ok === false && /72 h/.test(q96.message) && q1.ok && q2.ok && q3.ok && q4.ok === false && /more than 3/.test(q4.message) && qo.ok === true && two && Date.parse(two.until) - Date.parse(two.at) <= 72 * 3600000 + 1000, J({ q96, q4, qo, two })]);
 
+  // ---- g14 / g15 / g19: nothing already judged turns red on upgrade ----
+  write(S, 'qa/regressions/g340.json', '{ "seed": 1 }\n');
+  g(S, 'add', '-A'); g(S, 'commit', '-qm', 'a regression', '--no-verify');
+  const pcheck = () => node(['qa/protected-check.mjs'], env({ STUDIO_PROTECT_BASE: 'main' }));
+  const approvalFor = (branch) => {
+    const c = probe(`import { protectedChanges, changeId } from ${u('harness/approve.mjs')}; const ch = protectedChanges('main'); console.log(JSON.stringify({ ch, id: changeId(ch) }));`, env({ STUDIO_PROTECT_BASE: 'main' }));
+    return { file: `studio/approvals/protected-${branch}.json`, doc: { approval: { kind: 'protected', change: c.id, files: c.ch, base: 'main', by: 'pat', note: 'the overseer approved it under the old rules', at: '2026-11-20T00:00:00.000Z', recordedBy: 'opus-1', via: 'beta agent', decides: 'protected' }, signature: null, beta: { by: BETA.by, at: BETA.at } } };
+  };
+  const editReg = (branch) => { g(S, 'checkout', '-q', '-B', branch, 'main'); write(S, 'qa/regressions/g340.json', `{ "seed": 2, "branch": "${branch}" }\n`); g(S, 'add', '-A'); g(S, 'commit', '-qm', `${branch}: edit a regression`, '--no-verify'); };
+  // g14: the stand-in's approval is on main (the base) before the upgrade; the branch only carries the change.
+  editReg('feat/g14');
+  const a14 = approvalFor('g14');
+  g(S, 'checkout', '-q', 'main');
+  write(S, a14.file, `${JSON.stringify(a14.doc, null, 2)}\n`); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'the overseer\'s approval, before the upgrade', '--no-verify');
+  g(S, 'checkout', '-q', 'feat/g14'); g(S, 'merge', '-q', '--no-edit', 'main');
+  const p14 = pcheck();
+  write(S, 'studio-proposals/T-14.json', `${JSON.stringify({ changes: [{ file: 'studio/game.json', set: { 'engines.unity.land': 'tools/land-14' } }], why: 'the selftest' }, null, 2)}\n`);
+  const cp14 = probe(`import { protectedPart, protectedGlobsAt, parseProposal } from ${u('harness/config-proposal.mjs')}; import fs from 'node:fs'; const p = parseProposal(fs.readFileSync('studio-proposals/T-14.json', 'utf8')); console.log(JSON.stringify(protectedPart(p.changes, protectedGlobsAt(process.cwd(), 'HEAD'))));`);
+  g(S, 'checkout', '-q', 'main');
+  write(S, 'studio/approvals/proposal-T-14.json', `${JSON.stringify({ approval: { kind: 'proposal', task: 'T-14', change: cp14.hash, changes: cp14.changes, by: 'pat', note: 'before the upgrade', at: '2026-11-20T00:00:00.000Z', recordedBy: 'opus-1', via: 'beta agent', decides: 'protected' }, signature: null, beta: { by: BETA.by, at: BETA.at } }, null, 2)}\n`);
+  g(S, 'add', '-A'); g(S, 'commit', '-qm', 'T-14 lands with its proposal and the overseer\'s approval', '--no-verify');
+  const l14 = probe(`import { landConfig } from ${u('harness/config-proposal.mjs')}; import { landFastForward } from ${u('harness/worktree.mjs')}; const r = landConfig(process.cwd(), { task: 'T-14', main: 'main', ff: landFastForward, verify: () => ({ ok: true, gates: ['stub'], ran: 1 }) }); console.log(JSON.stringify({ applied: r?.applied, held: r?.held }));`);
+  await guard('3.40 (g14): not retroactive: a stand-in\'s beta approval of a never-list file (qa/regressions/) already on main (the base) keeps counting: the protected check of a branch with that change passes; its committed approval of a studio/game.json proposal setting engines.unity.land still applies it', () => [p14.status === 0 && l14.applied?.includes('studio/game.json'), J({ p14: out(p14).slice(-600), l14 })]);
+  editReg('feat/g15');
+  const a15 = approvalFor('g15');
+  write(S, a15.file, `${JSON.stringify(a15.doc, null, 2)}\n`); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'the overseer\'s approval, on the branch', '--no-verify');
+  const p15 = pcheck();
+  g(S, 'checkout', '-q', 'feat/g14');
+  const p15b = pcheck();
+  await guard('3.40 (g15): the same kind of approval added on the branch being judged (not at the base) is refused: the protected check fails; the base\'s one still counts (fails on 3.3.1: the new one counted)', () => [p15.status !== 0 && p15b.status === 0, J({ p15: out(p15).slice(-600) })]);
+  g(S, 'checkout', '-q', '-B', 'feat/g19', 'main'); write(S, 'docs/g19.md', '# g19\n'); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'docs', '--no-verify');
+  const p19 = pcheck();
+  g(S, 'checkout', '-q', 'main');
+  await guard('3.40 (g19): the always-protected studio/beta.json is judged only after the base: main\'s history changed it with no approval (beta on, off, re-signed, under a studio list without it) and a branch that leaves it alone still passes the protected check', () => [p19.status === 0, out(p19).slice(-600)]);
+
   // ---- g3 / g4: no owner key ----
   g(S, 'rm', '-rq', 'studio/keys'); g(S, 'commit', '-qm', 'no owner key', '--no-verify');
   commitBeta(BETA, 'beta: on, unsigned');
@@ -159,4 +195,61 @@ console.log(JSON.stringify({ outs, seen, game }));`);
   const plain = land('T-12', '{ ok: true, gates: ["unit"], ran: 1 }', 'defer: true,');
   await guard('3.40 (g12): a lane with no proposal, or one that changes no protected file, gets no extra verify (the train\'s verify count is as before): nothing deferred, the verify never called', () => [calls.outs?.length === 0 && calls.seen.length === 0 && plain.outs?.[0]?.applied?.includes('studio/extra-340g.json') && !plain.outs[0].deferred && plain.seen.length === 0, J({ calls, plain })]);
   try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* best effort */ }
+
+  // ---- g16..g18: a merge train end to end (the unit's own copy, as qa/selftest-265s.mjs) ----
+  const D = dir;
+  const tev = path.join(D, '.studio', 'events-340g-train.jsonl');
+  const te = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_OWNER_KEY: noKey, AGENT_EVENTS_FILE: tev, ...ident };
+  const tevs = eventsOf(tev);
+  for (const x of ['.studio', 'studio/beta.json', 'studio/keys', 'studio/approvals', 'studio-proposals', 'studio/task-holds.json', '.env']) fs.rmSync(path.join(D, x), { recursive: true, force: true });
+  write(D, '.studio/events-340g-train.jsonl', '');
+  write(D, 'studio/gates.json', `${JSON.stringify({ gates: [
+    { id: 'protected', command: 'node qa/protected-check.mjs', required: true, lite: true },
+    { id: 'game', command: 'node harness/game-gates.mjs', required: true, lite: true, cache: false },
+  ] }, null, 2)}\n`);
+  write(D, 'game/demo/studio.gates.json', `${JSON.stringify({ gates: [{ id: 'check', command: 'node game/demo/check.mjs' }] }, null, 2)}\n`);
+  write(D, 'game/demo/check.mjs', "import fs from 'node:fs';\nconst j = JSON.parse(fs.readFileSync('studio/locked.json', 'utf8'));\nif (j.limit === 13) { console.log('FAIL locked: limit 13 breaks the demo'); process.exit(1); }\nconsole.log('demo ok');\n");
+  write(D, 'studio/locked.json', `${JSON.stringify({ limit: 3 }, null, 2)}\n`);
+  { const f = path.join(D, 'studio/protected.json'); const pj = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}; pj.globs = [...(pj.globs || []), 'studio/locked.json']; write(D, 'studio/protected.json', `${JSON.stringify(pj, null, 2)}\n`); }
+  const gd = (...a) => g(D, ...a);
+  gd('init', '-q', '-b', 'main'); gd('add', '-A'); gd('commit', '-qm', 'studio', '--no-verify'); gd('config', 'core.hooksPath', 'scripts/hooks');
+  const laneProbe = path.join(tmpRoot, `lane-340g-${process.pid}.mjs`);
+  fs.writeFileSync(laneProbe, `import { createLaneCopy } from ${fileUrlOf(D)('harness/worktree.mjs')};\nconsole.log(JSON.stringify(createLaneCopy(process.argv[2], { task: process.argv[3] })));\n`);
+  const tlane = (agent, title, files) => {
+    const id = (out(run(D, `node harness/task.mjs add "${title}" --role builder --priority P1`, te)).match(/"id": "(T-\d+)"/) || [])[1];
+    run(D, `node "${laneProbe}" ${agent} ${id}`, te);
+    const ld = path.join(D, '.lanes', agent);
+    const as = { ...te, STUDIO_MAIN_ROOT: D, STUDIO_LOCK_OWNER: agent };
+    run(ld, `node harness/task.mjs start ${id} --agent ${agent}`, as);
+    for (const [rel, text] of Object.entries(files(id))) write(ld, rel, text);
+    g(ld, 'add', '-A');
+    spawnSync('git', ['commit', '-q', '-m', `${id}: ${title}`], { windowsHide: true, cwd: ld, encoding: 'utf8', env: { ...process.env, ...as } });
+    const q = run(ld, `node harness/task.mjs done ${id} --agent ${agent} --train`, as);
+    return { id, q: out(q).slice(-400) };
+  };
+  const lockedProp = (id, limit) => ({ [`studio-proposals/${id}.json`]: `${JSON.stringify({ changes: [{ file: 'studio/locked.json', set: { limit } }], why: 'the selftest' }, null, 2)}\n` });
+  const runT = () => run(D, 'node harness/task.mjs train --by tester', te);
+  const verifies = (t) => Number((out(t).match(/with (\d+) verify run\(s\)/) || [])[1]);
+  const onMain2 = (rel) => gd('cat-file', '-e', `main:${rel}`).status === 0;
+  const locked = () => { try { return JSON.parse(gd('show', 'main:studio/locked.json').stdout).limit; } catch { return null; } };
+  const person2 = { ...te, STUDIO_LOCK_OWNER: '' };
+  const done2 = (id) => new RegExp(`\\b${id}\\b`).test(doneBoardOf(D)());
+  const lp = tlane('plain-a', 'Docs: plain', () => ({ 'docs/g18.md': '# g18\n' }));
+  const tp = runT();
+  const nPlain = verifies(tp);
+  const la = tlane('cfg-a', 'Docs: limit nine', (id) => ({ 'docs/g16.md': '# g16\n', ...lockedProp(id, 9) }));
+  const ta1 = runT();
+  const ra = run(D, `node harness/task.mjs train release ${la.id} --by Dana`, person2);
+  const ta2 = runT();
+  const nCfg = verifies(ta2);
+  const ap = tevs().filter((e) => e.type === 'config.applied' && e.task === la.id).pop();
+  await guard('3.40 (g16): a released lane with a protected config proposal rides a train: its code lands, the verify runs on the tree with limit = 9 applied, config.applied carries before { limit: 3 } and verify.ran >= 1, and the Config-From commit is on main (fails on 3.3.1: applied with no verify of its own)', () => [ra.status === 0 && done2(la.id) && onMain2('docs/g16.md') && locked() === 9 && ap?.meta?.before?.['studio/locked.json']?.limit === 3 && ap?.meta?.verify?.ran >= 1 && new RegExp(`Config-From: ${la.id}`).test(gd('log', '-1', '--format=%B', 'main').stdout), J({ la, ta1: out(ta1).slice(-500), ra: out(ra).slice(-300), ta2: out(ta2).slice(-1200), ap })]);
+  const lb = tlane('cfg-b', 'Docs: limit thirteen', (id) => ({ 'docs/g17.md': '# g17\n', ...lockedProp(id, 13) }));
+  runT();
+  run(D, `node harness/task.mjs train release ${lb.id} --by Dana`, person2);
+  const tb = runT();
+  const hb = tevs().filter((e) => e.type === 'config.held' && e.task === lb.id).pop();
+  await guard('3.40 (g17): the verify of the tree with limit = 13 applied is red (a game check that fails only on the new value): the lane\'s code lands, config.held names the failing gate, main\'s studio/locked.json is unchanged (fails on 3.3.1: 13 applied)', () => [done2(lb.id) && onMain2('docs/g17.md') && locked() === 9 && /\bgame\b/.test(JSON.stringify(hb?.meta?.held || [])), J({ tb: out(tb).slice(-1500), hb })]);
+  console.log(`[340g verifies] ${JSON.stringify({ nPlain, nCfg })}`);
+  await guard('3.40 (g18): a lane with no proposal gets no extra verify: its train counts the same verify runs as on 3.3.1, and the train with a protected config part counts exactly one more (the applied-tree verify)', () => [Number.isFinite(nPlain) && nCfg === nPlain + 1, J({ nPlain, nCfg, lp, tp: out(tp).slice(-600) })]);
 }

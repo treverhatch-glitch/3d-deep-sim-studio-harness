@@ -75,6 +75,11 @@ the owner's. The action names `delete` and `wipe` are refused to every stand-in.
     under it); a quarantine (`npm run engine -- quarantine add`) past 3 tests in force or more than 72 h ahead (a stand-in's
     quarantine with no `--until` ends in 72 h). Every other key of `studio/game.json` stays the stand-ins' (focus maps,
     shards, batch sizes, RAM floors). The owner's own key, and the owner's own terminal, pass everything as before.
+  - **Not retroactive.** The never-list is judged where a stand-in decides (`approve`, `train release`, `train config`)
+    and, when an approval is verified, only for an approval that is not at the base the check compares with (exactly as
+    it is there). Approvals and releases recorded before the upgrade keep counting, and so does a beta approval at the base
+    when beta.json reads off only for want of the owner's signature. Other beta records (task types, visual-off) do not:
+    they stop counting until the owner signs beta.json again (`npm run beta -- on` where the key is).
 - Not covered: an agent that sets another agent's name (`STUDIO_LOCK_OWNER=...`) is impersonating; the records show what it ran.
 
 ## Protected files and the owner key

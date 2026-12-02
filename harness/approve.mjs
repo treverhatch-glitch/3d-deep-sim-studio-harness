@@ -302,13 +302,24 @@ function gameKeyNever(approval) {
   try { now = j(fs.readFileSync(path.join(ROOT, 'studio', 'game.json'), 'utf8')) || {}; } catch { return 'studio/game.json (unreadable)'; }
   return standInNeverKey([{ file: 'studio/game.json', segs: ['engines'], before: was.engines, value: now.engines }]);
 }
-export function verifyApproval(doc, publicPem) {
-  if (!doc?.signature && (ownerOnlyFileIn(doc?.approval) || standInNeverIn(doc?.approval))) return false;
+let checksBase; // the base the checks judge with (judgeBase), found once per process
+const baseOfChecks = () => { if (checksBase === undefined) { try { checksBase = judgeBase(process.env, { exact: true })?.base || null; } catch { checksBase = null; } } return checksBase; };
+/** Is this approval file at `base` exactly as it is now? (3.40 (g): the never-list judges only approvals made after it.) */
+function atBase(doc, base) {
+  if (!doc?.file || !base) return false;
+  const r = git(['show', `${base}:${doc.file}`]);
+  if (r.status !== 0) return false;
+  try { const { file: _f, ...rec } = doc; return Buffer.from(canonicalBytes(JSON.parse(r.stdout))).equals(Buffer.from(canonicalBytes(rec))); } catch { return false; }
+}
+/** `base`: what the check compares with (default: judgeBase's). An unsigned approval already there counts as before 3.40 (g). */
+export function verifyApproval(doc, publicPem, { base } = {}) {
+  const old = () => atBase(doc, base === undefined ? baseOfChecks() : base);
+  if (!doc?.signature && (ownerOnlyFileIn(doc?.approval) || (standInNeverIn(doc?.approval) && !old()))) return false;
   // An approval the owner's proxy made (no signature; the owner-signed proxy grant embedded) counts while that grant is
   // the one on file and the owner's yes is recorded (harness/owner-proxy.mjs); a committed one must be the proxy's own
   // commit (Studio-Agent trailer). A beta approval is judged by beta-mode.mjs betaRecordVerdict: committed as written,
   // under the beta session now on, not by a worker, made by someone who may decide (permission.mjs mayDecide).
-  if (!doc?.signature && doc?.beta) return betaVerdict(doc).ok;
+  if (!doc?.signature && doc?.beta) return betaVerdict(doc, { atBase: old() }).ok;
   if (!doc?.signature && doc?.proxy) {
     if (!proxyApprovalOk(doc, publicPem)) return false;
     const who = doc.file ? committedByAgent(doc.file) : null;
@@ -322,9 +333,9 @@ export function verifyApproval(doc, publicPem) {
 }
 
 /** 2.78.2 (h): betaRecordVerdict for an approval read here (readApprovals: { file, ...doc }). */
-export function betaVerdict(doc) {
+export function betaVerdict(doc, { atBase: old = false } = {}) {
   if (!doc?.file) return { ok: false, why: 'no file to find its commit', grandfathered: false };
-  return betaRecordVerdict(ROOT, doc.file, doc);
+  return betaRecordVerdict(ROOT, doc.file, doc, { atBase: old });
 }
 
 /** Is this exact set of protected changes approved? { enforced, ok, changes, why } */
@@ -349,7 +360,7 @@ function checkProtectedWith(env) {
   if (!changes.length) return { enforced: true, ok: true, changes, base: b.ref, why: `no protected file changed since ${b.ref}, committed or not` };
   if (b.byHash) {
     // PU-20, no base branch: each changed file's content must be one an owner approval recorded (path + hash).
-    const signed = readApprovals().filter((a) => a.approval?.kind === 'protected' && verifyApproval(a, pub));
+    const signed = readApprovals().filter((a) => a.approval?.kind === 'protected' && verifyApproval(a, pub, { base: b.base }));
     const ok = new Set(signed.flatMap((a) => (a.approval.files || []).map((f) => `${f.path}\n${f.sha256}`)));
     const open = changes.filter((c) => !ok.has(`${c.path}\n${c.sha256}`));
     if (!open.length) return { enforced: true, ok: true, changes, base: b.ref, why: `every protected file changed since ${b.ref} has contents an owner approval recorded` };
@@ -357,7 +368,7 @@ function checkProtectedWith(env) {
     return { enforced: true, ok: false, changes: open, base: b.ref, change: changeId(changes), why: `${open.length} protected file(s) changed since ${b.ref} with no owner approval for exactly these contents${stale ? ' (an approval exists, but for different contents: the files changed after it was signed)' : ''}` };
   }
   const id = changeId(changes);
-  const approved = readApprovals().filter((a) => a.approval?.kind === 'protected' && a.approval.change === id && verifyApproval(a, pub));
+  const approved = readApprovals().filter((a) => a.approval?.kind === 'protected' && a.approval.change === id && verifyApproval(a, pub, { base: b.base }));
   if (approved.length) return { enforced: true, ok: true, changes, base: b.ref, why: `approved by ${approved[0].approval.by} (${approved[0].file})`, change: id };
   const stale = readApprovals().filter((a) => a.approval?.kind === 'protected' && verifyApproval(a, pub)).length;
   // 2.78.2 (h): a beta approval of exactly this set that doesn't count says why (not committed, a Producer's, …).

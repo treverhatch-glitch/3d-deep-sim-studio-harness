@@ -173,12 +173,16 @@ export function whoActed(by, { env = process.env, root = REPO_ROOT, kind = 'engi
   try { const p = proxyShell({ env, from: root, allowLane: true }); return { actor, onBehalfOf: p.ok && p.doc?.by ? String(p.doc.by) : null }; } catch { return { actor, onBehalfOf: null }; }
 }
 
-/** An approval made in beta mode (no signature, beta.json embedded): counts while beta mode is still on with that file. */
-export function betaApprovalOk(doc, { root = null } = {}) {
+/**
+ * An approval made in beta mode (no signature, beta.json embedded): counts while beta mode is still on with that file.
+ * atBase (3.40 (g)): an approval the check's base already holds still counts when beta.json reads off only for want of
+ * the owner's signature (a studio upgrading to 3.40), so the upgrade turns nothing already judged red.
+ */
+export function betaApprovalOk(doc, { root = null, atBase = false } = {}) {
   const e = doc?.beta;
   if (!e || doc?.signature) return false;
   const cur = readBeta({ root: root || mainCheckout() });
-  if (!cur.on) return false;
+  if (!cur.on && !(atBase && cur.invalid && cur.doc?.on === true)) return false;
   // 3.40 (g): a record made as a launched role beta mode no longer lets act (--roles) doesn't count.
   const role = (String(doc.approval?.via || '').match(/^beta (producer|director)$/i) || [])[1];
   if (role && Array.isArray(cur.doc.roles) && !cur.doc.roles.includes(role.toLowerCase())) return false;
@@ -204,12 +208,12 @@ export function recordRepo(root, rel) {
  * this content in the repository that holds it; and its maker may decide that kind (permission.mjs mayDecide). Never
  * throws.
  */
-export function betaRecordVerdict(root, rel, doc) {
+export function betaRecordVerdict(root, rel, doc, { atBase = false } = {}) {
   const no = (why) => ({ ok: false, why, grandfathered: false });
   try {
     if (!doc || doc.signature || !doc.beta) return no('not a beta record');
     const { file: _file, ...rec } = doc; // readApprovals adds the file name; it isn't part of what was committed
-    if (!betaApprovalOk(rec, { root: mainCheckout(root) })) return no('not made under the beta session that is on now, or recorded by no one or by a worker');
+    if (!betaApprovalOk(rec, { root: mainCheckout(root), atBase })) return no('not made under the beta session that is on now, or recorded by no one or by a worker');
     const r = String(rel || '').replace(/\\/g, '/');
     if (!r) return no('no file to find its commit');
     const repo = recordRepo(root, r);
