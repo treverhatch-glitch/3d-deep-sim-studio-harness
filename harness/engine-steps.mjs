@@ -77,11 +77,13 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
     const probe = of('probe')[0] || null;
     const kr = of('known-red')[0] || null;
     const proven = flakyOnly && F.every((n) => targetRed.includes(n));
-    if (main.timeoutOnly && !main.compileOnly && namesOk(F) && !results.some((x) => x.timeout) && timeoutRetry(F)) return { step: 'retry', group: left, tests: F, known: false, timeout: true, n: 1, run: 'name', lands: true };
-    if (flakyOnly && !probe && !proven && retries < flakyRetries) return { step: 'retry', group: left, tests: F, known: true, n: retries + 1, ...asNamed };
+    // 3.40 (b): a test the land watch ended as hung gets no quiet retry (it would hang again for as long).
+    const quiet = !main.hung;
+    if (quiet && main.timeoutOnly && !main.compileOnly && namesOk(F) && !results.some((x) => x.timeout) && timeoutRetry(F)) return { step: 'retry', group: left, tests: F, known: false, timeout: true, n: 1, run: 'name', lands: true };
+    if (quiet && flakyOnly && !probe && !proven && retries < flakyRetries) return { step: 'retry', group: left, tests: F, known: true, n: retries + 1, ...asNamed };
     const most = Number.parseInt(retryMaxFailures, 10);
     const broad = F.length > (Number.isInteger(most) && most >= 0 ? most : 5) && !namesOk(F);
-    if (!flakyOnly && !main.compileOnly && stageRetry && retries < 1 && !broad) return { step: 'retry', group: left, tests: F, known: false, n: 1, ...asNamed };
+    if (quiet && !flakyOnly && !main.compileOnly && stageRetry && retries < 1 && !broad) return { step: 'retry', group: left, tests: F, known: false, n: 1, ...asNamed };
     if (flakyOnly && !probe && !proven && namesOk(F)) return { step: 'probe', group: [], tests: F, run: 'name', lands: false };
     const onTarget = proven ? F : probe?.status === 'red' ? ((probe.failures || []).filter((n) => F.includes(n)).length ? (probe.failures || []).filter((n) => F.includes(n)) : F) : [];
     if (flakyOnly && onTarget.length) {
