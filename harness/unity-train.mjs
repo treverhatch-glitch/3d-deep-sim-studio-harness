@@ -19,6 +19,7 @@ import { runLimitedSync } from './run-limited.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { withLandLock, matchAny } from './merge-lane.mjs';
+import { engineWeakening } from './engine-weakening.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
 import { runUnityGate, unityConfig, unityTrack, landManyCommand, safeRefName, taskBranch, emptyWhy } from './unity-gate.mjs';
 import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeCommand, engineFloor, expectedMinutes } from './engine-tracks.mjs';
@@ -223,7 +224,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
   const q0 = readUnityQueue(root, engine);
   const inQueue = q0.find((e) => e.task === task);
   // 2.92: what the door found is kept on the entry (preQueue: the target tip it judged; clash: the queued lanes it does not compile with).
-  let kept = inQueue && inQueue.head === head ? { ...(inQueue.preQueue ? { preQueue: inQueue.preQueue } : {}), ...(inQueue.clash ? { clash: inQueue.clash } : {}) } : {};
+  let kept = inQueue && inQueue.head === head ? { ...(inQueue.preQueue ? { preQueue: inQueue.preQueue } : {}), ...(inQueue.clash ? { clash: inQueue.clash } : {}), ...(inQueue.weakening ? { weakening: inQueue.weakening } : {}) } : {};
   let say = ''; let crowdMeta = {};
   if (!inQueue || inQueue.head !== head) {
     const pq = runPreQueue(s, { task, branch: br, head, title }, { root });
@@ -259,6 +260,8 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       say += `\n${qt.say}`;
     }
     if (crowdMeta.crowded) say += `\n${crowdedSay(crowded)}`;
+    // 3.40 (h): the lane's own weakened tests in the engine repo (engines.<x>.weakening.mode: report, hold, off).
+    { const w = engineWeakening(s, { task, branch: br, head }, { root, engine }); if (w) { kept.weakening = w.kept; say += w.say; } }
   }
   const holds = readHolds();
   const entry = withQueue(root, (q) => {
