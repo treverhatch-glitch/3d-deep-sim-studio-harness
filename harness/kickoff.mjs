@@ -90,12 +90,12 @@ export function kickoff(opts) {
 
 /**
  * 2.30g: the kickoff split for the prompt cache. `stable` is byte-identical for every session of a role in
- * this studio (unnamed, it uses $STUDIO_LOCK_OWNER and $STUDIO_AGENT_MODEL, which the
- * launcher sets); `volatile` holds what changes between sessions (how long the last verify took).
+ * this studio (unnamed, it writes <you> and <model>; the volatile part gives the real name: the
+ * permission check refuses a command with a $ variable); `volatile` holds what changes between sessions (how long the last verify took).
  * named: true writes the real name and model in (the paste-ready kickoff a person copies by hand).
  */
 export function kickoffParts(opts, { named = false } = {}) {
-  const who = named ? { agent: opts.agent, model: opts.model } : { agent: '$STUDIO_LOCK_OWNER', model: '$STUDIO_AGENT_MODEL' };
+  const who = named ? { agent: opts.agent, model: opts.model } : { agent: '<you>', model: '<model>' };
   let text = kickoffText({ ...opts, ...who });
   // Started by the launcher: the environment is already set (Jed's run: agents exported it again, and some
   // ran npm run verify in the background and then asked the done-check about a run that hadn't finished).

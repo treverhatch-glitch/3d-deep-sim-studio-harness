@@ -1106,7 +1106,7 @@ export function rulesLoadedOnce(text, { root = REPO_ROOT } = {}) {
 
 export function sessionPromptParts({ role, agent, model, task = null, lane = null, oneTask = false, refreshes = 0, note = '', by = null, tool = null, custom = null, copy = null, engineLane = null }) {
   // Cache-friendly order: the fixed part comes first so every session of a role reads it from the prompt cache; what changes per session goes last.
-  const { stable: kick0, volatile: kickTail } = kickoffParts({ role, agent, model, launched: true, task }, { named: true });
+  const { stable: kick0, volatile: kickTail } = kickoffParts({ role, agent, model, launched: true, task });
   // 2.86: Claude Code loads CLAUDE.md before the prompt; when it imports the rules file the kickoff names, asking the
   // session to read it again only puts it in its context twice.
   const kick = tool === 'claude' ? rulesLoadedOnce(kick0) : kick0;
@@ -1118,7 +1118,7 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
     // studio/PITFALLS.md is written by agents and people: last, in the marked block, never among the rules. It stays in the
     // stable part (only the lines for all and for this role), so the prompt cache holds.
     + pitfallsForPrompt(role));
-  const volatile = `You are ${agent} (role \`${role}\`), running on ${model}. Your agent name is ${agent}: write it where a command takes \`--agent\` or \`--owner\`.\n`
+  const volatile = `You are ${agent} (role \`${role}\`), running on ${model}. Your agent name is ${agent} and your model is ${model}: write them where the commands above say <you> or <model> (\`--agent\`, \`--owner\`), never a \`$\` variable.\n`
     + kickTail
     + (task ? `\nStart with ${task}: node harness/task.mjs start ${task} --agent ${agent} --model ${model}\n` : '')
     + (lane ? `\nYour lane is \`${lane}\` (claimed for you): edit files only under it. Work outside it goes to the Producer as a task.\n` : '')
