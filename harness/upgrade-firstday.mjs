@@ -30,6 +30,11 @@ export const CHANGED_DEFAULTS = [
   { since: '3.3', name: 'engines.<x>.fullLandWhen (the daily full run never goes ahead of waiting lanes outside a named window)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.fullLandWhen || 'idle'}`).join(', ') || 'no engine' },
   { since: '3.3', name: 'rules.inputsWritten (an input file the land run itself rewrites is left out)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.rules?.inputsWritten === 'keep' ? 'keep' : 'ignore'}`).join(', ') || 'no engine' },
   { since: '3.3.1', name: 'engines.<x>.retryMaxFailures (no whole-batch retry when more tests failed than this and they cannot be run by name)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${Number(c?.retryMaxFailures) >= 0 && c?.retryMaxFailures !== undefined ? Number(c.retryMaxFailures) : 5}`).join(', ') || 'no engine' },
+  { since: '3.4', name: 'STUDIO_SILENT_GREEN (a check that ran nothing fails its gate; "warn" is the old default)', read: () => process.env.STUDIO_SILENT_GREEN || 'fail' },
+  { since: '3.4', name: 'beta mode (with an owner key, only a valid owner signature turns it on)', read: async (root) => { const b = (await import('./beta-mode.mjs')).readBeta({ root }); return b.on ? `on${b.signed ? ', signed' : ''}` : 'off'; } },
+  { since: '3.4', name: 'STUDIO_TRAIN_SHADOW (the queue core answers beside both trains and decides nothing)', read: () => (process.env.STUDIO_TRAIN_SHADOW === 'off' ? 'off' : 'on') },
+  { since: '3.4', name: 'engines.<x>.weakening.mode (weakened tests in the engine repo: reported, nothing held)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.weakening?.mode || 'report'}`).join(', ') || 'no engine' },
+  { since: '3.4', name: 'engines.<x>.play.watch (a land run ends a hung test itself; nothing until it is set)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.play?.watch ? 'set' : 'not set'}`).join(', ') || 'no engine' },
 ];
 
 const gone = async (pid, ms = 10000) => {

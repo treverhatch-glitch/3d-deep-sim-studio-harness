@@ -49,7 +49,7 @@ exceptions below.
 - **Measured, not changed:** `engine.rules.ahead_missed` records what a dropped check ahead would have saved.
 - **Deleted:** the web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, nine
   settings). The fun probes stay: the web `browser-play` gate runs them.
-- Checks: units `340a` to `340h`, `340m`, `340r`, `340s`, `340t`. Problems: P-443 to P-459.
+- Checks: units `340a` to `340h`, `340m`, `340r`, `340s`, `340t`. Problems: P-443 to P-459. Details: docs/RELEASE-3.4.0.md.
 
 ## [3.3.1] — 2026-12-01
 The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults

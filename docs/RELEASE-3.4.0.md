@@ -1,0 +1,93 @@
+# 3.4.0: nothing passes because nothing ran, and the queue core starts in shadow (`docs/RELEASE-3.4.0.md`)
+
+Written 2026-12-03. One thing drives this release: a read-only audit of a real studio after 33 days. Its event log
+(128,617 events) was measured with the frozen script, two outside reviews were checked claim by claim against the
+code, and five independent reviewers graded the harness from scratch. Their verdict was the same: a real machine that
+lands work every day, and not yet one that runs without a person. This release is the part of their findings that
+could be fixed in the checks that already exist. The rule it was built under: nothing here makes a check pass that
+would have failed, and where "green" changes it only gets stricter.
+
+## What changes with no setting
+
+| What | Before | Now |
+| --- | --- | --- |
+| A check that ran nothing | A warning, the gate passed | The gate fails (`STUDIO_SILENT_GREEN=warn` is the old default) |
+| A holdout gate with no cases | "PASS no held-out cases" | Recorded "not run"; the train still passes; the digest warns while the gate is required. A case with no expectation fails |
+| Beta mode in a studio with an owner key | On when the file said so | On only with the owner's valid signature over the file (`beta.invalid` says when it is not). `studio/beta.json`, `studio/protected.json` and the keys are always protected |
+| Who decides what | A stand-in decided anything a release or approval could | A list no stand-in decides (below). It binds new decisions; what was approved before keeps counting |
+| A protected config change | Landed with the lane | Lands only after a verify on the tree with the change applied; held (`config.held`) when that is red |
+| A change to an `engines.<x>` key | Landed unseen | Reports what it does to test selection; from some kept shards to none it is held until the proposal says `"acceptFullRecheck": "<why>"` |
+| A land run that lands nothing | Logged "passed and landed" | "probe passed (nothing landed)", `meta.probe` |
+| A by-name landing retry that ran no test | Green | Red; if the land script landed anyway the train stops and says a person must look |
+| `train decide` in a rules-stage window | Not applied; could restart a train later | Ends the check at once; a decision that lapsed is stale and never applied |
+| Two overlapping heavy runs | Stopped for a day on the mean of 3 runs of any size | Same scope only, medians, both at least `machine.pairMinMin` minutes (2); old stops start again once |
+| What others leave free for a land run | The floor | The p90 its kind measured (5 or more runs), never under the floor. The land command's own wait is unchanged |
+| A refused start for a missing lane or worktree | Launched again | The second one parks the task |
+| The Producer with nothing it can clear | Woken | Not woken; `line.producer_wake_skipped` at most hourly |
+| A planned refresh with work in the lane | "No work" | `continues`, with the number of uncommitted files |
+| A harness lesson past its threshold | A builder task on the game's board | A line in `studio/HARNESS-TASKS.md` |
+| The launch prompt | Told agents to run commands with a shell variable | Gives the agent's name; seven read-only git verbs are allowed in the agent's own engine lane |
+| The queue core | Did not exist | Answers beside both trains in shadow and decides nothing (`STUDIO_TRAIN_SHADOW=off`) |
+| Weakened tests in the engine repo | Not looked at | Reported at the queue door (`engines.<x>.weakening.mode`: report, hold, off) |
+
+`npm run upgrade -- firstday` lists the five of these that are settings, with the value in force.
+
+## What needs a setting
+
+- **A hung test.** `engines.<x>.play.watch` (docs/NATIVE-ENGINE.md, "A test that hangs"): the land run reads its own
+  test log, ends a test that runs past `testMaxMin` or a `stuck` line that stands still, and is red on that one test.
+  Without the setting nothing changes.
+- **Holding weakened tests.** `engines.<x>.weakening.mode: "hold"`, with `weakening.categories` and `ownerPaths`. A
+  hold is released with the owner's key only.
+- **A fixed cause on a hand-back.** `npm run task -- pause <ID> --cause env|scope|blocked|train|other`. `env` and
+  `scope` park the task at once. Agents are not told about the flag in this release: on the audited log, parking at
+  the first environment note would have parked 23 tasks, and 5 of them later finished untouched.
+
+## What no stand-in decides
+
+Beta mode, the owner proxy, an outside signer, a plain delegation and autonomous mode are refused a release, an
+approval or a config decision that touches: `studio/protected.json`, `studio/beta.json`, `studio/keys/**`,
+`studio/gates.json`, a game's or web game's `studio.gates.json`, `studio/policy.json`, `studio/delegation.json`,
+`studio/overseer.json`, `studio/tools.json`, `studio/allowlist.json`, `studio/secrets-allow.json`,
+`studio/triggers.json`, `.github/workflows/**`, `scripts/hooks/**`, `qa/regressions/**`; anything under `harness/`,
+`scripts/` or `qa/*.mjs`; in `studio/game.json` the keys `engines.<x>.land`, `.exits`, `.rules.test`,
+`.rules.landGate`, a raise of `.timeoutMin`, `.fullLandHours` or `.fullLandMaxHours`; and a quarantine of more than
+3 tests or longer than 72 hours. The owner's key, or a person in their own terminal, decides all of them as before.
+Every other key of `studio/game.json` stays open to a stand-in.
+
+## New commands and events
+
+- `npm run task -- train shadow [--days N]`: what the queue core compared, per day and track, and the clean days in a row.
+- `npm run engine -- config-diff <task id | proposal file>`: what a config proposal does to test selection. Read-only;
+  exit 1 when it would leave no kept shard.
+- `npm run beta -- on --roles none|producer,director`.
+- Events: `engine.land.hung`, `task.train.<x>.decision_stale`, `task.train.<x>.empty_retry`, `machine.overlap_restarted`,
+  `beta.invalid`, `engine.weakening`, `engine.rules.ahead_missed`, `line.producer_wake_skipped`, `train.shadow`.
+  `config.applied` gains `before`, `verify` and `selection`; `gates.run` gains `notRun`; `engine.land` gains `probe`.
+
+## The queue core in shadow
+
+`harness/queue-core.mjs` is the start of one queue core for both trains. After each live decision it is asked the same
+question on a copy of the inputs, and the answers are compared. It covers the engine train's next step after each
+result, the studio train's run-alone pick, and the studio train's outcome on a plain red/green train; the table in
+docs/WORK-ORGANIZATION.md lists everything it does not cover. For the engine train the core is the live step function
+fed from recorded data, so a match proves the recorded inputs, not a second implementation. The rule for a switch:
+one decision point at a time, each after 5 to 7 clean shadow days in a row, never a whole train on partial coverage.
+
+## Removed
+
+The web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, the `tester` script and
+its nine settings). The fun probes stay: the web `browser-play` gate runs them.
+
+## Limits, said plainly
+
+- The verify on an applied config change cannot run an engine that lives in its own repo: for an `engines.<x>` key it
+  shows that the studio's own gates pass with the file changed. The selection report is what speaks about the engine.
+- The selection report judges Play Mode on the target's last commit, an approximation of the last landing, and gives
+  no minutes for a shard with no recorded time. When it cannot be computed, nothing is held.
+- An approval that a stand-in commits straight to the main branch is at the base from then on and counts.
+- Untested on Windows beyond what the online Windows jobs run: the hang watch ending a real editor's process tree, a
+  test log of hundreds of megabytes, and the read-only git deny rules on a live tool.
+- A dropped check ahead is still thrown away; `engine.rules.ahead_missed` measures what keeping it would have saved.
+
+Problems P-443 to P-459 in `studio/logs/PROBLEMS.md` hold the evidence for each change.
