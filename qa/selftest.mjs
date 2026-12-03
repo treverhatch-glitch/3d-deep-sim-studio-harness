@@ -5761,6 +5761,14 @@ if (inShard('selftest-331a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (s): the queue core runs in shadow beside both trains and changes nothing they do.
+if (inShard('selftest-340s')) {
+  const dir = copyRepo();
+  const { selftest340S } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340s.mjs')).href);
+  await selftest340S({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 if (inShard('selftest-340c')) {
   const dir = copyRepo();
   const { selftest340C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340c.mjs')).href);

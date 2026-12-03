@@ -304,6 +304,33 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
   `STUDIO_LANDING_BUILD=off`. `STUDIO_LANDING_CLIP_SECONDS` (15), `STUDIO_LANDING_CLIP_CMD` (`{seconds}`, `{name}`),
   `STUDIO_LANDING_CLIP_TIMEOUT_MIN` (10). `node harness/landing-build.mjs status`.
 
+### The queue core in shadow (3.40)
+
+Both trains will one day share ONE queue core (`harness/queue-core.mjs`: pure functions, plain data in and out). This release
+it decides nothing: `harness/train-shadow.mjs` asks it the live trains' questions after each live decision (on a JSON copy,
+in try/catch, nothing read back) and records whether it agrees. `STUDIO_TRAIN_SHADOW` (default on; `off`: no hook does any
+work). Per train: one `train.shadow` event (`meta`: train, track `studio` or the engine, compared, matched, mismatched,
+skipped, up to 5 mismatches `{ point, live, core }` and 5 `notCompared` `{ point, why }`, failed, ms) and one line in
+`.studio/train/shadow.jsonl` (the newest 2,000). Above 24 lanes or 80 results a decision is "not compared: too large".
+`npm run task -- train shadow [--days N]` (default 7) prints per day and track: trains, compared, matched, mismatches, not
+comparable, then "clean days in a row" (a clean day compared at least one decision and none differed; a day with no train is
+skipped; any other day ends the run) and the newest mismatches in full. The digest has the same count in one line.
+
+What "0 mismatches" covers, and what it does not:
+
+| Train | Decision | Shadow | How, or why not |
+|---|---|---|---|
+| engine | next step after a result (retry, by name, probe, target check, ties, owners, own, without, apart, bisect, confirm, hand back, next round, wait for the target) | steps | every `nextStep` call; the core IS `nextStep` fed from data (flaky names, timeoutRetry per failure list) |
+| engine | batch pick (`selectBatch`: --only, tags, holds, vision fix, waits, alone, cap) | no | its alone and vision tests read git and the event log lazily; recording them would wrap live calls |
+| engine | land parts, rules first, full runs on the target, the check ahead, compile door, overseer's decide window, cancel, restart | no | not in the core |
+| engine | end of a train (landed, handed back, held) | via steps | follows from the steps compared; not compared as a set |
+| studio | run-alone pick (who rides with a run-alone lane) | steps | when 2 or more lanes are ready |
+| studio | holds, waits, --after, cap, vision and fix-first order, tiers (C held, B hand-back cap), precheck, green-first order | no | each reads git, the board or records |
+| studio | end of a train: landed, handed back, deferred | outcomes | an oracle from the live results: a set is red exactly when it holds a blamed lane; prefix halving or alone, the early landing of a green prefix, `--after` lanes left behind. Not comparable (counted, never a mismatch): a result that contradicts the oracle (flaky, lanes red only together), or any other event after the batch |
+| studio | pins, known red, load-sensitive, port collisions, chain tails, related-first, empty diff, main red, no check, the red budget, main moved, cancel, stall, config proposals, landing builds, tier C release, speculative trains (`runNextTrain`) | no | "not comparable" when they happen in a train; speculative trains have no hook |
+
+The number of checks each needed is kept in the line (`checks: { live, core }`) as information, not compared.
+
 ## Studio config from a lane copy
 
 `studio/` in a lane copy is the main checkout's (a link): only the board commands write there, and a lane's commits never carry

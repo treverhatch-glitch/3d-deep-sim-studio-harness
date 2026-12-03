@@ -67,6 +67,7 @@ import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
+import { shadowFlush, studioBatch, studioPick, studioTap } from './train-shadow.mjs';
 import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
 
 
@@ -1602,7 +1603,7 @@ export function waitForBatch(root, { log = () => {}, rules = batchRules(), id = 
 
 // ---- the train ---------------------------------------------------------------------------------------
 
-const ev = (type, id, msg, extra = {}) => emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}) } });
+const ev = (type, id, msg, extra = {}) => { const r = emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}) } }); studioTap(id, type, msg, extra); return r; };
 
 /** Read a queue entry's lane copy as it is now: { dir, branch, head } or { error }. */
 export function laneNow(lane) {
@@ -1762,6 +1763,7 @@ async function runTrainBody(opts = {}) {
     locked.message = summary(locked);
   }
   if (trains.length > 1) locked.trains = trains;
+  if (!opts.dryRun) for (const t of trains) shadowFlush(root, t, { track: 'studio', core: deps.shadowCore }); // 3.40 (s), outside the lock
   // ONE fix task per test the triager quarantined (deduped; harness/flakes.mjs).
   if (!opts.dryRun && deps.fileFlakeTask) { try { locked.flakeTasks = await fileQuarantineTasks(root, deps.fileFlakeTask); } catch {} }
   // A playable build + clip of the landed main, queued (never waited for).
@@ -2386,11 +2388,13 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     group = ready[0].runAlone?.yes ? [ready[0]] : ready.filter((l) => !l.runAlone?.yes);
     for (const l of ready.filter((x) => !group.includes(x))) { defer(l, l.runAlone?.yes ? `it runs alone (${l.runAlone.why}): it gets a train of its own` : `${ready[0].task} runs alone (${ready[0].runAlone.why}); this lane goes in the next train`); res.more = true; }
   }
+  if (!dryRun) studioPick(id, ready, group, deps.shadowCore); // 3.40 (s): the queue core in shadow, after the pick
   const depInfo = depContext(root, deps);
   group = greenFirst(root, tip0, group, { id, log, whole: wholeEquiv(root, tip0, settings0) }); // lanes with a green verify of their own tree go first
   { const o = orderByDeps(group, depInfo.map, { done: depInfo.done }); for (const x of o.out) defer(x.lane, x.why); group = o.ordered; }
   if (group.length > 1 || group.some((l) => l.runAlone?.yes)) log(`[train] ${id}: this train: ${group.map((l) => `${l.task} (tier ${l.tier}${l.runAlone?.yes ? ', alone' : ''})`).join(', ')}`);
   ready.splice(0, ready.length, ...group);
+  if (!dryRun && ready.length) studioBatch(id, ready, { mode: bisectMode(), landPrefix: landPrefixOn(), oneLane, depInfo });
   if (!dryRun) for (const l of ready.filter((x) => x.fixFirst)) noteFixTried(root, l.task, l.head);
   if (!ready.length) { res.ok = !res.dropped.length; res.message = summary(res); ev('done', id, res.message, { agent: by, meta: brief(res) }); return res; }
 
