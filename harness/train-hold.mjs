@@ -73,9 +73,16 @@ export const hasHold = (root, task) => Boolean(holdsAt(root)[task]?.trainHold);
 export async function releaseLane(root, { task, by = '', env = process.env } = {}) {
   const who = String(by || '').trim().slice(0, 60);
   if (!task || !who) return { ok: false, message: 'Usage: npm run task -- train release <TASK_ID> --by <name>.' };
+  const t = holdsAt(root)[task]?.trainHold;
+  // 3.40 (t): an owner-only hold (a weakened test in an engine repo) is released by the owner's key or a person's own terminal.
+  if (t?.ownerOnly) {
+    const tr = await import('./train.mjs');
+    const stand = tr.standInReleases(root, { by: who, env });
+    const refusal = stand ? `Refused: ${(await import('./owner-acts.mjs')).standInNeverWhy(`weakened tests in the engine repo: ${t.first || 'held for the owner'}`)}.` : tr.releaseRefusal({ by: who, permission: '', env });
+    if (refusal) return { ok: false, message: `${refusal} Nothing was released.` };
+  }
   const refused = await mayHold(who, env);
   if (refused) return { ok: false, message: refused };
-  const t = holdsAt(root)[task]?.trainHold;
   if (!t) return { ok: false, message: `${task} has no train hold, so nothing was changed.` };
   const { setHold } = await import('./task-hold.mjs');
   setHold(task, { trainHold: null });

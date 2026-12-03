@@ -5665,6 +5665,14 @@ if (inShard('selftest-331c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (t): an owner-only weakening hold is released with the owner's key only; the proxy's and a beta agent's approval of a never-list file is refused.
+if (inShard('selftest-340t')) {
+  const dir = copyRepo();
+  const { selftest340T } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340t.mjs')).href);
+  await selftest340T({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.40 (f): a holdout gate with no cases is "not run"; a check that ran nothing fails by default.
 if (inShard('selftest-340f')) {
   const dir = copyRepo();

@@ -1486,14 +1486,27 @@ function laneNever(root, task) {
   return cp?.changes?.length ? proposalNever(root, cp.changes, tip) : null;
 }
 
+/** The stand-in (beta mode, an outside signer, the owner proxy) or the owner's delegation behind a release: { si, dg }. */
+function deciders(root, by, env) {
+  const si = standInMay('release', { by, env, root });
+  // The owner's standing delegation (harness/delegation.mjs) lets the named outside agent release with --by <agent>.
+  const dg = si.ok ? { ok: true, beta: true, standIn: true, owner: String(si.doc.by), agent: si.who, at: si.doc.at, signed: false, permission: si.words.slice(0, 500), why: '' } : delegationFor({ action: 'train-release', by, env, root });
+  return { si, dg };
+}
+
+/** 3.40 (t): true when a release is made by a stand-in (beta mode, signer, proxy, delegation, autonomous mode, an agent's permission line). */
+export function standInReleases(root, { by, permission = '', env = process.env } = {}) {
+  const { si, dg } = deciders(root, by, env);
+  const perm = permissionText(permission);
+  return Boolean(si.ok || dg.ok || betaActor({ env, from: root }).ok || (perm && agentOnPermission({ permission: perm, env }).via !== 'person'));
+}
+
 /** Release a held lane for the head it is at (recorded in the queue entry and as a task.train.released event). */
 export function releaseLane(root, task, { by, permission = '', env = process.env } = {}) {
   const ownerKey = /BEGIN PUBLIC KEY/.test(out(git(root, 'show', `refs/heads/${mainBranch(root)}:studio/keys/owner-ed25519.pub.pem`)));
   // In beta mode the overseer and an outside signer release a held lane themselves, any tier, no owner key and
   // no --permission (beta-mode.mjs standInMay, the one rule; logged as beta.use). Recorded as the owner's release, by them.
-  const si = standInMay('release', { by, env, root });
-  // The owner's standing delegation (harness/delegation.mjs) lets the named outside agent release with --by <agent>.
-  const dg = si.ok ? { ok: true, beta: true, standIn: true, owner: String(si.doc.by), agent: si.who, at: si.doc.at, signed: false, permission: si.words.slice(0, 500), why: '' } : delegationFor({ action: 'train-release', by, env, root });
+  const { si, dg } = deciders(root, by, env);
   if (dg.ok && ownerKey && !dg.signed && !dg.beta) return { ok: false, message: `This studio has an owner key: the delegation isn't signed with it. Nothing was released.` };
   // A lane the hand-back cap held in beta mode is released by the beta actors (the orchestrator, a Producer or Director
   // session: harness/beta-mode.mjs betaActor), no owner needed; recorded as a beta use.
