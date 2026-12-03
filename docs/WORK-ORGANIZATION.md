@@ -329,6 +329,13 @@ verify; the one-lane `task done` path holds the protected part for it. It costs 
 protected config file; a lane with no proposal, or one that changes no protected file, gets no extra verify.
 `config.applied` carries `meta.before` (the old value of every key it set, `null` when unset) and `meta.verify` ({ gates,
 ran }), so one proposal puts the old values back. A stand-in never decides the never-list keys (docs/SECURITY.md, Beta mode).
+3.40 (r): for each `engines.<x>` key a `studio/game.json` proposal sets, `config.applied` and `config.held` carry `meta.selection`
+(the rules shards kept and to run, with minutes, and the Play Mode mode, under the old and the new config; read-only, never
+throws, `notComputed` with the reason on an error or past 60 s) and the train's log says it in a sentence. A change that takes the
+kept shards from more than 0 to 0 is held before the verify of the applied tree, whoever decides: add `"acceptFullRecheck": "<why>"`
+to the proposal to land it anyway (the string goes into `config.applied`). `npm run engine -- config-diff <task id | file>` prints
+the same report before the proposal is queued (exit 1 when it would be held, 2 when no proposal is found). A proposal with no
+`engines` key gets no report and no extra work.
 
 ## Heavy work shares the machine by budget
 
