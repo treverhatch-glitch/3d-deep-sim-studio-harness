@@ -37,10 +37,19 @@ exceptions below.
   worktree); the Producer is not woken for what it cannot clear; the futility check reads its own session's log;
   harness lessons go to `studio/HARNESS-TASKS.md`, not the game's board; a planned refresh with work in the lane is
   `continues`, not "no work".
+- **The queue core in shadow.** `harness/queue-core.mjs` is the start of one queue core for both trains. This release
+  it decides nothing: after each live decision it is asked the same question on a copy of the inputs, and
+  `train.shadow` records whether it agrees (`npm run task -- train shadow`, `STUDIO_TRAIN_SHADOW=off` to switch it
+  off). Covered so far: the engine train's next step after each result, the studio train's run-alone pick and its
+  outcome on plain red/green trains. docs/WORK-ORGANIZATION.md lists what "0 mismatches" does not cover yet.
+- **A config change says what it does to test selection** (`meta.selection` on `config.applied`/`config.held`,
+  `npm run engine -- config-diff <task|file>`), and one that takes the kept rules shards from some to none is held
+  before any check is spent on it, unless the proposal carries `"acceptFullRecheck": "<why>"`.
+- **A weakened-tests hold is released with the owner's key only.**
 - **Measured, not changed:** `engine.rules.ahead_missed` records what a dropped check ahead would have saved.
 - **Deleted:** the web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, nine
   settings). The fun probes stay: the web `browser-play` gate runs them.
-- Checks: units `340a` to `340h`, `340m`. Problems: P-443 to P-456.
+- Checks: units `340a` to `340h`, `340m`, `340r`, `340s`, `340t`. Problems: P-443 to P-459.
 
 ## [3.3.1] — 2026-12-01
 The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults

@@ -305,6 +305,20 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** "a probe that matched nothing counts as pass" was listed as a fault (for a probe it is the right answer), and "sim tests inside the engine in about one minute" went into the plan (full runs took 50 to 151 minutes). Both were corrected the same day, in the addendum, before anything was built.
 - **Rule:** a reviewer's number is checked against the log before it enters a plan.
 
+### P-457 — a config change threw away every kept green, and nobody saw it coming · fixed 3.4
+- **Evidence:** on 2 December a change to an engine's rules focus settings took the shard map from 42 to 69 shards; the next two rules checks kept 0 of 69 and cost about 50 minutes each. The verify 3.4 runs on an applied config change cannot run the engine, so it would not have seen it either.
+- **Fix:** every change to an `engines.<x>` key reports kept shards before and after and the Play Mode mode; from some kept to none is held before the verify, until the proposal says `acceptFullRecheck`. `engine -- config-diff` shows it before queueing. Limit: Play Mode is judged on the target's last commit, an approximation of the last landing.
+
+### P-458 — two queue engines · open (the core runs in shadow from 3.4)
+- **Evidence:** harness/train.mjs and harness/unity-train.mjs share 19 non-trivial lines; each has its own batch pick, red search, blame and retry rules, so a fix is written twice or once.
+- **Now:** harness/queue-core.mjs answers the live trains' questions in shadow and decides nothing. The same train with the shadow off and on gives the same commits, queue and events (unit 340s), and the suite runs with it on. It covers the engine train's next step (where the core is the live function fed from data, so a match proves the adapter, not a second implementation), the studio train's run-alone pick and its outcome on plain red/green trains. Not covered: either train's batch pick beyond that, holds and tiers, the decide window, cancel, the check ahead, full runs, pins, related-first, the red budget, config proposals.
+- **Next:** the owner's rule is a live switch after 5 to 7 clean shadow days. A clean week on today's coverage does not yet justify switching either whole train: the coverage has to grow first, one decision point per release.
+- **Also learned:** the studio's log could not be replayed through the core (0 of 6 red engine trains): events carry no failing test names, no step kind, no round lanes and no policy values.
+
+### P-459 — two agent slips in building 3.4 · process
+- **Evidence:** one part left out two older units its change touched, so the first online run was red on five checks (the refusals were intended; the checks were moved to a file a stand-in may still approve). Another part's first commit used `--no-verify` and was amended at once through the hooks.
+- **Rule:** a part that changes who may decide runs every unit that mentions approvals, beta mode, the proxy or delegation before it reports (214 units here), counted with a strict pattern; and a brief now says "never --no-verify, not even to amend afterwards".
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
