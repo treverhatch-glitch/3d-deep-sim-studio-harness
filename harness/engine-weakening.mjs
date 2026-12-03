@@ -93,7 +93,7 @@ export function engineWeakening(s, lane, { root, engine }) {
   const at = (v.findings || []).slice(0, 20).map((f) => ({ file: f.file, line: f.line, kind: f.kind }));
   if (set.mode === 'hold') {
     const why = `${v.why ? `weakened tests not checked: ${v.why}` : `weakened tests in the engine repo: ${at.slice(0, 5).map((f) => `${f.file}:${f.line} ${f.kind}`).join('; ')}`}; it needs the owner`.slice(0, 400);
-    try { setHold(lane.task, { trainHold: { by: `${engine}-train`, why, at: new Date().toISOString(), engine, ownerOnly: true, weakening: lane.head } }); } catch (e) { return { say: `\n${line}; could not hold it: ${e.message}`, kept: { head: lane.head, n } }; }
+    try { setHold(lane.task, { trainHold: { by: `${engine}-train`, why, at: new Date().toISOString(), engine, ownerOnly: true, first: v.why ? `not checked: ${v.why}` : `${at[0].file}:${at[0].line} ${at[0].kind}`, weakening: lane.head } }); } catch (e) { return { say: `\n${line}; could not hold it: ${e.message}`, kept: { head: lane.head, n } }; }
   }
   try { emitEvent({ type: 'engine.weakening', agent: `${engine}-train`, task: lane.task, to: 'producer', status: set.mode === 'hold' ? 'blocked' : 'warn', msg: line, meta: { engine, branch: lane.branch, head: lane.head, mode: set.mode, count: n, findings: at, ...(v.why ? { notChecked: v.why } : {}) } }); } catch { /* the line says it */ }
   return { say: `\n${line}${at.length ? `: ${at.slice(0, 3).map((f) => `${f.file}:${f.line} ${f.kind}`).join(', ')}` : ''}`, kept: { head: lane.head, n } };

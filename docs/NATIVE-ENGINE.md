@@ -1108,7 +1108,9 @@ Two kinds are added: `category-added` (a test put into a listed category: `[Cate
 
 - `weakening.mode`: `"report"` (default: one `engine.weakening` event, one line in the queue message and the digest,
   nothing blocked), `"hold"` (the lane keeps its place in the queue but a train hold, marked `ownerOnly`, needs the
-  owner; a new head with no finding lifts it) or `"off"`.
+  owner; a new head with no finding lifts it) or `"off"`. Only the owner's key or a person in their own terminal
+  releases an `ownerOnly` hold (`train release`): beta mode, a signer, the owner proxy, a delegation and autonomous mode
+  are refused ("owner key only: weakened tests in the engine repo: ...").
 - `weakening.categories`: names, default none, that the land command leaves out of a normal landing.
 - `ownerPaths`: globs in the engine repo; default the land script when it lies in the engine repo. A git failure is
   said as "not checked" (report: queued; hold: held). A head is judged once.
