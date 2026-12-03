@@ -45,16 +45,7 @@ export async function selftest340R({ dir, report, tmpRoot }) {
   const refs = () => out(g(E, 'for-each-ref')) + out(g(E, 'rev-parse', 'HEAD'));
   const sha = (f) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch { return 'none'; } };
 
-  // A fresh main (BASE, or BASE with another game.json), the proposal on it, the cache seeded: kept greens for every shard of the base config, or none.
-  const setup = (task, changes, { kept = true, gameJson = null, extra = {} } = {}) => {
-    g(S, 'checkout', '-q', 'main'); g(S, 'reset', '-q', '--hard', BASE);
-    if (gameJson) { write(S, 'studio/game.json', `${JSON.stringify(gameJson, null, 2)}\n`); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'game', '--no-verify'); }
-    write(S, `studio-proposals/${task}.json`, `${JSON.stringify({ changes, why: 'the selftest', ...extra }, null, 2)}\n`);
-    g(S, 'add', '-A'); g(S, 'commit', '-qm', `${task}: lands`, '--no-verify');
-    fs.rmSync(path.join(S, '.studio', 'engine'), { recursive: true, force: true });
-    write(S, '.studio/train/unity-last.json', `${JSON.stringify({ landed: ['T-1'], at: '2026-12-01T00:00:00.000Z' })}\n`);
-    if (kept) {
-      const s = probe(`import { rulesConfig, shardKeysAt, rulesFile } from ${u('harness/engine-rules.mjs')}; import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
+  const seedCode = (uu) => `import { rulesConfig, shardKeysAt, rulesFile } from ${uu('harness/engine-rules.mjs')}; import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 const E = ${JSON.stringify(E)}; const root = process.cwd();
 const cfg = rulesConfig('unity', { root, repo: E, ref: 'main' });
 const tip = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: E, encoding: 'utf8' }).stdout.trim();
@@ -64,7 +55,18 @@ const parts = {}; const partStats = {};
 for (const [f, k] of Object.entries(keys)) { parts[k] = { status: 'pass', at: new Date().toISOString(), filter: f, seconds: 600, tree }; partStats[f] = { seconds: 600, at: new Date().toISOString(), runs: [600] }; }
 fs.mkdirSync(path.dirname(rulesFile(root, 'unity')), { recursive: true });
 fs.writeFileSync(rulesFile(root, 'unity'), JSON.stringify({ trees: {}, runs: [], parts, partStats }));
-console.log(JSON.stringify({ n: Object.keys(keys).length }));`);
+console.log(JSON.stringify({ n: Object.keys(keys).length }));`;
+
+  // A fresh main (BASE, or BASE with another game.json), the proposal on it, the cache seeded: kept greens for every shard of the base config, or none.
+  const setup = (task, changes, { kept = true, gameJson = null, extra = {} } = {}) => {
+    g(S, 'checkout', '-q', 'main'); g(S, 'reset', '-q', '--hard', BASE);
+    if (gameJson) { write(S, 'studio/game.json', `${JSON.stringify(gameJson, null, 2)}\n`); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'game', '--no-verify'); }
+    write(S, `studio-proposals/${task}.json`, `${JSON.stringify({ changes, why: 'the selftest', ...extra }, null, 2)}\n`);
+    g(S, 'add', '-A'); g(S, 'commit', '-qm', `${task}: lands`, '--no-verify');
+    fs.rmSync(path.join(S, '.studio', 'engine'), { recursive: true, force: true });
+    write(S, '.studio/train/unity-last.json', `${JSON.stringify({ landed: ['T-1'], at: '2026-12-01T00:00:00.000Z' })}\n`);
+    if (kept) {
+      const s = probe(seedCode(u));
       if (s.n !== 4) throw new Error(`the seed failed: ${J(s)}`);
     }
   };
@@ -139,6 +141,64 @@ console.log(JSON.stringify({ outs, seen, game }));`);
   const r9 = land('T-9');
   const p9 = ev('config.applied', 'T-9')?.meta?.selection?.unity?.play;
   await guard('3.40 (r9): play: the last landing\'s path has no map entry under the old play.focus (full) and one under the new (focus, 1 filter): the report shows the mode change', () => [p9?.before?.mode === 'full' && p9.after?.mode === 'focus' && p9.after.filters === 1 && /T-1/.test(p9.source || ''), J({ p9, r9: r9.outs })]);
+
+  // r10: a real merge train (as qa/selftest-340g.mjs g16..g18) on the unit's own copy, with an engine whose shards are all kept.
+  const D = dir;
+  const tev = path.join(D, '.studio', 'events-340r-train.jsonl');
+  const te = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_OWNER_KEY: env.STUDIO_OWNER_KEY, AGENT_EVENTS_FILE: tev, ...ident };
+  const tevs = eventsOf(tev);
+  for (const x of ['.studio', 'studio/beta.json', 'studio/keys', 'studio/approvals', 'studio-proposals', 'studio/task-holds.json', '.env']) fs.rmSync(path.join(D, x), { recursive: true, force: true });
+  write(D, '.studio/events-340r-train.jsonl', '');
+  write(D, 'studio/gates.json', `${JSON.stringify({ gates: [
+    { id: 'protected', command: 'node qa/protected-check.mjs', required: true, lite: true },
+    { id: 'game', command: 'node harness/game-gates.mjs', required: true, lite: true, cache: false },
+  ] }, null, 2)}\n`);
+  write(D, 'game/demo/studio.gates.json', `${JSON.stringify({ gates: [{ id: 'check', command: 'node game/demo/check.mjs' }] }, null, 2)}\n`);
+  write(D, 'game/demo/check.mjs', "console.log('demo ok');\n");
+  write(D, 'studio/game.json', `${JSON.stringify(game(), null, 2)}\n`);
+  const gd = (...a) => g(D, ...a);
+  gd('init', '-q', '-b', 'main'); gd('add', '-A'); gd('commit', '-qm', 'studio', '--no-verify'); gd('config', 'core.hooksPath', 'scripts/hooks');
+  const laneProbe = path.join(tmpRoot, `lane-340r-${process.pid}.mjs`);
+  fs.writeFileSync(laneProbe, `import { createLaneCopy } from ${fileUrlOf(D)('harness/worktree.mjs')};\nconsole.log(JSON.stringify(createLaneCopy(process.argv[2], { task: process.argv[3] })));\n`);
+  const sh = (cwd, cmd, e) => spawnSync(cmd, { shell: true, windowsHide: true, cwd, encoding: 'utf8', env: e, timeout: 600000 });
+  const tlane = (agent, title, files) => {
+    const id = (out(sh(D, `node harness/task.mjs add "${title}" --role builder --priority P1`, te)).match(/"id": "(T-\d+)"/) || [])[1];
+    sh(D, `node "${laneProbe}" ${agent} ${id}`, te);
+    const ld = path.join(D, '.lanes', agent);
+    const as = { ...te, STUDIO_MAIN_ROOT: D, STUDIO_LOCK_OWNER: agent };
+    sh(ld, `node harness/task.mjs start ${id} --agent ${agent}`, as);
+    for (const [rel, text] of Object.entries(files(id))) write(ld, rel, text);
+    g(ld, 'add', '-A');
+    spawnSync('git', ['commit', '-q', '-m', `${id}: ${title}`], { windowsHide: true, cwd: ld, encoding: 'utf8', env: { ...process.env, ...as } });
+    sh(ld, `node harness/task.mjs done ${id} --agent ${agent} --train`, as);
+    return id;
+  };
+  const prop = (id, extra = {}) => ({ [`studio-proposals/${id}.json`]: `${JSON.stringify({ changes: rekeyAll, why: 'the selftest', ...extra }, null, 2)}\n` });
+  const runT = () => sh(D, 'node harness/task.mjs train --by tester', te);
+  const person = { ...te, STUDIO_LOCK_OWNER: '' };
+  const verifies = (t) => Number((out(t).match(/with (\d+) verify run\(s\)/) || [])[1]);
+  const onMain = (rel) => gd('cat-file', '-e', `main:${rel}`).status === 0;
+  const testOf = () => { try { return JSON.parse(gd('show', 'main:studio/game.json').stdout).engines.unity.rules.focus.test; } catch { return null; } };
+  fs.mkdirSync(path.join(D, '.studio', 'train'), { recursive: true });
+  const seeded = spawnSync(process.execPath, [(() => { const f = path.join(D, '.seed-340r.mjs'); fs.writeFileSync(f, seedCode(fileUrlOf(D))); return f; })()], { windowsHide: true, cwd: D, encoding: 'utf8', env: te });
+  fs.rmSync(path.join(D, '.seed-340r.mjs'), { force: true });
+  tlane('plain-r', 'Docs: plain', () => ({ 'docs/r10a.md': '# r10a\n' }));
+  const nPlain = verifies(runT());
+  const l1 = tlane('cfg-r1', 'Docs: shard command', (id) => ({ 'docs/r10b.md': '# r10b\n', ...prop(id) }));
+  runT();
+  sh(D, `node harness/task.mjs train release ${l1} --by Dana`, person);
+  const t1 = runT();
+  const h1 = tevs().filter((e) => e.type === 'config.held' && e.task === l1).pop();
+  const cmdHeld = h1?.meta?.selection?.unity;
+  await guard('3.40 (r10): through a real train, a released lane whose protected game.json proposal re-keys every kept shard: its code lands, config.held carries meta.selection and the acceptFullRecheck instruction, no applied-tree verify ran for it (the same verify count as a train with no proposal), main\'s studio/game.json is unchanged', () => [seeded.status === 0 && onMain('docs/r10b.md') && cmdHeld?.zero === true && cmdHeld.rules.before.kept === 4 && cmdHeld.rules.after.kept === 0 && /acceptFullRecheck/.test(JSON.stringify(h1?.meta?.held || [])) && verifies(t1) === nPlain && testOf() === 'echo {filter}', J({ seeded: out(seeded).slice(-300), nPlain, v1: verifies(t1), h1: h1?.meta, t1: out(t1).slice(-800) })]);
+  // The held proposal on main now carries the acceptance (a person adds it, as the held message says); `train config` lands it.
+  const pf1 = path.join(D, 'studio-proposals', `${l1}.json`);
+  const doc1 = JSON.parse(gd('show', `main:studio-proposals/${l1}.json`).stdout);
+  write(D, `studio-proposals/${l1}.json`, `${JSON.stringify({ ...doc1, acceptFullRecheck: 'the shard command changes on purpose' }, null, 2)}\n`);
+  gd('add', '-A'); gd('commit', '-qm', `${l1}: accept the full recheck`, '--no-verify');
+  const tc = sh(D, `node harness/task.mjs train config ${l1} --by Dana`, person);
+  const a1 = tevs().filter((e) => e.type === 'config.applied' && e.task === l1).pop();
+  await guard('3.40 (r10b): with "acceptFullRecheck" on the held proposal, `train config` lands it: config.applied carries the selection and the acceptance, the applied-tree verify ran, main has the change', () => [testOf() === 'echo -n {filter}' && a1?.meta?.acceptFullRecheck === 'the shard command changes on purpose' && a1.meta.selection?.unity?.zero === true && a1.meta.verify?.ran >= 1, J({ tc: out(tc).slice(-800), a1: a1?.meta, pf1 })]);
 
   for (const x of [S, E]) { try { fs.rmSync(x, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* best effort */ } }
 }
