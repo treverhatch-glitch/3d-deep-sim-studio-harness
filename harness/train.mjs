@@ -36,6 +36,7 @@ import { engineGates, relatedTestsOn, studioGame, perfTestsOf } from './game-gat
 import { readBaseline, judgeRed } from './baseline.mjs';
 import { classifyLane, tierLine } from './tiers.mjs';
 import { recordRound, redSignature } from './round-cap.mjs';
+import { selectionReport } from './engine-rules.mjs';
 import { laneProposal, configLine, isProposalPath, proposalTargets, proposalRel, parseProposal, protectedGlobsAt, proposalNever, applyLandedConfig as applyLandedConfigWith } from './config-proposal.mjs';
 import { standInNeverPath, standInNeverWhy } from './owner-acts.mjs';
 import { agentOnPermission, permissionText, WORKER_NAME, AGENT_SHELL, mayDecide, actorOf } from './permission.mjs';
@@ -1346,7 +1347,7 @@ export async function laneTier(root, { head, agent = null, dir = null }, { tip =
 // ---- a lane's studio config proposal (harness/config-proposal.mjs) ----
 
 /** Apply the config proposals of lanes that just landed (harness/config-proposal.mjs applyLandedConfig, main moved by landFastForward). */
-export const applyLandedConfig = (root, main, lanes, opts = {}) => applyLandedConfigWith(root, main, lanes, { ff: landFastForward, ...opts });
+export const applyLandedConfig = (root, main, lanes, opts = {}) => applyLandedConfigWith(root, main, lanes, { ff: landFastForward, select: (engine, before, after) => selectionReport(root, engine, { before, after }), ...opts });
 /** Main moved to `sha` under the land lock (a config commit made outside it: fast-forward only, so a moved main refuses). */
 const lockedFF = (root) => (r, m, sha, o) => { try { return withLandLock(root, () => landFastForward(r, m, sha, o)); } catch (e) { return { ok: false, message: e.message }; } };
 /**

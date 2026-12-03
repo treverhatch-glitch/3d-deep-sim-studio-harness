@@ -18,8 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
 import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
-import { engineTarget, ENGINE_NAME_RE } from './engine-tracks.mjs';
-import { failingTests, compileErrorFiles } from './unity-gate.mjs';
+import { engineTarget, engineFiles, ENGINE_NAME_RE } from './engine-tracks.mjs';
+import { failingTests, compileErrorFiles, unityTrack } from './unity-gate.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as qJudged } from './engine-quarantine.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
@@ -306,9 +306,9 @@ export function filterTakes(filter, test) {
 }
 
 /** The rules check of engine <x>: { command, inputs, timeoutMin, source, env, lfs, paths, focus, share, maxLanes } or null. repo/ref: the engine repo and branch that decide the default. */
-export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo = null, ref = null } = {}) {
+export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo = null, ref = null, engineCfg = null } = {}) {
   if (!ENGINE_NAME_RE.test(String(engine || '')) || off(env.STUDIO_ENGINE_RULES)) return null;
-  const cfg = engineTarget(engine, { root })?.cfg || {};
+  const cfg = engineCfg || engineTarget(engine, { root })?.cfg || {};
   const r = cfg.rules;
   if (r === false) return null;
   const o = r && typeof r === 'object' && !Array.isArray(r) ? r : {};
@@ -1397,6 +1397,61 @@ export function shardKeysAt({ repo, sha, cfg, from = [], extraFrom = [] }) {
   const print = inputsPrint(cfg, src);
   const list = shardList(ctx, sha);
   return list ? Object.fromEntries(list.map((p) => [p.filter, shardKey(ctx, sha, p, print)])) : null;
+}
+
+/**
+ * 3.40 (r): what a change to engines.<x> does to test selection, read-only (no cache write, no engine command): for the
+ * target's tip, the rules shards kept and to run (and the minutes their last recorded runs took) under the engine config
+ * `before` and `after`, and (with play.focus) the Play Mode selection for the last landing's paths. Never throws:
+ * { notComputed } on an error or past limitMs. { rules, play, zero (kept more than 0 before, 0 after), line }.
+ */
+export function selectionReport(root, engine, { before = {}, after = {}, env = process.env, limitMs = 60000 } = {}) {
+  const t0 = Date.now();
+  const left = () => { if (Date.now() - t0 > limitMs) throw new Error(`it took over ${Math.round(limitMs / 1000)} s`); };
+  try {
+    const dir = (d) => (typeof d === 'string' && d.trim() ? path.resolve(root, d) : null);
+    const track = unityTrack(engine);
+    const repo = [before.gateWorktree, track?.folder, before.cwd].map(dir).find((d) => d && fs.existsSync(d) && git(d, 'rev-parse', '--git-dir').status === 0);
+    if (!repo) throw new Error(`the ${engine} repo was not found (gateWorktree, the track's folder or cwd)`);
+    const target = before.target;
+    const tip = target ? out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${target}^{commit}`)) : '';
+    if (!tip) throw new Error(`the ${engine} repo has no target branch${target ? ` ${target}` : ''}`);
+    const from = [...new Set([track?.folder, before.gateWorktree, before.cwd].map(dir).filter(Boolean).concat(repo))];
+    const tree = out(git(repo, 'rev-parse', `${tip}^{tree}`));
+    const side = (ec) => {
+      const cfg = rulesConfig(engine, { root, env, repo, ref: target, engineCfg: ec });
+      if (!cfg?.shards) return null;
+      const sys = cfg.focus?.auto ? autoSystems({ repo, shas: [tip], auto: cfg.focus.auto, shared: cfg.focus.shared || [] }) : null;
+      const ctx = partContext({ repo, cfg, names: sys?.names || [], src: from });
+      const print = inputsPrint(cfg, from);
+      const list = shardList(ctx, tip);
+      if (!list) throw new Error('the files of the target could not be read');
+      const fresh = shardsFreshDue(root, engine, cfg);
+      const whole = keptFull(root, engine, { repo, sha: tip, cfg, print });
+      const all = Boolean(whole && !(fresh && whole.reads));
+      const stats = partStats(root, engine);
+      let kept = 0; let secs = 0; let unknown = false;
+      for (const p of list) {
+        left();
+        const hit = all ? { tree } : keptPart(root, engine, shardKey(ctx, tip, p, print));
+        if (hit && !(fresh && hit.tree !== tree)) { kept += 1; continue; }
+        if (stats[p.filter]?.seconds > 0) secs += stats[p.filter].seconds; else unknown = true;
+      }
+      return { shards: list.length, kept, run: list.length - kept, minutes: unknown ? null : Math.round(secs / 6) / 10 };
+    };
+    const a = side(before); const b = side(after);
+    const rules = a || b ? { before: a, after: b } : null;
+    let play = null;
+    if (before.play?.focus || after.play?.focus) {
+      const last = readJson(path.join(root, '.studio', 'train', engineFiles(engine).last), null);
+      const changed = last?.landed?.length ? changedPaths(repo, `${tip}^`, tip) : null;
+      play = changed ? { source: `the last landing (${last.landed.slice(0, 3).join(', ')}) at ${short(tip)}: ${changed.length} path(s)`, ...Object.fromEntries([['before', before], ['after', after]].map(([k, c]) => { const x = playSelection({ changed, cfg: c }); return [k, { mode: x.mode, filters: x.filter ? x.filter.split(playFocusConfig(c)?.join || ';').length : 0 }]; })) } : { why: last?.landed?.length ? 'the last landing has no parent to compare with' : 'no landing is on record (.studio/train)' };
+    }
+    const zero = Boolean(a && b && a.kept > 0 && b.kept === 0);
+    const extra = a && b && a.minutes !== null && b.minutes !== null && b.minutes > a.minutes ? `, about ${Math.round(b.minutes - a.minutes)} minutes more` : '';
+    const line = [rules ? (a && b ? `rules: ${a.kept} of ${a.shards} kept now, ${b.kept} of ${b.shards} after this change${extra}` : 'rules: shards are on one side only') : '', play?.before ? `play: ${play.before.mode} (${play.before.filters} filter(s)) now, ${play.after.mode} (${play.after.filters}) after` : ''].filter(Boolean).join('; ') || 'no change to the rules shards or the play focus';
+    return { rules, play, zero, line };
+  } catch (e) { return { notComputed: String(e.message || e).slice(0, 200), line: `selection not computed: ${String(e.message || e).slice(0, 200)}` }; }
 }
 
 /** A part's kept green at a key, or null. */

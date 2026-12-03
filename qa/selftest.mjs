@@ -5657,6 +5657,14 @@ if (inShard('selftest-340m')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (r): a config change reports its effect on test selection; one that drops the kept rules shards to 0 is held first.
+if (inShard('selftest-340r')) {
+  const dir = copyRepo();
+  const { selftest340R } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340r.mjs')).href);
+  await selftest340R({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.31 (c): an alone lane does not cut the batch; a cancel that cannot read the process list still ends the train.
 if (inShard('selftest-331c')) {
   const dir = copyRepo();
