@@ -5785,6 +5785,14 @@ if (inShard('selftest-340s')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (y): the queue door's own-tests check says "partial" when one runner judged nothing, and records why.
+if (inShard('selftest-340y')) {
+  const dir = copyRepo();
+  const { selftest340Y } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340y.mjs')).href);
+  await selftest340Y({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 if (inShard('selftest-340c')) {
   const dir = copyRepo();
   const { selftest340C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340c.mjs')).href);

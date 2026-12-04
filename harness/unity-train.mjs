@@ -55,7 +55,7 @@ import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP } from './engine-steps.mjs';
-import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, crowdedFiles, crowdedSay, queueTestsLines } from './queue-compile.mjs';
+import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, doorMissed, crowdedFiles, crowdedSay, queueTestsLines } from './queue-compile.mjs';
 
 const labelOf = (engine) => engineTarget(engine)?.label || engine;
 const evTop = (type, id, msg, extra = {}) => { const e = extra.engine || 'unity'; try { emitEvent({ type: `task.train.${e}.${type}`, agent: extra.agent || `${e}-train`, task: extra.task, to: extra.to, status: extra.status, track: `engine:${e}`, msg: `${labelOf(e)} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine: e, ...(extra.meta || {}) } }); } catch {} };
@@ -261,9 +261,9 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
     }
     // 3.30 (engines.<x>.queueTests): the lane's own changed tests by name with the lanes queued ahead.
-    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }) }) : null;
+    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }) }) : null;
     if (qt) {
-      evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ...crowdMeta } });
+      evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ran: qt.ran, notJudged: qt.notJudged, ...crowdMeta } });
       if (qt.refused) return { ok: false, error: 'queue-tests', message: `${task} was not queued: ${qt.say}` };
       say += `\n${qt.say}`;
     }
@@ -1287,11 +1287,12 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const whose = v.lanes.map((x) => `${x} (${v.byOwner[x]})`).join(', ');
     const then = hunt && v.leave.length ? ` (engines.${engine}.ownTestsRed "hunt": the search as before)` : v.unique ? ': they leave the batch, held off trains and landing alone next time; the rest go on' : v.leave.length ? `: they leave the batch, held off trains and landing alone next time; the other ${all.length - owned} are judged by the next run of the lanes left` : ': the retry and the search as before';
     const win = Number(s.cfg.overseerWindowMin) || 0;
+    const missed = [...new Set(tests.flatMap((t) => cls[t] || []))].map((t) => doorMissed(root, engine, t)).filter(Boolean);
     const leaves = v.leave.length > 0 && !hunt;
     const opens = !leaves && win > 0;
     const cmd = `npm run task -- train decide ${id} --hold <IDs> [--restart] --by <name> --why "…"`;
     // 3.31: a window that opens is in the red event (the Communicator pages the overseer from it: tests, minutes left, command).
-    ev('red', id, `red in ${stage} on ${said}: ${all.length > OWN_CAP ? `${all.length} failing tests, more than ${OWN_CAP}: ownership is not judged` : `${owned} of ${all.length} failing tests are owned by ${whose || 'no lane of the batch'}`}${capped.length ? ` (the own change of ${capped.join(', ')} is too large to read: nobody leaves on ownership)` : ''}${then}${opens ? `; the overseer has ${win} min: ${cmd}` : ''}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests: tests.slice(0, 40), owners: Object.fromEntries(tests.slice(0, 40).map((t) => [t, owners[t]])), unique: v.unique, failed: all.length, byOwner: v.byOwner, ...(capped.length ? { capped } : {}), ...(opens ? { window: { until: new Date(Date.now() + win * 60000).toISOString(), cmd } } : {}) } });
+    ev('red', id, `red in ${stage} on ${said}: ${all.length > OWN_CAP ? `${all.length} failing tests, more than ${OWN_CAP}: ownership is not judged` : `${owned} of ${all.length} failing tests are owned by ${whose || 'no lane of the batch'}`}${capped.length ? ` (the own change of ${capped.join(', ')} is too large to read: nobody leaves on ownership)` : ''}${then}${opens ? `; the overseer has ${win} min: ${cmd}` : ''}${missed.length ? ` (its own tests were not judged at hand-in: ${[...new Set(missed.map((m) => m.why))].join('; ')})` : ''}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, tests: tests.slice(0, 40), owners: Object.fromEntries(tests.slice(0, 40).map((t) => [t, owners[t]])), unique: v.unique, failed: all.length, byOwner: v.byOwner, ...(missed.length ? { doorMissed: missed } : {}), ...(capped.length ? { capped } : {}), ...(opens ? { window: { until: new Date(Date.now() + win * 60000).toISOString(), cmd } } : {}) } });
     if (leaves) { const hs = (() => { try { return readHolds(); } catch { return {}; } })();
       for (const x of v.leave) { const b = stackOf(x, hs)?.task; const on = b && v.leave.includes(b) ? `; it is built on ${b}, which is held with it` : b ? `; it is built on ${b}` : '';
         ownWhy.set(x, `${tests.some((t) => (cls[t] || []).includes(x)) ? `its own test is red with the batch (${said})` : `a file only it changes is named in the failure of ${tests.filter((t) => owners[t].includes(x)).slice(0, 2).join(', ')} (red with the batch)`}${on}`); }

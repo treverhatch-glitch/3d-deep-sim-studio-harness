@@ -850,8 +850,11 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   target + the lane alone. Red there too: refused as the lane's own red. Green alone: refused, naming the tests and the
   lanes ahead that change a file the lane changes (else every lane ahead), as candidates, not a verdict. A time-out, no
   by-name runner, a filter that runs no test or any other unknown is not judged: queued as before, said once. Event
-  `task.train.<x>.queue_tests` (`meta.verdict` pass, red, own-red, not-run; `tests`, `runs`, `minutes`, `with`); `train
-  status` lists the last five verdicts.
+  `task.train.<x>.queue_tests` (`meta.verdict` pass, partial, red, own-red, not-run; `tests`, `runs`, `minutes`, `with`, `ran`,
+  `notJudged`); `train status` lists the last five verdicts. "pass" means every runner that applies judged the tests green;
+  "partial" means one runner did and another judged nothing (`notJudged`: runner, why, and the engine train's stage when
+  one was running); "not-run" means none did. All three queue the lane as before; when a later red names a class of a lane
+  whose verdict was partial or not-run, the red event carries `meta.doorMissed` (measurement only), and the digest counts both.
 - **Crowded files named at hand-in (3.30, no setting).** At every hand-in, from refs only: the files the lane changes that
   two or more lanes already queued also change (`merge.union`/`merge.newer` files and `rules.ignore` left out). One
   warn line in the hand-in output and `meta.crowded` (`{ file: [tasks] }`, at most 5) on the `queue_compile`,
