@@ -49,7 +49,23 @@ exceptions below.
 - **Measured, not changed:** `engine.rules.ahead_missed` records what a dropped check ahead would have saved.
 - **Deleted:** the web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, nine
   settings). The fun probes stay: the web `browser-play` gate runs them.
-- Checks: units `340a` to `340h`, `340m`, `340r`, `340s`, `340t`. Problems: P-443 to P-459. Details: docs/RELEASE-3.4.0.md.
+- **From the throughput audit of 4 December.** A studio's overseer asked for 13 changes to make engine trains faster.
+  Each was checked against that studio's log before anything was built; five small things came out of it, and the
+  larger costs turned out to be settings and the machine (docs/RELEASE-3.4.0.md, "The throughput audit").
+  - **The parts of a split rules check start longest first** (by each part's usual time; a part with none on record
+    first). Same commands, same number at once. Replayed on 38 full checks: 7.4 minutes less per check (median),
+    14 to 15 on 69-part checks.
+  - **`train status` says "rules check" while a re-check runs** after a red land run (it said "overseer window" for
+    up to 95 minutes), and how far a split check is: "41 of 69 parts done, 3 running (A, B, C)".
+  - **A rules check names the files no shard owns that made every mapped shard run again** (`shards.loose` on
+    `engine.rules`, a log line, a digest line). Measurement only.
+  - **The queue door's own-tests check has a third verdict, "partial"**: one runner was green and another judged
+    nothing. It was recorded "pass". The record says which runner did not run and why (`ran`, `notJudged`); a red on
+    a class the door did not judge says so (`doorMissed`); the digest counts them. Nothing is queued or refused
+    differently.
+  - **`task done --train` on an engine task announces each long step of the queue door** with its time limit before
+    the step starts, and says the lane is queued only when the checks end.
+- Checks: units `340a` to `340h`, `340m`, `340r` to `340y`. Problems: P-443 to P-466. Details: docs/RELEASE-3.4.0.md.
 
 ## [3.3.1] — 2026-12-01
 The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults

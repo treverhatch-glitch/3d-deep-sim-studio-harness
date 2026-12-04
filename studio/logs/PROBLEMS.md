@@ -319,6 +319,34 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** one part left out two older units its change touched, so the first online run was red on five checks (the refusals were intended; the checks were moved to a file a stand-in may still approve). Another part's first commit used `--no-verify` and was amended at once through the hooks.
 - **Rule:** a part that changes who may decide runs every unit that mentions approvals, beta mode, the proxy or delegation before it reports (214 units here), counted with a strict pattern; and a brief now says "never --no-verify, not even to amend afterwards".
 
+### P-460 — a full rules check ended with its longest part running alone · fixed 3.4
+- **Evidence:** at one studio a full check is 42 to 69 parts, 3 at once, in list order; the catch-all part (about 32 minutes) starts last. A schedule model fed with each part's recorded seconds reproduces the real wall time of 38 full checks within 0.2 minutes (median); the same parts started longest first take 7.4 minutes less (median), 14.4 (p90), 330 minutes in the week.
+- **Fix:** the parallel runner starts parts by usual time, longest first. The pairing of each part with its own output, which held only because never-started parts came last, now goes by the parts that ran (unit 340u).
+
+### P-461 — a rules re-check ran for 90 minutes under the label "overseer window" · fixed 3.4
+- **Evidence:** after a decision in the window the train checked the remaining lanes' rules again; the stage stayed "overseer window" (three times in one day, 89 to 95 minutes each).
+- **Fix:** the re-check sets the stage "rules check", and a split check reports parts done and running (unit 340v). Display only.
+
+### P-462 — every rules check ran every part for 37 hours, and nothing named the reason · open (named from 3.4)
+- **Evidence:** a studio narrowed `rules.shards.looseRestOnly` so that one folder its test project compiles was owned by no shard. From then on any lane touching it moved every mapped shard's key: 12 checks of 69 parts, 89.6 minutes each (median). The event said `ranBy: {"files it reads": 69}`. Replayed with this harness's `shardKeysAt` on the studio's repo (kept counts equal to the log on 20 of 20 checks): with an owner for that folder, 12 of 13 checks run 3 to 5 parts.
+- **Now:** `shards.loose`, a log line and a digest line name such files. Whether they may get an owner is the studio's decision: there, 19 of 137 test classes of that folder run inside other shards by name match, so plain "rest only" would skip them.
+
+### P-463 — the queue door recorded "pass" when half of it had not run · fixed 3.4 (the record)
+- **Evidence:** 53 own-tests checks in 3 days: 3 judged everything, 1 refused a lane, 18 "not-run", 31 "pass" with one runner not judged (20: the shared time limit ran out; 9: an engine run is refused while the train runs). Lanes recorded "pass" failed those classes in a land run at least 5 times.
+- **Fix:** verdict "partial" with the runner and reason; `doorMissed` on the red; a digest count (unit 340y). **Open:** the time limit is shared by both runners, and a probe cannot run while a train is in a stage that does not use the engine. A week of the new records decides.
+
+### P-464 — a command that takes ten minutes printed one line and looked dead · fixed 3.4
+- **Evidence:** an overseer's `task done --train` for a finished lane was ended three times by its caller's shell while the queue door ran; each left no command record, and two paid sessions were launched only to run it. The overseer concluded the command "needs its agent".
+- **Fix:** each long door step is announced with its time limit before it starts (unit 340x). Who may hand in for another agent is unchanged.
+
+### P-465 — every rules part became 1.7 times slower in one evening, and no alarm fired · open
+- **Evidence:** 44 parts, ratio 1.70 (p10 1.59, p90 1.84) from one check to the next, lasting; 125 machine-minutes became 216 to 240. No landing explains it, CPU load fell, free memory at part start was 10 to 11 GB, the engine's own test stages did not slow. `engine.rules.slow` fires at twice a part's usual time, and the usual time follows.
+- **Next:** a step-change line (many parts slower than their own week-old median at once). The cause needs a test on that machine.
+
+### P-466 — a request list was half right, and the brief for one part was wrong · process
+- **Evidence:** of 13 requests, the log confirmed 4 as asked; 3 asked for what exists (one fixed five releases earlier, one a setting, one a pass already running); 2 rested on a figure that was a sum of part times read as wall time. One build brief repeated a request's cause before reproducing it; the builder reproduced first, found the cause was different, and stopped.
+- **Rule:** a builder reproduces the fault before changing code, and stops when the brief's cause does not reproduce.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

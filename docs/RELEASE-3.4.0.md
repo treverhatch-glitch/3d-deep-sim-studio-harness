@@ -74,6 +74,27 @@ docs/WORK-ORGANIZATION.md lists everything it does not cover. For the engine tra
 fed from recorded data, so a match proves the recorded inputs, not a second implementation. The rule for a switch:
 one decision point at a time, each after 5 to 7 clean shadow days in a row, never a whole train on partial coverage.
 
+## The throughput audit (4 December)
+
+An overseer asked for 13 changes to make engine trains faster. Each was checked against the studio's own log, and a
+change was built only when the log confirmed the problem, a replay or log arithmetic proved the saving, and it could
+not let a lane land past a gate. What that left:
+
+| Built | What it does | Proof |
+| --- | --- | --- |
+| Longest part first | The parts of a split rules check start by usual time, longest first | A schedule model that reproduces 38 real checks within 0.2 minutes: 7.4 minutes less per check (median) |
+| An honest stage | `train status` says "rules check" during a re-check, and "k of n parts done" | The stage read "overseer window" for 89 to 95 minutes, three times in a day |
+| Loose files named | `shards.loose`, a log line and a digest line when files no shard owns made every mapped shard run | Measurement only |
+| "partial" at the queue door | The own-tests verdict says when a runner judged nothing, and why; `doorMissed` on a later red | Of 53 checks, 31 were "pass" with one runner not judged. Measurement only |
+| Announced door steps | `task done --train` says what each long step is and its limit before it starts | A ten-minute command that printed one line was ended three times by its caller |
+
+Not built, and why: keeping rules greens across a hold (the cache already keeps every shard the removed lane's files
+do not touch; the cost was files no shard owns, a studio setting); a blame run before the overseer's window (the
+search exists and the replay showed a net loss); boarding during a check and two engine instances (they change how a
+train is put together, and the machine's memory rules them out); shard concurrency by memory (it exists:
+`rules.focus.splitMax` is the cap); a low-disk janitor (it exists under the disk floor; loosening what it may delete
+is the owner's decision); split children's tracks (fixed in 3.0).
+
 ## Removed
 
 The web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, the `tester` script and
@@ -90,4 +111,4 @@ its nine settings). The fun probes stay: the web `browser-play` gate runs them.
   test log of hundreds of megabytes, and the read-only git deny rules on a live tool.
 - A dropped check ahead is still thrown away; `engine.rules.ahead_missed` measures what keeping it would have saved.
 
-Problems P-443 to P-459 in `studio/logs/PROBLEMS.md` hold the evidence for each change.
+Problems P-443 to P-466 in `studio/logs/PROBLEMS.md` hold the evidence for each change.
