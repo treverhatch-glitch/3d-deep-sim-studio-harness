@@ -136,25 +136,27 @@ export function doorCombined({ root, engine, s, lane, lanes, tip, chain, at, say
 export const queueTestsMode = (cfg) => { const v = String(cfg?.queueTests ?? '').trim().toLowerCase(); return ['edit', 'play'].includes(v) ? v : 'off'; };
 
 /**
- * After the combined compile passed: the classes the lane's test files declare run by name (rules.byName; "play" also
- * probe(sha, tests, min), the land script's probe) on target + `lanes` ahead + lane, within queueCompileMaxMin. Red: again
- * on target + lane; red there, refused as its own red; green, refused, naming the lanes ahead that change a file it
- * changes (candidates). An unknown is not judged. null when off or no test file changed, else { verdict, tests, runs, ... }.
+ * After the combined compile passed: the lane's own test classes run by name (rules.byName; "play" also probe) on target + `lanes` ahead + lane, within queueCompileMaxMin. Red: again on target + lane; red there, refused as
+ * its own red; green, refused, naming the lanes ahead that change a file it changes. "pass": every runner judged green;
+ * "partial": one did, another judged nothing; "not-run": none did (ran, notJudged: [{ runner, why, trainStage }]).
+ * null when off or no test file changed.
  */
-export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt }) {
+export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt, stageOf = () => null }) {
   const mode = queueTestsMode(s.cfg);
   if (mode === 'off') return null;
   const tests = [...laneClasses(s.repo, tip, lane.head, { tests: true })].sort().slice(0, 40);
   if (!tests.length) return null;
   const t0 = Date.now(); const maxMin = maxMinOf(s.cfg); let runs = 0;
+  const ran = []; const miss = [];
+  const skip = (runner, why) => { const trainStage = stageOf(); miss.push({ runner, why, ...(trainStage ? { trainStage } : {}) }); };
   const done = (verdict, say, x = {}) => {
-    const r = { verdict, tests, runs, minutes: Math.round((Date.now() - t0) / 6000) / 10, with: [], say, ...x };
-    try { put(testsFile(root, engine), [...(readJson(testsFile(root, engine)) || []), { task: lane.task, verdict, with: r.with, at: new Date().toISOString() }].slice(-5)); } catch { /* the event says it */ }
+    const r = { verdict, tests, runs, minutes: Math.round((Date.now() - t0) / 6000) / 10, with: [], say, ran, notJudged: miss, ...x };
+    try { put(testsFile(root, engine), [...(readJson(testsFile(root, engine)) || []), { task: lane.task, verdict, with: r.with, ran, notJudged: miss, at: new Date().toISOString() }].slice(-40)); } catch { /* the event says it */ }
     return r;
   };
   const sel = rules ? nameFilter(rules, tests) : null;
   const byRules = sel ? (sha, left) => outsideTrain(root, engine, () => run({ engine, repo: s.repo, sha, cfg: { ...rules, timeoutMin: left, timeoutSet: true, timeoutFrom: `engines.${engine}.queueCompileMaxMin` }, from, sel, root, id: `queue-tests-${lane.task}`, env }), { env, label: 'queue tests' }) : null;
-  const runners = [byRules, mode === 'play' && probe ? (sha, left) => probe(sha, tests, left) : null].filter(Boolean);
+  const runners = [byRules && ['rules by name', byRules], mode === 'play' && probe && ['Play Mode probe', (sha, left) => probe(sha, tests, left)]].filter(Boolean);
   const at = (one, ls) => {
     const c = chain(tip, [...ls, lane]);
     if (c.error || !c.head || !c.included?.some((l) => l.task === lane.task)) return { status: 'error', why: c.error || `${lane.branch} did not merge in as a train merges it` };
@@ -163,24 +165,22 @@ export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, fro
     runs += 1;
     return one(c.head, left);
   };
-  const whys = [];
-  let green = false;
-  for (const one of runners) {
+  for (const [name, one] of runners) {
     const r1 = at(one, lanes);
-    if (r1.status === 'pass') { green = true; continue; }
-    if (r1.status !== 'red') { whys.push(r1.why); continue; }
+    if (r1.status === 'pass') { ran.push(name); continue; }
+    if (r1.status !== 'red') { skip(name, r1.why); continue; }
     const r2 = lanes.length ? at(one, []) : r1;
     const names = ((r2.status === 'red' ? r2 : r1).failures || []).slice(0, 8).join(', ') || tests.join(', ');
     if (r2.status === 'red') return done('own-red', `its own tests are red on ${s.target} with ${lane.branch} alone (${names}): fix them, then task done ${lane.task} --train again.`, { refused: true });
-    if (r2.status !== 'pass') { whys.push(r2.why); continue; }
+    if (r2.status !== 'pass') { skip(name, r2.why); continue; }
     const mine = ownPaths(s.repo, tip, lane.head) || [];
     const near = lanes.filter((l) => (ownPaths(s.repo, tip, l.head) || []).some((f) => mine.includes(f)));
     const w = near.length ? near : lanes;
     return done('red', `its own tests are green on ${s.target} with ${lane.branch} alone and red with the ${lanes.length} lane(s) queued ahead (${names}). Candidates, not a verdict: ${tasksOf(w)}${near.length ? ' (they change files it changes)' : ' (every lane ahead)'}. Once they have landed, bring ${s.target} in (${targetMergeCommand(lane.task)}) and fix the tests, then task done ${lane.task} --train again.`, { refused: true, with: w.map((l) => l.task) });
   }
-  if (!runners.length) whys.push(`engines.${engine}.rules has no by-name runner (rules.byName)${mode === 'play' ? ' and the land script does not honour STUDIO_LAND_PROBE' : ''}`);
-  if (green && !whys.length) return done('pass', `${lane.task}'s own tests (${tests.join(', ')}) are green with the ${lanes.length} lane(s) queued ahead.`);
-  return done(green ? 'pass' : 'not-run', `${lane.task}'s own tests (${tests.join(', ')}) ${green ? 'are green where they ran, and ' : ''}were not judged ${green ? 'elsewhere ' : ''}with the queue (${[...new Set(whys)].join('; ')}): queued as before.`);
+  if (!runners.length) skip('rules by name', `engines.${engine}.rules has no by-name runner (rules.byName)${mode === 'play' ? ' and the land script does not honour STUDIO_LAND_PROBE' : ''}`);
+  if (ran.length && !miss.length) return done('pass', `${lane.task}'s own tests (${tests.join(', ')}) are green with the ${lanes.length} lane(s) queued ahead.`);
+  return done(ran.length ? 'partial' : 'not-run', `${lane.task}'s own tests (${tests.join(', ')}) ${ran.length ? `are green where they ran (${ran.join(', ')}), and ` : ''}were not judged by ${[...new Set(miss.map((m) => m.runner))].join(' and ')} with the queue (${[...new Set(miss.map((m) => m.why))].join('; ')}): queued as before.`);
 }
 
 /**
@@ -198,11 +198,28 @@ export function crowdedFiles(repo, tip, mine, lanes, { union = [], ignore = [], 
 }
 export const crowdedSay = (c) => `Crowded files (lanes already queued change them too; a merge conflict is likely): ${Object.entries(c).map(([f, t]) => `${f} (${t.join(', ')})`).join('; ')}.`;
 
+/** The lane's last door record ({ task, verdict, notJudged }) when its own tests were not judged in full, else null. */
+export const doorMissed = (root, engine, task) => {
+  const r = (readJson(testsFile(root, engine)) || []).filter((x) => x.task === task).pop();
+  return r && ['partial', 'not-run'].includes(r.verdict) ? { task, verdict: r.verdict, why: [...new Set((r.notJudged || []).map((m) => m.why))].join('; ') } : null;
+};
+
+/** The digest's line: the door's own-tests verdicts of the last 24 h and the land reds on classes it did not judge. */
+export function doorDigestLine(ev, now = Date.now()) {
+  const rec = ev.filter((e) => (Date.parse(e.ts) || 0) >= now - 864e5 && /^task\.train\.[^.]+\.(queue_tests|red)$/.test(e.type || ''));
+  const q = rec.filter((e) => e.type.endsWith('queue_tests')); const k = rec.filter((e) => e.meta?.doorMissed?.length).length;
+  const n = (v) => q.filter((e) => e.meta?.verdict === v).length;
+  if (!q.length && !k) return '';
+  const why = {}; for (const e of q) for (const m of e.meta?.notJudged || []) why[m.why] = (why[m.why] || 0) + 1;
+  const top = Object.entries(why).sort((a, b) => b[1] - a[1])[0];
+  return `Own tests at the queue door: ${n('pass')} judged in full, ${n('partial')} partial, ${n('not-run')} not run${top ? ` (top reason: ${String(top[0]).slice(0, 70)})` : ''}; ${k} land red${k === 1 ? '' : 's'} on classes the door did not judge.`;
+}
+
 /** `train status`: the last verdicts of the lanes' own tests at the door, and the files 3 or more queued lanes change. */
 export function queueTestsLines(root, engine, { repo, tip, lanes = [], union = [], ignore = [] } = {}) {
   const last = readJson(testsFile(root, engine)) || [];
   const c = repo && tip ? crowdedFiles(repo, tip, null, lanes, { union, ignore, min: 3 }) : {};
-  return [...(last.length ? [`Own tests with the queue at hand-in (last ${last.length}): ${last.map((x) => `${x.task} ${x.verdict}${x.with?.length ? ` (with ${x.with.join(', ')})` : ''}`).join('; ')}.`] : []),
+  return [...(last.length ? [`Own tests with the queue at hand-in (last ${Math.min(5, last.length)}): ${last.slice(-5).map((x) => `${x.task} ${x.verdict}${x.with?.length ? ` (with ${x.with.join(', ')})` : ''}`).join('; ')}.`] : []),
     ...(Object.keys(c).length ? [`Crowded in the queue: ${Object.entries(c).map(([f, t]) => `${f} (${t.join(', ')})`).join('; ')}.`] : [])];
 }
 
