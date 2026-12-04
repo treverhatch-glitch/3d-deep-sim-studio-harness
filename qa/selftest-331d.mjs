@@ -53,7 +53,7 @@ ${testsOf}
 const [gw, ctl, ...srcs] = process.argv.slice(2);
 const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: gw, encoding: 'utf8', windowsHide: true });
 const before = git('rev-parse', 'HEAD').stdout.trim();
-const done = (code, extra = {}) => { fs.appendFileSync(ctl + '-runs.jsonl', JSON.stringify({ srcs, code, ...extra }) + '\\n'); process.exit(code); };
+const done = (code, extra = {}) => { fs.appendFileSync(ctl + '-runs.jsonl', JSON.stringify({ srcs, code, ...extra }) + '\\n'); if (code === 2) process.exit(2); process.exitCode = code; }; // a pipe: exit() would drop the lines still queued
 if (srcs.some((x) => /-target$/.test(x)) && fs.existsSync(ctl + '-runs.jsonl')) {
   fs.writeFileSync(ctl + '-held.txt', srcs.join());
   for (const t0 = Date.now(); !fs.existsSync(ctl + '-go.txt') && Date.now() - t0 < 240000;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
