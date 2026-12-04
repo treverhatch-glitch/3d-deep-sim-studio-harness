@@ -207,6 +207,16 @@ npm run studio:status
     `disk.sweep`: nothing is swept. Example:
     `"disk": { "copiesMaxGb": 60, "queuedIdleMin": 30, "sweep": [ { "dir": "{temp}", "match": "tool-out-*", "olderThanHours": 6, "whenUnderGb": 60 } ] }`.
     "The janitor can free" in the dry run and the disk-low line counts queued copies and sweepable bytes.
+  - The disk pass's mode and result (3.4): `STUDIO_DISK_PASS` is `report` (the default), `on` or `off` (any other value counts as
+    `report`). `report` judges every copy and sweep entry exactly as `on` would, in the same order and with the same stop rule,
+    and removes nothing; it emits one `disk.report` (at most one an hour, only when it would remove something: how many, how
+    many GB, the first six with kind and reason, `meta.would` up to 20). `off` starts no pass. `on` removes, as described above.
+    Report is the default because these removals had never run on a real machine before 3.4 (the pass's entry point ended with
+    exit 13) and a wrong removal cannot be undone: the owner decides when it acts (`STUDIO_DISK_PASS=on`). Each pass writes
+    its result into `.studio/lanes/short-pass.json`: `at` (start), then `ended`, `mode`, `ok` and either `error` or `short`,
+    `free`, `removed`, `kept`, `would`, `bytes`. An error in the pass, or a start older than 30 minutes with no `ended`, is one
+    `disk.pass_failed` event (at most one every 24 hours). One copy that cannot be removed is kept with the error as its reason
+    and the pass goes on to the next.
 - **Orphaned gate runs** (2.78.1, `harness/gate-reaper.mjs`): each pass (at most every `STUDIO_ORPHAN_GATE_SCAN_MIN`, 10) ends
   every `scripts/run-gates.mjs` process whose parent is gone and that is older than `STUDIO_ORPHAN_GATE_MIN` (60) minutes,
   with its whole tree, and logs `gate.orphan_ended` (pid, age, why, command line). "Parent gone": no process has its parent's

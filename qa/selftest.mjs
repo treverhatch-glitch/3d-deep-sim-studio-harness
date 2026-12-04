@@ -5689,6 +5689,14 @@ if (inShard('selftest-340w')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (k): the supervisor's disk pass runs (its entry point ended with exit 13), says what it did, and reports first.
+if (inShard('selftest-340k')) {
+  const dir = copyRepo();
+  const { selftest340K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340k.mjs')).href);
+  await selftest340K({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.40 (f): a holdout gate with no cases is "not run"; a check that ran nothing fails by default.
 if (inShard('selftest-340f')) {
   const dir = copyRepo();
