@@ -64,6 +64,8 @@ Every other key of `studio/game.json` stays open to a stand-in.
 - Events: `engine.land.hung`, `task.train.<x>.decision_stale`, `task.train.<x>.empty_retry`, `machine.overlap_restarted`,
   `beta.invalid`, `engine.weakening`, `engine.rules.ahead_missed`, `line.producer_wake_skipped`, `train.shadow`.
   `config.applied` gains `before`, `verify` and `selection`; `gates.run` gains `notRun`; `engine.land` gains `probe`.
+  `engine.rules` gains `shards.loose`; `task.train.<x>.queue_tests` gains the verdict "partial", `ran` and `notJudged`;
+  `task.train.<x>.red` gains `doorMissed`.
 
 ## The queue core in shadow
 

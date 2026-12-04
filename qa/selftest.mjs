@@ -5777,6 +5777,14 @@ if (inShard('selftest-340u')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (v): train status says a rules re-check is a rules check, and how far a split check is.
+if (inShard('selftest-340v')) {
+  const dir = copyRepo();
+  const { selftest340V } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340v.mjs')).href);
+  await selftest340V({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.40 (s): the queue core runs in shadow beside both trains and changes nothing they do.
 if (inShard('selftest-340s')) {
   const dir = copyRepo();

@@ -44,7 +44,7 @@ import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from '
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
 import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay } from './merge-union.mjs';
 import { runningLines, liveRuns } from './run-cost.mjs';
-import { slowLines } from './rules-slow.mjs';
+import { slowLines, runLine } from './rules-slow.mjs';
 import { hangLines } from './hang.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
@@ -1635,18 +1635,20 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
    * parts answer in seconds; only the others run. A studio with one whole rules command is not checked again (its land
    * script's own stage may be cheaper). { green, mode, said, dropped, rg } or null when not asked.
    */
-  const recheck = (group, tip) => {
+  const recheck = (group, tip, why0 = '') => {
     const ids = new Set(String(rulesGreen?.tasks || '').split(','));
     if (!rcfg || !rulesGreen || !group.length || !group.every((l) => ids.has(l.task)) || !(rcfg.shards || perPartOn(rcfg))) return null;
     const byName = s.many || group.length === 1;
     const lanesNow = group.map((l) => (byName ? { ...l, head: headOf(repo, l.branch) || l.head } : l));
     const t0 = Date.now();
+    update({ stage: 'rules check', now: `rules check again before the land run: ${group.map((l) => l.task).join(', ')}${why0 ? ` (${why0})` : ''}` }); // 3.40 (v)
     const rg = (deps.rulesGate || rulesGate)({ engine, repo, tip, lanes: lanesNow, cfg: rcfg, from: fromAll, extraFrom: laneSources(root, lanesNow), owe: true, root, id: `${id}-again`, env, log, chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }) });
     spent.rules += Date.now() - t0;
     const n = rg.shards?.n || rg.parts || 0;
     const kept = rg.shards ? rg.shards.kept : rg.reused || 0;
     const said = `${n ? `${kept} of ${n} ${rg.shards ? 'shards' : 'parts'} kept, ${Math.max(0, n - kept)} re-run` : `${rg.runs} run(s)`} (${Math.round((Date.now() - t0) / 6000) / 10} min)`;
     const green = Boolean(rg.green) && !rg.dropped.length;
+    update({ now: `rules check again ended: ${said}: ${green ? 'green' : rg.why || 'red'}` });
     return { green, mode: rg.mode === 'shards' ? 'focus' : rg.mode || 'full', head: rg.green || null, said, dropped: rg.dropped, why: rg.why };
   };
   /**
@@ -1685,7 +1687,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const kept0 = !noLand && rcfg && !opts.full && !(rulesGreen && rulesGreen.tasks === group.map((l) => l.task).join(',')) ? treeGreen(group, tip) : null;
     // 2.99 (a): else a group of the checked batch that lost the green is checked again (recheck); a lane it refuses goes back.
     const lost0 = !noLand && !opts.full && rulesGreen && !kept0 ? rulesGreen.lost(group, tip) : '';
-    const again = lost0 ? recheck(group, tip) : null;
+    const again = lost0 ? recheck(group, tip, lost0) : null;
     if (again) {
       log(`[unity-train] ${id}: ${what}: the rules check of this train does not answer for it (${lost0}); checked again on its tree: ${again.said}: ${again.green ? 'green' : again.why}`);
       if (again.dropped.length) { for (const d of again.dropped) dropRules(d); return { status: 'rules-dropped', ok: false, why: again.why, failures: [] }; }
@@ -2587,6 +2589,8 @@ function stageLines(root, engine, run, now = Date.now()) {
   lines.push(`Stage now: ${name(cur)}, ${minText(sec)} so far.`);
   const exp = expectedMinutes(engine, { root });
   const shard = cur.name === 'rules check' ? slowestShard(root, engine, now) : null;
+  const rl = cur.name === 'rules check' ? runLine(root, engine) : ''; // 3.40 (v): display only
+  if (rl) lines.push(rl);
   if (shard) lines.push(`Waiting for ${shard.filter}: ${Math.round(shard.seconds / 60)} of ${shard.usual ? `about ${Math.round(shard.usual / 60)}` : 'an unknown number of'} min.`);
   if (!exp.n) lines.push('Expected finish: no record yet of a land run of this engine.');
   else if (cur.name === 'land' || ['boarding', 'compile', 'rules check'].includes(cur.name)) {

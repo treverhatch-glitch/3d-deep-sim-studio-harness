@@ -145,17 +145,20 @@ async function cli() {
   };
   const t0 = Date.now();
   const logs = [];
+  const prog = { total: job.parts.length, done: 0, names: [] };
+  const note = (rec = prog) => { try { slow?.runNote(job.root, job.engine, rec && { ...rec, names: [...rec.names] }); } catch { /* display only */ } };
   const freeGb = Number.isFinite(job.freeGb) ? () => job.freeGb : () => readFreeGb(job.env || process.env);
   const start = (part) => new Promise((resolve) => {
     const g0 = Date.now();
     const left = job.timeoutMs - (g0 - t0);
     if (left <= 0) { resolve({ status: 'error', timedOut: true, filter: part.filter, seconds: 0, text: '' }); return; }
+    prog.names.push(part.filter); note();
     let buf = '';
     const keep = (d) => { buf += d.toString('utf8'); if (buf.length > 4e6) buf = buf.slice(-2e6); };
     let done = false;
     // 3.00: past twice its usual time it raises one alarm (rules-slow.mjs); nothing is ended.
     const sw = slow ? slow.slowStart(job.root, job.engine, { filter: part.filter, usualSec: part.usual, train: job.train || '' }) : null;
-    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); sw?.stop(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
+    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
     const smp = cost && job.root ? cost.runSample(job.root, job.engine, cost.rulesKind(part.filter), { label: `${job.engine} rules ${part.filter}` }) : null;
     const child = spawn(process.execPath, limitedArgs(left, part.command, smp), { cwd: job.cwd, env: job.env, windowsHide: true });
     // The wrapper ends the tree at `left`; this timer is only the safety net.
@@ -167,6 +170,7 @@ async function cli() {
   const heavy = job.root ? await import('./heavy.mjs').catch(() => null) : null;
   const admitPart = cost && heavy && job.root ? (part) => cost.measuredAdmit({ root: job.root, engine: job.engine, kind: cost.rulesKind(part.filter), handGb: job.handGb || null, holders: heavy.heavyHolders(job.root, { env: job.env }), env: job.env }) : null;
   const r = await runParts({ parts: job.parts, start, max: job.max, gb: job.gb, floorGb: job.floorGb, freeGb, log: (m) => logs.push(m), pollMs: job.pollMs || 1000, admitPart });
+  note(null);
   process.stdout.write(`${JSON.stringify({ ...r, logs })}\n`);
 }
 
