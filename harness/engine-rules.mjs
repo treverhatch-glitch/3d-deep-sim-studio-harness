@@ -1294,11 +1294,35 @@ function ranWhy(ctx, root, engine, { sha, tree, part, fresh, hit, memo, print = 
   if (!last) return { text: 'no green of it is on record', short: 'no green on record', by: 'no earlier green' };
   if (!memo.has(last)) memo.set(last, last === tree ? [] : changedPaths(ctx.repo, last, tree) || []);
   const now = ownersAt(ctx, sha); const then = ownersAt(ctx, last);
-  const ps = memo.get(last).filter((p) => shardReads(ctx.cfg, part, p, now?.paths.has(p) ? now : then));
+  const by = (p) => (now?.paths.has(p) ? now : then);
+  const ps = memo.get(last).filter((p) => shardReads(ctx.cfg, part, p, by(p)));
   if (!ps.length) return unreadWhy(ctx, part, print, rec, last, root, engine);
   const whole = part.whole && ctx.cfg.shards.keep === 'reads' && !wholeReads(ctx.cfg, part) ? ' (whole tree)' : '';
   const dir = commonDir(ps);
-  return { text: `${ps.length} file(s) it reads changed since its last green: ${ps.slice(0, 5).join(', ')}${ps.length > 5 ? ', ...' : ''}${whole}`, short: `${ps.length} file(s) changed${dir ? ` under ${dir}/` : ''}`, by: 'files it reads' };
+  return { text: `${ps.length} file(s) it reads changed since its last green: ${ps.slice(0, 5).join(', ')}${ps.length > 5 ? ', ...' : ''}${whole}`, short: `${ps.length} file(s) changed${dir ? ` under ${dir}/` : ''}`, by: 'files it reads', ps, owners: by };
+}
+
+/**
+ * 3.40 (w): measurement only: the changed files no shard owns that made every mapped shard run again (rows: ranWhy's of the
+ * shards that ran by "files it reads"). { files, dirs, sample, shards, of } or null; it never decides what runs.
+ */
+function looseOf(ctx, rows, of, t0 = Date.now()) {
+  if (ctx.cfg.shards.keep !== 'reads') return null;
+  const mine = rows.filter((r) => !r.part.whole && r.ps.every((p) => r.owners(p)?.looseSet?.has(p) && !underAny(p, ctx.cfg.focus?.shared)));
+  const files = [...new Set(mine.flatMap((r) => r.ps))];
+  if (!files.length || mine.length < 2 || Date.now() - t0 > 2000) return null;
+  const n = {};
+  for (const p of files) { const d = p.split('/').slice(0, -1).join('/'); n[d] = (n[d] || 0) + 1; }
+  return { files: files.length, dirs: Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([dir, k]) => ({ dir, n: k })), sample: files.slice(0, 5), shards: mine.length, of };
+}
+/** 3.40 (w): the digest's line: 2 or more checks in 24 h ran every mapped shard because of files no shard owns ('' with fewer). */
+export function looseDigestLine(events, now = Date.now()) {
+  const hit = (events || []).filter((e) => e.type === 'engine.rules' && (Date.parse(e.ts) || 0) >= now - 86400000 && e.meta?.shards?.loose && e.meta.shards.loose.shards === e.meta.shards.loose.of);
+  if (hit.length < 2) return '';
+  const n = {};
+  for (const e of hit) for (const d of e.meta.shards.loose.dirs) n[d.dir] = (n[d.dir] || 0) + d.n;
+  const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return `Rules: ${hit.length} checks in 24 h ran every mapped shard again because of files no shard owns, mostly under ${top || '(the repo root)'}/ (${Math.round(hit.reduce((m, e) => m + (e.meta.ms || 0), 0) / 6000) / 10} min): see docs/ENGINE-TRACKS.md, what moves a shard's key.`;
 }
 
 /**
@@ -1307,7 +1331,7 @@ function ranWhy(ctx, root, engine, { sha, tree, part, fresh, hit, memo, print = 
  * (mode 'full') only with rules.shards.rest; else mode 'shards', never a full pass. only: the filters to run (a narrowing
  * step). The result is runRulesAt's plus shards: { n, kept, keptOther, ran, complete, keep, fresh? }.
  */
-export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFrom = [], only = null, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, useCache = true, admit = null, later = null, run = runRulesAt } = {}) {
+export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFrom = [], only = null, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, useCache = true, admit = null, later = null, run = runRulesAt, measure = looseOf } = {}) {
   const tree = out(git(repo, 'rev-parse', '--verify', '--quiet', `${sha}^{tree}`));
   if (!tree) return { status: 'error', why: `${short(sha)} is not a commit of the ${engine} repo`, ms: 0 };
   const src = [...from, ...extraFrom];
@@ -1328,6 +1352,7 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   const keys = {};
   const whys = {};
   const ranBy = {};
+  const rows = [];
   const memo = new Map();
   for (const p of list) {
     const key = shardKey(ctx, sha, p, print);
@@ -1341,11 +1366,13 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
     todo.push({ filter: p.filter, command: p.command });
     if (key) keys[p.filter] = key;
     // 3.00: why it runs again, said once per shard and kept on the result (rules show says the same for the target).
-    if (useCache && !only) { const w = ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo, print }); whys[p.filter] = w.short; ranBy[w.by] = (ranBy[w.by] || 0) + 1; log(`[engine-rules] ${engine}: rules shard ${p.filter} ran again: ${w.text}`); }
+    if (useCache && !only) { const w = ranWhy(ctx, root, engine, { sha, tree, part: p, fresh, hit, memo, print }); whys[p.filter] = w.short; if (w.ps) rows.push({ part: p, ps: w.ps, owners: w.owners }); ranBy[w.by] = (ranBy[w.by] || 0) + 1; log(`[engine-rules] ${engine}: rules shard ${p.filter} ran again: ${w.text}`); }
   }
   log(`[engine-rules] ${engine}: ${list.length} shard(s) on ${short(sha)}: ${info.kept} kept${info.keptOther ? ` (${info.keptOther} from another tree)` : ''}, ${todo.length} to run; ${complete ? 'with rules.shards.rest this is a full run' : only ? 'a narrowing step' : 'not a full run: rules.shards has no rest, so a test no shard filter matches does not run'}`);
   const wk = Object.keys(whys);
   if (wk.length) { info.ranBy = ranBy; info.why = Object.fromEntries(wk.slice(0, 50).map((f) => [f, whys[f]])); log(`[engine-rules] ${engine}: ${list.length} shards: ${info.kept} kept, ${todo.length} ran (${wk.slice(0, 3).map((f) => `${f}: ${whys[f]}`).join(', ')}${wk.length > 3 ? ', ...' : ''})`); }
+  // 3.40 (w): says, never decides: a throw or a late answer leaves no field.
+  try { const l = wk.length ? measure(ctx, rows, list.filter((p) => !p.whole).length) : null; if (l) { info.loose = l; log(`[engine-rules] ${engine}: ${l.shards} shard(s) ran again because of ${l.files} file(s) no shard owns (${l.dirs.map((d) => `${d.dir || '.'}/ ${d.n}`).join(', ')}): give them an owner (rules.focus.map) or leave them to the whole-tree shards (rules.shards.looseRestOnly) if no mapped shard's tests read them; npm run engine -- config-diff shows what a proposal would keep`); } } catch { /* no field */ }
   if (!only && !String(id).endsWith('-ahead')) aheadMissed(root, engine, keys, todo.length);
   // 3.00: later (the shards the check ahead runs for the same key) go last, so the others run beside it.
   if (later?.length) todo.sort((a, b) => Number(later.includes(a.filter)) - Number(later.includes(b.filter)));

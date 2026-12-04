@@ -5681,6 +5681,14 @@ if (inShard('selftest-340t')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (w): a rules check that ran every mapped shard because of files no shard owns says so (measurement only).
+if (inShard('selftest-340w')) {
+  const dir = copyRepo();
+  const { selftest340W } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340w.mjs')).href);
+  await selftest340W({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.40 (f): a holdout gate with no cases is "not run"; a check that ran nothing fails by default.
 if (inShard('selftest-340f')) {
   const dir = copyRepo();

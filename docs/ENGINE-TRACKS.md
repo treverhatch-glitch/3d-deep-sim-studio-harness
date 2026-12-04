@@ -553,6 +553,12 @@ shard's key.
   act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
 - A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
   last green: a/b.cs, ... (whole tree)".
+- 3.40 (w): when two or more mapped shards run again only because of loose files (no shard owns them, so every mapped
+  shard reads them), the log says "N shard(s) ran again because of M file(s) no shard owns (dir/ n)", the
+  `engine.rules` event carries it as `shards.loose` ({ files, dirs, sample, shards, of }), and the daily digest says so
+  once 2 checks in 24 h did it to every mapped shard. It only reports: it keeps and runs exactly what it did before.
+  Whether those files may get an owner (`rules.focus.map`) or go to `looseRestOnly` depends on what your mapped shards'
+  tests read; `npm run engine -- config-diff` shows what a proposal would keep.
 - 3.20: a shard's kept green is keyed by its command, the content of what it reads and the settings in
   `rules.keyEnv` (a list of variable names, default empty: `"keyEnv": ["TEST_FLAVOR"]` for a setting the test command
   reads and that changes its result). Never the whole environment: another `STUDIO_*` variable, a `.env` edit and
