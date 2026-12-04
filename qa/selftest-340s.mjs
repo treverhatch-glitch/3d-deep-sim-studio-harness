@@ -38,11 +38,15 @@ const calls = { n: 0 }; const kind = process.env.SHADOW_CORE_340S;
 const wrap = (f, other) => (x) => { calls.n += 1; if (kind === 'throw') throw new Error('a core that throws'); return kind === 'other' ? other(f(x), x) : f(x); };
 const core = { engineNext: wrap(Q.engineNext, (st) => ({ ...st, step: 'stop-made-up' })), studioAlone: wrap(Q.studioAlone, (a) => a), studioEnd: wrap(Q.studioEnd, (o, x) => ({ ...o, back: x.lanes.filter((t) => !o.back.includes(t)).slice(0, 1), landed: [] })) };`;
   // Identical runs differ only in clocks, durations, ids, process ids and commit ids (a merge message names its train):
-  // those are cut from the events; main is compared by its trees and messages.
+  // those are cut from the events; main is compared by its trees and messages. A gate's report pads its duration column
+  // ("FAIL  one      9ms" vs "...     10ms"), so the spaces before a duration are collapsed too.
   const norm = (evs) => {
     const ids = [...new Set(evs.map((e) => e.meta?.train).filter(Boolean))].sort((a, b) => b.length - a.length);
     const drop = new Set(['ts', 'ms', 'at', 'since', 'eta', 'pid', 'seconds', 'minutes', 'elapsedMs', 'durationMs', 'startedAt', 'endedAt', 'wallMs']);
-    const walk = (v) => (Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !drop.has(k) && !/(Ms|Gb|Pct|Sec)$/.test(k)).map(([k, x]) => [k, walk(x)])) : typeof v === 'string' ? ids.reduce((s, id, i) => s.split(id).join(`<train${i}>`), v).replace(/\b\d{8}-\d{6}-\d+\b/g, '<id>').replace(/\b\d+(\.\d+)?\s?(ms|s|sec|min|minutes|seconds)\b/g, 'N$2').replace(/pid \d+/g, 'pid N').replace(/\b[0-9a-f]{7,40}\b/g, '<sha>') : v);
+    // An event's msg is cut at 600 characters and starts with the train id, whose pid has 1 to 7 digits: a cut text ends up to
+    // 6 characters earlier or later per id. Every id is padded to its longest form first, so both sides are cut alike.
+    const cut = (v) => (v.length === 600 ? v.replace(/\b\d{8}-\d{6}-\d+/g, (m) => m.padEnd(23, '\0')).slice(0, 600).replace(/\0/g, '') : v);
+    const walk = (v) => (Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !drop.has(k) && !/(Ms|Gb|Pct|Sec)$/.test(k)).map(([k, x]) => [k, walk(x)])) : typeof v === 'string' ? ids.reduce((s, id, i) => s.split(id).join(`<train${i}>`), cut(v)).replace(/\b\d{8}-\d{6}-\d+\b/g, '<id>').replace(/ {2,}(?=\d+(\.\d+)?\s?(ms|s|sec|min|minutes|seconds)\b)/g, ' ').replace(/\b\d+(\.\d+)?\s?(ms|s|sec|min|minutes|seconds)\b/g, 'N$2').replace(/pid \d+/g, 'pid N').replace(/\b[0-9a-f]{7,40}\b/g, '<sha>') : v);
     return evs.filter((e) => !/^train\.shadow/.test(e.type)).map(({ id: _id, ...e }) => walk(e));
   };
   const firstDiff = (a, b) => { const A = a.map((x) => JSON.stringify(x)); const B = b.map((x) => JSON.stringify(x)); for (let i = 0; i < Math.max(A.length, B.length); i += 1) if (A[i] !== B[i]) { let c = 0; while (c < (A[i] || '').length && A[i][c] === (B[i] || '')[c]) c += 1; return { i, off: (A[i] || '').slice(Math.max(0, c - 200), c + 400), on: (B[i] || '').slice(Math.max(0, c - 200), c + 400) }; } return null; };
@@ -100,20 +104,20 @@ console.log(JSON.stringify({ landed: r.landed, dropped: (r.dropped || []).map((d
   const sOn = same(off, on);
   await guard('3.40 (s1) a studio train of four lanes, the second red: with the shadow off and on (default) main\'s commits, trees and messages, the queue, every lane copy, the hand-backs and the event stream (train.shadow removed; clocks, durations and ids cut) are identical; the culprit is handed back and the rest land; the shadow compared its decisions and matched them all (fails before this change: no train.shadow event)', () => [
     sOn.ok && off.j.dropped?.join() === 'T-902' && off.j.landed?.slice().sort().join() === 'T-901,T-903,T-904' && shOn.length >= 1 && shOn.every((e) => e.meta.compared >= 1 && e.meta.matched === e.meta.compared && !e.meta.failed) && shOn.some((e) => e.meta.notCompared.length === 0 && e.meta.compared >= 1),
-    JSON.stringify({ sOn, shadow: shOn.map((e) => e.meta) }).slice(0, 3000)]);
+    JSON.stringify({ sOn: { ...sOn, d: undefined }, shadow: shOn.map((e) => e.meta), d: sOn.d }).slice(0, 3000)]);
   await guard('3.40 (s8) STUDIO_TRAIN_SHADOW=off: no train.shadow event, no .studio/train/shadow.jsonl, and the core is never called (fails before this change: the setting did not exist, so this passes there only by having no shadow at all)', () => [
     off.j.calls === 0 && !off.evs.some((e) => /^train\.shadow/.test(e.type)) && !off.shadowFile && on.j.calls > 0 && on.shadowFile, JSON.stringify({ off: off.j.calls, on: on.j.calls, offFile: off.shadowFile })]);
   const thr = studioRun({ SHADOW_CORE_340S: 'throw' });
   const sThr = same(off, thr);
   const shThr = thr.evs.filter((e) => e.type === 'train.shadow');
   await guard('3.40 (s3, studio) a core that throws at every call: the train lands exactly as with the shadow off, and the train.shadow event says the shadow failed', () => [
-    sThr.ok && shThr.length >= 1 && shThr.some((e) => e.meta.failed && e.meta.notCompared.some((x) => /shadow failed: a core that throws/.test(x.why))), JSON.stringify({ sThr, shadow: shThr.map((e) => e.meta) }).slice(0, 3000)]);
+    sThr.ok && shThr.length >= 1 && shThr.some((e) => e.meta.failed && e.meta.notCompared.some((x) => /shadow failed: a core that throws/.test(x.why))), JSON.stringify({ sThr: { ...sThr, d: undefined }, shadow: shThr.map((e) => e.meta), d: sThr.d }).slice(0, 3000)]);
   const oth = studioRun({ SHADOW_CORE_340S: 'other' });
   const sOth = same(off, oth);
   const shOth = oth.evs.filter((e) => e.type === 'train.shadow');
   const mm = shOth.flatMap((e) => e.meta.mismatches).filter((m) => m.point === 'studio.end');
   await guard('3.40 (s4, studio) a core that blames another lane: the live train is unaffected and each train\'s event (the red one and the one after its early landing) carries one studio.end mismatch with both answers (the first live one hands back T-902)', () => [
-    sOth.ok && shOth.length === 2 && shOth.every((e) => e.meta.mismatches.filter((m) => m.point === 'studio.end').length === 1) && /"back":\["T-902"\]/.test(mm[0].live) && mm.every((m) => m.core !== m.live), JSON.stringify({ sOth, mm }).slice(0, 3000)]);
+    sOth.ok && shOth.length === 2 && shOth.every((e) => e.meta.mismatches.filter((m) => m.point === 'studio.end').length === 1) && /"back":\["T-902"\]/.test(mm[0].live) && mm.every((m) => m.core !== m.live), JSON.stringify({ sOth: { ...sOth, d: undefined }, mm, d: sOth.d }).slice(0, 3000)]);
   const studioMs = shOn.map((e) => e.meta.ms);
 
   // ================= the engine train (stand-in land command, as qa/selftest-331a.mjs) =================
