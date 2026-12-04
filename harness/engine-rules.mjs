@@ -1783,7 +1783,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       // admit decides before every start, so its runs go one at a time.
       if (plan.max > 1 && !admit) {
         const job = { parts, root, engine, train: id, ...(Number(cfg.focus?.splitGb) > 0 ? { handGb: Number(cfg.focus.splitGb) } : {}), cwd: dir, env: runEnv, timeoutMs: Math.max(1, deadline - Date.now()), infra: cfg.infra || [], max: plan.max, gb: plan.gb, floorGb: plan.floorGb, ...(typeof freeGb === 'function' && Number.isFinite(Number(freeGb())) ? { freeGb: Number(freeGb()) } : {}) };
-        log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: ${plan.why}`);
+        log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: ${plan.why}; longest first, by each part's usual time`);
         const w = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'rules-parts.mjs')], { input: JSON.stringify(job), encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: cfg.timeoutMin * 60000 + 30000 });
         try { ran = JSON.parse(String(w.stdout || '').trim().split('\n').pop()); } catch { ran = null; }
         if (ran) recordTimes(root, engine, { dir, train: id, command: parts.map((x) => x.filter).join('+'), since: t0 });
@@ -1796,7 +1796,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
           if (bad && s.shards) keepGreens(groups);
           if (bad?.notJudged) return notJudged(bad.notJudged, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: ran.atOnce });
           if (bad) return { status: 'error', why: bad.timedOut ? timedOut(rs.filter((r) => r.status === 'pass').length, bad.filter) : `the rules check could not run: ${bad.errorCode || bad.why || '?'}`, ms: Date.now() - t0, mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: ran.atOnce };
-          return finish(groups, ran.results.map((r) => String(r?.text || '').replace(/\r\n?/g, '\n').trimEnd()), ran.atOnce);
+          return finish(groups, rs.map((r) => String(r.text || '').replace(/\r\n?/g, '\n').trimEnd()), ran.atOnce);
         }
       }
       // One at a time (splitMax 1 or unset, the 2.84 way).

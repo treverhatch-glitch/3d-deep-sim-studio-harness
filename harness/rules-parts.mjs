@@ -57,7 +57,7 @@ export function judged(code, text, infra = []) {
 /**
  * Run parts[i] through start(part, i) -> Promise<{ status: 'pass' | 'red' | 'error', ... }>, at most `max` at once and only
  * while free RAM - floor >= gb, or the part's own measured gb (at least one always). After a part is not 'pass' no new part starts; the ones running finish.
- * 2.96 (a): admitPart(part) -> a run-cost.mjs decision. 2.98: 'infra' (judged) runs once more alone; again, 'error' + notJudged.
+ * 2.96 (a): admitPart(part) -> a run-cost.mjs decision. 2.98: 'infra' (judged) runs once more alone; again, 'error' + notJudged. 3.40: max > 1 starts the longest usual time first (none on record: first).
  * { results (in part order; a part never started is null), atOnce (the most that ran together), decisions: [line] }.
  */
 export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, freeGb = () => null, log = () => {}, pollMs = 1000, admitPart = null } = {}) {
@@ -66,6 +66,9 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
   const say = (m) => { decisions.push(m); log(m); };
   const running = new Map();
   let next = 0;
+  const order = parts.map((_, i) => i);
+  const long = (i) => (Number(parts[i].usual) > 0 ? Number(parts[i].usual) : Infinity);
+  if (max > 1) order.sort((a, b) => long(b) - long(a) || a - b);
   let atOnce = 0;
   let stop = false;
   let lastWait = '';
@@ -95,24 +98,24 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
       let why;
       let md = null;
       // A part with its own number needs that, not the plan's.
-      const need = Number(parts[next]?.gb) > 0 ? Number(parts[next].gb) : gb;
+      const need = Number(parts[order[next]]?.gb) > 0 ? Number(parts[order[next]].gb) : gb;
       if (!running.size) why = 'none is running: the first part always starts';
-      else if (running.size >= max) { if (lastWait !== 'max') say(`part ${next + 1} of ${parts.length} waits: ${running.size} running is the most at once (rules.focus.splitMax ${max})`); lastWait = 'max'; break; }
-      else if ((md = admitPart ? admitPart(parts[next]) : null)?.decided) {
+      else if (running.size >= max) { if (lastWait !== 'max') say(`part ${order[next] + 1} of ${parts.length} waits: ${running.size} running is the most at once (rules.focus.splitMax ${max})`); lastWait = 'max'; break; }
+      else if ((md = admitPart ? admitPart(parts[order[next]]) : null)?.decided) {
         if (md.ok) why = md.line;
-        else { if (lastWait !== md.line) say(`part ${next + 1} of ${parts.length} ${md.line}; ${running.size} running`); lastWait = md.line; break; }
+        else { if (lastWait !== md.line) say(`part ${order[next] + 1} of ${parts.length} ${md.line}; ${running.size} running`); lastWait = md.line; break; }
       } else {
         const f = freeGb();
         if (Number.isFinite(f) && f - floorGb >= need) why = `${r1(f)} GB free - ${floorGb} GB floor >= ${need} GB ${need === gb ? 'per part' : 'measured for this part'}`;
         else {
           const w = Number.isFinite(f) ? `free ${r1(f)} GB` : 'unknown';
-          if (lastWait !== w) say(`part ${next + 1} of ${parts.length} waits: ${Number.isFinite(f) ? `${r1(f)} GB free - ${floorGb} GB floor < ${need} GB ${need === gb ? 'per part' : 'measured for this part'}` : 'free RAM is unknown'}; ${running.size} running`);
+          if (lastWait !== w) say(`part ${order[next] + 1} of ${parts.length} waits: ${Number.isFinite(f) ? `${r1(f)} GB free - ${floorGb} GB floor < ${need} GB ${need === gb ? 'per part' : 'measured for this part'}` : 'free RAM is unknown'}; ${running.size} running`);
           lastWait = w;
           break;
         }
       }
       lastWait = '';
-      launch(next++, why);
+      launch(order[next++], why);
     }
     if (!running.size) break;
     await Promise.race([...running.values(), new Promise((res) => setTimeout(res, pollMs))]);

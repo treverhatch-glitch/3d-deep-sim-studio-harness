@@ -283,6 +283,8 @@ half as much machine time as the land runs. Five settings, all optional, in the 
   "A part's memory" below, 4 GB when no part has one); at least one part always runs, the check is made again before every start, and `splitMax` is the
   most at once. `splitMax` unset means 1: in sequence, as 2.84 ran. Each decision is one log line, and the
   `engine.rules` event carries `splitAtOnce`. The result is the same either way; only the time and the memory differ.
+  (3.40) With more than one at once the parts start longest first by their usual time (a part with none on record first, ties in
+  list order), so the long ones do not end the check alone; one at a time keeps list order, and results stay by part.
 - `build`, `testAfterBuild` and `infra` (2.98): build once, then test without building. Each `dotnet test` builds
   first, so parts that ran at once in one checkout wrote the same output together ("error CS2012: Cannot open
   ...dll for writing ... locked by 'VBCSCompiler'"), and the train took that for a red of a lane. Now the rules check
