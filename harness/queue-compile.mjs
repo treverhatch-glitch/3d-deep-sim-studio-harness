@@ -141,12 +141,13 @@ export const queueTestsMode = (cfg) => { const v = String(cfg?.queueTests ?? '')
  * on target + lane; red there, refused as its own red; green, refused, naming the lanes ahead that change a file it
  * changes (candidates). An unknown is not judged. null when off or no test file changed, else { verdict, tests, runs, ... }.
  */
-export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt }) {
+export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt, announce = null }) {
   const mode = queueTestsMode(s.cfg);
   if (mode === 'off') return null;
   const tests = [...laneClasses(s.repo, tip, lane.head, { tests: true })].sort().slice(0, 40);
   if (!tests.length) return null;
   const t0 = Date.now(); const maxMin = maxMinOf(s.cfg); let runs = 0;
+  announce?.(`running its own tests (${tests.length} class(es)) ${lanes.length ? `with the ${lanes.length} lane(s) queued ahead` : `on ${s.target}`} (up to ${maxMin} min, engines.${engine}.queueCompileMaxMin; engines.${engine}.queueTests ${mode})`);
   const done = (verdict, say, x = {}) => {
     const r = { verdict, tests, runs, minutes: Math.round((Date.now() - t0) / 6000) / 10, with: [], say, ...x };
     try { put(testsFile(root, engine), [...(readJson(testsFile(root, engine)) || []), { task: lane.task, verdict, with: r.with, at: new Date().toISOString() }].slice(-5)); } catch { /* the event says it */ }
