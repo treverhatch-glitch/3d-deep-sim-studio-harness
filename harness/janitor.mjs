@@ -542,7 +542,12 @@ export async function pruneWhenShort({ root = studioRoot(), env = process.env, n
     removed.push({ what: c.what, bytes: size.bytes, why });
     try { emit({ type: 'disk.pruned', agent: who, msg: msg.slice(0, 500), meta: { what: c.what, kind: c.kind, bytes: size.bytes, why, freeGb: Math.round(free * 10) / 10, underGb: cfg.underGb || null, maxGb: cfg.maxGb || null } }); } catch {}
   }
-  if (short && !report && (kept.length || removed.length)) try { emit({ type: 'disk.short', agent: who, to: 'producer', status: removed.length ? 'ok' : 'warn', msg: `Disk is short (${Math.round(free)} GB free, under ${cfg.underGb} GB): removed ${removed.length} copy(ies), kept ${kept.length}${kept.length ? `: ${kept.slice(0, 6).map((k) => `${k.what} (${k.why})`).join('; ')}` : ''}`.slice(0, 600), meta: { free, underGb: cfg.underGb, removed: removed.length, kept: kept.length } }); } catch {}
+  // The pass runs every 10 minutes and disk.short wakes whoever watches alerts: a pass that removed nothing says it once an hour.
+  const saidFile = path.join(root, '.studio', 'lanes', 'short-said.json');
+  const said = Date.parse(readJson(saidFile)?.at || '') || 0;
+  const quiet = !removed.length && now >= said && now - said < H;
+  if (short && !report && !quiet && (kept.length || removed.length)) try { fs.mkdirSync(path.dirname(saidFile), { recursive: true }); fs.writeFileSync(saidFile, `${JSON.stringify({ at: new Date(now).toISOString() })}\n`); } catch { /* said again next time */ }
+  if (short && !report && !quiet && (kept.length || removed.length)) try { emit({ type: 'disk.short', agent: who, to: 'producer', status: removed.length ? 'ok' : 'warn', msg: `Disk is short (${Math.round(free)} GB free, under ${cfg.underGb} GB): removed ${removed.length} copy(ies), kept ${kept.length}${kept.length ? `: ${kept.slice(0, 6).map((k) => `${k.what} (${k.why})`).join('; ')}` : ''}`.slice(0, 600), meta: { free, underGb: cfg.underGb, removed: removed.length, kept: kept.length } }); } catch {}
   return { short, over, free, removed, kept, swept: swept.length, would };
 }
 

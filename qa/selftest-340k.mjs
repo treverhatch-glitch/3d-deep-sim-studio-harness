@@ -115,6 +115,20 @@ console.log(JSON.stringify({ removed: r.removed.map((x) => x.what), kept: r.kept
       six.removed?.join() === '.lanes/l-s2' && /boom: in use/.test(kw) && fs.existsSync(lane('l-s1')) && !fs.existsSync(lane('l-s2')), JSON.stringify(six)]);
     fs.rmSync(lane('l-s1'), { recursive: true, force: true }); g(S, 'worktree', 'prune');
 
+    // ---- k7: a short disk with nothing to remove is said once an hour, not on every pass ----
+    make('l-k7', 5); write(lane('l-k7'), 'wip.txt', 'half done\n');
+    const SEVEN = (min) => `import { pruneWhenShort } from ${u('harness/janitor.mjs')}; import { emitEvent } from ${u('harness/event.mjs')};
+const r = await pruneWhenShort({ root: process.cwd(), freeGb: () => 40, emit: emitEvent, now: Date.now() + ${min} * 60000 });
+console.log(JSON.stringify({ removed: r.removed.length, kept: r.kept.length }));`;
+    fs.rmSync(path.join(S, '.studio', 'lanes', 'short-said.json'), { force: true });
+    const s0 = evs(/^disk\.short$/).length;
+    const a7 = probe(SEVEN(0)); const s1 = evs(/^disk\.short$/).length;
+    probe(SEVEN(10)); probe(SEVEN(20)); const s2 = evs(/^disk\.short$/).length;
+    probe(SEVEN(61)); const s3 = evs(/^disk\.short$/).length;
+    await guard('3.40 (k7) a short disk where every copy is kept: the pass says disk.short once, is quiet on the passes 10 and 20 minutes later, and says it again after an hour (fails before this fix: one event on every pass, and each wakes whoever watches alerts)', () => [
+      a7.removed === 0 && a7.kept >= 1 && s1 === s0 + 1 && s2 === s1 && s3 === s2 + 1 && fs.existsSync(lane('l-k7')), JSON.stringify({ a7, s0, s1, s2, s3 })]);
+    fs.rmSync(lane('l-k7'), { recursive: true, force: true }); g(S, 'worktree', 'prune');
+
     // ================= k-i1 (adversarial): the pass never removes work =================
     fs.mkdirSync(R, { recursive: true });
     g(R, 'init', '-q', '-b', 'port/main'); write(R, 'base.txt', 'line\n'); g(R, 'add', '-A'); old(R, 'commit', '-qm', 'start');
