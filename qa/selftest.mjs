@@ -5761,6 +5761,14 @@ if (inShard('selftest-331a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (u): the parts of a split rules check start longest first.
+if (inShard('selftest-340u')) {
+  const dir = copyRepo();
+  const { selftest340U } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340u.mjs')).href);
+  await selftest340U({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.40 (s): the queue core runs in shadow beside both trains and changes nothing they do.
 if (inShard('selftest-340s')) {
   const dir = copyRepo();
