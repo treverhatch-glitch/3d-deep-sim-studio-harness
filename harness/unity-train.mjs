@@ -129,7 +129,7 @@ function mergedOnTarget(s, lane) {
  * the entry's own "env", then STUDIO_LANE_COMMIT (the head), STUDIO_TARGET_COMMIT, STUDIO_LANE_DIR, STUDIO_ENGINE_REPO,
  * STUDIO_ENGINE_LANE_DIR when the porter's lane folder exists. { ran: [run], files, target, refused?: text, skipped?: why }.
  */
-export function runPreQueue(s, lane, { root, env = process.env } = {}) {
+export function runPreQueue(s, lane, { root, env = process.env, announce = null } = {}) {
   const bad = [];
   const list = preQueueOf(s.cfg, bad);
   const res = { ran: [], files: [], bad };
@@ -143,6 +143,7 @@ export function runPreQueue(s, lane, { root, env = process.env } = {}) {
   res.target = m.tip;
   if (m.conflict) return { ...res, refused: m.conflict, conflict: true };
   if (m.error) return { ...res, skipped: m.error };
+  announce?.(`running ${due.length} pre-queue check(s) (engines.${s.engine || 'unity'}.preQueue, up to ${Math.max(...due.map((x) => x.e.timeoutMin))} min each)`);
   const dir = path.join(root, '.studio', 'tmp', `prequeue-${String(lane.task).replace(/[^A-Za-z0-9._-]/g, '_')}`);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   removeCheckout(s.repo, dir);
@@ -190,7 +191,7 @@ export const setQueueTag = (root, task, tag, engine = 'unity') => withQueue(root
  * Queue a Unity-track task's branch (task done <ID> --train, after its checks). { ok, entry, message } or { ok: false, error,
  * message }. The branch: `branch`, else the task's recorded Unity branch, else the Unity folder's current branch (never the target).
  */
-export function queueUnityTask(root, { engine = 'unity', task, agent = null, branch = null, note = '', alone = null, tag = null, again = false, meta = null, title = '', waits = [] } = {}) {
+export function queueUnityTask(root, { engine = 'unity', task, agent = null, branch = null, note = '', alone = null, tag = null, again = false, meta = null, title = '', waits = [], announce = null } = {}) {
   const s = unityTrainSettings(root, engine);
   const L = labelOf(engine);
   const UNITY_REF_PREFIX = refPrefix(engine);
@@ -234,8 +235,11 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
   // 2.92: what the door found is kept on the entry (preQueue: the target tip it judged; clash: the queued lanes it does not compile with).
   let kept = inQueue && inQueue.head === head ? { ...(inQueue.preQueue ? { preQueue: inQueue.preQueue } : {}), ...(inQueue.clash ? { clash: inQueue.clash } : {}), ...(inQueue.weakening ? { weakening: inQueue.weakening } : {}) } : {};
   let say = ''; let crowdMeta = {};
+  // 3.40 (x): announce(line) says each long door step before it starts (task done --train), so a shell ended early saw why.
+  let told = false;
+  const step = (what) => { if (!announce) return; announce(`[task done] ${task}: ${what} ...${told ? '' : ' It is queued only when these checks end: do not end this command.'}`); told = true; };
   if (!inQueue || inQueue.head !== head) {
-    const pq = runPreQueue(s, { task, branch: br, head, title }, { root });
+    const pq = runPreQueue(s, { task, branch: br, head, title }, { root, announce: step });
     say += badWords(pq.bad, engine);
     if (pq.refused) {
       evTop('pre_queue', 'queue', `${task}: not queued: ${pq.refused.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: agent || 'producer', status: 'blocked', meta: { branch: br, head, files: pq.files.slice(0, 10) } });
@@ -253,6 +257,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     const lanesOf = (es) => es.map((e) => ({ task: e.task, branch: e.branch, head: headOf(s.repo, e.branch) || e.head })).filter((l) => l.head);
     const crowded = (() => { try { return crowdedFiles(s.repo, tipAt, changedPaths(s.repo, out(git(s.repo, 'merge-base', tipAt, head)) || tipAt, head) || [], lanesOf(q0.filter((e) => e.task !== task)), { union: unionOf(s.cfg), ignore: rc?.ignore || [] }); } catch { return {}; } })();
     crowdMeta = Object.keys(crowded).length ? { crowded } : {};
+    if (compileSearchOf(s.cfg)) step(`checking that it compiles on ${s.target}${ahead.length ? ` and with the ${ahead.length} lane(s) queued ahead` : ''} (up to ${num(process.env.STUDIO_QUEUE_COMPILE_MIN, 10)} min, STUDIO_QUEUE_COMPILE_MIN${ahead.length && queueCompileOn(s.cfg) ? `; a clash search up to ${num(s.cfg.queueCompileMaxMin, 10)} min more, engines.${engine}.queueCompileMaxMin` : ''})`);
     const qc = queueCompile(s, { task, branch: br, head }, { root, engine, ahead });
     if (qc) {
       evTop('queue_compile', 'queue', `${task}: ${qc.verdict}: ${qc.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qc.refused || qc.clash ? agent || 'producer' : undefined, status: qc.refused ? 'blocked' : qc.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qc.verdict, runs: qc.runs, ahead: ahead.length, ...(qc.clash ? { with: qc.clash.with } : {}), ...(qc.cause ? { cause: qc.cause } : {}), ...crowdMeta } });
@@ -261,7 +266,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
     }
     // 3.30 (engines.<x>.queueTests): the lane's own changed tests by name with the lanes queued ahead.
-    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }) }) : null;
+    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }), announce: step }) : null;
     if (qt) {
       evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ran: qt.ran, notJudged: qt.notJudged, ...crowdMeta } });
       if (qt.refused) return { ok: false, error: 'queue-tests', message: `${task} was not queued: ${qt.say}` };

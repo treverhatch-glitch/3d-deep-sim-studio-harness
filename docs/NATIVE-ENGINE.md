@@ -855,6 +855,10 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   "partial" means one runner did and another judged nothing (`notJudged`: runner, why, and the engine train's stage when
   one was running); "not-run" means none did. All three queue the lane as before; when a later red names a class of a lane
   whose verdict was partial or not-run, the red event carries `meta.doorMissed` (measurement only), and the digest counts both.
+- **The door says each long step before it starts (3.40).** `task done <ID> --train` prints one line before the
+  pre-queue checks, the compile with the queue and the lane's own tests with it (what runs, how many lanes are queued
+  ahead, its time limit); the first also says the lane is queued only when these checks end. A command ended midway
+  queues nothing, as before; the checks, their verdicts and the final line are unchanged.
 - **Crowded files named at hand-in (3.30, no setting).** At every hand-in, from refs only: the files the lane changes that
   two or more lanes already queued also change (`merge.union`/`merge.newer` files and `rules.ignore` left out). One
   warn line in the hand-in output and `meta.crowded` (`{ file: [tasks] }`, at most 5) on the `queue_compile`,

@@ -5848,6 +5848,14 @@ if (inShard('selftest-340e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (x): task done --train says each long queue-door step before it starts; verdicts, final line and exit code unchanged.
+if (inShard('selftest-340x')) {
+  const dir = copyRepo();
+  const { selftest340X } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340x.mjs')).href);
+  await selftest340X({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

@@ -141,7 +141,7 @@ export const queueTestsMode = (cfg) => { const v = String(cfg?.queueTests ?? '')
  * "partial": one did, another judged nothing; "not-run": none did (ran, notJudged: [{ runner, why, trainStage }]).
  * null when off or no test file changed.
  */
-export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt, stageOf = () => null }) {
+export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, from = [], probe = null, env = process.env, run = runRulesAt, stageOf = () => null, announce = null }) {
   const mode = queueTestsMode(s.cfg);
   if (mode === 'off') return null;
   const tests = [...laneClasses(s.repo, tip, lane.head, { tests: true })].sort().slice(0, 40);
@@ -149,6 +149,7 @@ export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, fro
   const t0 = Date.now(); const maxMin = maxMinOf(s.cfg); let runs = 0;
   const ran = []; const miss = [];
   const skip = (runner, why) => { const trainStage = stageOf(); miss.push({ runner, why, ...(trainStage ? { trainStage } : {}) }); };
+  announce?.(`running its own tests (${tests.length} class(es)) ${lanes.length ? `with the ${lanes.length} lane(s) queued ahead` : `on ${s.target}`} (up to ${maxMin} min, engines.${engine}.queueCompileMaxMin; engines.${engine}.queueTests ${mode})`);
   const done = (verdict, say, x = {}) => {
     const r = { verdict, tests, runs, minutes: Math.round((Date.now() - t0) / 6000) / 10, with: [], say, ran, notJudged: miss, ...x };
     try { put(testsFile(root, engine), [...(readJson(testsFile(root, engine)) || []), { task: lane.task, verdict, with: r.with, ran, notJudged: miss, at: new Date().toISOString() }].slice(-40)); } catch { /* the event says it */ }
