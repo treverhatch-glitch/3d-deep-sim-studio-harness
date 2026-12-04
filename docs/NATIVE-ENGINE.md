@@ -376,6 +376,9 @@ half as much machine time as the land runs. Five settings, all optional, in the 
     last 5 recorded runs, green or red; none on record: no alarm) raises one `engine.rules.slow` event and one line in
     `train status` and `rules show` while it runs: "Cat=Fees has run 41 min, 2.3 times its usual 18". Nothing is
     ended; its time limit stays as it is.
+  - Progress of a check (3.40 (v), display only): the check of the lanes left before a land run (after a lane left
+    the batch) shows the stage `rules check`, and while a split check runs `train status` adds "rules check: 41 of 69
+    parts done, 3 running (A, B, C)" (kept in `.studio/engine/<x>-rules-running.json`; a dead owner's record is ignored).
   - Each shard command gets `STUDIO_RULES_MODE=shard`. `rules show` and `rules-plan` list the shards, which have a kept
     green (on this tree or from another tree) and each one's measured peak.
 - **A part's memory (2.98).** Every part, shard and whole command is sampled as its own kind (`rules <filter>`, see the
