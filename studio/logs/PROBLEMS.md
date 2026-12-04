@@ -347,6 +347,16 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** of 13 requests, the log confirmed 4 as asked; 3 asked for what exists (one fixed five releases earlier, one a setting, one a pass already running); 2 rested on a figure that was a sum of part times read as wall time. One build brief repeated a request's cause before reproducing it; the builder reproduced first, found the cause was different, and stopped.
 - **Rule:** a builder reproduces the fault before changing code, and stops when the brief's cause does not reproduce.
 
+### P-467 — the supervisor's disk pass ended with exit 13 on every start since 2.98 · fixed (3.4.0, 340k)
+- **Evidence:** `node harness/lane-disk.mjs short` (and `pass`) on a scratch studio: "Detected unsettled top-level await", exit 13. The entry awaited `pruneWhenShort` at top level, and that function awaits a dynamic import of the entry module. A studio had `disk.pruneUnderGb` and `dropQueued` on for ten days: 0 `disk.*` events in four event files, free disk under the line 37.5 of 132.8 recorded hours (minimum 18.3 GB), 27 janitor runs by hand in a week.
+- **Why nobody saw it:** the child is detached with its output thrown away and its errors caught; the four units call the function from another entry module; `scripts/check-top-level-await.mjs` follows static imports only.
+- **Fix:** the entry runs its verbs from a plain async function; each pass writes its result; a failed pass or a start with no result is `disk.pass_failed`. The pass reports first (`STUDIO_DISK_PASS`), because its removals had never run on a real machine.
+- **Rule:** a detached child's unit starts the real entry point as a child process. **Open:** teach the static check a cycle that closes through a dynamic import inside a called function.
+
+### P-468 — three kinds of check depended on the machine they ran on · fixed (two), open (one)
+- **Evidence:** `340s` compared two identical trains and failed under load 8 runs of 11 (a padded duration column; a 600-character message cut at a different place for a longer process id). `331e` read 171 of 201 failures: its stand-in land command called `process.exit` right after printing to a pipe (paired runs under load: 5 of 6 failed before, 0 of 6 after; five more units had the same stand-in). `310g` and `310j` fail on a machine with less free disk than the floor (19.5 GB free, floor 20): their dry runs read the real disk.
+- **Fix:** the comparison normalises both; the stand-ins set `process.exitCode`. No assertion removed. **Open:** the two disk units should inject the disk reading.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

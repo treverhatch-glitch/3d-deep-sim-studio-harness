@@ -29,8 +29,9 @@ would have failed, and where "green" changes it only gets stricter.
 | The launch prompt | Told agents to run commands with a shell variable | Gives the agent's name; seven read-only git verbs are allowed in the agent's own engine lane |
 | The queue core | Did not exist | Answers beside both trains in shadow and decides nothing (`STUDIO_TRAIN_SHADOW=off`) |
 | Weakened tests in the engine repo | Not looked at | Reported at the queue door (`engines.<x>.weakening.mode`: report, hold, off) |
+| The supervisor's disk pass (`disk.pruneUnderGb`, `dropQueued`, `disk.sweep`) | Ended with exit 13 before doing anything, unseen, since 2.98 | Runs, records its result, and reports what it would remove; `STUDIO_DISK_PASS=on` makes it act |
 
-`npm run upgrade -- firstday` lists the five of these that are settings, with the value in force.
+`npm run upgrade -- firstday` lists the six of these that are settings, with the value in force.
 
 ## What needs a setting
 
@@ -65,7 +66,7 @@ Every other key of `studio/game.json` stays open to a stand-in.
   `beta.invalid`, `engine.weakening`, `engine.rules.ahead_missed`, `line.producer_wake_skipped`, `train.shadow`.
   `config.applied` gains `before`, `verify` and `selection`; `gates.run` gains `notRun`; `engine.land` gains `probe`.
   `engine.rules` gains `shards.loose`; `task.train.<x>.queue_tests` gains the verdict "partial", `ran` and `notJudged`;
-  `task.train.<x>.red` gains `doorMissed`.
+  `task.train.<x>.red` gains `doorMissed`. New: `disk.report`, `disk.pass_failed`.
 
 ## The queue core in shadow
 
@@ -78,9 +79,9 @@ one decision point at a time, each after 5 to 7 clean shadow days in a row, neve
 
 ## The throughput audit (4 December)
 
-An overseer asked for 13 changes to make engine trains faster. Each was checked against the studio's own log, and a
-change was built only when the log confirmed the problem, a replay or log arithmetic proved the saving, and it could
-not let a lane land past a gate. What that left:
+An overseer asked for 17 changes: 13 to make engine trains faster, 4 to keep the disk from filling. Each was checked
+against the studio's own log, and a change was built only when the log confirmed the problem, a replay or log
+arithmetic proved the saving, and it could not let a lane land past a gate. What that left:
 
 | Built | What it does | Proof |
 | --- | --- | --- |
@@ -89,13 +90,20 @@ not let a lane land past a gate. What that left:
 | Loose files named | `shards.loose`, a log line and a digest line when files no shard owns made every mapped shard run | Measurement only |
 | "partial" at the queue door | The own-tests verdict says when a runner judged nothing, and why; `doorMissed` on a later red | Of 53 checks, 31 were "pass" with one runner not judged. Measurement only |
 | Announced door steps | `task done --train` says what each long step is and its limit before it starts | A ten-minute command that printed one line was ended three times by its caller |
+| The disk pass runs | The pass behind `disk.pruneUnderGb` and `dropQueued` reaches its end, records its result, and reports what it would remove | Reproduced: exit 13 on every start. Ten days with both settings on, 0 `disk.*` events, 27 cleanups by hand in a week |
 
 Not built, and why: keeping rules greens across a hold (the cache already keeps every shard the removed lane's files
 do not touch; the cost was files no shard owns, a studio setting); a blame run before the overseer's window (the
 search exists and the replay showed a net loss); boarding during a check and two engine instances (they change how a
 train is put together, and the machine's memory rules them out); shard concurrency by memory (it exists:
-`rules.focus.splitMax` is the cap); a low-disk janitor (it exists under the disk floor; loosening what it may delete
-is the owner's decision); split children's tracks (fixed in 3.0).
+`rules.focus.splitMax` is the cap); pruning old player builds (it exists: `engines.<x>.builds.keep`); a hold on a
+land run when the disk is low and a report of the pagefile and the engine's cache (no land run was lost to disk;
+both wait for a measurement); split children's tracks (fixed in 3.0).
+
+The disk pass reports before it acts. In report mode it judges every copy exactly as it would when on, removes
+nothing, and says what it would remove (`disk.report`). What it removes when on is a work copy, never a branch, a
+queue entry or a commit: clean, its commit the tip of its task's branch or landed, nobody on its task, unused for
+`disk.idleHours` (a queued lane's copy: `disk.queuedIdleMin`). docs/RUN-UNATTENDED.md has the full rule.
 
 ## Removed
 
@@ -111,6 +119,8 @@ its nine settings). The fun probes stay: the web `browser-play` gate runs them.
 - An approval that a stand-in commits straight to the main branch is at the base from then on and counts.
 - Untested on Windows beyond what the online Windows jobs run: the hang watch ending a real editor's process tree, a
   test log of hundreds of megabytes, and the read-only git deny rules on a live tool.
+- The disk pass has never removed anything on a real machine: that is why it reports first. Report mode judges a copy
+  once; when on, each copy is judged a second time right before it goes.
 - A dropped check ahead is still thrown away; `engine.rules.ahead_missed` measures what keeping it would have saved.
 
-Problems P-443 to P-466 in `studio/logs/PROBLEMS.md` hold the evidence for each change.
+Problems P-443 to P-468 in `studio/logs/PROBLEMS.md` hold the evidence for each change.

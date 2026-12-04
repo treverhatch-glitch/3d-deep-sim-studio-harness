@@ -49,8 +49,9 @@ exceptions below.
 - **Measured, not changed:** `engine.rules.ahead_missed` records what a dropped check ahead would have saved.
 - **Deleted:** the web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, nine
   settings). The fun probes stay: the web `browser-play` gate runs them.
-- **From the throughput audit of 4 December.** A studio's overseer asked for 13 changes to make engine trains faster.
-  Each was checked against that studio's log before anything was built; five small things came out of it, and the
+- **From the throughput audit of 4 December.** A studio's overseer asked for 17 changes to make engine trains faster
+  and keep the disk from filling. Each was checked against that studio's log before anything was built; six things
+  came out of it, one of them a pass that had never run, and the
   larger costs turned out to be settings and the machine (docs/RELEASE-3.4.0.md, "The throughput audit").
   - **The parts of a split rules check start longest first** (by each part's usual time; a part with none on record
     first). Same commands, same number at once. Replayed on 38 full checks: 7.4 minutes less per check (median),
@@ -65,7 +66,14 @@ exceptions below.
     differently.
   - **`task done --train` on an engine task announces each long step of the queue door** with its time limit before
     the step starts, and says the lane is queued only when the checks end.
-- Checks: units `340a` to `340h`, `340m`, `340r` to `340y`. Problems: P-443 to P-466. Details: docs/RELEASE-3.4.0.md.
+  - **The supervisor's disk pass runs.** Its entry point ended with exit 13 (an unsettled top-level await) every
+    time since 2.98, with its output thrown away: no copy was ever removed under `disk.pruneUnderGb`, no queued
+    lane's copy dropped, nothing swept. It now runs to the end, writes its result to `.studio/lanes/short-pass.json`,
+    and a pass that fails or leaves no result is a `disk.pass_failed` event. Because its removals have never run on a
+    real machine, it **reports first**: `STUDIO_DISK_PASS` is `report` (the default: `disk.report` says what it would
+    remove), `on` or `off`. One copy that cannot be removed no longer ends the pass, and a short disk with nothing to
+    remove is said once an hour, not every ten minutes.
+- Checks: units `340a` to `340h`, `340k`, `340m`, `340r` to `340y`. Problems: P-443 to P-468. Details: docs/RELEASE-3.4.0.md.
 
 ## [3.3.1] — 2026-12-01
 The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults

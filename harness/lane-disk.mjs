@@ -24,6 +24,7 @@ export const human = (b) => (b >= GB ? `${r2(b / GB)} GB` : b >= 1024 ** 2 ? `${
 export const DISK_FILE = (root) => path.join(root, '.studio', 'lanes', 'disk.json');
 export const PROPOSALS_FILE = (root) => path.join(root, '.studio', 'lanes', 'proposals.json');
 const PASS_FILE = (root) => path.join(root, '.studio', 'lanes', 'pass.json');
+const SHORT_FILE = (root) => path.join(root, '.studio', 'lanes', 'short-pass.json');
 function writeJson(f, j) {
   try {
     fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -291,22 +292,65 @@ export async function lanesPass({ root = studioMain(), env = process.env, now = 
   } catch (err) { return { ran: false, why: err.message }; }
 }
 
+/** STUDIO_DISK_PASS: 'on' (remove), 'off' (start nothing), anything else 'report' (judge, remove nothing; the default). */
+export const diskPassMode = (env = process.env) => { const v = String(env.STUDIO_DISK_PASS || '').trim().toLowerCase(); return v === 'on' || v === 'off' ? v : 'report'; };
+
+/** One disk.pass_failed event, at most one a day (the time is kept in short-pass.json). */
+function passFailed(root, why, { now = Date.now(), emit = emitEvent } = {}) {
+  const rec = readJson(SHORT_FILE(root), {}) || {};
+  if (now - (Date.parse(rec.failedAt || '') || 0) < 86400000) return false;
+  writeJson(SHORT_FILE(root), { ...rec, failedAt: new Date(now).toISOString() });
+  try { emit({ type: 'disk.pass_failed', agent: 'supervisor', to: 'producer', status: 'warn', msg: `The disk pass did not finish: ${why}`.slice(0, 500), meta: { why: String(why).slice(0, 300) } }); } catch {}
+  return true;
+}
+
+/**
+ * The disk pass itself (the detached child runs it; inline for tests): pruneWhenShort, then the result in short-pass.json (ended,
+ * mode, ok, and the counts or the error). report mode removes nothing and says what it would, in one disk.report an hour.
+ */
+export async function runShortPass({ root = studioMain(), env = process.env, now = Date.now(), emit = emitEvent, freeGb = null, remove = null } = {}) {
+  const mode = diskPassMode(env);
+  const done = (j) => { const rec = readJson(SHORT_FILE(root), {}) || {}; writeJson(SHORT_FILE(root), { ...rec, ...j, ended: new Date().toISOString(), mode }); };
+  try {
+    const r = await (await import('./janitor.mjs')).pruneWhenShort({ root, env, now, emit, report: mode === 'report', ...(freeGb ? { freeGb } : {}), ...(remove ? { remove } : {}) });
+    const list = mode === 'report' ? r.would : r.removed;
+    const bytes = list.reduce((n, x) => n + (x.bytes || 0), 0);
+    done({ ok: true, error: undefined, short: Boolean(r.short), free: Math.round((Number(r.free) || 0) * 10) / 10, removed: r.removed.length, kept: r.kept.length, would: r.would.length, bytes });
+    const last = Date.parse((readJson(SHORT_FILE(root), {}) || {}).reportAt || '') || 0;
+    if (mode === 'report' && r.would.length && !(now - last < 3600000 && now >= last)) {
+      writeJson(SHORT_FILE(root), { ...readJson(SHORT_FILE(root), {}), reportAt: new Date(now).toISOString() });
+      try { emit({ type: 'disk.report', agent: 'supervisor', to: 'producer', msg: `The disk pass would remove ${r.would.length} item(s), ${r2(bytes / GB)} GB, and removed nothing (STUDIO_DISK_PASS=report): ${r.would.slice(0, 6).map((w) => `${w.what} [${w.kind}] (${w.why})`).join('; ')}. STUDIO_DISK_PASS=on makes it act.`.slice(0, 900), meta: { would: r.would.slice(0, 20), count: r.would.length, bytes } }); } catch {}
+    }
+    return { ...r, mode };
+  } catch (err) {
+    const msg = String(err?.message || err).slice(0, 300);
+    done({ ok: false, error: msg });
+    passFailed(root, msg, { now, emit });
+    return { error: msg, mode };
+  }
+}
+
 /**
  * The supervisor's call, every pass: when studio/game.json disk.pruneUnderGb is set and free disk is under it (or disk.copiesMaxGb,
- * engines.<x>.dropQueued or disk.sweep is set), at most every 10 minutes, the janitor's disk pass (janitor.mjs pruneWhenShort) in a detached child (inline: awaited, for
- * tests; freeGb: injected reading). { ran, why? }.
+ * engines.<x>.dropQueued or disk.sweep is set), at most every 10 minutes, the disk pass (runShortPass) in a detached child (inline:
+ * awaited, for tests; freeGb: injected reading). STUDIO_DISK_PASS: report (default: judges, removes nothing), on, off. { ran, why? }.
  */
-export async function shortPass({ root = studioMain(), env = process.env, now = Date.now(), inline = false, freeGb = null, emit = emitEvent } = {}) {
+export async function shortPass({ root = studioMain(), env = process.env, now = Date.now(), inline = false, freeGb = null, emit = emitEvent, remove = null } = {}) {
+  const mode = diskPassMode(env);
+  if (mode === 'off') return { ran: false, why: 'STUDIO_DISK_PASS=off' };
+  const f = SHORT_FILE(root);
+  const prev = readJson(f, {}) || {};
+  const at = Date.parse(prev.at || '') || 0;
+  if (at && !prev.ended && now - at > 30 * 60000) passFailed(root, `the disk pass started at ${prev.at} and left no result`, { now, emit });
   const jn = await import('./janitor.mjs');
   const c = jn.diskCfg(root);
   const free = freeGb ? freeGb() : freeDiskGb(root);
   const short = c.underGb > 0 && Number.isFinite(free) && free < c.underGb;
   if (!short && !c.maxGb && !c.dropQueued.length && !c.sweep.length) return { ran: false, why: c.underGb > 0 ? 'free disk is over the line' : 'disk.pruneUnderGb is not set' };
-  const f = path.join(root, '.studio', 'lanes', 'short-pass.json');
-  const last = Date.parse(readJson(f, {})?.at || '') || 0;
-  if (now - last < 600000 && now >= last) return { ran: false, why: 'ran recently' };
-  writeJson(f, { at: new Date(now).toISOString() });
-  if (inline) return { ran: true, ...(await jn.pruneWhenShort({ root, env, now, freeGb: freeGb || undefined, emit })) };
+  if (now - at < 600000 && now >= at) return { ran: false, why: 'ran recently' };
+  const keep = readJson(f, {}) || {};
+  writeJson(f, { at: new Date(now).toISOString(), reportAt: keep.reportAt, failedAt: keep.failedAt });
+  if (inline) return { ran: true, ...(await runShortPass({ root, env, now, emit, freeGb, remove })) };
   try {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'short'], { cwd: root, env: { ...env, STUDIO_MAIN_ROOT: root }, detached: true, stdio: 'ignore', windowsHide: true });
     child.unref();
@@ -325,15 +369,16 @@ export function diskText(r) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
-  if (argv[0] === 'pass') {
-    try { await runLanesPass({}); } catch {}
-    process.exit(0);
+  // Not a top-level await: the verbs import janitor.mjs, which imports this module back, and an entry still evaluating never settles that (exit 13).
+  const verb = async () => {
+    if (argv[0] === 'pass') {
+      try { await runLanesPass({}); } catch (err) { const root = studioMain(); writeJson(PASS_FILE(root), { ...(readJson(PASS_FILE(root), {}) || {}), error: String(err?.message || err).slice(0, 300) }); }
+    } else await runShortPass({});
+  };
+  if (argv[0] === 'pass' || argv[0] === 'short') verb().finally(() => process.exit(0));
+  else {
+    console.log('Usage: npm run lanes -- disk [--top N] [--json]   (node harness/lane-disk.mjs pass: the supervisor\'s lane pass)');
+    process.exit(argv.includes('--help') || argv.includes('-h') ? 0 : 2);
   }
-  if (argv[0] === 'short') {
-    try { await (await import('./janitor.mjs')).pruneWhenShort({}); } catch {}
-    process.exit(0);
-  }
-  console.log('Usage: npm run lanes -- disk [--top N] [--json]   (node harness/lane-disk.mjs pass: the supervisor\'s lane pass)');
-  process.exit(argv.includes('--help') || argv.includes('-h') ? 0 : 2);
 }
 void REPO_ROOT;
