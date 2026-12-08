@@ -101,6 +101,7 @@ export async function unaloneLane(root, { task, engine = 'unity', by = '', why =
   const reason = String(why || '').trim().slice(0, 300);
   if (!isOn(env.STUDIO_STORM_GUARD)) return { ok: false, message: 'train unalone needs STUDIO_STORM_GUARD=on; nothing was changed.' };
   if (!task || !who || !reason) return { ok: false, message: 'Usage: npm run task -- train unalone <TASK_ID> --by <name> --why "<text>" [--engine <x>].' };
+  if (String(env.STUDIO_TASK_PIN || '').trim()) return { ok: false, message: 'Refused: a session pinned to a task is an agent. Only a person in their own terminal, or the owner\'s stand-in, takes back a train\'s land-alone mark; nothing was changed.' };
   const tr = await import('./train.mjs');
   const no = tr.standInReleases(root, { by: who, env }) ? '' : tr.releaseRefusal({ by: who, permission: '', env });
   if (no) return { ok: false, message: `${no.replace(/\s*Landing a tier-C.*$/s, '')} Only a person in their own terminal, or the owner's stand-in, takes back a train's land-alone mark; nothing was changed.` };

@@ -1965,6 +1965,8 @@ const ADD_EXAMPLES = [
   '"Document the controls" --role builder --type docs --lane docs',
   '"Add a new level" --role builder --phase 1 --serves pillar:<name> --lane src (a build task in a studio with a signed Game Bible)',
 ];
+// 3.40 (w2): { meta: { class } } for an event whose meta was empty, {} with STUDIO_FAILURE_CLASS off.
+const classCarry = (type, meta) => { const c = classMeta(type, meta); return c.class ? { meta: c } : {}; };
 export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'done-when', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
@@ -2167,7 +2169,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const startOv = (() => { const t = q.backlog.find((x) => x.id === targetId) || q.inProgress.find((x) => x.id === targetId); return t ? overlapCheck({ id: t.id, title: t.title, role: t.role, phase: 'start', agent: whoAmI(flags), board: q }) : null; })();
     if (startOv?.block) {
       for (const l of startOv.lines || []) console.error(l);
-      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `overlap (STUDIO_OVERLAP=block): ${startOv.found.map((f) => f.with).join(', ')}`.slice(0, 400) });
+      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `overlap (STUDIO_OVERLAP=block): ${startOv.found.map((f) => f.with).join(', ')}`.slice(0, 400) , ...classCarry('task.start_refused', { error: 'overlap' }) });
       process.exit(1);
     }
     const started = startTask(targetId, whoAmI(flags), { model: typeof flags.model === 'string' ? flags.model : null, force: Boolean(flags.force) });
@@ -2177,7 +2179,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     if (started.error) {
       // A refused start is evidence for the session's end record (harness/session-outcome.mjs).
-      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `${started.error}: ${started.message || (started.lock?.owner ? `claimed by ${started.lock.owner}` : "can't be claimed right now")}`.slice(0, 400) });
+      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `${started.error}: ${started.message || (started.lock?.owner ? `claimed by ${started.lock.owner}` : "can't be claimed right now")}`.slice(0, 400) , ...classCarry('task.start_refused', { error: started.error }) });
       console.error(started.error === 'locked' && started.lock?.owner && !started.message ? `Task "${targetId}" is claimed by ${started.lock.owner}. Pick another task.` : started.message || `Task "${targetId}" can't be claimed right now. Pick another task.`);
       process.exit(1);
     }

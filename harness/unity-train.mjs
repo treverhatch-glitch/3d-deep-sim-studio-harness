@@ -19,6 +19,7 @@ import { runLimitedSync } from './run-limited.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { asCaller, logDecision } from './decisions-log.mjs';
+import { personOrOverseer } from './permission.mjs';
 import { readOverseer } from './overseer.mjs';
 import { withLandLock, matchAny } from './merge-lane.mjs';
 import { engineWeakening } from './engine-weakening.mjs';
@@ -687,10 +688,8 @@ export function probeOff(root, engine = 'unity', { cfg = {}, now = Date.now(), w
 export function probeOn(root, { engine = 'unity', by = '', why = '', env = process.env } = {}) {
   const who = String(by || '').trim().slice(0, 60); const reason = String(why || '').trim().slice(0, 300);
   if (!who || !reason) return { ok: false, message: `Usage: npm run engine -- probe on --engine ${engine} --by <name> --why "<text>"` };
-  const o = readOverseer(root).agent || '';
-  const self = String(env.STUDIO_LOCK_OWNER || env.STUDIO_AGENT || '').trim();
-  const overseer = Boolean(o) && [who, self].every((x) => x.toLowerCase() === o.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
-  if (asCaller(null, env) === 'agent' && !overseer) return { ok: false, message: `Refused: an agent shell can't turn the ${engine} Play Mode probe back on; a person or the overseer${o ? ` (${o}, with STUDIO_LOCK_OWNER=${o})` : ''} can.` };
+  const no = personOrOverseer({ by: who, env, overseer: readOverseer(root).agent || '', what: `turn the ${engine} Play Mode probe back on` });
+  if (no) return { ok: false, message: no };
   const j = readJson(probeFile(root, engine));
   if (!j?.revoked) return { ok: true, message: `The ${engine} Play Mode probe is not revoked: nothing to turn on.` };
   fs.rmSync(probeFile(root, engine), { force: true }); fs.rmSync(probeOffFile(root, engine), { force: true });

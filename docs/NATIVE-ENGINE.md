@@ -910,7 +910,8 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   - Green: not proven. `report`: the lane is queued as before; one line in the message ("these new tests also pass
     without the change: ...") and one warn event to the reviewer (`task.train.<x>.unproven_tests`). `block`: the lane
     is refused at hand-in with that message, unless a person or the overseer accepted it for that head:
-    `node harness/queue-compile.mjs accept-tests --engine <x> --task <ID> --head <full sha> --by <name> --why "<text>"`.
+    `npm run engine -- accept-tests --engine <x> --task <ID> --head <full sha> --by <name> --why "<text>"` (the same as
+    `node harness/queue-compile.mjs accept-tests ...`; with `STUDIO_PROVE_TEST` unset the engine command says the switch is off).
     It is logged as a decision and refused for any other agent shell. A new head needs a new acceptance.
   - It could not run (no time left, no checkout, the runner gave no result or ran no test): "not checked", said in the
     message and counted in the digest. It never refuses and is never "proven".

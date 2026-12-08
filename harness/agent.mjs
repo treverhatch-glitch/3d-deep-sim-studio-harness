@@ -82,7 +82,7 @@ import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
 import { spinRefusal } from './winddown.mjs';
 import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex, isOn } from './helpers.mjs';
-import { CAUSE_HINT } from './breaker.mjs';
+import { CAUSE_HINT, classMeta } from './breaker.mjs';
 
 export const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
 const HEARTBEAT_MS = Number(process.env.STUDIO_HEARTBEAT_SEC || 120) * 1000;
@@ -1300,7 +1300,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     if (copy) removeLaneCopy(agent, { keepBranch: unmerged(copy.branch) > 0 });
     dropStarting(agent);
     const message = `Not started: ${task} is parked: ${engineLane.parked}.`;
-    emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task, status: 'warn', msg: message.slice(0, 600), meta: { role, kind: 'merge-conflict' } });
+    emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task, status: 'warn', msg: message.slice(0, 600), meta: { role, kind: 'merge-conflict', ...classMeta('agent.start.refused', { kind: 'merge-conflict' }) } });
     return { ok: false, skipped: true, refused: 'merge-conflict', message };
   }
   if (engineLane?.refuse && !/^(off|0|false|no)$/i.test(process.env.STUDIO_ENGINE_LANE_REQUIRED || '')) {
@@ -1547,6 +1547,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   // the flags: a leak is one agent.tools.leak per agent per day; strict ends the session first (a launch failure, not the task's).
   const clean = !custom && tool === 'claude' ? agentClean() : null;
   const cleanAllowed = clean ? cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).servers : [];
+  let killedBy = null;
   let toolsWatch = null;
   const toolsCheck = (final = false) => {
     const v = toolsVerdict(readLogFrom(logFile, logStart, 256 * 1024), cleanAllowed) || (final ? { unproven: 'it printed no init record' } : null);
@@ -1566,7 +1567,6 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   writeSession(agent, session);
   resetStall(agent); // the last session's stall record never judges this one
   emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, pid: child.pid, division, hiredBy: by, lane, ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
-  let killedBy = null;
   let lastBeatEvent = 0;
   const beat = setInterval(() => {
     // Limits changed in .env since this launcher started (STUDIO_STALL_MIN, ...) apply from this beat.
@@ -2377,7 +2377,7 @@ export function startAgent(opts, { detach = false } = {}) {
     let refused = null;
     try { refused = startRefusal(opts.task, { agent, role, q: parseNextQueue() }); } catch { refused = null; }
     if (refused) {
-      emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${refused.message}`.slice(0, 600), meta: { role, kind: refused.kind, reason: String(refused.why).slice(0, 300) } });
+      emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${refused.message}`.slice(0, 600), meta: { role, kind: refused.kind, reason: String(refused.why).slice(0, 300), ...classMeta('agent.start.refused', { kind: refused.kind }) } });
       return { ok: false, skipped: true, refused: 'task-start', message: `Not started: ${refused.message}` };
     }
   }
@@ -2508,7 +2508,7 @@ export function startAgent(opts, { detach = false } = {}) {
     if (take) {
       const route = reviewerRoute({ plan, tool, explicitTool: Boolean(opts.tool) && !opts.toolDefault, root: reviewRoot() });
       if (route.refused) {
-        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${route.refused}`.slice(0, 600), meta: { role, kind: 'review-tool', model: plan.model } });
+        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${route.refused}`.slice(0, 600), meta: { role, kind: 'review-tool', model: plan.model, ...classMeta('agent.start.refused', { kind: 'review-tool' }) } });
         return { ok: false, skipped: true, refused: 'review-tool', message: route.refused };
       }
       if (route.ask) {
@@ -2530,7 +2530,7 @@ export function startAgent(opts, { detach = false } = {}) {
     if (!viaCustom && (named || !['vertex', 'agy'].includes(tool))) {
       const line = toolMismatch({ tool, model, forced: tool === 'agy' && (Boolean(opts.forceModel) || agyAnyModel() || Boolean(opts.orderModel) || poolAnyModel(model)), root: reviewRoot() });
       if (line) {
-        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task || undefined, status: 'warn', msg: `${agent} not started: ${line}`.slice(0, 600), meta: { role, kind: 'tool-model', tool, model } });
+        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task || undefined, status: 'warn', msg: `${agent} not started: ${line}`.slice(0, 600), meta: { role, kind: 'tool-model', tool, model, ...classMeta('agent.start.refused', { kind: 'tool-model' }) } });
         return { ok: false, skipped: true, refused: 'tool-model', message: line };
       }
     }
