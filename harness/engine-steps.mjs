@@ -54,7 +54,7 @@ const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect
  * name), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name. 3.20 targetCheck:
  * tests no branch is tied to run by name on the target first; red there: 'stop' waits, 'past' (pastOk) quarantines them.
  */
-export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP } = {}) {
+export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP, guilty = false } = {}) {
   const C = { run: 'complete', lands: true };
   if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
   const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
@@ -72,7 +72,9 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
     if (owners === undefined) return { step: 'owners', red: main, tests: F };
     const v = ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }); // 3.40 (s2): ownCap, play.storm.holdsOver
     const out = hold?.length ? left.filter((t) => hold.includes(t)) : ownTestsRed === 'hold' ? v.leave : [];
-    if (out.length) return { step: 'own', lanes: out, tests: F, decided: Boolean(hold?.length), rounds: [left.filter((t) => !out.includes(t))] };
+    // 3.41 (b) guilty: ownership is a suspicion (the owners run alone below), but past the cap or with no names: the hold as before.
+    const why = guilty && !hold?.length ? (out.length > bisectMax ? 'capped' : byNameOk && namesOk(F) ? '' : 'no-names') : null;
+    if (out.length && why !== '') return { step: 'own', lanes: out, tests: F, decided: Boolean(hold?.length), rounds: [left.filter((t) => !out.includes(t))], ...(why ? { guilty: why } : {}) };
   }
   const asNamed = F.length > 0 && namesOk(F) ? { run: 'name', lands: true } : C;
   const inOpening = results.every((x) => ['land', 'retry', 'known-red', 'probe'].includes(x.kind));
@@ -113,6 +115,14 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
     if (left.length > 1 && ties === undefined) return { step: 'ties', red: main };
     if (!suspectHolds && !ties?.compile?.length) return { step: 'probe', group: [], tests: F, run: 'name', lands: false, check: true };
   }
+  // 3.41 (b) guilty: each owner (at most bisectMax) runs the failing tests by name alone on the target; the first red one is held.
+  const al = of('owner-alone');
+  if (guilty && byName && owners && !hold?.length && ownTestsRed === 'hold') {
+    const hit = al.find((x) => x.status === 'red');
+    if (hit) return { step: 'own', lanes: hit.group.slice(), tests: F, decided: false, proof: 'alone', rounds: [left.filter((t) => !hit.group.includes(t))] };
+    const c = ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }).leave.find((t) => !al.some((x) => x.group[0] === t));
+    if (c && al.length < bisectMax) return { step: 'owner-alone', group: [c], ...N };
+  }
   if (w?.status === 'pass') return { step: 'handback', lanes: [w.suspect], cause: 'evidence', red: main, rounds: byName ? [left.filter((t) => t !== w.suspect)] : [] };
   if (a?.status === 'pass' && !byName) return { step: 'next-round', rounds: [a.tied || []] };
   const bis = of('bisect');
@@ -144,7 +154,12 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   const culprit = order[hi - 1];
   const conf = of('confirm')[0];
   if (conf) {
-    if (conf.status === 'pass') return { step: 'next-round', passedAlone: culprit, rounds: byName ? [order.slice(0, hi - 1), [culprit], order.slice(hi)].filter((x) => x.length) : [order.slice(hi)] };
+    // 3.41 (b) guilty, no single lane reproduces: the red set again by name; red: a combination (its last lane goes back), green: flaky.
+    const rep = of('repeat')[0];
+    if (guilty && byName && conf.status === 'pass' && bad === main && !rep) return { step: 'repeat', group: order.slice(0, hi), ...N };
+    if (guilty && byName && conf.status === 'pass' && rep?.status !== 'pass') return { step: 'handback', lanes: [culprit], cause: 'combination', red: rep || bad, with: order.slice(0, hi - 1), rounds: [left.filter((t) => t !== culprit)] };
+    if (guilty && byName && conf.status === 'pass') return { step: 'next-round', rule: 'flaky', tests: F, rounds: [left.slice()] };
+    if (conf.status === 'pass') return { step: 'next-round', passedAlone: culprit, ...(guilty ? { rule: 'flaky', tests: F } : {}), rounds: byName ? [order.slice(0, hi - 1), [culprit], order.slice(hi)].filter((x) => x.length) : [order.slice(hi)] };
     return { step: 'handback', lanes: [culprit], cause: 'red', red: conf, rounds: [after(culprit)], proof: 'alone', green: order.slice(0, hi - 1) };
   }
   // No blame by elimination (2.83): a culprit that was not red by itself is run alone first (by name when the names are known).
