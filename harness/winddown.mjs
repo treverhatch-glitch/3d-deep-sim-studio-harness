@@ -84,6 +84,7 @@ export async function winddownSpin({ by, why = '', env = process.env, now = Date
   const usage = 'npm run studio:winddown -- --spin --by <name> [--why "…"]';
   if (!isOn(env.STUDIO_OPS_BASICS)) return { code: 1, text: 'Refused: --spin needs STUDIO_OPS_BASICS=on (it is off).' };
   if (!who) return { code: 1, text: `Say who asks: ${usage}` };
+  if (String(env.STUDIO_TASK_PIN || '').trim()) return { code: 1, text: 'Refused: a session pinned to a task is an agent; a person, the Producer or Director, or an outside agent spins the studio down.' };
   const worker = workerOf(who, env, (await import('./permission.mjs')).WORKER_NAME);
   if (worker) return { code: 1, text: `Refused: ${worker} is a worker; a person, the Producer or Director, or an outside agent spins the studio down.` };
   const cur = readSpin();
@@ -220,6 +221,7 @@ export async function winddownOff({ by, permission = '', env = process.env } = {
   const st = readWinddown();
   const spin = readSpin();
   if (!st && !spin) return { code: 0, text: 'Not winding down; nothing to end.' };
+  if (spin && isOn(env.STUDIO_OPS_BASICS) && String(env.STUDIO_TASK_PIN || '').trim()) return { code: 1, text: 'Refused: a session pinned to a task is an agent and does not end a spin-down.' };
   const { deciderCheck } = await import('./decider.mjs');
   const d = await deciderCheck({ by, permission, env, what: st ? 'end a usage wind-down' : 'end a spin-down' });
   if (!d.ok) return { code: 1, text: d.why };

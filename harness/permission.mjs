@@ -62,8 +62,9 @@ export function agentOnPermission({ permission, env = process.env } = {}) {
  */
 export function personOrOverseer({ by = '', env = process.env, overseer = '', what = 'do this' } = {}) {
   const self = String(env.STUDIO_LOCK_OWNER || env.STUDIO_AGENT || '').trim();
-  const ok = Boolean(overseer) && [String(by).trim(), self].every((x) => x.toLowerCase() === overseer.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
-  const agent = ['STUDIO_ROLE', 'STUDIO_LOCK_OWNER', 'STUDIO_AGENT', ...AGENT_SHELL].some((k) => String(env[k] || '').trim()); // as decisions-log asCaller
+  const pinned = Boolean(String(env.STUDIO_TASK_PIN || '').trim()); // a session pinned to a task is a launched agent, whatever else it says
+  const ok = !pinned && Boolean(overseer) && [String(by).trim(), self].every((x) => x.toLowerCase() === overseer.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
+  const agent = ['STUDIO_ROLE', 'STUDIO_LOCK_OWNER', 'STUDIO_AGENT', 'STUDIO_TASK_PIN', ...AGENT_SHELL].some((k) => String(env[k] || '').trim()); // as decisions-log asCaller
   return agent && !ok ? `Refused: an agent shell can't ${what}; a person or the overseer${overseer ? ` (${overseer}, with STUDIO_LOCK_OWNER=${overseer})` : ''} can.` : '';
 }
 
