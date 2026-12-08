@@ -189,6 +189,32 @@ export async function selftest340P({ dir, report, tmpRoot }) {
       J(on) === J({ 'Alpha.FeesTests.Adds': [L1.task], 'Beta.FeesTests.Adds': [], 'Alpha.FeesTests+Model.Runs': [L1.task], 'Game.Stats.Counts': [] }) && off['Beta.FeesTests.Adds'].length === 1 && off['Game.Stats.Counts'].length === 1, J({ on, off })]);
   }
 
+  // p8: 3.40 (y1)'s case with the switch on (y1 runs off and expects the old wording): same verdict, the new per-class words.
+  {
+    const L5 = laneOf({ 'Tests/FeesTests.cs': 'class FeesTests {}\n' });
+    const x = door(L5, { env: ON, rules: () => ({ status: 'pass' }), probe: () => ({ status: 'error', why: 'not run: another engine run holds the machine' }) });
+    const nj = x.r?.notJudged || [];
+    await guard('3.40 (p8) 3.40 (y1) with the switch on: rules green, the probe judged nothing: "partial" and not refused, as off; notJudged names the probe, its reason and the class; judged is empty (the probe runs every class); the message lists per runner what it judged and what it could not', () => [
+      x.r?.verdict === 'partial' && !x.r.refused && J(x.r.ran) === '["rules by name"]' && nj.length === 1 && nj[0].runner === 'Play Mode probe' && /another engine run/.test(nj[0].why) && J(nj[0].classes) === '["FeesTests"]'
+        && J(x.r.judged) === '[]' && x.r.say === `${L5.task}'s own tests with the 0 lane(s) queued ahead: judged green by rules by name: FeesTests; not judged by Play Mode probe: FeesTests (not run: another engine run holds the machine): queued as before.` && x.file?.[0]?.verdict === 'partial',
+      J(x.r)]);
+  }
+
+  // p9: a nested class reported without its outer namespace is not owned with the switch on: nobody is held, the red goes to the retry and the search.
+  {
+    const st = await imp('engine-steps.mjs');
+    const fail = ['FeesTests.Model.Runs'];
+    const lanes = [L1, { ...L2, task: 'T-OTHER' }];
+    const owOn = er.testOwners({ repo: D, tip, lanes, failures: fail, env: ON });
+    const owOff = er.testOwners({ repo: D, tip, lanes, failures: fail, env: base });
+    const step = (ow) => st.nextStep({ lanes: lanes.map((l) => l.task), results: [{ kind: 'land', group: lanes.map((l) => l.task), status: 'red', failures: fail }], ownTestsRed: 'hold', owners: ow, byNameOk: true, targetCheck: true });
+    const on = step(owOn); const off = step(owOff);
+    await guard('3.40 (p9) the failing test FeesTests.Model.Runs (the nested Model of Alpha.FeesTests, reported without its namespace): with the switch on no lane owns it, so no lane is held on ownership and the next step is "ties", the search (the retry and the search judge the red; it is a red step, nothing lands on it); with the switch off the Alpha lane owns it by the nested name and is held as today', () => [
+      owOn[fail[0]].length === 0 && !st.ownVerdict({ tests: fail, owners: owOn, lanes: lanes.map((l) => l.task) }).leave.length && on.step !== 'own'
+        && owOff[fail[0]].join() === L1.task && off.step === 'own' && on.step === 'ties' && !on.lanes,
+      J({ owOn, owOff, on, off })]);
+  }
+
   // p-off: the switch unset: as today.
   {
     const cls = [...er.laneClasses(D, tip, L1.head, { tests: true, env: base })];

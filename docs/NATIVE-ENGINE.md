@@ -869,6 +869,9 @@ another, and a test that fails whenever a branch moves a pinned commit was found
     lists per runner the classes it judged and those it could not, with why. The event adds `meta.judged`, and each
     `notJudged` entry its `classes`. With `"play"` and the probe off, the classes it should judge are not judged.
   - A by-name run that ran no test says so: "the by-name runner ran no test for <classes>; it may not compile them".
+  - With the switch on, a lane that changes a test file with no class in it is no longer refused at hand-in for other
+    tests' reds; it is judged by the train. A red whose test names a nested class without its namespace is owned by no
+    lane: the train's retry and search judge it, and nothing lands on it.
   - A probe that is off says so. While it is revoked (or, with `"play"`, not yet shown honoured): one line in
     `train status`, one in the digest, and one warn event a day to the overseer (`task.train.<x>.probe_off`). Each says
     since when, why (a revoke now records the two heads and the subject of the commit that moved the target), and how
