@@ -81,4 +81,7 @@ if (problems.length) {
   process.exit(1);
 }
 if (!settings.ok) process.exit(1);
+// STUDIO_BRIEF_CEILINGS=on: the always-loaded text is under its recorded ceilings (scripts/check-brief-ceilings.mjs); off prints nothing.
+const ceilings = await (await import('./check-brief-ceilings.mjs')).ceilingProblems();
+if (ceilings.length) { console.log(`[docs] FAIL always-loaded text over its ceiling:\n${ceilings.map((c) => `  ${c}`).join('\n')}`); process.exit(1); }
 console.log(`[docs] PASS — ${files.filter((f) => !SKIP_FILES.has(f)).length} Markdown file(s), every command exists; ${settings.names} STUDIO_* settings each documented or in the frozen baseline${settings.stale ? ' (note: docs/SETTINGS.md is out of date: node scripts/settings-map.mjs)' : ''}`);

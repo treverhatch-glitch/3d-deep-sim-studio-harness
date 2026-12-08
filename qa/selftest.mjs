@@ -5880,6 +5880,14 @@ if (inShard('selftest-340l')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (o): ceilings on the always-loaded text that may only go down (STUDIO_BRIEF_CEILINGS); a cut role brief says so.
+if (inShard('selftest-340o')) {
+  const dir = copyRepo();
+  const { selftest340O } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340o.mjs')).href);
+  await selftest340O({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

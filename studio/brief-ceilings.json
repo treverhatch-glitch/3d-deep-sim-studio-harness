@@ -1,0 +1,208 @@
+{
+  "note": "Ceilings on the always-loaded text (scripts/check-brief-ceilings.mjs). They only go down: --update lowers them; raising or adding one is a hand edit.",
+  "ceilings": {
+    "AGENTS.lite.md": {
+      "words": 632,
+      "bytes": 3857
+    },
+    "AGENTS.md": {
+      "words": 1612,
+      "bytes": 10039
+    },
+    "CLAUDE.md": {
+      "words": 2,
+      "bytes": 40
+    },
+    "prompt:art": {
+      "words": 827,
+      "bytes": 4924
+    },
+    "prompt:art-director": {
+      "words": 827,
+      "bytes": 4951
+    },
+    "prompt:artist": {
+      "words": 827,
+      "bytes": 4933
+    },
+    "prompt:asset-3d": {
+      "words": 827,
+      "bytes": 4939
+    },
+    "prompt:balancer": {
+      "words": 827,
+      "bytes": 4939
+    },
+    "prompt:builder": {
+      "words": 827,
+      "bytes": 4936
+    },
+    "prompt:composer": {
+      "words": 827,
+      "bytes": 4939
+    },
+    "prompt:designer-calibrator": {
+      "words": 827,
+      "bytes": 4972
+    },
+    "prompt:director": {
+      "words": 709,
+      "bytes": 4164
+    },
+    "prompt:engine-porter": {
+      "words": 827,
+      "bytes": 4954
+    },
+    "prompt:fun-tester": {
+      "words": 827,
+      "bytes": 4945
+    },
+    "prompt:human": {
+      "words": 827,
+      "bytes": 4930
+    },
+    "prompt:line-producer": {
+      "words": 827,
+      "bytes": 4954
+    },
+    "prompt:narrator": {
+      "words": 827,
+      "bytes": 4939
+    },
+    "prompt:planner": {
+      "words": 827,
+      "bytes": 4936
+    },
+    "prompt:playtester": {
+      "words": 827,
+      "bytes": 4945
+    },
+    "prompt:producer": {
+      "words": 1348,
+      "bytes": 7930
+    },
+    "prompt:qa-playtester": {
+      "words": 827,
+      "bytes": 4954
+    },
+    "prompt:reference-scout": {
+      "words": 827,
+      "bytes": 4960
+    },
+    "prompt:reviewer": {
+      "words": 827,
+      "bytes": 4939
+    },
+    "prompt:rnd": {
+      "words": 827,
+      "bytes": 4924
+    },
+    "prompt:sound-designer": {
+      "words": 827,
+      "bytes": 4957
+    },
+    "role-brief:builder": {
+      "words": 800,
+      "bytes": 7000,
+      "fixed": true
+    },
+    "studio/CURRENT_TASK.md": {
+      "words": 120,
+      "bytes": 1200,
+      "fixed": true
+    },
+    "studio/PITFALLS.md": {
+      "words": 2000,
+      "bytes": 12500,
+      "fixed": true
+    },
+    "studio/roles/art-director.md": {
+      "words": 168,
+      "bytes": 1140
+    },
+    "studio/roles/art.md": {
+      "words": 270,
+      "bytes": 1788
+    },
+    "studio/roles/artist.md": {
+      "words": 55,
+      "bytes": 422
+    },
+    "studio/roles/asset-3d.md": {
+      "words": 562,
+      "bytes": 3805
+    },
+    "studio/roles/balancer.md": {
+      "words": 109,
+      "bytes": 640
+    },
+    "studio/roles/builder.md": {
+      "words": 351,
+      "bytes": 2380
+    },
+    "studio/roles/composer.md": {
+      "words": 67,
+      "bytes": 522
+    },
+    "studio/roles/designer-calibrator.md": {
+      "words": 261,
+      "bytes": 1768
+    },
+    "studio/roles/director.md": {
+      "words": 596,
+      "bytes": 3845
+    },
+    "studio/roles/engine-porter.md": {
+      "words": 729,
+      "bytes": 4377
+    },
+    "studio/roles/fun-tester.md": {
+      "words": 195,
+      "bytes": 1163
+    },
+    "studio/roles/human.md": {
+      "words": 45,
+      "bytes": 309
+    },
+    "studio/roles/line-producer.md": {
+      "words": 743,
+      "bytes": 4789
+    },
+    "studio/roles/narrator.md": {
+      "words": 300,
+      "bytes": 1826
+    },
+    "studio/roles/planner.md": {
+      "words": 210,
+      "bytes": 1322
+    },
+    "studio/roles/playtester.md": {
+      "words": 179,
+      "bytes": 1382
+    },
+    "studio/roles/producer.md": {
+      "words": 790,
+      "bytes": 5197
+    },
+    "studio/roles/qa-playtester.md": {
+      "words": 186,
+      "bytes": 1170
+    },
+    "studio/roles/reference-scout.md": {
+      "words": 207,
+      "bytes": 1204
+    },
+    "studio/roles/reviewer.md": {
+      "words": 339,
+      "bytes": 2328
+    },
+    "studio/roles/rnd.md": {
+      "words": 64,
+      "bytes": 525
+    },
+    "studio/roles/sound-designer.md": {
+      "words": 99,
+      "bytes": 721
+    }
+  }
+}
