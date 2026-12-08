@@ -73,7 +73,43 @@ exceptions below.
     real machine, it **reports first**: `STUDIO_DISK_PASS` is `report` (the default: `disk.report` says what it would
     remove), `on` or `off`. One copy that cannot be removed no longer ends the pass, and a short disk with nothing to
     remove is said once an hour, not every ten minutes.
-- Checks: units `340a` to `340h`, `340k`, `340m`, `340r` to `340y`. Problems: P-443 to P-468. Details: docs/RELEASE-3.4.0.md.
+- **The big update (8 December): eleven more parts, each behind its own switch, every switch off.** Two outside
+  studies and an overseer's write-up were checked claim by claim, four ideas were replayed on a studio's recorded
+  logs, and only what the logs confirmed was built. A studio that sets none of these switches runs exactly as before:
+  each part's unit holds a check that proves it.
+  - **Measurement first.** `STUDIO_SESSION_SCHEMA`: a session end carries the first model call's tokens
+    (`meta.firstCall`), a session end with a broken record is still written and raises one `agent.session.invalid` a
+    day, and the digest shows "$ per finished task" and start-up tokens by role. `STUDIO_INTERVENTIONS`: the digest
+    counts the overseer's interventions per day by one fixed definition.
+  - **Smaller, cleaner sessions.** `STUDIO_AGENT_CLEAN` (`on` or `strict`): a claude session is launched with only
+    the project's own tool servers, and the launcher checks the session's own start record; a tool from anywhere else
+    is an `agent.tools.leak`, and `strict` ends the session before it can run one. `STUDIO_BRIEF_CEILINGS`: a ceiling
+    on every always-loaded text that only goes down (`node scripts/check-brief-ceilings.mjs`), and a role brief that
+    had to be cut says so.
+  - **The hand-in door.** `STUDIO_DOOR_V2`: test classes come from declarations only (a word in a comment was taken
+    for a class and its substring filter matched other tests), each class goes to a runner that can see it
+    (`rules.byName.paths`), "pass" means every class was judged, and a Play Mode probe that is off says so every day
+    with the command that turns it back on (`npm run engine -- probe on`). `STUDIO_PROVE_TEST` (`report` or `block`):
+    a test class a lane adds must fail with the lane's other changes taken out.
+  - **The train.** `STUDIO_RETRY_SAME_TREE`: a retry by name lands only on the tree the last complete run tested (a
+    move of the target under `rules.ignore` alone is forgiven; a lane's head must be the one tested).
+    `STUDIO_BASE_RED`: a hold the train itself placed is lifted when the target alone is red on that very test.
+    `STUDIO_STORM_GUARD`: ten failed tests in the first twenty minutes end the land run early and red, a red run with
+    more than twenty failing tests places no own-test holds, and `train unalone <ID>` takes back a land-alone mark
+    the train set.
+  - **Done means done.** `STUDIO_DONE_GATE`: a task with a done-condition (`task add --done-when "<command>"`) closes
+    only after the harness ran that command on the landed tree; a failing or unrunnable one leaves the task open and
+    never touches the landing. `--force` no longer skips it.
+  - **For the overseer.** `STUDIO_FAILURE_CLASS`: every hold, drop and hand-back carries one of six classes, written
+    at the source, and agents are told to give a cause. `STUDIO_CLAIM_WIDTH`: a path claim on a whole top-level
+    folder of any repo the studio works in is refused. `STUDIO_OPS_BASICS`: a spin-down that starts no agent and
+    lets trains land, usage shown where the overseer looks, a "silent" notice that reads the whole window, an alert
+    when nothing has landed for 12 hours, and a land estimate that says "usually" and "up to".
+  - **Not built, on the evidence:** a breaker that parks a task after two empty sessions (replayed on a week of
+    sessions it blocked 18 that went on to work); a check before launch (the launcher has asked `startRefusal` since
+    2.84); a block on `--force` closes (a reason and the owner's approval are already required); an automatic retry
+    of machine failures (labels first).
+- Checks: units `340a` to `340h`, `340j` to `340y`, `340r2`, `340s2`, `340t2`, `340u2`, `340v2`. Problems: P-443 to P-479. Details: docs/RELEASE-3.4.0.md.
 
 ## [3.3.1] — 2026-12-01
 The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults

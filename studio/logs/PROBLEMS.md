@@ -357,6 +357,50 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** `340s` compared two identical trains and failed under load 8 runs of 11 (a padded duration column; a 600-character message cut at a different place for a longer process id). `331e` read 171 of 201 failures: its stand-in land command called `process.exit` right after printing to a pipe (paired runs under load: 5 of 6 failed before, 0 of 6 after; five more units had the same stand-in). `310g` and `310j` fail on a machine with less free disk than the floor (19.5 GB free, floor 20): their dry runs read the real disk.
 - **Fix:** the comparison normalises both; the stand-ins set `process.exitCode`. No assertion removed. **Open:** the two disk units should inject the disk reading.
 
+### P-469 — a session's start-up size was recorded nowhere, and nothing checked a session end's cost fields · fixed (3.4.0, 340n, behind STUDIO_SESSION_SCHEMA)
+- **Evidence:** 646 raw agent logs had to be read to learn a builder's first call is about 67,600 tokens (n=311).
+- **Fix:** `meta.firstCall`; `agent.session.invalid`; two digest lines.
+
+### P-470 — nobody could count how often the overseer steps in · fixed (3.4.0, 340n, behind STUDIO_INTERVENTIONS)
+- **Evidence:** A hand count of one week gave 27 a day; the harness's own jobs write under names that look like people and had to be told apart by name.
+- **Fix:** `interventions()` and one digest line; the function gives 27.3 on the same week.
+
+### P-471 — every agent session was launched with the machine owner's personal tool servers · fixed (3.4.0, 340r2, behind STUDIO_AGENT_CLEAN)
+- **Evidence:** A session's start record listed 273 tools, 242 from servers outside the project, among them a mail and a file-drive connector. No call to one was found in 1,500 logs.
+- **Fix:** Strict MCP flags, the connector switch in the session's environment, and the launcher's own check of the start record.
+
+### P-472 — nothing stopped the always-loaded text from growing, and a role brief was cut in silence · fixed (3.4.0, 340o, behind STUDIO_BRIEF_CEILINGS)
+- **Evidence:** The builder brief sat at 798 of 800 words with lines already dropped; the writer of the current-task file has no cap.
+- **Fix:** Ceilings that only go down; a cut brief says so. **Open:** a cap in the current-task writer.
+
+### P-473 — the hand-in test check judged nothing for most lanes and said the wrong reason · fixed (3.4.0, 340p, behind STUDIO_DOOR_V2)
+- **Evidence:** 57 of 88 checks "not-run"; 51 lanes had only classes the by-name runner does not compile; the probe had been revoked for days with one log line; words from comments were taken for classes (a filter on such a word ran 58.8 minutes; three checks said "pass" on other lanes' tests).
+- **Fix:** Declared classes, a runner per class, a verdict per class, a daily probe-off notice and `engine probe on`.
+
+### P-474 — a retry by name could land a tree no complete run had tested · fixed (3.4.0, 340j, behind STUDIO_RETRY_SAME_TREE)
+- **Evidence:** 13 retries by name in 8 days; the target had moved in all 13 (the land script commits a record of each run).
+- **Fix:** Tree equality with the last complete run; a move under rules.ignore alone is forgiven; a lane's head must be the one tested. At least 9 of the 13 would still land by name.
+
+### P-475 — a hold the train placed stayed after the same test was found red on the target alone · fixed (3.4.0, 340j, behind STUDIO_BASE_RED)
+- **Evidence:** The train's own-test holds did not record which tests they were for; a person lifted them hours later.
+- **Fix:** The hold keeps its tests; a run of the target alone at the current head lifts the holds whose tests are all in its red set.
+
+### P-476 — a Play run lost in its first minutes ran to the end, and its fallout held innocent lanes · fixed (3.4.0, 340s2, behind STUDIO_STORM_GUARD)
+- **Evidence:** Two of 52 recorded runs: the tenth failure at minute 2 and minute 11 of 114 and 148 minutes; four lanes held and marked to land alone for another lane's fault; the marks were cleared by editing the queue file.
+- **Fix:** A storm ends the run early and red; no own-test holds over 20 failures; `train unalone`.
+
+### P-477 — a task closed while its own done-condition still failed · fixed (3.4.0, 340q and 340v2, behind STUDIO_DONE_GATE and STUDIO_PROVE_TEST)
+- **Evidence:** One task closed twice on a landing while the compare it was for still differed; its tests were green both times.
+- **Fix:** A done-condition run on the landed tree before the close; at hand-in, a new test class must fail without the lane's other changes.
+
+### P-478 — hand-backs and holds carried no cause · fixed (3.4.0, 340t2, behind STUDIO_FAILURE_CLASS)
+- **Evidence:** 470 of 479 hand-backs in a week gave none; sorting them by keywords in the notes put a third in the wrong class.
+- **Fix:** Six classes written at the source; `failureClass()` for old logs classes 132 of 138 train holds and drops of that week.
+
+### P-479 — operator basics: a wind-down also stopped trains, a busy log hid the overseer, nothing said that nothing landed · fixed (3.4.0, 340u2 and 340l, behind STUDIO_OPS_BASICS and STUDIO_CLAIM_WIDTH)
+- **Evidence:** Nothing landed for about 21 hours unreported; the "silent" notice read only the last 5,000 events; an agent claimed an engine repo's asset root.
+- **Fix:** A spin-down in its own record, a usage line, a time-window read, a landing-gap alert, a two-figure land estimate, and a width rule for claims.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
