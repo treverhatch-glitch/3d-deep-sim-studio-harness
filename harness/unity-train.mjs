@@ -35,6 +35,7 @@ import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
 import { parallelState, parallelUse, parallelLine, runGateChild } from './engine-gates.mjs';
 import { engineSlotsAt, heavySlotsAt, floorFree } from './heavy.mjs';
+import { landCap } from './heavy-jobs.mjs';
 import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { studioZone } from './autonomy.mjs';
@@ -779,7 +780,8 @@ export function parallelNow(root, engine, cfg = {}, env = process.env) {
     const profile = rigLive(env) ? machineProfile(root, { env }) : null;
     const es = engineSlotsAt(root, env, { engine, ...(profile ? { profile } : {}) });
     const kind = engineTarget(engine, { root })?.heavyKind || 'heavy';
-    const caps = [maxConcurrent(kind, { root, env }), maxConcurrent(capGroup(kind), { root, env })].filter((x) => Number.isFinite(x));
+    const lc = landCap(root, engine, kind, { env });
+    const caps = (lc ? [lc] : [maxConcurrent(kind, { root, env }), maxConcurrent(capGroup(kind), { root, env })]).filter((x) => Number.isFinite(x));
     const slots = Math.min(es > 0 ? es : Infinity, heavySlotsAt(root, env, profile), ...caps);
     const needGb = 2 * (Number(engineFloor(engine, { env, root }).gb) || 0);
     admit = { slots, needGb, freeGb: floorFree(needGb, { env, ...(profile ? { profile } : {}) }).freeGb };

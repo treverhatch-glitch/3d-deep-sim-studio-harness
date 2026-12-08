@@ -10,12 +10,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { heavyDir, floorFree, trainBusy, heavyHolders, stopHeavy, stopRefusal, killHolderTree } from './heavy.mjs';
-import { claimOf, JOB_KINDS, totalRamGb, reserveGb, scanFreeGb, rigEngineSlots } from './heavy-budget.mjs';
+import { claimOf, JOB_KINDS, totalRamGb, reserveGb, scanFreeGb, rigEngineSlots, rigLive, capGroup, capSet } from './heavy-budget.mjs';
 import { studioKinds, recordPeak } from './heavy-kinds.mjs';
 import { engineNames, engineFloor, expectedMinutes, engineTarget } from './engine-tracks.mjs';
 import { gateCopies } from './engine-gates.mjs';
 import { diskBudget } from './machine.mjs';
-import { machineCfg, readRun, summarize, liveRuns, foldRuns, kindCost, landP90 } from './run-cost.mjs';
+import { machineCfg, readRun, summarize, liveRuns, foldRuns, kindCost, landP90, landNeed } from './run-cost.mjs';
 import { floorGbOf } from './rules-parts.mjs';
 import { startSampler } from './run-sampler.mjs';
 import { pidAlive, spawnedIdentity } from './proc-identity.mjs';
@@ -67,10 +67,18 @@ export function playHold(root, needGb, { env = process.env, profile = null, rese
   const l = [...lands].sort((a, b) => b.growGb - a.growGb)[0];
   return { area: 'land', why: `waiting for RAM: the ${l.engine} land run in its Play Mode stage (${l.kind}) holds ${l.nowGb} GB and its ${l.measured ? 'measured peak' : 'floor'} is ${l.peakGb} GB, ${grow} GB still to come; this job (${r1(Number(needGb) || 0)} GB) would leave ${left} GB of ${r1(head)} GB, under the ${r1(reserve)} GB reserve plus that (STUDIO_RIG_LIVE)` };
 }
-/** Engine land runs at once on this machine (heavy-budget.mjs rigEngineSlots): its headroom, one run's need, its gate copies. */
+/**
+ * The one-editor cap for an engine's land runs (the "unity" group) under STUDIO_RIG_LIVE: its gate copies, each its own
+ * project folder; null (the kind's cap stands) with the switch off, another group, or a cap someone set.
+ */
+export function landCap(root, engine, kind, { env = process.env } = {}) {
+  if (!rigLive(env) || capGroup(kind) !== 'unity' || capSet(kind, { root, env }) || capSet('unity', { root, env })) return null;
+  return gateCopies(engineTarget(engine, { root })?.cfg || {});
+}
+/** Engine land runs at once (heavy-budget.mjs rigEngineSlots): headroom, one run's need (a floor set to 0 still has a measure), gate copies. */
 export function landFit(root, engine, { env = process.env, profile = null } = {}) {
   const t = engineTarget(engine, { root });
-  const needGb = engineHold(engine, { root, env, profile }).gb || t?.rig?.ramGb || 0;
+  const needGb = engineHold(engine, { root, env, profile }).gb || landNeed(engine, null, { root, env })?.gb || t?.rig?.ramGb || 0;
   return rigEngineSlots({ headroomGb: scanFreeGb(profile), reserveGb: reserveGb(profile, env), needGb, gates: gateCopies(t?.cfg || {}) });
 }
 

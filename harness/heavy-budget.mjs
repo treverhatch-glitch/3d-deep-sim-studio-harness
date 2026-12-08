@@ -104,6 +104,12 @@ export function maxConcurrent(kind, { root = process.cwd(), env = process.env } 
   const n = Math.floor(Number(raw));
   return Number.isFinite(n) && n > 0 ? n : null;
 }
+/** 3.41 (c): did someone set the cap of `kind` (STUDIO_HEAVY_MAX_<KIND>, or "maxConcurrent" in studio/machine-budget.json)? */
+export function capSet(kind, { root = process.cwd(), env = process.env } = {}) {
+  const v = env[`STUDIO_HEAVY_MAX_${String(kind).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`];
+  const cfg = budgetConfig(root).maxConcurrent;
+  return (v !== undefined && v !== '') || Boolean(cfg && typeof cfg === 'object' && kind in cfg);
+}
 export const WORKER_GB = (env = process.env) => Math.max(0.05, num(env.STUDIO_TEST_WORKER_GB, 0.45));
 
 /** Every Unity editor kind (unity, unity-bake, unity-visual: the "unity" cap group). */

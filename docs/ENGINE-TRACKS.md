@@ -432,7 +432,9 @@ What a land HOLDS for others (the Line Producer's engine hold, the train-first c
 - Engine land runs at once. With `STUDIO_ENGINE_SLOTS` unset the engine line is what fits: (live headroom minus
   `STUDIO_RESERVE_RAM_GB`) divided by one land run's need, at least 1, never more than the gate copies (2 with a usable
   second gate, else 1). A set `STUDIO_ENGINE_SLOTS` still wins. Two runs at once still need everything `parallelUse`
-  asks for, and a Unity land still has the Unity cap (`STUDIO_HEAVY_MAX_UNITY`, 1).
+  asks for. The one-editor cap on Unity land runs becomes the gate copies, since each copy is its own project folder.
+  Any other Unity editor (a bake, a graphics run, a builder's own editor in its lane) still runs alone: a land run
+  waits for it, and it waits for a land run. A set `STUDIO_HEAVY_MAX_UNITY` (or `maxConcurrent`) still wins.
 - A running Play Mode stage is kept whole. While a land run of a Play Mode kind runs, a new heavy job starts only if
   the headroom less its need still holds the reserve plus what that run has yet to grow to its measured peak. Else
   it waits like any refused claim. The supervisor's session cap counts the same amount.

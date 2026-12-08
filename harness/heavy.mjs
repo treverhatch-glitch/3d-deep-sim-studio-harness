@@ -25,7 +25,7 @@ import { parseStudioEnv } from './dotenv.mjs';
 import { JOB_KINDS, machineProfile, slotsFor, budgetState, jobClaim, admit, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom, rigLive } from './heavy-budget.mjs';
 import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
-import { studioHold, playHold, landFit, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
+import { studioHold, playHold, landFit, landCap, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
 import { kindNeed, peaksOf } from './heavy-kinds.mjs';
 import { numPos, argAfterOf, isOff as off, num, minutesOf as mins } from './helpers.mjs';
 
@@ -615,7 +615,12 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       // A flake triager's quiet re-run is running: nothing but a landing starts (any class: quiet means quiet).
       if (!gameLanding) { const qh = quietHolding(root, engine ? { skipTags: ['engine-land'] } : {}); if (qh) ahead.push({ pid: qh.pid || 0, label: `${qh.tag ? `${qh.why || 'a quiet hold'}${qh.owner ? ` (${qh.owner})` : ''}` : `a flake check's quiet re-run${qh.file ? ` of ${qh.file}` : ''}${qh.owner ? ` by ${qh.owner}` : ''}`} holds new heavy work back until it ends (at most until ${new Date(Number(qh.until)).toISOString().slice(11, 19)} UTC, STUDIO_FLAKE_HOLD_MIN)`, landing: true, hold: true }); }
       // Measured: the claim's RAM and CPU areas and the floors give way to the measured need; the rest of admit stays.
-      adm = ahead.length ? { ok: false, area: 'queue', line: '' } : admit(md?.decided ? { ...claim, ramGb: 0, cpuThreads: 0 } : claim, state, { slots: n, holders, kindMax: studio ? studio.max : maxConcurrent(claim.kind, { root, env }), groupMax: maxConcurrent(capGroup(claim.kind), { root, env }), engineSlots });
+      // 3.41 (c) STUDIO_RIG_LIVE: a land run's one-editor cap is its engine's gate copies (heavy-jobs.mjs landCap); any other
+      // editor of the group still runs alone, so a land waits for one and one waits for a land (kindMax 1 below).
+      const lc = claim.engine ? landCap(root, engine, claim.kind, { env }) : null;
+      const grp = lc ? holders.filter((h) => capGroup(claimOf(h).kind) === capGroup(claim.kind)) : [];
+      const lcLine = lc && (grp.some((h) => !claimOf(h).engine) || grp.length >= lc) ? `waiting: ${grp.length} ${capGroup(claim.kind)} job${grp.length === 1 ? '' : 's'} already running (max ${lc} land runs, one per gate copy, and none beside another editor; STUDIO_RIG_LIVE)` : '';
+      adm = ahead.length ? { ok: false, area: 'queue', line: '' } : lcLine ? { ok: false, area: 'kind', line: lcLine } : admit(md?.decided ? { ...claim, ramGb: 0, cpuThreads: 0 } : claim, state, { slots: n, holders, kindMax: lc ? null : studio ? studio.max : maxConcurrent(claim.kind, { root, env }), groupMax: lc ? null : maxConcurrent(capGroup(claim.kind), { root, env }), engineSlots });
       if (studio && adm.ok) { const sh = studioHold(root, studio, { env, holders, freemem, profile }); if (sh) adm = { ok: false, area: sh.area, line: sh.why }; }
       // 3.41 (c) STUDIO_RIG_LIVE: a running Play Mode land run is kept whole (heavy-jobs.mjs playHold); it waits as a refused claim does.
       if (adm.ok && profile && rigLive(env)) { const ph = playHold(root, md?.decided ? md.needGb : claim.ramGb, { env, profile, reserve: state.reserveGb }); if (ph) adm = { ok: false, area: ph.area, line: ph.why }; }
