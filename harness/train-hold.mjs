@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson, sleepMs } from './fsafe.mjs';
-import { hhmmUtc, parseUntil as parseWhen } from './helpers.mjs';
+import { hhmmUtc, isOn, parseUntil as parseWhen } from './helpers.mjs';
 
 const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
 export const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
@@ -90,6 +90,26 @@ export async function releaseLane(root, { task, by = '', env = process.env } = {
   if (t.ownRed?.decided && !t.ownRed.alone) { try { (await import('./unity-train.mjs')).clearAlone(root, task, t.engine || 'unity'); } catch { /* the hold is released */ } }
   try { emitEvent({ type: 'task.train.release', agent: who, task, to: 'producer', status: 'ok', msg: `${who} released ${task} from its train hold (set by ${t.by}${t.why ? `: ${t.why}` : ''}): the next train takes it`, meta: { engine: t.engine || null } }); } catch { /* the release stands */ }
   return { ok: true, message: `${task} is released: the next train takes it.` };
+}
+
+/**
+ * 3.40 (s2) `train unalone`: takes back a land-alone mark the train set (the queue entry's aloneBy 'train'), never a
+ * person's (--alone, the task's record, a decision) nor a hold. A person's own terminal or the owner's stand-in only.
+ */
+export async function unaloneLane(root, { task, engine = 'unity', by = '', why = '', env = process.env } = {}) {
+  const who = String(by || '').trim().slice(0, 60);
+  const reason = String(why || '').trim().slice(0, 300);
+  if (!isOn(env.STUDIO_STORM_GUARD)) return { ok: false, message: 'train unalone needs STUDIO_STORM_GUARD=on; nothing was changed.' };
+  if (!task || !who || !reason) return { ok: false, message: 'Usage: npm run task -- train unalone <TASK_ID> --by <name> --why "<text>" [--engine <x>].' };
+  const tr = await import('./train.mjs');
+  const no = tr.standInReleases(root, { by: who, env }) ? '' : tr.releaseRefusal({ by: who, permission: '', env });
+  if (no) return { ok: false, message: `${no.replace(/\s*Landing a tier-C.*$/s, '')} Only a person in their own terminal, or the owner's stand-in, takes back a train's land-alone mark; nothing was changed.` };
+  const ut = await import('./unity-train.mjs');
+  const e = ut.readUnityQueue(root, engine).find((x) => x.task === task);
+  if (!e?.alone) return { ok: false, message: `${task} is ${e ? 'not marked to land alone' : `not queued for the ${engine} train`}, so nothing was changed.` };
+  if (e.aloneBy !== 'train' || !ut.clearAlone(root, task, engine, (x) => x.aloneBy === 'train')) return { ok: false, message: `${task}'s land-alone mark was not set by the train (a person's --alone, the task's own record, a decision, or a mark that does not record who set it): train unalone takes back only the train's own marks; nothing was changed.` };
+  try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train unalone', subject: task, by: who, as: dl.asCaller(null, env), why: reason, evidence: `the ${engine} train's land-alone mark taken back; holds untouched`, root }); } catch { /* the queue is the record */ }
+  return { ok: true, message: `${task} no longer lands alone: the next ${engine} train may batch it${heldAt(root, task) ? ` once its hold is lifted (${heldAt(root, task)})` : ''}.` };
 }
 
 /** Clear the holds whose --until has passed, one task.train.hold_lifted event each. Returns the tasks. */
