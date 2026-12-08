@@ -102,12 +102,19 @@
       "bytes": 4957
     },
     "role-brief:builder": {
-      "words": 798,
-      "bytes": 5834
+      "words": 800,
+      "bytes": 7000,
+      "fixed": true
     },
     "studio/CURRENT_TASK.md": {
-      "words": 52,
-      "bytes": 392
+      "words": 120,
+      "bytes": 1200,
+      "fixed": true
+    },
+    "studio/PITFALLS.md": {
+      "words": 2000,
+      "bytes": 12500,
+      "fixed": true
     },
     "studio/roles/art-director.md": {
       "words": 168,

@@ -41,6 +41,11 @@ export async function selftest340O({ dir, report, tmpRoot }) {
   const made = check(['--update']);
   const base = fs.existsSync(rel('studio', 'brief-ceilings.json')) ? rd('studio/brief-ceilings.json') : '';
 
+  // The copy has no .git: one of its own, so "committed" means the ceilings file as --update found it.
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: dir, encoding: 'utf8', windowsHide: true });
+  git('init', '-q'); git('add', 'studio/brief-ceilings.json'); git('commit', '-qm', 'ceilings');
+  const setBase = (text) => { fs.writeFileSync(rel('studio', 'brief-ceilings.json'), text); git('add', 'studio/brief-ceilings.json'); git('commit', '-qm', 'ceilings again'); };
+
   // ---- o1: a file over its ceiling fails the check and names it ----
   await guard('3.40 (o1) with the switch on, a ceilings file made by --update passes the check, and a role file grown past its ceiling fails it, naming the file (fails before this change: no check)', () => {
     const ok0 = check([]);
@@ -89,9 +94,31 @@ export async function selftest340O({ dir, report, tmpRoot }) {
     const bUp = check(['--update']);
     const bAfter = check([]);
     restore(); fs.writeFileSync(rel('studio', 'brief-ceilings.json'), base);
+    const grown = rd('studio/roles/builder.md');
+    put('studio/roles/builder.md', `${grown}\n${'more words to hide. '.repeat(30)}\n`);
+    const j = JSON.parse(base); j.ceilings['studio/roles/builder.md'].fixed = true;
+    fs.writeFileSync(rel('studio', 'brief-ceilings.json'), JSON.stringify(j, null, 2));
+    const c = check(['--update']);
+    restore(); fs.writeFileSync(rel('studio', 'brief-ceilings.json'), base);
     const listed = (t) => JSON.stringify(ceilingsOf()).includes(t);
-    return [a.status === 1 && /studio\/EXTRA\.md/.test(said(a)) && aAfter.status === 1 && b.status === 1 && /studio\/roles\/builder-more\.md/.test(said(b)) && bAfter.status === 1 && !listed('EXTRA.md') && !listed('builder-more'),
-      `import ${a.status} ${said(a).slice(0, 300)} update ${aUp.status} after ${aAfter.status} | role ${b.status} ${said(b).slice(0, 300)} update ${bUp.status} after ${bAfter.status}`];
+    return [a.status === 1 && /studio\/EXTRA\.md/.test(said(a)) && aAfter.status === 1 && b.status === 1 && /studio\/roles\/builder-more\.md/.test(said(b)) && bAfter.status === 1 && !listed('EXTRA.md') && !listed('builder-more') && c.status === 1 && /fixed/.test(said(c)) && /studio\/roles\/builder\.md/.test(said(c)),
+      `import ${a.status} ${said(a).slice(0, 300)} update ${aUp.status} after ${aAfter.status} | role ${b.status} ${said(b).slice(0, 300)} update ${bUp.status} after ${bAfter.status} | fixed by hand ${c.status} ${said(c).slice(0, 300)}`];
+  });
+
+  // ---- o5: a fixed entry is never lowered by --update and still fails when over ----
+  await guard('3.40 (o5) an entry marked "fixed" (a file the harness rewrites) keeps its hand-set ceiling through --update when the file is smaller, and still fails the check once the file is over it (fails before this change: no fixed entries, the ceiling was lowered)', () => {
+    const j = JSON.parse(base);
+    const cur = j.ceilings['studio/roles/builder.md'];
+    const fixedCap = { words: cur.words + 40, bytes: cur.bytes + 400, fixed: true };
+    j.ceilings['studio/roles/builder.md'] = fixedCap;
+    setBase(JSON.stringify(j, null, 2));
+    const up = check(['--update']);
+    const kept = JSON.stringify(ceilingsOf()['studio/roles/builder.md']) === JSON.stringify(fixedCap);
+    const okNow = check([]);
+    put('studio/roles/builder.md', `${rd('studio/roles/builder.md')}\n${'x '.repeat(80)}\n`);
+    const r = check([]);
+    restore(); setBase(base);
+    return [up.status === 0 && kept && okNow.status === 0 && r.status === 1 && /studio\/roles\/builder\.md/.test(said(r)), `update ${up.status} ${said(up).slice(0, 200)} kept ${kept} clean ${okNow.status} over ${r.status} ${said(r).slice(0, 300)}`];
   });
 
   // ---- the cut brief: a fixture studio folder whose sources overfill the brief ----
