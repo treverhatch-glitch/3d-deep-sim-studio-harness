@@ -248,7 +248,7 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
     const tip = g(w.GW, 'rev-parse', 'HEAD').stdout.trim();
     const code = (at) => `import { liftBaseRed } from ${u('harness/unity-train.mjs')};
 console.log(JSON.stringify(typeof liftBaseRed === 'function' ? liftBaseRed(process.cwd(), 'unity', { tests: [${JSON.stringify(BASE)}], at: ${JSON.stringify(at)}, head: ${JSON.stringify(tip)}, task: null, target: 'port/main', train: 't' }) : 'none'));`;
-    const call = (name, at) => { const f = path.join(S, `.probe-340j-${name}.mjs`); fs.writeFileSync(f, code(at)); const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, env: envOf({ STUDIO_BASE_RED: 'on' }), encoding: 'utf8', timeout: 60000 }); return lastJson(r.stdout); };
+    const call = (name, at) => { const f = path.join(S, `.probe-340j-${name}.mjs`); fs.writeFileSync(f, code(at)); const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, env: envOf({ STUDIO_BASE_RED: 'on' }), encoding: 'utf8', timeout: 60000 }); try { return JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch { return { _raw: String(r.stdout || r.stderr).slice(-600) }; } };
     const old = call('bi2a', 'f'.repeat(40));
     const heldOld = held.every((x) => Boolean(holds()[x]?.trainHold));
     const now = call('bi2b', tip);

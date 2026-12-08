@@ -5,6 +5,7 @@
  *   bisectPlan   the steps nextStep takes for made-up outcomes (`unity-train.mjs bisect-plan`)
  *   ownVerdict   3.30: which lanes own a red's failing tests ({ unique, lanes, leave, byOwner })
  *   stackOwners  3.31: the lane that alone changes a file a failure's own text names
+ *   sameTree     3.40 (j): whether a by-name landing retry would land the tree a complete run tested
  * harness/unity-train.mjs runs the steps; qa/selftest-286b.mjs, -296b, -320t and -330t check them directly.
  */
 import { PLAY_FILTER_SAFE } from './engine-rules.mjs';
@@ -14,6 +15,9 @@ export function retryNames(failures = []) {
   if (!names.length || names.length > 50) return null;
   return names.every((n) => !n.includes(';') && PLAY_FILTER_SAFE.test(n)) ? names : null;
 }
+
+/** 3.40 (j): two git trees are the same only when both are tree ids and equal (empty, missing or unreadable: not the same). */
+export const sameTree = (a, b) => /^[0-9a-f]{40,64}$/.test(String(a ?? '')) && a === b;
 
 /** 3.31: the most failing tests whose owners are looked for; a red with more is never judged by ownership. */
 export const OWN_CAP = 200;

@@ -654,6 +654,20 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   tell (an error, a refusal, names not safe on a command line) is not a verdict: blame goes on. A land script that
   does not know `STUDIO_LAND_PROBE` gets a branch that is the target itself, so landing it merges nothing; if that
   script commits its own record of the run, the result still counts (2.86.1, below).
+- **A retry by name lands only a tested tree (3.40, `STUDIO_RETRY_SAME_TREE`, off by default).** A retry after a red
+  runs only the failing tests by name and lands. With `STUDIO_RETRY_SAME_TREE=on`, each complete land run of a train
+  records the tree it tested (the target plus the lanes, merged as the land command gets them). A step that would land
+  by name (the stage retry, the flaky retry, the quiet time-out retry, a known-red run with names) lands only when it
+  would land that same tree. When the target moved or a lane's head changed since, or no tree is on record, the step
+  is a complete land run instead; the log and `task.train.<x>.retry_complete` say why in one line. The record is kept
+  in the train only: it never makes a tree green for anything else. Off: as before.
+- **A train's own hold lifts when the target alone is red (3.40, `STUDIO_BASE_RED`, off by default).** With
+  `STUDIO_BASE_RED=on`, a lane the train holds because its own test is red with the batch keeps that test's name on
+  its hold. When a run of the target alone at its current head is red on tests (the check before blame, a probe, a
+  probe recorded at this head, the daily full run), every such train hold whose tests are all among them is lifted:
+  one `task.train.release` per lane says "the test is red on <target> alone (fix task <id>)", and the lane is queued as
+  before the hold. A person's or a decision's hold is never touched, nor a hold with a test green on the target. A
+  lifted lane is not landed by the lift: it goes through a whole train. Off: holds stay until a person lifts them.
 - **Tests known red on the target (2.86, off by default).** With `engines.<x>.knownRedHours` above 0 (the studio's
   choice, in its protected game file), the names of listed flaky tests that a probe found red on the target alone in
   that many hours go to the land script in `STUDIO_LAND_KNOWN_RED`; a script that honours it lands the batch when
