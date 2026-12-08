@@ -5903,6 +5903,14 @@ if (inShard('selftest-340n')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (j): a by-name landing retry lands only the tree the last complete run tested; the train's own holds lift on a target red alone.
+if (inShard('selftest-340j')) {
+  const dir = copyRepo();
+  const { selftest340J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340j.mjs')).href);
+  await selftest340J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
