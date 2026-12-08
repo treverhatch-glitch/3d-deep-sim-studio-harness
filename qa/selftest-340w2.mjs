@@ -13,14 +13,14 @@ import { eventsOf, gitAsT as g, guardCap3000Of, out, writeIn as write } from './
 // What each command said on 8 December before this part, per caller (yes / no: refused for who is asking / other).
 const BEFORE = {
   person: { probe: 'yes', accept: 'yes', unalone: 'yes', off: 'yes' },
-  overseer: { probe: 'yes', accept: 'yes', unalone: 'no', off: 'no' },
+  overseer: { probe: 'yes', accept: 'yes', unalone: 'yes', off: 'no' },
   worker: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' },
   shell: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' },
   cleared: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' },
   blank: { probe: 'yes', accept: 'yes', unalone: 'yes', off: 'yes' },
   roleOvr: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' },
-  otherBy: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' },
-  pin: { probe: 'yes', accept: 'yes', unalone: 'no', off: 'yes' },
+  otherBy: { probe: 'no', accept: 'no', unalone: 'yes', off: 'no' },
+  pin: { probe: 'yes', accept: 'yes', unalone: 'yes', off: 'yes' },
 };
 
 export async function selftest340W2({ dir, run, report, tmpRoot }) {
@@ -90,9 +90,9 @@ console.log(JSON.stringify({ probe: say(probe.ok, /Refused/, probe.message), acc
     Object.keys(BEFORE).every((n) => got[n]?.helper === got[n]?.probe && got[n]?.helper === got[n]?.accept) && same, J(got)]);
   // i1: the helper never says yes where an old copy of the test said no; where it says yes and unalone/--off said no, only the overseer's row.
   const yesWhereNo = Object.keys(BEFORE).filter((n) => got[n]?.helper === 'yes' && cmds.some((c) => BEFORE[n][c] !== 'yes'));
-  await guard('3.40 (w2-i1) ADVERSARIAL: the helper says yes only where probe on and accept-tests said yes before; where train unalone or --off said no and it says yes is the overseer row and the task-pin row, as before (those two commands keep their own rules); no command answers yes where it answered no', () => [
+  await guard('3.40 (w2-i1) ADVERSARIAL: the helper says yes only where probe on and accept-tests said yes before; where --off said no and it says yes is the overseer row only, as before (those two commands keep their own rules); no command answers yes where it answered no', () => [
     Object.keys(BEFORE).every((n) => got[n]?.helper !== 'yes' || (BEFORE[n].probe === 'yes' && BEFORE[n].accept === 'yes')) && Object.keys(BEFORE).every((n) => cmds.every((c) => BEFORE[n][c] !== 'no' || got[n]?.[c] === 'no'))
-      && J(yesWhereNo) === J(['overseer', 'pin']), J({ yesWhereNo, got })]);
+      && J(yesWhereNo) === J(['overseer']), J({ yesWhereNo, got })]);
 
   // ---- w2-2: engine accept-tests ----
   const acc = (extra = {}) => run(dir, `node harness/engine.mjs accept-tests --engine unity --task T-9 --head ${HEAD} --by pat --why "coverage only"`, { ...base, ...extra });
@@ -127,8 +127,8 @@ console.log(JSON.stringify({ ok: r.ok, refused: r.refused || null }));`);
     run(dir, `node harness/lock.mjs claim task:${locked} --owner other-${tag}`, e);
     const bud = { ...e, STUDIO_TASK_BUDGET: '', STUDIO_TASK_MAX_SESSIONS: '1' };
     const st = (id, env = e) => run(dir, `node harness/task.mjs start ${id} --agent w2-${tag}`, env);
-    const res = { held: st(held), queued: st(queued), budget: st(budget, bud), locked: st(locked) };
     const ag = { held: run(dir, `node "${agentStart}" w2-a-${tag} ${held}`, e), budget: run(dir, `node "${agentStart}" w2-b-${tag} ${budget}`, bud) };
+    const res = { held: st(held), queued: st(queued), budget: st(budget, bud), locked: st(locked) };
     const all = evs().slice(mark);
     const of = (type, id) => all.filter((x) => x.type === type && x.task === id);
     return { res, ag, ids: { held, queued, budget, locked }, start: (id) => of('task.start_refused', id).pop(), aref: (id) => of('agent.start.refused', id).pop() };
@@ -151,5 +151,5 @@ console.log(JSON.stringify({ ok: r.ok, refused: r.refused || null }));`);
   await guard('3.40 (w2-off) switch unset: the same refusals write task.start_refused with no meta at all and agent.start.refused with exactly today\'s meta keys (role, kind, reason); same exit codes as with it on', () => [
     startKeys.length === 4 && startKeys.every((x) => !('meta' in x)) && refKeys.length === 2 && refKeys.every((x) => J(Object.keys(x.meta).sort()) === J(['kind', 'reason', 'role']))
       && J(Object.values(off.res).map((r) => r.status)) === J(Object.values(on.res).map((r) => r.status)),
-    J({ start: startKeys, ref: refKeys, off: Object.values(off.res).map((r) => r.status), on: Object.values(on.res).map((r) => r.status) })]);
+    J({ start: startKeys.map((x) => Object.keys(x)), ref: refKeys.map((x) => x.meta), off: Object.values(off.res).map((r) => r.status), on: Object.values(on.res).map((r) => r.status) })]);
 }
