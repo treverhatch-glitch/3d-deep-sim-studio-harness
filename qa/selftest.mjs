@@ -5872,6 +5872,14 @@ if (inShard('selftest-340x')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (l): STUDIO_CLAIM_WIDTH: a path claim on a repo's top-level folder or on a folder of over 50 tracked files is refused.
+if (inShard('selftest-340l')) {
+  const dir = copyRepo();
+  const { selftest340L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340l.mjs')).href);
+  await selftest340L({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

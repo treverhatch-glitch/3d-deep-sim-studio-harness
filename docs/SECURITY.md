@@ -172,6 +172,11 @@ always passes, a special case in game code, tests outside the usual names.
   it starts without the lock) unless a person kept it wide: `task add ... --lane <folder> --wide "<why>" --by <name>` or
   `npm run task -- lane <ID> <folder> --wide "<why>" --by <name>` (never an agent's name). Narrow one with
   `npm run task -- lane <ID> <files> --by <you>`.
+- `STUDIO_CLAIM_WIDTH=on` (3.4.0, default off): a `path:` claim by anyone is too wide, and refused as a whole-folder claim is
+  (`too-wide`, `--wide` as above), when it names a top-level folder of any repo the studio works in (this checkout, or an engine's
+  own repo from `engines` in `studio/game.json` or `engine/<game>/engine.json`), read from that repo's own tree, or a folder at any
+  depth with more than `STUDIO_LOCK_MAX_FILES` (50) tracked files. The refusal names the folder's largest child. The path is
+  resolved first, so `./`, backslashes, case, a trailing slash and `..` change nothing. A claim granted before stays until released.
 - In a lane copy another agent's path lock is a note at commit, not a refusal; overlaps are caught when the lane lands. A lock in
   the lane's own name refuses. A merge commit is judged only on what it does not take unchanged from the merged branch.
 - A note folder (`STUDIO_LOCK_NOTE_DIRS`, default `studio/reviews`; `off` for none): claiming the whole folder by hand is refused,
