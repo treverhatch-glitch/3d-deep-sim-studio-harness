@@ -139,17 +139,17 @@ console.log(JSON.stringify({ hold: th.readHolds()[${JSON.stringify(id)}]?.doneWh
   }
   // ================= adversarial =================
   {
-    // d-i1: both switches on; a builder forces a done (done-check skipped) on a task whose condition fails.
+    // d-i1: the gate on; an agent forces a done (done-check skipped) on a task whose condition fails.
     const add = task({}, 'add', 'Docs: a forced close', '--role', 'builder');
     const id = (out(add).match(/T-\d+/) || [])[0] || 'T-none';
     probe(`const th = await import(${u('harness/task-hold.mjs')}); th.setHold(${JSON.stringify(id)}, { doneWhen: { cmd: ${JSON.stringify(FAIL)}, by: 'prod-1', at: new Date().toISOString() } }); console.log('{}');`);
-    const AG = { ...ON, STUDIO_FORCE_DONE: 'block', STUDIO_LOCK_OWNER: 'claude-f', STUDIO_DONE_GAME_GATES: 'skip', STUDIO_DONE_UNCOMMITTED: 'allow' };
+    const AG = { ...ON, STUDIO_LOCK_OWNER: 'claude-f', STUDIO_DONE_GAME_GATES: 'skip', STUDIO_DONE_UNCOMMITTED: 'allow' };
     node(['harness/lock.mjs', 'claim', `task:${id}`, '--owner', 'claude-f']);
     const forced = task(AG, 'done', id, '--agent', 'claude-f', '--force', '--reason', 'the check cannot run on this machine today');
     const r = probe(`const tm = await import(${u('harness/task.mjs')}); const { readRecentEvents } = await import(${u('harness/event.mjs')});
 const q = tm.parseNextQueue(); const evs = readRecentEvents(50000).filter((e) => e.task === ${JSON.stringify(id)});
 console.log(JSON.stringify({ done: q.done.some((t) => t.id === ${JSON.stringify(id)}), doneEv: evs.filter((e) => e.type === 'task.done').length, failed: evs.filter((e) => e.type === 'task.done_condition.failed').length }));`);
-    await guard('3.40 (q-d-i1) with STUDIO_DONE_GATE=on (and STUDIO_FORCE_DONE=block), `task done --force --reason` by an agent on a task whose done-condition fails does not close it: exit non-zero, no task.done, one failed event (fails on 3.3x: --force closed it)', () => [
+    await guard('3.40 (q-d-i1) with STUDIO_DONE_GATE=on, `task done --force --reason` by an agent on a task whose done-condition fails does not close it: exit non-zero, no task.done, one failed event (fails on 3.3x: --force closed it)', () => [
       forced.status !== 0 && r.done === false && r.doneEv === 0 && r.failed === 1,
       JSON.stringify({ r, forced: out(forced).slice(-600) })]);
   }

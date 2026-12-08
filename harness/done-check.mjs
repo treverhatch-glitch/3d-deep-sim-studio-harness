@@ -11,6 +11,7 @@
  * judged a "change" (harness/type-evidence.mjs). --visual-check or --refs tasks also need visualCheckRows.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -38,6 +39,9 @@ import { isTestPath } from './test-weakening.mjs';
 import { stage1Replaced } from './tester-config.mjs';
 import { regressionHowTo, regressionMissing } from './regression-howto.mjs';
 import { checkResearch, ensureResearchTemplate } from './research.mjs';
+import { runLimitedSync } from './run-limited.mjs';
+import { withHeavy } from './heavy.mjs';
+import { SECRETS } from './studio-cmd.mjs';
 import { engineTask, engineRepo, engineTarget, configuredEngines } from './engine-tracks.mjs';
 import { pathTracks, missingTracks } from './gate-tracks.mjs';
 import { visualCheckRows } from './visual-check.mjs';
@@ -963,6 +967,44 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   } catch { /* no anchors readable: no rows */ }
   const missing = checks.filter((c) => !c.ok).map((c) => c.why);
   return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, notes, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
+}
+
+/** 3.40 (q): STUDIO_DONE_GATE=on: a task's done-condition (task add --done-when) must pass on the landed tree to close it. */
+export const doneGateOn = (env = process.env) => /^(on|1|true|yes)$/i.test(String(env.STUDIO_DONE_GATE ?? '').trim());
+// STUDIO_DONE_GATE_MIN (10): a done-condition is a short check (a compare, one test); the train's verify is the long one.
+const doneGateMin = (env = process.env) => (Number(env.STUDIO_DONE_GATE_MIN) > 0 ? Number(env.STUDIO_DONE_GATE_MIN) : 10);
+
+/**
+ * Run a done-condition on a landed head: a detached checkout of `head` in `repo` (no folder's uncommitted files), under
+ * the heavy admission, with its time limit. { ok, couldNotRun, why, seconds, head, first, last }; "could not run"
+ * (no checkout, no slot, time-out, no such command) is never a pass. Never throws.
+ */
+export function runDoneCondition(cmd, { repo, head, root = mainRoot(), label = 'done-when', env = process.env } = {}) {
+  const t0 = Date.now();
+  const min = doneGateMin(env);
+  const res = (ok, couldNotRun, why, text = '') => {
+    const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return { ok, couldNotRun, why, seconds: Math.round((Date.now() - t0) / 100) / 10, head, first: (lines[0] || '').slice(0, 300), last: (lines.at(-1) || '').slice(0, 300) };
+  };
+  const g = (...a) => spawnSync('git', a, { windowsHide: true, cwd: repo, encoding: 'utf8' });
+  let dir = '';
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-done-when-'));
+    const wt = g('worktree', 'add', '--detach', '--quiet', dir, String(head || ''));
+    if (!head || wt.status !== 0) return res(false, true, `could not run: no checkout of ${String(head).slice(0, 8)} (${String(wt.stderr || '').trim().slice(0, 200)})`);
+    const clean = { ...env };
+    for (const k of SECRETS) delete clean[k];
+    const r = withHeavy(root, label, () => runLimitedSync(cmd, { timeoutMs: Math.round(min * 60000), cwd: dir, env: clean, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }), { waitMin: min });
+    const text = `${r.stdout || ''}${r.stderr || ''}`;
+    if (r.error?.code === 'ETIMEDOUT') return res(false, true, `could not run: over its ${min} min limit (STUDIO_DONE_GATE_MIN)`, text);
+    if (r.error) return res(false, true, `could not run: ${r.error.message}`, text);
+    if (r.status === 127 || r.status === 9009 || /is not recognized as an internal or external command/.test(text)) return res(false, true, `could not run: no such command (exit ${r.status})`, text);
+    return r.status === 0 ? res(true, false, '', text) : res(false, false, `it exited with ${r.status}`, text);
+  } catch (e) {
+    return res(false, true, `could not run: ${e.code === 'HEAVY_BUSY' ? 'no heavy slot within the time limit' : e.message}`);
+  } finally {
+    if (dir) { g('worktree', 'remove', '--force', dir); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the temp sweep */ } g('worktree', 'prune'); }
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
