@@ -140,7 +140,7 @@ const DIGEST = [
   ['held, parked or released', (e) => ['task.hold', 'task.held', 'task.unheld', 'task.unblocked'].includes(e.type)],
   ['asks', (e) => e.type === 'ask.open' || e.type === 'ask.answered'],
   ['a person\'s messages and decisions', (e) => e.type === 'inbound.message' || e.type === 'bible.signed' || e.type === 'bible.phase_override' || e.type === 'task.dev_yes' || (e.type === 'decision' && !PLANNER.test(String(e.agent || '')))],
-  ['tester and playtest findings', (e) => e.type === 'tester.report' || e.type === 'playtest.verdict'],
+  ['playtest findings', (e) => e.type === 'playtest.verdict'],
   ['red train or trunk', (e) => RED.test(e.type) || e.type === 'trunk.red'],
 ];
 

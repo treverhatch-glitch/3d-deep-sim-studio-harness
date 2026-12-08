@@ -6,9 +6,11 @@
 //  - a variant that differs in any token is its own export, never a flag on an existing one.
 
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { canonicalBytes } from '../harness/hash.mjs';
 
 // bound to task; the tests' local name: add
 export const addJsonOf = (task) => (title) => JSON.parse(task(`add "${title}" --role builder`).stdout).id;
@@ -185,3 +187,5 @@ export const untilWaitOf = (wait) => async (fn, ms) => { const t0 = Date.now(); 
 export const writeIn = (cwd, rel, text) => { fs.mkdirSync(path.dirname(path.join(cwd, rel)), { recursive: true }); fs.writeFileSync(path.join(cwd, rel), text); };
 // bound to dir; the tests' local name: w, write, writeIn
 export const writeInDirOf = (dir) => (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+// 3.40 (g): a studio/beta.json the owner key signed (with an owner key beta mode counts only signed); the tests' name: signedBeta
+export const signedBeta = (doc, privateKey) => ({ ...doc, signature: crypto.sign(null, Buffer.from(canonicalBytes(Object.fromEntries(['on', 'by', 'at', 'why', 'agents', 'roles'].map((k) => [k, doc[k]])))), privateKey).toString('base64') });

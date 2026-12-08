@@ -8,13 +8,13 @@
  * automatic start of an engine train waits engines.<x>.cancelGapMin (default 2) minutes (cancelGap).
  * 3.30: npm run task -- train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]: the
  * overseer's answer in a running train's window (engines.<x>.overseerWindowMin), one `decision` event; waitDecision.
- * 3.31: after the window `train decide` holds at once; --restart cancels (as `train cancel` may) and starts one new train.
+ * 3.31: after the window `train decide` holds at once; --restart cancels and starts one new train. 3.40: stale decisions.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson, sleepMs } from './fsafe.mjs';
-import { hhmmUtc, parseUntil as parseWhen } from './helpers.mjs';
+import { hhmmUtc, isOn, parseUntil as parseWhen } from './helpers.mjs';
 
 const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
 export const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
@@ -73,14 +73,44 @@ export const hasHold = (root, task) => Boolean(holdsAt(root)[task]?.trainHold);
 export async function releaseLane(root, { task, by = '', env = process.env } = {}) {
   const who = String(by || '').trim().slice(0, 60);
   if (!task || !who) return { ok: false, message: 'Usage: npm run task -- train release <TASK_ID> --by <name>.' };
+  const t = holdsAt(root)[task]?.trainHold;
+  // 3.40 (t): an owner-only hold (a weakened test in an engine repo) is released by the owner's key or a person's own terminal.
+  if (t?.ownerOnly) {
+    const tr = await import('./train.mjs');
+    const stand = tr.standInReleases(root, { by: who, env });
+    const refusal = stand ? `Refused: ${(await import('./owner-acts.mjs')).standInNeverWhy(`weakened tests in the engine repo: ${t.first || 'held for the owner'}`)}.` : tr.releaseRefusal({ by: who, permission: '', env });
+    if (refusal) return { ok: false, message: `${refusal} Nothing was released.` };
+  }
   const refused = await mayHold(who, env);
   if (refused) return { ok: false, message: refused };
-  const t = holdsAt(root)[task]?.trainHold;
   if (!t) return { ok: false, message: `${task} has no train hold, so nothing was changed.` };
   const { setHold } = await import('./task-hold.mjs');
   setHold(task, { trainHold: null });
+  // 3.40 (a): a decision's hold released as wrong takes its "land alone" mark with it (unless the lane was queued alone).
+  if (t.ownRed?.decided && !t.ownRed.alone) { try { (await import('./unity-train.mjs')).clearAlone(root, task, t.engine || 'unity'); } catch { /* the hold is released */ } }
   try { emitEvent({ type: 'task.train.release', agent: who, task, to: 'producer', status: 'ok', msg: `${who} released ${task} from its train hold (set by ${t.by}${t.why ? `: ${t.why}` : ''}): the next train takes it`, meta: { engine: t.engine || null } }); } catch { /* the release stands */ }
   return { ok: true, message: `${task} is released: the next train takes it.` };
+}
+
+/**
+ * 3.40 (s2) `train unalone`: takes back a land-alone mark the train set (the queue entry's aloneBy 'train'), never a
+ * person's (--alone, the task's record, a decision) nor a hold. A person's own terminal or the owner's stand-in only.
+ */
+export async function unaloneLane(root, { task, engine = 'unity', by = '', why = '', env = process.env } = {}) {
+  const who = String(by || '').trim().slice(0, 60);
+  const reason = String(why || '').trim().slice(0, 300);
+  if (!isOn(env.STUDIO_STORM_GUARD)) return { ok: false, message: 'train unalone needs STUDIO_STORM_GUARD=on; nothing was changed.' };
+  if (!task || !who || !reason) return { ok: false, message: 'Usage: npm run task -- train unalone <TASK_ID> --by <name> --why "<text>" [--engine <x>].' };
+  if (String(env.STUDIO_TASK_PIN || '').trim()) return { ok: false, message: 'Refused: a session pinned to a task is an agent. Only a person in their own terminal, or the owner\'s stand-in, takes back a train\'s land-alone mark; nothing was changed.' };
+  const tr = await import('./train.mjs');
+  const no = tr.standInReleases(root, { by: who, env }) ? '' : tr.releaseRefusal({ by: who, permission: '', env });
+  if (no) return { ok: false, message: `${no.replace(/\s*Landing a tier-C.*$/s, '')} Only a person in their own terminal, or the owner's stand-in, takes back a train's land-alone mark; nothing was changed.` };
+  const ut = await import('./unity-train.mjs');
+  const e = ut.readUnityQueue(root, engine).find((x) => x.task === task);
+  if (!e?.alone) return { ok: false, message: `${task} is ${e ? 'not marked to land alone' : `not queued for the ${engine} train`}, so nothing was changed.` };
+  if (e.aloneBy !== 'train' || !ut.clearAlone(root, task, engine, (x) => x.aloneBy === 'train')) return { ok: false, message: `${task}'s land-alone mark was not set by the train (a person's --alone, the task's own record, a decision, or a mark that does not record who set it): train unalone takes back only the train's own marks; nothing was changed.` };
+  try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train unalone', subject: task, by: who, as: dl.asCaller(null, env), why: reason, evidence: `the ${engine} train's land-alone mark taken back; holds untouched`, root }); } catch { /* the queue is the record */ }
+  return { ok: true, message: `${task} no longer lands alone: the next ${engine} train may batch it${heldAt(root, task) ? ` once its hold is lifted (${heldAt(root, task)})` : ''}.` };
 }
 
 /** Clear the holds whose --until has passed, one task.train.hold_lifted event each. Returns the tasks. */
@@ -116,18 +146,41 @@ export function windowOpen(root, engine, train, now = Date.now()) {
   return w?.train === train && Date.parse(w.until) > now ? w : null;
 }
 
-/** The running train polls the decision file (1 s) until `minutes` pass; a decision for `train` not yet taken is taken. The window record stands meanwhile. */
-export function waitDecision(root, engine, train, minutes, tests = []) {
+/**
+ * 3.40 (a): a decision for `train` that was never taken lapses once the train moves past its window: marked stale (never
+ * applied later), one task.train.<x>.decision_stale event naming who decided and why it lapsed. The decision, or null.
+ */
+export function staleDecision(root, engine, train, why) {
+  const d = readJson(decideFile(root, engine));
+  if (d?.train !== train || d.taken || d.stale) return null;
+  writeJson(decideFile(root, engine), { ...d, stale: { at: new Date().toISOString(), why } });
+  try { emitEvent({ type: `task.train.${engine}.decision_stale`, agent: d.by, to: 'producer', status: 'warn', msg: `train ${train}: ${d.by}'s decision (hold ${d.hold.join(', ')}${d.restart ? ', restart' : ''}) was not applied and never will be: ${why}`, meta: { train, by: d.by, hold: d.hold, restart: Boolean(d.restart), why } }); } catch { /* the file says it */ }
+  return d;
+}
+
+/**
+ * The running train polls the decision file (1 s) until `minutes` pass; a decision for `train` not yet taken is taken. The
+ * window record (its tests and lanes) stands meanwhile. 3.40 (a): one left from an earlier window, or one that names no lane
+ * of this window, is stale, not taken; so is one that comes in as the window closes.
+ */
+export function waitDecision(root, engine, train, minutes, tests = [], lanes = []) {
   const end = Date.now() + minutes * 60000;
-  writeJson(windowFile(root, engine), { train, until: new Date(end).toISOString(), tests });
+  staleDecision(root, engine, train, 'it was made in an earlier window, which the train had passed');
+  writeJson(windowFile(root, engine), { train, until: new Date(end).toISOString(), tests, lanes });
   try {
     for (;;) {
       const d = readJson(decideFile(root, engine));
-      if (d?.train === train && !d.taken) { writeJson(decideFile(root, engine), { ...d, taken: new Date().toISOString() }); return d; }
+      if (d?.train === train && !d.taken && !d.stale) {
+        if (lanes.length && !d.hold.some((t) => lanes.includes(t))) staleDecision(root, engine, train, `it names no lane of this window (${lanes.join(', ')})`);
+        else { writeJson(decideFile(root, engine), { ...d, taken: new Date().toISOString() }); return d; }
+      }
       if (Date.now() >= end) return null;
       sleepMs(Math.min(1000, end - Date.now()));
     }
-  } finally { try { fs.rmSync(windowFile(root, engine), { force: true }); } catch { /* until has passed anyway */ } }
+  } finally {
+    try { fs.rmSync(windowFile(root, engine), { force: true }); } catch { /* until has passed anyway */ }
+    staleDecision(root, engine, train, 'it came in as the window closed');
+  }
 }
 
 /** `train decide`: { ok, message }. In the window the train takes it; after it, this does the work (hold, and with --restart the cancel and a new train). */
@@ -142,9 +195,12 @@ export async function decideTrain(root, { train, hold = [], restart = false, by 
   const run = ut.runningUnityTrain(root, engine);
   const inRun = run?.id === train ? run.lanes || [] : [];
   const log = async (evidence) => { try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train decide', subject: train, by: who, as: dl.asCaller(null, env), why: reason, evidence: `${evidence} (${engine} train)`, root }); } catch { /* the file or the hold is the decision */ } };
-  if (windowOpen(root, engine, train) && run?.id === train) {
-    const out = ids.filter((t) => !inRun.includes(t));
-    if (out.length) return { ok: false, message: `${out.join(', ')} ${out.length === 1 ? 'is' : 'are'} not in train ${train} (${inRun.join(', ') || 'no lane'}), so nothing was decided.` };
+  const w = windowOpen(root, engine, train);
+  if (w && run?.id === train) {
+    // 3.40 (a): the window's own batch (a lane an earlier decision held has left it).
+    const inWin = Array.isArray(w.lanes) && w.lanes.length ? w.lanes : inRun;
+    const out = ids.filter((t) => !inWin.includes(t));
+    if (out.length) return { ok: false, message: `${out.join(', ')} ${out.length === 1 ? 'is' : 'are'} not in the batch of train ${train}'s open window (${inWin.join(', ') || 'no lane'}): a lane an earlier decision held has left it already, so nothing was decided.` };
     writeJson(decideFile(root, engine), { train, engine, hold: ids, restart: Boolean(restart), by: who, why: reason, at: new Date().toISOString() });
     await log(`hold ${ids.join(', ')}${restart ? '; restart' : ''}`);
     return { ok: true, message: `Train ${train} takes it at its next look (within a second while it waits): ${ids.join(', ')} held off trains and landing alone next time; ${restart ? 'the train ends and the rest start at once in a new train' : 'the rest go on in this train'}.` };
@@ -158,7 +214,7 @@ export async function decideTrain(root, { train, hold = [], restart = false, by 
     if (!may.ok) return { ok: false, message: `Not decided: --restart ends the train, and ${may.why}` };
   }
   const heads = new Map((ut.readUnityQueue(root, engine) || []).map((e) => [e.task, e.head]));
-  for (const t of ids) ut.holdOwnLane(root, engine, t, { why: `held by ${who}'s decision (train decide): ${reason}`, head: heads.get(t) || null, train });
+  for (const t of ids) ut.holdOwnLane(root, engine, t, { why: `held by ${who}'s decision (train decide): ${reason}`, head: heads.get(t) || null, train, decided: who });
   await log(`hold ${ids.join(', ')}${restart ? '; restart' : ''}; applied at once (window closed)`);
   const held = `${ids.join(', ')} held off trains and marked to land alone${ids.some((t) => !inRun.includes(t)) && run ? ` (${ids.filter((t) => !inRun.includes(t)).join(', ')} queued, not in train ${train})` : ''}`;
   const after = 'the window had closed, so nothing waited for the answer';
@@ -174,5 +230,5 @@ export async function decideTrain(root, { train, hold = [], restart = false, by 
 export function decideLine(root, engine, now = Date.now()) {
   const d = readJson(decideFile(root, engine));
   if (!d?.at || now - Date.parse(d.at) > 12 * 3600000) return '';
-  return `Overseer decision on train ${d.train} (${clock(d.at)}, by ${d.by}): hold ${d.hold.join(', ')}${d.restart ? ', restart' : ''}: ${d.why}; ${d.taken ? `taken at ${clock(d.taken)}` : 'not taken yet'}.`;
+  return `Overseer decision on train ${d.train} (${clock(d.at)}, by ${d.by}): hold ${d.hold.join(', ')}${d.restart ? ', restart' : ''}: ${d.why}; ${d.stale ? `STALE, never applied: ${d.stale.why}` : d.taken ? `taken at ${clock(d.taken)}` : 'not taken yet'}.`;
 }

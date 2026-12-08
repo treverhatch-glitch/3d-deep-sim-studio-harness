@@ -49,7 +49,25 @@ npm run studio:status
   agent tool works: the login job gets that terminal's PATH and HOME, and install warns when `claude --version` (or your
   tool) wouldn't be found.
 - `studio:start` is you choosing to run the studio, so it starts agents whatever `npm run mode -- autostart` says; that
-  switch is for the watcher's and supervisor passes' own starts (docs/PACE-AND-AGENTS.md).
+  switch is for the watcher's and supervisor passes' own starts (docs/PACE-AND-AGENTS.md). A wind-down is different: the
+  supervisor starts nothing while one is on, whoever started it.
+- **Operator basics** (3.40, `STUDIO_OPS_BASICS=on`; unset, none of this exists):
+  - `npm run studio:winddown -- --spin [--why "..."] --by <name>` is a spin-down: no new agent session starts (every
+    start, the supervisor's, `agent start`, the Director's, goes through `startAgent`, which refuses with `refused:
+    "spin-down"` and logs `agent.start.refused` once an hour per caller). Running sessions finish and trains keep
+    landing what is queued: it is its own file, `.studio/spin-down.json`, not the wind-down's. It stays until
+    `--off --by <name>`, which only a person or an agent on a person's permission may run, and `studio:start` or the
+    autostart setting do not lift it. A worker cannot start one. Events: `studio.spin_down`, `studio.spin_down_off`.
+  - `npm run status`, `train status` and the digest show one line, `usage: 83% of the window, resets 09:00 UTC`, when
+    the harness knows the figure (the one `STUDIO_USAGE_WINDDOWN_PCT` reads); none when it does not.
+  - The "silent since" notice (`watch.heartbeats`, docs/HEARTBEAT.md) looks back over the whole stale window by time,
+    so a busy log cannot push the overseer's last event out of view. Only the watched name's own events count.
+  - `STUDIO_LANDING_GAP_H` (12): lanes wait for an engine train and nothing landed for that many hours: one
+    `studio.landing_gap` warn event a day, with the count of queued lanes and the last landing.
+  - `train status` of a running engine train says "no estimate yet (N of 3 runs recorded)" under three recorded land
+    runs, and with three or more gives the median and the 90th percentile: "usually about 80 min, up to about 150".
+- `task add` with no title prints one complete example per task type; a missing `--phase` or `--serves` is refused
+  with the flag named and a working command (no switch).
 - **Change the end time** (2.73.1): `npm run studio:extend -- --until <23:00 | +8h | ISO time | none> --by <your name>
   [--why "…"]` (`+8h`/`8h` count from now; `none` removes it) writes `.studio/supervisor-extend.json`; the next pass (within a
   minute) applies it and logs `supervisor.extended` (from, to, who). Who may: a person; an agent under the owner's
@@ -207,6 +225,17 @@ npm run studio:status
     `disk.sweep`: nothing is swept. Example:
     `"disk": { "copiesMaxGb": 60, "queuedIdleMin": 30, "sweep": [ { "dir": "{temp}", "match": "tool-out-*", "olderThanHours": 6, "whenUnderGb": 60 } ] }`.
     "The janitor can free" in the dry run and the disk-low line counts queued copies and sweepable bytes.
+  - The disk pass's mode and result (3.4): `STUDIO_DISK_PASS` is `report` (the default), `on` or `off` (any other value counts as
+    `report`). `report` judges every copy and sweep entry exactly as `on` would, in the same order and with the same stop rule,
+    and removes nothing; it emits one `disk.report` (at most one an hour, only when it would remove something: how many, how
+    many GB, the first six with kind and reason, `meta.would` up to 20). `off` starts no pass. `on` removes, as described above.
+    Report is the default because these removals had never run on a real machine before 3.4 (the pass's entry point ended with
+    exit 13) and a wrong removal cannot be undone: the owner decides when it acts (`STUDIO_DISK_PASS=on`). Each pass writes
+    its result into `.studio/lanes/short-pass.json`: `at` (start), then `ended`, `mode`, `ok` and either `error` or `short`,
+    `free`, `removed`, `kept`, `would`, `bytes`. An error in the pass, or a start older than 30 minutes with no `ended`, is one
+    `disk.pass_failed` event (at most one every 24 hours). One copy that cannot be removed is kept with the error as its reason
+    and the pass goes on to the next. A pass that removed nothing says `disk.short` at most once an hour (the event wakes
+    whoever watches alerts, and the pass runs every 10 minutes).
 - **Orphaned gate runs** (2.78.1, `harness/gate-reaper.mjs`): each pass (at most every `STUDIO_ORPHAN_GATE_SCAN_MIN`, 10) ends
   every `scripts/run-gates.mjs` process whose parent is gone and that is older than `STUDIO_ORPHAN_GATE_MIN` (60) minutes,
   with its whole tree, and logs `gate.orphan_ended` (pid, age, why, command line). "Parent gone": no process has its parent's
@@ -274,7 +303,7 @@ npm run studio:status
   claimed, commits, done, and without a done why: `task.start_refused`, never claimed, `task done` refused and by what, or
   claimed and committed nothing). After `STUDIO_NO_WORK_EXITS` (2; 0 off) such exits in a row (a stop, refresh, usage limit or
   provider error doesn't count) the launcher parks the task with that reason and tells the Producer; `npm run task --
-  unpark <ID> --by <name>` resets the count. 3.00: when those first sessions all never claimed the task on one road (tool and
+  unpark <ID> --by <name>` resets the count. 3.40: a session that ended by a planned refresh and left uncommitted work in its lane is `continues: true`, `noWork: false`, with `dirtyFiles: <n>` (the next session carries on); a refresh with a clean lane and no commit is still no-work. 3.00: when those first sessions all never claimed the task on one road (tool and
   model) and another road is free, the task starts once on that road before it is parked (`model.routed`, arm
   `no-work-retry`); the park note names the roads tried. A road whose sessions never claimed 3 different tasks within an hour
   (each under 3 minutes) is marked out for 60 minutes like a quota mark (`npm run budget -- clear <key>`), with one alert; a
@@ -299,6 +328,10 @@ npm run studio:status
   until `npm run task -- unpark <ID> --by <name>` (the orchestrator or the owner).
 - **Launched agents inherit your MCP servers:** turn off any that open a tab per `claude -p` session in the server's own
   settings (Serena: `web_dashboard_open_on_launch: false` in `~/.serena/serena_config.yml`).
+
+- `STUDIO_AGENT_CLEAN=on|strict` (unset: off) launches claude sessions with only the project's MCP servers and checks
+  each session's init record for others (`agent.tools.leak`); `strict` ends such a session before its first tool call.
+  Details: docs/SECURITY.md (Keys and secrets).
 
 ## Plans and quota
 

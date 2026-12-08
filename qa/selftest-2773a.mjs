@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { fileUrlIn as u, gEnvOf, gitEolLfOf, guardOf, nodeS120Of, out, readJsonIn as readIn, taskOf, writeIn } from './kit.mjs';
+import { fileUrlIn as u, gEnvOf, gitEolLfOf, guardOf, nodeS120Of, out, readJsonIn as readIn, taskOf, writeIn, signedBeta } from './kit.mjs';
 
 export async function selftest2773A({ dir, report, tmpRoot, root }) {
   const harnessRoot = root || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,8 +48,9 @@ export async function selftest2773A({ dir, report, tmpRoot, root }) {
   const add = (S, title, env) => { const r = task(S, ['add', title, '--role', 'builder'], env); return (out(r).match(/"id":\s*"([A-Z]+-\d+)"/) || [])[1] || null; };
   const doneCheck = (S, id, env) => out(node(S, ['harness/done-check.mjs', id], env));
   const probe = (S, code, env) => { const f = path.join(S, `.probe-2773a-${++n}.mjs`); fs.writeFileSync(f, code); const r = node(S, [f], env); const l = String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop(); let j = null; try { j = JSON.parse(l); } catch {} return { ...r, j }; };
-  const pem = () => crypto.generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' });
-  const betaOn = (S, agents = ['opus-1']) => { const at = new Date().toISOString(); writeIn(S, 'studio/beta.json', `${JSON.stringify({ on: true, by: 'pat', at, why: 'beta for the selftest', agents, roles: ['producer', 'director'] }, null, 2)}\n`); return at; };
+  const kp = crypto.generateKeyPairSync('ed25519'); // 3.40 (g): one key, so beta.json can be signed with it
+  const pem = () => kp.publicKey.export({ type: 'spki', format: 'pem' });
+  const betaOn = (S, agents = ['opus-1']) => { const at = new Date().toISOString(); writeIn(S, 'studio/beta.json', `${JSON.stringify(signedBeta({ on: true, by: 'pat', at, why: 'beta for the selftest', agents, roles: ['producer', 'director'] }, kp.privateKey), null, 2)}\n`); return at; };
   // The orchestrator's own shell: an outside coding agent named in studio/beta.json.
   const orch = (env) => ({ ...env, STUDIO_LOCK_OWNER: 'opus-1', CLAUDECODE: '1' });
 
@@ -139,6 +140,7 @@ export async function selftest2773A({ dir, report, tmpRoot, root }) {
     g(S, 'add', '-A'); g(S, 'commit', '-qm', 'owner key, protected file, beta on', '--no-verify');
     const r = probe(S, `import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 import { landConfig, proposalRel } from ${u(S, 'harness/config-proposal.mjs')};
+const okVerify = () => ({ ok: true, gates: ['stub'], ran: 1 }); // 3.40 (g): a green verify of the applied tree
 import { releaseLane } from ${u(S, 'harness/train.mjs')};
 const root = process.cwd();
 const g = (...a) => spawnSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: root, encoding: 'utf8', windowsHide: true });
@@ -152,9 +154,9 @@ fs.writeFileSync(path.join(root, '.studio', 'train', 'queue.json'), JSON.stringi
 const rel = releaseLane(root, 'T-973', { by: 'opus-1', env: { ...process.env, STUDIO_LOCK_OWNER: 'opus-1', CLAUDECODE: '1' } });
 const released = rel.entry?.released || null;
 const ff = (r, main, sha) => { const m = g('merge', '--ff-only', '-q', sha); return { ok: m.status === 0, message: m.stderr }; };
-const stale = landConfig(root, { task: 'T-973', main: 'main', ff, by: 'train', released: { ...released, betaAt: '2026-01-01T00:00:00.000Z' } });
-const worker = landConfig(root, { task: 'T-973', main: 'main', ff, by: 'train', released: { ...released, recordedBy: 'builder-s1' } });
-const after = landConfig(root, { task: 'T-973', main: 'main', ff, by: 'train', released });
+const stale = landConfig(root, { task: 'T-973', main: 'main', ff, by: 'train', verify: okVerify, released: { ...released, betaAt: '2026-01-01T00:00:00.000Z' } });
+const worker = landConfig(root, { task: 'T-973', main: 'main', ff, by: 'train', verify: okVerify, released: { ...released, recordedBy: 'builder-s1' } });
+const after = landConfig(root, { task: 'T-973', main: 'main', ff, by: 'train', verify: okVerify, released });
 const locked = JSON.parse(g('show', 'HEAD:studio/locked-2773a.json').stdout);
 console.log(JSON.stringify({ relOk: rel.ok, relMsg: String(rel.message || '').slice(0, 200), released, staleHeld: stale?.held?.length || 0, workerHeld: worker?.held?.length || 0, afterOk: after?.ok, applied: after?.applied, decision: after?.decision, limit: locked.limit }));
 `, env);
@@ -173,6 +175,7 @@ console.log(JSON.stringify({ relOk: rel.ok, relMsg: String(rel.message || '').sl
     g(S, 'add', '-A'); g(S, 'commit', '-qm', 'owner key, protected file, beta on', '--no-verify');
     const r = probe(S, `import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 import { landConfig, protectedPart, protectedGlobsAt, proposalRel } from ${u(S, 'harness/config-proposal.mjs')};
+const okVerify = () => ({ ok: true, gates: ['stub'], ran: 1 }); // 3.40 (g): a green verify of the applied tree
 const root = process.cwd();
 const g = (...a) => spawnSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: root, encoding: 'utf8', windowsHide: true });
 const changes = [{ file: 'studio/locked-2773a.json', set: { limit: 7 } }];
@@ -184,7 +187,7 @@ const beta = JSON.parse(fs.readFileSync(path.join(root, 'studio/beta.json'), 'ut
 const rel = 'studio/approvals/proposal-T-975.json';
 const write = (recordedBy) => { fs.mkdirSync(path.join(root, 'studio/approvals'), { recursive: true }); fs.writeFileSync(path.join(root, rel), JSON.stringify({ approval: { kind: 'proposal', task: 'T-975', change: part.hash, changes: part.changes, by: 'pat', note: 'beta-mode approval of the limit', at: new Date().toISOString(), recordedBy, via: 'beta agent' }, signature: null, beta: { by: beta.by, at: beta.at } }, null, 2) + '\\n'); };
 const ff = (r, main, sha) => { const m = g('merge', '--ff-only', '-q', sha); return { ok: m.status === 0, message: m.stderr }; };
-const land = () => { const x = landConfig(root, { task: 'T-975', main: 'main', ff, by: 'train' }); return { held: x?.held?.length || 0, applied: x?.applied || [], decision: x?.decision || '' }; };
+const land = () => { const x = landConfig(root, { task: 'T-975', main: 'main', ff, by: 'train', verify: okVerify }); return { held: x?.held?.length || 0, applied: x?.applied || [], decision: x?.decision || '' }; };
 write('opus-1');
 const dropped = land();
 g('add', rel); g('commit', '-qm', 'approval of T-975', '--no-verify', '--trailer', 'Studio-Agent: builder-s1');

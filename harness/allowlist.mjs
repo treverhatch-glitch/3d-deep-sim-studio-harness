@@ -95,18 +95,24 @@ export const allowed = (root = REPO_ROOT, role = null) => [...ALLOWED, ...studio
  * nothing else: no push, no checkout or switch of another branch, no reset).
  */
 export const engineGitVerbs = ['status', 'diff', 'log', 'add', 'commit'];
-/** 2.98: git verbs that only read, for an agy porter's engine worktree (agy-allow.mjs, regex form only). */
-export const engineGitReadVerbs = ['show', 'rev-parse', 'merge-base', 'ls-files', 'grep'];
+/** 2.98: git verbs that only read, for an engine worktree (3.40: every tool; agy's regex form is in agy-allow.mjs). */
+export const engineGitReadVerbs = ['show', 'rev-parse', 'merge-base', 'ls-files', 'grep', 'blame', 'cat-file'];
+const gitDir = (dir) => String(dir || '').replace(/\\/g, '/').replace(/\/+$/, '');
 export const engineGitPatterns = (dir) => {
-  const d = String(dir || '').replace(/\\/g, '/').replace(/\/+$/, '');
-  return d ? engineGitVerbs.flatMap((v) => [`git -C ${d} ${v}`, `git -C ${d} ${v} *`]) : [];
+  const d = gitDir(dir);
+  return d ? [...engineGitVerbs, ...engineGitReadVerbs].flatMap((v) => [`git -C ${d} ${v}`, `git -C ${d} ${v} *`]) : [];
 };
+/** 3.40: what a read verb may not carry (a deny rule beats the allow rule): any --o… option (--output, git's own
+ * abbreviations of it, --open-files-in-pager) and -O (git grep runs it as a pager). */
+export const engineGitDenied = (dir) => { const d = gitDir(dir); return d ? engineGitReadVerbs.flatMap((v) => [`git -C ${d} ${v} *--o*`, `git -C ${d} ${v} *-O*`]) : []; };
 /** Claude Code's --allowedTools patterns, one per argument (P-066: the launcher passes each as its own argument, so no
  * shell or quoting can split "Bash(git log *)" at its space). 2.99 (D): for this role, with PowerShell rules for a spaced program path. */
 export const allowedToolsList = ({ engineDir = null, root = REPO_ROOT, role = null } = {}) => {
   const rules = allowed(root, role).map(([, p]) => entryRules(p));
   return [...rules.flatMap((r) => r.Bash.map((p) => `Bash(${p})`)), ...rules.flatMap((r) => r.PowerShell.map((p) => `PowerShell(${p})`)), ...engineGitPatterns(engineDir).map((p) => `Bash(${p})`)];
 };
+/** The Claude Code --disallowedTools patterns that go with the list above (3.40: only the engine's read-verb limits). */
+export const deniedToolsList = ({ engineDir = null } = {}) => engineGitDenied(engineDir).map((p) => `Bash(${p})`);
 /** The same list as one comma-separated value (the printed launch line, for a person's shell). */
 export const allowedTools = (root = REPO_ROOT) => allowedToolsList({ root }).join(',');
 /** The kickoff's paragraph: exactly what runs without a prompt, and what doesn't. */
@@ -116,7 +122,7 @@ export function allowedNote(root = REPO_ROOT, role = null) {
   // 2.99 (D): a studio entry is allowed only as spelled in its rules, so the note shows the spelling, one line per entry.
   const own = allowed(root, role).slice(ALLOWED.length).map(([n, p]) => { const r = entryRules(p); return `- ${n}: Bash \`${r.Bash[0]}\`${r.PowerShell.length ? `; PowerShell \`${r.PowerShell[0]}\`` : ' (Bash tool only)'}`; });
   return `You may run, without asking: ${allowed(root, role).map(([n]) => `\`${n}\``).join(', ')}. Anything else (git push, git reset, rm, curl, installing tools) is not on the list: it stops for a person's yes, so don't plan around it; hand back with a note instead.`
-    + ` One command per Bash call: no \`;\`, \`&&\` or \`||\` chains, no \`cd … &&\` first, and no \`VAR=x\` prefix in front of a command (your \`$STUDIO_LOCK_OWNER\` is already set; pass \`--agent <you>\` where a command takes it). A chained or prefixed line stops for approval even when each part is allowed.`
+    + ` One command per Bash call: no \`;\`, \`&&\` or \`||\` chains, no \`cd … &&\` first, and no \`VAR=x\` prefix in front of a command (your environment is already set; write your agent name where a command takes \`--agent\`, never a \`$\` variable). A chained or prefixed line stops for approval even when each part is allowed.`
     + ` Read files with your Read, Grep and Glob tools (or your tool's own file reader), not \`cat\`, \`head\`, \`tail\` or \`grep\` in Bash.`
     + (own.length ? `\nAllowed tool commands (type them exactly like this; * stands for the rest):\n${own.join('\n')}` : '');
 }

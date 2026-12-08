@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff, localDate, wordCount as words } from './helpers.mjs';
+import { isOff, isOn, localDate, median, wordCount as words } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
 export const MAX_WORDS = 200;
@@ -31,6 +31,14 @@ async function closeAsksOfDoneTasks(now) {
     const done = new Set(parseNextQueue().done.map((t) => t.id));
     (await import('./ask-post.mjs')).closeStaleAsks({ done: (t) => done.has(t), now });
   } catch { /* counted as they are */ }
+}
+
+/** One warning line while the required holdout gate has no held-out cases (it is not run at the train), else ''. */
+async function holdoutLine(root) {
+  const g = (readJson(path.join(root, 'studio', 'gates.json'))?.gates || []).find((x) => x.id === 'holdout');
+  if (!g || g.required === false) return '';
+  const { loadCases } = await import('./holdout.mjs');
+  return loadCases((await import('./holdout-dir.mjs')).holdoutDir(root)).length ? '' : 'Warning: the required holdout gate has no held-out cases, so it is not run at the train (docs/HOLDOUT.md).';
 }
 
 /** What needs a person now: [{ kind, line }]. Each source is optional. */
@@ -139,8 +147,20 @@ export function unityFlakeLine(ev, now = Date.now()) {
   return `Unity Play Mode flaked ${fl.length} time${fl.length === 1 ? '' : 's'} in 24 h (failed, then passed on retry; counted green): ${tests.slice(0, 3).join(', ') || '?'}${tests.length > 3 ? ' …' : ''} (.studio/unity-flakes.jsonl).`;
 }
 
+/** 3.40 (n): "$ per finished task, 7 days" and the median first-call tokens by role, from session ends; [] with no data. */
+export function sessionCostLines(ev, now = Date.now()) {
+  const win = ev.filter((e) => (Date.parse(e.ts) || 0) >= now - 7 * DAY);
+  const ends = win.filter((e) => e.type === 'agent.session.end');
+  const done = new Set(win.filter((e) => e.type === 'task.done' && e.task).map((e) => e.task));
+  const costs = ends.map((e) => e.meta?.costUsd).filter((c) => typeof c === 'number' && Number.isFinite(c));
+  const byRole = {};
+  for (const e of ends) if (Number.isFinite(e.meta?.firstCall?.total)) (byRole[e.meta.role || 'unknown'] ||= []).push(e.meta.firstCall.total);
+  const roles = Object.entries(byRole).map(([r, xs]) => `${r} ${Math.round(median(xs))}`);
+  return [...(costs.length && done.size ? [`$ per finished task, 7 days: $${(costs.reduce((a, b) => a + b, 0) / done.size).toFixed(2)} (${done.size} done)`] : []), ...(roles.length ? [`start-up tokens (first call), median by role: ${roles.join(', ')}`] : [])];
+}
+
 /** The digest's text (markdown) and its parts. */
-export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events = null, date = null } = {}) {
+export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events = null, date = null, env = process.env } = {}) {
   const ev = events || readRecentEvents(20000);
   const need = await needsPerson({ now, root, events: ev });
   let line = '';
@@ -155,6 +175,8 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   const flakeLine = unityFlakeLine(ev, now); // 2.67.1 (k)
   let canaryLine = ''; // 2.72.0 (b): the newest must-fail canary run (harness/canaries.mjs): silently green checks
   try { canaryLine = (await import('./canaries.mjs')).canaryDigestLine(ev, now); } catch { canaryLine = ''; }
+  let holdLine = ''; // 3.4.0: a required holdout gate with no cases tests nothing at the train (harness/holdout.mjs)
+  try { holdLine = await holdoutLine(root); } catch { holdLine = ''; }
   let diskLine = ''; // 2.68.0 (m): the studio's disk under STUDIO_DISK_MIN_FREE_GB in the last 24 h
   try { diskLine = (await import('./machine.mjs')).diskDigestLine(ev, now); } catch { diskLine = ''; }
   // 2.68.0: the latest harness upgrade's verdict, once enough data exists on both sides (harness/impact.mjs).
@@ -195,14 +217,31 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch {} gapLine = (await import('./play-gaps.mjs')).gapsDigestLine(mroot, { now }); } catch { gapLine = ''; }
   let beatLine = ''; // 3.00: a watched agent that is silent (harness/heartbeat.mjs status), one line, only when there is one
   try { const q = (await import('./heartbeat.mjs')).status({ now, root, events: ev }).filter((r) => /silent for more than/.test(r.text)); beatLine = q.length ? `Silent: ${q.map((r) => r.text).join('; ')}.` : ''; } catch { beatLine = ''; }
-  const compose = (items) => [head, '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
+  let weakLine = ''; // 3.40 (h): lanes with weakened tests in the engine repo (harness/engine-weakening.mjs)
+  try { weakLine = (await import('./engine-weakening.mjs')).weakeningDigestLine(ev, now); } catch { weakLine = ''; }
+  let shadowLine = ''; // 3.40 (s): the queue core in shadow beside the trains (harness/train-shadow.mjs)
+  try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch {} shadowLine = (await import('./train-shadow.mjs')).shadowDigestLine(mroot, now); } catch { shadowLine = ''; }
+  let looseLine = ''; // 3.40 (w): files no shard owns made every mapped shard run again (harness/engine-rules.mjs)
+  try { looseLine = (await import('./engine-rules.mjs')).looseDigestLine(ev, now); } catch { looseLine = ''; }
+  let doorLine = ''; // 3.40 (y): the queue door's own-tests verdicts (harness/queue-compile.mjs)
+  try { doorLine = (await import('./queue-compile.mjs')).doorDigestLine(ev, now); } catch { doorLine = ''; }
+  let sessLines = []; // 3.40 (n): STUDIO_SESSION_SCHEMA, STUDIO_INTERVENTIONS (default off)
+  if (isOn(process.env.STUDIO_SESSION_SCHEMA)) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
+  if (isOn(env.STUDIO_FAILURE_CLASS)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
+  if (isOn(process.env.STUDIO_INTERVENTIONS)) {
+    try { const a = await import('./autonomy.mjs'); const l = a.interventionsLine(ev, { now, overseers: [(await import('./overseer.mjs')).readOverseer(root).agent].filter(Boolean), isPersonName: await a.personClassifier() }); if (l) sessLines.push(l); } catch { /* optional */ }
+  }
+  // 3.40 (p), STUDIO_DOOR_V2: a Play Mode probe that is off (revoked or not shown honoured), one line per engine and one warn a day.
+  try { const ut = await import('./unity-train.mjs'); const ug = await import('./unity-gate.mjs'); const po = (await import('./engine-tracks.mjs')).engineNames(root).map((e) => ut.probeOff(root, e, { cfg: ug.unityConfig(root, e) || {}, now, warn: true })).filter(Boolean); if (po.length) doorLine = [doorLine, ...po].filter(Boolean).join('\n'); } catch { /* the status says it */ }
+  const usageL = await (await import('./winddown.mjs')).usageLine({ now }); // 3.40 (u2): STUDIO_OPS_BASICS
+  const compose = (items) => [head, ...(usageL ? ['', usageL] : []), '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ...(weakLine ? [weakLine] : []), ...(shadowLine ? [shadowLine] : []), ...(looseLine ? [looseLine] : []), ...(doorLine ? [doorLine] : []), ...sessLines, ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
   // Under MAX_WORDS: drop list items from the end, then shorten the scorecard line.
   let items = [...need];
   let text = compose(items);
   if (words(text) >= MAX_WORDS && workLine && workMod) { workLine = workMod.workaroundDigestLine({ events: ev, now, points: workPts, brief: true }); text = compose(items); }
   if (words(text) >= MAX_WORDS && candLine) { candLine = `Allowlist candidates: ${cands.length} (npm run denials; never added automatically).`; text = compose(items); }
   if (words(text) >= MAX_WORDS && costLines.length > 1) { costLines = costLines.slice(0, 1); text = compose(items); }
-  if (words(text) >= MAX_WORDS && (costLines.length || gapLine || beatLine)) { costLines = []; gapLine = ''; beatLine = ''; text = compose(items); }
+  if (words(text) >= MAX_WORDS && (costLines.length || gapLine || beatLine || shadowLine || looseLine || doorLine || sessLines.length)) { costLines = []; sessLines = []; gapLine = ''; beatLine = ''; shadowLine = ''; looseLine = ''; doorLine = ''; text = compose(items); }
   while (words(text) >= MAX_WORDS && items.length > 1) { items = items.slice(0, -1); text = compose(items).replace(/Needs you \((\d+)\):/, `Needs you ($1; ${need.length - items.length} more: npm run digest -- --all):`); }
   if (words(text) >= MAX_WORDS) { line = line.split(' · ').slice(0, 3).join(' · '); text = compose(items); }
   const coreWords = words(text);

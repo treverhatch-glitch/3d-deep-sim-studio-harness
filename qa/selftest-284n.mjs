@@ -15,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fileUrlOf as fileUrlRelSOf, fwd, gEnvOf, gitStdioOf, guardCap3500Of, out, readJsonFile as readJson, tailOf, writeIn as write } from './kit.mjs';
+import { fileUrlOf as fileUrlRelSOf, fwd, gEnvOf, gitStdioOf, guardCap3500Of, out, readJsonFile as readJson, tailOf, writeIn as write, signedBeta } from './kit.mjs';
 
 export async function selftest284N({ dir, root, report, tmpRoot }) {
   const harnessRoot = root || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,7 +47,7 @@ export async function selftest284N({ dir, root, report, tmpRoot }) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   fs.writeFileSync(KEY, privateKey.export({ type: 'pkcs8', format: 'pem' }));
   write(S, 'studio/keys/owner-ed25519.pub.pem', publicKey.export({ type: 'spki', format: 'pem' }));
-  write(S, 'studio/beta.json', `${JSON.stringify({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['overseer-1'], roles: ['producer', 'director'] }, null, 2)}\n`);
+  write(S, 'studio/beta.json', `${JSON.stringify(signedBeta({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['overseer-1'], roles: ['producer', 'director'] }, privateKey), null, 2)}\n`);
   write(S, '.gitignore', `${fs.existsSync(path.join(dir, '.gitignore')) ? fs.readFileSync(path.join(dir, '.gitignore'), 'utf8') : ''}\n/.lanes/\n/.studio/\n.env\n`);
   write(S, '.env', 'STUDIO_OUTSIDE_SIGNERS=signer-1\n');
   // The made-up engine repo: target port/main, checked out in the land script's gate worktree; a land stand-in that merges.
@@ -402,7 +402,7 @@ console.log(JSON.stringify(out));`);
     for (const [rel, text] of [['studio/game.json', null], ['studio/allowlist.json', JSON.stringify([['the studio\'s formatter', 'npx prettier --check *']], null, 2)]]) {
       g(S, 'checkout', '-q', 'main');
       g(S, 'checkout', '-q', '-B', `feat/${path.basename(rel, '.json')}`);
-      if (text === null) { const j = readJson(path.join(S, rel)) || {}; j.engines.unity.timeoutMin = 7; write(S, rel, `${JSON.stringify(j, null, 2)}\n`); } else write(S, rel, `${text}\n`);
+      if (text === null) { const j = readJson(path.join(S, rel)) || {}; j.engines.unity.batchMin = 6; /* 3.40 (g): a batch size; a raised timeoutMin is owner key only */ write(S, rel, `${JSON.stringify(j, null, 2)}\n`); } else write(S, rel, `${text}\n`);
       g(S, 'add', '--', rel); g(S, 'commit', '-qm', `change ${rel}`, '--no-verify');
       const before = cli(OWNER, ['qa/protected-check.mjs']);
       const made = cli({ AI_AGENT: '1' }, ['harness/approve.mjs', 'protected', '--note', `signer-1 approves the ${rel} change for the owner`, '--by', 'signer-1']);
@@ -414,9 +414,12 @@ console.log(JSON.stringify(out));`);
     }
     g(S, 'checkout', '-q', 'main');
     mark('approve protected (game.json)', 'signer', res['studio/game.json'].ok);
-    mark('approve protected (allowlist.json)', 'signer', res['studio/allowlist.json'].ok);
-    await guard('2.84 (n) `approve -- protected --by signer-1` (guard): in a studio with an owner key, the outside signer\'s approval of a change to studio/game.json and of one to studio/allowlist.json (protected since 2.83) is written recorded by signer-1, unattended, and qa/protected-check.mjs accepts each once committed (it failed before the approval)', () => [
-      res['studio/game.json'].ok && res['studio/allowlist.json'].ok, JSON.stringify(res)]);
+    const al = res['studio/allowlist.json'];
+    const alRefused = /owner key only: studio\/allowlist\.json/.test(al.made) && !al.recordedBy && /protected/.test(al.check) && !/PASS/.test(al.check);
+    mark('approve protected (allowlist.json)', 'signer', !alRefused);
+    // 3.40 (g): studio/allowlist.json is on the stand-ins' never-list (harness/owner-acts.mjs): only the owner key approves it.
+    await guard('2.84 (n) `approve -- protected --by signer-1` (guard): in a studio with an owner key, the outside signer\'s approval of a change to studio/game.json (a batch size) is written recorded by signer-1, unattended, and qa/protected-check.mjs accepts it once committed (it failed before the approval); since 3.40 (g) its approval of studio/allowlist.json is refused ("owner key only") and the check stays red', () => [
+      res['studio/game.json'].ok && alRefused, JSON.stringify(res)]);
   }
 
   // The table as the checks found it (docs/OVERSEER.md is written from this line).

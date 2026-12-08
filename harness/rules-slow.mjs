@@ -43,6 +43,17 @@ export function slowLines(root, engine, now = Date.now()) {
   return Object.values(j).filter((x) => x && pidAlive(x.owner)).map((x) => lineOf(x, now)).filter(Boolean);
 }
 
+/** 3.40 (v): where a split check is, for train status (display only): { total, done, names } while it runs, null to clear. */
+export function runNote(root, engine, rec) { edit(root, engine, (j) => { if (rec) j._run = { ...rec, owner: process.pid }; else delete j._run; }); }
+
+/** The line for train status while a split check runs: "rules check: 41 of 69 parts done, 3 running (A, B, C)", or ''. */
+export function runLine(root, engine) {
+  const r = (readJson(fileOf(root, engine), null) || {})._run;
+  if (!r || !pidAlive(r.owner) || !(r.total > 0) || !Array.isArray(r.names)) return '';
+  const n = r.names.slice(0, 6).join(', ');
+  return `rules check: ${Math.min(Math.max(0, Number(r.done) || 0), r.total)} of ${r.total} parts done, ${r.names.length} running${n ? ` (${n}${r.names.length > 6 ? ', ...' : ''})` : ''}`;
+}
+
 async function watch(job) {
   await new Promise((r) => { setTimeout(r, Math.max(0, job.wakeAt - Date.now())); });
   const x = (readJson(fileOf(job.root, job.engine), null) || {})[job.id];

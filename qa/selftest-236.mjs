@@ -22,18 +22,18 @@ console.log(JSON.stringify({ empty: empty.map(nothingRan), real: real.map(nothin
   try { j = JSON.parse(p.stdout.trim().split('\n').pop()); } catch {}
   report('2.36.0: "nothing ran" is recognised for GUT, vitest, jest, pytest, node:test and summary lines; ordinary passes (including "0 failing") are not flagged', Array.isArray(j.empty) && j.empty.every(Boolean) && j.real.every((x) => x === null), out(p));
 
-  // 2. A studio game whose check exits 0 having run nothing: warned by default, failed with STUDIO_SILENT_GREEN=fail.
+  // 2. A studio game whose check exits 0 having run nothing: failed by default (3.4.0), warned with STUDIO_SILENT_GREEN=warn.
   fs.writeFileSync(path.join(dir, 'studio/game.json'), JSON.stringify({ game: 'zz-sg' }));
   fs.mkdirSync(path.join(dir, 'web/zz-sg/sim'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'web/zz-sg/index.html'), '<!doctype html>\n');
   const qa = path.join(dir, 'web/zz-sg/sim/qa.mjs');
   fs.writeFileSync(qa, "console.log('Nothing was run.'); process.exit(0);\n");
-  const warn = run(dir, 'node harness/game-gates.mjs', base);
-  const fail = run(dir, 'node harness/game-gates.mjs', { ...base, STUDIO_SILENT_GREEN: 'fail' });
+  const warn = run(dir, 'node harness/game-gates.mjs', { ...base, STUDIO_SILENT_GREEN: 'warn' });
+  const fail = run(dir, 'node harness/game-gates.mjs', base);
   fs.writeFileSync(qa, "console.log('[qa] PASS 6 scenarios'); process.exit(0);\n");
-  const real = run(dir, 'node harness/game-gates.mjs', { ...base, STUDIO_SILENT_GREEN: 'fail' });
+  const real = run(dir, 'node harness/game-gates.mjs', base);
   const evs = fs.existsSync(evFile) ? fs.readFileSync(evFile, 'utf8') : '';
-  report('2.36.0: a game check that exits 0 but ran nothing passes with a WARN by default (opt-in), fails with STUDIO_SILENT_GREEN=fail, and a real pass still passes; each is logged as gate.silent_green', warn.status === 0 && /WARN .*passed but ran no tests \(GUT: nothing was run\)/.test(out(warn)) && fail.status !== 0 && /a check that ran nothing is not a pass/.test(out(fail)) && real.status === 0 && !/ran no tests/.test(out(real)) && (evs.match(/gate\.silent_green/g) || []).length === 2, `${out(warn)}\n---\n${out(fail)}\n---\n${out(real)}`);
+  report('2.36.0 (default changed in 3.4.0): a game check that exits 0 but ran nothing fails by default, passes with a WARN with STUDIO_SILENT_GREEN=warn, and a real pass still passes; each is logged as gate.silent_green', warn.status === 0 && /WARN .*passed but ran no tests \(GUT: nothing was run\)/.test(out(warn)) && fail.status !== 0 && /a check that ran nothing is not a pass/.test(out(fail)) && real.status === 0 && !/ran no tests/.test(out(real)) && (evs.match(/gate\.silent_green/g) || []).length === 2, `${out(warn)}\n---\n${out(fail)}\n---\n${out(real)}`);
   fs.rmSync(path.join(dir, 'studio/game.json'));
 
   // 3. Godot unit tests: exit 0 with no report from this run (an older report left behind) counts 0 tests.

@@ -45,7 +45,7 @@ nothing is inferred.
 | --- | --- |
 | `task add` (web code, 2.83) | A builder task with no `--track` whose title, `--scope`, `--paths` or `--lane` names a path under the web game folder (`game/<game>/`, `web/<game>/`, `cartridges/<game>/`) or a `.ts`, `.tsx`, `.js` or `.mjs` file goes on the web track, and says so (`webCodeNamed` in `harness/native.mjs`); `--track engine:<x>` overrides. |
 | `task add` | A builder task with no `--track` goes on `engine:<engine>`, and says so. `--track web` keeps a web task (the web rules a studio is still moving out of). A task with a lane, paths, or a type that is studio work (docs, chore, study, research, review, idea, playtest) gets no track. |
-| The Line Producer | No scheduled game-tester run on the web build (`npm run tester -- now` still runs one on demand), and no engine twins of web tasks. |
+| The Line Producer | No engine twins of web tasks. |
 | The game's train | No playable web build and clip after a landing: the playable build is the engine's (`npm run engine:build`). |
 | `npm run engine -- drift --queue` | Refused with the reason: there are no port tasks, because a feature is built once. |
 | Kickoffs | The Producer, the Director, the Line Producer, builders and engine porters are told: one build per feature, rules in plain code, no web presentation work, no port tasks. |
@@ -97,6 +97,7 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   answers a tree it did not check. `rules show` names the last outcome: `used` (same tree) or `lent` (how many shard
   greens went to the next train). A red ahead is only a red for that tree: it hands nobody back.
   Event `task.train.<x>.rules_ahead` (`started`, `kept-green`, `kept-red`, `dropped`); `train status` shows it running.
+  3.40 (measure only): a dropped check ahead writes the shard greens it finished (shard, key, seconds) to `.studio/engine/<x>-ahead-dropped.json`, which no gate or cache lookup reads. The next shard check, once it has decided which shards run, emits `engine.rules.ahead_missed` { shards, seconds, of, dropped }: how many of its shards had a key in that file and the seconds they took; they still run.
   2.95: when it does not start (memory, the land run ended first, no rules check) the event says `not-started` and why.
   2.97: with `ahead` on, every land run logs that it started or one line saying why not (the rules green was not
   used and why, no lane waits, already tried, a second gate). `npm run engine -- rules show` prints `ahead` on or off
@@ -121,6 +122,10 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   shard takes, and the `rest` shard reads the whole tree: a dropped lane whose files are outside `rules.ignore` (or
   `rules.paths`) makes them all run again. Put art and UI folders the rules tests never read under `rules.ignore`, or
   (3.00) set `rules.shards.ignore` to true for `focus.ignore`; the table in [ENGINE-TRACKS.md](ENGINE-TRACKS.md) says which setting moves which key.
+  3.40 (r): a change to `engines.<x>.rules` can re-key every shard (a focus map or command edit) and the next check then runs them
+  all. `npm run engine -- config-diff <task id | proposal file>` reports, before it is queued, how many shards stay kept and how
+  many minutes the rest take; the same report rides `config.applied` and `config.held` (`meta.selection`), and a proposal that takes
+  the kept shards to 0 is held until it carries `"acceptFullRecheck": "<why>"` (docs/WORK-ORGANIZATION.md, config proposal).
 - **Landing a mixed batch in parts (2.99, `engines.<x>.landParts`; 3.00: on by default, `false` turns it off).** When
   the rules check passed, a batch that holds lanes whose own changed paths give Play Mode `skip` (`play.focus.skip`) and lanes that need
   a play run lands in two rounds: part 1 the skip lanes (Play Mode skipped), then part 2 the rest on the target part 1
@@ -278,6 +283,8 @@ half as much machine time as the land runs. Five settings, all optional, in the 
   "A part's memory" below, 4 GB when no part has one); at least one part always runs, the check is made again before every start, and `splitMax` is the
   most at once. `splitMax` unset means 1: in sequence, as 2.84 ran. Each decision is one log line, and the
   `engine.rules` event carries `splitAtOnce`. The result is the same either way; only the time and the memory differ.
+  (3.40) With more than one at once the parts start longest first by their usual time (a part with none on record first, ties in
+  list order), so the long ones do not end the check alone; one at a time keeps list order, and results stay by part.
 - `build`, `testAfterBuild` and `infra` (2.98): build once, then test without building. Each `dotnet test` builds
   first, so parts that ran at once in one checkout wrote the same output together ("error CS2012: Cannot open
   ...dll for writing ... locked by 'VBCSCompiler'"), and the train took that for a red of a lane. Now the rules check
@@ -371,6 +378,9 @@ half as much machine time as the land runs. Five settings, all optional, in the 
     last 5 recorded runs, green or red; none on record: no alarm) raises one `engine.rules.slow` event and one line in
     `train status` and `rules show` while it runs: "Cat=Fees has run 41 min, 2.3 times its usual 18". Nothing is
     ended; its time limit stays as it is.
+  - Progress of a check (3.40 (v), display only): the check of the lanes left before a land run (after a lane left
+    the batch) shows the stage `rules check`, and while a split check runs `train status` adds "rules check: 41 of 69
+    parts done, 3 running (A, B, C)" (kept in `.studio/engine/<x>-rules-running.json`; a dead owner's record is ignored).
   - Each shard command gets `STUDIO_RULES_MODE=shard`. `rules show` and `rules-plan` list the shards, which have a kept
     green (on this tree or from another tree) and each one's measured peak.
 - **A part's memory (2.98).** Every part, shard and whole command is sampled as its own kind (`rules <filter>`, see the
@@ -644,6 +654,22 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   tell (an error, a refusal, names not safe on a command line) is not a verdict: blame goes on. A land script that
   does not know `STUDIO_LAND_PROBE` gets a branch that is the target itself, so landing it merges nothing; if that
   script commits its own record of the run, the result still counts (2.86.1, below).
+- **A retry by name lands only a tested tree (3.40, `STUDIO_RETRY_SAME_TREE`, off by default).** A retry after a red
+  runs only the failing tests by name and lands. With `STUDIO_RETRY_SAME_TREE=on`, each complete land run of a train
+  records the tree it tested (the target plus the lanes, merged as the land command gets them). A step that would land
+  by name (the stage retry, the flaky retry, the quiet time-out retry, a known-red run with names) lands only when it
+  would land that same tree. A target that moved only in paths under `rules.ignore` still counts as the same tree:
+  this trusts `rules.ignore` exactly as the rules check does. A lane's head must be the one tested, even when it
+  moved only under `rules.ignore`. When the target moved elsewhere, a lane's head changed, or no tree is on record, the
+  step is a complete land run instead; the log and `task.train.<x>.retry_complete` say why in one line. The record is kept
+  in the train only: it never makes a tree green for anything else. Off: as before.
+- **A train's own hold lifts when the target alone is red (3.40, `STUDIO_BASE_RED`, off by default).** With
+  `STUDIO_BASE_RED=on`, a lane the train holds because its own test is red with the batch keeps that test's name on
+  its hold. When a run of the target alone at its current head is red on tests (the check before blame, a probe, a
+  probe recorded at this head, the daily full run), every such train hold whose tests are all among them is lifted:
+  one `task.train.release` per lane says "the test is red on <target> alone (fix task <id>)", and the lane is queued as
+  before the hold. A person's or a decision's hold is never touched, nor a hold with a test green on the target. A
+  lifted lane is not landed by the lift: it goes through a whole train. Off: holds stay until a person lifts them.
 - **Tests known red on the target (2.86, off by default).** With `engines.<x>.knownRedHours` above 0 (the studio's
   choice, in its protected game file), the names of listed flaky tests that a probe found red on the target alone in
   that many hours go to the land script in `STUDIO_LAND_KNOWN_RED`; a script that honours it lands the batch when
@@ -692,6 +718,14 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   When every failing test is declared only in the suspect lane's own files (its class is not in the tree of the batch
   without it), no by-name run is tried: it could find none of them. The land run without the lane goes at once and
   the blame event says "the failing tests are the lane's own new tests".
+  3.40: a run told `STUDIO_LAND_PROBE=1` (a probe, a by-name step, the target alone) is logged and sent as
+  `engine.land` "probe passed (nothing landed)" with `meta.probe: true`; "passed and landed" is said only for a run
+  whose target moved. A by-name *landing* retry (the train's retry of a red stage's failed tests, which lands on green)
+  proves nothing when its stage report shows the named stage(s) ran no test (status `skipped`, or `"total": 0` on the
+  stage): the run counts as red on the same names, nothing is closed, and the search goes on, with one
+  `task.train.<x>.empty_retry` event. If the land script landed anyway, the train stops as for a probe that moved the
+  target (nobody blamed, the lanes stay queued) and the event is blocked: the script's fault, a person must look. A
+  probe that ran no test keeps its answer (for a search step: the failing tests are not in that subset).
 - **When a run that must land nothing moves the target (2.86, 2.86.1).** After every run told `STUDIO_LAND_PROBE=1`
   the train compares the target's tip with the one before.
   - *A run of the target alone* (the daily full run, the probe of a flaky test) carries no branch, so a moved tip
@@ -835,8 +869,79 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   target + the lane alone. Red there too: refused as the lane's own red. Green alone: refused, naming the tests and the
   lanes ahead that change a file the lane changes (else every lane ahead), as candidates, not a verdict. A time-out, no
   by-name runner, a filter that runs no test or any other unknown is not judged: queued as before, said once. Event
-  `task.train.<x>.queue_tests` (`meta.verdict` pass, red, own-red, not-run; `tests`, `runs`, `minutes`, `with`); `train
-  status` lists the last five verdicts.
+  `task.train.<x>.queue_tests` (`meta.verdict` pass, partial, red, own-red, not-run; `tests`, `runs`, `minutes`, `with`, `ran`,
+  `notJudged`); `train status` lists the last five verdicts. "pass" means every runner that applies judged the tests green;
+  "partial" means one runner did and another judged nothing (`notJudged`: runner, why, and the engine train's stage when
+  one was running); "not-run" means none did. All three queue the lane as before; when a later red names a class of a lane
+  whose verdict was partial or not-run, the red event carries `meta.doorMissed` (measurement only), and the digest counts both.
+- **The hand-in test check judges each class (3.40, `STUDIO_DOOR_V2`, default off).** Off, nothing changes. On:
+  - Class names come from declarations only. Comments and strings never give a name. A nested type is covered by its
+    outer class. A namespace is part of the name (`Alpha.FeesTests`). The default filter term is the name with a dot
+    after it (`FullyQualifiedName~Alpha.FeesTests.`), so it takes only that class's tests. A studio's own
+    `rules.byName.each` without `~{test}` gets the bare name. The red ownership in a train matches the same way.
+  - `rules.byName.paths` (new, optional): globs of the test files the by-name runner compiles. A class in another file
+    is not sent to it. The Play Mode probe gets every class, as before.
+  - "pass" only when every class was judged green by a runner that ran it. Otherwise "partial" or "not-run". The message
+    lists per runner the classes it judged and those it could not, with why. The event adds `meta.judged`, and each
+    `notJudged` entry its `classes`. With `"play"` and the probe off, the classes it should judge are not judged.
+  - A by-name run that ran no test says so: "the by-name runner ran no test for <classes>; it may not compile them".
+  - With the switch on, a lane that changes a test file with no class in it is no longer refused at hand-in for other
+    tests' reds; it is judged by the train. A red whose test names a nested class without its namespace is owned by no
+    lane: the train's retry and search judge it, and nothing lands on it.
+  - A probe that is off says so. While it is revoked (or, with `"play"`, not yet shown honoured): one line in
+    `train status`, one in the digest, and one warn event a day to the overseer (`task.train.<x>.probe_off`). Each says
+    since when, why (a revoke now records the two heads and the subject of the commit that moved the target), and how
+    many hand-in checks could not judge engine tests since.
+  - `npm run engine -- probe on --engine <x> --by <name> --why "<text>"` clears a revoke. A person can, and the overseer
+    named in `studio/overseer.json` with `STUDIO_LOCK_OWNER` set to that name. Any other agent shell is refused. It is
+    logged as a decision (event `task.train.<x>.probe_on`). The next probe has to show it honours `STUDIO_LAND_PROBE`
+    again, as before. When a probe is revoked does not change.
+  - `probe on` guards itself. No owner key or signature is asked for. A crew agent, an agent shell with its marker
+    variables cleared, and a shell with a task pin are refused. `--why` is required; who, why and when are kept in the
+    probe record (`armed`) as well as in the decision log.
+  - After `probe on` the probe is on trial. A probe run is a run the harness starts with `STUDIO_LAND_PROBE=1` for
+    tests by name: the hand-in check's probe, and the train's by-name runs (steps on lanes, the run of the target alone
+    by name, the two steps on two gates). The daily full run and the land run ahead on gate 2 are not probe runs.
+  - A probe run ends cleanly when it gives a verdict (green, or red with named tests) inside its time limit, shows it
+    honours `STUDIO_LAND_PROBE` (or `landProbe: true`), and the target does not move. A red with named tests is the
+    probe working, never a failure. One clean run ends the trial (`armed.passedAt`).
+  - A run fails when it gives no verdict: an error, no result line, a ref that could not be made, not shown honoured,
+    or the target moved. It hangs when it runs past its time limit (the hand-in's `queueCompileMaxMin`, or a by-name
+    step's `byNameMin`). A run that never started (refused, not run, killed from outside, cancelled) counts for nothing.
+  - On trial, one failed or hung run turns the probe off by itself. After the trial it takes
+    `engines.<x>.play.probeOffAfter` failed or hung runs in a row (default 3, a whole number from 1); a clean run resets
+    the count (`armed.inRow`). The record is revoked with `auto: true`, `kind` (`failed` or `hung`), a why that says what
+    was seen, and the `armed` block it undoes. One warn event to the overseer (`task.train.<x>.probe_auto_off`), a line
+    in the train log when a train runs, and a decision record (`engine probe auto-off`, by `<x>-train`). Nobody is
+    blamed: no lane is held, handed back or marked because of it. Only `probe on` by a person or the overseer clears it.
+  - To judge engine tests a studio sets `queueTests: "play"`, `rules.byName.paths`, and a land script that honours
+    `STUDIO_LAND_PROBE=1` (or `landProbe: true`).
+- **A lane's new tests must fail without its change (3.40, `STUDIO_PROVE_TEST`, default off).** A test that passes with
+  or without the change it comes with proves nothing about that change. Unset or `off`, nothing changes. `report` or
+  `block`: at hand-in, after the by-name runner judged the lane's own tests green:
+  - The door finds the test classes the lane adds: declared in its changed test files and declared nowhere on the
+    target. Only classes the by-name runner sees (`rules.byName.paths`) are run; the others are named as out of scope.
+  - It makes the target plus only the lane's test files (none of its other changes), as a commit on no branch, checks it
+    out the way the rules check does, runs those classes by name there, and removes the checkout. It uses what is left
+    of `engines.<x>.queueCompileMaxMin`. Cost: one extra checkout and one by-name run per hand-in that adds a class.
+  - Red, or not compiling: proven. The message says so, and the `queue_tests` event gets `meta.proved` and `meta.prove`.
+  - Green: not proven. `report`: the lane is queued as before; one line in the message ("these new tests also pass
+    without the change: ...") and one warn event to the reviewer (`task.train.<x>.unproven_tests`). `block`: the lane
+    is refused at hand-in with that message, unless a person or the overseer accepted it for that head:
+    `npm run engine -- accept-tests --engine <x> --task <ID> --head <full sha> --by <name> --why "<text>"` (the same as
+    `node harness/queue-compile.mjs accept-tests ...`; with `STUDIO_PROVE_TEST` unset the engine command says the switch is off).
+    It is logged as a decision and refused for any other agent shell. A new head needs a new acceptance.
+  - It could not run (no time left, no checkout, the runner gave no result or ran no test): "not checked", said in the
+    message and counted in the digest. It never refuses and is never "proven".
+  - The run is evidence about the tests only: it is never a green or a red for the lane, never kept in the rules record
+    or the green record, never counts toward its own tests, and never holds a lane. A lane the door refuses is not run.
+  - Limits: only added classes are run. A lane that edits an existing test class is not asked to prove it. A lane that
+    adds tests and no other change is "not proven" by design (in `block` a person accepts it). Studio (non-engine)
+    tasks are not covered. The hand-back facts do not carry the line yet: the message and the event do.
+- **The door says each long step before it starts (3.40).** `task done <ID> --train` prints one line before the
+  pre-queue checks, the compile with the queue and the lane's own tests with it (what runs, how many lanes are queued
+  ahead, its time limit); the first also says the lane is queued only when these checks end. A command ended midway
+  queues nothing, as before; the checks, their verdicts and the final line are unchanged.
 - **Crowded files named at hand-in (3.30, no setting).** At every hand-in, from refs only: the files the lane changes that
   two or more lanes already queued also change (`merge.union`/`merge.newer` files and `rules.ignore` left out). One
   warn line in the hand-in output and `meta.crowded` (`{ file: [tasks] }`, at most 5) on the `queue_compile`,
@@ -888,6 +993,10 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   check again on the branch merged with its tip, before the compile search and the rules check, and a failure there
   hands that branch back (cause `pre-queue`) while the rest go on. Example: `"preQueue": [ { "touches": "Rules~/pin.json", "run": "dotnet run --project tools/VectorCheck",
   "say": "Re-record the vectors at the new pin and commit them in this branch." } ]`.
+  A ratchet is one more use of it (3.4.0, no new setting): a number that may only go one way for the lanes that
+  touch one area. The command measures the number in its checkout (the lane as it would land), reads the same
+  number as the target has it committed (`git -C %STUDIO_ENGINE_REPO% show %STUDIO_TARGET_COMMIT%:<report file>`),
+  and exits non-zero when the lane's is worse. Lanes that do not touch the entry's `touches` never run it.
 
 
 ## Two land runs at once (2.90, off by default)
@@ -967,15 +1076,66 @@ max(0.5 GB, 10%), once at least one of them passed.
 - When a number is missing (a kind never measured or never passed), stale (a running job's last sample is old) or looks
   wrong (a running job uses more than its own need), today's rule decides, and the log says why. The first run of a
   kind measures it.
-- Overlap that does not pay: after 3 passing runs of a kind alone and 3 beside another kind, if it took more than
-  `slowerPct` longer beside it, that pair is not run together for 24 hours (`machine.overlap_stopped`, with the numbers),
-  then tried again on fresh runs.
+- Overlap that does not pay: after 3 passing runs of a kind alone and 3 beside another kind, all of one scope (a run
+  records `scope`: `whole`, `probe` or `named` tests; runs from before 3.40 have none and are not compared), if the
+  median took more than `slowerPct` longer beside it, that pair is not run together for 24 hours
+  (`machine.overlap_stopped`, with the numbers), then tried again on fresh runs. No verdict unless both medians are at
+  least `pairMinMin` minutes (default 2). Pairs stopped under the older rule are started again once, with one
+  `machine.overlap_restarted` event.
 - `npm run engine -- rules show` lists each kind's measured peak, need, CPU and minutes, including the land kinds: the
   number a land script's own wait for free RAM can use. `train status` shows each running job's RAM and CPU now, its
   peak so far and its reservation. The land result line and the `engine.land` and `engine.rules` events carry
   `peakGb`, `cpuPct` and `minutes`.
 - On Windows the helper calls no cmdlet (two WMI queries a sample, about 0.1 s of work): it has run on online Windows
   machines, not yet in a studio. CPU is each process's own kernel and user time since the last sample.
+
+## A test that hangs (3.40)
+
+A Play Mode test can wait forever while the game under test sits paused and keeps printing a heartbeat: the run's tree
+is busy, so the idle-tree hang check sees nothing, and only the land run's time limit would end it. With
+`engines.<x>.play.watch` the land run reads its own test log while it runs and ends such a test itself:
+
+```json
+{ "play": { "watch": { "log": "Logs/play-*.log", "test": "^Running test (\\S+)", "testMaxMin": 15,
+  "stuck": [ { "line": "^\\[heartbeat\\] paused at tick (\\d+)", "maxMin": 10 } ], "everySec": 30 } } }
+```
+
+- `log`: a glob relative to the folder the land command runs in; the newest match that changed after the run started
+  is read, only the bytes added since the last look (every `everySec`, default 30). A log cut short starts over.
+- `test`: a regex whose group 1 is the test now running. `testMaxMin`: the same test running longer ends the run
+  (unset: no limit; the name is still used below).
+- `stuck`: a line that keeps appearing with the same group 1 (no group: the same line) for `maxMin` ends the run.
+- A rule holds only at a look that found new lines. Nothing else is read: no process list.
+
+The command's tree is ended the way a train cancel ends it (harness/run-limited.mjs), and the train is not cancelled.
+The run is red with that test as its one failure (`hung: ...`), or red on the batch with the stuck line when no test
+was named; the train then treats it as any red on that test (own-test hold, by-name steps), but never as a timeout
+flake and with no quiet retry. Event `engine.land.hung` { test, rule, minutes, lastLine }; the land result carries
+`hung: { test, rule, minutes }`. A run that ends by itself is never changed. While a land run is past 1.5 times its
+usual length, `train status` says which test it is on and for how long.
+
+### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, off by default)
+
+When one lane breaks something many tests share, most of the Play run fails in its first minutes and still runs for
+hours. With `STUDIO_STORM_GUARD=on` three things change.
+
+- **The run ends early.** Set `engines.<x>.play.storm` (defaults `{ "fails": 10, "withinMin": 20, "holdsOver": 20 }`;
+  `false` turns it off for that engine) and give the watch a `fail` regex whose group 1 is a test that FAILED, printed
+  as the test ends. An optional `pass` regex, or the `test` regex seeing that test start again, takes a failure back (a
+  retry that passed). Tests are counted by name. At `fails` failed tests within `withinMin` minutes of the watch's first
+  look at the log, the land command is ended as a hung test is. The run is red on the tests that failed so far, never
+  "not run": "ended early: N tests failed in M minutes (storm)". The land result and `engine.land` carry `storm: { fails,
+  minutes }`. The train goes on as after any red. Without `play.watch` or a `fail` regex the rule is off, and the land
+  run says so once.
+- **No own-test holds for fallout.** A red run with more than `holdsOver` failing tests holds no lane for its own tests
+  and marks none to land alone; the train searches for the culprit as when no lane owns a failing test.
+- **`npm run task -- train unalone <ID> --by <name> --why "…" [--engine <x>]`** takes back a land-alone mark the train
+  set. The queue entry says so (`aloneBy: "train"`, written only with the switch on). A mark from `--alone`, the task's
+  record or a decision has no `aloneBy` and is refused, and so is an agent's shell. It never touches a hold. Logged as a
+  decision.
+
+What the land script must do for the first rule: write one line per finished failed test to the watched log while the
+run goes on (Unity's own result file is written only at the end, so it cannot be used).
 
 ## The land's stage report
 
@@ -1057,6 +1217,22 @@ A project another editor has open (Unity's `Temp/UnityLockfile`) is refused; `st
 `request test --mode EditMode --results <file>` (an NUnit file appears); `request capture --scene <scene> --out <png>`;
 a domain reload during a compile (the answer still comes); `stop` (the editor quits, the lock file goes). Then
 turn on `service.check` and run one `check` end to end, and only then `warm`.
+
+## Weakened tests in the engine repo (3.40)
+
+At the queue door the lane's own commits (merge base with the target to its head) are read in the engine repo, test
+files and test configs only, with the studio's weakened-tests rules (deleted test, `[Ignore]`, removed assert ...).
+Two kinds are added: `category-added` (a test put into a listed category: `[Category("X")]`, `@Tag("X")`, `@X` or
+`@pytest.mark.X`) and `owner-path` (the lane changes an owner path). Settings in `engines.<x>`:
+
+- `weakening.mode`: `"report"` (default: one `engine.weakening` event, one line in the queue message and the digest,
+  nothing blocked), `"hold"` (the lane keeps its place in the queue but a train hold, marked `ownerOnly`, needs the
+  owner; a new head with no finding lifts it) or `"off"`. Only the owner's key or a person in their own terminal
+  releases an `ownerOnly` hold (`train release`): beta mode, a signer, the owner proxy, a delegation and autonomous mode
+  are refused ("owner key only: weakened tests in the engine repo: ...").
+- `weakening.categories`: names, default none, that the land command leaves out of a normal landing.
+- `ownerPaths`: globs in the engine repo; default the land script when it lies in the engine repo. A git failure is
+  said as "not checked" (report: queued; hold: held). A head is judged once.
 
 ## Untested
 

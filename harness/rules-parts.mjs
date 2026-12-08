@@ -57,7 +57,7 @@ export function judged(code, text, infra = []) {
 /**
  * Run parts[i] through start(part, i) -> Promise<{ status: 'pass' | 'red' | 'error', ... }>, at most `max` at once and only
  * while free RAM - floor >= gb, or the part's own measured gb (at least one always). After a part is not 'pass' no new part starts; the ones running finish.
- * 2.96 (a): admitPart(part) -> a run-cost.mjs decision. 2.98: 'infra' (judged) runs once more alone; again, 'error' + notJudged.
+ * 2.96 (a): admitPart(part) -> a run-cost.mjs decision. 2.98: 'infra' (judged) runs once more alone; again, 'error' + notJudged. 3.40: max > 1 starts the longest usual time first (none on record: first).
  * { results (in part order; a part never started is null), atOnce (the most that ran together), decisions: [line] }.
  */
 export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, freeGb = () => null, log = () => {}, pollMs = 1000, admitPart = null } = {}) {
@@ -66,6 +66,9 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
   const say = (m) => { decisions.push(m); log(m); };
   const running = new Map();
   let next = 0;
+  const order = parts.map((_, i) => i);
+  const long = (i) => (Number(parts[i].usual) > 0 ? Number(parts[i].usual) : Infinity);
+  if (max > 1) order.sort((a, b) => long(b) - long(a) || a - b);
   let atOnce = 0;
   let stop = false;
   let lastWait = '';
@@ -95,24 +98,24 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
       let why;
       let md = null;
       // A part with its own number needs that, not the plan's.
-      const need = Number(parts[next]?.gb) > 0 ? Number(parts[next].gb) : gb;
+      const need = Number(parts[order[next]]?.gb) > 0 ? Number(parts[order[next]].gb) : gb;
       if (!running.size) why = 'none is running: the first part always starts';
-      else if (running.size >= max) { if (lastWait !== 'max') say(`part ${next + 1} of ${parts.length} waits: ${running.size} running is the most at once (rules.focus.splitMax ${max})`); lastWait = 'max'; break; }
-      else if ((md = admitPart ? admitPart(parts[next]) : null)?.decided) {
+      else if (running.size >= max) { if (lastWait !== 'max') say(`part ${order[next] + 1} of ${parts.length} waits: ${running.size} running is the most at once (rules.focus.splitMax ${max})`); lastWait = 'max'; break; }
+      else if ((md = admitPart ? admitPart(parts[order[next]]) : null)?.decided) {
         if (md.ok) why = md.line;
-        else { if (lastWait !== md.line) say(`part ${next + 1} of ${parts.length} ${md.line}; ${running.size} running`); lastWait = md.line; break; }
+        else { if (lastWait !== md.line) say(`part ${order[next] + 1} of ${parts.length} ${md.line}; ${running.size} running`); lastWait = md.line; break; }
       } else {
         const f = freeGb();
         if (Number.isFinite(f) && f - floorGb >= need) why = `${r1(f)} GB free - ${floorGb} GB floor >= ${need} GB ${need === gb ? 'per part' : 'measured for this part'}`;
         else {
           const w = Number.isFinite(f) ? `free ${r1(f)} GB` : 'unknown';
-          if (lastWait !== w) say(`part ${next + 1} of ${parts.length} waits: ${Number.isFinite(f) ? `${r1(f)} GB free - ${floorGb} GB floor < ${need} GB ${need === gb ? 'per part' : 'measured for this part'}` : 'free RAM is unknown'}; ${running.size} running`);
+          if (lastWait !== w) say(`part ${order[next] + 1} of ${parts.length} waits: ${Number.isFinite(f) ? `${r1(f)} GB free - ${floorGb} GB floor < ${need} GB ${need === gb ? 'per part' : 'measured for this part'}` : 'free RAM is unknown'}; ${running.size} running`);
           lastWait = w;
           break;
         }
       }
       lastWait = '';
-      launch(next++, why);
+      launch(order[next++], why);
     }
     if (!running.size) break;
     await Promise.race([...running.values(), new Promise((res) => setTimeout(res, pollMs))]);
@@ -142,17 +145,20 @@ async function cli() {
   };
   const t0 = Date.now();
   const logs = [];
+  const prog = { total: job.parts.length, done: 0, names: [] };
+  const note = (rec = prog) => { try { slow?.runNote(job.root, job.engine, rec && { ...rec, names: [...rec.names] }); } catch { /* display only */ } };
   const freeGb = Number.isFinite(job.freeGb) ? () => job.freeGb : () => readFreeGb(job.env || process.env);
   const start = (part) => new Promise((resolve) => {
     const g0 = Date.now();
     const left = job.timeoutMs - (g0 - t0);
     if (left <= 0) { resolve({ status: 'error', timedOut: true, filter: part.filter, seconds: 0, text: '' }); return; }
+    prog.names.push(part.filter); note();
     let buf = '';
     const keep = (d) => { buf += d.toString('utf8'); if (buf.length > 4e6) buf = buf.slice(-2e6); };
     let done = false;
     // 3.00: past twice its usual time it raises one alarm (rules-slow.mjs); nothing is ended.
     const sw = slow ? slow.slowStart(job.root, job.engine, { filter: part.filter, usualSec: part.usual, train: job.train || '' }) : null;
-    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); sw?.stop(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
+    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
     const smp = cost && job.root ? cost.runSample(job.root, job.engine, cost.rulesKind(part.filter), { label: `${job.engine} rules ${part.filter}` }) : null;
     const child = spawn(process.execPath, limitedArgs(left, part.command, smp), { cwd: job.cwd, env: job.env, windowsHide: true });
     // The wrapper ends the tree at `left`; this timer is only the safety net.
@@ -164,6 +170,7 @@ async function cli() {
   const heavy = job.root ? await import('./heavy.mjs').catch(() => null) : null;
   const admitPart = cost && heavy && job.root ? (part) => cost.measuredAdmit({ root: job.root, engine: job.engine, kind: cost.rulesKind(part.filter), handGb: job.handGb || null, holders: heavy.heavyHolders(job.root, { env: job.env }), env: job.env }) : null;
   const r = await runParts({ parts: job.parts, start, max: job.max, gb: job.gb, floorGb: job.floorGb, freeGb, log: (m) => logs.push(m), pollMs: job.pollMs || 1000, admitPart });
+  note(null);
   process.stdout.write(`${JSON.stringify({ ...r, logs })}\n`);
 }
 

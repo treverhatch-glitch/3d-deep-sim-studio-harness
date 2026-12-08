@@ -106,7 +106,7 @@ export async function flowPass({ fill = true, dryRun = false, launcherWhy = null
     keptSig = `kept ${busyNow.map((b) => `${b.id}:${String(b.short || b.why).replace(/\d+/g, '#')}`).join(', ')}`; // the ticking "N min ago" is not a change
   }
   for (const id of r.expired) {
-    if (!dryRun) pauseTask(id, 'director', 'The claim ran out with no running session on it: handed back by the Director\'s flow pass so a free builder can take it.', { force: true });
+    if (!dryRun) pauseTask(id, 'director', 'The claim ran out with no running session on it: handed back by the Director\'s flow pass so a free builder can take it.', { force: true, klass: 'machine' });
     actions.push(`handed back ${id} (claim ran out)`);
   }
   if (r.starved && fill && !dryRun) {

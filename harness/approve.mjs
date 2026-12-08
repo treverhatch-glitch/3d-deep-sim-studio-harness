@@ -20,7 +20,7 @@ import { REPO_ROOT, emitEvent, boardRoot } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 import { proxyApprovalOk, proxyShell, ownerKeyPath } from './owner-proxy.mjs';
 import { whoActed, betaActor, betaRecordVerdict, standInMay, recordStandInUse } from './beta-mode.mjs';
-import { ownerOnlyAction, ownerOnlyWhy } from './owner-acts.mjs';
+import { ownerOnlyAction, ownerOnlyWhy, standInNeverPath, standInNeverKey, standInNeverWhy } from './owner-acts.mjs';
 import { matchAny, matchAnyFold } from './merge-lane.mjs';
 import { protectRoot, trustedEnv, mainRootTrust } from './gate-trust.mjs';
 import { TOOLCHAIN_GLOBS, toolchainProtected } from './test-toolchain.mjs';
@@ -77,10 +77,14 @@ export const OWNER_KEY_HOWTO = `the owner makes the key once, on a device no age
   + 'Approvals (npm run approve -- protected | tests | hooks | force) are signed on that device too, and the approval file is committed. '
   + 'An agent never runs keygen';
 
-/** The protected globs: studio/protected.json at the base (so a branch can't shrink its own list), else the defaults. */
+/**
+ * The protected globs: studio/protected.json at the base (so a branch can't shrink its own list), else the defaults.
+ * 3.40 (g): ALWAYS_PROTECTED stay in whatever the studio's list says (the rest of the list is the studio's to choose).
+ */
+export const ALWAYS_PROTECTED = Object.freeze(['studio/protected.json', 'studio/beta.json', 'studio/keys/**']);
 export function protectedGlobs(base = null) {
   const text = base ? git(['show', `${base}:${PROTECTED_REL}`]).stdout : (fs.existsSync(path.join(ROOT, PROTECTED_REL)) ? fs.readFileSync(path.join(ROOT, PROTECTED_REL), 'utf8') : '');
-  try { const g = JSON.parse(text).globs; if (Array.isArray(g) && g.length) return g.map(String); } catch {}
+  try { const g = JSON.parse(text).globs; if (Array.isArray(g) && g.length) return [...new Set([...g.map(String), ...ALWAYS_PROTECTED])]; } catch {}
   return DEFAULT_PROTECTED;
 }
 
@@ -284,13 +288,38 @@ function committedByAgent(rel) {
  */
 export const OWNER_ONLY_FILES = Object.freeze({ 'studio/tools.json': 'tools' });
 export const ownerOnlyFileIn = (approval) => (approval?.files || []).map((f) => String(f?.path || '').replace(/\\/g, '/')).find((f) => OWNER_ONLY_FILES[f]) || null;
-export function verifyApproval(doc, publicPem) {
-  if (!doc?.signature && ownerOnlyFileIn(doc?.approval)) return false;
+/** 3.40 (g): the first path an approval names that only the owner's key decides (owner-acts.mjs STAND_IN_NEVER), or null. */
+export const standInNeverIn = (approval) => standInNeverPath([...(approval?.files || []).map((f) => f?.path), ...(approval?.findings || []).map((f) => f?.file)]) || gameKeyNever(approval);
+/** A protected change of studio/game.json itself (not a proposal): its never-keys against the approval's base. */
+function gameKeyNever(approval) {
+  const f = (approval?.files || []).find((x) => x?.path === 'studio/game.json');
+  if (!f) return null;
+  if (f.sha256 === 'deleted') return 'studio/game.json (deleted)';
+  if (blobSha('studio/game.json') !== f.sha256) return null; // not this content: it approves nothing here
+  const j = (t) => { try { return JSON.parse(t); } catch { return null; } };
+  const was = j(git(['show', `${approval.base || 'HEAD'}:studio/game.json`]).stdout) || {};
+  let now = {};
+  try { now = j(fs.readFileSync(path.join(ROOT, 'studio', 'game.json'), 'utf8')) || {}; } catch { return 'studio/game.json (unreadable)'; }
+  return standInNeverKey([{ file: 'studio/game.json', segs: ['engines'], before: was.engines, value: now.engines }]);
+}
+let checksBase; // the base the checks judge with (judgeBase), found once per process
+const baseOfChecks = () => { if (checksBase === undefined) { try { checksBase = judgeBase(process.env, { exact: true })?.base || null; } catch { checksBase = null; } } return checksBase; };
+/** Is this approval file at `base` exactly as it is now? (3.40 (g): the never-list judges only approvals made after it.) */
+function atBase(doc, base) {
+  if (!doc?.file || !base) return false;
+  const r = git(['show', `${base}:${doc.file}`]);
+  if (r.status !== 0) return false;
+  try { const { file: _f, ...rec } = doc; return Buffer.from(canonicalBytes(JSON.parse(r.stdout))).equals(Buffer.from(canonicalBytes(rec))); } catch { return false; }
+}
+/** `base`: what the check compares with (default: judgeBase's). An unsigned approval already there counts as before 3.40 (g). */
+export function verifyApproval(doc, publicPem, { base } = {}) {
+  const old = () => atBase(doc, base === undefined ? baseOfChecks() : base);
+  if (!doc?.signature && (ownerOnlyFileIn(doc?.approval) || (standInNeverIn(doc?.approval) && !old()))) return false;
   // An approval the owner's proxy made (no signature; the owner-signed proxy grant embedded) counts while that grant is
   // the one on file and the owner's yes is recorded (harness/owner-proxy.mjs); a committed one must be the proxy's own
   // commit (Studio-Agent trailer). A beta approval is judged by beta-mode.mjs betaRecordVerdict: committed as written,
   // under the beta session now on, not by a worker, made by someone who may decide (permission.mjs mayDecide).
-  if (!doc?.signature && doc?.beta) return betaVerdict(doc).ok;
+  if (!doc?.signature && doc?.beta) return betaVerdict(doc, { atBase: old() }).ok;
   if (!doc?.signature && doc?.proxy) {
     if (!proxyApprovalOk(doc, publicPem)) return false;
     const who = doc.file ? committedByAgent(doc.file) : null;
@@ -304,9 +333,9 @@ export function verifyApproval(doc, publicPem) {
 }
 
 /** 2.78.2 (h): betaRecordVerdict for an approval read here (readApprovals: { file, ...doc }). */
-export function betaVerdict(doc) {
+export function betaVerdict(doc, { atBase: old = false } = {}) {
   if (!doc?.file) return { ok: false, why: 'no file to find its commit', grandfathered: false };
-  return betaRecordVerdict(ROOT, doc.file, doc);
+  return betaRecordVerdict(ROOT, doc.file, doc, { atBase: old });
 }
 
 /** Is this exact set of protected changes approved? { enforced, ok, changes, why } */
@@ -331,7 +360,7 @@ function checkProtectedWith(env) {
   if (!changes.length) return { enforced: true, ok: true, changes, base: b.ref, why: `no protected file changed since ${b.ref}, committed or not` };
   if (b.byHash) {
     // PU-20, no base branch: each changed file's content must be one an owner approval recorded (path + hash).
-    const signed = readApprovals().filter((a) => a.approval?.kind === 'protected' && verifyApproval(a, pub));
+    const signed = readApprovals().filter((a) => a.approval?.kind === 'protected' && verifyApproval(a, pub, { base: b.base }));
     const ok = new Set(signed.flatMap((a) => (a.approval.files || []).map((f) => `${f.path}\n${f.sha256}`)));
     const open = changes.filter((c) => !ok.has(`${c.path}\n${c.sha256}`));
     if (!open.length) return { enforced: true, ok: true, changes, base: b.ref, why: `every protected file changed since ${b.ref} has contents an owner approval recorded` };
@@ -339,7 +368,7 @@ function checkProtectedWith(env) {
     return { enforced: true, ok: false, changes: open, base: b.ref, change: changeId(changes), why: `${open.length} protected file(s) changed since ${b.ref} with no owner approval for exactly these contents${stale ? ' (an approval exists, but for different contents: the files changed after it was signed)' : ''}` };
   }
   const id = changeId(changes);
-  const approved = readApprovals().filter((a) => a.approval?.kind === 'protected' && a.approval.change === id && verifyApproval(a, pub));
+  const approved = readApprovals().filter((a) => a.approval?.kind === 'protected' && a.approval.change === id && verifyApproval(a, pub, { base: b.base }));
   if (approved.length) return { enforced: true, ok: true, changes, base: b.ref, why: `approved by ${approved[0].approval.by} (${approved[0].file})`, change: id };
   const stale = readApprovals().filter((a) => a.approval?.kind === 'protected' && verifyApproval(a, pub)).length;
   // 2.78.2 (h): a beta approval of exactly this set that doesn't count says why (not committed, a Producer's, …).
@@ -388,11 +417,13 @@ let proxyPermission = '';
  * Signed with the owner key where it is; otherwise, in the owner proxy's own shell (harness/owner-proxy.mjs), an
  * approval that carries the signed proxy grant and the owner's recorded yes instead of a signature.
  */
-function signOrProxy(approval) {
+function signOrProxy(approval, { never = null } = {}) {
   if (fs.existsSync(ownerKeyPath())) return { approval, signature: sign(approval) };
   // 2.79.1 (a): a change to an owner-only file (studio/tools.json) is approved with the owner key only: beta mode's agents,
   // an outside signer and the owner proxy are refused, with the reason, and nothing is written.
   { const own = ownerOnlyFileIn(approval); if (own) throw new Error(`${ownerOnlyWhy(ownerOnlyAction(OWNER_ONLY_FILES[own]))}: ${own} changes only with an approval signed by the owner key, on the owner's own device. Nothing was written.`); }
+  // 3.40 (g): nor anything on the stand-ins' never-list (a path, or a config key the caller found: `never`).
+  { const hit = never || standInNeverIn(approval); if (hit) throw new Error(`Refused: ${standInNeverWhy(hit)}. Nothing was written.`); }
   // 2.76.0: in beta mode (harness/beta-mode.mjs) the owner's stand-ins approve without the key or per-step words; the
   // approval carries studio/beta.json and counts while beta mode is still on with it. Logged like every owner act.
   // 2.79 (c): --by names an outside signer in a shell the harness didn't launch and that names nobody (--by grokbot).
@@ -470,8 +501,8 @@ function checkSigned(rel, key) {
     if (!verifyApproval({ file: rel, ...doc }, key.pub)) console.log(`Note: ${rel} does not verify with the owner key the checks read (${key.ref || 'the base'}${key.from === 'main' ? ', the key-carrying base' : ''}): it was signed with another key, or the stand-in's record doesn't count here. The checks will not accept it.`);
   } catch {}
 }
-function writeApproval(name, approval) {
-  const doc = signOrProxy(approval);
+function writeApproval(name, approval, opts = {}) {
+  const doc = signOrProxy(approval, opts);
   const dir = path.join(ROOT, APPROVALS_REL);
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, `${name}.json`);
@@ -576,7 +607,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         const part = cp.protectedPart(p.changes, [...new Set([...cp.protectedGlobsAt(ROOT, 'HEAD'), ...protectedGlobs()])]);
         if (!part.changes.length) throw new Error(`${rel} changes no protected file: it needs no approval`);
         for (const c of part.changes) for (const [k, v] of Object.entries(c.set)) console.log(`  ${c.file}  ${k} = ${JSON.stringify(v).slice(0, 100)}`);
-        const file = writeApproval(`proposal-${task}-${part.hash.slice(0, 12)}`, { kind: 'proposal', task, change: part.hash, changes: part.changes, by, note, at: new Date().toISOString() });
+        const file = writeApproval(`proposal-${task}-${part.hash.slice(0, 12)}`, { kind: 'proposal', task, change: part.hash, changes: part.changes, by, note, at: new Date().toISOString() }, { never: cp.proposalNever(ROOT, part.changes, 'HEAD') });
         checkSigned(file, judgeBase()?.key);
         emitEvent({ type: 'approval.proposal', agent: by, task, msg: `${by} approved ${task}'s protected config change(s) (${part.changes.map((c) => c.file).join(', ')}): ${note.slice(0, 200)}`, meta: whoActed(by, { kind: 'protected' }) });
         console.log(`Approved ${task}'s protected config change(s). Commit ${file} to the studio's main branch: the merge train applies the proposal when the lane lands (or npm run task -- train config ${task} if it is held on main). A different value needs a new approval.`);

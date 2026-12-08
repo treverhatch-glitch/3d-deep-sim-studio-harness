@@ -4,7 +4,7 @@
  *   2. skill.follow per session: counted per model (.studio/skill-follow.json) + hourly summary.
  *   3. lock.kept and director.flow "kept T-x (busy ...)": on change only. 4. task.overlap: once per task.
  *   5. agent.agy_continue: counted in the session end (followUps), not one event each.
- *   6. a game tester run (qa/reports/tester/<run>/summary.json) satisfies the playtest row.
+ *   6. the playtest row is not met by nothing, nor by a left-over game tester run (the tester is removed).
  *   7. STUDIO_VISUAL_GATE unset: off when the game has no capture command.
  *   8. agent.heartbeat: one event per STUDIO_HEARTBEAT_EVENT_MIN (10) minutes per session.
  */
@@ -198,8 +198,8 @@ console.log(JSON.stringify({ type: r.type, rows: r.checks.filter((c) => /playtes
     };
     const without = run(false);
     const withT = run(true);
-    await guard('2.79.1 (d): the "playtest of the current build" rows are not met by nothing, and a game tester run (its summary.json) newer than the task start and the last game change meets them where stage 1 would have been asked (fails on 2.79.0: "Playtest report since the task started")', () => [
-      without.j?.type === 'playtest' && without.j.rows.some((r) => !r.ok) && withT.j?.type === 'playtest' && withT.j.rows.length > 0 && withT.j.rows.every((r) => r.ok) && withT.j.rows.some((r) => /tester/i.test(r.label)),
+    await guard('3.4.0: the "playtest of the current build" rows are not met by nothing, nor by a left-over game tester run (its summary.json: the tester was removed in 3.4.0, so it no longer stands in for the stage-1 playtest; fails on 3.3.1: the run meets the rows)', () => [
+      without.j?.type === 'playtest' && without.j.rows.some((r) => !r.ok) && withT.j?.type === 'playtest' && withT.j.rows.some((r) => !r.ok),
       JSON.stringify({ without: without.j, withT: withT.j, out: out(withT).slice(-400) })]);
   }
 

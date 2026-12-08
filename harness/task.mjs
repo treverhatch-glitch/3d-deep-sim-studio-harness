@@ -14,7 +14,7 @@ import { actor, emitEvent as emitEventRaw, REPO_ROOT, STUDIO_STATE_DIR, readRece
 const emitEvent = process.env.STUDIO_DONE_PROBE === '1' ? (e) => (e?.type === 'task.not_done' ? null : emitEventRaw(e)) : emitEventRaw;
 import { claim, release, status as lockStatus, listLocks, SHARED_OWNERS } from './lock.mjs';
 import { ensureResearchTemplate, researchRel } from './research.mjs';
-import { checkDone, taskType, joinWaveIfGameplay, taskBase, lastFullRecord, taskChanges, startedAt, typeOf, titleType, skipGameChecks, rulesTestEvidence } from './done-check.mjs';
+import { checkDone, taskType, joinWaveIfGameplay, taskBase, lastFullRecord, taskChanges, startedAt, typeOf, titleType, skipGameChecks, rulesTestEvidence, doneGateOn, runDoneCondition } from './done-check.mjs';
 import { judgeClaims, recordClaimVerdict, claimLines, noteMissingPaths, noteMissingLine, recordNoteUnverified } from './said-vs-did.mjs';
 import { validateAnchorIds, readAnchors } from './anchors.mjs';
 import { splitEolOnly, eolNote, splitPhantom, phantomNote } from './eol-only.mjs';
@@ -44,7 +44,7 @@ import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-l
 import { recordTrust } from './gate-trust.mjs';
 import { isEngineChurn, engineGates, relatedTestsOn } from './game-gates.mjs';
 import { isMechanic, originOf, devSays } from './intent.mjs';
-import { checkBreaker, isFailureNote, reasonKey, unblockTask } from './breaker.mjs';
+import { CAUSES, checkBreaker, classMeta, isFailureNote, parkForCause, reasonKey, unblockTask } from './breaker.mjs';
 import { parkIfOwnerOnly, ownerStepOfChecks, ownerStepForHandBack } from './owner-only.mjs';
 import { canaryEnd, recordCanary, modelFor } from './canary.mjs';
 import { claimActive, claimOwner } from './busy.mjs';
@@ -65,7 +65,8 @@ import { gateEnv } from './gate-env.mjs';
 import { shrinkAtDone } from './ratchet.mjs';
 import { capRefusal } from './round-cap.mjs';
 import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWords } from './attempts.mjs';
-import { pinRefusal } from './task-pin.mjs';
+import { pinRefusal, pinnedTask } from './task-pin.mjs';
+import { actorOf, WORKER_NAME } from './permission.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
 import { actId, gitInRootOf, readTextOrNull as read, isOn } from './helpers.mjs';
 
@@ -435,6 +436,7 @@ export function showTask(taskId, q = parseNextQueue()) {
     ...(lane !== 'done' && stackLine(taskId, q) ? { stack: stackLine(taskId, q) } : {}), // 3.00 (k): built on a queued lane
     type: taskType(task),
     owner: lockStatus(`task:${taskId}`).lock?.owner || null,
+    ...doneWhenShown(taskId),
     meta,
     history: events.slice(-12).map((e) => `${String(e.ts).slice(0, 16)} ${e.type} ${e.agent}: ${e.msg}`),
     handoff: fs.existsSync(handoff) ? fs.readFileSync(handoff, 'utf8') : null,
@@ -445,6 +447,14 @@ export function showTask(taskId, q = parseNextQueue()) {
     // 2.85 (f): the vision card its brief carries (kind, words, the pillar or layer), and whether it is a vision fix.
     vision: (() => { try { const v = visionFor(task); return v.card ? { kind: v.card.kind, words: v.card.words, ...(v.card.pillar ? { pillar: v.card.pillar } : {}), ...(v.card.layer ? { layer: v.card.layer } : {}), ...(v.reviewed ? { reviewed: v.reviewed } : {}) } : null; } catch { return null; } })(),
     visionFix: (() => { try { return visionFixIds(readRecentEvents(50000)).has(taskId); } catch { return Boolean(meta.visionFix); } })(),
+  };
+}
+
+/** 3.40 (q): a task's done-condition and its state, for task show and task list. */
+function doneWhenShown(taskId, h = readHolds()[taskId] || {}) {
+  return {
+    ...(h.doneWhen ? { doneWhen: { ...h.doneWhen, enforced: doneGateOn() ? 'yes: run on the landed tree before it closes (STUDIO_DONE_GATE=on)' : 'no: stored, not enforced (STUDIO_DONE_GATE is off)' } } : {}),
+    ...(h.doneFailing ? { state: 'landed, done-condition failing', doneFailing: h.doneFailing } : {}),
   };
 }
 
@@ -1002,6 +1012,8 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
   // The board is re-read right before it is written (under the land lock); only this task's move to DONE is applied.
   let landed = false;
   const writeBoard = () => { q = boardToDone(target.id, note, target).q; landed = true; };
+  // 3.40 (q): a done-condition runs on the landed tree before the board moves (forced or not); a lane lands first.
+  const gated = !checkOnly && doneGateOn() && Boolean(readHolds()[target.id]?.doneWhen?.cmd);
 
   // In a lane copy, done is when the work reaches the studio's branch: committed, rebased, re-checked if main moved,
   // then added. Forced or not, uncommitted work is refused here.
@@ -1016,7 +1028,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       emitEvent({ type: 'task.not_done', agent: agent || target.role, task: target.id, status: 'blocked', msg: `${target.id} not done yet: ${lp.refuse.split('.')[0]}`.slice(0, 400) });
       return { error: 'not-delivered', message: `${target.id} is not done: ${lp.refuse}` };
     }
-    const landed2 = lp.has ? () => { lp.apply(); writeBoard(); } : writeBoard;
+    const landed2 = gated ? () => { if (lp.has) lp.apply(); } : lp.has ? () => { lp.apply(); writeBoard(); } : writeBoard;
     try { d = deliver(taskId, { onLanded: landed2 }); } finally { if (hadPriority === undefined) delete process.env.STUDIO_GATE_PRIORITY; else process.env.STUDIO_GATE_PRIORITY = hadPriority; }
     if (d && !d.ok) {
       emitEvent({ type: 'task.not_done', agent: agent || target.role, task: target.id, status: 'blocked', msg: `${target.id} not done yet: ${d.message.split('.')[0]}` });
@@ -1024,6 +1036,11 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     }
   }
 
+  const dc = gated ? doneConditionAt(target.id, agent) : null; // the main checkout's HEAD: the tree as landed
+  if (dc && !dc.ok) {
+    sliceLanded(target.id, agent, { train: null, lock, why: 'done-condition failing', quiet: true });
+    return { error: 'done-condition', message: `${target.id} is not done: its done-condition ${dc.couldNotRun ? 'could not run' : 'fails'} on ${String(dc.head).slice(0, 8)} (${dc.why})${dc.last ? `: ${dc.last}` : ''}. It stays open as "landed, done-condition failing"; the Producer was told.` };
+  }
   if (!landed) {
     try {
       withLandLock(mainRoot(), writeBoard);
@@ -1130,7 +1147,7 @@ function trainNoTestReason(target) {
 }
 
 /** 2.90 (f): a landed slice: the task back to the backlog (ready), its claim freed, the slice mark cleared. */
-function sliceLanded(taskId, agent, { train, lock, why }) {
+function sliceLanded(taskId, agent, { train, lock, why, quiet = false }) {
   let target = null;
   withBoard(() => {
     const fresh = parseNextQueue();
@@ -1144,6 +1161,7 @@ function sliceLanded(taskId, agent, { train, lock, why }) {
   if (lock.locked) release(`task:${taskId}`, lock.lock.owner);
   setHold(taskId, { slice: null });
   clearAttempts(taskId);
+  if (quiet) return { id: taskId, sliceLanded: true }; // 3.40 (q): a failing done-condition said it in its own event
   const left = progress(itemsOf(taskId));
   emitEvent({ type: 'task.slice_landed', agent: agent || 'train', task: taskId, to: 'producer', msg: `${taskId}: a slice landed (merge train ${train}); the task stays open (${why}${left ? `; checklist ${left}` : ''}) and the next session continues on the landed target`, meta: { train, why } });
   try { adviseSplit(taskId); } catch { /* advice only */ }
@@ -1155,7 +1173,7 @@ function sliceLanded(taskId, agent, { train, lock, why }) {
  * main now contains. The board move, claim, events and follow-ups are task done's; its checks ran in the train's lane
  * check (trainCheck) and the train's verify. Returns the task, null (not on the board) or { error, message }.
  */
-export function closeTrainTask(taskId, agent, { train, head, laneHead, record = null, note = '', repo = null, target: landTarget = null } = {}) {
+export function closeTrainTask(taskId, agent, { train, head, laneHead, record = null, note = '', repo = null, target: landTarget = null, checkout = null } = {}) {
   const lock = lockStatus(`task:${taskId}`);
   if (lock.locked && lock.lock.owner !== agent) return { error: 'locked', message: `${taskId} is claimed by ${lock.lock.owner} now, not ${agent}` };
   const root = mainRoot();
@@ -1178,6 +1196,8 @@ export function closeTrainTask(taskId, agent, { train, head, laneHead, record = 
   // open parts of a split or the slice mark make it a slice; --final closes it with the open items in the note.
   const keep = landingKeepsOpen(taskId, { done: new Set(parseNextQueue().done.map((t) => t.id)) });
   if (keep) return sliceLanded(taskId, agent, { train, lock, why: keep });
+  const dc = doneConditionAt(taskId, agent, { repo: gitRoot, head, train, checkout });
+  if (dc && !dc.ok) return sliceLanded(taskId, agent, { train, lock, why: 'done-condition failing', quiet: true });
   note = [note, finalNote(taskId)].filter(Boolean).join('; ');
   let r = {};
   const writeBoard = () => { r = boardToDone(taskId, note); };
@@ -1189,6 +1209,32 @@ export function closeTrainTask(taskId, agent, { train, head, laneHead, record = 
   syncCurrentTaskCheckpoint(q.inProgress[0] || null, `Completed ${target.id}${note ? `: ${note}` : ''}`);
   afterClose(target, agent, { msg: `Completed ${target.id}: ${target.title} (merge train ${train})`, meta: { train, ...(trainNoTestReason(target) || {}) } });
   return target;
+}
+
+/**
+ * 3.40 (q): with STUDIO_DONE_GATE=on, the task's done-condition (its hold's doneWhen) on the landed head of `repo`: null
+ * (none, or the switch off) or runDoneCondition's result, after its one event (task.done_condition, or .failed to the
+ * producer, which keeps the task "landed, done-condition failing"). The landing itself is never touched.
+ */
+function doneConditionAt(taskId, agent, { repo = mainRoot(), head = null, train = null, checkout = null } = {}) {
+  const cmd = readHolds()[taskId]?.doneWhen?.cmd;
+  if (!cmd || !doneGateOn()) return null;
+  const at = head || spawnSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: repo, encoding: 'utf8' }).stdout.trim();
+  const r = runDoneCondition(cmd, { repo, head: at, checkout, label: `done-when ${taskId}` });
+  const on = `${String(at).slice(0, 8)}${train ? ` (train ${train})` : ''}`;
+  setHold(taskId, { doneFailing: r.ok ? null : { head: at, why: r.why, at: new Date().toISOString() } });
+  if (r.ok) emitEvent({ type: 'task.done_condition', agent: agent || 'harness', task: taskId, status: 'ok', msg: `${taskId}: its done-condition passed on ${on} in ${r.seconds}s`, meta: { pass: true, seconds: r.seconds, head: at, cmd, train } });
+  else emitEvent({ type: 'task.done_condition.failed', agent: agent || 'harness', task: taskId, to: 'producer', status: 'warn', msg: `${taskId} landed on ${on} but is not done: its done-condition ${r.couldNotRun ? 'could not run' : 'fails'} (${r.why}): ${cmd}`.slice(0, 600), meta: { head: at, cmd, why: r.why, couldNotRun: r.couldNotRun, first: r.first, last: r.last, seconds: r.seconds, train } });
+  return r;
+}
+
+/** Who may not set or clear a task's done-condition: a worker, or the agent working that task. The refusal, or ''. */
+function doneWhenRefusal(taskId, by, env = process.env) {
+  const a = actorOf({ env, root: mainRoot() });
+  if (a.tier === 'worker' || WORKER_NAME.test(by)) return `${by || a.name || 'a worker session'} is a worker: a task's done-condition is set by a planning role (Producer, Director) or a person.`;
+  const holder = lockStatus(`task:${taskId}`).lock?.owner;
+  if ((holder && [a.name, by].includes(holder)) || pinnedTask(env) === taskId) return `${holder || by} works ${taskId}: the agent working a task doesn't change its done-condition. Hand it back with a note saying what is wrong with it (npm run task -- pause ${taskId} --note "…"), or ask the Producer.`;
+  return '';
 }
 
 /** Move an open task to done (the note on its title) under the board lock. { target, q }; target null when not open. */
@@ -1218,7 +1264,7 @@ export function closeOutsideTask(taskId, note, agent) {
 /** What every close does after the board move: the task.done event, records, rescues, the wave, a split parent. */
 function afterClose(target, agent, { msg, meta }) {
   clearAttempts(target.id); // 2.81 (b1): a finished task has nothing to hold back (harness/attempts.mjs)
-  if (['slice', 'final', 'split'].some((k) => readHolds()[target.id]?.[k])) setHold(target.id, { slice: null, final: null, split: null });
+  if (['slice', 'final', 'split', 'doneFailing'].some((k) => readHolds()[target.id]?.[k])) setHold(target.id, { slice: null, final: null, split: null, doneFailing: null });
   emitEvent({ type: 'task.done', agent: agent || target.role, task: target.id, status: 'done', to: 'producer', msg, ...(Object.keys(meta).length ? { meta } : {}) });
   try { canaryEnd(target.id, 'cheated', { agent: agent || target.role }); } catch { /* a record, never a blocker */ }
   assetHandoffAfterLanding(target.id, agent); // 2.67.1 (j)
@@ -1241,7 +1287,7 @@ function closeSplitParent(closedId, agent) {
   const open = new Set([...q.inProgress, ...q.backlog].map((t) => t.id));
   for (const parent of Object.keys(holds).filter((id) => holds[id].split?.children?.length && [...holds[id].split.children, ...(holds[id].after || [])].includes(closedId))) {
     if (lockStatus(`task:${parent}`).locked || !q.backlog.some((t) => t.id === parent) || landingKeepsOpen(parent, { holds, done })) continue;
-    if ((holds[parent].after || []).some((a) => open.has(a)) || inAnyTrain(parent)) continue;
+    if ((holds[parent].after || []).some((a) => open.has(a)) || inAnyTrain(parent) || doneConditionAt(parent, agent)?.ok === false) continue;
     const parts = holds[parent].split.children;
     const { target } = boardToDone(parent, `split into ${parts.join(', ')}: its parts landed`);
     if (target) afterClose(target, agent, { msg: `Completed ${parent}: split into ${parts.join(', ')}`, meta: { parts } });
@@ -1339,7 +1385,7 @@ export function engineHalfOpen(taskId, root = mainRoot()) {
 export function trainDeps(busyMod, { forDone = false } = {}) {
   return {
     close: (lane, ctx) => {
-      const t = closeTrainTask(lane.task, lane.agent, { train: ctx.train, head: ctx.head, laneHead: lane.head, record: ctx.record, note: lane.note || '', repo: ctx.repo || null, target: ctx.target || null });
+      const t = closeTrainTask(lane.task, lane.agent, { train: ctx.train, head: ctx.head, laneHead: lane.head, record: ctx.record, note: lane.note || '', repo: ctx.repo || null, target: ctx.target || null, checkout: ctx.checkout || null });
       if (t?.halfLanded) return { ok: true, half: true }; // 2.83: its engine half is still to land: the task stays open
       if (t?.sliceLanded) return { ok: true, half: true }; // 2.90 (f): one slice landed; the task is ready for the next
       return t?.error ? { ok: false, message: t.message } : t ? { ok: true, target: t } : { ok: false, message: `${lane.task} is not on the board` };
@@ -1431,7 +1477,7 @@ function laneCommitsSinceStart(id) {
   return r && r.status === 0 ? Number(r.stdout.trim()) : undefined;
 }
 
-export function pauseTask(taskId, agent = null, note = '', { force = false, expect, cause, handBackCause, ownerStep, commits } = {}) {
+export function pauseTask(taskId, agent = null, note = '', { force = false, expect, cause, handBackCause, ownerStep, commits, fixedCause, klass } = {}) {
   let lock = lockStatus(`task:${taskId}`);
   if (lock.locked && lock.lock.owner !== agent && !force && holderRunning(lock.lock.owner)) {
     return { error: 'locked', message: `Task ${taskId} is claimed by ${lock.lock.owner}, which is still running. Only that owner can hand it back (or stop it: npm run agent -- stop ${lock.lock.owner}).` };
@@ -1485,11 +1531,12 @@ export function pauseTask(taskId, agent = null, note = '', { force = false, expe
   syncCurrentTaskCheckpoint(q.inProgress[0] || null, `Paused ${target.id}: ${note || 'handed back'}`);
   let ownerStepNow = ownerStep || null;
   if (!ownerStepNow && !cause) { try { ownerStepNow = ownerStepForHandBack(target.id, readRecentEvents(20000)); } catch { /* a hint, never a blocker */ } }
-  emitEvent({ type: 'task.paused', agent: who, task: target.id, status: 'paused', msg: `Handed back ${target.id}: ${note || 'no note'}`, meta: { ...(isFailureNote(note) ? { reasonKey: reasonKey(note) } : {}), ...(cause ? { cause } : {}), ...(handBackCause ? { handBackCause } : {}), ...(ownerStepNow ? { ownerStep: ownerStepNow } : {}), ...(Number(commits) > 0 ? { commits: Number(commits) } : {}) } });
+  const pauseMeta = { ...(isFailureNote(note) ? { reasonKey: reasonKey(note) } : {}), ...(cause || fixedCause ? { cause: cause || fixedCause } : {}), ...(handBackCause ? { handBackCause } : {}), ...(ownerStepNow ? { ownerStep: ownerStepNow } : {}), ...(Number(commits) > 0 ? { commits: Number(commits) } : {}) };
+  emitEvent({ type: 'task.paused', agent: who, task: target.id, status: 'paused', msg: `Handed back ${target.id}: ${note || 'no note'}`, meta: { ...pauseMeta, ...classMeta('task.paused', pauseMeta, klass) } });
   if (!cause && isFailureNote(note)) { try { canaryEnd(target.id, 'handed-back', { agent: who }); } catch { /* a record, never a blocker */ } }
   // A hand-back that names a step only the owner can do waits for the owner (harness/owner-only.mjs), before the breaker.
   const ownerPark = cause ? null : parkIfOwnerOnly(target.id, `${given.prose || ''}\n${note || ''}`, { who });
-  const tripped = ownerPark ? ownerPark.why : checkBreaker(target.id, note, who);
+  const tripped = ownerPark ? ownerPark.why : checkBreaker(target.id, note, who, Date.now(), fixedCause) || (cause ? null : parkForCause(target.id, fixedCause, note, who));
   const deps = [...String(note || '').matchAll(/\b(?:blocked (?:by|on)|waits? (?:for|on)|needs|after)\s+((?:T-\d+(?:\s*(?:,|and)\s*)?)+)/gi)].flatMap((m) => m[1].match(/T-\d+/g) || []);
   const open = deps.filter((d) => d !== target.id && !q.done.some((t) => t.id === d) && [...q.inProgress, ...q.backlog].some((t) => t.id === d));
   if (open.length) setHold(target.id, { after: [...new Set([...(readHolds()[target.id]?.after || []), ...open])] }, { by: who, msg: `${target.id} waits for ${open.join(', ')} (from ${who}'s hand-back note)` });
@@ -1497,7 +1544,7 @@ export function pauseTask(taskId, agent = null, note = '', { force = false, expe
   if (!cause && handBackCause !== 'own-tests' && (ownerPark || isFailureNote(note))) {
     const doneNow = new Set(q.done.map((t) => t.id));
     const blockers = [...new Set([...open, ...(readHolds()[target.id]?.after || [])])].filter((id) => !doneNow.has(id));
-    recordAttempt(target.id, { agent: who, endLabel: ownerPark ? 'owner-only' : tripped ? 'breaker' : /^Round cap\b/.test(String(note || '').trim()) ? 'cap' : 'hand-back', reasonKey: reasonKey(note), blockers, ownerOnly: Boolean(ownerPark) });
+    recordAttempt(target.id, { agent: who, endLabel: ownerPark ? 'owner-only' : tripped ? 'breaker' : /^Round cap\b/.test(String(note || '').trim()) ? 'cap' : 'hand-back', reasonKey: reasonKey(note), blockers, ownerOnly: Boolean(ownerPark), cause: fixedCause });
   }
   return { ...target, handoffFile: path.relative(REPO_ROOT, file), waitsFor: open, ...(tripped ? { parked: tripped } : {}) };
 }
@@ -1648,7 +1695,10 @@ export function gateTask({ title, role = 'builder', meta = {} }) {
     if (phaseBad) parts.push('--phase 1 (early) | 2 (mid) | 3 (endgame): which part of the game it is for');
     if (servesBad) parts.push(`--serves ${[...(b.pillars || []).map((p) => `pillar:${p.name}`), ...kept].slice(0, 6).join(' | ')}${layerId && b.layers?.[layerId]?.answer === 'no' ? `; ${layerId} is crossed out` : ''}`);
     if (laneMissing) parts.push(LANE_FLAG);
-    return { ok: false, message: parts.length === 1 && phaseBad ? 'Build tasks say which part of the game they are for: --phase 1 (early), 2 (mid) or 3 (endgame).' : parts.length === 1 && servesBad ? `Say what this serves: ${parts[0]}.` : `Missing flag${parts.length > 1 ? 's' : ''}:\n${parts.map((x) => `  ${x}`).join('\n')}` };
+    const first = (b.pillars || [])[0] ? `pillar:${b.pillars[0].name}` : kept[0] || 'pillar:<name>';
+    const fix = `npm run task -- add "${title}" --role ${role} --phase ${phaseBad ? 1 : phase} --serves ${servesBad ? first : serves}${meta.lane ? ` --lane ${meta.lane}` : laneMissing ? ' --lane <folder>' : ''}`;
+    const msg = parts.length === 1 && phaseBad ? 'Build tasks say which part of the game they are for: --phase 1 (early), 2 (mid) or 3 (endgame).' : parts.length === 1 && servesBad ? `Say what this serves: ${parts[0]}.` : `Missing flag${parts.length > 1 ? 's' : ''}:\n${parts.map((x) => `  ${x}`).join('\n')}`;
+    return { ok: false, message: `${msg}\nWorking command: ${fix}` };
   }
   if (phase > (b.phase?.open || 1)) {
     return { ok: false, message: `Phase ${phase} isn't open yet (open: ${b.phase?.open || 1}). Finish and prove the earlier phase first; designing later phases is fine as a study or docs task.` };
@@ -1903,7 +1953,21 @@ export function reportUsage(task, agent, spec) {
   return { ok: true, list: p.list };
 }
 
-export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
+const ADD_EXAMPLES = [
+  '"Fix the door that sticks" --role builder --type bug --lane src --priority P1',
+  '"Tidy the build scripts" --role builder --type chore --lane tools',
+  '"Study how other games pace a tutorial" --role rnd --type study',
+  '"Research free fonts we may ship" --role scout --type research',
+  '"Rebalance the early-game costs" --role balancer --type balance --lane data',
+  '"Check the first five minutes are fun" --role fun-tester --type fun',
+  '"Playtest the new menu" --role qa-playtester --type playtest',
+  '"Review the save-file change" --role reviewer --type review',
+  '"Document the controls" --role builder --type docs --lane docs',
+  '"Add a new level" --role builder --phase 1 --serves pillar:<name> --lane src (a build task in a studio with a signed Game Bible)',
+];
+// 3.40 (w2): { meta: { class } } for an event whose meta was empty, {} with STUDIO_FAILURE_CLASS off.
+const classCarry = (type, meta) => { const c = classMeta(type, meta); return c.class ? { meta: c } : {}; };
+export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'done-when', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
   const flags = { _: [] };
@@ -2005,11 +2069,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (!flags.all && (flags.mine || isOn(process.env.STUDIO_COMPACT_OUTPUT))) {
       const role = typeof flags.role === 'string' ? flags.role : process.env.STUDIO_ROLE || null;
       const n = Number(flags.limit || 8);
-      const slim = (t) => ({ id: t.id, title: t.title, role: t.role, priority: t.priority, ...(progress(itemsOf(t.id, holds)) ? { checklist: progress(itemsOf(t.id, holds)) } : {}) });
+      const slim = (t) => ({ id: t.id, title: t.title, role: t.role, priority: t.priority, ...(progress(itemsOf(t.id, holds)) ? { checklist: progress(itemsOf(t.id, holds)) } : {}), ...(holds[t.id]?.doneFailing ? { state: 'landed, done-condition failing' } : {}) });
       console.log(JSON.stringify({ inProgress: q.inProgress.map(slim), backlog: q.backlog.filter((t) => !role || t.role === role || !t.role).slice(0, n).map(slim), backlogTotal: q.backlog.length, doneTotal: q.done.length, note: 'trimmed: --all for the whole board, task show <ID> for one task' }, null, 2));
       process.exit(0);
     }
-    const withList = (t) => (progress(itemsOf(t.id, holds)) ? { ...t, checklist: progress(itemsOf(t.id, holds)) } : t);
+    const withList = (t) => ({ ...t, ...(progress(itemsOf(t.id, holds)) ? { checklist: progress(itemsOf(t.id, holds)) } : {}), ...(holds[t.id]?.doneFailing ? { state: 'landed, done-condition failing' } : {}) });
     console.log(JSON.stringify({ ...q, inProgress: q.inProgress.map(withList), backlog: q.backlog.map(withList) }, null, 2));
     process.exit(0);
   }
@@ -2105,7 +2169,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const startOv = (() => { const t = q.backlog.find((x) => x.id === targetId) || q.inProgress.find((x) => x.id === targetId); return t ? overlapCheck({ id: t.id, title: t.title, role: t.role, phase: 'start', agent: whoAmI(flags), board: q }) : null; })();
     if (startOv?.block) {
       for (const l of startOv.lines || []) console.error(l);
-      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `overlap (STUDIO_OVERLAP=block): ${startOv.found.map((f) => f.with).join(', ')}`.slice(0, 400) });
+      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `overlap (STUDIO_OVERLAP=block): ${startOv.found.map((f) => f.with).join(', ')}`.slice(0, 400) , ...classCarry('task.start_refused', { error: 'overlap' }) });
       process.exit(1);
     }
     const started = startTask(targetId, whoAmI(flags), { model: typeof flags.model === 'string' ? flags.model : null, force: Boolean(flags.force) });
@@ -2115,7 +2179,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     if (started.error) {
       // A refused start is evidence for the session's end record (harness/session-outcome.mjs).
-      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `${started.error}: ${started.message || (started.lock?.owner ? `claimed by ${started.lock.owner}` : "can't be claimed right now")}`.slice(0, 400) });
+      emitEvent({ type: 'task.start_refused', agent: whoAmI(flags) || undefined, task: targetId, status: 'blocked', msg: `${started.error}: ${started.message || (started.lock?.owner ? `claimed by ${started.lock.owner}` : "can't be claimed right now")}`.slice(0, 400) , ...classCarry('task.start_refused', { error: started.error }) });
       console.error(started.error === 'locked' && started.lock?.owner && !started.message ? `Task "${targetId}" is claimed by ${started.lock.owner}. Pick another task.` : started.message || `Task "${targetId}" can't be claimed right now. Pick another task.`);
       process.exit(1);
     }
@@ -2171,9 +2235,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'pause') {
     const targetId = arg1;
     if (targetId && flags.usage !== undefined) { const u = reportUsage(targetId, whoAmI(flags), flags.usage); if (u.error) { console.error(u.error); process.exit(1); } }
-    const res = targetId && pauseTask(targetId, whoAmI(flags), typeof flags.note === 'string' ? flags.note : '', { force: Boolean(flags.force) });
+    if (flags.cause !== undefined && !CAUSES.includes(flags.cause)) { console.error(`--cause takes one of ${CAUSES.join(', ')} (why it is handed back: env = the environment blocks it, scope = done already or out of scope, blocked = waits for another task, train = waits for the merge train).`); process.exit(1); }
+    const res = targetId && pauseTask(targetId, whoAmI(flags), typeof flags.note === 'string' ? flags.note : '', { force: Boolean(flags.force), fixedCause: flags.cause });
     if (!res) {
-      if (!targetId) console.error('Usage: node harness/task.mjs pause <TASK_ID> --agent <owner> --note "where you stopped and what is left"');
+      if (!targetId) console.error('Usage: node harness/task.mjs pause <TASK_ID> --agent <owner> --note "where you stopped and what is left" [--cause env|scope|blocked|train|other]');
       else {
         const q = parseNextQueue();
         const where = q.backlog.some((t) => t.id === targetId) ? 'is already in the queue (not in progress), so there is nothing to hand back' : q.done.some((t) => t.id === targetId) ? 'is done; to send it back use npm run task -- reopen ' + targetId + ' --reason "…"' : 'is not on the board (studio/NEXT.md)';
@@ -2292,7 +2357,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         const pre = completeTask(targetId, '', whoAmI(flags), { unityTrainCheck: true, noop: noopFlag });
         if (!pre) { console.error(`Task "${targetId}" not found.`); process.exit(1); }
         if (pre.error) { console.error(pre.message); process.exit(1); }
-        const r = (await import('./unity-train.mjs')).queueUnityTask(mainRoot(), { engine: trainEngine, task: pre.id, agent: whoAmI(flags), alone: flags.alone ? true : null, branch: typeof flags.branch === 'string' ? flags.branch : null, note: typeof flags.note === 'string' ? flags.note : '', tag: doneTag === null ? null : doneTag, again: Boolean(flags.again), waits: (await import('./task-hold.mjs')).afterWaits(pre.id, parseNextQueue()), title: (() => { try { const q1 = parseNextQueue(); return [...q1.inProgress, ...q1.backlog].find((t) => t.id === pre.id)?.title || ''; } catch { return ''; } })() });
+        const r = (await import('./unity-train.mjs')).queueUnityTask(mainRoot(), { engine: trainEngine, task: pre.id, agent: whoAmI(flags), alone: flags.alone ? true : null, branch: typeof flags.branch === 'string' ? flags.branch : null, note: typeof flags.note === 'string' ? flags.note : '', tag: doneTag === null ? null : doneTag, again: Boolean(flags.again), announce: (l) => fs.writeSync(1, `${l}\n`), waits: (await import('./task-hold.mjs')).afterWaits(pre.id, parseNextQueue()), title: (() => { try { const q1 = parseNextQueue(); return [...q1.inProgress, ...q1.backlog].find((t) => t.id === pre.id)?.title || ''; } catch { return ''; } })() });
         // 2.85: --again queues a branch the engine train handed back unchanged (logged as task.train.<x>.requeued_unchanged).
         (r.ok ? console.log : console.error)(r.message);
         saySlice(r.ok ? 0 : 1);
@@ -2388,10 +2453,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
-      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off]`);
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide', 'shadow', ...(isOn(process.env.STUDIO_STORM_GUARD) ? ['unalone'] : [])].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+      console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off] | train shadow [--days N]`);
       process.exit(2);
     }
+    // 3.40 (s): the queue core in shadow, per day and track (harness/train-shadow.mjs); it only reads.
+    if (arg1 === 'shadow') { console.log((await import('./train-shadow.mjs')).shadowText(mainRoot(), { days: Number.parseInt(flags.days, 10) > 0 ? Number.parseInt(flags.days, 10) : 7 })); process.exit(0); }
     const tr = await import('./train.mjs');
     // 2.97 (d): a train command during a drain ends at once, before it detaches or waits (a dry run still plans).
     if ((!arg1 || arg1 === 'run') && !flags.status && !flags['dry-run'] && flags.unity !== 'status') {
@@ -2405,6 +2472,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       dt.recordFollowedExit();
       if (dt.detachTrain(flags)) { const code = await dt.followDetached({ root: mainRoot(), argv: process.argv.slice(2) }); if (code !== null) process.exit(code); }
     }
+    if (arg1 === 'status' || flags.status || flags.unity === 'status') { const ul = await (await import('./winddown.mjs')).usageLine(); if (ul) console.log(ul); } // 3.40 (u2): STUDIO_OPS_BASICS
     // The Unity merge train (harness/unity-train.mjs): `train --unity` (= --engine unity); `train --engine <name>` for any engine target.
     const trainEng = typeof flags.engine === 'string' ? flags.engine : flags.unity ? 'unity' : engineOfTrack(flags.track);
     if (trainEng && (!arg1 || arg1 === 'run' || arg1 === 'status')) {
@@ -2527,6 +2595,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // Stop the running train cleanly (harness/train-cancel.mjs). `train cancel --engine <x> --by <name> [--why "…"]`
     // cancels that engine's train (harness/engine-train-control.mjs); the queue is kept, nobody handed back or blamed.
     // 3.30: `train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
+    // 3.40 (s2) STUDIO_STORM_GUARD: `train unalone <ID> --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
+    if (arg1 === 'unalone') {
+      const r = await (await import('./train-hold.mjs')).unaloneLane(mainRoot(), { task: flags._[2], by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
+      (r.ok ? console.log : console.error)(r.message);
+      process.exit(r.ok ? 0 : 1);
+    }
     if (arg1 === 'decide') {
       const r = await (await import('./train-hold.mjs')).decideTrain(mainRoot(), { train: flags._[2], hold: String(typeof flags.hold === 'string' ? flags.hold : '').split(','), restart: Boolean(flags.restart), by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
       (r.ok ? console.log : console.error)(r.message);
@@ -2698,6 +2772,25 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     setHold(t.id, { after: next.length ? next : null }, { by, msg: `${by}: ${t.id} ${what}; it now ${next.length ? `waits for ${next.join(', ')}` : 'waits for no task'}` });
     console.log(next.length ? `${t.id} now waits for: ${next.join(', ')}.` : `${t.id} now waits for no task.`);
+    process.exit(0);
+  }
+
+  // 3.40 (q): `task done-when <ID> "<command>" | --clear --by <name>`: a planning role or a person sets a task's done-condition.
+  if (cmd === 'done-when') {
+    const t = [...q.inProgress, ...q.backlog].find((x) => x.id === arg1);
+    const by = typeof flags.by === 'string' ? flags.by.trim() : whoAmI(flags) || actor();
+    const text = flags.clear ? '' : String(flags._[2] || '').trim();
+    if (!t || (!flags.clear && !text)) { console.error('Usage: npm run task -- done-when <TASK_ID> "<command: exit 0 = done>" | --clear --by <name> (enforced at landing only with STUDIO_DONE_GATE=on)'); process.exit(1); }
+    const no = doneWhenRefusal(t.id, by);
+    if (no) {
+      emitEvent({ type: 'task.done_condition.refused', agent: by || 'agent', task: t.id, to: 'producer', status: 'blocked', msg: `${t.id}: done-condition change refused: ${no}`.slice(0, 500) });
+      console.error(`Refused: ${no} Nothing was changed.`);
+      process.exit(1);
+    }
+    const was = readHolds()[t.id]?.doneWhen?.cmd || null;
+    setHold(t.id, { doneWhen: text ? { cmd: text, by, at: new Date().toISOString() } : null, ...(text ? {} : { doneFailing: null }) });
+    emitEvent({ type: 'task.done_condition.set', agent: by, task: t.id, to: 'producer', msg: `${by} ${text ? `set ${t.id}'s done-condition: ${text}` : `cleared ${t.id}'s done-condition`}${was ? ` (was: ${was})` : ''}`.slice(0, 500), meta: { cmd: text || null, was } });
+    console.log(text ? `${t.id} is done when this holds on the landed tree: ${text}${doneGateOn() ? '' : ' (stored; enforced only with STUDIO_DONE_GATE=on)'}` : `${t.id} has no done-condition now.`);
     process.exit(0);
   }
 
@@ -2927,7 +3020,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
     }
     if (!title) {
-      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--start --agent <you>]');
+      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--done-when "<command: exit 0 = done>" (stored; enforced at landing only with STUDIO_DONE_GATE=on)] [--start --agent <you>]\nOne complete example per task type:\n' + ADD_EXAMPLES.map((x) => `  npm run task -- add ${x}`).join('\n'));
       process.exit(1);
     }
     const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));
@@ -2937,6 +3030,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.error(`Not queued. Unknown option${unknown.length > 1 ? 's' : ''} for task add: ${unknown.map((k) => `--${k}${near(k)}`).join(', ')}. Nothing is silently dropped: see npm run task -- add --help.`);
       process.exit(1);
     }
+    const doneWhen = typeof flags['done-when'] === 'string' ? flags['done-when'].trim() : '';
+    if (flags['done-when'] !== undefined && !doneWhen) { console.error('Not queued. --done-when takes a command that exits 0 when the task is done: --done-when "<command>".'); process.exit(1); }
     const addNote = typeof flags.note === 'string' ? flags.note.trim() : '';
     if (flags.note !== undefined && addNote.length < 3) { console.error('Not queued. --note takes the first note of the task, 3+ characters: --note "<what the builder should know>".'); process.exit(1); }
     const noteBy = typeof flags.agent === 'string' ? flags.agent : actor();
@@ -3107,6 +3202,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const nr = (await import('./conductor.mjs')).addConductorNote(created.id, addNote, { by: noteBy });
       console.error(nr.ok ? `note: first note kept on ${created.id} (shown in its brief).` : `note: --note not kept: ${nr.why}`);
     }
+    // 3.40 (q): the task's done-condition (a command; exit 0 = it holds), kept in its hold; enforced only with STUDIO_DONE_GATE=on.
+    if (doneWhen && created.id && !created.duplicate) setHold(created.id, { doneWhen: { cmd: doneWhen, by: noteBy, at: new Date().toISOString() } }, { by: noteBy, msg: `${noteBy}: ${created.id} is done when this holds on the landed tree: ${doneWhen}`.slice(0, 400) });
     if (canaryWhy && created.id && !created.duplicate) recordCanary(created.id, canaryWhy, typeof flags.agent === 'string' ? flags.agent : actor());
     for (const w of created.warnings || []) console.error(`note: ${w}`);
     if (startFor && created.started) console.error(`Started ${created.id} for ${startFor}${created.brief ? `. Your brief: ${created.brief}` : ''}`);

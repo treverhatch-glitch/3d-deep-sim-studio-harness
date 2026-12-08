@@ -416,6 +416,7 @@ the land stays queued and `line.engine_hold_expired` says why. The land's own RA
 or the hold's time plus 5 min while the Line is making room. The RAM a land needs is the engine table's floor until a passed sampled run of its kind exists (`.studio/engine-ram.json`, `machine.sample`; with
 `"sample": false` it stays the table; `STUDIO_ENGINE_RAM_RUNS=0` also keeps the table); then the highest peak of that kind's last passed runs plus `STUDIO_ENGINE_RAM_MARGIN_GB` (1.5), never under
 `STUDIO_ENGINE_RAM_MIN_GB` (4). The owner's `STUDIO_UNITY_MIN_FREE_GB` and the lane's tuned `ram-floor` still win.
+What a land HOLDS for others (the Line Producer's engine hold, the train-first check of other heavy work) is the p90 peak of its kind's kept runs when there are 5 or more, never under that floor and never over the machine's RAM less `STUDIO_RESERVE_RAM_GB`; the message says which ("15.5 GB measured, p90 of 12 runs"). The land's own wait before it starts stays the floor.
 
 **Engine first by default (2.81).** A studio with exactly one engine in `studio/game.json` gives that engine the push
 below without anyone switching it on: engine work is the longest and costliest queue (in the crew's first week 16% of 67
@@ -552,6 +553,12 @@ shard's key.
   act as if it were not set (they run more, never less). The backstop `shards.freshEveryHours` still applies.
 - A shard that runs again says why, in the log and in `rules show`: "ran again: 3 file(s) it reads changed since its
   last green: a/b.cs, ... (whole tree)".
+- 3.40 (w): when two or more mapped shards run again only because of loose files (no shard owns them, so every mapped
+  shard reads them), the log says "N shard(s) ran again because of M file(s) no shard owns (dir/ n)", the
+  `engine.rules` event carries it as `shards.loose` ({ files, dirs, sample, shards, of }), and the daily digest says so
+  once 2 checks in 24 h did it to every mapped shard. It only reports: it keeps and runs exactly what it did before.
+  Whether those files may get an owner (`rules.focus.map`) or go to `looseRestOnly` depends on what your mapped shards'
+  tests read; `npm run engine -- config-diff` shows what a proposal would keep.
 - 3.20: a shard's kept green is keyed by its command, the content of what it reads and the settings in
   `rules.keyEnv` (a list of variable names, default empty: `"keyEnv": ["TEST_FLAVOR"]` for a setting the test command
   reads and that changes its result). Never the whole environment: another `STUDIO_*` variable, a `.env` edit and
@@ -881,6 +888,17 @@ list pages the overseer once (`train-window:<train>`: the tests, the minutes lef
 the window does the work at once: the lanes are held and marked alone (the same hold as above), and the answer says that
 the running train goes on with them; with `--restart` it also ends the train by `train cancel`'s own permission check and
 starts one new train. Lanes that are queued but not in the train are held too; lanes neither in it nor queued refuse.
+
+3.40: the window of the rules check works as the land run's: a decision with `--restart` ends the rules check at once
+(no narrowing after it) and the rest start in a new train; without it the held lanes leave and one check of the lanes
+left decides. The window record also lists its batch (`lanes`): a decision that names a lane an earlier decision already
+held is refused, never taken as "hold none". A decision is taken once. One that was not taken in its window (it came in
+as the window closed, or the train moved past it: the harness judged the batch itself, or the train ended) is stale:
+`.studio/train/<x>-decide.json` gets `stale`, one `task.train.<x>.decision_stale` event (agent: who decided; `meta.why`:
+why it lapsed) and `train status` says STALE; it is never applied later. A lane held by a decision stays queued and
+held. Its "land alone" mark goes when `train release` lifts that hold, or when a later rules check or search hands
+another lane back for the tests of the decision's window (the hold itself stays until a person releases it); a lane
+queued alone keeps the mark.
 
 | key | default | meaning |
 | --- | --- | --- |

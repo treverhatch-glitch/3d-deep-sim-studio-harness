@@ -4403,15 +4403,6 @@ if (inShard('selftest-279b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.79 (t): the game tester on the Line Producer's schedule (harness/tester.mjs, qa/tester-drive.mjs), never a slot or a
-// hold; its report, bug tasks and notices; wire-it tasks; the stage-1 playtest it replaces in a game studio.
-if (inShard('selftest-279t')) {
-  const dir = copyRepo();
-  const { selftest279T } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-279t.mjs')).href);
-  await selftest279T({ dir, run, report, tmpRoot, root });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 2.79 (f): measuring and trimming: gate stats, hourly telemetry summaries, reload-env names, RAM-aware heavy slots, the API-key builder pool, owner-only re-ends.
 if (inShard('selftest-279f')) {
   const dir = copyRepo();
@@ -5507,14 +5498,6 @@ if (inShard('selftest-330k')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 3.20 (e): the game tester builds in its own clean copy at the run's commit (moved from the whole-game check).
-if (inShard('selftest-320e')) {
-  const dir = copyRepo();
-  const { selftest320E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-320e.mjs')).href);
-  await selftest320E({ dir, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 3.20 (g): the hang watch looks at each shard of a split by itself.
 if (inShard('selftest-320g')) {
   const dir = copyRepo();
@@ -5666,11 +5649,67 @@ if (inShard('selftest-331e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (m): what a dropped check ahead would have saved the next rules check (measure only).
+if (inShard('selftest-340m')) {
+  const dir = copyRepo();
+  const { selftest340M } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340m.mjs')).href);
+  await selftest340M({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (r): a config change reports its effect on test selection; one that drops the kept rules shards to 0 is held first.
+if (inShard('selftest-340r')) {
+  const dir = copyRepo();
+  const { selftest340R } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340r.mjs')).href);
+  await selftest340R({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.31 (c): an alone lane does not cut the batch; a cancel that cannot read the process list still ends the train.
 if (inShard('selftest-331c')) {
   const dir = copyRepo();
   const { selftest331C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-331c.mjs')).href);
   await selftest331C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (t): an owner-only weakening hold is released with the owner's key only; the proxy's and a beta agent's approval of a never-list file is refused.
+if (inShard('selftest-340t')) {
+  const dir = copyRepo();
+  const { selftest340T } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340t.mjs')).href);
+  await selftest340T({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (w): a rules check that ran every mapped shard because of files no shard owns says so (measurement only).
+if (inShard('selftest-340w')) {
+  const dir = copyRepo();
+  const { selftest340W } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340w.mjs')).href);
+  await selftest340W({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (k): the supervisor's disk pass runs (its entry point ended with exit 13), says what it did, and reports first.
+if (inShard('selftest-340k')) {
+  const dir = copyRepo();
+  const { selftest340K } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340k.mjs')).href);
+  await selftest340K({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (f): a holdout gate with no cases is "not run"; a check that ran nothing fails by default.
+if (inShard('selftest-340f')) {
+  const dir = copyRepo();
+  const { selftest340F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340f.mjs')).href);
+  await selftest340F({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (g): beta mode needs a valid signature; the stand-ins' never-list; a protected config part lands on a fresh verify.
+if (inShard('selftest-340g')) {
+  const dir = copyRepo();
+  const { selftest340G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340g.mjs')).href);
+  await selftest340G({ dir, report, tmpRoot, run });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
@@ -5738,11 +5777,198 @@ if (inShard('selftest-331a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (u): the parts of a split rules check start longest first.
+if (inShard('selftest-340u')) {
+  const dir = copyRepo();
+  const { selftest340U } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340u.mjs')).href);
+  await selftest340U({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (v): train status says a rules re-check is a rules check, and how far a split check is.
+if (inShard('selftest-340v')) {
+  const dir = copyRepo();
+  const { selftest340V } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340v.mjs')).href);
+  await selftest340V({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (s): the queue core runs in shadow beside both trains and changes nothing they do.
+if (inShard('selftest-340s')) {
+  const dir = copyRepo();
+  const { selftest340S } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340s.mjs')).href);
+  await selftest340S({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (y): the queue door's own-tests check says "partial" when one runner judged nothing, and records why.
+if (inShard('selftest-340y')) {
+  const dir = copyRepo();
+  const { selftest340Y } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340y.mjs')).href);
+  await selftest340Y({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+if (inShard('selftest-340c')) {
+  const dir = copyRepo();
+  const { selftest340C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340c.mjs')).href);
+  await selftest340C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (d): prompts name the agent, read-only git in the own engine lane, futility from logFrom, lesson lines, refresh continues.
+if (inShard('selftest-340d')) {
+  const dir = copyRepo();
+  const { selftest340D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340d.mjs')).href);
+  await selftest340D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (a): `train decide` in a rules-stage window, stale decisions, a probe's land record, an empty by-name landing retry.
+if (inShard('selftest-340a')) {
+  const dir = copyRepo();
+  const { selftest340A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340a.mjs')).href);
+  await selftest340A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (b): a land run ends a hung test itself (engines.<x>.play.watch) and train status names the test a long run is on.
+if (inShard('selftest-340b')) {
+  const dir = copyRepo();
+  const { selftest340B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340b.mjs')).href);
+  await selftest340B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.30 (q): a lane's own changed tests run by name with the queue at hand-in (queueTests); crowded files named.
 if (inShard('selftest-330q')) {
   const dir = copyRepo();
   const { selftest330Q } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-330q.mjs')).href);
   await selftest330Q({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (h): the weakened-tests check at the engine queue door, in the engine repo.
+if (inShard('selftest-340h')) {
+  const dir = copyRepo();
+  const { selftest340H } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340h.mjs')).href);
+  await selftest340H({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (e): a hand-back's fixed cause parks env and scope tasks; the same cause twice trips the breaker; no Producer wake for what it cannot clear.
+if (inShard('selftest-340e')) {
+  const dir = copyRepo();
+  const { selftest340E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340e.mjs')).href);
+  await selftest340E({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (x): task done --train says each long queue-door step before it starts; verdicts, final line and exit code unchanged.
+if (inShard('selftest-340x')) {
+  const dir = copyRepo();
+  const { selftest340X } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340x.mjs')).href);
+  await selftest340X({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+if (inShard('selftest-340p')) {
+  const dir = copyRepo();
+  const { selftest340P } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340p.mjs')).href);
+  await selftest340P({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (l): STUDIO_CLAIM_WIDTH: a path claim on a repo's top-level folder or on a folder of over 50 tracked files is refused.
+if (inShard('selftest-340l')) {
+  const dir = copyRepo();
+  const { selftest340L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340l.mjs')).href);
+  await selftest340L({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (o): ceilings on the always-loaded text that may only go down (STUDIO_BRIEF_CEILINGS); a cut role brief says so.
+if (inShard('selftest-340o')) {
+  const dir = copyRepo();
+  const { selftest340O } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340o.mjs')).href);
+  await selftest340O({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+if (inShard('selftest-340q')) {
+  const dir = copyRepo();
+  const { selftest340Q } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340q.mjs')).href);
+  await selftest340Q({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (n): session-end schema (first-call tokens, invalid-record event) and overseer interventions per day, each behind its own switch (default off).
+if (inShard('selftest-340n')) {
+  const dir = copyRepo();
+  const { selftest340N } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340n.mjs')).href);
+  await selftest340N({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (j): a by-name landing retry lands only the tree the last complete run tested; the train's own holds lift on a target red alone.
+if (inShard('selftest-340j')) {
+  const dir = copyRepo();
+  const { selftest340J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340j.mjs')).href);
+  await selftest340J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+// 3.40 (s2) STUDIO_STORM_GUARD: a lost Play run ends early; no own-test holds for fallout; train unalone.
+if (inShard('selftest-340s2')) {
+  const dir = copyRepo();
+  const { selftest340S2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340s2.mjs')).href);
+  await selftest340S2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (u2): operator basics for the overseer (spin-down, usage line, true silent notice, landing gap, land-run estimate), behind STUDIO_OPS_BASICS.
+if (inShard('selftest-340u2')) {
+  const dir = copyRepo();
+  const { selftest340U2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340u2.mjs')).href);
+  await selftest340U2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (r2): an agent session holds only the project's MCP servers (STUDIO_AGENT_CLEAN, default off).
+if (inShard('selftest-340r2')) {
+  const dir = copyRepo();
+  const { selftest340R2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340r2.mjs')).href);
+  await selftest340R2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (v2): STUDIO_PROVE_TEST: at the hand-in door a lane's new test classes run on the target without its change.
+if (inShard('selftest-340v2')) {
+  const dir = copyRepo();
+  const { selftest340V2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340v2.mjs')).href);
+  await selftest340V2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (t2): STUDIO_FAILURE_CLASS: a failure class (meta.class) on every hold, drop, deferral and hand-back; labels only.
+if (inShard('selftest-340t2')) {
+  const dir = copyRepo();
+  const { selftest340T2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340t2.mjs')).href);
+  await selftest340T2({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (w2): four follow-ups: one "person or overseer" helper, engine accept-tests, a class on a refused start, a tidy.
+if (inShard('selftest-340w2')) {
+  const dir = copyRepo();
+  const { selftest340W2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340w2.mjs')).href);
+  await selftest340W2({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (x2): engine probe on guards itself: who, the reason, the trial, the automatic turn-off (STUDIO_DOOR_V2).
+if (inShard('selftest-340x2')) {
+  const dir = copyRepo();
+  const { selftest340X2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340x2.mjs')).href);
+  await selftest340X2({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

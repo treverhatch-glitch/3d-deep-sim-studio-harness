@@ -1,13 +1,10 @@
 /**
- * harness/tester-config.mjs — what the game tester (harness/tester.mjs) needs to know about the game, read synchronously.
- * studio/game.json "tester" (docs/TESTER.md):
- *   { "build": "<command>", "dist": "<folder>", "url"?: "<own dev server>", "testids"?: true,
- *     "modes": [...], "styles": [...], "goals": [...], "areas": [...] }
- * Absent: the tester falls back to the cartridge's browser contract (qa.mjs { dist, build } or { page }), and says so.
- * stage1Replaced(): a studio whose game has its own build (game.json "tester".build or .url) or its own checks (its
- * studio.gates.json, or <sim>/qa.mjs|playtest.mjs|golden.mjs) no longer runs the template cartridge's stage-1 playtest per
- * task: the done-check's playtest rows and the "playtest" gate say "replaced by the game tester (npm run tester)". A
- * template studio (no game, or the game is a cartridge) keeps it.
+ * harness/tester-config.mjs — what the studio's own game declares, read synchronously.
+ * studio/game.json "tester" (the web build to snapshot after a landing): { "build", "dist", "page"?, "url"? }.
+ * stage1Replaced(): a studio whose game has its own build (game.json "tester".build, .dist or .url) or its own checks
+ * (its studio.gates.json, or <sim>/qa.mjs|playtest.mjs|golden.mjs) no longer runs the template cartridge's stage-1
+ * playtest per task: the done-check's playtest rows and the "playtest" gate say "replaced by the game's own checks".
+ * A template studio (no game, or the game is a cartridge) keeps it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,12 +12,7 @@ import { REPO_ROOT } from './event.mjs';
 import { activeGame } from './cartridge.mjs';
 import { readJson } from './fsafe.mjs';
 
-export const REPLACED_WORDS = 'replaced by the game tester (npm run tester)';
-export const DEFAULT_STYLES = ['cautious', 'greedy', 'ignore-staff', 'max-speed', 'idle'];
-export const DEFAULT_GOALS = ['reach the first milestone', 'survive 10 minutes', 'reach the first failure state'];
-export const DEFAULT_AREAS = ['first minutes', 'core loop', 'economy', 'HUD and panels', 'save and load'];
-
-const list = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x.trim() : x && typeof x === 'object' && typeof x.name === 'string' ? x : null)).filter(Boolean) : []);
+export const REPLACED_WORDS = 'replaced by the game\'s own checks';
 
 /** studio/game.json, or {}. */
 export const readGameJson = (root = REPO_ROOT) => readJson(path.join(root, 'studio', 'game.json')) || {};
@@ -32,8 +24,7 @@ export function gameTesterConfig(root = REPO_ROOT) {
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   return {
     source: 'studio/game.json "tester"',
-    build: str(t.build), dist: str(t.dist), url: str(t.url), page: str(t.page) || 'index.html', testids: t.testids === true,
-    modes: list(t.modes), styles: list(t.styles), goals: list(t.goals), areas: list(t.areas),
+    build: str(t.build), dist: str(t.dist), url: str(t.url), page: str(t.page) || 'index.html',
   };
 }
 
@@ -48,7 +39,7 @@ export function studioGameSync(root = REPO_ROOT) {
 }
 
 /**
- * Does the template cartridge's stage-1 playtest give way to the game tester here? { replaced, why }.
+ * Does the template cartridge's stage-1 playtest give way to the game's own checks here? { replaced, why }.
  */
 export function stage1Replaced(root = REPO_ROOT, env = process.env) {
   const t = gameTesterConfig(root);

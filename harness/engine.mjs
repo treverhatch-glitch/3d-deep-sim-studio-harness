@@ -2,7 +2,7 @@
 /**
  * harness/engine.mjs — the engine track: a port of a web game to Godot, Unity or Unreal, linked to it by a parity test.
  *   npm run engine                                   the options, and the track if any
- *   npm run engine -- targets [--json]                every engine target: land command, queue, rig cost
+ *   npm run engine -- targets [--json] | config-diff <task|file>   every engine target; a proposal's effect on test selection
  *   npm run engine -- merge <ID> [--continue|--abort] merge the engine's target into the task's engine worktree
  *   npm run engine -- tune <engine> [<key> <value>] --by <you> --why "…"   lane settings
  *   npm run engine -- propose godot|unity|unreal --by <producer> [--why "…"]   a "Needs you" question
@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, actor, emitEvent } from './event.mjs';
 import { activeCartridge, activeGame, isTemplateCartridge } from './cartridge.mjs';
-import { flagOf, relPosix } from './helpers.mjs';
+import { flagOf, isOn, relPosix } from './helpers.mjs';
 import { writeJson } from './fsafe.mjs';
 
 /** The studio's game (an adopted game, or else the cartridge): the engine track belongs to it. */
@@ -267,6 +267,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (argv[0] === 'tune') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-tune.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // 3.10: what after-land steps measured, run by run (harness/land-results.mjs).
   if (argv[0] === 'land-results') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'land-results.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
+  // 3.40 (r): what a studio/game.json proposal does to test selection (harness/config-proposal.mjs; its own process, as the others).
+  if (argv[0] === 'config-diff') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'config-proposal.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'targets') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-tracks.mjs'), 'list', ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // Merge the engine's target into a task's own engine worktree, leaving a conflict there to resolve (engine-tracks.mjs).
   // 2.86 (f): every engine worktree with its size class, state and whether it is safe to remove (harness/engine-clean.mjs
@@ -306,6 +308,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // 2.95 (b): the rule systems switched ON in the engine (harness/switches.mjs) and the playtest build (harness/playtest.mjs).
   // Their own processes: they import modules that import this file, which waits here.
   // 2.96 (d): what the rules tests cost (harness/rules-times.mjs).
+  // 3.40 (p), STUDIO_DOOR_V2: `probe on --engine x --by <name> --why "…"` clears a revoked Play Mode probe (harness/unity-train.mjs).
+  if (argv[0] === 'probe' && isOn(process.env.STUDIO_DOOR_V2)) { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
+  // 3.40 (w2): `accept-tests ...` is `node harness/queue-compile.mjs accept-tests ...` (STUDIO_PROVE_TEST report or block).
+  if (argv[0] === 'accept-tests') {
+    if (!['report', 'block'].includes(String(process.env.STUDIO_PROVE_TEST ?? '').trim().toLowerCase())) { console.error('accept-tests: STUDIO_PROVE_TEST is off (set it to report or block); nothing was changed.'); process.exit(1); }
+    const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'queue-compile.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1);
+  }
   if (argv[0] === 'test-cost') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'rules-times.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'switches' || argv[0] === 'playtest') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', `${argv[0]}.mjs`), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'start') {

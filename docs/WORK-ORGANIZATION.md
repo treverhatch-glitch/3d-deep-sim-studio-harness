@@ -42,6 +42,12 @@ Read `studio/CURRENT_TASK.md`; a clear next step in `IN_PROGRESS` is yours. If i
   (`STUDIO_TASK_MAX_MIN` 240; `STUDIO_TASK_MAX_SESSIONS` 6 and `STUDIO_TASK_MAX_TOKENS` 10M weighted tokens still count) stops, no
   rescue is filed, and `task next`, the supervisor and `task start` skip a queued task (another agent's start of an in-progress one
   needs `--force`).
+- **Why a task was handed back** (3.40): `npm run task -- pause <ID> --note "..." --cause <env|scope|blocked|train|other>` (optional;
+  no flag records nothing). The cause rides on the `task.paused` event (`meta.cause`) and the attempt record. `env` (the environment
+  blocks it: a missing path, worktree or tool) and `scope` (already done, or out of scope) park the task at once ("environment: <first
+  line of the note>"; `npm run task -- unblock <ID>` lets it start again), so no fresh session is sent onto the same wall. Two hand-backs
+  in a row with the same cause other than `other` trip the circuit breaker though the notes differ. A start the launcher refused for a
+  missing lane copy or engine worktree is recorded with cause `env` by the Line Producer pass, without the agent; a second one parks it.
 - **Dependencies**: `npm run task -- after <ID> <T-x>[,<T-y>] | --remove <T-x> | --set <T-x>,<T-y> | --clear` (2.83) edits the
   `--after` list in `studio/task-holds.json` (an id on neither NEXT.md nor DONE.md nor open in `studio/proposed.json` is refused);
   `npm run task -- unblock <ID>` clears a park, a tripped breaker or a time block (`task block <ID> --until <time>`, 2.90). A task
@@ -298,6 +304,33 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
   `STUDIO_LANDING_BUILD=off`. `STUDIO_LANDING_CLIP_SECONDS` (15), `STUDIO_LANDING_CLIP_CMD` (`{seconds}`, `{name}`),
   `STUDIO_LANDING_CLIP_TIMEOUT_MIN` (10). `node harness/landing-build.mjs status`.
 
+### The queue core in shadow (3.40)
+
+Both trains will one day share ONE queue core (`harness/queue-core.mjs`: pure functions, plain data in and out). This release
+it decides nothing: `harness/train-shadow.mjs` asks it the live trains' questions after each live decision (on a JSON copy,
+in try/catch, nothing read back) and records whether it agrees. `STUDIO_TRAIN_SHADOW` (default on; `off`: no hook does any
+work). Per train: one `train.shadow` event (`meta`: train, track `studio` or the engine, compared, matched, mismatched,
+skipped, up to 5 mismatches `{ point, live, core }` and 5 `notCompared` `{ point, why }`, failed, ms) and one line in
+`.studio/train/shadow.jsonl` (the newest 2,000). Above 24 lanes or 80 results a decision is "not compared: too large".
+`npm run task -- train shadow [--days N]` (default 7) prints per day and track: trains, compared, matched, mismatches, not
+comparable, then "clean days in a row" (a clean day compared at least one decision and none differed; a day with no train is
+skipped; any other day ends the run) and the newest mismatches in full. The digest has the same count in one line.
+
+What "0 mismatches" covers, and what it does not:
+
+| Train | Decision | Shadow | How, or why not |
+|---|---|---|---|
+| engine | next step after a result (retry, by name, probe, target check, ties, owners, own, without, apart, bisect, confirm, hand back, next round, wait for the target) | steps | every `nextStep` call; the core IS `nextStep` fed from data (flaky names, timeoutRetry per failure list) |
+| engine | batch pick (`selectBatch`: --only, tags, holds, vision fix, waits, alone, cap) | no | its alone and vision tests read git and the event log lazily; recording them would wrap live calls |
+| engine | land parts, rules first, full runs on the target, the check ahead, compile door, overseer's decide window, cancel, restart | no | not in the core |
+| engine | end of a train (landed, handed back, held) | via steps | follows from the steps compared; not compared as a set |
+| studio | run-alone pick (who rides with a run-alone lane) | steps | when 2 or more lanes are ready |
+| studio | holds, waits, --after, cap, vision and fix-first order, tiers (C held, B hand-back cap), precheck, green-first order | no | each reads git, the board or records |
+| studio | end of a train: landed, handed back, deferred | outcomes | an oracle from the live results: a set is red exactly when it holds a blamed lane; prefix halving or alone, the early landing of a green prefix, `--after` lanes left behind. Not comparable (counted, never a mismatch): a result that contradicts the oracle (flaky, lanes red only together), or any other event after the batch |
+| studio | pins, known red, load-sensitive, port collisions, chain tails, related-first, empty diff, main red, no check, the red budget, main moved, cancel, stall, config proposals, landing builds, tier C release, speculative trains (`runNextTrain`) | no | "not comparable" when they happen in a train; speculative trains have no hook |
+
+The number of checks each needed is kept in the line (`checks: { live, core }`) as information, not compared.
+
 ## Studio config from a lane copy
 
 `studio/` in a lane copy is the main checkout's (a link): only the board commands write there, and a lane's commits never carry
@@ -311,6 +344,25 @@ started, or an unreadable proposal, hands the lane back. A protected file in it 
 `config-proposal-protected`): without an owner key the person's release decides; with one, only the owner's signed `npm run approve --
 proposal <ID> --note "…"` applies that part. Until then it stays in the file (`"held"`) and `npm run task -- train config <ID> [--by
 <name>]` applies it once settled. Nothing is dropped silently.
+
+3.40 (g): the protected part lands only after a **fresh verify of the tree with it applied**. The train lands the lanes first
+(their own verify stands for their code), then, outside the land lock, makes the config commit, checks it out in a train copy
+whose `studio/` is that commit's own (not the main checkout's link) and runs the verify the train runs for a lane there (scoped to the files the commit changes); a record of the lane's tree
+from before the change never counts, and a verify that ran no gate (all cached, skipped or not run) doesn't either. Green:
+main moves to the config commit. Red: the protected part stays held (`config.held`, naming the failing gate) and the rest of
+the proposal lands. The protected gate's red on exactly the config commit's own files is not counted (the proposal's
+approval or release decided them; the event's `verify.note` says so). `npm run task -- train config <ID>` runs the same
+verify; the one-lane `task done` path holds the protected part for it. It costs one more verify per landing that changes a
+protected config file; a lane with no proposal, or one that changes no protected file, gets no extra verify.
+`config.applied` carries `meta.before` (the old value of every key it set, `null` when unset) and `meta.verify` ({ gates,
+ran }), so one proposal puts the old values back. A stand-in never decides the never-list keys (docs/SECURITY.md, Beta mode).
+3.40 (r): for each `engines.<x>` key a `studio/game.json` proposal sets, `config.applied` and `config.held` carry `meta.selection`
+(the rules shards kept and to run, with minutes, and the Play Mode mode, under the old and the new config; read-only, never
+throws, `notComputed` with the reason on an error or past 60 s) and the train's log says it in a sentence. A change that takes the
+kept shards from more than 0 to 0 is held before the verify of the applied tree, whoever decides: add `"acceptFullRecheck": "<why>"`
+to the proposal to land it anyway (the string goes into `config.applied`). `npm run engine -- config-diff <task id | file>` prints
+the same report before the proposal is queued (exit 1 when it would be held, 2 when no proposal is found). A proposal with no
+`engines` key gets no report and no extra work.
 
 ## Heavy work shares the machine by budget
 
@@ -408,3 +460,43 @@ Five places that took a name or a sentence on trust now ask for something that e
   "not applicable: <why>" (`qa.browser_play` status `skipped`); its own `studio.gates.json` play or smoke check covers play.
 - **A hand-back note's files are looked for.** A repo path the note says it added, wrote or changed ("added X", "see X", "in X")
   that exists in neither the lane nor main adds a line to the hand-back facts and a `task.note_unverified` event (warn); never a refusal.
+
+## A task's done-condition (3.40, `STUDIO_DONE_GATE`)
+
+A task may carry one done-condition: a command that exits 0 when the task is done (a compare that must come out clean,
+one test). Set it when the task is filed (`npm run task -- add "…" --done-when "<command>"`) or later
+(`npm run task -- done-when <ID> "<command>" --by <name>`, `--clear` removes it). `task show` prints it.
+
+- A planning role (Producer, Director) or a person sets or changes it; the change is logged (`task.done_condition.set`).
+  A worker session, and the agent that holds the task's claim, is refused (`task.done_condition.refused`): hand the task
+  back with a note saying what is wrong with the condition.
+- `STUDIO_DONE_GATE=on`: a task with a done-condition closes only after the harness ran it on the landed tree and it
+  passed. That is a fresh checkout of the landed head, never a working folder: the studio's branch after the lane merged,
+  or the engine target's head after an engine train landed it. It runs under the heavy admission, with a time limit of
+  `STUDIO_DONE_GATE_MIN` minutes (default 10: it is meant to be a short check; the train's verify is the long one).
+- An engine task's done-condition runs in the same checkout as the engine's rules check: when `rules.paths` is set, it
+  sees only what the rules check sees (those folders), not the whole engine repository.
+- Pass: the task closes as before, plus one `task.done_condition` event (the seconds and the head it ran on).
+- Fail, time-out, no such command, no slot: the task stays open as "landed, done-condition failing" (`task list`,
+  `task show`), back in the backlog with its claim freed, and one `task.done_condition.failed` event goes to the Producer
+  with the first and last lines of the output and the head. "Could not run" is never a pass.
+- The landing is never undone, held or marked red by this: the gate decided the landing; this decides only "done".
+  `task done --force` does not skip a done-condition. A split parent with one closes only when it holds.
+- Unset (the default): `--done-when` is stored and shown but not enforced; every task closes as before.
+
+## A failure class on every hold and hand-back (3.40, `STUDIO_FAILURE_CLASS`)
+
+- Set to `on` (default off): each `task.paused`, `task.train.held`, `task.train.dropped`, `task.train.deferred` and
+  `task.budget` event gets `meta.class`: `code` (the work is wrong: a red test, a conflict), `machine` (the environment
+  failed), `waiting` (another task, a train or a hold), `scope` (not doable in its lane or as written), `person` (needs
+  a decision), `unknown`. It is a label: no hold, drop, queue or exit code reads it.
+- The harness writes the class from what it knows (the drop's cause, `infra`, the hold's tier). An agent's hand-back
+  takes it from `task pause --cause`: env is machine, scope is scope, blocked and train are waiting, other is unknown;
+  no `--cause` is unknown. A hand-back the train made keeps its own class whatever `--cause` says. Words in a note or in
+  a test's output never set a class.
+- The launch text gains one line that tells the agent to pass `--cause`; the daily digest gains one line with the counts
+  by class for 24 hours and the share that is unknown.
+- A refused start is labelled too: `task.start_refused` and `agent.start.refused` get `meta.class` from the refusal's own
+  code: held, queued for a train = waiting; over budget = person; any other (a lock, a race) = unknown. Off: no change.
+- `failureClass(event)` in `harness/breaker.mjs` gives the class of an older event (no `meta.class`) from its type, cause
+  and tier, for reports. No retry is built on it.

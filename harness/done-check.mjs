@@ -11,6 +11,7 @@
  * judged a "change" (harness/type-evidence.mjs). --visual-check or --refs tasks also need visualCheckRows.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -35,9 +36,12 @@ import { sizeRuleFor, freeImportLines } from './size-rule.mjs';
 import { judgeFiles, manifestSettings, evidenceWords } from './type-evidence.mjs';
 import { activeGame } from './cartridge.mjs';
 import { isTestPath } from './test-weakening.mjs';
-import { stage1Replaced, studioGameSync } from './tester-config.mjs';
+import { stage1Replaced } from './tester-config.mjs';
 import { regressionHowTo, regressionMissing } from './regression-howto.mjs';
 import { checkResearch, ensureResearchTemplate } from './research.mjs';
+import { runLimitedSync } from './run-limited.mjs';
+import { withHeavy } from './heavy.mjs';
+import { SECRETS } from './studio-cmd.mjs';
 import { engineTask, engineRepo, engineTarget, configuredEngines } from './engine-tracks.mjs';
 import { pathTracks, missingTracks } from './gate-tracks.mjs';
 import { visualCheckRows } from './visual-check.mjs';
@@ -499,18 +503,6 @@ function lastGameChange() {
   for (const d of ['cartridges', 'src']) walkSince(d, 0, out);
   return out.reduce((m, f) => Math.max(m, mtime(f)), 0);
 }
-/**
- * Game tester runs (qa/reports/tester/<id>/summary.json, harness/tester.mjs) newer than `min` and than the last change
- * to the game (the cartridge, or the studio's own game folder). One satisfies a "playtest of the current build" row
- * where the template's stage-1 playtest would have, because it played the real build. [] when none.
- */
-function testerRunsSince(min) {
-  const out = [];
-  try { const g = studioGameSync(); if (g?.root) walkSince(g.root, 0, out); } catch { /* no game folder */ }
-  // build output (dist/, build/ ...) is written by the build the tester itself runs: not a change to the game
-  const fresh = Math.max(min, lastGameChange(), out.filter((f) => !/(^|\/)(dist|build|out|coverage|test-results|playwright-report)\//.test(f)).reduce((m, f) => Math.max(m, mtime(f)), 0));
-  return newestSince(filesUnder('qa/reports/tester', (n) => n === 'summary.json', true), fresh).filter((f) => { const j = readJson(f); return j && typeof j === 'object' && !Array.isArray(j); });
-}
 /** The record gatesAfter reads (the agent's own full run, else the studio's). */
 export function lastFullRecord() {
   try {
@@ -861,15 +853,13 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     check('Fun report since the task started', mtime('studio/fun/latest.md') >= since, 'no fun report since this task started (`npm run fun`)');
     check('Fun report is newer than the last game change', mtime('studio/fun/latest.md') >= fresh, 'the game changed after the fun report; run `npm run fun` again');
   }
-  // A studio whose game has its own build or checks doesn't play the template cartridge per task: the game tester
-  // (harness/tester.mjs) plays the real build on its own schedule. A template studio keeps the stage-1 rows.
+  // A studio whose game has its own build or checks doesn't play the template cartridge per task.
+  // A template studio keeps the stage-1 rows.
   const s1 = stage1Replaced();
   if (type === 'playtest' && s1.replaced) check(`Stage-1 playtest: ${s1.words}`, true, '');
-  else if (type === 'playtest' && testerRunsSince(since).length) {
-    check(`Playtest of the current build: a game tester run (${testerRunsSince(since)[0]}) is newer than the task start and the last game change`, true, '');
-  } else if (type === 'playtest') {
+  else if (type === 'playtest') {
     const reps = newestSince(filesUnder('qa/reports', (n) => /^qa_.*\.json$/.test(n)), since).map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1);
-    check('Playtest report since the task started', reps.length, 'no playtest report in qa/reports/ since this task started (`npm run playtest:stage1`, or a game tester run: `npm run tester`)');
+    check('Playtest report since the task started', reps.length, 'no playtest report in qa/reports/ since this task started (`npm run playtest:stage1`)');
     const good = reps.filter(({ f, j }) => mtime(f) >= fresh && j.stage1.seed != null && j.stage1.ticksRun != null && isSha256(j.stage1.finalSha256) && (j.passed || j.stage1.failingTick != null));
     check('Report covers the current build with seed, ticks and hash (and the failing tick if it failed)', good.length, 'no report on the current build with a seed, ticks, a hash and (if it failed) the failing tick; run the playtest again');
     stage1Warnings(good.length ? good : reps);
@@ -904,10 +894,8 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     check('Goldens updated with it', ch.files.some((f) => f.startsWith('qa/golden/')), 'no golden changed: the system changes the game, so regenerate (npm run golden -- --update) and commit the goldens with it');
     const fresh2 = lastGameChange();
     const reps = s1.replaced ? [] : newestSince(filesUnder('qa/reports', (n) => /^qa_.*\.json$/.test(n)), since).filter((f) => mtime(f) >= fresh2);
-    const tr = s1.replaced ? [] : testerRunsSince(since);
     if (s1.replaced) check(`Stage-1 playtest of the current build: ${s1.words}`, true, '');
-    else if (tr.length) check(`Playtest of the current build: a game tester run (${tr[0]}) is newer than the task start and the last game change`, true, '');
-    else check('Playtest of the current build', reps.length, 'no playtest report newer than the last game change (npm run playtest:stage1, or a game tester run: npm run tester)');
+    else check('Playtest of the current build', reps.length, 'no playtest report newer than the last game change (npm run playtest:stage1)');
     if (!s1.replaced) stage1Warnings(reps.map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1));
     workAndVerify();
     const implementer = (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === task.id).pop() || {}).model;
@@ -979,6 +967,47 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   } catch { /* no anchors readable: no rows */ }
   const missing = checks.filter((c) => !c.ok).map((c) => c.why);
   return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, notes, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
+}
+
+/** 3.40 (q): STUDIO_DONE_GATE=on: a task's done-condition (task add --done-when) must pass on the landed tree to close it. */
+export const doneGateOn = (env = process.env) => /^(on|1|true|yes)$/i.test(String(env.STUDIO_DONE_GATE ?? '').trim());
+// STUDIO_DONE_GATE_MIN (10): a done-condition is a short check (a compare, one test); the train's verify is the long one.
+const doneGateMin = (env = process.env) => (Number(env.STUDIO_DONE_GATE_MIN) > 0 ? Number(env.STUDIO_DONE_GATE_MIN) : 10);
+
+/**
+ * Run a done-condition on a landed head: a detached checkout of `head` in `repo` (no folder's uncommitted files), under
+ * the heavy admission, with its time limit. An engine train passes `checkout` { engine, cfg, make, remove }: its rules
+ * check's (engine-rules.mjs rulesCheckout: sparse with rules.paths). { ok, couldNotRun, why, seconds, head, first, last };
+ * "could not run" (no checkout, no slot, time-out, no such command) is never a pass. Never throws.
+ */
+export function runDoneCondition(cmd, { repo, head, checkout = null, root = mainRoot(), label = 'done-when', env = process.env } = {}) {
+  const t0 = Date.now();
+  const min = doneGateMin(env);
+  const res = (ok, couldNotRun, why, text = '') => {
+    const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return { ok, couldNotRun, why, seconds: Math.round((Date.now() - t0) / 100) / 10, head, first: (lines[0] || '').slice(0, 300), last: (lines.at(-1) || '').slice(0, 300) };
+  };
+  let dir = '';
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-done-when-'));
+    const co = !head ? { ok: false, why: 'no head' } : checkout ? checkout.make({ repo, sha: head, dir, cfg: checkout.cfg, env, engine: checkout.engine })
+      : ((w) => (w.status === 0 ? { ok: true } : { ok: false, why: String(w.stderr || '').trim().slice(0, 200) }))(spawnSync('git', ['worktree', 'add', '--detach', '--quiet', dir, head], { windowsHide: true, cwd: repo, encoding: 'utf8' }));
+    if (!co.ok) return res(false, true, `could not run: no checkout of ${String(head).slice(0, 8)} (${co.why})`);
+    const clean = { ...env };
+    for (const k of SECRETS) delete clean[k];
+    const r = withHeavy(root, label, () => runLimitedSync(cmd, { timeoutMs: Math.round(min * 60000), cwd: dir, env: clean, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }), { waitMin: min });
+    const text = `${r.stdout || ''}${r.stderr || ''}`;
+    if (r.error?.code === 'ETIMEDOUT') return res(false, true, `could not run: over its ${min} min limit (STUDIO_DONE_GATE_MIN)`, text);
+    if (r.error) return res(false, true, `could not run: ${r.error.message}`, text);
+    if (r.status === 127 || r.status === 9009 || /is not recognized as an internal or external command/.test(text)) return res(false, true, `could not run: no such command (exit ${r.status})`, text);
+    return r.status === 0 ? res(true, false, '', text) : res(false, false, `it exited with ${r.status}`, text);
+  } catch (e) {
+    return res(false, true, `could not run: ${e.code === 'HEAVY_BUSY' ? 'no heavy slot within the time limit' : e.message}`);
+  } finally {
+    const rm = (...a) => spawnSync('git', a, { windowsHide: true, cwd: repo });
+    if (dir && checkout) checkout.remove(repo, dir);
+    else if (dir) { rm('worktree', 'remove', '--force', dir); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the temp sweep */ } rm('worktree', 'prune'); }
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {

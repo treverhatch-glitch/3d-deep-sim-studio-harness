@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { gEnvOf, out } from './kit.mjs';
+import { gEnvOf, out, signedBeta } from './kit.mjs';
 
 export async function selftest283J({ dir, report, tmpRoot, root }) {
   const guard = async (name, fn) => { try { const [ok, d] = await fn(); report(name, ok, d); } catch (e) { report(name, false, String(e?.stack || e).slice(0, 1500)); } };
@@ -73,9 +73,9 @@ export async function selftest283J({ dir, report, tmpRoot, root }) {
     for (const rel of ['.studio', 'studio/approvals', 'studio/keys', 'studio/beta.json', 'studio/asks', 'studio/delegation.json', '.env']) fs.rmSync(path.join(S, rel), { recursive: true, force: true });
     const writeIn = (rel, text) => { fs.mkdirSync(path.dirname(path.join(S, rel)), { recursive: true }); fs.writeFileSync(path.join(S, rel), text); };
     writeIn('.studio/events-283j.jsonl', '');
-    const { publicKey } = crypto.generateKeyPairSync('ed25519');
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
     writeIn('studio/keys/owner-ed25519.pub.pem', publicKey.export({ type: 'spki', format: 'pem' }));
-    writeIn('studio/beta.json', `${JSON.stringify({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['overseer-1'], roles: ['producer', 'director'] }, null, 2)}\n`);
+    writeIn('studio/beta.json', `${JSON.stringify(signedBeta({ on: true, by: 'pat', at: '2026-11-05T01:00:00.000Z', why: 'beta for the selftest', agents: ['overseer-1'], roles: ['producer', 'director'] }, privateKey), null, 2)}\n`);
     const ident = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
     const gEnv = gEnvOf(ident);
     const g = (...a) => spawnSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { windowsHide: true, cwd: S, encoding: 'utf8', env: gEnv() });

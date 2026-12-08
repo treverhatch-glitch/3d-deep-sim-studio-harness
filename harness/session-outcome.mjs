@@ -24,10 +24,10 @@ export function noWorkLimit(env = process.env) {
 
 /**
  * What this session did for `task`. events: recent events (oldest first); commits: how many commits since the session
- * started carry the task's id. counts: false for a session a person stopped, that refreshed, hit a usage limit or a
+ * started carry the task's id. refreshed + dirtyFiles: a planned refresh with uncommitted work is `continues`. counts: false for a session a person stopped, that refreshed, hit a usage limit or a
  * provider error (those have their own handling and aren't "no work").
  */
-export function sessionOutcome({ agent, task, startedAt, events = [], commits = 0, counts = true, endedAt = Date.now() }) {
+export function sessionOutcome({ agent, task, startedAt, events = [], commits = 0, counts = true, endedAt = Date.now(), refreshed = false, dirtyFiles = 0 }) {
   if (!task) return null;
   const t0 = Date.parse(startedAt) || 0;
   const ms = t0 ? Math.max(0, endedAt - t0) : null;
@@ -48,12 +48,14 @@ export function sessionOutcome({ agent, task, startedAt, events = [], commits = 
   // PU-58: a session that took the impossible exit (task impossible) did what it was asked to do: not no-work, not stuck.
   const impossible = !done && mine.some((e) => e.type === 'task.impossible' && e.agent === agent);
   if (impossible) return { task, claimed, commits, done, noWork: false, stuck: false, counts: false, impossible: true, why: '' };
-  const noWork = !done && !commits;
+  // 3.40: a planned refresh that left uncommitted work continues in the next session: not no-work.
+  const continues = refreshed && !done && dirtyFiles > 0;
+  const noWork = !done && !commits && !continues;
   const stuck = !done && Boolean(notDone);
   // 2.86: refused by the hooks check only, for commits that are not the task's own (task.not_done meta.foreign, task.mjs):
   // the harness's refusal, not the session's work. It counts toward no task's park, hold or breaker (handback-kind.mjs).
   if (!done && notDone?.meta?.foreign && !commits) return { task, claimed, commits, done, noWork, stuck, counts: false, foreignRefusal: true, why, ms };
-  return { task, claimed, commits, done, noWork, stuck, counts: Boolean(counts), why, ms };
+  return { task, claimed, commits, done, noWork, stuck, counts: Boolean(counts), why, ms, ...(continues ? { continues: true, dirtyFiles } : {}) };
 }
 
 /**

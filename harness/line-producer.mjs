@@ -6,8 +6,7 @@
  * chain-breakers first (STUDIO_LINE_CHAIN_MIN, 3); d. picks a model per task by size (harness/routing.mjs); e.
  * STUDIO_LINE_EXPANSION_SHARE (1/6) of builders on research/expansion (one Director task under
  * STUDIO_LINE_EXPANSION_MIN, 2); f. one Producer note (.studio/line/producer-note.md, line.plan_blocked); h. engine
- * trains (STUDIO_ENGINE_SLOTS, STUDIO_ENGINE_WINDOW=quiet, STUDIO_ENGINE_TRAIN_AUTO=off); i. game tester
- * (STUDIO_TESTER_EVERY_HOURS, STUDIO_TESTER_MIN_LANDINGS, STUDIO_TESTER_WIRE_TASKS).
+ * trains (STUDIO_ENGINE_SLOTS, STUDIO_ENGINE_WINDOW=quiet, STUDIO_ENGINE_TRAIN_AUTO=off).
  * Writes .studio/line/status.json. STUDIO_LINE_PRODUCER: on (default) | report (status only) | off. npm run line --
  * status|plan [--json] | why <T-ID>
  */
@@ -365,6 +364,18 @@ export async function gatherFacts({ now = Date.now(), dryRun = false, env = proc
       if (h.parked?.until && th.parkOver(h.parked.until, doneSet, now)) { patch.parked = null; what.push(`a park whose --until (${h.parked.until}) has come`); }
       if (!what.length) continue;
       try { th.setHold(id, patch, { by: LINE_AGENT }); fixed.push(logAction({ kind: 'hold', task: id, what: `cleared ${what.join(' and ')} on ${id}` })); } catch {}
+    }
+    holds = th.readHolds();
+  }
+  // 3.40 (e): a start the launcher refused for a missing lane copy or worktree is recorded with cause env (a second parks the task).
+  if (fix) {
+    const { refusalKind, recordRefusal, REFUSAL_CAUSE } = await import('./breaker.mjs');
+    const reset = new Map();
+    for (const e of events) if (e.task && (e.type === 'task.done' || e.type === 'task.unblocked' || (e.type === 'task.hold' && /unparked/.test(e.msg || '')))) reset.set(e.task, e.ts);
+    for (const e of events) {
+      const kind = refusalKind(e);
+      if (!kind || REFUSAL_CAUSE[kind] !== 'env' || !e.task || String(e.ts) <= String(reset.get(e.task) || '')) continue;
+      try { const r = recordRefusal(e.task, kind, e.msg, { at: e.ts, now }); if (r?.parked) fixed.push(logAction({ kind: 'park', task: e.task, what: `parked ${e.task}: ${r.parked}` })); } catch { /* a record, never a blocker */ }
     }
     holds = th.readHolds();
   }
@@ -732,8 +743,6 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
     try { chainPush = await chainBreakerPush({ chainBreakers: p.chainBreakers, now, env, act: acting, deps: { ...(deps.root ? { root: deps.root } : {}), ...(deps.trainQueue ? { trainQueue: deps.trainQueue } : {}), ...(deps.heavy ? { heavy: deps.heavy } : {}) } }); } catch (e) { chainPush = { on: false, holding: false, why: `error: ${e.message}` }; }
     let twins = null;
     try { twins = await twinPass({ now, env, act: acting, deps: { ...(deps.root ? { root: deps.root } : {}), ...(deps.events ? { events: deps.events } : {}), ...(deps.queue ? { queue: deps.queue } : {}), ...(deps.engines ? { engines: deps.engines } : {}), ...(deps.filesOf ? { filesOf: deps.filesOf } : {}), ...(deps.addTask ? { addTask: deps.addTask } : {}) } }); } catch (e) { twins = { on: false, checked: [], why: `error: ${e.message}` }; }
-    let tester = null;
-    try { tester = await testerPass({ now, env, act: acting, rig: f.rig, deps }); } catch (e) { tester = { state: 'error', why: e.message }; }
     const status = {
       at: new Date(now).toISOString(),
       mode,
@@ -763,7 +772,6 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
       chainGates: gateStep.active.map((g) => ({ task: g.task, n: g.n, where: g.where, since: new Date(g.since).toISOString() })),
       danglingAsked,
       twins,
-      tester,
     };
     status.text = summaryLine(status);
     if (!dryRun) { try { writeJson(LINE_STATUS_FILE(), status); } catch {} }
@@ -792,30 +800,7 @@ export function summaryLine(s) {
     ...(s.engines || []).filter((e) => e.queued || e.running).map((e) => `${e.engine} train: ${e.running ? 'running' : e.started ? 'started' : `${e.queued} queued, waits (${e.why})`}`),
     ...(s.engines || []).filter((e) => e.parallel && (e.queued || e.running)).map((e) => `${e.engine} ${e.parallel}`),
     ...(s.engines || []).filter((e) => e.rulesIdle).map((e) => e.rulesIdle),
-    s.tester?.line || null,
   ].filter(Boolean).join('; ');
-}
-
-// the game tester (harness/tester.mjs)
-
-/**
- * The game tester's schedule: advances the run that is going or starts one that is due (STUDIO_TESTER_EVERY_HOURS AND
- * STUDIO_TESTER_MIN_LANDINGS, or `npm run tester -- now`) when the rig isn't starved and a gate slot is free. Then the
- * wire-it pass: a landed module nothing imports gets a "Wire <module> into the game" task. act false: dry.
- */
-export async function testerPass({ now = Date.now(), env = process.env, act = true, rig = null, deps = {} } = {}) {
-  const t = await import('./tester.mjs');
-  let root = deps.root || null;
-  if (!root) root = (await import('./worktree.mjs')).mainRoot();
-  // A native-engine studio's game is not its web build: no scheduled tester run, no wire-it pass.
-  const ne = (await import('./native.mjs')).nativeEngine(root, env);
-  if (ne) return { state: 'off', why: `native ${ne}: the game tester's schedule plays the web build, which is not the game here (npm run tester -- now runs one on demand)`, line: '' };
-  const td = deps.tester || {};
-  const run = await t.testerPass({ root, now, env, act, rig, deps: td });
-  let wire = null;
-  try { wire = await t.wirePass({ root, now, env, act, deps: { filesOf: (id) => landedFiles(root, id), ...td } }); } catch (e) { wire = { on: false, added: [], why: `error: ${e.message}` }; }
-  const line = [run.line || null, wire?.added?.length ? `wire tasks ${wire.added.map((a) => a.task || '(to add)').join(', ')}` : null].filter(Boolean).join('; ') || null;
-  return { ...run, wire, line };
 }
 
 // page once, keep going
@@ -859,6 +844,7 @@ export function pagePlanBlockers({ p, f, now = Date.now(), deps = {} } = {}) {
 export async function engineRoomPass({ now = Date.now(), env = process.env, act = true, f, deps = {} } = {}) {
   const er = await import('./engine-ram.mjs');
   const et = await import('./engine-tracks.mjs');
+  const hj = await import('./heavy-jobs.mjs');
   const ut = await import('./unity-train.mjs');
   const { mainRoot } = await import('./worktree.mjs');
   const root = deps.root || mainRoot();
@@ -871,7 +857,9 @@ export async function engineRoomPass({ now = Date.now(), env = process.env, act 
   let freeGb = Number.isFinite(deps.freeGb) ? deps.freeGb : Number.isFinite(f.rig?.freeRamGb) ? f.rig.freeRamGb : null;
   if (!Number.isFinite(freeGb) && deps.freeGb === undefined) { try { freeGb = (await import('./ram.mjs')).ramCheck({}, env).freeGb; } catch { freeGb = null; } }
   const builders = (f.sessions || []).filter((s) => s.running && s.role === 'builder').length;
-  return er.engineHoldPass({ now, env, act, builders, owner: LINE_AGENT, deps: { root, targets, near, freeGb, push: deps.push ?? f.enginePush?.engine ?? null, ...(deps.holders ? { holders: deps.holders } : {}), ...(deps.heavy ? { heavy: deps.heavy } : {}), readQueue: deps.readQueue || ((e) => ut.readUnityQueue(root, e)), needGb: deps.needGb || ((e) => et.engineFloor(e, { env, root }).gb), emit: deps.emit || ((ev) => { try { emitEvent(ev); } catch {} }) } });
+  const profile = (await import('./heavy-budget.mjs')).machineProfile(root, { env });
+  const hold = (e) => hj.engineHold(e, { env, root, profile });
+  return er.engineHoldPass({ now, env, act, builders, owner: LINE_AGENT, deps: { root, targets, near, freeGb, push: deps.push ?? f.enginePush?.engine ?? null, ...(deps.holders ? { holders: deps.holders } : {}), ...(deps.heavy ? { heavy: deps.heavy } : {}), readQueue: deps.readQueue || ((e) => ut.readUnityQueue(root, e)), needGb: deps.needGb || ((e) => hold(e).gb), needFrom: (e) => (hold(e).measured ? hold(e).from : ''), emit: deps.emit || ((ev) => { try { emitEvent(ev); } catch {} }) } });
 }
 
 // the chain-breaker push

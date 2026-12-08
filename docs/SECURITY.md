@@ -52,6 +52,34 @@ the owner's. The action names `delete` and `wipe` are refused to every stand-in.
   signer, `self` for an approval of one's own change), listed in the daily digest's beta section with self-approvals marked
   "SELF-APPROVED". A harness update (`npm run upgrade -- --merge`) keeps `studio/beta.json` as the studio had it and says
   whether beta mode was on before and is on after.
+- 3.40 (g), the owner's decisions (no time limit on beta mode):
+  - **A valid signature.** In a studio with an owner key, beta mode is on only when `studio/beta.json` carries the owner key's
+    signature over exactly what it says (`on`, `by`, `at`, `why`, `agents`, `roles`). A file edited after signing (an agent
+    added), or an unsigned one, reads as off; `npm run beta -- status` says why ("the signature does not match the file: it
+    was edited after signing"), and one `beta.invalid` event is written per content of such a file. The owner proxy has no key,
+    so where an owner key exists it no longer turns beta mode on; the owner runs `npm run beta -- on` where the key is. A
+    studio with no owner key: as before (the owner proxy's recorded yes, or a person's commit).
+  - **`--roles none|producer,director`** (default both, as before): with `--roles none` launched Producer/Director sessions
+    do not act as the owner; only the named outside agents do.
+  - **Always protected**: `studio/beta.json`, `studio/protected.json` and `studio/keys/**` stay protected whatever the
+    studio's own `studio/protected.json` lists (`harness/approve.mjs ALWAYS_PROTECTED`).
+  - **What no stand-in decides** (`STAND_IN_NEVER` in `harness/owner-acts.mjs`, next to the owner's own acts). A beta agent, a
+    beta role, an outside signer, the owner proxy, a plain delegation, autonomous mode or an agent recording a person's permission (anything but the owner's key or a person's own terminal) is refused ("owner key only: <path or key>") a release, a protected or
+    force approval, or a config proposal's decision when the lane or approval changes: `studio/protected.json`,
+    `studio/beta.json`, `studio/keys/**`, `studio/gates.json`, `game/*/studio.gates.json`, `web/*/studio.gates.json`,
+    `studio/policy.json`, `studio/delegation.json`, `studio/overseer.json`, `studio/tools.json`, `studio/allowlist.json`,
+    `studio/secrets-allow.json`, `studio/triggers.json`, `.github/workflows/**`, `scripts/hooks/**`, `qa/regressions/**`,
+    anything under `harness/**` or `scripts/**`, `qa/*.mjs`; in `studio/game.json` (a proposal, or a protected change of
+    the file itself) `engines.<x>.land`, `engines.<x>.exits`, `engines.<x>.rules.test`, `engines.<x>.rules.landGate`, and a
+    raise of `engines.<x>.timeoutMin`, `fullLandHours` or `fullLandMaxHours` (setting a parent key counts when these change
+    under it); a quarantine (`npm run engine -- quarantine add`) past 3 tests in force or more than 72 h ahead (a stand-in's
+    quarantine with no `--until` ends in 72 h). Every other key of `studio/game.json` stays the stand-ins' (focus maps,
+    shards, batch sizes, RAM floors). The owner's own key, and the owner's own terminal, pass everything as before.
+  - **Not retroactive.** The never-list is judged where a stand-in decides (`approve`, `train release`, `train config`)
+    and, when an approval is verified, only for an approval that is not at the base the check compares with (exactly as
+    it is there). Approvals and releases recorded before the upgrade keep counting, and so does a beta approval at the base
+    when beta.json reads off only for want of the owner's signature. Other beta records (task types, visual-off) do not:
+    they stop counting until the owner signs beta.json again (`npm run beta -- on` where the key is).
 - Not covered: an agent that sets another agent's name (`STUDIO_LOCK_OWNER=...`) is impersonating; the records show what it ran.
 
 ## Protected files and the owner key
@@ -144,6 +172,11 @@ always passes, a special case in game code, tests outside the usual names.
   it starts without the lock) unless a person kept it wide: `task add ... --lane <folder> --wide "<why>" --by <name>` or
   `npm run task -- lane <ID> <folder> --wide "<why>" --by <name>` (never an agent's name). Narrow one with
   `npm run task -- lane <ID> <files> --by <you>`.
+- `STUDIO_CLAIM_WIDTH=on` (3.4.0, default off): a `path:` claim by anyone is too wide, and refused as a whole-folder claim is
+  (`too-wide`, `--wide` as above), when it names a top-level folder of any repo the studio works in (this checkout, or an engine's
+  own repo from `engines` in `studio/game.json` or `engine/<game>/engine.json`), read from that repo's own tree, or a folder at any
+  depth with more than `STUDIO_LOCK_MAX_FILES` (50) tracked files. The refusal names the folder's largest child. The path is
+  resolved first, so `./`, backslashes, case, a trailing slash and `..` change nothing. A claim granted before stays until released.
 - In a lane copy another agent's path lock is a note at commit, not a refusal; overlaps are caught when the lane lands. A lock in
   the lane's own name refuses. A merge commit is judged only on what it does not take unchanged from the merged branch.
 - A note folder (`STUDIO_LOCK_NOTE_DIRS`, default `studio/reviews`; `off` for none): claiming the whole folder by hand is refused,
@@ -173,6 +206,16 @@ impossible: keep keys out of agents' reach and the protected files and gates in 
   `--staged` (pre-commit, reads the index). A hit prints file, line, kind and the value's sha256, never the value. Rotate the
   key and take it out of the commit before pushing. A true false alarm can be allowed by fingerprint in
   `studio/secrets-allow.json` (protected); a real key never. What it finds and misses: docs/SECRETS.md.
+
+- `STUDIO_AGENT_CLEAN` (unset: off, as before; 3.40) keeps the machine owner's own assistant setup out of a claude session.
+  With `on` the session is launched with `--strict-mcp-config --mcp-config <the project's .mcp.json>` (no file: an empty one,
+  `.studio/mcp-empty.json`) and `ENABLE_CLAUDEAI_MCP_SERVERS=false`. The launcher then reads the session's own `init` record:
+  a tool of a server not in the project's file is a leak, reported once a day per agent as `agent.tools.leak` (the servers
+  and tool counts, never arguments). `strict` also ends the session at once; it never ran a tool, so it ends as a launch
+  failure that counts against no task. In `strict` a session whose first record is not the init record, or whose init
+  will not parse, is not proven clean and is ended the same way. A server name only counts when it matches exactly.
+  `STUDIO_<ROLE>_MCP_ALLOW` (for example `STUDIO_BUILDER_MCP_ALLOW=docs-hub`) names extra servers one role may hold; they
+  are not leaks. Nothing else changes: the allowed tools, the deny list and the permission mode stay as they are.
 
 ## The gates' environment
 

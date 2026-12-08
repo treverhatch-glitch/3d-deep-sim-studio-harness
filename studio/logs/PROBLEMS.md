@@ -249,6 +249,162 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** `main`'s run after the 3.3.0 merge (46592436193): `3.20 (a1)` of `320d` red on three shards, Linux and Windows, while the same tree had been green an hour earlier. It asked for "none again the same day" at 40 h and 41 h from now; from 07:00 to 07:59 UTC the second is the next day.
 - **Fix:** one clock, and the repeat pass inside the same UTC day. Red at 07:32 UTC before, green in the same hour after.
 
+### P-443 — a hung test kept a land run going for 2 h 40 min, and only a person noticed · fixed 3.4
+- **Evidence:** a test waited on something that never comes in a headless editor while the game under test sat paused; the log kept growing, so the idle-tree check saw a busy process and only the 240-minute limit would have ended it. It happened twice in a day; the overseer cancelled by hand and wrote a studio script as a stopgap (R-178).
+- **Fix:** `engines.<x>.play.watch`: the run wrapper reads the test log on its cancel tick; a test past `testMaxMin` or a `stuck` line whose token stands still ends the land command, not the train; the run is red on that test, cause "hung". Untested on Windows and on a log of hundreds of MB.
+
+### P-444 — a decision in a rules-stage window was not applied, and an old one restarted a train later · fixed 3.4
+- **Evidence:** the overseer's B-177 on 3.3.1: the first `train decide` did nothing visible, the second said "hold none", and when the harness had found the culprit itself the old decision restarted the train: nine green lanes ran their rules check again. The held lane was dropped from the queue. The late restart was new in 3.3.1 (the saved window record).
+- **Fix:** a rules-stage decision ends the check at once; a decision that reached no current window is stale, with an event, and never applied; a decision's hold keeps the lane queued and clears its "alone" mark when another lane is shown to be the cause.
+
+### P-445 — a run that landed nothing was logged "passed and landed" · fixed 3.4
+- **Evidence:** blame probes on 27 November were logged "pass (passed and landed)" with every test stage skipped; a reviewer read them as seven tasks landed on no test. They were probes: the tasks landed later on full runs. A by-name LANDING retry had the same blind spot: a filter that matched nothing counted as green.
+- **Fix:** probes say "probe passed (nothing landed)" with `meta.probe`; a by-name landing retry that ran no test is red, and if the script landed anyway the train stops. A probe that matched nothing stays green for the search: there it is the right answer.
+
+### P-446 — the overlap scheduler stopped pairs on noise · fixed 3.4 (the maintainer's own rule)
+- **Evidence:** "72.6 min beside ... and 0.7 min alone: 10785% slower": the three "alone" runs were by-name probes, the "beside" runs whole land runs. 145 stopped pairs, 78 of them on runs under 2 minutes, 205 stop events in 33 days on a machine that needs the overlap.
+- **Fix:** same scope only, medians, both at least `machine.pairMinMin` minutes; old stops start again once.
+
+### P-447 — other heavy work was let in beside a land run as if it used 8 GB · fixed 3.4
+- **Evidence:** the hold said "needs 8 GB" while the kind's own record had a median peak of 15.5 GB and a max of 26.1 on a 31.8 GB machine.
+- **Fix:** the hold is the kind's measured p90 once it has 5 runs, never under the floor, capped at RAM less the reserve. What the land command waits for itself is unchanged. In the land results the wait inside the script was small (median 0.1 min, p90 3.1), so the gain is fewer squeezed runs, not earlier starts.
+
+### P-448 — beta mode stayed on when its signature no longer matched · fixed 3.4
+- **Evidence:** `readBeta` computed `signed` and did not require it; in a scratch copy a hand-edited beta.json with an added agent still read as on. The studio's protected list had replaced the default one and no longer named studio/beta.json.
+- **Fix:** with an owner key, only a valid signature turns it on (`beta.invalid` says when it does not); studio/beta.json, studio/protected.json and the keys are always protected; `--roles none`; a list of what no stand-in decides. No end date, by the owner's choice.
+
+### P-449 — a protected config change landed without a verify of the change · fixed 3.4, with a limit
+- **Evidence:** six config proposals ever applied at the studio, five on a stand-in's release; two "landed with 0 verify run(s)": the lane's tree had a record from before, and the config commit came after it.
+- **Fix:** the protected part lands only after a verify on the tree with the change applied. Limit: for an `engines.<x>` key of a game in its own engine repo that verify cannot run the engine; it proves the file and the studio's own gates, not the land run.
+
+### P-450 — the weakened-tests check never looked at the engine repo · fixed 3.4 (report-only by default)
+- **Evidence:** every git call of harness/test-weakening.mjs runs in the studio checkout; no engine module called it; the land script, the engine track's grader, is a file in the repo the lanes change, with no owner hold. Not known: whether any lane used this.
+- **Fix:** the same rules on the lane's own commits at the queue door, plus `weakening.categories` and `ownerPaths`. `weakening.mode: "hold"` is the owner's switch after a week of reports.
+
+### P-451 — two checks passed when nothing ran · fixed 3.4
+- **Evidence:** the holdout gate, marked required, printed "PASS no held-out cases" for a folder that does not exist (884 of 919 runs under half a second); "ran nothing" was a warning by default and never fired in 33 days.
+- **Fix:** "not run" in the record and the digest (the train still passes); a case with no expectation fails; "ran nothing" is red by default. The two places that use the warning text as a detector are pinned by a check: an outside review proposed removing them, which would have made a silent green.
+
+### P-452 — the prompt told agents to run what the permission check refuses · fixed 3.4
+- **Evidence:** 194 denials for a `$` variable the launch prompt itself wrote, 181 of them one role's first command; 782 denials of read-only git in the agent's own engine lane.
+- **Fix:** the real name in the per-session part of the prompt; seven read-only verbs in the own lane, with their output-writing options denied. The deny rules were checked with the harness's matcher, not on a live tool.
+
+### P-453 — tasks the environment blocked were launched again · fixed 3.4, in part
+- **Evidence:** one task ran 3 sessions in 8 minutes on a missing lane path, another 4 on a missing worktree; the breaker compared free text and tripped 12 times in 33 days; the Producer was woken 96 times for "nothing can start" with only parked, held or train tasks.
+- **Fix:** `task pause --cause`; two refused starts for a missing lane or worktree park the task; the same cause twice trips the breaker; no wake for what planning cannot clear. On the log, parking at the first environment note would have parked 23 tasks, 5 of which later finished untouched: so agents are not yet told to pass the flag.
+
+### P-454 — half the "no work" cost was planned refreshes that carried on · fixed 3.4 (the record)
+- **Evidence:** 1,254 sessions marked no work, $1,810 recorded; 170 of them ended by a planned refresh before their first commit, $902. The futility check read every earlier session's tokens (497 of 692 flags within ten minutes). The ladder filed 30 harness lessons as game tasks: 5 done.
+- **Fix:** a refresh with work in the lane is `continues`; the prompt asks for checkpoint commits; futility reads from its session's start; lessons go to studio/HARNESS-TASKS.md.
+
+### P-455 — most checks ahead were thrown away · open (measured from 3.4)
+- **Evidence:** since 25 November, 21 of 36 started checks ahead were ended when their land run went red or was cancelled, after a median of 62.6 minutes (21.4 machine-hours); 4 ended green and were kept. The rules stage is 47% of train time there.
+- **Next:** `engine.rules.ahead_missed` counts what the next check would have reused. A week of that decides whether finished shards are kept.
+
+### P-456 — the audit repeated two reviewer claims before checking them · process
+- **Evidence:** "a probe that matched nothing counts as pass" was listed as a fault (for a probe it is the right answer), and "sim tests inside the engine in about one minute" went into the plan (full runs took 50 to 151 minutes). Both were corrected the same day, in the addendum, before anything was built.
+- **Rule:** a reviewer's number is checked against the log before it enters a plan.
+
+### P-457 — a config change threw away every kept green, and nobody saw it coming · fixed 3.4
+- **Evidence:** on 2 December a change to an engine's rules focus settings took the shard map from 42 to 69 shards; the next two rules checks kept 0 of 69 and cost about 50 minutes each. The verify 3.4 runs on an applied config change cannot run the engine, so it would not have seen it either.
+- **Fix:** every change to an `engines.<x>` key reports kept shards before and after and the Play Mode mode; from some kept to none is held before the verify, until the proposal says `acceptFullRecheck`. `engine -- config-diff` shows it before queueing. Limit: Play Mode is judged on the target's last commit, an approximation of the last landing.
+
+### P-458 — two queue engines · open (the core runs in shadow from 3.4)
+- **Evidence:** harness/train.mjs and harness/unity-train.mjs share 19 non-trivial lines; each has its own batch pick, red search, blame and retry rules, so a fix is written twice or once.
+- **Now:** harness/queue-core.mjs answers the live trains' questions in shadow and decides nothing. The same train with the shadow off and on gives the same commits, queue and events (unit 340s), and the suite runs with it on. It covers the engine train's next step (where the core is the live function fed from data, so a match proves the adapter, not a second implementation), the studio train's run-alone pick and its outcome on plain red/green trains. Not covered: either train's batch pick beyond that, holds and tiers, the decide window, cancel, the check ahead, full runs, pins, related-first, the red budget, config proposals.
+- **Next:** the owner's rule is a live switch after 5 to 7 clean shadow days. A clean week on today's coverage does not yet justify switching either whole train: the coverage has to grow first, one decision point per release.
+- **Also learned:** the studio's log could not be replayed through the core (0 of 6 red engine trains): events carry no failing test names, no step kind, no round lanes and no policy values.
+
+### P-459 — two agent slips in building 3.4 · process
+- **Evidence:** one part left out two older units its change touched, so the first online run was red on five checks (the refusals were intended; the checks were moved to a file a stand-in may still approve). Another part's first commit used `--no-verify` and was amended at once through the hooks.
+- **Rule:** a part that changes who may decide runs every unit that mentions approvals, beta mode, the proxy or delegation before it reports (214 units here), counted with a strict pattern; and a brief now says "never --no-verify, not even to amend afterwards".
+
+### P-460 — a full rules check ended with its longest part running alone · fixed 3.4
+- **Evidence:** at one studio a full check is 42 to 69 parts, 3 at once, in list order; the catch-all part (about 32 minutes) starts last. A schedule model fed with each part's recorded seconds reproduces the real wall time of 38 full checks within 0.2 minutes (median); the same parts started longest first take 7.4 minutes less (median), 14.4 (p90), 330 minutes in the week.
+- **Fix:** the parallel runner starts parts by usual time, longest first. The pairing of each part with its own output, which held only because never-started parts came last, now goes by the parts that ran (unit 340u).
+
+### P-461 — a rules re-check ran for 90 minutes under the label "overseer window" · fixed 3.4
+- **Evidence:** after a decision in the window the train checked the remaining lanes' rules again; the stage stayed "overseer window" (three times in one day, 89 to 95 minutes each).
+- **Fix:** the re-check sets the stage "rules check", and a split check reports parts done and running (unit 340v). Display only.
+
+### P-462 — every rules check ran every part for 37 hours, and nothing named the reason · open (named from 3.4)
+- **Evidence:** a studio narrowed `rules.shards.looseRestOnly` so that one folder its test project compiles was owned by no shard. From then on any lane touching it moved every mapped shard's key: 12 checks of 69 parts, 89.6 minutes each (median). The event said `ranBy: {"files it reads": 69}`. Replayed with this harness's `shardKeysAt` on the studio's repo (kept counts equal to the log on 20 of 20 checks): with an owner for that folder, 12 of 13 checks run 3 to 5 parts.
+- **Now:** `shards.loose`, a log line and a digest line name such files. Whether they may get an owner is the studio's decision: there, 19 of 137 test classes of that folder run inside other shards by name match, so plain "rest only" would skip them.
+
+### P-463 — the queue door recorded "pass" when half of it had not run · fixed 3.4 (the record)
+- **Evidence:** 53 own-tests checks in 3 days: 3 judged everything, 1 refused a lane, 18 "not-run", 31 "pass" with one runner not judged (20: the shared time limit ran out; 9: an engine run is refused while the train runs). Lanes recorded "pass" failed those classes in a land run at least 5 times.
+- **Fix:** verdict "partial" with the runner and reason; `doorMissed` on the red; a digest count (unit 340y). **Open:** the time limit is shared by both runners, and a probe cannot run while a train is in a stage that does not use the engine. A week of the new records decides.
+
+### P-464 — a command that takes ten minutes printed one line and looked dead · fixed 3.4
+- **Evidence:** an overseer's `task done --train` for a finished lane was ended three times by its caller's shell while the queue door ran; each left no command record, and two paid sessions were launched only to run it. The overseer concluded the command "needs its agent".
+- **Fix:** each long door step is announced with its time limit before it starts (unit 340x). Who may hand in for another agent is unchanged.
+
+### P-465 — every rules part became 1.7 times slower in one evening, and no alarm fired · open
+- **Evidence:** 44 parts, ratio 1.70 (p10 1.59, p90 1.84) from one check to the next, lasting; 125 machine-minutes became 216 to 240. No landing explains it, CPU load fell, free memory at part start was 10 to 11 GB, the engine's own test stages did not slow. `engine.rules.slow` fires at twice a part's usual time, and the usual time follows.
+- **Next:** a step-change line (many parts slower than their own week-old median at once). The cause needs a test on that machine.
+
+### P-466 — a request list was half right, and the brief for one part was wrong · process
+- **Evidence:** of 13 requests, the log confirmed 4 as asked; 3 asked for what exists (one fixed five releases earlier, one a setting, one a pass already running); 2 rested on a figure that was a sum of part times read as wall time. One build brief repeated a request's cause before reproducing it; the builder reproduced first, found the cause was different, and stopped.
+- **Rule:** a builder reproduces the fault before changing code, and stops when the brief's cause does not reproduce.
+
+### P-467 — the supervisor's disk pass ended with exit 13 on every start since 2.98 · fixed (3.4.0, 340k)
+- **Evidence:** `node harness/lane-disk.mjs short` (and `pass`) on a scratch studio: "Detected unsettled top-level await", exit 13. The entry awaited `pruneWhenShort` at top level, and that function awaits a dynamic import of the entry module. A studio had `disk.pruneUnderGb` and `dropQueued` on for ten days: 0 `disk.*` events in four event files, free disk under the line 37.5 of 132.8 recorded hours (minimum 18.3 GB), 27 janitor runs by hand in a week.
+- **Why nobody saw it:** the child is detached with its output thrown away and its errors caught; the four units call the function from another entry module; `scripts/check-top-level-await.mjs` follows static imports only.
+- **Fix:** the entry runs its verbs from a plain async function; each pass writes its result; a failed pass or a start with no result is `disk.pass_failed`. The pass reports first (`STUDIO_DISK_PASS`), because its removals had never run on a real machine.
+- **Rule:** a detached child's unit starts the real entry point as a child process. **Open:** teach the static check a cycle that closes through a dynamic import inside a called function.
+
+### P-468 — three kinds of check depended on the machine they ran on · fixed (two), open (one)
+- **Evidence:** `340s` compared two identical trains and failed under load 8 runs of 11 (a padded duration column; a 600-character message cut at a different place for a longer process id). `331e` read 171 of 201 failures: its stand-in land command called `process.exit` right after printing to a pipe (paired runs under load: 5 of 6 failed before, 0 of 6 after; five more units had the same stand-in). `310g` and `310j` fail on a machine with less free disk than the floor (19.5 GB free, floor 20): their dry runs read the real disk.
+- **Fix:** the comparison normalises both; the stand-ins set `process.exitCode`. No assertion removed. **Open:** the two disk units should inject the disk reading.
+
+### P-469 — a session's start-up size was recorded nowhere, and nothing checked a session end's cost fields · fixed (3.4.0, 340n, behind STUDIO_SESSION_SCHEMA)
+- **Evidence:** 646 raw agent logs had to be read to learn a builder's first call is about 67,600 tokens (n=311).
+- **Fix:** `meta.firstCall`; `agent.session.invalid`; two digest lines.
+
+### P-470 — nobody could count how often the overseer steps in · fixed (3.4.0, 340n, behind STUDIO_INTERVENTIONS)
+- **Evidence:** A hand count of one week gave 27 a day; the harness's own jobs write under names that look like people and had to be told apart by name.
+- **Fix:** `interventions()` and one digest line; the function gives 27.3 on the same week.
+
+### P-471 — every agent session was launched with the machine owner's personal tool servers · fixed (3.4.0, 340r2, behind STUDIO_AGENT_CLEAN)
+- **Evidence:** A session's start record listed 273 tools, 242 from servers outside the project, among them a mail and a file-drive connector. No call to one was found in 1,500 logs.
+- **Fix:** Strict MCP flags, the connector switch in the session's environment, and the launcher's own check of the start record.
+
+### P-472 — nothing stopped the always-loaded text from growing, and a role brief was cut in silence · fixed (3.4.0, 340o, behind STUDIO_BRIEF_CEILINGS)
+- **Evidence:** The builder brief sat at 798 of 800 words with lines already dropped; the writer of the current-task file has no cap.
+- **Fix:** Ceilings that only go down; a cut brief says so. **Open:** a cap in the current-task writer.
+
+### P-473 — the hand-in test check judged nothing for most lanes and said the wrong reason · fixed (3.4.0, 340p, behind STUDIO_DOOR_V2)
+- **Evidence:** 57 of 88 checks "not-run"; 51 lanes had only classes the by-name runner does not compile; the probe had been revoked for days with one log line; words from comments were taken for classes (a filter on such a word ran 58.8 minutes; three checks said "pass" on other lanes' tests).
+- **Fix:** Declared classes, a runner per class, a verdict per class, a daily probe-off notice and `engine probe on`.
+
+### P-474 — a retry by name could land a tree no complete run had tested · fixed (3.4.0, 340j, behind STUDIO_RETRY_SAME_TREE)
+- **Evidence:** 13 retries by name in 8 days; the target had moved in all 13 (the land script commits a record of each run).
+- **Fix:** Tree equality with the last complete run; a move under rules.ignore alone is forgiven; a lane's head must be the one tested. At least 9 of the 13 would still land by name.
+
+### P-475 — a hold the train placed stayed after the same test was found red on the target alone · fixed (3.4.0, 340j, behind STUDIO_BASE_RED)
+- **Evidence:** The train's own-test holds did not record which tests they were for; a person lifted them hours later.
+- **Fix:** The hold keeps its tests; a run of the target alone at the current head lifts the holds whose tests are all in its red set.
+
+### P-476 — a Play run lost in its first minutes ran to the end, and its fallout held innocent lanes · fixed (3.4.0, 340s2, behind STUDIO_STORM_GUARD)
+- **Evidence:** Two of 52 recorded runs: the tenth failure at minute 2 and minute 11 of 114 and 148 minutes; four lanes held and marked to land alone for another lane's fault; the marks were cleared by editing the queue file.
+- **Fix:** A storm ends the run early and red; no own-test holds over 20 failures; `train unalone`.
+
+### P-477 — a task closed while its own done-condition still failed · fixed (3.4.0, 340q and 340v2, behind STUDIO_DONE_GATE and STUDIO_PROVE_TEST)
+- **Evidence:** One task closed twice on a landing while the compare it was for still differed; its tests were green both times.
+- **Fix:** A done-condition run on the landed tree before the close; at hand-in, a new test class must fail without the lane's other changes.
+
+### P-478 — hand-backs and holds carried no cause · fixed (3.4.0, 340t2, behind STUDIO_FAILURE_CLASS)
+- **Evidence:** 470 of 479 hand-backs in a week gave none; sorting them by keywords in the notes put a third in the wrong class.
+- **Fix:** Six classes written at the source; `failureClass()` for old logs classes 132 of 138 train holds and drops of that week.
+
+### P-479 — operator basics: a wind-down also stopped trains, a busy log hid the overseer, nothing said that nothing landed · fixed (3.4.0, 340u2 and 340l, behind STUDIO_OPS_BASICS and STUDIO_CLAIM_WIDTH)
+- **Evidence:** Nothing landed for about 21 hours unreported; the "silent" notice read only the last 5,000 events; an agent claimed an engine repo's asset root.
+- **Fix:** A spin-down in its own record, a usage line, a time-window read, a landing-gap alert, a two-figure land estimate, and a width rule for claims.
+
+### P-480 — a Play Mode probe turned back on had nobody watching it · fixed (3.4.0, 340x2, behind STUDIO_DOOR_V2)
+- **Evidence:** A probe was off for three days after one run moved the target; turning it back on meant moving a file by hand and watching the next run.
+- **Fix:** `probe on` keeps who and why, puts the probe on trial, and turns it off again by itself when a probe run fails or hangs, with the reason in the record, the decision log and one event. No owner signature.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

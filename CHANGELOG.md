@@ -4,6 +4,115 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.4.0] — 2026-12-03
+From a read-only audit of a real studio: 33 days of its event log, two outside reports checked line by line, five
+independent reviewers. The rule of this release: nothing here makes a check pass that would have failed, and where
+"green" changes it only gets stricter. A studio that sets nothing keeps landing work as before, with two stated
+exceptions below.
+- **A land run ends a hung test itself.** `engines.<x>.play.watch` reads the run's test log as it grows: the same test
+  running past `testMaxMin`, or a `stuck` line whose token does not change for `maxMin`, ends the land command (not
+  the train) and the run is red on that one test, cause "hung". The status names the test now running on a long run.
+- **`train decide` works in a rules-stage window**, a decision that lapsed is marked stale and never applied later
+  (3.3.1 could restart a train that had already found the culprit), a lane held by a decision stays queued, and a
+  hold shown wrong clears the lane's "alone" mark.
+- **Honest land records.** A run that lands nothing says "probe passed (nothing landed)" (`meta.probe`). A by-name
+  landing retry that ran no test is red; if the land script landed anyway, the train stops and says a person must look.
+- **The overlap scheduler compares like with like**: same scope, medians, both at least `machine.pairMinMin` minutes
+  (default 2). Pairs stopped under the old rule start again once. A heavy run's hold follows the p90 its kind measured
+  (5 or more runs), never below the floor; what the land command itself waits for is unchanged.
+- **Beta mode needs a valid signature** in a studio that has an owner key; `studio/beta.json` is always protected;
+  `beta -- on --roles none`; a never-by-a-stand-in list (the grader, the gates, the keys, the land command and other
+  keys that decide what PASS means); and a protected config change lands only after a verify on the tree with the
+  change applied. No end date.
+- **The weakened-tests check reaches the engine repo**, at the queue door, on the lane's own commits, with
+  `engines.<x>.weakening.categories` and `engines.<x>.ownerPaths` (default: the land script). Report-only by default
+  (`weakening.mode`: report, hold, off).
+- **Two checks stop passing when nothing ran.** A holdout gate with no cases is recorded "not run" (the train still
+  passes; the digest warns), and a case with no expectation fails. "Ran nothing" is red by default
+  (`STUDIO_SILENT_GREEN=warn` restores the old default). EXCEPTION 1: a game gate whose runner prints "no tests
+  found" now fails.
+- **Agents.** The launch prompt gives the agent's real name, never a shell variable; read-only git verbs are allowed
+  in the agent's own engine lane; `task pause --cause env|scope|blocked|train|other`; a task the environment blocks
+  is parked, not relaunched (EXCEPTION 2: after `--cause env|scope`, or two refused starts for a missing lane or
+  worktree); the Producer is not woken for what it cannot clear; the futility check reads its own session's log;
+  harness lessons go to `studio/HARNESS-TASKS.md`, not the game's board; a planned refresh with work in the lane is
+  `continues`, not "no work".
+- **The queue core in shadow.** `harness/queue-core.mjs` is the start of one queue core for both trains. This release
+  it decides nothing: after each live decision it is asked the same question on a copy of the inputs, and
+  `train.shadow` records whether it agrees (`npm run task -- train shadow`, `STUDIO_TRAIN_SHADOW=off` to switch it
+  off). Covered so far: the engine train's next step after each result, the studio train's run-alone pick and its
+  outcome on plain red/green trains. docs/WORK-ORGANIZATION.md lists what "0 mismatches" does not cover yet.
+- **A config change says what it does to test selection** (`meta.selection` on `config.applied`/`config.held`,
+  `npm run engine -- config-diff <task|file>`), and one that takes the kept rules shards from some to none is held
+  before any check is spent on it, unless the proposal carries `"acceptFullRecheck": "<why>"`.
+- **A weakened-tests hold is released with the owner's key only.**
+- **Measured, not changed:** `engine.rules.ahead_missed` records what a dropped check ahead would have saved.
+- **Deleted:** the web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, nine
+  settings). The fun probes stay: the web `browser-play` gate runs them.
+- **From the throughput audit of 4 December.** A studio's overseer asked for 17 changes to make engine trains faster
+  and keep the disk from filling. Each was checked against that studio's log before anything was built; six things
+  came out of it, one of them a pass that had never run, and the
+  larger costs turned out to be settings and the machine (docs/RELEASE-3.4.0.md, "The throughput audit").
+  - **The parts of a split rules check start longest first** (by each part's usual time; a part with none on record
+    first). Same commands, same number at once. Replayed on 38 full checks: 7.4 minutes less per check (median),
+    14 to 15 on 69-part checks.
+  - **`train status` says "rules check" while a re-check runs** after a red land run (it said "overseer window" for
+    up to 95 minutes), and how far a split check is: "41 of 69 parts done, 3 running (A, B, C)".
+  - **A rules check names the files no shard owns that made every mapped shard run again** (`shards.loose` on
+    `engine.rules`, a log line, a digest line). Measurement only.
+  - **The queue door's own-tests check has a third verdict, "partial"**: one runner was green and another judged
+    nothing. It was recorded "pass". The record says which runner did not run and why (`ran`, `notJudged`); a red on
+    a class the door did not judge says so (`doorMissed`); the digest counts them. Nothing is queued or refused
+    differently.
+  - **`task done --train` on an engine task announces each long step of the queue door** with its time limit before
+    the step starts, and says the lane is queued only when the checks end.
+  - **The supervisor's disk pass runs.** Its entry point ended with exit 13 (an unsettled top-level await) every
+    time since 2.98, with its output thrown away: no copy was ever removed under `disk.pruneUnderGb`, no queued
+    lane's copy dropped, nothing swept. It now runs to the end, writes its result to `.studio/lanes/short-pass.json`,
+    and a pass that fails or leaves no result is a `disk.pass_failed` event. Because its removals have never run on a
+    real machine, it **reports first**: `STUDIO_DISK_PASS` is `report` (the default: `disk.report` says what it would
+    remove), `on` or `off`. One copy that cannot be removed no longer ends the pass, and a short disk with nothing to
+    remove is said once an hour, not every ten minutes.
+- **The big update (8 December): eleven more parts, each behind its own switch, every switch off.** Two outside
+  studies and an overseer's write-up were checked claim by claim, four ideas were replayed on a studio's recorded
+  logs, and only what the logs confirmed was built. A studio that sets none of these switches runs exactly as before:
+  each part's unit holds a check that proves it.
+  - **Measurement first.** `STUDIO_SESSION_SCHEMA`: a session end carries the first model call's tokens
+    (`meta.firstCall`), a session end with a broken record is still written and raises one `agent.session.invalid` a
+    day, and the digest shows "$ per finished task" and start-up tokens by role. `STUDIO_INTERVENTIONS`: the digest
+    counts the overseer's interventions per day by one fixed definition.
+  - **Smaller, cleaner sessions.** `STUDIO_AGENT_CLEAN` (`on` or `strict`): a claude session is launched with only
+    the project's own tool servers, and the launcher checks the session's own start record; a tool from anywhere else
+    is an `agent.tools.leak`, and `strict` ends the session before it can run one. `STUDIO_BRIEF_CEILINGS`: a ceiling
+    on every always-loaded text that only goes down (`node scripts/check-brief-ceilings.mjs`), and a role brief that
+    had to be cut says so.
+  - **The hand-in door.** `STUDIO_DOOR_V2`: test classes come from declarations only (a word in a comment was taken
+    for a class and its substring filter matched other tests), each class goes to a runner that can see it
+    (`rules.byName.paths`), "pass" means every class was judged, and a Play Mode probe that is off says so every day
+    with the command that turns it back on (`npm run engine -- probe on`). That command guards itself, with no owner
+    signature: a person or the overseer only, a reason that is kept, and a trial in which a probe run that fails or
+    hangs turns the probe off again and says why (`task.train.<x>.probe_auto_off`). `STUDIO_PROVE_TEST` (`report`
+    or `block`): a test class a lane adds must fail with the lane's other changes taken out.
+  - **The train.** `STUDIO_RETRY_SAME_TREE`: a retry by name lands only on the tree the last complete run tested (a
+    move of the target under `rules.ignore` alone is forgiven; a lane's head must be the one tested).
+    `STUDIO_BASE_RED`: a hold the train itself placed is lifted when the target alone is red on that very test.
+    `STUDIO_STORM_GUARD`: ten failed tests in the first twenty minutes end the land run early and red, a red run with
+    more than twenty failing tests places no own-test holds, and `train unalone <ID>` takes back a land-alone mark
+    the train set.
+  - **Done means done.** `STUDIO_DONE_GATE`: a task with a done-condition (`task add --done-when "<command>"`) closes
+    only after the harness ran that command on the landed tree; a failing or unrunnable one leaves the task open and
+    never touches the landing. `--force` no longer skips it.
+  - **For the overseer.** `STUDIO_FAILURE_CLASS`: every hold, drop and hand-back carries one of six classes, written
+    at the source, and agents are told to give a cause. `STUDIO_CLAIM_WIDTH`: a path claim on a whole top-level
+    folder of any repo the studio works in is refused. `STUDIO_OPS_BASICS`: a spin-down that starts no agent and
+    lets trains land, usage shown where the overseer looks, a "silent" notice that reads the whole window, an alert
+    when nothing has landed for 12 hours, and a land estimate that says "usually" and "up to".
+  - **Not built, on the evidence:** a breaker that parks a task after two empty sessions (replayed on a week of
+    sessions it blocked 18 that went on to work); a check before launch (the launcher has asked `startRefusal` since
+    2.84); a block on `--force` closes (a reason and the owner's approval are already required); an automatic retry
+    of machine failures (labels first).
+- Checks: units `340a` to `340h`, `340j` to `340y`, `340r2`, `340s2`, `340t2`, `340u2`, `340v2`. Problems: P-443 to P-479. Details: docs/RELEASE-3.4.0.md.
+
 ## [3.3.1] — 2026-12-01
 The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults
 in 3.3.0 itself. Every fix here was first reproduced in a stand-in.
@@ -63,30 +172,9 @@ record pulled an early copy of its branch, and this is the first release that ca
   `engine/_unity`: `Sim` in `Studio.Game` was the namespace, not the class, and the editor ran no test.
 - Checks: unit `321b`; `296b` (b7) expects the one confirming by-name run. Problems: P-424, P-425.
 
-## [3.2.0] — 2026-12-01
-A red that is no lane's fault costs minutes, not hours; one helper per job. The overseer's fifteen requests after a day
-on 3.1, the owner's order to merge overlapping code, and a bench that can show the difference. Details:
-docs/RELEASE-3.2.0.md.
-- **The target is checked before lanes are blamed** (`engines.<x>.targetRed`): a test red on the target hands back
-  nobody. **A timeout-only red is run once more by name** (`timeoutRetry`, `timeoutPatterns`). **A quarantine list**
-  with owner, reason, expiry and a linked task (`quarantine`, `rules.quarantineFilter`, `npm run engine -- quarantine`).
-  **A red check ahead names its tests and lanes.**
-- **A rules shard runs again only for what it reads:** `rules.inputsIgnore` for input files that runs write,
-  `rules.keyEnv`, and a reason that names what changed.
-- **A supervisor handover never leaves zero supervisors;** `npm run upgrade -- firstday` checks a studio right after
-  an upgrade. **A hung shard is retried by itself;** `kill-hung --shard`.
-- **`npm run task -- train hold|release`;** a time block keeps a queued lane out; auto-start waits after a cancel
-  (`cancelGapMin`). **A stale-dependency alarm** (`STUDIO_STALE_DEP_HOURS`). `task add --note`; unknown options are
-  refused. Wind-down's end can be changed and `--until` reads zones.
-- **Staged outside work becomes integration tasks** (`outside.kinds.<k>.stage`, `task outside integrate|report`).
-  **Heavy jobs outlive their shell and wait for a land run** (`heavy -- start|wait|stop`, `whileLand`). **A built-in
-  judge** for the pictures taken after a landing (`afterLand[].judge` as an object).
-- **Condensed:** one helper per job (`harness/helpers.mjs`, `harness/fsafe.mjs`); the local git, number, JSON, text
-  and walker copies of some 190 files use them. **Removed:** closed loop, whole game, the Idea Board.
-- **The bench** breaks a train's time down by step and meets a red target, a timeout flake and clashing lanes.
-
 ## Earlier releases (one line each; the full text is in git history: git log -p -- CHANGELOG.md)
 
+- **3.2.0** (2026-12-01): A red that is no lane's fault costs minutes, not hours; one helper per job: the overseer's fifteen requests after a day on 3.1, and a bench.
 - **3.1.0** (2026-11-29): A lane is compiled with the queue before it is queued, a hang watch for engine runs, a bench for the train, and the overseer's thirteen requests.
 - **3.0.0** (2026-11-29): Trains that leave full: a shard runs again only when a file it reads changed; the overseer's ten requests after two days on 2.99.
 - **2.99.0** (2026-11-26): Mixed trains that don't stall, checks that run only what changed: the overseer's 14 items after two days on 2.98.

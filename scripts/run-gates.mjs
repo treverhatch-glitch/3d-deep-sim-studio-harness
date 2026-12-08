@@ -128,7 +128,7 @@ const EVERY_CARTRIDGE_GATES = new Set(['purity', 'isolation', 'golden', 'golden-
 const { listCartridges, isTemplateCartridge } = await import('../harness/cartridge.mjs');
 const realCartridges = listCartridges().filter((n) => !isTemplateCartridge(n));
 const keepForCartridges = (g) => realCartridges.length > 0 && EVERY_CARTRIDGE_GATES.has(g.id);
-// A game with its own build or checks has the game tester (npm run tester) play it; the template's playtest is skipped.
+// A game with its own build or checks has those play it; the template's playtest is skipped.
 const { stage1Replaced } = await import('../harness/tester-config.mjs');
 const stage1 = stage1Replaced();
 const gates = all.filter((g) => {
@@ -323,7 +323,8 @@ for (const gate of gates) {
   // read from the gate's output (harness/gate-subids.mjs).
   const facts = await gateRowFacts(gate.id, ok, fenced.text);
   // Exit 3 with a "NOT RUN" line (infrastructure abort, or RAM under the Unity floor) tested nothing: the row says "not run: <why>", still no pass.
-  const notRunLine = !ok && res.status === 3 ? (fenced.text.match(/^\[(?:engine|unity|engine-gate|heavy)\] NOT RUN\b[^\n]*/m) || [])[0] : null;
+  // The holdout gate with no cases exits 0 with "[holdout] NOT RUN": a pass that tested nothing, recorded as not run.
+  const notRunLine = !ok && res.status === 3 ? (fenced.text.match(/^\[(?:engine|unity|engine-gate|heavy)\] NOT RUN\b[^\n]*/m) || [])[0] : ok ? (fenced.text.match(/^\[holdout\] NOT RUN\b[^\n]*/m) || [])[0] : null;
   const notRun = notRunLine ? notRunLine.replace(/^\[[\w-]+\] NOT RUN\s*/, '').replace(/^[^:]*:\s*not run:\s*/, '').slice(0, 300) : null;
   rows.push({ id: gate.id, ok, required, ms, cached: false, cartridge: active.name, ...facts, ...(notRun ? { notRun } : {}) });
   if (!ok && required && !firstRed && !notRun) firstRed = { id: gate.id, text: fenced.text }; // the round cap's signature
@@ -332,7 +333,7 @@ for (const gate of gates) {
   if (!ok) console.log(`[gates] ${(await import('../harness/gate-fix.mjs')).gateFixLine(gate, { output: fenced.text, compact })}`); // one next step per failure
 
   if (cacheable && !isMergeTier && !focusRun && !sparseRun?.partial) {
-    if (ok) set(gate, ms);
+    if (ok && !notRun) set(gate, ms);
     else del(gate);
   }
 }
@@ -343,7 +344,7 @@ for (const gate of gates) {
   for (const l of gateWords({ rows, skipped, partial: Boolean(only) }, all).lines) console.log(`  ${l}`);
 }
 if (!compact) console.log('\n[gates] summary');
-if (!compact) for (const r of rows) console.log(`  ${r.ok ? 'PASS' : r.notRun ? 'NOT RUN' : r.required ? 'FAIL' : 'WARN'}  ${r.id.padEnd(16)} ${String(r.ms).padStart(6)} ms${r.cached ? ' (cached)' : ''}${r.required ? '' : '  (optional)'}`);
+if (!compact) for (const r of rows) console.log(`  ${r.notRun ? 'NOT RUN' : r.ok ? 'PASS' : r.required ? 'FAIL' : 'WARN'}  ${r.id.padEnd(16)} ${String(r.ms).padStart(6)} ms${r.cached ? ' (cached)' : ''}${r.required ? '' : '  (optional)'}`);
 // A verify must not dirty the repo: tracked files outside studio/ that changed during the run are named here and in the record; the exit code is unchanged.
 const changedByVerify = changedTracked(trackedBefore, trackedSnapshot());
 if (changedByVerify?.length) {
@@ -388,7 +389,7 @@ try {
 }
 try {
   const { emitEvent } = await import('../harness/event.mjs');
-  emitEvent({ type: 'gates.run', agent: process.env.STUDIO_LOCK_OWNER || null, msg: `verify: ${rows.filter((r) => r.ok).length}/${rows.length} passed in ${Math.round((Date.now() - runStarted) / 1000)} s${changedFiles?.length ? ` (scoped to ${changedFiles.length} file(s))` : ''}`, meta: { ms: Date.now() - runStarted, scoped: Boolean(changedFiles?.length), partial: Boolean(only) || isFastTier, ran: rows.length, failed: rows.filter((r) => !r.ok && r.required).map((r) => r.id), ...gatesRunFacts(rows), gameMs: rows.find((r) => r.id === 'game')?.ms ?? null, gateMs: Object.fromEntries(rows.filter((r) => !r.cached && Number.isFinite(r.ms)).map((r) => [r.id, r.ms])), ...(changedByVerify?.length ? { changedByVerify } : {}) } });
+  emitEvent({ type: 'gates.run', agent: process.env.STUDIO_LOCK_OWNER || null, msg: `verify: ${rows.filter((r) => r.ok && !r.notRun).length}/${rows.length} passed in ${Math.round((Date.now() - runStarted) / 1000)} s${changedFiles?.length ? ` (scoped to ${changedFiles.length} file(s))` : ''}`, meta: { ms: Date.now() - runStarted, scoped: Boolean(changedFiles?.length), partial: Boolean(only) || isFastTier, ran: rows.length, ...(rows.some((r) => r.notRun) ? { notRun: rows.filter((r) => r.notRun).map((r) => r.id) } : {}), failed: rows.filter((r) => !r.ok && r.required).map((r) => r.id), ...gatesRunFacts(rows), gameMs: rows.find((r) => r.id === 'game')?.ms ?? null, gateMs: Object.fromEntries(rows.filter((r) => !r.cached && Number.isFinite(r.ms)).map((r) => [r.id, r.ms])), ...(changedByVerify?.length ? { changedByVerify } : {}) } });
   // A full verify ends with job.done (harness/jobs.mjs), which `npm run events -- wait` matches.
   if (!only && !isFastTier) {
     const failedIds = rows.filter((r) => !r.ok && r.required).map((r) => r.id);
@@ -419,7 +420,7 @@ if (failed.length) {
   console.error(`[gates] ${failed.length} required gate(s) failed: ${failed.map((r) => r.id).join(', ')}`);
   process.exit(1);
 }
-console.log(`[gates] ${rows.filter((r) => r.ok).length}/${rows.length} passed, all required gates green`);
+{ const nr = rows.filter((r) => r.notRun).map((r) => r.id); console.log(`[gates] ${rows.filter((r) => r.ok && !r.notRun).length}/${rows.length} passed, all required gates green${nr.length ? ` (${nr.join(', ')}: not run)` : ''}`); }
 
 // ---- sub-ids, timeout-flakes and first divergences ----
 

@@ -168,6 +168,38 @@ export const stuckWords = ({ open, startable }) => (startable === 0
   ? `nothing can start: ${open} open task${open === 1 ? '' : 's'} wait${open === 1 ? 's' : ''} for the engine train or for another task. Propose the next ready work from the plan.`
   : `only ${startable} of ${open} open tasks can start: the other ${open - startable} wait for the engine train or for another task. Propose the next ready work from the plan.`);
 
+/**
+ * 3.40 (e): counts per state when no open builder task is one a planning session could unblock (parked, held, queued for a
+ * train, or waiting only for such a task), else null. deps: { holds, inTrain } replace the real reads (tests).
+ */
+export async function unclearableCounts(q, { holds = null, inTrain = null } = {}) {
+  const th = await import('./task-hold.mjs');
+  const hs = holds || th.readHolds();
+  const train = inTrain || th.inAnyTrain;
+  const open = [...q.inProgress, ...q.backlog].filter((t) => t.role === 'builder');
+  const state = new Map();
+  const stateOf = (t, seen = new Set()) => {
+    if (state.has(t.id)) return state.get(t.id);
+    const h = hs[t.id] || {};
+    let s = train(t.id) ? 'train' : h.parked ? 'parked' : h.held || h.needsYes || h.until || h.cooldownUntil ? 'held' : null;
+    if (!s && h.after?.length && !seen.has(t.id)) {
+      const deps = h.after.map((id) => open.find((x) => x.id === id)).filter(Boolean);
+      if (deps.length && deps.every((d) => stateOf(d, new Set([...seen, t.id])))) s = 'waits';
+    }
+    state.set(t.id, s);
+    return s;
+  };
+  const counts = { parked: 0, held: 0, train: 0, waits: 0 };
+  for (const t of open) { const s = stateOf(t); if (!s) return null; counts[s] += 1; }
+  return open.length ? counts : null;
+}
+/** One skipped-wake event per hour at most. */
+function wakeSkipped(counts, events) {
+  const last = events.filter((e) => e.type === 'line.producer_wake_skipped').pop();
+  if (last && Date.now() - Date.parse(last.ts) < STUCK_GAP_MS) return;
+  emitEvent({ type: 'line.producer_wake_skipped', agent: 'watchdog', to: 'producer', msg: `Producer not woken: nothing can start and nothing a planning session can clear (${Object.entries(counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')})`, meta: { counts } });
+}
+
 /** One refill pass. deps for tests: { queue, add, wake, canStart, events }. */
 export async function refillPass({ dryRun = false, min = Number(process.env.STUDIO_REFILL_MIN ?? 4), deps = {} } = {}) {
   const task = await import('./task.mjs');
@@ -178,7 +210,7 @@ export async function refillPass({ dryRun = false, min = Number(process.env.STUD
   const stuck = c.startable < min && c.startable < c.open ? c : null;
   if (open.length >= min) {
     if (!stuck) return { refilled: [], why: `${open.length} builder tasks open (min ${min})` };
-    return stuckPass({ c, dryRun, deps });
+    return stuckPass({ c, q, dryRun, deps });
   }
   const known = [...q.inProgress, ...q.backlog, ...q.done];
   const keys = new Set(known.map((t) => (t.title.match(KEY) || [])[1]).filter(Boolean));
@@ -198,6 +230,8 @@ export async function refillPass({ dryRun = false, min = Number(process.env.STUD
   let woke = null;
   if (!dryRun && process.env.STUDIO_REFILL_WAKE !== 'off') {
     const wake = deps.wake || (async (why) => (await import('./agent.mjs')).wake('producer', { why, auto: true }));
+    const none = stuck && c.startable === 0 ? await unclearableCounts(q, deps) : null;
+    if (none) { try { wakeSkipped(none, deps.events || readRecentEvents(2000)); } catch {} } else
     try { woke = await wake(stuck && c.startable === 0 ? stuckWords(c) : `the queue is low (${open.length} open${stuck ? `, ${c.startable} can start` : ''}): plan forward from the next unmet milestone; never re-list done work`); } catch {}
   }
   const msg = `Queue low (${open.length} builder tasks open): ${dryRun ? 'would add' : 'added'} ${picked.length} from unmet goals${refused.length ? `, refused ${refused.length} already covered` : ''}`;
@@ -215,12 +249,14 @@ export async function refillPass({ dryRun = false, min = Number(process.env.STUD
 }
 
 /** Every open task waits: wake the Producer once an hour with the cause. */
-async function stuckPass({ c, dryRun, deps }) {
+async function stuckPass({ c, q, dryRun, deps }) {
   let events = [];
   try { events = deps.events || readRecentEvents(2000); } catch { events = []; }
   const last = events.filter((e) => e.type === 'producer.refill' && e.meta?.stuck).pop();
   if (dryRun || (last && Date.now() - Date.parse(last.ts) < STUCK_GAP_MS)) return { refilled: [], stuck: true, why: `${c.startable} of ${c.open} open tasks can start${dryRun ? '' : '; the Producer was asked less than an hour ago'}` };
   let woke = null;
+  const none = await unclearableCounts(q, deps);
+  if (none) { try { wakeSkipped(none, events); } catch {} return { refilled: [], stuck: true, woke, skipped: none, why: `${c.startable} of ${c.open} open tasks can start; none a planning session can clear` }; }
   if (process.env.STUDIO_REFILL_WAKE !== 'off') {
     const wake = deps.wake || (async (why) => (await import('./agent.mjs')).wake('producer', { why, auto: true }));
     try { woke = await wake(stuckWords(c)); } catch {}

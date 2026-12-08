@@ -73,17 +73,17 @@ export async function selftest276G({ dir, run, report, tmpRoot }) {
       && /beta mode: set by pat/.test(rows.words || '') && rows.wordsOther === '', JSON.stringify(rows).slice(0, 1400)];
   });
 
-  // A lane with a protected change written with CRLF (studio/gates.json is on the shipped protected list).
+  // A lane with a protected change written with CRLF (3.4.0: studio/bible/controls.json, a protected file not on the stand-ins' never-list; studio/gates.json is on it).
   const lane = path.join(tmpRoot, `276g-lane-${process.pid}`);
   g(S, ['worktree', 'add', '-q', '-b', 'feat-276g', lane]);
-  const gates = path.join(lane, 'studio', 'gates.json');
+  const gates = path.join(lane, 'studio', 'bible', 'controls.json');
   let gj = {};
   try { gj = JSON.parse(fs.readFileSync(gates, 'utf8')); } catch {}
   const lf = `${JSON.stringify({ ...gj, note276g: 'a protected change' }, null, 2)}\n`;
   fs.writeFileSync(gates, lf.replace(/\n/g, '\r\n'));
   const show = (env = patch) => run(lane, 'node harness/approve.mjs show', env);
   let apFile = null;
-  await guard('2.76.0 (g) beta approval: in opus-1\'s shell, with no private key and no --permission, `approve -- protected` writes an approval carrying studio/beta.json (no signature) that `approve -- show` accepts (fails on 2.75.0: "no owner key at …")', () => {
+  await guard('2.76.0 (g) beta approval: in opus-1\'s shell, with no private key and no --permission, `approve -- protected` writes an approval carrying studio/beta.json (no signature) that `approve -- show` accepts (fails on 2.75.0: "no owner key at …") (3.4.0: judged on studio/bible/controls.json, a protected file a stand-in may still approve; studio/gates.json is owner key only now)', () => {
     const before = show();
     const ap = run(lane, 'node harness/approve.mjs protected --note "beta: the gates change is fine" --by pat', patch);
     const dirA = path.join(lane, 'studio', 'approvals');
@@ -100,10 +100,10 @@ export async function selftest276G({ dir, run, report, tmpRoot }) {
       `before ${before.status}: ${out(before).slice(-200)}\napprove ${ap.status}: ${out(ap).slice(-300)}\n${JSON.stringify(doc).slice(0, 400)}\nafter ${after.status}: ${out(after).slice(-200)}`];
   });
 
-  await guard('2.76.0 (g, B-93) crlf: the change approved on CRLF bytes still matches once the file is committed and checked out with LF; a builder\'s commit of the approval doesn\'t count; after `beta off` on main it no longer counts (fails on 2.75.0)', () => {
+  await guard('2.76.0 (g, B-93) crlf: the change approved on CRLF bytes still matches once the file is committed and checked out with LF; a builder\'s commit of the approval doesn\'t count; after `beta off` on main it no longer counts (fails on 2.75.0) (3.4.0: judged on studio/bible/controls.json, a protected file a stand-in may still approve; studio/gates.json is owner key only now)', () => {
     if (!apFile) return [false, 'no approval file from the previous check'];
     fs.writeFileSync(gates, lf);
-    g(lane, ['add', 'studio/gates.json', apFile]);
+    g(lane, ['add', 'studio/bible/controls.json', apFile]);
     g(lane, ['commit', '-qm', 'gates + approval\n\nStudio-Agent: builder-s1', '--no-verify']);
     const builder = show();
     g(lane, ['commit', '-q', '--amend', '-m', 'gates + approval\n\nStudio-Agent: opus-1', '--no-verify']);

@@ -108,7 +108,8 @@ export async function briefFacts({ root = REPO_ROOT, since = null, now = Date.no
   let switches = [];
   try { switches = await (await import('./switches.mjs')).switchesLines({ root }); } catch { switches = []; }
   const lc = landedCounts(evs.filter(inWin), evs);
-  return { now, from: fromMs, workers, landed, landedWord: lc.measure, closedWithoutLanding: lc.closedWithoutLanding, bugs, unity, blockers, freeGb, heavy, ...(train ? { train } : {}), ...(machine ? { machine } : {}), ...(build ? { build } : {}), ...(staleLanes ? { staleLanes } : {}), ...(switches.length ? { switches } : {}) };
+  const usage = await (await import('./winddown.mjs')).usageLine({ now, env }); // 3.40 (u2): STUDIO_OPS_BASICS
+  return { now, from: fromMs, workers, landed, landedWord: lc.measure, closedWithoutLanding: lc.closedWithoutLanding, bugs, unity, blockers, freeGb, heavy, ...(train ? { train } : {}), ...(usage ? { usage } : {}), ...(machine ? { machine } : {}), ...(build ? { build } : {}), ...(staleLanes ? { staleLanes } : {}), ...(switches.length ? { switches } : {}) };
 }
 
 /** The text, at most BRIEF_MAX_WORDS words: lists shrink until it fits. */
@@ -116,6 +117,7 @@ export function briefText(f, { maxWords = BRIEF_MAX_WORDS } = {}) {
   const render = (k) => {
     const L = [];
     L.push(`Studio ${hhmm(f.now)} UTC, since ${hhmm(f.from)}.`);
+    if (f.usage) L.push(`${f.usage}.`);
     L.push(f.workers.length ? `Workers (${f.workers.length}): ${cut(f.workers.map((w) => `${w.role}${w.task ? ` ${w.task}` : ''}`), k)}.` : 'Workers: none running.');
     L.push(`${f.landedWord === 'closed' ? 'Closed' : 'Landed'} (${f.landed.length})${f.landed.length ? `: ${cut(f.landed, k)}` : ''}${f.closedWithoutLanding > 0 ? `; closed without a landing (${f.closedWithoutLanding})` : ''}. Bugs fixed (${f.bugs.length})${f.bugs.length ? `: ${cut(f.bugs, k)}` : ''}.`);
     L.push(f.unity ? `Unity: land ${f.unity.status}${f.unity.at ? ` ${String(f.unity.at).slice(11, 16)}` : ''}${f.unity.task ? ` (${cut(String(f.unity.task).split(','), Math.max(1, Math.min(k, 2)))})` : ''}.` : 'Unity: no land run recorded.');

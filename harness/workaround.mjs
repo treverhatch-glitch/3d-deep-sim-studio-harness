@@ -20,6 +20,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, actor, emitEvent, readRecentEvents } from 
 import { appendLine, withFileLock, writeAtomic, readJson } from './fsafe.mjs';
 import { scrub, findSecrets } from './secrets.mjs';
 import { DAY, signatureOf, workaroundStats, workaroundTrend } from './workaround-stats.mjs';
+import { readLadder } from './changes.mjs';
 import { cut, isOff, numPos as num, sha256Hex, slash, tsMs as ts } from './helpers.mjs';
 
 export const RECORDS_FILE = () => path.join(STUDIO_STATE_DIR, 'workarounds.jsonl');
@@ -191,6 +192,7 @@ const taskBlock = (t) => [
 export function renderTasks(state) {
   const open = state.tasks.filter((t) => t.status === 'open');
   const closed = state.tasks.filter((t) => t.status === 'closed');
+  const lessons = Object.values(readLadder()).map((l) => l?.line).filter(Boolean);
   return [
     '# Harness tasks (`studio/HARNESS-TASKS.md`)',
     '',
@@ -206,6 +208,8 @@ export function renderTasks(state) {
     '',
     ...(closed.length ? closed.slice(-30).flatMap((t) => [`- ${t.id}: ${t.title} (\`${t.signature}\`): closed ${String(t.closedAt).slice(0, 10)} by ${t.closedBy}: ${t.note}`]) : ['_None._']),
     '',
+    // 3.40: the lessons npm run learn filed here (harness/learn.mjs ladder; kept in studio/changes/ladder.json) survive this rewrite.
+    ...(lessons.length ? ['## Lessons to make checks (date | signature | count | first message)', '', ...lessons, ''] : []),
   ].join('\n');
 }
 

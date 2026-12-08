@@ -15,8 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
+import { classMeta } from './breaker.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
-import { flagOf, pad2, parseUntil as parseWhen, zoneOffsetMin } from './helpers.mjs';
+import { flagOf, hhmmUtc, isOn, pad2, parseUntil as parseWhen, zoneOffsetMin } from './helpers.mjs';
 
 export const WINDDOWN_FILE = () => path.join(STUDIO_STATE_DIR, 'winddown.json');
 export const RESTART_LOG = () => path.join(STUDIO_STATE_DIR, 'restart-log.md');
@@ -43,6 +44,56 @@ export function usageFigure(rows = [], now = Date.now()) {
   return best;
 }
 export const readWinddown = () => readJson(WINDDOWN_FILE(), null);
+
+// STUDIO_OPS_BASICS (3.40 u2): --spin starts no new session until --off; its own file, never the wind-down's, so trains keep landing.
+export const SPIN_FILE = () => path.join(STUDIO_STATE_DIR, 'spin-down.json');
+const readSpin = () => readJson(SPIN_FILE(), null);
+
+/** A start refused while a spin-down is in force: the return value of startAgent, or null. One event an hour per caller. */
+export function spinRefusal({ agent, role, by = null, now = Date.now() }) {
+  const sp = readSpin();
+  if (!sp) return null;
+  const message = `Not started: the studio is spinning down (${sp.by}${sp.why ? `: ${sp.why}` : ''}, since ${sp.at}); no new session starts until npm run studio:winddown -- --off --by <name>.`;
+  const key = `${by || 'start'}:${role}`;
+  if (!(now - (Number(sp.shown?.[key]) || 0) < 3600000)) {
+    writeJson(SPIN_FILE(), { ...sp, shown: { ...sp.shown, [key]: now } });
+    emitEvent({ type: 'agent.start.refused', agent, to: 'producer', status: 'warn', msg: `${agent} ${message}`.slice(0, 600), meta: { role, kind: 'spin-down', caller: key, ...classMeta('agent.start.refused', { kind: 'spin-down' }) } });
+  }
+  return { ok: false, skipped: true, refused: 'spin-down', message };
+}
+
+/** STUDIO_OPS_BASICS: the one line "usage: 83% of the window, resets 09:00 UTC", or '' (switch off, or no figure known). */
+export async function usageLine({ now = Date.now(), env = process.env } = {}) {
+  if (!isOn(env.STUDIO_OPS_BASICS)) return '';
+  try {
+    const f = usageFigure((await import('./budget.mjs')).budgetStatus(now), now);
+    const at = Date.parse(f?.resets);
+    return f ? `usage: ${Math.round(f.pct * 100)}% of the window${at > now ? `, resets ${hhmmUtc(at)} UTC` : ''}` : '';
+  } catch { return ''; }
+}
+
+/** The name of the worker an act refuses (a worker's name, or a launched session that is not a Producer/Director), or null. */
+const workerOf = (who, env, WORKER_NAME) => {
+  const role = String(env.STUDIO_ROLE || '').trim();
+  return [String(env.STUDIO_LOCK_OWNER || '').trim(), who].find((n) => n && WORKER_NAME.test(n)) || (role && !/^(producer|director)$/i.test(role) ? `a launched ${role} session` : null);
+};
+
+/** `--spin`: no new session until --off. A person, the Producer/Director or an outside agent; never a worker. */
+export async function winddownSpin({ by, why = '', env = process.env, now = Date.now() } = {}) {
+  const who = String(by || '').trim();
+  const usage = 'npm run studio:winddown -- --spin --by <name> [--why "…"]';
+  if (!isOn(env.STUDIO_OPS_BASICS)) return { code: 1, text: 'Refused: --spin needs STUDIO_OPS_BASICS=on (it is off).' };
+  if (!who) return { code: 1, text: `Say who asks: ${usage}` };
+  if (String(env.STUDIO_TASK_PIN || '').trim()) return { code: 1, text: 'Refused: a session pinned to a task is an agent; a person, the Producer or Director, or an outside agent spins the studio down.' };
+  const worker = workerOf(who, env, (await import('./permission.mjs')).WORKER_NAME);
+  if (worker) return { code: 1, text: `Refused: ${worker} is a worker; a person, the Producer or Director, or an outside agent spins the studio down.` };
+  const cur = readSpin();
+  if (cur) return { code: 0, text: `Already spinning down (since ${cur.at}, ${cur.by}). End it: npm run studio:winddown -- --off --by <name>.` };
+  const at = new Date(now).toISOString();
+  writeJson(SPIN_FILE(), { at, by: who, why: String(why).slice(0, 200) });
+  emitEvent({ type: 'studio.spin_down', agent: who, to: 'producer', status: 'warn', msg: `${who} spun the studio down${why ? `: ${String(why).slice(0, 200)}` : ''}. No new session starts; running ones finish; trains keep landing. End it: studio:winddown --off`.slice(0, 400), meta: { by: who } });
+  return { code: 0, text: `Spinning down: no new session starts until --off; running sessions finish and trains keep landing.` };
+}
 
 /** The restart log's text. live: [{ agent, role, task }]; queued: [{ id, role, title }]; held: [{ id, why }]. */
 export function restartLogText({ at, why, resets = null, live = [], queued = [], held = [] }) {
@@ -144,8 +195,7 @@ export async function winddownNow({ by, why = '', until = null, env = process.en
     ({ ms: end, echo } = p);
   }
   if (!until && (String(env.STUDIO_ROLE || env.STUDIO_LOCK_OWNER || '').trim() || AGENT_SHELL.some((k) => String(env[k] || '').trim()))) return { code: 1, text: `Refused: an agent winds the studio down only until a time it names, since only a person may --off: ${usage}` };
-  const role = String(env.STUDIO_ROLE || '').trim();
-  const worker = [String(env.STUDIO_LOCK_OWNER || '').trim(), who].find((n) => n && WORKER_NAME.test(n)) || (role && !/^(producer|director)$/i.test(role) ? `a launched ${role} session` : null);
+  const worker = workerOf(who, env, WORKER_NAME);
   if (worker) return { code: 1, text: `Refused: ${worker} is a worker; a person, the Producer or Director, or an outside agent winds the studio down.` };
   const cur = readWinddown();
   if (cur && end) {
@@ -169,24 +219,36 @@ export async function winddownNow({ by, why = '', until = null, env = process.en
 /** `--off`: end a wind-down before the reset. */
 export async function winddownOff({ by, permission = '', env = process.env } = {}) {
   const st = readWinddown();
-  if (!st) return { code: 0, text: 'Not winding down; nothing to end.' };
+  const spin = readSpin();
+  if (!st && !spin) return { code: 0, text: 'Not winding down; nothing to end.' };
+  if (spin && isOn(env.STUDIO_OPS_BASICS) && String(env.STUDIO_TASK_PIN || '').trim()) return { code: 1, text: 'Refused: a session pinned to a task is an agent and does not end a spin-down.' };
   const { deciderCheck } = await import('./decider.mjs');
-  const d = await deciderCheck({ by, permission, env, what: 'end a usage wind-down' });
+  const d = await deciderCheck({ by, permission, env, what: st ? 'end a usage wind-down' : 'end a spin-down' });
   if (!d.ok) return { code: 1, text: d.why };
+  if (spin) {
+    fs.rmSync(SPIN_FILE(), { force: true });
+    emitEvent({ type: 'studio.spin_down_off', agent: String(d.recordedBy || d.by).slice(0, 60), to: 'producer', msg: `${d.by} ended the spin-down from ${spin.at}: sessions may start again`, meta: { since: spin.at, by: d.by, via: d.via } });
+    if (!st) return { code: 0, text: `Ended the spin-down (since ${spin.at}); sessions may start again on the supervisor's next pass.` };
+  }
   fs.rmSync(WINDDOWN_FILE(), { force: true });
   try { const dm = await import('./decisions-log.mjs'); dm.logDecision({ action: 'winddown-end', subject: 'usage wind-down', by: d.by, as: dm.asOf(d), why: `ended the wind-down from ${st.at}`, evidence: st.file || '', undo: { kind: 'text', text: 'npm run studio:winddown -- --now --by <name>' } }); } catch {}
   emitEvent({ type: 'studio.winddown_resumed', agent: String(d.recordedBy || d.by).slice(0, 60), to: 'producer', msg: `${d.by} ended the wind-down from ${st.at} before the reset${d.via !== 'person' ? ` (recorded by ${d.recordedBy})` : ''}. Restart log: ${st.file}`, meta: { restartLog: st.file, since: st.at, by: d.by, via: d.via, recordedBy: d.recordedBy, permission: d.permission || null } });
   return { code: 0, text: `Ended the wind-down (since ${st.at}); the supervisor starts sessions again on its next pass. Restart log: ${st.file}.` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+async function main() {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   let r;
-  if (argv.includes('--now')) r = await winddownNow({ by: flag('by'), why: flag('why') || '', until: flag('until') });
+  if (argv.includes('--spin')) r = await winddownSpin({ by: flag('by'), why: flag('why') || '' });
+  else if (argv.includes('--now')) r = await winddownNow({ by: flag('by'), why: flag('why') || '', until: flag('until') });
   else if (argv.includes('--off')) r = await winddownOff({ by: flag('by'), permission: flag('permission') || '' });
-  else if (!argv.length) { const st = readWinddown(); r = { code: 0, text: st && !winddownOver(st) ? `Winding down since ${st.at}: ${st.why}. Restart log: ${st.file}.` : `Not winding down (STUDIO_USAGE_WINDDOWN_PCT ${winddownPct() === null ? 'unset: off' : `${winddownPct()}%`}).` }; }
+  else if (!argv.length) { const st = readWinddown(); const sp = readSpin(); r = { code: 0, text: `${sp ? `Spinning down since ${sp.at} (${sp.by}${sp.why ? `: ${sp.why}` : ''}): no new session starts until --off.\n` : ''}${st && !winddownOver(st) ? `Winding down since ${st.at}: ${st.why}. Restart log: ${st.file}.` : `Not winding down (STUDIO_USAGE_WINDDOWN_PCT ${winddownPct() === null ? 'unset: off' : `${winddownPct()}%`}).`}` }; }
   else r = { code: 2, text: 'Usage: npm run studio:winddown [-- --now --by <name> [--until <time>] [--why "…"] | --off --by <name> [--permission "…"]]' };
   (r.code ? console.error : console.log)(r.text);
   process.exit(r.code);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  main();
 }

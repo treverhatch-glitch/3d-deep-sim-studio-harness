@@ -36,7 +36,9 @@ import { engineGates, relatedTestsOn, studioGame, perfTestsOf } from './game-gat
 import { readBaseline, judgeRed } from './baseline.mjs';
 import { classifyLane, tierLine } from './tiers.mjs';
 import { recordRound, redSignature } from './round-cap.mjs';
-import { laneProposal, configLine, isProposalPath, proposalTargets, proposalRel, parseProposal, protectedGlobsAt, applyLandedConfig as applyLandedConfigWith } from './config-proposal.mjs';
+import { selectionReport } from './engine-rules.mjs';
+import { laneProposal, configLine, isProposalPath, proposalTargets, proposalRel, parseProposal, protectedGlobsAt, proposalNever, applyLandedConfig as applyLandedConfigWith } from './config-proposal.mjs';
+import { standInNeverPath, standInNeverWhy } from './owner-acts.mjs';
 import { agentOnPermission, permissionText, WORKER_NAME, AGENT_SHELL, mayDecide, actorOf } from './permission.mjs';
 import { agentLikeName, launchedSession } from './agent-env.mjs';
 import { delegationFor, recordUse } from './delegation.mjs';
@@ -65,6 +67,8 @@ import { refreshStaleLane } from './train-refresh.mjs';
 import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
+import { shadowFlush, studioBatch, studioPick, studioTap } from './train-shadow.mjs';
+import { classMeta } from './breaker.mjs';
 import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
 
 
@@ -259,7 +263,7 @@ export async function withTrainLock(root, info, fn, { waitMs = 0, poll = 2000, l
  * .studio/ linked to the main checkout's, node_modules linked, .env copied), so its verify is a lane verify of the
  * integration: scoped to what it changes against main, its record in the shared .studio/.
  */
-export function makeScratch(root, id, tip) {
+export function makeScratch(root, id, tip, { realStudio = false } = {}) {
   const name = `_train-${id}`;
   const dir = path.join(root, LANES_DIR, name);
   const branch = `train/${id}`;
@@ -270,7 +274,7 @@ export function makeScratch(root, id, tip) {
   const steps = [
     ['config', 'extensions.worktreeConfig', 'true'],
     ['config', '--worktree', 'sparse.expectFilesOutsideOfPatterns', 'true'],
-    ['sparse-checkout', 'set', '--no-cone', '/*', '!/studio/', '!/.studio/'],
+    ['sparse-checkout', 'set', '--no-cone', '/*', ...(realStudio ? [] : ['!/studio/']), '!/.studio/'],
     ['checkout', '-q', branch],
   ];
   const sc = { dir, branch, name, root };
@@ -278,7 +282,7 @@ export function makeScratch(root, id, tip) {
     const r = git(dir, ...s);
     if (r.status !== 0) { removeScratch(sc); return { error: `git ${s.slice(0, 2).join(' ')} failed: ${(r.stderr || '').trim().split('\n').pop()}` }; }
   }
-  if (!linkDir(path.join(root, 'studio'), path.join(dir, 'studio')) || !linkDir(path.join(root, '.studio'), path.join(dir, '.studio'))) {
+  if (!(realStudio || linkDir(path.join(root, 'studio'), path.join(dir, 'studio'))) || !linkDir(path.join(root, '.studio'), path.join(dir, '.studio'))) {
     removeScratch(sc);
     return { error: 'could not link studio/ and .studio/ into the train copy' };
   }
@@ -676,7 +680,7 @@ export function failLines(text) {
  * { ok, reused?, cached?, rec, gates, detail, log }. `seen` caches the runs by tree for this train; `tasks` are the
  * lanes in it, whose claim baselines may excuse checks that were already red (excusedRed).
  */
-export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], lanes = [], whole = null, log = () => {}, noRun = false }) {
+export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], lanes = [], whole = null, log = () => {}, noRun = false, fresh = false }) {
   checkCancel(sc.root, id);
   const judged = (raw) => {
     if (raw.ok || raw.reused || !raw.rec || raw.rec.tree !== tree || (all && raw.rec.scoped)) return raw;
@@ -686,7 +690,7 @@ export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], la
   if (seen.has(tree)) return { ...judged(seen.get(tree)), cached: true };
   const root = sc.root;
   let notReused = '';
-  for (const rec of recordedVerifies(root, { tree, lanes })) {
+  for (const rec of fresh ? [] : recordedVerifies(root, { tree, lanes })) {
     if (rec.tree !== tree) continue;
     const c0 = recordCovers(rec, { root, tree, changed, all, whole, tasks });
     const c = c0.ok ? recordTrusted(rec, root) : c0; // only a record run-gates wrote (its run log matches)
@@ -1345,7 +1349,35 @@ export async function laneTier(root, { head, agent = null, dir = null }, { tip =
 // ---- a lane's studio config proposal (harness/config-proposal.mjs) ----
 
 /** Apply the config proposals of lanes that just landed (harness/config-proposal.mjs applyLandedConfig, main moved by landFastForward). */
-export const applyLandedConfig = (root, main, lanes, opts = {}) => applyLandedConfigWith(root, main, lanes, { ...opts, ff: landFastForward });
+export const applyLandedConfig = (root, main, lanes, opts = {}) => applyLandedConfigWith(root, main, lanes, { ff: landFastForward, select: (engine, before, after) => selectionReport(root, engine, { before, after }), ...opts });
+/** Main moved to `sha` under the land lock (a config commit made outside it: fast-forward only, so a moved main refuses). */
+const lockedFF = (root) => (r, m, sha, o) => { try { return withLandLock(root, () => landFastForward(r, m, sha, o)); } catch (e) { return { ok: false, message: e.message }; } };
+/**
+ * 3.40 (g): the verify a protected config part lands on: the train's lane verify, never a reused record, of the config commit in
+ * a train copy whose studio/ is that commit's own (not the main checkout's link). { ok, gates, ran, why }.
+ */
+/** Does the protected check in this copy name only `files` (the config commit's own) as unapproved? */
+function protectedOnly(sc, files) {
+  const r = spawnSync(process.execPath, [path.join(sc.dir, 'harness', 'approve.mjs'), 'show'], { windowsHide: true, cwd: sc.dir, encoding: 'utf8', env: gateEnv({ ...process.env, STUDIO_MAIN_ROOT: sc.root }), maxBuffer: 16 * 1024 * 1024 });
+  const listed = String(r.stdout || '').split('\n').map((l) => (l.match(/^ {2}(\S+) {2}/) || [])[1]).filter(Boolean);
+  return r.status === 3 && listed.length > 0 && listed.every((f) => files.includes(f));
+}
+export function configVerifier(root, { id, log = () => {}, res = null }) {
+  return (sha, tree, { task, files }) => {
+    const sc = makeScratch(root, `${id}-cfg`, sha, { realStudio: true });
+    if (sc.error) return { ok: false, why: `its copy couldn't be made: ${sc.error}` };
+    try {
+      const v = verifyTree(sc, { id: `${id}-cfg`, n: 1, tree, changed: files, all: false, seen: new Map(), tasks: [task], log, fresh: true });
+      if (res && !v.reused && !v.cached) res.verifies += 1;
+      const rows = (v.rec?.rows || []).filter((r) => !r.cached && !r.notRun && !r.perfNotRun);
+      // The protected gate judges the config commit itself as an unapproved change: its red counts only when it names
+      // more than this commit's own files, whose decision landConfig already judged (said in the event's verify).
+      const red = (v.rec?.rows || []).filter((r) => !r.ok && r.required !== false).map((r) => r.id);
+      const own = !v.ok && v.rec?.tree === tree && red.length === 1 && red[0] === 'protected' ? protectedOnly(sc, files) : false;
+      return { ok: Boolean((v.ok || own) && !v.reused && !v.excused), gates: rows.map((r) => r.id), ran: rows.length, ...(own ? { note: 'protected: only this config commit\'s own files, decided by its approval or release' } : {}), why: v.ok || own ? (v.excused ? `red in ${v.excused.join(', ')} (excused for a lane, not for config)` : '') : v.why || (v.gates || []).join(', ') };
+    } catch (e) { return { ok: false, why: e.message }; } finally { removeScratch(sc); }
+  };
+}
 
 /**
  * `npm run task -- train config <ID> [--by <person>] [--permission "…"]`: apply a proposal held on main (its protected
@@ -1375,8 +1407,15 @@ export function applyHeldConfig(root, task, { by = '', permission = '', env = pr
     const rec = perm ? agentOnPermission({ permission: perm, env }) : null;
     released = { by: String(by).trim().slice(0, 60), ...(rec && rec.via !== 'person' ? { recordedBy: rec.recordedBy } : {}) };
   }
+  // 3.40 (g): a decision not made by a person's own terminal (beta mode, a delegation, an agent's permission line) never
+  // covers a key on the never-list (harness/owner-acts.mjs).
+  if (dgb.ok || released?.recordedBy) {
+    const p = parseProposal(out(git(root, 'show', `${tip}:${proposalRel(task)}`)));
+    const hit = p.changes.length ? proposalNever(root, p.changes, tip) : null;
+    if (hit) return { ok: false, message: `Refused: ${standInNeverWhy(hit)}. Nothing was applied.` };
+  }
   let r;
-  try { r = withLandLock(root, () => applyLandedConfig(root, main, [{ task, released }], { by: released?.recordedBy || released?.by || 'train-config' })[0]); } catch (e) { return { ok: false, message: `could not apply it: ${e.message}` }; }
+  try { r = applyLandedConfig(root, main, [{ task, released }], { by: released?.recordedBy || released?.by || 'train-config', verify: configVerifier(root, { id: `config-${task}` }), ff: lockedFF(root) })[0]; } catch (e) { return { ok: false, message: `could not apply it: ${e.message}` }; }
   if (!r) return { ok: false, message: `${task}'s proposal could not be read.` };
   if (!r.held.length && released) logDecision({ action: 'config-apply', subject: task, by: released.beta ? released.recordedBy : released.by, as: released.beta ? 'beta' : asOf({ via: released.recordedBy ? 'outside agent' : 'person', permission }), why: `applied ${task}'s held config proposal`, evidence: released.beta ? `beta mode ${released.recordedBy}: ${proposalRel(task)}` : proposalRel(task), undo: null, root });
   return { ok: !r.held.length, message: configLine(task, { ...r, decision: '' }) };
@@ -1438,14 +1477,39 @@ export function releaseRefusal({ by, permission, env = process.env, ownerKey = f
   return '';
 }
 
+/** The first never-list path or config key (owner-acts.mjs) the queued lane `task` changes against main, or null. */
+function laneNever(root, task) {
+  const e = readQueue(root).find((x) => x.task === task);
+  const tip = mainTip(root);
+  if (!e?.head || !tip) return null;
+  const base = out(git(root, 'merge-base', tip, e.head)) || tip;
+  const hit = standInNeverPath(laneFiles(root, base, e.head).map((f) => f.path));
+  if (hit) return hit;
+  const cp = laneProposal(root, { task, head: e.head, tip });
+  return cp?.changes?.length ? proposalNever(root, cp.changes, tip) : null;
+}
+
+/** The stand-in (beta mode, an outside signer, the owner proxy) or the owner's delegation behind a release: { si, dg }. */
+function deciders(root, by, env) {
+  const si = standInMay('release', { by, env, root });
+  // The owner's standing delegation (harness/delegation.mjs) lets the named outside agent release with --by <agent>.
+  const dg = si.ok ? { ok: true, beta: true, standIn: true, owner: String(si.doc.by), agent: si.who, at: si.doc.at, signed: false, permission: si.words.slice(0, 500), why: '' } : delegationFor({ action: 'train-release', by, env, root });
+  return { si, dg };
+}
+
+/** 3.40 (t): true when a release is made by a stand-in (beta mode, signer, proxy, delegation, autonomous mode, an agent's permission line). */
+export function standInReleases(root, { by, permission = '', env = process.env } = {}) {
+  const { si, dg } = deciders(root, by, env);
+  const perm = permissionText(permission);
+  return Boolean(si.ok || dg.ok || betaActor({ env, from: root }).ok || (perm && agentOnPermission({ permission: perm, env }).via !== 'person'));
+}
+
 /** Release a held lane for the head it is at (recorded in the queue entry and as a task.train.released event). */
 export function releaseLane(root, task, { by, permission = '', env = process.env } = {}) {
   const ownerKey = /BEGIN PUBLIC KEY/.test(out(git(root, 'show', `refs/heads/${mainBranch(root)}:studio/keys/owner-ed25519.pub.pem`)));
   // In beta mode the overseer and an outside signer release a held lane themselves, any tier, no owner key and
   // no --permission (beta-mode.mjs standInMay, the one rule; logged as beta.use). Recorded as the owner's release, by them.
-  const si = standInMay('release', { by, env, root });
-  // The owner's standing delegation (harness/delegation.mjs) lets the named outside agent release with --by <agent>.
-  const dg = si.ok ? { ok: true, beta: true, standIn: true, owner: String(si.doc.by), agent: si.who, at: si.doc.at, signed: false, permission: si.words.slice(0, 500), why: '' } : delegationFor({ action: 'train-release', by, env, root });
+  const { si, dg } = deciders(root, by, env);
   if (dg.ok && ownerKey && !dg.signed && !dg.beta) return { ok: false, message: `This studio has an owner key: the delegation isn't signed with it. Nothing was released.` };
   // A lane the hand-back cap held in beta mode is released by the beta actors (the orchestrator, a Producer or Director
   // session: harness/beta-mode.mjs betaActor), no owner needed; recorded as a beta use.
@@ -1457,6 +1521,9 @@ export function releaseLane(root, task, { by, permission = '', env = process.env
   if (dg.ok) { by = dg.owner; permission = dg.permission; }
   const perm = permissionText(permission);
   const rec = dg.ok ? { ok: true, via: 'delegation', recordedBy: dg.agent } : perm ? agentOnPermission({ permission: perm, env }) : null;
+  // 3.40 (g): only the owner's key or a person's own terminal releases a lane that changes a path or a config key on the
+  // never-list (harness/owner-acts.mjs): never beta mode, a signer, the proxy, a delegation, autonomous mode or an agent's permission line.
+  if (si.ok || ba.ok || dg.ok || (rec && rec.via !== 'person')) { const hit = laneNever(root, task); if (hit) return { ok: false, message: `Refused: ${standInNeverWhy(hit)}. Nothing was released.` }; }
   const r = withQueue(root, (q) => {
     const e = q.find((x) => x.task === task);
     if (!e) return { ok: false, message: `${task} is not in the train queue (task done ${task} --train queues it; a tier-C lane is held there).` };
@@ -1537,7 +1604,7 @@ export function waitForBatch(root, { log = () => {}, rules = batchRules(), id = 
 
 // ---- the train ---------------------------------------------------------------------------------------
 
-const ev = (type, id, msg, extra = {}) => emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}) } });
+const ev = (type, id, msg, extra = {}) => { const r = emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}), ...classMeta(`task.train.${type}`, extra.meta, extra.klass) } }); studioTap(id, type, msg, extra); return r; };
 
 /** Read a queue entry's lane copy as it is now: { dir, branch, head } or { error }. */
 export function laneNow(lane) {
@@ -1697,6 +1764,7 @@ async function runTrainBody(opts = {}) {
     locked.message = summary(locked);
   }
   if (trains.length > 1) locked.trains = trains;
+  if (!opts.dryRun) for (const t of trains) shadowFlush(root, t, { track: 'studio', core: deps.shadowCore }); // 3.40 (s), outside the lock
   // ONE fix task per test the triager quarantined (deduped; harness/flakes.mjs).
   if (!opts.dryRun && deps.fileFlakeTask) { try { locked.flakeTasks = await fileQuarantineTasks(root, deps.fileFlakeTask); } catch {} }
   // A playable build + clip of the landed main, queued (never waited for).
@@ -2192,7 +2260,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     log(`[train] ${id}: ${lane.task} ${extra.beta ? 'goes to the orchestrator and the Producer' : 'needs the owner'} (tier ${tier}: ${why}); it waits in the train queue until ${who} releases it: npm run task -- train release ${lane.task} --by <name>`);
     if (dryRun) return;
     const h = holdLane(root, lane, { tier, why, ...extra });
-    if (h.fresh) ev('held', id, `${lane.task} ${extra.beta ? 'is held for the orchestrator and the Producer (beta mode)' : 'needs the owner'} (tier ${tier}): ${why}. It waits in the queue; ${who} releases it with npm run task -- train release ${lane.task} --by <name>${extra.beta ? '' : ' [--permission "…"]'}`, { task: lane.task, agent: by, to: 'producer', status: 'blocked', meta: { tier, why, ...(extra.beta ? { beta: true } : {}) } });
+    if (h.fresh) ev('held', id, `${lane.task} ${extra.beta ? 'is held for the orchestrator and the Producer (beta mode)' : 'needs the owner'} (tier ${tier}): ${why}. It waits in the queue; ${who} releases it with npm run task -- train release ${lane.task} --by <name>${extra.beta ? '' : ' [--permission "…"]'}`, { task: lane.task, agent: by, to: 'producer', status: 'blocked', klass: extra.klass, meta: { tier, why, ...(extra.beta ? { beta: true } : {}) } });
   };
   // An attempt that ended for no fault of the lane (the train stalled; a port collision): the lane keeps
   // its place in the queue (queued if it wasn't: a task done's own lane), marked with `key`; a second time at the same
@@ -2203,7 +2271,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     try { e = readQueue(root).find((x) => x.task === lane.task) || null; } catch {}
     const head = lane.head || e?.head || null;
     if (e?.[key]?.head && head && e[key].head === head && e[key].train !== id) {
-      hold(lane, 'B', `${what} twice with ${lane.task} at ${String(head).slice(0, 8)} (train ${e[key].train}, then ${id}): ${why}; the Producer looks before it trains again`);
+      hold(lane, 'B', `${what} twice with ${lane.task} at ${String(head).slice(0, 8)} (train ${e[key].train}, then ${id}): ${why}; the Producer looks before it trains again`, { klass: 'machine' });
       return 'held';
     }
     const mark = { [key]: { train: id, head, at: new Date().toISOString() } };
@@ -2288,11 +2356,11 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
         if (beta) {
           const why = `handed back ${n} times (more than ${maxHandBacks()}, STUDIO_TRAIN_MAX_HANDBACKS): in beta mode the orchestrator or the Producer looks (no owner needed): fix the plan, then npm run task -- train release ${lane.task} --by <you>`;
           const fresh = !(entry?.held?.beta && entry.held.head === now.head);
-          hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', why, { beta: true });
+          hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', why, { beta: true, klass: 'scope' });
           if (fresh && !dryRun) { try { const t = deps.fileRescue?.({ task: lane.task, n, why }); if (t?.id) log(`[train] ${id}: ${lane.task}: Producer task ${t.id}${t.duplicate ? ' (already open)' : ''}: ${t.title || `Rescue ${lane.task}`}`); } catch (e) { log(`[train] ${id}: ${lane.task}: couldn't file the Producer's rescue task: ${e.message}`); } }
           continue;
         }
-        hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', `handed back ${n} times (more than ${maxHandBacks()}, STUDIO_TRAIN_MAX_HANDBACKS): after that many tries the problem is in the plan, so a person looks before it lands`);
+        hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', `handed back ${n} times (more than ${maxHandBacks()}, STUDIO_TRAIN_MAX_HANDBACKS): after that many tries the problem is in the plan, so a person looks before it lands`, { klass: 'scope' });
         continue;
       }
     }
@@ -2321,11 +2389,13 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     group = ready[0].runAlone?.yes ? [ready[0]] : ready.filter((l) => !l.runAlone?.yes);
     for (const l of ready.filter((x) => !group.includes(x))) { defer(l, l.runAlone?.yes ? `it runs alone (${l.runAlone.why}): it gets a train of its own` : `${ready[0].task} runs alone (${ready[0].runAlone.why}); this lane goes in the next train`); res.more = true; }
   }
+  if (!dryRun) studioPick(id, ready, group, deps.shadowCore); // 3.40 (s): the queue core in shadow, after the pick
   const depInfo = depContext(root, deps);
   group = greenFirst(root, tip0, group, { id, log, whole: wholeEquiv(root, tip0, settings0) }); // lanes with a green verify of their own tree go first
   { const o = orderByDeps(group, depInfo.map, { done: depInfo.done }); for (const x of o.out) defer(x.lane, x.why); group = o.ordered; }
   if (group.length > 1 || group.some((l) => l.runAlone?.yes)) log(`[train] ${id}: this train: ${group.map((l) => `${l.task} (tier ${l.tier}${l.runAlone?.yes ? ', alone' : ''})`).join(', ')}`);
   ready.splice(0, ready.length, ...group);
+  if (!dryRun && ready.length) studioBatch(id, ready, { mode: bisectMode(), landPrefix: landPrefixOn(), oneLane, depInfo });
   if (!dryRun) for (const l of ready.filter((x) => x.fixFirst)) noteFixTried(root, l.task, l.head);
   if (!ready.length) { res.ok = !res.dropped.length; res.message = summary(res); ev('done', id, res.message, { agent: by, meta: brief(res) }); return res; }
 
@@ -2978,6 +3048,7 @@ function landTrain(root, sc, main, tip, { built: verified, v }, { id, by, deps, 
   let built = verified;
   let board = null;
   let over = null; // landed over main's non-code commits
+  let cfgLater = []; // 3.40 (g): config proposals with a protected part, verified after the lock
   try {
     out1 = withLandLock(root, () => {
       const now = out(git(root, 'rev-parse', `refs/heads/${main}`));
@@ -3004,7 +3075,7 @@ function landTrain(root, sc, main, tip, { built: verified, v }, { id, by, deps, 
       if (!ff.ok) return { ok: false, message: ff.message };
       if (over) ev('landed_over_noncode', id, `${main} moved ${tip.slice(0, 8)} -> ${over.to.slice(0, 8)} while the train was verified, by ${over.commits.length} commit(s) that touch only files no check reads (${over.files.slice(0, 8).join(', ')}${over.files.length > 8 ? ', …' : ''}): landed the verified tree ${over.verifiedTree.slice(0, 8)} with them merged on top (${over.merge.slice(0, 8)}), no new verify`, { agent: by, status: 'ok', meta: over });
       // Each landed lane's config proposal, in a commit right after the landing (Config-From: <task>).
-      applyLandedConfig(root, main, built.included.map((l) => ({ task: l.task, base: out(git(root, 'merge-base', landedFrom, l.head)) || landedFrom, released: l.released || null })), { log, by, res, id });
+      cfgLater = applyLandedConfig(root, main, built.included.map((l) => ({ task: l.task, base: out(git(root, 'merge-base', landedFrom, l.head)) || landedFrom, released: l.released || null })), { log, by, res, id, defer: true }).filter((o) => o.deferred);
       for (const lane of built.included) {
         const now = laneNow(lane);
         forgetLanded(lane.task, lane.branch, root);
@@ -3040,6 +3111,7 @@ function landTrain(root, sc, main, tip, { built: verified, v }, { id, by, deps, 
   if (board) res.boardMove = board;
   if (over) res.overNonCode = over;
   ev('landed', id, `${main} moved to ${built.head.slice(0, 8)} (tree ${built.tree.slice(0, 8)}, verified${v.reused ? ' by an earlier record of this tree' : ''}${board ? `; the verify of ${verified.tree.slice(0, 8)} reused across a board-only move of ${main} (${board.files.join(', ')})` : ''}${over ? `; the verified tree ${verified.tree.slice(0, 8)} with ${over.commits.length} non-code commit(s) of ${main} merged on top` : ''}): ${res.landed.slice(from).join(', ')}`, { agent: by, status: 'ok', meta: { head: built.head, tree: built.tree, lanes: res.landed.slice(from), reused: Boolean(v.reused), ...(v.emptyDiff ? { emptyDiff: true } : {}), ...(board ? { boardMove: board, verifiedTree: verified.tree } : {}), ...(over ? { overNonCode: over, verifiedTree: verified.tree } : {}) } });
+  if (cfgLater.length) applyLandedConfig(root, main, cfgLater.map((o) => o.lane), { log, by, res, id, verify: configVerifier(root, { id, log, res }), ff: lockedFF(root) });
   return undefined;
 }
 

@@ -5,6 +5,7 @@
  *   bisectPlan   the steps nextStep takes for made-up outcomes (`unity-train.mjs bisect-plan`)
  *   ownVerdict   3.30: which lanes own a red's failing tests ({ unique, lanes, leave, byOwner })
  *   stackOwners  3.31: the lane that alone changes a file a failure's own text names
+ *   sameTree     3.40 (j): whether a by-name landing retry would land the tree a complete run tested
  * harness/unity-train.mjs runs the steps; qa/selftest-286b.mjs, -296b, -320t and -330t check them directly.
  */
 import { PLAY_FILTER_SAFE } from './engine-rules.mjs';
@@ -14,6 +15,9 @@ export function retryNames(failures = []) {
   if (!names.length || names.length > 50) return null;
   return names.every((n) => !n.includes(';') && PLAY_FILTER_SAFE.test(n)) ? names : null;
 }
+
+/** 3.40 (j): two git trees are the same only when both are tree ids and equal (empty, missing or unreadable: not the same). */
+export const sameTree = (a, b) => /^[0-9a-f]{40,64}$/.test(String(a ?? '')) && a === b;
 
 /** 3.31: the most failing tests whose owners are looked for; a red with more is never judged by ownership. */
 export const OWN_CAP = 200;
@@ -50,7 +54,7 @@ const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect
  * name), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name. 3.20 targetCheck:
  * tests no branch is tied to run by name on the target first; red there: 'stop' waits, 'past' (pastOk) quarantines them.
  */
-export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5 } = {}) {
+export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP } = {}) {
   const C = { run: 'complete', lands: true };
   if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
   const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
@@ -66,7 +70,7 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   const flakyOnly = F.length > 0 && F.every((n) => flaky(n)) && !main.compileOnly;
   if (ownTestsRed && results.length === 1 && main.status === 'red' && !main.compileOnly && F.length && left.length > 1) {
     if (owners === undefined) return { step: 'owners', red: main, tests: F };
-    const v = ownVerdict({ tests: F, owners, lanes: left });
+    const v = ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }); // 3.40 (s2): ownCap, play.storm.holdsOver
     const out = hold?.length ? left.filter((t) => hold.includes(t)) : ownTestsRed === 'hold' ? v.leave : [];
     if (out.length) return { step: 'own', lanes: out, tests: F, decided: Boolean(hold?.length), rounds: [left.filter((t) => !out.includes(t))] };
   }
@@ -77,11 +81,13 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
     const probe = of('probe')[0] || null;
     const kr = of('known-red')[0] || null;
     const proven = flakyOnly && F.every((n) => targetRed.includes(n));
-    if (main.timeoutOnly && !main.compileOnly && namesOk(F) && !results.some((x) => x.timeout) && timeoutRetry(F)) return { step: 'retry', group: left, tests: F, known: false, timeout: true, n: 1, run: 'name', lands: true };
-    if (flakyOnly && !probe && !proven && retries < flakyRetries) return { step: 'retry', group: left, tests: F, known: true, n: retries + 1, ...asNamed };
+    // 3.40 (b): a test the land watch ended as hung gets no quiet retry (it would hang again for as long).
+    const quiet = !main.hung;
+    if (quiet && main.timeoutOnly && !main.compileOnly && namesOk(F) && !results.some((x) => x.timeout) && timeoutRetry(F)) return { step: 'retry', group: left, tests: F, known: false, timeout: true, n: 1, run: 'name', lands: true };
+    if (quiet && flakyOnly && !probe && !proven && retries < flakyRetries) return { step: 'retry', group: left, tests: F, known: true, n: retries + 1, ...asNamed };
     const most = Number.parseInt(retryMaxFailures, 10);
     const broad = F.length > (Number.isInteger(most) && most >= 0 ? most : 5) && !namesOk(F);
-    if (!flakyOnly && !main.compileOnly && stageRetry && retries < 1 && !broad) return { step: 'retry', group: left, tests: F, known: false, n: 1, ...asNamed };
+    if (quiet && !flakyOnly && !main.compileOnly && stageRetry && retries < 1 && !broad) return { step: 'retry', group: left, tests: F, known: false, n: 1, ...asNamed };
     if (flakyOnly && !probe && !proven && namesOk(F)) return { step: 'probe', group: [], tests: F, run: 'name', lands: false };
     const onTarget = proven ? F : probe?.status === 'red' ? ((probe.failures || []).filter((n) => F.includes(n)).length ? (probe.failures || []).filter((n) => F.includes(n)) : F) : [];
     if (flakyOnly && onTarget.length) {
