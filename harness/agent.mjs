@@ -920,7 +920,7 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   // 3.40 (n): a broken record is still written (above); one agent.session.invalid per agent per day says so.
   if (endEv && schema) {
     try {
-      const bad = sessionMetaProblems(endEv.meta, { reportsCost: /"total_cost_usd"/.test(log) });
+      const bad = sessionMetaProblems(endEv.meta, { reportsCost: /"total_cost_usd"/.test(log), reportsUsage: /"usage"/.test(log) });
       if (bad.length && claimSessionEnd(agent, `invalid-${isoDay()}`, 'schema')) emitEvent({ type: 'agent.session.invalid', agent, model, task: endEv.task || undefined, to: 'producer', status: 'warn', msg: `${agent}'s session end is not whole: ${bad.join('; ')}`.slice(0, 400), meta: { fields: bad, tool } });
     } catch { /* a check, never a blocker */ }
   }

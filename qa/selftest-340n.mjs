@@ -37,7 +37,7 @@ export async function selftest340N({ dir, report, tmpRoot }) {
   const logOf = (...o) => o.map((x) => JSON.stringify(x)).join('\n');
   const GOOD = logOf(usage(3, 60000, 7000), usage(1, 100, 67000), result(0.5));
   // Ends a session of `agent` on task T-1 started a minute ago; returns the events and the outcome.
-  const end = (agent, log, env, evFile) => {
+  const end = (agent, log, env, evFile, tool = 'claude') => {
     fs.writeFileSync(evFile, '');
     const r = probe(`import { cleanUp } from ${u(S, 'harness/agent.mjs')};
 import fs from 'node:fs';
@@ -45,7 +45,7 @@ fs.mkdirSync('.studio/agents', { recursive: true });
 let i = 0;
 for (const a of ${JSON.stringify(Array.isArray(agent) ? agent : [agent])}) {
   fs.writeFileSync('.studio/agents/' + a + '.json', JSON.stringify({ agent: a, task: 'T-1', role: 'builder', startedAt: new Date(Date.now() - 60000 - 1000 * (i++)).toISOString() }));
-  cleanUp(a, { code: 0, log: ${JSON.stringify(log)}, role: 'builder', tool: 'claude', model: 'm-1' });
+  cleanUp(a, { code: 0, log: ${JSON.stringify(log)}, role: 'builder', tool: ${JSON.stringify(tool)}, model: 'm-1' });
 }
 console.log(JSON.stringify({ done: true }));`, env, evFile);
     return { ...r, ev: eventsOf(evFile)() };
@@ -75,7 +75,7 @@ console.log(JSON.stringify({ text: d.text }));`, env, evF(name));
     const okMeta = { costUsd: 0.5, cacheRead: 1, cacheWrite: 2, firstCall: { input: 1, cacheWrite: 2, cacheRead: 3, total: 6 } };
     const p1 = fn({ cacheRead: 1, cacheWrite: 2 }, { reportsCost: true });
     const p2 = fn({ ...okMeta, costUsd: 'abc' }, { reportsCost: true });
-    const p3 = fn({ costUsd: 0.5 }, { reportsCost: true });
+    const p3 = fn({ costUsd: 0.5 }, { reportsCost: true, reportsUsage: true });
     const p4 = fn({ ...okMeta, firstCall: { input: 1, cacheWrite: 2, cacheRead: 3, total: 7 } }, { reportsCost: true });
     const clean = fn(okMeta, { reportsCost: true });
     const none = fn({ cacheRead: 1, cacheWrite: 2, costUsd: null }, { reportsCost: false });
@@ -85,6 +85,16 @@ console.log(JSON.stringify({ text: d.text }));`, env, evF(name));
     const e0 = inv[0] || {};
     return [Array.isArray(p1) && p1.some((x) => /costUsd/.test(x)) && p2.some((x) => /costUsd/.test(x)) && p3.some((x) => /cacheRead/.test(x)) && p3.some((x) => /cacheWrite/.test(x)) && p4.some((x) => /firstCall/.test(x)) && clean.length === 0 && none.length === 0
       && ends(r.ev).length === 2 && inv.length === 1 && e0.status === 'warn' && e0.to === 'producer' && e0.agent === 'n2-a' && /costUsd/.test(e0.msg), J({ p1, p2, p3, p4, clean, none, inv: inv.length, e0: { s: e0.status, to: e0.to, a: e0.agent, m: e0.msg }, t: r.text })];
+  });
+
+  await guard('3.40 (n4) the cache fields are required only when the tool\'s log reports usage: sessionMetaProblems with no usage and no cost in the log lists nothing for missing cache fields, a session end of a tool whose log has neither raises no agent.session.invalid, and a claude-style log with a usage line but a non-numeric cacheWrite still does (the function half fails before)', async () => {
+    const { sessionMetaProblems: fn } = await import(u(S, 'harness/prompt-layout.mjs').slice(1, -1));
+    const quiet = fn({ costUsd: null }, { reportsCost: false, reportsUsage: false });
+    const loud = fn({ costUsd: null }, { reportsCost: false, reportsUsage: true });
+    const a = end('n4-a', 'agent finished; nothing else was printed', ON, evF('n4a'), 'agy');
+    const b = end('n4-b', logOf({ type: 'assistant', message: { id: 'q', usage: { input_tokens: 1 } } }, { type: 'result', subtype: 'success', total_cost_usd: 0.1, usage: { input_tokens: 4, cache_creation_input_tokens: 'x', cache_read_input_tokens: 5 } }), ON, evF('n4b'));
+    const inv = b.ev.filter((e) => e.type === 'agent.session.invalid');
+    return [quiet.length === 0 && loud.some((x) => /cacheRead/.test(x)) && ends(a.ev).length === 1 && !a.ev.some((e) => e.type === 'agent.session.invalid') && inv.length === 1 && /cacheWrite/.test(inv[0].msg), J({ quiet, loud, a: a.ev.map((e) => e.type), inv: inv.map((e) => e.msg), t: b.text })];
   });
 
   await guard('3.40 (n3) the digest lines: "$ per finished task, 7 days" and "start-up tokens (first call), median by role" from fixture events, and none without data (fails before: no function)', async () => {

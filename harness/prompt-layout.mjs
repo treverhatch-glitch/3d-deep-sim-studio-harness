@@ -141,13 +141,13 @@ export function firstCall(log) {
   return null;
 }
 
-/** 3.40 (n): what is wrong with a session end's meta, as short strings ([] when nothing). reportsCost: the tool's log carries a cost. */
-export function sessionMetaProblems(meta, { reportsCost = false } = {}) {
+/** 3.40 (n): what is wrong with a session end's meta, as short strings ([] when nothing). reportsCost / reportsUsage: the tool's log carries a cost / a usage line (cache fields are asked only then). */
+export function sessionMetaProblems(meta, { reportsCost = false, reportsUsage = false } = {}) {
   const m = meta || {};
   const bad = [];
   const num = (x) => typeof x === 'number' && Number.isFinite(x);
   if (reportsCost && !num(m.costUsd)) bad.push('costUsd missing or not a number');
-  for (const k of ['cacheRead', 'cacheWrite']) if (!num(m[k])) bad.push(`${k} missing or not a number`);
+  if (reportsUsage || reportsCost) for (const k of ['cacheRead', 'cacheWrite']) if (!num(m[k])) bad.push(`${k} missing or not a number`);
   const f = m.firstCall;
   if (f && !(num(f.total) && f.total === f.input + f.cacheWrite + f.cacheRead)) bad.push('firstCall total is not input + cacheWrite + cacheRead');
   return bad;
