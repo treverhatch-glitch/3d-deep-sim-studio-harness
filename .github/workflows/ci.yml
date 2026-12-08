@@ -284,6 +284,13 @@ jobs:
         run: echo "::notice::No UNITY_LICENSE secret, so no Unity build was made (docs/UNITY-TRACK.md)"
       - uses: actions/checkout@v7
         if: env.UNITY_LICENSE != ''
+      - name: Free disk on the runner for the Unity editor image
+        if: env.UNITY_LICENSE != ''
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force > /dev/null
+          df -h / | tail -1
       - uses: game-ci/unity-builder@v4
         if: env.UNITY_LICENSE != ''
         with:
