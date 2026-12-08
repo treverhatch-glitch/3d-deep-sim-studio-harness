@@ -898,6 +898,27 @@ another, and a test that fails whenever a branch moves a pinned commit was found
     again, as before. When a probe is revoked does not change.
   - To judge engine tests a studio sets `queueTests: "play"`, `rules.byName.paths`, and a land script that honours
     `STUDIO_LAND_PROBE=1` (or `landProbe: true`).
+- **A lane's new tests must fail without its change (3.40, `STUDIO_PROVE_TEST`, default off).** A test that passes with
+  or without the change it comes with proves nothing about that change. Unset or `off`, nothing changes. `report` or
+  `block`: at hand-in, after the by-name runner judged the lane's own tests green:
+  - The door finds the test classes the lane adds: declared in its changed test files and declared nowhere on the
+    target. Only classes the by-name runner sees (`rules.byName.paths`) are run; the others are named as out of scope.
+  - It makes the target plus only the lane's test files (none of its other changes), as a commit on no branch, checks it
+    out the way the rules check does, runs those classes by name there, and removes the checkout. It uses what is left
+    of `engines.<x>.queueCompileMaxMin`. Cost: one extra checkout and one by-name run per hand-in that adds a class.
+  - Red, or not compiling: proven. The message says so, and the `queue_tests` event gets `meta.proved` and `meta.prove`.
+  - Green: not proven. `report`: the lane is queued as before; one line in the message ("these new tests also pass
+    without the change: ...") and one warn event to the reviewer (`task.train.<x>.unproven_tests`). `block`: the lane
+    is refused at hand-in with that message, unless a person or the overseer accepted it for that head:
+    `node harness/queue-compile.mjs accept-tests --engine <x> --task <ID> --head <full sha> --by <name> --why "<text>"`.
+    It is logged as a decision and refused for any other agent shell. A new head needs a new acceptance.
+  - It could not run (no time left, no checkout, the runner gave no result or ran no test): "not checked", said in the
+    message and counted in the digest. It never refuses and is never "proven".
+  - The run is evidence about the tests only: it is never a green or a red for the lane, never kept in the rules record
+    or the green record, never counts toward its own tests, and never holds a lane. A lane the door refuses is not run.
+  - Limits: only added classes are run. A lane that edits an existing test class is not asked to prove it. A lane that
+    adds tests and no other change is "not proven" by design (in `block` a person accepts it). Studio (non-engine)
+    tasks are not covered. The hand-back facts do not carry the line yet: the message and the event do.
 - **The door says each long step before it starts (3.40).** `task done <ID> --train` prints one line before the
   pre-queue checks, the compile with the queue and the lane's own tests with it (what runs, how many lanes are queued
   ahead, its time limit); the first also says the lane is queued only when these checks end. A command ended midway

@@ -235,6 +235,9 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
   {
     const files = (root) => { const acc = []; const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const r = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) { acc.push(`${r}/`); walk(path.join(d, e.name), r); } else if (!/^events/.test(e.name) && e.name !== 'decisions.jsonl') acc.push(r); } }; walk(root, ''); return acc.sort(); };
     const studio = () => ({ files: files(path.join(S, '.studio')), rules: Object.keys((() => { try { return JSON.parse(fs.readFileSync(path.join(S, '.studio', 'engine', 'unity-rules.json'), 'utf8')); } catch { return {}; } })().trees || {}).sort(), door: recOf((() => { try { return JSON.parse(fs.readFileSync(path.join(S, '.studio', 'engine', 'unity-queue-tests.json'), 'utf8')); } catch { return []; } })()) });
+    // The machine-cost sample of a run (engine/<x>-samples, run-cost.mjs) is kept for the prove run too: it measured real load.
+    const kinds = (x) => x.files.filter((f) => /^engine\/unity-samples\/./.test(f)).map((f) => f.replace(/^.*\/\d+-\d+-\d+-/, '')).sort();
+    const noSamples = (x) => ({ ...x, files: x.files.filter((f) => !/^engine\/unity-samples\/./.test(f)) });
     const a = one('T-411', 'feat/fix', {});
     const sa = studio();
     const refs0 = refsOf();
@@ -242,10 +245,11 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
     const sb = studio();
     const refs1 = refsOf();
     const tmpLeft = fs.readdirSync(TMP);
-    await guard('3.40 (v2-i1) ADVERSARIAL: the prove run (real rules runner, a throwaway checkout) leaves nothing behind: the engine repo\'s refs, worktrees and stash are as before; the state folder holds the same files as the same hand-in without the switch, the same rules-record keys (no tree of the prove run), the same door own-tests record, no green record, no checkout left in .studio/tmp and no temporary index left', () => [
-      b.meta.prove?.result === 'proven' && b.runs.length === 2 && a.runs.length === 1 && refs0 === refs1 && J(sa) === J(sb) && sb.rules.length >= 1
+    await guard('3.40 (v2-i1) ADVERSARIAL: the prove run (real rules runner, a throwaway checkout) leaves nothing behind: the engine repo\'s refs, worktrees and stash are as before; the state folder holds the same files as the same hand-in without the switch (one machine-cost sample of the run aside), the same rules-record keys (no tree of the prove run), the same door own-tests record, no green record, no checkout left in .studio/tmp and no temporary index left', () => [
+      b.meta.prove?.result === 'proven' && b.runs.length === 2 && a.runs.length === 1 && refs0 === refs1 && J(noSamples(sa)) === J(noSamples(sb)) && sb.rules.length >= 1
+        && J(kinds(sb)) === J([...kinds(sa), 'rules_FullyQualifiedName_Alpha.FeesTests..csv'].sort())
         && !sb.files.some((f) => /green\.json$/.test(f)) && !sb.files.some((f) => /^tmp\/./.test(f)) && tmpLeft.length === 0,
-      J({ a: a.meta, b: b.meta, sa, sb, same: refs0 === refs1, tmpLeft })]);
+      J({ a: a.meta, b: b.meta, same: refs0 === refs1, tmpLeft, ka: kinds(sa), kb: kinds(sb), fa: noSamples(sa).files, fb: noSamples(sb).files, ra: sa.rules, rb: sb.rules, da: sa.door, db: sb.door })]);
   }
 
   // v2-i2: a green prove run never lets in a lane the door refuses; a red one never refuses or holds a lane.

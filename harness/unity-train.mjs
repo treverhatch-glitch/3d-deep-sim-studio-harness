@@ -57,7 +57,7 @@ import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP, sameTree } from './engine-steps.mjs';
-import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, doorMissed, crowdedFiles, crowdedSay, queueTestsLines, queueTestsMode } from './queue-compile.mjs';
+import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, proveDoor, doorMissed, crowdedFiles, crowdedSay, queueTestsLines, queueTestsMode } from './queue-compile.mjs';
 
 const labelOf = (engine) => engineTarget(engine)?.label || engine;
 const evTop = (type, id, msg, extra = {}) => { const e = extra.engine || 'unity'; try { emitEvent({ type: `task.train.${e}.${type}`, agent: extra.agent || `${e}-train`, task: extra.task, to: extra.to, status: extra.status, track: `engine:${e}`, msg: `${labelOf(e)} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine: e, ...(extra.meta || {}) } }); } catch {} };
@@ -289,9 +289,12 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     // 3.30 (engines.<x>.queueTests): the lane's own changed tests by name with the lanes queued ahead.
     const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), probeWhy: doorV2() ? probeOff(root, engine, { cfg: s.cfg, warn: true }).split('; ')[0] : '', stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }), announce: step }) : null;
     if (qt) {
-      evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ran: qt.ran, notJudged: qt.notJudged, ...(qt.judged ? { judged: qt.judged } : {}), ...crowdMeta } });
+      // 3.40 (v2), STUDIO_PROVE_TEST: its new test classes without the change (qt.prove): words, event fields, a block refusal.
+      const pv = qt.prove ? proveDoor(root, engine, { lane: { task, branch: br, head }, target: s.target, prove: qt.prove }) : null;
+      evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ran: qt.ran, notJudged: qt.notJudged, ...(qt.judged ? { judged: qt.judged } : {}), ...crowdMeta, ...pv?.meta } });
       if (qt.refused) return { ok: false, error: 'queue-tests', message: `${task} was not queued: ${qt.say}` };
-      say += `\n${qt.say}`;
+      if (pv?.refused) return { ok: false, error: 'unproven-tests', message: `${task} was not queued: ${pv.say}` };
+      say += `\n${qt.say}${pv?.say ? `\n${pv.say}` : ''}`;
     }
     if (crowdMeta.crowded) say += `\n${crowdedSay(crowded)}`;
     // 3.40 (h): the lane's own weakened tests in the engine repo (engines.<x>.weakening.mode: report, hold, off).

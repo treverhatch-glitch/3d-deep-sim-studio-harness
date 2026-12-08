@@ -977,7 +977,11 @@ const cmdKey = (c) => {
   return sha1(`${c.command}\n${c.inputs.join('\n')}${vars.length ? `\nenv:${vars.join('\n')}` : ''}${kv.length ? `\nkeyenv:${kv.join('\n')}` : ''}${c.paths?.length ? `\npaths:${c.paths.join('\n')}` : ''}${c.ignore?.length ? `\nignore:${c.ignore.join('\n')}` : ''}${c.lfs ? '\nlfs' : ''}`);
 };
 const readCache = (root, engine) => { const j = readJson(rulesFile(root, engine), null); return j && typeof j === 'object' && j.trees && typeof j.trees === 'object' ? j : { trees: {}, runs: [] }; };
+/** 3.40 (v2): fn() (a synchronous rules run) writes nothing to the rules record: no kept green, red, part or timeout. */
+let quiet = 0;
+export const withoutRecord = (fn) => { quiet += 1; try { return fn(); } finally { quiet -= 1; } };
 function writeCache(root, engine, fn) {
+  if (quiet) return;
   try {
     const j = readCache(root, engine);
     fn(j);
