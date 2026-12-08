@@ -131,7 +131,7 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
         !ownHolds().length && !own(a).length && back(a).join() === 'T-102' && ['T-101', 'T-103'].every((t) => (a.landed || []).includes(t)) && !(a.landed || []).includes('T-102') && !targetFiles(w.R).includes('y-break.txt')
           && runsOf(w.ctl).some((r) => r.probe && r.srcs.length === 1 && r.srcs[0] === 'feat/t-102' && r.code === 1), J(brief(a, w))]);
       await guard('3.41 (b7) on: the train\'s done event carries blame { proven: 1, suspected: 0, byNameRuns: the by-name runs the stub saw } (fails before: no blame field)', () => [
-        dm.blame?.proven === 1 && dm.blame?.suspected === 0 && dm.blame?.byNameRuns === runsOf(w.ctl).filter((r) => r.probe).length && dm.blame.byNameRuns > 0, J({ blame: dm.blame, probes: runsOf(w.ctl).filter((r) => r.probe).length })]);
+        dm.blame?.proven === 1 && dm.blame?.suspected === 0 && dm.blame?.byNameRuns === runsOf(w.ctl).filter((r) => r.named).length && dm.blame.byNameRuns > 0, J({ blame: dm.blame, named: runsOf(w.ctl).filter((r) => r.named).length, ...brief(a, w), logs: (a.logs || []).filter((l) => /by name|alone|bisect|without|confirm|reus|kept/i.test(l)).map((l) => l.slice(30, 200)) })]);
       const w2 = b1();
       const o = await runTrain('b1off', {});
       await guard('3.41 (b-off) STUDIO_GUILTY_LANE unset, b1\'s train: T-101 is held on ownership (own-tests hand-back), as today; no owner-alone run, no rule on any event, no blame on the done event', () => [

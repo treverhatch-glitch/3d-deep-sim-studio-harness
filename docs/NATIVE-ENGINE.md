@@ -1114,6 +1114,12 @@ flake and with no quiet retry. Event `engine.land.hung` { test, rule, minutes, l
 `hung: { test, rule, minutes }`. A run that ends by itself is never changed. While a land run is past 1.5 times its
 usual length, `train status` says which test it is on and for how long.
 
+### Only the guilty lane leaves (3.41, `STUDIO_GUILTY_LANE`, off by default)
+
+After a red, a lane leaves the batch only when a run proves it: an owner of the failing tests red with it alone, or
+the batch green without it. A red no single lane reproduces is named `combination` or `flaky` by a written rule. The
+table of every way a lane leaves a batch, and what the switch changes: [ENGINE-RED.md](ENGINE-RED.md).
+
 ### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, off by default)
 
 When one lane breaks something many tests share, most of the Play run fails in its first minutes and still runs for
