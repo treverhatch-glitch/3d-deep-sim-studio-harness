@@ -191,19 +191,19 @@ if (process.env.STUDIO_LAND_RESULT) fs.writeFileSync(process.env.STUDIO_LAND_RES
   });
 
   // ================= c-i2: never more at once than the switch-off path when memory is short =================
-  await guard('3.41 (c-i2): STUDIO_RIG_LIVE never admits more 4 GB jobs at once than the switch-off path on the same scan when memory is short: a grid of true (live) free 2..9 GB, a scan that is right or stale-high (20 GB), a probe that works or fails, and a peak record missing or above the table', async () => {
+  await guard('3.41 (c-i2): STUDIO_RIG_LIVE never admits more 6 GB art bakes at once than the switch-off path on the same scan when memory is short: a grid of true (live) free 3..12 GB, a scan that is right or stale-high (30 GB), a probe that works or fails, and a peak record missing or above the table', async () => {
     reset(); studio({});
     const cells = [];
-    for (const truth of [2, 5, 9]) for (const scan of [truth, 20]) for (const probeOk of [true, false]) for (const peaks of ['missing', 'higher']) cells.push({ truth, scan, probeOk, peaks });
+    for (const truth of [3, 8, 12]) for (const scan of [truth, 30]) for (const probeOk of [true, false]) for (const peaks of ['missing', 'higher']) cells.push({ truth, scan, probeOk, peaks });
     const code = `import fs from 'node:fs'; import path from 'node:path';
 import { acquireHeavy } from ${u('harness/heavy.mjs')};
 const root = process.cwd(); const out = [];
 const m = (free) => JSON.stringify({ os: 'linux', cores: { logical: 16 }, ram: { totalGb: 32, freeGb: free, commitUsedGb: null, commitLimitGb: null }, gpus: [], disk: { freeGb: 500, totalGb: 1000 }, at: new Date(Date.now() - 60000).toISOString() });
 const clear = () => { try { for (const f of fs.readdirSync(path.join(root, '.studio', 'locks'))) if (/^machine-heavy/.test(f)) fs.rmSync(path.join(root, '.studio', 'locks', f), { force: true }); } catch {} };
-const count = (env) => { clear(); const held = []; for (let i = 0; i < 8; i += 1) { try { held.push(acquireHeavy(root, 'job ' + i, { kind: 'heavy', env: { ...process.env, STUDIO_HEAVY_HELD: '', STUDIO_HEAVY_WAIT_MIN: '0.002', ...env }, log: () => {} })); } catch { break; } } for (const h of held) h.release(); return held.length; };
+const count = (env) => { clear(); const held = []; for (let i = 0; i < 8; i += 1) { try { held.push(acquireHeavy(root, 'job ' + i, { kind: 'art-bake', env: { ...process.env, STUDIO_HEAVY_HELD: '', STUDIO_HEAVY_WAIT_MIN: '0.002', ...env }, log: () => {} })); } catch { break; } } for (const h of held) h.release(); return held.length; };
 for (const c of ${JSON.stringify(cells)}) {
   const peaksF = path.join(root, '.studio', 'heavy-peaks.json');
-  if (c.peaks === 'higher') fs.writeFileSync(peaksF, JSON.stringify({ heavy: [5, 6, 7].map((gb) => ({ gb })) })); else fs.rmSync(peaksF, { force: true });
+  if (c.peaks === 'higher') fs.writeFileSync(peaksF, JSON.stringify({ 'art-bake': [7, 8, 9].map((gb) => ({ gb })) })); else fs.rmSync(peaksF, { force: true });
   const on = count({ STUDIO_RIG_LIVE: 'on', STUDIO_TEST_MACHINE: m(c.scan), STUDIO_TEST_LIVE_MEM: c.probeOk ? JSON.stringify({ freeGb: c.truth }) : 'fail' });
   const off = count({ STUDIO_RIG_LIVE: '', STUDIO_TEST_MACHINE: m(c.scan), STUDIO_TEST_LIVE_MEM: '' });
   out.push({ ...c, on, off });
@@ -212,7 +212,7 @@ console.log(JSON.stringify({ out }));`;
     const p = probe(code, { STUDIO_HEAVY_POLL_MS: '10' }); clearLocks();
     const bad = (p.out || []).filter((c) => c.on > c.off);
     // The grid must have bitten: with a stale-high scan and a working probe the live read admits fewer.
-    const bit = (p.out || []).some((c) => c.scan === 20 && c.probeOk && c.on < c.off);
+    const bit = (p.out || []).some((c) => c.scan === 30 && c.probeOk && c.on < c.off);
     return [(p.out || []).length === cells.length && !bad.length && bit, J({ bad, p })];
   });
 
