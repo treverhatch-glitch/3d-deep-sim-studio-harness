@@ -49,7 +49,6 @@ export function engineShadow(id, args, st, core = queueCore) {
   try {
     const results = args.results || [];
     if ((args.lanes || []).length > SHADOW_CAP.lanes || results.length > SHADOW_CAP.results) { notCompared(r, 'engine.next', 'not compared: too large'); return; }
-    if (args.guilty) { notCompared(r, 'engine.next', 'not compared: STUDIO_GUILTY_LANE (the core does not know it)'); return; }
     const odd = Object.keys(args).filter((k) => typeof args[k] === 'function' && !['flaky', 'timeoutRetry'].includes(k));
     if (odd.length) { notCompared(r, 'engine.next', `not compared: ${odd.join(', ')} is a function`); return; }
     const lists = results.map((x) => [...new Set(Array.isArray(x.failures) ? x.failures : [])]);

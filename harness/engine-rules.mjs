@@ -20,6 +20,7 @@ import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { engineTarget, engineFiles, ENGINE_NAME_RE } from './engine-tracks.mjs';
 import { failingTests, compileErrorFiles, unityTrack } from './unity-gate.mjs';
+import { PLAY_FILTER_SAFE } from './engine-steps.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as qJudged } from './engine-quarantine.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
@@ -886,8 +887,7 @@ export function unmappedPaths(changed = [], map = []) {
   return changed.filter((p) => !focusFilters({ changed: [p], map }).ok);
 }
 
-/** The characters a Play Mode filter may hold (it reaches a command line); anything else runs the stage in full. */
-export const PLAY_FILTER_SAFE = /^[A-Za-z0-9_.;|~=!()* -]+$/;
+export { PLAY_FILTER_SAFE };
 
 /**
  * What the land's Play Mode stage is told (a hint the land script may use; focus is weaker than full). changed: repo
