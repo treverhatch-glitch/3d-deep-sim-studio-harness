@@ -115,7 +115,7 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
   // g2: an agent's hand-back takes its class from --cause, else unknown.
   const handBack = (tag, flags, env = ON) => {
     const ev = path.join(dir, '.studio', `events-340t2-hb-${tag}.jsonl`); const e = { ...base, ...env, AGENT_EVENTS_FILE: ev };
-    const id = (out(run(dir, 'node harness/task.mjs add "Docs: hb" --role builder --priority P1', e)).match(/"id": "(T-\d+)"/) || [])[1];
+    const id = (out(run(dir, `node harness/task.mjs add "Docs: hb ${tag}" --role builder --priority P1`, e)).match(/"id": "(T-\d+)"/) || [])[1];
     run(dir, `node harness/task.mjs start ${id} --agent hb-${tag}`, e);
     const r = run(dir, `node harness/task.mjs pause ${id} --agent hb-${tag} --note "please ask the owner about the timeout" ${flags}`, e);
     return { r, ev: eventsOf(ev)().filter((x) => x.type === 'task.paused' && x.task === id) };
@@ -123,16 +123,16 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
   await guard('3.40 (t2-2) switch on: task pause --cause env/blocked/train/scope gives machine/waiting/waiting/scope, --cause other and no --cause give unknown (a note that says "ask" and "timeout" decides nothing)', () => {
     const rows = ['env', 'blocked', 'train', 'scope', 'other', ''].map((c) => handBack(`c${c || 'none'}`, c ? `--cause ${c}` : ''));
     const got = rows.map((x) => x.ev[0]?.meta?.class);
-    return [J(got) === '["machine","waiting","waiting","scope","unknown","unknown"]' && rows.every((x) => x.r.status === 0), J({ got, st: rows.map((x) => x.r.status) })];
+    return [J(got) === '["machine","waiting","waiting","scope","unknown","unknown"]' && rows.every((x) => x.r.status === 0), J({ got, st: rows.map((x) => x.r.status), say: rows.map((x) => out(x.r).slice(-160)) })];
   });
 
   // g3: the launch text.
   const ag = await import(url('harness/agent.mjs'));
   const prompt = (env) => { const was = process.env.STUDIO_FAILURE_CLASS; if (env) process.env.STUDIO_FAILURE_CLASS = env; else delete process.env.STUDIO_FAILURE_CLASS; try { const p = ag.sessionPromptParts({ role: 'builder', agent: 'b-1', model: 'm', task: 'T-001' }); return `${p.stable}\n${p.volatile}`; } finally { if (was === undefined) delete process.env.STUDIO_FAILURE_CLASS; else process.env.STUDIO_FAILURE_CLASS = was; } };
   const pOff = prompt(''); const pUnset = prompt(''); const pOn = prompt('on'); const pOff2 = prompt('off');
-  const hint = pOn.split('\n').filter((l) => /--cause/.test(l));
+  const hint = pOn.split('\n').filter((l) => /pass --cause/.test(l));
   await guard('3.40 (t2-3) the launch text names --cause with its values (env, scope, blocked, train, other) in one line only with the switch on; with it unset or off the text is unchanged (fails before this change: no line)', () => [
-    hint.length === 1 && /env/.test(hint[0]) && /scope/.test(hint[0]) && /blocked/.test(hint[0]) && /train/.test(hint[0]) && /other/.test(hint[0]) && !/--cause/.test(pOff) && pOff === pUnset && pOff === pOff2 && pOn.replace(hint[0], '').replace(/\n\n+/g, '\n') === pOff.replace(/\n\n+/g, '\n'),
+    hint.length === 1 && /env/.test(hint[0]) && /scope/.test(hint[0]) && /blocked/.test(hint[0]) && /train/.test(hint[0]) && /other/.test(hint[0]) && !/pass --cause/.test(pOff) && pOff === pUnset && pOff === pOff2 && pOn.replace(hint[0], '').replace(/\n\n+/g, '\n') === pOff.replace(/\n\n+/g, '\n'),
     J({ hint, same: pOff === pOff2, onLen: pOn.length, offLen: pOff.length })]);
 
   // g4: the digest line.

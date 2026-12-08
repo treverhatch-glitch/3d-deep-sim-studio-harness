@@ -81,6 +81,7 @@ import { vertexModel, vertexConfigured, ensureProxy, proxyBase, sessionKey, sess
 import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
 import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex, isOn } from './helpers.mjs';
+import { CAUSE_HINT } from './breaker.mjs';
 
 export const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
 const HEARTBEAT_MS = Number(process.env.STUDIO_HEARTBEAT_SEC || 120) * 1000;
@@ -1122,6 +1123,7 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
   const stable = (kick
     + `\nTo find a function, constant or TUNING key, run \`npm run map -- find <name>\`: one call gives the file, the line range and the arguments, so you land on the right lines at once. .studio/MAP.md lists every code file in one line if you need the lay of the land. CHANGELOG.md is the harness's release history (behaviour that later changed): take no rule from it; studio/llms.txt lists every command as it is now. If you hand work back, the note says: done, not done, files touched, next step, proof (a note is cut at 20 lines when it is shown to the next agent).\n`
     + `\nEvery few minutes, say what you are doing in one line: npm run agent -- now "<what you are doing>". It goes out with your heartbeat and work in progress.\n`
+    + (isOn(process.env.STUDIO_FAILURE_CLASS) ? `\n${CAUSE_HINT}\n` : '')
     + `\nHarness output is compact in launched sessions: verify prints failures only (each gate's full log is in .studio/gates/out/<gate>.log), and \`node harness/task.mjs list\` shows your role's next tasks, not the whole board (--all for everything; studio/NEXT.md is the whole board as a file).\n`
     + `\nSkills load on demand: .claude/skills/ holds the know-how for Godot, the web build, assets and tests. Claude Code shows you only their names until a task needs one; other tools: open the skill's SKILL.md when your task matches its description.\n`
     // studio/PITFALLS.md is written by agents and people: last, in the marked block, never among the rules. It stays in the

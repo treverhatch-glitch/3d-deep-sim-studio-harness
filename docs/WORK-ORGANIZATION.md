@@ -483,3 +483,18 @@ one test). Set it when the task is filed (`npm run task -- add "…" --done-when
 - The landing is never undone, held or marked red by this: the gate decided the landing; this decides only "done".
   `task done --force` does not skip a done-condition. A split parent with one closes only when it holds.
 - Unset (the default): `--done-when` is stored and shown but not enforced; every task closes as before.
+
+## A failure class on every hold and hand-back (3.40, `STUDIO_FAILURE_CLASS`)
+
+- Set to `on` (default off): each `task.paused`, `task.train.held`, `task.train.dropped`, `task.train.deferred` and
+  `task.budget` event gets `meta.class`: `code` (the work is wrong: a red test, a conflict), `machine` (the environment
+  failed), `waiting` (another task, a train or a hold), `scope` (not doable in its lane or as written), `person` (needs
+  a decision), `unknown`. It is a label: no hold, drop, queue or exit code reads it.
+- The harness writes the class from what it knows (the drop's cause, `infra`, the hold's tier). An agent's hand-back
+  takes it from `task pause --cause`: env is machine, scope is scope, blocked and train are waiting, other is unknown;
+  no `--cause` is unknown. A hand-back the train made keeps its own class whatever `--cause` says. Words in a note or in
+  a test's output never set a class.
+- The launch text gains one line that tells the agent to pass `--cause`; the daily digest gains one line with the counts
+  by class for 24 hours and the share that is unknown.
+- `failureClass(event)` in `harness/breaker.mjs` gives the class of an older event (no `meta.class`) from its type, cause
+  and tier, for reports. No retry is built on it.
