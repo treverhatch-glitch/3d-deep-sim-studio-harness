@@ -3,10 +3,12 @@
  * studio/game.json machine.kinds: { "<kind>": { ramGb, gpuGb, cpuThreads, max, diskGb, whileLand } }, every key optional.
  * Each run through the door is sampled; its peak memory is kept per kind (.studio/heavy-peaks.json, the last 10).
  * A kind with no ramGb, or whose recorded peak is higher than ramGb, uses the peak ("measured"). A kind with neither
- * is admitted alone of its kind and measured. Pure file reading: no scheduler here (heavy.mjs admits).
+ * is admitted alone of its kind and measured. Pure file reading: no scheduler here (heavy.mjs admits). STUDIO_RIG_LIVE:
+ * heavy-budget.mjs measuredNeed, where 3 or more peaks replace ramGb either way.
  */
 import path from 'node:path';
 import { readJson, writeJson } from './fsafe.mjs';
+import { measuredNeed, rigLive } from './heavy-budget.mjs';
 
 const KEEP = 10;
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,40}$/i;
@@ -43,14 +45,14 @@ export function recordPeak(root, kind, gb, code = null) {
  * What a run of studio kind `kind` needs, or null when it is not a studio kind: { kind, ramGb, gpuGb, cpuThreads, max,
  * diskGb, measured, first, peakGb, runs, why }. max is 1 for a first run (no ramGb and no recorded peak).
  */
-export function kindNeed(root, kind, { kinds = studioKinds(root) } = {}) {
+export function kindNeed(root, kind, { kinds = studioKinds(root), env = process.env } = {}) {
   const c = kinds[kind];
   if (!c) return null;
   const peaks = peaksOf(root, kind);
   const peakGb = peaks.length ? Math.ceil(Math.max(...peaks) * 10) / 10 : null;
-  const measured = peakGb !== null && (!c.ramGb || peakGb > c.ramGb);
+  const measured = rigLive(env) ? measuredNeed(peaks, c.ramGb).measured : peakGb !== null && (!c.ramGb || peakGb > c.ramGb);
   const first = !c.ramGb && peakGb === null;
   const ramGb = measured ? peakGb : c.ramGb || 0;
-  const why = measured ? `measured: the highest of its last ${peaks.length} run${peaks.length === 1 ? '' : 's'} is ${peakGb} GB${c.ramGb ? `, over the ${c.ramGb} GB set` : ''}` : first ? 'first run: it runs alone of its kind and is measured' : `set: ${c.ramGb} GB`;
+  const why = measured ? `measured: the highest of its last ${peaks.length} run${peaks.length === 1 ? '' : 's'} is ${peakGb} GB${c.ramGb ? `, ${peakGb > c.ramGb ? 'over' : 'in place of'} the ${c.ramGb} GB set` : ''}` : first ? 'first run: it runs alone of its kind and is measured' : `set: ${c.ramGb} GB`;
   return { kind, ramGb, gpuGb: c.gpuGb || 0, cpuThreads: c.cpuThreads || 0, max: first ? 1 : c.max, diskGb: c.diskGb || 0, whileLand: c.whileLand, measured, first, peakGb, runs: peaks.length, why };
 }

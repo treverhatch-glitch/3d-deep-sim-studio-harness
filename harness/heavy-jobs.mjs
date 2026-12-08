@@ -10,9 +10,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { heavyDir, floorFree, trainBusy, heavyHolders, stopHeavy, stopRefusal, killHolderTree } from './heavy.mjs';
-import { claimOf, JOB_KINDS, totalRamGb, reserveGb } from './heavy-budget.mjs';
+import { claimOf, JOB_KINDS, totalRamGb, reserveGb, scanFreeGb, rigEngineSlots } from './heavy-budget.mjs';
 import { studioKinds, recordPeak } from './heavy-kinds.mjs';
-import { engineNames, engineFloor, expectedMinutes } from './engine-tracks.mjs';
+import { engineNames, engineFloor, expectedMinutes, engineTarget } from './engine-tracks.mjs';
+import { gateCopies } from './engine-gates.mjs';
 import { diskBudget } from './machine.mjs';
 import { machineCfg, readRun, summarize, liveRuns, foldRuns, kindCost, landP90 } from './run-cost.mjs';
 import { floorGbOf } from './rules-parts.mjs';
@@ -46,6 +47,31 @@ export function engineHold(engine, { root, env = process.env, kind = null, profi
   const cap = r1((totalRamGb(profile) ?? os.totalmem() / 1024 ** 3) - reserveGb(profile, env));
   const gb = Math.max(f.gb, Math.min(m.gb, cap));
   return { gb, measured: true, from: `${m.gb} GB measured, p90 of ${m.n} runs of ${m.kind}${gb < m.gb ? `, capped at the ${cap} GB the machine has beside its reserve` : ''}; floor ${f.gb} GB` };
+}
+
+// ---- 3.41 (c) STUDIO_RIG_LIVE: a running Play Mode stage kept whole, and the engine line by what fits ----
+const playing = (root, env) => landRunsNow(root, { env }).filter((l) => /\splay-/.test(l.kind));
+/** What running Play Mode land runs still grow by, GB (their measured peak, else their floor, less what they hold now). */
+export const playGrowGb = (root, { env = process.env } = {}) => r1(playing(root, env).reduce((a, l) => a + l.growGb, 0));
+/**
+ * A new heavy job beside a running Play Mode land run starts only if the headroom (live, else the scan) less its need
+ * still holds the reserve plus what that run has yet to grow by: { area: 'land', why } or null.
+ */
+export function playHold(root, needGb, { env = process.env, profile = null, reserve = reserveGb(profile, env) } = {}) {
+  const lands = playing(root, env);
+  const head = scanFreeGb(profile);
+  if (!lands.length || !Number.isFinite(head)) return null;
+  const grow = r1(lands.reduce((a, l) => a + l.growGb, 0));
+  const left = r1(head - (Number(needGb) || 0));
+  if (left >= reserve + grow) return null;
+  const l = [...lands].sort((a, b) => b.growGb - a.growGb)[0];
+  return { area: 'land', why: `waiting for RAM: the ${l.engine} land run in its Play Mode stage (${l.kind}) holds ${l.nowGb} GB and its ${l.measured ? 'measured peak' : 'floor'} is ${l.peakGb} GB, ${grow} GB still to come; this job (${r1(Number(needGb) || 0)} GB) would leave ${left} GB of ${r1(head)} GB, under the ${r1(reserve)} GB reserve plus that (STUDIO_RIG_LIVE)` };
+}
+/** Engine land runs at once on this machine (heavy-budget.mjs rigEngineSlots): its headroom, one run's need, its gate copies. */
+export function landFit(root, engine, { env = process.env, profile = null } = {}) {
+  const t = engineTarget(engine, { root });
+  const needGb = engineHold(engine, { root, env, profile }).gb || t?.rig?.ramGb || 0;
+  return rigEngineSlots({ headroomGb: scanFreeGb(profile), reserveGb: reserveGb(profile, env), needGb, gates: gateCopies(t?.cfg || {}) });
 }
 
 /** A hold that comes after the budget fits, for one studio job: { area, why } or null. */

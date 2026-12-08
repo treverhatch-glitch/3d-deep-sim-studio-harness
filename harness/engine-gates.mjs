@@ -35,6 +35,9 @@ export function secondGate(cfg = {}) {
   return { ok: true, why: '' };
 }
 
+/** 3.41 (c): the gate copies an engine has (the train uses at most two): 2 with a usable second gate, else 1. */
+export const gateCopies = (cfg = {}) => (secondGate(cfg).ok ? 2 : 1);
+
 /** Who switched two land runs at once on or off: { on, by?, at?, why? } (off when nothing is recorded). */
 export function parallelState(root, engine) {
   const j = readJson(parallelFile(root, engine));

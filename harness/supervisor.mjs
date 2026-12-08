@@ -910,7 +910,9 @@ async function sessionCapNow(configured) {
     const hb = await import('./heavy-budget.mjs');
     const h = await import('./heavy.mjs');
     const root = await h.heavyRoot();
-    return hb.sessionCap({ configured, profile: hb.machineProfile(root), holders: h.heavyHolders(root), root: REPO_ROOT, heavyRoot: root });
+    // 3.41 (c) STUDIO_RIG_LIVE: what a running Play Mode land run still grows by counts too (heavy-jobs.mjs playGrowGb).
+    const landGrowGb = hb.rigLive() ? (await import('./heavy-jobs.mjs')).playGrowGb(root) : 0;
+    return hb.sessionCap({ configured, profile: hb.machineProfile(root), holders: h.heavyHolders(root), root: REPO_ROOT, heavyRoot: root, landGrowGb });
   } catch { return { cap: configured, why: '' }; }
 }
 

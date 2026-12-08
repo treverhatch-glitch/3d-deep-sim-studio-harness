@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { landNeed } from './run-cost.mjs';
+import { rigLive } from './heavy-budget.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { splitPhantom, phantomNote } from './eol-only.mjs';
 import { addEngineWorktree, sparsePathsFor, sparseState, sparseLine, outsideSparse, widenHint, widenEngineWorktree, reapplySparse } from './engine-worktree.mjs';
@@ -375,7 +376,12 @@ export function engineFloor(engine, { env = process.env, root = mainRoot(), kind
   if (raw !== undefined && String(raw).trim() !== '') return off(raw) ? { gb: 0, from: `${t.floor.env}=${raw} (the owner's setting)` } : { gb: num(raw, t.floor.gb), from: `${t.floor.env} (the owner's setting)` };
   const tuned = readTune(engine, root).values['ram-floor'];
   if (Number.isFinite(Number(tuned)) && t.tune.includes('ram-floor')) return { gb: Number(tuned), src: 'tuned', from: `the ${t.label} lane's tuned ram-floor (studio/engine/${engine}-tune.json)` };
-  try { const k = landNeed(engine, kind, { root, env }); if (k) return { gb: k.gb, from: k.from, src: 'kind' }; } catch { /* the table's */ }
+  try {
+    const k = landNeed(engine, kind, { root, env });
+    // 3.41 (c) STUDIO_RIG_LIVE, heavy-budget.mjs measuredNeed: under 3 passed runs the measure only raises the table's figure.
+    if (k && rigLive(env) && k.n < 3 && k.gb < t.floor.gb) return { gb: t.floor.gb, src: 'kind', from: `the engine table (${t.label}: ${t.floor.gb} GB): only ${k.n} passed run(s) of ${k.kind} (${k.gb} GB), 3 are needed to go under it` };
+    if (k) return { gb: k.gb, from: k.from, src: 'kind' };
+  } catch { /* the table's */ }
   // No passed sampled run of this kind (or machine.sample is false): the table.
   const why = kind ? `no passed sampled run of ${kind} yet; ` : '';
   return { gb: t.floor.gb, from: `${why}the engine table (${t.label}: ${t.floor.gb} GB)` };

@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readMachine } from './machine.mjs';
+import { readMachine, memNow, memHeadroomGb } from './machine.mjs';
 import { pidAlive as aliveP, readJson } from './fsafe.mjs';
 import { isOff as off, num, r1 } from './helpers.mjs';
 
@@ -132,6 +132,9 @@ const toMs = (at) => (Number.isFinite(at) ? at : Number.isFinite(Date.parse(at))
  * null = no scan (off, STUDIO_TEST_MACHINE=none, or the scan failed): one slot, the RAM floor.
  */
 export function machineProfile(root, { env = process.env, machine, now = Date.now() } = {}) {
+  return withLiveMem(scanProfile(root, { env, machine, now }), { env, now });
+}
+function scanProfile(root, { env, machine, now }) {
   if (machine !== undefined) return typeof machine === 'function' ? machine() || null : machine || null;
   if (off(env.STUDIO_MACHINE_SCAN)) return null;
   const t = env.STUDIO_TEST_MACHINE;
@@ -140,6 +143,39 @@ export function machineProfile(root, { env = process.env, machine, now = Date.no
     try { return JSON.parse(t); } catch { return readJson(t); }
   }
   return readMachine({ root, env, now, maxAgeMs: num(env.STUDIO_MACHINE_MAX_AGE_MIN, 15) * 60000 });
+}
+
+/** 3.41 (c): STUDIO_RIG_LIVE (default off). */
+export const rigLive = (env = process.env) => /^(on|1|true|yes)$/i.test(String(env.STUDIO_RIG_LIVE || '').trim());
+let liveCache = null;
+/**
+ * With STUDIO_RIG_LIVE, the scan with its memory read now (machine.mjs memNow, at most one probe per 5 s in a process).
+ * Only the memory figures change; the scan's time stays, so claims taken since the scan still count. A failed probe keeps
+ * the scan's figures (never "plenty"). p.mem says which: { src: 'live'|'scan', at?, why?, headroomGb }.
+ */
+export function withLiveMem(p, { env = process.env, now = Date.now(), probe = memNow } = {}) {
+  if (!p || !rigLive(env)) return p;
+  const test = Boolean(env.STUDIO_TEST_LIVE_MEM || env.STUDIO_TEST_MACHINE);
+  const m = !test && liveCache && now - liveCache.at < 5000 ? liveCache.m : probe({ env, platform: p.os === 'win32' || p.os === 'darwin' || p.os === 'linux' ? p.os : process.platform });
+  if (!test) liveCache = { at: now, m };
+  if (!m?.ram) { const q = { ...p, mem: { src: 'scan', why: `the live memory probe failed (${m?.error || 'no figure'}): the scan of ${p.at || '?'} is used` } }; q.mem.headroomGb = memHeadroomGb(q); return q; }
+  const q = { ...p, ram: { ...p.ram, freeGb: m.ram.freeGb, ...(p.os === 'win32' ? { commitUsedGb: m.ram.commitUsedGb, commitLimitGb: m.ram.commitLimitGb } : {}) } };
+  q.mem = { src: 'live', at: new Date(now).toISOString(), headroomGb: memHeadroomGb(q) };
+  return q;
+}
+
+/**
+ * 3.41 (c) the one sizing rule for every kind with STUDIO_RIG_LIVE: its need is the highest peak in its kept record (the
+ * newest 10 per studio or harness kind, the last 5 runs of a land kind), rounded up to 0.1 GB. From 3 records on it
+ * replaces the set or table figure, up or down; with 1 or 2 a peak only raises that figure; with none the figure stands.
+ * { gb, measured, n } (measured: the record decided).
+ */
+export function measuredNeed(peaks, setGb) {
+  const xs = (peaks || []).map(Number).filter((x) => x > 0);
+  const top = xs.length ? Math.ceil(Math.max(...xs) * 10 - 1e-9) / 10 : null;
+  const set = Number(setGb) > 0 ? Number(setGb) : 0;
+  if (xs.length >= 3 || (top !== null && top > set)) return { gb: top, measured: true, n: xs.length };
+  return { gb: set, measured: false, n: xs.length };
 }
 
 /** studio/machine-budget.json (optional): { "jobs": { kind: {...} }, "reserveRamGb", "gpuReserveGb", "sessionRamGb", "workerGb" }. */
@@ -188,6 +224,15 @@ export function slotsFor(p, env = process.env) {
   const t = totalRamGb(p);
   const byRam = t ? Math.floor(t / 10) : 1;
   return Math.min(6, Math.max(1, Math.min(byRam, Math.floor(logicalCores(p) / 4))));
+}
+
+/**
+ * 3.41 (c) STUDIO_RIG_LIVE: engine land runs at once by what fits: floor((live headroom - reserve) / one land run's
+ * measured need), at least 1, never more than the gate copies.
+ */
+export function rigEngineSlots({ headroomGb, reserveGb: res, needGb, gates = 1 }) {
+  const fit = Number(needGb) > 0 && Number.isFinite(headroomGb) ? Math.floor((headroomGb - (Number(res) || 0)) / Number(needGb)) : 1;
+  return Math.max(1, Math.min(Math.max(1, Math.floor(Number(gates) || 1)), fit));
 }
 
 /** A holder record's claim (older records have none: the generic heavy claim). */
@@ -363,7 +408,7 @@ const envWorkers = (env) => (Number(env.STUDIO_TEST_WORKERS) > 0 ? Math.floor(Nu
  * itself to what is free now (state.freeRamGb): its workers, then 1 GB + 0.45 GB each. Overrides: studio/machine-budget.json
  * "jobs", then opts.ramGb / vramGb / gpuOnly (heavy.mjs run --ram-gb, --vram-gb, --gpu-only).
  */
-export function jobClaim(kind, { root = process.cwd(), env = process.env, label = null, state = null, profile = null, ramGb, vramGb, gpuOnly, as = null, coming = undefined, extraJobs = [], studio = null } = {}) {
+export function jobClaim(kind, { root = process.cwd(), env = process.env, label = null, state = null, profile = null, ramGb, vramGb, gpuOnly, as = null, coming = undefined, extraJobs = [], studio = null, peaks = null } = {}) {
   const { env: e, jobs } = cfgEnv(root, env);
   const k = JOB_KINDS[kind] ? kind : 'heavy';
   const base = { ...JOB_KINDS[k], ...(jobs[k] && typeof jobs[k] === 'object' ? jobs[k] : {}) };
@@ -397,6 +442,8 @@ export function jobClaim(kind, { root = process.cwd(), env = process.env, label 
     if (ga.claim) Object.assign(out, ga.claim, { areaWhy: `the GPU area: ${ga.why}` });
     else out.areaWhy = `a machine:heavy slot: ${ga.why}`;
   }
+  // 3.41 (c): a harness kind's recorded peaks (STUDIO_RIG_LIVE; heavy.mjs passes them), by measuredNeed. A verify sizes itself.
+  if (Array.isArray(peaks) && k !== 'verify') { const m = measuredNeed(peaks, out.ramGb); if (m.measured) Object.assign(out, { ramGb: m.gb, ramSrc: 'measured' }); }
   // A studio kind (heavy-kinds.mjs kindNeed): its own name, memory (set or measured), GPU memory and threads.
   if (studio) Object.assign(out, { kind: studio.kind, ramGb: studio.ramGb, ramSrc: studio.measured ? 'measured' : 'set', cpuThreads: studio.cpuThreads || out.cpuThreads, gpu: studio.gpuGb > 0 ? { vramGb: studio.gpuGb } : null });
   if (Number(ramGb) > 0) out.ramGb = Number(ramGb);
@@ -544,17 +591,19 @@ export function engineTrainReserve(root, holders = [], { env = process.env, now 
  * The supervisor's session cap by RAM: { cap, why }. cap = min(configured, floor((RAM budget - heavy claims - running
  * engine trains between their land runs (engineTrainReserve)) / STUDIO_SESSION_RAM_GB (0.6))); no scan: configured. heavyRoot: where the locks are (the main checkout's .studio), default root.
  */
-export function sessionCap({ configured, profile = null, holders = [], env = process.env, root = process.cwd(), heavyRoot = null } = {}) {
+export function sessionCap({ configured, profile = null, holders = [], env = process.env, root = process.cwd(), heavyRoot = null, landGrowGb = 0 } = {}) {
   if (!profile) return { cap: configured, why: '' };
   const { env: e } = cfgEnv(root, env);
   const st = budgetState(profile, holders, { env: e });
   if (!Number.isFinite(st.usableRamGb)) return { cap: configured, why: '' };
   const per = Math.max(0.05, num(e.STUDIO_SESSION_RAM_GB, 0.6));
   const er = engineTrainReserve(heavyRoot || root, holders, { env: e });
-  const room = Math.max(0, st.usableRamGb - st.claimedGb - er.gb);
+  // 3.41 (c): landGrowGb, what running Play Mode land runs still grow by (heavy-jobs.mjs playGrowGb; STUDIO_RIG_LIVE).
+  const grow = Number(landGrowGb) > 0 ? r1(Number(landGrowGb)) : 0;
+  const room = Math.max(0, st.usableRamGb - st.claimedGb - er.gb - grow);
   const byRam = Math.floor(room / per);
   if (byRam >= configured) return { cap: configured, why: '', byRam, ...(er.gb ? { engineReserveGb: er.gb } : {}) };
-  return { cap: byRam, byRam, ...(er.gb ? { engineReserveGb: er.gb } : {}), why: `RAM: ${st.usableRamGb} GB budget (${st.totalRamGb} GB, ${st.reserveGb} kept back) - ${st.claimedGb} GB of heavy claims${er.gb ? ` - ${er.gb} GB for ${er.why}` : ''} leaves room for ${byRam} session${byRam === 1 ? '' : 's'} at ${per} GB each (STUDIO_SESSION_RAM_GB), under the pace's ${configured}` };
+  return { cap: byRam, byRam, ...(er.gb ? { engineReserveGb: er.gb } : {}), why: `RAM: ${st.usableRamGb} GB budget (${st.totalRamGb} GB, ${st.reserveGb} kept back) - ${st.claimedGb} GB of heavy claims${er.gb ? ` - ${er.gb} GB for ${er.why}` : ''}${grow ? ` - ${grow} GB a running Play Mode land run still grows by` : ''} leaves room for ${byRam} session${byRam === 1 ? '' : 's'} at ${per} GB each (STUDIO_SESSION_RAM_GB), under the pace's ${configured}` };
 }
 
 /**

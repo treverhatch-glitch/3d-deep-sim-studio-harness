@@ -131,13 +131,17 @@ export function parseSystemProfiler(text, ramGb = null) {
   });
 }
 
+// The memory lines alone: the scan's own memory source, which memNow runs by itself.
+const WINDOWS_MEM = [
+  '$w=Get-CimInstance Win32_OperatingSystem; $o.os=@{ caption=$w.Caption; totalKb=$w.TotalVisibleMemorySize; freeKb=$w.FreePhysicalMemory; virtTotalKb=$w.TotalVirtualMemorySize; virtFreeKb=$w.FreeVirtualMemory }',
+  '$m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; $o.mem=@{ committed=$m.CommittedBytes; limit=$m.CommitLimit; available=$m.AvailableBytes }',
+];
 /** The one PowerShell call on Windows: CIM classes (names aren't localized, unlike Get-Counter paths), as JSON. */
 export const WINDOWS_PS = [
   "$ErrorActionPreference='SilentlyContinue'", '$o=@{}',
   '$o.cpu=@(Get-CimInstance Win32_Processor | ForEach-Object { @{ name=$_.Name; cores=$_.NumberOfCores; logical=$_.NumberOfLogicalProcessors; load=$_.LoadPercentage } })',
   '$cs=Get-CimInstance Win32_ComputerSystem; $o.cs=@{ logical=$cs.NumberOfLogicalProcessors; ram=$cs.TotalPhysicalMemory }',
-  '$w=Get-CimInstance Win32_OperatingSystem; $o.os=@{ caption=$w.Caption; totalKb=$w.TotalVisibleMemorySize; freeKb=$w.FreePhysicalMemory; virtTotalKb=$w.TotalVirtualMemorySize; virtFreeKb=$w.FreeVirtualMemory }',
-  '$m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory; $o.mem=@{ committed=$m.CommittedBytes; limit=$m.CommitLimit; available=$m.AvailableBytes }',
+  ...WINDOWS_MEM,
   '$o.batt=@(Get-CimInstance Win32_Battery | ForEach-Object { @{ status=$_.BatteryStatus; pct=$_.EstimatedChargeRemaining } })',
   '$o.video=@(Get-CimInstance Win32_VideoController | ForEach-Object { @{ name=$_.Name; ram=$_.AdapterRAM } })',
   "$o.procs=@(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -ne '_Total' -and $_.Name -ne 'Idle' } | Sort-Object WorkingSetPrivate -Descending | Select-Object -First 10 | ForEach-Object { @{ name=$_.Name; ws=$_.WorkingSetPrivate; cpu=$_.PercentProcessorTime } })",
@@ -271,6 +275,27 @@ export function scanMachine({ root = MACHINE_ROOT, env = process.env, platform =
   { let l = null; try { l = laneCopiesSize({ root, now, write: false }); } catch {} if (l) p.disk.lanes = { bytes: l.bytes, engineBytes: l.engineBytes, atLeast: l.atLeast, at: l.at, full: l.full }; }
   p.at = new Date(now).toISOString();
   return p;
+}
+
+/**
+ * 3.41 (c) STUDIO_RIG_LIVE: memory only, read now from the scan's own source (Windows: the two memory CIM classes; Linux:
+ * /proc/meminfo; macOS: vm_stat), one probe bounded by STUDIO_RIG_PROBE_MS (3000). { ram: { freeGb, commitUsedGb,
+ * commitLimitGb } } or { error }. Tests: STUDIO_TEST_LIVE_MEM (JSON ram, or "fail"); a STUDIO_TEST_MACHINE without it fails.
+ */
+export function memNow({ env = process.env, platform = process.platform, run = defaultRun, read = defaultRead } = {}) {
+  const t = env.STUDIO_TEST_LIVE_MEM;
+  if (t || env.STUDIO_TEST_MACHINE) { try { const j = JSON.parse(t); if (j && Number.isFinite(j.freeGb)) return { ram: { commitUsedGb: null, commitLimitGb: null, ...j } }; } catch { /* below */ } return { error: 'the test probe failed' }; }
+  const timeoutMs = Math.max(200, num(env.STUDIO_RIG_PROBE_MS, 3000));
+  try {
+    if (platform === 'win32') {
+      const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ["$ErrorActionPreference='SilentlyContinue'", '$o=@{}', ...WINDOWS_MEM, '$o | ConvertTo-Json -Depth 3 -Compress'].join('; ')], { timeoutMs });
+      const w = r?.ok ? parseWindows(r.stdout) : null;
+      const ram = w && { freeGb: w.ram.freeGb, commitUsedGb: w.ram.commitUsedGb, commitLimitGb: w.ram.commitLimitGb };
+      return Number.isFinite(ram?.freeGb) ? { ram } : { error: r?.ok ? 'the memory probe gave no figure' : r?.why || 'the memory probe failed' };
+    }
+    const ram = platform === 'darwin' ? (() => { const r = run('vm_stat', [], { timeoutMs }); return r?.ok ? { freeGb: parseVmStat(r.stdout) } : null; })() : parseMeminfo(read('/proc/meminfo'));
+    return Number.isFinite(ram?.freeGb) ? { ram: { commitUsedGb: null, commitLimitGb: null, ...ram } } : { error: 'the memory probe gave no figure' };
+  } catch (e) { return { error: String(e?.message || e).slice(0, 160) }; }
 }
 
 function writeAtomic(file, text) {
@@ -485,6 +510,28 @@ export async function sampleMachine({ root = MACHINE_ROOT, env = process.env, no
     }
   }
   return { sampled: true, profile: p, disk };
+}
+
+/**
+ * 3.41 (c) STUDIO_RIG_LIVE: the headroom a land run's Play Mode stage saw, from samples already written: the supervisor's
+ * (machine-history.jsonl) and the run's own sampler rows. The window is the stage named "play" in `stages` (its place by
+ * the seconds before it), else the whole run with the live read at its start. { startHeadroomGb, minHeadroomGb, samples }.
+ */
+export function stageHeadroom(root, { from, to, stages = [], startGb = null, rows = [], platform = process.platform } = {}) {
+  const i = stages.findIndex((x) => /play/i.test(x?.name || ''));
+  const secs = i >= 0 ? stages.slice(0, i + 1).map((x) => x.seconds) : [];
+  const known = secs.length && secs.every(Number.isFinite);
+  const a = known ? from + 1000 * secs.slice(0, -1).reduce((x, y) => x + y, 0) : from;
+  const b = known ? Math.min(to, a + 1000 * secs[secs.length - 1]) : to;
+  const pts = [];
+  const add = (at, xs) => { const g = xs.filter(Number.isFinite); if (at >= a && at <= b && g.length) pts.push({ at, gb: r1(Math.min(...g)) }); };
+  let lines = [];
+  try { lines = fs.readFileSync(historyFile(root), 'utf8').split('\n'); } catch { /* no samples */ }
+  for (const l of lines) { try { const j = JSON.parse(l); add(Date.parse(j.at), [Array.isArray(j.ram) ? j.ram[1] - j.ram[0] : NaN, Array.isArray(j.commit) ? j.commit[1] - j.commit[0] : NaN]); } catch { /* not a sample */ } }
+  for (const r of rows) add(r.t, [r.availGb, platform === 'win32' ? r.commitLimitGb - r.commitUsedGb : NaN]);
+  if (!known && Number.isFinite(startGb)) pts.push({ at: a, gb: r1(startGb) });
+  pts.sort((x, y) => x.at - y.at);
+  return { startHeadroomGb: pts.length ? pts[0].gb : null, minHeadroomGb: pts.length ? Math.min(...pts.map((p) => p.gb)) : null, samples: pts.length };
 }
 
 // ---- CLI -----------------------------------------------------------------------------------------------------------
