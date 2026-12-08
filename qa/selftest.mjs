@@ -5895,6 +5895,14 @@ if (inShard('selftest-340q')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (n): session-end schema (first-call tokens, invalid-record event) and overseer interventions per day, each behind its own switch (default off).
+if (inShard('selftest-340n')) {
+  const dir = copyRepo();
+  const { selftest340N } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340n.mjs')).href);
+  await selftest340N({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

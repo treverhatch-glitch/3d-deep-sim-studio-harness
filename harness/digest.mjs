@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff, localDate, wordCount as words } from './helpers.mjs';
+import { isOff, isOn, localDate, median, wordCount as words } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
 export const MAX_WORDS = 200;
@@ -147,6 +147,18 @@ export function unityFlakeLine(ev, now = Date.now()) {
   return `Unity Play Mode flaked ${fl.length} time${fl.length === 1 ? '' : 's'} in 24 h (failed, then passed on retry; counted green): ${tests.slice(0, 3).join(', ') || '?'}${tests.length > 3 ? ' …' : ''} (.studio/unity-flakes.jsonl).`;
 }
 
+/** 3.40 (n): "$ per finished task, 7 days" and the median first-call tokens by role, from session ends; [] with no data. */
+export function sessionCostLines(ev, now = Date.now()) {
+  const win = ev.filter((e) => (Date.parse(e.ts) || 0) >= now - 7 * DAY);
+  const ends = win.filter((e) => e.type === 'agent.session.end');
+  const done = new Set(win.filter((e) => e.type === 'task.done' && e.task).map((e) => e.task));
+  const costs = ends.map((e) => e.meta?.costUsd).filter((c) => typeof c === 'number' && Number.isFinite(c));
+  const byRole = {};
+  for (const e of ends) if (Number.isFinite(e.meta?.firstCall?.total)) (byRole[e.meta.role || 'unknown'] ||= []).push(e.meta.firstCall.total);
+  const roles = Object.entries(byRole).map(([r, xs]) => `${r} ${Math.round(median(xs))}`);
+  return [...(costs.length && done.size ? [`$ per finished task, 7 days: $${(costs.reduce((a, b) => a + b, 0) / done.size).toFixed(2)} (${done.size} done)`] : []), ...(roles.length ? [`start-up tokens (first call), median by role: ${roles.join(', ')}`] : [])];
+}
+
 /** The digest's text (markdown) and its parts. */
 export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events = null, date = null } = {}) {
   const ev = events || readRecentEvents(20000);
@@ -213,14 +225,19 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   try { looseLine = (await import('./engine-rules.mjs')).looseDigestLine(ev, now); } catch { looseLine = ''; }
   let doorLine = ''; // 3.40 (y): the queue door's own-tests verdicts (harness/queue-compile.mjs)
   try { doorLine = (await import('./queue-compile.mjs')).doorDigestLine(ev, now); } catch { doorLine = ''; }
-  const compose = (items) => [head, '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ...(weakLine ? [weakLine] : []), ...(shadowLine ? [shadowLine] : []), ...(looseLine ? [looseLine] : []), ...(doorLine ? [doorLine] : []), ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
+  let sessLines = []; // 3.40 (n): STUDIO_SESSION_SCHEMA, STUDIO_INTERVENTIONS (default off)
+  if (isOn(process.env.STUDIO_SESSION_SCHEMA)) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
+  if (isOn(process.env.STUDIO_INTERVENTIONS)) {
+    try { const a = await import('./autonomy.mjs'); const l = a.interventionsLine(ev, { now, overseers: [(await import('./overseer.mjs')).readOverseer(root).agent].filter(Boolean), isPersonName: await a.personClassifier() }); if (l) sessLines.push(l); } catch { /* optional */ }
+  }
+  const compose = (items) => [head, '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ...(weakLine ? [weakLine] : []), ...(shadowLine ? [shadowLine] : []), ...(looseLine ? [looseLine] : []), ...(doorLine ? [doorLine] : []), ...sessLines, ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
   // Under MAX_WORDS: drop list items from the end, then shorten the scorecard line.
   let items = [...need];
   let text = compose(items);
   if (words(text) >= MAX_WORDS && workLine && workMod) { workLine = workMod.workaroundDigestLine({ events: ev, now, points: workPts, brief: true }); text = compose(items); }
   if (words(text) >= MAX_WORDS && candLine) { candLine = `Allowlist candidates: ${cands.length} (npm run denials; never added automatically).`; text = compose(items); }
   if (words(text) >= MAX_WORDS && costLines.length > 1) { costLines = costLines.slice(0, 1); text = compose(items); }
-  if (words(text) >= MAX_WORDS && (costLines.length || gapLine || beatLine || shadowLine || looseLine || doorLine)) { costLines = []; gapLine = ''; beatLine = ''; shadowLine = ''; looseLine = ''; doorLine = ''; text = compose(items); }
+  if (words(text) >= MAX_WORDS && (costLines.length || gapLine || beatLine || shadowLine || looseLine || doorLine || sessLines.length)) { costLines = []; sessLines = []; gapLine = ''; beatLine = ''; shadowLine = ''; looseLine = ''; doorLine = ''; text = compose(items); }
   while (words(text) >= MAX_WORDS && items.length > 1) { items = items.slice(0, -1); text = compose(items).replace(/Needs you \((\d+)\):/, `Needs you ($1; ${need.length - items.length} more: npm run digest -- --all):`); }
   if (words(text) >= MAX_WORDS) { line = line.split(' · ').slice(0, 3).join(' · '); text = compose(items); }
   const coreWords = words(text);
