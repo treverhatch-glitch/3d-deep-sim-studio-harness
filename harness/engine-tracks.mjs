@@ -21,7 +21,7 @@ import { rigLive } from './heavy-budget.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { splitPhantom, phantomNote } from './eol-only.mjs';
 import { addEngineWorktree, sparsePathsFor, sparseState, sparseLine, outsideSparse, widenHint, widenEngineWorktree, reapplySparse } from './engine-worktree.mjs';
-import { foldCase as fold, gitInDirOf, isOff as off, num } from './helpers.mjs';
+import { foldCase as fold, gitInDirOf, isOff as off, num, speedScaled } from './helpers.mjs';
 
 /** The settings every engine lane may tune itself. Each: { what, check(value) -> { ok, value, why } }. */
 export const TUNE_KEYS = {
@@ -335,12 +335,12 @@ export function engineRepo(engine, { root = REPO_ROOT } = {}) {
 
 const durFile = (root) => path.join(root, '.studio', 'engine', 'durations.json');
 /** Keep one land run's length: .studio/engine/durations.json { <engine>: [{ kind, ms, status, at }] } (the last 20). */
-export function recordDuration(engine, { kind = 'land', ms, status, root = mainRoot() } = {}) {
+export function recordDuration(engine, { kind = 'land', ms, status, root = mainRoot(), speed = 1 } = {}) {
   if (!ENGINE_NAME_RE.test(String(engine || '')) || !(Number(ms) > 0)) return null;
   try {
     const all = readJson(durFile(root), {}) || {};
     const list = Array.isArray(all[engine]) ? all[engine] : [];
-    list.push({ kind, ms: Math.round(Number(ms)), status: status || null, at: new Date().toISOString() });
+    list.push({ kind, ms: Math.round(Number(ms)), status: status || null, at: new Date().toISOString(), ...(Number(speed) > 1 ? { speed: Number(speed) } : {}) });
     all[engine] = list.slice(-20);
     writeJson(durFile(root), all);
     return all[engine];
@@ -349,10 +349,13 @@ export function recordDuration(engine, { kind = 'land', ms, status, root = mainR
 /**
  * The expected minutes of one land run: the median of the recorded runs that ran to the end (pass, red, conflict; a
  * refusal or not-run is not a length), else the table's rig.minutes. { minutes, from, n }.
+ * 3.42 (f): runs at one game speed only (none recorded: 1); at speed n > 1 under 3 runs, the normal figure scaled.
  */
-export function expectedMinutes(engine, { root = mainRoot(), kind = 'land' } = {}) {
+export function expectedMinutes(engine, { root = mainRoot(), kind = 'land', speed = 1, slip = 1 } = {}) {
   const t = engineTarget(engine, { root: REPO_ROOT }) || engineTarget(engine, { root });
-  const list = ((readJson(durFile(root), {}) || {})[engine] || []).filter((d) => d.kind === kind && ['pass', 'red', 'conflict'].includes(d.status) && d.ms > 0).slice(-12);
+  const at = Number(speed) > 1 ? Number(speed) : 1;
+  const list = ((readJson(durFile(root), {}) || {})[engine] || []).filter((d) => d.kind === kind && ['pass', 'red', 'conflict'].includes(d.status) && d.ms > 0 && (Number(d.speed) > 1 ? Number(d.speed) : 1) === at).slice(-12);
+  if (at > 1 && list.length < 3) { const x = expectedMinutes(engine, { root, kind }); return x.minutes == null ? x : { minutes: Math.round(speedScaled(x.minutes, { n: at, slip }) * 10) / 10, from: `${x.from}, scaled to ${at}x (slip ${slip})`, n: x.n }; }
   if (!list.length) return { minutes: t?.rig?.minutes ?? null, from: 'the engine table (no land run recorded yet)', n: 0 };
   const s = list.map((d) => d.ms).sort((a, b) => a - b);
   return { minutes: Math.max(0.1, Math.round(s[Math.floor(s.length / 2)] / 6000) / 10), from: `the median of the last ${list.length} land run(s)`, n: list.length };

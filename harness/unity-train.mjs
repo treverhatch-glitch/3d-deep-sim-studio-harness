@@ -43,7 +43,7 @@ import { classMeta } from './breaker.mjs';
 import { dropCause, engineFileOf, flagOf, foldRealOf, git, isOn, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
-import { stateFileOf, stormOf, earlyOf } from './land-watch.mjs';
+import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
@@ -735,6 +735,30 @@ export function probeOn(root, { engine = 'unity', by = '', why = '', env = proce
   logDecision({ action: 'engine probe on', subject: `${engine} Play Mode probe`, by: who, as: asCaller(null, env), why: reason, evidence: `revoked ${String(j.at || '').slice(0, 16)}: ${j.why || ''}`, root });
   try { emitEvent({ type: `task.train.${engine}.probe_on`, agent: who, to: 'producer', msg: `${who} turned the ${engine} Play Mode probe back on: ${reason}`.slice(0, 600), meta: { engine, revokedAt: j.at || null } }); } catch { /* the decision log has it */ }
   return { ok: true, message: `The ${engine} Play Mode probe's revoke is cleared (logged as a decision). The next probe has to show it honours STUDIO_LAND_PROBE again before by-name steps use it.${doorV2(env) ? ' It is on trial: a probe run that fails or hangs before one ends cleanly turns it off again by itself (docs/NATIVE-ENGINE.md).' : ''}` };
+}
+
+/**
+ * 3.42 (f) STUDIO_DEV_SPEED: `speed <1-100|off> [--slip 1-3]` or `speed unpin <class>`, --by and --why: a person, the overseer or
+ * a Producer session (permission.mjs personOrOverseer). Kept in .studio/engine/<x>-speed.json; a decision and one event.
+ */
+export function speedSet(root, { engine = 'unity', value = '', cls = '', slip = null, by = '', why = '', env = process.env } = {}) {
+  if (!isOn(env.STUDIO_DEV_SPEED)) return { ok: false, message: 'speed: STUDIO_DEV_SPEED is off: nothing was changed, and a stored speed is ignored everywhere (docs/NATIVE-ENGINE.md, "Dev speed").' };
+  const who = String(by || '').trim().slice(0, 60); const reason = String(why || '').trim().slice(0, 300); const unpin = value === 'unpin';
+  if (!who || !reason || !value || (unpin && !cls)) return { ok: false, message: `Usage: npm run engine -- speed <1-100|off> --engine ${engine} --by <name> --why "<text>" [--slip <1-3>]  |  speed unpin <class> --engine ${engine} --by <name> --why "<text>"` };
+  const no = personOrOverseer({ by: who, env, overseer: readOverseer(root).agent || '', what: `set the ${engine} game speed`, producer: true });
+  if (no) return { ok: false, message: no };
+  const f = speedFileOf(root, engine); const j = readJson(f) || {}; const at = new Date().toISOString();
+  const n = /^off$/i.test(value) ? 1 : /^\d+(\.\d+)?$/.test(value) ? Number(value) : NaN;
+  const sl = slip == null ? 1.25 : /^\d+(\.\d+)?$/.test(String(slip)) ? Number(slip) : NaN;
+  if (!unpin && !(n >= 1 && n <= 100)) return { ok: false, message: `speed: "${String(value).slice(0, 40)}" is not a speed from 1 to 100 (or off): nothing was changed.` };
+  if (!unpin && !(sl >= 1 && sl <= 3)) return { ok: false, message: `speed: --slip "${String(slip).slice(0, 40)}" is not from 1 to 3: nothing was changed.` };
+  const pins = Array.isArray(j.pinned) ? j.pinned : [];
+  if (unpin && !pins.includes(cls)) return { ok: true, message: `${cls} is not pinned to normal speed: nothing to take off.` };
+  writeJson(f, unpin ? { ...j, pinned: pins.filter((c) => c !== cls) } : { ...j, speed: n, slip: sl, by: who, why: reason, at });
+  const said = unpin ? `${who} took ${cls} off the ${engine} normal-speed pin list` : `${who} set the ${engine} game speed to ${n}x (slip ${sl}) for the train's complete batch runs`;
+  logDecision({ action: unpin ? 'engine speed unpin' : 'engine speed', subject: unpin ? cls : `${engine} game speed`, by: who, as: asCaller(null, env), why: reason, evidence: unpin ? `pinned since a speed miss` : `${Number(j.speed) || 1}x -> ${n}x, slip ${sl}`, root });
+  try { emitEvent({ type: `task.train.${engine}.speed`, agent: who, to: 'producer', msg: `${said}: ${reason}`.slice(0, 600), meta: { engine, ...(unpin ? { unpin: cls } : { speed: n, slip: sl, was: Number(j.speed) || 1 }) } }); } catch { /* the decision log has it */ }
+  return { ok: true, message: `${said} (logged as a decision).${unpin || n === 1 ? '' : ' By-name steps, the full run, the target alone, probes and land-ahead runs stay at normal speed (docs/NATIVE-ENGINE.md, "Dev speed").'}` };
 }
 
 const greenFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-green.json`);
@@ -1939,7 +1963,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         if (fullWhy && a === 0 && !dryRun) ev('full_land', id, `the daily full run${opts.part ? `, part ${opts.part},` : ','} on ${target} alone with no branch (${fullWhy}), runs now: ${lanes.length ? 'at the start of the train, inside its quiet window' : 'no lane waits'}${fullMin ? `, expect about ${fullMin} min` : ', no usual time on record yet'}; every test runs; its red goes to the target's own full-run failures`, { agent: by, to: 'producer', meta: { why: fullWhy, tasks: [], alone: true, ...(opts.part ? { part: opts.part } : {}), ...(fullMin ? { minutes: fullMin } : {}) } });
         // The Play Mode focus (engines.<x>.play.focus): a hint the land script may use. Never on a full land run; a retry of a red play stage
         // gets the selection of the run it repeats.
-        const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playSelection({ changed: batchPaths(), cfg: s.cfg, full: Boolean(playHold), fullWhy: playHold, fixtures: playFixtures(root, engine) }));
+        const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playSelection({ changed: batchPaths(), cfg: s.cfg, full: Boolean(playHold), fullWhy: playHold, fixtures: playFixtures(root, engine, (({ n, slip } = {}) => ({ speed: n, slip }))(speedOf(root, engine, env) || {})) }));
         for (const b of play.ignoreBad || []) log(`[unity-train] ${id}: play.focus.ignore pattern ${JSON.stringify(b).slice(0, 120)} is not a valid regex; skipped`);
         if (play.refused) log(`[unity-train] ${id}: play focus: ${play.why}; the play stage runs in full`);
         else if (play.mode === 'focus') log(`[unity-train] ${id}: play focus: ${play.why} (${play.filter})`);
@@ -2053,7 +2077,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           const l0 = Date.now();
           const eo = !noLand && !fullWhy && group.length ? earlyOf(s.cfg.play, env) : null;
           const em = eo ? { lanes: group.map((l) => ({ task: l.task, agent: l.agent, head: l.head })), repo, tip, stop: !rt?.tests?.length && earlyStops < eo.perTrain, skip: [...qNames(), ...readFullBaseline(root, engine).failing] } : {};
-          r = await land({ engine, ...arg, task: gkey, label, env: landEnv, log, landMeta: { train: id, round: res.rounds || null, mode: fullWhy ? 'full' : nameRun ? 'by-name' : alone ? 'target' : 'batch', tests: (() => { const sk = [...(landEnv.STUDIO_RULES_GREEN === '1' ? ['rules'] : []), ...(play.mode === 'skip' ? ['play'] : [])]; return sk.length ? `skipped:${sk.join(',')}` : 'all'; })(), ...em }, ...(fullWhy && opts.timeoutMin ? { timeoutMin: opts.timeoutMin } : nameRun ? { timeoutMin: nameMin } : {}), ...(stagesBefore.length ? { stagesBefore } : {}), ...(ahead || la ? { onOom: () => aheadSettle(null, 'the land run died out of memory; it is ended before the land run is tried once more, and not started again in this train') } : {}) });
+          // 3.42 (f) STUDIO_DEV_SPEED: the main checkout's stored speed, for the batch's complete run only (never a repeat, a step or a verified tree).
+          const spd = !noLand && !fullWhy && !rt && !verified && group.length && group.length === set.length && group.every((l) => set.some((x) => x.task === l.task)) ? speedOf(root, engine, env) : null;
+          r = await land({ engine, ...arg, task: gkey, label, env: landEnv, log, landMeta: { train: id, round: res.rounds || null, mode: fullWhy ? 'full' : nameRun ? 'by-name' : alone ? 'target' : 'batch', tests: (() => { const sk = [...(landEnv.STUDIO_RULES_GREEN === '1' ? ['rules'] : []), ...(play.mode === 'skip' ? ['play'] : [])]; return sk.length ? `skipped:${sk.join(',')}` : 'all'; })(), ...em, ...(spd ? { speed: spd } : {}) }, ...(fullWhy && opts.timeoutMin ? { timeoutMin: opts.timeoutMin } : nameRun ? { timeoutMin: nameMin } : {}), ...(stagesBefore.length ? { stagesBefore } : {}), ...(ahead || la ? { onOom: () => aheadSettle(null, 'the land run died out of memory; it is ended before the land run is tried once more, and not started again in this train') } : {}) });
           res.runs += 1;
           landRuns += 1;
           // 3.41 (a): a run ended at its first failure is never a complete run: no quarantine verdict, no tested tree, no green.
@@ -2072,7 +2098,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         res.playFilter = play.filter;
         if (play.mode === 'skip') res.playSkipped = (res.playSkipped || 0) + 1;
         // The Play Mode times of a land run whose play stage passed (engines.<x>.play.times); a retry of a red stage ran only some tests.
-        else if (!dryRun && !opts.retry && (r.stages || []).some((x) => /play/i.test(x?.name) && /^pass/i.test(x?.status || ''))) recordPlayTimes(root, engine, { dir: s.folder, since: Date.now() - Number(r.ms || 0) });
+        else if (!dryRun && !opts.retry && (r.stages || []).some((x) => /play/i.test(x?.name) && /^pass/i.test(x?.status || ''))) recordPlayTimes(root, engine, { dir: s.folder, since: Date.now() - Number(r.ms || 0), ...(r.speed?.honoured ? { speed: r.speed.asked } : {}) });
         // A person cancelled this train (the cancel file names it): nobody is blamed, nothing is retried.
         if (r.status !== 'pass') {
           const cx = cancelledTrain(root, engine, id);
@@ -2167,6 +2193,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     if (r.status === 'pass') { if (!whole) return; targetRedSeen(root, engine, { source: 'the full land run', green: true, all: true, count: false, days: s.cfg.knownRedDays }); if (base.failing.length) { save([], { told: '' }); clear(base.failing); } if (fullRedOn(env)) { try { const p = readJson(fullLandFile(root, engine)) || {}; delete p.landed; delete p.red; writeJson(fullLandFile(root, engine), p); } catch { /* cleared by the next green */ } } return; }
     const names = r.status === 'red' && !r.compileOnly && Array.isArray(r.failures) ? [...new Set(r.failures)] : [];
     if (!names.length) return;
+    speedMiss(root, engine, { names, was: base.failing, train: id, env }); // 3.42 (f) STUDIO_DEV_SPEED
     const st = Array.isArray(r.stages) ? r.stages.map((x) => x?.name) : [];
     const red0 = firstRedStage(r);
     const ranOn = red0 && st.indexOf(red0) >= 0 && st.indexOf(red0) < st.length - 1;
@@ -2928,6 +2955,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(r.ok ? 0 : 1);
   }
   // 3.40 (p): `probe on --engine x --by <name> --why "…"` (npm run engine -- probe on, with STUDIO_DOOR_V2).
+  if (argv[0] === 'speed') { const fl = flagOf(argv); const r = speedSet(mainRoot(), { engine: fl('engine') || 'unity', value: String(argv[1] || '').startsWith('--') ? '' : argv[1], cls: argv[1] === 'unpin' && !String(argv[2] || '').startsWith('--') ? argv[2] : '', slip: fl('slip'), by: fl('by'), why: fl('why') }); console[r.ok ? 'log' : 'error'](r.message); process.exit(r.ok ? 0 : 1); }
   if (argv[0] === 'probe' && argv[1] === 'on') { const fl = flagOf(argv); const r = probeOn(mainRoot(), { engine: fl('engine') || 'unity', by: fl('by'), why: fl('why') }); console[r.ok ? 'log' : 'error'](r.message); process.exit(r.ok ? 0 : 1); }
   // 3.10 (i): `play-map [--engine x] [--apply]`: the recorded gaps with their cost; --apply writes a studio proposal.
   // 3.41 (d): with STUDIO_PLAY_MAP_FILL both read the engine repo at the target for the evidence of each proposed filter.

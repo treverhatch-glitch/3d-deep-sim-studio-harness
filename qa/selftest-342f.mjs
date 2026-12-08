@@ -96,12 +96,13 @@ const put = (l) => fs.appendFileSync(log, l + '\\n');
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 if (/honour/.test(mode) && E.STUDIO_GAME_SPEED) { console.log('[game-speed] honoured ' + E.STUDIO_GAME_SPEED); put('[game-speed] honoured ' + E.STUDIO_GAME_SPEED); }
 put('[studio-test] RUN Game.Tests.S.Quick'); put('[studio-test] PASS Game.Tests.S.Quick');
-if (/long/.test(mode)) { put('[studio-test] RUN Game.Tests.Long.Wait'); for (let i = 0; i < 50; i += 1) nap(1000); put('[studio-test] PASS Game.Tests.Long.Wait'); }
+if (/long/.test(mode)) { put('[studio-test] RUN Game.Tests.Long.Wait'); for (let i = 0; i < 50; i += 1) { nap(1000); put('tick ' + i); } put('[studio-test] PASS Game.Tests.Long.Wait'); }
 put('[studio-test] RUN Game.Tests.S.Last');
 if (/red/.test(mode)) { put('[studio-test] FAIL Game.Tests.S.Last'); console.log('Failed : Game.Tests.S.Last'); process.exit(1); }
 put('[studio-test] PASS Game.Tests.S.Last');
 process.exit(0);
 `);
+  // The watch judges a limit at a look that found new lines: the long test logs a line a second, as a game does.
   const W = { log: 'logs/play-*.log', test: '^\\[studio-test\\] RUN (.+)$', testMaxMin: 1, everySec: 0.5 };
   const SP = { n: 2, slip: 1.25, pinned: ['Game.Tests.P'] };
   const META = { train: 'TR-1', round: 1, mode: 'batch', tests: 'all', lanes: [{ task: 'T-101', agent: 'porter-a', head: 'a'.repeat(40) }], repo: fwd(S), tip: 'b'.repeat(40), stop: false };
@@ -141,6 +142,7 @@ console.log(JSON.stringify({ ...r, logs }));`);
       J({ batch: batch.told, modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, v.told])), callerEnv: callerEnv.told, callerOnly: callerOnly.told })]);
 
     // ---- f3 honoured or not ----
+    fs.rmSync(path.join(S, SPEED), { force: true }); // f2a's silent batch run already said today's warning
     const yes = landA('honour');
     const no1 = landA('quick');
     const no1Warn = evs(/^task\.train\.unity\.speed_not_honoured$/).length;
@@ -155,8 +157,8 @@ console.log(JSON.stringify({ ...r, logs }));`);
     const lw = await import(u('harness/land-watch.mjs').slice(1, -1));
     const sc = typeof lw.speedScaled === 'function' ? lw.speedScaled : () => NaN;
     const ex = { s2s1: sc(1, { n: 2, slip: 1 }), s2s125: sc(1, { n: 2, slip: 1.25 }), s1: sc(1, { n: 1, slip: 1.25 }), s100: sc(1, { n: 100, slip: 1 }), floor: lw.SPEED_FLOOR_MIN };
-    const hung2 = landA('long honour');
-    const fine1 = landA('long honour', { meta: { ...META, speed: { n: 1, slip: 1.25 } } });
+    const hung2 = landA('long-honour');
+    const fine1 = landA('long-honour', { meta: { ...META, speed: { n: 1, slip: 1.25 } } });
     const silent2 = landA('long');
     await guard('3.42 (f4) THE OWNER\'S EXAMPLE: a 1 min per-test limit at speed 2, slip 1 is 30 s; slip 1.25: 37.5 s; speed 1: 1 min; speed 100: the floor (30 s); then a real watch (testMaxMin 1): a stand-in test of 50 s is ended as hung at speed 2 when the run honoured it (limit 37.5 s), passes at speed 1, and passes at speed 2 when the run did not say it honoured it (no figure scaled) (fails before: no scaling)', () => [
       ex.s2s1 === 0.5 && ex.s2s125 === 0.625 && ex.s1 === 1 && ex.s100 === 0.5 && ex.floor === 0.5
@@ -167,7 +169,7 @@ console.log(JSON.stringify({ ...r, logs }));`);
     const sweep = [];
     for (const N of [1, 1.01, 1.5, 2, 3.7, 5, 20, 100]) for (const s of [1, 1.25, 2, 3]) for (const t of [0.1, 0.25, 0.5, 1, 7, 120]) sweep.push({ N, s, t, v: sc(t, { n: N, slip: s }) });
     const longer = sweep.filter((x) => !(x.v <= x.t) || !(x.v >= Math.min(x.t, 0.5)));
-    const reds = { a: landA('red honour'), b: landA('red'), c: landA('red honour', { meta: { ...META, speed: { n: 100, slip: 3 } } }), d: landA('red honour', { meta: { ...META, speed: { n: 1.5, slip: 1 } } }) };
+    const reds = { a: landA('red-honour'), b: landA('red'), c: landA('red-honour', { meta: { ...META, speed: { n: 100, slip: 3 } } }), d: landA('red-honour', { meta: { ...META, speed: { n: 1.5, slip: 1 } } }) };
     const tr = await import(u('harness/engine-tracks.mjs').slice(1, -1));
     const est = [1, 2, 5, 100].map((N) => { try { return tr.expectedMinutes('unity', { root: S, kind: 'land', speed: N, slip: 3 }).minutes; } catch { return NaN; } });
     await guard('3.42 (f-i1) ADVERSARIAL: over 8 speeds x 4 slips x 6 limits no scaled figure is above the figure at normal speed (and none under the floor unless the figure itself is); a red stand-in run at speed 2 honoured, not honoured, at 100 x 3 and at 1.5 x 1 stays red on its test (fails before: no scaling function)', () => [
@@ -180,7 +182,7 @@ console.log(JSON.stringify({ ...r, logs }));`);
     const xml = (secs) => `<testsuite>${Object.entries(secs).map(([c, s]) => `<testcase classname="${c}" name="Run" time="${s}"/>`).join('')}</testsuite>`;
     let k = 0;
     const rt = await import(u('harness/rules-times.mjs').slice(1, -1));
-    const rec = (secs, speed) => { k += 1; write(RD, `results/play-${k}.xml`, xml(secs)); return rt.recordPlayTimes(S, 'unity', { dir: RD, since: Date.now() - 60000, ...(speed ? { speed } : {}) }); };
+    const rec = (secs, speed) => { k += 1; fs.rmSync(path.join(RD, 'results'), { recursive: true, force: true }); write(RD, `results/play-${k}.xml`, xml(secs)); return rt.recordPlayTimes(S, 'unity', { dir: RD, since: Date.now() - 60000, ...(speed ? { speed } : {}) }); };
     fs.rmSync(path.join(S, '.studio', 'engine', 'unity-times.json'), { force: true });
     for (const s of [60, 66, 72]) rec({ 'Game.Tests.A': s });
     const fx = (o) => { try { return rt.playFixtures(S, 'unity', o).find((x) => x.name === 'Game.Tests.A')?.minutes ?? null; } catch { return 'error'; } };
@@ -217,8 +219,8 @@ console.log(JSON.stringify({ text: d.text }));`);
 
     // ---- f-off: a speed stored from before, the switch unset ----
     write(S, SPEED, JSON.stringify({ speed: 4, slip: 1, by: 'pat', why: 'from before', at: new Date().toISOString(), pinned: ['Game.Tests.P'] }));
-    const offA = landA('long honour', { env: {}, meta: { ...META, speed: SP } });
-    const offB = landA('long honour', { env: {}, meta: META });
+    const offA = landA('long-honour', { env: {}, meta: { ...META, speed: SP } });
+    const offB = landA('long-honour', { env: {}, meta: META });
     const shape = (r) => ({ status: r.status, why: r.why, keys: Object.keys(r).filter((x) => !['ms', 'at', 'waitMs', 'measured', 'logs', 'all', 'land', 'durations', 'told'].includes(x)).sort(), types: r.all.map((e) => e.type), meta: Object.keys(r.land[0]?.meta || {}).sort(), msg: r.land[0]?.msg, logs: (r.logs || []).map((l) => l.replace(/run-\d+/g, 'run-N')), dur: (r.durations?.unity || []).map((d) => Object.keys(d).sort()) });
     await guard('3.42 (f-off-2) STUDIO_DEV_SPEED unset, a speed stored from before and the train\'s meta asking for one: the land command gets no variable, the 50 s test is not ended (no figure scaled), and the events, engine.land fields, message, result fields, log lines and recorded length are those of a run asked nothing (today\'s call)', () => [
       none(offA) && offA.status === 'pass' && !offA.hung && !('speed' in offA) && J(shape(offA)) === J(shape(offB)), J({ a: shape(offA), b: shape(offB), told: offA.told })]);

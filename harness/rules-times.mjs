@@ -7,6 +7,7 @@
  *   tests that ran more than once in one train, the shards that took most memory, hand-backs of kind ratchet today
  * Only files written since the command started are read, so a file left by an earlier run is never counted.
  * engines.<x>.play.times does the same for the Play Mode stage: minutes per fixture, kept in the same file (`play`).
+ * 3.42 (f): a run honoured at a game speed keeps its minutes apart (`play.speeds[<n>]`); medians never mix speeds.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,7 @@ import { globRe } from './merge-lane.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { ramFile } from './engine-ram.mjs';
 import { kindCost, shortText } from './run-cost.mjs';
-import { flagOf, median, engineFileOf } from './helpers.mjs';
+import { flagOf, median, engineFileOf, speedScaled } from './helpers.mjs';
 
 const DAY = 86400000;
 const KEEP_TESTS = 200;
@@ -126,10 +127,10 @@ export function recordTimes(root, engine, { dir, train = '', command = '', since
 // ---- the Play Mode stage: minutes per fixture (engines.<x>.play.times), kept in the same file as `play` ----
 
 const KEEP_FIXTURES = 500;
-const fixtureOf = (x) => x.cls || String(x.name).replace(/\(.*$/s, '').replace(/\.[^.]*$/, '') || x.name;
+export const fixtureOf = (x) => x.cls || String(x.name).replace(/\(.*$/s, '').replace(/\.[^.]*$/, '') || x.name;
 
 /** Keep the minutes each fixture took in a land run that ran the play stage. Never throws; reads nothing when play.times is not set. */
-export function recordPlayTimes(root, engine, { dir, since = 0, now = Date.now() } = {}) {
+export function recordPlayTimes(root, engine, { dir, since = 0, now = Date.now(), speed = 1 } = {}) {
   try {
     const glob = timesConfig(root, engine, 'play');
     if (!glob) return null;
@@ -138,20 +139,29 @@ export function recordPlayTimes(root, engine, { dir, since = 0, now = Date.now()
     if (!mins.size) return null;
     const f = timesFile(root, engine);
     const j = readJson(f, null) || {};
-    const fx = { ...(j.play?.fixtures || {}) };
-    for (const [c, m] of mins) { delete fx[c]; fx[c] = [...(j.play?.fixtures?.[c] || []), Math.round(m * 100) / 100].slice(-5); }
+    const sk = Number(speed) > 1 ? String(Number(speed)) : '';
+    const prev = (sk ? j.play?.speeds?.[sk] : j.play?.fixtures) || {};
+    const fx = { ...prev };
+    for (const [c, m] of mins) { delete fx[c]; fx[c] = [...(prev[c] || []), Math.round(m * 100) / 100].slice(-5); }
     const kept = Object.fromEntries(Object.entries(fx).slice(-KEEP_FIXTURES));
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    writeAtomic(f, `${JSON.stringify({ ...j, play: { at: new Date(now).toISOString(), fixtures: kept } }, null, 1)}\n`);
+    writeAtomic(f, `${JSON.stringify({ ...j, play: { ...j.play, at: new Date(now).toISOString(), ...(sk ? { speeds: { ...j.play?.speeds, [sk]: kept } } : { fixtures: kept }) } }, null, 1)}\n`);
     return kept;
   } catch { return null; }
 }
 
-/** [{ name, minutes }] kept for the play stage (the median of each fixture's recent runs), longest first; [] and no read when play.times is not set. */
-export function playFixtures(root, engine) {
+/**
+ * [{ name, minutes }] kept for the play stage (the median of each fixture's recent runs), longest first; [] and no read when
+ * play.times is not set. 3.42 (f) speed n > 1: a fixture's own median at n from 3 runs on, else its normal one scaled.
+ */
+export function playFixtures(root, engine, { speed = 1, slip = 1 } = {}) {
   if (!timesConfig(root, engine, 'play')) return [];
-  const fx = readJson(timesFile(root, engine), null)?.play?.fixtures || {};
-  return Object.entries(fx).filter(([, v]) => Array.isArray(v) && v.length).map(([name, v]) => ({ name, minutes: Math.round(median(v) * 100) / 100 })).sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
+  const p = readJson(timesFile(root, engine), null)?.play || {};
+  const med = (v) => Math.round(median(v) * 100) / 100;
+  const own = Number(speed) > 1 ? p.speeds?.[String(Number(speed))] || {} : null;
+  const one = Object.entries(p.fixtures || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([name, v]) => ({ name, minutes: !own ? med(v) : own[name]?.length >= 3 ? med(own[name]) : Math.round(speedScaled(med(v), { n: Number(speed), slip }) * 100) / 100 }));
+  const only = own ? Object.entries(own).filter(([name, v]) => !p.fixtures?.[name]?.length && Array.isArray(v) && v.length >= 3).map(([name, v]) => ({ name, minutes: med(v) })) : [];
+  return [...one, ...only].sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
 }
 
 /**
