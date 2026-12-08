@@ -5956,6 +5956,14 @@ if (inShard('selftest-340t2')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (w2): four follow-ups: one "person or overseer" helper, engine accept-tests, a class on a refused start, a tidy.
+if (inShard('selftest-340w2')) {
+  const dir = copyRepo();
+  const { selftest340W2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340w2.mjs')).href);
+  await selftest340W2({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
