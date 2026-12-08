@@ -642,6 +642,19 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   fix task, once per set of names. A baseline name is never counted against a branch in an ordinary land run. A green
   full run, or a red one that went on past its first red stage without a baseline name, clears it
   (`engine.full_baseline_cleared`). `train status` shows "Known red on the target in the full run: N test(s)".
+- **A red full run names the lanes landed since the last green one (3.41, `STUDIO_FULL_RED_LANES`, off by default).**
+  It is for tests the normal trains do not run (slow tests kept for the full run, or tests a focus run leaves out).
+  With `STUDIO_FULL_RED_LANES=on`, the full-land record (`.studio/engine/<x>-full-land.json`) also keeps each landing
+  since the last green full run (task, agent, the target's head after it, when) and the last red full run's tests and
+  fix task. When the full run, or any run of the target alone, is red, the fix task's hand-off, `target_red_task` and
+  `engine.full_red_on_target` list those lanes, newest first. For each failing class they name the lanes that changed
+  it or its folder (the same evidence rules as blame). When no lane is tied, they list them all and say nothing
+  narrows it. It still says "no branch is blamed by this run": the list says who to ask, not who is at fault.
+  While lanes landed since the last green full run, a test the last full run found red is never "already red".
+  `knownRedHours` does not name it in `STUDIO_LAND_KNOWN_RED`, and `STUDIO_BASE_RED` does not lift a hold on it.
+  Each time this happens, a `task.train.<x>.full_red_kept` event says which tests and why. Only a full run that is
+  green on the test clears this. Closing the fix task does not. Closing it makes the next full run owed at once,
+  without waiting `fullLandHours`. Off: as before.
 - **A red on listed flaky tests is not a branch's fault (2.86).** When every failing test of a red run is on
   `flakyTests`, the failing tests are run again by name up to `engines.<x>.flakyRetries` times (default 2, 0 to 5;
   `task.train.<x>.retry`, meta `n`); a pass on any retry lands the batch (`task.train.<x>.flaky`). Still red: the same

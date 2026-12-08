@@ -40,7 +40,7 @@ import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs'
 import { studioZone } from './autonomy.mjs';
 import { classMeta } from './breaker.mjs';
 import { dropCause, engineFileOf, flagOf, foldRealOf, git, isOn, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
-import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay } from './engine-target-red.mjs';
+import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { stateFileOf, stormOf } from './land-watch.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
@@ -196,14 +196,16 @@ export function liftBaseRed(root, engine, { tests = [], at = null, head = null, 
   if (!isOn(env.STUDIO_BASE_RED) || !at || at !== head || !tests.length) return [];
   let hs = {};
   try { hs = readHolds(); } catch { return []; }
-  const lifted = [];
+  const lifted = []; const kept = fullRedKept(root, engine, env); const stay = [];
   for (const [t, h] of Object.entries(hs)) {
     const th = h?.trainHold; const o = th?.ownRed;
     if (th?.by !== `${engine}-train` || th.engine !== engine || !o || o.decided || !o.tests?.length || !o.tests.every((x) => tests.includes(x))) continue;
+    if (kept && o.tests.some((x) => kept.tests.includes(x))) { stay.push(t); continue; }
     try { setHold(t, { trainHold: null }); if (!o.alone) clearAlone(root, t, engine); } catch { continue; }
     lifted.push(t);
     try { emitEvent({ type: 'task.train.release', agent: `${engine}-train`, task: t, to: 'producer', status: 'ok', msg: `${t}: the test is red on ${target} alone (fix task ${task || 'not filed'}): the hold train ${o.train} placed for ${o.tests.slice(0, 2).join(', ')} is lifted; it is queued as before and lands only through a whole train`.slice(0, 600), meta: { engine, cause: 'base-red', tests: o.tests.slice(0, 20), head, task, train } }); } catch { /* lifted */ }
   }
+  if (stay.length) fullRedKeptSay(engine, kept, `STUDIO_BASE_RED lifts no hold on them (${stay.join(', ')} stay held)`, train);
   return lifted;
 }
 export const dequeueUnity = (root, task, engine = 'unity') => withQueue(root, (q) => { const i = q.findIndex((e) => e.task === task); if (i >= 0) q.splice(i, 1); return i >= 0; }, engine);
@@ -640,12 +642,16 @@ export function flakyRetriesOf(cfg = {}) {
  * 2.86: the listed flaky tests a probe found red on the target alone within engines.<x>.knownRedHours (default 0: off).
  * { names, probes: [{ test, train, at, target }] }. Never a test that is not on flakyTests.
  */
-export function knownRedOf(root, engine, cfg = {}, now = Date.now()) {
+export function knownRedOf(root, engine, cfg = {}, now = Date.now(), env = process.env) {
   const h = Number(cfg?.knownRedHours);
   if (!Number.isFinite(h) || h <= 0) return { names: [], probes: [] };
   const isFlaky = flakyMatcher(cfg.flakyTests);
-  const probes = Object.entries(readFlakes(root, engine).tests).filter(([n, t]) => isFlaky(n) && t?.probeRed && now - Date.parse(t.probeRed.at) <= h * 3600000 && !(t.probeGreen && Date.parse(t.probeGreen.at) > Date.parse(t.probeRed.at))).map(([n, t]) => ({ test: n, ...t.probeRed }));
-  return { names: probes.map((p) => p.test), probes };
+  const all = Object.entries(readFlakes(root, engine).tests).filter(([n, t]) => isFlaky(n) && t?.probeRed && now - Date.parse(t.probeRed.at) <= h * 3600000 && !(t.probeGreen && Date.parse(t.probeGreen.at) > Date.parse(t.probeRed.at))).map(([n, t]) => ({ test: n, ...t.probeRed }));
+  // 3.41 (e): a test the last full run found red, with lanes landed since the last green one, is never known red.
+  const k = fullRedKept(root, engine, env);
+  const probes = all.filter((p) => !k?.tests.includes(p.test));
+  const kept = all.filter((p) => !probes.includes(p)).map((p) => p.test);
+  return { names: probes.map((p) => p.test), probes, ...(kept.length ? { kept, keptBy: k } : {}) };
 }
 
 /** 2.86: tests a probe found red on the target alone at exactly this tip (a later green probe on it clears one). */
@@ -824,15 +830,43 @@ export function fullLandDue(root, engine, cfg = {}, env = process.env, now = Dat
   const rec = readJson(fullLandFile(root, engine)) || {};
   const at = Date.parse(rec.at || '');
   if (!Number.isFinite(at)) {
-    if (start) { try { writeJson(fullLandFile(root, engine), { at: new Date(now).toISOString(), id: null, clock: 'started' }); } catch { /* asked again next time */ } }
+    if (start) { try { writeJson(fullLandFile(root, engine), { at: new Date(now).toISOString(), id: null, clock: 'started', ...(rec.landed ? { landed: rec.landed } : {}) }); } catch { /* asked again next time */ } }
     return { ...no, hours: h, maxHours };
   }
   const age = now - at;
-  if (age < h * 3600000) return { ...no, hours: h, maxHours };
+  // 3.41 (e): after a red full run, its fix task closed: the next full run is owed at once.
+  const owed = isOn(env.STUDIO_FULL_RED_LANES) && rec.red?.task && !taskOpen(root, rec.red.task) ? `the fix task ${rec.red.task} of the red full run is closed: a full run is owed now to confirm the fix (STUDIO_FULL_RED_LANES)` : '';
+  if (age < h * 3600000 && !owed) return { ...no, hours: h, maxHours };
   if (now < Date.parse(rec.next || '')) return { ...no, hours: h, maxHours, wait: { until: rec.next, why: rec.nextWhy || 'the last try gave no result' } };
   const overdue = age >= maxHours * 3600000;
+  if (owed && !overdue) return { why: owed, overdue, hours: h, maxHours };
   return { why: overdue ? `the last full land run that passed is older than ${maxHours} h (engines.${engine}.fullLandMaxHours): overdue` : `the last full land run that passed is older than ${h} h`, overdue, hours: h, maxHours };
 }
+
+/**
+ * 3.41 (e) STUDIO_FULL_RED_LANES (off by default). The full-land record keeps the landings since the last green full run
+ * (landed: [{ task, agent, head, lane, from, at }]) and the last red full run (red: { tests, task, at, train }); a green full
+ * run clears both. fullRedLanes: those landings, newest first, and per failing class the ones tied to it (tiesOf, with each
+ * landing's own change). fullRedKept: the tests no known-red allowance may take while landings are recorded.
+ */
+const fullRedOn = (env) => isOn(env?.STUDIO_FULL_RED_LANES);
+function fullRedLanes(root, engine, { repo, tests = [], env = process.env } = {}) {
+  if (!fullRedOn(env)) return null;
+  const landed = (readJson(fullLandFile(root, engine))?.landed || []).slice().reverse();
+  const byTest = {};
+  for (const from of [...new Set(landed.map((x) => x.from))]) {
+    try { const t = tiesOf({ repo, tip: from, lanes: landed.filter((x) => x.from === from).map((x) => ({ task: x.task, head: x.lane })), failures: tests }); for (const [n, ls] of Object.entries(t.byTest)) byTest[n] = [...(byTest[n] || []), ...ls]; } catch { /* nothing narrows it */ }
+  }
+  const byClass = {};
+  for (const n of [...new Set(tests)].slice(0, 20)) { const c = testParts(n).cls || n; byClass[c] = landed.map((x) => x.task).filter((t) => (byClass[c] || []).includes(t) || (byTest[n] || []).includes(t)); }
+  return { lanes: landed.map(({ task, agent, head, at }) => ({ task, agent, head, at })), byClass };
+}
+function fullRedKept(root, engine, env = process.env) {
+  if (!fullRedOn(env)) return null;
+  const rec = readJson(fullLandFile(root, engine)) || {};
+  return rec.landed?.length && rec.red?.tests?.length ? { tests: rec.red.tests, task: rec.red.task || null, lanes: rec.landed.map((x) => x.task) } : null;
+}
+const fullRedKeptSay = (engine, k, what, train) => { try { emitEvent({ type: `task.train.${engine}.full_red_kept`, agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: `${k.tests.slice(0, 3).join(', ')}${k.tests.length > 3 ? ', ...' : ''} not taken as already red: the last full run found ${k.tests.length === 1 ? 'it' : 'them'} red with ${k.lanes.length} lane(s) landed since the last green full run (${k.lanes.slice(-5).join(', ')}; fix task ${k.task || 'not filed'}); ${what}. Only a green full run clears this (STUDIO_FULL_RED_LANES)`.slice(0, 600), meta: { engine, tests: k.tests.slice(0, 20), lanes: k.lanes.slice(-20), task: k.task, train } }); } catch { /* the train goes on */ } };
 
 /**
  * 2.98: engines.<x>.fullLand { parts, partTimeoutMin, backoffHours }. With parts the full run is one land run per part, in
@@ -1556,7 +1590,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       log(`[unity-train] ${id}: rules check: ${rg.why}${rg.runs ? ` (${rg.runs} run(s), ${Math.round(rg.ms / 1000)} s)` : ''}${rg.runsSaid ? `; ${rg.runsSaid}` : ''}${aw && ['pass', 'red'].includes(aw.status) ? `; the batch's result came from the check ahead of train ${aw.train}${aw.waitedMs >= 1000 ? ` (waited ${Math.round(aw.waitedMs / 6000) / 10} min for it)` : ''}` : ''}${aw?.status === 'partial' ? `; the check ahead of train ${aw.train} finished some shards, this train ran the rest` : ''}${aw?.status === 'other' ? `; ${aw.shards} shard green(s) came from the check ahead of train ${aw.train}` : ''}`);
       // 2.90: a check that judged no lane because of the target is said where people look (event; train status after 2 in a row).
       if (rg.noJudge) ev('rules_no_judge', id, `the rules check judged no lane${rg.noJudge.n > 1 ? ` (${rg.noJudge.n} trains in a row, ${Math.round(rg.noJudge.minutes)} min spent)` : ''}: ${rg.why}`, { agent: by, to: 'producer', status: 'warn', meta: { n: rg.noJudge.n, minutes: rg.noJudge.minutes, timeout: Boolean(rg.timedOut), fix: rg.noJudge.fix } });
-      if (rg.noJudge && rg.calibration === 'red' && !rg.timedOut) targetRedTask(root, { engine, target, source: 'rules', tests: rg.redTests, why: rg.noJudge.why, train: id }); else if (rg.ran) targetRedSeen(root, engine, { source: 'the rules check', green: Boolean(rg.green), all: rg.mode === 'full', red: (rg.dropped || []).flatMap((d) => d.failures || []), count: false, days: s.cfg.knownRedDays });
+      if (rg.noJudge && rg.calibration === 'red' && !rg.timedOut) targetRedTask(root, { engine, target, source: 'rules', tests: rg.redTests, why: rg.noJudge.why, train: id, landed: fullRedLanes(root, engine, { repo, tests: rg.redTests || [], env }) }); else if (rg.ran) targetRedSeen(root, engine, { source: 'the rules check', green: Boolean(rg.green), all: rg.mode === 'full', red: (rg.dropped || []).flatMap((d) => d.failures || []), count: false, days: s.cfg.knownRedDays });
       if (rg.timeoutFlake?.length) log(`[unity-train] ${id}: ${noteTimeoutFlake(root, engine, { tests: rg.timeoutFlake, train: id, where: 'the rules check', by, lanes: set.map((l) => l.task) })}`);
       // 2.98: a lane whose build fails (rules.build) is a compile red, said as the compile search says one.
       for (const d of rg.dropped) dropRules(d);
@@ -1902,8 +1936,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         // 2.86 (engines.<x>.knownRedHours, off by default): listed flaky tests a probe found red on the target alone are named to the
         // land script, which may leave them out of its verdict. Never on the target alone; each use is an event naming the probe.
         if (!noLand && a === 0) {
-          const kr = knownRedOf(root, engine, s.cfg);
+          const kr = knownRedOf(root, engine, s.cfg, Date.now(), env);
           const isF = flakyMatcher(s.cfg.flakyTests);
+          if (kr.kept && (opts.knownRed || kr.kept).some((n) => isF(n) && kr.kept.includes(n))) fullRedKeptSay(engine, kr.keptBy, `the land run of ${group.map((l) => l.task).join(', ')} is not told they are known red (STUDIO_LAND_KNOWN_RED)`, id);
           const names = (opts.knownRed || kr.names).filter((n) => isF(n) && kr.names.includes(n));
           if (names.length) {
             knownRedUsed = names;
@@ -2102,7 +2137,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const emitB = (type, status, msg, meta) => { try { emitEvent({ type, agent: by, to: 'director', status, track: `engine:${engine}`, msg: `${L} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine, ...meta } }); } catch {} };
     const save = (failing, extra = {}) => { try { writeJson(baselineFile(root, engine), { at: new Date().toISOString(), target: headOf(repo, target), failing, source: `the full land run of ${L} train ${id}`, ...(base.told ? { told: base.told } : {}), ...extra }); } catch { /* asked again next time */ } };
     const clear = (gone) => { if (!gone.length) return; emitB('engine.full_baseline_cleared', 'ok', `the daily full run no longer fails ${gone.length} test(s) the target was red on: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ', ...' : ''}; removed from the known-red list`, { tests: gone.slice(0, 20) }); log(`[unity-train] ${id}: full-run baseline: ${gone.length} name(s) pass again: ${gone.slice(0, 5).join(', ')}`); };
-    if (r.status === 'pass') { if (!whole) return; targetRedSeen(root, engine, { source: 'the full land run', green: true, all: true, count: false, days: s.cfg.knownRedDays }); if (base.failing.length) { save([], { told: '' }); clear(base.failing); } return; }
+    if (r.status === 'pass') { if (!whole) return; targetRedSeen(root, engine, { source: 'the full land run', green: true, all: true, count: false, days: s.cfg.knownRedDays }); if (base.failing.length) { save([], { told: '' }); clear(base.failing); } if (fullRedOn(env)) { try { const p = readJson(fullLandFile(root, engine)) || {}; delete p.landed; delete p.red; writeJson(fullLandFile(root, engine), p); } catch { /* cleared by the next green */ } } return; }
     const names = r.status === 'red' && !r.compileOnly && Array.isArray(r.failures) ? [...new Set(r.failures)] : [];
     if (!names.length) return;
     const st = Array.isArray(r.stages) ? r.stages.map((x) => x?.name) : [];
@@ -2115,11 +2150,12 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const told = base.told === key;
     save(failing, { told: key });
     clear(gone);
-    if (!told) emitB('engine.full_red_on_target', 'warn', `the daily full land run, on ${target} alone with no branch, is red on ${names.length} test(s): ${names.slice(0, 5).join(', ')}${names.length > 5 ? ', ...' : ''}. They fail on the target itself; no branch is counted against them. A fix task for them is wanted.`, { tests: names.slice(0, 20), failing: failing.slice(0, 50), lanes: [] });
-    const filed = targetRedTask(root, { engine, target, source: 'full-land', tests: failing, why: `the full land run is red on ${names[0]}`, train: id });
-    liftBaseRed(root, engine, { tests: names, at: r.tipRan, head: headOf(repo, target), task: filed?.task, target, train: id, env });
+    const landed = fullRedLanes(root, engine, { repo, tests: failing, env });
+    if (!told) emitB('engine.full_red_on_target', 'warn', `the daily full land run, on ${target} alone with no branch, is red on ${names.length} test(s): ${names.slice(0, 5).join(', ')}${names.length > 5 ? ', ...' : ''}. They fail on the target itself; no branch is counted against them. A fix task for them is wanted.`, { tests: names.slice(0, 20), failing: failing.slice(0, 50), lanes: landed ? landed.lanes.map((x) => x.task) : [] });
+    const filed = targetRedTask(root, { engine, target, source: 'full-land', tests: failing, why: `the full land run is red on ${names[0]}`, train: id, landed });
     // The full-run clock counts as served: the next full run is due after the usual hours.
-    try { const prev = readJson(fullLandFile(root, engine)) || {}; writeJson(fullLandFile(root, engine), { ...prev, at: new Date().toISOString(), id, served: 'red only on the target\'s own tests' }); } catch { /* due again next time */ }
+    try { const prev = readJson(fullLandFile(root, engine)) || {}; writeJson(fullLandFile(root, engine), { ...prev, at: new Date().toISOString(), id, served: 'red only on the target\'s own tests', ...(landed ? { red: { tests: failing, task: filed?.task || null, at: new Date().toISOString(), train: id } } : {}) }); } catch { /* due again next time */ }
+    liftBaseRed(root, engine, { tests: names, at: r.tipRan, head: headOf(repo, target), task: filed?.task, target, train: id, env });
     log(`[unity-train] ${id}: the full run of ${target} alone is red on ${names.slice(0, 5).join(', ')}: known red on the target; nobody is blamed`);
     res.fullRedOnTarget = names.slice(0, 20);
   };
@@ -2145,6 +2181,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     // Old gate builds are pruned (engines.<x>.builds; absent: nothing is touched).
     if (!dryRun) { try { const bc = buildsConfig(engine, { root, env }); if (bc) { const pb = pruneBuilds({ ...bc, root, log }); if (pb?.removed?.length) log(`[unity-train] ${id}: pruned ${pb.removed.length} old build(s) in ${String(bc.dir).split(path.sep).join('/')}; kept ${pb.kept.length}`); } } catch (e) { log(`[unity-train] ${id}: could not prune old builds: ${e.message}`); } }
     const pt = partOf.get(group[0]?.task);
+    if (!dryRun && fullRedOn(env)) { try { const f = fullLandFile(root, engine); const p = readJson(f) || {}; writeJson(f, { ...p, landed: [...(p.landed || []), ...group.map((l) => ({ task: l.task, agent: l.agent || null, head: r.newTip, lane: l.head, from: tip0, at: new Date().toISOString() }))].slice(-50) }); } catch { /* a record only */ } }
     ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}) } });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
     if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
@@ -2240,7 +2277,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const tip = headOf(repo, target);
     const at = new Date().toISOString();
     // 3.20: the check of the target alone was red: the fix task (source blame), one plain line, one page with the quarantine command.
-    const ck = proof === 'check' ? targetCheckSay(root, { engine, target, tests: st.tests, others: st.others || [], lanes: st.group, train: id }) : null;
+    const ck = proof === 'check' ? targetCheckSay(root, { engine, target, tests: st.tests, others: st.others || [], lanes: st.group, train: id, landed: fullRedLanes(root, engine, { repo, tests: st.tests, env }) }) : null;
     if (ck) res.targetCheck = { say: ck.line, tests: st.tests.slice(0, 20), task: ck.task };
     try { withQueue(root, (q) => { for (const e of q) if (st.group.includes(e.task)) e.waitTarget = { target: tip, tests: st.tests.slice(0, 10), train: id, at }; }, engine); } catch { /* they are tried again at the next train */ }
     res.waitTarget = { target: tip, tests: st.tests.slice(0, 20), lanes: st.group.slice() };
