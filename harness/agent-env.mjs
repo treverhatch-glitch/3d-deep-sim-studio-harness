@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEnvFile } from './dotenv.mjs';
-import { roleKey } from './helpers.mjs';
+import { roleKey, isOn } from './helpers.mjs';
 
 const HARNESS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASICS = /^(PATH|Path|PATHEXT|HOME|USER|USERNAME|LOGNAME|SHELL|TERM|COLORTERM|LANG|LANGUAGE|LC_[A-Z]+|TZ|TMP|TEMP|TMPDIR|PWD|SystemRoot|SystemDrive|ComSpec|WINDIR|windir|OS|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|APPDATA|LOCALAPPDATA|USERPROFILE|HOMEDRIVE|HOMEPATH|ProgramFiles|ProgramFiles\(x86\)|ProgramData|CommonProgramFiles|PUBLIC|XDG_[A-Z_]+|DISPLAY|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|ALL_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|REQUESTS_CA_BUNDLE|CI|GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)|EDITOR|VISUAL)$/;
@@ -46,7 +46,7 @@ export function agentEnv({ tool = null, role = null, model = null, agent = null,
   // 2.79.1 (a): a tool from studio/tools.json (harness/tool-registry.mjs) gets exactly the key names its entry lists (keys),
   // never another family's by its model; a proxied one (proxy "vertex") gets the session tag like a vertex session.
   const own = Array.isArray(keys) ? new Set(keys.map(String)) : null;
-  const finish = (o, t) => dropHeld(vertexMapped(keyMapped(nimMapped(o, t, env), { role, agent, tool: t, env, notes }), t === 'vertex' || proxy === 'vertex' ? agent : null));
+  const finish = (o, t) => cleanMapped(dropHeld(vertexMapped(keyMapped(nimMapped(o, t, env), { role, agent, tool: t, env, notes }), t === 'vertex' || proxy === 'vertex' ? agent : null)), t, env);
   if (/^full$/i.test(env.STUDIO_AGENT_ENV || '')) return finish({ ...env, ...extra }, String(tool || '').toLowerCase());
   const pass = new Set([...String(env.STUDIO_AGENT_ENV_PASS || '').split(','), ...String(env[`STUDIO_${roleKey(role)}_ENV`] || '').split(',')].map((s) => s.trim()).filter(Boolean));
   let t = String(tool || '').toLowerCase();
@@ -59,6 +59,50 @@ export function agentEnv({ tool = null, role = null, model = null, agent = null,
     if (BASICS.test(k) || STUDIO.test(k) || pass.has(k) || (toolRe && toolRe.test(k))) out[k] = v;
   }
   return finish({ ...out, ...extra }, t);
+}
+// 3.40 (r2) K4: a claude session under STUDIO_AGENT_CLEAN does not fetch the vendor's hosted connectors.
+const cleanMapped = (out, t, env) => { if (t === 'claude' && agentClean(env)) out.ENABLE_CLAUDEAI_MCP_SERVERS = 'false'; return out; };
+/** 3.40 (r2) K4: STUDIO_AGENT_CLEAN: 'strict', 'on', or null (unset or anything else: off, as before). */
+export const agentClean = (env = process.env) => (/^strict$/i.test(String(env.STUDIO_AGENT_CLEAN || '').trim()) ? 'strict' : isOn(env.STUDIO_AGENT_CLEAN) ? 'on' : null);
+/** A server name as Claude Code writes it in a tool name (mcp__<name>__<tool>). */
+const mcpName = (n) => String(n ?? '').replace(/[^A-Za-z0-9_-]/g, '_');
+/**
+ * The MCP file a clean session is given: the project's .mcp.json when it parses, else an empty one in the state folder.
+ * servers: what the session may hold, the file's servers plus the role's STUDIO_<ROLE>_MCP_ALLOW names.
+ */
+export function cleanMcp({ root, stateDir, role = null, env = process.env }) {
+  const allow = String(env[`STUDIO_${roleKey(role)}_MCP_ALLOW`] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const file = path.join(root, '.mcp.json');
+  try { const m = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers; if (m && typeof m === 'object' && !Array.isArray(m)) return { file, servers: [...Object.keys(m), ...allow] }; } catch {}
+  const empty = path.join(stateDir, 'mcp-empty.json');
+  try { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(empty, '{"mcpServers":{}}\n'); } catch {}
+  return { file: empty, servers: allow };
+}
+/**
+ * K4: what a stream-json log's first record proves: null (not there yet), { unproven } (the first record is not the init
+ * record, or the init line will not parse), or { leaks: [{ name, tools }] }. A tool's server is the longest server the init
+ * lists that its name starts with (mcp__<server>__); a name only starting like an allowed one is not it. A tool of a
+ * server the init does not list, and a listed server that did not fail, count too.
+ */
+export function toolsVerdict(log, allowed = []) {
+  const ok = new Set(allowed.map(mcpName));
+  for (const line of String(log || '').split('\n').slice(0, -1)) {
+    if (!line.trim().startsWith('{')) continue;
+    let o = null;
+    try { o = JSON.parse(line); } catch { if (/"subtype"\s*:\s*"init"/.test(line)) return { unproven: 'its init record would not parse' }; continue; }
+    if (o?.type !== 'system' || o.subtype !== 'init') return { unproven: `its first record (${String(o?.type || 'unknown').slice(0, 30)}) came before any init record` };
+    const listed = (Array.isArray(o.mcp_servers) ? o.mcp_servers : []).map((x) => ({ name: mcpName(x?.name), failed: /^(failed|disabled)$/i.test(String(x?.status || '')) })).filter((x) => x.name);
+    const count = new Map();
+    for (const t of Array.isArray(o.tools) ? o.tools : []) {
+      const rest = /^mcp__(.+)$/.exec(String(t))?.[1];
+      if (!rest) continue;
+      const srv = listed.map((x) => x.name).filter((n) => rest.startsWith(`${n}__`)).sort((a, b) => b.length - a.length)[0] || `${rest.split('__')[0]} (not listed)`;
+      if (!ok.has(srv)) count.set(srv, (count.get(srv) || 0) + 1);
+    }
+    for (const x of listed) if (!x.failed && !ok.has(x.name) && !count.has(x.name)) count.set(x.name, 0);
+    return { leaks: [...count].map(([name, tools]) => ({ name, tools })) };
+  }
+  return null;
 }
 const dropHeld = (out) => { for (const k of Object.keys(out)) if (PROXY_HELD.some((h) => h.toUpperCase() === k.toUpperCase())) delete out[k]; return out; };
 /**

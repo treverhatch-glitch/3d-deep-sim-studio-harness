@@ -329,6 +329,10 @@ npm run studio:status
 - **Launched agents inherit your MCP servers:** turn off any that open a tab per `claude -p` session in the server's own
   settings (Serena: `web_dashboard_open_on_launch: false` in `~/.serena/serena_config.yml`).
 
+- `STUDIO_AGENT_CLEAN=on|strict` (unset: off) launches claude sessions with only the project's MCP servers and checks
+  each session's init record for others (`agent.tools.leak`); `strict` ends such a session before its first tool call.
+  Details: docs/SECURITY.md (Keys and secrets).
+
 ## Plans and quota
 
 ```bash
