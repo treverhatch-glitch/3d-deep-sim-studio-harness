@@ -4,6 +4,23 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.4.2] — 2026-12-08
+A patch on 3.4.1, asked for by the owner the same evening: a dev-mode game speed, and the queue core's shadow
+following the 3.4.1 steps.
+- **Dev speed** (`STUDIO_DEV_SPEED`, off by default). `npm run engine -- speed <1-100|off> --engine <x> --by <name>
+  --why "<text>" [--slip <1-3>]` sets a game speed (a person, the overseer or the Producer; logged). A train's complete
+  batch run is told `STUDIO_GAME_SPEED`; once the land script answers `[game-speed] honoured <n>`, every time figure
+  the harness holds about the Play Mode stage scales by itself: a figure T becomes T x slip / speed, never above T
+  and never under 30 seconds. Recorded times are kept per speed. A by-name step, the owed full run, the target alone,
+  a hand-in probe and a land-ahead run always run at normal speed, so a red found at speed is repeated at normal
+  speed before a lane is blamed. A test the full run finds red after batch runs at speed passed it is a speed miss
+  (`speed_miss`) and its class is pinned to normal speed (`STUDIO_GAME_SPEED_1X`). The Unity template has a helper
+  (`StudioDevSpeed`) so a game's own waits and timeouts scale the same way.
+- **The queue core follows the guilty-lane steps.** The shadow compared nothing while `STUDIO_GUILTY_LANE` was on;
+  the core already took those inputs as data, so the comparison is back and the core's imports are pure. The other
+  four 3.4.1 switches reach the planner only through inputs the shadow already hands on.
+- A land command no longer inherits a `STUDIO_GAME_SPEED` set in the caller's own shell, switch on or off.
+
 ## [3.4.1] — 2026-12-08
 "Hardware-aware trains and early red." On one studio's log half of all land-run hours went to runs that ended red in
 Play Mode, and four fifths of those runs' test minutes came after the first failure was already known. Five parts,
