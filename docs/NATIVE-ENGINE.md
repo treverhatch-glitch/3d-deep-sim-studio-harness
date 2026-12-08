@@ -1074,6 +1074,29 @@ flake and with no quiet retry. Event `engine.land.hung` { test, rule, minutes, l
 `hung: { test, rule, minutes }`. A run that ends by itself is never changed. While a land run is past 1.5 times its
 usual length, `train status` says which test it is on and for how long.
 
+### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, off by default)
+
+When one lane breaks something many tests share, most of the Play run fails in its first minutes and still runs for
+hours. With `STUDIO_STORM_GUARD=on` three things change.
+
+- **The run ends early.** Set `engines.<x>.play.storm` (defaults `{ "fails": 10, "withinMin": 20, "holdsOver": 20 }`;
+  `false` turns it off for that engine) and give the watch a `fail` regex whose group 1 is a test that FAILED, printed
+  as the test ends. An optional `pass` regex, or the `test` regex seeing that test start again, takes a failure back (a
+  retry that passed). Tests are counted by name. At `fails` failed tests within `withinMin` minutes of the watch's first
+  look at the log, the land command is ended as a hung test is. The run is red on the tests that failed so far, never
+  "not run": "ended early: N tests failed in M minutes (storm)". The land result and `engine.land` carry `storm: { fails,
+  minutes }`. The train goes on as after any red. Without `play.watch` or a `fail` regex the rule is off, and the land
+  run says so once.
+- **No own-test holds for fallout.** A red run with more than `holdsOver` failing tests holds no lane for its own tests
+  and marks none to land alone; the train searches for the culprit as when no lane owns a failing test.
+- **`npm run task -- train unalone <ID> --by <name> --why "…" [--engine <x>]`** takes back a land-alone mark the train
+  set. The queue entry says so (`aloneBy: "train"`, written only with the switch on). A mark from `--alone`, the task's
+  record or a decision has no `aloneBy` and is refused, and so is an agent's shell. It never touches a hold. Logged as a
+  decision.
+
+What the land script must do for the first rule: write one line per finished failed test to the watched log while the
+run goes on (Unity's own result file is written only at the end, so it cannot be used).
+
 ## The land's stage report
 
 A land command knows where its time went; the harness didn't. Now it names a file in `STUDIO_LAND_RESULT` and reads

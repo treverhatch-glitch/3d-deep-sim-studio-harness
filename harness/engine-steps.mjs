@@ -54,7 +54,7 @@ const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect
  * name), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name. 3.20 targetCheck:
  * tests no branch is tied to run by name on the target first; red there: 'stop' waits, 'past' (pastOk) quarantines them.
  */
-export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5 } = {}) {
+export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP } = {}) {
   const C = { run: 'complete', lands: true };
   if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
   const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
@@ -70,7 +70,7 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   const flakyOnly = F.length > 0 && F.every((n) => flaky(n)) && !main.compileOnly;
   if (ownTestsRed && results.length === 1 && main.status === 'red' && !main.compileOnly && F.length && left.length > 1) {
     if (owners === undefined) return { step: 'owners', red: main, tests: F };
-    const v = ownVerdict({ tests: F, owners, lanes: left });
+    const v = ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }); // 3.40 (s2): ownCap, play.storm.holdsOver
     const out = hold?.length ? left.filter((t) => hold.includes(t)) : ownTestsRed === 'hold' ? v.leave : [];
     if (out.length) return { step: 'own', lanes: out, tests: F, decided: Boolean(hold?.length), rounds: [left.filter((t) => !out.includes(t))] };
   }

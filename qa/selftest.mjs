@@ -5916,6 +5916,13 @@ if (inShard('selftest-340j')) {
   await selftest340J({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
+// 3.40 (s2) STUDIO_STORM_GUARD: a lost Play run ends early; no own-test holds for fallout; train unalone.
+if (inShard('selftest-340s2')) {
+  const dir = copyRepo();
+  const { selftest340S2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340s2.mjs')).href);
+  await selftest340S2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
 
 // 3.40 (u2): operator basics for the overseer (spin-down, usage line, true silent notice, landing gap, land-run estimate), behind STUDIO_OPS_BASICS.
 if (inShard('selftest-340u2')) {

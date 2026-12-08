@@ -2450,7 +2450,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide', 'shadow'].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide', 'shadow', ...(isOn(process.env.STUDIO_STORM_GUARD) ? ['unalone'] : [])].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
       console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off] | train shadow [--days N]`);
       process.exit(2);
     }
@@ -2592,6 +2592,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // Stop the running train cleanly (harness/train-cancel.mjs). `train cancel --engine <x> --by <name> [--why "…"]`
     // cancels that engine's train (harness/engine-train-control.mjs); the queue is kept, nobody handed back or blamed.
     // 3.30: `train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
+    // 3.40 (s2) STUDIO_STORM_GUARD: `train unalone <ID> --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
+    if (arg1 === 'unalone') {
+      const r = await (await import('./train-hold.mjs')).unaloneLane(mainRoot(), { task: flags._[2], by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
+      (r.ok ? console.log : console.error)(r.message);
+      process.exit(r.ok ? 0 : 1);
+    }
     if (arg1 === 'decide') {
       const r = await (await import('./train-hold.mjs')).decideTrain(mainRoot(), { train: flags._[2], hold: String(typeof flags.hold === 'string' ? flags.hold : '').split(','), restart: Boolean(flags.restart), by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
       (r.ok ? console.log : console.error)(r.message);
