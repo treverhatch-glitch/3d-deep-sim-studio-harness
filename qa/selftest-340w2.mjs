@@ -91,7 +91,7 @@ console.log(JSON.stringify({ probe: say(probe.ok, /Refused/, probe.message), acc
   }
   const cmds = ['probe', 'accept', 'unalone', 'off'];
   const same = Object.keys(BEFORE).every((n) => cmds.every((c) => got[n]?.[c] === BEFORE[n][c]));
-  await guard('3.40 (w2-1) one helper for "a person or the overseer": permission.mjs exports personOrOverseer, its verdict equals probe on\'s and accept-tests\' for ten callers (person, overseer, worker, agent shell, cleared markers, blank markers, overseer under a role, overseer name by another --by, a task pin alone, a task pin with the overseer's name), a pinned session is refused by all four and by --spin, and all four commands answer as they did before (fails before: no helper)', () => [
+  await guard('3.40 (w2-1) one helper for "a person or the overseer": permission.mjs exports personOrOverseer, its verdict equals probe on\'s and accept-tests\' for ten callers (person, overseer, worker, agent shell, cleared markers, blank markers, overseer under a role, overseer name by another --by, a task pin alone, a task pin with the overseer name), a pinned session is refused by all four and by --spin, and all four commands answer as they did before (fails before: no helper)', () => [
     Object.keys(BEFORE).every((n) => got[n]?.helper === got[n]?.probe && got[n]?.helper === got[n]?.accept) && same && got.pin?.spin === 'no' && got.pinOvr?.spin === 'no' && got.person?.spin === 'yes', J(got)]);
   // i1: the helper never says yes where an old copy of the test said no; where it says yes and unalone/--off said no, only the overseer's row.
   const yesWhereNo = Object.keys(BEFORE).filter((n) => got[n]?.helper === 'yes' && cmds.some((c) => BEFORE[n][c] !== 'yes'));
