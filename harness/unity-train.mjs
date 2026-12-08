@@ -290,7 +290,7 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
     }
     // 3.30 (engines.<x>.queueTests): the lane's own changed tests by name with the lanes queued ahead.
-    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), probeWhy: doorV2() ? probeOff(root, engine, { cfg: s.cfg, warn: true }).split('; ')[0] : '', stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }), announce: step }) : null;
+    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s, task), probeWhy: doorV2() ? probeOff(root, engine, { cfg: s.cfg, warn: true }).split('; ')[0] : '', stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }), announce: step }) : null;
     if (qt) {
       // 3.40 (v2), STUDIO_PROVE_TEST: its new test classes without the change (qt.prove): words, event fields, a block refusal.
       const pv = qt.prove ? proveDoor(root, engine, { lane: { task, branch: br, head }, target: s.target, prove: qt.prove }) : null;
@@ -335,17 +335,19 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
 }
 
 /** 3.30: queueTests "play": the door's by-name probe on the land script (lands nothing), only once it honours STUDIO_LAND_PROBE. */
-const doorProbe = (root, engine, s) => (!probeHonoured(root, engine, s.cfg) ? null : (sha, tests, min) => {
+const doorProbe = (root, engine, s, task = null) => (!probeHonoured(root, engine, s.cfg) ? null : (sha, tests, min) => {
   const ref = `${refPrefix(engine)}door-${process.pid}`;
   const tip = headOf(s.repo, s.target);
-  if (git(s.repo, 'update-ref', `refs/heads/${ref}`, sha, '').status !== 0) return { status: 'error', why: `could not make the ref ${ref}` };
+  const ran = (r, hung = false) => { probeRan(root, engine, { r, hung, limitMin: min, cfg: s.cfg, task }); return r; }; // 3.40 (x2)
+  if (git(s.repo, 'update-ref', `refs/heads/${ref}`, sha, '').status !== 0) return ran({ status: 'error', why: `could not make the ref ${ref}` });
   const e = { ...process.env, STUDIO_MAIN_ROOT: root, STUDIO_LAND_PROBE: '1', STUDIO_LAND_RETRY: '1', STUDIO_LAND_RETRY_STAGE: 'play', STUDIO_LAND_RETRY_TESTS: tests.join(';'), STUDIO_LAND_RETRY_TESTS_PLAY: tests.join(';'), ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: unityFilterArg(tests) } : {}) };
   for (const x of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_FULL', 'STUDIO_LAND_PART', 'STUDIO_LAND_VERIFIED', 'STUDIO_RULES_GREEN', 'STUDIO_RULES_MODE', 'STUDIO_PLAY_FILTER']) delete e[x];
   try {
-    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./unity-gate.mjs', import.meta.url)), '--json', '--engine', engine, ...(s.many ? ['--branches', ref] : ['--branch', ref])], { cwd: root, env: e, encoding: 'utf8', windowsHide: true, timeout: min * 60000 });
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./unity-gate.mjs', import.meta.url)), '--json', '--engine', engine, ...(s.many ? ['--branches', ref] : ['--branch', ref])], { cwd: root, env: e, encoding: 'utf8', windowsHide: true, timeout: Math.max(1, Math.round(min * 60000)) }); // 3.40 (x2): a whole number of ms (a fraction threw)
     const why = headOf(s.repo, s.target) !== tip ? `${s.target} moved during a probe that must land nothing: a land script does not honour STUDIO_LAND_PROBE` : '';
-    if (why) { revokeProbe(root, engine, { repo: s.repo, from: tip, to: headOf(s.repo, s.target), why }); return { status: 'error', why }; }
-    try { return JSON.parse(String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop()); } catch { return { status: 'error', why: `the land script gave no result (exit ${r.status ?? r.signal ?? '?'})` }; }
+    if (why) { revokeProbe(root, engine, { repo: s.repo, from: tip, to: headOf(s.repo, s.target), why, task }); return { status: 'error', why }; }
+    const hung = r.error?.code === 'ETIMEDOUT';
+    try { return ran(JSON.parse(String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop()), hung); } catch { return ran({ status: 'error', why: `the land script gave no result (exit ${r.status ?? r.signal ?? '?'})` }, hung); }
   } finally { git(s.repo, 'update-ref', '-d', `refs/heads/${ref}`); }
 });
 
@@ -661,9 +663,45 @@ export function probeHonoured(root, engine = 'unity', cfg = {}) {
   if (j?.revoked) return false;
   return cfg?.landProbe === true || j?.honoured === true;
 }
-const noteProbe = (root, engine, rec) => { try { const j = readJson(probeFile(root, engine)); if (j?.revoked && !rec.revoked) return; if (j?.honoured === rec.honoured && !rec.revoked) return; writeJson(probeFile(root, engine), { ...rec, at: new Date().toISOString() }); } catch { /* a record only */ } };
-/** 3.40 (p): the probe moved the target: revoked; with doorV2 the record keeps the two heads and the moving commit's subject. */
-export const revokeProbe = (root, engine, { repo, from, to, why, train, env = process.env }) => noteProbe(root, engine, { honoured: false, revoked: true, why, ...(train ? { train } : {}), ...(doorV2(env) ? { from, to, subject: out(git(repo, 'log', '-1', '--format=%s', to)) } : {}) });
+const noteProbe = (root, engine, rec) => { try { const j = readJson(probeFile(root, engine)); if (j?.revoked && !rec.revoked) return; if (j?.honoured === rec.honoured && !rec.revoked) return; writeJson(probeFile(root, engine), { ...rec, ...(j?.armed && !rec.revoked ? { armed: j.armed } : {}), at: new Date().toISOString() }); } catch { /* a record only */ } };
+/** 3.40 (p): the probe moved the target: revoked; with doorV2 the record keeps the two heads and the moving commit's subject. 3.40 (x2): of an armed probe, its turn-off (failed). */
+export const revokeProbe = (root, engine, { repo, from, to, why, train, task = null, env = process.env }) => {
+  const rec = { honoured: false, revoked: true, why, ...(train ? { train } : {}), ...(doorV2(env) ? { from, to, subject: out(git(repo, 'log', '-1', '--format=%s', to)) } : {}) };
+  const j = doorV2(env) ? readJson(probeFile(root, engine)) : null;
+  if (j?.armed && !j.revoked) probeAutoOff(root, engine, { kind: 'failed', why: `failed: ${why}`, armed: j.armed, train, task, rec }); else noteProbe(root, engine, rec);
+};
+/**
+ * 3.40 (x2), doorV2: an armed probe (probe on) turns itself off: the record revoked with auto, kind, why and the armed block it
+ * undoes; one warn event to the overseer and a decision record. Nobody is blamed: no lane is touched.
+ */
+function probeAutoOff(root, engine, { kind, why, armed, train = null, task = null, log = null, rec = {} }) {
+  try { writeJson(probeFile(root, engine), { ...rec, honoured: false, revoked: true, auto: true, kind, why, armed, ...(train ? { train } : {}), ...(task ? { task } : {}), at: new Date().toISOString() }); } catch { return; }
+  const msg = `The ${engine} Play Mode probe turned itself off (${why}); it undoes ${armed.by}'s probe on of ${String(armed.at || '').slice(0, 16)} ("${armed.why}"). Nobody is blamed. Back on: npm run engine -- probe on --engine ${engine} --by <name> --why "<text>" (a person or the overseer).`;
+  try { log?.(msg); emitEvent({ type: `task.train.${engine}.probe_auto_off`, agent: `${engine}-train`, to: 'overseer', status: 'warn', msg: msg.slice(0, 600), meta: { engine, kind, why: why.slice(0, 300), armedBy: armed.by, armedWhy: armed.why, armedAt: armed.at || null, ...(train ? { train } : {}), ...(task ? { task } : {}) } }); } catch { /* the record says it */ }
+  logDecision({ action: 'engine probe auto-off', subject: `${engine} Play Mode probe`, by: `${engine}-train`, as: 'agent', why, evidence: `armed by ${armed.by} at ${String(armed.at || '').slice(0, 16)}: ${armed.why}`, root });
+}
+/**
+ * 3.40 (x2), doorV2: one probe run (STUDIO_LAND_PROBE=1, tests by name) of an armed probe. Clean (a verdict: pass, or red with
+ * named tests; shown honoured; the target did not move) ends its trial and resets the count; failed (no verdict) or hung (past its
+ * limit) turns it off on trial, after it engines.<x>.play.probeOffAfter (3) in a row. A run that never ran counts for nothing.
+ */
+export function probeRan(root, engine, { r, hung = false, limitMin = null, cfg = {}, train = null, task = null, log = null, env = process.env } = {}) {
+  try {
+    const j = doorV2(env) ? readJson(probeFile(root, engine)) : null;
+    const a = j?.armed;
+    if (!a || j.revoked || !r || r.reused || ['not-run', 'refused', 'killed', 'cancelled', 'skipped', 'conflict', 'rules-dropped'].includes(r.status) && !hung) return;
+    const verdict = r.status === 'pass' || (r.status === 'red' && r.failures?.length > 0);
+    const shown = r.probeAck || cfg?.landProbe === true;
+    const kind = hung || r.timedOut ? 'hung' : verdict && shown ? 'clean' : 'failed';
+    if (kind === 'clean') { if (!a.passedAt || a.inRow) writeJson(probeFile(root, engine), { ...j, armed: { ...a, passedAt: a.passedAt || new Date().toISOString(), inRow: 0 } }); return; }
+    const n = Number.isInteger(cfg?.play?.probeOffAfter) && cfg.play.probeOffAfter >= 1 ? cfg.play.probeOffAfter : 3;
+    const inRow = (a.inRow || 0) + 1;
+    if (a.passedAt && inRow < n) { writeJson(probeFile(root, engine), { ...j, armed: { ...a, inRow } }); return; }
+    const said = `${r.status}${r.code !== undefined && r.code !== null ? `, exit ${r.code}` : ''}: ${String(r.why || '').split('\n')[0].slice(0, 200)}`;
+    const seen = kind === 'hung' ? `ran past its time limit${limitMin ? ` of ${Math.round(limitMin * 100) / 100} min` : ''} (${said})` : verdict ? `${r.status === 'pass' ? 'passed' : 'was red'} but did not show it honours STUDIO_LAND_PROBE (no "[land-probe] honoured")` : `gave no verdict (${said})`;
+    probeAutoOff(root, engine, { kind, why: `${kind}: ${a.passedAt ? `${inRow} failed or hung probe runs in a row (engines.${engine}.play.probeOffAfter ${n}); the last ` : 'on trial, the probe run '}${seen}`, armed: a, train, task, log });
+  } catch { /* a record only */ }
+}
 const probeOffFile = engineFileOf('probe-off.json', 'train');
 /**
  * 3.40 (p), doorV2: while the probe is revoked (or, with queueTests "play", not shown honoured yet) one line: since when,
@@ -692,10 +730,12 @@ export function probeOn(root, { engine = 'unity', by = '', why = '', env = proce
   if (no) return { ok: false, message: no };
   const j = readJson(probeFile(root, engine));
   if (!j?.revoked) return { ok: true, message: `The ${engine} Play Mode probe is not revoked: nothing to turn on.` };
-  fs.rmSync(probeFile(root, engine), { force: true }); fs.rmSync(probeOffFile(root, engine), { force: true });
+  // 3.40 (x2): with doorV2 the switch-on is kept (armed) and on trial until one probe run ends cleanly.
+  if (doorV2(env)) writeJson(probeFile(root, engine), { armed: { by: who, why: reason, at: new Date().toISOString() }, at: new Date().toISOString() }); else fs.rmSync(probeFile(root, engine), { force: true });
+  fs.rmSync(probeOffFile(root, engine), { force: true });
   logDecision({ action: 'engine probe on', subject: `${engine} Play Mode probe`, by: who, as: asCaller(null, env), why: reason, evidence: `revoked ${String(j.at || '').slice(0, 16)}: ${j.why || ''}`, root });
   try { emitEvent({ type: `task.train.${engine}.probe_on`, agent: who, to: 'producer', msg: `${who} turned the ${engine} Play Mode probe back on: ${reason}`.slice(0, 600), meta: { engine, revokedAt: j.at || null } }); } catch { /* the decision log has it */ }
-  return { ok: true, message: `The ${engine} Play Mode probe's revoke is cleared (logged as a decision). The next probe has to show it honours STUDIO_LAND_PROBE again before by-name steps use it.` };
+  return { ok: true, message: `The ${engine} Play Mode probe's revoke is cleared (logged as a decision). The next probe has to show it honours STUDIO_LAND_PROBE again before by-name steps use it.${doorV2(env) ? ' It is on trial: a probe run that fails or hangs before one ends cleanly turns it off again by itself (docs/NATIVE-ENGINE.md).' : ''}` };
 }
 
 const greenFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-green.json`);
@@ -2015,6 +2055,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         log(`[unity-train] ${id}: STOP: ${r.why}; nobody is blamed, the lanes stay queued; by-name steps are off for ${engine} until .studio/train/${engine}-probe.json is cleared`);
         ev('probe_moved_target', id, `${r.why}. Nobody is blamed; the lanes stay queued; by-name steps are off until a person clears .studio/train/${engine}-probe.json (docs/NATIVE-ENGINE.md)`, { agent: by, to: 'producer', status: 'blocked', meta: { from: tip, to: now, lanes: group.map((l) => l.task) } });
       } else if (r.probeAck) noteProbe(root, engine, { honoured: true, train: id });
+      if (now === tip && opts.retry?.tests?.length) probeRan(root, engine, { r, limitMin: nameRun ? nameMin : null, cfg: s.cfg, train: id, log: (m) => log(`[unity-train] ${id}: ${m}`), env });
     }
     if (knownRedUsed) r = { ...r, knownRed: knownRedUsed };
     if (tested && !r.compileOnly && !knownRedUsed) r = { ...r, tested };
@@ -2236,7 +2277,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         const g0 = tree ? greenHas(root, engine, { tree, target: tip, kind }) : null;
         if (g0) return Promise.resolve({ status: 'pass', ok: true, reused: g0, failures: [] });
         const ref = `${UNITY_REF_PREFIX}${id}-g${k + 1}`;
-        if (git(repo, 'update-ref', `refs/heads/${ref}`, c.head, '').status !== 0) return Promise.resolve(null);
+        if (git(repo, 'update-ref', `refs/heads/${ref}`, c.head, '').status !== 0) { probeRan(root, engine, { r: { status: 'error', why: `could not make the ref ${ref}` }, cfg: s.cfg, train: id, env }); return Promise.resolve(null); }
         refs.push(ref);
         const e = { ...env, STUDIO_MAIN_ROOT: root, STUDIO_GATE_PRIORITY: 'landing', STUDIO_LAND_PROBE: '1', STUDIO_LAND_RETRY: '1', STUDIO_HEAVY_WAIT_MIN: String(Math.min(num(env.STUDIO_HEAVY_WAIT_MIN, 2), 2)), ...(stage ? { STUDIO_LAND_RETRY_STAGE: stage } : {}), ...(tests.length ? { STUDIO_LAND_RETRY_TESTS: tests.join(';') } : {}), ...(firstRun?.play?.mode ? { STUDIO_PLAY_MODE: firstRun.play.mode } : {}), ...quarantineEnv(root, engine, qNames(), tests.length > 0) };
         for (const x of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_FULL', 'STUDIO_LAND_PART', 'STUDIO_RULES_GREEN', 'STUDIO_RULES_MODE', 'STUDIO_HEAVY_HELD', 'STUDIO_EDITOR_SERVICE', 'STUDIO_EDITOR_SERVICE_CLI', 'STUDIO_PLAY_FILTER', 'STUDIO_UNITY_PLAYMODE_ARGS']) delete e[x];
@@ -2253,6 +2294,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         return { moved: now, why };
       }
       return { results: rs.map((r) => {
+        if (r) probeRan(root, engine, { r, cfg: s.cfg, train: id, log: (m) => log(`[unity-train] ${id}: ${m}`), env });
         if (!r || !['pass', 'red'].includes(r.status)) { if (r) log(`[unity-train] ${id}: gate ${r.gate || '?'} gave no answer (${r.status}: ${String(r.why || '').split('\n')[0]}); that step runs again on one gate`); return null; }
         if (r.status === 'pass' && !r.reused && r.tree) noteGreen(root, engine, { tree: r.tree, target: tip, kind: r.kind, train: id });
         if (r.probeAck) noteProbe(root, engine, { honoured: true, train: id });

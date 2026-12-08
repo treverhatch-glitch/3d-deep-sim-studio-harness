@@ -5964,6 +5964,14 @@ if (inShard('selftest-340w2')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (x2): engine probe on guards itself: who, the reason, the trial, the automatic turn-off (STUDIO_DOOR_V2).
+if (inShard('selftest-340x2')) {
+  const dir = copyRepo();
+  const { selftest340X2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340x2.mjs')).href);
+  await selftest340X2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

@@ -896,6 +896,24 @@ another, and a test that fails whenever a branch moves a pinned commit was found
     named in `studio/overseer.json` with `STUDIO_LOCK_OWNER` set to that name. Any other agent shell is refused. It is
     logged as a decision (event `task.train.<x>.probe_on`). The next probe has to show it honours `STUDIO_LAND_PROBE`
     again, as before. When a probe is revoked does not change.
+  - `probe on` guards itself. No owner key or signature is asked for. A crew agent, an agent shell with its marker
+    variables cleared, and a shell with a task pin are refused. `--why` is required; who, why and when are kept in the
+    probe record (`armed`) as well as in the decision log.
+  - After `probe on` the probe is on trial. A probe run is a run the harness starts with `STUDIO_LAND_PROBE=1` for
+    tests by name: the hand-in check's probe, and the train's by-name runs (steps on lanes, the run of the target alone
+    by name, the two steps on two gates). The daily full run and the land run ahead on gate 2 are not probe runs.
+  - A probe run ends cleanly when it gives a verdict (green, or red with named tests) inside its time limit, shows it
+    honours `STUDIO_LAND_PROBE` (or `landProbe: true`), and the target does not move. A red with named tests is the
+    probe working, never a failure. One clean run ends the trial (`armed.passedAt`).
+  - A run fails when it gives no verdict: an error, no result line, a ref that could not be made, not shown honoured,
+    or the target moved. It hangs when it runs past its time limit (the hand-in's `queueCompileMaxMin`, or a by-name
+    step's `byNameMin`). A run that never started (refused, not run, killed from outside, cancelled) counts for nothing.
+  - On trial, one failed or hung run turns the probe off by itself. After the trial it takes
+    `engines.<x>.play.probeOffAfter` failed or hung runs in a row (default 3, a whole number from 1); a clean run resets
+    the count (`armed.inRow`). The record is revoked with `auto: true`, `kind` (`failed` or `hung`), a why that says what
+    was seen, and the `armed` block it undoes. One warn event to the overseer (`task.train.<x>.probe_auto_off`), a line
+    in the train log when a train runs, and a decision record (`engine probe auto-off`, by `<x>-train`). Nobody is
+    blamed: no lane is held, handed back or marked because of it. Only `probe on` by a person or the overseer clears it.
   - To judge engine tests a studio sets `queueTests: "play"`, `rules.byName.paths`, and a land script that honours
     `STUDIO_LAND_PROBE=1` (or `landProbe: true`).
 - **A lane's new tests must fail without its change (3.40, `STUDIO_PROVE_TEST`, default off).** A test that passes with
