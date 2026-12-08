@@ -8,7 +8,8 @@
  *   sameTree     3.40 (j): whether a by-name landing retry would land the tree a complete run tested
  * harness/unity-train.mjs runs the steps; qa/selftest-286b.mjs, -296b, -320t and -330t check them directly.
  */
-import { PLAY_FILTER_SAFE } from './engine-rules.mjs';
+/** The characters a Play Mode filter may hold (it reaches a command line); anything else runs the stage in full. Here so the queue core imports nothing impure (harness/engine-rules.mjs re-exports it). */
+export const PLAY_FILTER_SAFE = /^[A-Za-z0-9_.;|~=!()* -]+$/;
 /** The failing tests a retry can be told to re-run: the names when every one is safe on a command line (PLAY_FILTER_SAFE, no ";", 50 at most), else null (the whole land runs again). */
 export function retryNames(failures = []) {
   const names = [...new Set((Array.isArray(failures) ? failures : []).map((x) => String(x || '').trim()).filter(Boolean))];
