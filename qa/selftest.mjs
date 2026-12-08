@@ -5972,6 +5972,14 @@ if (inShard('selftest-340x2')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.41 (b): after a red only a lane a run proved guilty leaves; combination and flaky by a written rule (STUDIO_GUILTY_LANE).
+if (inShard('selftest-341b')) {
+  const dir = copyRepo();
+  const { selftest341B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341b.mjs')).href);
+  await selftest341B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
