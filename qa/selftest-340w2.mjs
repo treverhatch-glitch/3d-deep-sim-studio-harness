@@ -20,7 +20,8 @@ const BEFORE = {
   blank: { probe: 'yes', accept: 'yes', unalone: 'yes', off: 'yes' },
   roleOvr: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' },
   otherBy: { probe: 'no', accept: 'no', unalone: 'yes', off: 'no' },
-  pin: { probe: 'yes', accept: 'yes', unalone: 'yes', off: 'yes' },
+  pin: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' }, // a pinned session is an agent (since the follow-up; was yes in all four)
+  pinOvr: { probe: 'no', accept: 'no', unalone: 'no', off: 'no' },
 };
 
 export async function selftest340W2({ dir, run, report, tmpRoot }) {
@@ -53,7 +54,7 @@ const perm = await import(${url('harness/permission.mjs')});
 const { probeOn } = await import(${url('harness/unity-train.mjs')});
 const { acceptUnproven } = await import(${url('harness/queue-compile.mjs')});
 const { unaloneLane } = await import(${url('harness/train-hold.mjs')});
-const { winddownOff, SPIN_FILE } = await import(${url('harness/winddown.mjs')});
+const { winddownOff, winddownSpin, SPIN_FILE } = await import(${url('harness/winddown.mjs')});
 const put = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
 const env = process.env; const why = 'matrix';
 const say = (ok, no, text) => (ok ? 'yes' : no.test(String(text)) ? 'no' : 'other: ' + String(text).slice(0, 120));
@@ -64,8 +65,11 @@ put(path.join(R, '.studio/train/unity-queue.json'), JSON.stringify([{ task: 'T-1
 const un = await unaloneLane(R, { task: 'T-1', engine: 'unity', by, why, env: { ...env, STUDIO_STORM_GUARD: 'on' } });
 put(SPIN_FILE(), JSON.stringify({ at: new Date().toISOString(), by: 'x', why: 'matrix' }));
 const off = await winddownOff({ by, permission: '', env });
+fs.rmSync(SPIN_FILE(), { force: true });
+const sp = await winddownSpin({ by, why, env });
+fs.rmSync(SPIN_FILE(), { force: true });
 const h = typeof perm.personOrOverseer === 'function' ? (perm.personOrOverseer({ by, env, overseer: 'ovr', what: 'x' }) ? 'no' : 'yes') : 'none';
-console.log(JSON.stringify({ probe: say(probe.ok, /Refused/, probe.message), accept: say(accept.ok, /Refused/, accept.message), unalone: say(un.ok, /Only a person in their own terminal/, un.message), off: say(off.code === 0 && !fs.existsSync(SPIN_FILE()), /Refused|Say who/, off.text), helper: h }));
+console.log(JSON.stringify({ probe: say(probe.ok, /Refused/, probe.message), accept: say(accept.ok, /Refused/, accept.message), unalone: say(un.ok, /Only a person in their own terminal/, un.message), off: say(off.code === 0 && !fs.existsSync(SPIN_FILE()), /Refused|Say who/, off.text), helper: h, spin: sp.code === 0 ? 'yes' : 'no' }));
 `);
   const ROWS = {
     person: [{}, 'pat'],
@@ -77,17 +81,18 @@ console.log(JSON.stringify({ probe: say(probe.ok, /Refused/, probe.message), acc
     roleOvr: [{ STUDIO_ROLE: 'builder', STUDIO_LOCK_OWNER: 'ovr' }, 'ovr'],
     otherBy: [{ STUDIO_LOCK_OWNER: 'ovr' }, 'pat'],
     pin: [{ STUDIO_TASK_PIN: 'T-1' }, 'pat'],
+    pinOvr: [{ STUDIO_TASK_PIN: 'T-1', STUDIO_LOCK_OWNER: 'ovr' }, 'ovr'],
   };
   const got = {};
   for (const [name, [env, by]] of Object.entries(ROWS)) {
-    const r = run(dir, `node "${matrixScript}" "${R}" ${by}`, { ...base, ...env });
+    const r = run(dir, `node "${matrixScript}" "${R}" ${by}`, { ...base, STUDIO_OPS_BASICS: 'on', ...env });
     try { got[name] = JSON.parse(out(r).trim().split('\n').pop()); } catch { got[name] = { error: out(r).slice(-300) }; }
     console.log(`[w2] matrix ${name}: ${J(got[name])}`);
   }
   const cmds = ['probe', 'accept', 'unalone', 'off'];
   const same = Object.keys(BEFORE).every((n) => cmds.every((c) => got[n]?.[c] === BEFORE[n][c]));
-  await guard('3.40 (w2-1) one helper for "a person or the overseer": permission.mjs exports personOrOverseer, its verdict equals probe on\'s and accept-tests\' for nine callers (person, overseer, worker, agent shell, cleared markers, blank markers, overseer under a role, overseer name by another --by, task pin), and all four commands answer as they did before (fails before: no helper)', () => [
-    Object.keys(BEFORE).every((n) => got[n]?.helper === got[n]?.probe && got[n]?.helper === got[n]?.accept) && same, J(got)]);
+  await guard('3.40 (w2-1) one helper for "a person or the overseer": permission.mjs exports personOrOverseer, its verdict equals probe on\'s and accept-tests\' for ten callers (person, overseer, worker, agent shell, cleared markers, blank markers, overseer under a role, overseer name by another --by, a task pin alone, a task pin with the overseer's name), a pinned session is refused by all four and by --spin, and all four commands answer as they did before (fails before: no helper)', () => [
+    Object.keys(BEFORE).every((n) => got[n]?.helper === got[n]?.probe && got[n]?.helper === got[n]?.accept) && same && got.pin?.spin === 'no' && got.pinOvr?.spin === 'no' && got.person?.spin === 'yes', J(got)]);
   // i1: the helper never says yes where an old copy of the test said no; where it says yes and unalone/--off said no, only the overseer's row.
   const yesWhereNo = Object.keys(BEFORE).filter((n) => got[n]?.helper === 'yes' && cmds.some((c) => BEFORE[n][c] !== 'yes'));
   await guard('3.40 (w2-i1) ADVERSARIAL: the helper says yes only where probe on and accept-tests said yes before; where --off said no and it says yes is the overseer row only, as before (those two commands keep their own rules); no command answers yes where it answered no', () => [
