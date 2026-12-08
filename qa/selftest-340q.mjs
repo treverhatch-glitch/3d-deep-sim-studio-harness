@@ -52,6 +52,7 @@ export async function selftest340Q({ dir, report, tmpRoot }) {
 const tm = await import(${u('harness/task.mjs')});
 const th = await import(${u('harness/task-hold.mjs')});
 const { readRecentEvents } = await import(${u('harness/event.mjs')});
+const er = await import(${u('harness/engine-rules.mjs')});
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' }).stdout.trim();
 const cases = ${JSON.stringify(cases)};
 const res = {};
@@ -62,7 +63,9 @@ for (const c of cases) {
   const head = git(repo || '.', 'rev-parse', 'HEAD');
   const deps = tm.trainDeps({ markDoneRunning: async () => {}, clearDoneRunning: async () => {} }, { forDone: true });
   const t0 = Date.now();
-  const close = deps.close({ task: t.id, agent: 'builder-x', head, note: '' }, { train: 'tr-' + c.name, head, record: null, ...(repo ? { repo, target: 'main' } : {}) });
+  // An engine train with an engine record passes its rules check's checkout, as unity-train.mjs's close does.
+  const checkout = c.engine ? { engine: c.engine, cfg: er.rulesConfig(c.engine, { repo, ref: 'main' }) || {}, make: er.rulesCheckout, remove: er.removeCheckout } : undefined;
+  const close = deps.close({ task: t.id, agent: 'builder-x', head, note: '' }, { train: 'tr-' + c.name, head, record: null, ...(repo ? { repo, target: 'main', checkout } : {}) });
   const q = tm.parseNextQueue();
   const where = q.done.some((x) => x.id === t.id) ? 'done' : q.backlog.some((x) => x.id === t.id) ? 'backlog' : q.inProgress.some((x) => x.id === t.id) ? 'in-progress' : 'gone';
   const evs = readRecentEvents(50000).filter((e) => e.task === t.id);
@@ -167,6 +170,23 @@ console.log(JSON.stringify({ done: q.done.some((t) => t.id === ${JSON.stringify(
     const r = lands([{ name: 'redcond', cmd: FAIL }, { name: 'plain' }], ON);
     await guard('3.40 (q-d-i3) a failing done-condition never marks the landing red and never holds or drops another lane: both lanes of one train close ok (landed), the plain one closes, the failing one stays open, and no drop, hold or close_failed event is written (fails on 3.3x: the failing one closed)', () => [
       r.redcond?.close?.ok === true && r.plain?.close?.ok === true && r.plain.where === 'done' && r.redcond.where === 'backlog' && r.redcond.other === 0 && r.plain.other === 0,
+      JSON.stringify(r)]);
+  }
+  {
+    // d6: an engine whose rules.paths names one folder: its done-condition sees the rules check's sparse checkout.
+    const E2 = path.join(tmpRoot, `340q-engine2-${process.pid}`);
+    fs.mkdirSync(E2, { recursive: true });
+    g(E2, 'init', '-q', '-b', 'main'); write(E2, 'Assets/Rules/rule.txt', 'r\n'); write(E2, 'Other/outside.txt', 'o\n'); g(E2, 'add', '-A'); g(E2, 'commit', '-qm', 'engine', '--no-verify');
+    write(S, 'studio/game.json', `${JSON.stringify({ engines: { eng: { folder: E2, rules: { test: 'node -e "process.exit(0)"', paths: ['Assets/Rules'] } } } }, null, 2)}\n`);
+    const has = (f) => `require('fs').existsSync('${f}')`;
+    const r = lands([{ name: 'sparse', repo: E2, engine: 'eng', cmd: `node -e "process.exit(${has('Assets/Rules/rule.txt')} && !${has('Other/outside.txt')} ? 0 : 1)"` }, { name: 'outside', repo: E2, engine: 'eng', cmd: `node -e "process.exit(${has('Other/outside.txt')} ? 0 : 1)"` }], ON);
+    write(S, 'studio/game.json', `${JSON.stringify({}, null, 2)}\n`);
+    try { fs.rmSync(E2, { recursive: true, force: true }); } catch { /* the sweep takes it */ }
+    const ut = fs.readFileSync(path.join(S, 'harness', 'unity-train.mjs'), 'utf8');
+    const sp = r.sparse || {};
+    const o = r.outside || {};
+    await guard('3.40 (q-d6) an engine with rules.paths: the done-condition runs in the rules check\'s sparse checkout of the landed head: the folder rules.paths names is there and a file outside it is not (that condition passes and closes the task); a condition that needs the outside file fails as "exited with 1", not as a pass and not as "could not run" and the engine train\'s close passes its rules config and rulesCheckout (fails before: a full checkout, both inverted)', () => [
+      /deps\.close\(lane, \{[^}]*checkout: \{ engine, cfg: rcfg \|\| \{\}, make: rulesCheckout, remove: removeCheckout \}/.test(ut) && sp.where === 'done' && sp.pass?.[0]?.head === sp.head && o.where === 'backlog' && o.done === 0 && o.failed?.length === 1 && o.failed[0].meta?.couldNotRun === false && /exited with 1/.test(String(o.failed[0].meta?.why)),
       JSON.stringify(r)]);
   }
   try { fs.rmSync(E, { recursive: true, force: true }); } catch { /* the sweep takes it */ }

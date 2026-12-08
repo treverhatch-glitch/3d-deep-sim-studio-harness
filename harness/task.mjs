@@ -1173,7 +1173,7 @@ function sliceLanded(taskId, agent, { train, lock, why, quiet = false }) {
  * main now contains. The board move, claim, events and follow-ups are task done's; its checks ran in the train's lane
  * check (trainCheck) and the train's verify. Returns the task, null (not on the board) or { error, message }.
  */
-export function closeTrainTask(taskId, agent, { train, head, laneHead, record = null, note = '', repo = null, target: landTarget = null } = {}) {
+export function closeTrainTask(taskId, agent, { train, head, laneHead, record = null, note = '', repo = null, target: landTarget = null, checkout = null } = {}) {
   const lock = lockStatus(`task:${taskId}`);
   if (lock.locked && lock.lock.owner !== agent) return { error: 'locked', message: `${taskId} is claimed by ${lock.lock.owner} now, not ${agent}` };
   const root = mainRoot();
@@ -1196,7 +1196,7 @@ export function closeTrainTask(taskId, agent, { train, head, laneHead, record = 
   // open parts of a split or the slice mark make it a slice; --final closes it with the open items in the note.
   const keep = landingKeepsOpen(taskId, { done: new Set(parseNextQueue().done.map((t) => t.id)) });
   if (keep) return sliceLanded(taskId, agent, { train, lock, why: keep });
-  const dc = doneConditionAt(taskId, agent, { repo: gitRoot, head, train });
+  const dc = doneConditionAt(taskId, agent, { repo: gitRoot, head, train, checkout });
   if (dc && !dc.ok) return sliceLanded(taskId, agent, { train, lock, why: 'done-condition failing', quiet: true });
   note = [note, finalNote(taskId)].filter(Boolean).join('; ');
   let r = {};
@@ -1216,11 +1216,11 @@ export function closeTrainTask(taskId, agent, { train, head, laneHead, record = 
  * (none, or the switch off) or runDoneCondition's result, after its one event (task.done_condition, or .failed to the
  * producer, which keeps the task "landed, done-condition failing"). The landing itself is never touched.
  */
-function doneConditionAt(taskId, agent, { repo = mainRoot(), head = null, train = null } = {}) {
+function doneConditionAt(taskId, agent, { repo = mainRoot(), head = null, train = null, checkout = null } = {}) {
   const cmd = readHolds()[taskId]?.doneWhen?.cmd;
   if (!cmd || !doneGateOn()) return null;
   const at = head || spawnSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: repo, encoding: 'utf8' }).stdout.trim();
-  const r = runDoneCondition(cmd, { repo, head: at, label: `done-when ${taskId}` });
+  const r = runDoneCondition(cmd, { repo, head: at, checkout, label: `done-when ${taskId}` });
   const on = `${String(at).slice(0, 8)}${train ? ` (train ${train})` : ''}`;
   setHold(taskId, { doneFailing: r.ok ? null : { head: at, why: r.why, at: new Date().toISOString() } });
   if (r.ok) emitEvent({ type: 'task.done_condition', agent: agent || 'harness', task: taskId, status: 'ok', msg: `${taskId}: its done-condition passed on ${on} in ${r.seconds}s`, meta: { pass: true, seconds: r.seconds, head: at, cmd, train } });
@@ -1385,7 +1385,7 @@ export function engineHalfOpen(taskId, root = mainRoot()) {
 export function trainDeps(busyMod, { forDone = false } = {}) {
   return {
     close: (lane, ctx) => {
-      const t = closeTrainTask(lane.task, lane.agent, { train: ctx.train, head: ctx.head, laneHead: lane.head, record: ctx.record, note: lane.note || '', repo: ctx.repo || null, target: ctx.target || null });
+      const t = closeTrainTask(lane.task, lane.agent, { train: ctx.train, head: ctx.head, laneHead: lane.head, record: ctx.record, note: lane.note || '', repo: ctx.repo || null, target: ctx.target || null, checkout: ctx.checkout || null });
       if (t?.halfLanded) return { ok: true, half: true }; // 2.83: its engine half is still to land: the task stays open
       if (t?.sliceLanded) return { ok: true, half: true }; // 2.90 (f): one slice landed; the task is ready for the next
       return t?.error ? { ok: false, message: t.message } : t ? { ok: true, target: t } : { ok: false, message: `${lane.task} is not on the board` };

@@ -474,6 +474,8 @@ one test). Set it when the task is filed (`npm run task -- add "…" --done-when
   passed. That is a fresh checkout of the landed head, never a working folder: the studio's branch after the lane merged,
   or the engine target's head after an engine train landed it. It runs under the heavy admission, with a time limit of
   `STUDIO_DONE_GATE_MIN` minutes (default 10: it is meant to be a short check; the train's verify is the long one).
+- An engine task's done-condition runs in the same checkout as the engine's rules check: when `rules.paths` is set, it
+  sees only what the rules check sees (those folders), not the whole engine repository.
 - Pass: the task closes as before, plus one `task.done_condition` event (the seconds and the head it ran on).
 - Fail, time-out, no such command, no slot: the task stays open as "landed, done-condition failing" (`task list`,
   `task show`), back in the backlog with its claim freed, and one `task.done_condition.failed` event goes to the Producer

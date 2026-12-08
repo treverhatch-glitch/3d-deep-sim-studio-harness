@@ -2005,7 +2005,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const afterJobs = [];
   const close = (group, r) => {
     for (const lane of group) {
-      const c = deps.close ? deps.close(lane, { train: id, head: r.newTip, repo, target }) : { ok: true };
+      // 3.40 (q): a task's done-condition is checked out as the rules check is (rcfg: rules.paths makes it sparse).
+      const c = deps.close ? deps.close(lane, { train: id, head: r.newTip, repo, target, checkout: { engine, cfg: rcfg || {}, make: rulesCheckout, remove: removeCheckout } }) : { ok: true };
       if (c?.ok === false) { ev('close_failed', id, `${lane.task} landed but couldn't be closed: ${c.message}`, { task: lane.task, agent: by, to: 'producer', status: 'warn' }); res.unclosed = [...(res.unclosed || []), { task: lane.task, why: c.message }]; }
       try { dequeueUnity(root, lane.task, engine); } catch {}
       if (!dryRun) editHandbacks(root, engine, (h) => { delete h[lane.task]; });

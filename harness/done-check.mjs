@@ -976,22 +976,23 @@ const doneGateMin = (env = process.env) => (Number(env.STUDIO_DONE_GATE_MIN) > 0
 
 /**
  * Run a done-condition on a landed head: a detached checkout of `head` in `repo` (no folder's uncommitted files), under
- * the heavy admission, with its time limit. { ok, couldNotRun, why, seconds, head, first, last }; "could not run"
- * (no checkout, no slot, time-out, no such command) is never a pass. Never throws.
+ * the heavy admission, with its time limit. An engine train passes `checkout` { engine, cfg, make, remove }: its rules
+ * check's (engine-rules.mjs rulesCheckout: sparse with rules.paths). { ok, couldNotRun, why, seconds, head, first, last };
+ * "could not run" (no checkout, no slot, time-out, no such command) is never a pass. Never throws.
  */
-export function runDoneCondition(cmd, { repo, head, root = mainRoot(), label = 'done-when', env = process.env } = {}) {
+export function runDoneCondition(cmd, { repo, head, checkout = null, root = mainRoot(), label = 'done-when', env = process.env } = {}) {
   const t0 = Date.now();
   const min = doneGateMin(env);
   const res = (ok, couldNotRun, why, text = '') => {
     const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     return { ok, couldNotRun, why, seconds: Math.round((Date.now() - t0) / 100) / 10, head, first: (lines[0] || '').slice(0, 300), last: (lines.at(-1) || '').slice(0, 300) };
   };
-  const g = (...a) => spawnSync('git', a, { windowsHide: true, cwd: repo, encoding: 'utf8' });
   let dir = '';
   try {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-done-when-'));
-    const wt = g('worktree', 'add', '--detach', '--quiet', dir, String(head || ''));
-    if (!head || wt.status !== 0) return res(false, true, `could not run: no checkout of ${String(head).slice(0, 8)} (${String(wt.stderr || '').trim().slice(0, 200)})`);
+    const co = !head ? { ok: false, why: 'no head' } : checkout ? checkout.make({ repo, sha: head, dir, cfg: checkout.cfg, env, engine: checkout.engine })
+      : ((w) => (w.status === 0 ? { ok: true } : { ok: false, why: String(w.stderr || '').trim().slice(0, 200) }))(spawnSync('git', ['worktree', 'add', '--detach', '--quiet', dir, head], { windowsHide: true, cwd: repo, encoding: 'utf8' }));
+    if (!co.ok) return res(false, true, `could not run: no checkout of ${String(head).slice(0, 8)} (${co.why})`);
     const clean = { ...env };
     for (const k of SECRETS) delete clean[k];
     const r = withHeavy(root, label, () => runLimitedSync(cmd, { timeoutMs: Math.round(min * 60000), cwd: dir, env: clean, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }), { waitMin: min });
@@ -1003,7 +1004,9 @@ export function runDoneCondition(cmd, { repo, head, root = mainRoot(), label = '
   } catch (e) {
     return res(false, true, `could not run: ${e.code === 'HEAVY_BUSY' ? 'no heavy slot within the time limit' : e.message}`);
   } finally {
-    if (dir) { g('worktree', 'remove', '--force', dir); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the temp sweep */ } g('worktree', 'prune'); }
+    const rm = (...a) => spawnSync('git', a, { windowsHide: true, cwd: repo });
+    if (dir && checkout) checkout.remove(repo, dir);
+    else if (dir) { rm('worktree', 'remove', '--force', dir); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the temp sweep */ } rm('worktree', 'prune'); }
   }
 }
 
