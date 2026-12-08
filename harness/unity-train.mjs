@@ -1245,6 +1245,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const t0 = Date.now();
   const spent = { compile: 0, rules: 0, wait: 0, land: 0 };
   let landRuns = 0;
+  // 3.41 (b) STUDIO_GUILTY_LANE: a lane leaves on a run's proof only (docs/ENGINE-RED.md); blameN goes on the done event.
+  const guiltyOn = isOn(env.STUDIO_GUILTY_LANE);
+  const blameN = { proven: 0, suspected: 0, byNameRuns: 0 };
   // 2.99 (e): the tag is kept in the last train's record: after a tag train, an untagged one goes before the next overdue group.
   const res = { ok: true, id, engine, landed: [], dropped: [], deferred: [], runs: 0, message: '', ...(tag ? { tag } : {}) };
   // 3.20: the quarantine in force (engines.<x>.quarantine, lifted when due) and tests quarantined for this train only.
@@ -1380,9 +1383,6 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const ownTests = new Map(); // 3.40 (j): the failing tests each lane held for its own tests owns
   // 3.40 (s2) STUDIO_STORM_GUARD: over play.storm.holdsOver failing tests, ownership is not judged (fallout of one lane).
   const ownCap = Math.min(OWN_CAP, stormOf(s.cfg.play, env)?.holdsOver || OWN_CAP);
-  // 3.41 (b) STUDIO_GUILTY_LANE: a lane leaves on a run's proof only (docs/ENGINE-RED.md); blameN goes on the done event.
-  const guiltyOn = isOn(env.STUDIO_GUILTY_LANE);
-  const blameN = { proven: 0, suspected: 0, byNameRuns: 0 };
   const redSeen = (tests0, ls, stage, paths = {}) => {
     const base = new Set(readFullBaseline(root, engine).failing);
     const all = [...new Set(tests0)].filter((t) => !base.has(t));
