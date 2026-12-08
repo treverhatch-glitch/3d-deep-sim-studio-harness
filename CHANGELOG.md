@@ -4,6 +4,32 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.4.1] — 2026-12-08
+"Hardware-aware trains and early red." On one studio's log half of all land-run hours went to runs that ended red in
+Play Mode, and four fifths of those runs' test minutes came after the first failure was already known. Five parts,
+each behind its own switch, every switch off by default. With a switch unset nothing changes; each part's unit has a
+check that proves it and adversarial checks that the part cannot let a lane land past a failing gate.
+- **Early red** (`STUDIO_EARLY_RED`). The first failed Play Mode test of a batch run is told at once
+  (`engine.land.first_red`, to the lane that owns the test's class, else the producer) and ends the run, once per train.
+  One rule with the storm guard. A stopped run is never a complete run: nothing lands by name after it, and the
+  complete run that follows finds the other failures. It needs `play.watch` with a `fail` regex; the Unity template
+  has a reference listener that writes one line per finished test (untested on a real editor).
+- **Only the guilty lane leaves** (`STUDIO_GUILTY_LANE`). Owning a failing test is a suspicion: an owner is held only
+  after a by-name run shows it red alone. Once any lane left, the rest land only on a complete green run. A red no
+  single lane reproduces is named `combination` or `flaky` in an event; a flaky pass lands nothing by itself.
+  docs/ENGINE-RED.md has the table of how a red is treated.
+- **Sizing from the machine as it is** (`STUDIO_RIG_LIVE`). Memory is read live before a heavy job is admitted; a
+  job kind's need is the highest of its recorded peaks once it has three; a running Play Mode stage keeps what it has
+  not used yet; the number of engine land runs at once follows what fits, never past the gate copies that exist.
+  `engine.land` records the headroom during Play Mode.
+- **Play Mode map proposals carry an answer** (`STUDIO_PLAY_MAP_FILL`). `play-plan --propose` fills a filter from
+  tests beside the code, assembly references and past reds, and says when a folder cannot be narrowed.
+  `play-map --apply` writes map entries too. A red full run on a class a focused train left out is a logged miss
+  (`play_map_miss`). While the full land run is overdue or switched off, every Play Mode stage runs in full.
+- **A red full run names who landed** (`STUDIO_FULL_RED_LANES`). Its task and event list the lanes landed since the
+  last green full run. A test it found red is never passed as already red (known red, base red, a retry by name)
+  until a full run is green on it; when the fix task closes, the next full run is due at once.
+
 ## [3.4.0] — 2026-12-03
 From a read-only audit of a real studio: 33 days of its event log, two outside reports checked line by line, five
 independent reviewers. The rule of this release: nothing here makes a check pass that would have failed, and where
