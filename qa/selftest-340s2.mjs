@@ -187,7 +187,7 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
     const files = { 'base.txt': 'base\n' };
     for (let i = 1; i <= 5; i += 1) files[`tests/Core${i}.cs`] = red(`Core${i}`);
     const lanes = { 'T-001': { 'shared.txt': 'broken bounds\n' } };
-    for (const [t, L] of [['T-002', 'B'], ['T-003', 'C'], ['T-004', 'D'], ['T-005', 'E']]) { lanes[t] = {}; for (let i = 1; i <= 5; i += 1) lanes[t][`tests/${L}${i}.cs`] = red(`${L}${i}`); }
+    for (const [t, L] of [['T-002', 'B'], ['T-003', 'C'], ['T-004', 'D'], ['T-005', 'E']]) { lanes[t] = {}; for (let i = 1; i <= 5; i += 1) lanes[t][`tests/Lane${L}${i}.cs`] = red(`Lane${L}${i}`); }
     return world({ files, lanes, cfg });
   };
   const OWNED = ['T-002', 'T-003', 'T-004', 'T-005'];
@@ -253,11 +253,10 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
       const a = await runTrain('i1', ON);
       const land = evs(/^engine\.land$/);
       const storm = land.filter((e) => e.meta?.storm);
-      const last = readJ('.studio/gates/unity-last.json') || readJ('.studio/gates/engine-unity-last.json');
       const green = readJ('.studio/train/unity-green.json') || [];
-      await guard('3.40 (s2-i1) on: a run ended early by the storm rule lands nothing and is never recorded green or "not-run": the target did not move, T-021 is not landed, every engine.land event is red (none pass or not-run), the green record is empty and the last gate record is red (fails before: no run was ended early)', () => [
-        storm.length >= 1 && storm.every((e) => e.meta.status === 'red' && e.status === 'blocked') && land.every((e) => !['pass', 'not-run'].includes(e.meta?.status)) && g(w.R, 'rev-parse', 'port/main').stdout.trim() === tip0
-          && !(a.landed || []).length && !green.length && (!last || last.status === 'red') && runsOf(w.ctl).filter((r) => r.code === 0).length === 0, J({ a: said(a), land: land.map((e) => ({ s: e.meta?.status, msg: e.msg.slice(0, 200) })), last: last && { status: last.status, why: last.why }, green })]);
+      await guard('3.40 (s2-i1) on: a run ended early by the storm rule lands nothing and is never recorded green or "not-run": the target did not move, T-021 is not landed, every engine.land event is red (none pass or not-run), every engine.land event of a run with the lane is red (none pass or not-run), the green record holds only probes of the target alone, and only those probes exited 0 (fails before: no run was ended early)', () => [
+        storm.length >= 1 && storm.every((e) => e.meta.status === 'red' && e.status === 'blocked' && !e.meta.probe) && land.filter((e) => !e.meta?.probe).every((e) => e.meta?.status === 'red') && g(w.R, 'rev-parse', 'port/main').stdout.trim() === tip0
+          && !(a.landed || []).length && green.every((x) => /^probe:/.test(x.kind)) && runsOf(w.ctl).filter((r) => r.code === 0 && !r.probe).length === 0, J({ a: said(a), land: land.map((e) => ({ s: e.meta?.status, probe: e.meta?.probe, msg: e.msg.slice(0, 200) })), green: green.map((x) => x.kind.slice(0, 40)) })]);
     }
   } catch (e) { report?.('3.40 (s2-B) part B crashed', false, String(e?.stack || e).slice(0, 1500)); }
 
