@@ -22,11 +22,11 @@ import { emitEvent } from './event.mjs';
 import { ramCheck } from './ram.mjs';
 import { pushSlots } from './engine-ram.mjs';
 import { parseStudioEnv } from './dotenv.mjs';
-import { JOB_KINDS, machineProfile, slotsFor, budgetState, jobClaim, admit, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom } from './heavy-budget.mjs';
+import { JOB_KINDS, machineProfile, slotsFor, budgetState, jobClaim, admit, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom, rigLive } from './heavy-budget.mjs';
 import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
-import { studioHold, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
-import { kindNeed } from './heavy-kinds.mjs';
+import { studioHold, playHold, landFit, landCap, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
+import { kindNeed, peaksOf } from './heavy-kinds.mjs';
 import { numPos, argAfterOf, isOff as off, num, minutesOf as mins } from './helpers.mjs';
 
 const PREFIX = 'machine-heavy';
@@ -152,12 +152,13 @@ export function heavySlotsAt(root, env = process.env, profile = null) {
  * The engine line: how many engine lands (an engine train's land run, harness/unity-gate.mjs) run at once beside the
  * game's work, STUDIO_ENGINE_SLOTS (default 1; live like the slots), when a machine scan shows room for one beside a game
  * job (heavy-budget.mjs engineLineRoom). Without a scan an engine land shares the game's slots and still gives way to the
- * game's train. 0 or off: no engine line; an engine land shares the game's slots and goes as a landing.
- */
-export function engineSlotsAt(root, env = process.env) {
+ * game's train. 0 or off: no engine line; an engine land shares the game's slots and goes as a landing. 3.41 (c)
+ * STUDIO_RIG_LIVE, `engine` given, STUDIO_ENGINE_SLOTS unset: what fits (heavy-jobs.mjs landFit), 1..the gate copies. */
+export function engineSlotsAt(root, env = process.env, { engine = null, profile } = {}) {
   if (off(env.STUDIO_ENGINE_SLOTS) && num(env.STUDIO_ENGINE_SLOTS, null) === null) return 0;
   const c = liveCount(root, 'STUDIO_ENGINE_SLOTS', env);
-  const base = c.value === null ? 1 : Math.max(0, Math.floor(c.value));
+  const fit = () => { try { const p = profile === undefined ? machineProfile(root, { env }) : profile; return p ? landFit(root, engine, { env, profile: p }) : 1; } catch { return 1; } };
+  const base = c.value === null ? (engine && rigLive(env) ? fit() : 1) : Math.max(0, Math.floor(c.value));
   try { return pushSlots(base, root, env); } catch { return base; } // an engine push, 2 slots if the RAM allows
 }
 /** A live game merge train's verify holding a slot now (a landing verify that isn't an engine land), or null. */
@@ -527,10 +528,13 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
   // and gives way to the game's merge train: it isn't a landing for the game's queue, waits while the game's train verifies,
   // and waits for the train's slot priority and for a quiet hold. Its RAM still counts. The line needs a machine scan with
   // room for both at full size (heavy-budget.mjs engineLineRoom); with none the land shares the game's slots (still giving way to the train).
-  const engineSlots = engine ? engineSlotsAt(root, env) : 0;
+  let engineSlots = engine ? engineSlotsAt(root, env, { engine, profile }) : 0;
   const engineYield = Boolean(engine) && engineSlots > 0;
   const t0 = Date.now();
-  const baseClaim = givenClaim || jobClaim(kind, { root, env, label, profile, state: budgetState(profile, [], { env }), ramGb, vramGb, gpuOnly, studio });
+  // 3.41 (c) STUDIO_RIG_LIVE: a harness kind's recorded peaks size it (heavy-budget.mjs measuredNeed); an engine land's
+  // need is its floor (engine-tracks.mjs engineFloor), and the catch-all "heavy" mixes commands, so it keeps its figure.
+  const peaks = rigLive(env) && !studio && !engine && kind !== 'heavy' ? peaksOf(root, kind) : null;
+  const baseClaim = givenClaim || jobClaim(kind, { root, env, label, profile, state: budgetState(profile, [], { env }), ramGb, vramGb, gpuOnly, studio, peaks });
   const room = engineYield && profile ? engineLineRoom(profile, baseClaim, { root, env }) : null;
   // With no machine scan, an owner who SET STUDIO_ENGINE_SLOTS (env or .env) asked for the engine's own slot: the land takes it (a game verify never does). Unset: shares the game's slots.
   const explicitLine = engineYield && !profile && Number.isFinite(liveCount(root, 'STUDIO_ENGINE_SLOTS', env).value);
@@ -601,7 +605,8 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       if (!ram.low && ramTold) { log(`[heavy] ${label}: free memory is back over the floor (${ram.freeGb ?? '?'} GB)`); ramTold = false; }
       const state = budgetState(profile, holders, { env });
       // A verify's share of the cores also counts the lane checks running (gate slots).
-      claim = withEngine(givenClaim || jobClaim(kind, { root, env, label, profile, state, ramGb, vramGb, gpuOnly, studio, extraJobs: kind === 'verify' && profile ? laneCheckSlots(root, env).map(() => ({ kind: 'check', workers: null, threads: 0 })) : [] }));
+      if (engineYield && rigLive(env)) engineSlots = engineSlotsAt(root, env, { engine, profile });
+      claim = withEngine(givenClaim || jobClaim(kind, { root, env, label, profile, state, ramGb, vramGb, gpuOnly, studio, peaks, extraJobs: kind === 'verify' && profile ? laneCheckSlots(root, env).map(() => ({ kind: 'check', workers: null, threads: 0 })) : [] }));
       const ahead = queueAhead(dir, { landing, at: t0, gpuOnly: Boolean(profile && claim.gpuOnly), classed: Boolean(profile), staleMs, engine: engineLand });
       // An engine land gives way while the game's merge train verifies (train > builder verifies > engine).
       if (engineYield) { const tv = gameTrainVerifying(holders); if (tv) ahead.push({ pid: tv.pid || 0, label: `the game's merge train verifying (${describeHolder(tv)}): an engine land waits for it (train > builder verifies > engine; STUDIO_ENGINE_SLOTS=off lets it go beside)`, landing: true, yieldTo: true }); }
@@ -610,15 +615,22 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       // A flake triager's quiet re-run is running: nothing but a landing starts (any class: quiet means quiet).
       if (!gameLanding) { const qh = quietHolding(root, engine ? { skipTags: ['engine-land'] } : {}); if (qh) ahead.push({ pid: qh.pid || 0, label: `${qh.tag ? `${qh.why || 'a quiet hold'}${qh.owner ? ` (${qh.owner})` : ''}` : `a flake check's quiet re-run${qh.file ? ` of ${qh.file}` : ''}${qh.owner ? ` by ${qh.owner}` : ''}`} holds new heavy work back until it ends (at most until ${new Date(Number(qh.until)).toISOString().slice(11, 19)} UTC, STUDIO_FLAKE_HOLD_MIN)`, landing: true, hold: true }); }
       // Measured: the claim's RAM and CPU areas and the floors give way to the measured need; the rest of admit stays.
-      adm = ahead.length ? { ok: false, area: 'queue', line: '' } : admit(md?.decided ? { ...claim, ramGb: 0, cpuThreads: 0 } : claim, state, { slots: n, holders, kindMax: studio ? studio.max : maxConcurrent(claim.kind, { root, env }), groupMax: maxConcurrent(capGroup(claim.kind), { root, env }), engineSlots });
+      // 3.41 (c) STUDIO_RIG_LIVE: a land run's one-editor cap is its engine's gate copies (heavy-jobs.mjs landCap); any other
+      // editor of the group still runs alone, so a land waits for one and one waits for a land (kindMax 1 below).
+      const lc = claim.engine ? landCap(root, engine, claim.kind, { env }) : null;
+      const grp = lc ? holders.filter((h) => capGroup(claimOf(h).kind) === capGroup(claim.kind)) : [];
+      const lcLine = lc && (grp.some((h) => !claimOf(h).engine) || grp.length >= lc) ? `waiting: ${grp.length} ${capGroup(claim.kind)} job${grp.length === 1 ? '' : 's'} already running (max ${lc} land runs, one per gate copy, and none beside another editor; STUDIO_RIG_LIVE)` : '';
+      adm = ahead.length ? { ok: false, area: 'queue', line: '' } : lcLine ? { ok: false, area: 'kind', line: lcLine } : admit(md?.decided ? { ...claim, ramGb: 0, cpuThreads: 0 } : claim, state, { slots: n, holders, kindMax: lc ? null : studio ? studio.max : maxConcurrent(claim.kind, { root, env }), groupMax: lc ? null : maxConcurrent(capGroup(claim.kind), { root, env }), engineSlots });
       if (studio && adm.ok) { const sh = studioHold(root, studio, { env, holders, freemem, profile }); if (sh) adm = { ok: false, area: sh.area, line: sh.why }; }
+      // 3.41 (c) STUDIO_RIG_LIVE: a running Play Mode land run is kept whole (heavy-jobs.mjs playHold); it waits as a refused claim does.
+      if (adm.ok && profile && rigLive(env)) { const ph = playHold(root, md?.decided ? md.needGb : claim.ramGb, { env, profile, reserve: state.reserveGb }); if (ph) adm = { ok: false, area: ph.area, line: ph.why }; }
       if (md?.decided && adm.ok) adm = md.ok ? { ...adm, line: [adm.line, md.line].filter(Boolean).join('; ') } : { ok: false, area: md.area, line: md.line };
       floor = floorCfg.gb > 0 && !md?.decided ? floorFree(floorCfg.gb, { env, freemem, profile }) : { low: false };
       if (adm.ok && !ram.low && !floor.low) {
         for (let i = 1; i <= n + 16 && !mine; i += 1) {
           const f = path.join(dir, `${PREFIX}-${i}.lock`);
           try {
-            fs.writeFileSync(f, JSON.stringify({ pid: process.pid, identity: selfIdentity(), at: Date.now(), label, owner: owner || env.STUDIO_LOCK_OWNER || null, tree: selfTree(), ...(landing ? { landing: true } : {}), ...(measure ? { measure } : {}), ...(profile ? { claim } : { claim: { ...claim, unscanned: true } }) }), { flag: 'wx' });
+            fs.writeFileSync(f, JSON.stringify({ pid: process.pid, identity: selfIdentity(), at: Date.now(), label, owner: owner || env.STUDIO_LOCK_OWNER || null, tree: selfTree(), ...(landing ? { landing: true } : {}), ...(measure ? { measure } : {}), ...(profile ? { claim } : { claim: { ...claim, unscanned: true } }), ...(profile?.mem ? { mem: profile.mem } : {}) }), { flag: 'wx' });
             mine = f;
           } catch (err) {
             if (err.code !== 'EEXIST') throw err;
@@ -690,7 +702,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       return true;
     } catch { return false; }
   };
-  return { release, update, held: path.basename(mine), waitedMs, claim };
+  return { release, update, held: path.basename(mine), waitedMs, claim, ...(profile?.mem ? { mem: profile.mem } : {}) };
 }
 
 /**

@@ -6001,6 +6001,14 @@ if (inShard('selftest-341b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.41 (c): hardware-aware scheduling: live memory at admission, measured needs, the engine line by what fits (STUDIO_RIG_LIVE).
+if (inShard('selftest-341c')) {
+  const dir = copyRepo();
+  const { selftest341C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341c.mjs')).href);
+  await selftest341C({ dir, run, report });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
