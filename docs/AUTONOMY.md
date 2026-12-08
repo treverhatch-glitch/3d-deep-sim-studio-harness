@@ -139,6 +139,24 @@ The harness decides routine questions from evidence and logs why, fixes routine 
   the weekly target, a halt self-triage can't fix, fuzz findings; then the top 5 allowlist candidates, the scorecard line, what
   self-triage fixed, fuzz bug tasks filed, finished research. `npm run report -- post --what digest` sends it to the owner's webhook
   (`docs/DISCORD-CREW.md`). It ends with a `## Beta mode` section (see below).
+- **Two measurements, both off by default** (3.40 n; nothing here decides anything, only events are read or written).
+  `STUDIO_SESSION_SCHEMA=on`: `agent.session.end` gains `meta.firstCall` (`input`, `cacheWrite`, `cacheRead`, `total` of the first
+  model call; left out when the log has no usage line). A session end with a missing or non-numeric `costUsd` (for a tool whose log
+  reports cost), a missing `cacheRead` or `cacheWrite`, or a `firstCall` whose total is not the sum is still written unchanged, and one
+  `agent.session.invalid` event (warn, to the Producer, naming the agent and the fields) is raised, at most one per agent per day. The
+  digest gains "$ per finished task, 7 days" and "start-up tokens (first call), median by role".
+  `STUDIO_INTERVENTIONS=on`: `interventions(events, { from, to, overseers })` (`harness/autonomy.mjs`) and one digest line,
+  "Overseer interventions: N yesterday (7-day mean M); hand routings: K" (days in `STUDIO_TZ`; left out when the log does not reach back
+  to the start of yesterday). Who counts: a person's name (as the scorecard decides it) or the overseer named in `studio/overseer.json`.
+  The definition, word for word as in the code:
+
+  > Counted: an event by a person or the overseer of one of these kinds: a train hold, hold lifted, release,
+  > dequeue, cancel or `train decide`; a task dropped, marked duplicate or re-ordered; a task.hold (dependency edit); an agent stopped; a
+  > quarantine added or lifted; a wind-down asked; an ask answered; a train's auto on or off. Counted apart as hand routings: task.lane, task.track.
+  > The same actor and kind within 120 s of the first is one. Never counted: the harness's own jobs (janitor, lanes refresh, line producer, budget, breaker, trains, meta.onBehalf).
+
+  The log tells the harness's own jobs apart by their event kinds (the janitor and the lanes refresh are not in the list), by
+  `meta.onBehalf` (set on an event a process wrote in another's name) and by their own actor names (line producer, budget, breaker, trains). No decision path reads either switch.
 - **Fuzz bugs** (`npm run fuzz`, `qa/fuzz.mjs`; `cartridges/README.md`, "Fuzz"): suggestions for the first week (`autoFileAfter` in
   `studio/fuzz.json`), then one bug task per new finding id, never twice. Each run plays `STUDIO_FUZZ_SEEDS` seeds (20) of
   `STUDIO_FUZZ_TICKS` ticks (500) per cartridge (or `seeds`/`ticks` in `studio/fuzz.json`). An entry in `studio/fuzz.ignore.json`

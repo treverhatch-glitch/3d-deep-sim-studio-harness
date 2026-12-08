@@ -124,7 +124,7 @@ console.log(JSON.stringify({ text: d.text }));`, env, evF(name));
   const { interventions, interventionsLine } = await import(u(S, 'harness/autonomy.mjs').slice(1, -1));
   const T0 = Date.parse('2026-12-07T03:00:00Z');
   const ev = (s, type, agent, extra = {}) => ({ type, agent, ts: new Date(T0 + s * 1000).toISOString(), ...extra });
-  const isPerson = (x) => x === 'sam';
+  const isPerson = (x) => ['sam', 'line-producer', 'unity-train', 'budget', 'breaker'].includes(x); // the harness's job names pass for people by shape
   const win = { from: T0 - 1000, to: T0 + 86400000, overseers: ['pat'], isPersonName: isPerson };
 
   await guard('3.40 (k1) interventions(): the counted kinds by a person or the overseer are counted; the same actor and kind within 120 s is ONE; lane and track assignments are counted apart as hand routings; other kinds, other actors and events outside the range are not (fails before: no function)', async () => {
@@ -138,10 +138,10 @@ console.log(JSON.stringify({ text: d.text }));`, env, evF(name));
     return [r && r.count === 4 && r.routings === 2, J(r)];
   });
 
-  await guard('3.40 (k2) the harness\'s own jobs are not counted, even under a person\'s shell name: the janitor and the lanes refresh (kinds outside the list), an event a harness process wrote in an agent\'s name (meta.onBehalf), and the system actors (fails before: no function)', async () => {
+  await guard('3.40 (k2) the harness\'s own jobs are not counted, even under a person\'s shell name: the janitor and the lanes refresh (kinds outside the list), an event a harness process wrote in an agent\'s name (meta.onBehalf), and the system actors and the jobs that write under their own names: line producer, a train, the budget and the breaker (fails before: no function)', async () => {
     const list = [
       ev(0, 'janitor.run', 'sam', { meta: { auto: true } }), ev(5, 'lanes.refresh.ok', 'sam'), ev(6, 'lanes.pruned', 'sam'),
-      ev(10, 'task.train.hold', 'sam', { task: 'T-1', meta: { onBehalf: 'train' } }), ev(20, 'task.train.hold_lifted', 'train'), ev(30, 'task.dropped', 'supervisor'), ev(40, 'task.hold', 'watchdog'),
+      ev(10, 'task.train.hold', 'sam', { task: 'T-1', meta: { onBehalf: 'train' } }), ev(20, 'task.train.hold_lifted', 'train'), ev(30, 'task.dropped', 'supervisor'), ev(40, 'task.hold', 'watchdog'), ev(41, 'task.lane', 'line-producer'), ev(42, 'task.train.hold', 'unity-train'), ev(43, 'task.hold', 'budget'), ev(44, 'task.hold', 'breaker'),
       ev(500, 'task.hold', 'sam', { task: 'T-5' }),
     ];
     const r = interventions(list, win);
@@ -158,7 +158,7 @@ console.log(JSON.stringify({ text: d.text }));`, env, evF(name));
       { type: 'task.dropped', agent: 'sam', ts: d(0, 1) },
     ];
     const line = interventionsLine(list, { now, zone: 'UTC', overseers: ['pat'], isPersonName: isPerson });
-    const short = interventionsLine(list.slice(1), { now, zone: 'UTC', overseers: ['pat'], isPersonName: isPerson });
+    const short = interventionsLine(list.filter((e) => e.ts >= d(1, 0)), { now, zone: 'UTC', overseers: ['pat'], isPersonName: isPerson });
     const dg = probeDigest({ STUDIO_INTERVENTIONS: '1', STUDIO_TZ: 'UTC' }, list.map((e) => (e.agent === 'sam' || e.agent === 'pat' ? { ...e, agent: 'sam' } : e)), 'k3');
     return [line === 'Overseer interventions: 3 yesterday (7-day mean 0.6); hand routings: 2' && short === '' && /Overseer interventions: \d+ yesterday/.test(dg.j?.text || ''), J({ line, short, dg: dg.j?.text?.slice(-300), t: dg.text })];
   });
