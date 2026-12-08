@@ -68,6 +68,7 @@ import { writeAtomic, pidAlive as alive, writeJson, sleepMs as sleep } from './f
 import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
 import { shadowFlush, studioBatch, studioPick, studioTap } from './train-shadow.mjs';
+import { classMeta } from './breaker.mjs';
 import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
 
 
@@ -1603,7 +1604,7 @@ export function waitForBatch(root, { log = () => {}, rules = batchRules(), id = 
 
 // ---- the train ---------------------------------------------------------------------------------------
 
-const ev = (type, id, msg, extra = {}) => { const r = emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}) } }); studioTap(id, type, msg, extra); return r; };
+const ev = (type, id, msg, extra = {}) => { const r = emitEvent({ type: `task.train.${type}`, agent: extra.agent || 'train', task: extra.task, to: extra.to, status: extra.status, msg: `train ${id}: ${msg}`.slice(0, 600), meta: { train: id, ...(extra.meta || {}), ...classMeta(`task.train.${type}`, extra.meta, extra.klass) } }); studioTap(id, type, msg, extra); return r; };
 
 /** Read a queue entry's lane copy as it is now: { dir, branch, head } or { error }. */
 export function laneNow(lane) {
@@ -2259,7 +2260,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     log(`[train] ${id}: ${lane.task} ${extra.beta ? 'goes to the orchestrator and the Producer' : 'needs the owner'} (tier ${tier}: ${why}); it waits in the train queue until ${who} releases it: npm run task -- train release ${lane.task} --by <name>`);
     if (dryRun) return;
     const h = holdLane(root, lane, { tier, why, ...extra });
-    if (h.fresh) ev('held', id, `${lane.task} ${extra.beta ? 'is held for the orchestrator and the Producer (beta mode)' : 'needs the owner'} (tier ${tier}): ${why}. It waits in the queue; ${who} releases it with npm run task -- train release ${lane.task} --by <name>${extra.beta ? '' : ' [--permission "…"]'}`, { task: lane.task, agent: by, to: 'producer', status: 'blocked', meta: { tier, why, ...(extra.beta ? { beta: true } : {}) } });
+    if (h.fresh) ev('held', id, `${lane.task} ${extra.beta ? 'is held for the orchestrator and the Producer (beta mode)' : 'needs the owner'} (tier ${tier}): ${why}. It waits in the queue; ${who} releases it with npm run task -- train release ${lane.task} --by <name>${extra.beta ? '' : ' [--permission "…"]'}`, { task: lane.task, agent: by, to: 'producer', status: 'blocked', klass: extra.klass, meta: { tier, why, ...(extra.beta ? { beta: true } : {}) } });
   };
   // An attempt that ended for no fault of the lane (the train stalled; a port collision): the lane keeps
   // its place in the queue (queued if it wasn't: a task done's own lane), marked with `key`; a second time at the same
@@ -2270,7 +2271,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     try { e = readQueue(root).find((x) => x.task === lane.task) || null; } catch {}
     const head = lane.head || e?.head || null;
     if (e?.[key]?.head && head && e[key].head === head && e[key].train !== id) {
-      hold(lane, 'B', `${what} twice with ${lane.task} at ${String(head).slice(0, 8)} (train ${e[key].train}, then ${id}): ${why}; the Producer looks before it trains again`);
+      hold(lane, 'B', `${what} twice with ${lane.task} at ${String(head).slice(0, 8)} (train ${e[key].train}, then ${id}): ${why}; the Producer looks before it trains again`, { klass: 'machine' });
       return 'held';
     }
     const mark = { [key]: { train: id, head, at: new Date().toISOString() } };
@@ -2355,11 +2356,11 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
         if (beta) {
           const why = `handed back ${n} times (more than ${maxHandBacks()}, STUDIO_TRAIN_MAX_HANDBACKS): in beta mode the orchestrator or the Producer looks (no owner needed): fix the plan, then npm run task -- train release ${lane.task} --by <you>`;
           const fresh = !(entry?.held?.beta && entry.held.head === now.head);
-          hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', why, { beta: true });
+          hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', why, { beta: true, klass: 'scope' });
           if (fresh && !dryRun) { try { const t = deps.fileRescue?.({ task: lane.task, n, why }); if (t?.id) log(`[train] ${id}: ${lane.task}: Producer task ${t.id}${t.duplicate ? ' (already open)' : ''}: ${t.title || `Rescue ${lane.task}`}`); } catch (e) { log(`[train] ${id}: ${lane.task}: couldn't file the Producer's rescue task: ${e.message}`); } }
           continue;
         }
-        hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', `handed back ${n} times (more than ${maxHandBacks()}, STUDIO_TRAIN_MAX_HANDBACKS): after that many tries the problem is in the plan, so a person looks before it lands`);
+        hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'B', `handed back ${n} times (more than ${maxHandBacks()}, STUDIO_TRAIN_MAX_HANDBACKS): after that many tries the problem is in the plan, so a person looks before it lands`, { klass: 'scope' });
         continue;
       }
     }

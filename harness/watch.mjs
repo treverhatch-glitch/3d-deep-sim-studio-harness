@@ -111,7 +111,7 @@ export function releaseStalled({ now = Date.now(), dryRun = false, events = read
       }
       if (patch) patches.push(patch);
       const note = `${s.agent} (${s.role}, ${s.tool}/${s.model}) went silent: its process is still alive (pid ${pids}) but its last heartbeat was ${age} min ago (STUDIO_STALL_RELEASE_MIN=${min}). The watcher handed ${t} back and freed its claims; nothing was killed.${patch ? ` Its uncommitted work is saved to ${patch} (git apply it to continue).` : ' No uncommitted work under its claims.'} If it wakes up it may still commit: check git log --grep ${t} before redoing anything.\n${trail(events, s.agent)}`;
-      pauseTask(t, s.agent, note, { force: true });
+      pauseTask(t, s.agent, note, { force: true, klass: 'machine' });
     }
     // Its other claims (folders, files) go too, so its lane is free.
     for (const l of listLocks().filter((x) => x.owner === s.agent)) release(l.key, s.agent);
@@ -261,7 +261,7 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
       }
       const note = last ? `The claim ran out. Last heard from ${last.agent} ${ago(last.at)} ago (${last.type}).\n${trail(events, last.agent)}` : 'In progress with no claim and no activity on record.';
       // 2.58.0 (P-054): handed back only if it is still unclaimed (an agent may have re-claimed it during trail()).
-      const r = dryRun ? null : pauseTask(t.id, 'watch', note, { force: true, expect: 'none' });
+      const r = dryRun ? null : pauseTask(t.id, 'watch', note, { force: true, expect: 'none', klass: 'machine' });
       if (r?.error === 'claim-changed') { findings.push({ kind: 'kept', task: t.id, msg: `${t.id} not requeued: ${r.lock ? `${r.lock.owner} claimed it` : 'its claim changed'} while this pass was deciding`, producer: false }); continue; }
       findings.push({ kind: 'requeued', task: t.id, msg: `${t.id} requeued: ${note}`, producer: false });
       continue;
