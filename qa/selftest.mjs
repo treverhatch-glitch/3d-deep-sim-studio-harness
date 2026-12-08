@@ -5917,6 +5917,14 @@ if (inShard('selftest-340j')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (u2): operator basics for the overseer (spin-down, usage line, true silent notice, landing gap, land-run estimate), behind STUDIO_OPS_BASICS.
+if (inShard('selftest-340u2')) {
+  const dir = copyRepo();
+  const { selftest340U2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340u2.mjs')).href);
+  await selftest340U2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
