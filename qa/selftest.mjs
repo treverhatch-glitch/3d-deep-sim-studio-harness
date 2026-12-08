@@ -5917,6 +5917,14 @@ if (inShard('selftest-340j')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (v2): STUDIO_PROVE_TEST: at the hand-in door a lane's new test classes run on the target without its change.
+if (inShard('selftest-340v2')) {
+  const dir = copyRepo();
+  const { selftest340V2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340v2.mjs')).href);
+  await selftest340V2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
