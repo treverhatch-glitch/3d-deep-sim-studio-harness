@@ -51,7 +51,7 @@ console.log(JSON.stringify({ ok: r.ok, refused: r.refused || null, skipped: Bool
     const spunDoc = (() => { try { return JSON.parse(fs.readFileSync(sp('spin-down.json'), 'utf8')); } catch { return null; } })();
     const a = script('u1-a', START('builder-a'), ON);
     const b = script('u1-b', START('builder-a', ", task: 'T-5'"), ON);
-    const c = script('u1-c', START('builder-b'), ON);
+    const c = script('u1-c', START('builder-b', ", by: 'other'"), ON);
     const refusedEvs = evs(/^agent\.start\.refused$/).filter((e) => e.meta?.kind === 'spin-down');
     const cli = node(['harness/agent.mjs', 'start', '--role', 'builder', '--agent', 'builder-cli', '--detach'], ON);
     const daemon = script('u1-daemon', `import { winddownPass, readWinddown } from ${u('harness/winddown.mjs')};
@@ -59,14 +59,14 @@ console.log(JSON.stringify({ wd: readWinddown(), pass: winddownPass({ now: Date.
     await guard('3.40 (u1) --spin: no session starts (startAgent refuses with refused "spin-down", a start by task too, `agent start` too), one event per caller per hour, a running session and the train queue are untouched, the wind-down file the train daemon reads is not written', () => [
       spun.status === 0 && spunDoc?.by === 'tester' && !exists('winddown.json') && before.j?.refused !== 'spin-down' &&
         a.j?.ok === false && a.j?.refused === 'spin-down' && b.j?.refused === 'spin-down' && c.j?.refused === 'spin-down' && cli.status !== 0 && /spin/i.test(out(cli)) &&
-        refusedEvs.filter((e) => e.agent === 'builder-a').length === 1 && refusedEvs.some((e) => e.agent === 'builder-b') &&
+        refusedEvs.filter((e) => e.agent === 'builder-a').length === 1 && refusedEvs.some((e) => e.meta?.caller === 'other:builder') &&
         fs.existsSync(sp('agents/builder-keep.json')) && fs.readFileSync(sp('train/unity-queue.json'), 'utf8') === queueBefore &&
         daemon.j && daemon.j.wd === null && daemon.j.pass?.active === false,
       line({ spunStatus: spun.status, out: out(spun).slice(0, 300), spunDoc, before: before.j || before.raw, a: a.j || a.raw, b: b.j, c: c.j, cli: out(cli).slice(0, 300), refusedEvs: refusedEvs.length, daemon: daemon.j || daemon.raw })]);
     const off = wd(['--off', '--by', 'tester'], ON);
     const back = script('u1-back', START('builder-a'), ON);
     await guard('3.40 (u1-off) --off ends the spin-down: the file is gone and a start is no longer refused for it', () => [
-      off.status === 0 && !exists('spin-down.json') && back.j?.refused !== 'spin-down' && /stopped/.test(back.j?.message || ''), line({ off: out(off).slice(0, 300), back: back.j || back.raw })]);
+      spunDoc?.by === 'tester' && off.status === 0 && !exists('spin-down.json') && back.j?.refused !== 'spin-down' && /stopped/.test(back.j?.message || ''), line({ off: out(off).slice(0, 300), back: back.j || back.raw })]);
   }
   {
     wipe(); stop();
@@ -84,11 +84,10 @@ console.log(JSON.stringify({ wd: readWinddown(), pass: winddownPass({ now: Date.
     ];
     const unsetEnv = script('i1-unset', START('builder-z'), { STUDIO_OPS_BASICS: '' });
     const offEnv = script('i1-off', START('builder-y', ", task: 'T-7'"), { STUDIO_OPS_BASICS: 'off', ...AGENT });
-    const winddownNow = wd(['--now', '--by', 'tester', '--until', '2999-01-01T00:00:00Z'], ON);
     await guard('3.40 (u-i1) an agent shell cannot lift or bypass a spin-down (--off refused in four forms, a worker cannot --spin, a start with the switch unset or off or by task is still refused), and the spin-down never changes the train queues or the wind-down file', () => [
-      workerSpin.status !== 0 && !fs.existsSync(sp('spin-down.json')) === false && spun.status === 0 && tries.every((t) => t.status !== 0) && exists('spin-down.json') &&
-        unsetEnv.j?.refused === 'spin-down' && offEnv.j?.refused === 'spin-down' && snap() === q0 && !exists('winddown.json') === (winddownNow.status !== 0) && exists('spin-down.json'),
-      line({ workerSpin: out(workerSpin).slice(0, 200), tries: tries.map((t) => [t.status, out(t).slice(0, 120)]), unsetEnv: unsetEnv.j, offEnv: offEnv.j, winddownNow: out(winddownNow).slice(0, 200) })]);
+      workerSpin.status !== 0 && spun.status === 0 && tries.every((t) => t.status !== 0) && exists('spin-down.json') &&
+        unsetEnv.j?.refused === 'spin-down' && offEnv.j?.refused === 'spin-down' && snap() === q0 && !exists('winddown.json'),
+      line({ workerSpin: out(workerSpin).slice(0, 200), tries: tries.map((t) => [t.status, out(t).slice(0, 120)]), unsetEnv: unsetEnv.j, offEnv: offEnv.j })]);
   }
   {
     wipe();
@@ -127,32 +126,33 @@ console.log(JSON.stringify({ text: d.text }));`, env);
   // ---- u3 / u-i2: a true "silent" notice ----
   const MIN = 60000;
   const beat = (nowMs, ago, o) => JSON.stringify({ ts: new Date(nowMs - ago * MIN).toISOString(), type: 'task.note', ...o });
-  const hbRun = (nowMs, env) => script('hb', `import { heartbeatPass } from ${u('harness/heartbeat.mjs')};
-const r = heartbeatPass({ now: ${nowMs}, root: process.cwd(), deps: { notice() {} } });
-const r2 = heartbeatPass({ now: ${nowMs + 60000}, root: process.cwd(), deps: { notice() {} } });
-console.log(JSON.stringify({ a: r.actions, b: r2.actions }));`, env);
+  // A pass a quarter of an hour earlier has seen the first lines (the harness keeps what it saw); the rest come after it.
+  const hbRun = (nowMs, env, first, rest) => {
+    wipe(); watchOverseer();
+    write(S, '.studio/events-340u2.jsonl', `${first.join('\n')}\n`);
+    const pass = (name, at) => script(name, `import { heartbeatPass } from ${u('harness/heartbeat.mjs')};
+console.log(JSON.stringify({ a: heartbeatPass({ now: ${at}, root: process.cwd(), deps: { notice() {} } }).actions }));`, env);
+    pass('hb0', nowMs - 25 * MIN);
+    fs.appendFileSync(evFile, `${rest.join('\n')}\n`);
+    const a = pass('hb1', nowMs);
+    const b = pass('hb2', nowMs + MIN);
+    return { j: a.j && b.j ? { a: a.j.a, b: b.j.a } : null, raw: a.raw };
+  };
   const watchOverseer = () => write(S, 'studio/game.json', `${JSON.stringify({ watch: { heartbeats: [{ name: 'overseer', staleMin: 20 }] } })}\n`);
-  const fillers = (nowMs, n) => Array.from({ length: n }, (_, i) => JSON.stringify({ ts: new Date(nowMs - 9 * MIN + i).toISOString(), type: 'agent.log', agent: 'builder-1', msg: 'x' })).join('\n');
+  const fillers = (nowMs, n) => Array.from({ length: n }, (_, i) => JSON.stringify({ ts: new Date(nowMs - 9 * MIN + i).toISOString(), type: 'agent.log', agent: 'builder-1', msg: 'x' }));
   {
-    wipe(); watchOverseer();
     const now = Date.now();
-    write(S, '.studio/events-340u2.jsonl', `${beat(now, 10, { agent: 'overseer' })}\n${fillers(now, 6000)}\n`);
-    const on = hbRun(now, ON);
-    wipe(); watchOverseer();
-    write(S, '.studio/events-340u2.jsonl', `${beat(now, 10, { agent: 'overseer' })}\n${fillers(now, 6000)}\n`);
-    const off = hbRun(now, {});
-    wipe(); watchOverseer();
-    write(S, '.studio/events-340u2.jsonl', `${beat(now, 30, { agent: 'overseer' })}\n${fillers(now, 50)}\n`);
-    const none = hbRun(now, ON);
+    const first = [beat(now, 30, { agent: 'overseer' })];
+    const on = hbRun(now, ON, first, [beat(now, 10, { agent: 'overseer' }), ...fillers(now, 6000)]);
+    const off = hbRun(now, {}, first, [beat(now, 10, { agent: 'overseer' }), ...fillers(now, 6000)]);
+    const none = hbRun(now, ON, first, fillers(now, 50));
     await guard('3.40 (u3) an overseer event inside the window, behind 6000 newer events of others: no "silent" notice; none inside the window: the notice fires once (a second pass says nothing)', () => [
       on.j && on.j.a.length === 0 && on.j.b.length === 0 && none.j && none.j.a.length === 1 && /silent since/.test(none.j.a[0]) && none.j.b.length === 0, line({ on: on.j || on.raw, none: none.j || none.raw })]);
     await guard('3.40 (u3-off) switch unset, the same 6000-event log: the notice fires as it does today', () => [off.j && off.j.a.length === 1 && /silent since/.test(off.j.a[0]), line(off.j || off.raw)]);
   }
   {
-    wipe(); watchOverseer();
     const now = Date.now();
-    const lines = [
-      beat(now, 30, { agent: 'overseer' }),
+    const decoys = [
       beat(now, 5, { agent: 'builder-1', meta: { by: 'builder-1' }, msg: 'overseer is fine' }),
       beat(now, 4, { agent: 'supervisor', msg: 'overseer' }),
       beat(now, 3, { agent: 'heartbeat', type: 'studio.heartbeat.back', meta: { name: 'overseer' } }),
@@ -161,8 +161,7 @@ console.log(JSON.stringify({ a: r.actions, b: r2.actions }));`, env);
       beat(now, 2, { agent: 'watchdog', meta: { onBehalf: 'overseer', by: 'overseer' } }),
       beat(now, 1, { agent: 'not-overseer', meta: { by: 'builder-2' } }),
     ];
-    write(S, '.studio/events-340u2.jsonl', `${lines.join('\n')}\n${fillers(now, 6000)}\n`);
-    const r = hbRun(now, ON);
+    const r = hbRun(now, ON, [beat(now, 30, { agent: 'overseer' })], [...decoys, ...fillers(now, 6000)]);
     await guard('3.40 (u-i2) events by agents, by the harness\'s own jobs, by lookalike names, on behalf of the overseer or its own heartbeat notices never count as the overseer being alive: the notice still fires', () => [
       r.j && r.j.a.length === 1 && /silent since/.test(r.j.a[0]), line(r.j || r.raw)]);
   }
@@ -222,7 +221,7 @@ console.log(JSON.stringify({ a: a.message, b: b.message, c: c.message }));`);
     const g = gate.j || {};
     const works = (m, flag) => String(m || '').includes(flag) && /npm run task -- add "Add a thing"[^\n]*--phase 1[^\n]*--serves pillar:Clarity/.test(String(m || ''));
     await guard('3.40 (u5) the `task add` usage holds one complete example per task type, and a missing --phase or --serves is refused naming the flag and showing a working command', () => [
-      help.status === 1 && types.every((t) => new RegExp(`add "[^"]+" --role \\w+[^\\n]*--type ${t}\\b`).test(text)) && /--phase/.test(g.a || '') && works(g.a, '--phase') && /--serves/.test(g.b || '') && works(g.b, '--serves') && /--phase/.test(g.c || '') && works(g.c, '--phase'),
+      help.status === 1 && types.every((t) => new RegExp(`add "[^"]+" --role [\\w-]+[^\\n]*--type ${t}\\b`).test(text)) && /--phase/.test(g.a || '') && works(g.a, '--phase') && /--serves/.test(g.b || '') && works(g.b, '--serves') && /--phase/.test(g.c || '') && works(g.c, '--phase'),
       line({ status: help.status, text: text.slice(0, 600), g })]);
   }
 

@@ -2647,10 +2647,15 @@ function stageLines(root, engine, run, now = Date.now()) {
   const rl = cur.name === 'rules check' ? runLine(root, engine) : ''; // 3.40 (v): display only
   if (rl) lines.push(rl);
   if (shard) lines.push(`Waiting for ${shard.filter}: ${Math.round(shard.seconds / 60)} of ${shard.usual ? `about ${Math.round(shard.usual / 60)}` : 'an unknown number of'} min.`);
-  if (!exp.n) lines.push('Expected finish: no record yet of a land run of this engine.');
+  const ops = isOn(process.env.STUDIO_OPS_BASICS);
+  if (ops && exp.n < 3) lines.push(`Expected finish: no estimate yet (${exp.n} of 3 runs recorded).`);
+  else if (!exp.n) lines.push('Expected finish: no record yet of a land run of this engine.');
   else if (cur.name === 'land' || ['boarding', 'compile', 'rules check'].includes(cur.name)) {
     const left = (cur.name === 'land' ? Math.max(0, exp.minutes - sec / 60) : (shard?.usual ? Math.max(0, (shard.usual - shard.seconds) / 60) : 0) + exp.minutes);
-    lines.push(`Expected finish: about ${new Date(now + left * 60000).toISOString().slice(11, 16)} UTC (about ${Math.round(left)} min), from the median of the last ${exp.n} land run(s)${cur.name === 'land' && left === 0 ? '; this one is past that length' : ''}.`);
+    // STUDIO_OPS_BASICS: the slow case from the same runs (their 90th percentile), since one number misled.
+    const ms = ops ? (readJson(path.join(root, '.studio', 'engine', 'durations.json'))?.[engine] || []).filter((d) => d.kind === 'land' && ['pass', 'red', 'conflict'].includes(d.status) && d.ms > 0).slice(-12).map((d) => d.ms).sort((a, b) => a - b) : [];
+    const slow = ms.length ? ` (usually about ${Math.round(exp.minutes)} min, up to about ${Math.round(ms[Math.ceil(0.9 * ms.length) - 1] / 60000)} min when the machine is loaded)` : '';
+    lines.push(`Expected finish: about ${new Date(now + left * 60000).toISOString().slice(11, 16)} UTC (about ${Math.round(left)} min)${slow}, from the median of the last ${exp.n} land run(s)${cur.name === 'land' && left === 0 ? '; this one is past that length' : ''}.`);
   }
   // 3.40 (b): a long land run names the test it is on (engines.<x>.play.watch keeps it in harness/land-watch.mjs's file).
   const lw = cur.name === 'land' && exp.n && sec / 60 > 1.5 * exp.minutes ? readJson(stateFileOf(root, engine)) : null;

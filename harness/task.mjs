@@ -1694,7 +1694,10 @@ export function gateTask({ title, role = 'builder', meta = {} }) {
     if (phaseBad) parts.push('--phase 1 (early) | 2 (mid) | 3 (endgame): which part of the game it is for');
     if (servesBad) parts.push(`--serves ${[...(b.pillars || []).map((p) => `pillar:${p.name}`), ...kept].slice(0, 6).join(' | ')}${layerId && b.layers?.[layerId]?.answer === 'no' ? `; ${layerId} is crossed out` : ''}`);
     if (laneMissing) parts.push(LANE_FLAG);
-    return { ok: false, message: parts.length === 1 && phaseBad ? 'Build tasks say which part of the game they are for: --phase 1 (early), 2 (mid) or 3 (endgame).' : parts.length === 1 && servesBad ? `Say what this serves: ${parts[0]}.` : `Missing flag${parts.length > 1 ? 's' : ''}:\n${parts.map((x) => `  ${x}`).join('\n')}` };
+    const first = (b.pillars || [])[0] ? `pillar:${b.pillars[0].name}` : kept[0] || 'pillar:<name>';
+    const fix = `npm run task -- add "${title}" --role ${role} --phase ${phaseBad ? 1 : phase} --serves ${servesBad ? first : serves}${meta.lane ? ` --lane ${meta.lane}` : laneMissing ? ' --lane <folder>' : ''}`;
+    const msg = parts.length === 1 && phaseBad ? 'Build tasks say which part of the game they are for: --phase 1 (early), 2 (mid) or 3 (endgame).' : parts.length === 1 && servesBad ? `Say what this serves: ${parts[0]}.` : `Missing flag${parts.length > 1 ? 's' : ''}:\n${parts.map((x) => `  ${x}`).join('\n')}`;
+    return { ok: false, message: `${msg}\nWorking command: ${fix}` };
   }
   if (phase > (b.phase?.open || 1)) {
     return { ok: false, message: `Phase ${phase} isn't open yet (open: ${b.phase?.open || 1}). Finish and prove the earlier phase first; designing later phases is fine as a study or docs task.` };
@@ -1949,6 +1952,18 @@ export function reportUsage(task, agent, spec) {
   return { ok: true, list: p.list };
 }
 
+const ADD_EXAMPLES = [
+  '"Fix the door that sticks" --role builder --type bug --lane src --priority P1',
+  '"Tidy the build scripts" --role builder --type chore --lane tools',
+  '"Study how other games pace a tutorial" --role rnd --type study',
+  '"Research free fonts we may ship" --role scout --type research',
+  '"Rebalance the early-game costs" --role balancer --type balance --lane data',
+  '"Check the first five minutes are fun" --role fun-tester --type fun',
+  '"Playtest the new menu" --role qa-playtester --type playtest',
+  '"Review the save-file change" --role reviewer --type review',
+  '"Document the controls" --role builder --type docs --lane docs',
+  '"Add a new level" --role builder --phase 1 --serves pillar:<name> --lane src (a build task in a studio with a signed Game Bible)',
+];
 export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'done-when', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
@@ -2454,6 +2469,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       dt.recordFollowedExit();
       if (dt.detachTrain(flags)) { const code = await dt.followDetached({ root: mainRoot(), argv: process.argv.slice(2) }); if (code !== null) process.exit(code); }
     }
+    if (arg1 === 'status' || flags.status || flags.unity === 'status') { const ul = await (await import('./winddown.mjs')).usageLine(); if (ul) console.log(ul); } // 3.40 (u2): STUDIO_OPS_BASICS
     // The Unity merge train (harness/unity-train.mjs): `train --unity` (= --engine unity); `train --engine <name>` for any engine target.
     const trainEng = typeof flags.engine === 'string' ? flags.engine : flags.unity ? 'unity' : engineOfTrack(flags.track);
     if (trainEng && (!arg1 || arg1 === 'run' || arg1 === 'status')) {
@@ -2995,7 +3011,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
     }
     if (!title) {
-      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--done-when "<command: exit 0 = done>" (stored; enforced at landing only with STUDIO_DONE_GATE=on)] [--start --agent <you>]');
+      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--done-when "<command: exit 0 = done>" (stored; enforced at landing only with STUDIO_DONE_GATE=on)] [--start --agent <you>]\nOne complete example per task type:\n' + ADD_EXAMPLES.map((x) => `  npm run task -- add ${x}`).join('\n'));
       process.exit(1);
     }
     const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));

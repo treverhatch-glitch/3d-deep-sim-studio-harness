@@ -80,6 +80,7 @@ import { gateEnv } from './gate-env.mjs';
 import { vertexModel, vertexConfigured, ensureProxy, proxyBase, sessionKey, sessionUsage, overPromptCap, promptCap } from './vertex.mjs';
 import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
+import { spinRefusal } from './winddown.mjs';
 import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex, isOn } from './helpers.mjs';
 
 export const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
@@ -2338,6 +2339,7 @@ export function startAgent(opts, { detach = false } = {}) {
   // The detached supervisor keeps the placeholder its launcher wrote for it and its spawn time (2.93: deleting it left the
   // name free until the real record, and a second `--pool api` start took the same name). Its own record is not counted.
   try { const p = readSession(agent); if (ownStarting(p) && p.identity?.supervisor?.start) LAUNCHER_ID = p.identity.supervisor; } catch {}
+  { const spun = spinRefusal({ agent, role, by: opts.by }); if (spun) return spun; } // 3.40 (u2): a spin-down starts nothing
   if (readStop()) return { ok: false, message: 'The studio is stopped; resume it first (npm run task -- resume --by <name>).' };
   const already = sessions().find((s) => s.agent === agent && s.running && !ownStarting(s));
   if (already) return { ok: false, message: `${agent} is already running (pid ${already.pid}).` };

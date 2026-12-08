@@ -49,7 +49,25 @@ npm run studio:status
   agent tool works: the login job gets that terminal's PATH and HOME, and install warns when `claude --version` (or your
   tool) wouldn't be found.
 - `studio:start` is you choosing to run the studio, so it starts agents whatever `npm run mode -- autostart` says; that
-  switch is for the watcher's and supervisor passes' own starts (docs/PACE-AND-AGENTS.md).
+  switch is for the watcher's and supervisor passes' own starts (docs/PACE-AND-AGENTS.md). A wind-down is different: the
+  supervisor starts nothing while one is on, whoever started it.
+- **Operator basics** (3.40, `STUDIO_OPS_BASICS=on`; unset, none of this exists):
+  - `npm run studio:winddown -- --spin [--why "..."] --by <name>` is a spin-down: no new agent session starts (every
+    start, the supervisor's, `agent start`, the Director's, goes through `startAgent`, which refuses with `refused:
+    "spin-down"` and logs `agent.start.refused` once an hour per caller). Running sessions finish and trains keep
+    landing what is queued: it is its own file, `.studio/spin-down.json`, not the wind-down's. It stays until
+    `--off --by <name>`, which only a person or an agent on a person's permission may run, and `studio:start` or the
+    autostart setting do not lift it. A worker cannot start one. Events: `studio.spin_down`, `studio.spin_down_off`.
+  - `npm run status`, `train status` and the digest show one line, `usage: 83% of the window, resets 09:00 UTC`, when
+    the harness knows the figure (the one `STUDIO_USAGE_WINDDOWN_PCT` reads); none when it does not.
+  - The "silent since" notice (`watch.heartbeats`, docs/HEARTBEAT.md) looks back over the whole stale window by time,
+    so a busy log cannot push the overseer's last event out of view. Only the watched name's own events count.
+  - `STUDIO_LANDING_GAP_H` (12): lanes wait for an engine train and nothing landed for that many hours: one
+    `studio.landing_gap` warn event a day, with the count of queued lanes and the last landing.
+  - `train status` of a running engine train says "no estimate yet (N of 3 runs recorded)" under three recorded land
+    runs, and with three or more gives the median and the 90th percentile: "usually about 80 min, up to about 150".
+- `task add` with no title prints one complete example per task type; a missing `--phase` or `--serves` is refused
+  with the flag named and a working command (no switch).
 - **Change the end time** (2.73.1): `npm run studio:extend -- --until <23:00 | +8h | ISO time | none> --by <your name>
   [--why "…"]` (`+8h`/`8h` count from now; `none` removes it) writes `.studio/supervisor-extend.json`; the next pass (within a
   minute) applies it and logs `supervisor.extended` (from, to, who). Who may: a person; an agent under the owner's
