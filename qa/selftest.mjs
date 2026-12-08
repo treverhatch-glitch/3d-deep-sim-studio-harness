@@ -5872,6 +5872,13 @@ if (inShard('selftest-340x')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+if (inShard('selftest-340q')) {
+  const dir = copyRepo();
+  const { selftest340Q } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340q.mjs')).href);
+  await selftest340Q({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
