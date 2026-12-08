@@ -95,7 +95,7 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
     J({ ok: [off.ok, on.ok], drops: onDrops.map((x) => [on.names[x.task], x.meta]), defer: onDefer.map((x) => [on.names[x.task], x.meta]), paused: onPaused.map((x) => [on.names[x.task], x.meta]) })]);
 
   // g1 (fixtures): the records only an engine train or a time-out writes, through the one function that labels them.
-  const fx = (type, meta, klass) => bc.classMeta(type, meta, klass, ON);
+  const fx = (type, meta, klass) => bc.classMeta?.(type, meta, klass, ON);
   await guard('3.40 (t2-1b) switch on: an infrastructure abort (a train drop with infra), a conflict drop, an own-test hold (a drop for the lane\'s own tests), a lane queued behind a train, and a task over its budget each get their class from structured fields: machine, code, code, waiting, scope; a tier C hold is person, a train that stalled twice holds as machine (fails before this change: no classMeta)', () => {
     const got = [fx('task.train.unity.dropped', { cause: 'infra', infra: true }), fx('task.train.dropped', { cause: 'conflict' }), fx('task.train.unity.dropped', { cause: 'own-tests' }), fx('task.train.unity.deferred', {}), fx('task.budget', { spend: 1 }), fx('task.train.held', { tier: 'C', why: 'x' }), fx('task.train.held', { tier: 'B', why: 'stalled' }, 'machine')].map((x) => x?.class);
     return [J(got) === '["machine","code","code","waiting","scope","person","machine"]', J(got)];
@@ -143,15 +143,15 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
     { type: 'task.train.dropped', ts: at(4), task: 'T-4', meta: { cause: 'conflict' } }, { type: 'task.train.held', ts: at(5), task: 'T-5', meta: { tier: 'C' } },
     { type: 'task.paused', ts: at(30), task: 'T-6', meta: { class: 'person' } }, { type: 'task.done', ts: at(1), task: 'T-7' },
   ];
-  const line = bc.failureDigestLine(fxEvents, now);
+  const line = String(bc.failureDigestLine?.(fxEvents, now));
   await guard('3.40 (t2-4) the digest line counts the last 24 hours by class (hand-backs, train holds and drops; older and other events left out) and says the share that is unknown (fails before this change: no failureDigestLine)', () => [
-    /code 2/.test(line) && /machine 1/.test(line) && /person 1/.test(line) && /unknown 1/.test(line) && /20%/.test(line) && !/waiting/.test(line) && bc.failureDigestLine([], now) === '', J(line)]);
+    /code 2/.test(line) && /machine 1/.test(line) && /person 1/.test(line) && /unknown 1/.test(line) && /20%/.test(line) && !/waiting/.test(line) && bc.failureDigestLine?.([], now) === '', J(line)]);
   const dOn = await dg.buildDigest({ now, events: fxEvents, root: dir, env: ON });
   const dOff = await dg.buildDigest({ now, events: fxEvents, root: dir, env: {} });
   await guard('3.40 (t2-4b) buildDigest puts that line in the digest only with the switch on (fails before this change)', () => [/by class/.test(dOn.text) && !/by class/.test(dOff.text), J({ on: /by class/.test(dOn.text), off: /by class/.test(dOff.text) })]);
 
   // g5: failureClass on events of today's shape (no meta.class), from structured fields only.
-  const fc = (type, meta, msg = '') => bc.failureClass({ type, meta, msg });
+  const fc = (type, meta, msg = '') => bc.failureClass?.({ type, meta, msg });
   const rows = [
     ['task.paused', { cause: 'env' }, 'machine'], ['task.paused', { cause: 'blocked' }, 'waiting'], ['task.paused', { cause: 'train' }, 'waiting'], ['task.paused', { cause: 'scope' }, 'scope'], ['task.paused', { cause: 'other' }, 'unknown'],
     ['task.paused', { cause: 'person' }, 'person'], ['task.paused', { cause: 'impossible' }, 'scope'], ['task.paused', { handBackCause: 'red' }, 'code'], ['task.paused', { handBackCause: 'conflict' }, 'code'], ['task.paused', { handBackCause: 'infra' }, 'machine'],
@@ -163,7 +163,7 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
   ];
   const bad = rows.filter(([t, m, want]) => fc(t, m) !== want).map(([t, m, want]) => [t, m, want, fc(t, m)]);
   await guard('3.40 (t2-5) failureClass(event) labels events of today\'s log (no meta.class) from event type, cause, handBackCause, tier, infra and INFRA kind; unknown when it cannot tell; a note that says "ask", "timeout" or "licence" changes nothing (fails before this change: no failureClass)', () => [
-    !bad.length && fc('task.paused', {}, 'ask the owner; timeout; out of memory; licence') === 'unknown' && J(Object.keys(bc.FAILURE_CLASSES)) === '["code","machine","waiting","scope","person","unknown"]' && Object.values(bc.FAILURE_CLASSES).every((x) => typeof x === 'string' && x.length > 8 && !x.includes('\n')),
+    !bad.length && fc('task.paused', {}, 'ask the owner; timeout; out of memory; licence') === 'unknown' && J(Object.keys(bc.FAILURE_CLASSES || {})) === '["code","machine","waiting","scope","person","unknown"]' && Object.values(bc.FAILURE_CLASSES || {}).every((x) => typeof x === 'string' && x.length > 8 && !x.includes('\n')),
     J(bad)]);
 
   // g-off: with the switch unset nothing is different from today.
