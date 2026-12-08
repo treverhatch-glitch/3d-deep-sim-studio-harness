@@ -26,7 +26,7 @@ import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeComman
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
 import { writeAtomic, readJson, writeJson, sleepMs as sleep } from './fsafe.mjs';
-import { writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
+import { writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, ignoredOnly, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
 import { noteUnmatched, playCostLines, proposeGaps, playMap } from './play-gaps.mjs';
 import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
@@ -1618,7 +1618,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const ls = group.map((l) => (s.many || group.length === 1 ? { ...l, head: headOf(repo, l.branch) || l.head } : l));
     let tree = '';
     try { const c = chainOnTarget(repo, tip, ls, id, engine, { union }); if (!c.error && c.head && !c.conflictTarget.length && !c.deferred.length) tree = treeAt(c.head); } catch { tree = ''; }
-    return { tree, tip, lanes: ls.map((l) => `${l.task}@${short(l.head)}`).join(',') };
+    return { tree, tip, lanes: ls.map((l) => `${l.task}@${l.head}`).join(',') };
   };
   const laBegin = async (group, landLabel, aHead0, tip) => {
     laTried = true;
@@ -2387,7 +2387,11 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         if (sameTreeOn && !st.byName && o.retry?.tests?.length) {
           const c = [...results].reverse().find((x) => x.r?.tested)?.r.tested;
           const now = treeToLand(group, headOf(repo, target));
-          const why = !c ? 'no complete run of this train recorded its tree' : sameTree(c.tree, now.tree) ? '' : [c.tip !== now.tip ? `${target} moved (${short(c.tip)} -> ${short(now.tip)})` : '', c.lanes !== now.lanes ? `the lanes changed (${c.lanes.slice(0, 160)} -> ${now.lanes.slice(0, 160)})` : '', c.tree && now.tree ? '' : 'a tree could not be read'].filter(Boolean).join('; ') || 'the tree differs';
+          // A lane's head must be the one tested; a target that moved only under rules.ignore is forgiven, as the rules check does.
+          const diff = c && c.lanes === now.lanes && !sameTree(c.tree, now.tree) && sameTree(now.tree, now.tree) && rcfg?.ignore?.length ? git(repo, 'diff', '--name-only', '--no-renames', c.tree, now.tree) : null;
+          const ignored = diff?.status === 0 && ignoredOnly(rcfg, out(diff).split('\n').map((x) => x.trim()).filter(Boolean));
+          if (ignored) log(`[unity-train] ${id}: ${what}: by name as planned: ${target} moved (${short(c.tip)} -> ${short(now.tip)}) only under rules.ignore (STUDIO_RETRY_SAME_TREE)`);
+          const why = !c ? 'no complete run of this train recorded its tree' : sameTree(c.tree, now.tree) || ignored ? '' : [c.tip !== now.tip ? `${target} moved (${short(c.tip)} -> ${short(now.tip)})` : '', c.lanes !== now.lanes ? `the lanes changed (${c.lanes.slice(0, 160)} -> ${now.lanes.slice(0, 160)})` : '', c.tree && now.tree ? '' : 'a tree could not be read'].filter(Boolean).join('; ') || 'the tree differs';
           if (why) {
             whole = true;
             const m = `${what}: a complete land run, not by name (STUDIO_RETRY_SAME_TREE): the tree it would land is not the one the last complete run tested: ${why}`;
@@ -2450,7 +2454,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         if (r.status === 'pass') {
           if (st.timeout) {
             res.flaky = [...(res.flaky || []), { timeout: true, tests: tests.slice(0, 10) }];
-            log(`[unity-train] ${id}: ${noteTimeoutFlake(root, engine, { tests, train: id, by, lanes: group.map((l) => l.task) })}`);
+            log(`[unity-train] ${id}: ${noteTimeoutFlake(root, engine, { tests, train: id, by, lanes: group.map((l) => l.task), ...(whole ? { how: 'in a complete land run (STUDIO_RETRY_SAME_TREE)' } : {}) })}`);
           } else if (st.step === 'retry') {
             const red = results[results.length - 2].r;
             const fails0 = Array.isArray(red.failures) ? red.failures : [];

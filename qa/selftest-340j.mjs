@@ -182,6 +182,32 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
       fl.paused && tm.paused && !fl.namedLand.length && !tm.namedLand.length && fl.wholeLand.length === 1 && tm.wholeLand.length === 1 && all3(fl.a) && all3(tm.a) && fl.rc[0]?.meta?.step === 'retry' && tm.rc[0]?.meta?.step === 'retry' && /flaky|retry/.test(fl.rc[0]?.msg || '') && evs(/^task\.train\.unity\.timeout_retry$/).length === 1,
       J({ fl: JSON.parse(sum(fl)), tm: JSON.parse(sum(tm)) })]);
   }
+  {
+    // The time-out retry turned complete says so in its timeout-flake event; rules.ignore forgives only a move of the target.
+    const move = (w) => commitIn(w.GW, 'records/run.txt', 'a record\n');
+    const tm = await runJ('j7', { env: ON, cfg: { retryStages: [] }, change: move, timeout: true });
+    const tf = evs(/^test\.timeout_flake$/);
+    await guard('3.40 (j7) on, the quiet time-out retry became a complete land run: its test.timeout_flake event says it passed in a complete land run, not "by name" (fails before this change: "run again by name")', () => [
+      tm.paused && tm.wholeLand.length === 1 && tf.length === 1 && /complete land run/.test(tf[0].msg) && !/by name/.test(tf[0].msg), J({ tf: tf.map((e) => e.msg), x: JSON.parse(sum(tm)) })]);
+  }
+  const rulesOk = path.join(T, 'rules-ok.mjs');
+  fs.writeFileSync(rulesOk, "console.log('Passed!');\n");
+  const IG = { rules: { test: `node "${fwd(rulesOk)}"`, timeoutMin: 5, ignore: ['records'] } };
+  {
+    const x = await runJ('j5', { env: ON, cfg: IG, change: (w) => commitIn(w.GW, 'records/run.txt', 'a record\n') });
+    await guard('3.40 (j5) on, the target moved only under a rules.ignore path (records/) between the complete run and the retry: the by-name retry lands as today, no retry_complete event (fails before this change: a complete run)', () => [
+      x.paused && x.namedLand.length === 1 && x.namedLand[0].target !== x.runs[0].target && all3(x.a) && !x.rc.length, sum(x)]);
+  }
+  {
+    const x = await runJ('j6', { env: ON, cfg: IG, change: (w) => { commitIn(w.GW, 'records/run.txt', 'a record\n'); commitIn(w.GW, 'other.txt', 'other\n'); } });
+    await guard('3.40 (j6) on, the target moved under rules.ignore AND in one other file: a complete land run, no by-name landing, retry_complete says the target moved', () => [
+      x.paused && !x.namedLand.length && x.wholeLand.length === 1 && all3(x.a) && x.rc.length === 1 && /moved/.test(x.rc[0].msg), sum(x)]);
+  }
+  {
+    const x = await runJ('ji3', { env: ON, cfg: IG, change: (w) => { g(w.R, 'checkout', '-q', 'feat/c'); commitIn(w.R, 'records/lane.txt', 'lane record\n'); g(w.R, 'checkout', '-q', 'dev'); } });
+    await guard('3.40 (j-i3) on, a lane\'s own head moved, only under a rules.ignore path: never "the same" (rules.ignore forgives only a move of the target): a complete land run, retry_complete names the lanes', () => [
+      x.paused && !x.namedLand.length && x.wholeLand.length === 1 && all3(x.a) && x.rc.length === 1 && /lanes changed/.test(x.rc[0].msg), sum(x)]);
+  }
 
   // ================= K11: the train's own hold is lifted when the target alone is red on that test =================
   const BASE = 'Game.Tests.BaseTests.Run'; const OTHER = 'Game.Tests.OtherTests.Run'; const LANE = 'Game.Tests.LaneTests.Run';

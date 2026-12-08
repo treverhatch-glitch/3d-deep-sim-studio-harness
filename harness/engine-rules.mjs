@@ -1177,6 +1177,8 @@ export function shardList(ctx, sha) {
 }
 
 const underAny = (p, list) => (list || []).some((x) => underPath(p, x));
+/** 3.40 (j): every path is under rules.ignore (an empty list or no path: false). */
+export const ignoredOnly = (cfg, paths = []) => Boolean(cfg?.ignore?.length) && paths.length > 0 && paths.every((p) => underAny(p, cfg.ignore));
 const inScope = (cfg, p) => (!cfg.paths?.length || underAny(p, cfg.paths)) && !underAny(p, cfg.ignore);
 /** 3.00: the shard's own regexes (rules.shards.reads, by filter, then "smoke" or "rest"), or null: it reads the whole tree. */
 const wholeReads = (cfg, part) => cfg.shards.reads?.[part.filter] || (part.smoke && cfg.shards.reads?.smoke) || (part.rest && cfg.shards.reads?.rest) || null;
