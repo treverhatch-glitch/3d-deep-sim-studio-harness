@@ -8,7 +8,7 @@
  *   npm run engine -- propose godot|unity|unreal --by <producer> [--why "…"]   a "Needs you" question
  *   npm run engine -- start godot --by <person>      |  capture [--frames 120]  (frames to engine/<game>/captures/)
  *   npm run engine -- port --from <sha> [--by <name>] pin the web rules to a commit (engine/<game>/port-src/)
- *   lane-check --task <ID> (lane-checks.mjs); runs, kill-hung --run <id> | --shard <name> --by <name> (hang.mjs); switches, playtest, test-cost (switches.mjs, playtest.mjs, rules-times.mjs)
+ *   lane-check --task <ID> (lane-checks.mjs); runs, kill-hung --run <id> | --shard <name> --by <name> (hang.mjs); switches, playtest, test-cost (switches.mjs, playtest.mjs, rules-times.mjs); speed (unity-train.mjs)
  * Program: STUDIO_GODOT, STUDIO_UNITY or STUDIO_UNREAL, else godot, unity, UnrealEditor-Cmd on PATH.
  */
 import fs from 'node:fs';
@@ -310,6 +310,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // 2.96 (d): what the rules tests cost (harness/rules-times.mjs).
   // 3.40 (p), STUDIO_DOOR_V2: `probe on --engine x --by <name> --why "…"` clears a revoked Play Mode probe (harness/unity-train.mjs).
   if (argv[0] === 'probe' && isOn(process.env.STUDIO_DOOR_V2)) { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
+  // 3.42 (f) STUDIO_DEV_SPEED: `speed <n|off> | speed unpin <class> --engine x --by <name> --why "…" [--slip s]` (harness/unity-train.mjs).
+  if (argv[0] === 'speed') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // 3.40 (w2): `accept-tests ...` is `node harness/queue-compile.mjs accept-tests ...` (STUDIO_PROVE_TEST report or block).
   if (argv[0] === 'accept-tests') {
     if (!['report', 'block'].includes(String(process.env.STUDIO_PROVE_TEST ?? '').trim().toLowerCase())) { console.error('accept-tests: STUDIO_PROVE_TEST is off (set it to report or block); nothing was changed.'); process.exit(1); }

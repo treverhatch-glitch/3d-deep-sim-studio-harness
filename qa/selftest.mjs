@@ -6016,6 +6016,14 @@ if (inShard('selftest-342g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.42 (f): dev-mode game speed for a train's complete batch run, time figures scaled, speed misses pinned (STUDIO_DEV_SPEED).
+if (inShard('selftest-342f')) {
+  const dir = copyRepo();
+  const { selftest342F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-342f.mjs')).href);
+  await selftest342F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
