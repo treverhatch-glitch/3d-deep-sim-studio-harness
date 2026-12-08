@@ -24,6 +24,7 @@ import { targetMergeCommand } from './engine-tracks.mjs';
 import { heldAt } from './train-hold.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
 import { asCaller, logDecision } from './decisions-log.mjs';
+import { personOrOverseer } from './permission.mjs';
 import { readOverseer } from './overseer.mjs';
 import { mainRoot } from './worktree.mjs';
 import { git, num, short8 as short, stdoutOf as out, engineFileOf } from './helpers.mjs';
@@ -278,10 +279,8 @@ export function proveDoor(root, engine, { lane, target, prove: p, env = process.
 export function acceptUnproven(root, { engine = 'unity', task = '', head = '', by = '', why = '', env = process.env } = {}) {
   const who = String(by || '').trim().slice(0, 60); const reason = String(why || '').trim().slice(0, 300);
   if (!who || !reason || !/^[A-Za-z][\w-]*$/.test(engine) || !/^[A-Za-z][\w.-]*$/.test(task) || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head)) return { ok: false, message: 'Usage: node harness/queue-compile.mjs accept-tests --engine <x> --task <ID> --head <full sha> --by <name> --why "<text>"' };
-  const o = readOverseer(root).agent || '';
-  const self = String(env.STUDIO_LOCK_OWNER || env.STUDIO_AGENT || '').trim();
-  const overseer = Boolean(o) && [who, self].every((x) => x.toLowerCase() === o.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
-  if (asCaller(null, env) === 'agent' && !overseer) return { ok: false, message: `Refused: an agent shell can't accept tests that pass without the change; a person or the overseer${o ? ` (${o}, with STUDIO_LOCK_OWNER=${o})` : ''} can.` };
+  const no = personOrOverseer({ by: who, env, overseer: readOverseer(root).agent || '', what: "accept tests that pass without the change" });
+  if (no) return { ok: false, message: no };
   put(acceptFile(root, engine), { ...(readJson(acceptFile(root, engine)) || {}), [task]: { head, by: who, why: reason, at: new Date().toISOString() } });
   logDecision({ action: 'accept unproven tests', subject: `${task} at ${short(head)}`, by: who, as: asCaller(null, env), why: reason, evidence: `its new ${engine} tests pass without the change (STUDIO_PROVE_TEST block)`, root });
   return { ok: true, message: `${task}'s new tests are accepted at ${short(head)} (logged as a decision): task done ${task} --train again. A new head needs a new acceptance.` };

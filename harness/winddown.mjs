@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
+import { classMeta } from './breaker.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf, hhmmUtc, isOn, pad2, parseUntil as parseWhen, zoneOffsetMin } from './helpers.mjs';
 
@@ -56,7 +57,7 @@ export function spinRefusal({ agent, role, by = null, now = Date.now() }) {
   const key = `${by || 'start'}:${role}`;
   if (!(now - (Number(sp.shown?.[key]) || 0) < 3600000)) {
     writeJson(SPIN_FILE(), { ...sp, shown: { ...sp.shown, [key]: now } });
-    emitEvent({ type: 'agent.start.refused', agent, to: 'producer', status: 'warn', msg: `${agent} ${message}`.slice(0, 600), meta: { role, kind: 'spin-down', caller: key } });
+    emitEvent({ type: 'agent.start.refused', agent, to: 'producer', status: 'warn', msg: `${agent} ${message}`.slice(0, 600), meta: { role, kind: 'spin-down', caller: key, ...classMeta('agent.start.refused', { kind: 'spin-down' }) } });
   }
   return { ok: false, skipped: true, refused: 'spin-down', message };
 }

@@ -60,6 +60,8 @@ export const FAILURE_CLASSES = {
 // One table for every cause word: `task pause --cause` and the harness's own hand-back and drop causes.
 const CAUSE_CLASS = { env: 'machine', scope: 'scope', blocked: 'waiting', train: 'waiting', other: 'unknown', person: 'person', impossible: 'scope', harness: 'machine', infra: 'machine', empty: 'scope', red: 'code', 'land-red': 'code', rules: 'code', compile: 'code', conflict: 'code', 'own-tests': 'code', precheck: 'code', 'no-change': 'code', ratchet: 'code' };
 export const CAUSE_HINT = 'When you hand a task back, pass --cause: env (the machine or a tool failed), scope (done already or out of scope), blocked (waits for another task), train (waits for the merge train), other.';
+// 3.40 (w2): a refused start, by the code of the refusal (agent.start.refused meta.kind, task.start_refused meta.error).
+const START_CLASS = { held: 'waiting', queued: 'waiting', train: 'waiting', 'over-budget': 'person' };
 export function failureClass(e) {
   const m = e?.meta || {}; const t = String(e?.type || '');
   if (FAILURE_CLASSES[m.class]) return m.class;
@@ -67,9 +69,10 @@ export function failureClass(e) {
   if (/^task\.train(\.\w+)?\.held$/.test(t)) return m.tier === 'C' ? 'person' : m.beta ? 'scope' : m.when ? 'waiting' : 'unknown';
   if (/^task\.train(\.\w+)?\.deferred$/.test(t)) return 'waiting';
   if (t === 'task.budget') return 'scope';
+  if (/^(task\.start_refused|agent\.start\.refused)$/.test(t)) return START_CLASS[m.kind || m.error] || 'unknown'; // by the refusal's code, never its words
   return CAUSE_CLASS[m.handBackCause] || CAUSE_CLASS[m.cause] || 'unknown';
 }
-const CLASSED = /^task\.(train(\.\w+)?\.(held|dropped|deferred)|budget|paused)$/;
+const CLASSED = /^(task\.(train(\.\w+)?\.(held|dropped|deferred)|budget|paused|start_refused)|agent\.start\.refused)$/;
 /** The `class` field for an event being written ({} with the switch off): `klass` when the call site knows, else failureClass. */
 export const classMeta = (type, meta, klass = null, env = process.env) => (isOn(env.STUDIO_FAILURE_CLASS) && CLASSED.test(type) ? { class: FAILURE_CLASSES[klass] ? klass : failureClass({ type, meta }) } : {});
 /** One digest line: the failures of the last 24 h by class and the share that is unknown, or ''. */

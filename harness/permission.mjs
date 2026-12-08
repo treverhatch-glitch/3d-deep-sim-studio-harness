@@ -56,6 +56,17 @@ export function agentOnPermission({ permission, env = process.env } = {}) {
   return { ok: true, recordedBy, via, why: '' };
 }
 
+/**
+ * 3.40 (w2): '' when the caller is a person or the named overseer (--by and STUDIO_LOCK_OWNER both its name, no launched
+ * role), else the refusal for `what`. Never another agent shell. `probe on` and `accept-tests` ask it.
+ */
+export function personOrOverseer({ by = '', env = process.env, overseer = '', what = 'do this' } = {}) {
+  const self = String(env.STUDIO_LOCK_OWNER || env.STUDIO_AGENT || '').trim();
+  const ok = Boolean(overseer) && [String(by).trim(), self].every((x) => x.toLowerCase() === overseer.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
+  const agent = ['STUDIO_ROLE', 'STUDIO_LOCK_OWNER', 'STUDIO_AGENT', ...AGENT_SHELL].some((k) => String(env[k] || '').trim()); // as decisions-log asCaller
+  return agent && !ok ? `Refused: an agent shell can't ${what}; a person or the overseer${overseer ? ` (${overseer}, with STUDIO_LOCK_OWNER=${overseer})` : ''} can.` : '';
+}
+
 /** May an agent commit that set such a record count? (The commit-msg hook writes Studio-Agent: <name> for agents.) */
 export const permittedSetter = (agent) => !WORKER_NAME.test(String(agent || '').trim());
 

@@ -496,5 +496,7 @@ one test). Set it when the task is filed (`npm run task -- add "…" --done-when
   a test's output never set a class.
 - The launch text gains one line that tells the agent to pass `--cause`; the daily digest gains one line with the counts
   by class for 24 hours and the share that is unknown.
+- A refused start is labelled too: `task.start_refused` and `agent.start.refused` get `meta.class` from the refusal's own
+  code: held, queued for a train = waiting; over budget = person; any other (a lock, a race) = unknown. Off: no change.
 - `failureClass(event)` in `harness/breaker.mjs` gives the class of an older event (no `meta.class`) from its type, cause
   and tier, for reports. No retry is built on it.
