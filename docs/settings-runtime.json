@@ -27,6 +27,11 @@
       "note": "per-role extra env names to pass (harness/agent-env.mjs)"
     },
     {
+      "pattern": "^STUDIO_(BUILDER|RND|QA|QA_PLAYTESTER|PLAYTESTER|REVIEWER|ART|ARTIST|ART_DIRECTOR|DESIGNER|DESIGNER_CALIBRATOR|BALANCER|FUN_TESTER|SCOUT|REFERENCE_SCOUT|ENGINE_PORTER|PLANNER|PRODUCER|DIRECTOR|LINE_PRODUCER|LIAISON|SOUND_DESIGNER)_MCP_ALLOW$",
+      "template": "STUDIO_\\$\\{roleKey\\(role\\)\\}_MCP_ALLOW",
+      "note": "3.40 (r2): MCP servers one role may hold under STUDIO_AGENT_CLEAN (harness/agent-env.mjs cleanMcp)"
+    },
+    {
       "pattern": "^STUDIO_(CLAUDE|CODEX|AGY|CURSOR|GROK|AIDER|NIM|VERTEX)_PROBE_CMD$",
       "template": "STUDIO_\\$\\{String\\(tool\\)\\.toUpperCase\\(\\)\\}_PROBE_CMD",
       "note": "per-tool quota probe (harness/budget.mjs)"

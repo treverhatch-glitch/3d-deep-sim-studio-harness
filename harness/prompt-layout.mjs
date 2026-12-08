@@ -126,6 +126,33 @@ export function cacheStats(log) {
   return { cacheRead: read, cacheWrite: write, input, hitRate: total > 0 ? read / total : 0 };
 }
 
+/** 3.40 (n): the usage of the log's first assistant message, { input, cacheWrite, cacheRead, total }, or null (never a zero). */
+export function firstCall(log) {
+  for (const l of String(log || '').split(/\r?\n/)) {
+    if (!l.startsWith('{') || !l.includes('"assistant"')) continue;
+    try {
+      const o = JSON.parse(l);
+      const u = o.type === 'assistant' ? o.message?.usage : null;
+      if (!u || typeof u !== 'object') continue;
+      const [input, cacheWrite, cacheRead] = [u.input_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens].map((x) => (Number.isFinite(Number(x)) ? Number(x) : 0));
+      return { input, cacheWrite, cacheRead, total: input + cacheWrite + cacheRead };
+    } catch { /* not a record */ }
+  }
+  return null;
+}
+
+/** 3.40 (n): what is wrong with a session end's meta, as short strings ([] when nothing). reportsCost / reportsUsage: the tool's log carries a cost / a usage line (cache fields are asked only then). */
+export function sessionMetaProblems(meta, { reportsCost = false, reportsUsage = false } = {}) {
+  const m = meta || {};
+  const bad = [];
+  const num = (x) => typeof x === 'number' && Number.isFinite(x);
+  if (reportsCost && !num(m.costUsd)) bad.push('costUsd missing or not a number');
+  if (reportsUsage || reportsCost) for (const k of ['cacheRead', 'cacheWrite']) if (!num(m[k])) bad.push(`${k} missing or not a number`);
+  const f = m.firstCall;
+  if (f && !(num(f.total) && f.total === f.input + f.cacheWrite + f.cacheRead)) bad.push('firstCall total is not input + cacheWrite + cacheRead');
+  return bad;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const argv = process.argv.slice(2);
   if (argv[0] === 'stability') {

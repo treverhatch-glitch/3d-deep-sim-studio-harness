@@ -5871,6 +5871,106 @@ if (inShard('selftest-340x')) {
   await selftest340X({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
+if (inShard('selftest-340p')) {
+  const dir = copyRepo();
+  const { selftest340P } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340p.mjs')).href);
+  await selftest340P({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (l): STUDIO_CLAIM_WIDTH: a path claim on a repo's top-level folder or on a folder of over 50 tracked files is refused.
+if (inShard('selftest-340l')) {
+  const dir = copyRepo();
+  const { selftest340L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340l.mjs')).href);
+  await selftest340L({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (o): ceilings on the always-loaded text that may only go down (STUDIO_BRIEF_CEILINGS); a cut role brief says so.
+if (inShard('selftest-340o')) {
+  const dir = copyRepo();
+  const { selftest340O } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340o.mjs')).href);
+  await selftest340O({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+if (inShard('selftest-340q')) {
+  const dir = copyRepo();
+  const { selftest340Q } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340q.mjs')).href);
+  await selftest340Q({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (n): session-end schema (first-call tokens, invalid-record event) and overseer interventions per day, each behind its own switch (default off).
+if (inShard('selftest-340n')) {
+  const dir = copyRepo();
+  const { selftest340N } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340n.mjs')).href);
+  await selftest340N({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (j): a by-name landing retry lands only the tree the last complete run tested; the train's own holds lift on a target red alone.
+if (inShard('selftest-340j')) {
+  const dir = copyRepo();
+  const { selftest340J } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340j.mjs')).href);
+  await selftest340J({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+// 3.40 (s2) STUDIO_STORM_GUARD: a lost Play run ends early; no own-test holds for fallout; train unalone.
+if (inShard('selftest-340s2')) {
+  const dir = copyRepo();
+  const { selftest340S2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340s2.mjs')).href);
+  await selftest340S2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (u2): operator basics for the overseer (spin-down, usage line, true silent notice, landing gap, land-run estimate), behind STUDIO_OPS_BASICS.
+if (inShard('selftest-340u2')) {
+  const dir = copyRepo();
+  const { selftest340U2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340u2.mjs')).href);
+  await selftest340U2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (r2): an agent session holds only the project's MCP servers (STUDIO_AGENT_CLEAN, default off).
+if (inShard('selftest-340r2')) {
+  const dir = copyRepo();
+  const { selftest340R2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340r2.mjs')).href);
+  await selftest340R2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (v2): STUDIO_PROVE_TEST: at the hand-in door a lane's new test classes run on the target without its change.
+if (inShard('selftest-340v2')) {
+  const dir = copyRepo();
+  const { selftest340V2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340v2.mjs')).href);
+  await selftest340V2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (t2): STUDIO_FAILURE_CLASS: a failure class (meta.class) on every hold, drop, deferral and hand-back; labels only.
+if (inShard('selftest-340t2')) {
+  const dir = copyRepo();
+  const { selftest340T2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340t2.mjs')).href);
+  await selftest340T2({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (w2): four follow-ups: one "person or overseer" helper, engine accept-tests, a class on a refused start, a tidy.
+if (inShard('selftest-340w2')) {
+  const dir = copyRepo();
+  const { selftest340W2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340w2.mjs')).href);
+  await selftest340W2({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.40 (x2): engine probe on guards itself: who, the reason, the trial, the automatic turn-off (STUDIO_DOOR_V2).
+if (inShard('selftest-340x2')) {
+  const dir = copyRepo();
+  const { selftest340X2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340x2.mjs')).href);
+  await selftest340X2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
 
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {

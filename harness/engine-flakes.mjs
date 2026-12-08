@@ -80,10 +80,10 @@ export function noteFlakes(root, engine, { cfg = {}, r, named = null, train = nu
   });
 }
 
-export function noteTimeoutFlake(root, engine, { tests = [], train = null, where = 'the land run', by = `${engine}-train`, lanes = [] } = {}) {
+export function noteTimeoutFlake(root, engine, { tests = [], train = null, where = 'the land run', by = `${engine}-train`, lanes = [], how = 'when run again by name' } = {}) {
   const at = new Date().toISOString();
   editFlakes(root, engine, (f) => { for (const n of tests) { const t = f.tests[n] || { w: [] }; t.w = [...t.w, [at, 1]].slice(-FLAKE_RUNS); t.timeoutFlake = { at, train }; t.at = at; f.tests[n] = t; } });
-  const m = `${tests.length} engine test(s) in ${where} failed only by their time limit and passed when run again by name (timeout-flake; green for this train): ${tests.slice(0, 5).join(', ')}`;
+  const m = `${tests.length} engine test(s) in ${where} failed only by their time limit and passed ${how} (timeout-flake; green for this train): ${tests.slice(0, 5).join(', ')}`;
   try { emitEvent({ type: 'test.timeout_flake', agent: by, status: 'warn', track: `engine:${engine}`, msg: `train ${train}: ${m}`.slice(0, 600), meta: { source: 'engine', engine, where, train, tests: tests.slice(0, 20), lanes } }); } catch { /* the log has it */ }
   return m;
 }

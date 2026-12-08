@@ -29,7 +29,7 @@ import { launchRoute } from './routing.mjs';
 import { sessionReasoningOnly, rerouteFor } from './reasoning-only.mjs';
 import { kickoffParts } from './kickoff.mjs';
 import { sweepThreads } from './threads.mjs';
-import { layoutPrompt, recordPrefix, cacheStats, LONG_CACHE_ROLES, volatileLeaks } from './prompt-layout.mjs';
+import { layoutPrompt, recordPrefix, cacheStats, firstCall, sessionMetaProblems, LONG_CACHE_ROLES, volatileLeaks } from './prompt-layout.mjs';
 import { parseNextQueue, pauseTask, readStop, nextFor } from './task.mjs';
 import { recordDenials } from './denials.mjs';
 import { taskType } from './done-check.mjs';
@@ -46,7 +46,7 @@ import { ownerOnlyStep } from './owner-only.mjs';
 import { markExhausted, markText, reachedModel, quotaKeyFor, toolNamed, weightedTokens, dailyCap, QUOTA_ERROR, customKey } from './budget.mjs';
 import { sessionLimits, sessionProgress, heartbeatCheck, newRedCheck, readFlag, clearFlag, HANDOFF_TEMPLATE } from './session-cap.mjs';
 import { stopIfOverBudget } from './task-budget.mjs';
-import { agentEnv, nimKeyMissing, nimModel, NIM_DEFAULT_MODEL, agentLikeName } from './agent-env.mjs';
+import { agentEnv, nimKeyMissing, nimModel, NIM_DEFAULT_MODEL, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './agent-env.mjs';
 import { aiderProgram, writeAiderIgnore, excludeAiderFiles } from './aider-launch.mjs';
 import { aiderDriven, laneFiles, laneIgnoreLines, editBrief, claimTask, finishAiderTask } from './aider-protocol.mjs';
 import { pickNimModel, stubFetchFrom } from './nim-check.mjs';
@@ -80,7 +80,9 @@ import { gateEnv } from './gate-env.mjs';
 import { vertexModel, vertexConfigured, ensureProxy, proxyBase, sessionKey, sessionUsage, overPromptCap, promptCap } from './vertex.mjs';
 import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
-import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex } from './helpers.mjs';
+import { spinRefusal } from './winddown.mjs';
+import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex, isOn } from './helpers.mjs';
+import { CAUSE_HINT, classMeta } from './breaker.mjs';
 
 export const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
 const HEARTBEAT_MS = Number(process.env.STUDIO_HEARTBEAT_SEC || 120) * 1000;
@@ -289,7 +291,9 @@ export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], a
       const allowed = allowedToolsList({ engineDir, role }); // an engine pass may git add / commit in its own worktree; 2.99 (D): role-limited studio entries
       const denied = deniedToolsList({ engineDir });
       const ceiling = sessionLimits().ceilingTurns;
-      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : [])], stdin: prompt };
+      // 3.40 (r2) K4: STUDIO_AGENT_CLEAN: only the project's MCP servers, after today's argv (which it never changes).
+      const mcp = agentClean() ? ['--strict-mcp-config', '--mcp-config', cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file] : [];
+      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []), ...mcp], stdin: prompt };
     }
     case 'codex': {
       // In a frozen test clone, Codex's sandbox can't write .git or bind 127.0.0.1 on macOS; the clone itself is the boundary.
@@ -714,6 +718,7 @@ export const promptFolder = (text) => (String(text || '').match(/requested permi
  * stream-json log only.
  */
 export function launchFailure({ code, log = '', exit = {}, capped = false, stop = null, trouble = null, agyCut = null, tool = 'claude' }) {
+  if (exit?.killedBy?.kind === 'tools-leak' && !stop) return exit.killedBy.why; // 3.40 (r2): the environment's fault, never the task's
   if (capped || stop || trouble || agyCut || exit?.killedBy) return null;
   if (exit?.spawnError) return `it never started: ${String(exit.spawnError).slice(0, 160)}`;
   if (!code) return null;
@@ -913,8 +918,17 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   const prefixHash = (readSession(agent) || {}).prefixHash || null;
   const cause = exitCause({ code, exit, stop });
   const firstEnd = claimSessionEnd(agent, s0.startedAt, 'launcher');
-  const reason = stop ? `${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by}` : capped ? 'refreshed (session cap): a fresh session continues' : limit ? `usage limit: ${limit.text}${limitMark ? `, ${markText(limitMark.on, limitMark)}` : ''}` : trouble ? `provider: ${trouble}` : agyDenied ? `exit ${code}, ${agyDenied}` : cause.kind === 'prompt-cap' ? `exit ${code}, ended by the launcher (prompt-cap: ${cause.why})` : code === 0 ? (handed.length ? 'finished without task done' : finished.length ? 'finished (the launcher closed its task)' : 'finished') : `exit ${code}${cause.kind === 'signal' ? `, ${cause.why}` : ['stall', 'idle', 'budget', 'prompt-cap'].includes(cause.kind) ? `, ended by the launcher (${cause.kind}: ${cause.why})` : cause.kind === 'spawn-error' ? `, it never started: ${cause.why}` : ''}`;
-  if (firstEnd) emitEvent({ type: 'agent.session.end', agent, model, task: oTask || claimedSince(agent, s0.startedAt) || undefined, status: bad ? (limit ? 'warn' : 'error') : 'ok', tokensIn: tok.tokensIn, tokensOut: tok.tokensOut, msg: `${agent} ended (${reason})${agyLine ? `; agy said: ${agyLine}` : ''}${handed.length ? `; handed back ${handed.map((h) => h.task).join(', ')}` : ''}${other ? `; ${other} reported its own limit inside this session (marked on ${other})` : ''}${aider?.line && !outcome?.why ? `; aider: ${aider.line}` : ''}${outcome?.why ? `; no work on ${outcome.task}: ${outcome.why}` : ''}`.slice(0, 900), meta: { role, tool, code, reason, handed, ...(aider ? { aider } : {}), ...(followUps ? { followUps, ...(nudges ? { nudges } : {}) } : {}), ...(outcome ? { outcome } : {}), finishedByLauncher: finished, costUsd: tok.costUsd, ...(costEstimated ? { costEstimated: true } : {}), ...(Array.isArray(s0.keys) && s0.keys.length ? { keys: s0.keys } : {}), ...(vertexUse?.requests ? { usageFrom: 'vertex-proxy', requests: vertexUse.requests } : {}), ...(tok.fromStream ? { usageFrom: 'stream' } : {}), ...(agyLine ? { agyStop: agyLine } : {}), ...(agyUse ? { usage: agyUse.estimated ? 'not reported' : 'reported', ...(agyUse.estimated ? { tokensEstimated: true, estimate: 'text length / 4 (kickoff in, output out)' } : {}), ...(modelReported ? { modelReported, modelAsked: s0.model || null } : {}) } : {}), cacheRead: tok.cacheRead, cacheWrite: cache.cacheWrite || tok.cacheWrite || 0, cacheWrite5m: tok.cacheWrite5m ?? undefined, cacheWrite1h: tok.cacheWrite1h ?? undefined, cacheTtl: (cache.cacheWrite || tok.cacheWrite) ? cacheTtlAsked(role) : undefined, cacheHitRate: cache.cacheRead + cache.cacheWrite + cache.input ? Number(cache.hitRate.toFixed(3)) : undefined, prefixHash: prefixHash || undefined, turns: tok.turns, otherToolLimit: other, refreshed: capped || undefined, ...(capped ? { refreshNoWork: refreshDidNoWork({ outcome, handed, flag: refresh }) } : {}), ...(agyDenied ? { toolDenied: agyDenied } : {}), ...(launchFail ? { launchFailure: { why: launchFail, ...(launchFolder ? { folder: launchFolder } : {}) } } : {}), usageLimit: limit ? { on: limitMark?.on || null, until: limitMark?.until || null, ...(limitMark?.suspected ? { suspected: true } : {}) } : undefined, stoppedBy: stop?.by || undefined, stopKind: stop?.kind || undefined, exitCause: cause } });
+  const reason = stop ? `${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by}` : capped ? 'refreshed (session cap): a fresh session continues' : limit ? `usage limit: ${limit.text}${limitMark ? `, ${markText(limitMark.on, limitMark)}` : ''}` : trouble ? `provider: ${trouble}` : agyDenied ? `exit ${code}, ${agyDenied}` : cause.kind === 'prompt-cap' ? `exit ${code}, ended by the launcher (prompt-cap: ${cause.why})` : code === 0 ? (handed.length ? 'finished without task done' : finished.length ? 'finished (the launcher closed its task)' : 'finished') : `exit ${code}${cause.kind === 'signal' ? `, ${cause.why}` : ['stall', 'idle', 'budget', 'prompt-cap', 'tools-leak'].includes(cause.kind) ? `, ended by the launcher (${cause.kind}: ${cause.why})` : cause.kind === 'spawn-error' ? `, it never started: ${cause.why}` : ''}`;
+  const schema = isOn(process.env.STUDIO_SESSION_SCHEMA); // 3.40 (n)
+  const fc = schema ? firstCall(log) : null;
+  const endEv = firstEnd ? emitEvent({ type: 'agent.session.end', agent, model, task: oTask || claimedSince(agent, s0.startedAt) || undefined, status: bad ? (limit ? 'warn' : 'error') : 'ok', tokensIn: tok.tokensIn, tokensOut: tok.tokensOut, msg: `${agent} ended (${reason})${agyLine ? `; agy said: ${agyLine}` : ''}${handed.length ? `; handed back ${handed.map((h) => h.task).join(', ')}` : ''}${other ? `; ${other} reported its own limit inside this session (marked on ${other})` : ''}${aider?.line && !outcome?.why ? `; aider: ${aider.line}` : ''}${outcome?.why ? `; no work on ${outcome.task}: ${outcome.why}` : ''}`.slice(0, 900), meta: { role, tool, code, reason, handed, ...(aider ? { aider } : {}), ...(followUps ? { followUps, ...(nudges ? { nudges } : {}) } : {}), ...(outcome ? { outcome } : {}), finishedByLauncher: finished, costUsd: tok.costUsd, ...(costEstimated ? { costEstimated: true } : {}), ...(Array.isArray(s0.keys) && s0.keys.length ? { keys: s0.keys } : {}), ...(vertexUse?.requests ? { usageFrom: 'vertex-proxy', requests: vertexUse.requests } : {}), ...(tok.fromStream ? { usageFrom: 'stream' } : {}), ...(agyLine ? { agyStop: agyLine } : {}), ...(agyUse ? { usage: agyUse.estimated ? 'not reported' : 'reported', ...(agyUse.estimated ? { tokensEstimated: true, estimate: 'text length / 4 (kickoff in, output out)' } : {}), ...(modelReported ? { modelReported, modelAsked: s0.model || null } : {}) } : {}), cacheRead: tok.cacheRead, cacheWrite: cache.cacheWrite || tok.cacheWrite || 0, cacheWrite5m: tok.cacheWrite5m ?? undefined, cacheWrite1h: tok.cacheWrite1h ?? undefined, cacheTtl: (cache.cacheWrite || tok.cacheWrite) ? cacheTtlAsked(role) : undefined, cacheHitRate: cache.cacheRead + cache.cacheWrite + cache.input ? Number(cache.hitRate.toFixed(3)) : undefined, prefixHash: prefixHash || undefined, turns: tok.turns, otherToolLimit: other, refreshed: capped || undefined, ...(capped ? { refreshNoWork: refreshDidNoWork({ outcome, handed, flag: refresh }) } : {}), ...(agyDenied ? { toolDenied: agyDenied } : {}), ...(launchFail ? { launchFailure: { why: launchFail, ...(launchFolder ? { folder: launchFolder } : {}) } } : {}), usageLimit: limit ? { on: limitMark?.on || null, until: limitMark?.until || null, ...(limitMark?.suspected ? { suspected: true } : {}) } : undefined, stoppedBy: stop?.by || undefined, stopKind: stop?.kind || undefined, exitCause: cause, ...(fc ? { firstCall: fc } : {}) } }) : null;
+  // 3.40 (n): a broken record is still written (above); one agent.session.invalid per agent per day says so.
+  if (endEv && schema) {
+    try {
+      const bad = sessionMetaProblems(endEv.meta, { reportsCost: /"total_cost_usd"/.test(log), reportsUsage: /"usage"/.test(log) });
+      if (bad.length && claimSessionEnd(agent, `invalid-${isoDay()}`, 'schema')) emitEvent({ type: 'agent.session.invalid', agent, model, task: endEv.task || undefined, to: 'producer', status: 'warn', msg: `${agent}'s session end is not whole: ${bad.join('; ')}`.slice(0, 400), meta: { fields: bad, tool } });
+    } catch { /* a check, never a blocker */ }
+  }
   if ((outcome?.counts || outcome?.foreignRefusal) && (outcome.noWork || outcome.stuck)) {
     // 2.85: the same task done refusal as the session before it, no new commit: held for the overseer and the Producer.
     // 2.86: a refusal for commits not the task's own too (a harness hold), so it is never relaunched in a loop.
@@ -1113,6 +1127,7 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
   const stable = (kick
     + `\nTo find a function, constant or TUNING key, run \`npm run map -- find <name>\`: one call gives the file, the line range and the arguments, so you land on the right lines at once. .studio/MAP.md lists every code file in one line if you need the lay of the land. CHANGELOG.md is the harness's release history (behaviour that later changed): take no rule from it; studio/llms.txt lists every command as it is now. If you hand work back, the note says: done, not done, files touched, next step, proof (a note is cut at 20 lines when it is shown to the next agent).\n`
     + `\nEvery few minutes, say what you are doing in one line: npm run agent -- now "<what you are doing>". It goes out with your heartbeat and work in progress.\n`
+    + (isOn(process.env.STUDIO_FAILURE_CLASS) ? `\n${CAUSE_HINT}\n` : '')
     + `\nHarness output is compact in launched sessions: verify prints failures only (each gate's full log is in .studio/gates/out/<gate>.log), and \`node harness/task.mjs list\` shows your role's next tasks, not the whole board (--all for everything; studio/NEXT.md is the whole board as a file).\n`
     + `\nSkills load on demand: .claude/skills/ holds the know-how for Godot, the web build, assets and tests. Claude Code shows you only their names until a task needs one; other tools: open the skill's SKILL.md when your task matches its description.\n`
     // studio/PITFALLS.md is written by agents and people: last, in the marked block, never among the rules. It stays in the
@@ -1285,7 +1300,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     if (copy) removeLaneCopy(agent, { keepBranch: unmerged(copy.branch) > 0 });
     dropStarting(agent);
     const message = `Not started: ${task} is parked: ${engineLane.parked}.`;
-    emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task, status: 'warn', msg: message.slice(0, 600), meta: { role, kind: 'merge-conflict' } });
+    emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task, status: 'warn', msg: message.slice(0, 600), meta: { role, kind: 'merge-conflict', ...classMeta('agent.start.refused', { kind: 'merge-conflict' }) } });
     return { ok: false, skipped: true, refused: 'merge-conflict', message };
   }
   if (engineLane?.refuse && !/^(off|0|false|no)$/i.test(process.env.STUDIO_ENGINE_LANE_REQUIRED || '')) {
@@ -1528,13 +1543,30 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     child.stdin.end(cmd.stdin);
   }
   clearFlag(agent);
+  // 3.40 (r2) K4: the launcher checks the session's own init record (harness/agent-env.mjs toolsVerdict) and doesn't trust
+  // the flags: a leak is one agent.tools.leak per agent per day; strict ends the session first (a launch failure, not the task's).
+  const clean = !custom && tool === 'claude' ? agentClean() : null;
+  const cleanAllowed = clean ? cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).servers : [];
+  let killedBy = null;
+  let toolsWatch = null;
+  const toolsCheck = (final = false) => {
+    const v = toolsVerdict(readLogFrom(logFile, logStart, 256 * 1024), cleanAllowed) || (final ? { unproven: 'it printed no init record' } : null);
+    if (!v) return;
+    clearInterval(toolsWatch);
+    toolsWatch = null;
+    if (v.leaks && !v.leaks.length) return;
+    const what = v.unproven ? `not proven clean: ${v.unproven}` : `${v.leaks.reduce((n, x) => n + x.tools, 0)} tool(s) of ${v.leaks.length} MCP server(s) outside the project's MCP file: ${v.leaks.map((x) => `${x.name} (${x.tools})`).join(', ')}`;
+    const end = clean === 'strict' && !final;
+    if (end && !killedBy) { killedBy = { kind: 'tools-leak', why: `the session held ${what}`.slice(0, 300), at: new Date().toISOString() }; stopChild(child); }
+    if (claimSessionEnd(agent, `tools-leak-${isoDay()}`, 'tools')) emitEvent({ type: 'agent.tools.leak', agent, task: task || undefined, to: 'human', status: 'warn', msg: `${agent}: ${what}${end ? '; ended (STUDIO_AGENT_CLEAN=strict)' : ''}`.slice(0, 600), meta: { mode: clean, servers: v.leaks || [], ...(v.unproven ? { unproven: true } : {}), ended: end } });
+  };
+  if (clean) toolsWatch = setInterval(toolsCheck, 200);
   let billKeys = [];
   try { billKeys = sessionKeyNames({ tool, role, agent, keys: regRun ? reg.keyEnv : null, proxy: viaProxy ? 'vertex' : null }); } catch {}
   const session = { agent, role, tool: custom && !viaTool ? 'custom' : tool, ...(viaProxy ? { proxy: 'vertex' } : {}), keys: billKeys, model, profile: profileOf(role, custom || ''), pid: child.pid, supervisor: process.pid, identity, status: 'running', startedAt, lastBeat: startedAt, log: path.relative(REPO_ROOT, logFile), task, ...(task ? { pinned: task } : {}), lane, oneTask, division, hiredBy: by, prefixHash: prefix?.hash || null, logFrom, ...(addDirs.length ? { reach: addDirs.map((d) => d.split(path.sep).join('/')) } : {}), ...(copy ? { copy: { dir: path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/'), branch: copy.branch } } : {}) };
   writeSession(agent, session);
   resetStall(agent); // the last session's stall record never judges this one
   emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, pid: child.pid, division, hiredBy: by, lane, ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
-  let killedBy = null;
   let lastBeatEvent = 0;
   const beat = setInterval(() => {
     // Limits changed in .env since this launcher started (STUDIO_STALL_MIN, ...) apply from this beat.
@@ -1632,6 +1664,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     child.on('exit', (c, sig) => { exitSignal = sig || null; exitedAt = new Date().toISOString(); resolve(c ?? 1); });
   });
   clearInterval(beat);
+  if (toolsWatch && !spawnError) toolsCheck(true);
   if (agyDriver) { try { agyDriver.stop(); } catch {} }
   if (viaProxy && !killedBy) { try { const pc = overPromptCap(agent, { since: Date.parse(startedAt) || 0 }); if (pc.over) killedBy = { kind: 'prompt-cap', why: pc.why, at: new Date().toISOString() }; } catch {} }
   // The watchdog's stall end (another process) is a stall end here too, so the halt rule doesn't count it as the tool failing.
@@ -2329,6 +2362,7 @@ export function startAgent(opts, { detach = false } = {}) {
   // The detached supervisor keeps the placeholder its launcher wrote for it and its spawn time (2.93: deleting it left the
   // name free until the real record, and a second `--pool api` start took the same name). Its own record is not counted.
   try { const p = readSession(agent); if (ownStarting(p) && p.identity?.supervisor?.start) LAUNCHER_ID = p.identity.supervisor; } catch {}
+  { const spun = spinRefusal({ agent, role, by: opts.by }); if (spun) return spun; } // 3.40 (u2): a spin-down starts nothing
   if (readStop()) return { ok: false, message: 'The studio is stopped; resume it first (npm run task -- resume --by <name>).' };
   const already = sessions().find((s) => s.agent === agent && s.running && !ownStarting(s));
   if (already) return { ok: false, message: `${agent} is already running (pid ${already.pid}).` };
@@ -2343,7 +2377,7 @@ export function startAgent(opts, { detach = false } = {}) {
     let refused = null;
     try { refused = startRefusal(opts.task, { agent, role, q: parseNextQueue() }); } catch { refused = null; }
     if (refused) {
-      emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${refused.message}`.slice(0, 600), meta: { role, kind: refused.kind, reason: String(refused.why).slice(0, 300) } });
+      emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${refused.message}`.slice(0, 600), meta: { role, kind: refused.kind, reason: String(refused.why).slice(0, 300), ...classMeta('agent.start.refused', { kind: refused.kind }) } });
       return { ok: false, skipped: true, refused: 'task-start', message: `Not started: ${refused.message}` };
     }
   }
@@ -2474,7 +2508,7 @@ export function startAgent(opts, { detach = false } = {}) {
     if (take) {
       const route = reviewerRoute({ plan, tool, explicitTool: Boolean(opts.tool) && !opts.toolDefault, root: reviewRoot() });
       if (route.refused) {
-        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${route.refused}`.slice(0, 600), meta: { role, kind: 'review-tool', model: plan.model } });
+        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task, status: 'warn', msg: `${agent} not started: ${route.refused}`.slice(0, 600), meta: { role, kind: 'review-tool', model: plan.model, ...classMeta('agent.start.refused', { kind: 'review-tool' }) } });
         return { ok: false, skipped: true, refused: 'review-tool', message: route.refused };
       }
       if (route.ask) {
@@ -2496,7 +2530,7 @@ export function startAgent(opts, { detach = false } = {}) {
     if (!viaCustom && (named || !['vertex', 'agy'].includes(tool))) {
       const line = toolMismatch({ tool, model, forced: tool === 'agy' && (Boolean(opts.forceModel) || agyAnyModel() || Boolean(opts.orderModel) || poolAnyModel(model)), root: reviewRoot() });
       if (line) {
-        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task || undefined, status: 'warn', msg: `${agent} not started: ${line}`.slice(0, 600), meta: { role, kind: 'tool-model', tool, model } });
+        emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task || undefined, status: 'warn', msg: `${agent} not started: ${line}`.slice(0, 600), meta: { role, kind: 'tool-model', tool, model, ...classMeta('agent.start.refused', { kind: 'tool-model' }) } });
         return { ok: false, skipped: true, refused: 'tool-model', message: line };
       }
     }

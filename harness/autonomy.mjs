@@ -527,6 +527,40 @@ export function localDays(from, now, zone) {
   return out;
 }
 
+/*
+ * 3.40 (n) Counted: an event by a person or the overseer of one of these kinds: a train hold, hold lifted, release,
+ * dequeue, cancel or `train decide`; a task dropped, marked duplicate or re-ordered; a task.hold (dependency edit); an agent stopped; a
+ * quarantine added or lifted; a wind-down asked; an ask answered; a train's auto on or off. Counted apart as hand routings: task.lane, task.track.
+ * The same actor and kind within 120 s of the first is one. Never counted: the harness's own jobs (janitor, lanes refresh, line producer, budget, breaker, trains, meta.onBehalf).
+ */
+const STEP_KIND = { 'task.train.hold': 'hold', 'task.train.hold_lifted': 'lift', 'task.train.release': 'release', 'task.train.released': 'release', 'task.train.dequeued': 'dequeue', 'task.train.cancelled': 'cancel', 'task.train.unity.cancelled': 'cancel', 'task.dropped': 'drop', 'task.duplicate': 'duplicate', 'agent.stopped': 'stop', 'engine.quarantine.added': 'quarantine', 'engine.quarantine.lifted': 'quarantine', 'studio.winddown': 'winddown', 'ask.answered': 'answer', 'task.hold': 'dependency', 'task.reordered': 'reorder', 'task.train.auto_on': 'auto', 'task.train.auto_off': 'auto', 'task.train.unity.auto_on': 'auto', 'task.train.unity.auto_off': 'auto' };
+const ROUTING_TYPES = new Set(['task.lane', 'task.track']);
+const JOB_ACTORS = /^(line-producer|budget|breaker|decisions|(.+-)?train(-daemon|-\d.*)?)$/i; // harness jobs that write under their own names
+export function interventions(events, { from = 0, to = Infinity, overseers = [], isPersonName = () => false } = {}) {
+  const names = new Set(overseers.map((x) => String(x).toLowerCase()));
+  const start = new Map(); const list = [];
+  for (const e of [...events].filter((x) => x?.ts).sort((a, b) => ts(a) - ts(b))) {
+    const at = ts(e); const who = String(e.agent || '').trim();
+    const kind = e.type === 'decision' ? (e.meta?.action === 'train decide' ? 'decide' : null) : ROUTING_TYPES.has(e.type) ? e.type : STEP_KIND[e.type];
+    if (!kind || !who || at < from || at >= to || e.meta?.onBehalf || SYSTEM.test(who) || JOB_ACTORS.test(who) || !(names.has(who.toLowerCase()) || isPersonName(who))) continue;
+    const key = `${who}\n${kind}`;
+    if (start.has(key) && at - start.get(key) <= 120000) continue;
+    start.set(key, at);
+    list.push({ at, who, kind });
+  }
+  const routings = list.filter((x) => ROUTING_TYPES.has(x.kind)).length;
+  return { count: list.length - routings, routings, list };
+}
+/** The digest line: yesterday's count, the mean of the 7 days before today, yesterday's hand routings; '' when the log does not reach back to yesterday. */
+export function interventionsLine(events, { now = Date.now(), zone = null, overseers = [], isPersonName = () => false } = {}) {
+  const days = localDays(now - 9 * DAY, now, zone || studioZone().zone).slice(-8, -1);
+  const first = Math.min(...events.filter((e) => e?.ts).map(ts));
+  if (days.length < 7 || !(first <= days[6].b0)) return '';
+  const per = days.filter((d) => d.b1 > first).map((d) => interventions(events, { from: d.b0, to: d.b1, overseers, isPersonName }));
+  const y = per[per.length - 1];
+  return `Overseer interventions: ${y.count} yesterday (7-day mean ${round(per.reduce((s, r) => s + r.count, 0) / per.length, 1)}); hand routings: ${y.routings}`;
+}
+
 /**
  * An outside orchestrator's own steps besides conductor notes: train releases, lanes refreshes, holds, a stale halt
  * cleared, and person-only steps (reopen, drop, reorder, force, resume, …). Planned: notes, releases, refreshes, halt

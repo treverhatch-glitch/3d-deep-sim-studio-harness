@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff, localDate, wordCount as words } from './helpers.mjs';
+import { isOff, isOn, localDate, median, wordCount as words } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
 export const MAX_WORDS = 200;
@@ -147,8 +147,20 @@ export function unityFlakeLine(ev, now = Date.now()) {
   return `Unity Play Mode flaked ${fl.length} time${fl.length === 1 ? '' : 's'} in 24 h (failed, then passed on retry; counted green): ${tests.slice(0, 3).join(', ') || '?'}${tests.length > 3 ? ' …' : ''} (.studio/unity-flakes.jsonl).`;
 }
 
+/** 3.40 (n): "$ per finished task, 7 days" and the median first-call tokens by role, from session ends; [] with no data. */
+export function sessionCostLines(ev, now = Date.now()) {
+  const win = ev.filter((e) => (Date.parse(e.ts) || 0) >= now - 7 * DAY);
+  const ends = win.filter((e) => e.type === 'agent.session.end');
+  const done = new Set(win.filter((e) => e.type === 'task.done' && e.task).map((e) => e.task));
+  const costs = ends.map((e) => e.meta?.costUsd).filter((c) => typeof c === 'number' && Number.isFinite(c));
+  const byRole = {};
+  for (const e of ends) if (Number.isFinite(e.meta?.firstCall?.total)) (byRole[e.meta.role || 'unknown'] ||= []).push(e.meta.firstCall.total);
+  const roles = Object.entries(byRole).map(([r, xs]) => `${r} ${Math.round(median(xs))}`);
+  return [...(costs.length && done.size ? [`$ per finished task, 7 days: $${(costs.reduce((a, b) => a + b, 0) / done.size).toFixed(2)} (${done.size} done)`] : []), ...(roles.length ? [`start-up tokens (first call), median by role: ${roles.join(', ')}`] : [])];
+}
+
 /** The digest's text (markdown) and its parts. */
-export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events = null, date = null } = {}) {
+export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events = null, date = null, env = process.env } = {}) {
   const ev = events || readRecentEvents(20000);
   const need = await needsPerson({ now, root, events: ev });
   let line = '';
@@ -213,14 +225,23 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   try { looseLine = (await import('./engine-rules.mjs')).looseDigestLine(ev, now); } catch { looseLine = ''; }
   let doorLine = ''; // 3.40 (y): the queue door's own-tests verdicts (harness/queue-compile.mjs)
   try { doorLine = (await import('./queue-compile.mjs')).doorDigestLine(ev, now); } catch { doorLine = ''; }
-  const compose = (items) => [head, '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ...(weakLine ? [weakLine] : []), ...(shadowLine ? [shadowLine] : []), ...(looseLine ? [looseLine] : []), ...(doorLine ? [doorLine] : []), ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
+  let sessLines = []; // 3.40 (n): STUDIO_SESSION_SCHEMA, STUDIO_INTERVENTIONS (default off)
+  if (isOn(process.env.STUDIO_SESSION_SCHEMA)) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
+  if (isOn(env.STUDIO_FAILURE_CLASS)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
+  if (isOn(process.env.STUDIO_INTERVENTIONS)) {
+    try { const a = await import('./autonomy.mjs'); const l = a.interventionsLine(ev, { now, overseers: [(await import('./overseer.mjs')).readOverseer(root).agent].filter(Boolean), isPersonName: await a.personClassifier() }); if (l) sessLines.push(l); } catch { /* optional */ }
+  }
+  // 3.40 (p), STUDIO_DOOR_V2: a Play Mode probe that is off (revoked or not shown honoured), one line per engine and one warn a day.
+  try { const ut = await import('./unity-train.mjs'); const ug = await import('./unity-gate.mjs'); const po = (await import('./engine-tracks.mjs')).engineNames(root).map((e) => ut.probeOff(root, e, { cfg: ug.unityConfig(root, e) || {}, now, warn: true })).filter(Boolean); if (po.length) doorLine = [doorLine, ...po].filter(Boolean).join('\n'); } catch { /* the status says it */ }
+  const usageL = await (await import('./winddown.mjs')).usageLine({ now }); // 3.40 (u2): STUDIO_OPS_BASICS
+  const compose = (items) => [head, ...(usageL ? ['', usageL] : []), '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ...(weakLine ? [weakLine] : []), ...(shadowLine ? [shadowLine] : []), ...(looseLine ? [looseLine] : []), ...(doorLine ? [doorLine] : []), ...sessLines, ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
   // Under MAX_WORDS: drop list items from the end, then shorten the scorecard line.
   let items = [...need];
   let text = compose(items);
   if (words(text) >= MAX_WORDS && workLine && workMod) { workLine = workMod.workaroundDigestLine({ events: ev, now, points: workPts, brief: true }); text = compose(items); }
   if (words(text) >= MAX_WORDS && candLine) { candLine = `Allowlist candidates: ${cands.length} (npm run denials; never added automatically).`; text = compose(items); }
   if (words(text) >= MAX_WORDS && costLines.length > 1) { costLines = costLines.slice(0, 1); text = compose(items); }
-  if (words(text) >= MAX_WORDS && (costLines.length || gapLine || beatLine || shadowLine || looseLine || doorLine)) { costLines = []; gapLine = ''; beatLine = ''; shadowLine = ''; looseLine = ''; doorLine = ''; text = compose(items); }
+  if (words(text) >= MAX_WORDS && (costLines.length || gapLine || beatLine || shadowLine || looseLine || doorLine || sessLines.length)) { costLines = []; sessLines = []; gapLine = ''; beatLine = ''; shadowLine = ''; looseLine = ''; doorLine = ''; text = compose(items); }
   while (words(text) >= MAX_WORDS && items.length > 1) { items = items.slice(0, -1); text = compose(items).replace(/Needs you \((\d+)\):/, `Needs you ($1; ${need.length - items.length} more: npm run digest -- --all):`); }
   if (words(text) >= MAX_WORDS) { line = line.split(' · ').slice(0, 3).join(' · '); text = compose(items); }
   const coreWords = words(text);

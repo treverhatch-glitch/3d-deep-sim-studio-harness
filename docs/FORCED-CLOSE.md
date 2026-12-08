@@ -28,6 +28,8 @@ npm run task -- done <ID> --agent <the task's owner> --force --reason "<why, at 
 - Without `--accepted-by`, the task is "done (pending)". The lane moves on, an approval card waits, and the Producer
   gets a P1 `Check forced done` task to run the skipped check.
 - Uncommitted work at the moment of the force is saved as a patch, and the event names the file.
+- With `STUDIO_DONE_GATE=on` a force skips the done-check, never the task's done-condition (docs/WORK-ORGANIZATION.md):
+  a task whose condition fails on the landed tree stays open.
 
 ## What not to do
 

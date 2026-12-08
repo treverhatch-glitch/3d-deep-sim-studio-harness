@@ -19,6 +19,7 @@ import { weightedTokens } from './budget.mjs';
 import { readHolds, setHold, heldForLanding, heldWords } from './task-hold.mjs';
 import { sessionEndKind, harnessKind } from './handback-kind.mjs';
 import { isOff, num } from './helpers.mjs';
+import { classMeta } from './breaker.mjs';
 
 
 export function taskBudgetLimits(env = process.env) {
@@ -149,7 +150,7 @@ export function stopIfOverBudget(taskId, { by = 'budget', events, now = Date.now
   if (held?.budget) return held.why;
   const why = `${b.why}. A rescue on another model looks first (it retries, splits or asks a person); a person can also split it, fix the blocker or raise the limit, then npm run task -- unpark ${taskId} --by <name>`;
   setHold(taskId, { parked: { by: 'budget', why, budget: true, spend: b.spend, at: new Date(now).toISOString() } }, { by, msg: `Parked ${taskId}: ${why}` });
-  emitEvent({ type: 'task.budget', agent: by, to: 'producer', task: taskId, status: 'blocked', msg: `${taskId} stopped: ${b.why}`, meta: { spend: b.spend, limits: b.limits } });
+  emitEvent({ type: 'task.budget', agent: by, to: 'producer', task: taskId, status: 'blocked', msg: `${taskId} stopped: ${b.why}`, meta: { spend: b.spend, limits: b.limits, ...classMeta('task.budget', {}) } });
   // 2.35.0: a rescue on a different model comes first (the watchdog's next pass files it, harness/rescue.mjs);
   // a person is asked here only when rescues are off.
   if (/^(off|0|false|no)$/i.test(process.env.STUDIO_RESCUE || '')) postAsk({ agent: by, to: 'producer', task: taskId, subject: 'parked', msg: `Needs you: ${b.why}. It is parked until someone unparks it.` });

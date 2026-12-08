@@ -13,7 +13,8 @@ import { setHold, readHolds, unparkRefusal } from './task-hold.mjs';
 import { harnessCaused, personCaused } from './busy.mjs';
 import { clearAttempts, lastAttempt, recordAttempt } from './attempts.mjs';
 import { handBackKind, harnessKind, noLaneCopyRefusal } from './handback-kind.mjs';
-import { isOff } from './helpers.mjs';
+import { isOff, isOn } from './helpers.mjs';
+import { INFRA_KINDS } from './engine-proof.mjs';
 
 const NOT_A_FAILURE = /\brefresh|session cap|turn ceiling|context (?:is |reached|at)|studio was stopped|paused from the war room|stopped by|out of (?:quota|usage)|usage limit|running low/i;
 export const isFailureNote = (note) => Boolean(String(note || '').trim()) && !NOT_A_FAILURE.test(String(note)) && !harnessCaused({ msg: note }) && !personCaused({ msg: note });
@@ -44,6 +45,45 @@ export function reasonKey(note) {
  */
 export const CAUSES = ['env', 'scope', 'blocked', 'train', 'other'];
 export const REFUSAL_CAUSE = { lane: 'env', engine: 'env', 'merge-conflict': 'env', 'over-budget': 'scope', 'round-cap': 'scope', held: 'blocked', train: 'train' };
+/**
+ * 3.40 (t2): STUDIO_FAILURE_CLASS (default off). A label on every hold, drop, deferral and hand-back (meta.class), from
+ * structured fields only, never from prose. A label decides nothing: no hold, drop or queue reads it.
+ */
+export const FAILURE_CLASSES = {
+  code: 'the work itself is wrong: a red test, a compile error, a conflict',
+  machine: 'the environment failed: an infrastructure abort, a time-out the harness judged infrastructure, disk, memory, licence',
+  waiting: 'it waits for another task, a train or a hold',
+  scope: 'the task cannot be done in its lane or as written',
+  person: 'it needs a decision or an answer',
+  unknown: 'the harness cannot tell',
+};
+// One table for every cause word: `task pause --cause` and the harness's own hand-back and drop causes.
+const CAUSE_CLASS = { env: 'machine', scope: 'scope', blocked: 'waiting', train: 'waiting', other: 'unknown', person: 'person', impossible: 'scope', harness: 'machine', infra: 'machine', empty: 'scope', red: 'code', 'land-red': 'code', rules: 'code', compile: 'code', conflict: 'code', 'own-tests': 'code', precheck: 'code', 'no-change': 'code', ratchet: 'code' };
+export const CAUSE_HINT = 'When you hand a task back, pass --cause: env (the machine or a tool failed), scope (done already or out of scope), blocked (waits for another task), train (waits for the merge train), other.';
+// 3.40 (w2): a refused start, by the code of the refusal (agent.start.refused meta.kind, task.start_refused meta.error).
+const START_CLASS = { held: 'waiting', queued: 'waiting', train: 'waiting', 'over-budget': 'person' };
+export function failureClass(e) {
+  const m = e?.meta || {}; const t = String(e?.type || '');
+  if (FAILURE_CLASSES[m.class]) return m.class;
+  if (m.infra === true || (/^(task\.train|engine|gate)/.test(t) && INFRA_KINDS.includes(m.kind))) return 'machine';
+  if (/^task\.train(\.\w+)?\.held$/.test(t)) return m.tier === 'C' ? 'person' : m.beta ? 'scope' : m.when ? 'waiting' : 'unknown';
+  if (/^task\.train(\.\w+)?\.deferred$/.test(t)) return 'waiting';
+  if (t === 'task.budget') return 'scope';
+  if (/^(task\.start_refused|agent\.start\.refused)$/.test(t)) return START_CLASS[m.kind || m.error] || 'unknown'; // by the refusal's code, never its words
+  return CAUSE_CLASS[m.handBackCause] || CAUSE_CLASS[m.cause] || 'unknown';
+}
+const CLASSED = /^(task\.(train(\.\w+)?\.(held|dropped|deferred)|budget|paused|start_refused)|agent\.start\.refused)$/;
+/** The `class` field for an event being written ({} with the switch off): `klass` when the call site knows, else failureClass. */
+export const classMeta = (type, meta, klass = null, env = process.env) => (isOn(env.STUDIO_FAILURE_CLASS) && CLASSED.test(type) ? { class: FAILURE_CLASSES[klass] ? klass : failureClass({ type, meta }) } : {});
+/** One digest line: the failures of the last 24 h by class and the share that is unknown, or ''. */
+export function failureDigestLine(events, now = Date.now()) {
+  const n = {}; let all = 0;
+  for (const e of events || []) {
+    if (!/^task\.(train(\.\w+)?\.(held|dropped)|paused)$/.test(e.type) || (Date.parse(e.ts) || 0) < now - 864e5) continue;
+    const c = failureClass(e); n[c] = (n[c] || 0) + 1; all++;
+  }
+  return all ? `Failures by class, 24 h: ${Object.keys(FAILURE_CLASSES).filter((c) => n[c]).map((c) => `${c} ${n[c]}`).join(', ')} (${Math.round(100 * (n.unknown || 0) / all)}% unknown).` : '';
+}
 const PARK_WORD = { env: 'environment', scope: 'scope' };
 const firstLine = (note) => String(note || '').split('\n').map((l) => l.trim()).filter(Boolean)[0]?.slice(0, 200) || 'no note';
 

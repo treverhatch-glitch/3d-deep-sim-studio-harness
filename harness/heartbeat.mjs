@@ -17,7 +17,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 import { wakeOf, wakePass, wakeLine, dir as dirOf } from './wake.mjs';
-import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins, fileSafe } from './helpers.mjs';
+import { cut, hhmm, isOn, tsMs, flagValueOf, minutesOf as mins, fileSafe } from './helpers.mjs';
 
 const MIN = 60000;
 const MAX_LINES = 40;
@@ -47,15 +47,46 @@ export function lastBeat(name, { events = [], root }) {
 const stateFile = (root) => path.join(dirOf(root), 'state.json');
 const saveState = (root, st) => { fs.mkdirSync(dirOf(root), { recursive: true }); writeAtomic(stateFile(root), `${JSON.stringify(st, null, 2)}\n`, { fsync: false }); };
 
+/** STUDIO_OPS_BASICS: the log back to `sinceMs` by time (the last 5000 events are not enough in a busy log). */
+function eventsSince(sinceMs) {
+  for (let n = 5000; ; n *= 4) {
+    const ev = readRecentEvents(n);
+    if (ev.length < n || tsMs(ev[0]) <= sinceMs || n >= 320000) return ev;
+  }
+}
+
+/**
+ * STUDIO_OPS_BASICS: lanes wait for an engine train (.studio/train/<engine>-queue.json) and nothing landed for
+ * STUDIO_LANDING_GAP_H (12) hours: one studio.landing_gap warn event a day (again once a landing has come and gone).
+ */
+function landingGap({ now, root, events, emit }) {
+  const queued = [];
+  try { for (const f of fs.readdirSync(path.join(root, '.studio', 'train')).filter((n) => /-queue\.json$/.test(n))) for (const q of readJson(path.join(root, '.studio', 'train', f), [])) if (q?.task) queued.push(q); } catch { /* no train */ }
+  const hours = Number(process.env.STUDIO_LANDING_GAP_H) > 0 ? Number(process.env.STUDIO_LANDING_GAP_H) : 12;
+  const last = Math.max(0, ...landings(events, 'landed').map((l) => l.at).filter((at) => at <= now));
+  const since = last || Math.min(...queued.map((q) => Date.parse(q.at) || now));
+  if (!queued.length || now - since < hours * 3600000) return null;
+  const file = path.join(dirOf(root), 'landing-gap.json');
+  const mark = readJson(file, null);
+  if (mark && mark.last === last && now - mark.at < 86400000) return null;
+  fs.mkdirSync(dirOf(root), { recursive: true });
+  writeAtomic(file, `${JSON.stringify({ at: now, last })}\n`, { fsync: false });
+  const text = `Landing gap: ${queued.length} queued lane${queued.length === 1 ? '' : 's'} wait for an engine train and nothing has landed for ${mins(now - since)} min (${last ? `last landing ${new Date(last).toISOString().slice(0, 16)}Z` : 'no landing seen'}).`;
+  emit({ type: 'studio.landing_gap', agent: 'heartbeat', to: 'producer', status: 'warn', msg: text, ts: new Date(now).toISOString(), meta: { queued: queued.length, lastLanding: last ? new Date(last).toISOString() : null, hours } });
+  return text;
+}
+
 /**
  * One check of every watched name. Returns { ran, actions: [msg] }. deps (tests): { events, emit, notice }. Never throws.
  */
 export function heartbeatPass({ now = Date.now(), root = boardRoot(), deps = {} } = {}) {
   const list = watched(root);
-  if (!list.length) return { ran: false, actions: [] };
+  const ops = isOn(process.env.STUDIO_OPS_BASICS);
   const actions = [];
+  if (ops) { try { const g = landingGap({ now, root, events: deps.events || readRecentEvents(20000), emit: deps.emit || emitEvent }); if (g) actions.push(g); } catch { /* the notices below stand */ } }
+  if (!list.length) return { ran: actions.length > 0, actions };
   try {
-    const events = deps.events || readRecentEvents(5000);
+    const events = deps.events || (ops ? eventsSince(now - Math.max(...list.map((w) => w.staleMin)) * MIN) : readRecentEvents(5000));
     const emit = deps.emit || emitEvent;
     const notice = deps.notice || queueNotice;
     const st = readJson(stateFile(root), {}) || {};

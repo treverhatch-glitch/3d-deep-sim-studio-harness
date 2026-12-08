@@ -105,6 +105,68 @@ nothing, and says what it would remove (`disk.report`). What it removes when on 
 queue entry or a commit: clean, its commit the tip of its task's branch or landed, nobody on its task, unused for
 `disk.idleHours` (a queued lane's copy: `disk.queuedIdleMin`). docs/RUN-UNATTENDED.md has the full rule.
 
+## The big update (8 December)
+
+Two outside studies of other agent harnesses and an overseer's write-up were audited first: 204 claims about other
+people's code (183 held), every number about this harness recomputed from a studio's own logs. Four ideas were then
+replayed on recorded data before anything was built. One passed, two failed, and one could not be run as written;
+what the replays found is why several parts below differ from what was first proposed. Nothing was copied from any
+outside repository: each part is written from a description of the idea.
+
+Every part is behind its own switch and every switch is off. With a switch unset the harness behaves exactly as
+before; each unit has a check named "(...-off)" that proves it for the paths the part touches, and at least one
+adversarial check that the part cannot let a lane land, board or close past a failing gate.
+
+| Switch | With it on | Why (from the studio's log) |
+| --- | --- | --- |
+| `STUDIO_SESSION_SCHEMA` | `meta.firstCall` on a session end; a broken record is kept and reported once a day; two digest lines | A session starts at about 67,000 tokens and nothing recorded it |
+| `STUDIO_INTERVENTIONS` | One digest line: the overseer's interventions yesterday and the 7-day mean | About 27 a day by hand count; the function gives 27.3 on the same week |
+| `STUDIO_AGENT_CLEAN` = `on`, `strict` | Only the project's tool servers are loaded, and the launcher checks the start record; `strict` ends a session that is not shown clean | Every session listed a mail connector's 31 tools and a file-drive connector's 15 |
+| `STUDIO_BRIEF_CEILINGS` | A static check on every always-loaded text; ceilings only go down; a cut role brief says so | Nothing stopped the always-loaded text from growing; a brief was cut in silence |
+| `STUDIO_DOOR_V2` | Class names from declarations, a runner per class, a verdict per class, a probe that is off says so | 57 of 88 hand-in checks judged nothing; three said "pass" on other lanes' tests |
+| `STUDIO_PROVE_TEST` = `report`, `block` | A test class a lane adds must fail without the lane's other changes | Tasks closed with green tests while the thing they were for still failed |
+| `STUDIO_RETRY_SAME_TREE` | A retry by name lands only on the tree the last complete run tested | A retry could land a tree no complete run had seen |
+| `STUDIO_BASE_RED` | The train lifts its own hold when the target alone is red on that test | Such holds waited hours for a person |
+| `STUDIO_STORM_GUARD` | A storm ends the run early and red; no own-test holds over 20 failures; `train unalone` | Two runs were lost from minute 2 and minute 11 and ran 114 and 148 minutes |
+| `STUDIO_DONE_GATE` | A task's done-condition runs on the landed tree before the task closes | A task closed twice while its own condition failed |
+| `STUDIO_FAILURE_CLASS` | One of six classes on every hold, drop and hand-back | 470 of 479 hand-backs gave no cause |
+| `STUDIO_CLAIM_WIDTH` | A claim on a whole top-level folder of any repo is refused | An agent claimed an engine repo's asset root |
+| `STUDIO_OPS_BASICS` | Spin-down, a usage line, a true "silent" notice, a landing-gap alert, an honest land estimate | Each reported by an overseer and found in the log |
+
+**A suggested order for switching on,** one group a day so that a bad day points at one group: the two measurement
+switches first; then the stricter-only guards (`STUDIO_BRIEF_CEILINGS`, `STUDIO_RETRY_SAME_TREE`,
+`STUDIO_CLAIM_WIDTH`); then `STUDIO_AGENT_CLEAN=on` (not `strict` until a day shows no leak) and
+`STUDIO_FAILURE_CLASS`; then the door (`STUDIO_DOOR_V2`, with `rules.byName.paths` set, then `STUDIO_PROVE_TEST=report`);
+then `STUDIO_BASE_RED`, `STUDIO_STORM_GUARD`, `STUDIO_DONE_GATE` and `STUDIO_OPS_BASICS`.
+
+**What the replays changed.**
+- A breaker that parks a task after two empty sessions was replayed on a week of 523 task sessions. It avoided 55
+  empty sessions and blocked 18 that went on to work. It is not built. A check before launch was to replace it; the
+  launcher already has one (`startRefusal`, since 2.84), so nothing is built there either.
+- "Match test names the way the runner names them" was the proposed fix for the hand-in door. The replay showed the
+  names were never the problem: the by-name runner could not see most lanes' test classes at all, and the probe that
+  could was off. `STUDIO_DOOR_V2` is built on that finding.
+- "Load only the project's tools" was proposed to cut start-up tokens to a third. The logs held a natural comparison:
+  127 fewer tools changed a session's first call by about 3,900 tokens. `STUDIO_AGENT_CLEAN` is therefore a safety
+  switch, and it carries no token target.
+- A storm rule (ten failures in twenty minutes) fires on exactly the two lost runs in 52 recorded Play runs and ends
+  none of the 19 green ones.
+
+**`probe on` guards itself.** No command in this release asks for an owner key or a signature. `npm run engine --
+probe on` (with `STUDIO_DOOR_V2`) is run by a person or the overseer only, never by a crew agent's shell or a shell that
+holds a task. Its `--why` is kept in the decision log and in the probe record. After it the probe is on trial until one
+probe run ends cleanly (a verdict inside its time limit, the script shown to land nothing, the target not moved; a red
+with named tests is a verdict). On trial, a run that fails (no verdict, or the target moved) or hangs (past its limit)
+turns the probe off again, writes why, and sends `task.train.<x>.probe_auto_off` to the overseer. After the trial,
+`engines.<x>.play.probeOffAfter` (3) such runs in a row do the same. No lane is held or blamed. A red without named
+tests counts as "no verdict". Also fixed on the way, with or without the switch: a hand-in time limit that was not a
+whole number of milliseconds made the probe's start throw.
+
+**Not built, and why.** A block on `--force` closes: a written reason is already required, and the owner's signed
+approval where an owner key exists. An automatic retry of machine failures: the classes have to be right first. A
+shorter Producer brief: the harness's own prompt is about 5,000 tokens of the 70,000 a Producer starts with, so the
+gain is unproven.
+
 ## Removed
 
 The web tester (`harness/tester.mjs`, its driver, `docs/TESTER.md`, units `279t` and `320e`, the `tester` script and
@@ -123,4 +185,17 @@ its nine settings). The fun probes stay: the web `browser-play` gate runs them.
   once; when on, each copy is judged a second time right before it goes.
 - A dropped check ahead is still thrown away; `engine.rules.ahead_missed` measures what keeping it would have saved.
 
-Problems P-443 to P-468 in `studio/logs/PROBLEMS.md` hold the evidence for each change.
+- **Limits of the big update.** Nothing in it has run at a studio or on Windows beyond the online jobs.
+  `STUDIO_AGENT_CLEAN` was tested with a stand-in agent: that the real program accepts the flags and that hosted
+  connectors really go is unproven. `STUDIO_STORM_GUARD` needs the land script to write a line per failed test while
+  the run is going; an engine's own result file comes only at the end. `STUDIO_RETRY_SAME_TREE` trusts `rules.ignore`
+  exactly as the rules check does. With `STUDIO_DOOR_V2` on, a lane that changes a test file with no class in it is no
+  longer refused at hand-in for other tests' reds: the train judges it. An engine task's done-condition sees only what
+  the rules check sees when `rules.paths` is set. A spin-down is a file an agent with file access could remove.
+  `STUDIO_PROVE_TEST=block` refuses a lane that adds tests and nothing else until a person accepts it.
+  The person-or-overseer rule of `probe on`, `accept-tests`, `train unalone` and spin-down rests on a session's
+  environment markers; there is no second lock behind it. The probe's trial is tested at the hand-in check and at the
+  train's run of the target alone; its by-name step on lanes and the two-gate step are wired the same way but have no
+  test of their own.
+
+Problems P-443 to P-479 in `studio/logs/PROBLEMS.md` hold the evidence for each change.
