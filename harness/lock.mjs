@@ -8,8 +8,8 @@
  *   node harness/lock.mjs list
  *   node harness/lock.mjs check-staged [--owner me]  (pre-commit: refuse staged files locked by someone else)
  * Owners must be unique per running agent: tool and role names that several agents share are refused. A by-hand claim
- * on a game's (source) root or a folder of over STUDIO_LOCK_MAX_FILES (50) tracked files needs --wide. In a lane copy
- * another agent's lock only warns at commit. `file:` is an alias of `path:`. Paths compare case-insensitively.
+ * on a game's (source) root or a folder of over STUDIO_LOCK_MAX_FILES (50) tracked files needs --wide (STUDIO_CLAIM_WIDTH=on:
+ * also any repo's top-level folder, any claim). In a lane copy another agent's lock only warns at commit. `file:` is an alias of `path:`. Paths compare case-insensitively.
  */
 
 import crypto from 'node:crypto';
@@ -23,7 +23,7 @@ import { createExclusive, moveAside, onFsafeWarning, readJson, sweepTemps, withF
 import { watchCommand } from './workaround.mjs';
 import { inNoteDir } from './reviewer-scope.mjs';
 import { actorOf, outsideSigners } from './permission.mjs';
-import { sha1Hex } from './helpers.mjs';
+import { isOn, sha1Hex } from './helpers.mjs';
 
 // fsafe's warnings (a state file written in place because another program held it open) are logged as events too.
 // Every command that changes studio state loads this.
@@ -147,6 +147,42 @@ function withMutex(fn) {
 /** Top-level folders: claiming one blocks every other agent, so it needs a stated reason. */
 export const WIDE_PATHS = new Set(['', 'studio', 'qa', 'cartridges', 'src', 'game', 'harness', 'scripts', 'docs', 'tools', 'assets', 'public']);
 
+/** The repos a claim can name: this checkout and each engine's own repo (studio/game.json engines.<x>.gateWorktree|folder|cwd, engine/<game>/engine.json folder). */
+const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+function claimRepos(cwd) {
+  const at = [];
+  for (const e of Object.values(readJson(path.join(cwd, 'studio', 'game.json'), {})?.engines || {})) at.push(e?.gateWorktree, e?.folder, e?.cwd);
+  try { for (const g of fs.readdirSync(path.join(cwd, 'engine'))) at.push(readJson(path.join(cwd, 'engine', g, 'engine.json'))?.folder); } catch { /* no engine tracks */ }
+  const tops = new Set([real(cwd)]);
+  for (const c of at) { const top = typeof c === 'string' && c.trim() ? gitLines(['rev-parse', '--show-toplevel'], path.resolve(cwd, c))?.[0] : null; if (top) tops.add(real(top)); }
+  return [...tops];
+}
+
+/**
+ * STUDIO_CLAIM_WIDTH=on: why a path is too wide to claim without --wide, or null. A top-level folder of a repo the studio
+ * works in (read from the repo's own tree, not a list) or a folder of over STUDIO_LOCK_MAX_FILES (50) tracked files.
+ * { why, child } (child: its largest sub-folder or file, for the hint). The path is resolved first: ./, \\, .., case and a slash at the end change nothing.
+ */
+export function wideWhy(rel, { cwd = REPO_ROOT, env = process.env } = {}) {
+  if (!isOn(env.STUDIO_CLAIM_WIDTH)) return null;
+  const abs = real(path.resolve(cwd, String(rel || '').replace(/\\/g, '/')));
+  const max = Number(env.STUDIO_LOCK_MAX_FILES ?? 50);
+  for (const repo of claimRepos(cwd)) {
+    const inside = path.relative(repo, abs).replace(/\\/g, '/');
+    if (inside === '..' || inside.startsWith('../') || path.isAbsolute(inside)) continue;
+    const name = path.basename(repo);
+    if (!inside) return { why: `is the whole ${name} repository`, child: null };
+    const files = (gitLines(['ls-files', '--', `:(icase,literal)${inside}/`], repo) || []).map((f) => f.slice(inside.length + 1).split('/')[0]);
+    const sizes = new Map();
+    for (const c of files) sizes.set(c, (sizes.get(c) || 0) + 1);
+    const child = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    const top = !inside.includes('/') && ((repo === real(cwd) && WIDE_PATHS.has(inside.toLowerCase())) || (gitLines(['ls-tree', '-d', '--name-only', 'HEAD'], repo) || []).some((n) => n.toLowerCase() === inside.toLowerCase()));
+    if (top) return { why: `is a whole top-level folder of ${name}`, child };
+    if (max > 0 && files.length > max) return { why: `holds ${files.length} tracked files (more than STUDIO_LOCK_MAX_FILES, ${max})`, child };
+  }
+  return null;
+}
+
 /**
  * A folder too broad to claim by hand without --wide: a game's root or source root (game|web|engine/<name>, .../<name>/src),
  * or one with more than STUDIO_LOCK_MAX_FILES (50) tracked files. Returns why, or null. A file is never too broad.
@@ -155,6 +191,8 @@ export const WIDE_PATHS = new Set(['', 'studio', 'qa', 'cartridges', 'src', 'gam
 export function tooBroad(rel, { cwd = REPO_ROOT, env = process.env } = {}) {
   const at = String(rel || '').replace(/\\/g, '/').replace(/\/+$/, '');
   if (!at) return null;
+  const wide = wideWhy(at, { cwd, env });
+  if (wide) return `${at} ${wide.why}`;
   if (/^(game|web|engine)\/[^/]+(\/src)?$/i.test(at)) return `${at} is a game's ${/\/src$/i.test(at) ? 'source root' : 'folder'}`;
   const max = Number(env.STUDIO_LOCK_MAX_FILES ?? 50);
   if (!(max > 0)) return null;
@@ -173,13 +211,19 @@ export function claim(key, owner, ttlSec = 3600, { wide = null, byHand = false, 
     const at = k.slice(5).replace(/\/+$/, '');
     return { ok: false, reason: 'too-wide', message: `path:${at} is a whole top-level folder and would block every other agent. Claim the narrowest folder or file you will edit (for example path:${at || '<folder>'}/<subfolder or file>), or pass --wide "<why you need all of it>".` };
   }
+  const tooWide = k.startsWith('path:') && !wide ? wideWhy(k.slice(5)) : null;
+  const mine = tooWide && listLocks().some((l) => l.key === k && l.owner === check.owner);
+  if (tooWide && !mine) {
+    const at = k.slice(5);
+    return { ok: false, reason: 'too-wide', message: `path:${at} ${tooWide.why} and would block every other agent. Claim the narrowest folder or file you will edit (for example path:${at}/${tooWide.child || '<subfolder or file>'}), or pass --wide "<why you need all of it>".` };
+  }
   // A note folder (studio/reviews: one file per review) is never claimed whole, or every other reviewer and commit waits.
   // Claim the one file you write.
   if (byHand && k.startsWith('path:') && !wide && inNoteDir(k.slice(5))?.isDir) {
     const at = k.slice(5).replace(/\/+$/, '');
     return { ok: false, reason: 'too-wide', message: `path:${at} holds one file per note (each review is its own file), so nobody claims the whole folder: a folder lock held every other reviewer and every commit that carried a note. Claim only the file you write (path:${at}/<date>-<ID>-<you>.md), or write it without a claim.` };
   }
-  if (byHand && k.startsWith('path:') && !wide) {
+  if (byHand && k.startsWith('path:') && !wide && !mine) {
     const why = tooBroad(k.slice(5));
     if (why) return { ok: false, reason: 'too-wide', message: `path:${k.slice(5)} is too broad to claim: ${why}. Claim the files your task changes (path:<file>, one claim each), or the narrowest folder, or pass --wide "<why you need all of it>". A file many tasks share (the sim's main file) needs no claim in a lane copy: overlapping edits are caught when the lane lands.` };
   }
