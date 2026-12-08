@@ -5985,6 +5985,14 @@ if (inShard('selftest-341d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.41 (a): early red in Play Mode: the first failed test reported at once, the run ended once per train (STUDIO_EARLY_RED).
+if (inShard('selftest-341a')) {
+  const dir = copyRepo();
+  const { selftest341A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341a.mjs')).href);
+  await selftest341A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

@@ -1150,6 +1150,39 @@ hours. With `STUDIO_STORM_GUARD=on` three things change.
 What the land script must do for the first rule: write one line per finished failed test to the watched log while the
 run goes on (Unity's own result file is written only at the end, so it cannot be used).
 
+### Early red (3.41, `STUDIO_EARLY_RED`, off by default)
+
+Most of a red Play run is run after its first failure is known. With `STUDIO_EARLY_RED=on`:
+
+- **The first failure is told at once.** In a train's complete batch run, the first failed test seen in the watched log
+  is one event, `engine.land.first_red` { engine, train, round, test, minute, lanes, owner, stops }. It goes to the agent
+  of the lane that owns the test's class (the train's own ownership rule), else to the producer, naming every lane of
+  the run. One per run, also when the run is not stopped. The land run's watch sends it, since the train waits on it.
+- **The run ends there, once per train.** That first failure ends the run the way the storm rule does (one rule with
+  other numbers). It is red, never "not run": "ended at the first failure". The result and `engine.land` carry
+  `early: { test, minute, fails, savedMin }`. `savedMin` is the median recorded land run less the minutes this one
+  ran (none on record: null). Later complete runs of the same train run to their end.
+- **Not for** a listed flaky test, a quarantined or known-red test, a by-name step, the target alone, the full run or
+  a probe. Those run as before.
+- **Nothing lands on a stopped run.** Its list of failures is partial. After one, a step that would land by name runs
+  as a complete land run instead (as `STUDIO_RETRY_SAME_TREE` does). That complete run finds the other failures. The
+  stopped run records no green, no tested tree and no run length. The train's red event and its hand-backs say other
+  failures may exist.
+- The digest has one line: the runs ended early in 24 hours and the minutes that saved.
+
+Set `engines.<x>.play.early` (defaults `{ "fails": 1, "perTrain": 1 }`, whole numbers from 1; `false` turns it off
+for that engine). It needs `play.watch` with a `fail` regex; without one the switch does nothing, and the land run
+says so once. The Unity template has a listener for this (engine/_unity, `StudioTestLines.cs`, untested on a real
+editor). It writes one line per finished test to the file in `STUDIO_TEST_LINES`. With the switch on and a watch
+`log` that is one file (no wildcard), the land command gets that variable set to it; the editor it starts inherits it:
+
+```json
+{ "play": { "watch": { "log": "Logs/studio-tests.log", "fail": "^\\[studio-test\\] FAIL (.+)$", "pass": "^\\[studio-test\\] PASS (.+)$", "everySec": 30 } } }
+```
+
+A FAIL line means the test finished failed. A test the runner retries reports once, with its last result. A line that
+only says a try failed must never match `fail`. A FAIL then a PASS for the same test in one look counts as a pass.
+
 ## The land's stage report
 
 A land command knows where its time went; the harness didn't. Now it names a file in `STUDIO_LAND_RESULT` and reads

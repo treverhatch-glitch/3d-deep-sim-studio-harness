@@ -228,6 +228,7 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   let sessLines = []; // 3.40 (n): STUDIO_SESSION_SCHEMA, STUDIO_INTERVENTIONS (default off)
   if (isOn(process.env.STUDIO_SESSION_SCHEMA)) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
   if (isOn(env.STUDIO_FAILURE_CLASS)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
+  if (isOn(env.STUDIO_EARLY_RED)) { try { const l = (await import('./land-watch.mjs')).earlyDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.41 (a)
   if (isOn(process.env.STUDIO_INTERVENTIONS)) {
     try { const a = await import('./autonomy.mjs'); const l = a.interventionsLine(ev, { now, overseers: [(await import('./overseer.mjs')).readOverseer(root).agent].filter(Boolean), isPersonName: await a.personClassifier() }); if (l) sessLines.push(l); } catch { /* optional */ }
   }
