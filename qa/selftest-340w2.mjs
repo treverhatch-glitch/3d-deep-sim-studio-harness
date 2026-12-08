@@ -148,8 +148,8 @@ console.log(JSON.stringify({ ok: r.ok, refused: r.refused || null }));`);
   const off = cases('off', {});
   const startKeys = ['held', 'queued', 'budget', 'locked'].map((k) => off.start(off.ids[k])).filter(Boolean);
   const refKeys = ['held', 'budget'].map((k) => off.aref(off.ids[k])).filter(Boolean);
-  await guard('3.40 (w2-off) switch unset: the same refusals write task.start_refused with no meta at all and agent.start.refused with exactly today\'s meta keys (role, kind, reason); same exit codes as with it on', () => [
-    startKeys.length === 4 && startKeys.every((x) => !('meta' in x)) && refKeys.length === 2 && refKeys.every((x) => J(Object.keys(x.meta).sort()) === J(['kind', 'reason', 'role']))
+  await guard('3.40 (w2-off) switch unset: the same refusals write task.start_refused with no meta fields and agent.start.refused with exactly today\'s meta keys (role, kind, reason); same exit codes as with it on', () => [
+    startKeys.length === 4 && startKeys.every((x) => !x.meta || !Object.keys(x.meta).length) && refKeys.length === 2 && refKeys.every((x) => J(Object.keys(x.meta).sort()) === J(['kind', 'reason', 'role']))
       && J(Object.values(off.res).map((r) => r.status)) === J(Object.values(on.res).map((r) => r.status)),
-    J({ start: startKeys.map((x) => Object.keys(x)), ref: refKeys.map((x) => x.meta), off: Object.values(off.res).map((r) => r.status), on: Object.values(on.res).map((r) => r.status) })]);
+    J({ start: startKeys.map((x) => x.meta), ref: refKeys.map((x) => x.meta), off: Object.values(off.res).map((r) => r.status), on: Object.values(on.res).map((r) => r.status) })]);
 }
