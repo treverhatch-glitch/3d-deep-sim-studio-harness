@@ -30,14 +30,14 @@ export async function selftest340R2({ dir, report, tmpRoot }) {
   const events = eventsOf(evFile);
   const u = fileUrlOf(S);
 
-  // ---- the stand-in claude: records argv and the MCP switch it was given, prints the init record STUDIO_R2_INIT names, then
-  // waits for the launcher's leak event (bounded by STUDIO_R2_WAIT_MS, so a launcher without the check can't hang it), then a
+  // ---- the stand-in claude: records argv and the MCP switch it was given, prints the init record AGENT_R2_INIT names, then
+  // waits for the launcher's leak event (bounded by AGENT_R2_WAIT_MS, so a launcher without the check can't hang it), then a
   // tool call and a result ----
   const fake = `// The stand-in claude (qa/selftest-340r2.mjs).
 const fs = require('fs');
 const path = require('path');
 const who = process.env.STUDIO_LOCK_OWNER || 'nobody';
-const mode = process.env.STUDIO_R2_INIT || 'clean';
+const mode = process.env.AGENT_R2_INIT || 'clean';
 const ev = process.env.AGENT_EVENTS_FILE || '';
 const say = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 fs.appendFileSync(path.join(${JSON.stringify(rec)}, 'claude-' + who + '.jsonl'), JSON.stringify({ argv: process.argv.slice(2), mcpEnv: process.env.ENABLE_CLAUDEAI_MCP_SERVERS ?? null }) + '\\n');
@@ -52,7 +52,7 @@ const s = sets[mode];
 if (mode === 'badinit') process.stdout.write('{"type":"system","subtype":"init","tools":["Bash","mcp__mail__se\\n');
 else if (mode === 'noinit') say({ type: 'assistant', message: { content: [{ type: 'text', text: 'thinking' }] } });
 else say({ type: 'system', subtype: 'init', session_id: 'r2', model: 'm', tools: s.tools, mcp_servers: s.servers.map((name) => ({ name, status: 'connected' })) });
-const until = Date.now() + Number(process.env.STUDIO_R2_WAIT_MS || 15000);
+const until = Date.now() + Number(process.env.AGENT_R2_WAIT_MS || 15000);
 const seen = () => { try { return fs.readFileSync(ev, 'utf8').split('\\n').some((l) => l.includes('agent.tools.leak') && l.includes('"' + who + '"')); } catch { return false; } };
 const go = () => {
   if (mode !== 'clean' && !seen() && Date.now() < until) return setTimeout(go, 50);
@@ -102,7 +102,7 @@ go();
     const logF = path.join(S, '.studio', 'agents', `${agent}.log`);
     const from = fs.existsSync(logF) ? fs.statSync(logF).size : 0;
     const evFrom = events().length;
-    const r = node(['harness/agent.mjs', 'start', '--role', 'builder', '--agent', agent, '--tool', 'claude', '--model', 'claude-test', '--task', task, '--attach'], { STUDIO_R2_INIT: init, ...extra });
+    const r = node(['harness/agent.mjs', 'start', '--role', 'builder', '--agent', agent, '--tool', 'claude', '--model', 'claude-test', '--task', task, '--attach'], { AGENT_R2_INIT: init, ...extra });
     const seen = (() => { try { return fs.readFileSync(path.join(rec, `claude-${agent}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop(); } catch { return null; } })();
     const log = (() => { try { return fs.readFileSync(logF, 'utf8').slice(from); } catch { return ''; } })();
     const evs = events().slice(evFrom);
@@ -135,7 +135,7 @@ console.log(JSON.stringify({ argv: c.argv, today }));`], envExtra);
   {
     const a = argvOf({});
     const e = envFor({});
-    const s = session('builder-r2off', 'leak', { STUDIO_R2_WAIT_MS: '300' });
+    const s = session('builder-r2off', 'leak', { AGENT_R2_WAIT_MS: '300' });
     await guard('3.40 (r2-off) STUDIO_AGENT_CLEAN unset: the claude argv equals today\'s element by element (no --strict-mcp-config, no --mcp-config), the session env has no ENABLE_CLAUDEAI_MCP_SERVERS, a session whose init lists personal MCP servers gets no agent.tools.leak event, runs its tool call and ends as before, and no empty MCP file is written', () => [
       sameHead(a) && a.argv.length === a.today.length && !('ENABLE_CLAUDEAI_MCP_SERVERS' in e) && s.seen && !s.seen.argv.some((x) => /mcp-config/.test(x)) && s.seen.mcpEnv === null
         && s.leaks.length === 0 && toolCallAfterInit(s.log) && s.end?.meta?.exitCause?.kind === 'exit' && !fs.existsSync(path.join(S, '.studio', 'mcp-empty.json')),
@@ -164,7 +164,7 @@ console.log(JSON.stringify({ argv: c.argv, today }));`], envExtra);
 
   // ===== (r2-c2) on: a personal server's tools give one leak event naming them; a second session of that agent the same day none =====
   const L1 = session('builder-r2a', 'leak', { STUDIO_AGENT_CLEAN: 'on' });
-  const L2 = session('builder-r2a', 'leak', { STUDIO_AGENT_CLEAN: 'on', STUDIO_R2_WAIT_MS: '1500' });
+  const L2 = session('builder-r2a', 'leak', { STUDIO_AGENT_CLEAN: 'on', AGENT_R2_WAIT_MS: '1500' });
   {
     const ev = L1.leaks[0];
     const servers = (ev?.meta?.servers || []).map((x) => `${x.name}:${x.tools}`).sort().join(',');

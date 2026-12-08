@@ -207,6 +207,16 @@ impossible: keep keys out of agents' reach and the protected files and gates in 
   key and take it out of the commit before pushing. A true false alarm can be allowed by fingerprint in
   `studio/secrets-allow.json` (protected); a real key never. What it finds and misses: docs/SECRETS.md.
 
+- `STUDIO_AGENT_CLEAN` (unset: off, as before; 3.40) keeps the machine owner's own assistant setup out of a claude session.
+  With `on` the session is launched with `--strict-mcp-config --mcp-config <the project's .mcp.json>` (no file: an empty one,
+  `.studio/mcp-empty.json`) and `ENABLE_CLAUDEAI_MCP_SERVERS=false`. The launcher then reads the session's own `init` record:
+  a tool of a server not in the project's file is a leak, reported once a day per agent as `agent.tools.leak` (the servers
+  and tool counts, never arguments). `strict` also ends the session at once; it never ran a tool, so it ends as a launch
+  failure that counts against no task. In `strict` a session whose first record is not the init record, or whose init
+  will not parse, is not proven clean and is ended the same way. A server name only counts when it matches exactly.
+  `STUDIO_<ROLE>_MCP_ALLOW` (for example `STUDIO_BUILDER_MCP_ALLOW=docs-hub`) names extra servers one role may hold; they
+  are not leaks. Nothing else changes: the allowed tools, the deny list and the permission mode stay as they are.
+
 ## The gates' environment
 
 - `scripts/run-gates.mjs` and `harness/game-gates.mjs` scrub their environment first (`harness/gate-env.mjs`): `NODE_OPTIONS`
