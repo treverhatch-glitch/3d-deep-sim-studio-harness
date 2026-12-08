@@ -26,7 +26,7 @@ import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
-import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf } from './helpers.mjs';
+import { flagOf, git, isOff as off, isOn, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isTestFile } from './train-tail.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
@@ -232,34 +232,61 @@ export function blameSuspect({ repo, tip, lanes = [], failures = [], blame = [],
 
 /** 3.30: a test file by its path (train-tail's rule, plus an engine's Tests/ folder or *Tests.<ext> file). */
 export const isTestPath = (f) => isTestFile(f) || /(^|\/)Tests\/|Tests?\.[A-Za-z0-9]+$/.test(f);
+/** 3.40 (p): STUDIO_DOOR_V2 (default off): the hand-in test check judges each declared class of a lane (docs/NATIVE-ENGINE.md). */
+export const doorV2 = (env = process.env) => isOn(env.STUDIO_DOOR_V2);
+const NOT_A_NAME = new Set(['class', 'struct', 'where', 'new']);
+/** 3.40 (p): the top-level types a source file declares, qualified by namespace; comments, strings and nested types never count. */
+export function declaredClasses(text, file = '') {
+  const toks = String(text).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|@?\$?"(?:[^"\\\n]|\\.|"")*"|'(?:[^'\\\n]|\\.)*'|#[^\n]*/g, ' ').match(/[A-Za-z_][\w.]*|\S/g) || [];
+  const gd = /\.gd$/i.test(file); const out = []; const stack = []; let ns = ''; let pend = null;
+  for (let i = 0; i < toks.length; i += 1) {
+    const t = toks[i]; const n = toks[i + 1] || '';
+    if (t === '{') { stack.push(pend || 'block'); pend = null; } else if (t === '}') stack.pop(); else if (t === ';') { if (pend?.ns) ns = pend.ns; pend = null; } else if (t === 'namespace' && /^[A-Za-z_]/.test(n)) { pend = { ns: n }; i += 1; } else if (/^(class|struct|record|interface|class_name)$/.test(t) && /^[A-Za-z_]\w*$/.test(n) && !NOT_A_NAME.has(n) && (!gd || t === 'class_name')) {
+      if (!stack.includes('type') && t !== 'interface') out.push([ns, ...stack.map((f) => f.ns || ''), n].filter(Boolean).join('.'));
+      pend = 'type'; i += 1;
+    }
+  }
+  return [...new Set(out)];
+}
 /**
  * 3.30: the classes the files a lane adds or changes (against the target) declare, read at its head by git grep (refs, no
- * checkout). names: only these classes; tests: only in test files (isTestPath). A Set.
+ * checkout). names: only these classes; tests: only in test files (isTestPath). A Set. 3.40 (p), doorV2: declarations only
+ * (declaredClasses), qualified; names picks the files that mention one, and the Set's fileOf maps each class to its file.
  */
-export function laneClasses(repo, tip, head, { names = null, tests = false } = {}) {
+export function laneClasses(repo, tip, head, { names = null, tests = false, env = process.env } = {}) {
   const all = (ownPaths(repo, tip, head) || []).filter((f) => !tests || isTestPath(f));
   const files = all.slice(0, 300);
   const set = new Set();
   Object.defineProperty(set, 'capped', { value: all.length > files.length });
   if (!files.length || names?.length === 0) return set;
+  if (doorV2(env)) {
+    const fileOf = new Map(); Object.defineProperty(set, 'fileOf', { value: fileOf });
+    const hit = names ? out(git(repo, 'grep', '-l', '-w', '-E', '-e', names.join('|'), head, '--', ...files)).split('\n').map((l) => l.slice(head.length + 1)).filter(Boolean) : files;
+    for (const f of hit) for (const c of declaredClasses(out(git(repo, 'show', `${head}:${f}`)), f)) { set.add(c); if (!fileOf.has(c)) fileOf.set(c, f); }
+    return set;
+  }
   const r = git(repo, 'grep', '-h', '-o', '-E', '-e', `(class|struct|record|class_name)[[:space:]]+(${names ? names.join('|') : '[A-Za-z_][A-Za-z0-9_]{2,}'})([^A-Za-z0-9_]|$)`, head, '--', ...files);
   for (const l of String(r.stdout || '').split('\n')) { const c = l.trim().split(/\s+/)[1]?.replace(/[^A-Za-z0-9_].*$/, ''); if (c) set.add(c); }
   return set;
 }
 
 /** 3.30: which lanes own each failing test: those whose diff adds or changes the file declaring its class (laneClasses). */
-export function testOwners({ repo, tip, lanes = [], failures = [] } = {}) {
+export function testOwners({ repo, tip, lanes = [], failures = [], env = process.env } = {}) {
+  const v2 = doorV2(env);
+  // 3.40 (p), doorV2: the test's class part is a lane's declared class, a nested type of it, or the same class spelled with more or less namespace.
+  const part = (t) => String(t).replace(/\(.*$/, '').replace(/\+/g, '.').split('.').slice(0, -1).join('.');
+  const mine = (has, t) => { const p = part(t); return Boolean(p) && [...has].some((q) => p === q || p.startsWith(`${q}.`) || p.endsWith(`.${q}`) || q.endsWith(`.${p}`)); };
   const cls = (t) => { const p = String(t).replace(/\(.*$/, '').split('.').filter(Boolean); const c = p.length >= 2 ? p[p.length - 2] : ''; return /^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(c) ? c : ''; };
   const tests = [...new Set(failures.map(String))].slice(0, 40);
   const owners = Object.fromEntries(tests.map((t) => [t, []]));
-  const want = [...new Set(tests.map(cls).filter(Boolean))];
+  const want = v2 ? [...new Set(tests.flatMap((t) => part(t).split(/[.+]/)).filter((n) => /^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(n)))] : [...new Set(tests.map(cls).filter(Boolean))];
   const capped = [];
   Object.defineProperty(owners, 'capped', { value: capped });
   if (!want.length) return owners;
   for (const lane of lanes) {
-    const has = laneClasses(repo, tip, lane.head, { names: want });
+    const has = laneClasses(repo, tip, lane.head, { names: want, env });
     if (has.capped) capped.push(lane.task);
-    for (const t of tests) if (has.has(cls(t))) owners[t].push(lane.task);
+    for (const t of tests) if (v2 ? mine(has, t) : has.has(cls(t))) owners[t].push(lane.task);
   }
   return owners;
 }
@@ -499,7 +526,9 @@ function byNameConfig(v, f, withSdk) {
   const each = o.each === undefined ? 'FullyQualifiedName~{test}' : o.each;
   if (typeof each !== 'string' || !each.includes('{test}')) return bad('"each" must be a filter with {test} in it');
   if (o.join !== undefined && (typeof o.join !== 'string' || !o.join)) return bad('"join" must be a string');
-  return { byName: { test: withSdk(f.test.trim()), each: each.trim(), join: o.join || '|' }, errors: [] };
+  // 3.40 (p): "paths", globs of the test files the by-name runner compiles (read with STUDIO_DOOR_V2 at the hand-in check).
+  if (o.paths !== undefined && !(Array.isArray(o.paths) && o.paths.length && o.paths.every((x) => typeof x === 'string' && relOk(x.trim())))) return bad('"paths" must be a list of globs inside the repo');
+  return { byName: { test: withSdk(f.test.trim()), each: each.trim(), join: o.join || '|', ...(o.paths ? { paths: o.paths.map((x) => x.trim()) } : {}) }, errors: [] };
 }
 
 /** 2.96: rules.ratchets, tests that assert a count is at least N: a list of names or regexes. { ratchets: [RegExp], errors }. */
@@ -1867,7 +1896,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     recordTimes(root, engine, { dir, train: id, command: statOf, since: t0 });
     if (r.error) return { status: 'error', why: r.error.code === 'ETIMEDOUT' ? `the rules check timed out after ${cfg.timeoutMin} min (${tmo.why})` : `the rules check could not run: ${r.error.code || r.error.message}`, ms, mode: s.mode };
     // 2.96: a run of the failing tests by name that ran no test proves nothing: an error, never a green.
-    if (s.mode === 'names' && r.status === 0 && NO_TESTS.test(text)) return { status: 'error', noTests: true, why: 'the filter of the failing tests ran no test (rules.byName does not fit how the test runner names them)', ms, mode: s.mode };
+    if (s.mode === 'names' && r.status === 0 && NO_TESTS.test(text)) return { status: 'error', noTests: true, why: doorV2(env) ? 'the by-name run ran no test (rules.byName.each matched none, or the runner does not compile them: rules.byName.paths)' : 'the filter of the failing tests ran no test (rules.byName does not fit how the test runner names them)', ms, mode: s.mode };
     // 2.86: one joined command that passed passed every part in it.
     // 3.00: the seconds of every judged run (a by-name run aside) are recorded under its filter, or one part's when it is one.
     const ks = r.status === 0 && s.partKeys ? Object.entries(s.partKeys) : [];

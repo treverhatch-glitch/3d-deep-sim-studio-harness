@@ -874,6 +874,30 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   "partial" means one runner did and another judged nothing (`notJudged`: runner, why, and the engine train's stage when
   one was running); "not-run" means none did. All three queue the lane as before; when a later red names a class of a lane
   whose verdict was partial or not-run, the red event carries `meta.doorMissed` (measurement only), and the digest counts both.
+- **The hand-in test check judges each class (3.40, `STUDIO_DOOR_V2`, default off).** Off, nothing changes. On:
+  - Class names come from declarations only. Comments and strings never give a name. A nested type is covered by its
+    outer class. A namespace is part of the name (`Alpha.FeesTests`). The default filter term is the name with a dot
+    after it (`FullyQualifiedName~Alpha.FeesTests.`), so it takes only that class's tests. A studio's own
+    `rules.byName.each` without `~{test}` gets the bare name. The red ownership in a train matches the same way.
+  - `rules.byName.paths` (new, optional): globs of the test files the by-name runner compiles. A class in another file
+    is not sent to it. The Play Mode probe gets every class, as before.
+  - "pass" only when every class was judged green by a runner that ran it. Otherwise "partial" or "not-run". The message
+    lists per runner the classes it judged and those it could not, with why. The event adds `meta.judged`, and each
+    `notJudged` entry its `classes`. With `"play"` and the probe off, the classes it should judge are not judged.
+  - A by-name run that ran no test says so: "the by-name runner ran no test for <classes>; it may not compile them".
+  - With the switch on, a lane that changes a test file with no class in it is no longer refused at hand-in for other
+    tests' reds; it is judged by the train. A red whose test names a nested class without its namespace is owned by no
+    lane: the train's retry and search judge it, and nothing lands on it.
+  - A probe that is off says so. While it is revoked (or, with `"play"`, not yet shown honoured): one line in
+    `train status`, one in the digest, and one warn event a day to the overseer (`task.train.<x>.probe_off`). Each says
+    since when, why (a revoke now records the two heads and the subject of the commit that moved the target), and how
+    many hand-in checks could not judge engine tests since.
+  - `npm run engine -- probe on --engine <x> --by <name> --why "<text>"` clears a revoke. A person can, and the overseer
+    named in `studio/overseer.json` with `STUDIO_LOCK_OWNER` set to that name. Any other agent shell is refused. It is
+    logged as a decision (event `task.train.<x>.probe_on`). The next probe has to show it honours `STUDIO_LAND_PROBE`
+    again, as before. When a probe is revoked does not change.
+  - To judge engine tests a studio sets `queueTests: "play"`, `rules.byName.paths`, and a land script that honours
+    `STUDIO_LAND_PROBE=1` (or `landProbe: true`).
 - **The door says each long step before it starts (3.40).** `task done <ID> --train` prints one line before the
   pre-queue checks, the compile with the queue and the lane's own tests with it (what runs, how many lanes are queued
   ahead, its time limit); the first also says the lane is queued only when these checks end. A command ended midway
