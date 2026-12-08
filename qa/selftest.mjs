@@ -5911,6 +5911,14 @@ if (inShard('selftest-340j')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (t2): STUDIO_FAILURE_CLASS: a failure class (meta.class) on every hold, drop, deferral and hand-back; labels only.
+if (inShard('selftest-340t2')) {
+  const dir = copyRepo();
+  const { selftest340T2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340t2.mjs')).href);
+  await selftest340T2({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
