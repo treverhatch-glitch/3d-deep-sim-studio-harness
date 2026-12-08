@@ -23,7 +23,7 @@ import { createExclusive, moveAside, onFsafeWarning, readJson, sweepTemps, withF
 import { watchCommand } from './workaround.mjs';
 import { inNoteDir } from './reviewer-scope.mjs';
 import { actorOf, outsideSigners } from './permission.mjs';
-import { isOn, sha1Hex } from './helpers.mjs';
+import { isOn, sha1Hex, realOrResolved as real } from './helpers.mjs';
 
 // fsafe's warnings (a state file written in place because another program held it open) are logged as events too.
 // Every command that changes studio state loads this.
@@ -147,8 +147,11 @@ function withMutex(fn) {
 /** Top-level folders: claiming one blocks every other agent, so it needs a stated reason. */
 export const WIDE_PATHS = new Set(['', 'studio', 'qa', 'cartridges', 'src', 'game', 'harness', 'scripts', 'docs', 'tools', 'assets', 'public']);
 
-/** The repos a claim can name: this checkout and each engine's own repo (studio/game.json engines.<x>.gateWorktree|folder|cwd, engine/<game>/engine.json folder). */
-const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+/**
+ * The repos a claim can name: this checkout and each engine's own repo (studio/game.json engines.<x>.gateWorktree|folder|cwd,
+ * engine/<game>/engine.json folder). Paths are compared by their native real path: git names a repo by its long name, and a
+ * Windows short name (RUNNER~1) for the same folder would otherwise not match it.
+ */
 function claimRepos(cwd) {
   const at = [];
   for (const e of Object.values(readJson(path.join(cwd, 'studio', 'game.json'), {})?.engines || {})) at.push(e?.gateWorktree, e?.folder, e?.cwd);
