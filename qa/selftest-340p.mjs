@@ -123,14 +123,14 @@ export async function selftest340P({ dir, report, tmpRoot }) {
       lineOff = ut.probeOff(root, 'unity', { cfg: { queueTests: 'play' }, now: now + 2 * 86400000, warn: true, env: base });
       write(root, 'studio/game.json', JSON.stringify({ engines: { unity: { queueTests: 'play' } } }));
       const wasV = process.env.STUDIO_DOOR_V2; process.env.STUDIO_DOOR_V2 = 'on';
-      try { dig = (await (await imp('digest.mjs')).buildDigest({ root, now: now + 3600000, events: [] })).text; } finally { if (wasV === undefined) delete process.env.STUDIO_DOOR_V2; else process.env.STUDIO_DOOR_V2 = wasV; }
+      try { dig = (await (await imp('digest.mjs')).buildDigest({ root, now: now + 90000000, events: [] })).text; } finally { if (wasV === undefined) delete process.env.STUDIO_DOOR_V2; else process.env.STUDIO_DOOR_V2 = wasV; }
     } finally { if (was === undefined) delete process.env.AGENT_EVENTS_FILE; else process.env.AGENT_EVENTS_FILE = was; }
     const evs = (() => { try { return fs.readFileSync(evf, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } })().filter((e) => e.type === 'task.train.unity.probe_off');
     return [
       /since 2026-12-05 03:29/.test(line) && /must land nothing/.test(line) && /aaaaaaaa -> bbbbbbbb/.test(line) && /"record a land run"/.test(line) && /2 hand-in check\(s\)/.test(line)
         && /npm run engine -- probe on --engine unity --by <name> --why "<text>"/.test(line) && dig.includes('npm run engine -- probe on --engine unity')
         && evs.length === 2 && evs.every((e) => e.status === 'warn' && e.to === 'overseer') && lineOff === '',
-      J({ line, lineOff, evs: evs.length, dig: dig.slice(-600) })];
+      J({ evs: evs.length, to: evs.map((e) => e.to), lineOff, dig: dig.includes("probe on --engine unity"), line: line.slice(0, 200) })];
   });
   }
 
@@ -181,6 +181,14 @@ export async function selftest340P({ dir, report, tmpRoot }) {
   });
   }
 
+  // p7: the train's red ownership moves with laneClasses.
+  {
+    const own = (env) => er.testOwners({ repo: D, tip, lanes: [L1], failures: ['Alpha.FeesTests.Adds', 'Beta.FeesTests.Adds', 'Alpha.FeesTests+Model.Runs', 'Game.Stats.Counts'], env });
+    const on = own(ON); const off = own(base);
+    await guard('3.40 (p7) the red\'s owners with the switch on: the Alpha lane owns Alpha.FeesTests.Adds and its nested Alpha.FeesTests+Model.Runs, not Beta.FeesTests.Adds and not Game.Stats.Counts (a word in a string); off, by short name as today, it owns Beta.FeesTests.Adds and Game.Stats.Counts too (fails before this change)', () => [
+      J(on) === J({ 'Alpha.FeesTests.Adds': [L1.task], 'Beta.FeesTests.Adds': [], 'Alpha.FeesTests+Model.Runs': [L1.task], 'Game.Stats.Counts': [] }) && off['Beta.FeesTests.Adds'].length === 1 && off['Game.Stats.Counts'].length === 1, J({ on, off })]);
+  }
+
   // p-off: the switch unset: as today.
   {
     const cls = [...er.laneClasses(D, tip, L1.head, { tests: true, env: base })];
@@ -225,13 +233,15 @@ export async function selftest340P({ dir, report, tmpRoot }) {
   // p-i4: nothing the door refuses with the switch off is accepted with it on, and no "pass" on that is not "pass" off.
   {
     const outs = [() => ({ status: 'pass' }), () => ({ status: 'red', failures: ['Alpha.FeesTests.Adds'], lines: [] }), () => ({ status: 'error', why: 'timed out' }), () => ({ status: 'error', noTests: true, why: 'ran no test' })];
-    const bad = []; let n = 0;
+    const bad = []; const strayOnly = []; let n = 0;
     for (const lane of [L1, L2, L3, L4]) for (const mode of ['play', 'edit']) for (const ro of outs) for (const po of [null, ...outs]) for (const paths of [null, ['Tests/Rules/**']]) {
       const o = { mode, rules: ro, probe: po, byName: paths ? { paths } : {}, probeWhy: 'off' };
       const a = door(lane, { ...o, env: base }); const b = door(lane, { ...o, env: ON }); n += 1;
-      if ((a.r?.refused && !b.r?.refused) || (b.r?.verdict === 'pass' && a.r?.verdict !== 'pass')) bad.push({ lane: lane.task, mode, paths: Boolean(paths), off: a.r?.verdict, on: b.r?.verdict });
+      if (!((a.r?.refused && !b.r?.refused) || (b.r?.verdict === 'pass' && a.r?.verdict !== 'pass'))) continue;
+      // a lane that declares no class: the switch off judged it on stray words alone (other tests' results); recorded, not hidden.
+      if (b.r === null && lane === L4) strayOnly.push(a.r?.verdict); else bad.push({ lane: lane.task, mode, paths: Boolean(paths), off: a.r?.verdict, on: b.r?.verdict });
     }
-    await guard(`3.40 (p-i4) ADVERSARIAL: ${n} cases (4 lanes x 2 modes x 4 rules outcomes x 5 probe outcomes x byName.paths or not): none refused with the switch off is accepted with it on, and none is "pass" on that is not "pass" off`, () => [bad.length === 0 && n === 320, J(bad.slice(0, 10))]);
+    await guard(`3.40 (p-i4) ADVERSARIAL: ${n} cases (4 lanes x 2 modes x 4 rules outcomes x 5 probe outcomes x byName.paths or not): no lane that declares a test class is refused with the switch off and accepted with it on, and none is "pass" on that is not "pass" off; the only differences are the declare-nothing lane's ${strayOnly.length} refusal(s) made off on stray words alone (other tests' reds), which the switch on does not judge at all (item 1)`, () => [bad.length === 0 && n === 320 && strayOnly.every((v) => v === 'own-red'), J({ bad: bad.slice(0, 10), strayOnly })]);
   }
   try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 }); } catch { /* temp */ }
 }

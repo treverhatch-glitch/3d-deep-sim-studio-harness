@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
+import { asCaller, logDecision } from './decisions-log.mjs';
+import { readOverseer } from './overseer.mjs';
 import { withLandLock, matchAny } from './merge-lane.mjs';
 import { engineWeakening } from './engine-weakening.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
@@ -26,7 +28,7 @@ import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeComman
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
 import { writeAtomic, readJson, writeJson, sleepMs as sleep } from './fsafe.mjs';
-import { writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
+import { writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, allRatchets, perPartOn, rulesPlan, partStats, doorV2 } from './engine-rules.mjs';
 import { noteUnmatched, playCostLines, proposeGaps, playMap } from './play-gaps.mjs';
 import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
@@ -35,7 +37,7 @@ import { engineSlotsAt, heavySlotsAt, floorFree } from './heavy.mjs';
 import { maxConcurrent, capGroup } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { studioZone } from './autonomy.mjs';
-import { dropCause, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
+import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { stateFileOf } from './land-watch.mjs';
@@ -55,7 +57,7 @@ import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP } from './engine-steps.mjs';
-import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, doorMissed, crowdedFiles, crowdedSay, queueTestsLines } from './queue-compile.mjs';
+import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, doorMissed, crowdedFiles, crowdedSay, queueTestsLines, queueTestsMode } from './queue-compile.mjs';
 
 const labelOf = (engine) => engineTarget(engine)?.label || engine;
 const evTop = (type, id, msg, extra = {}) => { const e = extra.engine || 'unity'; try { emitEvent({ type: `task.train.${e}.${type}`, agent: extra.agent || `${e}-train`, task: extra.task, to: extra.to, status: extra.status, track: `engine:${e}`, msg: `${labelOf(e)} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine: e, ...(extra.meta || {}) } }); } catch {} };
@@ -266,9 +268,9 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
     }
     // 3.30 (engines.<x>.queueTests): the lane's own changed tests by name with the lanes queued ahead.
-    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }), announce: step }) : null;
+    const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s), probeWhy: doorV2() ? probeOff(root, engine, { cfg: s.cfg, warn: true }).split('; ')[0] : '', stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }), announce: step }) : null;
     if (qt) {
-      evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ran: qt.ran, notJudged: qt.notJudged, ...crowdMeta } });
+      evTop('queue_tests', 'queue', `${task}: ${qt.verdict}: ${qt.say.split('\n')[0]}`, { engine, agent: agent || `${engine}-train`, task, to: qt.refused ? agent || 'producer' : undefined, status: qt.refused ? 'blocked' : qt.verdict === 'pass' ? 'ok' : 'warn', meta: { branch: br, head, verdict: qt.verdict, tests: qt.tests, runs: qt.runs, minutes: qt.minutes, with: qt.with, ran: qt.ran, notJudged: qt.notJudged, ...(qt.judged ? { judged: qt.judged } : {}), ...crowdMeta } });
       if (qt.refused) return { ok: false, error: 'queue-tests', message: `${task} was not queued: ${qt.say}` };
       say += `\n${qt.say}`;
     }
@@ -315,7 +317,7 @@ const doorProbe = (root, engine, s) => (!probeHonoured(root, engine, s.cfg) ? nu
   try {
     const r = spawnSync(process.execPath, [fileURLToPath(new URL('./unity-gate.mjs', import.meta.url)), '--json', '--engine', engine, ...(s.many ? ['--branches', ref] : ['--branch', ref])], { cwd: root, env: e, encoding: 'utf8', windowsHide: true, timeout: min * 60000 });
     const why = headOf(s.repo, s.target) !== tip ? `${s.target} moved during a probe that must land nothing: a land script does not honour STUDIO_LAND_PROBE` : '';
-    if (why) { noteProbe(root, engine, { honoured: false, revoked: true, why }); return { status: 'error', why }; }
+    if (why) { revokeProbe(root, engine, { repo: s.repo, from: tip, to: headOf(s.repo, s.target), why }); return { status: 'error', why }; }
     try { return JSON.parse(String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop()); } catch { return { status: 'error', why: `the land script gave no result (exit ${r.status ?? r.signal ?? '?'})` }; }
   } finally { git(s.repo, 'update-ref', '-d', `refs/heads/${ref}`); }
 });
@@ -633,6 +635,43 @@ export function probeHonoured(root, engine = 'unity', cfg = {}) {
   return cfg?.landProbe === true || j?.honoured === true;
 }
 const noteProbe = (root, engine, rec) => { try { const j = readJson(probeFile(root, engine)); if (j?.revoked && !rec.revoked) return; if (j?.honoured === rec.honoured && !rec.revoked) return; writeJson(probeFile(root, engine), { ...rec, at: new Date().toISOString() }); } catch { /* a record only */ } };
+/** 3.40 (p): the probe moved the target: revoked; with doorV2 the record keeps the two heads and the moving commit's subject. */
+export const revokeProbe = (root, engine, { repo, from, to, why, train, env = process.env }) => noteProbe(root, engine, { honoured: false, revoked: true, why, ...(train ? { train } : {}), ...(doorV2(env) ? { from, to, subject: out(git(repo, 'log', '-1', '--format=%s', to)) } : {}) });
+const probeOffFile = engineFileOf('probe-off.json', 'train');
+/**
+ * 3.40 (p), doorV2: while the probe is revoked (or, with queueTests "play", not shown honoured yet) one line: since when,
+ * why, how many hand-in checks could not judge engine tests since, and how it comes back. warn: one warn event a day.
+ */
+export function probeOff(root, engine = 'unity', { cfg = {}, now = Date.now(), warn = false, env = process.env } = {}) {
+  if (!doorV2(env)) return '';
+  const j = readJson(probeFile(root, engine)) || {};
+  if (!j.revoked && (queueTestsMode(cfg) !== 'play' || probeHonoured(root, engine, cfg))) return '';
+  const since = j.revoked ? String(j.at || '') : '';
+  const n = (readJson(engineFileOf('queue-tests.json')(root, engine)) || []).filter((x) => String(x?.at || '') >= since && (x.notJudged || []).some((m) => m.runner === 'Play Mode probe')).length;
+  const line = j.revoked
+    ? `The ${engine} Play Mode probe is off since ${since.slice(0, 16).replace('T', ' ')} UTC: ${j.why || 'revoked'}${j.to ? ` (${j.from ? short(j.from) : '?'} -> ${short(j.to)}, "${j.subject || ''}")` : ''}; ${n} hand-in check(s) since could not judge engine tests. Turn it back on: npm run engine -- probe on --engine ${engine} --by <name> --why "<text>" (a person or the overseer; the next probe has to show it honours STUDIO_LAND_PROBE again).`
+    : `The ${engine} Play Mode probe has not shown it honours STUDIO_LAND_PROBE yet (engines.${engine}.queueTests is "play"); ${n} hand-in check(s) could not judge engine tests. It comes on once the land script prints "[land-probe] honoured" in a run told STUDIO_LAND_PROBE=1, or with engines.${engine}.landProbe true (docs/NATIVE-ENGINE.md).`;
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (warn && readJson(probeOffFile(root, engine))?.day !== day) {
+    try { writeJson(probeOffFile(root, engine), { day }); emitEvent({ type: `task.train.${engine}.probe_off`, agent: `${engine}-train`, to: 'overseer', status: 'warn', msg: line.slice(0, 600), meta: { engine, revoked: Boolean(j.revoked), since: since || null, checks: n } }); } catch { /* the status line says it */ }
+  }
+  return line;
+}
+/** 3.40 (p): `npm run engine -- probe on`: a person or the overseer clears a revoke (logged); refused for any other agent shell. */
+export function probeOn(root, { engine = 'unity', by = '', why = '', env = process.env } = {}) {
+  const who = String(by || '').trim().slice(0, 60); const reason = String(why || '').trim().slice(0, 300);
+  if (!who || !reason) return { ok: false, message: `Usage: npm run engine -- probe on --engine ${engine} --by <name> --why "<text>"` };
+  const o = readOverseer(root).agent || '';
+  const self = String(env.STUDIO_LOCK_OWNER || env.STUDIO_AGENT || '').trim();
+  const overseer = Boolean(o) && [who, self].every((x) => x.toLowerCase() === o.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
+  if (asCaller(null, env) === 'agent' && !overseer) return { ok: false, message: `Refused: an agent shell can't turn the ${engine} Play Mode probe back on; a person or the overseer${o ? ` (${o}, with STUDIO_LOCK_OWNER=${o})` : ''} can.` };
+  const j = readJson(probeFile(root, engine));
+  if (!j?.revoked) return { ok: true, message: `The ${engine} Play Mode probe is not revoked: nothing to turn on.` };
+  fs.rmSync(probeFile(root, engine), { force: true }); fs.rmSync(probeOffFile(root, engine), { force: true });
+  logDecision({ action: 'engine probe on', subject: `${engine} Play Mode probe`, by: who, as: asCaller(null, env), why: reason, evidence: `revoked ${String(j.at || '').slice(0, 16)}: ${j.why || ''}`, root });
+  try { emitEvent({ type: `task.train.${engine}.probe_on`, agent: who, to: 'producer', msg: `${who} turned the ${engine} Play Mode probe back on: ${reason}`.slice(0, 600), meta: { engine, revokedAt: j.at || null } }); } catch { /* the decision log has it */ }
+  return { ok: true, message: `The ${engine} Play Mode probe's revoke is cleared (logged as a decision). The next probe has to show it honours STUDIO_LAND_PROBE again before by-name steps use it.` };
+}
 
 const greenFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-green.json`);
 /** 2.86: the green record: [{ tree, target, kind, train, at }], newest last, 200 at most. */
@@ -1934,7 +1973,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         ev('target_moved_alone', id, `${target} moved (${short(tip)} -> ${short(now)}) during ${what}: no branch was in that run, so its result stands for ${short(tip)}. A land script that honours STUDIO_LAND_PROBE=1 writes nothing to the target (docs/NATIVE-ENGINE.md)`, { agent: by, to: 'producer', status: 'warn', meta: { from: tip, to: now } });
       } else if (now !== tip) {
         r = { ...r, status: 'error', ok: false, moved: now, why: `${target} moved (${short(tip)} -> ${short(now)}) during ${what}, a run that must land nothing (STUDIO_LAND_PROBE=1): the land script does not honour it` };
-        noteProbe(root, engine, { honoured: false, revoked: true, why: r.why, train: id });
+        revokeProbe(root, engine, { repo, from: tip, to: now, why: r.why, train: id });
         log(`[unity-train] ${id}: STOP: ${r.why}; nobody is blamed, the lanes stay queued; by-name steps are off for ${engine} until .studio/train/${engine}-probe.json is cleared`);
         ev('probe_moved_target', id, `${r.why}. Nobody is blamed; the lanes stay queued; by-name steps are off until a person clears .studio/train/${engine}-probe.json (docs/NATIVE-ENGINE.md)`, { agent: by, to: 'producer', status: 'blocked', meta: { from: tip, to: now, lanes: group.map((l) => l.task) } });
       } else if (r.probeAck) noteProbe(root, engine, { honoured: true, train: id });
@@ -2165,7 +2204,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const now = headOf(repo, target);
       if (now !== tip) {
         const why = `${target} moved (${short(tip)} -> ${short(now)}) during two runs that must land nothing (STUDIO_LAND_PROBE=1): a land script does not honour it`;
-        noteProbe(root, engine, { honoured: false, revoked: true, why, train: id });
+        revokeProbe(root, engine, { repo, from: tip, to: now, why, train: id });
         ev('probe_moved_target', id, `${why}. Nobody is blamed; the lanes stay queued; by-name steps and the second gate are off until a person clears .studio/train/${engine}-probe.json (docs/NATIVE-ENGINE.md)`, { agent: by, to: 'producer', status: 'blocked', meta: { from: tip, to: now } });
         return { moved: now, why };
       }
@@ -2661,6 +2700,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   try { lines.push(...writtenLines(root, engine)); } catch { /* the queue lines stand */ }
   try { const s0 = unityTrainSettings(root, engine); const qcl = queueCompileLine(root, engine, s0.error ? null : headOf(s0.repo, s0.target)); if (qcl) lines.push(qcl); } catch { /* the queue lines stand */ }
   try { const s0 = unityTrainSettings(root, engine); if (!s0.error) lines.push(...queueTestsLines(root, engine, { repo: s0.repo, tip: headOf(s0.repo, s0.target), lanes: readUnityQueue(root, engine).map((e) => ({ task: e.task, head: headOf(s0.repo, e.branch) || e.head })), union: unionOf(s0.cfg), ignore: (() => { try { return rulesConfig(engine, { root, repo: s0.repo, ref: s0.target }).ignore; } catch { return []; } })() })); } catch { /* the queue lines stand */ }
+  { const po = probeOff(root, engine, { cfg: unityConfig(root, engine) || {} }); if (po) lines.push(po); }
   { const la = landAheadLine(root, engine); if (la) lines.push(la); }
   for (const l of slowLines(root, engine)) lines.push(`Rules check running slow: ${l}`);
   for (const l of hangLines(root, engine)) lines.push(`Hang watch: ${l}`);
@@ -2689,6 +2729,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log(JSON.stringify({ ok: r.ok, message: r.message, error: r.error || null }));
     process.exit(r.ok ? 0 : 1);
   }
+  // 3.40 (p): `probe on --engine x --by <name> --why "…"` (npm run engine -- probe on, with STUDIO_DOOR_V2).
+  if (argv[0] === 'probe' && argv[1] === 'on') { const fl = flagOf(argv); const r = probeOn(mainRoot(), { engine: fl('engine') || 'unity', by: fl('by'), why: fl('why') }); console[r.ok ? 'log' : 'error'](r.message); process.exit(r.ok ? 0 : 1); }
   // 3.10 (i): `play-map [--engine x] [--apply]`: the recorded gaps with their cost; --apply writes a studio proposal.
   if (argv[0] === 'play-map') { const r = playMap(mainRoot(), { engine: flagOf(argv)('engine') || 'unity', apply: argv.includes('--apply') }); console.log(r.text); process.exit(r.code); }
   // 2.85: `play-plan [--engine x] [--branch b | --paths a,b] [--json]`: what a batch's Play Mode stage would run, and why (read-only).
