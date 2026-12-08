@@ -642,6 +642,19 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   fix task, once per set of names. A baseline name is never counted against a branch in an ordinary land run. A green
   full run, or a red one that went on past its first red stage without a baseline name, clears it
   (`engine.full_baseline_cleared`). `train status` shows "Known red on the target in the full run: N test(s)".
+- **A red full run names the lanes landed since the last green one (3.41, `STUDIO_FULL_RED_LANES`, off by default).**
+  It is for tests the normal trains do not run (slow tests kept for the full run, or tests a focus run leaves out).
+  With `STUDIO_FULL_RED_LANES=on`, the full-land record (`.studio/engine/<x>-full-land.json`) also keeps each landing
+  since the last green full run (task, agent, the target's head after it, when) and the last red full run's tests and
+  fix task. When the full run, or any run of the target alone, is red, the fix task's hand-off, `target_red_task` and
+  `engine.full_red_on_target` list those lanes, newest first. For each failing class they name the lanes that changed
+  it or its folder (the same evidence rules as blame). When no lane is tied, they list them all and say nothing
+  narrows it. It still says "no branch is blamed by this run": the list says who to ask, not who is at fault.
+  While lanes landed since the last green full run, a test the last full run found red is never "already red".
+  `knownRedHours` does not name it in `STUDIO_LAND_KNOWN_RED`, and `STUDIO_BASE_RED` does not lift a hold on it.
+  Each time this happens, a `task.train.<x>.full_red_kept` event says which tests and why. Only a full run that is
+  green on the test clears this. Closing the fix task does not. Closing it makes the next full run owed at once,
+  without waiting `fullLandHours`. Off: as before.
 - **A red on listed flaky tests is not a branch's fault (2.86).** When every failing test of a red run is on
   `flakyTests`, the failing tests are run again by name up to `engines.<x>.flakyRetries` times (default 2, 0 to 5;
   `task.train.<x>.retry`, meta `n`); a pass on any retry lands the batch (`task.train.<x>.flaky`). Still red: the same
@@ -1114,6 +1127,12 @@ flake and with no quiet retry. Event `engine.land.hung` { test, rule, minutes, l
 `hung: { test, rule, minutes }`. A run that ends by itself is never changed. While a land run is past 1.5 times its
 usual length, `train status` says which test it is on and for how long.
 
+### Only the guilty lane leaves (3.41, `STUDIO_GUILTY_LANE`, off by default)
+
+After a red, a lane leaves the batch only when a run proves it: an owner of the failing tests red with it alone, or
+the batch green without it. A red no single lane reproduces is named `combination` or `flaky` by a written rule. The
+table of every way a lane leaves a batch, and what the switch changes: [ENGINE-RED.md](ENGINE-RED.md).
+
 ### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, off by default)
 
 When one lane breaks something many tests share, most of the Play run fails in its first minutes and still runs for
@@ -1136,6 +1155,39 @@ hours. With `STUDIO_STORM_GUARD=on` three things change.
 
 What the land script must do for the first rule: write one line per finished failed test to the watched log while the
 run goes on (Unity's own result file is written only at the end, so it cannot be used).
+
+### Early red (3.41, `STUDIO_EARLY_RED`, off by default)
+
+Most of a red Play run is run after its first failure is known. With `STUDIO_EARLY_RED=on`:
+
+- **The first failure is told at once.** In a train's complete batch run, the first failed test seen in the watched log
+  is one event, `engine.land.first_red` { engine, train, round, test, minute, lanes, owner, stops }. It goes to the agent
+  of the lane that owns the test's class (the train's own ownership rule), else to the producer, naming every lane of
+  the run. One per run, also when the run is not stopped. The land run's watch sends it, since the train waits on it.
+- **The run ends there, once per train.** That first failure ends the run the way the storm rule does (one rule with
+  other numbers). It is red, never "not run": "ended at the first failure". The result and `engine.land` carry
+  `early: { test, minute, fails, savedMin }`. `savedMin` is the median recorded land run less the minutes this one
+  ran (none on record: null). Later complete runs of the same train run to their end.
+- **Not for** a listed flaky test, a quarantined or known-red test, a by-name step, the target alone, the full run or
+  a probe. Those run as before.
+- **Nothing lands on a stopped run.** Its list of failures is partial. After one, a step that would land by name runs
+  as a complete land run instead (as `STUDIO_RETRY_SAME_TREE` does). That complete run finds the other failures. The
+  stopped run records no green, no tested tree and no run length. The train's red event and its hand-backs say other
+  failures may exist.
+- The digest has one line: the runs ended early in 24 hours and the minutes that saved.
+
+Set `engines.<x>.play.early` (defaults `{ "fails": 1, "perTrain": 1 }`, whole numbers from 1; `false` turns it off
+for that engine). It needs `play.watch` with a `fail` regex; without one the switch does nothing, and the land run
+says so once. The Unity template has a listener for this (engine/_unity, `StudioTestLines.cs`, untested on a real
+editor). It writes one line per finished test to the file in `STUDIO_TEST_LINES`. With the switch on and a watch
+`log` that is one file (no wildcard), the land command gets that variable set to it; the editor it starts inherits it:
+
+```json
+{ "play": { "watch": { "log": "Logs/studio-tests.log", "fail": "^\\[studio-test\\] FAIL (.+)$", "pass": "^\\[studio-test\\] PASS (.+)$", "everySec": 30 } } }
+```
+
+A FAIL line means the test finished failed. A test the runner retries reports once, with its last result. A line that
+only says a try failed must never match `fail`. A FAIL then a PASS for the same test in one look counts as a pass.
 
 ## The land's stage report
 
@@ -1277,6 +1329,22 @@ Two kinds are added: `category-added` (a test put into a listed category: `[Cate
   and for which folders. `npm run engine -- play-plan --propose [--engine <x>] [--branch <b> | --paths a,b] [--json]`
   (and `play-map`, which adds the cost of each gap) groups the paths by folder (without `--branch` or `--paths`, the paths of the last 7 days) and proposes an entry for
   each: `skip` when the rules tests already judge the folder (a `rules.focus` map entry or auto folder), else a `map` entry whose filter you fill in. Nothing is written to `studio/game.json`.
+- **Filling the map (3.41, `STUDIO_PLAY_MAP_FILL=1`, off by default).** With it on, `play-plan --propose` fills a
+  proposed map entry's filter from evidence and prints each piece: (a) test classes declared under the folder; (b) the
+  test classes of every Play Mode test assembly whose `.asmdef` references the folder's assembly, directly or through
+  others (by name or GUID); (c) Play Mode classes that were red in a kept full run that changed the folder (the gap
+  log's train joined to its `task.train.<x>.red` event). A filter needs (a) or (b); (c) only adds. A folder whose
+  assembly every Play Mode test assembly references gets no entry: it runs everything. The evidence sees compile-time
+  links only; a scene or prefab can reach code without one. `play-map --apply` writes these map entries next to the
+  skip entries in the same studio proposal. A path with no entry still runs the whole stage.
+  When the owed full land run or a run of the target alone is red in Play Mode on a test, and a lane landed since the
+  last green full run on a focus or skip that did not run it, that is a map miss: one `task.train.<x>.play_map_miss`
+  event, one gap-log line marked `miss`, and `play-plan --propose` proposes adding the class to the entries that took
+  those paths. Nothing changes until a proposal is accepted.
+  With it on, the full run is mandatory: when it is overdue (none done in `fullLandMaxHours`; a back-off does not count)
+  or switched off (`fullLandHours` 0 or off, which today means it never runs), every land run's Play Mode stage runs in
+  full until a full run is done, with one `task.train.<x>.full_run_overdue` warn a day. `play.focus.unmatched: "smoke"`
+  is reported once a day (`task.train.<x>.play_unmatched_smoke`) as against the rule; what it does is unchanged.
 - **Play Mode time per fixture (2.99).** `engines.<x>.play.times` is a glob (inside the engine's working folder) for
   the engine's own test result files (`.trx`, NUnit or JUnit XML), as `rules.times`. After a land run whose play stage
   passed, the minutes of each fixture (class) are kept, the last 5 per fixture, under `play` in

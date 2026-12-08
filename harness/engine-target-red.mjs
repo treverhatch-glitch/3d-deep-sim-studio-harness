@@ -24,7 +24,9 @@ const save = (root, engine, reds) => writeJson(fileOf(root, engine), { reds });
 export const taskOpen = (root, id) => { try { return new RegExp(`^[-*]\\s+\\[[^xX]\\]\\s+\\*\\*${id}\\*\\*`, 'm').test(fs.readFileSync(path.join(root, 'studio', 'NEXT.md'), 'utf8').replace(/\r\n/g, '\n')); } catch { return true; } };
 const same = (a, b) => { if (!a.tests.length || !b.tests.length) return a.key === b.key; const s = new Set(b.tests); return a.tests.filter((t) => s.has(t)).length * 2 >= Math.min(a.tests.length, b.tests.length); };
 
-export function targetRedTask(root, { engine = 'unity', target = 'the target', source, tests = [], why = '', train = '' } = {}) {
+/** 3.41 (e) STUDIO_FULL_RED_LANES: the lanes landed since the last green full run (`landed`, unity-train fullRedLanes), newest first, and per failing class the ones tied to it. */
+const landedSay = (l) => `${l.lanes.length ? `Lanes landed since the last green full run, newest first (who to ask, not a verdict):\n${l.lanes.map((x) => `- ${x.task} (${x.agent || 'agent not recorded'}, landed as ${String(x.head).slice(0, 8)} at ${String(x.at).slice(0, 16)})`).join('\n')}\nBy failing class:\n${Object.entries(l.byClass).map(([c, t]) => `- ${c}: ${t.length ? `changed by ${t.join(', ')}` : `nothing narrows it (any of the ${l.lanes.length})`}`).join('\n')}` : 'No lane landed since the last green full run.'}\n`;
+export function targetRedTask(root, { engine = 'unity', target = 'the target', source, tests = [], why = '', train = '', landed = null } = {}) {
   try {
     if (isOff(process.env.STUDIO_ENGINE_TARGET_RED_TASK)) return null;
     const names = [...new Set((tests || []).map(String))].sort().slice(0, 40);
@@ -38,10 +40,10 @@ export function targetRedTask(root, { engine = 'unity', target = 'the target', s
     const r = spawnSync(process.execPath, [task, 'add', title, '--role', 'engine-porter', '--priority', 'P1', '--track', `engine:${engine}`, '--agent', process.env.STUDIO_PRODUCER_NAME || 'producer'], { windowsHide: true, cwd: root, encoding: 'utf8', timeout: 60000 });
     const id = /"id":\s*"([A-Z]+-\d+)"/.exec(String(r.stdout || ''))?.[1];
     if (!id) throw new Error(String(r.stderr || r.stdout || `exit ${r.status}`).trim().split('\n')[0].slice(0, 200));
-    const note = `${target} is red by itself (${source}, ${train || 'no train id'}). No branch is blamed. ${names.length} failing test(s):\n${names.map((n) => `- ${n}`).join('\n')}\n${first}\n`;
+    const note = `${target} is red by itself (${source}, ${train || 'no train id'}). No branch is blamed${landed ? ' by this run' : ''}. ${names.length} failing test(s):\n${names.map((n) => `- ${n}`).join('\n')}\n${first}\n${landed ? landedSay(landed) : ''}`;
     try { fs.mkdirSync(path.join(root, 'studio', 'handoffs'), { recursive: true }); fs.appendFileSync(path.join(root, 'studio', 'handoffs', `${id}.md`), `\n## ${new Date().toISOString()} (target red)\n${note}`); } catch { /* the event has it */ }
     save(root, engine, [...reds, { ...now, task: id, at: new Date().toISOString(), source }]);
-    emitEvent({ type: `task.train.${engine}.target_red_task`, agent: 'engine-train', to: 'producer', status: 'warn', task: id, track: `engine:${engine}`, msg: `${id} filed: ${target} is red by itself (${source}${train ? `, ${train}` : ''}) on ${names.length} test(s). ${note.slice(0, 300)}`.slice(0, 600), meta: { task: id, source, train, tests: names } });
+    emitEvent({ type: `task.train.${engine}.target_red_task`, agent: 'engine-train', to: 'producer', status: 'warn', task: id, track: `engine:${engine}`, msg: `${id} filed: ${target} is red by itself (${source}${train ? `, ${train}` : ''}) on ${names.length} test(s). ${note.slice(0, 300)}`.slice(0, 600), meta: { task: id, source, train, tests: names, ...(landed ? { landed } : {}) } });
     return { task: id };
   } catch (e) {
     try { emitEvent({ type: `task.train.${engine}.target_red_task`, agent: 'engine-train', to: 'producer', status: 'warn', msg: `${target} is red by itself (${source}) but no fix task was filed: ${String(e?.message || e).slice(0, 200)}. Add one by hand.`, meta: { source, train, tests: (tests || []).slice(0, 40), failed: true } }); } catch { /* the train goes on */ }
@@ -91,8 +93,8 @@ export function targetRedLine(root, engine, last = null) {
 export const quarantineCommand = (engine, tests, task) => tests.map((t) => `npm run engine -- quarantine add --engine ${engine} --test "${t}" --why "red on the target alone"${task ? ` --task ${task}` : ''} --by <you>`).join('\n');
 
 /** 3.20: the check of the target alone was red: the fix task (once per red), and the texts for the log, the event and the page. */
-export function targetCheckSay(root, { engine, target, tests, others = [], lanes = [], train, past = false }) {
-  const filed = targetRedTask(root, { engine, target, source: 'blame', tests, why: `a run of the red's tests by name on ${target} alone is red`, train });
+export function targetCheckSay(root, { engine, target, tests, others = [], lanes = [], train, past = false, landed = null }) {
+  const filed = targetRedTask(root, { engine, target, source: 'blame', tests, why: `a run of the red's tests by name on ${target} alone is red`, train, landed });
   const task = filed?.task || null;
   const names = `${tests.slice(0, 3).join(', ')}${tests.length > 3 ? ', ...' : ''}`;
   const line = `${target} alone (no branch) is red on ${names}: no lane is handed back for ${tests.length === 1 ? 'it' : 'them'}${task ? ` (fix task ${task}${filed.already ? ', already open' : ''})` : ''}`;

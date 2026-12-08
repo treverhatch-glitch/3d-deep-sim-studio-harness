@@ -5971,6 +5971,43 @@ if (inShard('selftest-340x2')) {
   await selftest340X2({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
+if (inShard('selftest-341e')) {
+  const dir = copyRepo();
+  const { selftest341E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341e.mjs')).href);
+  await selftest341E({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+if (inShard('selftest-341d')) {
+  const dir = copyRepo();
+  const { selftest341D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341d.mjs')).href);
+  await selftest341D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.41 (a): early red in Play Mode: the first failed test reported at once, the run ended once per train (STUDIO_EARLY_RED).
+if (inShard('selftest-341a')) {
+  const dir = copyRepo();
+  const { selftest341A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341a.mjs')).href);
+  await selftest341A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.41 (b): after a red only a lane a run proved guilty leaves; combination and flaky by a written rule (STUDIO_GUILTY_LANE).
+if (inShard('selftest-341b')) {
+  const dir = copyRepo();
+  const { selftest341B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341b.mjs')).href);
+  await selftest341B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.41 (c): hardware-aware scheduling: live memory at admission, measured needs, the engine line by what fits (STUDIO_RIG_LIVE).
+if (inShard('selftest-341c')) {
+  const dir = copyRepo();
+  const { selftest341C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-341c.mjs')).href);
+  await selftest341C({ dir, run, report });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
 
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {

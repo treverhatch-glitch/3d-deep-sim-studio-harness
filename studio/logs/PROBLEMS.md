@@ -405,6 +405,26 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** A probe was off for three days after one run moved the target; turning it back on meant moving a file by hand and watching the next run.
 - **Fix:** `probe on` keeps who and why, puts the probe on trial, and turns it off again by itself when a probe run fails or hangs, with the reason in the record, the decision log and one event. No owner signature.
 
+### P-481 — a red Play Mode run ran on for an hour after its first failure · fixed (3.4.1, 341a, behind STUDIO_EARLY_RED)
+- **Evidence:** In 33 red runs the first failing test finished at minute 9 of 73 (medians); 81% of the test minutes came after it. Nothing told anyone until the run ended.
+- **Fix:** The first failure is an event at once and ends the run once per train; nothing lands on a stopped run.
+
+### P-482 — a lane was held for owning a failing test, with no run that showed it guilty · fixed (3.4.1, 341b, behind STUDIO_GUILTY_LANE)
+- **Evidence:** One red held up to twelve lanes; a by-name retry could land the rest after a lane had left the batch.
+- **Fix:** An owner leaves only after a run shows it red alone; the rest land on a complete green run; a red no single lane reproduces gets a named rule.
+
+### P-483 — heavy jobs were admitted on a memory reading up to 15 minutes old and on fixed guesses · fixed (3.4.1, 341c, behind STUDIO_RIG_LIVE)
+- **Evidence:** A Play Mode land run peaks at 11.5 GB at the median and near 20 GB in one run of ten; the table said 8.
+- **Fix:** A live memory read at admission, needs from recorded peaks, a running Play Mode stage kept whole, land runs at once from what fits.
+
+### P-484 — the Play Mode map could not be filled in · fixed (3.4.1, 341d, behind STUDIO_PLAY_MAP_FILL)
+- **Evidence:** 88 map entries, yet Play Mode ran in full in 178 of 228 land runs; the proposer left the filter for a person to guess.
+- **Fix:** Proposals with a filter and its evidence, a logged miss, and no focusing while the full run is overdue.
+
+### P-485 — a red full run named nobody, and its tests could pass as already red · fixed (3.4.1, 341e, behind STUDIO_FULL_RED_LANES)
+- **Evidence:** The fix task listed failing tests only; a test a landed lane broke could be passed as known red to the next lane.
+- **Fix:** The lanes landed since the last green full run are listed; such a test is never already red until a full run is green on it.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

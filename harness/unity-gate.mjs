@@ -19,17 +19,18 @@ import { retryHung } from './hang.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { jobDone } from './jobs.mjs';
 import { acquireHeavy, heavyRoot, agentEngineRun, trainFirst } from './heavy.mjs';
-import { oomSignature } from './heavy-budget.mjs';
+import { oomSignature, rigLive } from './heavy-budget.mjs';
 import { readTrack, logEngine } from './engine.mjs';
 import { infraAbort } from './engine-proof.mjs';
 import { landWaitMin } from './engine-ram.mjs';
-import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePath } from './engine-tracks.mjs';
+import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePath, expectedMinutes } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
 import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { flagOf, gitOut, isOff, quoteArg as q } from './helpers.mjs';
 import { compilerLines } from './engine-compile.mjs';
-import { landKind, landScope, runSample, runNumbers, numbersText } from './run-cost.mjs';
+import { landKind, landScope, runSample, runNumbers, numbersText, readRun } from './run-cost.mjs';
+import { stageHeadroom } from './machine.mjs';
 
 export const UNITY_EXIT = { 0: 'pass', 1: 'red', 2: 'conflict', 3: 'refused', 4: 'error' };
 const WORDS = {
@@ -443,9 +444,18 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   const lwFile = path.join(hroot, '.studio', 'engine', `${engine}-land-watch.json`);
   // 3.40 (s2) STUDIO_STORM_GUARD: engines.<x>.play.storm rides on that watch (a "fail" regex); without it, said once.
   const storm = only !== 'compile' ? (await import('./land-watch.mjs')).stormOf(cfg.play, env) : null;
-  const lw = only !== 'compile' && cfg.play?.watch ? (await import('./land-watch.mjs')).watchOf(cfg.play.watch, cwd, lwFile, storm) : null;
+  // 3.41 (a) STUDIO_EARLY_RED: a train's complete batch run (lanes; not by name, the target alone, the full run or a probe) tells
+  // its first failure at once, and ends there when the train allows it (landMeta.stop: once per train). Listed flaky tests,
+  // known reds and the names the train passes (skip) count for neither.
+  const early = only !== 'compile' ? (await import('./land-watch.mjs')).earlyOf(cfg.play, env) : null;
+  const batch = early && landMeta?.train && (landMeta.mode || 'batch') === 'batch' && !probe && !env.STUDIO_LAND_RETRY_TESTS && env.STUDIO_LAND_FULL !== '1' && Array.isArray(landMeta.lanes) && landMeta.lanes.length > 0;
+  const skip = batch ? [...(Array.isArray(cfg.flakyTests) ? cfg.flakyTests : []), ...String(env.STUDIO_LAND_KNOWN_RED || '').split(';'), ...(Array.isArray(landMeta.skip) ? landMeta.skip : [])].filter((x) => typeof x === 'string' && x.trim()) : [];
+  const told = batch ? { first: { engine, train: landMeta.train, round: landMeta.round ?? null, lanes: landMeta.lanes.map((l) => ({ task: l.task, agent: l.agent, head: l.head })), repo: landMeta.repo, tip: landMeta.tip, skip }, early: landMeta.stop === true ? { fails: early.fails, skip } : null } : {};
+  const lw = only !== 'compile' && cfg.play?.watch ? (await import('./land-watch.mjs')).watchOf(cfg.play.watch, cwd, lwFile, storm, told) : null;
   if (cfg.play?.watch && only !== 'compile' && !lw) log(`[unity-gate] engines.${engine}.play.watch is set but has no log glob, or no valid "test" or "stuck" regex: the log is not watched`);
   if (storm && !lw?.storm && !stormSaid.has(engine)) { stormSaid.add(engine); log(`[unity-gate] STUDIO_STORM_GUARD is on, but engines.${engine}.play.watch ${cfg.play?.watch ? 'has no valid "fail" regex' : 'is not set'}: the storm rule is off (a lost run goes on to its end)`); }
+  if (early && !lw?.fail && !stormSaid.has(`early:${engine}`)) { stormSaid.add(`early:${engine}`); log(`[unity-gate] STUDIO_EARLY_RED is on, but engines.${engine}.play.watch ${cfg.play?.watch ? 'has no valid "fail" regex' : 'is not set'}: the early stop is off (a red run goes on to its end)`); }
+  if (early && lw?.fail && !/[*?[]/.test(cfg.play.watch.log)) tuneEnv.STUDIO_TEST_LINES = lw.log; // 3.41 (a): the file the template's listener writes
   const landOnce = () => runLimitedSync(cmd, { watch: lw, sample: (sample = runSample(hroot, engine, runKind, { label: landLabel, scope: landScope(env) })), cwd, encoding: 'utf8', env: { ...env, ...tuneEnv, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || '' }, maxBuffer: 256 * 1024 * 1024, timeoutMs: timeoutMin * 60000, windowsHide: true });
   try {
     log(`[unity-gate] running the studio's ${L} land command${task ? ` for ${task}` : ''}${many ? ` (branches ${many.join(' ')})` : br ? ` (branch ${br})` : ''} in ${path.relative(REPO_ROOT, cwd) || '.'}; up to ${timeoutMin} min`);
@@ -488,9 +498,11 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 3.40 (b): the land watch ended a hung test: red on that test (none named: red on the batch), never "not run".
   const hung = lw && r.landHung ? r.landHung : null;
   const stormHit = hung?.rule === 'storm' ? { fails: hung.fails, minutes: hung.minutes } : null;
-  if (stormHit) {
+  // 3.41 (a): savedMin, the median recorded land run (none on record: null) less the minutes this one ran.
+  const earlyHit = hung?.rule === 'early' ? { test: hung.test, minute: hung.minutes, fails: hung.fails, savedMin: (() => { const x = expectedMinutes(engine, { kind: 'land' }); return x.n ? Math.max(0, Math.round((x.minutes - hung.minutes) * 10) / 10) : null; })() } : null;
+  if (stormHit || earlyHit) {
     infra = null;
-    m = { status: 'red', why: `ended early: ${hung.fails} tests failed in ${hung.minutes} minutes (storm, engines.${engine}.play.storm); the land command was ended` };
+    m = { status: 'red', why: stormHit ? `ended early: ${hung.fails} tests failed in ${hung.minutes} minutes (storm, engines.${engine}.play.storm); the land command was ended` : `ended at the first failure: ${hung.test} failed at minute ${hung.minutes} (STUDIO_EARLY_RED, engines.${engine}.play.early); the land command was ended and other failures may exist` };
     log(`[unity-gate] ${L} land: ${m.why}`);
   } else if (hung) {
     infra = null;
@@ -504,7 +516,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // A red run's failing test names: from the output, results files (engines.<x>.results) and the stage report.
   const gw = cfg.gateWorktree ? path.resolve(REPO_ROOT, cfg.gateWorktree) : cwd;
   let resultsText = '';
-  const failures = stormHit ? (hung.tests || []).slice().sort() : hung ? (hung.test ? [hung.test] : []) : m.status === 'red' ? (() => {
+  const failures = stormHit || earlyHit ? (hung.tests || []).slice().sort() : hung ? (hung.test ? [hung.test] : []) : m.status === 'red' ? (() => {
     const names = new Set(failingTests(text));
     try {
       const pats = Array.isArray(cfg.results) ? cfg.results : engine === 'unity' ? UNITY_RESULTS : [];
@@ -520,7 +532,9 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   const logText = m.status === 'red' && Array.isArray(cfg.logs) ? resultFiles(cfg.logs, { base: gw, sinceMs: landStart }).map((f) => { const n = Math.min(f.size, cap); cap -= n; if (n <= 0) return ''; try { const fd = fs.openSync(f.file, 'r'); try { const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, f.size - n); return b.toString('utf8'); } finally { fs.closeSync(fd); } } catch { return ''; } }).join('\n') : '';
   const errorFiles = m.status === 'red' ? compileErrorFiles(`${text}\n${logText}`) : [];
   const errorLines = errorFiles.length ? compilerLines(`${text}\n${logText}`, gw) : [];
-  const stages = (() => { try { return [...(Array.isArray(stagesBefore) ? stagesBefore : []), ...landStages(stageFile, text)].slice(0, 12); } catch { return []; } })();
+  const stages = (() => { try { return [...(Array.isArray(stagesBefore) ? stagesBefore : []), ...landStages(stageFile, text), ...(earlyHit ? [{ name: 'play', status: 'fail', early: true }] : [])].slice(0, 12); } catch { return []; } })();
+  // 3.41 (c) STUDIO_RIG_LIVE: a Play Mode land run's headroom in that stage (machine.mjs stageHeadroom), for engine.land.
+  const ram = rigLive(env) && / play-/.test(runKind) ? (() => { try { return stageHeadroom(hroot, { from: landStart, to: Date.now(), stages: landStages(stageFile, text), startGb: lk.mem?.headroomGb, rows: (sample?.file && readRun(sample.file)?.rows) || [] }); } catch { return null; } })() : null;
   // 2.86: a land script told STUDIO_LAND_PROBE=1 (land nothing) says it honoured that: an output line "[land-probe] honoured", or
   // "probe": true in its stage report. The engine train runs by-name steps on lanes only for a script that said so.
   const probeAck = env.STUDIO_LAND_PROBE === '1' && (/^\[land-probe\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.probe === true; } catch { return false; } })());
@@ -532,16 +546,16 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 3.20: a run told STUDIO_QUARANTINE says it left those tests out: "[quarantine] honoured", or "quarantine": true in its report.
   const quarantineAck = Boolean(env.STUDIO_QUARANTINE) && (/^\[quarantine\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.quarantine === true; } catch { return false; } })());
   const quarantineWhy = Boolean(env.STUDIO_QUARANTINE) && !quarantineAck ? (/^\[quarantine\]\s+not honoured:?[ \t]*(.*)$/m.exec(text)?.[1] || '').trim().slice(0, 300) : '';
-  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(stormHit ? { storm: stormHit } : hung ? { hung: { test: hung.test || null, rule: hung.rule, minutes: hung.minutes } } : {}), ...(failures.length ? { failures } : {}), ...(Object.keys(fp).length ? { failurePaths: fp } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
+  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(ram ? { ram } : {}), ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(stormHit ? { storm: stormHit } : earlyHit ? { early: earlyHit } : hung ? { hung: { test: hung.test || null, rule: hung.rule, minutes: hung.minutes } } : {}), ...(failures.length ? { failures } : {}), ...(Object.keys(fp).length ? { failurePaths: fp } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
 
   function finish(res) {
     const full = { ...res, engine, ms: Date.now() - t0, ...(ranAt ? { waitMs: ranAt - t0 } : {}), ...(task ? { task } : {}), ...(br ? { branch: br } : {}), ...(many ? { branches: many } : {}), at: new Date().toISOString() };
     try { fs.mkdirSync(path.join(REPO_ROOT, '.studio', 'gates'), { recursive: true }); fs.writeFileSync(path.join(REPO_ROOT, '.studio', 'gates', withGs(et.files.gateLast)), JSON.stringify({ ...full, engine }, null, 2)); } catch {}
     // A run that ran to the end keeps its length for the Line Producer's schedule.
-    if (!only && !full.hung && !full.storm && ['pass', 'red', 'conflict'].includes(full.status)) { try { recordDuration(engine, { kind: 'land', ms: full.ms, status: full.status }); } catch {} }
+    if (!only && !full.hung && !full.storm && !full.early && ['pass', 'red', 'conflict'].includes(full.status)) { try { recordDuration(engine, { kind: 'land', ms: full.ms, status: full.status }); } catch {} }
     // 3.40 (a): a run told STUDIO_LAND_PROBE=1 (a probe, a by-name step, the target alone) lands nothing and says so.
     const said = probe && full.status === 'pass' ? full.why : `${full.status} (${full.why})`;
-    if (!only) try { emitEvent({ type: 'engine.land', agent: env.STUDIO_LOCK_OWNER || 'gates', task: task && !String(task).includes(',') ? task : undefined, track: `engine:${engine}`, status: full.ok ? 'ok' : full.status === 'refused' || full.status === 'not-run' || full.status === 'killed' ? 'warn' : 'blocked', msg: `${L} land${task ? ` for ${task}` : ''}: ${said}`.slice(0, 400), meta: { engine, ...(probe ? { probe: true } : {}), train: landMeta?.train ?? null, round: landMeta?.round ?? null, mode: landMeta?.mode || 'batch', tests: landMeta?.tests || 'all', status: full.status, code: full.code ?? null, ms: full.ms, ...(full.infra ? { infra: full.infra.kind } : {}), ...(full.storm ? { storm: full.storm } : {}), ...(full.stages ? { stages: full.stages } : {}), ...(many ? { branches: many } : {}), ...(String(task || '').includes(',') ? { tasks: String(task).split(',') } : {}), ...(env.STUDIO_PLAY_MODE ? { playMode: env.STUDIO_PLAY_MODE, playFilter: env.STUDIO_PLAY_FILTER || '' } : {}), ...(env.STUDIO_LAND_FULL === '1' ? { full: true, ...(env.STUDIO_LAND_PART ? { part: env.STUDIO_LAND_PART } : {}) } : {}), ...(full.measured ? { kind: runKind, ...full.measured } : {}) } }); } catch {}
+    if (!only) try { emitEvent({ type: 'engine.land', agent: env.STUDIO_LOCK_OWNER || 'gates', task: task && !String(task).includes(',') ? task : undefined, track: `engine:${engine}`, status: full.ok ? 'ok' : full.status === 'refused' || full.status === 'not-run' || full.status === 'killed' ? 'warn' : 'blocked', msg: `${L} land${task ? ` for ${task}` : ''}: ${said}`.slice(0, 400), meta: { engine, ...(probe ? { probe: true } : {}), train: landMeta?.train ?? null, round: landMeta?.round ?? null, mode: landMeta?.mode || 'batch', tests: landMeta?.tests || 'all', status: full.status, code: full.code ?? null, ms: full.ms, ...(full.infra ? { infra: full.infra.kind } : {}), ...(full.storm ? { storm: full.storm } : {}), ...(full.early ? { early: full.early } : {}), ...(full.stages ? { stages: full.stages } : {}), ...(many ? { branches: many } : {}), ...(String(task || '').includes(',') ? { tasks: String(task).split(',') } : {}), ...(env.STUDIO_PLAY_MODE ? { playMode: env.STUDIO_PLAY_MODE, playFilter: env.STUDIO_PLAY_FILTER || '' } : {}), ...(env.STUDIO_LAND_FULL === '1' ? { full: true, ...(env.STUDIO_LAND_PART ? { part: env.STUDIO_LAND_PART } : {}) } : {}), ...(full.measured ? { kind: runKind, ...full.measured } : {}), ...(full.ram ? { ram: full.ram } : {}) } }); } catch {}
     // playMode / playFilter: what the train told the Play Mode stage. 2.85 (B-137): full, the daily full land run (STUDIO_LAND_FULL=1). job.done (harness/jobs.mjs) goes beside engine.land.
     if (full.status !== 'skipped') jobDone({ kind: `${engine}-gate`, id: task || br || null, code: full.code ?? null, result: full.status, ms: full.ms, tail: full.tail || full.why || '', log: full.log || null, task: task && !String(task).includes(',') ? task : null, agent: env.STUDIO_LOCK_OWNER || 'gates' });
     try { logEngine(`${engine} land${task ? ` ${task}` : ''}: ${full.status === 'not-run' ? `not run${full.infra ? ` (${full.infra.kind})` : ''}` : probe && full.status === 'pass' ? full.why : full.status}${full.code !== null && full.code !== undefined ? ` (exit ${full.code})` : ''}`, env.STUDIO_LOCK_OWNER || undefined); } catch {}

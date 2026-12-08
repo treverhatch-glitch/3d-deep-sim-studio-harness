@@ -418,6 +418,30 @@ or the hold's time plus 5 min while the Line is making room. The RAM a land need
 `STUDIO_ENGINE_RAM_MIN_GB` (4). The owner's `STUDIO_UNITY_MIN_FREE_GB` and the lane's tuned `ram-floor` still win.
 What a land HOLDS for others (the Line Producer's engine hold, the train-first check of other heavy work) is the p90 peak of its kind's kept runs when there are 5 or more, never under that floor and never over the machine's RAM less `STUDIO_RESERVE_RAM_GB`; the message says which ("15.5 GB measured, p90 of 12 runs"). The land's own wait before it starts stays the floor.
 
+**Hardware-aware scheduling (3.41, `STUDIO_RIG_LIVE`, default off).** With it on, five things change. Off, nothing does.
+- Live memory. Before a heavy job is admitted, memory is read now by a memory-only probe (the scan's own source:
+  on Windows the two memory classes, on Linux `/proc/meminfo`, on macOS `vm_stat`), bounded by `STUDIO_RIG_PROBE_MS`
+  (3000). At most one probe runs every 5 s in a process. A probe that fails or times out uses the last scan, never
+  "plenty". The slot record's `mem` says which it used (`live` or `scan`, and why). Tests set the live reading
+  with `STUDIO_TEST_LIVE_MEM` (`{"freeGb": 3}`, or `fail`), beside `STUDIO_TEST_MACHINE`.
+- Measured needs, one rule. A kind's need is the highest peak in its kept record. With 3 records or more that replaces
+  the table or set figure, up or down. With 1 or 2 a peak only raises the figure. With none the figure stands. This
+  holds for harness kinds (`.studio/heavy-peaks.json`, from `npm run heavy -- run --kind`), studio kinds and land kinds
+  (a land kind with fewer than 3 passed runs never goes under the engine table). A verify still sizes itself from its
+  test workers. The catch-all `heavy` kind mixes commands, so it keeps its figure; a land run's claim keeps its floor.
+- Engine land runs at once. With `STUDIO_ENGINE_SLOTS` unset the engine line is what fits: (live headroom minus
+  `STUDIO_RESERVE_RAM_GB`) divided by one land run's need, at least 1, never more than the gate copies (2 with a usable
+  second gate, else 1). A set `STUDIO_ENGINE_SLOTS` still wins. Two runs at once still need everything `parallelUse`
+  asks for. The one-editor cap on Unity land runs becomes the gate copies, since each copy is its own project folder.
+  Any other Unity editor (a bake, a graphics run, a builder's own editor in its lane) still runs alone: a land run
+  waits for it, and it waits for a land run. A set `STUDIO_HEAVY_MAX_UNITY` (or `maxConcurrent`) still wins.
+- A running Play Mode stage is kept whole. While a land run of a Play Mode kind runs, a new heavy job starts only if
+  the headroom less its need still holds the reserve plus what that run has yet to grow to its measured peak. Else
+  it waits like any refused claim. The supervisor's session cap counts the same amount.
+- The record. A Play Mode land run's `engine.land` event gets `ram: { startHeadroomGb, minHeadroomGb, samples }`. It is
+  read from the supervisor's samples and the run's own sampler in the stage named "play" (else the whole run, with the
+  live read at its start). It shows how low the headroom went while Play Mode ran, next to how long the run took.
+
 **Engine first by default (2.81).** A studio with exactly one engine in `studio/game.json` gives that engine the push
 below without anyone switching it on: engine work is the longest and costliest queue (in the crew's first week 16% of 67
 land runs passed and a queued port waited up to 9.4 h for its train). `npm run mode -- engine-push off --by <who>` turns
