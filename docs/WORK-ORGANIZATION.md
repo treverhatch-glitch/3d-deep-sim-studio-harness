@@ -320,7 +320,7 @@ What "0 mismatches" covers, and what it does not:
 
 | Train | Decision | Shadow | How, or why not |
 |---|---|---|---|
-| engine | next step after a result (retry, by name, probe, target check, ties, owners, own, without, apart, bisect, confirm, hand back, next round, wait for the target) | steps | every `nextStep` call; the core IS `nextStep` fed from data (flaky names, timeoutRetry per failure list) |
+| engine | next step after a result (retry, by name, probe, target check, ties, owners, own, without, apart, bisect, confirm, hand back, next round, wait for the target; with `STUDIO_GUILTY_LANE` (3.42) also owner-alone, repeat, the combination and flaky rules) | steps | every `nextStep` call; the core IS `nextStep` fed from data (flaky names, timeoutRetry per failure list, `guilty` as given) |
 | engine | batch pick (`selectBatch`: --only, tags, holds, vision fix, waits, alone, cap) | no | its alone and vision tests read git and the event log lazily; recording them would wrap live calls |
 | engine | land parts, rules first, full runs on the target, the check ahead, compile door, overseer's decide window, cancel, restart | no | not in the core |
 | engine | end of a train (landed, handed back, held) | via steps | follows from the steps compared; not compared as a set |
@@ -330,6 +330,14 @@ What "0 mismatches" covers, and what it does not:
 | studio | pins, known red, load-sensitive, port collisions, chain tails, related-first, empty diff, main red, no check, the red budget, main moved, cancel, stall, config proposals, landing builds, tier C release, speculative trains (`runNextTrain`) | no | "not comparable" when they happen in a train; speculative trains have no hook |
 
 The number of checks each needed is kept in the line (`checks: { live, core }`) as information, not compared.
+
+The other U-3 switches (3.41) change only data the core already gets, so a match stays a true match (3.42):
+`STUDIO_EARLY_RED` (a red run cut at its first failure: fewer failures in `results`), `STUDIO_RIG_LIVE` (`pair`, from the
+live slots), `STUDIO_PLAY_MAP_FILL` (which Play Mode tests a run ran: its `results`) and `STUDIO_FULL_RED_LANES` (the
+known-red allowance and the owed full run: `results`, and full runs, which are not in the core). None of them is read by
+the studio train. Not compared: a by-name step the train turns into a complete land run after the step is chosen
+(`STUDIO_EARLY_RED`, `STUDIO_GUILTY_LANE` after a lane left, `STUDIO_RETRY_SAME_TREE`, a lane's own new tests); it does
+so whoever chose the step.
 
 ## Studio config from a lane copy
 

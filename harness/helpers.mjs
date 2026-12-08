@@ -210,6 +210,10 @@ export const cut = (s, n = 110) => { const t = String(s ?? '').replace(/\s+/g, '
 export const listCut = (items, k = 6) => (items.length <= k ? items.join(', ') : `${items.slice(0, k).join(', ')} +${items.length - k} more`);
 
 // The median (the mean of the middle two for an even count); null for an empty list.
+// 3.42 (f) STUDIO_DEV_SPEED: a time figure T set at normal speed, for a run honoured at speed n with slip s: T x s / n, never above
+// T, never under the floor (30 s) unless T itself is. Speed 1 (or none): T.
+export const SPEED_FLOOR_MIN = 0.5;
+export const speedScaled = (t, sp) => (Number(sp?.n) > 1 ? Math.min(Number(t), Math.max(SPEED_FLOOR_MIN, (Number(t) * Number(sp.slip || 1)) / Number(sp.n))) : Number(t));
 export const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // The q-quantile by nearest rank (q in 0..1); null for an empty list.

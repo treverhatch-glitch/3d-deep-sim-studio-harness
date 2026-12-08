@@ -59,13 +59,15 @@ export function agentOnPermission({ permission, env = process.env } = {}) {
 /**
  * 3.40 (w2): '' when the caller is a person or the named overseer (--by and STUDIO_LOCK_OWNER both its name, no launched
  * role), else the refusal for `what`. Never another agent shell. `probe on` and `accept-tests` ask it.
+ * 3.42 (f) producer: a Producer session (STUDIO_ROLE producer, not a worker's name, not pinned to a task) may too (`engine speed`).
  */
-export function personOrOverseer({ by = '', env = process.env, overseer = '', what = 'do this' } = {}) {
+export function personOrOverseer({ by = '', env = process.env, overseer = '', what = 'do this', producer = false } = {}) {
   const self = String(env.STUDIO_LOCK_OWNER || env.STUDIO_AGENT || '').trim();
   const pinned = Boolean(String(env.STUDIO_TASK_PIN || '').trim()); // a session pinned to a task is a launched agent, whatever else it says
-  const ok = !pinned && Boolean(overseer) && [String(by).trim(), self].every((x) => x.toLowerCase() === overseer.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
+  const ok = !pinned && ((Boolean(overseer) && [String(by).trim(), self].every((x) => x.toLowerCase() === overseer.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim()))
+    || (producer && /^producer$/i.test(String(env.STUDIO_ROLE || '').trim()) && !WORKER_NAME.test(self)));
   const agent = ['STUDIO_ROLE', 'STUDIO_LOCK_OWNER', 'STUDIO_AGENT', 'STUDIO_TASK_PIN', ...AGENT_SHELL].some((k) => String(env[k] || '').trim()); // as decisions-log asCaller
-  return agent && !ok ? `Refused: an agent shell can't ${what}; a person or the overseer${overseer ? ` (${overseer}, with STUDIO_LOCK_OWNER=${overseer})` : ''} can.` : '';
+  return agent && !ok ? `Refused: an agent shell can't ${what}; a person or the overseer${overseer ? ` (${overseer}, with STUDIO_LOCK_OWNER=${overseer})` : ''}${producer ? ' or a Producer session' : ''} can.` : '';
 }
 
 /** May an agent commit that set such a record count? (The commit-msg hook writes Studio-Agent: <name> for agents.) */

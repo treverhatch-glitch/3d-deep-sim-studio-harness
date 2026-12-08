@@ -425,6 +425,14 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** The fix task listed failing tests only; a test a landed lane broke could be passed as known red to the next lane.
 - **Fix:** The lanes landed since the last green full run are listed; such a test is never already red until a full run is green on it.
 
+### P-486 — long Play Mode tests waited in real time at the fastest speed a player has · fixed (3.4.2, 342f, behind STUDIO_DEV_SPEED)
+- **Evidence:** 58 of 234 tests took 72 of 82 minutes, waiting on the game clock at 5x.
+- **Fix:** A dev speed for a train's batch run, with the harness's Play Mode time figures scaling by themselves; verdicts that blame a lane, and the full run, stay at normal speed.
+
+### P-487 — the queue core's shadow stopped comparing with STUDIO_GUILTY_LANE on · fixed (3.4.2, 342g)
+- **Evidence:** One skip line; the clean-day count for the engine train's step choice would have stopped at switch-on.
+- **Fix:** The skip is gone; the core's imports are pure; the docs say what the comparison does not cover.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

@@ -7,16 +7,17 @@
  * 3.40 (s2) STUDIO_STORM_GUARD: with play.storm, `fail` lines (a FAILED result, its test in group 1) are counted by
  * name; a `pass` line or the test starting again takes it back. fails within withinMin of the first look: rule storm.
  * 3.41 (a) STUDIO_EARLY_RED: the same rule (play.early, no window) ends a train's batch run; w.first: engine.land.first_red.
- *   watchOf(cfg, base, state)   the wrapper's --watch argument, or null (nothing usable configured)
- *   startLook(w, t0)            { look(now) }: a hit { test, rule, minutes, lastLine } or null
+ * 3.42 (f) STUDIO_DEV_SPEED: speedOf; w.speed: after "[game-speed] honoured <n>" the limits are scaled, never longer.
+ * watchOf(cfg, base, state): the wrapper's --watch argument, or null; startLook(w, t0): { look(now) }, a hit or null.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { resultFiles } from './unity-gate.mjs';
-import { writeJsonQuiet } from './fsafe.mjs';
-import { isOn } from './helpers.mjs';
-import { emitEvent } from './event.mjs';
+import { readJson, writeJson, writeJsonQuiet } from './fsafe.mjs';
+import { isOn, speedScaled } from './helpers.mjs';
+import { emitEvent, readRecentEvents } from './event.mjs';
+import { fixtureOf } from './rules-times.mjs';
 import { testOwners } from './engine-rules.mjs';
 import { flakyMatcher } from './engine-flakes.mjs';
 
@@ -39,14 +40,66 @@ export function earlyOf(play, env = process.env) {
   return { fails: whole(c.fails), perTrain: whole(c.perTrain) };
 }
 
-/** first ({ engine, train, round, lanes, repo, tip, skip }): the first_red report; early ({ fails, skip }): the stop. */
-export function watchOf(cfg, base, state = '', storm = null, { first = null, early = null } = {}) {
+// ---- 3.42 (f) STUDIO_DEV_SPEED: .studio/engine/<x>-speed.json { speed, slip, by, why, at, pinned, warned } in the main checkout ----
+export { speedScaled, SPEED_FLOOR_MIN } from './helpers.mjs';
+export const speedFileOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-speed.json`);
+export const HONOURED_RE = /^\[game-speed\]\s+honoured\s+(\d+(?:\.\d+)?)\b/m;
+/** The speed in force ({ n, slip, pinned }), or null: the switch off, no file, speed 1 or a value out of range. */
+export function speedOf(root, engine, env = process.env) {
+  if (!isOn(env.STUDIO_DEV_SPEED)) return null;
+  const j = readJson(speedFileOf(root, engine)) || {};
+  const n = Number(j.speed); const slip = Number(j.slip);
+  if (!(n > 1 && n <= 100) || !(slip >= 1 && slip <= 3)) return null;
+  return { n, slip, pinned: (Array.isArray(j.pinned) ? j.pinned : []).filter((c) => typeof c === 'string' && /^[\w.+-]{1,200}$/.test(c)) };
+}
+/** A run asked a speed that did not say it honoured it: one warn event a day per engine (the file's `warned` day). */
+export function speedNotHonoured(root, engine, { n, train = null } = {}) {
+  const f = speedFileOf(root, engine); const j = readJson(f) || {}; const day = new Date().toISOString().slice(0, 10);
+  if (j.warned === day) return;
+  try { writeJson(f, { ...j, warned: day }); emitEvent({ type: `task.train.${engine}.speed_not_honoured`, agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: `${engine}: a land run was asked to run the game at ${n}x and did not print "[game-speed] honoured ${n}" (or "speed": ${n} in its stage report): it is treated as a normal-speed run; the land script does not honour STUDIO_GAME_SPEED (docs/NATIVE-ENGINE.md, Dev speed)`, meta: { engine, speed: n, train } }); } catch { /* said again on the next run */ }
+}
+/**
+ * The owed full run (normal speed) is red on tests a green batch run at speed since the last full run ran: speed misses.
+ * One task.train.<x>.speed_miss each; their classes go on the pin list. A test red before (was) is not one. The tests run.
+ */
+export function speedMiss(root, engine, { names = [], was = [], train = null, env = process.env } = {}) {
+  if (!isOn(env.STUDIO_DEV_SPEED) || !names.length) return [];
+  const ev = readRecentEvents(5000).filter((e) => e?.type === 'engine.land' && e.meta?.engine === engine);
+  const full = ev.filter((e) => e.meta.full);
+  const since = full.length > 1 ? Date.parse(full[full.length - 2].ts) || 0 : 0; // the last one is this run's own
+  const fast = ev.filter((e) => (Date.parse(e.ts) || 0) > since && !e.meta.full && e.meta.mode === 'batch' && e.meta.status === 'pass' && e.meta.speed?.honoured);
+  const ran = (e, t) => e.meta.playMode !== 'focus' || String(e.meta.playFilter || '').split(/[;|]/).some((x) => x && (t === x || t.startsWith(`${x}.`)));
+  const f = speedFileOf(root, engine); const j = readJson(f) || {}; const pinned = new Set(Array.isArray(j.pinned) ? j.pinned : []);
+  const missed = [];
+  for (const t of names) {
+    const hit = was.includes(t) ? null : [...fast].reverse().find((e) => ran(e, t));
+    if (!hit) continue;
+    const cls = fixtureOf({ name: t });
+    missed.push(t); pinned.add(cls);
+    try { emitEvent({ type: `task.train.${engine}.speed_miss`, agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: `${t} passed in a batch run at ${hit.meta.speed.asked}x and is red in the full run at normal speed: a speed miss; ${cls} is pinned to normal speed (STUDIO_GAME_SPEED_1X) until a person unpins it (npm run engine -- speed unpin)`.slice(0, 600), meta: { engine, test: t, speed: hit.meta.speed.asked, class: cls, train } }); } catch { /* the pin still holds */ }
+  }
+  if (missed.length) { try { writeJson(f, { ...j, pinned: [...pinned] }); } catch { /* pinned again by the next full run */ } }
+  return missed;
+}
+/** The digest line: the speed in force per engine, land runs honoured at speed and speed misses in 24 h, or ''. */
+export function speedDigestLine(events = [], root = process.cwd(), now = Date.now()) {
+  const day = (e) => (Date.parse(e?.ts) || 0) >= now - 864e5;
+  const runs = events.filter((e) => e?.type === 'engine.land' && e.meta?.speed?.honoured && day(e)).length;
+  const misses = events.filter((e) => /^task\.train\.[\w-]+\.speed_miss$/.test(String(e?.type)) && day(e)).length;
+  let set = [];
+  try { set = fs.readdirSync(path.join(root, '.studio', 'engine')).filter((f) => f.endsWith('-speed.json')).map((f) => [f.slice(0, -11), readJson(path.join(root, '.studio', 'engine', f)) || {}]).filter(([, j]) => Number(j.speed) > 1).map(([e, j]) => `${e} at ${j.speed}x (slip ${j.slip}${j.by ? `, set by ${j.by}` : ''})`); } catch { set = []; }
+  if (!set.length && !runs && !misses) return '';
+  return `Dev speed: ${set.length ? set.join('; ') : 'normal speed'}; ${runs} land run${runs === 1 ? '' : 's'} at speed in 24 h, ${misses} speed miss${misses === 1 ? '' : 'es'} (STUDIO_DEV_SPEED).`;
+}
+
+/** first ({ engine, train, round, lanes, repo, tip, skip }): the first_red report; early ({ fails, skip }): the stop; speed ({ n, slip }). */
+export function watchOf(cfg, base, state = '', storm = null, { first = null, early = null, speed = null } = {}) {
   if (!cfg || typeof cfg !== 'object' || typeof cfg.log !== 'string' || !cfg.log.trim()) return null;
   const stuck = (Array.isArray(cfg.stuck) ? cfg.stuck : []).filter((s) => re(s?.line) && pos(s.maxMin)).map((s) => ({ line: s.line, maxMin: pos(s.maxMin) }));
   const test = re(cfg.test) ? cfg.test : '';
   const fail = (storm || first || early) && re(cfg.fail) ? cfg.fail : '';
   if (!test && !stuck.length && !fail) return null;
-  return { log: path.resolve(base, cfg.log.trim()), test, testMaxMin: test ? pos(cfg.testMaxMin) : 0, stuck, everySec: pos(cfg.everySec) || 30, state, ...(fail ? { fail, pass: re(cfg.pass) ? cfg.pass : '', ...(storm ? { storm: { fails: storm.fails, withinMin: storm.withinMin } } : {}), ...(early ? { early } : {}), ...(first ? { first } : {}) } : {}) };
+  return { log: path.resolve(base, cfg.log.trim()), test, testMaxMin: test ? pos(cfg.testMaxMin) : 0, stuck, everySec: pos(cfg.everySec) || 30, state, ...(fail ? { fail, pass: re(cfg.pass) ? cfg.pass : '', ...(storm ? { storm: { fails: storm.fails, withinMin: storm.withinMin } } : {}), ...(early ? { early } : {}), ...(first ? { first } : {}) } : {}), ...(speed ? { speed: { n: speed.n, slip: speed.slip } } : {}) };
 }
 
 /** The one rule (storm, early): `fails` counted failures, inside withinMin of the first look when it is set, end the run. */
@@ -74,7 +127,9 @@ export function startLook(w, t0 = Date.now()) {
   const failed = new Set(); let first = 0; let told = !w.first;
   const skip = flakyMatcher(w.early?.skip || w.first?.skip);
   const counted = () => [...failed].filter((t) => !skip(t));
-  const rules = w.stuck.map((s) => ({ re: new RegExp(s.line), ms: s.maxMin * 60000 }));
+  const rules = w.stuck.map((s) => ({ re: new RegExp(s.line), min: s.maxMin }));
+  let fast = false; // 3.42 (f): the run said it honoured the speed
+  const limMs = (min) => (fast ? speedScaled(min, w.speed) : min) * 60000;
   // A log that was there before the run is read from where it ended then.
   const before = new Map(resultFiles([w.log], { maxFiles: 50 }).filter((f) => f.mtimeMs < t0).map((f) => [f.file, f.size]));
   let file = null; let off = 0; let carry = ''; let dec = null; let cur = null; let last = '';
@@ -82,6 +137,7 @@ export function startLook(w, t0 = Date.now()) {
   const onLine = (line, now) => {
     if (!line.trim()) return;
     last = line;
+    if (w.speed && !fast) fast = Number(HONOURED_RE.exec(line)?.[1]) === w.speed.n;
     const t = reT?.exec(line)?.[1];
     if (t && t !== cur?.test) cur = { test: t.trim().slice(0, 300), since: now };
     if (reF) { const f = reF.exec(line)?.[1]?.trim().slice(0, 300); const p = (reP?.exec(line)?.[1] || t)?.trim().slice(0, 300); if (p) failed.delete(p); if (f) failed.add(f); }
@@ -119,8 +175,8 @@ export function startLook(w, t0 = Date.now()) {
         : endsRun(w.early, c.length, 0) ? { ...hit('early', now - t0, last), test: c[0], fails: c.length, tests: c.slice(0, 200) } : null;
       if (!told && c.length) { told = true; tellFirst(w.first, c[0], Math.round((now - t0) / 600) / 100, Boolean(ends)); }
       if (ends) return ends;
-      if (cur && w.testMaxMin && now - cur.since > w.testMaxMin * 60000) return hit('test', now - cur.since, last);
-      for (const r of rules) if (r.tok !== null && r.seen === now && now - r.first >= r.ms) return hit('stuck', now - r.first, r.line);
+      if (cur && w.testMaxMin && now - cur.since > limMs(w.testMaxMin)) return hit('test', now - cur.since, last);
+      for (const r of rules) if (r.tok !== null && r.seen === now && now - r.first >= limMs(r.min)) return hit('stuck', now - r.first, r.line);
       return null;
     },
   };

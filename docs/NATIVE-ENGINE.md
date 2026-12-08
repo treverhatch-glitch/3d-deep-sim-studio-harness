@@ -1189,6 +1189,57 @@ editor). It writes one line per finished test to the file in `STUDIO_TEST_LINES`
 A FAIL line means the test finished failed. A test the runner retries reports once, with its last result. A line that
 only says a try failed must never match `fail`. A FAIL then a PASS for the same test in one look counts as a pass.
 
+### Dev speed (3.42, `STUDIO_DEV_SPEED`, off by default)
+
+Most of a Play Mode stage waits in real time on the game's clock. With `STUDIO_DEV_SPEED=on` a train's batch run can
+run the game faster, and the harness's time figures follow by themselves.
+
+- **The command.** `npm run engine -- speed <number|off> --engine <x> --by <name> --why "<text>" [--slip <number>]`.
+  The speed is a whole or fractional number from 1 to 100; `off` or 1 is normal speed. `--slip` is the slippage factor,
+  from 1 to 3 (default 1.25). It is kept in `.studio/engine/<x>-speed.json` (speed, slip, by, why, at) in the main
+  checkout, logged as a decision and as one event, `task.train.<x>.speed`. No owner key, no signature.
+- **Who may set it.** A person, the overseer, or the Producer's session. Never a builder's or any other crew agent's
+  shell, and never a shell that holds a task. A lane copy's own file and a `STUDIO_GAME_SPEED` in anyone's environment
+  are never read: the train hands the land command the main checkout's stored speed, and nothing else.
+- **Where it applies.** Only a train's complete batch run (the lanes it picked, together) is told
+  `STUDIO_GAME_SPEED=<n>` and `STUDIO_GAME_SPEED_SLIP=<s>`. It is NEVER handed to a by-name step (so a red found at
+  speed is repeated at normal speed before any lane is blamed), the owed full run, a run of the target alone, a
+  hand-in probe, a land-ahead run, a step of a bisect or a repeat of a red stage. Those run at normal speed whatever
+  the setting. That is the safety of the whole feature.
+- **The run must say it honoured it.** The land script prints `[game-speed] honoured <n>` (or reports `"speed": <n>`
+  in its stage report). Only then is the run a run at speed. Without it the run is a normal-speed run for every time
+  figure, its result and `engine.land` carry `speed: { asked, honoured: false, slip }`, and one warn event a day,
+  `task.train.<x>.speed_not_honoured`, says the land script does not honour the speed. The line in the watched log
+  (`play.watch.log`) tightens the watch's limits while the run goes on; in the output only, from the end of the run.
+- **Limits only get tighter.** For a run honoured at speed n with slip s, a Play Mode time figure T set or measured at
+  normal speed becomes T x s / n, never above T and never under 30 seconds (unless T itself is shorter). The owner's
+  example: a test that took 1 minute at 1x takes 30 seconds at 2x; with the default slip 1.25 its limit is 37.5
+  seconds. Scaled: the watch's `testMaxMin` and `stuck` `maxMin`, the recorded Play Mode fixture times used for
+  estimates, the expected land-run length used for early red's `savedMin`. Left as they are: the storm window
+  (shorter would stop fewer lost runs), the land run's whole time limit, the compile, build, rules and Edit Mode
+  stages, the by-name and full-run limits (those runs are at normal speed), and the hang watch (it measures an idle
+  process, not the game's clock). No limit, gate or threshold gets looser at any speed.
+- **Times are kept per speed.** A recorded land-run length or Play Mode fixture time carries the speed its run was
+  honoured at; medians never mix speeds. From 3 runs at a speed, their own median replaces the scaled figure for
+  estimates. A limit stays the scaled figure: a recorded time never loosens a limit.
+- **A test that only passes when sped up is pinned.** When the owed full run (normal speed) is red on a test that a
+  green batch run at speed ran since the last full run, that is a speed miss: one event,
+  `task.train.<x>.speed_miss` { test, speed, class }, and the test's class goes on the pin list in the speed file.
+  Pinned classes are handed to the batch run as `STUDIO_GAME_SPEED_1X=<classes joined with ;>`, for the game to run
+  them at normal speed. `npm run engine -- speed unpin <class> --engine <x> --by <name> --why "<text>"` (the same
+  people) takes one off.
+- `engine.land` carries `speed: { asked, honoured, slip }` when the switch is on and a speed is set. The digest has one
+  line: the speed in force, the land runs at speed in 24 hours and the speed misses.
+
+What a game has to do: read `STUDIO_GAME_SPEED` (and `STUDIO_GAME_SPEED_1X`), run its clock at that speed, and print
+`[game-speed] honoured <n>`, into the watched log too if it can. The Unity template has one helper for it,
+`Assets/Game/StudioDevSpeed.cs` (untested on a real editor at a speed above 1): `Speed` (1 when unset or not a
+number), `Slip`, `Seconds(float atNormalSpeed)` (atNormalSpeed x Slip / Speed, never longer) for a test's own
+real-time waits, and `Pinned(string className)`. The template's game calls `StudioDevSpeed.Apply()`, which sets
+`Time.timeScale` and prints the line once (also to `STUDIO_TEST_LINES` when set). A pinned test class sets
+`Time.timeScale = 1` in its setup, as the template's `DevSpeedTests` does. The online engine job runs that test at
+speed 1 only: it compiles the helper and calls `Seconds()` and `Pinned()`; it never runs the game at speed.
+
 ## The land's stage report
 
 A land command knows where its time went; the harness didn't. Now it names a file in `STUDIO_LAND_RESULT` and reads

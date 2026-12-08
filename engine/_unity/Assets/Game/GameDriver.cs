@@ -44,6 +44,7 @@ namespace Studio.Game
             Instance = this;
             DontDestroyOnLoad(gameObject);
             Time.fixedDeltaTime = TickSeconds;
+            StudioDevSpeed.Apply(); // the harness's dev speed, when a train's batch run is told one
             State = Sim.CreateInitialState(Seed);
             buyKey = new InputAction("buy", InputActionType.Button, "<Keyboard>/b");
             buyKey.performed += _ => Buy();
