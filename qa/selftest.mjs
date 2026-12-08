@@ -5911,6 +5911,14 @@ if (inShard('selftest-340j')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.40 (r2): an agent session holds only the project's MCP servers (STUDIO_AGENT_CLEAN, default off).
+if (inShard('selftest-340r2')) {
+  const dir = copyRepo();
+  const { selftest340R2 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-340r2.mjs')).href);
+  await selftest340R2({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
