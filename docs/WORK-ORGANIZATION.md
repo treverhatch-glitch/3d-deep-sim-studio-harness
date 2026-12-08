@@ -460,3 +460,26 @@ Five places that took a name or a sentence on trust now ask for something that e
   "not applicable: <why>" (`qa.browser_play` status `skipped`); its own `studio.gates.json` play or smoke check covers play.
 - **A hand-back note's files are looked for.** A repo path the note says it added, wrote or changed ("added X", "see X", "in X")
   that exists in neither the lane nor main adds a line to the hand-back facts and a `task.note_unverified` event (warn); never a refusal.
+
+## A task's done-condition (3.40, `STUDIO_DONE_GATE`)
+
+A task may carry one done-condition: a command that exits 0 when the task is done (a compare that must come out clean,
+one test). Set it when the task is filed (`npm run task -- add "…" --done-when "<command>"`) or later
+(`npm run task -- done-when <ID> "<command>" --by <name>`, `--clear` removes it). `task show` prints it.
+
+- A planning role (Producer, Director) or a person sets or changes it; the change is logged (`task.done_condition.set`).
+  A worker session, and the agent that holds the task's claim, is refused (`task.done_condition.refused`): hand the task
+  back with a note saying what is wrong with the condition.
+- `STUDIO_DONE_GATE=on`: a task with a done-condition closes only after the harness ran it on the landed tree and it
+  passed. That is a fresh checkout of the landed head, never a working folder: the studio's branch after the lane merged,
+  or the engine target's head after an engine train landed it. It runs under the heavy admission, with a time limit of
+  `STUDIO_DONE_GATE_MIN` minutes (default 10: it is meant to be a short check; the train's verify is the long one).
+- An engine task's done-condition runs in the same checkout as the engine's rules check: when `rules.paths` is set, it
+  sees only what the rules check sees (those folders), not the whole engine repository.
+- Pass: the task closes as before, plus one `task.done_condition` event (the seconds and the head it ran on).
+- Fail, time-out, no such command, no slot: the task stays open as "landed, done-condition failing" (`task list`,
+  `task show`), back in the backlog with its claim freed, and one `task.done_condition.failed` event goes to the Producer
+  with the first and last lines of the output and the head. "Could not run" is never a pass.
+- The landing is never undone, held or marked red by this: the gate decided the landing; this decides only "done".
+  `task done --force` does not skip a done-condition. A split parent with one closes only when it holds.
+- Unset (the default): `--done-when` is stored and shown but not enforced; every task closes as before.
