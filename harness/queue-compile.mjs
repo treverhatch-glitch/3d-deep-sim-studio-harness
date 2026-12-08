@@ -11,17 +11,21 @@
  *   node harness/queue-compile.mjs recheck <engine> <root>   (the child; a train that landed a lane starts it)
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
-import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt, doorV2 } from './engine-rules.mjs';
+import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt, doorV2, declaredClasses, isTestPath, withoutRecord } from './engine-rules.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
 import { heldAt } from './train-hold.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
+import { asCaller, logDecision } from './decisions-log.mjs';
+import { readOverseer } from './overseer.mjs';
+import { mainRoot } from './worktree.mjs';
 import { git, num, short8 as short, stdoutOf as out, engineFileOf } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -155,10 +159,12 @@ export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, fro
   const done = (verdict, say, x = {}) => {
     const r = { verdict, tests, runs, minutes: Math.round((Date.now() - t0) / 6000) / 10, with: [], say, ran, notJudged: miss, ...x };
     try { put(testsFile(root, engine), [...(readJson(testsFile(root, engine)) || []), { task: lane.task, verdict, with: r.with, ran, notJudged: miss, ...(x.judged ? { judged: x.judged } : {}), at: new Date().toISOString() }].slice(-40)); } catch { /* the event says it */ }
-    return r;
+    // 3.40 (v2), STUDIO_PROVE_TEST: after the record, and only when the by-name runner judged its tests green.
+    return x.refused || proveMode(env) === 'off' || !ran.includes('rules by name') ? r : { ...r, prove: proveNew({ root, engine, s, lane, tip, rules, from, env, run, left: () => maxMin - (Date.now() - t0) / 60000, term: dot }) };
   };
   // doorV2: a class's whole name with a dot after it, so a "contains" filter (~{test}) takes only that class's tests.
-  const term = (c) => (v2 && /~\s*\{test\}/.test(rules?.byName?.each || '') ? `${c}.` : c);
+  const dot = (c) => (/~\s*\{test\}/.test(rules?.byName?.each || '') ? `${c}.` : c);
+  const term = (c) => (v2 ? dot(c) : c);
   const byRules = (cls) => { const sel = rules ? nameFilter(rules, cls.map(term)) : null; return sel ? (sha, left) => outsideTrain(root, engine, () => run({ engine, repo: s.repo, sha, cfg: { ...rules, timeoutMin: left, timeoutSet: true, timeoutFrom: `engines.${engine}.queueCompileMaxMin` }, from, sel, root, id: `queue-tests-${lane.task}`, env }), { env, label: 'queue tests' }) : null; };
   const paths = v2 ? rules?.byName?.paths : null;
   const seen = (c) => !paths || matchAny(found.fileOf?.get(c) || '', paths);
@@ -201,6 +207,86 @@ export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, fro
   return done(ran.length ? 'partial' : 'not-run', `${lane.task}'s own tests (${tests.join(', ')}) ${ran.length ? `are green where they ran (${ran.join(', ')}), and ` : ''}were not judged by ${[...new Set(miss.map((m) => m.runner))].join(' and ')} with the queue (${[...new Set(miss.map((m) => m.why))].join('; ')}): queued as before.`);
 }
 
+// ---- 3.40 (v2): STUDIO_PROVE_TEST: a lane's new test classes, run without its change ----
+
+/** STUDIO_PROVE_TEST: "report" or "block"; anything else (unset) is "off". */
+export const proveMode = (env = process.env) => { const v = String(env.STUDIO_PROVE_TEST ?? '').trim().toLowerCase(); return ['report', 'block'].includes(v) ? v : 'off'; };
+const acceptFile = engineFileOf('prove-accepted.json');
+
+/** The target plus only `files` as at `head`: a commit on no branch, built in a throwaway index outside the repo; '' when git fails. */
+function withOnly(repo, tip, head, files) {
+  const idx = path.join(os.tmpdir(), `studio-prove-${process.pid}-${Date.now()}.idx`);
+  const g = (args, input) => spawnSync('git', ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local', ...args], { cwd: repo, input, encoding: 'utf8', windowsHide: true, env: { ...process.env, GIT_INDEX_FILE: idx } });
+  try {
+    const ls = g(['ls-tree', '-r', '-z', head, '--', ...files]);
+    const rows = String(ls.stdout || '').split('\0').filter(Boolean);
+    const gone = files.filter((f) => !rows.some((l) => l.slice(l.indexOf('\t') + 1) === f));
+    if (ls.status || g(['read-tree', tip]).status || g(['update-index', '-z', '--index-info'], rows.map((l) => `${l}\0`).join('')).status || (gone.length && g(['update-index', '--force-remove', '--', ...gone]).status)) return '';
+    const tree = out(g(['write-tree']));
+    return tree ? out(g(['commit-tree', tree, '-p', tip, '-m', 'the target with only a lane\'s test files (hand-in prove run)'])) : '';
+  } finally { for (const f of [idx, `${idx}.lock`]) fs.rmSync(f, { force: true }); }
+}
+
+/**
+ * The test classes a lane adds (declared in its test files, not on the target) that rules.byName.paths lets the runner see,
+ * run by name on the target plus only its test files, within `left()` minutes. Nothing is recorded (withoutRecord).
+ * { result: none | proven | unproven | not-checked, why, proved, unproven, outOfScope, runs }. Red or no compile: proven.
+ */
+function proveNew({ root, engine, s, lane, tip, rules, from, env, run, left, term }) {
+  const res = (result, why, x = {}) => ({ result, why, proved: [], unproven: [], outOfScope: [], runs: 0, ...x });
+  const found = laneClasses(s.repo, tip, lane.head, { tests: true, env: { ...env, STUDIO_DOOR_V2: 'on' } });
+  const names = [...new Set([...found].map((c) => c.split('.').pop()))];
+  const hit = names.length ? out(git(s.repo, 'grep', '-l', '-w', '-E', '-e', names.join('|'), tip, '--')).split('\n').map((l) => l.slice(tip.length + 1)).filter(Boolean).slice(0, 300) : [];
+  const old = new Set(hit.flatMap((f) => declaredClasses(out(git(s.repo, 'show', `${tip}:${f}`)), f)));
+  const added = [...found].filter((c) => !old.has(c)).sort();
+  const paths = rules?.byName?.paths;
+  const seen = (c) => !paths || matchAny(found.fileOf?.get(c) || '', paths);
+  const cls = added.filter(seen).slice(0, 40); const outOfScope = added.filter((c) => !seen(c));
+  if (!cls.length) return res('none', added.length ? 'no new test class the by-name runner sees' : 'no new test class', { outOfScope });
+  const min = left(); const sel = nameFilter(rules, cls.map(term));
+  if (min <= 0.01) return res('not-checked', `no time left of engines.${engine}.queueCompileMaxMin`, { outOfScope });
+  const sha = sel ? withOnly(s.repo, tip, lane.head, (ownPaths(s.repo, tip, lane.head) || []).filter(isTestPath)) : '';
+  if (!sha) return res('not-checked', sel ? `the tree of ${s.target} with only its test files could not be made` : 'no by-name filter fits these class names', { outOfScope });
+  const r = withoutRecord(() => outsideTrain(root, engine, () => run({ engine, repo: s.repo, sha, cfg: { ...rules, timeoutMin: min, timeoutSet: true, timeoutFrom: `engines.${engine}.queueCompileMaxMin` }, from, sel, root, id: `prove-${lane.task}`, env, useCache: false }), { env, label: 'new tests without the change' }));
+  if (r?.status === 'pass') return res('unproven', '', { outOfScope, runs: 1, unproven: cls });
+  if (r?.status !== 'red') return res('not-checked', r?.why || 'the runner gave no result', { outOfScope, runs: 1 });
+  // A red that names failing tests proves the classes it names; one that names none (a compile red) proves them all.
+  const failed = (r.failures || []).map((f) => `.${String(f).replace(/\(.*$/s, '').replace(/\+/g, '.')}`);
+  const fails = (c) => !failed.length || failed.some((f) => f.includes(`.${c}.`));
+  return res(cls.every(fails) ? 'proven' : 'unproven', '', { outOfScope, runs: 1, proved: cls.filter(fails), unproven: cls.filter((c) => !fails(c)) });
+}
+
+/**
+ * The door's words and event fields for doorTests' `prove`. Unproven: one unproven_tests event to the reviewer; in "block"
+ * refused unless accept-tests accepted this lane at this head. Never a green, a red or a hold for the lane.
+ */
+export function proveDoor(root, engine, { lane, target, prove: p, env = process.env }) {
+  const mode = proveMode(env);
+  const meta = { prove: { mode, ...p }, ...(p.proved.length ? { proved: p.proved } : {}) };
+  const oos = p.outOfScope.length ? ` Out of scope (outside engines.${engine}.rules.byName.paths, not run): ${p.outOfScope.join(', ')}.` : '';
+  const where = `on ${target} with only its test files, none of its other changes`;
+  if (p.result !== 'unproven') return { meta, refused: false, say: `${p.result === 'proven' ? `Its new tests fail without the change (${where}): proven: ${p.proved.join(', ')}.` : p.result === 'not-checked' ? `Its new tests were not checked without the change (${p.why}): not proven, not refused.` : ''}${oos}`.trim() };
+  const rec = readJson(acceptFile(root, engine))?.[lane.task];
+  const acc = mode === 'block' && rec?.head === lane.head ? rec : null;
+  const refused = mode === 'block' && !acc;
+  const line = `These new tests also pass without the change: ${p.unproven.join(', ')} (${where}).${p.proved.length ? ` Proven: ${p.proved.join(', ')}.` : ''}${oos}`;
+  try { emitEvent({ type: `task.train.${engine}.unproven_tests`, agent: `${engine}-train`, task: lane.task, to: 'reviewer', status: refused ? 'blocked' : 'warn', msg: `${lane.task}: ${line}`.slice(0, 600), meta: { engine, mode, head: lane.head, unproven: p.unproven, ...(acc ? { accepted: { by: acc.by, at: acc.at } } : {}) } }); } catch { /* the message says it */ }
+  return { meta, refused, say: refused ? `${line} Make them fail without the change, or a person or the overseer accepts them for this head: node harness/queue-compile.mjs accept-tests --engine ${engine} --task ${lane.task} --head ${lane.head} --by <name> --why "<text>".` : acc ? `${line} Accepted for ${short(lane.head)} by ${acc.by}: ${acc.why}.` : line };
+}
+
+/** `accept-tests`: a person or the overseer accepts a lane's unproven new tests for one head (logged); refused for any other agent shell. */
+export function acceptUnproven(root, { engine = 'unity', task = '', head = '', by = '', why = '', env = process.env } = {}) {
+  const who = String(by || '').trim().slice(0, 60); const reason = String(why || '').trim().slice(0, 300);
+  if (!who || !reason || !/^[A-Za-z][\w-]*$/.test(engine) || !/^[A-Za-z][\w.-]*$/.test(task) || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head)) return { ok: false, message: 'Usage: node harness/queue-compile.mjs accept-tests --engine <x> --task <ID> --head <full sha> --by <name> --why "<text>"' };
+  const o = readOverseer(root).agent || '';
+  const self = String(env.STUDIO_LOCK_OWNER || env.STUDIO_AGENT || '').trim();
+  const overseer = Boolean(o) && [who, self].every((x) => x.toLowerCase() === o.toLowerCase()) && /^(overseer)?$/i.test(String(env.STUDIO_ROLE || '').trim());
+  if (asCaller(null, env) === 'agent' && !overseer) return { ok: false, message: `Refused: an agent shell can't accept tests that pass without the change; a person or the overseer${o ? ` (${o}, with STUDIO_LOCK_OWNER=${o})` : ''} can.` };
+  put(acceptFile(root, engine), { ...(readJson(acceptFile(root, engine)) || {}), [task]: { head, by: who, why: reason, at: new Date().toISOString() } });
+  logDecision({ action: 'accept unproven tests', subject: `${task} at ${short(head)}`, by: who, as: asCaller(null, env), why: reason, evidence: `its new ${engine} tests pass without the change (STUDIO_PROVE_TEST block)`, root });
+  return { ok: true, message: `${task}'s new tests are accepted at ${short(head)} (logged as a decision): task done ${task} --train again. A new head needs a new acceptance.` };
+}
+
 /**
  * Crowded files: those `mine` (null: any) holds that `min` or more of `lanes` change too, leaving out merge.union/newer
  * files and rules.ignore. { file: [task] }, the 5 most shared.
@@ -230,7 +316,8 @@ export function doorDigestLine(ev, now = Date.now()) {
   if (!q.length && !k) return '';
   const why = {}; for (const e of q) for (const m of e.meta?.notJudged || []) why[m.why] = (why[m.why] || 0) + 1;
   const top = Object.entries(why).sort((a, b) => b[1] - a[1])[0];
-  return `Own tests at the queue door: ${n('pass')} judged in full, ${n('partial')} partial, ${n('not-run')} not run${top ? ` (top reason: ${String(top[0]).slice(0, 70)})` : ''}; ${k} land red${k === 1 ? '' : 's'} on classes the door did not judge.`;
+  const pv = (r) => q.filter((e) => e.meta?.prove?.result === r).length;
+  return `Own tests at the queue door: ${n('pass')} judged in full, ${n('partial')} partial, ${n('not-run')} not run${top ? ` (top reason: ${String(top[0]).slice(0, 70)})` : ''}; ${k} land red${k === 1 ? '' : 's'} on classes the door did not judge.${q.some((e) => e.meta?.prove) ? ` Its new tests at hand-in: ${pv('proven')} proven, ${pv('unproven')} not proven, ${pv('not-checked')} not checked.` : ''}`;
 }
 
 /** `train status`: the last verdicts of the lanes' own tests at the door, and the files 3 or more queued lanes change. */
@@ -313,7 +400,13 @@ export function queueCompileLine(root, engine = 'unity', tip = null) {
   return `The queue compile on the target at ${short(st.target)} took ${st.out.map((o) => `${o.task} out (it does not compile with ${o.with.join(', ') || 'the target'})`).join('; ')}, at ${String(st.end || st.at).slice(11, 16)} UTC; handed back with cause queue-compile.`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF) && process.argv[2] === 'recheck') {
+const cli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF);
+if (cli && process.argv[2] === 'accept-tests') {
+  const a = process.argv.slice(3); const fl = (k) => { const i = a.indexOf(`--${k}`); return i >= 0 ? String(a[i + 1] || '') : ''; };
+  const r = acceptUnproven(mainRoot(), { engine: fl('engine') || 'unity', task: fl('task'), head: fl('head'), by: fl('by'), why: fl('why') });
+  console[r.ok ? 'log' : 'error'](r.message); process.exit(r.ok ? 0 : 1);
+}
+if (cli && process.argv[2] === 'recheck') {
   const [engine = 'unity', root = process.cwd()] = process.argv.slice(3);
   const handBack = async (lane, note, o) => (await import('./task.mjs')).pauseTask(lane.task, lane.agent, note, { force: true, handBackCause: o?.cause });
   recheckQueue(root, engine, { handBack }).then(() => process.exit(0), () => process.exit(1));
