@@ -29,8 +29,8 @@ import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeComman
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
 import { writeAtomic, readJson, writeJson, sleepMs as sleep } from './fsafe.mjs';
-import { writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, ignoredOnly, allRatchets, perPartOn, rulesPlan, partStats, doorV2 } from './engine-rules.mjs';
-import { noteUnmatched, playCostLines, proposeGaps, playMap } from './play-gaps.mjs';
+import { playFocusConfig, writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, ignoredOnly, allRatchets, perPartOn, rulesPlan, partStats, doorV2 } from './engine-rules.mjs';
+import { noteUnmatched, playCostLines, proposeGaps, playMap, asmFolderOf, playMapMiss } from './play-gaps.mjs';
 import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
 import { parallelState, parallelUse, parallelLine, runGateChild } from './engine-gates.mjs';
@@ -534,14 +534,6 @@ export function testFilesAt(repo, ref, cls) {
   return r.status === 0 ? String(r.stdout || '').split('\n').filter(Boolean).map((l) => l.slice(l.indexOf(':') + 1)).slice(0, 5) : [];
 }
 
-/** 2.85: a test file's assembly folder: the nearest folder above it holding an .asmdef at `ref`, else its own folder. */
-function asmFolderOf(repo, ref, file, cache) {
-  const key = `${ref}`;
-  if (!cache.has(key)) cache.set(key, out(git(repo, 'ls-tree', '-r', '--name-only', ref)).split('\n').filter((x) => /\.asmdef$/i.test(x)).map((x) => path.posix.dirname(x)));
-  const dirs = cache.get(key).filter((d) => d !== '.' && file.startsWith(`${d}/`)).sort((a, b) => b.length - a.length);
-  return dirs[0] || path.posix.dirname(file);
-}
-
 /**
  * Which lanes are tied to which failing tests, by every evidence rule: the class rule, the namespace rule, the class
  * file less "Tests" (ShopTests: Shop.cs), and the assembly folder (.asmdef that holds the test's file). { byTest: {
@@ -832,6 +824,18 @@ export function fullLandDue(root, engine, cfg = {}, env = process.env, now = Dat
   if (now < Date.parse(rec.next || '')) return { ...no, hours: h, maxHours, wait: { until: rec.next, why: rec.nextWhy || 'the last try gave no result' } };
   const overdue = age >= maxHours * 3600000;
   return { why: overdue ? `the last full land run that passed is older than ${maxHours} h (engines.${engine}.fullLandMaxHours): overdue` : `the last full land run that passed is older than ${h} h`, overdue, hours: h, maxHours };
+}
+
+/**
+ * 3.41 (d), STUDIO_PLAY_MAP_FILL: why the Play Mode selection is suspended ('' when it is not): the full land run is switched off
+ * (fullLandHours 0, off, false or no: it never runs), or none was done in fullLandMaxHours (a back-off does not count as done).
+ */
+function playHeld(root, engine, cfg = {}, env = process.env, now = Date.now()) {
+  if (!isOn(env.STUDIO_PLAY_MAP_FILL) || !playFocusConfig(cfg)) return '';
+  const d = fullLandDue(root, engine, cfg, env, now, { start: false });
+  if (d.hours == null) return `the daily full land run is switched off (engines.${engine}.fullLandHours or STUDIO_ENGINE_FULL_LAND_HOURS), so a focused studio never runs every test`;
+  const at = Date.parse((readJson(fullLandFile(root, engine)) || {}).at || '');
+  return Number.isFinite(at) && now - at >= d.maxHours * 3600000 ? `the full land run is overdue: none was done in ${d.maxHours} h (engines.${engine}.fullLandMaxHours)` : '';
 }
 
 /**
@@ -1317,6 +1321,15 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const fullNow = dryRun ? { run: false, due: { why: '' } } : fullLandNow(root, engine, s.cfg, { lanes: lanes.length, env, start: true });
   const fullDue = fullNow.due;
   const fullFirst = fullNow.run;
+  // 3.41 (d): the full run overdue or off suspends the Play Mode selection; that, and play.focus.unmatched "smoke", is said once a day.
+  const playHold = playHeld(root, engine, s.cfg, env);
+  if (!dryRun && isOn(env.STUDIO_PLAY_MAP_FILL) && playFocusConfig(s.cfg)) {
+    const day = new Date().toISOString().slice(0, 10); const f0 = fullLandFile(root, engine); const r0 = readJson(f0) || {};
+    const say = [playHold && r0.heldTold !== day && ['full_run_overdue', 'heldTold', `Play Mode selection is suspended: ${playHold}. Every land run's Play Mode stage runs in full until a full land run is done`],
+      playFocusConfig(s.cfg).unmatched === 'smoke' && r0.smokeTold !== day && ['play_unmatched_smoke', 'smokeTold', `engines.${engine}.play.focus.unmatched is "smoke": an unmapped path runs the smoke set only, which contradicts the rule that any unmapped change runs everything`]].filter(Boolean);
+    for (const [t, , m] of say) { log(`[unity-train] ${id}: ${m}`); ev(t, id, m, { agent: by, to: 'producer', status: 'warn', meta: { why: t === 'full_run_overdue' ? playHold : 'play.focus.unmatched is "smoke"' } }); }
+    if (say.length) { try { writeJson(f0, { ...r0, ...Object.fromEntries(say.map(([, k]) => [k, day])) }); } catch { /* said again next train */ } }
+  }
   // The usual time does not fit the window: said once per window.
   if (fullNow.noFit) { const f0 = fullLandFile(root, engine); const r0 = readJson(f0) || {}; if (r0.fitTold !== fullNow.windowEnd) { log(`[unity-train] ${id}: the daily full run does not start: ${fullNow.why}`); try { writeJson(f0, { ...r0, fitTold: fullNow.windowEnd }); } catch { /* said again next time */ } ev('full_land', id, `the daily full run does not start: ${fullNow.why}; it waits for the next window`, { agent: by, to: 'producer', status: 'warn', meta: { why: fullDue.why, noFit: true, windowEnd: fullNow.windowEnd } }); } }
   const rulesFirst = Boolean(owed0.why && !lanes.length);
@@ -1714,7 +1727,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const aHead = aHead0 || chainOnTarget(repo, tip, group, id, engine, { union }).head;
     const c = aHead ? chainOnTarget(repo, aHead, nextLanes(group), `${id}-land-ahead`, engine, { union }) : { error: 'this batch could not be merged' };
     if (c.error || !c.included?.length) { laSay(`did not start: no lane waits for the next train${c.error ? ` (${c.error})` : ''}`); return null; }
-    const play = playSelection({ changed: changedPaths(repo, aHead, c.head), cfg: s.cfg, full: false, fixtures: playFixtures(root, engine) });
+    const play = playSelection({ changed: changedPaths(repo, aHead, c.head), cfg: s.cfg, full: Boolean(playHold), fullWhy: playHold, fixtures: playFixtures(root, engine) });
     try { return await landAheadStart({ root, engine, repo, target, aHead, next: c.head, lanes: c.included, cfg: s.cfg, told: playEnvOf(play, engine), many: s.many, train: id, landLabel, env, log: laSay }); } catch (e) { laSay(`did not start: ${e.message}`); return null; }
   };
   const aheadSettle = async (r, why = '') => {
@@ -1882,7 +1895,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         if (fullWhy && a === 0 && !dryRun) ev('full_land', id, `the daily full run${opts.part ? `, part ${opts.part},` : ','} on ${target} alone with no branch (${fullWhy}), runs now: ${lanes.length ? 'at the start of the train, inside its quiet window' : 'no lane waits'}${fullMin ? `, expect about ${fullMin} min` : ', no usual time on record yet'}; every test runs; its red goes to the target's own full-run failures`, { agent: by, to: 'producer', meta: { why: fullWhy, tasks: [], alone: true, ...(opts.part ? { part: opts.part } : {}), ...(fullMin ? { minutes: fullMin } : {}) } });
         // The Play Mode focus (engines.<x>.play.focus): a hint the land script may use. Never on a full land run; a retry of a red play stage
         // gets the selection of the run it repeats.
-        const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playSelection({ changed: batchPaths(), cfg: s.cfg, full: false, fixtures: playFixtures(root, engine) }));
+        const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playSelection({ changed: batchPaths(), cfg: s.cfg, full: Boolean(playHold), fullWhy: playHold, fixtures: playFixtures(root, engine) }));
         for (const b of play.ignoreBad || []) log(`[unity-train] ${id}: play.focus.ignore pattern ${JSON.stringify(b).slice(0, 120)} is not a valid regex; skipped`);
         if (play.refused) log(`[unity-train] ${id}: play focus: ${play.why}; the play stage runs in full`);
         else if (play.mode === 'focus') log(`[unity-train] ${id}: play focus: ${play.why} (${play.filter})`);
@@ -2005,7 +2018,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
         // 2.85: never the previous stage while the next runs: the run ended, the train decides what comes next.
         update({ stage: 'deciding', closeDetail: (r.stages || []).filter((x) => x?.name && Number(x.seconds) > 0).map((x) => `${x.name} ${minText(x.seconds)}`).join(', '), now: `${runText} of ${group.map((l) => l.task).join(', ')} ended ${r.status}; deciding what runs next`, full: null });
-        r = { ...r, play, ...(fullWhy ? { full: true } : {}) };
+        r = { ...r, play, ...(fullWhy ? { full: true } : {}), ...(isOn(env.STUDIO_PLAY_MAP_FILL) && !noLand ? { playPaths: (batchPaths() || []).slice(0, 200) } : {}) };
         res.playMode = play.mode;
         res.playFilter = play.filter;
         if (play.mode === 'skip') res.playSkipped = (res.playSkipped || 0) + 1;
@@ -2117,6 +2130,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     clear(gone);
     if (!told) emitB('engine.full_red_on_target', 'warn', `the daily full land run, on ${target} alone with no branch, is red on ${names.length} test(s): ${names.slice(0, 5).join(', ')}${names.length > 5 ? ', ...' : ''}. They fail on the target itself; no branch is counted against them. A fix task for them is wanted.`, { tests: names.slice(0, 20), failing: failing.slice(0, 50), lanes: [] });
     const filed = targetRedTask(root, { engine, target, source: 'full-land', tests: failing, why: `the full land run is red on ${names[0]}`, train: id });
+    playMapMiss(root, engine, { tests: names, stage: red0, train: id, env });
     liftBaseRed(root, engine, { tests: names, at: r.tipRan, head: headOf(repo, target), task: filed?.task, target, train: id, env });
     // The full-run clock counts as served: the next full run is due after the usual hours.
     try { const prev = readJson(fullLandFile(root, engine)) || {}; writeJson(fullLandFile(root, engine), { ...prev, at: new Date().toISOString(), id, served: 'red only on the target\'s own tests' }); } catch { /* due again next time */ }
@@ -2145,7 +2159,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     // Old gate builds are pruned (engines.<x>.builds; absent: nothing is touched).
     if (!dryRun) { try { const bc = buildsConfig(engine, { root, env }); if (bc) { const pb = pruneBuilds({ ...bc, root, log }); if (pb?.removed?.length) log(`[unity-train] ${id}: pruned ${pb.removed.length} old build(s) in ${String(bc.dir).split(path.sep).join('/')}; kept ${pb.kept.length}`); } } catch (e) { log(`[unity-train] ${id}: could not prune old builds: ${e.message}`); } }
     const pt = partOf.get(group[0]?.task);
-    ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}) } });
+    ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}), ...(isOn(env.STUDIO_PLAY_MAP_FILL) ? { playMode: r.play?.mode || null, playFilter: r.play?.filter || '', paths: r.playPaths || [] } : {}) } });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
     if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
     // 3.10 (q): studio commands after the landing (engines.<x>.onLanded); detached, never throws into the train.
@@ -2419,7 +2433,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           if (st.passedAlone) ev('bisect', id, `${bisectText(results)}; ${st.passedAlone} was the one left, and it passed by itself: ${results.some((x) => x.byName) ? 'by name; it lands on a complete run of its own' : 'landed'}, nobody is handed back`, { agent: by, meta: { steps: bisectSteps(results), confirmed: st.passedAlone, passedAlone: true } });
           nextRounds(st.rounds); break;
         }
-        if (st.step === 'wait-target') { waitForTarget(st, lanesOf(st.group), st.proof, [...results].reverse().find((x) => x.kind === 'probe')?.r?.tipRan); stop = true; break; }
+        if (st.step === 'wait-target') { playMapMiss(root, engine, { tests: st.tests, stage: firstRedStage(results.find((x) => x.status === 'red')?.r), train: id, env }); waitForTarget(st, lanesOf(st.group), st.proof, [...results].reverse().find((x) => x.kind === 'probe')?.r?.tipRan); stop = true; break; }
         if (st.step === 'handback') { handBackStep(st, lanesOf(st.lanes), results, ties); nextRounds(st.rounds); break; }
         // A run.
         const group = lanesOf(st.group);
@@ -2842,7 +2856,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // 3.40 (p): `probe on --engine x --by <name> --why "…"` (npm run engine -- probe on, with STUDIO_DOOR_V2).
   if (argv[0] === 'probe' && argv[1] === 'on') { const fl = flagOf(argv); const r = probeOn(mainRoot(), { engine: fl('engine') || 'unity', by: fl('by'), why: fl('why') }); console[r.ok ? 'log' : 'error'](r.message); process.exit(r.ok ? 0 : 1); }
   // 3.10 (i): `play-map [--engine x] [--apply]`: the recorded gaps with their cost; --apply writes a studio proposal.
-  if (argv[0] === 'play-map') { const r = playMap(mainRoot(), { engine: flagOf(argv)('engine') || 'unity', apply: argv.includes('--apply') }); console.log(r.text); process.exit(r.code); }
+  // 3.41 (d): with STUDIO_PLAY_MAP_FILL both read the engine repo at the target for the evidence of each proposed filter.
+  const mapSrc = (eng) => { if (!isOn(process.env.STUDIO_PLAY_MAP_FILL)) return null; const s0 = unityTrainSettings(mainRoot(), eng); return s0.error ? null : { repo: s0.repo, ref: headOf(s0.repo, s0.target) }; };
+  if (argv[0] === 'play-map') { const eng = flagOf(argv)('engine') || 'unity'; const r = playMap(mainRoot(), { engine: eng, apply: argv.includes('--apply'), src: mapSrc(eng) }); console.log(r.text); process.exit(r.code); }
   // 2.85: `play-plan [--engine x] [--branch b | --paths a,b] [--json]`: what a batch's Play Mode stage would run, and why (read-only).
   if (argv[0] === 'play-plan') {
     const fl = flagOf(argv);
@@ -2850,7 +2866,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (argv.includes('--propose')) {
       const eng = fl('engine') || 'unity';
       const pl = fl('branch') || fl('paths') ? playPlan(mainRoot(), { engine: eng, branch: fl('branch'), paths: fl('paths') }) : null;
-      const pr = proposeGaps(mainRoot(), { engine: eng, plan: pl, json: argv.includes('--json') });
+      const pr = proposeGaps(mainRoot(), { engine: eng, plan: pl, json: argv.includes('--json'), src: mapSrc(eng) });
       console.log(pr.text);
       process.exit(pr.code);
     }

@@ -1277,6 +1277,22 @@ Two kinds are added: `category-added` (a test put into a listed category: `[Cate
   and for which folders. `npm run engine -- play-plan --propose [--engine <x>] [--branch <b> | --paths a,b] [--json]`
   (and `play-map`, which adds the cost of each gap) groups the paths by folder (without `--branch` or `--paths`, the paths of the last 7 days) and proposes an entry for
   each: `skip` when the rules tests already judge the folder (a `rules.focus` map entry or auto folder), else a `map` entry whose filter you fill in. Nothing is written to `studio/game.json`.
+- **Filling the map (3.41, `STUDIO_PLAY_MAP_FILL=1`, off by default).** With it on, `play-plan --propose` fills a
+  proposed map entry's filter from evidence and prints each piece: (a) test classes declared under the folder; (b) the
+  test classes of every Play Mode test assembly whose `.asmdef` references the folder's assembly, directly or through
+  others (by name or GUID); (c) Play Mode classes that were red in a kept full run that changed the folder (the gap
+  log's train joined to its `task.train.<x>.red` event). A filter needs (a) or (b); (c) only adds. A folder whose
+  assembly every Play Mode test assembly references gets no entry: it runs everything. The evidence sees compile-time
+  links only; a scene or prefab can reach code without one. `play-map --apply` writes these map entries next to the
+  skip entries in the same studio proposal. A path with no entry still runs the whole stage.
+  When the owed full land run or a run of the target alone is red in Play Mode on a test, and a lane landed since the
+  last green full run on a focus or skip that did not run it, that is a map miss: one `task.train.<x>.play_map_miss`
+  event, one gap-log line marked `miss`, and `play-plan --propose` proposes adding the class to the entries that took
+  those paths. Nothing changes until a proposal is accepted.
+  With it on, the full run is mandatory: when it is overdue (none done in `fullLandMaxHours`; a back-off does not count)
+  or switched off (`fullLandHours` 0 or off, which today means it never runs), every land run's Play Mode stage runs in
+  full until a full run is done, with one `task.train.<x>.full_run_overdue` warn a day. `play.focus.unmatched: "smoke"`
+  is reported once a day (`task.train.<x>.play_unmatched_smoke`) as against the rule; what it does is unchanged.
 - **Play Mode time per fixture (2.99).** `engines.<x>.play.times` is a glob (inside the engine's working folder) for
   the engine's own test result files (`.trx`, NUnit or JUnit XML), as `rules.times`. After a land run whose play stage
   passed, the minutes of each fixture (class) are kept, the last 5 per fixture, under `play` in

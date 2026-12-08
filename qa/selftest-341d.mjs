@@ -136,7 +136,7 @@ for (const extra of [{}, { view: ['^Art/'] }]) for (let i = 0; i < 400; i += 1) 
 const allMapped = playSelection({ changed: mapped.slice(0, 3), cfg: { play: { focus } } });
 console.log(JSON.stringify({ n, bad: bad.slice(0, 3), nBad: bad.length, allMapped: allMapped.mode }));`);
     await guard('3.41 (d-i1) adversarial: with a map built only from the accepted proposal, 800 changed-path sets that hold at least one unmapped path (the folder that runs everything, a sibling folder, a top file) all run the Play Mode stage in full; the mapped paths alone focus', () => [
-      sweep.n === 800 && sweep.nBad === 0 && sweep.allMapped === 'focus' && (set['engines.unity.play.focus.map'] || []).length === 4, JSON.stringify(sweep).slice(0, 2500)]);
+      sweep.n === 800 && sweep.nBad === 0 && sweep.allMapped === 'focus' && (set['engines.unity.play.focus.map'] || []).length === 3, JSON.stringify(sweep).slice(0, 2500)]);
 
     // ---- d-i2: no proposal is narrower than (a)+(b); a class declared under the changed folder is always in its filter ----
     const i2 = probe(`import fs from 'node:fs'; import path from 'node:path';
