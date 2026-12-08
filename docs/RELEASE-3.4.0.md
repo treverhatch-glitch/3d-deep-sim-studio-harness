@@ -152,6 +152,16 @@ then `STUDIO_BASE_RED`, `STUDIO_STORM_GUARD`, `STUDIO_DONE_GATE` and `STUDIO_OPS
 - A storm rule (ten failures in twenty minutes) fires on exactly the two lost runs in 52 recorded Play runs and ends
   none of the 19 green ones.
 
+**`probe on` guards itself.** No command in this release asks for an owner key or a signature. `npm run engine --
+probe on` (with `STUDIO_DOOR_V2`) is run by a person or the overseer only, never by a crew agent's shell or a shell that
+holds a task. Its `--why` is kept in the decision log and in the probe record. After it the probe is on trial until one
+probe run ends cleanly (a verdict inside its time limit, the script shown to land nothing, the target not moved; a red
+with named tests is a verdict). On trial, a run that fails (no verdict, or the target moved) or hangs (past its limit)
+turns the probe off again, writes why, and sends `task.train.<x>.probe_auto_off` to the overseer. After the trial,
+`engines.<x>.play.probeOffAfter` (3) such runs in a row do the same. No lane is held or blamed. A red without named
+tests counts as "no verdict". Also fixed on the way, with or without the switch: a hand-in time limit that was not a
+whole number of milliseconds made the probe's start throw.
+
 **Not built, and why.** A block on `--force` closes: a written reason is already required, and the owner's signed
 approval where an owner key exists. An automatic retry of machine failures: the classes have to be right first. A
 shorter Producer brief: the harness's own prompt is about 5,000 tokens of the 70,000 a Producer starts with, so the
@@ -183,5 +193,9 @@ its nine settings). The fun probes stay: the web `browser-play` gate runs them.
   longer refused at hand-in for other tests' reds: the train judges it. An engine task's done-condition sees only what
   the rules check sees when `rules.paths` is set. A spin-down is a file an agent with file access could remove.
   `STUDIO_PROVE_TEST=block` refuses a lane that adds tests and nothing else until a person accepts it.
+  The person-or-overseer rule of `probe on`, `accept-tests`, `train unalone` and spin-down rests on a session's
+  environment markers; there is no second lock behind it. The probe's trial is tested at the hand-in check and at the
+  train's run of the target alone; its by-name step on lanes and the two-gate step are wired the same way but have no
+  test of their own.
 
 Problems P-443 to P-479 in `studio/logs/PROBLEMS.md` hold the evidence for each change.

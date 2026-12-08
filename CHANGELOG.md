@@ -89,8 +89,10 @@ exceptions below.
   - **The hand-in door.** `STUDIO_DOOR_V2`: test classes come from declarations only (a word in a comment was taken
     for a class and its substring filter matched other tests), each class goes to a runner that can see it
     (`rules.byName.paths`), "pass" means every class was judged, and a Play Mode probe that is off says so every day
-    with the command that turns it back on (`npm run engine -- probe on`). `STUDIO_PROVE_TEST` (`report` or `block`):
-    a test class a lane adds must fail with the lane's other changes taken out.
+    with the command that turns it back on (`npm run engine -- probe on`). That command guards itself, with no owner
+    signature: a person or the overseer only, a reason that is kept, and a trial in which a probe run that fails or
+    hangs turns the probe off again and says why (`task.train.<x>.probe_auto_off`). `STUDIO_PROVE_TEST` (`report`
+    or `block`): a test class a lane adds must fail with the lane's other changes taken out.
   - **The train.** `STUDIO_RETRY_SAME_TREE`: a retry by name lands only on the tree the last complete run tested (a
     move of the target under `rules.ignore` alone is forgiven; a lane's head must be the one tested).
     `STUDIO_BASE_RED`: a hold the train itself placed is lifted when the target alone is red on that very test.

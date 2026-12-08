@@ -401,6 +401,10 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** Nothing landed for about 21 hours unreported; the "silent" notice read only the last 5,000 events; an agent claimed an engine repo's asset root.
 - **Fix:** A spin-down in its own record, a usage line, a time-window read, a landing-gap alert, a two-figure land estimate, and a width rule for claims.
 
+### P-480 — a Play Mode probe turned back on had nobody watching it · fixed (3.4.0, 340x2, behind STUDIO_DOOR_V2)
+- **Evidence:** A probe was off for three days after one run moved the target; turning it back on meant moving a file by hand and watching the next run.
+- **Fix:** `probe on` keeps who and why, puts the probe on trial, and turns it off again by itself when a probe run fails or hangs, with the reason in the record, the decision log and one event. No owner signature.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
