@@ -44,7 +44,7 @@ export function findDesign(ref, list = readDesigns()) {
 
 export const readArtRefs = () => readJson(ART_REFS)?.references || [];
 
-export function propose({ file, title, kind = 'asset', task = null, licence = '', source = '', author = '', generated = null, thumb = null, pack = '', roundOf = null, replaces = null, by = process.env.STUDIO_LOCK_OWNER || 'art' }) {
+export function propose({ file, title, kind = 'asset', task = null, licence = '', source = '', author = '', generated = null, thumb = null, pack = '', roundOf = null, replaces = null, search = null, by = process.env.STUDIO_LOCK_OWNER || 'art' }) {
   if (!KINDS.includes(kind)) return { ok: false, message: `--kind is one of ${KINDS.join(', ')}` };
   const list = readDesigns();
   const prev = roundOf || replaces ? findDesign(roundOf || replaces, list) : null;
@@ -103,6 +103,7 @@ export function propose({ file, title, kind = 'asset', task = null, licence = ''
     status: 'proposed',
     feedback: prev?.feedback || [],
     history: [{ status: 'proposed', by, at: now() }],
+    ...(search ? { search } : {}),
   };
   list.push(d);
   writeDesigns(list);
@@ -138,11 +139,16 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
     if (target !== d.file) {
       fs.mkdirSync(path.dirname(path.join(REPO_ROOT, target)), { recursive: true });
       fs.renameSync(path.join(REPO_ROOT, d.file), path.join(REPO_ROOT, target));
+      // Its previews, spec and normaliser report go with it (the gate looks for them next to the model).
+      const [from, to] = [d.file, target].map((f) => path.join(REPO_ROOT, f.slice(0, -path.extname(f).length)));
+      for (const s of ['.preview-front.png', '.preview-34.png', '.preview-top.png', '.asset-spec.json', '.sanitize.json']) {
+        if (fs.existsSync(from + s)) fs.renameSync(from + s, to + s);
+      }
       d.stagedAs = d.file;
       d.file = target;
     }
     const { recordApproved } = await import('./assets.mjs');
-    const r = recordApproved({ file: d.file, by, licence: d.licence, source: d.source, design: d.id, maker: d.by, author: d.author, generated: d.generated, provisional });
+    const r = recordApproved({ file: d.file, by, licence: d.licence, source: d.source, design: d.id, maker: d.by, author: d.author, generated: d.generated, provisional, stagedAs: d.stagedAs });
     out.asset = r.ok ? r.asset.id : null;
     const { parseNextQueue, addTask } = await import('./task.mjs');
     const q = parseNextQueue();

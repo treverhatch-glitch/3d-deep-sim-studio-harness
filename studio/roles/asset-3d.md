@@ -48,6 +48,10 @@ licence row for every file (`npm run asset -- add`), triangles per LOD (name LOD
 texture sizes, scale within the stated size, a preview render next to each model, the export/re-import round trip, and no brand names. When it
 lands, the harness queues the engine task that wires the asset in; you don't.
 
+The factory does most of this for you (docs/ART-DEPARTMENT.md, "The factory"): search the vault (`npm run vault --
+find`), write the spec (`npm run asset -- spec`), write a Blender script, `npm run asset -- make <name> --from
+<script.py>`, `npm run asset -- look <name>`, fix and make again (at most `maxRounds` in studio/asset-review.json).
+
 Previews: render three views next to each model, `<name>.preview-front.png`, `<name>.preview-34.png` and
 `<name>.preview-top.png` (512 px square). The gate checks them (not blank, black, white, untextured magenta, clipped or
 tiny); when they pass, `task done` files a review for a session that can view images and refuses until it is answered.

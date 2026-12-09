@@ -52,3 +52,41 @@ npm run art -- ref photo.jpg --label "hotel lobby mood" --kind look --by <name>
 `npm run asset -- update <file> --by <name>` re-records a re-export.
 
 Asset tools stay outside the repo (`docs/EXTERNAL-TOOLS.md`, `docs/BLENDER-ORCHESTRATOR.md`).
+
+## The factory
+
+`npm run asset -- make` makes a 3D asset right instead of only refusing a wrong one (harness/asset-factory.mjs):
+
+```bash
+npm run asset -- spec crate --size 1x1x1          # studio/art/specs/crate.asset-spec.json: the spec owns the geometry
+npm run asset -- make crate --from crate.py --by <you>   # a Blender script you wrote, or a .glb/.gltf/.fbx/.obj
+npm run asset -- look crate                       # the three previews, the numbers, the newest failure
+```
+
+The spec gives the size in metres with a tolerance, the pivot (bottom centre), +Y up and +Z forward, the triangle
+budget per LOD, the texture size, the material count, named sockets, the collider and a clearance box. `make` runs:
+the vault search, the script (headless), the normaliser (`tools/blender/sanitize_glb.py` under the heavy lock: units,
+axes, pivot, merged materials, the `UCX_` hull, LOD1 and LOD2, three previews; it never stretches a mesh, `--fit`
+scales it evenly to its largest side), a pending row in the asset ledger, the asset gate, the picture checks, then a
+round in the Asset studio and its review with a compare sheet (`--ref <png>` adds the target pictures). The first
+failure prints its fix line and writes `.studio/asset-failures/<name>-try<n>/` (exact numbers in
+`geometry-report.json`, `spec.json`, `preview-compare.png`). One asset has one maker at a time, and an agent makes at
+most `maxRounds` rounds (studio/asset-review.json, with the Blender program in `blender`) before the dev answers.
+The gate checks every GLB for NaN vertices, and an asset with a spec for its sides, axes, pivot, LODs, sockets and
+collider. The dev's approval moves the model with its previews and spec and replaces the pending row.
+
+## The vault
+
+Approved assets are kept outside the game, in the folder `studio/vault.json` names (`~/hatchcraft-vault`), so the
+next game reuses them (harness/vault.mjs):
+
+```bash
+npm run vault -- add assets/approved/props/crate.glb --name crate --tags wood,box --by <you>
+npm run vault -- find "wooden box"                # the best five: id, name, size, triangles, tags
+npm run vault -- use V-004 --as assets/approved/props/crate.glb --by <you>
+npm run vault -- list | verify                    # verify: every file still matches its sha256
+```
+
+`add` takes only an asset the ledger shows approved. `use` copies it with its previews and writes the ledger row with
+the vault id. `make` searches the vault first: a hit over `hitLine` stops it and prints the `use` line, unless you say
+why it does not fit with `--new "<why>"`. The search is kept in the asset's round either way.
