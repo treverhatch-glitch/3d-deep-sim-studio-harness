@@ -42,3 +42,11 @@ Before, every occurrence posted (the crew counted 252 asks against 20 answers in
 An answered (or decided) question stays a must-do on the asking role's next focus brief and on the Director's brief
 until its follow-up is recorded (2.90): file the work it names, then `npm run ask -- followed A-001 --task T-x --by
 <you>`, or `npm run ask -- followed A-001 --none "<why no work>" --by <you>`.
+
+## An agent's question nobody answers (3.51)
+An `agent.ask` from an agent to the Producer that has no answer after 30 minutes is posted once to the Studio Status
+(the Communicator's next post) naming the overseer (`studio/overseer.json` `"agent"`), with one `ask.escalated` event.
+An answer is any later event sent to the asker, or one on the asked task by someone other than the asker and the
+harness. The harness's own asks above are not counted. The Line Producer's line counts the unanswered asks that block
+a P0 or a chain-breaker ("For the Producer: … unanswered ask(s) … block a P0 or a chain-breaker"). The watchdog's pass
+runs it (`harness/ask-escalate.mjs`). Before, one such ask waited five hours while the board showed its task as waiting.

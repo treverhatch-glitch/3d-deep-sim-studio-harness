@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson, readJsonObj } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
-import { postAsk } from './ask-post.mjs'; import { wholeGameWatch, readyBuilders } from './track-guess.mjs';
+import { postAsk } from './ask-post.mjs'; import { wholeGameWatch, readyBuilders } from './track-guess.mjs'; import { unansweredAsks, blockingAsksLine } from './ask-escalate.mjs';
 import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs';
@@ -203,7 +203,7 @@ export function linePlan(f) {
     for (const b of bBlocked) k[b.kind] = (k[b.kind] || 0) + 1;
     reasons.push(`${free} builder slot${free === 1 ? ' is' : 's are'} free but every open builder task is blocked (${Object.entries(k).map(([kk, n]) => `${n} ${kk}`).join(', ')})`);
   }
-  if (target > 1 && f.lanes?.unscoped?.length) reasons.push(`${f.lanes.unscoped.length} ready builder task${f.lanes.unscoped.length === 1 ? ' has' : 's have'} no lane the Line Producer could work out (${f.lanes.unscoped.slice(0, 5).map((u) => u.task).join(', ')}${f.lanes.unscoped.length > 5 ? ' …' : ''}): a builder on one holds the whole game, so no other builder runs beside it; npm run task -- lane <ID> <folders> --by <you>`);
+  if (target > 1 && f.lanes?.unscoped?.length) reasons.push(`${f.lanes.unscoped.length} ready builder task${f.lanes.unscoped.length === 1 ? ' has' : 's have'} no lane the Line Producer could work out (${f.lanes.unscoped.slice(0, 5).map((u) => u.task).join(', ')}${f.lanes.unscoped.length > 5 ? ' …' : ''}): a builder on one holds the whole game, so no other builder runs beside it; npm run task -- lane <ID> <folders> --by <you>`); { const ask = blockingAsksLine(f.asks, tasks, cbs); if (ask) reasons.push(ask); }
   // A dependency on a task that is on no list holds only that task; the plan "can't run" only when nothing else can run (askDangling asks once).
   const dangling = (f.dangling || []).filter((d) => !(f.done || new Set()).has(d.on));
   const otherWork = tasks.some((t) => t.state === 'running' || t.state === 'ready');
@@ -509,7 +509,7 @@ export async function gatherFacts({ now = Date.now(), dryRun = false, env = proc
     models = rp.models?.length || Object.keys(rp.tiers || {}).length ? rt.tierModels(rp, env) : {};
   } catch { models = {}; }
   if (!Object.keys(models).length) for (const t of TIERS) { const m = String(env[`STUDIO_TIER_${t.toUpperCase()}_MODEL`] || '').trim(); if (m) models[t] = m; }
-  return { now, tasks, holds, done: doneSet, sessions: live, pace: { maxAgents: pace.maxAgents, perRole: pace.perRole, label: pace.label }, rig, models, share: expansionShare(env), chainMin: Math.max(1, num(env.STUDIO_LINE_CHAIN_MIN, 3)), expansionMin: Math.max(0, num(env.STUDIO_LINE_EXPANSION_MIN, 2)), sliceOpen: sliceOpen ? { id: sliceOpen.id, title: sliceOpen.title } : null, extraBlocked, dangling, inTrain, fixed, pools, protectedSteps, lanes };
+  return { now, tasks, holds, done: doneSet, sessions: live, pace: { maxAgents: pace.maxAgents, perRole: pace.perRole, label: pace.label }, rig, models, share: expansionShare(env), chainMin: Math.max(1, num(env.STUDIO_LINE_CHAIN_MIN, 3)), expansionMin: Math.max(0, num(env.STUDIO_LINE_EXPANSION_MIN, 2)), sliceOpen: sliceOpen ? { id: sliceOpen.id, title: sliceOpen.title } : null, extraBlocked, dangling, inTrain, fixed, pools, protectedSteps, lanes, asks: unansweredAsks(events, now) };
 }
 
 /** Who may approve a protected step now: beta mode's agents (harness/beta-mode.mjs), else the owner proxy's agent (harness/delegation.mjs; needs the owner's recorded yes as --permission). { who, via, note } or null. */
