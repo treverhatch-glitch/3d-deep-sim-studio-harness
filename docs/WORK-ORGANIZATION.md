@@ -379,7 +379,8 @@ the same report before the proposal is queued (exit 1 when it would be held, 2 w
 Full verifies, Unity editor runs, browser playtests, Blender previews and asset round trips take the `machine:heavy` lock
 (`harness/heavy.mjs`, budget in `harness/heavy-budget.mjs`): each job declares a claim and starts when it fits what the last machine
 scan (`.studio/machine.json`) says is free. `node harness/heavy.mjs status` shows the budget, claims and GPU-area holders; `node
-harness/heavy.mjs stop [--label <x> | --all] --by <name>` kills a holder's tree and frees the slot (a worker is refused;
+harness/heavy.mjs stop [--label <x> | --all] --by <name>` kills a holder's tree and frees the slot (3.5.1: it waits up to
+5 s for a killed holder to be gone before it says the slot is still held; a worker is refused;
 `STUDIO_HEAVY_REAP=off`: leftovers of a killed holder are only named).
 
 - **Default claims**: game verify 1 GB + 0.45 GB per test worker; Unity editor 8 GB + 2 GB VRAM; browser playtest 5 GB + 1 GB VRAM;
