@@ -38,7 +38,7 @@ the proposed list. Four planners would mean four plans.
    most chat bots ignore other bots entirely: an @mention from a bot does not wake them, only a person's @ping
    does. So a hand-off from one bot to another goes through a person (or the task queue), never bot-to-bot.
 2. Every bot reacts 👀 the moment it sees a task meant for it, and ✅ on the same message when it is finished, then
-   posts its result (what changed, the link, the proof, anything UNTESTED).
+   posts its result (what changed, the link, the proof, anything not tested).
 3. Status goes out once an hour, from Ops only: `npm run harness-health -- --brief` (five lines).
 4. No logs or diffs in the chat: a task id, a file path or a link.
 5. "Needs you" items go to the owner once, as one message each, with the command that settles it.

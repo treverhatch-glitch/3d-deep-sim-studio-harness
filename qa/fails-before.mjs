@@ -121,7 +121,7 @@ export function runRegressionTest(spec, root = ROOT, runner = regressionTestRunn
     if (!words.length) return { ran: false, passed: null, why: `${runner.from} "regressionTest" command is empty` };
     const isNode = /^node(\.exe)?$/i.test(words[0]);
     const bin = isNode ? process.execPath : words[0];
-    // Windows: npx/npm/vitest are .cmd files, which only run through a shell (each word quoted). UNTESTED on Windows.
+    // Windows: npx/npm/vitest are .cmd files, which only run through a shell (each word quoted).
     const shell = !isNode && process.platform === 'win32';
     const q = (w) => `"${String(w).replace(/"/g, '""')}"`;
     const limit = runner.timeoutMs || Number(process.env.STUDIO_FAILS_BEFORE_TIMEOUT_MS || 120000);

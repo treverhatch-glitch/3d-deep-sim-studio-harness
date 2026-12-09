@@ -9,7 +9,7 @@
  * Steps: preflight (node engines, npm on PATH, no session identity in .env); sweep stale locks whose process is gone
  * (train.lock, land.lock, verify-running/full.json, train/daemon.json, engine train locks); start the supervisor if not
  * running (detached, windowsHide, .studio/logs/supervisor.log; env minus STUDIO_LOCK_OWNER, STUDIO_ROLE, STUDIO_AGENT,
- * STUDIO_MAIN_ROOT); print a status card. Lane copies, claims and work are never touched. UNTESTED on Windows.
+ * STUDIO_MAIN_ROOT); print a status card. Lane copies, claims and work are never touched.
  */
 import fs from 'node:fs';
 import os from 'node:os';

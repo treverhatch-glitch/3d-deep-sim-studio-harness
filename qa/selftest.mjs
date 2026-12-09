@@ -6028,7 +6028,7 @@ if (inShard('selftest-342f')) {
 if (inShard('selftest-350b')) {
   const dir = copyRepo();
   const { selftest350B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350b.mjs')).href);
-  await selftest350B({ dir, run, report, tmpRoot });
+  await selftest350B({ dir, root, run, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

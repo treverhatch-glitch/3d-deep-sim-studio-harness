@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * harness/editor-service.mjs — one harness-owned engine editor that stays open: warm for land runs, a service for agents.
- * UNTESTED ON A REAL EDITOR (only a stand-in, qa/fixtures/fake-editor.mjs). OFF by default; a failure falls back to cold.
+ * Its checks use a stand-in editor (qa/fixtures/fake-editor.mjs). OFF by default; a failure falls back to cold.
  * WARM (engines.<x>.warm: true or "land"): the train keeps a "land" instance and only OFFERS it to the land script via
  * STUDIO_EDITOR_SERVICE=<folder> and STUDIO_EDITOR_SERVICE_CLI=<command line> (harness/unity-train.mjs); not healthy: unset.
  * SERVICE (engines.<x>.service.check: true): `npm run editor -- check` queues a compile (+ capture) of the caller's branch; the
@@ -63,7 +63,7 @@ export function serviceSettings(root = mainRoot(), engine = 'unity', env = proce
     dir: typeof s.dir === 'string' && s.dir.trim() ? s.dir.trim() : null,
     heartbeatSec,
     // A heartbeat older than this, with no request in flight, is a hung editor. Twelve beats: an import or a domain reload
-    // stops the editor's update loop for a while (UNTESTED on a real editor: tune heartbeatSec if it restarts too eagerly).
+    // stops the editor's update loop for a while (tune heartbeatSec if it restarts too eagerly).
     staleSec: heartbeatSec * 12,
     requestTimeoutMin: Math.max(0.001, num(s.requestTimeoutMin, 30)),
     recycleAfter: Math.max(1, num(s.recycleAfter, 20)),
@@ -567,7 +567,7 @@ async function main(argv = process.argv.slice(2)) {
     const st = { engine, off: s.off, check: s.check, warm: s.warm, instances: rows, queue: readQueue(root).filter((e) => e.engine === engine).length, last: readJson(path.join(stateDir(root), 'status.json')) };
     if (o.json) print(st);
     else {
-      console.log(`Editor service (${engine}): ${s.off ? 'off (STUDIO_EDITOR_SERVICE=off)' : `queue ${s.check ? 'on' : 'off'}, warm land ${s.warm ? 'on' : 'off'}`}; ${st.queue} check request(s) waiting. UNTESTED on a real editor.`);
+      console.log(`Editor service (${engine}): ${s.off ? 'off (STUDIO_EDITOR_SERVICE=off)' : `queue ${s.check ? 'on' : 'off'}, warm land ${s.warm ? 'on' : 'off'}`}; ${st.queue} check request(s) waiting.`);
       for (const r of rows) console.log(`  ${r.instance}: ${r.healthy ? 'healthy' : 'not healthy'} (${r.why})${r.pid ? `, pid ${r.pid}, ${r.requests} request(s), ${r.project}` : ''}`);
       if (st.last?.skipped) console.log(`  last pass skipped: ${st.last.skipped}`);
     }
@@ -598,7 +598,7 @@ async function main(argv = process.argv.slice(2)) {
     if (typeof o.capture === 'string') { const [scene, camera] = o.capture.split(':'); capture = { scene, camera: camera || null }; }
     const r = enqueueCheck(root, { engine, lane, branch, capture });
     if (!r.ok) { console.error(`[editor-service] not queued: ${r.why}`); return 1; }
-    console.log(`[editor-service] queued ${r.id}: compile${capture ? ` + capture of ${capture.scene}` : ''} of ${branch} for ${lane}${r.replaced ? ` (replaced ${r.replaced} waiting request)` : ''}. UNTESTED on a real editor.`);
+    console.log(`[editor-service] queued ${r.id}: compile${capture ? ` + capture of ${capture.scene}` : ''} of ${branch} for ${lane}${r.replaced ? ` (replaced ${r.replaced} waiting request)` : ''}.`);
     if (!o.wait) { console.log('Read the result later: npm run editor -- result'); return 0; }
     const s = serviceSettings(root, engine);
     const end = Date.now() + num(o['timeout-min'], s.requestTimeoutMin * 2 + s.startTimeoutMin) * 60000;

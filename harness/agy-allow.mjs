@@ -54,7 +54,7 @@ export const agyApprovedList = (list = ALLOWED) => list.filter(([name]) => AGY_A
 /**
  * agy gates file writes apart from commands: a builder with only command rules quit with "jetski: no output produced — a
  * tool required the "write_file" permission that headless mode cannot prompt for". A bare "write_file" entry allows
- * creating and editing files in place (tested on Windows, agy 1.4.12). UNTESTED: a lane-scoped form (write_file(<path>)).
+ * creating and editing files in place (tested on Windows, agy 1.4.12). A lane-scoped form (write_file(<path>)) is not used.
  */
 export const AGY_FILE_RULES = ['write_file'];
 

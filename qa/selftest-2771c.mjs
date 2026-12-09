@@ -3,9 +3,9 @@
  *   machine tile  room-for-N uses (used now - used at the last idle sample) / sessions, "average incl. other apps"
  *     without a baseline, the scheduler's per-session figure (STUDIO_SESSION_RAM_GB, 0.6) and the sample's age
  *   comm exit  `npm run comm -- test` and `report -- post` never call process.exit() with fetch's socket still closing
- *     (libuv assertion in win\async.c): process.exitCode and a drained loop; UNTESTED ON WINDOWS: the assertion itself
+ *     (libuv assertion in win\async.c): process.exitCode and a drained loop; the assertion itself runs only on Windows
  *   boot pid  studio:boot asks the pid what program it is (start time against the record), not "supervisor.json running
- *     + the pid exists" (the OS reuses pids); the stale sweep marks the old record stopped (UNTESTED ON WINDOWS: the
+ *     + the pid exists" (the OS reuses pids); the stale sweep marks the old record stopped (not run on Windows: the
  *     PowerShell start-time query readStarts; here Linux /proc answers it)
  */
 import fs from 'node:fs';
@@ -81,12 +81,12 @@ export async function selftest2771C({ dir, run, report, tmpRoot, root }) {
     fs.rmSync(marker, { force: true }); fs.rmSync(pre, { force: true });
     return { ...res, ms, hits: hits.length, exitCalls };
   };
-  if (want('m4')) await guard('2.77.1 (M4): `comm -- test` posts and ends with exit code 0 without calling process.exit while the fetch socket is open, and ends promptly (<10 s); UNTESTED ON WINDOWS (the libuv assertion), checked here: no process.exit call (fails on 2.77.0: process.exit(0) is called right after the post)', async () => {
+  if (want('m4')) await guard('2.77.1 (M4): `comm -- test` posts and ends with exit code 0 without calling process.exit while the fetch socket is open, and ends promptly (<10 s); not run on Windows (the libuv assertion), checked here: no process.exit call (fails on 2.77.0: process.exit(0) is called right after the post)', async () => {
     const { S, env } = studio('m4a');
     const r = await cliRun(S, 'harness/communicator.mjs', ['test'], env);
     return [r.code === 0 && r.hits === 1 && r.exitCalls === '' && /posted the test line/.test(r.so) && r.ms < 10000, JSON.stringify({ code: r.code, hits: r.hits, exitCalls: r.exitCalls, ms: r.ms, so: r.so.slice(-600) })];
   });
-  if (want('m4')) await guard('2.77.1 (M4): `report -- post` has the same exit: posted, code 0, no process.exit call, prompt; UNTESTED ON WINDOWS (fails on 2.77.0: process.exit(0) after the post)', async () => {
+  if (want('m4')) await guard('2.77.1 (M4): `report -- post` has the same exit: posted, code 0, no process.exit call, prompt; not run on Windows (fails on 2.77.0: process.exit(0) after the post)', async () => {
     const { S, env } = studio('m4b');
     const r = await cliRun(S, 'harness/report-post.mjs', ['post', '--what', 'next'], env);
     return [r.code === 0 && r.hits >= 1 && r.exitCalls === '' && /posted the next report/.test(r.so) && r.ms < 15000, JSON.stringify({ code: r.code, hits: r.hits, exitCalls: r.exitCalls, ms: r.ms, so: r.so.slice(-600) })];
