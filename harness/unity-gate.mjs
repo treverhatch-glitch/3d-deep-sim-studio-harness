@@ -25,6 +25,7 @@ import { infraAbort } from './engine-proof.mjs';
 import { landWaitMin } from './engine-ram.mjs';
 import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePath, expectedMinutes } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
+import { failingTests, failedLine } from './test-names.mjs';
 import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { flagOf, gitOut, isOff, isOn, quoteArg as q, devSpeedOn } from './helpers.mjs';
@@ -129,23 +130,7 @@ const stormSaid = new Set(); // 3.40 (s2): the engines told once that their stor
 
 // Signs in a land command's output that the work's own tests or compile failed (then a red stays red).
 const WORK_FAILED = /<test-case\b[^>]*\bresult="Failed"|\b[1-9]\d* (?:test\(s\)|tests?) failed\b|\[gate\] FAIL\b|\[engine-gate\] FAIL (?:test-failed|compile-error)\b|\bTest(?:Run)? ?Failed\b/i;
-/**
-/** The test names a land run's output says failed, sorted and unique: NUnit result tags, "Failed : X", dotnet test's "  Failed X [12 ms]", "[  FAILED  ] X". CRLF normalized first. */
-export function failingTests(text) {
-  const names = new Set();
-  const t = String(text || '').replace(/\r\n?/g, '\n');
-  for (const m of t.matchAll(/<test-case\b[^>]*>/g)) {
-    if (!/\bresult="Failed"/.test(m[0])) continue;
-    const n = (/\bfullname="([^"]+)"/.exec(m[0]) || /\bname="([^"]+)"/.exec(m[0]))?.[1];
-    if (n) names.add(n);
-  }
-  for (const l of t.split('\n')) {
-    const x = failedLine(l);
-    if (x) names.add(x[1]);
-  }
-  return [...names].sort();
-}
-const failedLine = (l) => /^\s*(?:\d+\)\s+)?Failed\s*:\s*(\S.*?)\s*$/.exec(l) || /^\s*Failed\s+([\w.<>,()+`-]+)(?:\s*\[.*)?\s*$/.exec(l) || /^\s*\[\s*FAILED\s*\]\s+(\S.*?)\s*$/.exec(l);
+export { failingTests }; // 3.51 (f5): it lives in test-names.mjs, which the rules part runner reads too
 const unXml = (x) => x.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
 /**

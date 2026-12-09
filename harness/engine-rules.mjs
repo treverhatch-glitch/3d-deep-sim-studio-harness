@@ -26,7 +26,7 @@ import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
-import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
+import { splitPlan, judged, INFRA_DOTNET, partEndLine } from './rules-parts.mjs';
 import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf, doorV2 } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isTestFile } from './train-tail.mjs';
@@ -996,18 +996,16 @@ function keep(root, engine, key, rec, run = true) {
   });
 }
 
-/**
- * 2.94: the keys of the kept results now (trees, parts, timeouts), and forgetting the ones added since such a list. 2.96:
- * keepTree keeps the greens of an exact tree (a whole pass not leaning on another tree's shards, an exact-tree shard): a fact
- * about that tree whatever the land run did. Greens kept by what they read, reds and timeouts are forgotten as before.
- */
+/** 2.94: the kept results' keys now, and forgetting those added since such a list. 2.96, 3.51 (f2): see keptOnDrop. */
+// keepTree keeps exact-tree greens and shard greens keyed by what they read: facts about those files whatever the land run did.
+const keptOnDrop = (k, x, v) => v?.status === 'pass' && (k === 'trees' ? !v.reads : k === 'parts' && /^shard:(tree|reads|files):/.test(x));
 export function rulesCacheKeys(root, engine) { const j = readCache(root, engine); return { trees: Object.keys(j.trees), parts: Object.keys(j.parts || {}), timedOut: Object.keys(j.timedOut || {}) }; }
 /** 3.40 (measure only): a dropped check ahead's finished shard greens, kept in a side file nothing else reads. */
 const droppedFile = engineFileOf('ahead-dropped.json');
 export function aheadDropNote(root, engine, before) {
   try {
-    const parts = Object.entries(readCache(root, engine).parts || {}).filter(([k, v]) => v?.status === 'pass' && !(before?.parts || []).includes(k)).map(([key, v]) => ({ filter: v.filter, key, seconds: Number(v.seconds) || 0 }));
-    writeJson(droppedFile(root, engine), { at: new Date().toISOString(), parts });
+    const all = Object.entries(readCache(root, engine).parts || {}).filter(([k, v]) => v?.status === 'pass' && !(before?.parts || []).includes(k)); const parts = all.filter(([k, v]) => !keptOnDrop('parts', k, v)).map(([key, v]) => ({ filter: v.filter, key, seconds: Number(v.seconds) || 0 }));
+    writeJson(droppedFile(root, engine), { at: new Date().toISOString(), parts, kept: all.length - parts.length });
   } catch { /* a measurement only */ }
 }
 /** The next rules check, once it knows which shards run: what the side file's greens would have saved. Event once; file removed. */
@@ -1018,12 +1016,12 @@ function aheadMissed(root, engine, keys, ran) {
     const hit = d.parts.filter((x) => x && Object.values(keys).includes(x.key));
     const seconds = hit.reduce((n, x) => n + (Number(x.seconds) || 0), 0);
     fs.rmSync(f, { force: true });
-    emitEvent({ type: 'engine.rules.ahead_missed', agent: 'gates', track: `engine:${engine}`, status: 'ok', msg: `${engine} rules check: ${hit.length} of the ${d.parts.length} shard green(s) of a dropped check ahead match the ${ran} shard(s) run now (${seconds} s)`, meta: { engine, shards: hit.length, seconds, of: ran, dropped: d.parts.length } });
+    emitEvent({ type: 'engine.rules.ahead_missed', agent: 'gates', track: `engine:${engine}`, status: 'ok', msg: `${engine} rules check: ${hit.length} of the ${d.parts.length} shard green(s) of a dropped check ahead match the ${ran} shard(s) run now (${seconds} s)${d.kept ? `; ${d.kept} more were kept and are not counted` : ''}`, meta: { engine, shards: hit.length, seconds, of: ran, dropped: d.parts.length, kept: Number(d.kept) || 0 } });
   } catch { /* a measurement only */ }
 }
 export function rulesCacheForget(root, engine, before, { keepTree = false } = {}) {
   if (!before) return;
-  const exact = (k, x, v) => keepTree && v?.status === 'pass' && (k === 'trees' ? !v.reads : k === 'parts' && x.startsWith('shard:tree:'));
+  const exact = (k, x, v) => keepTree && keptOnDrop(k, x, v);
   writeCache(root, engine, (j) => { for (const k of ['trees', 'parts', 'timedOut']) for (const x of Object.keys(j[k] || {})) if (!(before[k] || []).includes(x) && !exact(k, x, j[k][x])) delete j[k][x]; });
 }
 
@@ -1844,7 +1842,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       if (plan.max > 1 && !admit) {
         const job = { parts, root, engine, train: id, ...(Number(cfg.focus?.splitGb) > 0 ? { handGb: Number(cfg.focus.splitGb) } : {}), cwd: dir, env: runEnv, timeoutMs: Math.max(1, deadline - Date.now()), infra: cfg.infra || [], max: plan.max, gb: plan.gb, floorGb: plan.floorGb, ...(typeof freeGb === 'function' && Number.isFinite(Number(freeGb())) ? { freeGb: Number(freeGb()) } : {}) };
         log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: ${plan.why}; longest first, by each part's usual time`);
-        const w = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'rules-parts.mjs')], { input: JSON.stringify(job), encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: cfg.timeoutMin * 60000 + 30000 });
+        const w = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'rules-parts.mjs')], { input: JSON.stringify(job), encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: cfg.timeoutMin * 60000 + 30000, stdio: ['pipe', 'pipe', 'inherit'] }); // 3.51 (f7): each part's end line, live
         try { ran = JSON.parse(String(w.stdout || '').trim().split('\n').pop()); } catch { ran = null; }
         if (ran) recordTimes(root, engine, { dir, train: id, command: parts.map((x) => x.filter).join('+'), since: t0 });
         if (!ran) log(`[engine-rules] ${engine}: the parallel runner gave no result (${lastLine(w) || `exit ${w.status}`}); the parts run in sequence`);
@@ -1876,7 +1874,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         const { r: rp, text, smp, notJudged: nj } = runJudged(part.command, `${what} ${part.filter}`, () => runSample(root, engine, rulesKind(part.filter), { label: `${engine} rules ${part.filter}` }), part.filter);
         sw.stop();
         if (nj) { keepGreens(groups); return notJudged(nj, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }); }
-        const gs = { filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), status: rp.error ? 'error' : rp.status === 0 ? 'pass' : 'red', code: rp.status ?? rp.signal, ...(runNumbers(smp) ? { measured: runNumbers(smp) } : {}) };
+        const gs = { filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), status: rp.error ? 'error' : rp.status === 0 ? 'pass' : 'red', code: rp.status ?? rp.signal, ...(runNumbers(smp) ? { measured: runNumbers(smp) } : {}) }; log(partEndLine(engine, gs, groups.length + 1, s.parts.length));
         recordTimes(root, engine, { dir, train: id, command: part.filter, since: g0 });
         groups.push(gs);
         texts.push(text);

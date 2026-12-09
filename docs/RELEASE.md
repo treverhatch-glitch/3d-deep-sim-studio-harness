@@ -160,7 +160,9 @@ node can't run, so use the line above there.) The guard finds the studio by git 
      release made unnecessary (`harness/upgrade-leftovers.json`: version, key, value, why; e.g. `STUDIO_STALL_RATIO=0`,
      `STUDIO_HEAVY_SLOTS`; flagged once the studio's harness is at that version; values never printed), ready builder tasks
      with no lane, uncommitted changes in `harness/` or `scripts/` (a local patch), and trains or verifies still running from
-     before the harness last changed. Run it again after the update, before a long run.
+     before the harness last changed. Run it again after the update, before a long run. 3.5.1: such a run counts only
+     when its record has the process's start time and the process with that pid still has it; a pid another program has
+     taken since is stale (a train's life record carries it; a gate run record without one is not trusted, and says so).
 1. `npm run task -- drain on --by <you>`, then `npm run task -- drain wait` (no landing mid-update). 2.97: while the drain
    is on no train starts: a train command ends at once (exit 3, one line), `task done` queues its lane without starting
    one, and the Line Producer starts no engine train. `drain off` starts the queued lanes' train (the train daemon's, else

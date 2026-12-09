@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readJson } from './fsafe.mjs';
 import { num } from './helpers.mjs';
+import { engineTrainRam } from './train-ram.mjs';
 
 export const ramFile = (root) => path.join(root, '.studio', 'engine-ram.json');
 export const holdStateFile = (root) => path.join(root, '.studio', 'line', 'engine-hold.json');
@@ -126,7 +127,14 @@ export async function engineHoldPass({ now = Date.now(), env = process.env, act 
   const hv = deps.heavy || (await import('./heavy.mjs'));
   const holders = deps.holders || (() => { try { return hv.heavyHolders(root, { env }); } catch { return []; } })();
   let land = null;
+  let quiet = '';
   for (const t of targets) {
+    // 3.51 (f1): a live train boarding or in its rules check runs no editor (each rules part claims its own RAM): no hold.
+    const tr = engineTrainRam(root, t.name, { env, now });
+    if (tr.live && !tr.holds) {
+      quiet ||= `the ${t.label || t.name} train is in its ${tr.stage} stage (no editor runs): no RAM is held back`;
+      continue;
+    }
     const queued = (deps.readQueue ? deps.readQueue(t.name) : []).length > 0;
     const near = deps.near ? Boolean(await deps.near(t.name)) : false;
     const holdsSlot = holders.some((h) => h?.claim?.engine === t.name);
@@ -135,6 +143,7 @@ export async function engineHoldPass({ now = Date.now(), env = process.env, act 
     if (!holdsSlot) break;
   }
   const plan = engineHoldPlan({ now, land, freeGb: deps.freeGb, holders, builders, prev }, env);
+  if (!land && quiet) plan.why = quiet;
   if (act) {
     const clear = () => { try { hv.clearQuietHold(root, ENGINE_HOLD_TAG); } catch {} };
     if (plan.hold) {

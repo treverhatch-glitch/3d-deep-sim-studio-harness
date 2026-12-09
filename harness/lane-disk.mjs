@@ -156,9 +156,9 @@ export async function newCopyEstimate({ root = studioMain(), engine }) {
 /**
  * The start gate for a new engine work copy: { gb } when it may start, { gb, why } when free disk minus the estimate would fall
  * under the floor (STUDIO_DISK_MIN_FREE_GB, machine.mjs diskStop), with what the janitor could free. null: not an engine task
- * or no estimate. plusGb: copies this pass already started.
+ * or no estimate. plusGb: what the copies this pass already started need; copies: how many with this one (3.51).
  */
-export async function newCopyRefusal({ root = studioMain(), task, role, env = process.env, plusGb = 0 } = {}) {
+export async function newCopyRefusal({ root = studioMain(), task, role, env = process.env, plusGb = 0, copies = 1 } = {}) {
   const et = await import('./engine-tracks.mjs');
   const rec = et.engineTask(task, { root });
   if (!rec && !et.isEngineRole(role, { root })) return null;
@@ -166,7 +166,7 @@ export async function newCopyRefusal({ root = studioMain(), task, role, env = pr
   const est = engine ? await newCopyEstimate({ root, engine }) : null;
   if (!est) return null;
   const m = await import('./machine.mjs');
-  const d = m.diskStop({ root, env, needGb: est.gb + plusGb, needFrom: est.from });
+  const d = m.diskStop({ root, env, needGb: est.gb + plusGb, needFrom: est.from, copies, eachGb: est.gb });
   if (!d.stop) return { gb: est.gb };
   const can = await m.janitorFreeableGb(root);
   return { gb: est.gb, why: `${d.why}; the janitor could free ${can ? `${can.atLeast ? 'at least ' : ''}${can.gb} GB` : 'nothing it can name'} (npm run janitor)` };

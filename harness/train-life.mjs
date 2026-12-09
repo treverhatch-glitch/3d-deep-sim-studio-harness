@@ -18,6 +18,7 @@ import { jobDone } from './jobs.mjs';
 import { stallMs, stallGraceMs } from './train-watch.mjs';
 import { writeJsonQuiet as writeJson, pidAlive, readJson } from './fsafe.mjs';
 import { statusFile } from './train-status.mjs';
+import { selfIdentity } from './proc-identity.mjs';
 
 const TRAIN_DIR = path.join('.studio', 'train');
 export { pidAlive };
@@ -74,7 +75,9 @@ export function beginTrainLife(root, { id, by = 'train', beatMs = 30000, harness
   const f = lifeFile(root, id);
   // 2.78.1 (B-122): the harness this train's process runs (harness-version.mjs processHarness: version, committed tree,
   // last harness commit), so a train from before an update is known as one (upgrade --preflight lists those still running).
-  const doc = { id, pid: process.pid, by, at: new Date().toISOString(), lanes: [], ended: null, ...(harness ? { harness } : {}) };
+  // 3.51 (f6): with this process's start, so a later reader knows a pid another program took over (proc-identity.mjs).
+  const doc = { id, pid: process.pid, identity: selfIdentity(), by, at: new Date().toISOString(), lanes: [], ended: null };
+  if (harness) doc.harness = harness;
   writeJson(f, doc);
   let worker = null;
   try {

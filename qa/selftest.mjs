@@ -6064,6 +6064,14 @@ if (inShard('selftest-351e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.51 (f): trains and the machine (RAM by stage, kept shard greens, the red ranker, the merge step, red vs build fault).
+if (inShard('selftest-351f')) {
+  const dir = copyRepo();
+  const { selftest351F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-351f.mjs')).href);
+  await selftest351F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

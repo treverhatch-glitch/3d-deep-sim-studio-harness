@@ -213,7 +213,8 @@ npm run studio:status
     it, the pass prunes as for a short disk, in the same order, until under it, and says so once (`disk.budget`).
     A new engine work copy is not started when free disk minus its estimate would fall under `STUDIO_DISK_MIN_FREE_GB`:
     the estimate is the size of the newest existing work copy of that engine, else the tracked size of its target. The refusal
-    names the estimate, the free disk, the floor and what the janitor could free (copies started in the same pass count).
+    names the estimate, the free disk, the floor and what the janitor could free (copies started in the same pass count;
+    3.5.1: then it says "N new engine work copies this pass need X GB in all (each about Y GB)", not one copy's size).
     Each copy's size is measured once and kept in `.studio/lanes/copy-sizes.json` while its newest change time (two levels
     down) is the same; a call walks only a few seconds' worth of new copies, so after a few passes the disk line is exact and
     says "at least" (with how many copies are unmeasured) only until then.

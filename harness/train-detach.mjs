@@ -67,14 +67,14 @@ export function spawnDetached({ args, out, err = out, env = process.env, cwd = p
 export async function followDetached({ root, argv, env = process.env, outStream = process.stdout, errStream = process.stderr, pollMs = 300 } = {}) {
   const dir = path.join(root, '.studio', 'train', 'runs');
   const base = path.join(dir, `${stampId()}-${process.pid}`);
+  // 3.51 (f7): one log for both streams, so the out log has the train's progress (it writes it on stderr) in order.
   const out = `${base}.out.log`;
-  const err = `${base}.err.log`;
   const codeFile = `${base}.exit`;
-  const s = spawnDetached({ args: [path.join(HERE, 'task.mjs'), ...argv], out, err, env: { ...env, STUDIO_TRAIN_FOLLOWED: codeFile }, cwd: process.cwd() });
+  const s = spawnDetached({ args: [path.join(HERE, 'task.mjs'), ...argv], out, env: { ...env, STUDIO_TRAIN_FOLLOWED: codeFile }, cwd: process.cwd() });
   if (!s.ok) { errStream.write(`[train] couldn't start the train detached (${s.why}); running it here instead\n`); return null; }
   const rel = (f) => path.relative(root, f).split(path.sep).join('/');
   errStream.write(`[train] the train runs detached (pid ${s.pid}; output ${rel(out)}): it goes on if this shell is ended (npm run task -- train status shows it; STUDIO_TRAIN_DETACH=off or --foreground runs it here)\n`);
-  const pos = { out: 0, err: 0 };
+  const pos = { out: 0 };
   const copy = (f, k, stream) => {
     try {
       const st = fs.statSync(f);
@@ -85,13 +85,11 @@ export async function followDetached({ root, argv, env = process.env, outStream 
   };
   for (;;) {
     copy(out, 'out', outStream);
-    copy(err, 'err', errStream);
     try { const nx = Number(fs.readFileSync(`${codeFile}.next`, 'utf8')); if (nx && nx !== s.pid) s.pid = nx; } catch {} // 2.97 (d): it started again
     const ended = fs.existsSync(codeFile) || !pidAlive(s.pid);
     if (ended) {
       await new Promise((r) => setTimeout(r, pollMs));
       copy(out, 'out', outStream);
-      copy(err, 'err', errStream);
       let code = null;
       try { code = Number(fs.readFileSync(codeFile, 'utf8')); } catch {}
       for (const f of [codeFile, `${codeFile}.next`]) { try { fs.rmSync(f, { force: true }); } catch {} }

@@ -194,6 +194,16 @@ export function freeDiskGb(root, statfs = (p) => fs.statfsSync(p)) {
   try { const s = statfs(root); return (Number(s.bavail) * Number(s.bsize)) / 1024 ** 3; } catch { return null; }
 }
 
+/** 3.51 (f8): poll fn() every stepMs, blocking, for up to ms: true as soon as it is true, false when the time is up. */
+export function waitSync(fn, ms, stepMs = 100) {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (fn()) return true;
+    if (Date.now() >= end) return false;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, stepMs);
+  }
+}
+
 /** A name glob (`*` any run, `?` one character) as a whole-name regexp. */
 export const nameGlobRe = (pat) => new RegExp(`^${String(pat).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
 
