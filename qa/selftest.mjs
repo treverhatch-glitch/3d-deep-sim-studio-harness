@@ -6048,6 +6048,14 @@ if (inShard('selftest-360c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.60 (a): the playthrough lane, harness side: the hashed record, the checks with no model, findings into work.
+if (inShard('selftest-360a')) {
+  const dir = copyRepo();
+  const { selftest360A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360a.mjs')).href);
+  await selftest360A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
