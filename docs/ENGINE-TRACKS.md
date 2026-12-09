@@ -456,10 +456,16 @@ the engine hold starts as soon as a land is queued and has no time limit; the en
 decision: the owner, the orchestrator, a Producer or Director session; never a worker. On, off and expiry post one Studio Status
 line and a `mode.engine_push` event; `studio:status` and the Line's status show it. State: `studio/mode.json` `enginePush`.
 
-**Room for builders.** A running engine train (its lock live) keeps its land run's RAM (the engine table's `rig.ramGb`,
-written to the lock) off the room for builder sessions between its land runs too (the supervisor's session cap and the
-Line Producer's rig; `heavy-budget.mjs` `engineTrainReserve`). While a land holds its slot its claim counts instead,
-never both. `STUDIO_ENGINE_TRAIN_RESERVE=off` turns it off.
+**Room for builders.** A running engine train keeps its land run's RAM off the room for builder sessions between its
+land runs too (the supervisor's session cap and the Line Producer's rig; `heavy-budget.mjs` `engineTrainReserve`). The
+size written to its lock is the land's measured p90 (`heavy-jobs.mjs` `engineHold`, the size the Line's land hold uses),
+else the engine table's `rig.ramGb`. While a land holds its slot its claim counts instead (and `STUDIO_RIG_LIVE` counts
+what that run still grows by), never both. `STUDIO_ENGINE_TRAIN_RESERVE=off` turns it off.
+3.5.1: the train holds that RAM only while it runs an editor or is about to: the stages compile, land, the full rules run,
+deciding, the overseer window and waiting, and while its lock names no stage yet. While it boards or runs the rules
+check it holds none (each rules part claims its own measured RAM), and the Line Producer's land hold neither holds nor
+steps builders down. Both read one answer (`harness/train-ram.mjs`). A lock counts only while its process is the one
+that wrote it (its recorded start time): a pid another program took over counts for nothing.
 
 **Twins (2.78.1).** `"engines": { "unity": { "twins": ["web/my-game/sim/**"] } }` lists the game paths whose change
 needs a twin in the engine slice (a fuel ladder's "Unity models" step). When a game task touching one lands, the Line

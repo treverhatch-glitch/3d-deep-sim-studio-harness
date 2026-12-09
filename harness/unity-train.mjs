@@ -35,7 +35,7 @@ import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
 import { parallelState, parallelUse, parallelLine, runGateChild } from './engine-gates.mjs';
 import { engineSlotsAt, heavySlotsAt, floorFree } from './heavy.mjs';
-import { landCap } from './heavy-jobs.mjs';
+import { landCap, engineHold } from './heavy-jobs.mjs';
 import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { studioZone } from './autonomy.mjs';
@@ -1291,8 +1291,8 @@ async function runUnityTrainBody(opts = {}) {
   // 2.97 (d): no train starts during a drain; the gate (drain, then harness) runs again as the lock is taken.
   const gateEnd = (g) => gateResult(g, { id, deps, log: (m) => log(m.replace(/^\[train\]/, '[unity-train]')), extra: { engine, runs: 0 } });
   if (!opts.dryRun) { processHarness(); const dl = await deps.drained?.(); if (dl) return gateEnd({ drain: dl }); }
-  // The lock names its engine and the RAM a land run takes, so room for builders counts it between runs (heavy-budget.mjs engineTrainReserve).
-  const rigRam = Number(engineTarget(engine)?.rig?.ramGb) || null;
+  // The lock names its engine and the RAM a land run takes (3.51: its measured p90, as the Line's hold), for engineTrainReserve.
+  const rigRam = ((h) => (h.measured ? h.gb : 0))(engineHold(engine, { root })) || Number(engineTarget(engine)?.rig?.ramGb) || null;
   const locked = await withUnityTrainLock(root, { id, by, lanes: [], engine, ...(rigRam ? { ramGb: rigRam } : {}) }, async (update) => { const g = opts.dryRun ? null : await trainGate(deps); return g ? { gate: g } : unityTrainBody({ ...opts, only, engine, root, log, deps, id, by, s, update }); }, { waitMs: opts.waitMs ?? 0, log, engine });
   if (!opts.dryRun) shadowFlush(root, id, { track: engine, core: deps.shadowCore }); // 3.40 (s), outside the lock
   if (locked?.gate) return gateEnd(locked.gate);
