@@ -118,6 +118,16 @@ export function sessionProgress(log) {
   return { turns: resultTurns ?? turns, context, idleTurns: worked ? Math.max(0, turns - Math.max(workTurn, firstWork)) : 0, worked, startContext };
 }
 
+/**
+ * 3.51 (e): did a session end at its turn ceiling? Its stream says error_max_turns, or its turns reached
+ * STUDIO_SESSION_CEILING_TURNS (80; 0: no ceiling). The one reading the launcher's end of a session uses.
+ */
+export function sessionCapped(log, turns = 0, env = process.env) {
+  if (/"subtype"\s*:\s*"error_max_turns"/.test(String(log || '').slice(-20000))) return true;
+  const c = sessionLimits(env).ceilingTurns;
+  return c > 0 && Number(turns) >= c;
+}
+
 /** 2.85: STUDIO_REFRESH_DECIDE: 'rule' (default) or 'ask'. */
 export const refreshDecideMode = (env = process.env) => (/^ask$/i.test(String(env.STUDIO_REFRESH_DECIDE || '').trim()) ? 'ask' : 'rule');
 

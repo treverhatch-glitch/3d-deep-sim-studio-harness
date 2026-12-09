@@ -61,6 +61,9 @@ The studio's files are the memory, not the chat.
   idle-turns rule is unchanged. `agent.refresh.decided` carries the start, the threshold, the reading, whether it has
   worked and its first reading. A studio's own `STUDIO_REFRESH_HANDOFF_PCT` keeps working with the new meaning: 85 is
   now 85 % of the room left after the start (a start of 140k of 200k hands off at 191k), not 85 % of the window.
+- **A capped session says so (3.51).** A session that ends at the turn ceiling (its stream says `error_max_turns`, or
+  its turns reached `STUDIO_SESSION_CEILING_TURNS`) ends with status `warn` and `meta.capped: true` on
+  `agent.session.end`; it is still a refresh, not a failure (`harness/session-cap.mjs` `sessionCapped`).
 - **A fixed hand-off point on a big window (3.51).** The current Claude models (Opus and Sonnet 5 and 4.6 to 4.8,
   Fable 5, Mythos 5) have a 1,000,000-token window, where the percent rule would land near 620k and every turn there
   re-reads the whole context. Each model row in `harness/model-limits.mjs` may carry a `handoff` figure (300,000 for
