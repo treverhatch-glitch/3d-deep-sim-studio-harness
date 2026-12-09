@@ -36,6 +36,7 @@ import { taskType } from './done-check.mjs';
 import { listLocks, release, claim, renewOwner, tooBroad, holderGone } from './lock.mjs';
 import { AGY_STREAM_FLAGS, agyStreamOn, agyStreamWanted, userLine, driveAgyStream, taskStillOpen, streamFailure, readStreamRecord, writeStreamRecord, streamRecordHolds, STREAM_RECORD } from './agy-stream.mjs';
 import { savePatch } from './wip.mjs';
+import { nowOf } from './agent-doing.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
 import { laneList, laneEntries, readHolds, laneOf, cooldown, inAnyTrain, stackFor, recordStack } from './task-hold.mjs';
 import { regionOnlyFiles } from './lane-regions.mjs';
@@ -831,14 +832,14 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
     const onBranch = `${ahead ? ` ${ahead} commit(s) not yet in the studio's branch are on ${s0.copy.branch}; the next agent's copy gets them merged in.` : ''}${engineLine(id)}`;
     // A session that ended without task done or a hand-back still holds its task: hand it back now, with what it last said and what it left.
     const note = stop
-      ? `${agent} (${tool}, ${model}) was ${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by} (${STOP_NOTE}).${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch}${s0.now ? ` It last said: "${s0.now}".` : ''} Check its commits (git log --grep ${id}) before redoing anything.`
+      ? `${agent} (${tool}, ${model}) was ${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by} (${STOP_NOTE}).${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch}${nowOf(s0) ? ` It last said: "${nowOf(s0)}".` : ''} Check its commits (git log --grep ${id}) before redoing anything.`
       : capped
-      ? `${agent} (${tool}, ${model}) refreshed: ${refresh?.endedBy || `it reached the ${sessionLimits().ceilingTurns}-turn ceiling`}.${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch} A fresh session continues from this hand-back${s0.now ? `; it last said: "${s0.now}"` : ''}.`
+      ? `${agent} (${tool}, ${model}) refreshed: ${refresh?.endedBy || `it reached the ${sessionLimits().ceilingTurns}-turn ceiling`}.${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch} A fresh session continues from this hand-back${nowOf(s0) ? `; it last said: "${nowOf(s0)}"` : ''}.`
       : limit
       ? `${agent} (${tool}, ${model}) stopped at its usage limit: the provider said "${String(limit.line || limit.text).replace(/^"|"$/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)}".${limitMark ? ` ${markText(limitMark.on, limitMark)}.` : ''} Not a failure: the task goes back to the queue for the next tool in the order, or for after the reset.${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch} Picked up by the launcher.`
       : bad
       ? `${agent} (${tool}, ${model}) stopped: ${trouble ? `provider said "${trouble}"` : agyDenied ? agyDenied : reasoningOnly ? 'it replied with reasoning only (no answer, no work): a failed hand-off; the Director routes this task to another model family' : agyCut ? (agyCut === 'denied' ? 'agy ended the session mid-task: one shell command was refused in headless mode (one plain command per call; see GEMINI.md)' : 'agy ended the session mid-task: its agent went idle while a background command (a test run) was still running (run commands in the foreground)') : launchFail ? `it never got going (launch failure: ${launchFail}; exit code ${code})` : `exit code ${code}`}.${agySaid}${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch} Picked up by the launcher.`
-      : `${agent} (${tool}, ${model}) ended without task done or a hand-back.${agySaid}${s0.now ? ` It last said: "${s0.now}".` : ''}${s0.wip ? ` Work in progress: ${s0.wip}.` : ''}${patch ? ` Uncommitted work ${copyDir ? 'was in its copy and is' : 'is in the tree and'} saved to ${patch}.` : ' No uncommitted work.'}${onBranch} Check its commits (git log --grep ${id}) before redoing anything. Picked up by the launcher.`;
+      : `${agent} (${tool}, ${model}) ended without task done or a hand-back.${agySaid}${nowOf(s0) ? ` It last said: "${nowOf(s0)}".` : ''}${s0.wip ? ` Work in progress: ${s0.wip}.` : ''}${patch ? ` Uncommitted work ${copyDir ? 'was in its copy and is' : 'is in the tree and'} saved to ${patch}.` : ' No uncommitted work.'}${onBranch} Check its commits (git log --grep ${id}) before redoing anything. Picked up by the launcher.`;
     // The harness's own refusal of an owner-only step in the session's output goes into the hand-back, where pauseTask parks
     // the task for the owner (harness/owner-only.mjs) instead of relaunching a builder.
     const ownerSaid = !stop && !limit ? ownerOnlyStep(String(log).slice(-6000)) : null;
@@ -1125,7 +1126,6 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
   const kick = tool === 'claude' ? rulesLoadedOnce(kick0) : kick0;
   const stable = (kick
     + `\nTo find a function, constant or TUNING key, run \`npm run map -- find <name>\`: one call gives the file, the line range and the arguments, so you land on the right lines at once. .studio/MAP.md lists every code file in one line if you need the lay of the land. CHANGELOG.md is the harness's release history (behaviour that later changed): take no rule from it; studio/llms.txt lists every command as it is now. If you hand work back, the note says: done, not done, files touched, next step, proof (a note is cut at 20 lines when it is shown to the next agent).\n`
-    + `\nEvery few minutes, say what you are doing in one line: npm run agent -- now "<what you are doing>". It goes out with your heartbeat and work in progress.\n`
     + (failureClassOn() ? `\n${CAUSE_HINT}\n` : '')
     + `\nHarness output is compact in launched sessions: verify prints failures only (each gate's full log is in .studio/gates/out/<gate>.log), and \`node harness/task.mjs list\` shows your role's next tasks, not the whole board (--all for everything; studio/NEXT.md is the whole board as a file).\n`
     + `\nSkills load on demand: .claude/skills/ holds the know-how for Godot, the web build, assets and tests. Claude Code shows you only their names until a task needs one; other tools: open the skill's SKILL.md when your task matches its description.\n`
@@ -1647,7 +1647,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     const evMs = heartbeatEventMs();
     if (heartbeatDue(lastBeatEvent)) {
       lastBeatEvent = Date.now();
-      emitEvent({ type: 'agent.heartbeat', agent, model, status: 'running', msg: `${agent} alive${wip ? `: ${wip}` : ''}${s.now ? ` (now: ${s.now})` : ''}`, meta: { everyMin: Math.max(HEARTBEAT_MS, evMs) / 60000 } });
+      emitEvent({ type: 'agent.heartbeat', agent, model, status: 'running', msg: `${agent} alive${wip ? `: ${wip}` : ''}${nowOf(s) ? ` (now: ${nowOf(s)})` : ''}`, meta: { everyMin: Math.max(HEARTBEAT_MS, evMs) / 60000 } });
     }
   }, HEARTBEAT_MS);
   let exitSignal = null;
@@ -2791,7 +2791,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const list = sessions().sort((a, b) => (b.running - a.running) || (b.running ? 0 : String(b.endedAt || '').localeCompare(String(a.endedAt || ''))));
   if (argv.includes('--json')) { console.log(JSON.stringify(list.map((s) => ({ agent: s.agent, role: s.role, tool: s.tool, model: s.model, task: s.task || null, status: s.status, running: s.running, endedAt: s.endedAt || null, reason: s.reason || null, refusal: s.refusal || null })), null, 2)); process.exit(0); }
   if (!list.length) console.log('No agents started by the launcher yet. npm run agent -- start --role builder --agent builder-1 --tool claude --model claude-sonnet-5-5');
-  for (const s of list) console.log(`${s.running ? (s.ending ? 'ending ' : s.stalled ? 'STALLED' : 'running') : 'ended  '}  ${s.agent.padEnd(18)} ${String(s.role).padEnd(14)} ${s.tool}/${s.model}${s.task ? `  ${s.task}` : ''}${s.running ? `  heartbeat ${s.beatAgeMin} min ago${s.ending ? ` (${s.ending.why})` : ''}` : `  ${String(s.refusal || s.reason || '').replace(/\s+/g, ' ').slice(0, 160)}`}${s.running && s.copy ? `  own copy ${s.copy.dir} (${s.copy.branch})` : ''}`);
+  for (const s of list) console.log(`${s.running ? (s.ending ? 'ending ' : s.stalled ? 'STALLED' : 'running') : 'ended  '}  ${s.agent.padEnd(18)} ${String(s.role).padEnd(14)} ${s.tool}/${s.model}${s.task ? `  ${s.task}` : ''}${s.running ? `  heartbeat ${s.beatAgeMin} min ago${s.ending ? ` (${s.ending.why})` : ''}` : `  ${String(s.refusal || s.reason || '').replace(/\s+/g, ' ').slice(0, 160)}`}${s.running && nowOf(s) ? `  now: ${nowOf(s)}` : ''}${s.running && s.copy ? `  own copy ${s.copy.dir} (${s.copy.branch})` : ''}`);
   const others = otherAgents();
   for (const o of others.list) console.log(`outside  pid ${String(o.pid).padEnd(12)} not started by the launcher: ${o.command}`);
   if (others.list.length) console.log('  Agents outside the launcher keep no heartbeat and don\'t see Stop all until they next run a harness command. Prefer npm run agent -- hire.');

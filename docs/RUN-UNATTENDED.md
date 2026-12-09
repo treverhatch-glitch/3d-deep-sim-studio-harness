@@ -446,7 +446,7 @@ launcher's own choice. `STUDIO_RESCUE_LEVELS` (default 2) sets how many rescue s
 ## What the owner sees
 
 - Ops: "Running unattended" (since when, sessions, tasks done, tokens, why nothing started), the budget per tool, and each
-  agent's work in progress ("main.js +120/−40, last verify 2 min ago") and what it says it is doing (`npm run agent -- now "…"`).
+  agent's work in progress ("main.js +120/−40, last verify 2 min ago") and what it is doing (read from its session log; `npm run agent -- now "…"` still sets it by hand for ten minutes).
 - Progress by phase ("Phase 1: 12/15 · exit 3/5 · Phase 2: not planned yet"); the exit checklist is
   `studio/bible/PHASE-<n>-EXIT.md`.
 - Golden changes as cards (the commit's `Golden-Reason:`, which recorded numbers moved, "Looks right"); the Arcade: the last
