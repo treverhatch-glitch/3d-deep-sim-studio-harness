@@ -197,6 +197,19 @@ async function redRun({ report, pt, start, findings, tasks, dir }) {
   try { ({ remarkStep } = await import(pathToFileURL(path.join(dir, 'harness', 'playthrough-film.mjs')).href)); ({ judgeModel } = await import(pathToFileURL(path.join(dir, 'harness', 'playthrough-judge.mjs')).href)); } catch { /* not built */ }
   report('3.60 (a12): the judge is off until the config names a model; a remark\'s time maps to the nearest step; models rotate by run', j.code === 0 && /judge is off/.test(j.text)
     && remarkStep(1.2, [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }])?.n === 3 && judgeModel(['m1', 'm2'], 'b', [{ id: 'a' }, { id: 'b' }]) === 'm2', j.text);
+  const cfg0 = JSON.parse(fs.readFileSync(path.join(dir, 'studio', 'playthrough.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir, 'studio', 'playthrough.json'), JSON.stringify({ ...cfg0, judge: { models: ['judge-a'], tool: 'vertex', frames: 8 } }));
+  let jr = { code: -1, lines: [] }; let asked = null;
+  try {
+    const { judgeRun } = await import(pathToFileURL(path.join(dir, 'harness', 'playthrough-judge.mjs')).href);
+    jr = await judgeRun(r.id, { ask: async (tool, model, messages) => { asked = { tool, model, images: messages[0].content.filter((x) => x.type === 'image').length }; return { ok: true, text: 'AT 0.5: the hut floats\nFUN: short and clear' }; } });
+  } catch (e) { jr = { code: -1, lines: [String(e?.stack || e)] }; }
+  fs.writeFileSync(path.join(dir, 'studio', 'playthrough.json'), JSON.stringify(cfg0));
+  const jj = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, '.studio', 'playthroughs', r.id, 'judge.json'), 'utf8')); } catch { return null; } })();
+  const ffmpeg = spawnSync('ffmpeg', ['-version'], { windowsHide: true }).status === 0;
+  report('3.60 (a12): judge sends the step shots through the model route seam, maps a remark to its step and dump, and makes the clip when ffmpeg is there',
+    jr.code === 0 && asked?.model === 'judge-a' && asked.images >= 2 && jj?.remarks?.[0]?.step === 2 && /state[\\/]2\.json/.test(jj.remarks[0].dump || '') && jj.fun === 'short and clear'
+    && (!ffmpeg || fs.existsSync(path.join(dir, '.studio', 'playthroughs', r.id, 'clip.mp4'))), JSON.stringify({ jr, asked, jj, ffmpeg }));
   // a6: never on the engine train's gate folder.
   fs.mkdirSync(path.join(dir, 'gate-copy'), { recursive: true });
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'studio', 'playthrough.json'), 'utf8'));
