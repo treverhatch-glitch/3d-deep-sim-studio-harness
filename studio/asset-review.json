@@ -10,5 +10,7 @@
   "minFrameShare": 0.1,
   "edgeMinPixels": 2,
   "upWarnRatio": 1.5,
-  "bgTolerance": 48
+  "bgTolerance": 48,
+  "blender": "blender",
+  "maxRounds": 5
 }
