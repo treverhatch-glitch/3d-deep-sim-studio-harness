@@ -45,14 +45,13 @@ export const pidAlive = (pid) => {
 
 /**
  * Start `node <args>` so it survives its starter: a launcher (this file, `launch`) starts it detached with its output
- * in `out` (and `err`, default the same file) and exits; returns { ok, pid, why? }. The child's environment: env, with
+ * in `out` (both streams) and exits; returns { ok, pid, why? }. The child's environment: env, with
  * the session identity keys left as given (callers pass what the train should run as).
  */
-export function spawnDetached({ args, out, err = out, env = process.env, cwd = process.cwd(), timeoutMs = 30000 } = {}) {
+export function spawnDetached({ args, out, env = process.env, cwd = process.cwd(), timeoutMs = 30000 } = {}) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  if (err !== out) fs.mkdirSync(path.dirname(err), { recursive: true });
   const pidFile = `${out}.${process.pid}-${Date.now()}.pid`;
-  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'launch', '--out', out, '--err', err, '--pid-file', pidFile, '--cwd', cwd, '--', ...args], { cwd, env, windowsHide: true, stdio: 'ignore', timeout: timeoutMs });
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'launch', '--out', out, '--pid-file', pidFile, '--cwd', cwd, '--', ...args], { cwd, env, windowsHide: true, stdio: 'ignore', timeout: timeoutMs });
   let pid = null;
   try { pid = Number(fs.readFileSync(pidFile, 'utf8')) || null; } catch {}
   try { fs.rmSync(pidFile, { force: true }); } catch {}
@@ -67,14 +66,14 @@ export function spawnDetached({ args, out, err = out, env = process.env, cwd = p
 export async function followDetached({ root, argv, env = process.env, outStream = process.stdout, errStream = process.stderr, pollMs = 300 } = {}) {
   const dir = path.join(root, '.studio', 'train', 'runs');
   const base = path.join(dir, `${stampId()}-${process.pid}`);
+  // 3.51 (f7): one log for both streams, so the out log has the train's progress (it writes it on stderr) in order.
   const out = `${base}.out.log`;
-  const err = `${base}.err.log`;
   const codeFile = `${base}.exit`;
-  const s = spawnDetached({ args: [path.join(HERE, 'task.mjs'), ...argv], out, err, env: { ...env, STUDIO_TRAIN_FOLLOWED: codeFile }, cwd: process.cwd() });
+  const s = spawnDetached({ args: [path.join(HERE, 'task.mjs'), ...argv], out, env: { ...env, STUDIO_TRAIN_FOLLOWED: codeFile }, cwd: process.cwd() });
   if (!s.ok) { errStream.write(`[train] couldn't start the train detached (${s.why}); running it here instead\n`); return null; }
   const rel = (f) => path.relative(root, f).split(path.sep).join('/');
   errStream.write(`[train] the train runs detached (pid ${s.pid}; output ${rel(out)}): it goes on if this shell is ended (npm run task -- train status shows it; STUDIO_TRAIN_DETACH=off or --foreground runs it here)\n`);
-  const pos = { out: 0, err: 0 };
+  const pos = { out: 0 };
   const copy = (f, k, stream) => {
     try {
       const st = fs.statSync(f);
@@ -85,13 +84,11 @@ export async function followDetached({ root, argv, env = process.env, outStream 
   };
   for (;;) {
     copy(out, 'out', outStream);
-    copy(err, 'err', errStream);
     try { const nx = Number(fs.readFileSync(`${codeFile}.next`, 'utf8')); if (nx && nx !== s.pid) s.pid = nx; } catch {} // 2.97 (d): it started again
     const ended = fs.existsSync(codeFile) || !pidAlive(s.pid);
     if (ended) {
       await new Promise((r) => setTimeout(r, pollMs));
       copy(out, 'out', outStream);
-      copy(err, 'err', errStream);
       let code = null;
       try { code = Number(fs.readFileSync(codeFile, 'utf8')); } catch {}
       for (const f of [codeFile, `${codeFile}.next`]) { try { fs.rmSync(f, { force: true }); } catch {} }
@@ -149,8 +146,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const opt = (k) => { const i = a.indexOf(k); return i >= 0 && i < sep ? a[i + 1] : null; };
   const args = a.slice(sep + 1);
   const outFd = fs.openSync(opt('--out'), 'a');
-  const errFd = opt('--err') && opt('--err') !== opt('--out') ? fs.openSync(opt('--err'), 'a') : outFd;
-  const child = spawn(process.execPath, args, { cwd: opt('--cwd') || process.cwd(), detached: true, windowsHide: true, stdio: ['ignore', outFd, errFd], env: process.env });
+  const child = spawn(process.execPath, args, { cwd: opt('--cwd') || process.cwd(), detached: true, windowsHide: true, stdio: ['ignore', outFd, outFd], env: process.env });
   child.on('error', () => {});
   child.unref();
   if (child.pid) { try { fs.writeFileSync(opt('--pid-file'), String(child.pid)); } catch {} }

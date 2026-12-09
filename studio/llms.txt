@@ -42,6 +42,8 @@
   Brings an existing game in: read-only scan, `studio/game/GAME.md` fact sheet, onboarding tasks. Guide: `docs/ONBOARDING-A-GAME.md`.
 - `node harness/task.mjs reopen <ID> --reason "<what was wrong>"` · `task add ... --size 1-5 --caused-by T-012`
   Reopen finished work, or file a bug against the task whose work caused it. Both count against the model that closed that task.
+- `task add ... --effort low|medium|high --model <id>` · `task set <ID> --effort ... --model ...`
+  Keep a session's effort and model on the task; with no effort no effort flag is passed (the model's own default).
 - `npm run scorecard` · `npm run retro`
   Bugs and slips per model (per 10 points of task size). Bugs without `--caused-by` are traced through commit trailers to the commit and model that last touched the fixed code. Daily retrospective with suggestions in `studio/memory/retros/` (scripts, no tokens; the HUB writes one a day).
 - `npm run studio:reset -- --name "<game>" [--yes]`

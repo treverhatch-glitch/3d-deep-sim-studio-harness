@@ -98,6 +98,10 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   greens went to the next train). A red ahead is only a red for that tree: it hands nobody back.
   Event `task.train.<x>.rules_ahead` (`started`, `kept-green`, `kept-red`, `dropped`); `train status` shows it running.
   3.40 (measure only): a dropped check ahead writes the shard greens it finished (shard, key, seconds) to `.studio/engine/<x>-ahead-dropped.json`, which no gate or cache lookup reads. The next shard check, once it has decided which shards run, emits `engine.rules.ahead_missed` { shards, seconds, of, dropped }: how many of its shards had a key in that file and the seconds they took; they still run.
+  3.5.1: a dropped check ahead keeps every shard green it finished whose key is what the shard reads (`rules.shards.keep`
+  "reads": the blob ids of its files) or the exact tree, as it keeps an exact-tree green: those are facts about those
+  files, not about whether the batch landed, so lanes that board again skip them. A shard whose files changed has a new
+  key and runs again. The side file lists only the greens not kept, plus `kept` (a count); `ahead_missed` has `kept`.
   2.95: when it does not start (memory, the land run ended first, no rules check) the event says `not-started` and why.
   2.97: with `ahead` on, every land run logs that it started or one line saying why not (the rules green was not
   used and why, no lane waits, already tried, a second gate). `npm run engine -- rules show` prints `ahead` on or off
@@ -303,6 +307,9 @@ half as much machine time as the land runs. Five settings, all optional, in the 
     `task.train.<x>.rules_not_judged` to the producer. The check ahead ends without an answer the same way. The
     `dotnet` patterns are `error CS2012`, `MSB3021`, `MSB3026`, `MSB3027`, `being used by another process` and
     `locked by`; `infra` (a list of regexes) adds to them, `"infra": false` turns it off.
+    3.5.1: the runner's own result comes first. When the output names a failed test ("Failed X", an NUnit failed
+    test-case), it is a red whatever words its message holds (a test that says "blocked by" is not a locked file); the
+    `infra` lines count only when the runner reported no failed test.
   - Not this round: starting a check ahead beside a rules check that still runs (it waits for the land run, as before).
 - What the rules check cost and why (2.85): the `engine.rules` event's `meta` has `mode` (`focus` or `full`), `why`
   (a full run because of unmapped paths names up to 5 of them, so you can extend `focus.map`), `parts`, `ms` and

@@ -27,7 +27,7 @@ import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
 import { studioHold, playHold, landFit, landCap, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
 import { kindNeed, peaksOf } from './heavy-kinds.mjs';
-import { numPos, argAfterOf, isOff as off, num, minutesOf as mins } from './helpers.mjs';
+import { numPos, argAfterOf, isOff as off, num, minutesOf as mins, waitSync } from './helpers.mjs';
 
 const PREFIX = 'machine-heavy';
 const SLOT_RE = /^machine-heavy-(\d+)\.lock$/;
@@ -446,7 +446,7 @@ export function stopHeavy(root, { label = null, pid = null, all = false, by = ''
   for (const { r } of pick) {
     const k = killHolderTree(r, { ...opts, listProcs: opts.listProcs || (() => listProcesses()) });
     let freed = false;
-    if (holderGone(r)) {
+    if (waitSync(() => holderGone(r), opts.goneMs ?? 5000)) { // 3.51 (f8): a killed root can take a moment to go
       const f = path.join(heavyDir(root), r.file);
       try { const cur = readJson(f); if (cur?.pid === r.pid && cur.at === r.at) fs.rmSync(f, { force: true }); freed = !fs.existsSync(f) || readJson(f)?.pid !== r.pid; } catch {}
     }

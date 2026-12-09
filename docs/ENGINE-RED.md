@@ -72,3 +72,21 @@ and a retry by name lands it.
 - The train's `done` event gains `blame: { proven, suspected, byNameRuns }`: lanes that left on a run's proof, lanes
   that left on suspicion (an own-test hold past the cap, a compile tie, a capped bisect, a combination's pick), and the
   by-name runs of the train.
+
+## The red ranker (3.5.1)
+
+When the land run is red and the file rules tie no single lane to it (no suspect, the lanes not split apart), a cheap
+model can rank the lanes from the failing tests, the log's failing lines, each lane's task title and changed file names
+(`harness/red-rank.mjs`). It asks through the harness's own model route (`route.mjs`, role `red-ranker`, the default
+chain); what agents and tests wrote goes to it as marked, untrusted material.
+
+- `engines.<x>.redRank` in `studio/game.json`: `"shadow"` (the default), `"on"`, `"off"`.
+- Shadow: it is asked, its ranking and pick go to `.studio/red-rank.jsonl` and a `red_rank` event; the plan is the one
+  without it. At the train's end a `red_rank_end` event and row say whether its top pick was a lane the train proved.
+- On: a clear pick (score at least 0.6 and 0.15 over the next) becomes the suspect, tried first. It is never more than
+  a suspect: the check of the target alone still runs first; then the batch without it; green without it is not
+  proof, so it runs alone. Red alone hands it back (proof: alone). Green alone takes the rule above: the red set
+  again by name; red is a combination (it goes back), green is flaky and the lanes start a new round. Red without it:
+  the usual search, and nobody leaves on the pick. One order for both: `engine-steps.mjs` `rankedStep`.
+- No call when a suspect or a split exists, when no failing test is named, or with `"off"`. An answer that names a
+  lane twice or a lane not in the batch, no clear top, or a route failure: no pick, the usual search goes on.

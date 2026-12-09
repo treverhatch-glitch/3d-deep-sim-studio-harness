@@ -68,6 +68,16 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   --branch unity/pass-11 --scope "Assets/Hangar, the apron lights" --size 3 --visual-check --refs hangar-front.jpg,hangar-side.jpg
 ```
 
+- **No --track, no lane (3.51).** A builder task added with no `--track` takes its track from the files it names when
+  they all sit under one engine's folders (`engines.<x>.folder`, `cwd` or `gateWorktree`, or a path of the engine's own
+  repository) or under the web game's (`game|web|cartridges/<game>/`, or a `.ts`, `.tsx`, `.js` or `.mjs` file); when
+  they disagree it goes on the web track and `task add` says which files pointed where (`harness/track-guess.mjs`).
+  A builder task on an engine track with no lane holds the whole game, so a builder may not start it until it has one:
+  a builder's `task start` is refused and raises one ask to the Producer ("give <ID> a lane"), and the Line Producer
+  never picks it (a web task with no lane still runs alone when nothing else can). `--lane all` keeps the whole game
+  on purpose. The preflight's `long-run/lanes` item fails when a ready P0 or P1 engine task has no lane. One
+  `line.whole_game_alert` (and a Studio Status line) says when a builder with no lane has kept more than 2 ready
+  builder tasks waiting for 15 minutes.
 - **Engine record.** `--track engine:<name>` writes the task's record to `.studio/engine/tasks.json`: its engine,
   branch, scope and visual check. The record survives the event log. Tasks added before 2.77 still fall back to
   their event.
@@ -456,10 +466,16 @@ the engine hold starts as soon as a land is queued and has no time limit; the en
 decision: the owner, the orchestrator, a Producer or Director session; never a worker. On, off and expiry post one Studio Status
 line and a `mode.engine_push` event; `studio:status` and the Line's status show it. State: `studio/mode.json` `enginePush`.
 
-**Room for builders.** A running engine train (its lock live) keeps its land run's RAM (the engine table's `rig.ramGb`,
-written to the lock) off the room for builder sessions between its land runs too (the supervisor's session cap and the
-Line Producer's rig; `heavy-budget.mjs` `engineTrainReserve`). While a land holds its slot its claim counts instead,
-never both. `STUDIO_ENGINE_TRAIN_RESERVE=off` turns it off.
+**Room for builders.** A running engine train keeps its land run's RAM off the room for builder sessions between its
+land runs too (the supervisor's session cap and the Line Producer's rig; `heavy-budget.mjs` `engineTrainReserve`). The
+size written to its lock is the land's measured p90 (`heavy-jobs.mjs` `engineHold`, the size the Line's land hold uses),
+else the engine table's `rig.ramGb`. While a land holds its slot its claim counts instead (and `STUDIO_RIG_LIVE` counts
+what that run still grows by), never both. `STUDIO_ENGINE_TRAIN_RESERVE=off` turns it off.
+3.5.1: the train holds that RAM only while it runs an editor or is about to: the stages compile, land, the full rules run,
+deciding, the overseer window and waiting, and while its lock names no stage yet. While it boards or runs the rules
+check it holds none (each rules part claims its own measured RAM), and the Line Producer's land hold neither holds nor
+steps builders down. Both read one answer (`harness/train-ram.mjs`). A lock counts only while its process is the one
+that wrote it (its recorded start time): a pid another program took over counts for nothing.
 
 **Twins (2.78.1).** `"engines": { "unity": { "twins": ["web/my-game/sim/**"] } }` lists the game paths whose change
 needs a twin in the engine slice (a fuel ladder's "Unity models" step). When a game task touching one lands, the Line

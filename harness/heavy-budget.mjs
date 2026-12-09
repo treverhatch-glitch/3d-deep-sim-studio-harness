@@ -16,6 +16,7 @@ import path from 'node:path';
 import { readMachine, memNow, memHeadroomGb } from './machine.mjs';
 import { pidAlive as aliveP, readJson } from './fsafe.mjs';
 import { isOff as off, num, r1, switchOf } from './helpers.mjs';
+import { trainRam } from './train-ram.mjs';
 
 
 /** Default claims per job kind; studio/machine-budget.json "jobs": { "<kind>": { ramGb, cpuThreads, vramGb, gpuOnly } } overrides. */
@@ -567,8 +568,8 @@ export function sessionRamGb({ env = process.env, root = process.cwd() } = {}) {
 
 /**
  * The RAM a running engine train will take again between its land runs (no machine:heavy claim shows it then). Every
- * live <root>/.studio/locks/<engine>-train.lock (not the web train's) counts its recorded ramGb (else the engine
- * kind's claim), unless a live holder is that engine's land now. Returns { gb, trains: [{ engine, id, ramGb }], why }.
+ * <root>/.studio/locks/<engine>-train.lock whose train holds RAM now (train-ram.mjs) counts its recorded ramGb (else
+ * the engine kind's claim), unless a live holder is that engine's land now. Returns { gb, trains: [{ engine, id, ramGb }], why }.
  * Never throws. STUDIO_ENGINE_TRAIN_RESERVE=off: { gb: 0 }.
  */
 export function engineTrainReserve(root, holders = [], { env = process.env, now = Date.now() } = {}) {
@@ -576,14 +577,13 @@ export function engineTrainReserve(root, holders = [], { env = process.env, now 
   if (!root || off(env.STUDIO_ENGINE_TRAIN_RESERVE)) return none;
   let names = [];
   try { names = fs.readdirSync(path.join(root, '.studio', 'locks')); } catch { return none; }
-  const stale = num(env.STUDIO_UNITY_TRAIN_STALE_MIN, 1440) * 60000;
   const landing = new Set(holders.map((h) => claimOf(h).engine).filter(Boolean));
   const trains = [];
   for (const n of names) {
     const m = n.match(/^([a-z][a-z0-9-]{1,30})-train\.lock$/);
     if (!m) continue;
     const h = readJson(path.join(root, '.studio', 'locks', n));
-    if (!h || !aliveP(h.pid) || now - Number(h.at || 0) > stale) continue;
+    if (!h || !trainRam(h, { env, now }).holds) continue; // 3.51 (f1): live by its start, in a stage that holds
     const engine = String(h.engine || m[1]);
     if (landing.has(engine)) continue;
     const ramGb = Number(h.ramGb) > 0 ? Number(h.ramGb) : (JOB_KINDS[engine] || JOB_KINDS.heavy).ramGb;

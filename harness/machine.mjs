@@ -393,14 +393,14 @@ export function diskVolumes({ root = MACHINE_ROOT, statfs = (p) => fs.statfsSync
  * Under STUDIO_DISK_MIN_FREE_GB on any of the volumes: { stop: true, why, freeGb, path, minGb }. One statfs per volume.
  * STUDIO_MACHINE_SCAN=off or STUDIO_DISK_MIN_FREE_GB=0/off: never stops.
  */
-export function diskStop({ root = MACHINE_ROOT, env = process.env, statfs, dirs = null, needGb = 0, needFrom = '' } = {}) {
+export function diskStop({ root = MACHINE_ROOT, env = process.env, statfs, dirs = null, needGb = 0, needFrom = '', copies, eachGb } = {}) {
   if (scanOff(env) || !(diskMinGb(env) > 0)) return { stop: false, minGb: diskMinGb(env) };
   let minGb = diskMinGb(env);
   for (const v of diskVolumes({ root, dirs, ...(statfs ? { statfs } : {}) })) {
     minGb = diskMinGb(env, v.totalGb);
     if (Number.isFinite(v.freeGb) && v.freeGb < minGb) return { stop: true, freeGb: v.freeGb, path: v.path, minGb, why: `disk low: ${fmt(v.freeGb)} GB free on ${v.path.split(path.sep).join('/')} (under ${fmt(minGb)} GB, STUDIO_DISK_MIN_FREE_GB): no new engine worktree or lane copy is started (a harness reason, not the task's; npm run engine -- lanes, npm run janitor)` };
     // 3.10 (j): the same floor for a copy about to be made: free disk minus what it needs (needGb) must stay over it.
-    if (needGb > 0 && Number.isFinite(v.freeGb) && v.freeGb - needGb < minGb) return { stop: true, freeGb: v.freeGb, path: v.path, minGb, needGb, why: `disk low: a new engine work copy needs about ${fmt(needGb)} GB${needFrom ? ` (${needFrom})` : ''}; ${fmt(v.freeGb)} GB free on ${v.path.split(path.sep).join('/')} would leave ${fmt(v.freeGb - needGb)} GB, under ${fmt(minGb)} GB (STUDIO_DISK_MIN_FREE_GB): it is not started (a harness reason, not the task's)` };
+    if (needGb > 0 && Number.isFinite(v.freeGb) && v.freeGb - needGb < minGb) return { stop: true, freeGb: v.freeGb, path: v.path, minGb, needGb, why: `disk low: ${copies > 1 ? `${copies} new engine work copies this pass need ${fmt(needGb)} GB in all (each about ${fmt(eachGb || needGb / copies)} GB${needFrom ? `, ${needFrom}` : ''})` : `a new engine work copy needs about ${fmt(needGb)} GB${needFrom ? ` (${needFrom})` : ''}`}; ${fmt(v.freeGb)} GB free on ${v.path.split(path.sep).join('/')} would leave ${fmt(v.freeGb - needGb)} GB, under ${fmt(minGb)} GB (STUDIO_DISK_MIN_FREE_GB): it is not started (a harness reason, not the task's)` };
   }
   return { stop: false, minGb };
 }

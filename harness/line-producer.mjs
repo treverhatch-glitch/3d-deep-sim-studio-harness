@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson, readJsonObj } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
-import { postAsk } from './ask-post.mjs';
+import { postAsk } from './ask-post.mjs'; import { wholeGameWatch, readyBuilders } from './track-guess.mjs'; import { unansweredAsks, blockingAsksLine } from './ask-escalate.mjs';
 import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs';
@@ -182,13 +182,12 @@ export function linePlan(f) {
     ready.filter((t) => exp.includes(t)).sort((a, b) => phaseRank(a) - phaseRank(b) || PRI(a.priority) - PRI(b.priority) || boardIdx.get(a.id) - boardIdx.get(b.id)).slice(0, expNeed).forEach(take);
   }
   ready.slice().sort((a, b) => PRI(a.priority) - PRI(b.priority) || boardIdx.get(a.id) - boardIdx.get(b.id)).forEach(take);
-  // A lane-less ready task holds the whole game: it is skipped while other work can run (the Producer is asked once to
-  // scope it) and may go alone when nothing else can.
-  const skip = [];
-  if (target > 1 && f.lanes?.unscoped?.length) {
+  // A lane-less ready task holds the whole game: skipped while other work can run, alone when not (3.51 (e): engine, never).
+  const skip = []; if (f.lanes?.unscoped?.length) {
     const unscoped = new Set(f.lanes.unscoped.map((u) => u.task));
-    const otherWork = builders.length > 0 || ready.some((t) => t.role === 'builder' && !unscoped.has(t.id));
-    if (otherWork) for (const id of unscoped) { skip.push(id); const i = order.indexOf(id); if (i >= 0) order.splice(i, 1); }
+    const otherWork = target > 1 && (builders.length > 0 || ready.some((t) => t.role === 'builder' && !unscoped.has(t.id)));
+    const eng = (id) => /^engine:/.test(String(byTask.get(id)?.meta?.track || ''));
+    for (const id of unscoped) if (otherWork || eng(id)) { skip.push(id); const i = order.indexOf(id); if (i >= 0) order.splice(i, 1); }
   }
   const routes = {};
   for (const t of tasks.filter((x) => x.state !== 'blocked' || cbSet.has(x.id))) routes[t.id] = f.pools ? poolRoute(t, { chainBreaker: cbSet.has(t.id), pools: f.pools }) : routeTask(t, { meta: t.meta || {}, type: t.type, chainBreaker: cbSet.has(t.id), failed: t.failed || 0, started: Boolean(t.started), models: f.models || {} });
@@ -204,7 +203,7 @@ export function linePlan(f) {
     for (const b of bBlocked) k[b.kind] = (k[b.kind] || 0) + 1;
     reasons.push(`${free} builder slot${free === 1 ? ' is' : 's are'} free but every open builder task is blocked (${Object.entries(k).map(([kk, n]) => `${n} ${kk}`).join(', ')})`);
   }
-  if (target > 1 && f.lanes?.unscoped?.length) reasons.push(`${f.lanes.unscoped.length} ready builder task${f.lanes.unscoped.length === 1 ? ' has' : 's have'} no lane the Line Producer could work out (${f.lanes.unscoped.slice(0, 5).map((u) => u.task).join(', ')}${f.lanes.unscoped.length > 5 ? ' …' : ''}): a builder on one holds the whole game, so no other builder runs beside it; npm run task -- lane <ID> <folders> --by <you>`);
+  if (target > 1 && f.lanes?.unscoped?.length) reasons.push(`${f.lanes.unscoped.length} ready builder task${f.lanes.unscoped.length === 1 ? ' has' : 's have'} no lane the Line Producer could work out (${f.lanes.unscoped.slice(0, 5).map((u) => u.task).join(', ')}${f.lanes.unscoped.length > 5 ? ' …' : ''}): a builder on one holds the whole game, so no other builder runs beside it; npm run task -- lane <ID> <folders> --by <you>`); { const ask = blockingAsksLine(f.asks, tasks, cbs); if (ask) reasons.push(ask); }
   // A dependency on a task that is on no list holds only that task; the plan "can't run" only when nothing else can run (askDangling asks once).
   const dangling = (f.dangling || []).filter((d) => !(f.done || new Set()).has(d.on));
   const otherWork = tasks.some((t) => t.state === 'running' || t.state === 'ready');
@@ -510,7 +509,7 @@ export async function gatherFacts({ now = Date.now(), dryRun = false, env = proc
     models = rp.models?.length || Object.keys(rp.tiers || {}).length ? rt.tierModels(rp, env) : {};
   } catch { models = {}; }
   if (!Object.keys(models).length) for (const t of TIERS) { const m = String(env[`STUDIO_TIER_${t.toUpperCase()}_MODEL`] || '').trim(); if (m) models[t] = m; }
-  return { now, tasks, holds, done: doneSet, sessions: live, pace: { maxAgents: pace.maxAgents, perRole: pace.perRole, label: pace.label }, rig, models, share: expansionShare(env), chainMin: Math.max(1, num(env.STUDIO_LINE_CHAIN_MIN, 3)), expansionMin: Math.max(0, num(env.STUDIO_LINE_EXPANSION_MIN, 2)), sliceOpen: sliceOpen ? { id: sliceOpen.id, title: sliceOpen.title } : null, extraBlocked, dangling, inTrain, fixed, pools, protectedSteps, lanes };
+  return { now, tasks, holds, done: doneSet, sessions: live, pace: { maxAgents: pace.maxAgents, perRole: pace.perRole, label: pace.label }, rig, models, share: expansionShare(env), chainMin: Math.max(1, num(env.STUDIO_LINE_CHAIN_MIN, 3)), expansionMin: Math.max(0, num(env.STUDIO_LINE_EXPANSION_MIN, 2)), sliceOpen: sliceOpen ? { id: sliceOpen.id, title: sliceOpen.title } : null, extraBlocked, dangling, inTrain, fixed, pools, protectedSteps, lanes, asks: unansweredAsks(events, now) };
 }
 
 /** Who may approve a protected step now: beta mode's agents (harness/beta-mode.mjs), else the owner proxy's agent (harness/delegation.mjs; needs the owner's recorded yes as --permission). { who, via, note } or null. */
@@ -819,6 +818,7 @@ export function pagePlanBlockers({ p, f, now = Date.now(), deps = {} } = {}) {
     once(`blocker:${c.task}:${t.block.kind}`, { type: 'line.blocker_paged', to: 'orchestrator', status: 'warn', task: c.task, msg: `Line Producer: chain-breaker ${c.task} (${c.n} task${c.n === 1 ? '' : 's'} wait on it) can't start: ${t.block.why}. ${t.block.fix ? `Fix: ${t.block.fix}. ` : ''}Everything that doesn't wait on it keeps running; this is said once.`.slice(0, 600), meta: { kind: t.block.kind, waiting: c.waiting } });
   }
   const un = (f.lanes?.unscoped || []).filter((u) => (p.skip || []).includes(u.task));
+  try { wholeGameWatch({ running: f.lanes?.running || [], waiting: readyBuilders(f.tasks), now }); } catch { /* a watch */ }
   if (un.length) {
     const fresh = un.filter((u) => !seen[`scope:${u.task}`]);
     if (fresh.length) {
