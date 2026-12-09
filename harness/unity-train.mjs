@@ -1040,13 +1040,13 @@ export function runningUnityTrain(root = mainRoot(), engine = 'unity') {
 
 /**
  * Hold .studio/locks/unity-train.lock while fn runs. A lock whose holder is gone (or older than
- * STUDIO_UNITY_TRAIN_STALE_MIN, 1440) is taken over. Busy past waitMs: { busy: holder } and fn doesn't run.
+ * 1440 min) is taken over. Busy past waitMs: { busy: holder } and fn doesn't run.
  * fn gets update(patch): what the train is doing now, for `train status`.
  */
 export async function withUnityTrainLock(root, info, fn, { waitMs = 0, poll = 2000, log = () => {}, engine = 'unity' } = {}) {
   const f = lockFile(root, engine);
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  const stale = num(process.env.STUDIO_UNITY_TRAIN_STALE_MIN, 1440) * 60000;
+  const stale = 1440 * 60000;
   const deadline = Date.now() + waitMs;
   let told = false;
   const rec = { pid: process.pid, identity: selfIdentity(), at: Date.now(), ...info };

@@ -239,7 +239,7 @@ export async function boardLocked(root, env = process.env) {
   if (!fsafe?.withFileLock) return { run: (fn) => fn(), note: '[upgrade] WARN this studio has no board lock (harness/fsafe.mjs withFileLock): the board is committed and merged without holding it' };
   const dir = path.join(root, '.studio', 'locks');
   fs.mkdirSync(dir, { recursive: true });
-  const timeoutMs = Number(env.STUDIO_UPGRADE_LOCK_WAIT_MS) > 0 ? Number(env.STUDIO_UPGRADE_LOCK_WAIT_MS) : 120000;
+  const timeoutMs = 120000;
   return {
     run: (fn) => {
       try {
@@ -367,7 +367,7 @@ export function runningTrains(root, env = process.env, now = Date.now()) {
     let h = null;
     try { h = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { continue; }
     const web = /^train(-next)?\.lock$/.test(f);
-    const stale = Number(env[web ? 'STUDIO_TRAIN_STALE_MIN' : 'STUDIO_UNITY_TRAIN_STALE_MIN'] || (web ? 360 : 1440)) * 60000;
+    const stale = (web ? 360 : 1440) * 60000;
     const at = typeof h?.at === 'number' ? h.at : Date.parse(h?.at);
     if (!h?.pid || now - at > stale) continue;
     try { process.kill(Number(h.pid), 0); } catch (e) { if (e.code !== 'EPERM') continue; }

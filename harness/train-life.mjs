@@ -4,7 +4,7 @@
  * Each train writes .studio/train/<id>/life.json { id, pid, by, at, lanes, ended } and a heartbeat file (rewritten
  * every 30 s by a worker thread). Every exit path the process can see records the end with its cause; a SIGTERM or
  * kill does not. reapDeadTrains (before every train and in the daemon's pass) finds a train that never recorded its
- * end and whose process is gone (or whose heartbeat stopped for STUDIO_TRAIN_DEAD_MIN, 30, on two looks): it records
+ * end and whose process is gone (or whose heartbeat stopped for 30 min, on two looks): it records
  * task.train.died and a job.done (result died), marks the status "died", frees the train lock (or train-next.lock) and
  * keeps its lanes moving. Never a hand-back: not counted toward STUDIO_TRAIN_MAX_HANDBACKS.
  * A second worker (harness/train-watch.mjs, STUDIO_TRAIN_STALL_MIN, 90) stops the children of a train whose status
@@ -25,7 +25,7 @@ export { pidAlive };
 export const lifeFile = (root, id) => path.join(root, TRAIN_DIR, String(id), 'life.json');
 const beatFile = (root, id) => path.join(root, TRAIN_DIR, String(id), 'beat');
 const ENDED = new Set(['done', 'died', 'ended']);
-export const deadMin = (env = process.env) => { const v = Number(String(env.STUDIO_TRAIN_DEAD_MIN ?? '').trim()); return Number.isFinite(v) && v > 0 ? v : 30; };
+export const deadMin = () => 30;
 /** The process id a train id carries (<yyyymmdd>-<hhmmss>-<pid>[-k]), or null. */
 export const pidOfId = (id) => { const m = String(id || '').match(/^\d{8}-\d{6}-(\d+)(?:-\d+)?$/); return m ? Number(m[1]) : null; };
 const laneRow = (l) => ({ task: l.task, agent: l.agent || null, dir: l.dir || null, branch: l.branch || null, head: l.head || null, all: Boolean(l.all), fromQueue: Boolean(l.fromQueue), own: Boolean(l.own) });
@@ -126,7 +126,7 @@ function recordDeath(root, id, { cause, step, lanes, by, self = false }) {
 
 /**
  * Is train `id` (its life.json, or a status.json alone) dead? { dead, why } — never for one that recorded its end.
- * A live process with a heartbeat older than STUDIO_TRAIN_DEAD_MIN is "suspect" on the first look and dead on a later
+ * A live process with a heartbeat older than 30 min is "suspect" on the first look and dead on a later
  * one (a reused pid on Windows, or a frozen process), so one late beat after a sleep never kills a train's record.
  */
 export function judgeTrain(root, id, { now = Date.now(), env = process.env } = {}) {
@@ -147,7 +147,7 @@ export function judgeTrain(root, id, { now = Date.now(), env = process.env } = {
   if (beat && now - beat <= staleMs) { if (life.suspect) { delete life.suspect; writeJson(lifeFile(root, id), life); } return { dead: false, why: 'beating' }; }
   if (!life.suspect || Number(life.suspect.beat) !== beat) { life.suspect = { at: new Date(now).toISOString(), beat }; writeJson(lifeFile(root, id), life); return { dead: false, why: 'suspect' }; }
   if (now - Date.parse(life.suspect.at) < 60000) return { dead: false, why: 'suspect' };
-  return { dead: true, why: `process ${pid} is alive but its heartbeat stopped ${Math.round((now - (beat || Date.parse(life.at))) / 60000)} min ago (STUDIO_TRAIN_DEAD_MIN ${deadMin(env)}): a reused process id, or a frozen process` };
+  return { dead: true, why: `process ${pid} is alive but its heartbeat stopped ${Math.round((now - (beat || Date.parse(life.at))) / 60000)} min ago (limit ${deadMin()} min): a reused process id, or a frozen process` };
 }
 
 /**

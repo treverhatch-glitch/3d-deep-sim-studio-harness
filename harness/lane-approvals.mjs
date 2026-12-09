@@ -6,7 +6,7 @@
  * this task's commits (Studio-Task trailer, not yet on main). A branch whose blobs match EVERY file of one approval,
  * and that changes at least one of them against main, holds the approved contents; the newest such branch not already
  * in the copy is merged in (carryTaskBranch, after the previous lane). A hash matches the blob or the blob with CRLF
- * line endings. The newest STUDIO_LANE_APPROVAL_SCAN (200) local branches are looked at. Signatures are not checked
+ * line endings. The newest 200 local branches are looked at. Signatures are not checked
  * here (the protected gate does that). Never throws.
  */
 import fs from 'node:fs';
@@ -52,7 +52,7 @@ export function approvedBranchFor(root, task, { dir = null, main = null } = {}) 
     const mainRef = main || String(git(root, 'symbolic-ref', '--short', 'HEAD').stdout || '').trim();
     if (!mainRef) return null;
     const refs = String(git(root, 'for-each-ref', '--sort=-committerdate', '--format=%(refname:short)%09%(objectname)', 'refs/heads/').stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t'));
-    for (const [branch, head] of refs.slice(0, Number(process.env.STUDIO_LANE_APPROVAL_SCAN || 200) || 200)) {
+    for (const [branch, head] of refs.slice(0, 200)) {
       if (branch === mainRef || branch.startsWith('train/')) continue;
       const tags = String(git(root, 'log', '--no-merges', '--format=%(trailers:key=Studio-Task,valueonly,separator=%x2C)', `${mainRef}..${branch}`).stdout || '');
       if (!tags.split(/[,\s]+/).includes(task)) continue;

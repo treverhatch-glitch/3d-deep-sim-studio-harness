@@ -5,7 +5,7 @@
  * on (STUDIO_TRAIN); no wind-down, "Stop all", drain or halt; no train lock (.studio/locks/train.lock), daemon train
  * or speculative train about to land (harness/train-pipeline.mjs); ready lanes (STUDIO_TRAIN_MIN, or the oldest waited
  * STUDIO_TRAIN_WAIT_MIN); room for a verify claim (harness/heavy-budget.mjs), else a train-wait marker is left
- * (STUDIO_TRAIN_SLOT_PRIORITY_MIN, 15).
+ * (15 min).
  * It runs `node harness/train-daemon.mjs run` as a detached child. An agent's off switch lapses after
  * STUDIO_TRAIN_AUTO_OFF_HOURS (4; 0: never) or `--hours N`; a person's does not. Why none starts is said once per
  * reason (train.daemon.waiting, task.train.auto_waiting).
@@ -73,7 +73,7 @@ export async function setTrainAuto(root, { on, by, why = '', permission = '', ho
 export function trainLockHeld(root, env = process.env, now = Date.now()) {
   const h = readJson(path.join(root, '.studio', 'locks', 'train.lock'));
   if (!h) return null;
-  const stale = Number(env.STUDIO_TRAIN_STALE_MIN || 360) * 60000;
+  const stale = 360 * 60000;
   if ((h.pid && !alive(h.pid)) || now - Number(h.at || 0) > stale) return null;
   return h;
 }
@@ -213,9 +213,9 @@ export async function trainDaemonPass({ root = null, env = process.env, now = Da
   // 2.85 (e): given.machine ({ profile, holders, slots }) stands in for the machine (tests); else it is read.
   if (d.start && !('room' in given)) { f.room = await verifyRoom(root, env, given.machine || {}); d = daemonDecision(f); }
   // 2.77.3 (M6): no room only for want of a slot or budget: the train goes first on the next free one (harness/heavy.mjs
-  // markTrainWait; builders' verifies don't take a newly freed slot while it is fresh, STUDIO_TRAIN_SLOT_PRIORITY_MIN).
+  // markTrainWait; builders' verifies don't take a newly freed slot while it is fresh, 15 min).
   if (!d.start && f.room && !f.room.ok && !dryRun && !('room' in given) && !given.machine) {
-    try { const h = await import('./heavy.mjs'); const w = h.markTrainWait(await h.heavyRoot(), { why: `train daemon: ${f.room.line || 'no room'}`, lanes: (f.queue || []).map((e) => e.task), env }); if (w) d.why = `${d.why}; the train takes the next free slot (builders' verifies wait for it, STUDIO_TRAIN_SLOT_PRIORITY_MIN)`; } catch {}
+    try { const h = await import('./heavy.mjs'); const w = h.markTrainWait(await h.heavyRoot(), { why: `train daemon: ${f.room.line || 'no room'}`, lanes: (f.queue || []).map((e) => e.task), env }); if (w) d.why = `${d.why}; the train takes the next free slot (builders' verifies wait for it, up to 15 min)`; } catch {}
   }
   if (!d.start) {
     if (!dryRun) sayWaiting(root, d, f.queue || [], { now, emit });

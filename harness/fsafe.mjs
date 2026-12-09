@@ -8,7 +8,7 @@
  * moveAside(file, dest, raw)   rename a file away only if it still holds `raw`
  * sweepTempsDeep(roots)        remove temp files killed writers left;  onFsafeWarning(fn): send warnings to `fn`
  * Agents are killed at any moment, so no state file may be seen half-written. Windows: a rename over a file held open
- * can fail (EPERM/EBUSY/EACCES); writeAtomic retries (STUDIO_ATOMIC_RETRIES), then writes in place.
+ * can fail (EPERM/EBUSY/EACCES); writeAtomic retries (8 times), then writes in place.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -65,7 +65,7 @@ function writeTemp(tmp, text, { fsync = fsyncOn() } = {}) {
 
 const RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 /** The waits between rename attempts: 10, 20, 40 ... ms, at most 250 each (8 tries, about 1 s). */
-export const retryDelays = (n = num(process.env.STUDIO_ATOMIC_RETRIES, 8)) => Array.from({ length: Math.max(0, n) }, (_, i) => Math.min(250, 10 * 2 ** i));
+export const retryDelays = (n = 8) => Array.from({ length: Math.max(0, n) }, (_, i) => Math.min(250, 10 * 2 ** i));
 
 /**
  * Rename `from` over `to`, retrying the errors Windows gives while another program has `to` open. Returns true when
@@ -259,12 +259,12 @@ export function pidAlive(pid) {
 const held = new Map();
 
 /**
- * Run `fn` holding the lock `<dir>/<name>.mutex`. Others wait up to timeoutMs (STUDIO_STATE_LOCK_WAIT_MS, 15 s), then
+ * Run `fn` holding the lock `<dir>/<name>.mutex`. Others wait up to timeoutMs (15 s), then
  * get ELOCKBUSY. A lock is broken: at once if its holder is on this machine and gone; never on age if alive, only past
- * liveMaxMs (STUDIO_STATE_LOCK_LIVE_MAX_MS, 10 min); on another machine, past staleMs (STUDIO_STATE_LOCK_STALE_MS, 10
+ * liveMaxMs (10 min); on another machine, past staleMs (STUDIO_STATE_LOCK_STALE_MS, 10
  * s); if unreadable, after 2 s. A holder whose lock was broken throws ELOCKLOST.
  */
-export function withFileLock(name, fn, { dir = DEFAULT_LOCK_DIR, timeoutMs = num(process.env.STUDIO_STATE_LOCK_WAIT_MS, 15000), staleMs = num(process.env.STUDIO_STATE_LOCK_STALE_MS, 10000), liveMaxMs = num(process.env.STUDIO_STATE_LOCK_LIVE_MAX_MS, 600000), what = name } = {}) {
+export function withFileLock(name, fn, { dir = DEFAULT_LOCK_DIR, timeoutMs = 15000, staleMs = num(process.env.STUDIO_STATE_LOCK_STALE_MS, 10000), liveMaxMs = 600000, what = name } = {}) {
   const file = path.join(dir, `${name}.mutex`);
   const key = path.resolve(file);
   if (held.has(key)) return fn();
