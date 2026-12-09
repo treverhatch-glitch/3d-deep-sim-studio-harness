@@ -20,7 +20,9 @@ export async function selftest300N({ dir, report, tmpRoot }) {
   const R = path.join(tmpRoot, `300n-root-${process.pid}`);
   const u = fileUrlOf(dir);
   const events = path.join(R, '.studio', 'events-300n.jsonl');
-  const base = { ...clean, STUDIO_MAIN_ROOT: R, AGENT_EVENTS_FILE: events, STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_CPU_PROBE: 'off', CI: '', NODE_OPTIONS: '' };
+  // 3.50 (c): STUDIO_OPS_BASICS off: the status text's land estimate as before the switch (unit 340u2 covers the honest estimate with it on).
+  // STUDIO_RIG_LIVE off: the memory figures are the test's stand-in scan, not the machine's live reading (units 341c and 342g cover live admission).
+  const base = { ...clean, STUDIO_OPS_BASICS: 'off', STUDIO_RIG_LIVE: 'off', STUDIO_MAIN_ROOT: R, AGENT_EVENTS_FILE: events, STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_CPU_PROBE: 'off', CI: '', NODE_OPTIONS: '' };
   const wr = (rel, text) => { const f = path.join(R, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   let pn = 0;
   const probe = (code, env = {}) => {

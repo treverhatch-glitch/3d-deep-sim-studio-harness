@@ -21,7 +21,8 @@ export async function selftest340X({ dir, report, tmpRoot }) {
   const S = path.join(tmpRoot, `340x-studio-${process.pid}`);
   const evFile = path.join(S, '.studio', 'events-340x.jsonl');
   const env = {
-    ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
+    // 3.50 (c): STUDIO_DOOR_V2 and STUDIO_PROVE_TEST off: the final line of a queued lane as before (units 340p, 340v2 and 350c cover them on).
+    ...clean, ...ident, STUDIO_DOOR_V2: 'off', STUDIO_PROVE_TEST: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '0.5', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off',
     STUDIO_HEAVY_SLOTS: '1', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_WORKTREES: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_LANDING_BUILD: 'off', STUDIO_TRAIN_AUTO: 'off', STUDIO_GAME: 'demo',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-340x-${process.pid}.pem`), STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, `verify-keys-340x-${process.pid}`),

@@ -248,7 +248,8 @@ console.log(JSON.stringify({ ok: r.ok, id: r.id, landed: r.landed, dropped: r.dr
     const st = studio('spare');
     const { bisectWidth } = await imp('harness/train-parallel.mjs');
     const big = { os: { platform: 'linux' }, cores: { logical: 32 }, ram: { totalGb: 128, freeGb: 100 }, gpus: [], at: Date.now() };
-    const env = { ...process.env, STUDIO_TRAIN_BISECT_PARALLEL: '4', STUDIO_HEAVY_SLOTS: '3', STUDIO_RESERVE_RAM_GB: '', STUDIO_TEST_WORKERS: '', STUDIO_MACHINE_SCAN: '', STUDIO_HEAVY_SLOTS_LIVE: '', STUDIO_TRAIN_BISECT_SPARE: '' };
+    // 3.50 (c): STUDIO_RIG_LIVE off: the spare slot is judged by the table's budget (units 341c and 342g cover live memory at admission).
+    const env = { ...process.env, STUDIO_RIG_LIVE: 'off', STUDIO_TRAIN_BISECT_PARALLEL: '4', STUDIO_HEAVY_SLOTS: '3', STUDIO_RESERVE_RAM_GB: '', STUDIO_TEST_WORKERS: '', STUDIO_MACHINE_SCAN: '', STUDIO_HEAVY_SLOTS_LIVE: '', STUDIO_TRAIN_BISECT_SPARE: '' };
     const w3 = await bisectWidth({ root: st.S, env, machine: big, holders: [], nFiles: 1 });
     const w0 = await bisectWidth({ root: st.S, env: { ...env, STUDIO_TRAIN_BISECT_SPARE: '0' }, machine: big, holders: [], nFiles: 1 });
     const w1 = await bisectWidth({ root: st.S, env: { ...env, STUDIO_HEAVY_SLOTS: '1' }, machine: big, holders: [], nFiles: 1 });

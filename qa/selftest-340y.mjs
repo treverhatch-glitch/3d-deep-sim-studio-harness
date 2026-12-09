@@ -29,7 +29,8 @@ export async function selftest340Y({ dir, report, tmpRoot }) {
   const head = g(D, 'rev-parse', 'feat/t').stdout.trim();
   const lane = { task: 'T-900', branch: 'feat/t', head };
   const byName = { test: 'rules {filter}', each: 'FullyQualifiedName~{test}', join: '|' };
-  const denv = { ...process.env, ...pinnedMachine(), STUDIO_HEAVY_SLOTS: '1', STUDIO_HEAVY_WAIT_MIN: '0.5', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_MACHINE_SCAN: 'off' };
+  // 3.50 (c): STUDIO_DOOR_V2 off: this unit tests the door's say-lines before the switch (units 340p and 340v2 cover DOOR_V2 on).
+  const denv = { ...process.env, ...pinnedMachine(), STUDIO_DOOR_V2: 'off', STUDIO_HEAVY_SLOTS: '1', STUDIO_HEAVY_WAIT_MIN: '0.5', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_MACHINE_SCAN: 'off' };
   let dn = 0;
   const door = (o) => {
     const root = path.join(T, `door-root-${++dn}`); fs.mkdirSync(root, { recursive: true });

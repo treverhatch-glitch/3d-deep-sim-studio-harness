@@ -14,7 +14,8 @@ import { pathToFileURL } from 'node:url';
 import { guardSyncOf, minAgo, out, readJsonFile as readJson, readJsonl as readEvents } from './kit.mjs';
 
 export async function selftest2585Q({ dir, run, report, tmpRoot }) {
-  const base = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_AGENT_TOOL: '', STUDIO_BUILDER_TOOL: '', STUDIO_BUILDER_CMD: '', STUDIO_AGENT_CMD: '', STUDIO_WATCHDOG_LAUNCH: 'off', STUDIO_AUTO_TRICKS: '0', STUDIO_LANE_INFER: 'off', STUDIO_FLOW_IDLE_MIN: '999', STUDIO_LOCK_OWNER: '' };
+  // 3.50 (c): STUDIO_CLAIM_WIDTH off: the by-hand claim width of 2.58.5q (its refusal wording "a game's folder"); unit 340l covers the switch on.
+  const base = { STUDIO_CLAIM_WIDTH: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_AGENT_TOOL: '', STUDIO_BUILDER_TOOL: '', STUDIO_BUILDER_CMD: '', STUDIO_AGENT_CMD: '', STUDIO_WATCHDOG_LAUNCH: 'off', STUDIO_AUTO_TRICKS: '0', STUDIO_LANE_INFER: 'off', STUDIO_FLOW_IDLE_MIN: '999', STUDIO_LOCK_OWNER: '' };
   const guard = guardSyncOf(report);
   let n = 0;
   const probeIn = (root, code, env = {}) => {
