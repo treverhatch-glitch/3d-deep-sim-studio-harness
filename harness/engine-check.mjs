@@ -4,8 +4,8 @@
  *   npm run engine -- check [--engine unity] [--task <ID>] [--dir <folder>]
  * Runs the engine config's "quickCheck" command (studio/game.json engines.<x>.quickCheck, e.g. a compile of the sim and
  * test assemblies) in the porter's lane copy (--dir, else .lanes/engine/<task>, else the current folder). One runs at a
- * time per engine (lock .studio/locks/engine-check-<engine>.lock); a second waits up to STUDIO_ENGINE_CHECK_WAIT_MIN
- * (20). `task done` runs it for an engine-porter task when quickCheck is set, and refuses on red. With no quickCheck
+ * time per engine (lock .studio/locks/engine-check-<engine>.lock); a second waits up to 20
+ * minutes. `task done` runs it for an engine-porter task when quickCheck is set, and refuses on red. With no quickCheck
  * but the owner's "rules" command (engines.<x>.rules), it runs the rules check (harness/engine-rules.mjs) on the lane's
  * committed work in a throwaway checkout, only after the same check passed on the target. A task whose lane folder is
  * gone is checked on its recorded engine branch, else skipped. Never in the studio repo's folder (falsely red). Exit: 0
@@ -32,12 +32,12 @@ export const checkLockFile = (root, engine) => path.join(root, '.studio', 'locks
 
 /**
  * Hold the machine-wide lock "engine-check:<engine>" while fn runs. A holder that is gone (or older than
- * STUDIO_ENGINE_CHECK_STALE_MIN, 120) is taken over. { busy: holder } when the wait ran out.
+ * 120 min) is taken over. { busy: holder } when the wait ran out.
  */
 export function withEngineCheckLock(root, engine, fn, { waitMs = 20 * 60000, poll = 1000, log = () => {}, env = process.env } = {}) {
   const f = checkLockFile(root, engine);
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  const stale = num(env.STUDIO_ENGINE_CHECK_STALE_MIN, 120) * 60000;
+  const stale = 120 * 60000;
   const deadline = Date.now() + waitMs;
   const t0 = Date.now();
   let told = 0;
@@ -49,7 +49,7 @@ export function withEngineCheckLock(root, engine, fn, { waitMs = 20 * 60000, pol
       if (!h) { try { if (Date.now() - fs.statSync(f).mtimeMs > 5000) fs.rmSync(f, { force: true }); } catch {} }
       else if (!h.pid || !pidAlive(h.pid, h.identity) || Date.now() - Number(h.at || 0) > stale) { try { fs.rmSync(f, { force: true }); } catch {} continue; }
       if (Date.now() >= deadline) return { busy: h || { why: 'unreadable lock' } };
-      if (!told || Date.now() - told > 60000) { log(`[engine-check] waiting for ${h?.by || 'another porter'}'s ${engine} check (pid ${h?.pid || '?'}, running ${Math.round((Date.now() - Number(h?.at || Date.now())) / 1000)} s); one runs at a time; waited ${Math.round((Date.now() - t0) / 1000)} s of ${Math.round(waitMs / 1000)} s (STUDIO_ENGINE_CHECK_WAIT_MIN)`); told = Date.now(); }
+      if (!told || Date.now() - told > 60000) { log(`[engine-check] waiting for ${h?.by || 'another porter'}'s ${engine} check (pid ${h?.pid || '?'}, running ${Math.round((Date.now() - Number(h?.at || Date.now())) / 1000)} s); one runs at a time; waited ${Math.round((Date.now() - t0) / 1000)} s of ${Math.round(waitMs / 1000)} s`); told = Date.now(); }
       sleep(poll);
     }
   }
@@ -80,11 +80,11 @@ export function runEngineQuickCheck({ engine = 'unity', root = mainRoot(), task 
     cwd = null;
     log(`[engine-check] ${engine}: ${where}; checking ${task}'s branch ${onBranch.branch} at ${onBranch.head.slice(0, 10)} instead`);
   }
-  const waitMin = num(env.STUDIO_ENGINE_CHECK_WAIT_MIN, 20);
+  const waitMin = 20;
   if (!quick) {
     // 2.93: under machine:heavy as a verify, so a queued engine land's hold keeps it from starting (engine-rules.mjs outsideTrain).
     const got = withEngineCheckLock(root, engine, () => outsideTrain(root, engine, () => rulesAsQuickCheck({ engine, root, cwd, task, env, log, onBranch }), { env, log, label: 'done-time rules check' }), { waitMs: waitMin * 60000, log, env });
-    if (got.busy) return { status: 'busy', why: `another ${engine} check held the machine's check lock (${got.busy.by || '?'}, pid ${got.busy.pid || '?'}) for the whole ${waitMin} min wait (STUDIO_ENGINE_CHECK_WAIT_MIN): run it again later` };
+    if (got.busy) return { status: 'busy', why: `another ${engine} check held the machine's check lock (${got.busy.by || '?'}, pid ${got.busy.pid || '?'}) for the whole ${waitMin} min wait: run it again later` };
     return got.value.notRun ? { status: 'busy', why: got.value.why } : got.value;
   }
   const got = withEngineCheckLock(root, engine, () => {
@@ -99,14 +99,14 @@ export function runEngineQuickCheck({ engine = 'unity', root = mainRoot(), task 
     try {
       // 2.96 (a): with measured admission on, it starts when its measured need fits beside what runs (else as before).
       const md = waitAdmit({ root, engine, kind: 'quick', label: `the ${engine} quick test`, env, log: (m) => log(`[engine-check] ${m}`), holders: () => heavyHolders(root, { env }), waitMs: waitMin * 60000, pollMs: num(env.STUDIO_HEAVY_POLL_MS, 2000) });
-      if (md.timedOut) return { error: `it waited ${waitMin} min (STUDIO_ENGINE_CHECK_WAIT_MIN) and still ${md.line}`, busy: true };
+      if (md.timedOut) return { error: `it waited ${waitMin} min and still ${md.line}`, busy: true };
       const t0 = Date.now();
       log(`[engine-check] ${engine}: ${cmd} (in ${fwd(at)}${onBranch ? `, a throwaway checkout of ${onBranch.branch}` : ''})`);
       const r = runLimitedSync(cmd, { sample: runSample(root, engine, 'quick', { label: `${engine} quick test${task ? ` (${task})` : ''}` }), cwd: at, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: num(t.cfg.quickCheckTimeoutMin, 30) * 60000, env: { ...env, STUDIO_ENGINE: engine, STUDIO_ENGINE_LANE_DIR: at } });
       return { r, ms: Date.now() - t0 };
     } finally { if (onBranch) removeCheckout(onBranch.repo, at); }
   }, { waitMs: waitMin * 60000, log, env });
-  if (got.busy) return { status: 'busy', why: `another ${engine} check held the machine's check lock (${got.busy.by || '?'}, pid ${got.busy.pid || '?'}) for the whole ${waitMin} min wait (STUDIO_ENGINE_CHECK_WAIT_MIN): run it again later` };
+  if (got.busy) return { status: 'busy', why: `another ${engine} check held the machine's check lock (${got.busy.by || '?'}, pid ${got.busy.pid || '?'}) for the whole ${waitMin} min wait: run it again later` };
   if (got.value.busy) return { status: 'busy', why: `the ${engine} quick check did not start: ${got.value.error}` };
   if (got.value.error) return { status: 'skipped', why: `the ${engine} quick check judged nothing: ${got.value.error}` };
   const { r, ms } = got.value;

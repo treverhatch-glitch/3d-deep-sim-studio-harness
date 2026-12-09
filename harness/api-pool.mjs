@@ -6,7 +6,7 @@
  * (budget.mjs budgetStatus), or the usage wind-down is on (STUDIO_USAGE_WINDDOWN_PCT, harness/winddown.mjs), it starts
  * builders under these names, up to the pool's size and the pace/RAM/rig caps. With plan headroom the pool is not used.
  * A name with no key mapping would bill the plan, so it is never started from the pool. The key's spend is limited as
- * for any session (STUDIO_SPEND_GUARD_AT, .studio/credit.json, the daily token cap). `npm run agent -- start --pool api
+ * for any session (.studio/credit.json, the daily token cap). `npm run agent -- start --pool api
  * [--role R] [--task T-12]` starts one pool session by hand (poolRole). Key values are never read or printed.
  */
 import { keymapFor } from './agent-env.mjs';

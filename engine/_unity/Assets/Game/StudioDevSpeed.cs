@@ -40,6 +40,14 @@ namespace Studio.Game
             return false;
         }
 
+        /// <summary>The playthrough bridge's speed command: the game clock at x, from 0 (stopped) to 100. Returns it.</summary>
+        public static float Set(float x)
+        {
+            var v = Mathf.Clamp(x, 0f, 100f);
+            Time.timeScale = v;
+            return v;
+        }
+
         /// <summary>Runs the game clock at Speed and says so once. Nothing when the speed is 1.</summary>
         public static void Apply()
         {

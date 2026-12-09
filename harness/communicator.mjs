@@ -99,7 +99,7 @@ export function commEnabled({ env = process.env, root = REPO_ROOT, hook = commWe
 // ---- facts ---------------------------------------------------------------------------------------------------------
 
 /** 2.77.2 (B-106): how long a train's heartbeat may be silent before it counts as stopped (as harness/train-life.mjs). */
-const trainDeadMs = (env = process.env) => (Number(env.STUDIO_TRAIN_DEAD_MIN) > 0 ? Number(env.STUDIO_TRAIN_DEAD_MIN) : 30) * 60000;
+const trainDeadMs = () => 30 * 60000;
 
 /** The Line Producer's status (.studio/line/status.json), normalized: { running, target, text, blocked, fresh } or null. */
 export function readLineStatus(root = REPO_ROOT, now = Date.now()) {

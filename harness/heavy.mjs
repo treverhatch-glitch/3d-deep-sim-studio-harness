@@ -6,7 +6,7 @@
  * checkout>/.studio/locks/machine-heavy-<n>.lock, shared by every lane copy; STUDIO_HEAVY_SLOTS=0 turns it off.
  * node harness/heavy.mjs status [--json] | jobs [--json] | run [--kind K --wait-min M] --label <what> -- <cmd> | stop [--label <x> | --all] --by <name>
  * | start (run, detached: docs/HEAVY-JOBS.md) | wait <id> | stop <id> | wait [--min-free-gb N] [--timeout-min M] [--kind K] [--hold <label>] | release --label <label>
- * A stale holder (dead, pid reused, older than STUDIO_HEAVY_STALE_MIN, 240) is taken over; a waiter fails HEAVY_BUSY
+ * A stale holder (dead, pid reused, older than 240 min) is taken over; a waiter fails HEAVY_BUSY
  * after STUDIO_HEAVY_WAIT_MIN (60) and never stops a running holder. Floors: STUDIO_UNITY_MIN_FREE_GB (12),
  * STUDIO_HEAVY_RAM_FLOOR_GB, STUDIO_RAM_FLOOR_GB. Load scaling: STUDIO_CPU_BUSY_THRESHOLD,
  * STUDIO_GAME_GATE_TIMEOUT_FLOOR (1.5), STUDIO_GAME_GATE_TIMEOUT_MAX_FACTOR (3).
@@ -41,11 +41,9 @@ export const heavyDir = (root) => path.join(root, '.studio', 'locks');
 
 // ---- a merge train waiting for a slot goes first ----
 export const TRAIN_WAIT_FILE = `${PREFIX}-train-wait.json`;
-/** STUDIO_TRAIN_SLOT_PRIORITY_MIN in ms (default 15 min; 0/off: trains get no slot priority). */
-export function trainSlotPriorityMs(env = process.env) {
-  const v = String(env.STUDIO_TRAIN_SLOT_PRIORITY_MIN ?? '').trim();
-  if (off(v)) return 0;
-  return num(v, 15) * 60000;
+/** How long a train's wait marker holds a freed slot, in ms (15 min). */
+export function trainSlotPriorityMs() {
+  return 15 * 60000;
 }
 const HANDOFF_MS = 15000;
 const daemonFreshMs = (env) => Math.max(5 * 60000, 3 * num(env.STUDIO_SUPERVISOR_SEC, 60) * 1000);
@@ -62,7 +60,7 @@ export function markTrainWait(root, { why = '', lanes = [], handoff = false, env
     const f = path.join(dir, TRAIN_WAIT_FILE);
     const was = readJson(f);
     const age = was ? now - Number(was.at || 0) : 0;
-    // Held for STUDIO_TRAIN_SLOT_PRIORITY_MIN at most, then as long without (builders get their turn), then again.
+    // Held for 15 min at most, then as long without (builders get their turn), then again.
     if (was && !handoff && !was.handoff && age > limit && age <= 2 * limit) return null;
     const keep = was && !handoff && !was.handoff && age <= limit && now - Number(was.seen || 0) <= Number(was.ttlMs || HANDOFF_MS);
     const rec = { at: keep ? was.at : now, seen: now, ttlMs: handoff ? HANDOFF_MS : daemonFreshMs(env), handoff: Boolean(handoff), why: String(why || '').slice(0, 240), lanes: (lanes || []).slice(0, 20), train: train || null, pid: process.pid };
@@ -73,7 +71,7 @@ export function markTrainWait(root, { why = '', lanes = [], handoff = false, env
   } catch { return null; }
 }
 export function clearTrainWait(root) { try { fs.rmSync(path.join(heavyDir(root), TRAIN_WAIT_FILE), { force: true }); } catch {} }
-/** The marker when it still holds (fresh, within STUDIO_TRAIN_SLOT_PRIORITY_MIN), else null. */
+/** The marker when it still holds (fresh, within 15 min), else null. */
 export function trainWaiting(root, { env = process.env, now = Date.now() } = {}) {
   const limit = trainSlotPriorityMs(env);
   const f = path.join(heavyDir(root), TRAIN_WAIT_FILE);
@@ -163,7 +161,7 @@ export function engineSlotsAt(root, env = process.env, { engine = null, profile 
 }
 /** A live game merge train's verify holding a slot now (a landing verify that isn't an engine land), or null. */
 const gameTrainVerifying = (holders) => holders.find((h) => h && h.landing && claimOf(h).kind === 'verify' && !claimOf(h).engine) || null;
-const staleOf = (env) => num(env.STUDIO_HEAVY_STALE_MIN, 240) * 60000;
+const staleOf = () => 240 * 60000;
 
 /** Linux: a process that has ended but whose parent hasn't collected it yet (a zombie) still answers kill(pid, 0). */
 function zombie(pid) {
@@ -315,10 +313,10 @@ const defaultExec = (cmd, args) => spawnSync(cmd, args, { stdio: 'ignore', windo
 /**
  * Kill holder `h`'s tree and check it is gone: { members, killed, survivors, commands, rootLive }. Windows: taskkill
  * /T /F for each top member (the root while it lives, else each orphan). POSIX: SIGTERM to each group and each other
- * member, then after STUDIO_HEAVY_STOP_GRACE_MS (3000) SIGKILL to what is left. Injectable for tests: listProcs
+ * member, then after 3000 ms SIGKILL to what is left. Injectable for tests: listProcs
  * (listProcesses), exec(cmd, args) (taskkill), signal(pid, sig) (process.kill), platform.
  */
-export function killHolderTree(h, { listProcs = listProcesses, exec = defaultExec, signal = defaultSignal, platform = process.platform, graceMs = num(process.env.STUDIO_HEAVY_STOP_GRACE_MS, 3000), self = process.pid } = {}) {
+export function killHolderTree(h, { listProcs = listProcesses, exec = defaultExec, signal = defaultSignal, platform = process.platform, graceMs = 3000, self = process.pid } = {}) {
   const t = holderTree(h, listProcs(), { self });
   const commands = [];
   if (!t.members.length) return { ...t, killed: [], survivors: [], commands };
@@ -522,7 +520,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
   const ramWaitMs = Math.min(waitMs, num(env.STUDIO_HEAVY_RAM_WAIT_MIN, 10) * 60000);
   const poll = num(env.STUDIO_HEAVY_POLL_MS, 2000);
   // A studio job (heavy-kinds.mjs) says why it waits once a minute at most.
-  const remind = Math.min(num(env.STUDIO_HEAVY_REMIND_MS, 5 * 60000), studio ? 60000 : Infinity);
+  const remind = Math.min(5 * 60000, studio ? 60000 : Infinity);
   const landing = String(env.STUDIO_GATE_PRIORITY || '').toLowerCase() === 'landing';
   // An engine land (an engine train's land run: opts.engine) takes the engine line (STUDIO_ENGINE_SLOTS), never a game slot,
   // and gives way to the game's merge train: it isn't a landing for the game's queue, waits while the game's train verifies,
@@ -611,7 +609,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       // An engine land gives way while the game's merge train verifies (train > builder verifies > engine).
       if (engineYield) { const tv = gameTrainVerifying(holders); if (tv) ahead.push({ pid: tv.pid || 0, label: `the game's merge train verifying (${describeHolder(tv)}): an engine land waits for it (train > builder verifies > engine; STUDIO_ENGINE_SLOTS=off lets it go beside)`, landing: true, yieldTo: true }); }
       // A merge train waiting for a slot goes ahead of every waiter that isn't a landing (CPU class).
-      if (!gameLanding && !(profile && claim.gpuOnly)) { const tw = trainWaiting(root, { env }); if (tw) ahead.push({ pid: tw.pid || 0, label: `a merge train waiting for the next free slot${tw.why ? ` (${tw.why.slice(0, 120)})` : ''}; STUDIO_TRAIN_SLOT_PRIORITY_MIN`, landing: true, train: true }); }
+      if (!gameLanding && !(profile && claim.gpuOnly)) { const tw = trainWaiting(root, { env }); if (tw) ahead.push({ pid: tw.pid || 0, label: `a merge train waiting for the next free slot${tw.why ? ` (${tw.why.slice(0, 120)})` : ''}; a train goes first`, landing: true, train: true }); }
       // A flake triager's quiet re-run is running: nothing but a landing starts (any class: quiet means quiet).
       if (!gameLanding) { const qh = quietHolding(root, engine ? { skipTags: ['engine-land'] } : {}); if (qh) ahead.push({ pid: qh.pid || 0, label: `${qh.tag ? `${qh.why || 'a quiet hold'}${qh.owner ? ` (${qh.owner})` : ''}` : `a flake check's quiet re-run${qh.file ? ` of ${qh.file}` : ''}${qh.owner ? ` by ${qh.owner}` : ''}`} holds new heavy work back until it ends (at most until ${new Date(Number(qh.until)).toISOString().slice(11, 19)} UTC, STUDIO_FLAKE_HOLD_MIN)`, landing: true, hold: true }); }
       // Measured: the claim's RAM and CPU areas and the floors give way to the measured need; the rest of admit stays.
@@ -818,7 +816,7 @@ function otherGateSlots(root, env) {
   const dir = heavyDir(root);
   let names = [];
   try { names = fs.readdirSync(dir); } catch { return []; }
-  const staleMs = num(env.STUDIO_GATE_SLOT_STALE_MIN, 120) * 60000;
+  const staleMs = 120 * 60000;
   return names.filter((n) => /^gate-slot-\d+\.lock$/.test(n)).map((n) => readJson(path.join(dir, n))).filter((h) => h?.pid && h.pid !== process.pid && pidAlive(h.pid, h.identity) && Date.now() - Number(h.at || 0) <= staleMs);
 }
 
@@ -1063,7 +1061,7 @@ async function heavyWaitCli(root, argv, { preOpt, floorOpts }) {
       tell({ ok: false, code: err.code === 'HEAVY_BUSY' ? 3 : 1, why: String(err.message || err) });
       return err.code === 'HEAVY_BUSY' ? 3 : 1;
     }
-    const maxMin = Math.max(1, Math.min(num(preOpt('--hold-max-min'), 120), num(process.env.STUDIO_HEAVY_STALE_MIN, 240)));
+    const maxMin = Math.max(1, Math.min(num(preOpt('--hold-max-min'), 120), 240));
     lk.update((cur) => ({ ...cur, hold: true, holdMaxMin: maxMin }));
     tell({ ok: true, pid: process.pid, held: lk.held, inside: Boolean(lk.inside), skipped: Boolean(lk.skipped), maxMin });
     await new Promise((resolve) => {

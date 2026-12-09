@@ -916,8 +916,8 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     const ggEnv = gateEnv(); // 2.71.1 (B): as the gates run
     delete ggEnv.STUDIO_GATE_CHANGED;
     // Game checks that passed in a full verify are not run again at done: a green full verify of the tree being landed
-    // counts (HEAD^{tree} when it started, clean tree start to end). A partial, dirty, failing, old (24 h,
-    // STUDIO_DONE_REUSE_MAX_H), narrower or other-tree record never counts (merge-lane.mjs judgeVerifyReuse).
+    // counts (HEAD^{tree} when it started, clean tree start to end). A partial, dirty, failing, old (24 h),
+    // narrower or other-tree record never counts (merge-lane.mjs judgeVerifyReuse).
     // STUDIO_DONE_REUSE_VERIFY=off always runs them; =on also lets an older record count by its commit.
     const reuseEnv = String(process.env.STUDIO_DONE_REUSE_VERIFY || '');
     const reuse = (() => {
@@ -930,7 +930,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       const st = spawnSync('git', ['status', '--porcelain', '--untracked-files=normal', '--', '.', ':(exclude)studio'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });
       const clean = st.status === 0 && !String(st.stdout || '').trim();
       const hadPaths = Array.isArray(rec.gatePaths) ? rec.gatePaths : rec.scoped ? rec.changed || [] : [];
-      const j = judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean, changed, needEngine: engineGates(paths).map((e) => e.project), hadEngine: engineGates(hadPaths).map((e) => e.project), relatedNow: relatedTestsOn(), optIn: /^(on|1|true|yes)$/i.test(reuseEnv), maxAgeH: Number(process.env.STUDIO_DONE_REUSE_MAX_H || 24) });
+      const j = judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean, changed, needEngine: engineGates(paths).map((e) => e.project), hadEngine: engineGates(hadPaths).map((e) => e.project), relatedNow: relatedTestsOn(), optIn: /^(on|1|true|yes)$/i.test(reuseEnv) });
       return { rec, ...(j.ok ? reuseTrusted(rec, j) : j) };
     })();
     let plan = null;

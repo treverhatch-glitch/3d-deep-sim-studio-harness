@@ -4,6 +4,24 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.6.0] — 2026-12-09
+"Eyes and assets." A playtester agent plays the real build, and the art department makes and keeps 3D assets.
+- **The playthrough lane.** `npm run playthrough`: a playtester plays the real build from a new game through a mailbox bridge.
+  The harness records each step with a time stamp and a hash chain, checks it with no model (picture, UI, physics, state,
+  stalls, popups, a paid action with no effect), and turns findings into bundles and board tasks. It can replay, run a
+  control, check save/load parity, sweep aspect ratios, judge (off until a model is named) and keep a scorecard.
+  Blue players cannot read the game's source. It does nothing until `studio/playthrough.json` names a launch command.
+- **The Unity template's bridge.** `-studioBridge`, `-studioBridgeMode blue|red`, `-studioBridgeStart`, `-studioBridgeSave`.
+  It compiled and its PlayMode tests passed in the online Unity job. `shot` and `burst` need a run with a display.
+- **The asset factory and the vault.** `npm run asset -- spec|make|look` and `npm run vault -- add|find|use|list|verify`.
+  The spec owns the geometry; the gate's kill switches are in code; a failure writes a bundle with the numbers.
+- **The visual target.** `npm run asset -- target <name>`: reference pictures from the spec and the style, approved once as a
+  concept design. A stand-in provider runs until a model is named; paid pictures count in `maxPerDay` and Vertex spend.
+  The second look gives numbers always, and a judge that is off until configured and never approves.
+- **Settings taken out.** 93 settings that nothing set are gone (796 names to 703). Each default stays. The list is in
+  docs/RELEASE-3.6.0.md.
+- **Faults fixed:** P-493 to P-497.
+
 ## [3.5.1] — 2026-12-09
 A patch on 3.5.0: sessions, models and the board, and trains and the machine.
 - **The 1M window.** Opus and Sonnet 5 and 4.6 to 4.8, Fable 5, Mythos 5 and the bare opus/sonnet names have a window of

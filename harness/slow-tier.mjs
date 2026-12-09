@@ -7,7 +7,7 @@
  *   npm run gates -- --tier slow     (scripts/run-gates.mjs hands the run to slowTierCli)
  *   the supervisor, once a day at STUDIO_SLOW_HOUR (local hour, default 3; off = never), slowTierPass
  * Each failure is one bug task (builder, P1, "Bug: slow tier: ..."), deduped by check and test name: a failure whose
- * task is still open is not filed again (.studio/slow-tier.json keeps what was filed). At most STUDIO_SLOW_MAX_TASKS (10)
+ * task is still open is not filed again (.studio/slow-tier.json keeps what was filed). At most 10
  * new tasks per run; the rest are named in the run's event. Nothing here can block a landing.
  */
 import fs from 'node:fs';
@@ -67,7 +67,7 @@ export const slowTaskTitle = (f, main = 'main') => `Bug: slow tier: ${f.test ? `
  * -> { id } | { error }, isOpen(taskId) -> bool. Returns { filed: [{ key, task }], known: [{ key, task }], over: [key] }.
  */
 export function fileFailures(root, failures, { fileTask, isOpen = () => false, main = 'main', env = process.env, log = () => {} } = {}) {
-  const cap = Number(env.STUDIO_SLOW_MAX_TASKS) > 0 ? Number(env.STUDIO_SLOW_MAX_TASKS) : 10;
+  const cap = 10;
   const res = { filed: [], known: [], over: [] };
   const s = readSlowState(root);
   for (const f of failures) {
@@ -129,7 +129,7 @@ export async function runSlowTier({ root, env = process.env, log = (m) => consol
   const ms = Date.now() - t0;
   updateSlowState(root, (s) => { s.running = null; s.lastRun = { at: new Date().toISOString(), date: localDate(Date.now()), head, ok, ran: rows.map((x) => x.id), failed: failures.map((f) => f.key), filed: filed.filed.map((f) => f.task), ms }; });
   const msg = ok ? `slow tier green on ${main} at ${String(head || '?').slice(0, 8)} (${rows.map((x) => x.id).join(', ') || 'nothing ran'}) in ${Math.round(ms / 1000)} s`
-    : `slow tier red on ${main} at ${String(head || '?').slice(0, 8)}: ${failures.length} failure(s); filed ${filed.filed.map((f) => f.task).join(', ') || 'none'}${filed.known.length ? `; already filed: ${filed.known.map((f) => f.task).join(', ')}` : ''}${filed.over.length ? `; ${filed.over.length} more not filed (STUDIO_SLOW_MAX_TASKS)` : ''}`;
+    : `slow tier red on ${main} at ${String(head || '?').slice(0, 8)}: ${failures.length} failure(s); filed ${filed.filed.map((f) => f.task).join(', ') || 'none'}${filed.known.length ? `; already filed: ${filed.known.map((f) => f.task).join(', ')}` : ''}${filed.over.length ? `; ${filed.over.length} more not filed (over the cap of 10)` : ''}`;
   log(`[slow-tier] ${msg}; log .studio/slow-tier-last.log`);
   for (const f of filed.filed) log(`[slow-tier] filed ${f.task}: ${f.key}`);
   for (const f of filed.known) log(`[slow-tier] ${f.key}: already filed as ${f.task} (still open)`);

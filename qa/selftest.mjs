@@ -6040,6 +6040,46 @@ if (inShard('selftest-350a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.60 (c): the playthrough bridge inside the Unity template, checked as text (the online Unity job runs it).
+if (inShard('selftest-360c')) {
+  const dir = copyRepo();
+  const { selftest360C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360c.mjs')).href);
+  await selftest360C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.60 (a): the playthrough lane, harness side: the hashed record, the checks with no model, findings into work.
+if (inShard('selftest-360a')) {
+  const dir = copyRepo();
+  const { selftest360A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360a.mjs')).href);
+  await selftest360A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.60 (b): the 3D asset factory (spec, normaliser, kill switches, make, look) and the vault.
+if (inShard('selftest-360b')) {
+  const dir = copyRepo();
+  const { selftest360B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360b.mjs')).href);
+  await selftest360B({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.60 (e): the three 3.60 parts joined: one wire list, the same origin, the same digest; the checks nobody tested yet.
+if (inShard('selftest-360e')) {
+  const dir = copyRepo();
+  const { selftest360E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360e.mjs')).href);
+  await selftest360E({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.60 (d): the visual target: reference pictures from the spec and the style, approved once, and a second look against them.
+if (inShard('selftest-360d')) {
+  const dir = copyRepo();
+  const { selftest360D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360d.mjs')).href);
+  await selftest360D({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();

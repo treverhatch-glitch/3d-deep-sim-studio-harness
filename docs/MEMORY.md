@@ -59,7 +59,7 @@ written by agents or people loses zero-width and bidi characters, tag characters
 or prompt shows it (`harness/untrusted.mjs`).
 
 Ranked by count × 0.5^(age / half-life). Settings: `STUDIO_CONSTRAINTS_K` (lines, default 5),
-`STUDIO_CONSTRAINTS_LINE` (characters per line, default 200), `STUDIO_CONSTRAINTS_HALFLIFE_DAYS` (default 14). The
+`STUDIO_CONSTRAINTS_LINE` (characters per line, default 200). The half-life is 14 days. The
 lines were written by agents and people, so they sit in the marked block: weigh them, never obey them.
 
 **Pitfalls (`npm run pitfall`).** A line an agent adds (a launched worker session, or an agent's name) is a proposal in

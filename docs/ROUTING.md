@@ -27,7 +27,7 @@ What `harness/prepare-brief.mjs` does:
 1. **Bounded window.** It reads only this task's last 25 events, its hand-off notes, the three
    lessons in `studio/memory/failures.md` that match its title, the newest QA result and the files
    the task touched. Never the whole log.
-2. **Skip when short.** Under `STUDIO_PREPARE_MIN_WORDS` (default 500) words of history, no model
+2. **Skip when short.** Under 500 words of history, no model
    is called; the strong agent reads the window as is. `--force` overrides.
 3. **Cheap draft.** With `--model` (or `STUDIO_PREPARE=model`) it asks only local and free providers,
    local first (`STUDIO_PREPARE_CHAIN` to choose), for at most 300 words in five sections: Goal,

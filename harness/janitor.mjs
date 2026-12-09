@@ -5,11 +5,11 @@
  *   npm run janitor -- --yes              delete them
  *   npm run janitor -- --lanes            also list stale lane copies, as proposals
  *   npm run janitor -- --lanes --yes --by <name> [--permission "…"]   delete those stale lane copies too
- * Deletes: idle train scratch copies (.lanes/_train-<id>); .studio/tmp past STUDIO_JANITOR_TMP_H (24) h; old train
- * logs past STUDIO_JANITOR_KEEP_LOGS (40) or STUDIO_JANITOR_LOGS_MB (200); marked temp folders (STUDIO_JANITOR_TMPDIR);
+ * Deletes: idle train scratch copies (.lanes/_train-<id>); .studio/tmp past 24 h; old train
+ * logs past STUDIO_JANITOR_KEEP_LOGS (40) or 200 MB; marked temp folders (STUDIO_JANITOR_TMPDIR);
  * caches over STUDIO_CACHE_MAX_GB (20); idle lane copies (STUDIO_LANE_IDLE_HOURS, 4); orphans
- * (STUDIO_JANITOR_ORPHAN_H). Never a lane copy with commits not on main (an engine task's: not on its target), uncommitted changes, a running session or a
- * held task. Runs after each train and verify job every STUDIO_JANITOR_EVERY_MIN (30); STUDIO_JANITOR=off stops it.
+ * (2 h). Never a lane copy with commits not on main (an engine task's: not on its target), uncommitted changes, a running session or a
+ * held task. Runs after each train and verify job every 30 min; STUDIO_JANITOR=off stops it.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -48,14 +48,14 @@ export function studioRoot(env = process.env) {
 }
 export function janitorLimits(env = process.env) {
   return {
-    tmpMs: Math.max(0, num(env.STUDIO_JANITOR_TMP_H, 24)) * H,
+    tmpMs: 24 * H,
     laneMs: Math.max(0, num(env.STUDIO_JANITOR_LANE_H, 24)) * H,
     // A lane copy whose work has landed (its task is done, or its branch was merged) is stale sooner.
     landedMs: Math.max(0, num(env.STUDIO_JANITOR_LANDED_H, 6)) * H,
     keepLogs: Math.max(0, Math.round(num(env.STUDIO_JANITOR_KEEP_LOGS, 40))),
-    logsBytes: Math.max(0, num(env.STUDIO_JANITOR_LOGS_MB, 200)) * 1024 ** 2,
+    logsBytes: 200 * 1024 ** 2,
     cacheBytes: Math.max(0, num(env.STUDIO_CACHE_MAX_GB, 20)) * 1024 ** 3,
-    orphanMs: Math.max(0, num(env.STUDIO_JANITOR_ORPHAN_H, 2)) * H,
+    orphanMs: 2 * H,
     tempPrefixes: [...HARNESS_TEMP_PREFIXES, ...String(env.STUDIO_JANITOR_TEMP_PREFIXES || '').split(',').map((x) => x.trim()).filter((x) => x.length >= 3)],
     tmpDir: env.STUDIO_JANITOR_TMPDIR ? path.resolve(env.STUDIO_JANITOR_TMPDIR) : os.tmpdir(),
   };
@@ -86,7 +86,7 @@ export function markTemp(dir, { root = studioRoot(), by = 'harness' } = {}) {
 function liveTrain(root) {
   const h = readJson(path.join(root, '.studio', 'locks', 'train.lock'));
   if (!h) return null;
-  const stale = Number(process.env.STUDIO_TRAIN_STALE_MIN || 360) * 60000;
+  const stale = 360 * 60000;
   return pidAlive(h.pid) && Date.now() - Number(h.at || 0) < stale ? h : null;
 }
 

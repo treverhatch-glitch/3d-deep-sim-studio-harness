@@ -116,9 +116,9 @@ export function providerTrouble(log, code) {
       }
     } catch {}
   }
-  // Repeated provider refusals (5xx / overloaded / unavailable) are a run-out like a quota error: STUDIO_5XX_RUNOUT (3) in the last lines.
+  // Repeated provider refusals (5xx / overloaded / unavailable) are a run-out like a quota error: 3 in the last lines.
   const refusals = lines.slice(-60).filter((l) => /\b(?:HTTP|status|code)?\W{0,3}5(?:00|02|03|04|29)\b.*(?:error|overloaded|unavailable|bad gateway|timeout)|\boverloaded(?:_error)?\b|service unavailable/i.test(l) && !/"type"\s*:\s*"(?:user|assistant|tool_result)"/.test(l));
-  if (refusals.length >= Number(process.env.STUDIO_5XX_RUNOUT ?? 3)) return { kind: 'quota', text: `provider refused ${refusals.length} times (5xx)`, line: refusals[refusals.length - 1].slice(0, 240), named: toolNamed(refusals[refusals.length - 1]) };
+  if (refusals.length >= 3) return { kind: 'quota', text: `provider refused ${refusals.length} times (5xx)`, line: refusals[refusals.length - 1].slice(0, 240), named: toolNamed(refusals[refusals.length - 1]) };
   for (const l of lines.slice(-40).reverse()) {
     if (!l.startsWith('{')) continue;
     let o;
@@ -280,7 +280,7 @@ export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], a
   const m = model && model !== 'unknown' ? model : null;
   // A session in a lane copy (.lanes/<agent>) reads studio/ and .studio/ through links to the main checkout; Claude Code
   // refuses a link target outside its working directory, so the launcher names the main checkout's real folders
-  // (harness/worktree.mjs laneShareDirs) with --add-dir. Codex gets it only with STUDIO_CODEX_ADD_DIR=on (older Codex refuses it). Others: no flag.
+  // (harness/worktree.mjs laneShareDirs) with --add-dir. Codex gets no flag (older Codex refuses it). Others: no flag.
   const dirs = (addDirs || []).filter(Boolean).flatMap((d) => ['--add-dir', d]);
   switch (tool) {
     case 'claude': {
@@ -298,7 +298,7 @@ export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], a
     case 'codex': {
       // In a frozen test clone, Codex's sandbox can't write .git or bind 127.0.0.1 on macOS; the clone itself is the boundary.
       const bypass = process.env.STUDIO_CODEX_BYPASS === '1' && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'));
-      return { argv: ['codex', 'exec', '--json', ...(bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']), ...(/^(on|1|true|yes)$/i.test(process.env.STUDIO_CODEX_ADD_DIR || '') ? dirs : []), ...(m ? ['-m', m] : []), '-'], stdin: prompt };
+      return { argv: ['codex', 'exec', '--json', ...(bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']), ...(m ? ['-m', m] : []), '-'], stdin: prompt };
     }
     case 'agy': {
       // agy needs a print timeout and closed stdin or it exits early. STUDIO_AGY_BYPASS=1 skips its permission prompts in a frozen test clone.
@@ -1045,7 +1045,7 @@ export function refreshRule({ oneTask = false, task = null, role = null, model =
 
 /**
  * Checks the budget stop before any session starts (startAgent, refresh relaunch, failover). A stopped launch logs one
- * launch.skipped event per role/tool/model per STUDIO_SKIP_LOG_MIN (10) min instead of starting a session that exits at once.
+ * launch.skipped event per role/tool/model per 10 min instead of starting a session that exits at once.
  */
 export function launchStop({ role, tool, model, agent = null, task = null }, now = Date.now()) {
   const cmd = toolCmd(tool) || process.env[`STUDIO_${roleKey(role)}_CMD`] || (tool === 'custom' ? process.env.STUDIO_AGENT_CMD || '' : '');
@@ -1059,7 +1059,7 @@ export function launchStop({ role, tool, model, agent = null, task = null }, now
   let seen = {};
   try { seen = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
   const k = `${role}|${tool}|${model}`;
-  if (!(now - (seen[k] || 0) < Number(process.env.STUDIO_SKIP_LOG_MIN ?? 10) * 60000)) {
+  if (!(now - (seen[k] || 0) < 10 * 60000)) {
     seen[k] = now;
     try { fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(seen, null, 2)}\n`); } catch {}
     emitEvent({ type: 'launch.skipped', agent: 'launcher', to: 'producer', task: task || undefined, status: 'warn', msg: `Not started (${role}${agent ? ` ${agent}` : ''} on ${tool}${model && model !== 'unknown' ? `, ${model}` : ''}): budget stop: ${st.why}`, meta: { role, tool, model, by: st.by, until: st.until } });
@@ -1070,7 +1070,7 @@ export function launchStop({ role, tool, model, agent = null, task = null }, now
 /**
  * A launch in the main checkout with a too-broad lane: null when a person kept that exact lane wide (task add --lane/--paths
  * … --wide "<why>" or task lane … --wide, by a name that isn't an agent's and not from inside a launched session), else the
- * refusal saying how to narrow it (one launch.skipped event per task per STUDIO_SKIP_LOG_MIN).
+ * refusal saying how to narrow it (one launch.skipped event per task per 10 min).
  */
 function broadLaneRefusal({ agent, role, task, lane, broad }) {
   const want = laneList(lane).join(',');
@@ -1085,7 +1085,7 @@ function broadLaneRefusal({ agent, role, task, lane, broad }) {
   let seen = {};
   try { seen = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
   const k = `broad|${task || agent}|${want}`;
-  if (!(Date.now() - (seen[k] || 0) < Number(process.env.STUDIO_SKIP_LOG_MIN ?? 10) * 60000)) {
+  if (!(Date.now() - (seen[k] || 0) < 10 * 60000)) {
     seen[k] = Date.now();
     try { fs.mkdirSync(STUDIO_STATE_DIR, { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(seen, null, 2)}\n`); } catch {}
     emitEvent({ type: 'launch.skipped', agent, to: 'human', task: task || undefined, status: 'warn', msg: `${agent} (${role}): ${message}`.slice(0, 600), meta: { role, lane: want, broad: broad.map((x) => x.p) } });
@@ -2188,7 +2188,7 @@ export function pauseAgent(agent, note = '', by = 'owner') {
     const patch = saveWorkOf(agent, t, mine);
     pauseTask(t, agent, `${note || `Paused from the War Room; ${agent}'s work so far is ${s.copy ? 'in its copy' : 'in the working tree'}.`}${patch ? ` Saved to ${patch}.` : ''} Paused by ${by} (${STOP_NOTE}).`, { force: true });
   }
-  // A paused task doesn't restart straight away under a new name (STUDIO_STOP_COOLDOWN_MIN, default 15).
+  // A paused task doesn't restart straight away under a new name (15 min).
   for (const t of tasksOf(agent, s)) cooldown(t, by, undefined, s.role || null);
   stopAgent(s, { by, record: 'pause' });
   emitEvent({ type: 'agent.paused', agent, to: 'producer', msg: `${agent} paused${held.length ? `; ${held.join(', ')} back in the queue` : ''}${note ? `: ${note}` : ''}` });
@@ -2769,7 +2769,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.error(r.message);
       process.exit(1);
     }
-    const after = r.tasks.length ? ` ${r.tasks.join(', ')} won't restart before ${r.until ? r.until.slice(11, 16) : 'now'} (STUDIO_STOP_COOLDOWN_MIN).` : '';
+    const after = r.tasks.length ? ` ${r.tasks.join(', ')} won't restart before ${r.until ? r.until.slice(11, 16) : 'now'} (15 min cooldown).` : '';
     if (r.killed && r.target === 'launcher') console.log(`Stopping ${r.agent}: it was still starting, so its launcher was stopped${r.ended ? ' and its work handed back' : ''}.${after}`);
     else if (r.killed) console.log(`Stopping ${r.agent}; ${r.ended ? 'its launcher was gone, so its work was handed back here' : 'the launcher hands its work back'}.${after}`);
     else if (r.ended) console.log(`${r.agent} wasn't running any more: ${r.why}. Its session is marked ended, its work handed back and its claims freed.${after}`);

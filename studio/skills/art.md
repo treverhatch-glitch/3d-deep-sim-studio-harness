@@ -24,6 +24,15 @@ Check `npm run art` for feedback on assets you made: the last words on each roun
 4. The dev gives a thumbs up (the file moves to `assets/approved/` and a builder gets the import task)
    or words for the next round. Past the pace's limit the Producer approves provisionally.
 
+**3D assets: the loop.** (docs/ART-DEPARTMENT.md, "The factory")
+1. `npm run vault -- find "<words>"`: reuse what the vault has (`npm run vault -- use <id> ...`).
+2. `npm run asset -- spec <name> --size WxHxL`, then fill in budgets and sockets: the spec owns the geometry.
+3. Write a Blender script that builds it; `npm run asset -- make <name> --from <script.py> --by <you>`.
+4. `npm run asset -- look <name>`: open the three previews and read the numbers before the next round.
+   `npm run asset -- target <name> --by <you>` makes the reference pictures once; after a person approves them, `look` compares.
+5. Fix the script and make again, at most `maxRounds` (studio/asset-review.json) before the dev answers.
+6. A passing make is a round in the Asset studio with its review; you never pass your own review.
+
 **Done means.** Designs proposed since the task started: a style sheet if the task asks for one, and
 as many assets as it names. Approval is the dev's (or the Producer's) and comes after.
 

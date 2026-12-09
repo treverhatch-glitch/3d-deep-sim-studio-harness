@@ -5,7 +5,7 @@
  * Any tool in the order (studio/budget.json `order`; quota marks in .studio/tool-quota.json) can carry a guard:
  *   STUDIO_SPEND_GUARD_TOKENS_<TOOL>=n         tokens this budget week (the launcher's own counts)
  *   .studio/credit.json { "<tool>": { "used": n, "guard": n } }   any meter's numbers (its own units)
- * At STUDIO_SPEND_GUARD_AT (0.95) of a guard the tool gets a quota mark for STUDIO_SPEND_GUARD_HOURS (24), so
+ * At 0.95 of a guard the tool gets a quota mark for 24 hours, so
  * pickTool() moves the next session to the next tool and a tool.takeover event goes out. Other tools join the order
  * with STUDIO_TOOL_<TOOL>_CMD (with {kickoff}, {agent}, {model}, {role}, {task}).
  *   node harness/spend-guard.mjs [status|pass]
@@ -45,7 +45,7 @@ export function guardShare(tool, { env = process.env, now = Date.now(), events }
 
 /** Mark every guarded tool at its guard; returns the takeovers made. */
 export function spendGuardPass({ env = process.env, now = Date.now(), events } = {}) {
-  const at = Number(env.STUDIO_SPEND_GUARD_AT ?? 0.95);
+  const at = 0.95;
   const order = [...new Set(readBudget().order || [])];
   const extra = Object.keys(read(path.join(STUDIO_STATE_DIR, 'credit.json'), {}));
   const out = [];
@@ -54,7 +54,7 @@ export function spendGuardPass({ env = process.env, now = Date.now(), events } =
     if (!g || g.share < at) continue;
     const mark = quotaMark(tool);
     if (mark && Date.parse(mark.until) > now) continue;
-    const hours = Number(env.STUDIO_SPEND_GUARD_HOURS ?? 24);
+    const hours = 24;
     markExhausted(tool, `spend guard: ${tool} at ${Math.round(g.share * 100)}% of its ${g.by} (resets in ${hours} h)`, now, { hours, flag: 'guard' });
     const next = pickTool(tool, now);
     const msg = `${tool} reached ${Math.round(g.share * 100)}% of its ${g.by}: ${next ? `${next} takes over new sessions` : 'no tool left in the order (npm run budget -- order ...)'}`;

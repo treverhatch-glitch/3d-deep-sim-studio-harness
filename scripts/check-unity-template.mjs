@@ -7,8 +7,9 @@
  *
  *   node scripts/check-unity-template.mjs          (needs the .NET 8 SDK: dotnet, or STUDIO_DOTNET)
  *
- * CI's engine-unity-sim job runs this. Without .NET it skips with a note. The editor's own run (Edit Mode and
- * Play Mode, the controls test) is the engine-unity-editor job, which runs once the licence secrets exist.
+ * CI's engine-unity-sim job runs this. The playthrough bridge is checked first, as text; without .NET the rest skips.
+ * The editor's own run (Edit Mode and Play Mode, the controls test, the bridge's tests) is the engine-unity-editor job,
+ * which runs once the licence secrets exist.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,6 +18,14 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from '../harness/event.mjs';
 import { loadCartridge, runScenario } from '../harness/cartridge.mjs';
 import { dotnetBin, runSim, simPurity } from '../harness/unity.mjs';
+import { BRIDGE_FILES, bridgeProblems, gameNames } from './unity-bridge-check.mjs';
+
+// The playthrough bridge needs no .NET: it is checked as text here and compiled by the online Unity job.
+const bridge = bridgeProblems(path.join(REPO_ROOT, 'engine', '_unity'), { names: gameNames(REPO_ROOT) });
+for (const p of bridge) console.error(`[unity-template] FAIL bridge: ${p}`);
+if (bridge.length) process.exit(1);
+console.log(`[unity-template] bridge: ${BRIDGE_FILES.length} files, the wire's commands, the blue refusal and the Play Mode tests`
+  + ' are in place');
 
 const has = spawnSync(dotnetBin(), ['--version'], { windowsHide: true, encoding: 'utf8' }).status === 0;
 if (!has) {

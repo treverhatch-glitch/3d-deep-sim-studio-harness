@@ -119,7 +119,7 @@ export function inUpgradeWindow(win, now = Date.now()) {
 export async function busyNow(root, env = process.env) {
   const why = [];
   const tl = readJson(path.join(root, '.studio', 'locks', 'train.lock'), null);
-  if (tl?.pid && pidAlive(tl.pid) && Date.now() - Number(tl.at || 0) < Number(env.STUDIO_TRAIN_STALE_MIN || 360) * 60000) why.push(`a merge train is running (${tl.id || 'train'}, pid ${tl.pid})`);
+  if (tl?.pid && pidAlive(tl.pid) && Date.now() - Number(tl.at || 0) < 360 * 60000) why.push(`a merge train is running (${tl.id || 'train'}, pid ${tl.pid})`);
   try {
     const h = await import('./heavy.mjs');
     const holders = h.heavyHolders(root, { env });

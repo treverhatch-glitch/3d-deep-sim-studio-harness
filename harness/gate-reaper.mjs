@@ -1,13 +1,13 @@
 /**
  * harness/gate-reaper.mjs — ends gate runs nobody waits for any more.
  *
- * The supervisor's pass asks this module (at most every STUDIO_ORPHAN_GATE_SCAN_MIN, default 10): every node process
+ * The supervisor's pass asks this module (at most every 10 minutes): every node process
  * running scripts/run-gates.mjs whose parent is gone and that has run longer than STUDIO_ORPHAN_GATE_MIN (default 60;
  * 0/off: never) is ended with its whole tree (harness/heavy.mjs killHolderTree), and a gate.orphan_ended event says
  * which. "Parent gone" (harness/proc-identity.mjs listProcesses): no process has the parent's pid or it started later;
  * POSIX: the parent is pid 1 or an init reaper; the same one level up through shells and npm wrappers. `npm run
  * verify`'s host (run-gates.mjs --verify-stage host) is parentless on purpose: it counts as live while its verify
- * record names it (hostPid) as running, up to STUDIO_VERIFY_MAX_MIN (360). Never the hop stage, this process or its
+ * record names it (hostPid) as running, up to 360 minutes. Never the hop stage, this process or its
  * ancestors. Returns { scanned, ended: [{ pid, ageMin, args, why }], skipped, why }.
  */
 import path from 'node:path';
@@ -22,7 +22,7 @@ export function orphanGateMin(env = process.env) {
   const n = num(env.STUDIO_ORPHAN_GATE_MIN, 60);
   return n > 0 ? n : 0;
 }
-const scanMs = (env) => Math.max(0, num(env.STUDIO_ORPHAN_GATE_SCAN_MIN, 10)) * 60000;
+const scanMs = () => 10 * 60000;
 const RUN_GATES = /(^|[\s"'\\/])run-gates\.mjs(?=$|[\s"'])/;
 const REAPERS = /^(init|systemd|launchd|tini|dumb-init|s6-svscan|runit)$/i;
 const WRAPPERS = /^(cmd|sh|bash|dash|zsh|ash|pwsh|powershell|npm|npx|conhost)(\.exe|\.cmd)?$/i;
@@ -36,8 +36,8 @@ function hostRecordLive(args, pid, { env, now }) {
   if (Number(st.hostPid) !== Number(pid)) return { live: false, why: 'its verify record names another run' };
   if (st.state === 'done') return { live: false, why: 'its verify record says done' };
   const age = now - Date.parse(st.startedAt || 0);
-  const maxMs = num(env.STUDIO_VERIFY_MAX_MIN, 360) * 60000;
-  if (!(age < maxMs)) return { live: false, why: `its verify record is older than STUDIO_VERIFY_MAX_MIN (${Math.round(maxMs / 60000)} min)` };
+  const maxMs = 360 * 60000;
+  if (!(age < maxMs)) return { live: false, why: `its verify record is older than ${Math.round(maxMs / 60000)} min` };
   return { live: true, why: '' };
 }
 
@@ -89,7 +89,7 @@ export function orphanGateRuns({ procs, args = {}, now = Date.now(), env = proce
 let lastScan = 0;
 /**
  * The supervisor's step: find and end the orphaned gate runs. deps: { listProcs, argsOf, kill(rec) -> { survivors },
- * emit } (tests). Throttled to STUDIO_ORPHAN_GATE_SCAN_MIN unless `force`. Never throws.
+ * emit } (tests). Throttled to one scan in 10 minutes unless `force`. Never throws.
  */
 export async function reapOrphanGates({ env = process.env, now = Date.now(), force = false, deps = {}, log = () => {} } = {}) {
   try {

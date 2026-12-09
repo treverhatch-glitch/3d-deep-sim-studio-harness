@@ -6,7 +6,7 @@
  * scan (or STUDIO_MACHINE_SCAN=off): one slot and the STUDIO_RAM_FLOOR_GB floor. A claim must fit every area it names:
  *   RAM  free (Windows: commit headroom) minus STUDIO_RESERVE_RAM_GB (default max(4, 10% of RAM))
  *   GPU  free VRAM minus STUDIO_GPU_RESERVE_GB (2.5 if it drives the display, else 0); CPU  threads within
- *        STUDIO_CPU_OVERCOMMIT (1.5) x logical cores
+ *        1.5 x logical cores
  *   slots  STUDIO_HEAVY_SLOTS (default min(RAM / 10 GB, cores / 4), 1..6)
  * A claim bigger than its area runs alone; GPU-only claims use no slot (STUDIO_GPU_AREA=off: plain claims).
  */
@@ -279,7 +279,7 @@ export function budgetState(p, holders = [], { env = process.env } = {}) {
     gpuReserve: gres,
     gpuClaimedGb: r1(vAll),
     gpuName: g?.name || null,
-    cpuCap: Math.floor(logicalCores(p) * Math.max(1, num(env.STUDIO_CPU_OVERCOMMIT, 1.5))),
+    cpuCap: Math.floor(logicalCores(p) * 1.5),
     // A GPU-area claim (area 'gpu') counts its small CPU share; older GPU-only claims count none.
     cpuUsed: sum(claims.filter((x) => !x.c.gpuOnly || x.c.area === 'gpu'), (x) => x.c.cpuThreads),
     cores: logicalCores(p),
@@ -362,7 +362,7 @@ export function trainComing(root, { env = process.env, jobs = [], now = Date.now
   if (off(env.STUDIO_TRAIN_RESERVE) || !root) return [];
   if (jobs.some((j) => j.kind === 'train')) return [];
   const lock = readJson(path.join(root, '.studio', 'locks', 'train.lock'));
-  const staleMs = num(env.STUDIO_TRAIN_STALE_MIN, 360) * 60000;
+  const staleMs = 360 * 60000;
   if (lock && aliveP(lock.pid) && !(now - Number(lock.at || 0) > staleMs)) return [{ kind: 'train', why: `train ${lock.id || ''} is running; its verify gets its share`.replace(/ {2}/, ' ') }];
   if (off(env.STUDIO_TRAIN) || off(env.STUDIO_TRAIN_AUTO)) return [];
   if (readJson(path.join(root, '.studio', 'train', 'auto.json'))?.off) return [];
@@ -391,7 +391,7 @@ export function coreShare({ cores, self = 'verify', others = [], coming = [], en
   const share = Math.floor((pool * w) / all);
   const est = (o) => (Number(o.workers) > 0 ? Number(o.workers) : Number(o.threads) > 0 ? Number(o.threads) : Math.max(2, Math.floor((pool * wOf(o.kind)) / all)));
   const used = fixedThreads + sizing.reduce((a, o) => a + est(o), 0);
-  const cap = Math.floor(c * Math.max(1, num(env.STUDIO_CPU_OVERCOMMIT, 1.5)));
+  const cap = Math.floor(c * 1.5);
   const headroom = cap - used;
   const hi = Math.max(2, c - 2);
   let workers = clamp(share, 2, hi);
@@ -400,7 +400,7 @@ export function coreShare({ cores, self = 'verify', others = [], coming = [], en
   const count = (k) => sizing.filter((o) => o.kind === k).length;
   const names = { train: "the train's verify", verify: 'builder verify', check: 'lane check', soak: 'soak' };
   const besides = [...SIZING_KINDS.filter((k) => count(k)).map((k) => `${count(k)} ${names[k]}${count(k) > 1 && k !== 'train' ? 's' : ''} (weight ${wOf(k)})`), ...(fixed.length ? [`${fixedThreads} thread${fixedThreads === 1 ? '' : 's'} of fixed jobs (${[...new Set(fixed.map((o) => o.kind))].join(', ')})`] : []), ...coming.map((o) => `the train's verify coming (weight ${wOf('train')}: ${o.why})`)];
-  const why = `${workers} of ${c} cores as ${self === 'train' ? "the train's verify" : `a ${names[self] || self}`} (weight ${w} of ${Math.round(all * 10) / 10}${besides.length ? `; beside ${besides.join(', ')}` : '; nothing else running'}${capped ? `; CPU headroom ${Math.max(0, headroom)} of ${cap} threads (STUDIO_CPU_OVERCOMMIT)` : ''})`;
+  const why = `${workers} of ${c} cores as ${self === 'train' ? "the train's verify" : `a ${names[self] || self}`} (weight ${w} of ${Math.round(all * 10) / 10}${besides.length ? `; beside ${besides.join(', ')}` : '; nothing else running'}${capped ? `; CPU headroom ${Math.max(0, headroom)} of ${cap} threads (1.5 x cores)` : ''})`;
   return { workers, share, headroom, used, cores: c, weight: w, weightAll: all, others: used, coming: coming.length, capped, why };
 }
 
@@ -521,7 +521,7 @@ export function admit(claim, state, { slots = 1, holders = [], kindMax = null, g
     else return { ok: false, area: 'gpu', line: `waiting for the GPU: needs ${r1(v)} GB VRAM, ${state.freeVramGb} free on ${state.gpuName || 'the GPU'} (${state.gpuReserve} GB kept back: STUDIO_GPU_RESERVE_GB; GPU claims ${state.gpuClaimedGb} GB)` };
   }
   const c = Number(claim.cpuThreads) || 0;
-  if ((!claim.gpuOnly || claim.area === 'gpu') && c > 0 && state.cpuHolders && state.cpuUsed + c > state.cpuCap) return { ok: false, area: 'cpu', line: `waiting for CPU: needs ${c} threads, ${Math.max(0, state.cpuCap - state.cpuUsed)} of ${state.cpuCap} free (STUDIO_CPU_OVERCOMMIT x ${state.cores} cores)` };
+  if ((!claim.gpuOnly || claim.area === 'gpu') && c > 0 && state.cpuHolders && state.cpuUsed + c > state.cpuCap) return { ok: false, area: 'cpu', line: `waiting for CPU: needs ${c} threads, ${Math.max(0, state.cpuCap - state.cpuUsed)} of ${state.cpuCap} free (1.5 x ${state.cores} cores)` };
   return { ok: true, area: null, line: alone, alone: Boolean(alone) };
 }
 

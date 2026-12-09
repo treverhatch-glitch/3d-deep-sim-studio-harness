@@ -134,7 +134,7 @@ export function emitEvent(partial = {}) {
     startedAt,
     durationMs,
     type: partial.type || 'agent.info',
-    agent: partial.agent || process.env.STUDIO_AGENT_ROLE || 'producer',
+    agent: partial.agent || 'producer',
     provider: partial.provider || null,
     model: partial.model || process.env.STUDIO_AGENT_MODEL || null,
     task: partial.task || null,

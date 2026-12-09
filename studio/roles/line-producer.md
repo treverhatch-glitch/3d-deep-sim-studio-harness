@@ -68,6 +68,6 @@ Settings: `STUDIO_LINE_PRODUCER` (on | report | off), `STUDIO_LINE_EXPANSION_SHA
 
 **Engine trains (2.77.0).** Each pass you also start an engine's train (`task train --engine <name>`, detached) when its
 queue has branches and the engine's own slot is free (game trains never take it). An engine set to `"window": "quiet"`
-waits for a quiet machine instead: no web train, free RAM over its floor, CPU under `STUDIO_ENGINE_QUIET_CPU_PCT`, web
+waits for a quiet machine instead: no web train, free RAM over its floor, CPU under 75%, web
 lanes first unless the engine queue waited `STUDIO_ENGINE_TRAIN_MAX_WAIT_MIN`. The `engines` rows of `npm run line -- status --json` say why one waits
 (docs/ENGINE-TRACKS.md).

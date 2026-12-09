@@ -21,7 +21,7 @@ import { emitOnChange } from './telemetry.mjs';
 import { parseNextQueue, writeNextQueue, pauseTask, addTask, readTaskHandoff, withBoard, releaseLeakedClaim, claimLeakGraceMs, boardChangedAt } from './task.mjs';
 import { holdReason, inAnyTrain, readHolds, afterWaits } from './task-hold.mjs';
 import { queueNotice } from './comm-notice.mjs';
-import { gitOut, minutesOf, numPos, isoDay } from './helpers.mjs';
+import { gitOut, minutesOf, isoDay } from './helpers.mjs';
 import { listLocks, release, sweepBrokenLocks } from './lock.mjs';
 import { readJson, writeAtomic, sweepTempsDeep } from './fsafe.mjs';
 import { doneRunning, claimActive, keepClaim } from './busy.mjs';
@@ -145,12 +145,12 @@ export function laneInTrain(id, { stateDir = STUDIO_STATE_DIR } = {}) {
 }
 
 /**
- * 3.20 (d): a task that waits (task add --after) for a task stuck for more than STUDIO_STALE_DEP_HOURS (12) is named once a
+ * 3.20 (d): a task that waits (task add --after) for a task stuck for more than 12 hours is named once a
  * day per chain (a warn event task.dep_stale and one notice), with the fix. Stuck: parked, paused, marked impossible or
  * obsolete, dropped from the board, or not moved for that long. Only the head of a chain speaks. Returns the lines.
  */
 export function staleDepPass({ now = Date.now(), dryRun = false, q = parseNextQueue(), holds = readHolds(), events = readRecentEvents(20000), env = process.env, file = path.join(STUDIO_STATE_DIR, 'stale-dep.json') } = {}) {
-  const limit = (numPos(env.STUDIO_STALE_DEP_HOURS, 12) || 12) * 3600000;
+  const limit = 12 * 3600000;
   const waiting = q.backlog.filter((t) => afterWaits(t.id, q, holds).length);
   const waited = new Set(waiting.flatMap((t) => afterWaits(t.id, q, holds)));
   const open = new Map([...q.inProgress, ...q.backlog].map((t) => [t.id, t]));

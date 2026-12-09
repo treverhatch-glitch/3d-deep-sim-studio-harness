@@ -4,7 +4,7 @@
  *   2. Split   if stuck too (budget out, untaken for STUDIO_RESCUE_WAIT_MIN (60), or retry stuck again): a second
  *              rescue that may only split or say needs-person, on the next model.
  *   3. Shelve  if stuck too: parked as shelved with the diagnoses, listed under "Needs you" in the morning report.
- * STUDIO_RESCUE_LEVELS (2) sets the rescue steps before the shelf; STUDIO_RESCUE=off sends budget stops to a person.
+ * Two rescue steps run before the shelf; STUDIO_RESCUE=off sends budget stops to a person.
  * Model per step: first available of STUDIO_RESCUE_MODEL, STUDIO_RESCUE_MODELS (comma list), STUDIO_TIER_TOP_MODEL
  * whose family didn't work on the task (step 2: not the step-1 model), else same family, else none; a tool or family
  * marked out (harness/budget.mjs) is skipped. A rescue writes studio/rescues/<T-ID>.md ("Diagnosis:", one "Decision:").
@@ -50,7 +50,7 @@ export async function fileRescue(taskId, why, { now = Date.now(), env = process.
   if (isOff(env.STUDIO_RESCUE)) return { person: 'rescues are off (STUDIO_RESCUE=off)' };
   const events = readRecentEvents(20000);
   const done = rescueLevel(taskId, events, now);
-  const levels = Number(env.STUDIO_RESCUE_LEVELS ?? 2);
+  const levels = 2;
   const level = done.length + 1;
   const short = String(why || '').replace(/^T-\d+ has used its budget:\s*/, '').split('. ')[0].slice(0, 80);
   if (level > levels) return shelve(taskId, `${done.length} rescue step${done.length === 1 ? '' : 's'} didn't get it unstuck (${short})`, { now });

@@ -23,7 +23,7 @@ There is one row per lane copy (`.lanes/<agent>`), per lane branch with unlanded
 | --- | --- |
 | TASK, AGENT, BRANCH | the lane copy, `.studio/lane-branches.json`, the train queue, task claims |
 | AHEAD/BEHIND | commits the lane has that main lacks, and the reverse |
-| STAMPS | the hooks gate's own check (harness/hook-stamp.mjs) on the lane's commits; `not checked` once `STUDIO_LANES_STAMP_MS` (4000 ms in all) is used up |
+| STAMPS | the hooks gate's own check (harness/hook-stamp.mjs) on the lane's commits; `not checked` once 4000 ms in all are used up |
 | HARNESS | `stale (n)` when main changed `harness/` or `scripts/` since the lane branched (its checks would judge with old code) |
 | QUEUED | in the merge train queue, the tier the train recorded, `HELD-owner` for a tier-C lane waiting for a person |
 | HOLD | `npm run task -- hold` (a conductor parked it on purpose) |

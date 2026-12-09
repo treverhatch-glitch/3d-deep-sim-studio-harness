@@ -30,8 +30,8 @@ import { gameCapture, proofDir } from './visual-capture.mjs';
  */
 export const visualLimits = (env = process.env) => ({
   diffMin: num(env.STUDIO_VISUAL_DIFF_MIN, 0.01),
-  blankStd: num(env.STUDIO_VISUAL_BLANK_STD, 0.02),
-  minOpaque: num(env.STUDIO_VISUAL_MIN_OPAQUE, 0.5),
+  blankStd: 0.02,
+  minOpaque: 0.5,
   noiseK: Math.max(1, num(env.STUDIO_VISUAL_NOISE_K, 2)),
   noiseCap: Math.min(0.5, Math.max(0.001, num(env.STUDIO_VISUAL_NOISE_CAP, 0.05))),
 });
@@ -239,7 +239,7 @@ func _process(_d: float) -> bool:
 
 
 /** Capture a Godot project's named cameras into outDir. Returns { ok, files, why, log }. */
-export function captureGodot(project, outDir, { cams = [], frames = 30, bin = process.env.STUDIO_GODOT || 'godot', timeoutMs = num(process.env.STUDIO_GODOT_TIMEOUT_MS, 300000) } = {}) {
+export function captureGodot(project, outDir, { cams = [], frames = 30, bin = process.env.STUDIO_GODOT || 'godot', timeoutMs = 300000 } = {}) {
   const proj = path.resolve(REPO_ROOT, project);
   if (!fs.existsSync(path.join(proj, 'project.godot'))) return { ok: false, files: [], why: `no project.godot in ${project}` };
   fs.mkdirSync(outDir, { recursive: true });
@@ -252,7 +252,7 @@ export function captureGodot(project, outDir, { cams = [], frames = 30, bin = pr
   const imp = spawnSync(bin, ['--headless', '--path', proj, '--import'], { windowsHide: true, ...opts });
   log += `${imp.stdout || ''}${imp.stderr || ''}`;
   if (imp.error) { fs.rmSync(scriptFile, { force: true }); return { ok: false, files: [], why: `could not run Godot (${bin}): ${imp.error.code || imp.error.message}`, log }; }
-  const runArgs = ['--path', proj, '--rendering-driver', process.env.STUDIO_GODOT_CAPTURE_DRIVER || 'opengl3', '--resolution', process.env.STUDIO_GODOT_CAPTURE_SIZE || '1280x720', '--script', scriptFile, '--', '--out', path.resolve(outDir), '--frames', String(frames), ...(cams.length ? ['--cams', cams.join(',')] : [])];
+  const runArgs = ['--path', proj, '--rendering-driver', 'opengl3', '--resolution', '1280x720', '--script', scriptFile, '--', '--out', path.resolve(outDir), '--frames', String(frames), ...(cams.length ? ['--cams', cams.join(',')] : [])];
   const needX = process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
   const r = needX && has('xvfb-run')
     ? spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1280x720x24', bin, ...runArgs], opts)
@@ -288,7 +288,7 @@ function rendererEnv(outDir, phase, env = process.env) {
 }
 
 /** Run the game's own capture command into outDir. Returns { ok, files, why, log } like captureGodot. */
-export function captureWithCommand(template, outDir, { cams = [], task = '', phase = '', timeoutMs = num(process.env.STUDIO_VISUAL_CAPTURE_TIMEOUT_MS, 300000) } = {}) {
+export function captureWithCommand(template, outDir, { cams = [], task = '', phase = '', timeoutMs = 300000 } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   for (const f of pngs(outDir)) fs.rmSync(path.join(outDir, f));
   const vals = { out: path.resolve(outDir), cams: cams.join(','), task, phase };

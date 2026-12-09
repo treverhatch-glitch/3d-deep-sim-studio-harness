@@ -183,7 +183,7 @@ export function landingRecheckEnv(root, taskId, rec, { preHead, incoming }) {
 
 /**
  * Run fn while holding <root>/.studio/locks/land.lock: only the final rebase check, the fast-forward and the board write go
- * in here (seconds), never the gates. A lock older than STUDIO_LAND_LOCK_STALE_MS (120 s) or held by a dead process is broken.
+ * in here (seconds), never the gates. A lock older than 120 s or held by a dead process is broken.
  * On Windows, creating or removing the lock file while another process does the opposite can fail with EPERM/EACCES/EBUSY;
  * that counts as busy and is retried with a short backoff. `busy` is for tests.
  */
@@ -191,7 +191,7 @@ const held = new Map();
 
 /**
  * Gate slots: heavy game checks take one of STUDIO_GATE_SLOTS (2; 0 = off) box-wide slots, .studio/locks/gate-slot-<n>.lock;
- * waiting never counts toward a gate's timeout. A slot of a dead process, or older than STUDIO_GATE_SLOT_STALE_MIN (120), is
+ * waiting never counts toward a gate's timeout. A slot of a dead process, or older than 120 min, is
  * taken over; after STUDIO_GATE_SLOT_WAIT_MIN (60) the gate runs anyway, with a note. STUDIO_GATE_PRIORITY=landing (task done)
  * leaves a gate-slot-landing-<pid>.wait marker; other runs leave a free slot to it. Running gates are never stopped.
  */
@@ -222,7 +222,7 @@ export function withGateSlot(root, label, fn, { log = () => {}, env = process.en
   if (!(n > 0)) return fn();
   const dir = path.join(root, '.studio', 'locks');
   fs.mkdirSync(dir, { recursive: true });
-  const staleMs = Number(env.STUDIO_GATE_SLOT_STALE_MIN ?? 120) * 60000;
+  const staleMs = 120 * 60000;
   const deadline = Date.now() + Number(env.STUDIO_GATE_SLOT_WAIT_MIN ?? 60) * 60000;
   const poll = Number(env.STUDIO_GATE_SLOT_POLL_MS ?? 1000);
   const landing = String(env.STUDIO_GATE_PRIORITY || '').toLowerCase() === 'landing';
@@ -271,14 +271,14 @@ export function withGateSlot(root, label, fn, { log = () => {}, env = process.en
   if (told || yielded) log(`[gate-slots] got a slot after ${Math.round((Date.now() - t0) / 1000)} s`);
   try { return fn(); } finally { try { fs.rmSync(mine, { force: true }); } catch {} }
 }
-export function withLandLock(root, fn, { waitMs = Number(process.env.STUDIO_LAND_LOCK_WAIT_MS || 180000), name = 'land', busy = busyCode } = {}) {
+export function withLandLock(root, fn, { waitMs = 180000, name = 'land', busy = busyCode } = {}) {
   // Re-entrant within one process (deliver → board write → writeNextQueue).
   const key = `${path.resolve(root)}|${name}`;
   if (held.get(key)) return fn();
   const dir = path.join(root, '.studio', 'locks');
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, `${name}.lock`);
-  const stale = Number(process.env.STUDIO_LAND_LOCK_STALE_MS || 120000);
+  const stale = 120000;
   const deadline = Date.now() + waitMs;
   let backoff = 10;
   for (;;) {

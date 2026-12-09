@@ -186,7 +186,7 @@ export function parseWindows(text) {
  * wait(ms), platform, arch, totalmem/freemem (fallbacks), now.
  */
 export function scanMachine({ root = MACHINE_ROOT, env = process.env, platform = process.platform, arch = process.arch, run = defaultRun, read = defaultRead, list = defaultList, statfs = (p) => fs.statfsSync(p), cpus = os.cpus, wait = sleepMs, totalmem = os.totalmem, freemem = os.freemem, now = Date.now() } = {}) {
-  const timeoutMs = Math.max(500, num(env.STUDIO_MACHINE_PROBE_TIMEOUT_MS, 15000));
+  const timeoutMs = Math.max(500, 15000);
   const errors = {};
   const probe = (field, fn) => { try { return fn(); } catch (e) { errors[field] = String(e?.message || e).slice(0, 200); return null; } };
   const call = (field, cmd, args) => { let r = null; try { r = run(cmd, args, { timeoutMs }); } catch (e) { r = { ok: false, why: `${cmd}: ${e.message}` }; } if (!r?.ok) { errors[field] = r?.why || `${cmd} failed`; return null; } return r.stdout; };
@@ -279,13 +279,13 @@ export function scanMachine({ root = MACHINE_ROOT, env = process.env, platform =
 
 /**
  * 3.41 (c) STUDIO_RIG_LIVE: memory only, read now from the scan's own source (Windows: the two memory CIM classes; Linux:
- * /proc/meminfo; macOS: vm_stat), one probe bounded by STUDIO_RIG_PROBE_MS (3000). { ram: { freeGb, commitUsedGb,
+ * /proc/meminfo; macOS: vm_stat), one probe bounded by 3000 ms. { ram: { freeGb, commitUsedGb,
  * commitLimitGb } } or { error }. Tests: STUDIO_TEST_LIVE_MEM (JSON ram, or "fail"); a STUDIO_TEST_MACHINE without it fails.
  */
 export function memNow({ env = process.env, platform = process.platform, run = defaultRun, read = defaultRead } = {}) {
   const t = env.STUDIO_TEST_LIVE_MEM;
   if (t || env.STUDIO_TEST_MACHINE) { try { const j = JSON.parse(t); if (j && Number.isFinite(j.freeGb)) return { ram: { commitUsedGb: null, commitLimitGb: null, ...j } }; } catch { /* below */ } return { error: 'the test probe failed' }; }
-  const timeoutMs = Math.max(200, num(env.STUDIO_RIG_PROBE_MS, 3000));
+  const timeoutMs = Math.max(200, 3000);
   try {
     if (platform === 'win32') {
       const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ["$ErrorActionPreference='SilentlyContinue'", '$o=@{}', ...WINDOWS_MEM, '$o | ConvertTo-Json -Depth 3 -Compress'].join('; ')], { timeoutMs });

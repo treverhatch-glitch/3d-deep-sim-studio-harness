@@ -138,10 +138,12 @@ export async function importManifest(manifestFile, { by, owner = '', pack = '' }
 }
 
 /** A design approved in the Asset studio (npm run art -- approve): recorded like a declaration, with who made it. */
-export function recordApproved({ file, by, licence, source = '', design, maker, author = '', generated = null, provisional = false }) {
+export function recordApproved({ file, by, licence, source = '', design, maker, author = '', generated = null, provisional = false, stagedAs = null }) {
   const abs = path.join(REPO_ROOT, file);
   if (!fs.existsSync(abs)) return { ok: false, message: `${file} is gone; propose it again.` };
   const m = readManifest();
+  // The factory's pending row for the staged file (3.60 b) becomes this row.
+  if (stagedAs) m.assets = m.assets.filter((a) => !(a.file === stagedAs && a.pending && a.file !== file));
   const existing = m.assets.find((a) => a.file === file);
   const id = existing?.id || `A-${String(m.assets.reduce((x, a) => Math.max(x, Number(a.id.slice(2))), 0) + 1).padStart(3, '0')}`;
   const entry = { ...entryFor(file, { id, owner: 'this studio', licence: licence || 'own work (made in this studio)', origin: source || `made by ${maker}`, by, author, madeBy: maker, generated, design }), ...(provisional ? { provisional: true } : {}) };
@@ -170,10 +172,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const r = await importManifest(a1, { by: flag('by') || '', owner: flag('owner') || '', pack: flag('pack') || '' });
     console.log(`Recorded ${r.done.length} file(s)${r.done.length ? `: ${r.done.join(', ')}` : ''}.`);
     if (!r.ok) fail(r.message);
-  } else if (['review', 'reviews'].includes(cmd)) {
-    // 2.70.0 (v): the review of an asset's previews, in its own process (it imports task.mjs, which imports it).
+  } else if (['review', 'reviews', 'make', 'look', 'spec', 'target'].includes(cmd)) {
+    // The review (2.70.0 v), the factory (3.60 b) and the target (3.60 d) in their own process (they import task.mjs).
     const { spawnSync } = await import('node:child_process');
-    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./asset-review.mjs', import.meta.url)), ...argv], { windowsHide: true, stdio: 'inherit' });
+    const mod = { review: './asset-review.mjs', reviews: './asset-review.mjs', target: './asset-target.mjs' }[cmd] || './asset-factory.mjs';
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL(mod, import.meta.url)), ...argv], { windowsHide: true, stdio: 'inherit' });
     process.exit(r.status ?? 1);
   } else {
     const m = readManifest();

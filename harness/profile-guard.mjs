@@ -4,7 +4,7 @@
  *   - the profile is read from STUDIO_<ROLE>_PROFILE, or the launch command (`-p <name>` / `--profile <name>` /
  *     `--profile=<name>`; for claude, agy, cursor's agent, grok, gemini and codex only --profile, since -p is --print),
  *     else "default";
- *   - a Producer, Director or planner never starts on a profile in STUDIO_SHARED_PROFILES or STUDIO_BUILDER_PROFILES,
+ *   - a Producer, Director or planner never starts on a profile in STUDIO_SHARED_PROFILES,
  *     nor one a running builder uses (only once profiles are set up);
  *   - a profile never runs more than STUDIO_PROFILE_MAX_SESSIONS (default: no limit) sessions at once;
  *     STUDIO_PROFILE_<NAME>_MAX overrides it per profile.
@@ -32,7 +32,7 @@ export function profileOf(role, cmd = '', env = process.env) {
 
 /** Has this studio set up account profiles at all? Without any, every session shares one account ("default"). */
 export function profilesConfigured(env = process.env) {
-  return Object.keys(env).some((k) => /^STUDIO_[A-Z0-9_]+_PROFILE$/.test(k) && env[k]) || Boolean(String(env.STUDIO_SHARED_PROFILES || '').trim() || String(env.STUDIO_BUILDER_PROFILES || '').trim());
+  return Object.keys(env).some((k) => /^STUDIO_[A-Z0-9_]+_PROFILE$/.test(k) && env[k]) || Boolean(String(env.STUDIO_SHARED_PROFILES || '').trim());
 }
 
 /** Pure: may this role start on this profile, given the running sessions ({ role, profile }) */
@@ -40,7 +40,7 @@ export function profileGuard({ role, profile, running = [], env = process.env })
   const r = String(role || '').toLowerCase();
   const on = running.filter((s) => (s.profile || 'default') === profile);
   if (PLANNING_ROLES.has(r)) {
-    const shared = new Set([...list(env.STUDIO_SHARED_PROFILES), ...list(env.STUDIO_BUILDER_PROFILES)]);
+    const shared = new Set(list(env.STUDIO_SHARED_PROFILES));
     if (shared.has(profile)) return { ok: false, why: `the ${r} never runs on the shared builder profile "${profile}"; give it its own (STUDIO_${key(r)}_PROFILE)` };
     // 2.58.3 (P-069): with no profiles set up there is only the one account, so "a builder is on it" can't be avoided;
     // refusing would only starve planning (the Producer and Director were refused 62 times in one run).

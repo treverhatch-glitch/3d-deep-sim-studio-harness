@@ -2,7 +2,7 @@
 // 2.30g: PreToolUse hook. Reads of generated folders (node_modules, build, dist, .godot, .import) are
 // denied before they cost tokens; the reason names the cheaper lookup. STUDIO_GUARD_PATHS=off disables.
 import path from 'node:path';
-import { holdoutDir, isBuilderSession } from '../../harness/holdout-dir.mjs';
+import { blueStateDenied, holdoutDir, isBuilderSession } from '../../harness/holdout-dir.mjs';
 const DENIED = /(^|[\/\\])(node_modules|build|dist|\.godot|\.import)([\/\\]|$)/;
 const READERS = /^(cat|head|tail|less|more|grep|rg|find|ls|tree|wc|sed|awk|cp|mv|base64|xxd|od|strings|source|\.)$/;
 
@@ -41,6 +41,8 @@ function holdoutHit(tool, input, env, start) {
 export function decide(tool, input, env = process.env, start = env.CLAUDE_PROJECT_DIR || process.cwd()) {
   const ho = holdoutHit(tool, input, env, start);
   if (ho) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'The held-out check cases are hidden from builders on purpose; they run at the merge train and a failure there names only the case id and note. Do not read, list or guess them (docs/HOLDOUT.md).' } };
+  // 3.60 (a): a blue playtester reads no playthrough state (the dumps, saves, track); a path deny (docs/PLAYTHROUGH.md).
+  if (blueStateDenied(tool === 'Bash' ? String(input?.command || '') : targets(tool, input).join('\n'), start, env)) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'You are playing a blue playthrough: you play from the screen only and do not read the game state (.studio/playthroughs/*/state/). Use what the game shows: npm run playthrough -- do <id> ui | shot.' } };
   const secret = targets(tool, input).find((p) => SECRET.test(p));
   if (secret) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${secret} holds keys or tokens; agents never read it. If a command needs a setting from it, the launcher passes that setting in the environment (STUDIO_<ROLE>_ENV).` } };
   const hit = targets(tool, input).find((p) => DENIED.test(p));

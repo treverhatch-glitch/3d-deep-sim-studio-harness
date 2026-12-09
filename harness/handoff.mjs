@@ -329,7 +329,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       fs.mkdirSync(path.join(STUDIO_STATE_DIR, 'briefs'), { recursive: true });
       fs.writeFileSync(path.join(STUDIO_STATE_DIR, 'briefs', 'producer.md'), md);
       // 2.30c (#4): the printed briefing is at most 3k characters, cut at a line; the full one is saved.
-      const full = cmd === '--full' || process.env.STUDIO_HANDOFF_FULL === '1';
+      const full = cmd === '--full';
       console.log(full ? md : shortHandoff(md));
       console.log('Saved to .studio/briefs/producer.md');
     }

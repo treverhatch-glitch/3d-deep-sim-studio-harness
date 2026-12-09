@@ -53,7 +53,7 @@ Read `studio/CURRENT_TASK.md`; a clear next step in `IN_PROGRESS` is yours. If i
   `npm run task -- unblock <ID>` clears a park, a tripped breaker or a time block (`task block <ID> --until <time>`, 2.90). A task
   whose title names line ranges (`path/sim.ts:120-340`, `#L120-L340`; also in `--scope`, `--paths` or its lane) gets them first in
   its focus brief, with the instruction to read only those lines (2.90). A task whose `--after` dependency is done but has commits on its lane branch (`.studio/lane-branches.json`) not on main waits,
-  unless it landed another way (a landing record in the last 20000 events, older ones too up to `STUDIO_DEP_HISTORY_MB`, 200; a done
+  unless it landed another way (a landing record in the last 20000 events, older ones too up to 200 MB; a done
   rescue; a branch adding nothing to main). `STUDIO_DEP_LANDED_EVIDENCE=off`: only the window's own record counts.
 - **Non-code tasks** (direction, review, docs, research, study; changes all Markdown or under `studio/`, `docs/`, `.studio/`) skip
   the game suite at `task done` (2.78.2).
@@ -67,8 +67,8 @@ Shared state (`studio/NEXT.md`, `studio/DONE.md`, `studio/task-holds.json`, `.st
 written to a temp file and renamed (`harness/fsafe.mjs`), and every board and holds change runs under a short lock
 (`.studio/locks/board.mutex`, `holds.mutex`). Never hand-edit these files while agents run; use `npm run task`.
 
-- **Locks**: a dead holder's lock is broken at once, another machine's after 10 s, a live holder's after 10 min
-  (`STUDIO_STATE_LOCK_LIVE_MAX_MS`); waiters give up after 15 s ("run the command again"). The land lock (`.studio/locks/land.lock`)
+- **Locks**: a dead holder's lock is broken at once, another machine's after 10 s, a live holder's after 10 min;
+  waiters give up after 15 s ("run the command again"). The land lock (`.studio/locks/land.lock`)
   retries on Windows EPERM/EACCES/EBUSY.
 - **Unreadable claim file**: "claimed (lock being written)" for `STUDIO_BROKEN_LOCK_GRACE_SEC` (10 s), then moved to
   `.studio/locks/broken/` (kept). Folder claims ignore case. An unreadable `STOP.json` counts as stopped; `npm run task -- resume
@@ -95,7 +95,7 @@ whose declared `paths` the incoming files touch re-run.
   `golden:<file>`, `<gate>:<file>`, else the gate id (`meta.subIds`).
 - **Timeout-only reds** (`harness/timeout-rerun.mjs`): a game-check red whose ONLY failures are per-test timeouts re-runs those files
   once alone at low load; all green counts green, each labelled `timeout-flake` (`.studio/flakes.jsonl`), the lane not blamed. A file
-  red alone, a mixed red, or more files than `STUDIO_FLAKE_MAX_FILES`: a real red. `STUDIO_TIMEOUT_RERUN=off` disables it.
+  red alone, a mixed red, or more than 5 files: a real red. `STUDIO_TIMEOUT_RERUN=off` disables it.
 - **Gates by track** (2.84, `harness/gate-tracks.mjs`): gates run for the engine a task is on. A verify covers the tracks of the
   lane's changed paths plus the track of its task (`STUDIO_VERIFY_TASKS`, a comma list of task ids the merge train sets to its batch;
   else `STUDIO_JOB_TASK`; else the one task the owner holds). Gates on other tracks are not run, and the summary names them: "not run
@@ -219,7 +219,7 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
   (unset: on when the manifest declares `related`).
 - **Slow tier**: checks and test globs the game marks slow stay out of verifies and trains; `npm run gates -- --tier slow` runs only
   them on main; the supervisor runs it daily at `STUDIO_SLOW_HOUR` (local hour, 3; `off`). One bug task per new failure (at most
-  `STUDIO_SLOW_MAX_TASKS`, 10, per run). Landing never waits for it.
+  10 per run). Landing never waits for it.
 - **Chain tails** (`harness/train-tail.mjs`, `STUDIO_TRAIN_CHAIN_TAIL`, default on): for a stacked chain (`--after` / `task block
   --until`) or a `Pin-Moves:` lane, the train runs the chain's touched tests before its verify. Red and not fixed by a pin refresh: ONE
   P0 builder task "Bug: chain tail for <lanes>: <tests> fail only on the combined chain" (`studio/handoffs/<ID>.md`; one per signature,
@@ -252,7 +252,7 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
   whose only red parts are listed tests in files none of its lanes change re-runs them on main's tip alone: still red, it lands and
   reports them; green, they clear. A test a lane changed is never excused.
 - **Flake triager** (`harness/flakes.mjs`; `STUDIO_FLAKE_TRIAGE=off` turns it off): each failing test file (at most
-  `STUDIO_FLAKE_MAX_FILES`, 5; once per train) runs ALONE on the same tree: fails `real`; passes with a test-randomness finding
+  5; once per train) runs ALONE on the same tree: fails `real`; passes with a test-randomness finding
   (`harness/test-rng.mjs`) `seed-flake`; passes, and again with one worker `load-flake`; passes then fails `intermittent`. Labels go to
   `.studio/flakes.jsonl` and change nothing except `load-sensitive` and `port-collision`; the triage stops at the first `real`. Failing
   files run TOGETHER by default (`STUDIO_FLAKE_TOGETHER=off`: one at a time).
@@ -260,7 +260,7 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
     live session in `STUDIO_QUIET_BUSY_ROLES`, default `engine-porter,engine-worker`, `off`: none; `harness/flake-quiet.mjs`), waiting up
     to `STUDIO_FLAKE_QUIET_WAIT_MIN` (10): fails again `real`; passes `load-sensitive` (`.studio/load-sensitive.json`; never quarantined).
     A train whose red is ONLY load-sensitive files lands and reports them. A file with at least `STUDIO_LOAD_SENSITIVE_TRUST` (2;
-    `0`/`off`: never) quiet-confirmed labels within `STUDIO_FLAKE_WINDOW_DAYS` (7) and no `real` since skips the quiet wait.
+    `0`/`off`: never) quiet-confirmed labels within 7 days and no `real` since skips the quiet wait.
   - The quiet re-run holds new non-landing heavy work back (`.studio/locks/machine-heavy-quiet-hold-<pid>.json`), at most
     `STUDIO_FLAKE_HOLD_MIN` (default quiet wait + `STUDIO_FLAKE_WAIT_MIN` + `STUDIO_GAME_GATE_TIMEOUT_MS`, 30; `0`/`off`: none); running
     verifies are never stopped (the marker tagged `-chain-breaker` is the Line Producer's, `docs/LINE-PRODUCER.md`). Each alone-run waits
@@ -282,7 +282,7 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
   `studio/game.json`, gates, keys, code, goldens) or a pin-refresh train verifies again.
 - **Non-code commits only** (`harness/train.mjs nonCodeReaders`, `harness/check-reads.mjs`): if no file in main's new commits has a
   reader among the checks, the train lands its tree and merges them on top without a new verify, only if the merge is clean and the
-  secrets check is green. Any doubt, or over `STUDIO_TRAIN_LAND_OVER_NONCODE_MAX` (200) commits: verify again. The docs check skips
+  secrets check is green. Any doubt, or over 200 commits: verify again. The docs check skips
   `studio/producer/`, `studio/reviews/`, `studio/handoffs/`, `studio/notes/`.
 - **Pipelined trains** (2.77.0, `harness/train-pipeline.mjs`): while train A verifies, ONE speculative train B verifies A's tree + the
   next ready lanes in its own copy (`node harness/train-daemon.mjs run-next <A>`, `.studio/locks/train-next.lock`) and lands right
@@ -293,7 +293,7 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
   started (the daemon does); a red re-check of main on another harness is "not run": nobody blamed or handed back.
   `STUDIO_TRAIN_HARNESS_GUARD=off`.
 - **Death and stall** (`harness/train-life.mjs`, `harness/train-watch.mjs`): each train writes `.studio/train/<id>/life.json` and a 30 s
-  heartbeat; the reaper records a dead one when its process is gone or the heartbeat is older than `STUDIO_TRAIN_DEAD_MIN` (30).
+  heartbeat; the reaper records a dead one when its process is gone or the heartbeat is older than 30 min.
   `status.json` unchanged for `STUDIO_TRAIN_STALL_MIN` (90; `0`/`off`: no watch) while it works (a wait in the `machine:heavy` queue,
   bounded by `STUDIO_HEAVY_WAIT_MIN`, counts as moving) stops its children; still not moving `STUDIO_TRAIN_STALL_GRACE_S` (300) later:
   the process is ended. Neither hands anyone back; lanes keep their place (a second death or stall at the same head: held for the
@@ -304,7 +304,7 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
 - **After a landing** (`harness/landing-build.mjs`): ONE low-priority `build-clip` job saves landed main as a playable build
   (`npm run play`, `docs/ARCADE.md`) and records a clip (`qa/clip.mjs`); skipped with no browser build, for the template, or
   `STUDIO_LANDING_BUILD=off`. `STUDIO_LANDING_CLIP_SECONDS` (15), `STUDIO_LANDING_CLIP_CMD` (`{seconds}`, `{name}`),
-  `STUDIO_LANDING_CLIP_TIMEOUT_MIN` (10). `node harness/landing-build.mjs status`.
+  a clip limit of 10 minutes. `node harness/landing-build.mjs status`.
 
 ### The queue core in shadow (3.40)
 
@@ -392,7 +392,7 @@ harness/heavy.mjs stop [--label <x> | --all] --by <name>` kills a holder's tree 
   other fixed-claim jobs share Unity/art's rank). `node harness/rig-budget.mjs [--json]` lists what runs, with an `artBake` share.
 - **Limits**: RAM = free memory less `STUDIO_RESERVE_RAM_GB` (4 GB or 10% of RAM, the larger) and claims since the scan; GPU = the
   largest GPU's free VRAM less `STUDIO_GPU_RESERVE_GB` (2.5 when it drives the display); CPU = claimed threads within
-  `STUDIO_CPU_OVERCOMMIT` (1.5) x cores; slots = `STUDIO_HEAVY_SLOTS` (default from the scan, 1 to 6; `0`: lock off; waiters also read
+  1.5 x cores; slots = `STUDIO_HEAVY_SLOTS` (default from the scan, 1 to 6; `0`: lock off; waiters also read
   the main checkout's `.env`, lower wins, `STUDIO_HEAVY_SLOTS_LIVE=off`: own value only). A job that doesn't fit waits (landings first),
   says why, and fails after `STUDIO_HEAVY_WAIT_MIN` (60); a claim bigger than the budget runs alone. An engine land takes the engine line
   (`STUDIO_ENGINE_SLOTS`), not a slot. No scan, a scan older than `STUDIO_MACHINE_MAX_AGE_MIN` (15), or `STUDIO_MACHINE_SCAN=off`: one
@@ -404,7 +404,7 @@ harness/heavy.mjs stop [--label <x> | --all] --by <name>` kills a holder's tree 
   `STUDIO_HEAVY_MAX_BLENDER`; `0`/`off`: no cap). `STUDIO_HEAVY_MAX_VERIFY` caps game verifies (unset: none; `3` suits a PC that also
   runs Unity gates). `STUDIO_GATE_SLOTS` (2) is how many heavy game checks run at once; a landing's checks go first.
 - **Train priority**: while the daemon finds no room for a verify, `.studio/locks/machine-heavy-train-wait.json` keeps builder verifies
-  from taking a freed slot, at most `STUDIO_TRAIN_SLOT_PRIORITY_MIN` (15; `0`/`off`: none) at a time; it is fresh for 3 x
+  from taking a freed slot, at most 15 minutes at a time; it is fresh for 3 x
   `STUDIO_SUPERVISOR_SEC` (at least 5 min).
 - **Timeouts**: a game check's timeout (`STUDIO_GAME_GATE_TIMEOUT_MS`, 600 s) is stretched up to 3 times for load, never shortened;
   without a load average (Windows) a CPU-busy sample over `STUDIO_CPU_BUSY_THRESHOLD` (0.6) counts; never below

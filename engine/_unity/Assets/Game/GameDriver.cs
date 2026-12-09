@@ -16,7 +16,7 @@ namespace Studio.Game
     // Under Studio.Game the bare name "Sim" is the namespace Studio.Sim, not the class in it: the alias makes it the class.
     using Sim = global::Studio.Sim.Sim;
 
-    public sealed class GameDriver : MonoBehaviour
+    public sealed partial class GameDriver : MonoBehaviour
     {
         public const float TickSeconds = 0.05f; // 20 ticks a second
         public static GameDriver Instance { get; private set; }
@@ -50,6 +50,7 @@ namespace Studio.Game
             buyKey.performed += _ => Buy();
             buyKey.Enable();
             BuildScene();
+            StudioBridge.Register(this); // the playthrough bridge reads the sim through GameDriver.Bridge.cs
         }
 
         void OnDestroy()
@@ -58,6 +59,7 @@ namespace Studio.Game
             buyKey?.Dispose();
             foreach (var go in owned) if (go != null) Destroy(go);
             foreach (var go in views.Values) if (go != null) Destroy(go);
+            StudioBridge.Unregister(this);
             if (Instance == this) Instance = null;
         }
 
@@ -125,7 +127,7 @@ namespace Studio.Game
 
             hud = NewText(canvasGo.transform, font, new Vector2(16, -16), new Vector2(900, 32));
 
-            var buttonGo = new GameObject("Buy", typeof(RectTransform), typeof(Image), typeof(Button));
+            var buttonGo = new GameObject("Buy", typeof(RectTransform), typeof(Image), typeof(Button), typeof(StudioPlainImage));
             buttonGo.transform.SetParent(canvasGo.transform, false);
             var rt = (RectTransform)buttonGo.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0, 1);

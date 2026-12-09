@@ -15,7 +15,7 @@ preferredChain:
 Generate clean, low-poly, PBR-ready `.glb` 3D assets and instanced scene props without bloating draw calls or breaking the graphics/simulation boundary (`studio/rules/graphics-sim-boundary.md`).
 
 ## Operating Rules
-1. **Headless `bpy` First**: Prefer deterministic Python scripts via `tools/blender/generate_glb.py` (`crate`, `cone`, `vehicle`, `beacon`, `hangar`) exported to `public/assets/*.glb`.
+1. **Factory first**: a headless `bpy` script run by `npm run asset -- make` (loop: `studio/skills/art.md`; starters: `tools/blender/generate_glb.py`).
 2. **See & Act via `blender-orchestrator`**: When interactive scene layout or AI mesh refinement is needed, connect to `mlolson/blender-orchestrator` (`docs/BLENDER-ORCHESTRATOR.md`) to inspect the Blender scene graph, run `bpy` snippets, and verify bounding boxes before exporting.
 3. **Strict Renderer Budget**: Keep individual prop meshes under `2,500` triangles and share materials so `THREE.InstancedMesh` can batch 1,000+ instances in a single draw call.
 4. **Zero Sim Coupling**: no `.glb` loaders or `three` inside `src/sim/`: the sim has to run headless and replay from a seed.
