@@ -93,11 +93,11 @@ export async function addToVault({ file, name, tags = [], style = '', by = '', r
   let size = null;
   let triangles = null;
   if (/\.(glb|gltf)$/i.test(abs)) {
-    const { gltfInfo } = await import('./asset-gate.mjs');
+    const { geometryReport } = await import('./asset-shape.mjs');
     try {
-      const info = gltfInfo(fs.readFileSync(abs), path.extname(abs).toLowerCase());
-      if (info.bbox) size = { w: info.bbox.size[0], d: info.bbox.size[2], h: info.bbox.size[1] };
-      triangles = info.lods[0] ?? null;
+      const g = geometryReport(fs.readFileSync(abs), path.extname(abs).toLowerCase());
+      if (g.dims) size = { w: g.dims.width, d: g.dims.length, h: g.dims.height };
+      triangles = g.lods[0] ?? null;
     } catch { /* not a readable glTF: kept without size */ }
   }
   const game = readJson(path.join(root, 'studio', 'game.json'))?.name || path.basename(root);
