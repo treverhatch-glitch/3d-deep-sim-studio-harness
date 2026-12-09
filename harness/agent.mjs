@@ -45,7 +45,7 @@ import { mainRoot, laneWantsCopy, lanelessWantsCopy, laneShareDirs, createLaneCo
 import { effectiveMode, AUTOSTART_OFF } from './mode.mjs';
 import { ownerOnlyStep } from './owner-only.mjs';
 import { markExhausted, markText, reachedModel, quotaKeyFor, toolNamed, weightedTokens, dailyCap, QUOTA_ERROR, customKey } from './budget.mjs';
-import { sessionLimits, sessionProgress, heartbeatCheck, newRedCheck, sessionCapped, readFlag, clearFlag, HANDOFF_TEMPLATE } from './session-cap.mjs';
+import { taskTune } from './task-tune.mjs'; import { sessionLimits, sessionProgress, heartbeatCheck, newRedCheck, sessionCapped, readFlag, clearFlag, HANDOFF_TEMPLATE } from './session-cap.mjs';
 import { stopIfOverBudget } from './task-budget.mjs';
 import { agentEnv, nimKeyMissing, nimModel, NIM_DEFAULT_MODEL, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './agent-env.mjs';
 import { aiderProgram, writeAiderIgnore, excludeAiderFiles } from './aider-launch.mjs';
@@ -1190,8 +1190,8 @@ function namedOfTask(id) {
 /** Run one agent to the end, with heartbeats. Resolves with the cleanup result. */
 export async function runAgent({ role, agent, tool, model, fallback = [], task = null, lane = null, oneTask = false, division = null, note = '', by = null, refreshes = 0, reuseCopy = null, agyOneTurn = false }) {
   const opts2 = { refreshes };
-  if (tool === 'nim') model = nimModel(model);
-  if (tool === 'vertex') model = vertexModel(model);
+  const tune = taskTune(task, { tool, model, agent, role }); model = tune.model || model; // 3.51 (e): the task's own (task-tune.mjs)
+  if (tool === 'nim') model = nimModel(model); else if (tool === 'vertex') model = vertexModel(model);
   { const reg = registeredTool(tool); if (reg && !process.env[`STUDIO_TOOL_${roleKey(tool)}_CMD`] && !reg.roles.includes(String(role).toLowerCase())) return { ok: false, skipped: true, message: `Not started: ${tool} (studio/tools.json) runs ${reg.roles.join(', ')} sessions, not ${role}.` }; }
   { const st = launchStop({ role, tool, model, agent, task }); if (st) return { ok: false, skipped: true, message: `Not started: budget stop (${st.why}).` }; }
   // A task that used its own budget (harness/task-budget.mjs) gets no new session, refresh or failover.
@@ -1351,7 +1351,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const file = path.join(STUDIO_STATE_DIR, 'kickoff', `${agent}.md`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, prompt);
-  const effort = { 'every-build': 'high', systems: 'medium' }[effectiveMode().review] || null;
+  const effort = tune.effort; // the task's own; none: no flag, the model's default (not one level from the review mode)
   // aider sessions (nim, aider): the aider to start (STUDIO_AIDER_CMD, .studio/aider-venv, PATH; the preflight below says why when
   // there is none), the agent's .aiderignore and the task's brief as --read; in a lane copy aider's own .aider* files are kept out of the lane's change.
   const aiderRun = !custom && (tool === 'nim' || tool === 'aider' || tool === 'vertex');

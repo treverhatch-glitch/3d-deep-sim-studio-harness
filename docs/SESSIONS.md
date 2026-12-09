@@ -61,6 +61,12 @@ The studio's files are the memory, not the chat.
   idle-turns rule is unchanged. `agent.refresh.decided` carries the start, the threshold, the reading, whether it has
   worked and its first reading. A studio's own `STUDIO_REFRESH_HANDOFF_PCT` keeps working with the new meaning: 85 is
   now 85 % of the room left after the start (a start of 140k of 200k hands off at 191k), not 85 % of the window.
+- **Effort and model belong to the task (3.51).** `npm run task -- add "…" --effort low|medium|high --model <id>`
+  keeps them on the task; `npm run task -- set <ID> --effort … --model … --by <name>` changes them later (`none` clears
+  one; whoever may set a lane may set these). A claude launch passes the task's effort, and no `--effort` flag at all
+  when the task has none (the model's own default; before 3.51 the review mode set one level for every role). The
+  task's model is used only when it fits the tool the session runs on (a Claude model on claude, a Gemini model on
+  agy or vertex, and so on). One `agent.task_tune` event says what was used (`harness/task-tune.mjs`).
 - **A capped session says so (3.51).** A session that ends at the turn ceiling (its stream says `error_max_turns`, or
   its turns reached `STUDIO_SESSION_CEILING_TURNS`) ends with status `warn` and `meta.capped: true` on
   `agent.session.end`; it is still a refresh, not a failure (`harness/session-cap.mjs` `sessionCapped`).
