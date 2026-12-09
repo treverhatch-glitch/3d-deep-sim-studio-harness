@@ -28,6 +28,8 @@ namespace Studio.Game
         /// <param name="file">The save file's full path, which the harness copies into the playthrough's record.</param>
         string Save(string slot, out string file);
         string Load(string slot);
+        /// <summary>Load a save file by its path (-studioBridgeSave, or a save the harness kept): what Save answered for a slot.</summary>
+        string LoadFile(string file);
     }
 
     /// <summary>Red mode's act: one named game action. Returns null when it was taken, else why not.</summary>

@@ -13,9 +13,10 @@ import { REPO_ROOT } from './event.mjs';
 import { readJson, sleepMs } from './fsafe.mjs';
 import { enginesConfig } from './engine-tracks.mjs';
 import { isObj, realOrResolved } from './helpers.mjs';
+import { loadWire } from './playthrough-wire-list.mjs';
 
 export const CONFIG_REL = 'studio/playthrough.json';
-export const RED_ONLY = ['state', 'act', 'eval'];
+export const WIRE = loadWire();
 export const INPUTS = ['press', 'click', 'key', 'drag', 'scroll'];
 export const BLUE_SPEED_MAX = 3;
 const DEFAULTS = {
@@ -50,9 +51,10 @@ export function gateFolderRefusal(cfg, root = REPO_ROOT) {
 }
 
 /** Why the harness will not send this command for this run, or '' (the caps rule, then the persona rules). */
-export function refusal(cmd, args, { caps = [], persona = 'blue' } = {}) {
+export function refusal(cmd, args, { caps = [], persona = 'blue', wire = WIRE } = {}) {
+  if (!wire.commands.includes(cmd)) return `"${cmd}" is not a command of the wire (${wire.commands.join(', ')}).`;
   if (persona === 'blue'
-    && RED_ONLY.includes(cmd)) return `A blue run plays from the screen only: ${cmd} is for red runs. Use press, click, key, wait` +
+    && wire.redOnly.includes(cmd)) return `A blue run plays from the screen only: ${cmd} is for red runs. Use press, click, key, wait` +
       ` and what you see.`;
   if (persona === 'blue' && cmd === 'speed'
     && Number(args?.x) > BLUE_SPEED_MAX) return `A blue run keeps the speed at ${BLUE_SPEED_MAX} or under (motion and confusion` +

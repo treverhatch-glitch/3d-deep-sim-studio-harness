@@ -68,8 +68,13 @@ namespace Studio.Game
         string IStudioSaveHooks.Load(string slot)
         {
             var file = SavePath(slot);
-            if (!File.Exists(file)) return $"no save in slot {slot}";
-            if (!(StudioJson.Parse(File.ReadAllText(file)) is Dictionary<string, object> o)) return $"the save in slot {slot} is not an object";
+            return File.Exists(file) ? ((IStudioSaveHooks)this).LoadFile(file) : $"no save in slot {slot}";
+        }
+
+        string IStudioSaveHooks.LoadFile(string file)
+        {
+            if (!File.Exists(file)) return $"no save file {file}";
+            if (!(StudioJson.Parse(File.ReadAllText(file)) is Dictionary<string, object> o)) return $"the save {file} is not an object";
             var loaded = ReadSim(o);
             State = loaded;
             asked = I(o, "asked");

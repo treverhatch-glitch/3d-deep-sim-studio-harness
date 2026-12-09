@@ -1,0 +1,24 @@
+{
+  "why": "The playthrough wire's commands, in one place: the harness (playthrough-wire.mjs), the stand-in bridge and scripts/unity-bridge-check.mjs read this list; nothing keeps a copy. red: only a red run sends it. unity: the Unity template answers it.",
+  "commands": [
+    { "name": "ping", "unity": true },
+    { "name": "ui", "unity": true },
+    { "name": "shot", "unity": true },
+    { "name": "burst", "unity": true },
+    { "name": "press", "unity": true },
+    { "name": "click", "unity": true },
+    { "name": "key", "unity": true },
+    { "name": "wait", "unity": true },
+    { "name": "dump", "unity": true },
+    { "name": "save", "unity": true },
+    { "name": "load", "unity": true },
+    { "name": "speed", "unity": true },
+    { "name": "resize", "unity": true },
+    { "name": "quit", "unity": true },
+    { "name": "drag" },
+    { "name": "scroll" },
+    { "name": "state", "red": true, "unity": true },
+    { "name": "act", "red": true, "unity": true },
+    { "name": "eval", "red": true }
+  ]
+}

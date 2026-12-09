@@ -24,8 +24,16 @@ export function flatDiff(a, b, at = '', out = []) {
   return out;
 }
 
-/** Four pictures on one 2x2 sheet (each scaled to the first one's size, a missing one left dark). */
-export function sheet2x2(files, outFile) {
+const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111',
+  '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
+/** The digits of a whole number as 3x5 pixels from (x, y), each lit pixel given to put(x, y). */
+function digits(n, x, y, put) {
+  String(n).split('').forEach((d, j) => { const g = DIGITS[Number(d)] || ''; for (let i = 0; i < 15;
+    i++) if (g[i] === '1') put(x + j * 4 + (i % 3), y + Math.floor(i / 3)); });
+}
+
+/** Four pictures on one 2x2 sheet (each scaled to the first one's size, a missing one left dark); labels[k]: a number in its corner. */
+export function sheet2x2(files, outFile, labels = []) {
   const imgs = files.map(loadPng);
   const first = imgs.find(Boolean);
   if (!first) return null;
@@ -41,14 +49,16 @@ export function sheet2x2(files, outFile) {
       const s = (sy * img.width + sx) * 4; const d = ((oy + y) * W + ox + x) * 4;
       for (let c = 0; c < 4; c++) rgba[d + c] = img.rgba[s + c];
     }
+    if (!Number.isFinite(labels[k])) return;
+    const put = (x, y, v) => { const i = (y * W + x) * 4; if (x >= 0 && y >= 0 && x < W && y < H) rgba.fill(v, i, i + 3); };
+    for (let y = 0; y < 7; y++) for (let x = 0; x < String(labels[k]).length * 4 + 3; x++) put(ox + 1 + x, oy + 1 + y, 0);
+    digits(labels[k], ox + 3, oy + 2, (x, y) => put(x, y, 255));
   });
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, encodePng({ width: W, height: H, rgba }));
   return outFile;
 }
 
-const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111',
-  '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
 /** Numbered boxes from screenRect on a copy of a shot: som-debug.png. [{ n, id }] or null. */
 export function markShot(shot, dump, outFile) {
   const img = loadPng(shot);
@@ -61,8 +71,7 @@ export function markShot(shot, dump, outFile) {
     const [x0, y0, bw, bh] = e.screenRect.map(Math.round);
     for (let x = x0 - 1; x <= x0 + bw; x++) { put(x, y0 - 1); put(x, y0 + bh); }
     for (let y = y0 - 1; y <= y0 + bh; y++) { put(x0 - 1, y); put(x0 + bw, y); }
-    String(k + 1).split('').forEach((d, j) => { const g = DIGITS[Number(d)]; for (let i = 0; i < 15;
-      i++) if (g[i] === '1') put(x0 + j * 4 + (i % 3), y0 - 7 + Math.floor(i / 3)); });
+    digits(k + 1, x0, y0 - 7, put);
     legend.push({ n: k + 1, id: e.id });
   });
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -115,8 +124,11 @@ export function watch(id, { finding = null, burst = null } = {}) {
   if (burst && !b) return { error: `No burst near step ${n}: do <id> burst first (the bridge must list it).` };
   const files = b ? b.burst.slice(0, 4).map((f) => path.join(R.runDir(id), f)) : [n - 1, n, n + 1, n + 2].map((k) => shotOf(id, k)
     || shotOf(id, Math.min(n, last)));
+  const ticks = b?.burstTicks?.slice(0, 4) || [];
   const out = path.join(R.runDir(id), 'watch', `${f ? f.fid : `step-${n}`}-2x2.png`);
-  return sheet2x2(files, out) ? { file: out, paths: files.filter(Boolean) } : { error: 'No shots to show.' };
+  if (!sheet2x2(files, out, ticks)) return { error: 'No shots to show.' };
+  if (ticks.length) writeJson(out.replace(/\.png$/, '.json'), { step: b.n, ticks });
+  return { file: out, paths: files.filter(Boolean), ticks };
 }
 
 /** The step a judge's remark at `sec` seconds of the clip points to (the clip shows each step's shot for 1/fps s). */

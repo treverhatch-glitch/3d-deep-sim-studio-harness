@@ -23,6 +23,8 @@ export function openSession(cfg, { box, seed, start, save = '', label, by }) {
   if (l.error) return { error: l.error };
   const ping = pingUntil(box, cfg);
   if (!ping.ok) { stopJob(l.job, by); return { error: ping.error }; }
+  if (save && ping.saveLoaded !== true) { stopJob(l.job, by); return { error: `The game did not load the save ${save}${ping.saveError
+    ? `: ${ping.saveError}` : ' (its ping does not say saveLoaded)'}.` }; }
   return { box, job: l.job, ping };
 }
 
@@ -105,7 +107,8 @@ function oneStep(m, cfg, track, { cmd, args, expect, by }) {
   const step = R.appendStep(m.id, { tick, clock, cmd, args, expect: expect
     || null, by, ok: a.ok !== false, ...(a.ok === false ? { error: a.error } : {}),
     answer: R.digest(a), shot: o.shotPath ? `shots/${n}.png` : null, ...(cmd === 'burst' && a.ok ? { burst: (a.files
-      || []).map((f) => path.relative(R.runDir(m.id), f).split(path.sep).join('/')) } : {}), ui: R.digest(o.ui),
+      || []).map((f) => path.relative(R.runDir(m.id), f).split(path.sep).join('/')),
+        ...(Array.isArray(a.ticks) ? { burstTicks: a.ticks } : {}) } : {}), ui: R.digest(o.ui),
         state: R.stateDigest(o.dump), skipped });
   const made = findings.map((f) => addFinding(m, { ...f, by: 'harness' }, step));
   return { step, answer: a, made, dump: o.dump };

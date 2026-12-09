@@ -31,8 +31,15 @@ export const newId = () => `pt-${stampId()}-${crypto.randomBytes(3).toString('he
 export const digest = (v) => (v === null || v === undefined ? null : crypto.createHash('sha256').update(canonicalJson(v)).digest('hex'));
 const chainHash = (prev, step) => crypto.createHash('sha256').update(`${prev || ''}${canonicalJson(step)}`).digest('hex');
 
-/** A dump's digest leaves out what is not the game's state (fps, wall time). */
-export const stateDigest = (dump) => (dump ? digest(Object.fromEntries(Object.entries(dump).filter(([k]) => k !== 'fps'))) : null);
+const VIEW_TOP = ['fps', 'clock']; const VIEW_ENTITY = ['screenRect', 'moved'];
+const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+
+/** A dump without what differs between two faithful runs (fps, clock, and each entity's screenRect and moved): what is compared. */
+export const stateView = (dump) => (dump && typeof dump === 'object' ? { ...without(dump, VIEW_TOP), ...(Array.isArray(dump.entities)
+  ? { entities: dump.entities.map((e) => (e && typeof e === 'object' ? without(e, VIEW_ENTITY) : e)) } : {}) } : dump);
+
+/** A dump's digest: the same for two faithful runs (stateView). */
+export const stateDigest = (dump) => (dump ? digest(stateView(dump)) : null);
 
 /** Open a record: the manifest only. */
 export function openRecord(m) {

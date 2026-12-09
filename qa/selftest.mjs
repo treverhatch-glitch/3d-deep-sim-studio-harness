@@ -6064,6 +6064,14 @@ if (inShard('selftest-360b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.60 (e): the three 3.60 parts joined: one wire list, the same origin, the same digest; the checks nobody tested yet.
+if (inShard('selftest-360e')) {
+  const dir = copyRepo();
+  const { selftest360E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360e.mjs')).href);
+  await selftest360E({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

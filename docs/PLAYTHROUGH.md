@@ -27,16 +27,25 @@ into work. One command family: `npm run playthrough`.
 One JSON file per request: the harness writes `<box>/in/<id>.tmp`, renames it to `<id>.json`, and waits for
 `<box>/out/<id>.json` = `{ "ok": true|false, "error"?: "...", ... }`.
 
-- `ping` -> `{ proto: 1, game, build, mode, tick, clock, speed, paused, caps }`. The harness never sends a command
-  that is not in `caps`, and says so.
+- The commands are listed once, in `harness/playthrough-wire.json` (which are red only, which the Unity template answers).
+  The harness, the stand-in bridge and the Unity template's text check (`scripts/unity-bridge-check.mjs`) all read it.
+- Coordinates are screen pixels from the top-left corner, as in a shot: `click { x, y }`, `ui`'s `at` (the centre) and `rect`
+  `[x, y, w, h]`, an entity's `screenRect`, the UI checks' screen-edge test and the numbered boxes on a shot (`mark`).
+- `ping` -> `{ proto: 1, game, build, mode, tick, clock, speed, paused, caps }`, plus `{ save, saveLoaded, saveError? }` when the
+  game was started from a save (`{save}` in the launch command; the harness stops a session whose ping does not say
+  `saveLoaded: true`). The harness never sends a command that is not in `caps`, and says so.
 - `ui` -> `{ screen: { w, h }, buttons: [{ name, text, at, rect, enabled, image: "ok"|"missing"|null }], labels, panels }`.
-- `shot { file, ui }`, `burst { dir, frames, everyTicks, ui }` (frames at sim-tick steps, never wall-clock time),
-  `press { name | text }`, `click { x, y }`, `key`, `drag`, `scroll`, `wait { ticks | seconds }`, `dump { file }`,
+- `shot { file, ui }`, `burst { dir, frames, everyTicks, ui, stallSeconds? }` (frames at sim-tick steps, never wall-clock
+  time; it answers `files` and `ticks`, each frame's real tick: the record keeps them as `burstTicks` and `watch --burst`
+  prints them on the sheet),
+  `press { name | text }`, `click { x, y }`, `key`, `drag`, `scroll`, `wait { ticks | seconds, stallSeconds? }`, `dump { file }`,
   `save { slot }` (answers `{ file }`), `load { slot }`, `speed { x }`, `resize { w, h }`, `quit`.
   Red runs only: `state`, `act { action }`, `eval { js }`.
 - The dump: `{ tick, clock, seed, fps, counters, money, milestones, pausedBy, overlaps, entities: [{ id, kind, state,
   pos, vel, bounds, screenRect, moved, stuckFor }] }`. Every field but `tick` is optional; a check whose field is
   missing is skipped and listed as skipped.
+  A NaN or infinite number arrives as `null`: a `null` coordinate counts as not finite. The state digest (replay, parity)
+  leaves out what differs between two faithful runs: `fps`, `clock` and each entity's `screenRect` and `moved`.
   `bounds.finite: false` counts as not finite; `moved` (distance over the last ticks), when given, decides "stuck";
   `fps: 0` means no frame was timed and is not checked.
 

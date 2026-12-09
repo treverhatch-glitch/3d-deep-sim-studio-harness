@@ -1,6 +1,7 @@
 // The playthrough bridge (docs/UNITY-TRACK.md "The playthrough bridge"): the harness's playtesters drive the running game
 // through a file mailbox. Off unless the player or the editor is started with -studioBridge <folder>
-// (-studioBridgeMode blue|red, blue by default; -studioBridgeStart <mode> is kept for the game in StartMode).
+// (-studioBridgeMode blue|red, blue by default; -studioBridgeStart <mode> is kept for the game in StartMode;
+// -studioBridgeSave <file> is loaded through the game's save hooks before the first command is answered, and ping says so).
 // It polls <folder>/in/*.json on the main thread, oldest first, answers <folder>/out/<id>.json (written as .tmp, then
 // renamed) and deletes the request. A bad request answers { ok: false, error }; nothing throws out of Update.
 // Blue mode refuses state and act here, in the game's own code. It knows no game: games give it what it reads through
@@ -17,6 +18,7 @@ namespace Studio.Game
     [DefaultExecutionOrder(10000)]
     public sealed partial class StudioBridge : MonoBehaviour
     {
+        // The two lists below are the wire's (harness/playthrough-wire.json: unity, red); scripts/unity-bridge-check.mjs compares them.
         /// <summary>The wire's commands the template answers in both modes; caps drops what this run cannot do.</summary>
         public static readonly string[] Commands = { "ping", "ui", "shot", "burst", "press", "click", "key", "wait", "dump", "save", "load", "speed", "resize", "quit" };
 
@@ -24,6 +26,7 @@ namespace Studio.Game
         public static readonly string[] RedCommands = { "state", "act" };
 
         const float PollSeconds = 0.05f;
+        const float SaveHooksWaitSeconds = 30f;
         const int MovedTicks = 60;
         const int MovedEvery = 10;
 
@@ -39,6 +42,11 @@ namespace Studio.Game
         static IStudioPauseSource pauser;
 
         string box;
+        string pendingSave;
+        string saveAsked;
+        bool saveLoaded;
+        string saveError;
+        float startedAt;
         string inDir;
         string outDir;
         bool busy;
@@ -73,20 +81,22 @@ namespace Studio.Game
             if (ReferenceEquals(pauser, game)) pauser = null;
         }
 
-        /// <summary>Reads -studioBridge, -studioBridgeMode and -studioBridgeStart. False with no -studioBridge or on an error.</summary>
-        public static bool TryParseArgs(string[] args, out string folder, out string mode, out string start, out string error)
+        /// <summary>Reads -studioBridge, -studioBridgeMode, -studioBridgeStart and -studioBridgeSave. False with no -studioBridge or on an error.</summary>
+        public static bool TryParseArgs(string[] args, out string folder, out string mode, out string start, out string save, out string error)
         {
-            folder = null; mode = "blue"; start = null; error = null;
+            folder = null; mode = "blue"; start = null; save = null; error = null;
             for (int i = 0; i < args.Length; i++)
             {
                 string next = i + 1 < args.Length ? args[i + 1] : null;
                 if (args[i] == "-studioBridge") folder = next;
                 else if (args[i] == "-studioBridgeMode") mode = next;
                 else if (args[i] == "-studioBridgeStart") start = next;
+                else if (args[i] == "-studioBridgeSave") save = next;
             }
             if (folder == null) return false;
             if (folder.Length == 0 || folder.StartsWith("-")) error = "-studioBridge needs a folder";
             else if (mode != "blue" && mode != "red") error = $"-studioBridgeMode is blue or red, not {mode ?? "nothing"}";
+            else if (save != null && (save.Length == 0 || save.StartsWith("-"))) error = "-studioBridgeSave needs a file";
             return error == null;
         }
 
@@ -94,12 +104,13 @@ namespace Studio.Game
         static void Boot()
         {
             if (Current != null) return;
-            if (TryParseArgs(Environment.GetCommandLineArgs(), out var folder, out var mode, out var start, out var error)) StartBridge(folder, mode, start);
+            if (TryParseArgs(Environment.GetCommandLineArgs(), out var folder, out var mode, out var start, out var save, out var error)) StartBridge(folder, mode, start, save);
             else if (error != null) Debug.LogError("[studio-bridge] not started: " + error);
         }
 
-        /// <summary>Starts the bridge on a folder (what -studioBridge does; tests call it directly). Replaces a running one.</summary>
-        public static StudioBridge StartBridge(string folder, string mode, string startMode)
+        /// <summary>Starts the bridge on a folder (what -studioBridge does; tests call it directly). Replaces a running one.
+        /// A save file is loaded through the game's save hooks before the first command is answered.</summary>
+        public static StudioBridge StartBridge(string folder, string mode, string startMode, string saveFile = null)
         {
             if (mode != "blue" && mode != "red") throw new ArgumentException("mode is blue or red");
             if (Current != null) Destroy(Current.gameObject);
@@ -113,6 +124,9 @@ namespace Studio.Game
             Directory.CreateDirectory(b.inDir);
             Directory.CreateDirectory(b.outDir);
             StartMode = startMode;
+            b.pendingSave = saveFile;
+            b.saveAsked = saveFile;
+            b.startedAt = Time.realtimeSinceStartup;
             Current = b;
             Debug.Log($"[studio-bridge] {mode} on {b.box}");
             return b;
@@ -156,6 +170,7 @@ namespace Studio.Game
             {
                 float dt = Time.unscaledDeltaTime;
                 frameTime = frameTime <= 0f ? dt : frameTime * 0.9f + dt * 0.1f;
+                if (pendingSave != null && !LoadStartSave()) return; // no command is answered before the save is in
                 if (busy || Time.unscaledTime < nextPoll) return;
                 nextPoll = Time.unscaledTime + PollSeconds;
                 var next = NextRequest();
@@ -168,6 +183,25 @@ namespace Studio.Game
                 busy = false;
                 Debug.LogWarning("[studio-bridge] " + e.Message);
             }
+        }
+
+        /// <summary>Loads the -studioBridgeSave file once the game has registered its save hooks. False while it still waits for them.</summary>
+        bool LoadStartSave()
+        {
+            if (saves == null)
+            {
+                if (Time.realtimeSinceStartup - startedAt < SaveHooksWaitSeconds) return false;
+                saveError = "the game registered no save hooks";
+            }
+            else if (!File.Exists(pendingSave)) saveError = $"no save file {pendingSave}";
+            else
+            {
+                saveError = saves.LoadFile(pendingSave);
+                if (saveError == null) { saveLoaded = true; samples.Clear(); }
+            }
+            if (saveError != null) Debug.LogError("[studio-bridge] the save did not load: " + saveError);
+            pendingSave = null;
+            return true;
         }
 
         /// <summary>Frames a second, 0 when the frame time is 0.</summary>
@@ -291,6 +325,11 @@ namespace Studio.Game
             w.Field("proto", 1).Field("game", Application.productName).Field("build", Application.version).Field("mode", Mode);
             w.Field("tick", Tick).Field("clock", Time.time).Field("speed", Time.timeScale);
             w.Field("paused", Time.timeScale == 0f || (clock != null && clock.Paused) || (pauser != null && pauser.PausedBy != null));
+            if (saveAsked != null)
+            {
+                w.Field("save", saveAsked).Field("saveLoaded", saveLoaded);
+                if (saveError != null) w.Field("saveError", saveError);
+            }
             w.Name("caps").BeginArray();
             foreach (var c in Caps()) w.Value(c);
             w.EndArray();

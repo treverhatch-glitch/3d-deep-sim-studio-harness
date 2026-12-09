@@ -124,7 +124,8 @@ export function parityRun(id, { ticks = 100 } = {}) {
   if (!send(m.box, 'load', { slot }, { waitSec: w }).ok) return { code: 1, lines: ['The load failed.'] };
   send(m.box, 'wait', { ticks }, { waitSec: w }); send(m.box, 'dump', { file: path.join(dir, 'b.json') }, { waitSec: w });
   send(m.box, 'load', { slot }, { waitSec: w });
-  const diff = flatDiff(readJson(path.join(dir, 'a.json'), {}), readJson(path.join(dir, 'b.json'), {})).filter((d) => d.path !== 'fps');
+  const view = (f) => R.stateView(readJson(path.join(dir, f), {}));
+  const diff = flatDiff(view('a.json'), view('b.json'));
   if (!diff.length) return { code: 0, lines: [`Save and load parity holds over ${ticks} ticks.`] };
   const last = R.readSteps(id).at(-1);
   const fields = diff.map((d) => d.path);

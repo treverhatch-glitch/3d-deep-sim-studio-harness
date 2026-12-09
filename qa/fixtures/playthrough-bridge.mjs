@@ -4,16 +4,19 @@
  * answers the file mailbox wire (docs/PLAYTHROUGH.md) from a scripted scene, with no engine: a few buttons, counters,
  * entities that move per tick and a frame drawn with harness/png.mjs. Deterministic: the same scene, seed and inputs
  * give the same answers. It logs every command it received to <box>/log.jsonl, so a test can see what was sent.
- *   node qa/fixtures/playthrough-bridge.mjs --box <dir> --scene <file> [--seed n] [--start mode] [--save <file>]
+ *   node qa/fixtures/playthrough-bridge.mjs --box <dir> --scene <file> [--seed n] [--start mode] [--save <file>] [--wire <file>]
+ * The wire's command list (harness/playthrough-wire.json, or --wire) says which commands exist and which are red only.
  * It ends on `quit`, on a file <box>/stop, or after 5 idle minutes.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from '../../harness/png.mjs';
+import { loadWire } from '../../harness/playthrough-wire-list.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); const v = process.argv[i + 1]; return i >= 0 && v && !v.startsWith('--') ? v : ''; };
 const box = path.resolve(arg('--box'));
 const scene = JSON.parse(fs.readFileSync(arg('--scene'), 'utf8'));
+const wire = arg('--wire') ? loadWire(arg('--wire')) : loadWire();
 const W0 = scene.screen?.w || 128; const H0 = scene.screen?.h || 72;
 const IN = path.join(box, 'in'); const OUT = path.join(box, 'out');
 fs.mkdirSync(IN, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
@@ -29,6 +32,7 @@ function fresh() {
 const dropLost = (s) => { for (const k of scene.saveLoses || []) { const [a, b] = k.split('.'); if (b) delete s[a]?.[b]; else delete s[k]; } return s; };
 let S = fresh();
 if (arg('--save')) S = dropLost(JSON.parse(fs.readFileSync(arg('--save'), 'utf8')));
+const fromSave = Boolean(arg('--save'));
 
 const reached = (s) => Object.fromEntries(Object.entries(scene.milestones || {}).map(([n, m]) => [n, Number(s.counters?.[m.counter] || 0) >= m.atLeast]));
 const screenRect = (e) => (e.noRender ? null : [Math.round(e.pos[0] * 4), Math.round(S.h - 8 - e.pos[1] * 4), 6, 6]);
@@ -83,7 +87,7 @@ function dump() {
 
 const ui = () => ({
   screen: { w: S.w, h: S.h },
-  buttons: (scene.buttons || []).filter((b) => !b.hidden).map((b) => ({ name: b.name, text: b.text || b.name, at: `${b.rect[0]},${b.rect[1]}`, rect: b.rect, enabled: true, image: b.image ?? null })),
+  buttons: (scene.buttons || []).filter((b) => !b.hidden).map((b) => ({ name: b.name, text: b.text || b.name, at: `${Math.round(b.rect[0] + b.rect[2] / 2)},${Math.round(b.rect[1] + b.rect[3] / 2)}`, rect: b.rect, enabled: true, image: b.image ?? null })),
   labels: [`money ${S.counters.money}`, ...(S.pausedBy ? [S.pausedBy] : [])],
   panels: S.pausedBy ? [{ name: S.pausedBy, rect: [30, 20, 60, 30] }] : [],
 });
@@ -91,24 +95,33 @@ const ui = () => ({
 const savePath = (slot) => path.join(box, 'saves', `${slot || 'auto'}.json`);
 function answer(c) {
   const caps = scene.caps || [];
+  if (!wire.commands.includes(c.cmd)) return { ok: false, error: `unknown ${c.cmd}` };
+  if (scene.mode === 'blue' && wire.redOnly.includes(c.cmd)) return { ok: false, error: 'blue mode' };
   if (!caps.includes(c.cmd)) return { ok: false, error: `not in caps: ${c.cmd}` };
   switch (c.cmd) {
-    case 'ping': return { ok: true, proto: 1, game: scene.game || 'stand-in', build: scene.build || 'b1', mode: scene.mode || 'blue', tick: S.tick, clock: S.tick / 10, speed: S.speed, paused: Boolean(S.pausedBy), caps };
+    case 'ping': return { ok: true, proto: 1, game: scene.game || 'stand-in', build: scene.build || 'b1', mode: scene.mode || 'blue', tick: S.tick, clock: S.tick / 10, speed: S.speed, paused: Boolean(S.pausedBy), caps, ...(fromSave ? { save: arg('--save'), saveLoaded: !scene.saveRefused } : {}) };
     case 'ui': return { ok: true, ...ui() };
     case 'shot': return { ok: true, ...draw(c.file) };
     case 'dump': fs.mkdirSync(path.dirname(c.file), { recursive: true }); fs.writeFileSync(c.file, JSON.stringify(dump())); return { ok: true, file: c.file };
     case 'press': case 'act': return act(c.name || c.text || c.action);
     case 'click': { const b = (scene.buttons || []).find((x) => c.x >= x.rect[0] && c.x < x.rect[0] + x.rect[2] && c.y >= x.rect[1] && c.y < x.rect[1] + x.rect[3]); return b ? act(b.name) : { ok: true }; }
     case 'key': case 'scroll': case 'drag': return { ok: true };
-    case 'wait': step(Number(c.ticks ?? Math.round(Number(c.seconds || 0) * 10))); return { ok: true, tick: S.tick };
+    case 'wait': {
+      step(Number(c.ticks ?? Math.round(Number(c.seconds || 0) * 10)));
+      return scene.stall && c.stallSeconds ? { ok: false, error: `the clock did not move for ${c.stallSeconds} s`, tick: S.tick } : { ok: true, tick: S.tick };
+    }
     case 'speed': S.speed = Number(c.x) || 1; return { ok: true, speed: S.speed };
     case 'resize': S.w = Number(c.w); S.h = Number(c.h); return { ok: true };
     case 'save': fs.mkdirSync(path.join(box, 'saves'), { recursive: true }); fs.writeFileSync(savePath(c.slot), JSON.stringify(S)); return { ok: true, file: savePath(c.slot) };
     case 'load': S = dropLost(JSON.parse(fs.readFileSync(savePath(c.slot), 'utf8'))); return { ok: true, tick: S.tick };
-    case 'burst': { const files = []; for (let i = 0; i < Number(c.frames || 4); i++) { if (i) step(Number(c.everyTicks || 5)); files.push(draw(path.join(c.dir, `frame-${i}.png`)).file); } return { ok: true, files }; }
+    case 'burst': {
+      const files = []; const ticks = [];
+      for (let i = 0; i < Number(c.frames || 4); i++) { if (i) step(Number(c.everyTicks || 5)); files.push(draw(path.join(c.dir, `frame-${i}.png`)).file); ticks.push(S.tick); }
+      return { ok: true, dir: c.dir, everyTicks: Number(c.everyTicks || 5), files, ticks };
+    }
     case 'state': return { ok: true, state: dump() };
     case 'quit': return { ok: true };
-    default: return { ok: false, error: `unknown ${c.cmd}` };
+    default: return { ok: true, idle: true }; // on the wire's list, with no behaviour here
   }
 }
 
@@ -120,7 +133,7 @@ function loop() {
     let c;
     try { c = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { continue; }
     fs.rmSync(p, { force: true });
-    fs.appendFileSync(path.join(box, 'log.jsonl'), `${JSON.stringify({ cmd: c.cmd, name: c.name || null })}\n`);
+    fs.appendFileSync(path.join(box, 'log.jsonl'), `${JSON.stringify({ cmd: c.cmd, name: c.name || null, args: c })}\n`);
     let a;
     try { a = answer(c); } catch (e) { a = { ok: false, error: String(e.message || e) }; }
     const tmp = path.join(OUT, `${f}.tmp`);

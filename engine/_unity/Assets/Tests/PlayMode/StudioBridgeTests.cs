@@ -272,6 +272,31 @@ namespace Studio.Game.Tests
         }
 
         [UnityTest]
+        public IEnumerator StartsFromASaveFile()
+        {
+            yield return Begin("blue");
+            game.Buy();
+            yield return ToTick(game, game.State.Tick + 5);
+            Assert.IsNull(((IStudioSaveHooks)game).Save("kept", out var file));
+            int kept = Sim.UnitCount(game.State);
+            game.Buy();
+            yield return ToTick(game, game.State.Tick + 5);
+            Assert.AreEqual(kept + 1, Sim.UnitCount(game.State), "the game moved on after the save");
+            StudioBridge.StartBridge(box, "blue", null, file);
+            yield return Ask("{\"cmd\":\"ping\"}");
+            Assert.IsTrue(Ok(answer), Error(answer));
+            Assert.AreEqual(true, answer["saveLoaded"], "ping reports the save loaded");
+            Assert.AreEqual(file, answer["save"]);
+            Assert.AreEqual(kept, Sim.UnitCount(game.State), "the game is back at the kept save before the first answer");
+            var missing = Path.Combine(box, "no-such-save.json");
+            StudioBridge.StartBridge(box, "blue", null, missing);
+            yield return Ask("{\"cmd\":\"ping\"}");
+            Assert.IsTrue(Ok(answer), Error(answer));
+            Assert.AreEqual(false, answer["saveLoaded"]);
+            StringAssert.Contains("no save file", (string)answer["saveError"]);
+        }
+
+        [UnityTest]
         public IEnumerator SaveLoadMatchesTheUnbrokenRun()
         {
             yield return Begin("blue");

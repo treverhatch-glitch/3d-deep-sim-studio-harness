@@ -1,12 +1,13 @@
 /**
  * scripts/unity-bridge-check.mjs — the Unity template's playthrough bridge, checked as text (docs/UNITY-TRACK.md "The
- * playthrough bridge"). Its files; exactly the wire's commands the template answers;
+ * playthrough bridge"). Its files; exactly the wire's commands the template answers (the one list, harness/playthrough-wire.json);
  * a handler for each; the blue refusal in the game's own code; no eval; no game's name anywhere and no template game
  * type in the generic files; the capture modules in the manifest; the Play Mode tests under the test assembly.
  * scripts/check-unity-template.mjs runs it with or without .NET. The online Unity job compiles and runs the C#.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { loadWire } from '../harness/playthrough-wire-list.mjs';
 
 const GAME = 'Assets/Game';
 const GENERIC = ['StudioBridge.cs', 'StudioBridge.Screen.cs', 'StudioBridge.State.cs', 'StudioBridgeJson.cs', 'StudioBridgeHooks.cs',
@@ -14,11 +15,9 @@ const GENERIC = ['StudioBridge.cs', 'StudioBridge.Screen.cs', 'StudioBridge.Stat
 const TEMPLATE_SIDE = [`${GAME}/GameDriver.Bridge.cs`];
 const TESTS = 'Assets/Tests/PlayMode/StudioBridgeTests.cs';
 export const BRIDGE_FILES = [...GENERIC, ...TEMPLATE_SIDE, TESTS];
-const COMMANDS = ['ping', 'ui', 'shot', 'burst', 'press', 'click', 'key', 'wait', 'dump', 'save', 'load', 'speed', 'resize', 'quit'];
-const RED = ['state', 'act'];
 const CASES = ['PingListsItsCaps', 'BlueRefusesStateAndAct', 'RedAnswersStateAndAct', 'PressBuyChangesTheSim',
   'UiReportsTheButtonsOnScreen', 'DumpWritesTheTick', 'EntityWithNoRendererDumpsANullScreenRect', 'MalformedRequestGetsOkFalse',
-  'BurstTakesFramesAtTickSteps', 'SaveLoadMatchesTheUnbrokenRun'];
+  'BurstTakesFramesAtTickSteps', 'StartsFromASaveFile', 'SaveLoadMatchesTheUnbrokenRun'];
 const TEMPLATE_TYPES = /\b(GameDriver|SimState|Studio\.Sim)\b/;
 const MODULES = ['com.unity.modules.screencapture', 'com.unity.modules.imageconversion'];
 const REFUSAL = /if \(IsRedOnly\(cmd\) && !Red\) \{ r\.Fail\("blue mode"\);/;
@@ -72,7 +71,8 @@ function testProblems(tpl, text) {
 }
 
 /** What is wrong with the playthrough bridge in the Unity template at tpl: [] when it is whole. */
-export function bridgeProblems(tpl, { names = [] } = {}) {
+export function bridgeProblems(tpl, { names = [], wire = loadWire() } = {}) {
+  const COMMANDS = wire.unityBlue; const RED = wire.unityRed;
   const out = [];
   const text = {};
   for (const f of BRIDGE_FILES) {
@@ -84,9 +84,14 @@ export function bridgeProblems(tpl, { names = [] } = {}) {
   const cmds = listIn(core, 'Commands');
   const red = listIn(core, 'RedCommands');
   if (!same(cmds, COMMANDS)) {
-    out.push(`StudioBridge.cs Commands is ${JSON.stringify(cmds)}; the wire's template list is ${COMMANDS.join(', ')}`);
+    out.push(`StudioBridge.cs Commands is ${JSON.stringify(cmds)}; the wire's template list (harness/playthrough-wire.json)` +
+      ` is ${COMMANDS.join(', ')}`);
   }
   if (!same(red, RED)) out.push(`StudioBridge.cs RedCommands is ${JSON.stringify(red)}; red only is ${RED.join(', ')}`);
+  if (!/"-studioBridgeSave"/.test(core)) out.push('StudioBridge.cs does not read -studioBridgeSave');
+  if (!/Field\("saveLoaded"/.test(core)) out.push('StudioBridge.cs ping does not report saveLoaded');
+  const hooks = text[`${GAME}/StudioBridgeHooks.cs`] || '';
+  if (!/string LoadFile\(string file\)/.test(hooks)) out.push('IStudioSaveHooks has no LoadFile(string file)');
   const generic = GENERIC.map((f) => text[f] || '').join('\n');
   for (const c of [...COMMANDS, ...RED]) {
     if (!generic.includes(`case "${c}":`)) out.push(`no handler for "${c}" in the bridge (case "${c}":)`);
