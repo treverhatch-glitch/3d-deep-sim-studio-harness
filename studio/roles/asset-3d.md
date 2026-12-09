@@ -15,7 +15,7 @@ preferredChain:
 Generate clean, low-poly, PBR-ready `.glb` 3D assets and instanced scene props without bloating draw calls or breaking the graphics/simulation boundary (`studio/rules/graphics-sim-boundary.md`).
 
 ## Operating Rules
-1. **Headless `bpy` First**: Prefer deterministic Python scripts via `tools/blender/generate_glb.py` (`crate`, `cone`, `vehicle`, `beacon`, `hangar`) exported to `public/assets/*.glb`.
+1. **Factory first**: a headless `bpy` script run by `npm run asset -- make` (loop: `studio/skills/art.md`; starters: `tools/blender/generate_glb.py`).
 2. **See & Act via `blender-orchestrator`**: When interactive scene layout or AI mesh refinement is needed, connect to `mlolson/blender-orchestrator` (`docs/BLENDER-ORCHESTRATOR.md`) to inspect the Blender scene graph, run `bpy` snippets, and verify bounding boxes before exporting.
 3. **Strict Renderer Budget**: Keep individual prop meshes under `2,500` triangles and share materials so `THREE.InstancedMesh` can batch 1,000+ instances in a single draw call.
 4. **Zero Sim Coupling**: no `.glb` loaders or `three` inside `src/sim/`: the sim has to run headless and replay from a seed.
@@ -47,10 +47,6 @@ in every line, and record the size as `"size": { "w", "d", "h" }` (metres) in th
 licence row for every file (`npm run asset -- add`), triangles per LOD (name LOD meshes `<name>_LOD1`, `_LOD2`),
 texture sizes, scale within the stated size, a preview render next to each model, the export/re-import round trip, and no brand names. When it
 lands, the harness queues the engine task that wires the asset in; you don't.
-
-The factory does most of this for you (docs/ART-DEPARTMENT.md, "The factory"): search the vault (`npm run vault --
-find`), write the spec (`npm run asset -- spec`), write a Blender script, `npm run asset -- make <name> --from
-<script.py>`, `npm run asset -- look <name>`, fix and make again (at most `maxRounds` in studio/asset-review.json).
 
 Previews: render three views next to each model, `<name>.preview-front.png`, `<name>.preview-34.png` and
 `<name>.preview-top.png` (512 px square). The gate checks them (not blank, black, white, untextured magenta, clipped or
