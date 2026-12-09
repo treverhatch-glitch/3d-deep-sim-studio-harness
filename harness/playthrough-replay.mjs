@@ -143,6 +143,7 @@ export function sweepRun(id) {
   const cfg = playthroughConfig();
   const lines = [];
   const last = R.readSteps(id).at(-1);
+  const home = send(m.box, 'ui', {}, { waitSec: cfg.answerWaitSec }).screen;
   for (const [name, w, h] of [['16:9', 1920, 1080], ['21:9', 2560, 1080], ['16:10', 1920, 1200]]) {
     send(m.box, 'resize', { w, h }, { waitSec: cfg.answerWaitSec });
     const u = send(m.box, 'ui', {}, { waitSec: cfg.answerWaitSec });
@@ -150,5 +151,6 @@ export function sweepRun(id) {
     for (const f of found) addFinding(m, { ...f, title: `${f.title} at ${name}`, by: 'harness' }, last);
     lines.push(`${name}: ${found.length ? found.map((f) => f.title).join('; ') : 'no UI finding'}`);
   }
+  if (home?.w && home?.h) send(m.box, 'resize', { w: home.w, h: home.h }, { waitSec: cfg.answerWaitSec }); // the player's own size again
   return { code: 0, lines };
 }

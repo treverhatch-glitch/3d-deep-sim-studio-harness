@@ -9,7 +9,7 @@ const CAPS = ['ping', 'ui', 'shot', 'dump', 'press', 'click', 'wait', 'save', 'l
 const cart = (extra = {}) => ({ id: 'cart', kind: 'cart', state: 'idle', pos: [2, 1, 0], ...extra });
 const BASE = { caps: CAPS, counters: { money: 100, buildings: 0 }, buttons: [{ name: 'go', ...B([4, 30, 16, 10]), on: { counters: { buildings: 1 } } }],
   entities: [cart()] };
-const popup = (name) => ({ ...BASE, buttons: [...BASE.buttons, { name: 'ok', ...B([40, 40, 10, 6]) }], popup: { afterAction: 1, name, button: 'ok' } });
+const popup = (name) => ({ ...BASE, caps: [...CAPS, 'act', 'state'], buttons: [...BASE.buttons, { name: 'ok', ...B([40, 40, 10, 6]) }], popup: { afterAction: 1, name, button: 'ok' } });
 const miles = (name, counter, button = {}) => ({ ...BASE, counters: { money: 100, [counter]: 0 }, entities: [],
   buttons: [{ name: 'go', ...B([4, 30, 16, 10], button), on: { counters: { [counter]: 1 } } }], milestones: { [name]: { counter, atLeast: 1 } } });
 

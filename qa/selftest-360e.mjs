@@ -1,7 +1,8 @@
 /**
  * qa/selftest-360e.mjs — 3.60 (e): the three 3.60 parts joined. e1 one list of the wire's commands, read by the harness, the stand-in
  * bridge and the Unity template's text check; e2 coordinates from the top-left corner; e3 the state digest and a null coordinate;
- * e4 burst ticks and stallSeconds; e5 a run from a kept save; e6 the template check's save expectations. The stand-in bridge
+ * e4 burst ticks and stallSeconds; e5 a run from a kept save; e6 the template check's save expectations; e7 to e13 the playthrough checks nobody
+ * tested. The stand-in bridge
  * (qa/fixtures/playthrough-bridge.mjs) is never proof that a real game runs: docs/REAL-RUNS.md.
  */
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import { pinnedMachine } from './kit.mjs';
 import { SCENES, CONFIG } from './selftest-360e-scenes.mjs';
 import { scenarios } from './selftest-360e-runs.mjs';
 
-export async function selftest360E({ dir, report, tmpRoot }) {
+export async function selftest360E({ dir, run, report, tmpRoot }) {
   const T = path.join(tmpRoot, `s360e-${process.pid}`);
   const write = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v, null, 2)); };
   const events = path.join(dir, '.studio', 'events-360e.jsonl');
