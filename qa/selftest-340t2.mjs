@@ -19,6 +19,7 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
   const bc = await import(url('harness/breaker.mjs'));
   const dg = await import(url('harness/digest.mjs'));
   const ON = { STUDIO_FAILURE_CLASS: 'on' };
+  const OFF = { STUDIO_FAILURE_CLASS: 'off' };
   const has = (o, k) => Boolean(o) && typeof o === 'object' && k in o;
 
   // ---- the studio (as selftest-259a) ----
@@ -81,7 +82,7 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
   const trainEv = (s, re) => s.evs.filter((x) => re.test(x.type) && s.names[x.task]);
   const sig = (s, { keepClass = false } = {}) => s.evs.filter((x) => /^task\.(train\.|paused)/.test(x.type)).map((x) => ({ t: x.type, task: s.names[x.task] || null, st: x.status || null, cause: x.meta?.cause ?? null, hb: x.meta?.handBackCause ?? null, keys: Object.keys(x.meta || {}).filter((k) => keepClass || k !== 'class').sort().join(',') }));
 
-  const off = await scenario('off', {});
+  const off = await scenario('off', OFF);
   const on = await scenario('on', ON);
   const offDrops = trainEv(off, /^task\.train\.dropped$/);
   const onDrops = trainEv(on, /^task\.train\.dropped$/);
@@ -108,7 +109,7 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
       run(dir, `node "${pauseProbe}" ${id} watch "The claim ran out." ${JSON.stringify(JSON.stringify({ klass: 'machine' }))}`, e);
       return eventsOf(ev)().filter((x) => x.type === 'task.paused' && x.task === id);
     };
-    const a = mk('on', ON); const b = mk('off', {});
+    const a = mk('on', ON); const b = mk('off', OFF);
     return [a.length === 1 && a[0].meta?.class === 'machine' && b.length === 1 && !has(b[0].meta, 'class'), J({ a: a.map((x) => x.meta), b: b.map((x) => x.meta) })];
   });
 
@@ -129,10 +130,10 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
   // g3: the launch text.
   const ag = await import(url('harness/agent.mjs'));
   const prompt = (env) => { const was = process.env.STUDIO_FAILURE_CLASS; if (env) process.env.STUDIO_FAILURE_CLASS = env; else delete process.env.STUDIO_FAILURE_CLASS; try { const p = ag.sessionPromptParts({ role: 'builder', agent: 'b-1', model: 'm', task: 'T-001' }); return `${p.stable}\n${p.volatile}`; } finally { if (was === undefined) delete process.env.STUDIO_FAILURE_CLASS; else process.env.STUDIO_FAILURE_CLASS = was; } };
-  const pOff = prompt(''); const pUnset = prompt(''); const pOn = prompt('on'); const pOff2 = prompt('off');
+  const pOff = prompt('off'); const pUnset = prompt(''); const pOn = prompt('on'); const pOff2 = prompt('0');
   const hint = pOn.split('\n').filter((l) => /pass --cause/.test(l));
-  await guard('3.40 (t2-3) the launch text names --cause with its values (env, scope, blocked, train, other) in one line only with the switch on; with it unset or off the text is unchanged (fails before this change: no line)', () => [
-    hint.length === 1 && /env/.test(hint[0]) && /scope/.test(hint[0]) && /blocked/.test(hint[0]) && /train/.test(hint[0]) && /other/.test(hint[0]) && !/pass --cause/.test(pOff) && pOff === pUnset && pOff === pOff2 && pOn.replace(hint[0], '').replace(/\n\n+/g, '\n') === pOff.replace(/\n\n+/g, '\n'),
+  await guard('3.40 (t2-3) the launch text names --cause with its values (env, scope, blocked, train, other) in one line only with the switch on; with it off or 0 the text is unchanged, and unset is as on (fails before this change: no line)', () => [
+    hint.length === 1 && /env/.test(hint[0]) && /scope/.test(hint[0]) && /blocked/.test(hint[0]) && /train/.test(hint[0]) && /other/.test(hint[0]) && !/pass --cause/.test(pOff) && pUnset === pOn && pOff === pOff2 && pOn.replace(hint[0], '').replace(/\n\n+/g, '\n') === pOff.replace(/\n\n+/g, '\n'),
     J({ hint, same: pOff === pOff2, onLen: pOn.length, offLen: pOff.length })]);
 
   // g4: the digest line.
@@ -147,7 +148,7 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
   await guard('3.40 (t2-4) the digest line counts the last 24 hours by class (hand-backs, train holds and drops; older and other events left out) and says the share that is unknown (fails before this change: no failureDigestLine)', () => [
     /code 2/.test(line) && /machine 1/.test(line) && /person 1/.test(line) && /unknown 1/.test(line) && /20%/.test(line) && !/waiting/.test(line) && bc.failureDigestLine?.([], now) === '', J(line)]);
   const dOn = await dg.buildDigest({ now, events: fxEvents, root: dir, env: ON });
-  const dOff = await dg.buildDigest({ now, events: fxEvents, root: dir, env: {} });
+  const dOff = await dg.buildDigest({ now, events: fxEvents, root: dir, env: OFF });
   await guard('3.40 (t2-4b) buildDigest puts that line in the digest only with the switch on (fails before this change)', () => [/by class/.test(dOn.text) && !/by class/.test(dOff.text), J({ on: /by class/.test(dOn.text), off: /by class/.test(dOff.text) })]);
 
   // g5: failureClass on events of today's shape (no meta.class), from structured fields only.
@@ -166,9 +167,9 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
     !bad.length && fc('task.paused', {}, 'ask the owner; timeout; out of memory; licence') === 'unknown' && J(Object.keys(bc.FAILURE_CLASSES || {})) === '["code","machine","waiting","scope","person","unknown"]' && Object.values(bc.FAILURE_CLASSES || {}).every((x) => typeof x === 'string' && x.length > 8 && !x.includes('\n')),
     J(bad)]);
 
-  // g-off: with the switch unset nothing is different from today.
-  await guard('3.40 (t2-off) switch unset: no event of the scenario or of a hand-back carries meta.class; with it on every event has the same type, task, status, causes and meta keys as with it off, plus class only on the drops, deferrals and hand-backs (the old events are the same)', () => {
-    const none = !off.evs.some((x) => has(x.meta, 'class')) && !handBack('off1', '--cause env', {}).ev.some((x) => has(x.meta, 'class'));
+  // g-off: with the switch off nothing is different from today.
+  await guard('3.40 (t2-off) switch off: no event of the scenario or of a hand-back carries meta.class; with it on every event has the same type, task, status, causes and meta keys as with it off, plus class only on the drops, deferrals and hand-backs (the old events are the same)', () => {
+    const none = !off.evs.some((x) => has(x.meta, 'class')) && !handBack('off1', '--cause env', OFF).ev.some((x) => has(x.meta, 'class'));
     const a = J(sig(off)); const b = J(sig(on));
     const added = on.evs.filter((x) => has(x.meta, 'class')).every((x) => /^task\.(train\.(dropped|deferred|held)|paused)$/.test(x.type));
     return [none && a === b && added && on.evs.some((x) => has(x.meta, 'class')), J({ none, same: a === b, added, a: a.slice(0, 700), b: b.slice(0, 700) })];

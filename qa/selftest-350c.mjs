@@ -13,10 +13,10 @@ import { guardCap3000Of } from './kit.mjs';
 // [switch, module that holds its predicate, the predicate's name]. STUDIO_PROVE_TEST (modes report/block) is not in the table.
 export const SWITCHES_350C = [
   ['STUDIO_SESSION_SCHEMA', 'harness/helpers.mjs', 'sessionSchemaOn'],
-  ['STUDIO_INTERVENTIONS', 'harness/helpers.mjs', 'interventionsOn'],
+  ['STUDIO_INTERVENTIONS', 'harness/digest.mjs', 'interventionsOn'],
   ['STUDIO_AGENT_CLEAN', 'harness/agent-env.mjs', 'agentClean'],
   ['STUDIO_BRIEF_CEILINGS', 'harness/helpers.mjs', 'briefCeilingsOn'],
-  ['STUDIO_DOOR_V2', 'harness/engine-rules.mjs', 'doorV2'],
+  ['STUDIO_DOOR_V2', 'harness/helpers.mjs', 'doorV2'],
   ['STUDIO_RETRY_SAME_TREE', 'harness/helpers.mjs', 'retrySameTreeOn'],
   ['STUDIO_BASE_RED', 'harness/helpers.mjs', 'baseRedOn'],
   ['STUDIO_STORM_GUARD', 'harness/helpers.mjs', 'stormGuardOn'],

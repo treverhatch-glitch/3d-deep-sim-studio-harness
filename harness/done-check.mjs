@@ -46,7 +46,7 @@ import { engineTask, engineRepo, engineTarget, configuredEngines } from './engin
 import { pathTracks, missingTracks } from './gate-tracks.mjs';
 import { visualCheckRows } from './visual-check.mjs';
 import { anchorCheckRows } from './anchors.mjs';
-import { gitInDirOf, hhmmUtc, isSha40 as isSha, slashRel, fileSafe, isoDay } from './helpers.mjs';
+import { gitInDirOf, hhmmUtc, isSha40 as isSha, slashRel, fileSafe, isoDay, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { readJson as readJsonAt } from './fsafe.mjs';
 
@@ -969,8 +969,8 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, notes, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
 }
 
-/** 3.40 (q): STUDIO_DONE_GATE=on: a task's done-condition (task add --done-when) must pass on the landed tree to close it. */
-export const doneGateOn = (env = process.env) => /^(on|1|true|yes)$/i.test(String(env.STUDIO_DONE_GATE ?? '').trim());
+/** 3.40 (q): STUDIO_DONE_GATE (on unless it says off): a task's done-condition (task add --done-when) must pass on the landed tree to close it. */
+export const doneGateOn = switchOf('STUDIO_DONE_GATE');
 // STUDIO_DONE_GATE_MIN (10): a done-condition is a short check (a compare, one test); the train's verify is the long one.
 const doneGateMin = (env = process.env) => (Number(env.STUDIO_DONE_GATE_MIN) > 0 ? Number(env.STUDIO_DONE_GATE_MIN) : 10);
 

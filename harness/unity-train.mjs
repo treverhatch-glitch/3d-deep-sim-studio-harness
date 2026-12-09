@@ -29,7 +29,7 @@ import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeComman
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
 import { writeAtomic, readJson, writeJson, sleepMs as sleep } from './fsafe.mjs';
-import { playFocusConfig, writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, ignoredOnly, allRatchets, perPartOn, rulesPlan, partStats, doorV2 } from './engine-rules.mjs';
+import { playFocusConfig, writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputsPrint, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, fullRulesRun, rulesFullRed, rulesKey, rulesLanded, keptFull, ignoredOnly, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
 import { noteUnmatched, playCostLines, proposeGaps, playMap, asmFolderOf, playMapMiss } from './play-gaps.mjs';
 import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
@@ -40,7 +40,7 @@ import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { studioZone } from './autonomy.mjs';
 import { classMeta } from './breaker.mjs';
-import { dropCause, engineFileOf, flagOf, foldRealOf, git, isOn, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out } from './helpers.mjs';
+import { dropCause, engineFileOf, flagOf, foldRealOf, git, isOn, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2 } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
@@ -194,7 +194,7 @@ export const clearAlone = (root, task, engine = 'unity', only = () => true) => w
  * before the hold. The lane is not landed: it goes through a whole train. The lanes lifted.
  */
 export function liftBaseRed(root, engine, { tests = [], at = null, head = null, task = null, target = 'the target', train = null, env = process.env } = {}) {
-  if (!isOn(env.STUDIO_BASE_RED) || !at || at !== head || !tests.length) return [];
+  if (!baseRedOn(env) || !at || at !== head || !tests.length) return [];
   let hs = {};
   try { hs = readHolds(); } catch { return []; }
   const lifted = []; const kept = fullRedKept(root, engine, env); const stay = [];
@@ -1509,7 +1509,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const why = ownWhy.get(l.task) || 'its own test is red with the batch';
       live.delete(l.task);
       res.held = [...(res.held || []), { task: l.task, why, at: 'own' }];
-      const bad = holdOwnLane(root, engine, l.task, { why, head: l.head, train: id, ...(isOn(env.STUDIO_BASE_RED) ? { tests: ownTests.get(l.task) } : {}), ...(isOn(env.STUDIO_STORM_GUARD) && !decidedBy.has(l.task) ? { markBy: 'train' } : {}), ...decidedBy.get(l.task) });
+      const bad = holdOwnLane(root, engine, l.task, { why, head: l.head, train: id, ...(baseRedOn(env) ? { tests: ownTests.get(l.task) } : {}), ...(stormGuardOn(env) && !decidedBy.has(l.task) ? { markBy: 'train' } : {}), ...decidedBy.get(l.task) });
       if (bad) log(`[unity-train] ${id}: ${bad}`);
       try { deps.clearRunning?.(l.task); } catch { /* the finally clears it too */ }
       try { deps.handBack?.(l, `Not landed by ${L} train ${id}: ${why}. It stays queued, held off trains, and lands alone next time; fix it on ${l.branch}, then task done ${l.task} --train again (a new head lifts the hold).${earlyNote}`, { cause: 'own-tests' }); } catch (e) { log(`[unity-train] ${id}: could not hand ${l.task} back: ${e.message}`); }
@@ -1781,7 +1781,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const laSay = (m) => log(`[unity-train] ${id}: the land run ahead ${m}`);
   const treeAt = (c) => out(git(repo, 'rev-parse', `${c}^{tree}`));
   // 3.40 (j) STUDIO_RETRY_SAME_TREE: the tree `group` lands on `tip`, merged as the land command gets it (branches by name: their heads now).
-  const sameTreeOn = isOn(env.STUDIO_RETRY_SAME_TREE);
+  const sameTreeOn = retrySameTreeOn(env);
   const treeToLand = (group, tip) => {
     const ls = group.map((l) => (s.many || group.length === 1 ? { ...l, head: headOf(repo, l.branch) || l.head } : l));
     let tree = '';
@@ -2851,7 +2851,7 @@ function stageLines(root, engine, run, now = Date.now()) {
   const rl = cur.name === 'rules check' ? runLine(root, engine) : ''; // 3.40 (v): display only
   if (rl) lines.push(rl);
   if (shard) lines.push(`Waiting for ${shard.filter}: ${Math.round(shard.seconds / 60)} of ${shard.usual ? `about ${Math.round(shard.usual / 60)}` : 'an unknown number of'} min.`);
-  const ops = isOn(process.env.STUDIO_OPS_BASICS);
+  const ops = opsBasicsOn();
   if (ops && exp.n < 3) lines.push(`Expected finish: no estimate yet (${exp.n} of 3 runs recorded).`);
   else if (!exp.n) lines.push('Expected finish: no record yet of a land run of this engine.');
   else if (cur.name === 'land' || ['boarding', 'compile', 'rules check'].includes(cur.name)) {

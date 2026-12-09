@@ -16,11 +16,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff, isOn, localDate, median, wordCount as words } from './helpers.mjs';
+import { isOff, isOn, localDate, median, wordCount as words, sessionSchemaOn, failureClassOn, switchOf } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
 export const MAX_WORDS = 200;
 const DAY = 86400000;
+/** 3.40 (k) STUDIO_INTERVENTIONS: the digest's interventions line; on unless the variable says off. */
+export const interventionsOn = switchOf('STUDIO_INTERVENTIONS');
 export { localDate };
 export const digestFile = (date, root = REPO_ROOT) => path.join(root, DIGEST_DIR_REL, `${date}.md`);
 
@@ -226,11 +228,11 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   let doorLine = ''; // 3.40 (y): the queue door's own-tests verdicts (harness/queue-compile.mjs)
   try { doorLine = (await import('./queue-compile.mjs')).doorDigestLine(ev, now); } catch { doorLine = ''; }
   let sessLines = []; // 3.40 (n): STUDIO_SESSION_SCHEMA, STUDIO_INTERVENTIONS (default off)
-  if (isOn(process.env.STUDIO_SESSION_SCHEMA)) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
-  if (isOn(env.STUDIO_FAILURE_CLASS)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
+  if (sessionSchemaOn()) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
+  if (failureClassOn(env)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
   if (isOn(env.STUDIO_EARLY_RED)) { try { const l = (await import('./land-watch.mjs')).earlyDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.41 (a)
   if (isOn(env.STUDIO_DEV_SPEED)) { try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch { /* root */ } const l = (await import('./land-watch.mjs')).speedDigestLine(ev, mroot, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.42 (f)
-  if (isOn(process.env.STUDIO_INTERVENTIONS)) {
+  if (interventionsOn()) {
     try { const a = await import('./autonomy.mjs'); const l = a.interventionsLine(ev, { now, overseers: [(await import('./overseer.mjs')).readOverseer(root).agent].filter(Boolean), isPersonName: await a.personClassifier() }); if (l) sessLines.push(l); } catch { /* optional */ }
   }
   // 3.40 (p), STUDIO_DOOR_V2: a Play Mode probe that is off (revoked or not shown honoured), one line per engine and one warn a day.

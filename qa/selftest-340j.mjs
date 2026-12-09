@@ -159,8 +159,8 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
       x.paused && !x.namedLand.length && x.wholeLand.length === 1 && x.wholeLand[0].heads['feat/c'] === newC && x.runs[0].heads['feat/c'] !== newC && all3(x.a) && x.rc.length === 1, sum(x)]);
   }
   {
-    const x = await runJ('joff', { change: (w) => commitIn(w.GW, 'records/run.txt', 'a record\n') });
-    await guard('3.40 (j-off) STUDIO_RETRY_SAME_TREE unset, the target moved between the complete run and the retry (j3\'s scenario): the by-name retry lands, as today (the hole), and no retry_complete event', () => [
+    const x = await runJ('joff', { env: { STUDIO_RETRY_SAME_TREE: 'off' }, change: (w) => commitIn(w.GW, 'records/run.txt', 'a record\n') });
+    await guard('3.40 (j-off) STUDIO_RETRY_SAME_TREE off, the target moved between the complete run and the retry (j3\'s scenario): the by-name retry lands, as today (the hole), and no retry_complete event', () => [
       x.paused && x.namedLand.length === 1 && x.namedLand[0].target !== x.runs[0].target && all3(x.a) && !x.rc.length && !x.a.logs.some((l) => /STUDIO_RETRY_SAME_TREE/.test(l)), sum(x)]);
   }
   {
@@ -262,10 +262,10 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
   }
   {
     const w = bWorld();
-    const t = startTrain('boff'); await t.ended;
+    const t = startTrain('boff', { STUDIO_BASE_RED: 'off' }); await t.ended;
     const a = lastJson(t.so);
     const h = holds();
-    await guard('3.40 (b-off) STUDIO_BASE_RED unset, the same train: nothing is lifted (no release event), and the hold the train places records no tests (the holds file as today)', () => [
+    await guard('3.40 (b-off) STUDIO_BASE_RED off, the same train: nothing is lifted (no release event), and the hold the train places records no tests (the holds file as today)', () => [
       [...held, 'T-016', 'T-017', 'T-018'].every((x) => Boolean(h[x]?.trainHold)) && !rel().length && Boolean(h['T-003']?.trainHold) && !('tests' in (h['T-003']?.trainHold?.ownRed || { tests: 1 })) && evs(/^engine\.red_on_target$/).length + evs(/waiting_target$/).length >= 1, sumB(a, w)]);
   }
   {

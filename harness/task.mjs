@@ -68,7 +68,7 @@ import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWor
 import { pinRefusal, pinnedTask } from './task-pin.mjs';
 import { actorOf, WORKER_NAME } from './permission.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { actId, gitInRootOf, readTextOrNull as read, isOn } from './helpers.mjs';
+import { actId, gitInRootOf, readTextOrNull as read, isOn, stormGuardOn } from './helpers.mjs';
 
 // The board is the main checkout's (boardRoot): a hand-made lane copy has no link to main's studio/ and would read its own git snapshot.
 export const NEXT_FILE = path.join(boardRoot(), 'studio', 'NEXT.md');
@@ -453,7 +453,7 @@ export function showTask(taskId, q = parseNextQueue()) {
 /** 3.40 (q): a task's done-condition and its state, for task show and task list. */
 function doneWhenShown(taskId, h = readHolds()[taskId] || {}) {
   return {
-    ...(h.doneWhen ? { doneWhen: { ...h.doneWhen, enforced: doneGateOn() ? 'yes: run on the landed tree before it closes (STUDIO_DONE_GATE=on)' : 'no: stored, not enforced (STUDIO_DONE_GATE is off)' } } : {}),
+    ...(h.doneWhen ? { doneWhen: { ...h.doneWhen, enforced: doneGateOn() ? 'yes: run on the landed tree before it closes (STUDIO_DONE_GATE is on unless it says off)' : 'no: stored, not enforced (STUDIO_DONE_GATE is off)' } } : {}),
     ...(h.doneFailing ? { state: 'landed, done-condition failing', doneFailing: h.doneFailing } : {}),
   };
 }
@@ -1212,7 +1212,7 @@ export function closeTrainTask(taskId, agent, { train, head, laneHead, record = 
 }
 
 /**
- * 3.40 (q): with STUDIO_DONE_GATE=on, the task's done-condition (its hold's doneWhen) on the landed head of `repo`: null
+ * 3.40 (q): unless STUDIO_DONE_GATE=off, the task's done-condition (its hold's doneWhen) on the landed head of `repo`: null
  * (none, or the switch off) or runDoneCondition's result, after its one event (task.done_condition, or .failed to the
  * producer, which keeps the task "landed, done-condition failing"). The landing itself is never touched.
  */
@@ -2453,7 +2453,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide', 'shadow', ...(isOn(process.env.STUDIO_STORM_GUARD) ? ['unalone'] : [])].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide', 'shadow', ...(stormGuardOn() ? ['unalone'] : [])].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
       console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off] | train shadow [--days N]`);
       process.exit(2);
     }
@@ -2780,7 +2780,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const t = [...q.inProgress, ...q.backlog].find((x) => x.id === arg1);
     const by = typeof flags.by === 'string' ? flags.by.trim() : whoAmI(flags) || actor();
     const text = flags.clear ? '' : String(flags._[2] || '').trim();
-    if (!t || (!flags.clear && !text)) { console.error('Usage: npm run task -- done-when <TASK_ID> "<command: exit 0 = done>" | --clear --by <name> (enforced at landing only with STUDIO_DONE_GATE=on)'); process.exit(1); }
+    if (!t || (!flags.clear && !text)) { console.error('Usage: npm run task -- done-when <TASK_ID> "<command: exit 0 = done>" | --clear --by <name> (enforced at landing unless STUDIO_DONE_GATE=off)'); process.exit(1); }
     const no = doneWhenRefusal(t.id, by);
     if (no) {
       emitEvent({ type: 'task.done_condition.refused', agent: by || 'agent', task: t.id, to: 'producer', status: 'blocked', msg: `${t.id}: done-condition change refused: ${no}`.slice(0, 500) });
@@ -2790,7 +2790,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const was = readHolds()[t.id]?.doneWhen?.cmd || null;
     setHold(t.id, { doneWhen: text ? { cmd: text, by, at: new Date().toISOString() } : null, ...(text ? {} : { doneFailing: null }) });
     emitEvent({ type: 'task.done_condition.set', agent: by, task: t.id, to: 'producer', msg: `${by} ${text ? `set ${t.id}'s done-condition: ${text}` : `cleared ${t.id}'s done-condition`}${was ? ` (was: ${was})` : ''}`.slice(0, 500), meta: { cmd: text || null, was } });
-    console.log(text ? `${t.id} is done when this holds on the landed tree: ${text}${doneGateOn() ? '' : ' (stored; enforced only with STUDIO_DONE_GATE=on)'}` : `${t.id} has no done-condition now.`);
+    console.log(text ? `${t.id} is done when this holds on the landed tree: ${text}${doneGateOn() ? '' : ' (stored; not enforced: STUDIO_DONE_GATE is off)'}` : `${t.id} has no done-condition now.`);
     process.exit(0);
   }
 
@@ -3020,7 +3020,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
     }
     if (!title) {
-      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--done-when "<command: exit 0 = done>" (stored; enforced at landing only with STUDIO_DONE_GATE=on)] [--start --agent <you>]\nOne complete example per task type:\n' + ADD_EXAMPLES.map((x) => `  npm run task -- add ${x}`).join('\n'));
+      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--done-when "<command: exit 0 = done>" (stored; enforced at landing unless STUDIO_DONE_GATE=off)] [--start --agent <you>]\nOne complete example per task type:\n' + ADD_EXAMPLES.map((x) => `  npm run task -- add ${x}`).join('\n'));
       process.exit(1);
     }
     const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));
@@ -3202,7 +3202,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const nr = (await import('./conductor.mjs')).addConductorNote(created.id, addNote, { by: noteBy });
       console.error(nr.ok ? `note: first note kept on ${created.id} (shown in its brief).` : `note: --note not kept: ${nr.why}`);
     }
-    // 3.40 (q): the task's done-condition (a command; exit 0 = it holds), kept in its hold; enforced only with STUDIO_DONE_GATE=on.
+    // 3.40 (q): the task's done-condition (a command; exit 0 = it holds), kept in its hold; enforced unless STUDIO_DONE_GATE=off.
     if (doneWhen && created.id && !created.duplicate) setHold(created.id, { doneWhen: { cmd: doneWhen, by: noteBy, at: new Date().toISOString() } }, { by: noteBy, msg: `${noteBy}: ${created.id} is done when this holds on the landed tree: ${doneWhen}`.slice(0, 400) });
     if (canaryWhy && created.id && !created.duplicate) recordCanary(created.id, canaryWhy, typeof flags.agent === 'string' ? flags.agent : actor());
     for (const w of created.warnings || []) console.error(`note: ${w}`);

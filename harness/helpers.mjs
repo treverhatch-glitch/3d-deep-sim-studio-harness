@@ -315,6 +315,18 @@ export const gitClean = (cwd, ...args) => spawnSync('git', args, { cwd, encoding
 // A setting switch on unless the variable says off/0/false/no: export const xOn = switchOf('STUDIO_X'). Local names it replaced: xOn.
 export const switchOf = (name) => (env = process.env) => !isOff(env[name]);
 
+// The 3.4.x mechanisms, on since 3.5.0 unless STUDIO_X is off, 0, false or no (the off word is an escape hatch, listed for removal).
+// Each name has one reading site, here; anything else calls the predicate. A mode switch (STUDIO_AGENT_CLEAN) keeps its own in its module.
+export const sessionSchemaOn = switchOf('STUDIO_SESSION_SCHEMA');
+export const briefCeilingsOn = switchOf('STUDIO_BRIEF_CEILINGS');
+export const retrySameTreeOn = switchOf('STUDIO_RETRY_SAME_TREE');
+export const baseRedOn = switchOf('STUDIO_BASE_RED');
+export const stormGuardOn = switchOf('STUDIO_STORM_GUARD');
+export const failureClassOn = switchOf('STUDIO_FAILURE_CLASS');
+export const doorV2 = switchOf('STUDIO_DOOR_V2');
+export const claimWidthOn = switchOf('STUDIO_CLAIM_WIDTH');
+export const opsBasicsOn = switchOf('STUDIO_OPS_BASICS');
+
 // The sha-1 hex of text or bytes, cut to n characters. For short ids and cache keys, not for security.
 export const sha1Hex = (data, n = 40) => crypto.createHash('sha1').update(data).digest('hex').slice(0, n);
 

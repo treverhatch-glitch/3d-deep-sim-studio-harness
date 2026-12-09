@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
-import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt, doorV2, declaredClasses, isTestPath, withoutRecord } from './engine-rules.mjs';
+import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt, declaredClasses, isTestPath, withoutRecord } from './engine-rules.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
 import { heldAt } from './train-hold.mjs';
@@ -27,7 +27,7 @@ import { asCaller, logDecision } from './decisions-log.mjs';
 import { personOrOverseer } from './permission.mjs';
 import { readOverseer } from './overseer.mjs';
 import { mainRoot } from './worktree.mjs';
-import { git, num, short8 as short, stdoutOf as out, engineFileOf } from './helpers.mjs';
+import { git, num, short8 as short, stdoutOf as out, engineFileOf, doorV2 } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const KEEP = 300;

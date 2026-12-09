@@ -667,8 +667,9 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   tell (an error, a refusal, names not safe on a command line) is not a verdict: blame goes on. A land script that
   does not know `STUDIO_LAND_PROBE` gets a branch that is the target itself, so landing it merges nothing; if that
   script commits its own record of the run, the result still counts (2.86.1, below).
-- **A retry by name lands only a tested tree (3.40, `STUDIO_RETRY_SAME_TREE`, off by default).** A retry after a red
-  runs only the failing tests by name and lands. With `STUDIO_RETRY_SAME_TREE=on`, each complete land run of a train
+- **A retry by name lands only a tested tree (3.40, `STUDIO_RETRY_SAME_TREE`, on by default since 3.5.0; `=off` is the
+  escape hatch until it is removed).** A retry after a red
+  runs only the failing tests by name and lands. With the switch on, each complete land run of a train
   records the tree it tested (the target plus the lanes, merged as the land command gets them). A step that would land
   by name (the stage retry, the flaky retry, the quiet time-out retry, a known-red run with names) lands only when it
   would land that same tree. A target that moved only in paths under `rules.ignore` still counts as the same tree:
@@ -676,8 +677,9 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   moved only under `rules.ignore`. When the target moved elsewhere, a lane's head changed, or no tree is on record, the
   step is a complete land run instead; the log and `task.train.<x>.retry_complete` say why in one line. The record is kept
   in the train only: it never makes a tree green for anything else. Off: as before.
-- **A train's own hold lifts when the target alone is red (3.40, `STUDIO_BASE_RED`, off by default).** With
-  `STUDIO_BASE_RED=on`, a lane the train holds because its own test is red with the batch keeps that test's name on
+- **A train's own hold lifts when the target alone is red (3.40, `STUDIO_BASE_RED`, on by default since 3.5.0; `=off` is the
+  escape hatch until it is removed).** With
+  the switch on, a lane the train holds because its own test is red with the batch keeps that test's name on
   its hold. When a run of the target alone at its current head is red on tests (the check before blame, a probe, a
   probe recorded at this head, the daily full run), every such train hold whose tests are all among them is lifted:
   one `task.train.release` per lane says "the test is red on <target> alone (fix task <id>)", and the lane is queued as
@@ -887,7 +889,8 @@ another, and a test that fails whenever a branch moves a pinned commit was found
   "partial" means one runner did and another judged nothing (`notJudged`: runner, why, and the engine train's stage when
   one was running); "not-run" means none did. All three queue the lane as before; when a later red names a class of a lane
   whose verdict was partial or not-run, the red event carries `meta.doorMissed` (measurement only), and the digest counts both.
-- **The hand-in test check judges each class (3.40, `STUDIO_DOOR_V2`, default off).** Off, nothing changes. On:
+- **The hand-in test check judges each class (3.40, `STUDIO_DOOR_V2`, on by default since 3.5.0; `=off` is the escape hatch
+  until it is removed).** Off, nothing changes. On:
   - Class names come from declarations only. Comments and strings never give a name. A nested type is covered by its
     outer class. A namespace is part of the name (`Alpha.FeesTests`). The default filter term is the name with a dot
     after it (`FullyQualifiedName~Alpha.FeesTests.`), so it takes only that class's tests. A studio's own
@@ -1133,10 +1136,10 @@ After a red, a lane leaves the batch only when a run proves it: an owner of the 
 the batch green without it. A red no single lane reproduces is named `combination` or `flaky` by a written rule. The
 table of every way a lane leaves a batch, and what the switch changes: [ENGINE-RED.md](ENGINE-RED.md).
 
-### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, off by default)
+### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, on by default since 3.5.0; `=off` is the escape hatch until it is removed)
 
 When one lane breaks something many tests share, most of the Play run fails in its first minutes and still runs for
-hours. With `STUDIO_STORM_GUARD=on` three things change.
+hours. With the switch on (it needs a `fail` pattern in `play.watch`, and does nothing without one) three things change.
 
 - **The run ends early.** Set `engines.<x>.play.storm` (defaults `{ "fails": 10, "withinMin": 20, "holdsOver": 20 }`;
   `false` turns it off for that engine) and give the watch a `fail` regex whose group 1 is a test that FAILED, printed

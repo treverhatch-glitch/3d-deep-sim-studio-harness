@@ -15,7 +15,7 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { resultFiles } from './unity-gate.mjs';
 import { readJson, writeJson, writeJsonQuiet } from './fsafe.mjs';
-import { isOn, speedScaled } from './helpers.mjs';
+import { isOn, speedScaled, stormGuardOn } from './helpers.mjs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { fixtureOf } from './rules-times.mjs';
 import { testOwners } from './engine-rules.mjs';
@@ -27,7 +27,7 @@ const pos = (n) => (Number(n) > 0 ? Number(n) : 0);
 
 /** 3.40 (s2): engines.<x>.play.storm with its defaults when STUDIO_STORM_GUARD is on; null when off or `storm: false`. */
 export function stormOf(play, env = process.env) {
-  if (!isOn(env.STUDIO_STORM_GUARD) || play?.storm === false) return null;
+  if (!stormGuardOn(env) || play?.storm === false) return null;
   const c = play?.storm && typeof play.storm === 'object' ? play.storm : {};
   return { fails: Math.ceil(pos(c.fails)) || 10, withinMin: pos(c.withinMin) || 20, holdsOver: Math.floor(pos(c.holdsOver)) || 20 };
 }
