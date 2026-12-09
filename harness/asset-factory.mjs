@@ -250,7 +250,7 @@ async function fileReview(root, { res, o, spec, name, out }) {
   const { addTask } = await import('./task.mjs');
   const { referencesFor, compareSheet, previewsOf } = await import('./asset-bundle.mjs');
   const task = o.task || `asset-make:${name}`;
-  ar.reviewsAtDone({ task, res, agent: o.by, addTask, root });
+  ar.reviewsAtDone({ task, res, agent: o.by, addTask, root, quiet: true }); // make is not a task done: no task.not_done on a pseudo-task
   const item = res.review?.items?.[0];
   if (!item) return null;
   const refs = referencesFor(spec, root);

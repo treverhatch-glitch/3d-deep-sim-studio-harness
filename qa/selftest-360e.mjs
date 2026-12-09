@@ -2,7 +2,7 @@
  * qa/selftest-360e.mjs — 3.60 (e): the three 3.60 parts joined. e1 one list of the wire's commands, read by the harness, the stand-in
  * bridge and the Unity template's text check; e2 coordinates from the top-left corner; e3 the state digest and a null coordinate;
  * e4 burst ticks and stallSeconds; e5 a run from a kept save; e6 the template check's save expectations; e7 to e13 the playthrough checks nobody
- * tested. The stand-in bridge
+ * tested; e14 to e16 the asset factory's follow-ups (qa/selftest-360e-assets.mjs). The stand-in bridge
  * (qa/fixtures/playthrough-bridge.mjs) is never proof that a real game runs: docs/REAL-RUNS.md.
  */
 import fs from 'node:fs';
@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { pinnedMachine } from './kit.mjs';
 import { SCENES, CONFIG } from './selftest-360e-scenes.mjs';
 import { scenarios } from './selftest-360e-runs.mjs';
+import { assetChecks } from './selftest-360e-assets.mjs';
 
 export async function selftest360E({ dir, run, report, tmpRoot }) {
   const T = path.join(tmpRoot, `s360e-${process.pid}`);
@@ -38,6 +39,7 @@ export async function selftest360E({ dir, run, report, tmpRoot }) {
   try {
     await joined(kit).catch((e) => report('3.60 (e): the join part ran to its end', false, String(e?.stack || e).slice(0, 1500)));
     await scenarios(kit).catch((e) => report('3.60 (e): the scenario part ran to its end', false, String(e?.stack || e).slice(0, 1500)));
+    await assetChecks({ dir, run, report, T }).catch((e) => report('3.60 (e): the asset part ran to its end', false, String(e?.stack || e).slice(0, 1500)));
   } finally {
     for (const id of started) { try { fs.writeFileSync(path.join(dir, '.studio', 'pt-box', id, 'stop'), ''); } catch { /* ended */ } }
     try { fs.rmSync(T, { recursive: true, force: true }); } catch { /* temp */ }

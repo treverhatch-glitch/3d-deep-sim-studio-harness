@@ -306,9 +306,9 @@ function makersOf({ task, agent = null, rows = [], evs = null } = {}) {
  * task done's half of the review (harness/task.mjs calls it after the asset gate passes). For each model the gate
  * checked: passed (its current checksums) → nothing; failed → a refusal naming the fix task; otherwise (not checkOnly)
  * the request is written and ONE review task filed (once per asset and checksums), and task done refuses until the
- * answer. checkOnly: a note only. Returns null | { note } | { error, message, reviews }.
+ * answer. checkOnly: a note only. quiet: no task.not_done (make is no task done). Returns null | { note } | { error, message, reviews }.
  */
-export function reviewsAtDone({ task, res, agent = null, checkOnly = false, addTask = null, root = REPO_ROOT } = {}) {
+export function reviewsAtDone({ task, res, agent = null, checkOnly = false, addTask = null, root = REPO_ROOT, quiet = false } = {}) {
   const items = res?.review?.items || [];
   if (!res?.review?.required || !items.length) return null;
   const cfg = reviewConfig(root);
@@ -347,7 +347,7 @@ export function reviewsAtDone({ task, res, agent = null, checkOnly = false, addT
   if (!waiting.length) return null;
   const list = waiting.map((w) => `${w.asset}${w.reviewTask ? ` (${w.reviewTask})` : ''}`).join(', ');
   if (checkOnly) return { note: `[asset-review] the checks pass; at task done ${list} still need${waiting.length === 1 ? 's' : ''} a look (a review task for ${cfg.role}); the asset lands once it is answered` };
-  emitEvent({ type: 'task.not_done', agent: agent || 'harness', task, status: 'blocked', msg: `${task} not done yet: waiting for the asset review of ${list}`.slice(0, 400) });
+  if (!quiet) emitEvent({ type: 'task.not_done', agent: agent || 'harness', task, status: 'blocked', msg: `${task} not done yet: waiting for the asset review of ${list}`.slice(0, 400) });
   return { error: 'asset-review', reviews: waiting.map((w) => w.asset), message: `${task} is not done: the asset checks pass, and ${list} now wait${waiting.length === 1 ? 's' : ''} for a look by a session that can view images (role ${cfg.role}; requests in ${REVIEWS_DIR_REL}/). You can't pass your own review. Pause meanwhile (npm run task -- pause ${task} --note "waiting for the asset review"); once it is answered, run task done ${task} again.` };
 }
 
