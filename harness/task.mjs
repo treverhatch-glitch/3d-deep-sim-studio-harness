@@ -3213,7 +3213,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
 
-  console.log('Usage: node harness/task.mjs [next | list | start <ID> [--model m] | pause <ID> --note "..." | impossible <ID> --why "..." | duplicate <ID> --of <T-x> --by <name> | done <ID> [--train] [--final] | add "<Title>" [--after T-x] [--checklist-file <file>] | checklist <ID> add|done|skip|list "<item>" | split <ID> --every <n> --by <name> | park|unpark|unblock <ID> | block <ID> --until <T-ID|time> | lane <ID> <folder|a.js,b.js|none> | track <ID> engine:<name>|web | after <ID> <T-x>|--remove|--set|--clear | holds | note <ID> "<ruling>" --by <name> | yes <ID> --by <dev> | drop <ID> --why "…" | reorder <ID> --to top|bottom|<n> | --before <ID>]');
+  console.log('Usage: node harness/task.mjs [next | list | start <ID> [--model m] | pause <ID> --note "..." | impossible <ID> --why "..." | duplicate <ID> --of <T-x> --by <name> | done <ID> [--train] [--final] | add "<Title>" [--after T-x] [--effort low|medium|high] [--model <id>] [--checklist-file <file>] | checklist <ID> add|done|skip|list "<item>" | split <ID> --every <n> --by <name> | park|unpark|unblock <ID> | block <ID> --until <T-ID|time> | lane <ID> <folder|a.js,b.js|none> | track <ID> engine:<name>|web | set <ID> [--effort low|medium|high] [--model <id>] | after <ID> <T-x>|--remove|--set|--clear | holds | note <ID> "<ruling>" --by <name> | yes <ID> --by <dev> | drop <ID> --why "…" | reorder <ID> --to top|bottom|<n> | --before <ID>]');
 }
 
 /**
