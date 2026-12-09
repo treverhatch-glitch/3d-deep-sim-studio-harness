@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { fileUrlOf, fwd, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, writeIn as write } from './kit.mjs';
+import { fileUrlOf, fwd, gEnvOf, gitUserCrlfOf, guardCap3000Of, out, readRunsJsonl, writeIn as write } from './kit.mjs';
 
 export async function selftest351F({ dir, report, tmpRoot }) {
   const guard = guardCap3000Of(report);
@@ -173,6 +173,81 @@ console.log(JSON.stringify({ ran: fs.readFileSync(ctl, 'utf8').trim().split('\\n
         end?.hits === 1 && end.proven.join() === 'B' && endMiss?.hits === 0 && evs.filter((e) => e[0] === 'red_rank_end').length === 2, J({ end, endMiss })]);
     });
 
+    // ================= f3t: the red ranker in a whole train (a stand-in train as qa/selftest-341b.mjs) =================
+    await section('f3t', async () => {
+      const S = studio('f3t');
+      const R0 = path.join(T, 'f3t');
+      fs.mkdirSync(R0, { recursive: true });
+      // The route's answer is a file, so the ranker's own ask goes through harness/route.mjs (a stand-in in this copy).
+      fs.writeFileSync(path.join(S, 'harness', 'route.mjs'), `import fs from 'node:fs';
+export async function routeChatCompletion() { return { ok: true, content: fs.readFileSync('.studio/fake-rank.json', 'utf8'), model: 'fake' }; }\n`);
+      const rank = [{ task: 'T-2', score: 0.9, why: 'x' }, { task: 'T-1', score: 0.2, why: 'x' }, { task: 'T-3', score: 0.1, why: 'x' }];
+      const stub = path.join(R0, 'land-stub.mjs');
+      fs.writeFileSync(stub, `import fs from 'node:fs'; import { spawnSync } from 'node:child_process';
+const [gw, ctl, ...srcs] = process.argv.slice(2); const E = process.env;
+const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: gw, encoding: 'utf8', windowsHide: true });
+git('checkout', '-q', '--detach', 'port/main'); const before = git('rev-parse', 'HEAD').stdout.trim();
+const named = E.STUDIO_LAND_RETRY_TESTS ? E.STUDIO_LAND_RETRY_TESTS.split(';') : null;
+const done = (code, extra = {}) => { fs.appendFileSync(ctl + '-runs.jsonl', JSON.stringify({ srcs, named, code, ...extra }) + '\\n'); process.exit(code); };
+for (const s of srcs) if (git('merge', '-q', '--no-ff', '-m', 'land ' + s, 'refs/heads/' + s).status !== 0) { git('merge', '--abort'); done(2); }
+const red = git('ls-tree', '-r', '--name-only', 'HEAD').stdout.split('\\n').includes('shared.txt');
+if (E.STUDIO_LAND_RESULT) fs.writeFileSync(E.STUDIO_LAND_RESULT, JSON.stringify({ stages: [{ name: 'play', status: red ? 'fail' : 'pass', seconds: 1, total: 1 }] }));
+if (red) console.log('Failed : Game.Tests.Core1.Run\\n  Expected: 1  But was: 2\\n1 test(s) failed');
+if (!red && E.STUDIO_LAND_PROBE !== '1') git('branch', '-f', 'port/main', 'HEAD');
+git('checkout', '-q', '--detach', before); done(red ? 1 : 0);
+`);
+      const trainCode = `import { runUnityTrain } from ${fileUrlOf(S)('harness/unity-train.mjs')};
+const handed = [];
+const r = await runUnityTrain({ root: process.cwd(), log: () => {}, deps: { handBack: (lane) => handed.push(lane.task) } });
+console.log(JSON.stringify({ landed: r.landed, handed }));`;
+      const evFile = path.join(S, '.studio', 'events-351f-ft.jsonl');
+      let n = 0;
+      // A world: Core1 (a test of the target) goes red when shared.txt is in the tree; only T-2 brings it, and no file ties it.
+      const train = async (redRank) => {
+        n += 1;
+        for (const x of ['train', 'engine', 'gates', 'tmp', 'locks', 'heavy', 'red-rank.jsonl']) fs.rmSync(path.join(S, '.studio', x), { recursive: true, force: true });
+        fs.rmSync(path.join(S, 'studio', 'task-holds.json'), { force: true });
+        fs.writeFileSync(evFile, '');
+        const R = path.join(R0, `repo-${n}`); const GW = path.join(R0, `gate-${n}`); const ctl = path.join(R0, `ctl-${n}`);
+        fs.mkdirSync(R, { recursive: true });
+        g(R, 'init', '-q', '-b', 'port/main'); write(R, 'base.txt', 'b\n'); g(R, 'add', '-A'); g(R, 'commit', '-qm', 'start');
+        g(R, 'checkout', '-q', '-b', 'dev'); g(R, 'worktree', 'add', '-q', '--detach', GW, 'port/main');
+        const heads = {};
+        for (const [t, f] of [['T-1', 'a.txt'], ['T-2', 'shared.txt'], ['T-3', 'c.txt']]) {
+          const br = `feat/${t.toLowerCase()}`; g(R, 'checkout', '-q', '-B', br, 'port/main'); write(R, f, 'x\n'); g(R, 'add', '-A'); g(R, 'commit', '-qm', br);
+          heads[t] = g(R, 'rev-parse', br).stdout.trim(); g(R, 'checkout', '-q', 'dev');
+        }
+        const land = `node "${fwd(stub)}" "${fwd(GW)}" "${fwd(ctl)}" {branches}`;
+        const eng = { land, target: 'port/main', cwd: fwd(R), gateWorktree: fwd(GW), timeoutMin: 5, rules: false, batchMax: 12, landProbe: true, board: false };
+        write(S, 'studio/game.json', `${JSON.stringify({ engines: { unity: { ...eng, ...(redRank ? { redRank } : {}) } } })}\n`);
+        fs.mkdirSync(path.join(S, '.studio', 'train'), { recursive: true });
+        fs.writeFileSync(path.join(S, '.studio', 'fake-rank.json'), JSON.stringify({ ranked: rank }));
+        const queue = ['T-1', 'T-2', 'T-3'].map((task, i) => ({ task, agent: `p-${i}`, branch: `feat/${task.toLowerCase()}`, head: heads[task], at: new Date(Date.now() + i).toISOString() }));
+        fs.writeFileSync(path.join(S, '.studio', 'train', 'unity-queue.json'), JSON.stringify(queue));
+        const f = path.join(S, `.probe-351f-ft${n}.mjs`);
+        fs.writeFileSync(f, trainCode);
+        const env = { ...base, STUDIO_MAIN_ROOT: S, AGENT_EVENTS_FILE: evFile, STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0',
+          STUDIO_ENGINE_SLOTS: '1', STUDIO_REACHABILITY: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0' };
+        const child = spawn(process.execPath, [f], { windowsHide: true, cwd: S, env, stdio: ['ignore', 'pipe', 'pipe'] });
+        let so = ''; let se = '';
+        child.stdout.on('data', (d) => { so += d; }); child.stderr.on('data', (d) => { se += d; });
+        await new Promise((res) => child.on('close', res));
+        let a; try { a = JSON.parse(so.split('\n').filter((x) => x.startsWith('{')).pop()); } catch { a = { _raw: `${so}${se}`.slice(-1500) }; }
+        const runs = readRunsJsonl(ctl).map((r) => `${r.srcs.map((x) => (/TARGET$/i.test(x) ? 'target' : x.slice(5).toUpperCase())).join('+') || 'target'}${r.named ? ':named' : ''}:${r.code}`);
+        const events = fs.readFileSync(evFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+        return { a, runs, ranks: events.filter((e) => /red_rank$/.test(e.type)).length };
+      };
+      const on = await train('on');
+      const shadow = await train('shadow');
+      const off = await train('off');
+      const iT = on.runs.findIndex((r) => r.startsWith('target'));
+      const iW = on.runs.findIndex((r) => r.startsWith('T-1+T-3'));
+      await guard('3.51 (f3t) a whole train, redRank on, a clear pick (T-2): the batch runs red, then the target alone, then the batch without T-2, then T-2 alone; T-2 is handed back, the others land', () => [
+        on.runs[0] === 'T-1+T-2+T-3:1' && iT > 0 && iW === iT + 1 && /^T-2/.test(on.runs[iW + 1] || '') && on.runs.join() !== off.runs.join() && on.a.handed?.join() === 'T-2' && ['T-1', 'T-3'].every((t) => on.a.landed?.includes(t)) && on.ranks === 1, J(on)]);
+      await guard('3.51 (f3u) a whole train in shadow: one ranking event, and the runs and the hand-back are exactly those with redRank off (no ranker event)', () => [
+        shadow.ranks === 1 && off.ranks === 0 && shadow.runs.join() === off.runs.join() && JSON.stringify(shadow.a) === JSON.stringify(off.a) && off.runs.length > 2, J({ shadow, off })]);
+    });
+
     // ================= f4: the merge step =================
     await section('f4', async () => {
       const ms = await imp('harness/merge-step.mjs');
@@ -317,6 +392,6 @@ console.log(JSON.stringify({ code, files, out: files.filter((f) => f.endsWith('.
     });
   } finally {
     try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ }
-    for (const x of ['f2', 'f5', 'f7']) { try { fs.rmSync(path.join(tmpRoot, `351f-${x}-${process.pid}`), { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ } }
+    for (const x of ['f2', 'f3t', 'f5', 'f7']) { try { fs.rmSync(path.join(tmpRoot, `351f-${x}-${process.pid}`), { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* the sweep */ } }
   }
 }
