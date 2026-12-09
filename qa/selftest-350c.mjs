@@ -2,7 +2,8 @@
  * qa/selftest-350c.mjs — 3.50 (c): the switches of 3.4.0 to 3.4.2 are on by default (STUDIO_X unset = on; off, 0, false or no = off).
  * c1 one table: for each switch its one predicate is true unset, false for every off word, true for on; c2 STUDIO_AGENT_CLEAN
  * unset gives the clean claude launch (argv and env), off gives the old one; c3 no switch is parsed at two places in
- * harness/ or scripts/ (one reading site each, the rest call it).
+ * harness/ or scripts/ (one reading site each, the rest call it); c4 STUDIO_PROVE_TEST (the 19th switch) is a mode: unset is
+ * report, block is block, off/0/false/no is off.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,5 +95,11 @@ console.log(JSON.stringify({ argv: c.argv, mcp: e.ENABLE_CLAUDEAI_MCP_SERVERS ??
       if (hits.length !== 1) bad.push(`${name} read at ${hits.length} places: ${hits.slice(0, 4).join(' ')}`);
     }
     return [!bad.length, bad.join('; ')];
+  });
+
+  await guard('3.50 (c4) STUDIO_PROVE_TEST is a mode: unset is report, block is block, report is report, off/0/false/no is off', async () => {
+    const { proveMode } = await imp('harness/queue-compile.mjs');
+    const got = { unset: proveMode({}), off: ['off', '0', 'false', 'no'].map((w) => proveMode({ STUDIO_PROVE_TEST: w })), block: proveMode({ STUDIO_PROVE_TEST: 'block' }), report: proveMode({ STUDIO_PROVE_TEST: 'report' }) };
+    return [got.unset === 'report' && got.off.every((x) => x === 'off') && got.block === 'block' && got.report === 'report', JSON.stringify(got)];
   });
 }
