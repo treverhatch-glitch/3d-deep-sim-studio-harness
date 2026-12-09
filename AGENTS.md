@@ -22,7 +22,7 @@ pull apart, the reason tells you which way to go.
 Start from the task, not from the repository: these files, in this order, tell you what the studio is doing and what
 you are asked to do. Then read whatever the task needs, as deeply as it needs:
 
-1. `studio/CURRENT_TASK.md` (Producers: run `npm run handoff` instead; it covers this list and more)
+1. Brief `.studio/briefs/<ID>.md` (none: `studio/CURRENT_TASK.md`; Producers: `npm run handoff`)
 2. `studio/NEXT.md` (or `node harness/task.mjs next`)
 3. `studio/memory/failures.md` (distilled notes only)
 4. `studio/llms.txt` (the command sheet: open it when you need a command; it isn't loaded for you)

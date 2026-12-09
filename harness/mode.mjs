@@ -284,7 +284,7 @@ export function setBoost(on, by, hours = null, until = undefined, buildersOnly =
 // (about 400 tokens) instead of AGENTS.md. npm run release and CI still run everything.
 export const SCOPES = { full: 'Full: every gate, AGENTS.md', lite: 'Lite: 6 gates in everyday verify, AGENTS.lite.md' };
 export const scopeOf = (m = readMode()) => (m.scope === 'lite' || m.scope === 'full' ? m.scope : isTemplateCartridge(activeCartridge().name) ? 'lite' : 'full');
-export const CLAUDE_MD = { full: '@AGENTS.md\n@studio/CURRENT_TASK.md\n', lite: '@AGENTS.lite.md\n@studio/CURRENT_TASK.md\n' };
+export const CLAUDE_MD = { full: '@AGENTS.md\n', lite: '@AGENTS.lite.md\n' };
 
 export function setScope(id, by) {
   if (!SCOPES[id]) return { ok: false, message: 'Scope is lite or full.' };
