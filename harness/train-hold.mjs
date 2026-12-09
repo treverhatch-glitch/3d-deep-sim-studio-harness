@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson, sleepMs } from './fsafe.mjs';
-import { hhmmUtc, isOn, parseUntil as parseWhen } from './helpers.mjs';
+import { hhmmUtc, parseUntil as parseWhen, stormGuardOn } from './helpers.mjs';
 
 const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
 export const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
@@ -99,7 +99,7 @@ export async function releaseLane(root, { task, by = '', env = process.env } = {
 export async function unaloneLane(root, { task, engine = 'unity', by = '', why = '', env = process.env } = {}) {
   const who = String(by || '').trim().slice(0, 60);
   const reason = String(why || '').trim().slice(0, 300);
-  if (!isOn(env.STUDIO_STORM_GUARD)) return { ok: false, message: 'train unalone needs STUDIO_STORM_GUARD=on; nothing was changed.' };
+  if (!stormGuardOn(env)) return { ok: false, message: 'train unalone needs STUDIO_STORM_GUARD (it is off); nothing was changed.' };
   if (!task || !who || !reason) return { ok: false, message: 'Usage: npm run task -- train unalone <TASK_ID> --by <name> --why "<text>" [--engine <x>].' };
   if (String(env.STUDIO_TASK_PIN || '').trim()) return { ok: false, message: 'Refused: a session pinned to a task is an agent. Only a person in their own terminal, or the owner\'s stand-in, takes back a train\'s land-alone mark; nothing was changed.' };
   const tr = await import('./train.mjs');

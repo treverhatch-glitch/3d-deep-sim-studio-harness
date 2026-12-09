@@ -1,6 +1,7 @@
 # Release 3.4.2: dev speed, and the queue core follows 3.4.1
 
-A patch on 3.4.1. One new switch, off by default; with it unset the harness behaves as 3.4.1 does, with one stated
+A patch on 3.4.1. One new switch. It shipped off; **since 3.5.0 it is on by default, and `=off` is the escape hatch
+until it is removed.** With it off the harness behaves as 3.4.1 does, with one stated
 exception at the end. Nothing in it has run at a studio, on Windows beyond the online jobs, or on a real engine at a
 speed above 1.
 

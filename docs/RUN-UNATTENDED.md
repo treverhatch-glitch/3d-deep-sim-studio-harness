@@ -51,7 +51,7 @@ npm run studio:status
 - `studio:start` is you choosing to run the studio, so it starts agents whatever `npm run mode -- autostart` says; that
   switch is for the watcher's and supervisor passes' own starts (docs/PACE-AND-AGENTS.md). A wind-down is different: the
   supervisor starts nothing while one is on, whoever started it.
-- **Operator basics** (3.40, `STUDIO_OPS_BASICS=on`; unset, none of this exists):
+- **Operator basics** (3.40, `STUDIO_OPS_BASICS`; on by default since 3.5.0, `=off` is the escape hatch until it is removed):
   - `npm run studio:winddown -- --spin [--why "..."] --by <name>` is a spin-down: no new agent session starts (every
     start, the supervisor's, `agent start`, the Director's, goes through `startAgent`, which refuses with `refused:
     "spin-down"` and logs `agent.start.refused` once an hour per caller). Running sessions finish and trains keep
@@ -329,7 +329,8 @@ npm run studio:status
 - **Launched agents inherit your MCP servers:** turn off any that open a tab per `claude -p` session in the server's own
   settings (Serena: `web_dashboard_open_on_launch: false` in `~/.serena/serena_config.yml`).
 
-- `STUDIO_AGENT_CLEAN=on|strict` (unset: off) launches claude sessions with only the project's MCP servers and checks
+- `STUDIO_AGENT_CLEAN` (on by default since 3.5.0; `strict` is opt-in; `=off` is the escape hatch until it is removed)
+  launches claude sessions with only the project's MCP servers and checks
   each session's init record for others (`agent.tools.leak`); `strict` ends such a session before its first tool call.
   Details: docs/SECURITY.md (Keys and secrets).
 
@@ -445,7 +446,7 @@ launcher's own choice. `STUDIO_RESCUE_LEVELS` (default 2) sets how many rescue s
 ## What the owner sees
 
 - Ops: "Running unattended" (since when, sessions, tasks done, tokens, why nothing started), the budget per tool, and each
-  agent's work in progress ("main.js +120/−40, last verify 2 min ago") and what it says it is doing (`npm run agent -- now "…"`).
+  agent's work in progress ("main.js +120/−40, last verify 2 min ago") and what it is doing (read from its session log; `npm run agent -- now "…"` still sets it by hand for ten minutes).
 - Progress by phase ("Phase 1: 12/15 · exit 3/5 · Phase 2: not planned yet"); the exit checklist is
   `studio/bible/PHASE-<n>-EXIT.md`.
 - Golden changes as cards (the commit's `Golden-Reason:`, which recorded numbers moved, "Looks right"); the Arcade: the last

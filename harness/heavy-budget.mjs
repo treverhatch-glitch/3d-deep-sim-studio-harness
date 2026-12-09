@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readMachine, memNow, memHeadroomGb } from './machine.mjs';
 import { pidAlive as aliveP, readJson } from './fsafe.mjs';
-import { isOff as off, num, r1 } from './helpers.mjs';
+import { isOff as off, num, r1, switchOf } from './helpers.mjs';
 
 
 /** Default claims per job kind; studio/machine-budget.json "jobs": { "<kind>": { ramGb, cpuThreads, vramGb, gpuOnly } } overrides. */
@@ -151,8 +151,8 @@ function scanProfile(root, { env, machine, now }) {
   return readMachine({ root, env, now, maxAgeMs: num(env.STUDIO_MACHINE_MAX_AGE_MIN, 15) * 60000 });
 }
 
-/** 3.41 (c): STUDIO_RIG_LIVE (default off). */
-export const rigLive = (env = process.env) => /^(on|1|true|yes)$/i.test(String(env.STUDIO_RIG_LIVE || '').trim());
+/** 3.41 (c): STUDIO_RIG_LIVE (on unless it says off). */
+export const rigLive = switchOf('STUDIO_RIG_LIVE');
 let liveCache = null;
 /**
  * With STUDIO_RIG_LIVE, the scan with its memory read now (machine.mjs memNow, at most one probe per 5 s in a process).

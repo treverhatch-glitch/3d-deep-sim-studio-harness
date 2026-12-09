@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { classMeta } from './breaker.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
-import { flagOf, hhmmUtc, isOn, pad2, parseUntil as parseWhen, zoneOffsetMin } from './helpers.mjs';
+import { flagOf, hhmmUtc, pad2, parseUntil as parseWhen, zoneOffsetMin, opsBasicsOn } from './helpers.mjs';
 
 export const WINDDOWN_FILE = () => path.join(STUDIO_STATE_DIR, 'winddown.json');
 export const RESTART_LOG = () => path.join(STUDIO_STATE_DIR, 'restart-log.md');
@@ -64,7 +64,7 @@ export function spinRefusal({ agent, role, by = null, now = Date.now() }) {
 
 /** STUDIO_OPS_BASICS: the one line "usage: 83% of the window, resets 09:00 UTC", or '' (switch off, or no figure known). */
 export async function usageLine({ now = Date.now(), env = process.env } = {}) {
-  if (!isOn(env.STUDIO_OPS_BASICS)) return '';
+  if (!opsBasicsOn(env)) return '';
   try {
     const f = usageFigure((await import('./budget.mjs')).budgetStatus(now), now);
     const at = Date.parse(f?.resets);
@@ -82,7 +82,7 @@ const workerOf = (who, env, WORKER_NAME) => {
 export async function winddownSpin({ by, why = '', env = process.env, now = Date.now() } = {}) {
   const who = String(by || '').trim();
   const usage = 'npm run studio:winddown -- --spin --by <name> [--why "…"]';
-  if (!isOn(env.STUDIO_OPS_BASICS)) return { code: 1, text: 'Refused: --spin needs STUDIO_OPS_BASICS=on (it is off).' };
+  if (!opsBasicsOn(env)) return { code: 1, text: 'Refused: --spin needs STUDIO_OPS_BASICS=on (it is off).' };
   if (!who) return { code: 1, text: `Say who asks: ${usage}` };
   if (String(env.STUDIO_TASK_PIN || '').trim()) return { code: 1, text: 'Refused: a session pinned to a task is an agent; a person, the Producer or Director, or an outside agent spins the studio down.' };
   const worker = workerOf(who, env, (await import('./permission.mjs')).WORKER_NAME);
@@ -221,7 +221,7 @@ export async function winddownOff({ by, permission = '', env = process.env } = {
   const st = readWinddown();
   const spin = readSpin();
   if (!st && !spin) return { code: 0, text: 'Not winding down; nothing to end.' };
-  if (spin && isOn(env.STUDIO_OPS_BASICS) && String(env.STUDIO_TASK_PIN || '').trim()) return { code: 1, text: 'Refused: a session pinned to a task is an agent and does not end a spin-down.' };
+  if (spin && opsBasicsOn(env) && String(env.STUDIO_TASK_PIN || '').trim()) return { code: 1, text: 'Refused: a session pinned to a task is an agent and does not end a spin-down.' };
   const { deciderCheck } = await import('./decider.mjs');
   const d = await deciderCheck({ by, permission, env, what: st ? 'end a usage wind-down' : 'end a spin-down' });
   if (!d.ok) return { code: 1, text: d.why };

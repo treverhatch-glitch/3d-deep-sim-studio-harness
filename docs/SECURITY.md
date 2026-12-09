@@ -172,7 +172,8 @@ always passes, a special case in game code, tests outside the usual names.
   it starts without the lock) unless a person kept it wide: `task add ... --lane <folder> --wide "<why>" --by <name>` or
   `npm run task -- lane <ID> <folder> --wide "<why>" --by <name>` (never an agent's name). Narrow one with
   `npm run task -- lane <ID> <files> --by <you>`.
-- `STUDIO_CLAIM_WIDTH=on` (3.4.0, default off): a `path:` claim by anyone is too wide, and refused as a whole-folder claim is
+- `STUDIO_CLAIM_WIDTH` (3.4.0, on by default since 3.5.0; `=off` is the escape hatch until it is removed): a `path:` claim
+  by anyone is too wide, and refused as a whole-folder claim is
   (`too-wide`, `--wide` as above), when it names a top-level folder of any repo the studio works in (this checkout, or an engine's
   own repo from `engines` in `studio/game.json` or `engine/<game>/engine.json`), read from that repo's own tree, or a folder at any
   depth with more than `STUDIO_LOCK_MAX_FILES` (50) tracked files. The refusal names the folder's largest child. The path is
@@ -207,7 +208,8 @@ impossible: keep keys out of agents' reach and the protected files and gates in 
   key and take it out of the commit before pushing. A true false alarm can be allowed by fingerprint in
   `studio/secrets-allow.json` (protected); a real key never. What it finds and misses: docs/SECRETS.md.
 
-- `STUDIO_AGENT_CLEAN` (unset: off, as before; 3.40) keeps the machine owner's own assistant setup out of a claude session.
+- `STUDIO_AGENT_CLEAN` (3.40; on by default since 3.5.0, `strict` stays opt-in, `=off` is the escape hatch until it is
+  removed) keeps the machine owner's own assistant setup out of a claude session.
   With `on` the session is launched with `--strict-mcp-config --mcp-config <the project's .mcp.json>` (no file: an empty one,
   `.studio/mcp-empty.json`) and `ENABLE_CLAUDEAI_MCP_SERVERS=false`. The launcher then reads the session's own `init` record:
   a tool of a server not in the project's file is a leak, reported once a day per agent as `agent.tools.leak` (the servers

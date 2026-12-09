@@ -13,7 +13,7 @@ import { setHold, readHolds, unparkRefusal } from './task-hold.mjs';
 import { harnessCaused, personCaused } from './busy.mjs';
 import { clearAttempts, lastAttempt, recordAttempt } from './attempts.mjs';
 import { handBackKind, harnessKind, noLaneCopyRefusal } from './handback-kind.mjs';
-import { isOff, isOn } from './helpers.mjs';
+import { isOff, failureClassOn } from './helpers.mjs';
 import { INFRA_KINDS } from './engine-proof.mjs';
 
 const NOT_A_FAILURE = /\brefresh|session cap|turn ceiling|context (?:is |reached|at)|studio was stopped|paused from the war room|stopped by|out of (?:quota|usage)|usage limit|running low/i;
@@ -59,7 +59,7 @@ export const FAILURE_CLASSES = {
 };
 // One table for every cause word: `task pause --cause` and the harness's own hand-back and drop causes.
 const CAUSE_CLASS = { env: 'machine', scope: 'scope', blocked: 'waiting', train: 'waiting', other: 'unknown', person: 'person', impossible: 'scope', harness: 'machine', infra: 'machine', empty: 'scope', red: 'code', 'land-red': 'code', rules: 'code', compile: 'code', conflict: 'code', 'own-tests': 'code', precheck: 'code', 'no-change': 'code', ratchet: 'code' };
-export const CAUSE_HINT = 'When you hand a task back, pass --cause: env (the machine or a tool failed), scope (done already or out of scope), blocked (waits for another task), train (waits for the merge train), other.';
+export const CAUSE_HINT = 'On a hand-back pass --cause: env (machine or tool failed), scope (done or out of scope), blocked (waits for a task), train, other.';
 // 3.40 (w2): a refused start, by the code of the refusal (agent.start.refused meta.kind, task.start_refused meta.error).
 const START_CLASS = { held: 'waiting', queued: 'waiting', train: 'waiting', 'over-budget': 'person' };
 export function failureClass(e) {
@@ -74,7 +74,7 @@ export function failureClass(e) {
 }
 const CLASSED = /^(task\.(train(\.\w+)?\.(held|dropped|deferred)|budget|paused|start_refused)|agent\.start\.refused)$/;
 /** The `class` field for an event being written ({} with the switch off): `klass` when the call site knows, else failureClass. */
-export const classMeta = (type, meta, klass = null, env = process.env) => (isOn(env.STUDIO_FAILURE_CLASS) && CLASSED.test(type) ? { class: FAILURE_CLASSES[klass] ? klass : failureClass({ type, meta }) } : {});
+export const classMeta = (type, meta, klass = null, env = process.env) => (failureClassOn(env) && CLASSED.test(type) ? { class: FAILURE_CLASSES[klass] ? klass : failureClass({ type, meta }) } : {});
 /** One digest line: the failures of the last 24 h by class and the share that is unknown, or ''. */
 export function failureDigestLine(events, now = Date.now()) {
   const n = {}; let all = 0;

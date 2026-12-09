@@ -433,6 +433,10 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** One skip line; the clean-day count for the engine train's step choice would have stopped at switch-on.
 - **Fix:** The skip is gone; the core's imports are pure; the docs say what the comparison does not cover.
 
+### P-488 — the by-name check of the target alone became a complete land run · fixed (3.5.0, 350c)
+- **Evidence:** With STUDIO_RETRY_SAME_TREE on, a step that lands nothing (the target's own by-name check) was run again as a complete run on the same tree.
+- **Fix:** A step that lands nothing stays by name; a unit checks it with the switch on and off.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

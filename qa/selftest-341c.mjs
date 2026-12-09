@@ -16,7 +16,7 @@ export async function selftest341C({ dir, run, report }) {
   const J = (x) => JSON.stringify(x).slice(0, 2800);
   const evFile = path.join(dir, '.studio', 'events-341c.jsonl');
   const evs = eventsOf(evFile);
-  const base = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_MAIN_ROOT: dir, STUDIO_HEAVY_SLOTS: '6', STUDIO_HEAVY_HELD: '', STUDIO_HEAVY_POLL_MS: '50', STUDIO_HEAVY_WAIT_MIN: '0.02', STUDIO_HEAVY_RAM_WAIT_MIN: '', STUDIO_GATE_PRIORITY: '', STUDIO_LOCK_OWNER: '', STUDIO_GAME: '', STUDIO_TEST_LOADAVG: '0', STUDIO_RAM_FLOOR_GB: '0', STUDIO_TEST_FREEMEM_MB: '', STUDIO_RESERVE_RAM_GB: '', STUDIO_TEST_WORKERS: '', STUDIO_MACHINE_SCAN: '', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_TRAIN_RESERVE: 'off', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_ENGINE_SLOTS: '', STUDIO_ENGINE_TRAIN_RESERVE: 'off', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_RIG_LIVE: '', STUDIO_TEST_LIVE_MEM: '', STUDIO_TEST_MACHINE: '', STUDIO_UNITY_EDITMODE_PLAN: 'off', STUDIO_PLAY_MODE: '', AGENT_EVENTS_FILE: evFile };
+  const base = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_MAIN_ROOT: dir, STUDIO_HEAVY_SLOTS: '6', STUDIO_HEAVY_HELD: '', STUDIO_HEAVY_POLL_MS: '50', STUDIO_HEAVY_WAIT_MIN: '0.02', STUDIO_HEAVY_RAM_WAIT_MIN: '', STUDIO_GATE_PRIORITY: '', STUDIO_LOCK_OWNER: '', STUDIO_GAME: '', STUDIO_TEST_LOADAVG: '0', STUDIO_RAM_FLOOR_GB: '0', STUDIO_TEST_FREEMEM_MB: '', STUDIO_RESERVE_RAM_GB: '', STUDIO_TEST_WORKERS: '', STUDIO_MACHINE_SCAN: '', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_TRAIN_RESERVE: 'off', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_ENGINE_SLOTS: '', STUDIO_ENGINE_TRAIN_RESERVE: 'off', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_RIG_LIVE: 'off', STUDIO_TEST_LIVE_MEM: '', STUDIO_TEST_MACHINE: '', STUDIO_UNITY_EDITMODE_PLAN: 'off', STUDIO_PLAY_MODE: '', AGENT_EVENTS_FILE: evFile };
   const ON = { STUDIO_RIG_LIVE: 'on' };
   const machine = (o = {}) => JSON.stringify({ os: 'linux', cores: { logical: o.cores ?? 16 }, ram: { totalGb: o.total ?? 32, freeGb: o.free ?? 18, commitUsedGb: null, commitLimitGb: null }, gpus: [], disk: { freeGb: 500, totalGb: 1000 }, power: { onBattery: false }, at: new Date(Date.now() - 60000).toISOString() });
   const live = (free) => (free === 'fail' ? 'fail' : JSON.stringify({ freeGb: free }));
@@ -176,8 +176,8 @@ if (process.env.STUDIO_LAND_RESULT) fs.writeFileSync(process.env.STUDIO_LAND_RES
     return [r.status === 'pass' && ram && ram.startHeadroomGb === 9 && ram.minHeadroomGb === 3.5 && ram.samples === 2, J({ r, e })];
   });
 
-  // ================= c-off: the switch unset is exactly today =================
-  await guard('3.41 (c-off): STUDIO_RIG_LIVE unset: the scan alone decides (scan 20/live 3 admitted, scan 3/live 20 waits), no mem field on the slot record, the table sizes, one engine land on the 128 GB stand-in (a Unity one too, with two gate copies), a verify starts beside a Play Mode land run, and engine.land has no ram field', async () => {
+  // ================= c-off: the switch off is exactly today =================
+  await guard('3.41 (c-off): STUDIO_RIG_LIVE off: the scan alone decides (scan 20/live 3 admitted, scan 3/live 20 waits), no mem field on the slot record, the table sizes, one engine land on the 128 GB stand-in (a Unity one too, with two gate copies), a verify starts beside a Play Mode land run, and engine.land has no ram field', async () => {
     reset(); studio({});
     const job = [{ label: 'job', kind: 'heavy' }];
     const a = probe(takes(job), { STUDIO_TEST_MACHINE: machine({ free: 20 }), STUDIO_TEST_LIVE_MEM: live(3) }); clearLocks();
@@ -233,7 +233,7 @@ for (const c of ${JSON.stringify(cells)}) {
   const peaksF = path.join(root, '.studio', 'heavy-peaks.json');
   if (c.peaks === 'higher') fs.writeFileSync(peaksF, JSON.stringify({ 'art-bake': [7, 8, 9].map((gb) => ({ gb })) })); else fs.rmSync(peaksF, { force: true });
   const on = count({ STUDIO_RIG_LIVE: 'on', STUDIO_TEST_MACHINE: m(c.scan), STUDIO_TEST_LIVE_MEM: c.probeOk ? JSON.stringify({ freeGb: c.truth }) : 'fail' });
-  const off = count({ STUDIO_RIG_LIVE: '', STUDIO_TEST_MACHINE: m(c.scan), STUDIO_TEST_LIVE_MEM: '' });
+  const off = count({ STUDIO_RIG_LIVE: 'off', STUDIO_TEST_MACHINE: m(c.scan), STUDIO_TEST_LIVE_MEM: '' });
   out.push({ ...c, on, off });
 }
 console.log(JSON.stringify({ out }));`;

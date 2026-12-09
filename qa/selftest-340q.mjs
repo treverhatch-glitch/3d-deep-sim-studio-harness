@@ -45,6 +45,7 @@ export async function selftest340Q({ dir, report, tmpRoot }) {
     try { return JSON.parse(l); } catch { return { _raw: out(r).slice(-2500) }; }
   };
   const ON = { STUDIO_DONE_GATE: 'on' };
+  const OFF = { STUDIO_DONE_GATE: 'off' };
   const FAIL = 'node -e "console.log(\'compare: first line\');console.log(\'compare: 3 rows differ\');process.exit(1)"';
   const PASS = 'node -e "process.exit(0)"';
   // One probe: file tasks, set their conditions as a person would (the holds), land them through closeTrainTask.
@@ -77,23 +78,23 @@ for (const c of cases) {
 }
 console.log(JSON.stringify(res));`, extra);
 
-  // ================= q-off: switch unset, today's behaviour =================
+  // ================= q-off: switch off, today's behaviour =================
   {
-    const r = lands([{ name: 'offnone' }, { name: 'offfail', cmd: FAIL }], {});
-    await guard('3.40 (q-off) STUDIO_DONE_GATE unset: a landed task without a done-condition and one whose condition would fail both close exactly as today (one task.done each, no done_condition event, nothing kept open)', () => [
+    const r = lands([{ name: 'offnone' }, { name: 'offfail', cmd: FAIL }], OFF);
+    await guard('3.40 (q-off) STUDIO_DONE_GATE off: a landed task without a done-condition and one whose condition would fail both close exactly as today (one task.done each, no done_condition event, nothing kept open)', () => [
       r.offnone?.where === 'done' && r.offnone.done === 1 && r.offnone.dcAny === 0 && r.offfail?.where === 'done' && r.offfail.done === 1 && r.offfail.dcAny === 0 && r.offfail.failing === false,
       JSON.stringify(r)]);
   }
   // ================= d-off: --done-when stored, shown, not enforced; the help says so =================
   {
-    const add = task({}, 'add', 'Docs: a stored condition', '--role', 'builder', '--done-when', PASS);
+    const add = task(OFF, 'add', 'Docs: a stored condition', '--role', 'builder', '--done-when', PASS);
     const id = (out(add).match(/T-\d+/) || [])[0] || 'T-none';
-    const show = task({}, 'show', id);
-    const help = task({}, 'add');
+    const show = task(OFF, 'show', id);
+    const help = task(OFF, 'add');
     let shown = {};
     try { shown = JSON.parse(show.stdout); } catch { /* said below */ }
-    await guard('3.40 (q-d-off) `task add --done-when "<command>"` is accepted and stored; `task show` prints it and says it is not enforced while STUDIO_DONE_GATE is off; the add usage names --done-when as stored but enforced only with STUDIO_DONE_GATE=on (fails on 3.3x: unknown option --done-when)', () => [
-      add.status === 0 && shown.doneWhen?.cmd === PASS && /not enforced/.test(String(shown.doneWhen?.enforced)) && /--done-when/.test(out(help)) && /STUDIO_DONE_GATE=on/.test(out(help)),
+    await guard('3.40 (q-d-off) `task add --done-when "<command>"` is accepted and stored; `task show` prints it and says it is not enforced while STUDIO_DONE_GATE is off; the add usage names --done-when as stored but enforced at landing unless STUDIO_DONE_GATE=off (fails on 3.3x: unknown option --done-when)', () => [
+      add.status === 0 && shown.doneWhen?.cmd === PASS && /not enforced/.test(String(shown.doneWhen?.enforced)) && /--done-when/.test(out(help)) && /STUDIO_DONE_GATE=off/.test(out(help)),
       JSON.stringify({ add: out(add).slice(-400), show: String(show.stdout).slice(0, 600), help: out(help).slice(-600) })]);
   }
   // ================= d1, d2, d3: the condition on the landed tree =================

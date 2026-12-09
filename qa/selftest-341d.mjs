@@ -1,6 +1,6 @@
 /**
  * qa/selftest-341d.mjs — 3.41 (d): the Play Mode map is filled from its gap log; the full run stays mandatory
- * (STUDIO_PLAY_MAP_FILL, off by default). play-plan --propose fills a map entry's filter from the tests beside the code
+ * (STUDIO_PLAY_MAP_FILL, on by default since 3.5.0). play-plan --propose fills a map entry's filter from the tests beside the code
  * (a), the test assemblies that reference the folder's assembly (b) and the red Play Mode tests of the gap log's runs (c);
  * play-map --apply writes those entries as a studio proposal; a full run red on a class a landed focus or skip left out
  * is a map miss (event, gap-log line, proposal); an overdue or switched-off full run suspends the selection.
@@ -19,7 +19,7 @@ export async function selftest341D({ dir, report, tmpRoot }) {
   const clean = {};
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
   const base = {
-    ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
+    ...clean, ...ident, STUDIO_PLAY_MAP_FILL: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '0.03', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off',
     STUDIO_HEAVY_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_ENGINE_TARGET_RED_TASK: 'off',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-341d-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
@@ -262,7 +262,7 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, fullLand: r.fullLand ||
       [d6, d6off].every((x) => x.land.filter((l) => !l.full && l.st === 'pass').slice(0, 2).every((l) => l.pm === 'full')) && laneRuns(d6).slice(0, 2).every((r) => r.playMode === 'full') && selCalls.length === 2 && selCalls.every((l) => /full: Boolean\(playHold\)/.test(l)),
       JSON.stringify({ land: d6.land, landOff: d6off.land, selCalls })]);
     const d6unset = heldRun({}, '24');
-    await guard('3.41 (d-off) with STUDIO_PLAY_MAP_FILL unset: propose prints the placeholder entries as before with no evidence lines, apply writes skip entries only with the old words, an overdue full run leaves lanes on focus and skip with no full_run_overdue event, and a red full run logs no map miss and adds no field to the landed event', () => [
+    await guard('3.41 (d-off) with STUDIO_PLAY_MAP_FILL off: propose prints the placeholder entries as before with no evidence lines, apply writes skip entries only with the old words, an overdue full run leaves lanes on focus and skip with no full_run_overdue event, and a red full run logs no map miss and adds no field to the landed event', () => [
       offPropose && offApply && laneRuns(d6unset)[0]?.playMode === 'focus' && laneRuns(d6unset)[1]?.playMode === 'skip' && d6unset.warnAfter === 0
         && d5off.r1.landed?.join() === 'T-501' && d5off.r2.fullLand === 1 && d5off.miss.length === 0 && !d5off.gaps.some((x) => x.mode === 'miss') && d5off.landed.length === 1 && Object.keys(d5off.landed[0]).sort().join() === 'engine,head,lanes,train',
       JSON.stringify({ offP: offP.text.slice(-800), offA: offA.text.slice(-500), offDoc, d6unset: laneRuns(d6unset), d5off: { ...d5off, prop: '' } }).slice(0, 3000)]);

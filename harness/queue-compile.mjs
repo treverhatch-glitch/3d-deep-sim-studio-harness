@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
-import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt, doorV2, declaredClasses, isTestPath, withoutRecord } from './engine-rules.mjs';
+import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt, declaredClasses, isTestPath, withoutRecord } from './engine-rules.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { targetMergeCommand } from './engine-tracks.mjs';
 import { heldAt } from './train-hold.mjs';
@@ -27,7 +27,7 @@ import { asCaller, logDecision } from './decisions-log.mjs';
 import { personOrOverseer } from './permission.mjs';
 import { readOverseer } from './overseer.mjs';
 import { mainRoot } from './worktree.mjs';
-import { git, num, short8 as short, stdoutOf as out, engineFileOf } from './helpers.mjs';
+import { git, num, short8 as short, stdoutOf as out, engineFileOf, doorV2 } from './helpers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const KEEP = 300;
@@ -210,8 +210,8 @@ export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, fro
 
 // ---- 3.40 (v2): STUDIO_PROVE_TEST: a lane's new test classes, run without its change ----
 
-/** STUDIO_PROVE_TEST: "report" or "block"; anything else (unset) is "off". */
-export const proveMode = (env = process.env) => { const v = String(env.STUDIO_PROVE_TEST ?? '').trim().toLowerCase(); return ['report', 'block'].includes(v) ? v : 'off'; };
+/** STUDIO_PROVE_TEST: "report" (the default since 3.5.0), "block", or off (off, 0, false, no). */
+export const proveMode = (env = process.env) => { const v = String(env.STUDIO_PROVE_TEST ?? '').trim().toLowerCase(); return v === 'block' ? 'block' : /^(off|0|false|no)$/.test(v) ? 'off' : 'report'; };
 const acceptFile = engineFileOf('prove-accepted.json');
 
 /** The target plus only `files` as at `head`: a commit on no branch, built in a throwaway index outside the repo; '' when git fails. */

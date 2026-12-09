@@ -27,7 +27,7 @@ import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePa
 import { readJson } from './fsafe.mjs';
 import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
-import { flagOf, gitOut, isOff, isOn, quoteArg as q } from './helpers.mjs';
+import { flagOf, gitOut, isOff, isOn, quoteArg as q, devSpeedOn } from './helpers.mjs';
 import { compilerLines } from './engine-compile.mjs';
 import { landKind, landScope, runSample, runNumbers, numbersText, readRun } from './run-cost.mjs';
 import { stageHeadroom } from './machine.mjs';
@@ -451,7 +451,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   const batchRun = landMeta?.train && (landMeta.mode || 'batch') === 'batch' && !probe && !env.STUDIO_LAND_RETRY_TESTS && env.STUDIO_LAND_FULL !== '1';
   const batch = early && batchRun && Array.isArray(landMeta.lanes) && landMeta.lanes.length > 0;
   // 3.42 (f) STUDIO_DEV_SPEED: only such a run, given the stored speed by the train (landMeta.speed), is told it; the caller's own never.
-  const sp = only !== 'compile' && batchRun && isOn(env.STUDIO_DEV_SPEED) && Number(landMeta.speed?.n) > 1 && Number(landMeta.speed.n) <= 100 && Number(landMeta.speed.slip) >= 1 && Number(landMeta.speed.slip) <= 3 ? { n: Number(landMeta.speed.n), slip: Number(landMeta.speed.slip) } : null;
+  const sp = only !== 'compile' && batchRun && devSpeedOn(env) && Number(landMeta.speed?.n) > 1 && Number(landMeta.speed.n) <= 100 && Number(landMeta.speed.slip) >= 1 && Number(landMeta.speed.slip) <= 3 ? { n: Number(landMeta.speed.n), slip: Number(landMeta.speed.slip) } : null;
   if (sp) Object.assign(tuneEnv, { STUDIO_GAME_SPEED: String(sp.n), STUDIO_GAME_SPEED_SLIP: String(sp.slip), ...(landMeta.speed.pinned?.length ? { STUDIO_GAME_SPEED_1X: landMeta.speed.pinned.join(';') } : {}) });
   const ownEnv = { ...env };
   for (const k of ['STUDIO_GAME_SPEED', 'STUDIO_GAME_SPEED_SLIP', 'STUDIO_GAME_SPEED_1X']) delete ownEnv[k];

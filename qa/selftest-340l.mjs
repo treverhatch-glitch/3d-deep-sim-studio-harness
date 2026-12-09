@@ -38,6 +38,7 @@ export async function selftest340L({ dir, report, tmpRoot }) {
   const cli = (args, env = {}) => spawnSync(process.execPath, [path.join(S, 'harness', 'lock.mjs'), ...args], { windowsHide: true, cwd: S, env: { ...base, ...env }, encoding: 'utf8', timeout: 120000 });
   const claim = (key, owner, extra = [], env = {}) => cli(['claim', key, '--owner', owner, ...extra], env);
   const ON = { STUDIO_CLAIM_WIDTH: 'on' };
+  const OFF = { STUDIO_CLAIM_WIDTH: 'off' };
   const refused = (r) => r.status === 1 && /"reason": "too-wide"/.test(r.stdout);
   const held = () => JSON.parse(cli(['list']).stdout).locks.map((l) => l.key);
   const freeAll = () => { for (const l of JSON.parse(cli(['list']).stdout).locks) cli(['release', l.key, '--owner', l.owner]); };
@@ -71,9 +72,9 @@ export async function selftest340L({ dir, report, tmpRoot }) {
     return [a.status === 0 && b.status === 0 && typeof sees === 'string' && /top-level/.test(sees), JSON.stringify({ a: a.stdout.slice(-200), b: b.stdout.slice(-200), sees })];
   });
 
-  await guard('3.40 (l-off) the switch unset (or off): the engine top folder and the unlisted studio folder are granted, a listed one and a folder of over 50 files are refused as before', () => {
-    const rows = [undefined, 'off'].map((v) => {
-      const env = v ? { STUDIO_CLAIM_WIDTH: v } : {};
+  await guard('3.40 (l-off) the switch off (or 0): the engine top folder and the unlisted studio folder are granted, a listed one and a folder of over 50 files are refused as before', () => {
+    const rows = ['off', '0'].map((v) => {
+      const env = { STUDIO_CLAIM_WIDTH: v };
       const a = claim(`path:${port}/Assets`, 'builder-l11', [], env);
       const z = claim('path:zeta', 'builder-l12', [], env);
       const d = claim('path:docs', 'builder-l13', [], env);
@@ -96,7 +97,7 @@ export async function selftest340L({ dir, report, tmpRoot }) {
   });
 
   await guard('3.40 (l-i2) a claim granted before the switch went on stays: listed, covering its files, renewed by its owner, released as always', () => {
-    const first = claim(`path:${port}/Assets`, 'builder-l20', []);
+    const first = claim(`path:${port}/Assets`, 'builder-l20', [], OFF);
     const again = claim(`path:${port}/Assets`, 'builder-l20', [], ON);
     const stays = held().some((k) => /Assets$/.test(k));
     const other = claim(`path:${port}/Assets/Art`, 'builder-l21', [], ON);

@@ -113,7 +113,9 @@ replayed on recorded data before anything was built. One passed, two failed, and
 what the replays found is why several parts below differ from what was first proposed. Nothing was copied from any
 outside repository: each part is written from a description of the idea.
 
-Every part is behind its own switch and every switch is off. With a switch unset the harness behaves exactly as
+Every part is behind its own switch. These switches shipped off. **Since 3.5.0 they are on by default; `=off` is the
+escape hatch until it is removed** (`STUDIO_PROVE_TEST`, with its own modes, is still off unless set). With a switch off the
+harness behaves exactly as
 before; each unit has a check named "(...-off)" that proves it for the paths the part touches, and at least one
 adversarial check that the part cannot let a lane land, board or close past a failing gate.
 
@@ -133,7 +135,8 @@ adversarial check that the part cannot let a lane land, board or close past a fa
 | `STUDIO_CLAIM_WIDTH` | A claim on a whole top-level folder of any repo is refused | An agent claimed an engine repo's asset root |
 | `STUDIO_OPS_BASICS` | Spin-down, a usage line, a true "silent" notice, a landing-gap alert, an honest land estimate | Each reported by an overseer and found in the log |
 
-**A suggested order for switching on,** one group a day so that a bad day points at one group: the two measurement
+**A suggested order for switching on (written for 3.4.0, when every switch was off),** one group a day so that a bad day
+points at one group: the two measurement
 switches first; then the stricter-only guards (`STUDIO_BRIEF_CEILINGS`, `STUDIO_RETRY_SAME_TREE`,
 `STUDIO_CLAIM_WIDTH`); then `STUDIO_AGENT_CLEAN=on` (not `strict` until a day shows no leak) and
 `STUDIO_FAILURE_CLASS`; then the door (`STUDIO_DOOR_V2`, with `rules.byName.paths` set, then `STUDIO_PROVE_TEST=report`);

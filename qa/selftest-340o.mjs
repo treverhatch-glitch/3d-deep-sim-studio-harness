@@ -23,7 +23,7 @@ export async function selftest340O({ dir, report, tmpRoot }) {
   const clean = {};
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
   if (process.platform === 'win32') for (const k of Object.keys(process.env)) if (/^(SystemRoot|windir|SystemDrive|ComSpec|PATHEXT|PATH|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|PSModulePath|OS|COMPUTERNAME|HOMEDRIVE|HOMEPATH|USERNAME)$/i.test(k)) clean[k] = process.env[k];
-  const env = (on) => ({ ...clean, AGENT_EVENTS_FILE: evFile, CI: '', NODE_OPTIONS: '', ...(on ? { STUDIO_BRIEF_CEILINGS: 'on' } : {}) });
+  const env = (on) => ({ ...clean, AGENT_EVENTS_FILE: evFile, CI: '', NODE_OPTIONS: '', STUDIO_BRIEF_CEILINGS: on ? 'on' : 'off' });
   const rel = (...p) => path.join(dir, ...p);
   const rd = (f) => fs.readFileSync(rel(f), 'utf8');
   const check = (args, on = true) => spawnSync(process.execPath, [rel('scripts', 'check-brief-ceilings.mjs'), ...args], { cwd: dir, env: env(on), encoding: 'utf8', windowsHide: true, timeout: 120000 });
@@ -141,8 +141,8 @@ export async function selftest340O({ dir, report, tmpRoot }) {
   const overEvents = () => evs().filter((e) => e.type === 'brief.over_ceiling');
   const stateFile = path.join(F, '.studio', 'brief-over-ceiling.json');
 
-  // ---- o-off: the switch unset leaves everything as it was ----
-  await guard('3.40 (o-off) with the switch unset: the check exits 0 with one line saying it is off and writes nothing, a cut brief is byte-identical to the one the code before this change made, and no brief.over_ceiling event or state file appears (a guard of unchanged behaviour)', () => {
+  // ---- o-off: the switch off leaves everything as it was ----
+  await guard('3.40 (o-off) with the switch off: the check exits 0 with one line saying it is off and writes nothing, a cut brief is byte-identical to the one the code before this change made, and no brief.over_ceiling event or state file appears (a guard of unchanged behaviour)', () => {
     const c = check([], false);
     const cu = check(['--update'], false);
     const b = writeBrief(false);

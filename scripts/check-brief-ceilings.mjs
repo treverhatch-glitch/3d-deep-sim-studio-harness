@@ -7,13 +7,13 @@
  * --update lowers ceilings to the current size and never raises or adds one (a hand edit does; the refused change is printed).
  * An entry with "fixed": true (text the harness rewrites itself) has a hand-set ceiling --update leaves alone; making a
  * committed entry fixed by hand is refused like a raise.
- * Only with STUDIO_BRIEF_CEILINGS=on; otherwise one line and exit 0. docs/TOKEN-SAVERS.md.
+ * On unless STUDIO_BRIEF_CEILINGS=off (then one line and exit 0). docs/TOKEN-SAVERS.md.
  */
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isOn, readTextLf, wordCount } from '../harness/helpers.mjs';
+import { readTextLf, wordCount, briefCeilingsOn } from '../harness/helpers.mjs';
 import { readJson, writeJson } from '../harness/fsafe.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,13 +61,13 @@ export function judge(now, ceilings) {
 
 /** The problems, or [] (also off), for a gate that wants them: check-docs. */
 export async function ceilingProblems() {
-  if (!isOn(process.env.STUDIO_BRIEF_CEILINGS)) return [];
+  if (!briefCeilingsOn()) return [];
   const rec = readJson(path.join(ROOT, CEILINGS_REL));
   return rec?.ceilings ? judge(await measure(), rec.ceilings) : [`no ${CEILINGS_REL}: node scripts/check-brief-ceilings.mjs --update records the sizes`];
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (!isOn(process.env.STUDIO_BRIEF_CEILINGS)) { console.log('[brief-ceilings] off (STUDIO_BRIEF_CEILINGS is not on): nothing checked.'); process.exit(0); }
+  if (!briefCeilingsOn()) { console.log('[brief-ceilings] off (STUDIO_BRIEF_CEILINGS=off): nothing checked.'); process.exit(0); }
   const file = path.join(ROOT, CEILINGS_REL);
   const rec = readJson(file);
   const now = await measure();
