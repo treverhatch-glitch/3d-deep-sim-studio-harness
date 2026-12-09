@@ -187,12 +187,11 @@ console.log(JSON.stringify({ ran: fs.readFileSync(ctl, 'utf8').trim().split('\\n
       await guard('3.51 (f4a) merge-tree with no exit status runs once more after a short wait; a run that exited is not run again; the message names the status, signal, error and the free disk, and no git version', () => [
         once.status === 0 && n1 === 2 && waited > 0 && waited <= 5000 && twice.tries === 2 && /no exit status \(signal SIGKILL\)/.test(msg2) && /ran twice/.test(msg2) && /27\.8 GB free on the disk of \/r/.test(msg2)
           && ran128.status === 128 && !ran128.tries && waited !== -1 && !/2\.38/.test(msg2), J({ once, twice, msg2, ran128, waited })]);
-      const R4 = path.join(T, 'f4repo');
+      // git itself fails (exit 128): the folder is no repository any more (a bad object only gives exit 1, a conflict).
+      const R4 = path.join(T, 'f4-not-a-repo');
       fs.mkdirSync(R4, { recursive: true });
-      g(R4, 'init', '-q', '-b', 'main'); write(R4, 'a.txt', 'a\n'); g(R4, 'add', '-A'); g(R4, 'commit', '-qm', 'a');
-      const tip = g(R4, 'rev-parse', 'HEAD').stdout.trim();
       const { chainOnTarget } = await imp('harness/unity-train.mjs');
-      const c = chainOnTarget(R4, tip, [{ task: 'T-1', branch: 'gone', head: 'f'.repeat(40) }], 'x', 'unity', { union: [] });
+      const c = chainOnTarget(R4, 'a'.repeat(40), [{ task: 'T-1', branch: 'b', head: 'f'.repeat(40) }], 'x', 'unity', { union: [] });
       await guard('3.51 (f4b) a real failed merge-tree in a train\'s chain says "exit status 128" with git\'s own line and the free disk, marked infra (fails before: "git 2.38 or newer is needed")', () => [
         /merge-tree --write-tree failed: exit status 128/.test(c.error || '') && /GB free on the disk of/.test(c.error) && !/2\.38/.test(c.error) && c.infra === true, J(c)]);
       const { alertsNow } = await imp('harness/communicator.mjs');

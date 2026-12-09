@@ -47,7 +47,7 @@ import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from '
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
-import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay } from './merge-union.mjs';
+import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay, mergeTree, mergeTreeError } from './merge-union.mjs';
 import { runningLines, liveRuns } from './run-cost.mjs';
 import { slowLines, runLine } from './rules-slow.mjs';
 import { hangLines } from './hang.mjs';
@@ -1093,7 +1093,7 @@ export function chainOnTarget(repo, base, lanes, id, engine = 'unity', { union =
       if (tip === base && !adds(base, treeOf(lane.head))) { res.empty.push({ ...lane }); continue; }
       tip = lane.head; res.included.push({ ...lane }); continue;
     }
-    const mt = git(repo, 'merge-tree', '--write-tree', tip, lane.head);
+    const mt = mergeTree(repo, tip, lane.head);
     const un = mt.status === 1 ? unionMerge(repo, tip, lane.head, union) : null;
     if (mt.status === 0 || un) {
       const tree = un ? un.tree : String(mt.stdout).split('\n')[0].trim();
@@ -1108,7 +1108,7 @@ export function chainOnTarget(repo, base, lanes, id, engine = 'unity', { union =
       res.included.push({ ...lane, ...(un ? { union: [...un.files, ...newer.map((n) => n.file)] } : {}) });
       continue;
     }
-    if (mt.status !== 1) return { error: `git merge-tree --write-tree failed (git 2.38 or newer is needed): ${String(mt.stderr || '').trim().split('\n').pop()}` };
+    if (mt.status !== 1) return { error: mergeTreeError(mt, repo), infra: true }; // 3.51 (f4): what happened, not a version guess
     const files = conflictFiles(mt.stdout);
     const alone = tip === base ? mt : git(repo, 'merge-tree', '--write-tree', base, lane.head);
     const noUnion = (from) => { const w = unionWhy(repo, from, lane.head, union); return w ? `; merge.union did not apply: ${w}` : ''; };
@@ -1240,7 +1240,7 @@ function formBatch(sel0, { repick, repo, target, tip, board, holdMod, L, id, eng
       else ready.push(x.lane);
     }
     const pre = chainOnTarget(repo, tip, ready, id, engine, { union });
-    if (pre.error) return { error: pre.error };
+    if (pre.error) return { error: pre.error, infra: Boolean(pre.infra) };
     for (const l of pre.conflictTarget) now.push({ lane: l, kind: 'conflictTarget', why: l.why, files: l.files });
     for (const l of pre.deferred) now.push({ lane: l, kind: 'defer', why: l.why });
     for (const l of pre.already) now.push({ lane: l, kind: 'already' });
@@ -1402,7 +1402,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   // 2.96 (c2): a lane that cannot go (deferred, dropped, a conflict) is taken out and the batch picked again without it.
   const tip0 = headOf(repo, target);
   const formed = formBatch(fixed ? { ...sel, lanes } : sel, { repick: fixed || only.length ? null : (skip) => pickBatch(root, engine, s, queued.filter((e) => !skip.has(e.task)), { only, tag, max, env, held: heldPick }), repo, target, tip: tip0, board, holdMod, L, id, engine, union });
-  if (formed.error) { res.ok = false; res.message = `The ${L} train could not check the branches: ${formed.error}. Nothing ran; the queue is kept.`; return finish(); }
+  if (formed.error) { res.ok = false; res.message = `The ${L} train could not check the branches: ${formed.error}. Nothing ran; the queue is kept.`; if (formed.infra && !dryRun) ev('merge_failed', id, res.message, { agent: by, to: 'producer', status: 'blocked', meta: { train: id, lanes: lanes.map((l) => l.task) } }); return finish(); }
   if (formed.repicked) { sel = formed.sel; lanes = formed.lanes; res.batch = sel.why; }
   if (sel.alone) res.alone = sel.alone;
   if (sel.waiting || formed.repicked) log(`[unity-train] ${id}: batch ${sel.why}`);

@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { matchAny } from './merge-lane.mjs';
+export { mergeTree, mergeTreeError } from './merge-step.mjs'; // 3.51 (f4): a train's merge-tree call and its failure
 
 const run = (repo, args, extra = {}) => spawnSync('git', args, { cwd: repo, encoding: 'latin1', maxBuffer: 64 * 1024 * 1024, windowsHide: true, ...extra });
 
