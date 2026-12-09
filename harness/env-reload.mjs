@@ -107,7 +107,7 @@ export async function reloadCli({ by = null, waitMs = null, env = process.env } 
 
 /**
  * 2.79 (f): the STUDIO_* names a .env sets (names only, never values) and which of them the harness no longer reads.
- * "Read" = the settings map (docs/SETTINGS.md, generated from the code: a name ending in _ or * is a family), else a
+ * "Read" = the settings map (docs/SETTINGS-ALL.md, generated from the code: a name ending in _ or * is a family), else a
  * scan of the code when the map is missing. { names, unknown, known: false when no map or code could be found }.
  */
 /**
@@ -126,7 +126,9 @@ export function envNameReport({ root = REPO_ROOT, file = path.join(root, '.env')
   try { text = fs.readFileSync(file, 'utf8'); } catch { text = ''; }
   const names = [...new Set([...text.replace(/\r/g, '').matchAll(/^\s*(?:export\s+)?(STUDIO_[A-Za-z0-9_]+)\s*=/gm)].map((m) => m[1].toUpperCase()))].sort();
   let mapText = '';
-  try { mapText = fs.readFileSync(path.join(root, 'docs', 'SETTINGS.md'), 'utf8'); } catch { mapText = ''; }
+  // 3.50 (a): the full map is docs/SETTINGS-ALL.md (docs/SETTINGS.md is the panel); an older checkout has only SETTINGS.md.
+  for (const f of ['SETTINGS-ALL.md', 'SETTINGS.md']) { try { mapText = fs.readFileSync(path.join(root, 'docs', f), 'utf8'); break;
+    } catch { mapText = ''; } }
   const known = new Set([...mapText.matchAll(/^- `(STUDIO_[A-Z0-9_*]+)`/gm)].map((m) => m[1]));
   const families = [...known].filter((k) => k.endsWith('*')).map((k) => k.slice(0, -1));
   const readable = known.size > 0;
@@ -182,7 +184,7 @@ export function unknownNamesLine(r) {
 export function envNameText(r) {
   if (!r.names.length) return 'The .env sets no STUDIO_* names.';
   const lines = [`The .env sets ${r.names.length} STUDIO_* names (names only, no values):`, ...r.names.map((n) => `  ${n}${r.unknown.includes(n) ? '   unknown (removed or misspelled)' : ''}`)];
-  if (!r.known) lines.push('(docs/SETTINGS.md not found: could not check which names the harness still reads.)');
+  if (!r.known) lines.push('(docs/SETTINGS-ALL.md not found: could not check which names the harness still reads.)');
   else if (r.unknown.length) {
     // 2.84: name them (the list above is long, and the marks are easy to miss), each with the closest current name.
     lines.push(`${unknownNamesLine(r)}:`);

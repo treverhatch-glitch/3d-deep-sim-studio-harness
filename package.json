@@ -61,6 +61,7 @@
     "tools": "node harness/tool-registry.mjs",
     "tokens": "node harness/tokens.mjs",
     "help": "node harness/help.mjs",
+    "settings": "node scripts/settings.mjs",
     "cheatsheet": "node harness/cheatsheet.mjs",
     "session": "node harness/session-cap.mjs",
     "intent": "node harness/intent.mjs",

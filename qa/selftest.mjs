@@ -6024,6 +6024,14 @@ if (inShard('selftest-342f')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.50 (a): one settings panel: a tier for every name, npm run settings, a small docs/SETTINGS.md and a count ratchet.
+if (inShard('selftest-350a')) {
+  const dir = copyRepo();
+  const { selftest350A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350a.mjs')).href);
+  await selftest350A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

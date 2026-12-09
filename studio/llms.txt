@@ -126,6 +126,7 @@
 - `npm run budget -- ccusage` — with the ccusage plugin on, copy Claude Code's own daily usage into the ledger (docs/STEERING.md)
 - Golden changes need a `Golden-Reason:` trailer (commit-msg hook adds `Golden-Diff:`)
 - `node scripts/check-module-size.mjs` — modules over 300 lines block parallel lanes (studio/rules/lanes.md)
+- `npm run settings [-- set | find <word> | why <NAME> | hatches] [--json]` — the settings panel (docs/SETTINGS.md): the few STUDIO_* settings that matter with this studio's values; `set` = what .env changes and names no code reads; every name's tier is in scripts/settings-tiers.json (3.50)
 - `node scripts/settings-census.mjs [--json] [--env <studio .env>] [--events <events.jsonl>]` — every STUDIO_* setting with default, readers, frozen, first release and whether a studio sets it; lists off-switch, duplicate-family and dead candidates (report only, 2.79)
 - `node scripts/size-report.mjs [--json] [--against <git ref>]` — modules, lines, 15 largest, selftest files and units, docs and settings counts, with the delta against a ref (report only, 2.79)
 - `node qa/playtest.mjs [--stage 1|2] [--cartridge name] [--scenario name] [--seed 1337] [--ticks N] [--url http://127.0.0.1:5173/?playtest=1]`
