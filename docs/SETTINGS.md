@@ -249,7 +249,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_DEV_CYCLE` · no simple default · harness/dev-cycle.mjs · undocumented
 - `STUDIO_DEV_CYCLE_MIN` · default `45` · harness/dev-cycle.mjs, harness/wake-gate.mjs, qa/selftest-284a.mjs · [LINE-PRODUCER.md:88](LINE-PRODUCER.md)
 - `STUDIO_DEV_CYCLE_WAKE` · no simple default · harness/dev-cycle.mjs, qa/selftest-230o.mjs, qa/selftest-230p.mjs (+2 more) · undocumented
-- `STUDIO_DEV_SPEED` · no simple default · harness/digest.mjs, harness/engine.mjs, harness/helpers.mjs (+6 more) · [NATIVE-ENGINE.md:1196](NATIVE-ENGINE.md)
+- `STUDIO_DEV_SPEED` · no simple default · harness/engine.mjs, harness/helpers.mjs, harness/land-watch.mjs (+5 more) · [NATIVE-ENGINE.md:1196](NATIVE-ENGINE.md)
 
 ## DIGEST_* (2)
 

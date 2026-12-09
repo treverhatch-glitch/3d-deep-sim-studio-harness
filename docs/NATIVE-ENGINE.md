@@ -1193,10 +1193,10 @@ editor). It writes one line per finished test to the file in `STUDIO_TEST_LINES`
 A FAIL line means the test finished failed. A test the runner retries reports once, with its last result. A line that
 only says a try failed must never match `fail`. A FAIL then a PASS for the same test in one look counts as a pass.
 
-### Dev speed (3.42, `STUDIO_DEV_SPEED`, off by default)
+### Dev speed (3.42, `STUDIO_DEV_SPEED`, on by default since 3.5.0; `=off` is the escape hatch)
 
-Most of a Play Mode stage waits in real time on the game's clock. With `STUDIO_DEV_SPEED=on` a train's batch run can
-run the game faster, and the harness's time figures follow by themselves.
+Most of a Play Mode stage waits in real time on the game's clock. With the switch on (it needs a speed set by the
+command) a train's batch run can run the game faster, and the harness's time figures follow by themselves.
 
 - **The command.** `npm run engine -- speed <number|off> --engine <x> --by <name> --why "<text>" [--slip <number>]`.
   The speed is a whole or fractional number from 1 to 100; `off` or 1 is normal speed. `--slip` is the slippage factor,

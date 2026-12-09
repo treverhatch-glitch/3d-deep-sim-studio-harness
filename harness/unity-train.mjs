@@ -40,7 +40,7 @@ import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { studioZone } from './autonomy.mjs';
 import { classMeta } from './breaker.mjs';
-import { dropCause, engineFileOf, flagOf, foldRealOf, git, isOn, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn } from './helpers.mjs';
+import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn, devSpeedOn } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
@@ -742,7 +742,7 @@ export function probeOn(root, { engine = 'unity', by = '', why = '', env = proce
  * a Producer session (permission.mjs personOrOverseer). Kept in .studio/engine/<x>-speed.json; a decision and one event.
  */
 export function speedSet(root, { engine = 'unity', value = '', cls = '', slip = null, by = '', why = '', env = process.env } = {}) {
-  if (!isOn(env.STUDIO_DEV_SPEED)) return { ok: false, message: 'speed: STUDIO_DEV_SPEED is off: nothing was changed, and a stored speed is ignored everywhere (docs/NATIVE-ENGINE.md, "Dev speed").' };
+  if (!devSpeedOn(env)) return { ok: false, message: 'speed: STUDIO_DEV_SPEED is off: nothing was changed, and a stored speed is ignored everywhere (docs/NATIVE-ENGINE.md, "Dev speed").' };
   const who = String(by || '').trim().slice(0, 60); const reason = String(why || '').trim().slice(0, 300); const unpin = value === 'unpin';
   if (!who || !reason || !value || (unpin && !cls)) return { ok: false, message: `Usage: npm run engine -- speed <1-100|off> --engine ${engine} --by <name> --why "<text>" [--slip <1-3>]  |  speed unpin <class> --engine ${engine} --by <name> --why "<text>"` };
   const no = personOrOverseer({ by: who, env, overseer: readOverseer(root).agent || '', what: `set the ${engine} game speed`, producer: true });

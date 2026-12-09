@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff, isOn, localDate, median, wordCount as words, sessionSchemaOn, failureClassOn, switchOf, earlyRedOn } from './helpers.mjs';
+import { isOff, localDate, median, wordCount as words, sessionSchemaOn, failureClassOn, switchOf, earlyRedOn, devSpeedOn } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
 export const MAX_WORDS = 200;
@@ -231,7 +231,7 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   if (sessionSchemaOn()) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
   if (failureClassOn(env)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
   if (earlyRedOn(env)) { try { const l = (await import('./land-watch.mjs')).earlyDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.41 (a)
-  if (isOn(env.STUDIO_DEV_SPEED)) { try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch { /* root */ } const l = (await import('./land-watch.mjs')).speedDigestLine(ev, mroot, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.42 (f)
+  if (devSpeedOn(env)) { try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch { /* root */ } const l = (await import('./land-watch.mjs')).speedDigestLine(ev, mroot, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.42 (f)
   if (interventionsOn()) {
     try { const a = await import('./autonomy.mjs'); const l = a.interventionsLine(ev, { now, overseers: [(await import('./overseer.mjs')).readOverseer(root).agent].filter(Boolean), isPersonName: await a.personClassifier() }); if (l) sessLines.push(l); } catch { /* optional */ }
   }
