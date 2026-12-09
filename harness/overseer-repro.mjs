@@ -6,7 +6,7 @@
  * qa/selftest-repro-<h-id>.mjs (one check per recorded command of a safe shape, or one TODO check that fails; it must
  * FAIL on the current harness) and .studio/repro/<H-id>-PR.md (the PR body, not committed; trailers Repro-Of,
  * Repro-Signature, Overseer-By).
- * --commit commits the staged test. Nothing is pushed. UNTESTED on Windows. Who: an agent from overseer stage 1
+ * --commit commits the staged test. Nothing is pushed. Who: an agent from overseer stage 1
  * (studio/overseer.json) or a person; never a game-builder session. Records harness.repro_scaffolded. No model, no
  * network.
  */

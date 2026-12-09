@@ -17,7 +17,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 import { wakeOf, wakePass, wakeLine, dir as dirOf } from './wake.mjs';
-import { cut, hhmm, isOn, tsMs, flagValueOf, minutesOf as mins, fileSafe } from './helpers.mjs';
+import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins, fileSafe, opsBasicsOn } from './helpers.mjs';
 
 const MIN = 60000;
 const MAX_LINES = 40;
@@ -81,7 +81,7 @@ function landingGap({ now, root, events, emit }) {
  */
 export function heartbeatPass({ now = Date.now(), root = boardRoot(), deps = {} } = {}) {
   const list = watched(root);
-  const ops = isOn(process.env.STUDIO_OPS_BASICS);
+  const ops = opsBasicsOn();
   const actions = [];
   if (ops) { try { const g = landingGap({ now, root, events: deps.events || readRecentEvents(20000), emit: deps.emit || emitEvent }); if (g) actions.push(g); } catch { /* the notices below stand */ } }
   if (!list.length) return { ran: actions.length > 0, actions };

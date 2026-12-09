@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, actor, emitEvent } from './event.mjs';
 import { activeCartridge, activeGame, isTemplateCartridge } from './cartridge.mjs';
-import { flagOf, isOn, relPosix } from './helpers.mjs';
+import { flagOf, relPosix, doorV2 } from './helpers.mjs';
 import { writeJson } from './fsafe.mjs';
 
 /** The studio's game (an adopted game, or else the cartridge): the engine track belongs to it. */
@@ -309,7 +309,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // Their own processes: they import modules that import this file, which waits here.
   // 2.96 (d): what the rules tests cost (harness/rules-times.mjs).
   // 3.40 (p), STUDIO_DOOR_V2: `probe on --engine x --by <name> --why "…"` clears a revoked Play Mode probe (harness/unity-train.mjs).
-  if (argv[0] === 'probe' && isOn(process.env.STUDIO_DOOR_V2)) { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
+  if (argv[0] === 'probe' && doorV2()) { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // 3.42 (f) STUDIO_DEV_SPEED: `speed <n|off> | speed unpin <class> --engine x --by <name> --why "…" [--slip s]` (harness/unity-train.mjs).
   if (argv[0] === 'speed') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-train.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // 3.40 (w2): `accept-tests ...` is `node harness/queue-compile.mjs accept-tests ...` (STUDIO_PROVE_TEST report or block).

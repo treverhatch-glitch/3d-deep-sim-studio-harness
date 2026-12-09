@@ -53,7 +53,8 @@ export async function selftest277P({ dir, run, report, tmpRoot, root }) {
 import { nextBaseVerdict } from ${href(dir, 'harness/train.mjs')};
 import { daemonDecision } from ${href(dir, 'harness/train-daemon.mjs')};
 const big = { os: { platform: 'linux' }, cores: { logical: 28 }, ram: { totalGb: 32, freeGb: 24 }, gpus: [], at: Date.now() };
-const env = { STUDIO_HEAVY_SLOTS: '', STUDIO_RESERVE_RAM_GB: '', STUDIO_TEST_WORKERS: '', STUDIO_MACHINE_SCAN: '', STUDIO_TRAIN_RESERVE: 'off' };
+// 3.50 (c): STUDIO_RIG_LIVE off: this check is the table-budget room; the live-memory admission is unit 341c / 342g.
+const env = { STUDIO_HEAVY_SLOTS: '', STUDIO_RESERVE_RAM_GB: '', STUDIO_TEST_WORKERS: '', STUDIO_MACHINE_SCAN: '', STUDIO_TRAIN_RESERVE: 'off', STUDIO_RIG_LIVE: 'off' };
 const busy = [1, 2, 3, 4, 5, 6].map((i) => ({ pid: i, at: Date.now(), claim: { kind: 'verify', ramGb: 3, cpuThreads: 4 } }));
 const room = { big: await pl.pipelineRoom({ root: process.cwd(), env, machine: big, holders: [] }), none: await pl.pipelineRoom({ root: process.cwd(), env, machine: null, holders: [] }), busy: await pl.pipelineRoom({ root: process.cwd(), env, machine: big, holders: busy }) };
 const batch = { def: pl.batchSize({}), two: pl.batchSize({ STUDIO_TRAIN_BATCH: '2' }), off: pl.batchSize({ STUDIO_TRAIN_BATCH: 'off' }), capDef: pl.batchCap({ env: {} }), capMax: pl.batchCap({ max: 6, env: {} }), capRules: pl.batchCap({ rulesMax: 3, env: {} }), capNone: pl.batchCap({ env: { STUDIO_TRAIN_BATCH: '0' } }) };

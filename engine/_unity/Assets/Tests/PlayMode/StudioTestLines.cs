@@ -1,8 +1,8 @@
 // The harness's early red (STUDIO_EARLY_RED, docs/NATIVE-ENGINE.md): one line per finished test, appended while the run
 // goes on, to the file named by $STUDIO_TEST_LINES ("[studio-test] FAIL <full name>" or "[studio-test] PASS <full name>").
 // Unity's own result file comes only at the end. A FAIL line is written once, when a test has finished failed (a test
-// the runner retries reports once, with its last result). Unset variable: nothing is written. UNTESTED on a real editor
-// by the harness: this uses the Unity Test Framework's run callback (ITestRunCallback, TestRunCallbackAttribute).
+// the runner retries reports once, with its last result). Unset variable: nothing is written.
+// This uses the Unity Test Framework's run callback (ITestRunCallback, TestRunCallbackAttribute).
 using System;
 using System.IO;
 using NUnit.Framework.Interfaces;

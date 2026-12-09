@@ -24,9 +24,10 @@ export async function selftest233({ dir, run, report, tmpRoot }) {
   const ae = probe(`import { agentEnv, heldBack } from ${u('harness/agent-env.mjs')};
 const env = { PATH: '/bin', HOME: '/h', ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o', GEMINI_API_KEY: 'g', XAI_API_KEY: 'x', HUB_TOKEN: 't', STUDIO_OWNER_KEY: 'k', STUDIO_ROLE: 'r', GH_TOKEN: 'gh', NVIDIA_API_KEY: 'n', STUDIO_BUILDER_ENV: 'GH_TOKEN' };
 console.log(JSON.stringify({
-  claudeBuilder: Object.keys(agentEnv({ tool: 'claude', role: 'builder', env })).sort(),
+  // 3.50 (c): STUDIO_AGENT_CLEAN off for this list (it adds ENABLE_CLAUDEAI_MCP_SERVERS; unit 340r2 covers that); the switch's own key is not counted.
+  claudeBuilder: Object.keys(agentEnv({ tool: 'claude', role: 'builder', env: { ...env, STUDIO_AGENT_CLEAN: 'off' } })).filter((k) => k !== 'STUDIO_AGENT_CLEAN').sort(),
   geminiCustom: Object.keys(agentEnv({ tool: 'custom', model: 'gemini-3.1-pro-preview', role: 'producer', env })).sort(),
-  full: Object.keys(agentEnv({ tool: 'claude', env: { ...env, STUDIO_AGENT_ENV: 'full' } })).length,
+  full: Object.keys(agentEnv({ tool: 'claude', env: { ...env, STUDIO_AGENT_ENV: 'full', STUDIO_AGENT_CLEAN: 'off' } })).filter((k) => k !== 'STUDIO_AGENT_CLEAN').length,
   held: heldBack({ tool: 'grok', role: 'producer', env }).sort(),
 }));`);
   report('2.33.0: a launched agent gets its own tool\'s key and the studio settings, never other providers\' keys, HUB_TOKEN or the owner key; a role can be given more by name', JSON.stringify(ae.claudeBuilder) === JSON.stringify(['ANTHROPIC_API_KEY', 'GH_TOKEN', 'HOME', 'PATH', 'STUDIO_BUILDER_ENV', 'STUDIO_ROLE']) && ae.geminiCustom?.includes('GEMINI_API_KEY') && !ae.geminiCustom.includes('ANTHROPIC_API_KEY') && ae.held?.includes('HUB_TOKEN') && ae.held.includes('STUDIO_OWNER_KEY') && ae.held.includes('ANTHROPIC_API_KEY') && !ae.held.includes('XAI_API_KEY') && ae.full === 13, JSON.stringify(ae));

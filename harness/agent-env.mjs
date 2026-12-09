@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEnvFile } from './dotenv.mjs';
-import { roleKey, isOn } from './helpers.mjs';
+import { roleKey, isOff } from './helpers.mjs';
 
 const HARNESS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASICS = /^(PATH|Path|PATHEXT|HOME|USER|USERNAME|LOGNAME|SHELL|TERM|COLORTERM|LANG|LANGUAGE|LC_[A-Z]+|TZ|TMP|TEMP|TMPDIR|PWD|SystemRoot|SystemDrive|ComSpec|WINDIR|windir|OS|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|APPDATA|LOCALAPPDATA|USERPROFILE|HOMEDRIVE|HOMEPATH|ProgramFiles|ProgramFiles\(x86\)|ProgramData|CommonProgramFiles|PUBLIC|XDG_[A-Z_]+|DISPLAY|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|ALL_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|REQUESTS_CA_BUNDLE|CI|GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)|EDITOR|VISUAL)$/;
@@ -62,8 +62,8 @@ export function agentEnv({ tool = null, role = null, model = null, agent = null,
 }
 // 3.40 (r2) K4: a claude session under STUDIO_AGENT_CLEAN does not fetch the vendor's hosted connectors.
 const cleanMapped = (out, t, env) => { if (t === 'claude' && agentClean(env)) out.ENABLE_CLAUDEAI_MCP_SERVERS = 'false'; return out; };
-/** 3.40 (r2) K4: STUDIO_AGENT_CLEAN: 'strict', 'on', or null (unset or anything else: off, as before). */
-export const agentClean = (env = process.env) => (/^strict$/i.test(String(env.STUDIO_AGENT_CLEAN || '').trim()) ? 'strict' : isOn(env.STUDIO_AGENT_CLEAN) ? 'on' : null);
+/** 3.40 (r2) K4: STUDIO_AGENT_CLEAN: 'strict', 'on' (unset, or any word but strict and the off words), or null (off, 0, false, no). */
+export const agentClean = (env = process.env) => { const v = String(env.STUDIO_AGENT_CLEAN ?? '').trim(); return /^strict$/i.test(v) ? 'strict' : isOff(v) ? null : 'on'; };
 /** A server name as Claude Code writes it in a tool name (mcp__<name>__<tool>). */
 const mcpName = (n) => String(n ?? '').replace(/[^A-Za-z0-9_-]/g, '_');
 /**

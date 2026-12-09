@@ -2,7 +2,8 @@
 
 An engine train runs a batch of lanes. When the land run is red, the train decides who leaves the batch and who still
 lands. This page lists every way it does that, with the evidence the code has at that point, and compares the list
-with the owner's rule. The switch `STUDIO_GUILTY_LANE` (off by default) closes the gaps the list shows.
+with the owner's rule. The switch `STUDIO_GUILTY_LANE` (on by default since 3.5.0; `=off` is the escape hatch)
+closes the gaps the list shows.
 
 The owner's rule, in four sentences:
 
@@ -49,7 +50,7 @@ and a retry by name lands it.
 3. Meets for the first run after a lane leaves; does not meet when that run is red and a retry by name lands it.
 4. Partly: a retry's pass has its `flaky` event; a culprit green alone has a `bisect` event with no rule and no repeat.
 
-## With `STUDIO_GUILTY_LANE=on`
+## With `STUDIO_GUILTY_LANE` on (the default since 3.5.0)
 
 - Ownership is a suspicion. Before anyone is held, each owner's failing tests run by name with that owner alone on the
   target (step `owner-alone`). The first owner red alone is held as before (own-test, lands alone next time); the

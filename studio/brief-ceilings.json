@@ -2,104 +2,104 @@
   "note": "Ceilings on the always-loaded text (scripts/check-brief-ceilings.mjs). They only go down: --update lowers them; raising or adding one is a hand edit.",
   "ceilings": {
     "AGENTS.lite.md": {
-      "words": 632,
-      "bytes": 3857
+      "words": 631,
+      "bytes": 3856
     },
     "AGENTS.md": {
-      "words": 1612,
-      "bytes": 10039
+      "words": 1607,
+      "bytes": 10035
     },
     "CLAUDE.md": {
-      "words": 2,
-      "bytes": 40
+      "words": 1,
+      "bytes": 16
     },
     "prompt:art": {
-      "words": 827,
-      "bytes": 4924
+      "words": 821,
+      "bytes": 4907
     },
     "prompt:art-director": {
-      "words": 827,
-      "bytes": 4951
+      "words": 821,
+      "bytes": 4934
     },
     "prompt:artist": {
-      "words": 827,
-      "bytes": 4933
+      "words": 821,
+      "bytes": 4916
     },
     "prompt:asset-3d": {
-      "words": 827,
-      "bytes": 4939
+      "words": 821,
+      "bytes": 4922
     },
     "prompt:balancer": {
-      "words": 827,
-      "bytes": 4939
+      "words": 821,
+      "bytes": 4922
     },
     "prompt:builder": {
-      "words": 827,
-      "bytes": 4936
+      "words": 821,
+      "bytes": 4919
     },
     "prompt:composer": {
-      "words": 827,
-      "bytes": 4939
+      "words": 821,
+      "bytes": 4922
     },
     "prompt:designer-calibrator": {
-      "words": 827,
-      "bytes": 4972
+      "words": 821,
+      "bytes": 4955
     },
     "prompt:director": {
-      "words": 709,
-      "bytes": 4164
+      "words": 703,
+      "bytes": 4147
     },
     "prompt:engine-porter": {
-      "words": 827,
-      "bytes": 4954
+      "words": 821,
+      "bytes": 4937
     },
     "prompt:fun-tester": {
-      "words": 827,
-      "bytes": 4945
+      "words": 821,
+      "bytes": 4928
     },
     "prompt:human": {
-      "words": 827,
-      "bytes": 4930
+      "words": 821,
+      "bytes": 4913
     },
     "prompt:line-producer": {
-      "words": 827,
-      "bytes": 4954
+      "words": 821,
+      "bytes": 4937
     },
     "prompt:narrator": {
-      "words": 827,
-      "bytes": 4939
+      "words": 821,
+      "bytes": 4922
     },
     "prompt:planner": {
-      "words": 827,
-      "bytes": 4936
+      "words": 821,
+      "bytes": 4919
     },
     "prompt:playtester": {
-      "words": 827,
-      "bytes": 4945
+      "words": 821,
+      "bytes": 4928
     },
     "prompt:producer": {
-      "words": 1348,
-      "bytes": 7930
+      "words": 1342,
+      "bytes": 7913
     },
     "prompt:qa-playtester": {
-      "words": 827,
-      "bytes": 4954
+      "words": 821,
+      "bytes": 4937
     },
     "prompt:reference-scout": {
-      "words": 827,
-      "bytes": 4960
+      "words": 821,
+      "bytes": 4943
     },
     "prompt:reviewer": {
-      "words": 827,
-      "bytes": 4939
+      "words": 821,
+      "bytes": 4922
     },
     "prompt:rnd": {
-      "words": 827,
-      "bytes": 4924
+      "words": 821,
+      "bytes": 4907
     },
     "prompt:sound-designer": {
-      "words": 827,
-      "bytes": 4957
+      "words": 821,
+      "bytes": 4940
     },
     "role-brief:builder": {
       "words": 800,

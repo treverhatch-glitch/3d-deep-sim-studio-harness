@@ -1,5 +1,5 @@
 /**
- * qa/selftest-342f.mjs — 3.42 (f) STUDIO_DEV_SPEED, off by default: a stored game speed (npm run engine -- speed) is
+ * qa/selftest-342f.mjs — 3.42 (f) STUDIO_DEV_SPEED, on by default since 3.5.0: a stored game speed (npm run engine -- speed) is
  * handed to a train's complete batch run only (STUDIO_GAME_SPEED, _SLIP, _1X); a run that says it honoured it has its
  * Play Mode time figures scaled by slip / speed, never above the normal figure. A test the full run (normal speed) finds
  * red after batch runs at speed passed it is a speed miss, and its class is pinned to normal speed.
@@ -40,6 +40,7 @@ export async function selftest342F({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-342f.jsonl');
   const envOf = (extra = {}) => ({ ...base, AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S, ...extra });
   const ON = { STUDIO_DEV_SPEED: 'on' };
+  const OFF = { STUDIO_DEV_SPEED: 'off' };
   const allEv = () => eventsFileOf(evFile)();
   const evs = (re) => allEv().filter((e) => re.test(e.type));
   const u = fileUrlOf(S);
@@ -80,8 +81,8 @@ export async function selftest342F({ dir, report, tmpRoot }) {
       Object.values(got).every((x) => (x.want ? okRow(x) : noRow(x))) && Object.values(bad).every((x) => x.code === 1 && !x.file && x.ev === 0) && frac.status === 0 && fracF?.speed === 2.5 && fracF?.slip === 1, J({ got, bad, frac: [frac.status, fracF] })]);
 
     fs.rmSync(path.join(S, SPEED), { force: true }); fs.writeFileSync(evFile, '');
-    const offCmd = setSpeed(2, [], {});
-    await guard('3.42 (f-off-1) STUDIO_DEV_SPEED unset: the command says the switch is off (exit 1) and writes nothing, no decision, no event (fails before: no such command)', () => [
+    const offCmd = setSpeed(2, [], OFF);
+    await guard('3.42 (f-off-1) STUDIO_DEV_SPEED off: the command says the switch is off (exit 1) and writes nothing, no decision, no event (fails before: no such command)', () => [
       offCmd.status === 1 && /STUDIO_DEV_SPEED/.test(out(offCmd)) && /off/.test(out(offCmd)) && !readJ(SPEED) && allEv().length === 0, J([offCmd.status, out(offCmd).slice(0, 300)])]);
   } catch (e) { report?.('3.42 (f-P) part P crashed', false, String(e?.stack || e).slice(0, 1500)); }
 
@@ -212,17 +213,17 @@ const events = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(T, 'ev7.jso
 const d = await buildDigest({ root: process.cwd(), events, env: process.env });
 console.log(JSON.stringify({ text: d.text }));`);
     const dOn = lastJson(spawnSync(process.execPath, [dig], { windowsHide: true, cwd: S, env: envOf(ON), encoding: 'utf8', timeout: 120000 }).stdout);
-    const dOff = lastJson(spawnSync(process.execPath, [dig], { windowsHide: true, cwd: S, env: envOf({}), encoding: 'utf8', timeout: 120000 }).stdout);
+    const dOff = lastJson(spawnSync(process.execPath, [dig], { windowsHide: true, cwd: S, env: envOf(OFF), encoding: 'utf8', timeout: 120000 }).stdout);
     const dl = String(dOn.text || '').split('\n').filter((l) => /^Dev speed:/.test(l));
     await guard('3.42 (f7) engine.land carries speed { asked, honoured, slip } with the switch on and a speed set (f3); the digest has one "Dev speed:" line with the switch on: the speed in force (2x, slip 1.25, unity), the land runs at speed in 24 h (2 honoured) and the speed misses (1); none with the switch off (fails before: no such line)', () => [
       dl.length === 1 && /unity at 2x/.test(dl[0]) && /slip 1\.25/.test(dl[0]) && /2 land runs at speed in 24 h/.test(dl[0]) && /1 speed miss\b/.test(dl[0]) && !/Dev speed/.test(dOff.text || ''), J({ dl, on: String(dOn.text || dOn._raw).slice(-500), off: String(dOff.text || dOff._raw).slice(-200) })]);
 
-    // ---- f-off: a speed stored from before, the switch unset ----
+    // ---- f-off: a speed stored from before, the switch off ----
     write(S, SPEED, JSON.stringify({ speed: 4, slip: 1, by: 'pat', why: 'from before', at: new Date().toISOString(), pinned: ['Game.Tests.P'] }));
-    const offA = landA('long-honour', { env: {}, meta: { ...META, speed: SP } });
-    const offB = landA('long-honour', { env: {}, meta: META });
+    const offA = landA('long-honour', { env: OFF, meta: { ...META, speed: SP } });
+    const offB = landA('long-honour', { env: OFF, meta: META });
     const shape = (r) => ({ status: r.status, why: r.why, keys: Object.keys(r).filter((x) => !['ms', 'at', 'waitMs', 'measured', 'logs', 'all', 'land', 'durations', 'told'].includes(x)).sort(), types: r.all.map((e) => e.type), meta: Object.keys(r.land[0]?.meta || {}).sort(), msg: r.land[0]?.msg, logs: (r.logs || []).map((l) => l.replace(/run-\d+/g, 'run-N')), dur: (r.durations?.unity || []).map((d) => Object.keys(d).sort()) });
-    await guard('3.42 (f-off-2) STUDIO_DEV_SPEED unset, a speed stored from before and the train\'s meta asking for one: the land command gets no variable, the 50 s test is not ended (no figure scaled), and the events, engine.land fields, message, result fields, log lines and recorded length are those of a run asked nothing (today\'s call)', () => [
+    await guard('3.42 (f-off-2) STUDIO_DEV_SPEED off, a speed stored from before and the train\'s meta asking for one: the land command gets no variable, the 50 s test is not ended (no figure scaled), and the events, engine.land fields, message, result fields, log lines and recorded length are those of a run asked nothing (today\'s call)', () => [
       none(offA) && offA.status === 'pass' && !offA.hung && !('speed' in offA) && J(shape(offA)) === J(shape(offB)), J({ a: shape(offA), b: shape(offB), told: offA.told })]);
   } catch (e) { report?.('3.42 (f-A) part A crashed', false, String(e?.stack || e).slice(0, 1500)); }
 
@@ -337,13 +338,13 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, handed, runs, logs }));
         && miss.length === 1 && miss[0].meta?.test === 'Game.Tests.C.Run' && miss[0].meta?.speed === 2 && J(pinned) === J(['Game.Tests.C'])
         && next.length >= 1 && next.every((r) => r.one === 'Game.Tests.C') && unB.status === 1 && un.status === 0 && J(after) === J([]), J({ t1: said(t1), t2: said(t2), t3: said(t3), r6, miss: miss.map((e) => e.meta), pinned, after, un: out(un).slice(0, 200) })]);
 
-    // ---- f-off: the train with a stored speed and the switch unset ----
+    // ---- f-off: the train with a stored speed and the switch off ----
     const wo = world({ files, lanes: { 'T-401': { 'x.txt': 'x\n' } } });
     queue(wo, ['T-401']);
     write(S, SPEED, JSON.stringify({ speed: 4, slip: 1, by: 'pat', why: 'from before', at: new Date().toISOString(), pinned: ['Game.Tests.M1'] }));
-    const ao = await runTrain('off', {});
+    const ao = await runTrain('off', OFF);
     const ro = runsOf(wo.ctl);
-    await guard('3.42 (f-off-3) STUDIO_DEV_SPEED unset, a speed and a pin stored from before: the train\'s batch run gets no STUDIO_GAME_SPEED, _SLIP or _1X, its result has no speed, no speed event goes out, and the lane lands as today', () => [
+    await guard('3.42 (f-off-3) STUDIO_DEV_SPEED off, a speed and a pin stored from before: the train\'s batch run gets no STUDIO_GAME_SPEED, _SLIP or _1X, its result has no speed, no speed event goes out, and the lane lands as today', () => [
       ro.length >= 1 && ro.every((r) => r.speed === '' && r.slip === '' && r.one === '') && (ao.runs || []).every((r) => !r.speed && r.asked === null) && !evs(/speed/).length && (ao.landed || []).includes('T-401'), J({ ro, a: said(ao) })]);
   } catch (e) { report?.('3.42 (f-B) part B crashed', false, String(e?.stack || e).slice(0, 1500)); }
 

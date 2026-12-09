@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * scripts/settings-map.mjs — the map of every STUDIO_* setting, and a ratchet on undocumented ones. It scans harness/,
- * scripts/ and qa/*.mjs and writes docs/SETTINGS.md: one line per name with its default, the files using it, and the
- * first docs/ page that mentions it, or "undocumented". A name ending in `_` is a family.
- *   node scripts/settings-map.mjs                  write docs/SETTINGS.md
- *   node scripts/settings-map.mjs --check          exit 1 when a name used in the code is neither in a docs/ page
- *                                                  (docs/SETTINGS.md doesn't count) nor in docs/settings-baseline.json
- *   node scripts/settings-map.mjs --prune-baseline drop baseline names now documented or no longer used
- *   node scripts/settings-map.mjs --init-baseline  write the baseline when there is none (never adds to one)
+ * scripts/settings-map.mjs — every STUDIO_* setting, its tier, and two ratchets. It scans harness/, scripts/ and
+ * qa/*.mjs and writes docs/SETTINGS-ALL.md (each name's default, files and first docs/ page) and docs/SETTINGS.md (the
+ * panel from scripts/settings-tiers.json). A name ending in `_` is a family.
+ *   node scripts/settings-map.mjs                  write both pages
+ *   node scripts/settings-map.mjs --check          exit 1 on a name neither in docs/ nor in docs/settings-baseline.json,
+ *                                                  with no tier, or a panel or a count of names over its cap
+ *   node scripts/settings-map.mjs --prune          lower maxNames to the count, drop tier entries the code lost
+ *   node scripts/settings-map.mjs --prune-baseline / --init-baseline   shrink / start the undocumented baseline
  *   --json                                         the map (or the check) as JSON
- * The docs gate (scripts/check-docs.mjs) runs --check. The baseline only shrinks: document a new setting in docs/.
+ * The docs gate runs --check. The baseline and maxNames only shrink. `npm run settings` reads the panel.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { mainBranch } from '../harness/worktree.mjs';
 import { readTextOrEmpty as read, relPosix as rel, walkFiles } from '../harness/helpers.mjs';
+import { TIERS_FILE, RUNTIME_FILE, readTiers, passedNames, readRuntime, checkTiers, tierLines, pruneTiers, panelRows, renderPanel } from './settings-tiers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NAME = /STUDIO_[A-Z0-9_]+/g;
@@ -25,18 +26,8 @@ const SKIP = new Set(['node_modules', 'dist', 'build', 'coverage', '.vite', '.gi
 const LIT = String.raw`(-?\d[\d_.]*(?:e\d+)?|'[^'\n]*'|"[^"\n]*"|true|false)`;
 const DEFAULT_AFTER = [new RegExp(String.raw`^\s*\)?\s*(?:\?\?|\|\|)\s*${LIT}`), new RegExp(String.raw`^'\s*,\s*${LIT}\s*\)`)];
 export const MAP_FILE = 'docs/SETTINGS.md';
+export const ALL_FILE = 'docs/SETTINGS-ALL.md';
 export const BASELINE_FILE = 'docs/settings-baseline.json';
-export const TOP_FILE = 'scripts/settings-top.json';
-export const RUNTIME_FILE = 'docs/settings-runtime.json';
-
-/** 2.79 (g): scripts/settings-top.json: { top: [names], passedToCommands: [{ name, note }] } (empty lists when missing). */
-export function topLists(root = ROOT) {
-  try {
-    const j = JSON.parse(fs.readFileSync(path.join(root, TOP_FILE), 'utf8'));
-    return { top: Array.isArray(j.top) ? j.top.map(String) : [], passed: Array.isArray(j.passedToCommands) ? j.passedToCommands.map((p) => ({ name: String(p.name), note: String(p.note || '') })) : [] };
-  } catch { return { top: [], passed: [] }; }
-}
-
 export const walk = (dir, test, out = []) => walkFiles(dir, test, (n) => SKIP.has(n), out);
 
 /** The code files scanned: harness/, scripts/ (recursive) and qa/*.mjs (top level only). Sorted. */
@@ -76,7 +67,8 @@ export function scanCode(root = ROOT) {
 /** Every name mentioned in docs/ (Markdown, recursive, not the map itself): Map name → "docs/X.md:line" (the first). */
 export function scanDocs(root = ROOT) {
   const seen = new Map();
-  const files = walk(path.join(root, 'docs'), (n) => n.endsWith('.md')).map((f) => rel(root, f)).filter((f) => f !== MAP_FILE).sort();
+  const files = walk(path.join(root, 'docs'), (n) => n.endsWith('.md')).map((f) => rel(root, f)).filter((f) => f !== MAP_FILE
+    && f !== ALL_FILE).sort();
   for (const f of files) {
     read(path.join(root, f)).split(/\r?\n/).forEach((line, i) => {
       for (const m of line.matchAll(NAME)) if (!seen.has(m[0])) seen.set(m[0], `${f}:${i + 1}`);
@@ -96,7 +88,7 @@ function docFor(name, docs) {
 export function settingsMap(root = ROOT) {
   const code = scanCode(root);
   // 2.79 (g): names the harness passes INTO a command's environment are not settings: not counted, not listed with them.
-  for (const p of topLists(root).passed) code.delete(p.name);
+  for (const p of passedNames(readTiers(root))) code.delete(p.name);
   const docs = scanDocs(root);
   const rows = [...code.entries()].map(([name, e]) => {
     const defs = e.defaults.length ? e.defaults : e.testDefaults;
@@ -108,9 +100,9 @@ export function settingsMap(root = ROOT) {
   return rows;
 }
 
-/** docs/SETTINGS.md's text for a map. Deterministic (no date), so a rerun with no change writes the same bytes. */
+/** docs/SETTINGS-ALL.md's text for a map. Deterministic (no date), so a rerun with no change writes the same bytes. */
 export function renderMap(rows, root = ROOT) {
-  const { top, passed } = topLists(root);
+  const passed = passedNames(readTiers(root));
   const undocumented = rows.filter((r) => !r.doc).length;
   const groups = new Map();
   for (const r of rows) { if (!groups.has(r.group)) groups.set(r.group, []); groups.get(r.group).push(r); }
@@ -118,12 +110,14 @@ export function renderMap(rows, root = ROOT) {
   if (groups.has('OTHER')) order.push('OTHER');
   const lines = [
     '<!-- Generated by `node scripts/settings-map.mjs` from the code. Do not edit by hand: rerun it. -->',
-    '# Settings map (`STUDIO_*`)',
+    '# Settings map, every name (`STUDIO_*`)',
     '',
+    'The few settings an operator may need are on the panel: [SETTINGS.md](SETTINGS.md), or `npm run settings`.',
     `Every \`STUDIO_*\` name the harness reads (harness/, scripts/, qa/*.mjs): ${rows.length} names, ${rows.length - undocumented} documented in docs/, ${undocumented} undocumented.`,
     'Each line: the name, its default when the code shows a simple one, the files that use it, and the first docs/ page that explains it.',
-    'A name ending in `*` is a family (one setting per suffix). Undocumented names from before 2.66.0 are frozen in',
-    '`docs/settings-baseline.json`; a new undocumented one fails `node scripts/settings-map.mjs --check` (the docs gate runs it).',
+    'A name ending in `*` is a family (one setting per suffix). Each name has a tier in `scripts/settings-tiers.json`',
+    '(`npm run settings -- why <NAME>`). Undocumented names from before 2.66.0 are frozen in `docs/settings-baseline.json`;',
+    'a new undocumented or untiered one fails `node scripts/settings-map.mjs --check` (the docs gate runs it).',
     'To document one: describe it (what it does, its default) on the docs/ page for its area, then rerun this script.',
     '',
   ];
@@ -134,18 +128,11 @@ export function renderMap(rows, root = ROOT) {
     if (r.doc) { const [file, ln] = r.doc.split(':'); doc = `[${file.replace(/^docs\//, '')}:${ln}](${file.replace(/^docs\//, '')})`; }
     return `- \`${r.display}\` · ${def} · ${where} · ${doc}`;
   };
-  if (top.length) {
-    const byName = new Map(rows.map((r) => [r.name, r]));
-    lines.push(`## Settings you're likely to change (${top.length})`, '', 'Read this list first: the names a real crew sets in its `.env`, and the main schedule, slot, model and tester knobs. Everything else keeps its default.', '');
-    for (const n of top) lines.push(byName.has(n) ? line(byName.get(n)) : `- \`${n}\` · set per role or built at run time (see the full list below)`);
-    lines.push('');
-  }
   if (passed.length) {
     lines.push(`## Passed to your commands (${passed.length}; not settings)`, '', 'The harness sets these in the environment of a command it runs for you (a game script, an engine port command). You do not set them, and they are not in the counts.', '');
     for (const p of passed) lines.push(`- \`${p.name}\` · ${p.note}`);
-    lines.push('');
+    lines.push('', '## All settings, grouped by first word', '');
   }
-  if (top.length || passed.length) lines.push('## All settings, grouped by first word', '');
   for (const g of order) {
     lines.push(`## ${g === 'OTHER' ? 'Other' : `${g}_*`} (${groups.get(g).length})`, '');
     for (const r of groups.get(g)) lines.push(line(r));
@@ -173,7 +160,7 @@ function writeBaseline(root, names) {
 // which must still be in production code (an old entry fails when its builder goes). { families, testOwned } there.
 const PROD_DIRS = ['harness', 'scripts', 'tools', 'hub', '.claude/hooks', '.github'];
 const PROD_FILES = ['package.json', 'setup.cmd'];
-const NOT_PROD = new Set([TOP_FILE]);
+const NOT_PROD = new Set([TIERS_FILE]);
 const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1').replace(/^\s*#.*$/gm, '');
 
 export function prodTexts(root = ROOT) {
@@ -182,13 +169,6 @@ export function prodTexts(root = ROOT) {
   try { for (const n of fs.readdirSync(path.join(root, 'qa'))) if (n.endsWith('.mjs') && !n.startsWith('selftest')) files.push(path.join(root, 'qa', n)); } catch {}
   for (const f of PROD_FILES) files.push(path.join(root, f));
   return files.map((f) => rel(root, f)).filter((f) => !NOT_PROD.has(f)).sort().map((f) => [f, stripComments(read(path.join(root, f)))]);
-}
-
-export function readRuntime(root = ROOT) {
-  try {
-    const j = JSON.parse(fs.readFileSync(path.join(root, RUNTIME_FILE), 'utf8'));
-    return { families: Array.isArray(j.families) ? j.families : [], testOwned: Array.isArray(j.testOwned) ? j.testOwned : [] };
-  } catch { return { families: [], testOwned: [] }; }
 }
 
 /**
@@ -225,13 +205,18 @@ export function checkSettings(root = ROOT) {
   const missing = rows.filter((r) => !r.doc && !base.has(r.name)).map((r) => ({ name: r.display, files: r.files }));
   const used = new Map(rows.map((r) => [r.name, r]));
   const prunable = [...base].filter((n) => !used.has(n) || used.get(n).doc).sort();
-  const stale = read(path.join(root, MAP_FILE)) !== renderMap(rows, root);
+  const tiersDoc = readTiers(root);
+  const stale = read(path.join(root, ALL_FILE)) !== renderMap(rows, root) || (tiersDoc
+    && read(path.join(root, MAP_FILE)) !== renderPanel(tiersDoc, rows.length));
   // The baseline only shrinks: names added to it since the main branch's copy fail the check (a new setting is
   // documented instead of frozen). No main branch or no baseline there (a fresh clone, CI's shallow checkout): skipped.
   const was = baselineAt(root, process.env.STUDIO_SETTINGS_BASE_REF || mainRef());
   const grown = was ? [...base].filter((n) => !was.has(n)).sort() : [];
   const { unread, staleFamilies } = unreadNames(root, rows);
-  return { ok: missing.length === 0 && grown.length === 0 && unread.length === 0 && staleFamilies.length === 0, missing, grown, unread, staleFamilies, prunable, baseline: baseline ? baseline.length : null, names: rows.length, stale };
+  const tiers = checkTiers(root, rows, unread);
+  return { ok: missing.length === 0 && grown.length === 0 && unread.length === 0 && staleFamilies.length === 0
+    && tiers.ok, missing, grown, unread, staleFamilies, tiers, prunable, baseline: baseline ? baseline.length : null, names: rows.length,
+      stale };
 }
 
 const gitOut = (root, args) => { const r = spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8' }); return r.status === 0 ? String(r.stdout || '') : null; };
@@ -256,6 +241,7 @@ export function checkLines(c) {
     for (const u of c.unread.slice(0, 20)) out.push(`  ${u.name} (${u.where})`);
     out.push(`[settings] Fix: take the name out of the docs and the tests (a setting nothing reads does nothing), or, if production code builds it at run time, add its family to ${RUNTIME_FILE}`);
   }
+  out.push(...tierLines(c.tiers));
   if (c.staleFamilies?.length) out.push(`[settings] FAIL ${RUNTIME_FILE} lists a family whose builder is gone from production code: ${c.staleFamilies.join(', ')}. Remove the entry.`);
   if (!c.missing.length) return out;
   out.push(`[settings] FAIL ${c.missing.length} STUDIO_* setting(s) used in the code but not documented in docs/${c.baseline === null ? ` (no ${BASELINE_FILE})` : ''}:`);
@@ -272,7 +258,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     const c = checkSettings();
     if (json) console.log(JSON.stringify(c));
     else if (!c.ok) for (const l of checkLines(c)) console.error(l);
-    else console.log(`[settings] PASS ${c.names} STUDIO_* names: each documented in docs/ or frozen in ${BASELINE_FILE}, each read by production code${c.prunable.length ? `; ${c.prunable.length} baseline name(s) can go (--prune-baseline)` : ''}${c.stale ? '; note: docs/SETTINGS.md is out of date (node scripts/settings-map.mjs)' : ''}`);
+    else console.log(`[settings] PASS ${c.names} STUDIO_* names: each documented in docs/ or frozen in ${BASELINE_FILE}, each read by production code, each with a tier (panel ${c.tiers.panel} of ${c.tiers.panelMax}, maxNames ${c.tiers.maxNames})${c.prunable.length ? `; ${c.prunable.length} baseline name(s) can go (--prune-baseline)` : ''}${c.tiers.maxNames > c.names ? `; maxNames can drop to ${c.names} (--prune)` : ''}${c.stale ? '; note: docs/SETTINGS.md or SETTINGS-ALL.md is out of date (node scripts/settings-map.mjs)' : ''}`);
     process.exit(c.ok ? 0 : 1);
   }
   if (a.includes('--init-baseline')) {
@@ -290,8 +276,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     console.log(`[settings] ${BASELINE_FILE}: removed ${prunable.length} name(s)${prunable.length ? `: ${prunable.join(', ')}` : ''}`);
     process.exit(0);
   }
+  if (a.includes('--prune')) {
+    const r = pruneTiers(ROOT, new Set(settingsMap().map((x) => x.name)));
+    if (!r) { console.error(`[settings] no ${TIERS_FILE}`); process.exit(1); }
+    console.log(`[settings] ${TIERS_FILE}: maxNames ${r.was} -> ${r.now}; dropped ${r.gone.length} name(s) the code no longer has`
+      + `${r.gone.length ? `: ${r.gone.join(', ')}` : ''}`);
+    process.exit(0);
+  }
   const rows = settingsMap();
   if (json) { console.log(JSON.stringify(rows)); process.exit(0); }
-  fs.writeFileSync(path.join(ROOT, MAP_FILE), renderMap(rows));
-  console.log(`[settings] wrote ${MAP_FILE}: ${rows.length} names, ${rows.filter((r) => !r.doc).length} undocumented`);
+  fs.writeFileSync(path.join(ROOT, ALL_FILE), renderMap(rows));
+  const tiers = readTiers();
+  if (tiers) fs.writeFileSync(path.join(ROOT, MAP_FILE), renderPanel(tiers, rows.length));
+  console.log(`[settings] wrote ${ALL_FILE}: ${rows.length} names, ${rows.filter((r) => !r.doc).length} undocumented; ${tiers ? `${MAP_FILE}: the panel, ${panelRows(tiers).length} rows` : `no ${TIERS_FILE}: ${MAP_FILE} not written`}`);
 }

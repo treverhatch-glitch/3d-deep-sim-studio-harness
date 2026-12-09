@@ -6,6 +6,8 @@
  * what changed when is in CHANGELOG.md and git. A run of `//` lines that each stand alone counts as one comment.
  *
  * Usage: node scripts/check-comments.mjs [--json] [--root <dir>] [<file> ...]
+ * The marker word for a bridge never run for real may not appear in harness/, engine/, scripts/, qa/ or docs/: the
+ * list is docs/REAL-RUNS.md (it, CHANGELOG.md and the release documents are exempt).
  * Exit 0 within the rule, 1 when a comment is over it (each is named with file, line and its length), 2 when the
  * TypeScript parser is not installed.
  */
@@ -33,6 +35,30 @@ export function jsFilesUnder(root, dirs, skip) {
   };
   for (const d of dirs) walk(path.join(root, d));
   return out.sort();
+}
+
+const MARKER = ['UNTEST', 'ED'].join('');
+const MARKER_DIRS = ['harness', 'engine', 'scripts', 'qa', 'docs'];
+const MARKER_SKIP = /(^|[\\/])(node_modules|Library|Temp|\.git)([\\/]|$)|(^|[\\/])(CHANGELOG\.md|REAL-RUNS\.md|RELEASE-[^\\/]*\.md)$/;
+const MARKER_TEXT = /\.(mjs|cjs|js|ts|tsx|cs|gd|py|md|json|yml|yaml|txt)$/;
+
+/** Every line in the marker folders that carries the marker word: [{ file, line }]. */
+export function untestedMarkers(root) {
+  const out = [];
+  const walk = (d) => {
+    let list = [];
+    try { list = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      const f = path.join(d, e.name);
+      if (MARKER_SKIP.test(path.relative(root, f))) continue; // inside the repo only: a checkout under a folder named Temp is still read
+      if (e.isDirectory()) walk(f);
+      else if (MARKER_TEXT.test(e.name)) {
+        fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (l.includes(MARKER)) out.push({ file: path.relative(root, f).split(path.sep).join('/'), line: i + 1 }); });
+      }
+    }
+  };
+  for (const d of MARKER_DIRS) walk(path.join(root, d));
+  return out;
 }
 
 function codeFiles(root) {
@@ -88,12 +114,14 @@ async function main() {
       if (b.lines > cap) over.push({ file: path.relative(root, f).split(path.sep).join('/'), line: b.line, lines: b.lines, cap, header: b.header });
     }
   }
-  if (args.includes('--json')) console.log(JSON.stringify({ files: files.length, comments, lines, over }));
-  else if (over.length) {
+  const marked = named.length ? [] : untestedMarkers(root);
+  if (args.includes('--json')) console.log(JSON.stringify({ files: files.length, comments, lines, over, marked }));
+  else if (over.length || marked.length) {
+    for (const m of marked) console.error(`${m.file}:${m.line} carries the ${MARKER} marker: put it in docs/REAL-RUNS.md (a row there, one line; not in the code).`);
     for (const o of over) console.error(`${o.file}:${o.line} ${o.header ? 'the file header' : 'a comment'} is ${o.lines} lines; the rule is ${o.cap}`);
-    console.error(`[check-comments] ${over.length} comment(s) over the rule. Say what the code does and why; how it works goes in docs/, what changed goes in CHANGELOG.md.`);
+    if (over.length) console.error(`[check-comments] ${over.length} comment(s) over the rule. Say what the code does and why; how it works goes in docs/, what changed goes in CHANGELOG.md.`);
   } else console.log(`[check-comments] ok: ${files.length} file(s), ${comments} comment(s), ${lines} line(s), none over ${HEADER_LINES} (header) or ${COMMENT_LINES}.`);
-  process.exit(over.length ? 1 : 0);
+  process.exit(over.length || marked.length ? 1 : 0);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

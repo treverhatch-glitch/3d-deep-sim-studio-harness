@@ -1,8 +1,7 @@
 // StudioEditorService.cs — 2.84 (s): the editor side of the harness's editor service (harness/editor-service.mjs).
 //
-// UNTESTED ON A REAL EDITOR. This file has never been compiled or run in Unity: the harness side is tested against a
-// stand-in editor (qa/fixtures/fake-editor.mjs) speaking the same file protocol. Read docs/NATIVE-ENGINE.md
-// "The editor service" for what the first real run must check.
+// The harness side is checked against a stand-in editor (qa/fixtures/fake-editor.mjs) speaking the same file protocol.
+// Read docs/NATIVE-ENGINE.md "The editor service" for what a real run must check; docs/REAL-RUNS.md lists what has not run.
 //
 // Active ONLY when the editor was started with `-studioService <folder>` (the harness does that: `npm run editor --
 // start`). A person's own editor, without that argument, never runs any of this.

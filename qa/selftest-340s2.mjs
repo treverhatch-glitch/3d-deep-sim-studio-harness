@@ -39,6 +39,7 @@ export async function selftest340S2({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-340s2.jsonl');
   const envOf = (extra = {}) => ({ ...base, AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S, ...extra });
   const ON = { STUDIO_STORM_GUARD: 'on' };
+  const OFF = { STUDIO_STORM_GUARD: 'off' };
   const evs = (re) => eventsFileOf(evFile)().filter((e) => re.test(e.type));
   const u = fileUrlOf(S);
   const lastJson = (txt) => { const l = String(txt || '').split('\n').filter((x) => x.startsWith('{')).pop(); try { return JSON.parse(l); } catch { return { _raw: String(txt).slice(-2000) }; } };
@@ -106,8 +107,8 @@ console.log(JSON.stringify({ ...r, logs }));`);
     const nw = landA('storm', { watch: null });
     await guard('3.40 (s2-t1b) on, play.storm set but no play.watch: the storm rule is off and the run says so once; the run goes on to its end', () => [
       nw.ranToEnd && !nw.storm && (nw.logs || []).filter((l) => /storm rule is off/.test(l)).length === 1, J(briefA(nw))]);
-    const off = landA('storm', { env: {} });
-    await guard('3.40 (s2-off) STUDIO_STORM_GUARD unset, t1\'s run and settings: it runs to its end, red on its 15 failures; no "storm" in the result, the land event or its meta (as today)', () => [
+    const off = landA('storm', { env: OFF });
+    await guard('3.40 (s2-off) STUDIO_STORM_GUARD off, t1\'s run and settings: it runs to its end, red on its 15 failures; no "storm" in the result, the land event or its meta (as today)', () => [
       off.status === 'red' && off.ranToEnd && !('storm' in off) && !/storm/.test(off.why || '') && off.land.length === 1 && !/storm/.test(off.land[0].msg) && !('storm' in (off.land[0].meta || {})) && (off.failures || []).length === 15 && !(off.logs || []).some((l) => /storm/.test(l)), J(briefA(off))]);
   } catch (e) { report?.('3.40 (s2-A) part A crashed', false, String(e?.stack || e).slice(0, 1500)); }
 
@@ -231,14 +232,14 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
         agent.status !== 0 && keptAgent && asWorker.status !== 0 && keptWorker && person.status === 0 && !afterPerson.alone && !afterPerson.aloneBy && afterPerson.hold
           && dec.filter((d) => d.action === 'train unalone' && d.subject === 'T-012' && d.by === 'Pat').length === 1 && dec.length === 1
           && mine.status !== 0 && qe('T-099')?.alone === true && /not set by the train/.test(mine.stderr), J({ agent: String(agent.stderr).slice(-300), worker: String(asWorker.stderr).slice(-300), person: [person.status, String(person.stdout).slice(-300), String(person.stderr).slice(-300)], afterPerson, dec, mine: [mine.status, String(mine.stderr).slice(-300)] })]);
-      const offCli = cli(['T-099', '--by', 'Pat', '--why', 'try'], {});
-      await guard('3.40 (s2-off) STUDIO_STORM_GUARD unset: `train unalone` is not a train subcommand (exit 2, as today) and changes nothing', () => [
+      const offCli = cli(['T-099', '--by', 'Pat', '--why', 'try'], OFF);
+      await guard('3.40 (s2-off) STUDIO_STORM_GUARD off: `train unalone` is not a train subcommand (exit 2, as today) and changes nothing', () => [
         offCli.status === 2 && /"unalone" is not a train subcommand/.test(offCli.stderr) && qe('T-099')?.alone === true, J([offCli.status, String(offCli.stderr).slice(0, 300)])]);
     }
     {
       const w = fallout();
-      const a = await runTrain('off4', {});
-      await guard('3.40 (s2-off) STUDIO_STORM_GUARD unset, t4\'s train: the four lanes owning failing tests are held and marked to land alone, as today, and no mark records aloneBy', () => [
+      const a = await runTrain('off4', OFF);
+      await guard('3.40 (s2-off) STUDIO_STORM_GUARD off, t4\'s train: the four lanes owning failing tests are held and marked to land alone, as today, and no mark records aloneBy', () => [
         ownHolds().join() === OWNED.join() && aloneOf().join() === OWNED.join() && !queue().some((e) => 'aloneBy' in e), J({ a: said(a), holds: Object.keys(holds()), q: queue() })]);
       void w;
     }

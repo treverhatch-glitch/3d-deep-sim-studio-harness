@@ -137,7 +137,7 @@ a rescue keeps the rescue model. With every pool on the list passed over, the le
 - **agy's own quota:** no `agy usage` or `agy quota` command shows in the crew's evidence (only `agy models`), so it is
   read only when `STUDIO_AGY_QUOTA_CMD` names one (for example `agy usage --json`): JSON with per-model
   used/limit/remaining/percent, or text lines like `gemini-… 37%` or `… 120/500`, cached `STUDIO_AGY_QUOTA_SEC` (600)
-  seconds in `.studio/routing/agy-quota.json`. **UNTESTED on real agy.**
+  seconds in `.studio/routing/agy-quota.json`.
 - **Outcomes:** `.studio/routing/outcomes.json`, rebuilt from the events each pass: per session, its task, model, pool,
   size class and result (landed, handed back, open, or not counted: a usage limit, a person's stop, a refresh), and
   whether the hand-back was a protected step.

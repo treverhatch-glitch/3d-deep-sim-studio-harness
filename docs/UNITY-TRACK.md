@@ -275,7 +275,7 @@ UNVERIFIED.
 - **Landing build options** (`STUDIO_UNITY_LANDING_BUILD=fast`, default off). Builds the harness starts
   (`npm run engine:build`) pass `-studioBuildSpeed fast` to the build method; `--release` never does. The harness never
   edits ProjectSettings: the game's `Assets/Editor/StudioBuild.cs` decides what "fast" means and puts back what it changed.
-  The sketch is UNTESTED on an editor: read `Arg("-studioBuildSpeed", "") == "fast"` in `Run()` before `BuildPlayer`; on
+  The sketch: read `Arg("-studioBuildSpeed", "") == "fast"` in `Run()` before `BuildPlayer`; on
   WebGL `PlayerSettings.SetIl2CppCodeGeneration(named, Il2CppCodeGeneration.OptimizeSize)`, else
   `SetScriptingBackend(named, ScriptingImplementation.Mono2x)`; restore both settings in a `finally`. Release builds stay as
   the owner sets them.

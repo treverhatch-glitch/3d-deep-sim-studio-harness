@@ -6024,6 +6024,38 @@ if (inShard('selftest-342f')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.50 (b): the harness's own size ratchet, the untested list, the task file import.
+if (inShard('selftest-350b')) {
+  const dir = copyRepo();
+  const { selftest350B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350b.mjs')).href);
+  await selftest350B({ dir, root, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.50 (a): one settings panel: a tier for every name, npm run settings, a small docs/SETTINGS.md and a count ratchet.
+if (inShard('selftest-350a')) {
+  const dir = copyRepo();
+  const { selftest350A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350a.mjs')).href);
+  await selftest350A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
+if (inShard('selftest-350c')) {
+  const dir = copyRepo();
+  const { selftest350C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350c.mjs')).href);
+  await selftest350C({ dir, report });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.50 (d): the status line comes from the session log, not from the agent.
+if (inShard('selftest-350d')) {
+  const dir = copyRepo();
+  const { selftest350D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350d.mjs')).href);
+  await selftest350D({ dir, report });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

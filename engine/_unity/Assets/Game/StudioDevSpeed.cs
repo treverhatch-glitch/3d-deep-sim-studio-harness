@@ -3,7 +3,7 @@
 // that must run at normal speed). Apply() runs the game clock at Speed and prints "[game-speed] honoured <n>" once, to
 // the log and to $STUDIO_TEST_LINES when set; only then does the harness count the run as one at speed. A test's own
 // real-time wait uses Seconds(); a test class Pinned() names sets Time.timeScale to 1 in its setup. Unset: Speed 1.
-// UNTESTED on a real editor by the harness: the online engine job compiles it and runs it at speed 1 only.
+// The harness's online engine job compiles it and runs it at speed 1 only.
 using System;
 using System.Globalization;
 using System.IO;

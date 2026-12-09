@@ -27,7 +27,7 @@ import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET } from './rules-parts.mjs';
-import { flagOf, git, isOff as off, isOn, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf } from './helpers.mjs';
+import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf, doorV2 } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isTestFile } from './train-tail.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
@@ -233,8 +233,6 @@ export function blameSuspect({ repo, tip, lanes = [], failures = [], blame = [],
 
 /** 3.30: a test file by its path (train-tail's rule, plus an engine's Tests/ folder or *Tests.<ext> file). */
 export const isTestPath = (f) => isTestFile(f) || /(^|\/)Tests\/|Tests?\.[A-Za-z0-9]+$/.test(f);
-/** 3.40 (p): STUDIO_DOOR_V2 (default off): the hand-in test check judges each declared class of a lane (docs/NATIVE-ENGINE.md). */
-export const doorV2 = (env = process.env) => isOn(env.STUDIO_DOOR_V2);
 const NOT_A_NAME = new Set(['class', 'struct', 'where', 'new']);
 /** 3.40 (p): the top-level types a source file declares, qualified by namespace; comments, strings and nested types never count. */
 export function declaredClasses(text, file = '') {

@@ -8,7 +8,7 @@
  *   machine      the machine scan (npm run machine)
  *   supervisor   one dry-run supervisor pass in the copy (launcher stubbed)
  * PASS / FAIL per item with a Fix line under each FAIL, exit 1 on any FAIL, one `upgrade.smoke` event. The copy is
- * removed at the end (--keep keeps it). No model, no network. UNTESTED on Windows: the node_modules junction.
+ * removed at the end (--keep keeps it). No model, no network.
  */
 import fs from 'node:fs';
 import os from 'node:os';

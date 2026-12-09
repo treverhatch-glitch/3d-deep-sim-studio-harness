@@ -1,6 +1,7 @@
 # Release 3.4.1: hardware-aware trains and early red
 
-Five parts, each behind its own switch, every switch off by default. With a switch unset the harness behaves exactly
+Five parts, each behind its own switch. These switches shipped off. **Since 3.5.0 they are on by default; `=off` is
+the escape hatch until it is removed.** With a switch off the harness behaves exactly
 as 3.4.0 does. Each part was built test first, and each has at least one adversarial check that it cannot let a lane
 land past a failing gate. Nothing in it has run at a studio, on Windows beyond the online jobs, or on a real engine.
 

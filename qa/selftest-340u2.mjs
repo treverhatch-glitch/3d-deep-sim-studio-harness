@@ -1,5 +1,5 @@
 /**
- * qa/selftest-340u2.mjs — 3.40 (u2), operator basics for the overseer, behind STUDIO_OPS_BASICS (unset = as before):
+ * qa/selftest-340u2.mjs — 3.40 (u2), operator basics for the overseer, behind STUDIO_OPS_BASICS (on unless off; off = as before):
  *   spin down (studio:winddown --spin / --off), the usage line, a true "silent" notice, a landing-gap alert, the
  *   land-run estimate with its slow case. `task add` help is text and has no switch.
  * Every case runs in a made-up copy of the repo, as child processes, with a pinned clock where the code takes one.
@@ -22,6 +22,7 @@ export async function selftest340U2({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-340u2.jsonl');
   const base = { ...clean, ...pinnedMachine(), STUDIO_WATCHDOG: 'off', STUDIO_MACHINE_SCAN: 'off', CI: '', NODE_OPTIONS: '', npm_lifecycle_event: '', AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S };
   const ON = { STUDIO_OPS_BASICS: 'on' };
+  const OFF = { STUDIO_OPS_BASICS: 'off' };
   const AGENT = { CLAUDECODE: '1', STUDIO_LOCK_OWNER: 'builder-9' };
   const u = fileUrlOf(S);
   const evs = (re) => eventsFileOf(evFile)().filter((e) => re.test(e.type));
@@ -91,10 +92,10 @@ console.log(JSON.stringify({ wd: readWinddown(), pass: winddownPass({ now: Date.
   }
   {
     wipe();
-    const r = wd(['--spin', '--by', 'tester']);
-    const r2 = wd(['--spin', '--by', 'tester'], { STUDIO_OPS_BASICS: 'off' });
-    const a = script('uoff-start', START('builder-a'), {});
-    await guard('3.40 (u1-refused) with the switch unset or off, --spin is refused in one line naming STUDIO_OPS_BASICS and writes nothing', () => [
+    const r = wd(['--spin', '--by', 'tester'], OFF);
+    const r2 = wd(['--spin', '--by', 'tester'], { STUDIO_OPS_BASICS: '0' });
+    const a = script('uoff-start', START('builder-a'), OFF);
+    await guard('3.40 (u1-refused) with the switch off (or 0), --spin is refused in one line naming STUDIO_OPS_BASICS and writes nothing', () => [
       r.status !== 0 && r2.status !== 0 && /STUDIO_OPS_BASICS/.test(out(r)) && out(r).trim().split('\n').length === 1 && !exists('spin-down.json') && a.j?.refused !== 'spin-down', line({ r: out(r), r2: out(r2), a: a.j || a.raw })]);
   }
 
@@ -115,12 +116,12 @@ console.log(JSON.stringify({ text: d.text }));`, env);
     const on = where(ON);
     const re = /usage: 83% of the window/;
     const firstLines = (t, n) => t.split('\n').slice(0, n).join('\n');
-    const offOut = where({});
+    const offOut = where(OFF);
     write(S, 'studio/budget.json', '{}\n');
     const none = where(ON);
     await guard('3.40 (u2) with a usage figure, `npm run status` and the digest show "usage: 83% of the window" in their first lines and `train status` shows it; with none, no usage line anywhere', () => [
       re.test(firstLines(on.st, 3)) && re.test(on.tr) && re.test(firstLines(on.dg, 4)) && !/usage:/.test(none.st + none.tr + none.dg), line({ st: on.st.slice(0, 300), tr: on.tr.slice(0, 300), dg: on.dg.slice(0, 300), none: [none.st, none.tr, none.dg].map((x) => /usage:/.test(x)) })]);
-    await guard('3.40 (u2-off) switch unset, the same figure: no usage line in any of the three', () => [!/usage:/.test(offOut.st + offOut.tr + offOut.dg), line({ st: offOut.st.slice(0, 200), tr: offOut.tr.slice(0, 200) })]);
+    await guard('3.40 (u2-off) switch off, the same figure: no usage line in any of the three', () => [!/usage:/.test(offOut.st + offOut.tr + offOut.dg), line({ st: offOut.st.slice(0, 200), tr: offOut.tr.slice(0, 200) })]);
   }
 
   // ---- u3 / u-i2: a true "silent" notice ----
@@ -144,11 +145,11 @@ console.log(JSON.stringify({ a: heartbeatPass({ now: ${at}, root: process.cwd(),
     const now = Date.now();
     const first = [beat(now, 30, { agent: 'overseer' })];
     const on = hbRun(now, ON, first, [beat(now, 10, { agent: 'overseer' }), ...fillers(now, 6000)]);
-    const off = hbRun(now, {}, first, [beat(now, 10, { agent: 'overseer' }), ...fillers(now, 6000)]);
+    const off = hbRun(now, OFF, first, [beat(now, 10, { agent: 'overseer' }), ...fillers(now, 6000)]);
     const none = hbRun(now, ON, first, fillers(now, 50));
     await guard('3.40 (u3) an overseer event inside the window, behind 6000 newer events of others: no "silent" notice; none inside the window: the notice fires once (a second pass says nothing)', () => [
       on.j && on.j.a.length === 0 && on.j.b.length === 0 && none.j && none.j.a.length === 1 && /silent since/.test(none.j.a[0]) && none.j.b.length === 0, line({ on: on.j || on.raw, none: none.j || none.raw })]);
-    await guard('3.40 (u3-off) switch unset, the same 6000-event log: the notice fires as it does today', () => [off.j && off.j.a.length === 1 && /silent since/.test(off.j.a[0]), line(off.j || off.raw)]);
+    await guard('3.40 (u3-off) switch off, the same 6000-event log: the notice fires as it does today', () => [off.j && off.j.a.length === 1 && /silent since/.test(off.j.a[0]), line(off.j || off.raw)]);
   }
   {
     const now = Date.now();
@@ -192,7 +193,7 @@ console.log(JSON.stringify({ a: a.actions, b: b.actions }));`, env);
     wipe();
     write(S, '.studio/train/unity-queue.json', `${JSON.stringify(queue)}\n`);
     write(S, '.studio/events-340u2.jsonl', `${landed(13, 'T-0')}\n`);
-    gapRun(now, {});
+    gapRun(now, OFF);
     const offGaps = gaps().length;
     wipe();
     write(S, '.studio/train/unity-queue.json', '[]\n');
@@ -203,7 +204,7 @@ console.log(JSON.stringify({ a: a.actions, b: b.actions }));`, env);
     write(S, '.studio/train/unity-queue.json', `${JSON.stringify(queue)}\n`);
     write(S, '.studio/events-340u2.jsonl', `${landed(2, 'T-0')}\n`);
     gapRun(now, ON);
-    await guard('3.40 (u4-off) the alert never fires with the switch unset, with an empty queue, or with a landing inside the gap', () => [offGaps === 0 && emptyGaps === 0 && gaps().length === 0, line({ offGaps, emptyGaps, recent: gaps().length })]);
+    await guard('3.40 (u4-off) the alert never fires with the switch off, with an empty queue, or with a landing inside the gap', () => [offGaps === 0 && emptyGaps === 0 && gaps().length === 0, line({ offGaps, emptyGaps, recent: gaps().length })]);
   }
 
   // ---- u5: `task add` help ----
@@ -239,12 +240,12 @@ const text = unityStatusText(process.cwd(), { engine: 'unity' });
 console.log(JSON.stringify({ line: text.split('\\n').filter((l) => /^Expected finish/.test(l)) }));`, env); };
     const five = stage([60, 70, 80, 90, 150], ON);
     const two = stage([60, 150], ON);
-    const offFive = stage([60, 70, 80, 90, 150], {});
-    const offTwo = stage([60, 150], {});
+    const offFive = stage([60, 70, 80, 90, 150], OFF);
+    const offTwo = stage([60, 150], OFF);
     const hh = (min) => new Date(now + min * 60000).toISOString().slice(11, 16);
     await guard('3.40 (u6) five recorded land runs give the median and the slow case ("usually about 80 min, up to about 150 min when the machine is loaded"); two give "no estimate yet (2 of 3 runs recorded)"', () => [
       /usually about 80 min/.test(five.j?.line?.[0] || '') && /up to about 150 min when the machine is loaded/.test(five.j?.line?.[0] || '') && five.j.line.length === 1 && /^Expected finish: no estimate yet \(2 of 3 runs recorded\)/.test(two.j?.line?.[0] || ''), line({ five: five.j || five.raw, two: two.j || two.raw })]);
-    await guard('3.40 (u6-off) switch unset: the expected-finish line is byte-for-byte what it is today for five runs and for two', () => [
+    await guard('3.40 (u6-off) switch off: the expected-finish line is byte-for-byte what it is today for five runs and for two', () => [
       offFive.j?.line?.[0] === `Expected finish: about ${hh(75)} UTC (about 75 min), from the median of the last 5 land run(s).` && offTwo.j?.line?.[0] === `Expected finish: about ${hh(145)} UTC (about 145 min), from the median of the last 2 land run(s).`, line({ offFive: offFive.j || offFive.raw, offTwo: offTwo.j || offTwo.raw })]);
   }
 

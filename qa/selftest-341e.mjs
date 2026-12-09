@@ -22,7 +22,7 @@ export async function selftest341E({ dir, report, tmpRoot }) {
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
   if (process.platform === 'win32') for (const k of Object.keys(process.env)) if (/^(SystemRoot|windir|SystemDrive|ComSpec|PATHEXT|PATH|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ALLUSERSPROFILE|PUBLIC|ProgramFiles|ProgramFiles\(x86\)|ProgramW6432|CommonProgramFiles|CommonProgramW6432|PSModulePath|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|OS|COMPUTERNAME|HOMEDRIVE|HOMEPATH|USERNAME)$/i.test(k)) clean[k] = process.env[k];
   const base = {
-    ...clean, ...ident, ...pinnedMachine(), STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
+    ...clean, ...ident, ...pinnedMachine(), STUDIO_FULL_RED_LANES: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '1', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off',
     STUDIO_HEAVY_SLOTS: '1', STUDIO_ENGINE_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off',
     STUDIO_ENGINE_KILLED_RETRY_SEC: '0', STUDIO_UNITY_EDITMODE_PLAN: 'off', STUDIO_ENGINE_FULL_LAND_HOURS: 'off', STUDIO_DISK_MIN_FREE_GB: '0',
@@ -157,11 +157,11 @@ console.log(JSON.stringify(fullLandDue(process.cwd(), 'unity', {}, process.env))
     await guard('3.41 (e4) on: STUDIO_BASE_RED does not lift the hold on SLOW; it lifts the one on FAST; one task.train.unity.full_red_kept event names SLOW and says why (fails before this change: both lifted)', () => [
       (l1.lifted || []).join() === 'T-022' && Boolean(holds()['T-021']?.trainHold) && !holds()['T-022']?.trainHold && kev.length >= 1 && kev.at(-1).meta?.tests?.includes(SLOW) && /green full run/.test(kev.at(-1).msg),
       J({ l1, kev: kev.map((e) => e.msg), holds: holds() })]);
-    // e-off: the same state, switch unset: today's known-red list and lift.
+    // e-off: the same state, switch off: today's known-red list and lift.
     seedHolds({ 'T-021': [SLOW], 'T-022': [FAST] });
     const k0 = known();
     const l0 = lift(tipA);
-    await guard('3.41 (e-off) unset, e3\'s and e4\'s state: both tests are known red and both holds lift, as today; knownRedOf returns only names and probes', () => [
+    await guard('3.41 (e-off) off, e3\'s and e4\'s state: both tests are known red and both holds lift, as today; knownRedOf returns only names and probes', () => [
       (k0.names || []).slice().sort().join() === [FAST, SLOW].sort().join() && Object.keys(k0).sort().join() === 'names,probes' && (l0.lifted || []).slice().sort().join() === 'T-021,T-022', J({ k0, l0 })]);
 
     // e5 and e-i2: the fix task closes without a green full run.
@@ -172,7 +172,7 @@ console.log(JSON.stringify(fullLandDue(process.cwd(), 'unity', {}, process.env))
     seedHolds({ 'T-021': [SLOW] });
     const k2 = known(ON);
     const l2 = lift(tipA, ON);
-    await guard('3.41 (e5) on: right after the red full run the next is not due (its clock is served); once the fix task is closed a full run is owed at once, saying why; unset, it is not (fails before this change: it waited 24 h)', () => [
+    await guard('3.41 (e5) on: right after the red full run the next is not due (its clock is served); once the fix task is closed a full run is owed at once, saying why; off, it is not (fails before this change: it waited 24 h)', () => [
       !d0.why && Boolean(d1.why) && d1.why.includes(id1) && /closed/.test(d1.why) && !dOff.why, J({ d0, d1, dOff })]);
     await guard('3.41 (e-i2) closing the fix task without a green full run does not clear SLOW: still not known red, its hold still not lifted (fails before this change: no such rule)', () => [
       Array.isArray(k2.names) && !k2.names.includes(SLOW) && !(l2.lifted || []).length && Boolean(holds()['T-021']?.trainHold), J({ k2, l2 })]);
@@ -203,7 +203,7 @@ console.log(JSON.stringify(fullLandDue(process.cwd(), 'unity', {}, process.env))
     await guard('3.41 (e1) on, no lane changed the class or its folder: all three are listed and the hand-off says nothing narrows it (fails before this change: no lane is named)', () => [
       t3.length === 1 && order(h3, ['T-013', 'T-012', 'T-011']) && /nothing narrows it/.test(h3) && /No branch is blamed by this run/.test(h3), J({ t3, h3 })]);
 
-    // ================= e-off: the e1 scenario with the switch unset =================
+    // ================= e-off: the e1 scenario with the switch off =================
     const w3 = world({ redIf: 'z/zz.txt', lanes: { 'feat/a': { 'a.txt': 'a\n' }, 'feat/b': { 'z/zz.txt': 'z\n' } } });
     for (const [t, br] of [['T-041', 'feat/a'], ['T-042', 'feat/b']]) { w3.queue([[t, br]]); train(); }
     const keys0 = Object.keys(fullRec()).sort().join();
@@ -213,7 +213,7 @@ console.log(JSON.stringify(fullLandDue(process.cwd(), 'unity', {}, process.env))
     const id4 = idOf(t4[0]);
     const h4 = handoff(id4);
     const ev4 = evs(/^task\.train\.unity\.target_red_task$/).filter((e) => e.task === id4);
-    await guard('3.41 (e-off) unset, the e1 scenario: today\'s hand-off ("No branch is blamed." and the failing tests, no lane), today\'s event fields, engine.full_red_on_target with lanes [], and the full-land record without landings', () => [
+    await guard('3.41 (e-off) off, the e1 scenario: today\'s hand-off ("No branch is blamed." and the failing tests, no lane), today\'s event fields, engine.full_red_on_target with lanes [], and the full-land record without landings', () => [
       t4.length === 1 && /No branch is blamed\. 1 failing test\(s\):/.test(h4) && !/T-04/.test(h4) && !/landed/.test(h4) && ev4.length === 1 && Object.keys(ev4[0].meta || {}).sort().join() === 'source,task,tests,train'
         && J(evs(/^engine\.full_red_on_target$/).at(-1)?.meta?.lanes) === '[]' && !('landed' in fullRec()) && !('red' in fullRec()) && keys0 === '',
       J({ t4, h4, ev4: ev4.map((e) => e.meta), keys0, rec: fullRec() })]);

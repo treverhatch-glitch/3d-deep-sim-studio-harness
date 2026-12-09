@@ -43,7 +43,8 @@ export async function selftest340P({ dir, report, tmpRoot }) {
   const L4 = laneOf({ 'Tests/Rules/Notes.cs': `${STRAY}// nothing declared here\n` });
 
   const base = { ...process.env, ...pinnedMachine(), STUDIO_HEAVY_SLOTS: '1', STUDIO_HEAVY_WAIT_MIN: '0.5', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_MACHINE_SCAN: 'off' };
-  delete base.STUDIO_DOOR_V2;
+  base.STUDIO_DOOR_V2 = 'off';
+  base.STUDIO_PROVE_TEST = 'off'; // 3.50 (c): 3.4.0 made the report mode the default; this unit tests the record before it (units 340v2, 340w2 and 350c cover the prove-test record)
   const ON = { ...base, STUDIO_DOOR_V2: 'on' };
   const byName = (x = {}) => ({ test: 'rules {filter}', each: 'FullyQualifiedName~{test}', join: '|', ...x });
   let dn = 0;
@@ -215,13 +216,13 @@ export async function selftest340P({ dir, report, tmpRoot }) {
       J({ owOn, owOff, on, off })]);
   }
 
-  // p-off: the switch unset: as today.
+  // p-off: the switch off: as today.
   {
     const cls = [...er.laneClasses(D, tip, L1.head, { tests: true, env: base })];
     const x = door(L3, { env: base, byName: { paths: ['Tests/Rules/**'] } });
     const n = door(L3, { env: base, rules: () => ({ status: 'error', noTests: true, why: 'the filter of the failing tests ran no test (rules.byName does not fit how the test runner names them)' }), probe: () => ({ status: 'pass' }) });
     const t = [...er.laneClasses(D, tip, L3.head, { tests: true, env: base })].sort().slice(0, 40);
-    await guard('3.40 (p-off) STUDIO_DOOR_V2 unset: p1\'s file still yields the stray names; p4\'s lane with the probe off is "pass" as today (one filter of every short name, byName.paths ignored, the record\'s fields as before); a rules runner that ran no test gives "partial" with today\'s reason', () => [
+    await guard('3.40 (p-off) STUDIO_DOOR_V2 off: p1\'s file still yields the stray names; p4\'s lane with the probe off is "pass" as today (one filter of every short name, byName.paths ignored, the record\'s fields as before); a rules runner that ran no test gives "partial" with today\'s reason', () => [
       ['and', 'Model', 'Stats', 'FeesTests'].every((w) => cls.includes(w)) && x.r?.verdict === 'pass' && keys(x.r) === OLD_KEYS && x.seen.length === 1 && t.every((c) => x.seen[0].includes(`~${c}`))
         && x.r.say === `${L3.task}'s own tests (${t.join(', ')}) are green with the 0 lane(s) queued ahead.` && keys(x.file?.[0]) === 'at,notJudged,ran,task,verdict,with'
         && n.r?.verdict === 'partial' && /does not fit how the test runner names them/.test(n.r.say) && keys(n.r.notJudged[0]) === 'runner,why',

@@ -1,5 +1,5 @@
 /**
- * qa/selftest-341a.mjs — 3.41 (a) STUDIO_EARLY_RED, off by default: a complete batch land run reports its first failed
+ * qa/selftest-341a.mjs — 3.41 (a) STUDIO_EARLY_RED, on by default since 3.5.0: a complete batch land run reports its first failed
  * test at once (engine.land.first_red, to the owning lane's agent) and, once per train, ends there through the storm
  * guard's own rule (harness/land-watch.mjs). An early-stopped run is never a complete run: nothing lands by name on it.
  * Part A: a land command that writes one finished test per 100 ms to its play log ("[studio-test] FAIL|PASS <name>", the
@@ -39,6 +39,7 @@ export async function selftest341A({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-341a.jsonl');
   const envOf = (extra = {}) => ({ ...base, AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S, ...extra });
   const ON = { STUDIO_EARLY_RED: 'on' };
+  const OFF = { STUDIO_EARLY_RED: 'off' };
   const allEv = () => eventsFileOf(evFile)();
   const evs = (re) => allEv().filter((e) => re.test(e.type));
   const u = fileUrlOf(S);
@@ -153,7 +154,7 @@ const events = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(T, 'ev5.jso
 const d = await buildDigest({ root: process.cwd(), events, env: process.env });
 console.log(JSON.stringify({ line: earlyDigestLine(events), text: d.text }));`);
     const dOn = lastJson(spawnSync(process.execPath, [dig], { windowsHide: true, cwd: S, env: envOf(ON), encoding: 'utf8', timeout: 120000 }).stdout);
-    const dOff = lastJson(spawnSync(process.execPath, [dig], { windowsHide: true, cwd: S, env: envOf({}), encoding: 'utf8', timeout: 120000 }).stdout);
+    const dOff = lastJson(spawnSync(process.execPath, [dig], { windowsHide: true, cwd: S, env: envOf(OFF), encoding: 'utf8', timeout: 120000 }).stdout);
     const saved = m1.early?.savedMin;
     await guard('3.41 (a5) on: early.savedMin is the median recorded land run (10 min) minus the minutes the stopped run ran (on the result and engine.land); null with no run on record; the stopped run adds no length to the record; the digest has one "Early red" line (2 runs, the minutes saved) only with the switch on', () => [
       typeof saved === 'number' && saved > 9 && saved <= 10 && m1.land[0]?.meta?.early?.savedMin === saved && m0.early && m0.early.savedMin === null && (m1.durations?.unity || []).length === 5 && !m0.durations
@@ -181,10 +182,10 @@ console.log(JSON.stringify({ line: earlyDigestLine(events), text: d.text }));`);
         && docs.includes('"fail": "^\\\\[studio-test\\\\] FAIL (.+)$"') && /FAIL line means the test finished failed/.test(docs) && retryLines.every((l) => !reF.test(l)) && reF.test('[studio-test] FAIL Game.Tests.S.T3'), J({ rp: briefA(rp), rt: briefA(rt) })]);
 
     // ---- a-off ----
-    const offNew = landA('third', { env: {} });
-    const offOld = landA('third', { env: {}, meta: META0 });
+    const offNew = landA('third', { env: OFF });
+    const offOld = landA('third', { env: OFF, meta: META0 });
     const shape = (r) => ({ status: r.status, why: r.why, failures: r.failures, keys: Object.keys(r).filter((k) => !['ms', 'at', 'waitMs', 'measured', 'logs', 'all', 'land', 'first', 'durations', 'ranToEnd', 'sawT20', 'linesEnv'].includes(k)).sort(), types: r.all.map((e) => e.type), meta: Object.keys(r.land[0]?.meta || {}).sort(), msg: r.land[0]?.msg, logs: (r.logs || []).map((l) => l.replace(/run-\d+/g, 'run-N')), dur: (r.durations?.unity || []).length });
-    await guard('3.41 (a-off) STUDIO_EARLY_RED unset, a2\'s run with the new landMeta fields: the run goes on to its end, red on both failures; the same events, engine.land fields, message, result fields, log lines and recorded length as a call without those fields (today\'s call); no first_red, no `early`', () => [
+    await guard('3.41 (a-off) STUDIO_EARLY_RED off, a2\'s run with the new landMeta fields: the run goes on to its end, red on both failures; the same events, engine.land fields, message, result fields, log lines and recorded length as a call without those fields (today\'s call); no first_red, no `early`', () => [
       offNew.ranToEnd && offNew.linesEnv === '' && offNew.status === 'red' && (offNew.failures || []).length === 2 && !offNew.first.length && !('early' in offNew) && J(shape(offNew)) === J(shape(offOld)), J({ n: shape(offNew), o: shape(offOld) })]);
   } catch (e) { report?.('3.41 (a-A) part A crashed', false, String(e?.stack || e).slice(0, 1500)); }
 
@@ -295,8 +296,8 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
           && !(a.runs || []).some((r) => r.named && !r.probe && r.status === 'pass') && runs.filter((r) => r.code === 0 && !r.probe).every((r) => !r.named)
           && (a.logs || []).some((l) => /a complete land run, not by name \(STUDIO_EARLY_RED\)/.test(l)), J({ a: said(a), tf })]);
     }
-    const off = await scenario('off', {});
-    await guard('3.41 (a-off) STUDIO_EARLY_RED unset, a-i1\'s train: every complete run goes on to its end (the first lists A1, Z1, Z2); no first_red event, no `early` on any result or engine.land; Y does not land', () => [
+    const off = await scenario('off', OFF);
+    await guard('3.41 (a-off) STUDIO_EARLY_RED off, a-i1\'s train: every complete run goes on to its end (the first lists A1, Z1, Z2); no first_red event, no `early` on any result or engine.land; Y does not land', () => [
       !off.first.length && !(off.a.runs || []).some((r) => r.early) && !off.land.some((e) => 'early' in (e.meta || {})) && (off.a.runs || [])[0]?.failures?.length === 3 && off.started.length === off.runs.length && !(off.a.landed || []).includes('T-202'), J({ a: said(off.a) })]);
   } catch (e) { report?.('3.41 (a-B) part B crashed', false, String(e?.stack || e).slice(0, 1500)); }
 

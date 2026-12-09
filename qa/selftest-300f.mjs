@@ -44,7 +44,10 @@ export async function selftest300F({ dir, report, tmpRoot }) {
     // a) nothing set: the pass reads nothing and writes nothing
     conf(null);
     let touched = false;
-    const a = hb.heartbeatPass({ now, root: R, deps: { get events() { touched = true; return []; } } });
+    // 3.50 (c): STUDIO_OPS_BASICS off around this check: with it on, the pass also looks for a landing gap (unit 340u2 covers that).
+    const wasOps = process.env.STUDIO_OPS_BASICS; process.env.STUDIO_OPS_BASICS = 'off';
+    let a;
+    try { a = hb.heartbeatPass({ now, root: R, deps: { get events() { touched = true; return []; } } }); } finally { if (wasOps === undefined) delete process.env.STUDIO_OPS_BASICS; else process.env.STUDIO_OPS_BASICS = wasOps; }
     await guard('3.00 (f1) with no watch.heartbeats the pass does nothing: it does not read the event log and writes no state (fails before this fix: there was no heartbeat pass)', () => [
       a.ran === false && !touched && state() === null, JSON.stringify({ a, touched })]);
 
