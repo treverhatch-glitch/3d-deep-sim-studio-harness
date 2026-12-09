@@ -4,6 +4,31 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.5.0] — 2026-12-09
+"Fewer switches, switched on." The owner's words: a car with 738 buttons could not be driven. This release counts the
+settings, puts the harness under its own size check, and turns on by default what 3.4.0 to 3.4.2 shipped off.
+- **One settings panel** (`npm run settings`). A panel of 68 rows in 9 groups: `set`, `find`, `why`, `hatches` (the
+  names that are only an escape hatch, listed for removal). docs/SETTINGS.md is the panel; the full map is
+  docs/SETTINGS-ALL.md. Every `STUDIO_*` name has a tier. The count may only go down: a new name fails the check.
+- **The harness under its own size check** (`scripts/check-harness-size.mjs`). A file over 400 lines, a function over
+  80 lines or a line over 140 characters may not grow; a new file may not start over a limit. The baseline only goes down.
+- **docs/REAL-RUNS.md** replaces the markers that were scattered through the docs: what has run on a real machine, in
+  one place.
+- **CLAUDE.md no longer imports the task file.** The session reads `studio/CURRENT_TASK.md` itself when it starts.
+- **The nineteen switches of 3.4.0 to 3.4.2 are on by default.** Unset means on; `=off` (also `0`, `false`, `no`) is
+  the escape hatch. `STUDIO_SESSION_SCHEMA`, `STUDIO_INTERVENTIONS`, `STUDIO_AGENT_CLEAN`, `STUDIO_BRIEF_CEILINGS`,
+  `STUDIO_DOOR_V2`, `STUDIO_RETRY_SAME_TREE`, `STUDIO_BASE_RED`, `STUDIO_STORM_GUARD`, `STUDIO_DONE_GATE`,
+  `STUDIO_FAILURE_CLASS`, `STUDIO_CLAIM_WIDTH`, `STUDIO_OPS_BASICS`, `STUDIO_EARLY_RED`, `STUDIO_GUILTY_LANE`,
+  `STUDIO_RIG_LIVE`, `STUDIO_PLAY_MAP_FILL`, `STUDIO_FULL_RED_LANES`, `STUDIO_DEV_SPEED`. `STUDIO_PROVE_TEST` is a
+  mode: unset is `report`, `block` blocks, `off` (or `0`, `false`, `no`) is off.
+- **A fault this showed, fixed.** With `STUDIO_RETRY_SAME_TREE` on, the by-name check of the target alone was turned
+  into a complete land run. A step that lands nothing now stays by name (P-488).
+- **The status line is read from the session log.** The launch prompt no longer asks an agent to say what it is doing
+  every few minutes (a tool call each time, and a break in the work). The launcher reads the newest tool call from the
+  session log ("editing <file>", "running <command>") and shows it in the heartbeat, the hand-back note and
+  `npm run agent -- list`, marked "(from the log)". An agent's own `npm run agent -- now` text still wins for ten
+  minutes. The launch prompts are shorter, and their ceilings were lowered.
+
 ## [3.4.2] — 2026-12-08
 A patch on 3.4.1, asked for by the owner the same evening: a dev-mode game speed, and the queue core's shadow
 following the 3.4.1 steps.
