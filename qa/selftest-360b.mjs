@@ -32,7 +32,7 @@ export async function selftest360B({ dir, run, report, tmpRoot }) {
   const box = (wd, h, l, { y0 = 0, cx = 0, cz = 0, zUp = false } = {}) => {
     const v = [];
     for (let k = 0; k < 8; k++) v.push([cx + (k & 1 ? wd / 2 : -wd / 2), y0 + (k & 2 ? h : 0), cz + (k & 4 ? l / 2 : -l / 2)]);
-    return zUp ? v.map(([x, y, z]) => [x, z - cz + y0, y - y0 + cz]) : v;
+    return zUp ? v.map(([x, y, z]) => [x, z - cz + l / 2 + y0, y - y0 - h / 2 + cz]) : v;
   };
   const pngHeader = (wd, h) => { const b = Buffer.alloc(33); Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(wd, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };
   /** A binary glTF: meshes [{ name, verts, tris }], socket nodes { name: [x,y,z] }, materials, one image { w, h }. */
@@ -159,7 +159,7 @@ export async function selftest360B({ dir, run, report, tmpRoot }) {
     const bundle = gated.j?.bundle ? path.join(dir, gated.j.bundle) : '';
     const geo = bundle ? JSON.parse(fs.readFileSync(path.join(bundle, 'geometry-report.json'), 'utf8')) : null;
     const look = run(dir, 'node harness/assets.mjs look crate', base);
-    const ok = noSpec.code !== 0 && noSpec.j?.step === 'spec' && /asset spec crate/.test(noSpec.j?.fix || '')
+    const ok = noSpec.code !== 0 && noSpec.j?.step === 'spec' && /asset -- spec crate/.test(noSpec.j?.fix || '')
       && norm.code === 1 && norm.j?.step === 'normalise' && /\S/.test(norm.j?.fix || '') && /non-finite/.test(norm.text)
       && gated.code === 1 && gated.j?.step === 'gate' && /pivot/.test(gated.text) && /Fix/.test(gated.text) && geo && Math.abs(geo.minY - 0.4) < 1e-3
       && fs.existsSync(path.join(bundle, 'spec.json')) && fs.existsSync(path.join(bundle, 'preview-compare.png'))
@@ -229,9 +229,9 @@ export async function selftest360B({ dir, run, report, tmpRoot }) {
 
   // ---------- b6: three sabotaged assets ----------
   await guard('3.60 (b6): a Z-up mesh with a NaN vertex and a raised pivot fails the Node kill switches with all three named', async () => {
-    const v = box(1, 2, 0.5, { zUp: true, y0: 0.4 });
-    v.push([Number.NaN, 0.5, 0]);
-    const rel = placed('b6', 'tall', glbOf({ meshes: [{ name: 'tall', verts: v, tris: 12 }, { name: 'tall_LOD1', verts: v, tris: 12 }, { name: 'UCX_tall', verts: v, tris: 12 }] }), specOf('tall', { dimsMeters: { width: 1, height: 2, length: 0.5, tolerancePct: 5 } }));
+    const clean = box(1, 2, 0.5, { zUp: true, y0: 0.4 });
+    const v = [...clean, [Number.NaN, 0.5, 0]];
+    const rel = placed('b6', 'tall', glbOf({ meshes: [{ name: 'tall', verts: v, tris: 12 }, { name: 'tall_LOD1', verts: clean, tris: 12 }, { name: 'UCX_tall', verts: clean, tris: 12 }] }), specOf('tall', { dimsMeters: { width: 1, height: 2, length: 0.5, tolerancePct: 5 } }));
     addRow({ id: 'A-950', file: rel, use: 'game', licence: 'own work' });
     const g = gate([rel]);
     const nf = failsOn(g, 'nonfinite'); const ax = failsOn(g, 'axis'); const pv = failsOn(g, 'pivot'); const dm = failsOn(g, 'dims');
