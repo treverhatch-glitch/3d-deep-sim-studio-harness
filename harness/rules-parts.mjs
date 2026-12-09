@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { limitedArgs, hungLine } from './run-limited.mjs';
 import { ramCheck } from './ram.mjs';
 import { r1, num } from './helpers.mjs';
+import { failingTests } from './test-names.mjs';
 
 
 /** The floor the free RAM is held against: STUDIO_RAM_FLOOR_GB (3 when unset; 0 is none). */
@@ -47,9 +48,14 @@ function infraLine(text, infra = []) {
   const l = String(text || '').split(/\r?\n/).find((x) => res.some((re) => re.test(x)));
   return l ? l.trim().slice(0, 300) : '';
 }
-/** 2.98: a rules command's result, the one reading for every run: { status: 'pass' | 'red' } or { status: 'infra', line }. */
+/**
+ * 2.98: a rules command's result, the one reading for every run: { status: 'pass' | 'red' } or { status: 'infra', line }.
+ * 3.51 (f5): the runner's own result first: a failed test it names is a red, whatever words its message holds; the
+ * build-fault lines count only when it reported no failed test.
+ */
 export function judged(code, text, infra = []) {
   if (code === 0) return { status: 'pass' };
+  if (failingTests(text).length) return { status: 'red' };
   const line = infraLine(text, infra);
   return line ? { status: 'infra', line } : { status: 'red' };
 }
