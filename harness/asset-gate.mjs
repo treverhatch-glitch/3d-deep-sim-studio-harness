@@ -19,6 +19,7 @@ import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { agentOnPermission } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
 import { flagOf, quoteArg as q, isOff, sha256File as sha, slashRel as slash } from './helpers.mjs';
+import { assetKills } from './asset-shape.mjs';
 
 export const MODEL_EXT = ['.glb', '.gltf', '.fbx', '.obj', '.blend', '.dae', '.usd', '.usdz'];
 export const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.tga', '.ktx2', '.exr', '.hdr'];
@@ -127,9 +128,9 @@ export function readGltf(buf, ext) {
 }
 
 // Scale within spec. 4x4 column-major matrices, as glTF stores them.
-const mul = (a, b) => { const o = Array.from({ length: 16 }, () => 0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+export const mul = (a, b) => { const o = Array.from({ length: 16 }, () => 0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-function nodeMatrix(n) {
+export function nodeMatrix(n) {
   if (Array.isArray(n.matrix) && n.matrix.length === 16) return n.matrix.map(Number);
   const [tx, ty, tz] = n.translation || [0, 0, 0];
   const [x, y, z, w] = n.rotation || [0, 0, 0, 1];
@@ -363,9 +364,7 @@ export async function runAssetGate({ root = REPO_ROOT, files = null, task = null
   const cfg = assetConfig(root);
   const { assetFix } = await import('./gate-fix.mjs');
   const all = changedAssetFiles(root, cfg, { files, base });
-  const notes = [];
-  const failures = [];
-  const steam = [];
+  const notes = [], failures = [], steam = [];
   const fail = (check, file, why) => failures.push({ check, file, why, fix: assetFix(check, file) });
   const review = { required: false, items: [] };
   if (!all.length) return { status: 'skipped', ok: true, files: [], failures, notes: [`no asset file under ${cfg.paths.join(', ')} in the change`], task };
@@ -417,6 +416,7 @@ export async function runAssetGate({ root = REPO_ROOT, files = null, task = null
           if (tris > b) fail('triangles', rel, `LOD ${lod} has ${tris} triangles, over its budget of ${b}`);
         }
         for (const im of info.images) if (Math.max(im.w, im.h) > cfg.textureMaxPx) fail('texture', rel, `embedded texture ${im.name} is ${im.w}x${im.h}, over the texture budget (${cfg.textureMaxPx} px)`);
+        for (const f of assetKills(abs, ext)) fail(f.check, rel, f.why);
         for (const n of info.names) { const b = brandIn(n); if (b) { fail('brand', rel, `the glTF name "${n}" contains the brand name "${b}"`); break; } }
         // Scale within the stated size (row "size", else <name>.asset.json), ± the tolerance.
         const side = readJson(path.join(root, `${rel.slice(0, -ext.length)}.asset.json`));

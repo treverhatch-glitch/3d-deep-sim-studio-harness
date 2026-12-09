@@ -64,7 +64,8 @@ def world_verts(objs):
     out = []
     for o in objs:
         mw = o.matrix_world
-        out.extend(mw @ v.co for v in o.data.vertices)
+        used = {i for p in o.data.polygons for i in p.vertices}
+        out.extend(mw @ v.co for v in o.data.vertices if v.index in used)
     return out
 
 

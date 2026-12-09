@@ -97,6 +97,25 @@ export const ASSET_FIXES = {
   'preview-magenta': 'the preview {file} shows the missing-texture magenta: a texture path is broken or not packed. Pack or relink the textures (bpy.ops.file.pack_all()), export the model again and render the previews again',
   'preview-clipped': 'the model touches the edge of {file}: move the camera back or use the bounding box to frame it with a margin, then render the views again',
   'preview-small': 'the model is tiny in {file}: check its scale first (real metres, applied transforms; a centimetre export is 100x off), then frame the camera on its bounding box and render again',
+  // 3.60 (b): the kill switches on geometry (harness/asset-shape.mjs). The spec is <name>.asset-spec.json; fix the mesh.
+  nonfinite:
+    'a vertex position or bound of {file} is NaN or infinite: find the broken vertices in the source (a bad modifier or import) and export again',
+  dims:
+    'a side of {file} is outside the spec\'s dimsMeters: fix the units in the script (real metres) or rebuild the mesh at size; the normaliser never stretches',
+  axis:
+    'the axes of {file} are wrong (Z-up, or turned): export glTF Y-up with +Z forward; npm run asset -- make turns a Z-up or turned mesh back',
+  pivot:
+    'the pivot of {file} is not the bottom centre: move the origin to the bottom centre (y = 0) and apply the transforms, or run npm run asset -- make',
+  lods:
+    'a LOD of {file} is missing or over its budget: decimate to the spec\'s lod<n>MaxTris and name the meshes <id>_LOD1, <id>_LOD2 (npm run asset -- make does it)',
+  materials:
+    '{file} has more materials than the spec\'s maxMaterials: merge the duplicates and share one material where you can, then export again',
+  sockets:
+    'a socket the spec lists is missing from {file} or in the wrong place: add a named empty at the spec\'s position in the Blender script',
+  collider:
+    '{file} has no UCX_<id> collider mesh and its spec asks for one: make a convex hull named UCX_<id> (npm run asset -- make does it)',
+  clearance:
+    '{file} is bigger than its clearance box: make the mesh smaller (the spec\'s clearanceBoxMeters is the room it has)',
 };
 
 /** The Fix text for one asset-gate check on one file. */
