@@ -22,13 +22,13 @@ import { readJson } from './fsafe.mjs';
 export const REFRESH_DIR = path.join(STUDIO_STATE_DIR, 'refresh');
 const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
 
-/** 2.78.1 (e): roles that re-read big diffs or engine logs and drift: they refresh earlier by default. */
-export const EARLY_REFRESH_ROLES = 'reviewer,engine-porter';
+/** 2.78.1 (e): roles that re-read big diffs and drift refresh earlier by default (3.51 (e): engine porters left: they average 35 turns). */
+export const EARLY_REFRESH_ROLES = 'reviewer';
 const envKey = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
 
 /**
  * The context refresh point for a role and model. In order: STUDIO_SESSION_CONTEXT_<ROLE>; else, for a role in
- * STUDIO_SESSION_EARLY_ROLES (reviewer,engine-porter), STUDIO_SESSION_CONTEXT_EARLY (70000); else
+ * STUDIO_SESSION_EARLY_ROLES (reviewer), STUDIO_SESSION_CONTEXT_EARLY (70000); else
  * STUDIO_SESSION_CONTEXT (120000). Then the first STUDIO_SESSION_CONTEXT_FACTOR_<WORD> whose word is in the model's
  * name (=0.8: 80 %); none: 1. 0 anywhere turns the context refresh off for that role. Returns { context, from }.
  */
@@ -118,18 +118,29 @@ export function sessionProgress(log) {
   return { turns: resultTurns ?? turns, context, idleTurns: worked ? Math.max(0, turns - Math.max(workTurn, firstWork)) : 0, worked, startContext };
 }
 
+/**
+ * 3.51 (e): did a session end at its turn ceiling? Its stream says error_max_turns, or its turns reached
+ * STUDIO_SESSION_CEILING_TURNS (80; 0: no ceiling). The one reading the launcher's end of a session uses.
+ */
+export function sessionCapped(log, turns = 0, env = process.env) {
+  if (/"subtype"\s*:\s*"error_max_turns"/.test(String(log || '').slice(-20000))) return true;
+  const c = sessionLimits(env).ceilingTurns;
+  return c > 0 && Number(turns) >= c;
+}
+
 /** 2.85: STUDIO_REFRESH_DECIDE: 'rule' (default) or 'ask'. */
 export const refreshDecideMode = (env = process.env) => (/^ask$/i.test(String(env.STUDIO_REFRESH_DECIDE || '').trim()) ? 'ask' : 'rule');
 
 /**
- * The rule a check decides by: { decision: 'continue'|'handoff', why, pct, window } (window: harness/model-limits.mjs
- * limitsFor; unknown: twice the refresh point).
- * Threshold: start (the context at the first commit or file edit) + STUDIO_REFRESH_HANDOFF_PCT (60) % of (window -
- * start). Before any work it never hands off, unless within STUDIO_REFRESH_SAFETY_PCT (5) % of the window.
+ * The rule a check decides by: { decision, why, pct, window } (window: model-limits.mjs limitsFor; unknown: twice the
+ * refresh point). Threshold: start (the context at the first commit or file edit) + STUDIO_REFRESH_HANDOFF_PCT (60) % of
+ * (window - start), never past the model's hand-off point (limitsFor handoff). Before any work it never hands off, unless
+ * within STUDIO_REFRESH_SAFETY_PCT (5) % of the window.
  */
 export function refreshRuleDecision({ turns = 0, context = 0, idleTurns = 0, model = null, point = 0, env = process.env, worked = true, start = 0 } = {}) {
   let window = 0;
-  try { window = Number(limitsFor(model)?.context) || 0; } catch { window = 0; }
+  let fixed = 0;
+  try { const L = limitsFor(model) || {}; window = Number(L.context) || 0; fixed = Number(L.handoff) || 0; } catch { window = 0; }
   const from = window ? `its ${Math.round(window / 1000)}k window` : `twice its ${Math.round(point / 1000)}k refresh point (window unknown)`;
   if (!window) window = point > 0 ? point * 2 : 0;
   const pctAt = num(env.STUDIO_REFRESH_HANDOFF_PCT, 60);
@@ -138,15 +149,19 @@ export function refreshRuleDecision({ turns = 0, context = 0, idleTurns = 0, mod
   const pct = window > 0 ? Math.round((context / window) * 1000) / 10 : 0;
   const k = (n) => `${Math.round(n / 1000)}k`;
   const s0 = Math.max(0, Math.min(Number(start) || 0, window));
-  const threshold = window > 0 ? Math.round(s0 + (pctAt / 100) * (window - s0)) : 0;
+  const byPct = window > 0 ? Math.round(s0 + (pctAt / 100) * (window - s0)) : 0;
+  // 3.51 (e): the model's own hand-off point (model-limits.mjs handoff) caps the percent rule on a big window.
+  const threshold = fixed > 0 && byPct > fixed ? fixed : byPct;
+  const rule = threshold === byPct ? `${pctAt} % of the room left in ${from} (STUDIO_REFRESH_HANDOFF_PCT ${pctAt} %)`
+    : `its model's hand-off point (${k(fixed)}, studio/model-limits.json "handoff")`;
   const margin = window > 0 ? Math.round(window * (1 - safetyPct / 100)) : 0;
   const base = { pct, window, start: s0, threshold, worked: Boolean(worked), margin };
   if (window > 0 && pctAt > 0) {
-    if (worked && context >= threshold) return { decision: 'handoff', why: `context ${context.toLocaleString()} tokens is past ${k(threshold)}: it started its work at ${k(s0)} and has used ${pctAt} % of the room left in ${from} (STUDIO_REFRESH_HANDOFF_PCT ${pctAt} %)`, ...base };
+    if (worked && context >= threshold) return { decision: 'handoff', why: `context ${context.toLocaleString()} tokens is past ${k(threshold)}: it started its work at ${k(s0)}; the point is ${rule}`, ...base };
     if (!worked && context >= margin) return { decision: 'handoff', why: `context ${context.toLocaleString()} tokens is ${pct} % of ${from}, within STUDIO_REFRESH_SAFETY_PCT (${safetyPct} %) of the window, though it has done no work yet`, ...base };
   }
   if (idleAt > 0 && worked && idleTurns >= idleAt) return { decision: 'handoff', why: `no commit and no verify in its last ${idleTurns} turns (STUDIO_REFRESH_IDLE_TURNS ${idleAt})`, ...base };
-  const room = !worked ? `no work yet (a commit or a file edit), so the context alone hands off only within ${safetyPct} % of ${from}` : `context ${k(context)}, under ${k(threshold)} (it started its work at ${k(s0)}; ${pctAt} % of the room left in ${from})`;
+  const room = !worked ? `no work yet (a commit or a file edit), so the context alone hands off only within ${safetyPct} % of ${from}` : `context ${k(context)}, under ${k(threshold)} (it started its work at ${k(s0)}; ${rule})`;
   return { decision: 'continue', why: `${room}; at ${pct} % of the window; last commit or verify ${idleTurns} turns ago (under ${idleAt})`, ...base };
 }
 

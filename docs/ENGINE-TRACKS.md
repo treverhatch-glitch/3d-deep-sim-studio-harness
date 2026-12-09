@@ -68,6 +68,16 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   --branch unity/pass-11 --scope "Assets/Hangar, the apron lights" --size 3 --visual-check --refs hangar-front.jpg,hangar-side.jpg
 ```
 
+- **No --track, no lane (3.51).** A builder task added with no `--track` takes its track from the files it names when
+  they all sit under one engine's folders (`engines.<x>.folder`, `cwd` or `gateWorktree`, or a path of the engine's own
+  repository) or under the web game's (`game|web|cartridges/<game>/`, or a `.ts`, `.tsx`, `.js` or `.mjs` file); when
+  they disagree it goes on the web track and `task add` says which files pointed where (`harness/track-guess.mjs`).
+  A builder task on an engine track with no lane holds the whole game, so a builder may not start it until it has one:
+  a builder's `task start` is refused and raises one ask to the Producer ("give <ID> a lane"), and the Line Producer
+  never picks it (a web task with no lane still runs alone when nothing else can). `--lane all` keeps the whole game
+  on purpose. The preflight's `long-run/lanes` item fails when a ready P0 or P1 engine task has no lane. One
+  `line.whole_game_alert` (and a Studio Status line) says when a builder with no lane has kept more than 2 ready
+  builder tasks waiting for 15 minutes.
 - **Engine record.** `--track engine:<name>` writes the task's record to `.studio/engine/tasks.json`: its engine,
   branch, scope and visual check. The record survives the event log. Tasks added before 2.77 still fall back to
   their event.

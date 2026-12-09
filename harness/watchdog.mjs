@@ -129,8 +129,8 @@ export async function rescueClock(now = Date.now(), { file = path.join(STUDIO_ST
 export async function watchdogPass(now = Date.now(), { events = readRecentEvents(5000), lim = null } = {}) {
   // 2.73.2 (B-74): settings changed in .env since the last pass (the stall limits, the idle stop) apply from this pass.
   reloadEnvIfChanged({ by: 'watchdog' });
-  // 2.79 (c): harness asks whose subject is over (the task done, its park lifted or replaced) close now, once each.
-  try { const { parseNextQueue } = await import('./task.mjs'); const done = new Set(parseNextQueue().done.map((t) => t.id)); closeStaleAsks({ done: (t) => done.has(t), now }); } catch { /* a help, never a blocker */ }
+  // 2.79 (c): harness asks whose subject is over close now, once each; 3.51 (e): agents' asks unanswered 30 min go to the overseer.
+  try { const { parseNextQueue } = await import('./task.mjs'); const done = new Set(parseNextQueue().done.map((t) => t.id)); closeStaleAsks({ done: (t) => done.has(t), now }); } catch { /* a help, never a blocker */ } try { (await import('./ask-escalate.mjs')).escalateAsks({ now }); } catch {}
   lim ||= watchdogLimits();
   const w = readWatchdog();
   // 2.30o: always on while a studio has an active game (STUDIO_WATCHDOG=off is the only way out), so

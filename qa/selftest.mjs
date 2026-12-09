@@ -2257,7 +2257,7 @@ console.log(JSON.stringify({ dir: c.matchTricks('queue the next tasks with depen
   const evs = fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const ends = evs.filter((e) => e.type === 'agent.session.end' && e.agent === 'rf-1');
   const hand = fs.existsSync(path.join(dir, `studio/handoffs/${tr}.md`)) ? fs.readFileSync(path.join(dir, `studio/handoffs/${tr}.md`), 'utf8') : '';
-  report('a session that reaches the turn ceiling hands off: no failure, a refresh note, and a fresh session on the same task at once', ends.length === 2 && ends[0].status === 'ok' && ends[0].meta?.refreshed === true && /refreshed/.test(hand) && evs.some((e) => e.type === 'agent.refresh' && e.task === tr) && fs.readFileSync(path.join(dir, '.studio/fake-runs'), 'utf8') === '2', JSON.stringify(ends).slice(0, 1500) + cap.stdout + cap.stderr + hand);
+  report('a session that reaches the turn ceiling hands off: no failure (3.51 (e): status warn, meta.capped), a refresh note, and a fresh session on the same task at once', ends.length === 2 && ends[0].status === 'warn' && ends[0].meta?.capped === true && ends[0].meta?.refreshed === true && /refreshed/.test(hand) && evs.some((e) => e.type === 'agent.refresh' && e.task === tr) && fs.readFileSync(path.join(dir, '.studio/fake-runs'), 'utf8') === '2', JSON.stringify(ends).slice(0, 1500) + cap.stdout + cap.stderr + hand);
   report('a refresh hand-back never parks the task as looping', !evs.some((e) => e.type === 'task.hold' && e.task === tr && /Parked/.test(e.msg || '')), JSON.stringify(evs.filter((e) => e.task === tr).map((e) => e.type)));
 }
 
@@ -6053,6 +6053,14 @@ if (inShard('selftest-350d')) {
   const dir = copyRepo();
   const { selftest350D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350d.mjs')).href);
   await selftest350D({ dir, report });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.51 (e): sessions, models and the board.
+if (inShard('selftest-351e')) {
+  const dir = copyRepo();
+  const { selftest351E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-351e.mjs')).href);
+  await selftest351E({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
