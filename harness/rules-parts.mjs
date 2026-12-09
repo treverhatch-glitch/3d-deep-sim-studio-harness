@@ -60,6 +60,10 @@ export function judged(code, text, infra = []) {
   return line ? { status: 'infra', line } : { status: 'red' };
 }
 
+/** 3.51 (f7): the line a rules part writes as it ends, so a long rules check shows progress part by part (and a hang). */
+export const partEndLine = (engine, { filter, status, seconds }, n, total) =>
+  `[engine-rules] ${engine}: part ${filter} ended ${status} in ${seconds} s (${n} of ${total} ended)`;
+
 /**
  * Run parts[i] through start(part, i) -> Promise<{ status: 'pass' | 'red' | 'error', ... }>, at most `max` at once and only
  * while free RAM - floor >= gb, or the part's own measured gb (at least one always). After a part is not 'pass' no new part starts; the ones running finish.
@@ -152,6 +156,7 @@ async function cli() {
   const t0 = Date.now();
   const logs = [];
   const prog = { total: job.parts.length, done: 0, names: [] };
+  let ended = 0; // 3.51 (f7): one line on stderr per part as it ends (engine-rules.mjs passes stderr through, live)
   const note = (rec = prog) => { try { slow?.runNote(job.root, job.engine, rec && { ...rec, names: [...rec.names] }); } catch { /* display only */ } };
   const freeGb = Number.isFinite(job.freeGb) ? () => job.freeGb : () => readFreeGb(job.env || process.env);
   const start = (part) => new Promise((resolve) => {
@@ -164,7 +169,10 @@ async function cli() {
     let done = false;
     // 3.00: past twice its usual time it raises one alarm (rules-slow.mjs); nothing is ended.
     const sw = slow ? slow.slowStart(job.root, job.engine, { filter: part.filter, usualSec: part.usual, train: job.train || '' }) : null;
-    const fin = (r) => { if (done) return; done = true; clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
+    const seconds = () => Math.round((Date.now() - g0) / 1000);
+    const said = (r) => partEndLine(job.engine || 'engine', { filter: part.filter, status: r?.status || 'error', seconds: seconds() },
+      ++ended, prog.total);
+    const fin = (r) => { if (done) return; done = true; process.stderr.write(`${said(r)}\n`); clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
     const smp = cost && job.root ? cost.runSample(job.root, job.engine, cost.rulesKind(part.filter), { label: `${job.engine} rules ${part.filter}` }) : null;
     const child = spawn(process.execPath, limitedArgs(left, part.command, smp), { cwd: job.cwd, env: job.env, windowsHide: true });
     // The wrapper ends the tree at `left`; this timer is only the safety net.

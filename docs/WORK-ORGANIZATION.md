@@ -149,7 +149,9 @@ A lane copy's work reaches the studio's branch through a train, so landing does 
 - **Detached starts**: trains started for someone else go through a launcher that exits at once, so killing the starter's tree doesn't
   reach them; `train` from an agent's shell (a launched session, `CLAUDECODE`, `AI_AGENT`, `CODEX_SANDBOX`, `GEMINI_CLI`, an agent's
   `STUDIO_LOCK_OWNER`) does the same and follows it (`STUDIO_TRAIN_FOLLOWED`). `STUDIO_TRAIN_DETACH`: `auto` (agent shells only), `on`,
-  `off`; `--detach` / `--foreground` per run.
+  `off`; `--detach` / `--foreground` per run. 3.5.1: a followed train writes both its output and its progress (stderr)
+  to one log, `.studio/train/runs/<id>.out.log`, so a hang can be told from progress there; a rules check split in
+  parts writes one line per part as it ends (`part <filter> ended <how> in <s> s (n of m ended)`).
 - **Batching**: waits up to `STUDIO_TRAIN_WAIT_MIN` (10, from the oldest queued lane; poll `STUDIO_TRAIN_POLL_S` 15) for
   `STUDIO_TRAIN_MIN` (1) unheld lanes; caps `STUDIO_TRAIN_MAX` (0: none; `--max`) and `STUDIO_TRAIN_BATCH` (4; `0`/`off`: none), the
   smallest wins. A "runAlone" lane (manifest: over `maxFiles` files, or a file under its `paths`) gets its own train. A lone `task
