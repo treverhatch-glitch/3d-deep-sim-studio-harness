@@ -11,7 +11,7 @@ import path from 'node:path';
 import { decodePng, encodePng } from './png.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { relPosix } from './helpers.mjs';
-import { vaultConfig } from './vault.mjs';
+import { approvedTargets, refsDirOf as refsDir } from './asset-target.mjs';
 
 export const FAILURES_REL = '.studio/asset-failures';
 const TILE = 256;
@@ -39,14 +39,17 @@ export function compareSheet(files, outFile) {
   return outFile;
 }
 
-const refsDir = (root, id) => path.join(vaultConfig(root).folder, 'refs', String(id).replace(/[^\w.-]/g, '-'));
-
-/** The reference pictures that exist for a spec (kept by `make --ref`). The visual-target part fills this later. */
+/**
+ * The reference pictures for a spec: the hand-kept ones (`make --ref`) and the APPROVED target pictures
+ * (harness/asset-target.mjs: a person approved their concept design; a stand-in or a waiting target never counts).
+ */
 export function referencesFor(spec, root) {
   const dir = refsDir(root, spec?.id || '');
+  let kept = [];
   try {
-    return fs.readdirSync(dir).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).sort().map((f) => path.join(dir, f));
-  } catch { return []; }
+    kept = fs.readdirSync(dir).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).sort().map((f) => path.join(dir, f));
+  } catch { /* none */ }
+  return [...kept, ...approvedTargets(root, spec?.id || '')];
 }
 
 /** Copy reference pictures into the vault's refs/<id>/ (outside the repo). Returns the kept paths. */
