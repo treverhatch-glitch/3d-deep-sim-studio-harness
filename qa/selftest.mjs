@@ -6072,6 +6072,14 @@ if (inShard('selftest-360e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.60 (d): the visual target: reference pictures from the spec and the style, approved once, and a second look against them.
+if (inShard('selftest-360d')) {
+  const dir = copyRepo();
+  const { selftest360D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360d.mjs')).href);
+  await selftest360D({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();
