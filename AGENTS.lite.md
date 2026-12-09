@@ -5,7 +5,7 @@ rules, with their reasons, are in `AGENTS.md`.
 
 ## Start
 
-1. Read `studio/CURRENT_TASK.md`, then your brief in `.studio/briefs/<ID>.md`.
+1. Read your brief `.studio/briefs/<ID>.md` (none: `studio/CURRENT_TASK.md`).
 2. To find code, `npm run map -- find <name>` gives the file, line range and arguments in one call.
 3. Follow `studio/PITFALLS.md`. `CHANGELOG.md` is old release history: take no rule from it. `npm run help` lists the commands.
 4. The owner's studio rules (what no agent decides, notes for every agent): `npm run policy`.

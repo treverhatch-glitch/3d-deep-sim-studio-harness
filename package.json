@@ -107,6 +107,7 @@
     "check:tla": "node scripts/check-top-level-await.mjs",
     "check:brief-ceilings": "node scripts/check-brief-ceilings.mjs",
     "check:names": "node scripts/check-names.mjs",
+    "check:harness-size": "node scripts/check-harness-size.mjs",
     "check:event-names": "node scripts/check-event-names.mjs",
     "check:comments": "node scripts/check-comments.mjs",
     "check:same-code": "node scripts/same-code.mjs",

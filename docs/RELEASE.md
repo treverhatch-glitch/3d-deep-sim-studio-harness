@@ -87,6 +87,11 @@ The file ships with the harness; a studio's `npm run autonomy -- impact` scores 
   a file's header comment in `harness/`, `scripts/` or `qa/` is over 12 lines, or any other comment over 6. A comment says
   what the code does, how to run it and what would otherwise go wrong; how a subsystem works belongs in `docs/`, and what
   changed when in `CHANGELOG.md`.
+- **Harness size ratchet (3.5.0).** `npm run check:harness-size` (`scripts/check-harness-size.mjs`, a step after the names
+  check) fails when a file in `harness/` or `scripts/` over 400 lines, a function over 80 lines, or a file's count of
+  lines over 140 characters is higher than in `docs/harness-size-baseline.json`, or when a new file or function goes over
+  a limit. After a real cut, `node scripts/check-harness-size.mjs --prune` lowers the baseline; it never raises a number.
+  The comment check also fails on the marker word for a bridge never run for real: those go in `docs/REAL-RUNS.md`.
 - **Settings map (2.66.0).** `node scripts/settings-map.mjs` writes `docs/SETTINGS.md`: every `STUDIO_*` name the code reads,
   with its default, files and the docs page that explains it. The docs gate runs `--check`: a name used in the code must be
   mentioned on a docs/ page or listed in `docs/settings-baseline.json` (the undocumented ones of 2.66.0, frozen; it only

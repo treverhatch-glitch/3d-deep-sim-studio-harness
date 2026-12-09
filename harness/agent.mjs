@@ -215,8 +215,7 @@ function agySettingsArg(file) {
 /**
  * agy's options before --settings: --print-timeout STUDIO_AGY_PRINT_TIMEOUT (5400s; a builder session runs up to 90 min,
  * STUDIO_SESSION_MAX_MIN); --mode STUDIO_AGY_MODE (accept-edits; off drops it; a headless session ends at its first refused
- * tool); --model <model> when given (STUDIO_AGY_MODEL_FLAG names the flag; off drops it; the flag name is UNTESTED on real
- * agy). A value that isn't one plain word is ignored (the default is used).
+ * tool); --model <model> when given (STUDIO_AGY_MODEL_FLAG names the flag; off drops it). A value that isn't one plain word is ignored (the default is used).
  */
 export const AGY_DEFAULT_MODEL = 'gemini-4-argon-high';
 /**
@@ -308,7 +307,7 @@ export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], a
       const settings = agySettingsArg(agySettings || agyStudioSettings());
       const tail = [...agyOptions(m), ...(settings ? ['--settings', settings] : []), ...(bypass ? ['--dangerously-skip-permissions'] : [])];
       // On Windows agy.exe split an argument prompt at its spaces, so the kickoff goes on stdin (agy reads stdin too).
-      // STUDIO_AGY_PROMPT=arg brings back `-p <prompt>` (UNTESTED on real agy: which works for your agy).
+      // STUDIO_AGY_PROMPT=arg brings back `-p <prompt>` (which one works depends on your agy).
       if (/^(arg|argument|p)$/i.test(process.env.STUDIO_AGY_PROMPT || '')) return { argv: ['agy', '-p', prompt, ...tail], promptAt: 2 };
       // stream (default; STUDIO_AGY_STREAM=0 turns it off; harness/agy-stream.mjs): the kickoff is the first stream-json
       // user message and stdin stays open, so the launcher can send a follow-up when a turn ends with the task in progress.

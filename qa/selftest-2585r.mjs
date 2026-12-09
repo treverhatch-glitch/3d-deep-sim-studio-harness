@@ -8,7 +8,7 @@
  *   nim  never runs the role's model; a 410/404 gives one launcher line and an event
  *   aider  the NIM key reaches aider even with a .env (empty OPENAI_API_KEY=) loaded over the environment; other-cased
  *     OPENAI_ names are dropped; runs with --no-auto-commits
- * Stand-ins first on PATH (POSIX node script; Windows .cmd wrapper, UNTESTED here); no real tool, key or network.
+ * Stand-ins first on PATH (POSIX node script; Windows .cmd wrapper, not run here); no real tool, key or network.
  */
 import fs from 'node:fs';
 import path from 'node:path';

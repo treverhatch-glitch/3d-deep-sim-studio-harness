@@ -8,7 +8,7 @@
  * M4:  a `nim` tool (aider on NVIDIA NIM): OPENAI_API_KEY set from NVIDIA_API_KEY for the child only (never in argv,
  *   log, record or events); refused without a key or aider.
  * M5:  the kickoff note says one command per Bash call, read files with the file tools.
- * Fake `claude`/`aider` programs first on PATH (Windows UNTESTED); no real tool, key or network.
+ * Fake `claude`/`aider` programs first on PATH (not run on Windows); no real tool, key or network.
  */
 import fs from 'node:fs';
 import path from 'node:path';

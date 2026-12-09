@@ -6024,6 +6024,14 @@ if (inShard('selftest-342f')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.50 (b): the harness's own size ratchet, the untested list, the task file import.
+if (inShard('selftest-350b')) {
+  const dir = copyRepo();
+  const { selftest350B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350b.mjs')).href);
+  await selftest350B({ dir, root, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
