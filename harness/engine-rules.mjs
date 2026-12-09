@@ -996,18 +996,16 @@ function keep(root, engine, key, rec, run = true) {
   });
 }
 
-/**
- * 2.94: the keys of the kept results now (trees, parts, timeouts), and forgetting the ones added since such a list. 2.96:
- * keepTree keeps the greens of an exact tree (a whole pass not leaning on another tree's shards, an exact-tree shard): a fact
- * about that tree whatever the land run did. Greens kept by what they read, reds and timeouts are forgotten as before.
- */
+/** 2.94: the kept results' keys now, and forgetting those added since such a list. 2.96, 3.51 (f2): see keptOnDrop. */
+// keepTree keeps exact-tree greens and shard greens keyed by what they read: facts about those files whatever the land run did.
+const keptOnDrop = (k, x, v) => v?.status === 'pass' && (k === 'trees' ? !v.reads : k === 'parts' && /^shard:(tree|reads|files):/.test(x));
 export function rulesCacheKeys(root, engine) { const j = readCache(root, engine); return { trees: Object.keys(j.trees), parts: Object.keys(j.parts || {}), timedOut: Object.keys(j.timedOut || {}) }; }
 /** 3.40 (measure only): a dropped check ahead's finished shard greens, kept in a side file nothing else reads. */
 const droppedFile = engineFileOf('ahead-dropped.json');
 export function aheadDropNote(root, engine, before) {
   try {
-    const parts = Object.entries(readCache(root, engine).parts || {}).filter(([k, v]) => v?.status === 'pass' && !(before?.parts || []).includes(k)).map(([key, v]) => ({ filter: v.filter, key, seconds: Number(v.seconds) || 0 }));
-    writeJson(droppedFile(root, engine), { at: new Date().toISOString(), parts });
+    const all = Object.entries(readCache(root, engine).parts || {}).filter(([k, v]) => v?.status === 'pass' && !(before?.parts || []).includes(k)); const parts = all.filter(([k, v]) => !keptOnDrop('parts', k, v)).map(([key, v]) => ({ filter: v.filter, key, seconds: Number(v.seconds) || 0 }));
+    writeJson(droppedFile(root, engine), { at: new Date().toISOString(), parts, kept: all.length - parts.length });
   } catch { /* a measurement only */ }
 }
 /** The next rules check, once it knows which shards run: what the side file's greens would have saved. Event once; file removed. */
@@ -1018,12 +1016,12 @@ function aheadMissed(root, engine, keys, ran) {
     const hit = d.parts.filter((x) => x && Object.values(keys).includes(x.key));
     const seconds = hit.reduce((n, x) => n + (Number(x.seconds) || 0), 0);
     fs.rmSync(f, { force: true });
-    emitEvent({ type: 'engine.rules.ahead_missed', agent: 'gates', track: `engine:${engine}`, status: 'ok', msg: `${engine} rules check: ${hit.length} of the ${d.parts.length} shard green(s) of a dropped check ahead match the ${ran} shard(s) run now (${seconds} s)`, meta: { engine, shards: hit.length, seconds, of: ran, dropped: d.parts.length } });
+    emitEvent({ type: 'engine.rules.ahead_missed', agent: 'gates', track: `engine:${engine}`, status: 'ok', msg: `${engine} rules check: ${hit.length} of the ${d.parts.length} shard green(s) of a dropped check ahead match the ${ran} shard(s) run now (${seconds} s)${d.kept ? `; ${d.kept} more were kept and are not counted` : ''}`, meta: { engine, shards: hit.length, seconds, of: ran, dropped: d.parts.length, kept: Number(d.kept) || 0 } });
   } catch { /* a measurement only */ }
 }
 export function rulesCacheForget(root, engine, before, { keepTree = false } = {}) {
   if (!before) return;
-  const exact = (k, x, v) => keepTree && v?.status === 'pass' && (k === 'trees' ? !v.reads : k === 'parts' && x.startsWith('shard:tree:'));
+  const exact = (k, x, v) => keepTree && keptOnDrop(k, x, v);
   writeCache(root, engine, (j) => { for (const k of ['trees', 'parts', 'timedOut']) for (const x of Object.keys(j[k] || {})) if (!(before[k] || []).includes(x) && !exact(k, x, j[k][x])) delete j[k][x]; });
 }
 

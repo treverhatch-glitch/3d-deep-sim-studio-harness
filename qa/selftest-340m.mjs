@@ -83,8 +83,9 @@ console.log(JSON.stringify({ ran: fs.readFileSync(ctl, 'utf8').trim().split('\\n
     const a = warm(); const ea = missed(); const ca = shape();
     blank(); fs.rmSync(sideFile, { force: true });
     const b = warm(); const cb = shape();
-    await guard('3.40 (m1) a dropped check ahead with two finished greens, then a check whose to-run shards have the same keys: engine.rules.ahead_missed says shards 2, 42 seconds, of 4, dropped 2; all four shards STILL RUN as without the file; the side file is gone (fails before: no event)', () => [
-      side.parts?.length === 2 && ea.length === 1 && ea[0].meta?.shards === 2 && ea[0].meta?.seconds === 42 && ea[0].meta?.of === 4 && ea[0].meta?.dropped === 2 && a.ran.length === 4 && a.ran.join() === b.ran.join() && !fs.existsSync(sideFile), J({ side, ea, a, b })]);
+    // 3.51 (f2): shard greens keyed by what they read are kept on a drop, so they are no longer counted as missed.
+    await guard('3.40 (m1) a dropped check ahead with two finished greens, then a check whose to-run shards have the same keys: engine.rules.ahead_missed says shards 0 of 4, dropped 0, kept 2 (3.51: reads-keyed greens survive the drop); all four shards STILL RUN as without the file; the side file is gone (fails before: no event)', () => [
+      side.parts?.length === 0 && side.kept === 2 && ea.length === 1 && ea[0].meta?.shards === 0 && ea[0].meta?.of === 4 && ea[0].meta?.dropped === 0 && ea[0].meta?.kept === 2 && a.ran.length === 4 && a.ran.join() === b.ran.join() && !fs.existsSync(sideFile), J({ side, ea, a, b })]);
     await guard('3.40 (m5) the cache after the check is the same with and without the side file (times and dates aside)', () => [ca === cb && ca.length > 20, J({ ca: ca.slice(0, 300), cb: cb.slice(0, 300) })]);
 
     blank();
