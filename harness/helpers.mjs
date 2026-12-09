@@ -326,6 +326,10 @@ export const failureClassOn = switchOf('STUDIO_FAILURE_CLASS');
 export const doorV2 = switchOf('STUDIO_DOOR_V2');
 export const claimWidthOn = switchOf('STUDIO_CLAIM_WIDTH');
 export const opsBasicsOn = switchOf('STUDIO_OPS_BASICS');
+export const earlyRedOn = switchOf('STUDIO_EARLY_RED');
+export const guiltyLaneOn = switchOf('STUDIO_GUILTY_LANE');
+export const playMapFillOn = switchOf('STUDIO_PLAY_MAP_FILL');
+export const fullRedLanesOn = switchOf('STUDIO_FULL_RED_LANES');
 
 // The sha-1 hex of text or bytes, cut to n characters. For short ids and cache keys, not for security.
 export const sha1Hex = (data, n = 40) => crypto.createHash('sha1').update(data).digest('hex').slice(0, n);

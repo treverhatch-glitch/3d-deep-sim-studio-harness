@@ -15,7 +15,7 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { resultFiles } from './unity-gate.mjs';
 import { readJson, writeJson, writeJsonQuiet } from './fsafe.mjs';
-import { isOn, speedScaled, stormGuardOn } from './helpers.mjs';
+import { isOn, speedScaled, stormGuardOn, earlyRedOn } from './helpers.mjs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { fixtureOf } from './rules-times.mjs';
 import { testOwners } from './engine-rules.mjs';
@@ -34,7 +34,7 @@ export function stormOf(play, env = process.env) {
 
 /** 3.41 (a): engines.<x>.play.early ({ fails 1, perTrain 1 }, whole numbers from 1) when STUDIO_EARLY_RED is on; null when off or `early: false`. */
 export function earlyOf(play, env = process.env) {
-  if (!isOn(env.STUDIO_EARLY_RED) || play?.early === false) return null;
+  if (!earlyRedOn(env) || play?.early === false) return null;
   const c = play?.early && typeof play.early === 'object' ? play.early : {};
   const whole = (n) => (Number.isInteger(Number(n)) && Number(n) >= 1 ? Number(n) : 1);
   return { fails: whole(c.fails), perTrain: whole(c.perTrain) };

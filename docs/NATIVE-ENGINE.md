@@ -642,9 +642,10 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   fix task, once per set of names. A baseline name is never counted against a branch in an ordinary land run. A green
   full run, or a red one that went on past its first red stage without a baseline name, clears it
   (`engine.full_baseline_cleared`). `train status` shows "Known red on the target in the full run: N test(s)".
-- **A red full run names the lanes landed since the last green one (3.41, `STUDIO_FULL_RED_LANES`, off by default).**
+- **A red full run names the lanes landed since the last green one (3.41, `STUDIO_FULL_RED_LANES`, on by default since 3.5.0;
+  `=off` is the escape hatch until it is removed).**
   It is for tests the normal trains do not run (slow tests kept for the full run, or tests a focus run leaves out).
-  With `STUDIO_FULL_RED_LANES=on`, the full-land record (`.studio/engine/<x>-full-land.json`) also keeps each landing
+  With the switch on, the full-land record (`.studio/engine/<x>-full-land.json`) also keeps each landing
   since the last green full run (task, agent, the target's head after it, when) and the last red full run's tests and
   fix task. When the full run, or any run of the target alone, is red, the fix task's hand-off, `target_red_task` and
   `engine.full_red_on_target` list those lanes, newest first. For each failing class they name the lanes that changed
@@ -1130,7 +1131,7 @@ flake and with no quiet retry. Event `engine.land.hung` { test, rule, minutes, l
 `hung: { test, rule, minutes }`. A run that ends by itself is never changed. While a land run is past 1.5 times its
 usual length, `train status` says which test it is on and for how long.
 
-### Only the guilty lane leaves (3.41, `STUDIO_GUILTY_LANE`, off by default)
+### Only the guilty lane leaves (3.41, `STUDIO_GUILTY_LANE`, on by default since 3.5.0; `=off` is the escape hatch)
 
 After a red, a lane leaves the batch only when a run proves it: an owner of the failing tests red with it alone, or
 the batch green without it. A red no single lane reproduces is named `combination` or `flaky` by a written rule. The
@@ -1159,9 +1160,9 @@ hours. With the switch on (it needs a `fail` pattern in `play.watch`, and does n
 What the land script must do for the first rule: write one line per finished failed test to the watched log while the
 run goes on (Unity's own result file is written only at the end, so it cannot be used).
 
-### Early red (3.41, `STUDIO_EARLY_RED`, off by default)
+### Early red (3.41, `STUDIO_EARLY_RED`, on by default since 3.5.0; `=off` is the escape hatch)
 
-Most of a red Play run is run after its first failure is known. With `STUDIO_EARLY_RED=on`:
+Most of a red Play run is run after its first failure is known. With the switch on (it needs a `fail` pattern in `play.watch`):
 
 - **The first failure is told at once.** In a train's complete batch run, the first failed test seen in the watched log
   is one event, `engine.land.first_red` { engine, train, round, test, minute, lanes, owner, stops }. It goes to the agent
@@ -1383,7 +1384,8 @@ Two kinds are added: `category-added` (a test put into a listed category: `[Cate
   and for which folders. `npm run engine -- play-plan --propose [--engine <x>] [--branch <b> | --paths a,b] [--json]`
   (and `play-map`, which adds the cost of each gap) groups the paths by folder (without `--branch` or `--paths`, the paths of the last 7 days) and proposes an entry for
   each: `skip` when the rules tests already judge the folder (a `rules.focus` map entry or auto folder), else a `map` entry whose filter you fill in. Nothing is written to `studio/game.json`.
-- **Filling the map (3.41, `STUDIO_PLAY_MAP_FILL=1`, off by default).** With it on, `play-plan --propose` fills a
+- **Filling the map (3.41, `STUDIO_PLAY_MAP_FILL`, on by default since 3.5.0; `=off` is the
+  escape hatch until it is removed).** With it on, `play-plan --propose` fills a
   proposed map entry's filter from evidence and prints each piece: (a) test classes declared under the folder; (b) the
   test classes of every Play Mode test assembly whose `.asmdef` references the folder's assembly, directly or through
   others (by name or GUID); (c) Play Mode classes that were red in a kept full run that changed the folder (the gap

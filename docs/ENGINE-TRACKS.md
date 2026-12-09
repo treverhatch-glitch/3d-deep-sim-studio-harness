@@ -418,7 +418,8 @@ or the hold's time plus 5 min while the Line is making room. The RAM a land need
 `STUDIO_ENGINE_RAM_MIN_GB` (4). The owner's `STUDIO_UNITY_MIN_FREE_GB` and the lane's tuned `ram-floor` still win.
 What a land HOLDS for others (the Line Producer's engine hold, the train-first check of other heavy work) is the p90 peak of its kind's kept runs when there are 5 or more, never under that floor and never over the machine's RAM less `STUDIO_RESERVE_RAM_GB`; the message says which ("15.5 GB measured, p90 of 12 runs"). The land's own wait before it starts stays the floor.
 
-**Hardware-aware scheduling (3.41, `STUDIO_RIG_LIVE`, default off).** With it on, five things change. Off, nothing does.
+**Hardware-aware scheduling (3.41, `STUDIO_RIG_LIVE`, on by default since 3.5.0;
+`=off` is the escape hatch until it is removed).** With it on, five things change. Off, nothing does.
 - Live memory. Before a heavy job is admitted, memory is read now by a memory-only probe (the scan's own source:
   on Windows the two memory classes, on Linux `/proc/meminfo`, on macOS `vm_stat`), bounded by `STUDIO_RIG_PROBE_MS`
   (3000). At most one probe runs every 5 s in a process. A probe that fails or times out uses the last scan, never

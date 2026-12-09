@@ -40,7 +40,7 @@ import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { studioZone } from './autonomy.mjs';
 import { classMeta } from './breaker.mjs';
-import { dropCause, engineFileOf, flagOf, foldRealOf, git, isOn, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2 } from './helpers.mjs';
+import { dropCause, engineFileOf, flagOf, foldRealOf, git, isOn, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
@@ -855,7 +855,7 @@ export function fullLandDue(root, engine, cfg = {}, env = process.env, now = Dat
   }
   const age = now - at;
   // 3.41 (e): after a red full run, its fix task closed: the next full run is owed at once.
-  const owed = isOn(env.STUDIO_FULL_RED_LANES) && rec.red?.task && !taskOpen(root, rec.red.task) ? `the fix task ${rec.red.task} of the red full run is closed: a full run is owed now to confirm the fix (STUDIO_FULL_RED_LANES)` : '';
+  const owed = fullRedLanesOn(env) && rec.red?.task && !taskOpen(root, rec.red.task) ? `the fix task ${rec.red.task} of the red full run is closed: a full run is owed now to confirm the fix (STUDIO_FULL_RED_LANES)` : '';
   if (age < h * 3600000 && !owed) return { ...no, hours: h, maxHours };
   if (now < Date.parse(rec.next || '')) return { ...no, hours: h, maxHours, wait: { until: rec.next, why: rec.nextWhy || 'the last try gave no result' } };
   const overdue = age >= maxHours * 3600000;
@@ -869,9 +869,8 @@ export function fullLandDue(root, engine, cfg = {}, env = process.env, now = Dat
  * run clears both. fullRedLanes: those landings, newest first, and per failing class the ones tied to it (tiesOf, with each
  * landing's own change). fullRedKept: the tests no known-red allowance may take while landings are recorded.
  */
-const fullRedOn = (env) => isOn(env?.STUDIO_FULL_RED_LANES);
 function fullRedLanes(root, engine, { repo, tests = [], env = process.env } = {}) {
-  if (!fullRedOn(env)) return null;
+  if (!fullRedLanesOn(env)) return null;
   const landed = (readJson(fullLandFile(root, engine))?.landed || []).slice().reverse();
   const byTest = {};
   for (const from of [...new Set(landed.map((x) => x.from))]) {
@@ -882,7 +881,7 @@ function fullRedLanes(root, engine, { repo, tests = [], env = process.env } = {}
   return { lanes: landed.map(({ task, agent, head, at }) => ({ task, agent, head, at })), byClass };
 }
 function fullRedKept(root, engine, env = process.env) {
-  if (!fullRedOn(env)) return null;
+  if (!fullRedLanesOn(env)) return null;
   const rec = readJson(fullLandFile(root, engine)) || {};
   return rec.landed?.length && rec.red?.tests?.length ? { tests: rec.red.tests, task: rec.red.task || null, lanes: rec.landed.map((x) => x.task) } : null;
 }
@@ -893,7 +892,7 @@ const fullRedKeptSay = (engine, k, what, train) => { try { emitEvent({ type: `ta
  * (fullLandHours 0, off, false or no: it never runs), or none was done in fullLandMaxHours (a back-off does not count as done).
  */
 function playHeld(root, engine, cfg = {}, env = process.env, now = Date.now()) {
-  if (!isOn(env.STUDIO_PLAY_MAP_FILL) || !playFocusConfig(cfg)) return '';
+  if (!playMapFillOn(env) || !playFocusConfig(cfg)) return '';
   const d = fullLandDue(root, engine, cfg, env, now, { start: false });
   if (d.hours == null) return `the daily full land run is switched off (engines.${engine}.fullLandHours or STUDIO_ENGINE_FULL_LAND_HOURS), so a focused studio never runs every test`;
   const at = Date.parse((readJson(fullLandFile(root, engine)) || {}).at || '');
@@ -1312,7 +1311,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const spent = { compile: 0, rules: 0, wait: 0, land: 0 };
   let landRuns = 0;
   // 3.41 (b) STUDIO_GUILTY_LANE: a lane leaves on a run's proof only (docs/ENGINE-RED.md); blameN goes on the done event.
-  const guiltyOn = isOn(env.STUDIO_GUILTY_LANE);
+  const guiltyOn = guiltyLaneOn(env);
   const blameN = { proven: 0, suspected: 0, byNameRuns: 0 };
   // 2.99 (e): the tag is kept in the last train's record: after a tag train, an untagged one goes before the next overdue group.
   const res = { ok: true, id, engine, landed: [], dropped: [], deferred: [], runs: 0, message: '', ...(tag ? { tag } : {}) };
@@ -1388,7 +1387,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const fullFirst = fullNow.run;
   // 3.41 (d): the full run overdue or off suspends the Play Mode selection; that, and play.focus.unmatched "smoke", is said once a day.
   const playHold = playHeld(root, engine, s.cfg, env);
-  if (!dryRun && isOn(env.STUDIO_PLAY_MAP_FILL) && playFocusConfig(s.cfg)) {
+  if (!dryRun && playMapFillOn(env) && playFocusConfig(s.cfg)) {
     const day = new Date().toISOString().slice(0, 10); const f0 = fullLandFile(root, engine); const r0 = readJson(f0) || {};
     const say = [playHold && r0.heldTold !== day && ['full_run_overdue', 'heldTold', `Play Mode selection is suspended: ${playHold}. Every land run's Play Mode stage runs in full until a full land run is done`],
       playFocusConfig(s.cfg).unmatched === 'smoke' && r0.smokeTold !== day && ['play_unmatched_smoke', 'smokeTold', `engines.${engine}.play.focus.unmatched is "smoke": an unmapped path runs the smoke set only, which contradicts the rule that any unmapped change runs everything`]].filter(Boolean);
@@ -2093,7 +2092,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
         // 2.85: never the previous stage while the next runs: the run ended, the train decides what comes next.
         update({ stage: 'deciding', closeDetail: (r.stages || []).filter((x) => x?.name && Number(x.seconds) > 0).map((x) => `${x.name} ${minText(x.seconds)}`).join(', '), now: `${runText} of ${group.map((l) => l.task).join(', ')} ended ${r.status}; deciding what runs next`, full: null });
-        r = { ...r, play, ...(fullWhy ? { full: true } : {}), ...(isOn(env.STUDIO_PLAY_MAP_FILL) && !noLand ? { playPaths: (batchPaths() || []).slice(0, 200) } : {}) };
+        r = { ...r, play, ...(fullWhy ? { full: true } : {}), ...(playMapFillOn(env) && !noLand ? { playPaths: (batchPaths() || []).slice(0, 200) } : {}) };
         res.playMode = play.mode;
         res.playFilter = play.filter;
         if (play.mode === 'skip') res.playSkipped = (res.playSkipped || 0) + 1;
@@ -2190,7 +2189,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const emitB = (type, status, msg, meta) => { try { emitEvent({ type, agent: by, to: 'director', status, track: `engine:${engine}`, msg: `${L} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine, ...meta } }); } catch {} };
     const save = (failing, extra = {}) => { try { writeJson(baselineFile(root, engine), { at: new Date().toISOString(), target: headOf(repo, target), failing, source: `the full land run of ${L} train ${id}`, ...(base.told ? { told: base.told } : {}), ...extra }); } catch { /* asked again next time */ } };
     const clear = (gone) => { if (!gone.length) return; emitB('engine.full_baseline_cleared', 'ok', `the daily full run no longer fails ${gone.length} test(s) the target was red on: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ', ...' : ''}; removed from the known-red list`, { tests: gone.slice(0, 20) }); log(`[unity-train] ${id}: full-run baseline: ${gone.length} name(s) pass again: ${gone.slice(0, 5).join(', ')}`); };
-    if (r.status === 'pass') { if (!whole) return; targetRedSeen(root, engine, { source: 'the full land run', green: true, all: true, count: false, days: s.cfg.knownRedDays }); if (base.failing.length) { save([], { told: '' }); clear(base.failing); } if (fullRedOn(env)) { try { const p = readJson(fullLandFile(root, engine)) || {}; delete p.landed; delete p.red; writeJson(fullLandFile(root, engine), p); } catch { /* cleared by the next green */ } } return; }
+    if (r.status === 'pass') { if (!whole) return; targetRedSeen(root, engine, { source: 'the full land run', green: true, all: true, count: false, days: s.cfg.knownRedDays }); if (base.failing.length) { save([], { told: '' }); clear(base.failing); } if (fullRedLanesOn(env)) { try { const p = readJson(fullLandFile(root, engine)) || {}; delete p.landed; delete p.red; writeJson(fullLandFile(root, engine), p); } catch { /* cleared by the next green */ } } return; }
     const names = r.status === 'red' && !r.compileOnly && Array.isArray(r.failures) ? [...new Set(r.failures)] : [];
     if (!names.length) return;
     speedMiss(root, engine, { names, was: base.failing, train: id, env }); // 3.42 (f) STUDIO_DEV_SPEED
@@ -2236,8 +2235,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     // Old gate builds are pruned (engines.<x>.builds; absent: nothing is touched).
     if (!dryRun) { try { const bc = buildsConfig(engine, { root, env }); if (bc) { const pb = pruneBuilds({ ...bc, root, log }); if (pb?.removed?.length) log(`[unity-train] ${id}: pruned ${pb.removed.length} old build(s) in ${String(bc.dir).split(path.sep).join('/')}; kept ${pb.kept.length}`); } } catch (e) { log(`[unity-train] ${id}: could not prune old builds: ${e.message}`); } }
     const pt = partOf.get(group[0]?.task);
-    if (!dryRun && fullRedOn(env)) { try { const f = fullLandFile(root, engine); const p = readJson(f) || {}; writeJson(f, { ...p, landed: [...(p.landed || []), ...group.map((l) => ({ task: l.task, agent: l.agent || null, head: r.newTip, lane: l.head, from: tip0, at: new Date().toISOString() }))].slice(-50) }); } catch { /* a record only */ } }
-    ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}), ...(isOn(env.STUDIO_PLAY_MAP_FILL) ? { playMode: r.play?.mode || null, playFilter: r.play?.filter || '', paths: r.playPaths || [] } : {}) } });
+    if (!dryRun && fullRedLanesOn(env)) { try { const f = fullLandFile(root, engine); const p = readJson(f) || {}; writeJson(f, { ...p, landed: [...(p.landed || []), ...group.map((l) => ({ task: l.task, agent: l.agent || null, head: r.newTip, lane: l.head, from: tip0, at: new Date().toISOString() }))].slice(-50) }); } catch { /* a record only */ } }
+    ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}), ...(playMapFillOn(env) ? { playMode: r.play?.mode || null, playFilter: r.play?.filter || '', paths: r.playPaths || [] } : {}) } });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
     if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
     // 3.10 (q): studio commands after the landing (engines.<x>.onLanded); detached, never throws into the train.
@@ -2959,7 +2958,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (argv[0] === 'probe' && argv[1] === 'on') { const fl = flagOf(argv); const r = probeOn(mainRoot(), { engine: fl('engine') || 'unity', by: fl('by'), why: fl('why') }); console[r.ok ? 'log' : 'error'](r.message); process.exit(r.ok ? 0 : 1); }
   // 3.10 (i): `play-map [--engine x] [--apply]`: the recorded gaps with their cost; --apply writes a studio proposal.
   // 3.41 (d): with STUDIO_PLAY_MAP_FILL both read the engine repo at the target for the evidence of each proposed filter.
-  const mapSrc = (eng) => { if (!isOn(process.env.STUDIO_PLAY_MAP_FILL)) return null; const s0 = unityTrainSettings(mainRoot(), eng); return s0.error ? null : { repo: s0.repo, ref: headOf(s0.repo, s0.target) }; };
+  const mapSrc = (eng) => { if (!playMapFillOn()) return null; const s0 = unityTrainSettings(mainRoot(), eng); return s0.error ? null : { repo: s0.repo, ref: headOf(s0.repo, s0.target) }; };
   if (argv[0] === 'play-map') { const eng = flagOf(argv)('engine') || 'unity'; const r = playMap(mainRoot(), { engine: eng, apply: argv.includes('--apply'), src: mapSrc(eng) }); console.log(r.text); process.exit(r.code); }
   // 2.85: `play-plan [--engine x] [--branch b | --paths a,b] [--json]`: what a batch's Play Mode stage would run, and why (read-only).
   if (argv[0] === 'play-plan') {
