@@ -59,7 +59,7 @@ export const FAILURE_CLASSES = {
 };
 // One table for every cause word: `task pause --cause` and the harness's own hand-back and drop causes.
 const CAUSE_CLASS = { env: 'machine', scope: 'scope', blocked: 'waiting', train: 'waiting', other: 'unknown', person: 'person', impossible: 'scope', harness: 'machine', infra: 'machine', empty: 'scope', red: 'code', 'land-red': 'code', rules: 'code', compile: 'code', conflict: 'code', 'own-tests': 'code', precheck: 'code', 'no-change': 'code', ratchet: 'code' };
-export const CAUSE_HINT = 'Handing a task back? Pass --cause: env (machine or tool failed), scope (done or out of scope), blocked (waits for a task), train, other.';
+export const CAUSE_HINT = 'On a hand-back pass --cause: env (machine or tool failed), scope (done or out of scope), blocked (waits for a task), train, other.';
 // 3.40 (w2): a refused start, by the code of the refusal (agent.start.refused meta.kind, task.start_refused meta.error).
 const START_CLASS = { held: 'waiting', queued: 'waiting', train: 'waiting', 'over-budget': 'person' };
 export function failureClass(e) {
