@@ -45,14 +45,13 @@ export const pidAlive = (pid) => {
 
 /**
  * Start `node <args>` so it survives its starter: a launcher (this file, `launch`) starts it detached with its output
- * in `out` (and `err`, default the same file) and exits; returns { ok, pid, why? }. The child's environment: env, with
+ * in `out` (both streams) and exits; returns { ok, pid, why? }. The child's environment: env, with
  * the session identity keys left as given (callers pass what the train should run as).
  */
-export function spawnDetached({ args, out, err = out, env = process.env, cwd = process.cwd(), timeoutMs = 30000 } = {}) {
+export function spawnDetached({ args, out, env = process.env, cwd = process.cwd(), timeoutMs = 30000 } = {}) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  if (err !== out) fs.mkdirSync(path.dirname(err), { recursive: true });
   const pidFile = `${out}.${process.pid}-${Date.now()}.pid`;
-  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'launch', '--out', out, '--err', err, '--pid-file', pidFile, '--cwd', cwd, '--', ...args], { cwd, env, windowsHide: true, stdio: 'ignore', timeout: timeoutMs });
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'launch', '--out', out, '--pid-file', pidFile, '--cwd', cwd, '--', ...args], { cwd, env, windowsHide: true, stdio: 'ignore', timeout: timeoutMs });
   let pid = null;
   try { pid = Number(fs.readFileSync(pidFile, 'utf8')) || null; } catch {}
   try { fs.rmSync(pidFile, { force: true }); } catch {}
@@ -147,8 +146,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const opt = (k) => { const i = a.indexOf(k); return i >= 0 && i < sep ? a[i + 1] : null; };
   const args = a.slice(sep + 1);
   const outFd = fs.openSync(opt('--out'), 'a');
-  const errFd = opt('--err') && opt('--err') !== opt('--out') ? fs.openSync(opt('--err'), 'a') : outFd;
-  const child = spawn(process.execPath, args, { cwd: opt('--cwd') || process.cwd(), detached: true, windowsHide: true, stdio: ['ignore', outFd, errFd], env: process.env });
+  const child = spawn(process.execPath, args, { cwd: opt('--cwd') || process.cwd(), detached: true, windowsHide: true, stdio: ['ignore', outFd, outFd], env: process.env });
   child.on('error', () => {});
   child.unref();
   if (child.pid) { try { fs.writeFileSync(opt('--pid-file'), String(child.pid)); } catch {} }
