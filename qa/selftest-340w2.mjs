@@ -114,6 +114,7 @@ console.log(JSON.stringify({ probe: say(probe.ok, /Refused/, probe.message), acc
 
   // ---- w2-3 / w2-off: a refused start and its class ----
   const ON = { STUDIO_FAILURE_CLASS: 'on' };
+  const OFF = { STUDIO_FAILURE_CLASS: 'off' };
   const bc = await import(pathToFileURL(path.join(dir, 'harness', 'breaker.mjs')).href);
   const add = (title, env, extra = '') => (out(run(dir, `node harness/task.mjs add "${title}" --role builder --priority P1 ${extra}`, env)).match(/"id": "(T-\d+)"/) || [])[1];
   const agentStart = path.join(T, 'agent-start.mjs');
@@ -147,13 +148,13 @@ console.log(JSON.stringify({ ok: r.ok, refused: r.refused || null }));`);
     const fx = (kind, msg) => bc.classMeta('agent.start.refused', { kind }, null, ON).class ?? `${msg}`;
     return [on.aref(on.ids.held)?.meta?.class === 'waiting' && on.aref(on.ids.budget)?.meta?.class === 'person'
       && J(['held', 'train', 'over-budget', 'spin-down', 'merge-conflict', 'tool-model'].map((k) => fx(k, 'waiting for the person'))) === J(['waiting', 'waiting', 'person', 'unknown', 'unknown', 'unknown'])
-      && bc.classMeta('task.start_refused', { error: 'locked' }, null, ON).class === 'unknown' && J(bc.classMeta('task.start_refused', { error: 'held' }, null, {})) === '{}',
+      && bc.classMeta('task.start_refused', { error: 'locked' }, null, ON).class === 'unknown' && J(bc.classMeta('task.start_refused', { error: 'held' }, null, OFF)) === '{}',
     J({ held: on.aref(on.ids.held), budget: on.aref(on.ids.budget), ag: [out(on.ag.held).slice(-200), out(on.ag.budget).slice(-200)] })];
   });
-  const off = cases('off', {});
+  const off = cases('off', OFF);
   const startKeys = ['held', 'queued', 'budget', 'locked'].map((k) => off.start(off.ids[k])).filter(Boolean);
   const refKeys = ['held', 'budget'].map((k) => off.aref(off.ids[k])).filter(Boolean);
-  await guard('3.40 (w2-off) switch unset: the same refusals write task.start_refused with no meta fields and agent.start.refused with exactly today\'s meta keys (role, kind, reason); same exit codes as with it on', () => [
+  await guard('3.40 (w2-off) switch off: the same refusals write task.start_refused with no meta fields and agent.start.refused with exactly today\'s meta keys (role, kind, reason); same exit codes as with it on', () => [
     startKeys.length === 4 && startKeys.every((x) => !x.meta || !Object.keys(x.meta).length) && refKeys.length === 2 && refKeys.every((x) => J(Object.keys(x.meta).sort()) === J(['kind', 'reason', 'role']))
       && J(Object.values(off.res).map((r) => r.status)) === J(Object.values(on.res).map((r) => r.status)),
     J({ start: startKeys.map((x) => x.meta), ref: refKeys.map((x) => x.meta), off: Object.values(off.res).map((r) => r.status), on: Object.values(on.res).map((r) => r.status) })]);
