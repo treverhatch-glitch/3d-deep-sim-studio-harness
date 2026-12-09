@@ -6056,6 +6056,14 @@ if (inShard('selftest-350d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.51 (e): sessions, models and the board.
+if (inShard('selftest-351e')) {
+  const dir = copyRepo();
+  const { selftest351E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-351e.mjs')).href);
+  await selftest351E({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

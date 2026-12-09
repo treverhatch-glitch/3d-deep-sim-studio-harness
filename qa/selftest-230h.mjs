@@ -245,6 +245,6 @@ console.log(JSON.stringify({ c, abs: Boolean(m && path.isAbsolute(m[1]) && m[1].
     report('2.30h: the Godot capture command writes frames to an absolute path (not relative to the project folder)', cp.abs === true, JSON.stringify(cp));
     const ml = probe(`import { limitsFor } from ${u('harness/model-limits.mjs')};
 console.log(JSON.stringify({ o: limitsFor('claude-opus-4-1').context, o1m: limitsFor('claude-opus-4-6[1m]').context, s: limitsFor('sonnet').context }));`);
-    report('2.30h: Claude/Opus have a context ceiling in the model limits, like the free models', ml.o === 200000 && ml.o1m === 1000000 && ml.s === 200000, JSON.stringify(ml));
+    report('2.30h: Claude/Opus have a context ceiling in the model limits, like the free models (3.51 (e): the bare sonnet alias is a 1M model)', ml.o === 200000 && ml.o1m === 1000000 && ml.s === 1000000, JSON.stringify(ml));
   }
 }

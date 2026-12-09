@@ -17,6 +17,8 @@ import { modelFamily } from './families.mjs';
 import { readJson } from './fsafe.mjs';
 
 const FILE = path.join(REPO_ROOT, 'studio', 'model-limits.json');
+/** Opus and Sonnet 5 and 4.6 to 4.8, Fable 5, Mythos 5, and the bare names opus and sonnet. */
+const CLAUDE_1M = /^(claude-)?(opus|sonnet)-(5|4-[678])(?![\d])|^claude-(fable|mythos)-5(?![\d])|^(opus|sonnet|fable|mythos)$/i;
 // Approximate published figures (free tiers where a model has one); providers change them, so check and
 // correct them in studio/model-limits.json. Context in tokens.
 export const BUILT_IN = [
@@ -26,6 +28,8 @@ export const BUILT_IN = [
   [/gemini-2\.5-flash/i, { context: 1048576, rpm: 10, rpd: 250, tpm: 250000 }],
   // Claude/Opus get a context ceiling like every other model (the reviewer's ask); the 1M beta when the id says so.
   [/(opus|sonnet).*(\[1m\]|-1m\b|1m-context)/i, { context: 1000000, note: 'long-context beta; plan limits (5-hour and weekly windows), see npm run budget' }],
+  // 3.51 (e): the current Claude models have a 1M window (a session ran to 210k when the table said 200k); older keep 200k.
+  [CLAUDE_1M, { context: 1000000, note: 'plan limits (5-hour and weekly windows), see npm run budget' }],
   [/claude.*(opus|sonnet)|^(opus|sonnet)/i, { context: 200000, note: 'plan limits (5-hour and weekly windows), see npm run budget' }],
   [/claude.*haiku|^haiku/i, { context: 200000 }],
   [/gpt-5|codex/i, { context: 400000, note: 'plan limits, see npm run budget' }],
@@ -38,15 +42,18 @@ export const BUILT_IN = [
 
 export const readOverrides = () => readJson(FILE, {})?.models || {};
 
-/** The limits on record for a model ({} when nothing is known). The studio's file wins over the table. */
+/**
+ * The limits on record for a model ({} when nothing is known). A studio entry's fields win over the table's row, which
+ * fills the rest (3.51 (e): `{ "handoff": 200000 }` alone keeps the built-in window).
+ */
 export function limitsFor(model, overrides = readOverrides()) {
   const m = String(model || '');
+  const row = BUILT_IN.find(([re]) => re.test(m))?.[1] || null;
   for (const [k, v] of Object.entries(overrides)) {
     const re = /^\/.*\/[a-z]*$/.test(k) ? new RegExp(k.slice(1, k.lastIndexOf('/')), k.slice(k.lastIndexOf('/') + 1)) : null;
-    if (re ? re.test(m) : k === m) return { ...v, source: 'studio/model-limits.json' };
+    if (re ? re.test(m) : k === m) return { ...(row || {}), ...v, source: 'studio/model-limits.json' };
   }
-  for (const [re, v] of BUILT_IN) if (re.test(m)) return { ...v, source: 'built-in' };
-  return {};
+  return row ? { ...row, source: 'built-in' } : {};
 }
 
 const TROUBLE = /\b429\b|rate.?limit|quota|resource.?exhausted|too many requests|context.?(length|window)|maximum context|reasoning.only/i;
