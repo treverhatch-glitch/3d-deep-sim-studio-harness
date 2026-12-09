@@ -75,6 +75,45 @@ most `maxRounds` rounds (studio/asset-review.json, with the Blender program in `
 The gate checks every GLB for NaN vertices, and an asset with a spec for its sides, axes, pivot, LODs, sockets and
 collider. The dev's approval moves the model with its previews and spec and replaces the pending row.
 
+## The visual target
+
+The spec owns the geometry; the target pictures own the look. They are made once per asset and approved once
+(harness/asset-target.mjs, harness/asset-look.mjs):
+
+```bash
+npm run asset -- target crate --by <you>          # reference pictures from the spec and the approved style
+npm run asset -- look crate                       # the target's state and the numbers against it
+npm run asset -- look crate --judge               # a model's second look (off until a model is named)
+```
+
+`target` refuses without a spec. Its prompt is built by code from the spec (category, sizes in metres, sockets) and the
+game's approved style (the newest approved `style` design, and `studio/art/style.json`: `palette`, `materials`,
+`avoid`); `--note "..."` adds one sentence. The pictures, `prompt.txt` and the ledger `target.json` go to the vault's
+`refs/<name>/target/`, outside the repo. A paid set is filed as a `concept` design in the Asset studio: the Director or
+the owner approves it there (the Producer's approval after the pace's wait counts too), and only then are the pictures
+the target that `make` puts in the compare sheet and the review. Whether a picture is approved is read from its design
+each time, so it cannot drift.
+
+Settings, in `studio/vault.json` under `target`: `provider` (`stand-in` or `vertex`), `model` (the image model's name;
+none is assumed), `location` (us-central1), `views` (front, side, three-quarter), `size` (sent as `sampleImageSize`
+only when set), `maxPerDay` (24 paid pictures a day across every asset, counted from the ledgers; over it `target`
+refuses and says when the UTC day ends), `paletteMax` (60), `aspectTolerancePct` (25), `judge.models` and `judge.tool`.
+With no model named the stand-in runs: a flat box per view in the style's first colour with a striped border. It costs
+nothing, is never filed for approval and is never the target. The `vertex` provider sends one Imagen `:predict` request
+per picture, as Google documents it
+(https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/set-output-resolution), with the key from the main
+checkout's `.env` in the `x-goog-api-key` header; key and project never reach a file, a log line or an error. Each paid
+picture is one line in `.studio/vertex-usage.jsonl`, which `npm run budget` reads, and a spend budget cut on Vertex
+stops `target` too.
+
+The numbers, always on and with no model: per matching view, the palette distance between the dominant colours of the
+preview and the target (0 to 441, background ignored) and the silhouette's width-to-height ratio. They go into the
+review file and the compare sheet's caption line. Over `paletteMax` or `aspectTolerancePct` they are a WARNING line,
+never a failure: a picture is not a measurement. The judge sends the compare sheet through the harness's own model
+route and wants `{ silhouette, palette, proportions, materials }`, each `match` or `off` with one sentence. Its answer
+goes into the review file and the failure bundle. It never approves; two or more `off` give the art department a round
+with the sentences (the design itself waits for a person); any other answer is kept as "no answer" and changes nothing.
+
 ## The vault
 
 Approved assets are kept outside the game, in the folder `studio/vault.json` names (`~/hatchcraft-vault`), so the

@@ -172,10 +172,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const r = await importManifest(a1, { by: flag('by') || '', owner: flag('owner') || '', pack: flag('pack') || '' });
     console.log(`Recorded ${r.done.length} file(s)${r.done.length ? `: ${r.done.join(', ')}` : ''}.`);
     if (!r.ok) fail(r.message);
-  } else if (['review', 'reviews', 'make', 'look', 'spec'].includes(cmd)) {
-    // The review (2.70.0 v) and the factory (3.60 b) in their own process (they import task.mjs, which imports this).
+  } else if (['review', 'reviews', 'make', 'look', 'spec', 'target'].includes(cmd)) {
+    // The review (2.70.0 v), the factory (3.60 b) and the target (3.60 d) in their own process (they import task.mjs).
     const { spawnSync } = await import('node:child_process');
-    const mod = ['review', 'reviews'].includes(cmd) ? './asset-review.mjs' : './asset-factory.mjs';
+    const mod = { review: './asset-review.mjs', reviews: './asset-review.mjs', target: './asset-target.mjs' }[cmd] || './asset-factory.mjs';
     const r = spawnSync(process.execPath, [fileURLToPath(new URL(mod, import.meta.url)), ...argv], { windowsHide: true, stdio: 'inherit' });
     process.exit(r.status ?? 1);
   } else {

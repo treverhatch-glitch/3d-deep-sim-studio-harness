@@ -4,7 +4,8 @@
  *   spec <name> --size WxHxL [--category c] [--style s]    the starter spec, studio/art/specs/<name>.asset-spec.json
  *   make <name> --from <mesh | script.py> [--tags a,b] [--fit] [--ref a.png,b.png] [--new "<why>"] [--licence l]
  *        [--pack p] [--title t] [--task T-1] [--provider blender-script] --by <agent> [--json]
- *   look <name>      the previews, the normaliser's report and the newest failure bundle
+ *   look <name> [--judge]   previews, the normaliser's report, the newest bundle, the target and the numbers against it
+ *                    (harness/asset-look.mjs; --judge: a model's second look). `target`: harness/asset-target.mjs.
  * make: spec -> vault search (a hit over the line stops it unless --new) -> provider (a .py is run headless first) ->
  * the normaliser (tools/blender/sanitize_glb.py, under the heavy lock) -> the ledger row (pending) -> the gate ->
  * the picture checks -> a round in the Asset studio and its review. The first failure prints its fix line and writes
@@ -257,11 +258,12 @@ async function fileReview(root, { res, o, spec, name, out }) {
   const sheet = compareSheet([...previewsOf(out), ...refs], path.join(root, ar.REVIEWS_DIR_REL, `${item.asset}.preview-compare.png`));
   const md = ar.requestFile(root, item.asset);
   if (fs.existsSync(md)) {
+    const nums = (await import('./asset-look.mjs')).numberLines(root, previewsOf(out), refs);
     const extra = ['', '## The target (look at both)', ''];
-    extra.push(`- compare sheet: ${sheet ? relPosix(root, sheet) : 'none'} (previews, then the references)`);
+    extra.push(`- compare sheet: ${sheet ? relPosix(root, sheet) : 'none'} (previews, then the references; ${nums.caption})`);
     for (const r of refs) extra.push(`- reference: ${r}`);
-    if (!refs.length) extra.push('- no reference pictures were given (make --ref <png>)');
-    fs.appendFileSync(md, `${extra.join('\n')}\n`);
+    if (!refs.length) extra.push('- no reference pictures were given (make --ref <png>, or an approved asset -- target)');
+    fs.appendFileSync(md, `${[...extra, ...nums.lines].join('\n')}\n`);
   }
   return ar.readRecord(root, item.asset)?.reviewTask || item.asset;
 }
@@ -298,6 +300,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     } catch { /* none */ }
     console.log(lookText(REPO_ROOT, name, made ? `assets/staging/${made.replace(/\\/g, '/')}` : null));
     console.log(`rounds: ${rec.rounds.length} (max ${factoryConfig().maxRounds} before the dev answers)`);
+    const lk = await import('./asset-look.mjs');
+    const { referencesFor, previewsOf } = await import('./asset-bundle.mjs');
+    const spec = readJson(specPath(REPO_ROOT, name || '')) || { id: name };
+    const prev = made ? previewsOf(path.join(REPO_ROOT, 'assets', 'staging', made)) : [];
+    const nums = made ? lk.numberLines(REPO_ROOT, prev, referencesFor(spec, REPO_ROOT)) : null;
+    console.log([...lk.targetLines(REPO_ROOT, name || ''), ...(nums?.lines || []).filter(Boolean)].join('\n'));
+    if (argv.includes('--judge')) {
+      const j = await lk.judgeLook(name || '', { root: REPO_ROOT });
+      console.log(j.lines.join('\n'));
+      process.exit(j.code);
+    }
   } else {
     const r = await make(o);
     const review = `review ${r.review || 'not filed'}. Look: npm run asset -- look ${name}`;
