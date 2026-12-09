@@ -6040,6 +6040,14 @@ if (inShard('selftest-350a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.60 (b): the 3D asset factory (spec, normaliser, kill switches, make, look) and the vault.
+if (inShard('selftest-360b')) {
+  const dir = copyRepo();
+  const { selftest360B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360b.mjs')).href);
+  await selftest360B({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
