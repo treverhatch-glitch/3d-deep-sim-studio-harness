@@ -7,6 +7,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -252,7 +253,18 @@ namespace Studio.Game.Tests
         public IEnumerator BurstTakesFramesAtTickSteps()
         {
             yield return Begin("blue");
+            long before = game.State.Tick;
+            float asked0 = Time.realtimeSinceStartup;
             yield return Ask("{\"cmd\":\"burst\",\"dir\":\"b\",\"frames\":3,\"everyTicks\":5,\"ui\":true}");
+            if (Application.isBatchMode)
+            {
+                // A batch-mode editor never fires WaitForEndOfFrame: the bridge answers ok:false after its frame budget instead of hanging.
+                Assert.IsFalse(Ok(answer), "burst with no frame end answers ok:false");
+                StringAssert.Contains("no frame end", Error(answer));
+                Assert.IsTrue(Time.realtimeSinceStartup - asked0 < 20f, "burst answered within the budget, it did not hang");
+                Assert.IsTrue(game.State.Tick >= before, "the sim's tick never went back");
+                yield break;
+            }
             Assert.IsTrue(Ok(answer), Error(answer));
             var files = Strings(answer["files"]);
             var ticks = (List<object>)answer["ticks"];
@@ -289,6 +301,7 @@ namespace Studio.Game.Tests
             Assert.AreEqual(file, answer["save"]);
             Assert.AreEqual(kept, Sim.UnitCount(game.State), "the game is back at the kept save before the first answer");
             var missing = Path.Combine(box, "no-such-save.json");
+            LogAssert.Expect(LogType.Error, new Regex(@"\[studio-bridge\] the save did not load: no save file .*no-such-save\.json"));
             StudioBridge.StartBridge(box, "blue", null, missing);
             yield return Ask("{\"cmd\":\"ping\"}");
             Assert.IsTrue(Ok(answer), Error(answer));
