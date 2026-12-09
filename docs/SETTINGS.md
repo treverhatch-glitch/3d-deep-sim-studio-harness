@@ -32,7 +32,7 @@ a family. A new setting needs a tier in `scripts/settings-tiers.json`; the panel
 - `STUDIO_AGY_ANY_MODEL` (default `off`): on lets agy run a model that is not Gemini. Unset: agy runs Gemini models only.
 - `STUDIO_KEYMAP_` (default `-`): Which key each role or agent gets (KEYMAP_<ROLE>, KEYMAP_AGENT_<NAME>). Unset: the tool's own keys.
 - `STUDIO_AGENT_ENV_PASS` (default `-`): Extra environment names passed into every agent, comma list. Unset: only each tool's own.
-- `STUDIO_AGENT_CLEAN` (default `off`): on or strict: claude sessions load only the project's tool servers. Unset: off.
+- `STUDIO_AGENT_CLEAN` (default `on`): claude sessions load only the project's tool servers; strict ends one not shown clean. Unset: on.
 
 ## How many at once
 
@@ -72,7 +72,7 @@ a family. A new setting needs a tier in `scripts/settings-tiers.json`; the panel
 - `STUDIO_ENGINE_TRAIN_AUTO` (default `on`): off leaves starting the engine train to a person. Unset: the Line Producer starts it.
 - `STUDIO_ENGINE_HOLD_MAX_MIN` (default `30`): Minutes new verifies wait to free memory for an engine land. Unset: 30; 0: no wait.
 - `STUDIO_UNITY` (default `unity`): The full path to the Unity editor. Unset: unity, found on the PATH.
-- `STUDIO_DEV_SPEED` (default `off`): on lets a train's batch run play the game faster than real time. Unset: off.
+- `STUDIO_DEV_SPEED` (default `on`): Allows a game speed for a train's batch run (set with engine -- speed). Unset: on, at normal speed.
 
 ## Machine and disk
 

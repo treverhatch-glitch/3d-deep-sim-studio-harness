@@ -2581,7 +2581,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         const cut = group.length > 0 && results.some((x) => x.r?.early);
         // 3.41 (b) STUDIO_GUILTY_LANE: once a lane left the batch, the lanes left land only on a complete run.
         const lane0 = guiltyOn && res.dropped.length + (res.held?.length || 0) > gone0;
-        if ((sameTreeOn || cut || lane0) && !st.byName && o.retry?.tests?.length) {
+        if ((sameTreeOn || cut || lane0) && st.lands !== false && !st.byName && o.retry?.tests?.length) {
           const c = [...results].reverse().find((x) => x.r?.tested)?.r.tested;
           const now = treeToLand(group, headOf(repo, target));
           // A lane's head must be the one tested; a target that moved only under rules.ignore is forgiven, as the rules check does.

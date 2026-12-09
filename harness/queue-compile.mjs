@@ -210,8 +210,8 @@ export function doorTests({ root, engine, s, lane, lanes, tip, chain, rules, fro
 
 // ---- 3.40 (v2): STUDIO_PROVE_TEST: a lane's new test classes, run without its change ----
 
-/** STUDIO_PROVE_TEST: "report" or "block"; anything else (unset) is "off". */
-export const proveMode = (env = process.env) => { const v = String(env.STUDIO_PROVE_TEST ?? '').trim().toLowerCase(); return ['report', 'block'].includes(v) ? v : 'off'; };
+/** STUDIO_PROVE_TEST: "report" (the default since 3.5.0), "block", or off (off, 0, false, no). */
+export const proveMode = (env = process.env) => { const v = String(env.STUDIO_PROVE_TEST ?? '').trim().toLowerCase(); return v === 'block' ? 'block' : /^(off|0|false|no)$/.test(v) ? 'off' : 'report'; };
 const acceptFile = engineFileOf('prove-accepted.json');
 
 /** The target plus only `files` as at `head`: a commit on no branch, built in a throwaway index outside the repo; '' when git fails. */

@@ -969,7 +969,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, notes, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
 }
 
-/** 3.40 (q): STUDIO_DONE_GATE (on unless it says off): a task's done-condition (task add --done-when) must pass on the landed tree to close it. */
+/** 3.40 (q): STUDIO_DONE_GATE (off turns it off): a task's done-condition (task add --done-when) must pass on the landed tree. */
 export const doneGateOn = switchOf('STUDIO_DONE_GATE');
 // STUDIO_DONE_GATE_MIN (10): a done-condition is a short check (a compare, one test); the train's verify is the long one.
 const doneGateMin = (env = process.env) => (Number(env.STUDIO_DONE_GATE_MIN) > 0 ? Number(env.STUDIO_DONE_GATE_MIN) : 10);

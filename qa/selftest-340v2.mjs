@@ -1,5 +1,5 @@
 /**
- * qa/selftest-340v2.mjs — 3.40 (v2): STUDIO_PROVE_TEST (report | block, default off). At the engine train's hand-in
+ * qa/selftest-340v2.mjs — 3.40 (v2): STUDIO_PROVE_TEST (report | block | off; report since 3.5.0). At the engine train's hand-in
  * door, once a lane's own tests were judged green by the by-name runner, the test classes it ADDS run by name on the
  * target plus only its test files. Red or not compiling there: proven. Green there: "report" warns the reviewer and
  * boards; "block" refuses unless a person or the overseer accepted that head. The prove run is evidence about the
@@ -44,7 +44,7 @@ export async function selftest340V2({ dir, report, tmpRoot }) {
   const N2 = laneOf({ 'Sim/Fees.cs': 'class Fees { // rate 3\n}\n', 'Tests/Rules/NewTests.cs': 'namespace Alpha {\n  class NewTests { }\n}\n' });
   const base = { ...process.env, ...pinnedMachine(), STUDIO_HEAVY_SLOTS: '1', STUDIO_HEAVY_WAIT_MIN: '0.5', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_MACHINE_SCAN: 'off' };
   delete base.STUDIO_PROVE_TEST; delete base.STUDIO_DOOR_V2;
-  const mode = (m) => (m === 'off' ? base : { ...base, STUDIO_PROVE_TEST: m });
+  const mode = (m) => ({ ...base, STUDIO_PROVE_TEST: m });
   let dn = 0;
   const door = (lane, o = {}) => {
     const root = path.join(T, `door-${++dn}`); fs.mkdirSync(root, { recursive: true });
@@ -220,10 +220,10 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
   // v2-off: the switch unset: the door's result, message and event as part P's.
   {
     const P_META = 'branch,engine,head,judged,minutes,notJudged,ran,runs,tests,train,verdict,with';
-    const xs = [{}, { STUDIO_PROVE_TEST: 'off' }, { STUDIO_PROVE_TEST: 'maybe' }, { STUDIO_PROVE_TEST: '' }].map((e) => one('T-409', 'feat/weak', e));
-    const v1 = [{}, { STUDIO_PROVE_TEST: 'off' }].map((e) => one('T-409', 'feat/weak', { ...e, STUDIO_DOOR_V2: '' }));
-    const inProc = ['off', 'maybe'].map((m) => door(N, { env: m === 'off' ? base : { ...base, STUDIO_PROVE_TEST: m } }));
-    await guard('3.40 (v2-off) STUDIO_PROVE_TEST unset, "off", empty or an unknown word, with STUDIO_DOOR_V2 on and off: the same message, queued, one by-name run, the queue_tests event\'s fields exactly part P\'s, no warn event; doorTests returns no prove field and its record is unchanged', () => [
+    const xs = ['off', '0', 'false', 'no'].map((w) => one('T-409', 'feat/weak', { STUDIO_PROVE_TEST: w }));
+    const v1 = ['off', 'no'].map((w) => one('T-409', 'feat/weak', { STUDIO_PROVE_TEST: w, STUDIO_DOOR_V2: 'off' }));
+    const inProc = ['off', 'false'].map((m) => door(N, { env: { ...base, STUDIO_PROVE_TEST: m } }));
+    await guard('3.40 (v2-off) STUDIO_PROVE_TEST off (off, 0, false, no), with STUDIO_DOOR_V2 on and off: the same message, queued, one by-name run, the queue_tests event\'s fields exactly part P\'s, no warn event; doorTests returns no prove field and its record is unchanged', () => [
       xs.every((x) => x.r.ok === true && x.r.message === xs[0].r.message && x.runs.length === 1 && Object.keys(x.meta).sort().join() === P_META && x.warn.length === 0 && !/without the change/.test(x.r.message))
         && v1.every((x) => x.r.ok === true && x.r.message === v1[0].r.message && x.runs.length === 1 && !('prove' in x.meta) && x.warn.length === 0)
         && inProc.every((x) => x.r && !('prove' in x.r) && x.calls.length === 1 && J(recOf(x.file)) === J(recOf(inProc[0].file))),
@@ -238,7 +238,7 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
     // The machine-cost sample of a run (engine/<x>-samples, run-cost.mjs) is kept for the prove run too: it measured real load.
     const kinds = (x) => x.files.filter((f) => /^engine\/unity-samples\/./.test(f)).map((f) => f.replace(/^.*\/\d+-\d+-\d+-/, '')).sort();
     const noSamples = (x) => ({ ...x, files: x.files.filter((f) => !/^engine\/unity-samples\/./.test(f)) });
-    const a = one('T-411', 'feat/fix', {});
+    const a = one('T-411', 'feat/fix', { STUDIO_PROVE_TEST: 'off' });
     const sa = studio();
     const refs0 = refsOf();
     const b = one('T-411', 'feat/fix', { STUDIO_PROVE_TEST: 'block' });
