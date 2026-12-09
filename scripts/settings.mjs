@@ -7,12 +7,14 @@
  *   npm run settings -- why <NAME>    one name in full: tier, default, the modules that read it, its docs page and line
  *   npm run settings -- hatches       the off-switches for behaviour that is on by default, oldest first
  *   --json on each; --env <file> reads another .env (default: the main checkout's, as the harness does).
- * Tiers and the panel: scripts/settings-tiers.json; names, defaults and readers: scripts/settings-map.mjs's scan.
+ * Tiers and the panel: scripts/settings-tiers.json, read by scripts/settings-tiers.mjs.
+ * Names, defaults and readers: the scan in scripts/settings-map.mjs.
  * A value is printed only when short and plain and its name not secret-looking; else "set (hidden)", --json included.
  */
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { settingsMap, readTiers, tierIndex, panelRows, readRuntime, unreadNames, TIERS_FILE } from './settings-map.mjs';
+import { settingsMap, unreadNames } from './settings-map.mjs';
+import { readTiers, tierIndex, panelRows, readRuntime, TIERS_FILE } from './settings-tiers.mjs';
 import { readEnvFile, isSessionIdentity, looksSecret } from '../harness/dotenv.mjs';
 import { findSecrets } from '../harness/secrets.mjs';
 import { closestSetting, REMOVED_SETTINGS } from '../harness/env-reload.mjs';
@@ -51,7 +53,8 @@ function readByCode(ctx, name) {
   if (REMOVED_SETTINGS.includes(name)) return false;
   ctx.unread ||= new Set(unreadNames(ctx.root, ctx.rows).unread.map((u) => u.name));
   if (ctx.byName.has(name)) return !ctx.unread.has(name);
-  if (readRuntime(ctx.root).families.some((f) => { try { return new RegExp(f.pattern).test(name); } catch { return false; } })) return true;
+  const inFamily = (f) => { try { return new RegExp(f.pattern).test(name); } catch { return false; } };
+  if (readRuntime(ctx.root).families.some(inFamily)) return true;
   return ctx.rows.some((r) => r.name.endsWith('_') && name.startsWith(r.name));
 }
 
@@ -105,8 +108,10 @@ export function whyView(ctx, name) {
   const r = ctx.byName.get(name);
   const t = ctx.ix.tierOf(name, { anyFamily: true });
   const p = ctx.panel.find((x) => x.name === (t?.row || name));
-  if (!r && !p) return { name,
-    error: `${name}: no code reads this name${(() => { const c = closestSetting(name, ctx.rows.map((x) => x.name)); return c ? ` (closest: ${c})` : ''; })()}` };
+  if (!r && !p) {
+    const c = closestSetting(name, ctx.rows.map((x) => x.name));
+    return { name, error: `${name}: no code reads this name${c ? ` (closest: ${c})` : ''}` };
+  }
   const files = r?.files || [];
   return {
     name, tier: t?.tier || 'none', row: t?.row || null, group: p?.group || null, line: p?.line || null,
@@ -132,21 +137,27 @@ export function render(view, kind) {
   const out = [];
   if (kind === 'panel') {
     const n = view.groups.reduce((a, g) => a + g.rows.length, 0);
-    out.push(`Settings panel: ${n} of at most ${view.panelMax} rows, out of ${view.names} names. ${view.env ? `Values from ${view.env}; * = set here.` : 'No .env: every row is its default.'}`);
+    const from = view.env ? `Values from ${view.env}; * = set here.` : 'No .env: every row is its default.';
+    out.push(`Settings panel: ${n} of at most ${view.panelMax} rows, out of ${view.names} names. ${from}`);
     out.push('npm run settings -- set | find <word> | why <NAME> | hatches. A name ending in _ is a family; <ROLE> is any role.', '');
     out.push(`  ${pad('NAME', 33)} ${pad('HERE', 16)} ${pad('DEFAULT', 15)} WHAT IT DOES, AND WHAT HAPPENS WHEN UNSET`);
     for (const g of view.groups) {
       out.push(g.name);
       for (const r of g.rows) {
         const def = r.default.length > 15 ? 'see the line' : r.default;
-        out.push(`${r.set ? '*' : ' '} ${pad(r.name, 33)} ${pad(r.shown && r.value === 'set' ? r.shown : r.value, 16)} ${pad(def, 15)} ${r.line}${r.shown && r.value.startsWith('set (') ? `\n    ${r.shown}` : ''}`);
+        const here = r.shown && r.value === 'set' ? r.shown : r.value;
+        const extra = r.shown && r.value.startsWith('set (') ? `\n    ${r.shown}` : '';
+        out.push(`${r.set ? '*' : ' '} ${pad(r.name, 33)} ${pad(here, 16)} ${pad(def, 15)} ${r.line}${extra}`);
       }
       out.push('');
     }
   } else if (kind === 'set') {
     if (!view.env) out.push('No .env found: this studio sets nothing, every setting is its default.');
     else out.push(`${view.env} sets ${view.rows.length} STUDIO_* name(s):`);
-    for (const r of view.rows) out.push(`  ${pad(r.name, 40)} ${pad(r.tier, 9)} ${r.ignored ? 'ignored here: a session sets it, never the .env' : r.shown ? `set: ${r.shown}` : r.value}`);
+    for (const r of view.rows) {
+      const what = r.ignored ? 'ignored here: a session sets it, never the .env' : r.shown ? `set: ${r.shown}` : r.value;
+      out.push(`  ${pad(r.name, 40)} ${pad(r.tier, 9)} ${what}`);
+    }
     if (view.unknown.length) {
       out.push('', `${view.unknown.length} name(s) here that no code reads (a typo or a leftover): it does nothing.`);
       for (const u of view.unknown) out.push(`  ${u.name} no code reads it${u.closest ? `; did you mean ${u.closest}?` : '; remove it'}`);
@@ -156,15 +167,19 @@ export function render(view, kind) {
     for (const h of view.hits) out.push(`  ${pad(h.name, 40)} ${pad(h.tier, 9)} ${h.line || (h.row ? `on the panel as ${h.row}` : '')}`);
   } else if (kind === 'why') {
     if (view.error) return view.error;
-    out.push(`${view.name}: ${view.tier}${view.row && view.row !== view.name ? ` (panel row ${view.row})` : ''}${view.group ? `, panel group "${view.group}"` : ''}`);
+    const row = view.row && view.row !== view.name ? ` (panel row ${view.row})` : '';
+    out.push(`${view.name}: ${view.tier}${row}${view.group ? `, panel group "${view.group}"` : ''}`);
     if (view.line) out.push(`  ${view.line}`);
-    out.push(`  default: ${view.default ?? 'none the code shows'}${view.codeDefaults.length ? ` (the code: ${view.codeDefaults.join(', ')})` : ''}`);
+    const code = view.codeDefaults.length ? ` (the code: ${view.codeDefaults.join(', ')})` : '';
+    out.push(`  default: ${view.default ?? 'none the code shows'}${code}`);
     out.push(`  here: ${view.here}`);
     if (view.since) out.push(`  an off-switch since ${view.since}`);
-    out.push(`  read by: ${view.readers.join(', ') || 'no module (a family or built at run time)'}${view.tests ? `; ${view.tests} self-test file(s)` : ''}`);
+    const tests = view.tests ? `; ${view.tests} self-test file(s)` : '';
+    out.push(`  read by: ${view.readers.join(', ') || 'no module (a family or built at run time)'}${tests}`);
     out.push(`  docs: ${view.doc || 'none'}`);
   } else {
-    out.push(`${view.hatches.length} off-switches for behaviour that is on by default, oldest first (since: the first release its code or docs name; ? when not known):`);
+    out.push(`${view.hatches.length} off-switches for behaviour that is on by default, oldest first`
+      + ' (since: the first release its code or docs name; ? when not known):');
     for (const h of view.hatches) out.push(`  ${pad(h.since || '?', 9)} ${pad(h.name, 40)} ${h.here}`);
   }
   return out.join('\n');
