@@ -139,13 +139,14 @@ The harness decides routine questions from evidence and logs why, fixes routine 
   the weekly target, a halt self-triage can't fix, fuzz findings; then the top 5 allowlist candidates, the scorecard line, what
   self-triage fixed, fuzz bug tasks filed, finished research. `npm run report -- post --what digest` sends it to the owner's webhook
   (`docs/DISCORD-CREW.md`). It ends with a `## Beta mode` section (see below).
-- **Two measurements, both off by default** (3.40 n; nothing here decides anything, only events are read or written).
-  `STUDIO_SESSION_SCHEMA=on`: `agent.session.end` gains `meta.firstCall` (`input`, `cacheWrite`, `cacheRead`, `total` of the first
+- **Two measurements, both on by default since 3.5.0** (`=off` is the escape hatch until it is removed; 3.40 n; nothing here
+  decides anything, only events are read or written).
+  `STUDIO_SESSION_SCHEMA`: `agent.session.end` gains `meta.firstCall` (`input`, `cacheWrite`, `cacheRead`, `total` of the first
   model call; left out when the log has no usage line). A session end with a missing or non-numeric `costUsd` (for a tool whose log
   reports cost), a missing `cacheRead` or `cacheWrite`, or a `firstCall` whose total is not the sum is still written unchanged, and one
   `agent.session.invalid` event (warn, to the Producer, naming the agent and the fields) is raised, at most one per agent per day. The
   digest gains "$ per finished task, 7 days" and "start-up tokens (first call), median by role".
-  `STUDIO_INTERVENTIONS=on`: `interventions(events, { from, to, overseers })` (`harness/autonomy.mjs`) and one digest line,
+  `STUDIO_INTERVENTIONS`: `interventions(events, { from, to, overseers })` (`harness/autonomy.mjs`) and one digest line,
   "Overseer interventions: N yesterday (7-day mean M); hand routings: K" (days in `STUDIO_TZ`; left out when the log does not reach back
   to the start of yesterday). Who counts: a person's name (as the scorecard decides it) or the overseer named in `studio/overseer.json`.
   The definition, word for word as in the code:

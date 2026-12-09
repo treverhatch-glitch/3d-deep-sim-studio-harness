@@ -6040,6 +6040,14 @@ if (inShard('selftest-350a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
+if (inShard('selftest-350c')) {
+  const dir = copyRepo();
+  const { selftest350C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-350c.mjs')).href);
+  await selftest350C({ dir, report });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

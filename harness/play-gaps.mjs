@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { escapeRe, slash, engineFileOf, git, isOn, stdoutOf as out } from './helpers.mjs';
+import { escapeRe, slash, engineFileOf, git, stdoutOf as out, playMapFillOn } from './helpers.mjs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { focusFilters, playFocusConfig, rulesConfig, PLAY_FILTER_SAFE } from './engine-rules.mjs';
 import { PROPOSALS_DIR, parseProposal, proposalRel } from './config-proposal.mjs';
@@ -20,7 +20,6 @@ const DAY = 86400000;
 const KEEP_LINES = 200;
 const gapsFile = engineFileOf('play-gaps.jsonl');
 const folderOf = (p) => { const d = path.posix.dirname(slash(p)); return d === '.' ? '(top folder)' : `${d}/`; };
-const mapOn = (env = process.env) => isOn(env.STUDIO_PLAY_MAP_FILL);
 const gameEngine = (root, engine) => { try { return JSON.parse(fs.readFileSync(path.join(root, 'studio', 'game.json'), 'utf8')).engines?.[engine] || {}; } catch { return {}; } };
 
 /** Keep the unmatched paths of one train's play stage (mode: 'full', 'smoke' when the smoke filter ran instead, 'miss': a map miss, with `more`). Never throws. */
@@ -223,7 +222,7 @@ export function proposeGaps(root, { engine = 'unity', plan = null, json = false,
   const kept = readUnmatched(root, engine, { since });
   const paths = plan ? (plan.selection?.unmatchedAll || []) : kept.filter((r) => r.mode !== 'miss').flatMap((r) => r.paths);
   const focus = playFocusConfig(gameEngine(root, engine));
-  const fill = mapOn(env) ? { src, runs: kept.filter(isFull), reds: readRecentEvents(20000).filter((e) => e.type === `task.train.${engine}.red`), join: focus?.join || ';' } : null;
+  const fill = playMapFillOn(env) ? { src, runs: kept.filter(isFull), reds: readRecentEvents(20000).filter((e) => e.type === `task.train.${engine}.red`), join: focus?.join || ';' } : null;
   const groups = [...proposeGroups(paths, { rules, fixtures: timesConfig(root, engine, 'play') ? playFixtures(root, engine) : null, fill }), ...(fill && focus ? missGroups(root, engine, focus, { since }) : [])];
   return { text: json ? JSON.stringify(groups) : proposeText(engine, groups, from, Boolean(fill)), code: 0, groups };
 }
@@ -255,7 +254,7 @@ export function playMap(root, { engine = 'unity', apply = false, now = Date.now(
   const fx = timesConfig(root, engine, 'play') ? playFixtures(root, engine) : [];
   const stage = Math.round(fx.reduce((n, f) => n + f.minutes, 0) * 10) / 10;
   const L = [`Play Mode map gaps for ${engine}, last 7 days: ${recs.length} full run(s) came from ${pg.groups.length} folder(s).`];
-  const fill = mapOn(env);
+  const fill = playMapFillOn(env);
   const ready = (g) => fill && ((g.kind === 'map' && g.entry && !g.entry.filter.startsWith('<')) || g.kind === 'miss');
   for (const g of pg.groups.slice(0, 30)) {
     if (g.kind === 'miss') { L.push(`${g.folder}: ${g.why}`, entryLine(engine, g)); continue; }
@@ -293,7 +292,7 @@ export function playMap(root, { engine = 'unity', apply = false, now = Date.now(
  * line (mode "miss") per class and set of lanes; play-plan --propose proposes the change. Changes no setting. Never throws.
  */
 export function playMapMiss(root, engine, { tests = [], stage = '', train = '', env = process.env } = {}) {
-  if (!mapOn(env) || !/play/i.test(String(stage || '')) || !tests?.length) return [];
+  if (!playMapFillOn(env) || !/play/i.test(String(stage || '')) || !tests?.length) return [];
   try {
     const evs = readRecentEvents(20000);
     const green = Math.max(0, ...evs.filter((e) => e.type === 'engine.land' && e.meta?.engine === engine && e.meta?.full && e.meta?.status === 'pass').map((e) => Date.parse(e.ts) || 0));

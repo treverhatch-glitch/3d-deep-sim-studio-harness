@@ -478,7 +478,8 @@ one test). Set it when the task is filed (`npm run task -- add "…" --done-when
 - A planning role (Producer, Director) or a person sets or changes it; the change is logged (`task.done_condition.set`).
   A worker session, and the agent that holds the task's claim, is refused (`task.done_condition.refused`): hand the task
   back with a note saying what is wrong with the condition.
-- `STUDIO_DONE_GATE=on`: a task with a done-condition closes only after the harness ran it on the landed tree and it
+- `STUDIO_DONE_GATE` (on by default since 3.5.0; `=off` is the escape hatch until it is removed): a task with a
+  done-condition closes only after the harness ran it on the landed tree and it
   passed. That is a fresh checkout of the landed head, never a working folder: the studio's branch after the lane merged,
   or the engine target's head after an engine train landed it. It runs under the heavy admission, with a time limit of
   `STUDIO_DONE_GATE_MIN` minutes (default 10: it is meant to be a short check; the train's verify is the long one).
@@ -494,7 +495,8 @@ one test). Set it when the task is filed (`npm run task -- add "…" --done-when
 
 ## A failure class on every hold and hand-back (3.40, `STUDIO_FAILURE_CLASS`)
 
-- Set to `on` (default off): each `task.paused`, `task.train.held`, `task.train.dropped`, `task.train.deferred` and
+- On by default since 3.5.0 (`STUDIO_FAILURE_CLASS=off` is the escape hatch until it is removed): each `task.paused`,
+  `task.train.held`, `task.train.dropped`, `task.train.deferred` and
   `task.budget` event gets `meta.class`: `code` (the work is wrong: a red test, a conflict), `machine` (the environment
   failed), `waiting` (another task, a train or a hold), `scope` (not doable in its lane or as written), `person` (needs
   a decision), `unknown`. It is a label: no hold, drop, queue or exit code reads it.

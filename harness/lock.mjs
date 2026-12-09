@@ -23,7 +23,7 @@ import { createExclusive, moveAside, onFsafeWarning, readJson, sweepTemps, withF
 import { watchCommand } from './workaround.mjs';
 import { inNoteDir } from './reviewer-scope.mjs';
 import { actorOf, outsideSigners } from './permission.mjs';
-import { isOn, sha1Hex, realOrResolved as real } from './helpers.mjs';
+import { sha1Hex, realOrResolved as real, claimWidthOn } from './helpers.mjs';
 
 // fsafe's warnings (a state file written in place because another program held it open) are logged as events too.
 // Every command that changes studio state loads this.
@@ -167,7 +167,7 @@ function claimRepos(cwd) {
  * { why, child } (child: its largest sub-folder or file, for the hint). The path is resolved first: ./, \\, .., case and a slash at the end change nothing.
  */
 export function wideWhy(rel, { cwd = REPO_ROOT, env = process.env } = {}) {
-  if (!isOn(env.STUDIO_CLAIM_WIDTH)) return null;
+  if (!claimWidthOn(env)) return null;
   const abs = real(path.resolve(cwd, String(rel || '').replace(/\\/g, '/')));
   const max = Number(env.STUDIO_LOCK_MAX_FILES ?? 50);
   for (const repo of claimRepos(cwd)) {

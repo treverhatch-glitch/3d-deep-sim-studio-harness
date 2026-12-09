@@ -1,5 +1,5 @@
 /**
- * qa/selftest-341b.mjs — 3.41 (b) STUDIO_GUILTY_LANE, off by default: after a red, a lane leaves the batch only on a
+ * qa/selftest-341b.mjs — 3.41 (b) STUDIO_GUILTY_LANE, on by default since 3.5.0: after a red, a lane leaves the batch only on a
  * run's proof (an owner red alone on the target), the others stay; lanes left land only on a complete green run; a red
  * no single lane reproduces is named `combination` or `flaky` by a written rule (docs/ENGINE-RED.md).
  * A stand-in train studio (as qa/selftest-340s2.mjs): a "test" is tests/<Class>.cs declaring `class <Class>`; it fails
@@ -38,6 +38,7 @@ export async function selftest341B({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-341b.jsonl');
   const envOf = (extra = {}) => ({ ...base, AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S, ...extra });
   const ON = { STUDIO_GUILTY_LANE: 'on' };
+  const OFF = { STUDIO_GUILTY_LANE: 'off' };
   const evs = (re) => eventsFileOf(evFile)().filter((e) => re.test(e.type));
   const u = fileUrlOf(S);
   const lastJson = (txt) => { const l = String(txt || '').split('\n').filter((x) => x.startsWith('{')).pop(); try { return JSON.parse(l); } catch { return { _raw: String(txt).slice(-2000) }; } };
@@ -133,8 +134,8 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
       await guard('3.41 (b7) on: the train\'s done event carries blame { proven: 1, suspected: 0, byNameRuns: the by-name runs the stub saw } (fails before: no blame field)', () => [
         dm.blame?.proven === 1 && dm.blame?.suspected === 0 && dm.blame?.byNameRuns === runsOf(w.ctl).filter((r) => r.named).length && dm.blame.byNameRuns > 0, J({ blame: dm.blame, named: runsOf(w.ctl).filter((r) => r.named).length, ...brief(a, w), logs: (a.logs || []).filter((l) => /by name|alone|bisect|without|confirm|reus|kept/i.test(l)).map((l) => l.slice(30, 200)) })]);
       const w2 = b1();
-      const o = await runTrain('b1off', {});
-      await guard('3.41 (b-off) STUDIO_GUILTY_LANE unset, b1\'s train: T-101 is held on ownership (own-tests hand-back), as today; no owner-alone run, no rule on any event, no blame on the done event', () => [
+      const o = await runTrain('b1off', OFF);
+      await guard('3.41 (b-off) STUDIO_GUILTY_LANE off, b1\'s train: T-101 is held on ownership (own-tests hand-back), as today; no owner-alone run, no rule on any event, no blame on the done event', () => [
         ownHolds().join() === 'T-101' && own(o).join() === 'T-101' && !('blame' in doneMeta()) && !eventsFileOf(evFile)().some((e) => e.meta && 'rule' in e.meta && /combination|flaky|capped|no-names/.test(String(e.meta.rule)))
           && /they leave the batch, held off trains/.test(evs(/\.red$/)[0]?.msg || ''), J(brief(o, w2))]);
     }
@@ -145,14 +146,14 @@ console.log(JSON.stringify({ id: r.id, landed: r.landed, dropped: (r.dropped || 
       await guard('3.41 (b2) on: five lanes, T-201 guilty, its fallout red in T-202\'s and T-203\'s own tests: exactly one hand-back (T-201), no own-test hold, and the four are in the next complete run and land (fails before: T-202 and T-203 were held)', () => [
         (a.handed || []).length === 1 && back(a).join() === 'T-201' && !ownHolds().length && fourRun >= 0 && FOUR.every((t) => (a.landed || []).includes(t)) && !targetFiles(w.R).includes('shared.txt'), J(brief(a, w))]);
       const w2 = b2();
-      const o = await runTrain('b2off', {});
-      await guard('3.41 (b-off) unset, b2\'s train: T-202 and T-203 are held on ownership (own-tests), as today; the done event has no blame', () => [
+      const o = await runTrain('b2off', OFF);
+      await guard('3.41 (b-off) off, b2\'s train: T-202 and T-203 are held on ownership (own-tests), as today; the done event has no blame', () => [
         ownHolds().join() === 'T-202,T-203' && own(o).join() === 'T-202,T-203' && !('blame' in doneMeta()), J(brief(o, w2))]);
     }
     for (const same of [false, true]) {
       // b3: T-301 breaks Core1; Flk is red once, in the first complete run without T-301 (a listed flaky test).
       const w = world({ files: { 'base.txt': 'b\n', 'tests/Core1.cs': 'class Core1 {} // red-if: brk.txt\n', 'tests/Flk.cs': 'class Flk {} // red-once: feat/t-301\n' }, lanes: { 'T-301': { 'brk.txt': 'x\n' }, 'T-302': { 'b.txt': 'b\n' }, 'T-303': { 'c.txt': 'c\n' }, 'T-304': { 'd.txt': 'd\n' }, 'T-305': { 'e.txt': 'e\n' } }, cfg: { flakyTests: ['Game.Tests.Flk.Run'] } });
-      const a = await runTrain(`b3-${same}`, { ...ON, ...(same ? { STUDIO_RETRY_SAME_TREE: 'on' } : {}) });
+      const a = await runTrain(`b3-${same}`, { ...ON, STUDIO_RETRY_SAME_TREE: same ? 'on' : 'off' });
       const runs = runsOf(w.ctl);
       const mv = moves(w);
       const firstMove = runs.findIndex((r) => r.moved);

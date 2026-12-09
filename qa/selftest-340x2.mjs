@@ -249,14 +249,14 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
       setEngines({ unity: cfgOf(E, ctl, { landProbe: false, ...extra }) });
       write(S, '.studio/train/unity-probe.json', JSON.stringify({ honoured: true, train: 'U-3', at: '2026-12-06T10:00:00.000Z' }));
       const before = raw(probeRec);
-      const h = handIn({ STUDIO_DOOR_V2: '' });
+      const h = handIn({ STUDIO_DOOR_V2: 'off' });
       return { raw: h.r._raw || null, same: raw(probeRec) === before, types: [...new Set(evs().map((e) => e.type))].filter((t) => /probe/.test(t)), dec: decisions().length, ok: h.r.ok, verdict: h.qt?.verdict, why: (h.qt?.notJudged || []).map((m) => `${m.runner}: ${m.why}`) };
     };
     reset(); putRevoked();
-    const verb = cli(['probe', 'on', '--engine', 'unity', '--by', 'pat', '--why', 'x'], { STUDIO_DOOR_V2: '' });
+    const verb = cli(['probe', 'on', '--engine', 'unity', '--by', 'pat', '--why', 'x'], { STUDIO_DOOR_V2: 'off' });
     const still = raw(probeRec) !== null && readJ(probeRec)?.revoked === true;
     const fail = offRun('fail'); const hang = offRun('hang', { queueCompileMaxMin: 0.05 });
-    await guard('3.40 (x2-off) STUDIO_DOOR_V2 unset: "probe on" is no verb (the revoke stays); a failing and a hanging probe run at the hand-in leave the probe record byte for byte as it was, write no probe event and no decision, and say what they said before (not judged: exited 4, or "the land script gave no result")', () => [
+    await guard('3.40 (x2-off) STUDIO_DOOR_V2 off: "probe on" is no verb (the revoke stays); a failing and a hanging probe run at the hand-in leave the probe record byte for byte as it was, write no probe event and no decision, and say what they said before (not judged: exited 4, or "the land script gave no result")', () => [
       !/Refused|cleared/.test(out(verb)) && still && [fail, hang].every((x) => x.same && !x.types.length && x.dec === 0 && x.ok === true && x.verdict === 'not-run')
         && /Play Mode probe: .*exited 4/.test(fail.why.join(' | ')) && /Play Mode probe: the land script gave no result \(exit SIGTERM\)/.test(hang.why.join(' | ')),
       J({ verb: [verb.status, out(verb).slice(0, 160)], fail, hang })]);

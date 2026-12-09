@@ -30,6 +30,7 @@ export async function selftest340N({ dir, report, tmpRoot }) {
   };
   const J = (x) => JSON.stringify(x).slice(0, 2500);
   const ON = { STUDIO_SESSION_SCHEMA: '1' };
+  const OFF = { STUDIO_SESSION_SCHEMA: 'off', STUDIO_INTERVENTIONS: 'off' };
 
   // A session's log: two assistant usage lines (the first call is the big one) and the final result line.
   const usage = (i, w, r) => ({ type: 'assistant', message: { id: `m${i}`, usage: { input_tokens: i, cache_creation_input_tokens: w, cache_read_input_tokens: r, output_tokens: 5 } } });
@@ -111,17 +112,17 @@ console.log(JSON.stringify({ text: d.text }));`, env, evF(name));
     return [/per finished task, 7 days: \$2\.00/.test(t) && /start-up tokens \(first call\), median by role: builder 60000/.test(t) && lines.length === 2 && /^\$ per finished task, 7 days: \$3\.00\b/.test(lines[0]) && /^start-up tokens \(first call\), median by role: /.test(lines[1]) && /builder 65000/.test(lines[1]) && /director 40000/.test(lines[1]) && none.length === 0, J({ lines, none, dg: t.slice(-400), e: dg.text })];
   });
 
-  await guard('3.40 (n-off) with both switches unset the session end has exactly today\'s meta keys (no firstCall), no agent.session.invalid is written even for a broken cost, and the digest has neither new line (holds before and after)', async () => {
-    const a = end('noff-a', logOf(usage(3, 60000, 7000), { ...result(0), total_cost_usd: 'abc' }), {}, evF('noff'));
+  await guard('3.40 (n-off) with both switches off the session end has exactly today\'s meta keys (no firstCall), no agent.session.invalid is written even for a broken cost, and the digest has neither new line (holds before and after)', async () => {
+    const a = end('noff-a', logOf(usage(3, 60000, 7000), { ...result(0), total_cost_usd: 'abc' }), OFF, evF('noff'));
     const keys = Object.keys(ends(a.ev)[0]?.meta || {});
-    const d = probeDigest({}, k1Events, 'noff-d');
+    const d = probeDigest(OFF, k1Events, 'noff-d');
     const text = d.j?.text || '';
     return [ends(a.ev).length === 1 && !keys.includes('firstCall') && !a.ev.some((e) => e.type === 'agent.session.invalid') && keys.includes('costUsd') && keys.includes('cacheRead') && text.length > 0 && !/per finished task|start-up tokens|Overseer interventions/.test(text), J({ keys, text: text.slice(0, 300), t: d.text })];
   });
 
   await guard('3.40 (n-i1) ADVERSARIAL: with the switch on, a session end with a broken usage block is still in events.jsonl with the same meta.outcome as with the switch off, and the task\'s no-work count is the same', async () => {
     const BAD = logOf({ type: 'assistant', message: { id: 'b1', usage: { input_tokens: 'x', cache_creation_input_tokens: null, cache_read_input_tokens: { a: 1 } } } }, { type: 'result', subtype: 'success', total_cost_usd: 'abc', usage: { input_tokens: 'many' } });
-    const off = end('ni1-a', BAD, {}, evF('ni1off'));
+    const off = end('ni1-a', BAD, OFF, evF('ni1off'));
     const on = end('ni1-a', BAD, ON, evF('ni1on'));
     const { noWorkInARow } = await import(u(S, 'harness/session-outcome.mjs').slice(1, -1));
     const strip = (o) => { const { ms, ...rest } = o || {}; return rest; };
@@ -173,8 +174,8 @@ console.log(JSON.stringify({ text: d.text }));`, env, evF(name));
     return [line === 'Overseer interventions: 3 yesterday (7-day mean 0.6); hand routings: 2' && short === '' && /Overseer interventions: \d+ yesterday/.test(dg.j?.text || ''), J({ line, short, dg: dg.j?.text?.slice(-300), t: dg.text })];
   });
 
-  await guard('3.40 (k-off) with STUDIO_INTERVENTIONS unset the digest has no interventions line and nothing in the harness reads the switch outside the digest (the no-line half holds before and after; the switch-read half fails before)', async () => {
-    const d = probeDigest({}, [dayEv(1, 'task.dropped', 'sam'), dayEv(7.5, 'task.start', 'x')], 'koff');
+  await guard('3.40 (k-off) with STUDIO_INTERVENTIONS off the digest has no interventions line and nothing in the harness reads the switch outside the digest (the no-line half holds before and after; the switch-read half fails before)', async () => {
+    const d = probeDigest({ STUDIO_INTERVENTIONS: 'off' }, [dayEv(1, 'task.dropped', 'sam'), dayEv(7.5, 'task.start', 'x')], 'koff');
     const hits = [];
     const walk = (p) => { for (const f of fs.readdirSync(p, { withFileTypes: true })) { const q = path.join(p, f.name); if (f.isDirectory()) walk(q); else if (/\.mjs$/.test(f.name) && /STUDIO_INTERVENTIONS/.test(fs.readFileSync(q, 'utf8'))) hits.push(path.relative(S, q).split(path.sep).join('/')); } };
     walk(path.join(S, 'harness'));
@@ -192,7 +193,7 @@ const rel = await releaseLane(process.cwd(), { task: 'T-1', by: 'sam', env: proc
 console.log(JSON.stringify({ h, held, rel, after: hasHold(process.cwd(), 'T-1') }));`, env, evF(name));
       return { ...r, types: eventsOf(evF(name))().map((e) => e.type) };
     };
-    const off = run({}, 'ki1off');
+    const off = run(OFF, 'ki1off');
     const on = run({ STUDIO_INTERVENTIONS: '1' }, 'ki1on');
     const users = [];
     const walk = (p) => { for (const f of fs.readdirSync(p, { withFileTypes: true })) { const q = path.join(p, f.name); if (f.isDirectory()) walk(q); else if (/\.mjs$/.test(f.name) && /\binterventions(Line)?\(/.test(fs.readFileSync(q, 'utf8'))) users.push(path.relative(S, q).split(path.sep).join('/')); } };

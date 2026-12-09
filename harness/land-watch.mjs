@@ -15,7 +15,7 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { resultFiles } from './unity-gate.mjs';
 import { readJson, writeJson, writeJsonQuiet } from './fsafe.mjs';
-import { isOn, speedScaled } from './helpers.mjs';
+import { speedScaled, stormGuardOn, earlyRedOn, devSpeedOn } from './helpers.mjs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { fixtureOf } from './rules-times.mjs';
 import { testOwners } from './engine-rules.mjs';
@@ -27,14 +27,14 @@ const pos = (n) => (Number(n) > 0 ? Number(n) : 0);
 
 /** 3.40 (s2): engines.<x>.play.storm with its defaults when STUDIO_STORM_GUARD is on; null when off or `storm: false`. */
 export function stormOf(play, env = process.env) {
-  if (!isOn(env.STUDIO_STORM_GUARD) || play?.storm === false) return null;
+  if (!stormGuardOn(env) || play?.storm === false) return null;
   const c = play?.storm && typeof play.storm === 'object' ? play.storm : {};
   return { fails: Math.ceil(pos(c.fails)) || 10, withinMin: pos(c.withinMin) || 20, holdsOver: Math.floor(pos(c.holdsOver)) || 20 };
 }
 
 /** 3.41 (a): engines.<x>.play.early ({ fails 1, perTrain 1 }, whole numbers from 1) when STUDIO_EARLY_RED is on; null when off or `early: false`. */
 export function earlyOf(play, env = process.env) {
-  if (!isOn(env.STUDIO_EARLY_RED) || play?.early === false) return null;
+  if (!earlyRedOn(env) || play?.early === false) return null;
   const c = play?.early && typeof play.early === 'object' ? play.early : {};
   const whole = (n) => (Number.isInteger(Number(n)) && Number(n) >= 1 ? Number(n) : 1);
   return { fails: whole(c.fails), perTrain: whole(c.perTrain) };
@@ -46,7 +46,7 @@ export const speedFileOf = (root, engine) => path.join(root, '.studio', 'engine'
 export const HONOURED_RE = /^\[game-speed\]\s+honoured\s+(\d+(?:\.\d+)?)\b/m;
 /** The speed in force ({ n, slip, pinned }), or null: the switch off, no file, speed 1 or a value out of range. */
 export function speedOf(root, engine, env = process.env) {
-  if (!isOn(env.STUDIO_DEV_SPEED)) return null;
+  if (!devSpeedOn(env)) return null;
   const j = readJson(speedFileOf(root, engine)) || {};
   const n = Number(j.speed); const slip = Number(j.slip);
   if (!(n > 1 && n <= 100) || !(slip >= 1 && slip <= 3)) return null;
@@ -63,7 +63,7 @@ export function speedNotHonoured(root, engine, { n, train = null } = {}) {
  * One task.train.<x>.speed_miss each; their classes go on the pin list. A test red before (was) is not one. The tests run.
  */
 export function speedMiss(root, engine, { names = [], was = [], train = null, env = process.env } = {}) {
-  if (!isOn(env.STUDIO_DEV_SPEED) || !names.length) return [];
+  if (!devSpeedOn(env) || !names.length) return [];
   const ev = readRecentEvents(5000).filter((e) => e?.type === 'engine.land' && e.meta?.engine === engine);
   const full = ev.filter((e) => e.meta.full);
   const since = full.length > 1 ? Date.parse(full[full.length - 2].ts) || 0 : 0; // the last one is this run's own
