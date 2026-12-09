@@ -10,6 +10,7 @@ licence**; the editor is needed for the game itself and its Play Mode tests.
 | `Assets/Sim/Sim.cs`, `Sim.asmdef` | The sim, ported 1:1: Mulberry32 bit for bit in `uint` maths, JavaScript's `Math.round` as `JsRound`, one `Step` per tick, the start-to-win policy. `noEngineReferences: true`: the compiler refuses UnityEngine here. |
 | `Assets/Tests/EditMode/SimTests.cs` | The sim's checks (NUnit). Unity runs them in Edit Mode; `tools/SimTests` runs the same file with .NET. |
 | `Assets/Game/GameDriver.cs` | The playable build: `FixedUpdate` steps the sim at 20 ticks a second; B and a Buy button (Input System, uGUI) ask the sim to buy a unit. The scene is built in code: no scene or prefab YAML. |
+| `Assets/Game/StudioBridge.cs` | The playthrough bridge: playtester agents drive the game through a file mailbox when it starts with `-studioBridge <folder>` (docs/UNITY-TRACK.md "The playthrough bridge"). `GameDriver.Bridge.cs` is the template's side; `Assets/Tests/PlayMode/StudioBridgeTests.cs` proves it in Play Mode. |
 | `Assets/Tests/PlayMode/ControlsTests.cs` | Every Game Bible control pressed through the Input System (`InputTestFixture`): a real key, a real mouse click on the button. Results go to `$STUDIO_CONTROLS_OUT` for the controls check (track `unity`). |
 | `Assets/Editor/StudioBuild.cs` | `npm run engine:build`: the playable Windows `.exe` (the default), or a WebGL build with `--target web`. |
 | `Assets/Editor/Parity.cs` | Parity from inside the editor (`-executeMethod Parity.Run -seeds 1,2,3`). |
