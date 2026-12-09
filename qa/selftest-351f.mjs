@@ -124,7 +124,7 @@ console.log(JSON.stringify({ ran: fs.readFileSync(ctl, 'utf8').trim().split('\\n
       const F = ['Game.Tests.Cart.Works'];
       const land = { kind: 'land', group: ['A', 'B', 'C'], status: 'red', failures: F };
       const ties = { suspect: 'B', tied: ['B'], untied: ['A', 'C'], sp: { rule: 'ranker' } };
-      const st = (results) => nextStep({ lanes: ['A', 'B', 'C'], results, ties, targetCheck: true, byNameOk: true, guilty: true, ownTestsRed: 'hold' });
+      const st = (results) => nextStep({ lanes: ['A', 'B', 'C'], results, ties, owners: {}, targetCheck: true, byNameOk: true, guilty: true, ownTestsRed: 'hold' });
       const probeOk = { kind: 'probe', group: [], status: 'pass', check: true, byName: true, failures: [] };
       const withoutOk = { kind: 'without', group: ['A', 'C'], suspect: 'B', status: 'pass', byName: true, failures: [] };
       const s1 = st([land]); const s2 = st([land, probeOk]); const s3 = st([land, probeOk, withoutOk]);

@@ -1312,7 +1312,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   let landRuns = 0;
   // 3.41 (b) STUDIO_GUILTY_LANE: a lane leaves on a run's proof only (docs/ENGINE-RED.md); blameN goes on the done event.
   const guiltyOn = guiltyLaneOn(env);
-  const blameN = { proven: 0, suspected: 0, byNameRuns: 0 };
+  const blameN = { proven: 0, suspected: 0, byNameRuns: 0 }; let ranker = null; // ranker: red-rank.mjs once it was asked
   // 2.99 (e): the tag is kept in the last train's record: after a tag train, an untagged one goes before the next overdue group.
   const res = { ok: true, id, engine, landed: [], dropped: [], deferred: [], runs: 0, message: '', ...(tag ? { tag } : {}) };
   // 3.20: the quarantine in force (engines.<x>.quarantine, lifted when due) and tests quarantined for this train only.
@@ -2264,7 +2264,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
    * lanes by the compiler's files or the evidence rules. null when there is none to go by; else { suspect, tied, untied, sp }.
    * The plan is said in the log and in task.train.<x>.blame.
    */
-  const tiesFor = (left, r) => {
+  const tiesFor = async (left, r) => {
     const baseNames = new Set(readFullBaseline(root, engine).failing);
     const namedAll = Array.isArray(r.failures) ? r.failures : [];
     const namedTests = namedAll.filter((n) => !baseNames.has(n));
@@ -2309,8 +2309,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
       }
     } catch { sp = null; apart = null; }
-    const plan = sp ? { plan: 'without', suspect: sp.lane.task, next: left.filter((l) => l.task !== sp.lane.task).map((l) => l.task), rule } : apart ? { plan: 'apart', tied: apart.tied.map((l) => l.task), next: apart.untied.map((l) => l.task) } : { plan: 'bisect', next: left.map((l) => l.task) };
-    const planText = plan.plan === 'without' ? `exactly one branch is tied to the failing test(s), ${plan.suspect}: the next land run is the batch without it (${plan.next.join(', ')}), not a halving search` : plan.plan === 'apart' ? `${plan.tied.length} branches are tied to the failing test(s) (${plan.tied.join(', ')}): the untied ones (${plan.next.join(', ')}) land first, apart from them` : `no single branch is tied to the failing test(s)${namedTests.length ? '' : ' (only a compile error)'}: the search by land runs`;
+    if (!sp && !apart && namedTests.length) { const rk = await (ranker ||= await import('./red-rank.mjs')).rankRed({ engine, cfg: s.cfg, repo, tip: headOf(repo, target), lanes: left, tests: namedTests, tail: r.tail || '', titleOf, root, id, log, ev: (t, i, m, x) => ev(t, i, m, { agent: by, ...x }) }); if (rk.sp) ({ sp, rule, what } = rk); } const plan = sp ? { plan: 'without', suspect: sp.lane.task, next: left.filter((l) => l.task !== sp.lane.task).map((l) => l.task), rule } : apart ? { plan: 'apart', tied: apart.tied.map((l) => l.task), next: apart.untied.map((l) => l.task) } : { plan: 'bisect', next: left.map((l) => l.task) };
+    const planText = plan.plan === 'without' ? `${rule === 'ranker' ? `the red ranker names ${plan.suspect} first (no file rule tied one branch)` : `exactly one branch is tied to the failing test(s), ${plan.suspect}`}: the next land run is the batch without it (${plan.next.join(', ')}), not a halving search` : plan.plan === 'apart' ? `${plan.tied.length} branches are tied to the failing test(s) (${plan.tied.join(', ')}): the untied ones (${plan.next.join(', ')}) land first, apart from them` : `no single branch is tied to the failing test(s)${namedTests.length ? '' : ' (only a compile error)'}: the search by land runs`;
     log(`[unity-train] ${id}: blame plan: ${planText}`);
     ev('blame', id, `red${redStage ? ` in ${redStage}` : ''} on ${namedTests.slice(0, 3).join(', ') || namedFiles.slice(0, 3).join(', ')}: ${planText}`, { agent: by, meta: { ...plan, tests: namedTests.slice(0, 10), files: namedFiles.slice(0, 10), stage: redStage, ...(apart ? { byTest: Object.fromEntries(Object.entries(apart.byTest).slice(0, 10)) } : {}) } });
     if (sp) return { suspect: sp.lane.task, tied: [sp.lane.task], untied: plan.next, sp: { ...sp, what, rule, stage: redStage } };
@@ -2511,14 +2511,14 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           blameN[st.proof ? 'proven' : 'suspected'] += st.lanes.length;
         }
         if (st.step === 'own') { holdOwn(lanesOf(st.lanes)); if (restart) { res.restart = true; stop = true; } else nextRounds(st.rounds); break; }
-        if (st.step === 'ties') { ties = tiesFor(lanesOf(round.map((l) => l.task).filter((t) => live.has(t))), st.red.r); continue; }
+        if (st.step === 'ties') { ties = await tiesFor(lanesOf(round.map((l) => l.task).filter((t) => live.has(t))), st.red.r); continue; }
         if (st.step === 'next-round') {
           if (st.passedAlone) ev('bisect', id, `${bisectText(results)}; ${st.passedAlone} was the one left, and it passed by itself: ${results.some((x) => x.byName) ? 'by name; it lands on a complete run of its own' : 'landed'}, nobody is handed back`, { agent: by, meta: { steps: bisectSteps(results), confirmed: st.passedAlone, passedAlone: true } });
           if (st.rule === 'flaky') ev('flaky', id, `red together once, no single lane red alone, ${st.passedAlone ? 'green together on the complete run that landed them' : 'green together on the repeat by name'} on ${st.tests.slice(0, 3).join(', ')}: flaky (STUDIO_GUILTY_LANE); nobody is handed back${st.passedAlone ? '' : ', and the lanes land only on a complete green run'}`, { agent: by, to: 'producer', status: 'warn', meta: { rule: 'flaky', tests: st.tests.slice(0, 10), lanes: round.map((l) => l.task) } });
           nextRounds(st.rounds); break;
         }
         if (st.step === 'wait-target') { playMapMiss(root, engine, { tests: st.tests, stage: firstRedStage(results.find((x) => x.status === 'red')?.r), train: id, env }); waitForTarget(st, lanesOf(st.group), st.proof, [...results].reverse().find((x) => x.kind === 'probe')?.r?.tipRan); stop = true; break; }
-        if (st.step === 'handback' && guiltyOn) blameN[['red', 'evidence', 'conflict'].includes(st.cause) ? 'proven' : 'suspected'] += st.lanes.length;
+        if (st.step === 'handback' && guiltyOn) blameN[['red', 'evidence', 'conflict'].includes(st.cause) ? 'proven' : 'suspected'] += st.lanes.length; ranker?.rankProof(id, st);
         if (st.step === 'handback') { handBackStep(st, lanesOf(st.lanes), results, ties); nextRounds(st.rounds); break; }
         // A run.
         const group = lanesOf(st.group);
@@ -2738,7 +2738,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const one = (x) => Math.round(x / 6000) / 10;
     const minutes = { total: one(Date.now() - t0), compile: one(spent.compile), rules: one(spent.rules), wait: one(spent.wait), land: one(spent.land) };
     try { writeJson(lastFile(root, engine), { ...res, minutes, landRuns, by, at: new Date().toISOString() }); } catch {}
-    ev('done', id, res.message, { agent: by, status: res.landed.length ? 'ok' : 'warn', meta: { landed: res.landed, dropped: res.dropped.map((d) => d.task), deferred: res.deferred.map((d) => d.task), runs: res.runs, minutes, landRuns, refused: Boolean(res.refused), notRun: Boolean(res.notRun), ...(res.killed ? { killed: true } : {}), ...(res.cancelled ? { cancelled: true } : {}), ...(res.compileRuns ? { compileRuns: res.compileRuns } : {}), ...(res.fullLand ? { fullLand: res.fullLand } : {}), ...(res.fullRedOnTarget ? { fullRedOnTarget: res.fullRedOnTarget } : {}), ...(res.playUnmatched ? { playUnmatched: res.playUnmatched } : {}), ...(res.waitTarget ? { waitTarget: res.waitTarget.tests } : {}), ...(guiltyOn ? { blame: blameN } : {}) } });
+    ranker?.rankEnd(root, { id, ev: (t, i, m, x) => ev(t, i, m, { agent: by, ...x }) }); ev('done', id, res.message, { agent: by, status: res.landed.length ? 'ok' : 'warn', meta: { landed: res.landed, dropped: res.dropped.map((d) => d.task), deferred: res.deferred.map((d) => d.task), runs: res.runs, minutes, landRuns, refused: Boolean(res.refused), notRun: Boolean(res.notRun), ...(res.killed ? { killed: true } : {}), ...(res.cancelled ? { cancelled: true } : {}), ...(res.compileRuns ? { compileRuns: res.compileRuns } : {}), ...(res.fullLand ? { fullLand: res.fullLand } : {}), ...(res.fullRedOnTarget ? { fullRedOnTarget: res.fullRedOnTarget } : {}), ...(res.playUnmatched ? { playUnmatched: res.playUnmatched } : {}), ...(res.waitTarget ? { waitTarget: res.waitTarget.tests } : {}), ...(guiltyOn ? { blame: blameN } : {}) } });
     return res;
   }
 }

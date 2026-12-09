@@ -111,7 +111,7 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   const N = byName ? { run: 'name', lands: false, tests: F, byName: true } : C;
   const w = of('without')[0];
   const a = of('apart')[0];
-  const suspectHolds = ties?.suspect && left.includes(ties.suspect) && !(w && w.status !== 'pass');
+  const suspectHolds = ties?.suspect && ties.sp?.rule !== 'ranker' && left.includes(ties.suspect) && !(w && w.status !== 'pass');
   if (targetCheck && !of('probe').length && !of('bisect').length && main.status === 'red' && !main.compileOnly && F.length && namesOk(F)) {
     if (left.length > 1 && ties === undefined) return { step: 'ties', red: main };
     if (!suspectHolds && !ties?.compile?.length) return { step: 'probe', group: [], tests: F, run: 'name', lands: false, check: true };
@@ -124,7 +124,7 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
     const c = ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }).leave.find((t) => !al.some((x) => x.group[0] === t));
     if (c && al.length < bisectMax) return { step: 'owner-alone', group: [c], ...N };
   }
-  if (w?.status === 'pass') return { step: 'handback', lanes: [w.suspect], cause: 'evidence', red: main, rounds: byName ? [left.filter((t) => t !== w.suspect)] : [] };
+  if (w?.status === 'pass') return ties?.sp?.rule === 'ranker' ? rankedStep({ w, of, left, F, N, byName, guilty }) : { step: 'handback', lanes: [w.suspect], cause: 'evidence', red: main, rounds: byName ? [left.filter((t) => t !== w.suspect)] : [] };
   if (a?.status === 'pass' && !byName) return { step: 'next-round', rounds: [a.tied || []] };
   const bis = of('bisect');
   if (left.length === 1 && !bis.length && !of('confirm').length) return { step: 'handback', lanes: left, cause: 'red', red: main, rounds: [], proof: 'alone' };
@@ -166,6 +166,25 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   // No blame by elimination (2.83): a culprit that was not red by itself is run alone first (by name when the names are known).
   if (!((bad.group || []).length === 1 && bad.group[0] === culprit)) return { step: 'confirm', group: [culprit], ...N };
   return { step: 'handback', lanes: [culprit], cause: 'red', red: bad, rounds: [after(culprit)], proof: 'alone', green: order.slice(0, hi - 1) };
+}
+
+/**
+ * 3.51 (f3): a suspect only the red ranker named (red-rank.mjs, no file tie) whose batch was green without it: no proof
+ * (2.83). It runs alone; red alone hands it back. Green alone: the guilty rule, the red set again by name; red again
+ * is a combination (it goes back: without it the set was green), green is flaky, next round. Complete runs: the run
+ * without it landed the others, and a green alone lands it.
+ */
+function rankedStep({ w, of, left, F, N, byName, guilty }) {
+  const s = w.suspect;
+  const rest = left.filter((t) => t !== s);
+  const cf = of('confirm').find((x) => (x.group || []).length === 1 && x.group[0] === s);
+  if (!cf) return { step: 'confirm', group: [s], ...N };
+  if (cf.status !== 'pass') return { step: 'handback', lanes: [s], cause: 'red', red: cf, rounds: [rest], proof: 'alone' };
+  const rep = of('repeat')[0];
+  if (guilty && byName && !rep) return { step: 'repeat', group: left.slice(), ...N };
+  const back = { step: 'handback', lanes: [s], cause: 'combination', red: rep, with: rest, rounds: [rest] };
+  if (guilty && byName && rep.status !== 'pass') return back;
+  return { step: 'next-round', passedAlone: s, ...(guilty ? { rule: 'flaky', tests: F } : {}), rounds: [left.slice()] };
 }
 
 /**
