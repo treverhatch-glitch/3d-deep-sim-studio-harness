@@ -7,7 +7,7 @@
  * Exit 1 when a required gate fails. Optional gates are reported as WARN and never fail the run.
  * --tier fast: only the `lite` gates, skipping one whose command and inputs are unchanged since its last pass (content-
  * hash cache); never a full verify. --tier merge: full and deep, no cache. --tier slow: the game's slow tier (nightly).
- * --canaries: each game check on its must-fail canary. --deep (or STUDIO_VERIFY_DEEP=1) runs harness self-checks;
+ * --canaries: each game check on its must-fail canary. --deep runs harness self-checks;
  * --full runs every gate a Full studio would. `npm run verify` runs in its own process (`--wait` re-attaches,
  * `--no-detach` runs here); every verify names the tracked files it changed.
  */
@@ -109,7 +109,7 @@ if (!only) delete process.env.STUDIO_GATE_FOCUS;
 const tier = argv.includes('--tier') ? argv[argv.indexOf('--tier') + 1] : null;
 const isMergeTier = tier === 'merge';
 const isFastTier = tier === 'fast';
-const deep = argv.includes('--deep') || process.env.STUDIO_VERIFY_DEEP === '1' || isMergeTier;
+const deep = argv.includes('--deep') || isMergeTier;
 const useCache = !(argv.includes('--no-cache') || process.env.STUDIO_GATE_CACHE === '0');
 
 const all = cfg.gates || [];
@@ -496,7 +496,7 @@ function liveFullVerify() {
   const rec = readJson(FULL_FILE);
   if (!rec?.pid || rec.pid === process.pid) return null;
   if (rec.root && rec.root !== CHECKOUT.real) return null; // another checkout's run
-  return idAlive(rec.pid, rec.identity) && Date.now() - Date.parse(rec.startedAt || 0) < Number(process.env.STUDIO_VERIFY_MAX_MIN || 360) * 60000 ? rec : null;
+  return idAlive(rec.pid, rec.identity) && Date.now() - Date.parse(rec.startedAt || 0) < 360 * 60000 ? rec : null;
 }
 
 /** Record this process as the checkout's full verify, or refuse (exit 1) while another one lives. */
@@ -549,7 +549,7 @@ function runState(st, files) {
   if (!st?.runId) return 'none';
   if (readJson(files.result)?.runId === st.runId) return 'done';
   const age = Date.now() - Date.parse(st.startedAt || 0);
-  if (st.hostPid) return pidAlive(st.hostPid) && age < Number(process.env.STUDIO_VERIFY_MAX_MIN || 360) * 60000 ? 'running' : 'stale';
+  if (st.hostPid) return pidAlive(st.hostPid) && age < 360 * 60000 ? 'running' : 'stale';
   return age < 60000 ? 'running' : 'stale'; // starting: two Node start-ups, slow on a busy Windows box
 }
 
@@ -583,11 +583,11 @@ async function pump(file, off) {
   return off;
 }
 
-/** Print the log's last lines (STUDIO_VERIFY_TAIL_LINES, 120); returns the offset they end at. */
+/** Print the log's last 120 lines; returns the offset they end at. */
 async function printTail(file) {
   let size = 0;
   try { size = fs.statSync(file).size; } catch { return 0; }
-  const n = Math.max(1, Number(process.env.STUDIO_VERIFY_TAIL_LINES || 120));
+  const n = 120;
   const from = Math.max(0, size - 512 * 1024);
   const buf = Buffer.alloc(size - from);
   const fd = fs.openSync(file, 'r');

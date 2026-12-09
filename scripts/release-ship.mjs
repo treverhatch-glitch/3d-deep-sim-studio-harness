@@ -123,7 +123,7 @@ if (!ok) {
 }
 
 // 5. Backup of main as it was, before the push.
-const dir = path.resolve(flag('backup-dir') || process.env.STUDIO_RELEASE_BACKUP_DIR || path.join(root, '..', 'backups'));
+const dir = path.resolve(flag('backup-dir') || path.join(root, '..', 'backups'));
 fs.mkdirSync(dir, { recursive: true });
 const bundle = path.join(dir, `${path.basename(root)}-main-${remote.slice(0, 7)}-before-${short}-${new Date().toISOString().replace(/[:.]/g, '-')}.bundle`);
 const b = git('bundle', 'create', bundle, 'origin/main');

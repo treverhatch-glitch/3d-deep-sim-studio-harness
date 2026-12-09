@@ -8,8 +8,7 @@
  * It never blocks the train: it writes one file and starts a detached worker. At most one job is queued
  * (.studio/landing-build/pending.json); a newer landing replaces it. Takes machine:heavy as kind build-clip. An adopted
  * game is built from its "tester" { build, dist }. Skipped when the game has no browser build, and with
- * STUDIO_LANDING_BUILD=off. Settings: STUDIO_BROWSER_GPU, STUDIO_LANDING_CLIP_SECONDS (15), STUDIO_LANDING_CLIP_CMD,
- * STUDIO_LANDING_CLIP_TIMEOUT_MIN.
+ * STUDIO_LANDING_BUILD=off. Settings: STUDIO_BROWSER_GPU, STUDIO_LANDING_CLIP_SECONDS (15), STUDIO_LANDING_CLIP_CMD.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -152,7 +151,7 @@ export async function runLandingJob(root, job, { env = process.env, log = (m) =>
     const seconds = Math.max(1, num(env.STUDIO_LANDING_CLIP_SECONDS, 15));
     const name = `landing-${String(job.train || 'train').replace(/[^\w-]+/g, '-').slice(0, 40)}`;
     const cmd = clipCommand(env, { seconds, name });
-    const r = spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', timeout: Math.max(1, num(env.STUDIO_LANDING_CLIP_TIMEOUT_MIN, 10)) * 60000, env: { ...process.env, ...env, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || env.STUDIO_HEAVY_HELD || '1' }, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+    const r = spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', timeout: 10 * 60000, env: { ...process.env, ...env, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || env.STUDIO_HEAVY_HELD || '1' }, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
     const text = `${r.stdout || ''}${r.stderr || ''}`;
     const file = (text.match(/Saved (\S+?\.(?:mp4|webm|jpg|png|gif))/) || [])[1] || null;
     const ok = r.status === 0 && Boolean(file);

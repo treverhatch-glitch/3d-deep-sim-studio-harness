@@ -205,7 +205,7 @@ function runGodot(project) {
   const reports = path.join(REPO_ROOT, 'qa', 'reports');
   fs.mkdirSync(reports, { recursive: true });
   const env = { ...gateEnv(), STUDIO_CONTROLS_OUT: path.join(reports, `controls-godot-${project.replace(/[^\w.-]+/g, '_')}.json`) };
-  const opts = { cwd: REPO_ROOT, encoding: 'utf8', env, timeout: Number(process.env.STUDIO_GODOT_TIMEOUT_MS || 300000), maxBuffer: 32 * 1024 * 1024, shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin) };
+  const opts = { cwd: REPO_ROOT, encoding: 'utf8', env, timeout: 300000, maxBuffer: 32 * 1024 * 1024, shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin) };
   const steps = [['--headless', '--path', project, '--import']];
   if (fs.existsSync(path.join(REPO_ROOT, project, 'tools', 'gate.gd'))) steps.push(['--headless', '--path', project, '--script', 'res://tools/gate.gd']);
   for (const args of steps) {
@@ -363,7 +363,7 @@ export async function timeoutOnlyRerun({ g, r, runOnce, log = () => {}, root = R
   const t = { ...t0, files: [...new Set(t0.files.map((f) => repoRel(f, [REPO_ROOT])))] };
   const { flakeRules, recordTimeoutFlakes } = await import('./flakes.mjs');
   const max = flakeRules(env).maxFiles;
-  if (t.files.length > max) { log(`[game-gates] ${g.id}: timeout-only red in ${t.files.length} files, more than STUDIO_FLAKE_MAX_FILES (${max}): not re-run, it stays red`); return null; }
+  if (t.files.length > max) { log(`[game-gates] ${g.id}: timeout-only red in ${t.files.length} files, more than ${max}: not re-run, it stays red`); return null; }
   const plans = t.files.map((f) => ({ f, fc: focusFor(g, [f], log) }));
   const cant = plans.find((p) => !p.fc.cmd);
   if (cant) { log(`[game-gates] ${g.id}: timeout-only red, but ${cant.f} can't be run alone (${cant.fc.why}): it stays red`); return null; }
@@ -446,8 +446,8 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
     // The timeout is scaled for load, judged once the check has its slot (harness/heavy.mjs scaledTimeout): other heavy
     // work, other game checks, a high load average. Never below STUDIO_GAME_GATE_TIMEOUT_MS (600 s), at most
     // STUDIO_GAME_GATE_TIMEOUT_MAX_FACTOR (3) times it; the value used is printed and kept in the check's row, so a
-    // real hang still fails, just later. The slow tier's base is STUDIO_SLOW_TIMEOUT_MS (60 min).
-    const baseTimeout = plan.slowTier?.run ? Number(process.env.STUDIO_SLOW_TIMEOUT_MS || 3600000) : Number(process.env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000);
+    // real hang still fails, just later. The slow tier's base is 60 min.
+    const baseTimeout = plan.slowTier?.run ? 3600000 : Number(process.env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000);
     let timing = { ms: baseTimeout, base: baseTimeout, factor: 1, why: '' };
     // Slow seeded tests ("slowTests"): the game's checks get the gate's load factor in STUDIO_TEST_TIMEOUT_SCALE (and
     // the pattern in STUDIO_SLOW_TESTS) for its test config to multiply its timeouts by (docs/ONBOARDING-A-GAME.md,

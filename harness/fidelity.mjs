@@ -51,7 +51,7 @@ export function readChecklist(file = null) {
 }
 
 /** Run every probe. Returns { reference, score, passed, scored, missing, unscored, rows, ok }. */
-export async function scoreFidelity({ file = null, timeoutMs = Number(process.env.STUDIO_FIDELITY_TIMEOUT_MS || 60000) } = {}) {
+export async function scoreFidelity({ file = null, timeoutMs = 60000 } = {}) {
   const c = readChecklist(file);
   if (!c) return { configured: false, ok: true, rows: [] };
   const { activeCartridge, loadCartridge, runScenario } = await import('./cartridge.mjs');
