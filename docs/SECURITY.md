@@ -218,6 +218,10 @@ impossible: keep keys out of agents' reach and the protected files and gates in 
   will not parse, is not proven clean and is ended the same way. A server name only counts when it matches exactly.
   `STUDIO_<ROLE>_MCP_ALLOW` (for example `STUDIO_BUILDER_MCP_ALLOW=docs-hub`) names extra servers one role may hold; they
   are not leaks. Nothing else changes: the allowed tools, the deny list and the permission mode stay as they are.
+- Tool servers by role (3.51): an optional `studio/mcp-roles.json`, `{ "builder": ["docs"], "artist": ["art"], "*":
+  ["mail"] }`, gives a clean session only the project servers its role needs: the launcher writes a filtered copy of
+  `.mcp.json` to `.studio/mcp/<role>.json` (its role's servers, the `"*"` ones and its `STUDIO_<ROLE>_MCP_ALLOW` names)
+  and launches with that. The project's `.mcp.json` is never edited. With no file every project server loads, as before.
 
 ## The gates' environment
 
