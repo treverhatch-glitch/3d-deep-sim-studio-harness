@@ -294,10 +294,20 @@ async function checkUnscoped(root) {
     const q = tm.parseNextQueue();
     const holds = hm.readHolds ? hm.readHolds() : {};
     const now = Date.now();
-    const ready = (q.backlog || []).filter((x) => x.role === 'builder' && !(hm.holdReason && hm.holdReason(x.id, q, now, holds, x.role)));
+    // 3.51 (e): a task held only for its missing lane (an engine task) is ready work waiting on that lane.
+    const laneHeld = (why) => /with no lane: a builder on it would hold the whole game/.test(String(why || ''));
+    const held = (x) => (hm.holdReason ? hm.holdReason(x.id, q, now, holds, x.role) : null);
+    const ready = (q.backlog || []).filter((x) => x.role === 'builder' && ((h) => !h || laneHeld(h))(held(x)));
     const onPurpose = (id) => (holds[id] && 'lane' in holds[id]) || events.some((e) => e.type === 'task.added' && e.task === id && e.meta?.wholeGame);
     const none = ready.filter((x) => !hm.laneOf(x.id, events, holds) && !onPurpose(x.id));
     if (!none.length) return [item('long-run/lanes', 'PASS', `${ready.length} ready builder task(s), each with a lane`)];
+    const onEngine = (x) => /^engine:/.test(String(hm.trackOf ? hm.trackOf(x.id, events) : ''));
+    const urgent = none.filter((x) => /^P[01]$/.test(String(x.priority || '')) && onEngine(x));
+    if (urgent.length) {
+      const ids = urgent.map((x) => x.id).slice(0, 10).join(', ');
+      const why = `${urgent.length} ready P0/P1 engine task(s) have no lane: ${ids}; no builder may start them, and the crew waits on them`;
+      return [item('long-run/lanes', 'FAIL', why, 'give each a lane: npm run task -- lane <ID> <folders> --by <you>')];
+    }
     return [item('long-run/lanes', 'WARN', `${none.length} ready builder task(s) have no lane: ${none.map((x) => x.id).slice(0, 10).join(', ')}${none.length > 10 ? ` and ${none.length - 10} more` : ''}; a builder on one works on the whole game, so no other builder starts beside it`, 'set each one\'s folders: npm run task -- lane <ID> <folder>[,<folder>…] (or "all" when it really needs the whole game)')];
   } catch (e) { return [item('long-run/lanes', 'INFO', `ready tasks not read (${String(e.message || e).slice(0, 120)})`)]; }
 }

@@ -211,12 +211,15 @@ setTimeout(() => process.exit(0), 50);
     const scoped = addTask('Engine work with a lane', '--track', 'engine:unity', '--lane', 'Assets/Scripts');
     const ok3 = task(['start', scoped, '--agent', 'builder-n2'], { STUDIO_ROLE: 'builder', STUDIO_LOCK_OWNER: 'builder-n2' });
     const rows = { first: [first.status, /lane/i.test(out(first))], second: second.status, asks: asks.map((e) => e.msg), scoped: ok3.status };
-    const ok = first.status !== 0 && rows.first[1] && second.status !== 0 && asks.length === 1 && asks[0].includes(`give ${id} a lane`) && ok3.status === 0;
+    const ok = first.status !== 0 && rows.first[1] && second.status !== 0 && asks.length === 1 && String(asks[0].msg).includes(`give ${id} a lane`) && ok3.status === 0;
     return [ok, JSON.stringify({ rows, first: out(first).slice(-300) })];
   });
   await guard('3.51 (e5c) the preflight\'s long-run/lanes item fails when a ready P0 or P1 engine task has no lane (fails before: WARN)', async () => {
-    const pf = await imp('harness/upgrade-preflight.mjs');
-    const items = (await pf.longRunItems(S)).filter((x) => x.id === 'long-run/lanes' || x.name === 'long-run/lanes' || JSON.stringify(x).includes('long-run/lanes'));
+    // In a child with the unit's event file (the board's events are there).
+    const r = node(['--input-type=module', '-e', `import { longRunItems } from ${u('harness/upgrade-preflight.mjs')}; console.log(JSON.stringify(await longRunItems(process.cwd())));`]);
+    let all = [];
+    try { all = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch { all = [{ raw: out(r).slice(-400) }]; }
+    const items = all.filter((x) => JSON.stringify(x).includes('long-run/lanes'));
     const it = items[0] || {};
     const st = it.status || it.level || it.result || JSON.stringify(it);
     return [/FAIL/.test(String(st)) && /T-\d+/.test(JSON.stringify(it)), JSON.stringify(items).slice(0, 600)];

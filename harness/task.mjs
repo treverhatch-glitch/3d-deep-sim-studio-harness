@@ -33,7 +33,7 @@ import { savePatch } from './wip.mjs';
 import { laneConfigWarning } from './lane-studio.mjs';
 import { overlapCheck } from './task-overlap.mjs';
 import { engineTask as engineTaskOf, engineLaunch, engineRepo, engineTarget, engineOfTrack, engineTrainVerdict as engineTrainVerdictOf, readTrack, defaultEngineTrack } from './engine-tracks.mjs';
-import { nativeEngine, webCodeNamed } from './native.mjs';
+import { nativeEngine, webCodeNamed } from './native.mjs'; import { trackGuess, addText } from './track-guess.mjs';
 /** Task types that are studio work, not a change to the game (no native-engine track by default). */
 const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'playtest']);
 import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers.mjs';
@@ -3112,6 +3112,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     // In a native-engine studio (harness/native.mjs) a builder's change goes on the engine track unless it says
     // otherwise (--track web, a lane, paths or a non-change type). A rules bug in web code is a web task.
+    const guessed = roleFlag === 'builder' && typeof flags.track !== 'string' ? trackGuess(addText(title, flags), mainRoot()) : null;
+    if (guessed) { flags.track = guessed.track; console.log(guessed.line); }
     if (roleFlag === 'builder' && typeof flags.track !== 'string' && !NON_CHANGE_TYPES.has(String(flags.type || '').toLowerCase())) {
       const wc = webCodeNamed([title, flags.scope, flags.paths, flags.lane].filter((x) => typeof x === 'string').join(' '), mainRoot());
       if (wc.web) { flags.track = 'web'; console.log(`--track not given: this task names web code (${wc.why}): web track; --track engine:${nativeEngine(mainRoot())} to override.`); }
