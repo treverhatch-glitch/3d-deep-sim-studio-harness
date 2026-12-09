@@ -260,7 +260,8 @@ r.three = engineFloor('unity', { root, env: {} });
 r.owner = engineFloor('unity', { root, env: { STUDIO_UNITY_MIN_FREE_GB: '15' } });
 r.off = engineFloor('unity', { root, env: { STUDIO_ENGINE_RAM_RUNS: '0' } });
 kinds([[0.5, 0]]);
-r.small = engineFloor('unity', { root, env: {} }).gb;
+// 3.50 (c): STUDIO_RIG_LIVE off: with it on, under 3 passed runs the measure only raises the table's figure (unit 341c covers that).
+r.small = engineFloor('unity', { root, env: { STUDIO_RIG_LIVE: 'off' } }).gb;
 r.wait = landWaitMin(root, {}, Date.now());
 fs.mkdirSync('.studio/line', { recursive: true });
 fs.writeFileSync(holdStateFile(root), JSON.stringify({ active: true, seenAt: Date.now() }));

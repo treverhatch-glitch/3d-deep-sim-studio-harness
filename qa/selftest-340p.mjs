@@ -44,6 +44,7 @@ export async function selftest340P({ dir, report, tmpRoot }) {
 
   const base = { ...process.env, ...pinnedMachine(), STUDIO_HEAVY_SLOTS: '1', STUDIO_HEAVY_WAIT_MIN: '0.5', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_MACHINE_SCAN: 'off' };
   base.STUDIO_DOOR_V2 = 'off';
+  base.STUDIO_PROVE_TEST = 'off'; // 3.50 (c): 3.4.0 made the report mode the default; this unit tests the record before it (units 340v2, 340w2 and 350c cover the prove-test record)
   const ON = { ...base, STUDIO_DOOR_V2: 'on' };
   const byName = (x = {}) => ({ test: 'rules {filter}', each: 'FullyQualifiedName~{test}', join: '|', ...x });
   let dn = 0;

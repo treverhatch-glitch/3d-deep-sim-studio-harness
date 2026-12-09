@@ -18,7 +18,8 @@ export async function selftest297C({ dir, report, tmpRoot }) {
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
   const R = path.join(tmpRoot, `297c-root-${process.pid}`);
   const u = fileUrlOf(dir);
-  const base = { ...clean, STUDIO_MAIN_ROOT: R, STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_CPU_PROBE: 'off', CI: '', NODE_OPTIONS: '' };
+  // 3.50 (c): STUDIO_RIG_LIVE off: this unit tests the land floor with 2 passed runs as before the switch (unit 341c covers it on: under 3 runs the measure only raises the table's figure).
+  const base = { ...clean, STUDIO_RIG_LIVE: 'off', STUDIO_MAIN_ROOT: R, STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_CPU_PROBE: 'off', CI: '', NODE_OPTIONS: '' };
   const wr = (rel, text) => { const f = path.join(R, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   const store = (j) => wr('.studio/engine-ram.json', JSON.stringify(j));
   let pn = 0;

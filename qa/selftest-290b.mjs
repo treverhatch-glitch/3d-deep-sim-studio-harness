@@ -432,7 +432,8 @@ console.log(JSON.stringify({ first: c.first, bad: c.focusBad || [] }));`);
     setEngines({ unity: twoGates(E, ctl) });
     parallelCmd(['parallel', 'on', '--engine', 'unity', '--by', 'producer']);
     queue(E, [['T-061', 'feat/p'], ['T-062', 'feat/pin']]);
-    const { STUDIO_HEAVY_MAX_UNITY, ...noCap } = PAR; void STUDIO_HEAVY_MAX_UNITY;
+    // 3.50 (c): STUDIO_RIG_LIVE off: with it on, an unset Unity editor cap is what fits in memory, not one (units 341c and 342g cover that).
+    const { STUDIO_HEAVY_MAX_UNITY, ...noCap0 } = PAR; void STUDIO_HEAVY_MAX_UNITY; const noCap = { ...noCap0, STUDIO_RIG_LIVE: 'off' };
     const r = probe(TRAIN, noCap);
     const st = statusOf(noCap);
     await guard('2.90 (t) parallel: on, slots for two, but the Unity editor cap left at its default of one (STUDIO_HEAVY_MAX_UNITY): one gate, and train status names the cap', () => [
