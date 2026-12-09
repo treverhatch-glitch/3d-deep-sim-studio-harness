@@ -89,6 +89,7 @@ export function bundle(m, f, { control = null } = {}) {
   const film = sheet2x2(strip, path.join(dir, 'filmstrip-2x2.png')) ? 'filmstrip-2x2.png' : null;
   const marked = f.kind === 'physics' && shotOf(m.id, n)
     && after ? markShot(shotOf(m.id, n), after, path.join(dir, 'som-debug.png')) : null;
+  if (shots.length) makeClip(shots.map((s) => path.join(dir, s)), path.join(dir, 'clip.mp4'));
   const save = [...(m.saves || [])].filter((s) => s.step < n).pop();
   if (save) fs.copyFileSync(path.join(R.runDir(m.id), save.file), path.join(dir, `repro-save${path.extname(save.file)}`));
   const doc = { finding: f, persona: m.persona, severity: f.sev, seed: m.seed, build: m.build, start: m.start, step: n, tick: f.tick,
@@ -110,7 +111,10 @@ export function watch(id, { finding = null, burst = null } = {}) {
   if (finding && !f) return { error: `No finding ${finding} in ${id}.` };
   const last = R.readSteps(id).length;
   const n = f ? Number(f.step) : last;
-  const files = burst?.length ? burst.slice(0, 4) : [n - 1, n, n + 1, n + 2].map((k) => shotOf(id, k) || shotOf(id, Math.min(n, last)));
+  const b = burst ? R.readSteps(id).filter((s) => s.burst?.length && s.n <= Math.max(n, 1) + 2).pop() : null;
+  if (burst && !b) return { error: `No burst near step ${n}: do <id> burst first (the bridge must list it).` };
+  const files = b ? b.burst.slice(0, 4).map((f) => path.join(R.runDir(id), f)) : [n - 1, n, n + 1, n + 2].map((k) => shotOf(id, k)
+    || shotOf(id, Math.min(n, last)));
   const out = path.join(R.runDir(id), 'watch', `${f ? f.fid : `step-${n}`}-2x2.png`);
   return sheet2x2(files, out) ? { file: out, paths: files.filter(Boolean) } : { error: 'No shots to show.' };
 }
@@ -119,9 +123,14 @@ export function watch(id, { finding = null, burst = null } = {}) {
 export const remarkStep = (sec, steps, fps = 2) => steps[Math.max(0, Math.min(steps.length - 1, Math.round(Number(sec) * fps)))] || null;
 
 /** A clip of the step shots (ffmpeg, when installed): the path or null. */
-export function makeClip(id, outFile, fps = 2) {
-  if (!onPath('ffmpeg')) return null;
-  const r = spawnSync('ffmpeg', ['-y', '-framerate', String(fps), '-start_number', '1', '-i', path.join(R.runDir(id), 'shots', '%d.png'),
-    '-pix_fmt', 'yuv420p', outFile], { encoding: 'utf8', windowsHide: true });
+export function makeClip(files, outFile, fps = 2) {
+  if (!files.length || !onPath('ffmpeg')) return null;
+  const list = `${outFile}.txt`;
+  const esc = (f) => path.resolve(f).split(path.sep).join('/').replace(/'/g, "'\\''");
+  fs.writeFileSync(list, [...files, files.at(-1)].map((f) => `file '${esc(f)}'\nduration ${1 / fps}`).join('\n'));
+  const r = spawnSync('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-pix_fmt',
+    'yuv420p', outFile],
+    { encoding: 'utf8', windowsHide: true });
+  try { fs.rmSync(list, { force: true }); } catch { /* a leftover list */ }
   return r.status === 0 && fs.existsSync(outFile) ? outFile : null;
 }

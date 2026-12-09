@@ -5,8 +5,8 @@
  *   npm run playthrough -- start --persona blue|red [--seed n] [--start <mode>] [--from-save <file>] [--soak] --by <agent>
  *   | do <id> <command> [--<field> <value> ...] [--expect "<what I expect>"] | note <id> "<what happened>"
  *   | finding <id> --kind <kind> --sev P0|P1|P2 --title "..." [--step n] [--next fix|investigate] [--ui-repro <step>]
- *   | end <id> | list | show <id> | scorecard | replay <id> [--to n] | watch <id> [--finding f] | mark <id> --finding f
- *   | control <id> --finding f --drop <step[,step]> | parity <id> [--ticks n] | sweep <id> | judge <id>
+ *   | end <id> | list | show <id> | scorecard | replay <id> [--to n] | watch <id> [--finding f] [--burst]
+ *   | mark <id> --finding f | control <id> --finding f --drop <step[,step]> | parity <id> [--ticks n] | sweep <id> | judge <id>
  * Exit 0 done, 1 refused or failed, 2 a usage error or a command the harness would not send.
  */
 import path from 'node:path';
@@ -80,8 +80,10 @@ export async function cli(argv) {
     case 'scorecard': return { code: 0,
       lines: scorecard().map((r) => `${r.verdict.padEnd(8)} ${r.name}: ${r.why}${r.run ? ` (${r.run})` : ''}`) };
     case 'replay': return replayRun(id, { to: flag('to') });
-    case 'watch': { const w = watch(id, { finding: flag('finding') }); return w.error ? { code: 1, lines: [w.error] } : { code: 0,
-      lines: [w.file, ...w.paths] }; }
+    case 'watch': {
+      const w = watch(id, { finding: flag('finding'), burst: argv.includes('--burst') });
+      return w.error ? { code: 1, lines: [w.error] } : { code: 0, lines: [w.file, ...w.paths] };
+    }
     case 'mark': return markCmd(id, flag('finding'));
     case 'control': return controlRun(id, { finding: flag('finding'), drop: String(flag('drop')
       || '').split(',').filter(Boolean).map(Number) });
@@ -90,8 +92,8 @@ export async function cli(argv) {
     case 'judge': return judgeRun(id);
     case 'stop': { const m = R.readManifest(id); if (m) closeSession({ box: m.box, job: m.job }, m.caps, by); return { code: 0,
       lines: ['Stopped.'] }; }
-    default: return { code: 2, lines: [fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(3,
-      8).map((l) => l.replace(/^ \*\s?/, '')).join('\n')] };
+    default: return { code: 2, lines: [fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(4,
+      10).map((l) => l.replace(/^ \*\s?/, '')).join('\n')] };
   }
 }
 

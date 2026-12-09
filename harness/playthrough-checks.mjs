@@ -95,6 +95,7 @@ function entityChecks(cfg, e, out) {
   const w = cfg.world || {};
   if (e.pos !== undefined
     && !finite3(e.pos)) return out.push(findingOf(cfg, 'not-finite', e.id, `${e.id} position is not finite`, JSON.stringify(e.pos)));
+  if (e.bounds?.finite === false) out.push(findingOf(cfg, 'not-finite', e.id, `${e.id} bounds are not finite`, 'bounds.finite is false'));
   if (!finite3(e.pos || [])) return null;
   if (Number.isFinite(w.floor)
     && e.pos[1] < w.floor) out.push(findingOf(cfg, 'under-floor', e.id, `${e.id} under the floor`, `y ${e.pos[1]} under ${w.floor}`));
@@ -120,7 +121,8 @@ export function physicsChecks(cfg, dump, track) {
     entityChecks(cfg, e, out);
     if (!finite3(e.pos || [])) continue;
     const last = track.moved[e.id];
-    const still = last && last.pos.every((v, i) => Math.abs(v - e.pos[i]) < 1e-6);
+    const still = Number.isFinite(e.moved) ? e.moved === 0 && Boolean(last) : last
+      && last.pos.every((v, i) => Math.abs(v - e.pos[i]) < 1e-6);
     if (!last || !still || e.state !== 'moving') track.moved[e.id] = { pos: e.pos, tick: dump.tick };
     const forTicks = Number.isFinite(e.stuckFor) ? e.stuckFor : still && e.state === 'moving' ? dump.tick - last.tick : 0;
     if (cfg.stuckTicks > 0
@@ -145,7 +147,7 @@ export function flowChecks(cfg, prev, cur, track) {
     if (track.paused.steps > cfg.pausedMaxSteps) out.push(findingOf(cfg, 'popup', d.pausedBy, `popup ${d.pausedBy} held the game`,
       `${track.paused.steps} steps (limit ${cfg.pausedMaxSteps})`));
   } else if (d) track.paused = null;
-  if (d && cfg.fpsFloor > 0 && Number.isFinite(d.fps)
+  if (d && cfg.fpsFloor > 0 && Number.isFinite(d.fps) && d.fps > 0
     && d.fps < cfg.fpsFloor) out.push(findingOf(cfg, 'fps-low', 'fps', 'fps under the floor', `fps ${d.fps} under ${cfg.fpsFloor}`));
   const skipped = d ? [] : ['flow'];
   if (d && d.milestones) out.push(...milestoneChecks(cfg, cur, track));

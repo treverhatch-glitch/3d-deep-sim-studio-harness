@@ -29,7 +29,7 @@ export async function judgeRun(id, deps = {}) {
   const model = judgeModel(models, id);
   const steps = R.readSteps(id).filter((s) => s.shot);
   if (!steps.length) return { code: 1, lines: ['No shots to judge.'] };
-  const clip = makeClip(id, path.join(R.runDir(id), 'clip.mp4'));
+  const clip = makeClip(steps.map((s) => path.join(R.runDir(id), s.shot)), path.join(R.runDir(id), 'clip.mp4'));
   const over = clip && fs.statSync(clip).size > cfg.judge.inlineMaxMb * 1024 * 1024;
   const every = Math.max(1, Math.ceil(steps.length / Math.max(1, cfg.judge.frames)));
   const picked = steps.filter((_, i) => i % every === 0);

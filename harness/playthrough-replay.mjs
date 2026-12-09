@@ -27,7 +27,8 @@ function playInto(s, m, cfg, steps, dir) {
   for (const st of steps) {
     const n = st.n;
     const shotPath = path.join(dir, 'shots', `${n}.png`); const dumpPath = path.join(dir, 'state', `${n}.json`);
-    const extra = st.cmd === 'dump' ? { file: dumpPath } : st.cmd === 'shot' ? { file: shotPath, ui: true } : {};
+    const extra = st.cmd === 'dump' ? { file: dumpPath } : st.cmd === 'shot' ? { file: shotPath,
+      ui: true } : st.cmd === 'burst' ? { dir: path.join(dir, 'bursts', String(n)) } : {};
     const a = send(s.box, st.cmd, { ...(st.args || {}), ...extra }, { waitSec: cfg.answerWaitSec });
     const o = observe(s.box, m.caps, { shotPath, dumpPath, waitSec: cfg.answerWaitSec });
     const cur = { n, step: { cmd: st.cmd, args: st.args, expect: st.expect }, ...o };

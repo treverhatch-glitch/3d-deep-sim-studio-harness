@@ -122,6 +122,11 @@ async function body({ dir, report, pt, start, steps, findings, boxLog, tasks, ru
   pt('blue-c', 'do', s7.id, 'wait', '--ticks', '40');
   const miss = findings(s7.id).find((f) => f.check === 'milestone');
   report('3.60 (a8): a milestone not reached inside its budget is a blocker finding naming the milestone', miss?.kind === 'blocker' && miss.object === 'firstBuilding' && /firstBuilding/.test(miss.title) && miss.step === 1, JSON.stringify(findings(s7.id)));
+  const bu = pt('blue-c', 'do', s7.id, 'burst', '--frames', '4', '--everyTicks', '5');
+  const wb = pt('blue-c', 'watch', s7.id, '--burst');
+  const bstep = steps(s7.id).find((x) => x.cmd === 'burst');
+  report('3.60 (a12): a burst is a recorded step whose frames (taken at tick steps) make the 2x2 sheet of watch --burst', bu.code === 0 && bstep?.burst?.length === 4
+    && wb.code === 0 && wb.lines.slice(1).every((p) => /bursts[\\/]2[\\/]frame-\d\.png$/.test(p)) && decodePng(fs.readFileSync(wb.lines[0])).width === 258, JSON.stringify({ bu, wb, bstep }));
   pt('blue-c', 'end', s7.id);
 
   const crashed = (part) => (e) => report(`3.60 (a): the ${part} part ran to its end`, false, String(e?.stack || e).slice(0, 1500));
@@ -163,8 +168,9 @@ async function sabotage({ dir, report, pt, start, steps, findings, boxLog, tasks
   const log = boxLog(s.id).map((l) => l.cmd);
   report('3.60 (a11): end saves before it sends quit', log.at(-1) === 'quit' && log.at(-2) === 'save', JSON.stringify(log.slice(-4)));
   const bundleOk = (f) => { try { return bundleOk0(f); } catch { return false; } };
-  const bundleOk0 = (f) => { const d = path.join(runDir(s.id), 'findings', f.fid); const b = JSON.parse(fs.readFileSync(path.join(d, 'bundle.json'), 'utf8')); const sheet = decodePng(fs.readFileSync(path.join(d, 'filmstrip-2x2.png'))); return b.severity === f.sev && b.seed === 7 && b.inputs.length >= 1 && fs.existsSync(path.join(d, 'state-after.json')) && sheet.width > 200; };
-  report('3.60 (a3): each sabotage finding has a bundle (bundle.json, states with the difference, a 2x2 filmstrip; the repro save when one is older)', Object.values(want).every((f) => f && bundleOk(f)) && fs.existsSync(path.join(runDir(s.id), 'findings', want.paid?.fid || 'x', 'repro-save.json')), e.text);
+  const bundleOk0 = (f) => { const d = path.join(runDir(s.id), 'findings', f.fid); const b = JSON.parse(fs.readFileSync(path.join(d, 'bundle.json'), 'utf8')); const sheet = decodePng(fs.readFileSync(path.join(d, 'filmstrip-2x2.png'))); return b.severity === f.sev && b.seed === 7 && b.inputs.length >= 1 && fs.existsSync(path.join(d, 'state-after.json')) && sheet.width > 200
+    && (spawnSync('ffmpeg', ['-version'], { windowsHide: true }).status !== 0 || (b.files.clip === 'clip.mp4' && fs.existsSync(path.join(d, 'clip.mp4')))); };
+  report('3.60 (a3): each sabotage finding has a bundle (bundle.json, states with the difference, a 2x2 filmstrip, clip.mp4 when ffmpeg is there; the repro save when one is older)', Object.values(want).every((f) => f && bundleOk(f)) && fs.existsSync(path.join(runDir(s.id), 'findings', want.paid?.fid || 'x', 'repro-save.json')), e.text);
   const som = path.join(runDir(s.id), 'findings', want.blocked?.fid || 'x', 'som-debug.png');
   const shot = path.join(runDir(s.id), 'shots', '5.png');
   report('3.60 (a3): a physics finding gets som-debug.png: numbered boxes from screenRect on a copy of the shot', fs.existsSync(som) && fs.existsSync(shot) && !fs.readFileSync(som).equals(fs.readFileSync(shot)), som);

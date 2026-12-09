@@ -37,6 +37,8 @@ One JSON file per request: the harness writes `<box>/in/<id>.tmp`, renames it to
 - The dump: `{ tick, clock, seed, fps, counters, money, milestones, pausedBy, overlaps, entities: [{ id, kind, state,
   pos, vel, bounds, screenRect, moved, stuckFor }] }`. Every field but `tick` is optional; a check whose field is
   missing is skipped and listed as skipped.
+  `bounds.finite: false` counts as not finite; `moved` (distance over the last ticks), when given, decides "stuck";
+  `fps: 0` means no frame was timed and is not checked.
 
 ## Playing
 
@@ -99,7 +101,8 @@ must look.
 - `control <id> --finding f --drop <step[,step]>`: from the finding's repro save, the inputs with and without the
   named steps. `proven: true` when the signal is there with them and gone without them.
 - `parity <id> [--ticks 100]`: save, run, load, run again; a difference is a blocker finding listing the fields.
-- `watch <id> [--finding f]`: the steps around a stamp as one 2x2 sheet. `mark <id> --finding f`: `som-debug.png`.
+- `watch <id> [--finding f] [--burst]`: the steps around a stamp as one 2x2 sheet; with `--burst`, the frames of the
+  nearest `do <id> burst --frames 4 --everyTicks 5` (a recorded step: frames at tick steps, so any speed gives the same). `mark <id> --finding f`: `som-debug.png`.
 - `judge <id>`: a clip of the step shots (ffmpeg when installed, kept for people) and up to `judge.frames` shots sent
   through the harness's own model route (`harness/review-ask.mjs`); the agent never holds a key. Models rotate by
   run; each remark's time is mapped to its step and dump (`judge.json`). The route carries pictures, not video.

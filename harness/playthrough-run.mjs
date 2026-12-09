@@ -91,7 +91,9 @@ function oneStep(m, cfg, track, { cmd, args, expect, by }) {
   const prev = prevStep ? { shotPath: prevStep.shot ? path.join(R.runDir(m.id), prevStep.shot) : null, dump: R.readDump(m.id,
     prevStep.n) } : null;
   const shotPath = R.shotFile(m.id, n); const dumpPath = R.dumpFile(m.id, n);
-  const a = send(m.box, cmd, cmd === 'dump' ? { file: dumpPath } : cmd === 'shot' ? { file: shotPath, ui: true } : args,
+  const burstDir = path.join(R.runDir(m.id), 'bursts', String(n));
+  const a = send(m.box, cmd, cmd === 'dump' ? { file: dumpPath } : cmd === 'shot' ? { file: shotPath,
+    ui: true } : cmd === 'burst' ? { frames: 4, everyTicks: 5, ui: true, ...args, dir: burstDir } : args,
     { waitSec: cfg.answerWaitSec });
   const o = observe(m.box, m.caps.filter((c) => !(AUTO.includes(c) && c === cmd)), { shotPath, dumpPath, waitSec: cfg.answerWaitSec });
   if (cmd === 'shot' && a.ok) o.shotPath = shotPath;
@@ -102,7 +104,9 @@ function oneStep(m, cfg, track, { cmd, args, expect, by }) {
   const { findings, skipped } = runChecks(cfg, prev, cur, track);
   const step = R.appendStep(m.id, { tick, clock, cmd, args, expect: expect
     || null, by, ok: a.ok !== false, ...(a.ok === false ? { error: a.error } : {}),
-    answer: R.digest(a), shot: o.shotPath ? `shots/${n}.png` : null, ui: R.digest(o.ui), state: R.stateDigest(o.dump), skipped });
+    answer: R.digest(a), shot: o.shotPath ? `shots/${n}.png` : null, ...(cmd === 'burst' && a.ok ? { burst: (a.files
+      || []).map((f) => path.relative(R.runDir(m.id), f).split(path.sep).join('/')) } : {}), ui: R.digest(o.ui),
+        state: R.stateDigest(o.dump), skipped });
   const made = findings.map((f) => addFinding(m, { ...f, by: 'harness' }, step));
   return { step, answer: a, made, dump: o.dump };
 }
