@@ -70,7 +70,7 @@ per gate in `studio/gates.json`: runs (the verifies it was in scope for: a lite 
 
 Diagnostics nobody reads one event at a time are counted, not logged one by one: `gate.timeout_scaled`, `machine.sample`
 and `prompt.prefix.volatile` keep a counter in `.studio/telemetry/<type>.json` and write one `<type>.summary` event per
-hour (`STUDIO_TELEMETRY_HOUR_MIN`, 60) with the count, the top keys and the last one's facts. `STUDIO_TELEMETRY=full`
+hour (60 minutes) with the count, the top keys and the last one's facts. `STUDIO_TELEMETRY=full`
 writes every occurrence again, for debugging.
 
 2.79.1 trims more (the crew's 2.79.0 run: `agent.heartbeat` was 26% of 3,349 events in 7.75 h), switching each reader first:

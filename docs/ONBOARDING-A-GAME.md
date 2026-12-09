@@ -225,7 +225,7 @@ A check with `"tier": "slow"` is skipped in verifies and trains. The slow globs 
 (comma-separated) in every verify; in the slow tier the test checks (with a `related` or `focus` command, or
 `"slowTests": true`) run with `STUDIO_TEST_ONLY` instead. `npm run gates -- --tier slow` runs it on the checkout
 (`STUDIO_GATE_TIER=slow`); the supervisor runs it on main daily at `STUDIO_SLOW_HOUR` (3), base timeout
-`STUDIO_SLOW_TIMEOUT_MS` (60 min). Each new failure is one bug task (`.studio/slow-tier.json` keeps what was filed,
+60 min. Each new failure is one bug task (`.studio/slow-tier.json` keeps what was filed,
 `.studio/slow-tier-last.log` the last run). `STUDIO_SLOW_TIER=off` puts everything back in every verify. The object form of
 `"slowTests"` only scales timeouts unless it also says `"tier": "slow"` (then its `pattern` is a slow glob).
 
@@ -268,7 +268,7 @@ releases the test: `npm run flakes -- release <test> --by <name>`.
 - Game-gates says a quarantined file is "skipped" only after checking that the config honours the variable (2.78.2): it runs
   the runner's list mode (`npx --no vitest list --filesOnly`, or `npx --no jest --listTests`, in the check's folder with its
   `--config`) without the variable and again with it, once per test config (hash of runner command, config file and
-  package.json; cached in `.studio/test-config-check.json`; each run bounded by `STUDIO_TEST_LIST_TIMEOUT_MS`, 120000). Still
+  package.json; cached in `.studio/test-config-check.json`; each run bounded by 120000 ms). Still
   listed: `WARN game:quarantine: quarantine NOT honoured by the game's test config (<file>): N quarantined tests still run`,
   and none count as skipped. Can't tell (another runner, list mode failed): "passed to the game's runner … not verified".
   `STUDIO_QUARANTINE_VERIFY=off` skips the check.

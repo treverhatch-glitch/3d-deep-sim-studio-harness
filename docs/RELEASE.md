@@ -10,7 +10,7 @@ npm run release -- 2.30.0-c --notes notes.md --title "short output, breakers, th
 2. Bumps `package.json` and `package-lock.json`, and writes the CHANGELOG entry from `--notes` (unless one is already there).
 3. Makes **one** squashed commit of the working tree on top of `origin/main`. No branches.
 4. Clones that commit fresh, installs, and runs `verify --deep` there (every required gate, including the self-test).
-5. Bundles `origin/main` as it was (before this release) into the backup folder (`--backup-dir`, `STUDIO_RELEASE_BACKUP_DIR`,
+5. Bundles `origin/main` as it was (before this release) into the backup folder (`--backup-dir`,
    default `../backups`) and verifies the bundle.
 6. Pushes to `main`. Never forced: if main moved, it stops and you rebase.
 7. Waits for CI on that commit. A failed job is re-run once (known flaky timing checks); both results are reported.
@@ -145,7 +145,7 @@ node can't run, so use the line above there.) The guard finds the studio by git 
 0. **Preflight (2.73.0):** `npm run upgrade -- --preflight [--ref <ref>] [--json]` (older studio: `node
    .studio/upgrade-guard.mjs --preflight --ref <ref>`; the guard takes its helper from the ref). Read-only. One line per item,
    PASS / WARN / FAIL / INFO, a `Fix:` line under each WARN and FAIL, exit 1 on any FAIL. Items: node against the ref's
-   `engines`; git (`STUDIO_PREFLIGHT_MIN_GIT`, default 2.34); the main checkout (on a branch, nothing in progress, the ref
+   `engines`; git (2.34 or newer); the main checkout (on a branch, nothing in progress, the ref
    resolves); the board committed (stash entries with board rows: WARN); the owner key committed
    (`studio/keys/owner-ed25519.pub.pem`; FAIL without it; WARN when the private key is on this machine); the protected check's
    signatures; disk from the machine scan (FAIL under `STUDIO_DISK_MIN_FREE_GB`) and memory headroom (WARN under
@@ -173,7 +173,7 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    `git add` / `git commit` to run. `--snapshot` also copies them to `.studio/board-snapshots/<time>/`.
    2.86: `--merge` (step 4) does this commit itself ("board: snapshot before harness upgrade"), through the hooks, holding
    the board lock, so a running supervisor can't change the board between that commit and the merge; never commit the
-   board with `--no-verify`. It waits up to `STUDIO_UPGRADE_LOCK_WAIT_MS` (120000) for the board lock.
+   board with `--no-verify`. It waits up to 120000 ms for the board lock.
 3. Other uncommitted work: commit it on a branch, or set it aside with a named stash
    (`git stash push -u -m "<unique-tag>" -- <paths>`) that leaves `studio/` out. Never `git stash` the whole checkout.
 4. **Merge:** `npm run upgrade -- --merge <ref> --by <you>`. **Not during a train (2.96):** it refuses while a web or engine train runs (a train loads some modules late, so it would run half of each version), saying which train and since when; `--during-train --why "<reason>"` takes the update anyway (3.3: the reason and the trains are recorded in the `upgrade.merged` event). 2.97: a `<remote>/<branch>` is fetched from its remote first, and the merge says what it takes (short id, date,
@@ -349,9 +349,8 @@ to the message>"`; the record keeps the permission and who recorded it. Builders
   Refreshes and stops never count. Other tasks keep starting. `npm run task -- unblock <ID> --by <name>` (or Unblock on the
   card) clears it. `STUDIO_BREAKER=off` turns it off.
 - **The Producer on events.** The supervisor and watcher start a Producer session only after a task is done, forced or
-  tripped, or a card or ask appears; at most once per 15 min (`STUDIO_PRODUCER_MIN_MIN`) unless urgent, the wait doubling while
-  nothing changes (up to 4 h). A person starting it from the War Room is never held back. `STUDIO_PRODUCER_WAKE=always` turns
-  this off.
+  tripped, or a card or ask appears; at most once per 15 min unless urgent, the wait doubling while
+  nothing changes (up to 4 h). A person starting it from the War Room is never held back.
 - **Dependency-aware handout.** The supervisor skips a task whose `--after` prerequisite is done but still on an unmerged lane
   branch, or whose folder another agent holds, tries the next, and marks it "waiting on X" in the queue.
 - **DONE.md.** Finished tasks move to `studio/DONE.md`; `studio/NEXT.md` keeps only open work (an older NEXT.md's DONE section

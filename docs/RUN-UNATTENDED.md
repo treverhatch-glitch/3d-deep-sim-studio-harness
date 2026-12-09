@@ -62,7 +62,7 @@ npm run studio:status
     the harness knows the figure (the one `STUDIO_USAGE_WINDDOWN_PCT` reads); none when it does not.
   - The "silent since" notice (`watch.heartbeats`, docs/HEARTBEAT.md) looks back over the whole stale window by time,
     so a busy log cannot push the overseer's last event out of view. Only the watched name's own events count.
-  - `STUDIO_LANDING_GAP_H` (12): lanes wait for an engine train and nothing landed for that many hours: one
+  - Landing gap (12 hours): lanes wait for an engine train and nothing landed for that many hours: one
     `studio.landing_gap` warn event a day, with the count of queued lanes and the last landing.
   - `train status` of a running engine train says "no estimate yet (N of 3 runs recorded)" under three recorded land
     runs, and with three or more gives the median and the 90th percentile: "usually about 80 min, up to about 150".
@@ -94,8 +94,8 @@ npm run studio:status
 
 - A pass never stops the loop (2.77.1): passes never overlap, and each step (Line Producer, launch step, Director's flow,
   machine scan, Communicator, workaround pass, train daemon) is bounded. A step running past
-  `STUDIO_SUPERVISOR_STEP_SEC` (300; the launch step twice that) is reported as `supervisor.step_timeout` and the pass
-  goes on without it. A pass running past `STUDIO_SUPERVISOR_STUCK_MIN` (15) is reported once as `supervisor.pass_stuck`.
+  300 s (the launch step twice that) is reported as `supervisor.step_timeout` and the pass
+  goes on without it. A pass running past 15 minutes is reported once as `supervisor.pass_stuck`.
   `.studio/supervisor.json` counts finished `passes` and keeps each timed group's last run (`timed`).
 - Timed groups (2.80, `harness/studio-passes.mjs`): every `STUDIO_WATCH_INTERVAL` seconds (300) the watch pass, the retro,
   the learn pass and the Director's daily ping (0 turns off the watch pass only; the others are then checked
@@ -122,7 +122,7 @@ npm run studio:status
 
 - **Machine scan** (2.68.0): `npm run machine` (`--json`, `--cached`; `harness/machine.mjs`) reads OS, cores, RAM (and on
   Windows commit charge), GPUs with VRAM and busy (nvidia-smi; macOS system_profiler), the studio's disk, power source and the
-  top 10 processes by memory (names only). Each probe has a timeout (`STUDIO_MACHINE_PROBE_TIMEOUT_MS`, 15000) and fails soft.
+  top 10 processes by memory (names only). Each probe has a timeout (15000 ms) and fails soft.
   It writes `.studio/machine.json`; `STUDIO_MACHINE_SCAN=off` turns it all off. The supervisor samples it every
   `STUDIO_MACHINE_SAMPLE_S` (300) into a `machine.sample` event and `.studio/machine-history.jsonl` (kept under
   `STUDIO_MACHINE_HISTORY_KB`, 256). `status --brief` and `npm run lanes` show "Machine: RAM 26/32 GB (commit 55/60), CPU 32%,
@@ -136,11 +136,10 @@ npm run studio:status
   new engine worktree and no new lane copy, saying why in its line (a harness reason, not the task's); `off` turns it off.
 - **Temp-file janitor** (`npm run janitor`, `harness/janitor.mjs`): a dry run by default; `--yes` deletes only the harness's
   own temporary files: train scratch copies of a train no longer running, `.studio/tmp` entries older than
-  `STUDIO_JANITOR_TMP_H` (24) h, train logs beyond the newest `STUDIO_JANITOR_KEEP_LOGS` (40) or `STUDIO_JANITOR_LOGS_MB`
-  (200), temp folders marked `.studio-temp.json` (system temp or `STUDIO_JANITOR_TMPDIR`) once old with their process gone,
+  24 h, train logs beyond the newest `STUDIO_JANITOR_KEEP_LOGS` (40) or 200 MB, temp folders marked `.studio-temp.json` (system temp or `STUDIO_JANITOR_TMPDIR`) once old with their process gone,
   and the oldest cache entries while `.studio/unity-cache` and `.studio/assets/library` exceed `STUDIO_CACHE_MAX_GB` (20).
   It never deletes a lane copy with commits not on main, uncommitted changes, a running session or a held or parked task. One
-  `janitor.run` event. After each train or verify job it runs `--yes` itself, at most every `STUDIO_JANITOR_EVERY_MIN` (30)
+  `janitor.run` event. After each train or verify job it runs `--yes` itself, at most every 30
   minutes (never lanes); `STUDIO_JANITOR=off` turns that off. `janitorEstimate()` feeds the disk-low line.
   - 3.30: with the disk under its floor (`STUDIO_DISK_MIN_FREE_GB`) the default run (no `--lanes`) also removes engine lane
     copies that are provably safe, oldest first, only as many as bring the disk back over the floor plus 5 GB: its task
@@ -175,7 +174,7 @@ npm run studio:status
   - Landed engine passes (2.79.1): `--yes` also removes an engine pass's worktree (`.lanes/engine/<task>`) once the engine
     train's `landed` event names its task, when clean and no session is on it (`janitor.engine_pass`; the branch stays). In
     the system temp folder it removes orphan copies named with a harness prefix (`studio-build-`) or one in
-    `STUDIO_JANITOR_TEMP_PREFIXES` (comma list), untouched for `STUDIO_JANITOR_ORPHAN_H` (2) h, with no live owner process.
+    `STUDIO_JANITOR_TEMP_PREFIXES` (comma list), untouched for 2 h, with no live owner process.
   - Idle lane copies (2.79): the automatic run also removes the worktree of a lane idle for `STUDIO_LANE_IDLE_HOURS` (4; `0` or
     `off`: never): session ended, task not queued for a train, held or parked, nobody working in it, no uncommitted change,
     no commit not on main. The branch is kept. `npm run lanes -- prune --idle <hours> [--dry-run] [--by <name>]` applies the
@@ -237,12 +236,12 @@ npm run studio:status
     `disk.pass_failed` event (at most one every 24 hours). One copy that cannot be removed is kept with the error as its reason
     and the pass goes on to the next. A pass that removed nothing says `disk.short` at most once an hour (the event wakes
     whoever watches alerts, and the pass runs every 10 minutes).
-- **Orphaned gate runs** (2.78.1, `harness/gate-reaper.mjs`): each pass (at most every `STUDIO_ORPHAN_GATE_SCAN_MIN`, 10) ends
+- **Orphaned gate runs** (2.78.1, `harness/gate-reaper.mjs`): each pass (at most every 10 minutes) ends
   every `scripts/run-gates.mjs` process whose parent is gone and that is older than `STUDIO_ORPHAN_GATE_MIN` (60) minutes,
   with its whole tree, and logs `gate.orphan_ended` (pid, age, why, command line). "Parent gone": no process has its parent's
   pid, or a newer one does (Windows reuses pids), or on POSIX it was re-parented to pid 1 or an init/systemd reaper.
   `npm run verify`'s host is parentless on purpose and counts as alive while its verify record names it running (at most
-  `STUDIO_VERIFY_MAX_MIN`, 360). `STUDIO_ORPHAN_GATE_MIN=0` or `off`: never.
+  360 minutes). `STUDIO_ORPHAN_GATE_MIN=0` or `off`: never.
 
 ## When sessions fail or stop
 
@@ -265,8 +264,8 @@ npm run studio:status
     `code`, `signal`, `at`, `ranSec`); `supervisor.halted` lists `meta.causes`. On Windows a kill from outside reads as exit 1.
   - A halt stops new sessions only: merge trains for queued lanes still run (docs/WORK-ORGANIZATION.md). While halted, or
     nothing can start agents, a queued rescue's pick-up clock (`STUDIO_RESCUE_WAIT_MIN`) is stopped and the Producer told once.
-- **Stop cooldown:** `npm run agent -- stop <name>` (and Pause) keep that task from restarting for 15 minutes
-  (`STUDIO_STOP_COOLDOWN_MIN`), for the stopped role only (a stopped builder's task can't restart as a builder, but a
+- **Stop cooldown:** `npm run agent -- stop <name>` (and Pause) keep that task from restarting for 15 minutes,
+  for the stopped role only (a stopped builder's task can't restart as a builder, but a
   reviewer can; time shown in UTC). "Stop all" also stops running agents and hands their tasks back.
 - **The stall watchdog** (`harness/stall.mjs`): a session with no file write, commit or task change for `STUDIO_STALL_MIN` (15)
   minutes, or past its wall-clock cap (`STUDIO_SESSION_MAX_MIN`, 90; planning roles `STUDIO_SESSION_PLAN_MAX_MIN`, 25), is
@@ -415,8 +414,8 @@ npm run task -- holds                                         # everything that 
 
 Each supervisor pass (code only, no model) also does these.
 
-- **Crew watchdog** (`harness/crew-watch.mjs`): per role, over the last `STUDIO_CREW_WINDOW_MIN` (60) minutes, its sessions,
-  sessions with no commit, short exits (under `STUDIO_CREW_SHORT_SEC`, 180 s), tokens and tasks landed. More than
+- **Crew watchdog** (`harness/crew-watch.mjs`): per role, over the last 60 minutes, its sessions,
+  sessions with no commit, short exits (under 180 s), tokens and tasks landed. More than
   `STUDIO_CREW_MAX_SESSIONS` (6) sessions with no commit to their task and 0 landed (2.90: a session that commits a slice
   of a big unit counts as progress): the role isn't launched (running sessions go on), one `crew.unhealthy`
   event goes to the Producer with the evidence, and the digest and `npm run status -- --brief` show it. It resumes when a task
@@ -441,7 +440,7 @@ Each supervisor pass (code only, no model) also does these.
 A rescue runs on a stronger model from a different family than the ones that got stuck. The model comes from
 `STUDIO_RESCUE_MODEL`, then `STUDIO_RESCUE_MODELS` (comma-separated), then `STUDIO_TIER_TOP_MODEL`. Each step takes the first one
 from another family, not out of quota or at its spend guard, and not used by an earlier step; then the same family; then the
-launcher's own choice. `STUDIO_RESCUE_LEVELS` (default 2) sets how many rescue steps run before the task is shelved.
+launcher's own choice. Two rescue steps run before the task is shelved.
 `STUDIO_RESCUE=off` sends budget stops straight to a person.
 
 ## What the owner sees

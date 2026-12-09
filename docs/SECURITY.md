@@ -140,7 +140,7 @@ the owner's. The action names `delete` and `wipe` are refused to every stand-in.
 - A lane runs its committed `harness/` and `scripts/`: if the studio's branch changed them since the lane branched,
   `npm run verify` and the hooks check refuse and name the files (`git rebase main`). `STUDIO_LANE_HARNESS=own` runs the lane's copy.
 - A new lane copy also merges the newest branch carrying the task's commits and its protected approval
-  (`harness/lane-approvals.mjs`, newest `STUDIO_LANE_APPROVAL_SCAN` (200) branches); signatures and hashes are still checked.
+  (`harness/lane-approvals.mjs`, newest 200 branches); signatures and hashes are still checked.
 - `npm run upgrade -- --merge <ref> --by <person>` sets `STUDIO_UPGRADE_MERGE=<commit>` and `npm run upgrade -- --rollback` sets
   `STUDIO_UPGRADE_REVERT=<commit>`, for that commit only. Agents need `--permission`; workers cannot run it (docs/RELEASE.md).
 - Output too big to read fails a gate with the reason; `STUDIO_HOOKS_MAX_BUFFER` (bytes) lowers the limit, for tests.

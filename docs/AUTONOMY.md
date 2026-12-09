@@ -365,10 +365,10 @@ Each observation of a running session (the launcher's heartbeat; the watch pass 
 
 | Signal | When |
 | --- | --- |
-| `gate-loop` | the same gate failed with the same signature `STUDIO_DRIFT_SAME_FAIL` (3) times in the session's own verify runs |
-| `verify-no-diff` | `STUDIO_DRIFT_SAME_DIFF` (2) verify runs in a row with no change to its working copy (a file dated after a verify, or rewritten by one, counts as unknown) |
-| `out-of-scope` | a file it changed outside its task's lane and path claims (harness-written files and `STUDIO_DRIFT_SCOPE_ALLOW` paths are fine; a session with no lane and no claim isn't judged) |
-| `no-heartbeat` (2.65.0) | a running session has never sent a heartbeat `STUDIO_DRIFT_NOHEARTBEAT_MIN` (5) minutes after it started |
+| `gate-loop` | the same gate failed with the same signature 3 times in the session's own verify runs |
+| `verify-no-diff` | 2 verify runs in a row with no change to its working copy (a file dated after a verify, or rewritten by one, counts as unknown) |
+| `out-of-scope` | a file it changed outside its task's lane and path claims (harness-written files are fine; a session with no lane and no claim isn't judged) |
+| `no-heartbeat` (2.65.0) | a running session has never sent a heartbeat 5 minutes after it started |
 | `borrowed-commits` (2.65.0) | its lane holds commits of another **open** task's unlanded lane (shared with its lane branch or queued head, or tagged `Studio-Task: <that task>`): land that task first (`--after`) or take the commits out |
 
 Each signal is raised once per session as a `drift.check` event to the Producer. A Check never stops, kills, hands back, parks or edits
