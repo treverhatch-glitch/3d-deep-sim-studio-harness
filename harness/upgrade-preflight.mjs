@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { liveAs } from './proc-identity.mjs';
 
 const git = (args, cwd, opts = {}) => spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, windowsHide: true, ...opts });
 const out1 = (r) => (r.status === 0 ? String(r.stdout || '').trim() : '');
@@ -270,7 +271,9 @@ export function readLeftovers(root) {
   }
   return [];
 }
-const pidLive = (pid) => { const n = Number(pid); if (!Number.isInteger(n) || n <= 0) return false; try { process.kill(n, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+// 3.51 (f6): a pid counts as running only with its recorded start (proc-identity.mjs liveAs, strict): a record without
+// one, or whose number another program has taken since (its start differs), is stale.
+const pidLive = (pid, identity) => { const n = Number(pid); return Number.isInteger(n) && n > 0 && liveAs(n, identity, { strict: true }); };
 
 /** .env keys a later release made unnecessary (WARN), from harness/upgrade-leftovers.json. Values are never printed. */
 function checkLeftoverEnv(root) {
@@ -294,10 +297,20 @@ async function checkUnscoped(root) {
     const q = tm.parseNextQueue();
     const holds = hm.readHolds ? hm.readHolds() : {};
     const now = Date.now();
-    const ready = (q.backlog || []).filter((x) => x.role === 'builder' && !(hm.holdReason && hm.holdReason(x.id, q, now, holds, x.role)));
+    // 3.51 (e): a task held only for its missing lane (an engine task) is ready work waiting on that lane.
+    const laneHeld = (why) => /with no lane: a builder on it would hold the whole game/.test(String(why || ''));
+    const held = (x) => (hm.holdReason ? hm.holdReason(x.id, q, now, holds, x.role) : null);
+    const ready = (q.backlog || []).filter((x) => x.role === 'builder' && ((h) => !h || laneHeld(h))(held(x)));
     const onPurpose = (id) => (holds[id] && 'lane' in holds[id]) || events.some((e) => e.type === 'task.added' && e.task === id && e.meta?.wholeGame);
     const none = ready.filter((x) => !hm.laneOf(x.id, events, holds) && !onPurpose(x.id));
     if (!none.length) return [item('long-run/lanes', 'PASS', `${ready.length} ready builder task(s), each with a lane`)];
+    const onEngine = (x) => /^engine:/.test(String(hm.trackOf ? hm.trackOf(x.id, events) : ''));
+    const urgent = none.filter((x) => /^P[01]$/.test(String(x.priority || '')) && onEngine(x));
+    if (urgent.length) {
+      const ids = urgent.map((x) => x.id).slice(0, 10).join(', ');
+      const why = `${urgent.length} ready P0/P1 engine task(s) have no lane: ${ids}; no builder may start them, and the crew waits on them`;
+      return [item('long-run/lanes', 'FAIL', why, 'give each a lane: npm run task -- lane <ID> <folders> --by <you>')];
+    }
     return [item('long-run/lanes', 'WARN', `${none.length} ready builder task(s) have no lane: ${none.map((x) => x.id).slice(0, 10).join(', ')}${none.length > 10 ? ` and ${none.length - 10} more` : ''}; a builder on one works on the whole game, so no other builder starts beside it`, 'set each one\'s folders: npm run task -- lane <ID> <folder>[,<folder>…] (or "all" when it really needs the whole game)')];
   } catch (e) { return [item('long-run/lanes', 'INFO', `ready tasks not read (${String(e.message || e).slice(0, 120)})`)]; }
 }
@@ -328,20 +341,24 @@ function checkOldRuns(root) {
   try { names = fs.readdirSync(tdir); } catch {}
   for (const n of names) {
     const life = readJson(path.join(tdir, n, 'life.json'));
-    if (!life || life.ended || !pidLive(life.pid)) continue;
+    if (!life || life.ended || !pidLive(life.pid, life.identity)) continue;
     const before = life.harness?.tree ? life.harness.tree !== tree : since && Date.parse(life.at || 0) < since;
     if (before) old.push(`train ${life.id || n} (pid ${life.pid}${life.harness?.version ? `, harness ${life.harness.version}` : ''})`);
   }
   const vdir = path.join(root, '.studio', 'verify-running');
   let runs = [];
+  let unknown = 0;
   try { runs = fs.readdirSync(vdir).filter((f) => f.endsWith('.json') && !f.endsWith('.result.json')); } catch {}
   for (const f of runs) {
     const st = readJson(path.join(vdir, f));
     const pid = st?.hostPid || st?.pid;
-    if (!st || st.state === 'done' || !pidLive(pid)) continue;
+    const id = st?.hostPid ? st.hostIdentity : st?.identity;
+    if (st && st.state !== 'done' && pid && !id) unknown += 1;
+    if (!st || st.state === 'done' || !pidLive(pid, id)) continue;
     if (since && Date.parse(st.startedAt || 0) < since) old.push(`gate run ${st.owner || f.replace(/\.json$/, '')} (pid ${pid}, since ${String(st.startedAt || '').slice(0, 16)})`);
   }
-  if (!old.length) return [item('long-run/runs', 'PASS', 'no train or gate run from before the harness last changed is still running')];
+  const noStart = unknown ? `; ${unknown} gate run record(s) carry no process start time, so their pid was not trusted` : '';
+  if (!old.length) return [item('long-run/runs', 'PASS', `no train or gate run from before the harness last changed is still running${noStart}`)];
   return [item('long-run/runs', 'WARN', `${old.length} still running from before the harness last changed (they run the old code): ${old.slice(0, 6).join('; ')}${old.length > 6 ? ` and ${old.length - 6} more` : ''}`, 'let them finish, or stop them (npm run task -- train cancel, npm run studio:stop); the supervisor and train daemon start fresh ones on the new harness')];
 }
 

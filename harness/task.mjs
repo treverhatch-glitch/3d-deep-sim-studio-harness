@@ -33,7 +33,7 @@ import { savePatch } from './wip.mjs';
 import { laneConfigWarning } from './lane-studio.mjs';
 import { overlapCheck } from './task-overlap.mjs';
 import { engineTask as engineTaskOf, engineLaunch, engineRepo, engineTarget, engineOfTrack, engineTrainVerdict as engineTrainVerdictOf, readTrack, defaultEngineTrack } from './engine-tracks.mjs';
-import { nativeEngine, webCodeNamed } from './native.mjs';
+import { nativeEngine, webCodeNamed } from './native.mjs'; import { trackGuess, addText } from './track-guess.mjs';
 /** Task types that are studio work, not a change to the game (no native-engine track by default). */
 const NON_CHANGE_TYPES = new Set(['chore', 'study', 'research', 'review', 'docs', 'playtest']);
 import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers.mjs';
@@ -1967,7 +1967,7 @@ const ADD_EXAMPLES = [
 ];
 // 3.40 (w2): { meta: { class } } for an event whose meta was empty, {} with STUDIO_FAILURE_CLASS off.
 const classCarry = (type, meta) => { const c = classMeta(type, meta); return c.class ? { meta: c } : {}; };
-export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'done-when', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
+export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'done-when', 'effort', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
   const flags = { _: [] };
@@ -2828,6 +2828,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log(`${t.id} is held for landing by ${by}: its claim clock is stopped and no rescue is filed for it until it lands or someone runs npm run task -- unhold ${t.id} --by <name>.${was?.budget ? ' Its budget park is lifted.' : ''}${closed.length ? ` Rescues: ${closed.map((c) => `${c.id} ${c.action === 'closed' ? 'closed' : '(claimed: its claimant was told)'}`).join(', ')}.` : ''}`);
     process.exit(0);
   }
+  if (cmd === 'set') { const r = (await import('./task-tune.mjs')).setTune(arg1, flags); // 3.51 (e): a task's effort and model
+    (r.ok ? console.log : console.error)(r.message); process.exit(r.ok ? 0 : 1); }
   if (['block', 'park', 'unpark', 'lane', 'holds', 'track'].includes(cmd)) {
     const by = typeof flags.by === 'string' ? flags.by : actor();
     const all = [...q.inProgress, ...q.backlog, ...q.done];
@@ -3101,7 +3103,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       if (took.length) console.log(`A part of ${splitOf}: it takes its ${took.join(', ')}.`);
     }
     // An engine-porter task with no --track gets the studio's only engine (else refused with the list).
-    const roleFlag = flags.role || 'builder';
+    const roleFlag = flags.role || 'builder'; const tuned = (await import('./task-tune.mjs')).tuneMeta(flags);
     if (roleFlag === 'engine-porter' && typeof flags.track !== 'string') {
       const dt = defaultEngineTrack(mainRoot());
       if (dt.error) { console.error(`Not queued. ${dt.error}.`); process.exit(1); }
@@ -3110,6 +3112,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     // In a native-engine studio (harness/native.mjs) a builder's change goes on the engine track unless it says
     // otherwise (--track web, a lane, paths or a non-change type). A rules bug in web code is a web task.
+    const guessed = roleFlag === 'builder' && typeof flags.track !== 'string' ? trackGuess(addText(title, flags), mainRoot()) : null;
+    if (guessed) { flags.track = guessed.track; console.log(guessed.line); }
     if (roleFlag === 'builder' && typeof flags.track !== 'string' && !NON_CHANGE_TYPES.has(String(flags.type || '').toLowerCase())) {
       const wc = webCodeNamed([title, flags.scope, flags.paths, flags.lane].filter((x) => typeof x === 'string').join(' '), mainRoot());
       if (wc.web) { flags.track = 'web'; console.log(`--track not given: this task names web code (${wc.why}): web track; --track engine:${nativeEngine(mainRoot())} to override.`); }
@@ -3143,6 +3147,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       if (!/^pillar:\s*\S/i.test(String(flags.serves || ''))) { console.error('Not queued. --vision-fix needs --serves pillar:<name>: the pillar that is broken.'); process.exit(1); }
       if (typeof flags.why !== 'string' || flags.why.trim().length < 10) { console.error('Not queued. --vision-fix needs --why "<what is broken on screen>" (10+ characters).'); process.exit(1); }
     }
+    if (tuned.error) { console.error(`Not queued. ${tuned.error}.`); process.exit(1); } // 3.51 (e): --effort, --model
     if (typeof flags.after === 'string') {
       const bad = unknownAfter(flags.after.split(/[,\s]+/).filter(Boolean));
       if (bad) { console.error(`Not queued. ${bad}`); process.exit(1); }
@@ -3184,19 +3189,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         ...(typeof flags.asked === 'string' ? { asked: flags.asked } : {}),
         ...(flags.mechanic ? { mechanic: true } : {}),
         ...(type ? { type } : {}),
-        ...(typeof flags.why === 'string' ? { why: flags.why } : {}),
+        ...(typeof flags.why === 'string' ? { why: flags.why } : {}), ...tuned.meta,
         ...(splitOf ? { splitOf } : {}),
         ...(flags['vision-fix'] !== undefined ? { visionFix: true, visionWhy: String(flags.why).trim().slice(0, 300) } : {}),
       },
     });
-    if (created.proposed) {
-      console.log(`Proposed ${created.id} (not on the live queue yet): ${created.message}`);
-      process.exit(0);
-    }
-    if (created.error) {
-      console.error(`Not queued. ${created.message}`);
-      process.exit(1);
-    }
+    if (created.proposed) { console.log(`Proposed ${created.id} (not on the live queue yet): ${created.message}`); process.exit(0); }
+    if (created.error) { console.error(`Not queued. ${created.message}`); process.exit(1); }
     if (listItems.length && created.id && !created.duplicate) console.error(changeChecklist(created.id, 'add', listItems, { by: typeof flags.agent === 'string' ? flags.agent : actor() }).message);
     if (addNote && created.id && !created.duplicate) {
       const nr = (await import('./conductor.mjs')).addConductorNote(created.id, addNote, { by: noteBy });
@@ -3214,7 +3213,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
 
-  console.log('Usage: node harness/task.mjs [next | list | start <ID> [--model m] | pause <ID> --note "..." | impossible <ID> --why "..." | duplicate <ID> --of <T-x> --by <name> | done <ID> [--train] [--final] | add "<Title>" [--after T-x] [--checklist-file <file>] | checklist <ID> add|done|skip|list "<item>" | split <ID> --every <n> --by <name> | park|unpark|unblock <ID> | block <ID> --until <T-ID|time> | lane <ID> <folder|a.js,b.js|none> | track <ID> engine:<name>|web | after <ID> <T-x>|--remove|--set|--clear | holds | note <ID> "<ruling>" --by <name> | yes <ID> --by <dev> | drop <ID> --why "…" | reorder <ID> --to top|bottom|<n> | --before <ID>]');
+  console.log('Usage: node harness/task.mjs [next | list | start <ID> [--model m] | pause <ID> --note "..." | impossible <ID> --why "..." | duplicate <ID> --of <T-x> --by <name> | done <ID> [--train] [--final] | add "<Title>" [--after T-x] [--effort low|medium|high] [--model <id>] [--checklist-file <file>] | checklist <ID> add|done|skip|list "<item>" | split <ID> --every <n> --by <name> | park|unpark|unblock <ID> | block <ID> --until <T-ID|time> | lane <ID> <folder|a.js,b.js|none> | track <ID> engine:<name>|web | set <ID> [--effort low|medium|high] [--model <id>] | after <ID> <T-x>|--remove|--set|--clear | holds | note <ID> "<ruling>" --by <name> | yes <ID> --by <dev> | drop <ID> --why "…" | reorder <ID> --to top|bottom|<n> | --before <ID>]');
 }
 
 /**

@@ -65,7 +65,8 @@ export async function selftest284M({ dir, root, report, tmpRoot }) {
     const l = String(r.stdout || '').split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(l), _out: out(r).slice(-1200) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
-  const addTask = (S, env, title) => (out(spawnSync(process.execPath, ['harness/task.mjs', 'add', title, '--role', 'builder', '--priority', 'P1', '--track', 'engine:unity', '--size', '2'], { windowsHide: true, cwd: S, encoding: 'utf8', env })).match(/\b(T-\d+)\b/) || [])[1];
+  // 3.51 (e6): an engine-track builder task needs a lane to start; its subject here is not the lane, so it names the whole game on purpose (--lane all), as before.
+  const addTask = (S, env, title) => (out(spawnSync(process.execPath, ['harness/task.mjs', 'add', title, '--role', 'builder', '--priority', 'P1', '--track', 'engine:unity', '--lane', 'all', '--size', '2'], { windowsHide: true, cwd: S, encoding: 'utf8', env })).match(/\b(T-\d+)\b/) || [])[1];
   const launchLane = (S, env, id) => probe(S, env, `const et = await import(${u(S, 'harness/engine-tracks.mjs')});
 const la = et.engineLaunch({ task: ${JSON.stringify(id)}, agent: 'bld-1', role: 'builder' });
 console.log(JSON.stringify({ dir: la?.dir || null, branch: la?.branch || null, error: la?.error || null }));`);

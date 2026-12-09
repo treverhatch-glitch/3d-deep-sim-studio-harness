@@ -162,7 +162,10 @@ Several porters finishing together land on ONE run of the land command, one trai
   the stage now with its time so far, the expected finish (about; from the recorded land runs) and, in a rules check, the
   slowest shard still running with its usual time.
 - Conflicts are found first from refs only (`git merge-tree`, no files touched): a branch conflicting with the target is
-  handed back; one conflicting only with an earlier branch waits for the next train.
+  handed back; one conflicting only with an earlier branch waits for the next train. 3.5.1: when `git merge-tree` itself
+  fails (neither merged nor a conflict), the message says its exit status, signal and error and the free disk; with no
+  exit status (git did not run) it runs once more after 2 s. A train that still cannot form its batch keeps the queue
+  and writes `task.train.<x>.merge_failed`, which the Studio Status turns into one alert for that train.
 - Pass: the target must then contain every branch (else nothing closes); every task closes.
 - Red (1) or conflict (2): prefix bisection like the web train (the land command reruns on target + first half, about log2 N
   more runs). A green prefix lands and its tasks close; the first red prefix names the culprit, handed back with the run's

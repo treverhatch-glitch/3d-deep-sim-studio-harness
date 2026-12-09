@@ -68,15 +68,37 @@ export const agentClean = (env = process.env) => { const v = String(env.STUDIO_A
 const mcpName = (n) => String(n ?? '').replace(/[^A-Za-z0-9_-]/g, '_');
 /**
  * The MCP file a clean session is given: the project's .mcp.json when it parses, else an empty one in the state folder.
- * servers: what the session may hold, the file's servers plus the role's STUDIO_<ROLE>_MCP_ALLOW names.
+ * servers: the file's servers plus the role's STUDIO_<ROLE>_MCP_ALLOW names. 3.51 (e): with studio/mcp-roles.json
+ * ({ "<role>": [..], "*": [..] }) it is a copy in the state folder (mcp/<role>.json) with only the role's, "*" and the
+ * allow-listed servers; the project's file is never written.
  */
 export function cleanMcp({ root, stateDir, role = null, env = process.env }) {
   const allow = String(env[`STUDIO_${roleKey(role)}_MCP_ALLOW`] || '').split(',').map((x) => x.trim()).filter(Boolean);
   const file = path.join(root, '.mcp.json');
-  try { const m = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers; if (m && typeof m === 'object' && !Array.isArray(m)) return { file, servers: [...Object.keys(m), ...allow] }; } catch {}
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const m = doc.mcpServers;
+    if (m && typeof m === 'object' && !Array.isArray(m)) {
+      const want = roleServers(root, role);
+      if (!want) return { file, servers: [...Object.keys(m), ...allow] };
+      const keep = Object.fromEntries(Object.entries(m).filter(([k]) => want.has(k) || allow.includes(k)));
+      const copy = path.join(stateDir, 'mcp', `${String(role || 'any').replace(/[^\w.-]/g, '_')}.json`);
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      fs.writeFileSync(copy, `${JSON.stringify({ ...doc, mcpServers: keep }, null, 2)}\n`);
+      return { file: copy, servers: [...Object.keys(keep), ...allow.filter((x) => !(x in keep))] };
+    }
+  } catch {}
   const empty = path.join(stateDir, 'mcp-empty.json');
   try { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(empty, '{"mcpServers":{}}\n'); } catch {}
   return { file: empty, servers: allow };
+}
+/** 3.51 (e): the servers studio/mcp-roles.json gives a role (its own and "*"), or null with no usable file. */
+function roleServers(root, role) {
+  let j = null;
+  try { j = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'mcp-roles.json'), 'utf8')); } catch { return null; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+  const list = (k) => (Array.isArray(j[k]) ? j[k].map(String) : []);
+  return new Set([...list(String(role || '').toLowerCase()), ...list('*')]);
 }
 /**
  * K4: what a stream-json log's first record proves: null (not there yet), { unproven } (the first record is not the init

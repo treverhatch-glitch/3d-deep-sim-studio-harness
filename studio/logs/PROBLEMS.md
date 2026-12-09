@@ -437,6 +437,22 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** With STUDIO_RETRY_SAME_TREE on, a step that lands nothing (the target's own by-name check) was run again as a complete run on the same tree.
 - **Fix:** A step that lands nothing stays by name; a unit checks it with the switch on and off.
 
+### P-489 — a merge step that failed for a reason of the machine blamed the git version, and a train sat for 12 hours · fixed (3.5.1, 351f)
+- **Evidence:** The union merge's merge-tree did not run (no exit status), the message guessed at the git version, and the train kept its queue with nobody told for 12 hours.
+- **Fix:** The merge step runs once more after 2 s; a failure names the exit status, signal, error and free disk and is marked infra; the train writes one merge_failed event and the communicator sends one fix alert.
+
+### P-490 — a failing test was read as a build fault · fixed (3.5.1, 351f)
+- **Evidence:** A failed test whose message held a build-fault word (a dotnet error line) was judged an infra fault, not a red.
+- **Fix:** The runner's own result is read first: a failed test the output names is a red; the build-fault lines count only when it reported none.
+
+### P-491 — a reused pid was counted as a live run · fixed (3.5.1, 351f)
+- **Evidence:** The preflight counted a train or gate run as running when a record's pid was alive, even if another program had taken that pid.
+- **Fix:** A record counts only with its recorded start time and a process with that pid that still has it; a record with none is not trusted and the item says how many.
+
+### P-492 — heavy stop said the slot was still held while the killed holder was only ending · fixed (3.5.1, 351f)
+- **Evidence:** stopHeavy checked at once after the kill, so a holder still on its way out was reported as still holding.
+- **Fix:** It polls up to 5 s for the killed holder to be gone before it says the slot is held.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist

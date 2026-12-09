@@ -174,7 +174,9 @@ console.log(JSON.stringify({ ended: res.ended.map((e) => ({ pid: e.pid, why: e.w
     fs.appendFileSync(path.join(S, 'harness', 'agy-stream.mjs'), '\n// a local patch\n');
     // A train still running from before the harness last changed (its process alive; another harness tree on record).
     const sleeper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
-    writeIn(S, '.studio/train/20261104-160000-1/life.json', `${JSON.stringify({ id: '20261104-160000-1', pid: sleeper.pid, by: 'train-daemon', at: '2026-11-04T16:00:00.000Z', lanes: [], ended: null, harness: { version: '2.77.2', tree: 'abc+def' } })}\n`);
+    // 3.51 (f6): a pid counts only with its recorded start, so the record carries the sleeper's, as a train's does.
+    const identity = (await import(pathToFileURL(path.join(S, 'harness', 'proc-identity.mjs')).href)).spawnedIdentity(sleeper.pid, process.execPath);
+    writeIn(S, '.studio/train/20261104-160000-1/life.json', `${JSON.stringify({ id: '20261104-160000-1', pid: sleeper.pid, identity, by: 'train-daemon', at: '2026-11-04T16:00:00.000Z', lanes: [], ended: null, harness: { version: '2.77.2', tree: 'abc+def' } })}\n`);
     const r = node(S, ['harness/upgrade-guard.mjs', '--preflight', '--json'], env);
     try { sleeper.kill('SIGKILL'); } catch {}
     let j = null; try { j = JSON.parse(r.stdout); } catch {}

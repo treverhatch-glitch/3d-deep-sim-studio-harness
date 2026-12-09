@@ -630,7 +630,7 @@ export async function supervise(opts, state, now = Date.now()) {
   const started = [];
   let ram = null;
   let disk = null;
-  let copyGbStarted = 0; // GB the engine copies started in this pass will need
+  let copyGbStarted = 0; let copiesStarted = 0; // the engine copies started in this pass: GB they will need, how many
   // 2.86 (f): would starting this group make a new lane copy or a new engine worktree? (the disk stop above the start)
   const needsNewCopy = async (g) => {
     try {
@@ -770,9 +770,9 @@ export async function supervise(opts, state, now = Date.now()) {
     // from the newest one) would leave free disk under the same floor.
     disk ||= (await import('./machine.mjs')).diskStop({});
     if (await needsNewCopy(g)) {
-      const no = disk.stop ? { why: disk.why } : await (await import('./lane-disk.mjs')).newCopyRefusal({ task: g.tasks[0]?.id, role: g.role, plusGb: copyGbStarted }).catch(() => null);
+      const no = disk.stop ? { why: disk.why } : await (await import('./lane-disk.mjs')).newCopyRefusal({ task: g.tasks[0]?.id, role: g.role, plusGb: copyGbStarted, copies: copiesStarted + 1 }).catch(() => null);
       if (no?.why) { why.push(`${g.tasks[0]?.id}: ${no.why}`); continue; }
-      if (no?.gb) copyGbStarted += no.gb;
+      if (no?.gb) { copyGbStarted += no.gb; copiesStarted += 1; }
     }
     const agent = kind ? (kind === 'api' ? poolFree.shift() : nextAgentName(g.role, opts.prefix || 's')) : !vx && poolMode ? poolMode.free.shift() : nextAgentName(g.role, opts.prefix || 's');
     if (!agent) break;

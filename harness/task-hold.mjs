@@ -27,7 +27,7 @@ import { clock as utcHm, holdWhy } from './train-hold.mjs';
 import { engineTask, engineTarget, engineRepo } from './engine-tracks.mjs';
 import { listLocks, release } from './lock.mjs';
 import { pinnedTask } from './task-pin.mjs';
-import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
+import { noLaneHold } from './track-guess.mjs'; import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
 
 export const HOLDS_FILE = path.join(REPO_ROOT, 'studio', 'task-holds.json');
 export const STOP_COOLDOWN_MIN = () => Number(process.env.STUDIO_STOP_COOLDOWN_MIN ?? 15);
@@ -359,6 +359,7 @@ export function holdReason(taskId, q, now = Date.now(), holds = readHolds(), rol
   // 2.60.1 (B-39): a rescue for a lane that is held or queued for the train would send a builder into mid-integration work.
   const rt = q ? [...(q.backlog || []), ...(q.inProgress || [])].find((x) => x.id === taskId) : null;
   if (rt?.role === OUTSIDE_ROLE) return OUTSIDE_HOLD; // 3.10 (p): outside work starts no session (harness/outside.mjs)
+  { const nl = rt && noLaneHold(rt, { role, q, holds, laneOf, trackOf }); if (nl) return nl; } // 3.51 (e): no lane on an engine track
   const stuck = rt && !q.inProgress?.some((x) => x.id === taskId) ? (String(rt.title || '').match(/^Rescue:\s*(T-\d+)\b/) || [])[1] : null;
   if (stuck) {
     const hl = heldForLanding(stuck, { holds });
@@ -369,8 +370,7 @@ export function holdReason(taskId, q, now = Date.now(), holds = readHolds(), rol
   // 2.98 (c): a task split into parts (task split) starts no session; it closes by itself when its parts are done.
   const parts = q && !q.inProgress?.some((x) => x.id === taskId) ? (holds[taskId]?.split?.children || []).filter((c) => !(q.done || []).some((t) => t.id === c)) : [];
   if (parts.length) return `it is split into ${parts.join(', ')}: work on those; it closes by itself when they are done`;
-  // 2.77.0 (P9.2): a task whose lane is queued for the merge train (checked, maybe released) doesn't start again: a new
-  // session would fork its lane and re-queue it (builder-p77a on T-134). Work in progress (its claim) carries on.
+  // 2.77.0 (P9.2): a task whose lane is queued for the merge train doesn't start again (a new session would fork it).
   if (!q?.inProgress?.some((x) => x.id === taskId)) {
     const tq = heldForLanding(taskId, { holds: {} });
     if (tq?.via === 'train' && tq.engine) return `${tq.why}: it counts as in progress until that train lands it or hands it back (npm run task -- train status --engine ${tq.engine})`;
