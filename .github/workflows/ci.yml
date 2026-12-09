@@ -53,6 +53,9 @@ jobs:
       # 2.86: no name used and defined nowhere (a ReferenceError waiting in a branch few runs take).
       - name: No name that is used and defined nowhere
         run: node scripts/check-names.mjs
+      # 3.5: the harness's own files and functions may not grow past docs/harness-size-baseline.json.
+      - name: The harness's own size ratchet
+        run: node scripts/check-harness-size.mjs
       # 3.3: the event names scripts/baseline.py reads are still emitted.
       - name: The event names the baseline script reads
         run: node scripts/check-event-names.mjs
