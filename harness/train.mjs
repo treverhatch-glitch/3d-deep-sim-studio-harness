@@ -229,14 +229,14 @@ function checkCancel(root, id) {
 // ---- one train at a time ------------------------------------------------------------------------
 
 /**
- * Hold .studio/locks/train.lock while fn runs. A lock held by a dead process, or older than STUDIO_TRAIN_STALE_MIN
- * (360), is taken over. Busy past waitMs: { busy: holder } and fn doesn't run.
+ * Hold .studio/locks/train.lock while fn runs. A lock held by a dead process, or older than 360 min,
+ * is taken over. Busy past waitMs: { busy: holder } and fn doesn't run.
  */
 export async function withTrainLock(root, info, fn, { waitMs = 0, poll = 2000, log = () => {} } = {}) {
   const dir = path.join(root, '.studio', 'locks');
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'train.lock');
-  const stale = Number(process.env.STUDIO_TRAIN_STALE_MIN || 360) * 60000;
+  const stale = 360 * 60000;
   const deadline = Date.now() + waitMs;
   let told = false;
   for (;;) {
@@ -524,7 +524,7 @@ export function recordCovers(rec, { root, tree, changed, all = false, whole = nu
   }
   const recTree = rec.head && /^[0-9a-f]{40,64}$/.test(String(rec.head)) ? out(git(root, 'rev-parse', '--verify', '--quiet', `${rec.head}^{tree}`)) : '';
   const hadPaths = Array.isArray(rec.gatePaths) ? rec.gatePaths : rec.scoped ? rec.changed || [] : [];
-  return judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean: true, changed: changed?.length ? changed : null, needEngine: engineGates(changed || []).map((e) => e.project), hadEngine: engineGates(hadPaths).map((e) => e.project), relatedNow: relatedTestsOn(), maxAgeH: Number(process.env.STUDIO_DONE_REUSE_MAX_H || 24) });
+  return judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean: true, changed: changed?.length ? changed : null, needEngine: engineGates(changed || []).map((e) => e.project), hadEngine: engineGates(hadPaths).map((e) => e.project), relatedNow: relatedTestsOn() });
 }
 
 /** The tracks a train's verify of this batch must cover: decideTracks over its changed files and its tasks' tracks. */
@@ -1743,7 +1743,7 @@ async function runTrainBody(opts = {}) {
       locked.chainStopped = cg.why;
       break;
     }
-    const next = await one(`${id}-${k}`, opts.lanes ? { lanes: undefined, oneLane: false, rideAlong: false } : {}, Number(process.env.STUDIO_TRAIN_STALE_MIN || 360) * 60000);
+    const next = await one(`${id}-${k}`, opts.lanes ? { lanes: undefined, oneLane: false, rideAlong: false } : {}, 360 * 60000);
     if (next?.gate) log(`[train] ${id}: the next train is not started: ${next.gate.drain || next.gate.line}`);
     if (next?.busy || next?.gate) break;
     trains.push(next.id);
@@ -2409,7 +2409,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
   let sc = null;
   activeLanes.set(String(id), () => ready.map((l) => l.task).filter((t) => !res.dropped.some((d) => d.task === t) && !res.landed.includes(t)));
   try {
-    for (let attempt = 0; attempt < Number(process.env.STUDIO_TRAIN_TRIES || 3); attempt += 1) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       const tip = out(git(root, 'rev-parse', `refs/heads/${main}`));
       if (!sc) {
         sc = makeScratch(root, id, tip);
@@ -2961,8 +2961,8 @@ export function mainNonCodeCommits(root, tip, now, ctx) {
   if (git(root, 'merge-base', '--is-ancestor', tip, now).status !== 0) return { ok: false, why: `the new ${now.slice(0, 8)} doesn't descend from ${tip.slice(0, 8)}` };
   const shas = out(git(root, 'rev-list', '--reverse', `${tip}..${now}`)).split('\n').filter(Boolean);
   if (!shas.length) return { ok: false, why: 'no new commit' };
-  const max = Number(process.env.STUDIO_TRAIN_LAND_OVER_NONCODE_MAX || 200);
-  if (shas.length > max) return { ok: false, why: `${shas.length} new commits (more than STUDIO_TRAIN_LAND_OVER_NONCODE_MAX=${max})` };
+  const max = 200;
+  if (shas.length > max) return { ok: false, why: `${shas.length} new commits (more than ${max})` };
   const commits = [];
   const all = new Set();
   for (const sha of shas) {
@@ -3283,14 +3283,14 @@ async function nextBody({ root, log, deps, id, by, after, a0, lock, life }) {
     // (c) Wait for train A's outcome (B holds no machine claim while it waits), then land or discard.
     status(v.ok ? 'ready' : 'waiting', v.ok ? `green on train ${after}'s tree + ${names.join(', ')}; lands right after train ${after}` : `red (${v.why}); waits for train ${after}'s result`, { lanes: names.length, head: built.head, tree: built.tree, tasks: names });
     if (v.ok) L(`green on train ${after}'s tree + ${names.join(', ')}; it lands right after train ${after} if ${main} is then exactly that tree`);
-    const stale = Number(process.env.STUDIO_TRAIN_STALE_MIN || 360) * 60000;
+    const stale = 360 * 60000;
     let j = judge();
     for (const t1 = Date.now(); j.wait && Date.now() - t1 < stale; j = judge()) {
       const st = deps.stopped?.();
       if (st) return discard(`the studio was stopped (${st})`);
       sleep(nextPollMs());
     }
-    if (j.wait) return discard(`train ${after} is still running after STUDIO_TRAIN_STALE_MIN`);
+    if (j.wait) return discard(`train ${after} is still running after 360 min`);
     if (j.discard) return discard(j.discard);
     if (!v.ok) return discard(v.noCheck ? `its verify ran no check (${v.why})` : `its own verify on train ${after}'s tree was red (${v.why}; log ${v.log || '-'}): the next normal train bisects it`);
     if (j.how === 'record') L(`${main} moved past train ${after}'s tree by record files only (${(j.files || []).join(', ')}): the verify stands`);

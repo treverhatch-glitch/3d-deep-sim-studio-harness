@@ -492,7 +492,7 @@ export function forgetLanded(taskId, branch, root = mainRoot()) {
  * Task done in a lane copy: the work must be committed; it is rebased on the studio's branch, which then fast-forwards.
  * Returns null (not a lane copy), { ok: true, merged } or { ok: false, message }. After a clean rebase checks re-run
  * only if incoming changes touch this lane's gate scope (.studio/gate-pass/<task>.json; STUDIO_GATE_CHANGED). Only the
- * final check, the fast-forward and onLanded hold the land lock. STUDIO_LAND_TRIES (6) bounds rebase attempts.
+ * final check, the fast-forward and onLanded hold the land lock. 6 tries bound the rebase attempts.
  */
 export function deliver(taskId, { runChecks = true, onLanded = null } = {}) {
   if (!inLaneCopy()) return null;
@@ -515,7 +515,7 @@ export function deliver(taskId, { runChecks = true, onLanded = null } = {}) {
     emitEvent({ type: 'land.stashed', agent: process.env.STUDIO_LOCK_OWNER || null, task: taskId, msg: `${taskId}: ${churn.length} engine cache or line-ending-only file(s) set aside before landing (git stash list)` });
   }
   const branch = git(REPO_ROOT, 'symbolic-ref', '--short', 'HEAD').stdout.trim();
-  const tries = Number(process.env.STUDIO_LAND_TRIES || 6);
+  const tries = 6;
   for (let attempt = 0; attempt < tries; attempt += 1) {
     const before = git(REPO_ROOT, 'merge-base', 'HEAD', main).stdout.trim();
     const tip = git(root, 'rev-parse', main).stdout.trim();
@@ -665,7 +665,7 @@ export function landFastForward(root, main, branch, { taskId = '' } = {}) {
   if (up.status !== 0) return { ok: false, message: `${main} moved while ${taskId || branch} was landing. Run task done again (it rebases).` };
   if (checkedOut) {
     let rt = null;
-    for (let i = 0; i < Number(process.env.STUDIO_LAND_SYNC_TRIES || 20); i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       rt = git(root, 'read-tree', '-m', '-u', oldTip, neu);
       if (rt.status === 0 || !/index\.lock/.test(`${rt.stderr}`)) break;
       sleepMs(500);

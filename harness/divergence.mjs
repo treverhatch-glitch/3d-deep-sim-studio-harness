@@ -365,7 +365,7 @@ export function gameReference(root, conf, env = process.env) {
  * tree and on the reference commit (a detached worktree under .studio/tmp) and compares. Returns the result (with
  * { gate }) or { error }. Never throws.
  */
-export async function gameDivergence({ root, game, conf, gate, env = process.env, timeoutMs = Number(env.STUDIO_DIVERGENCE_TIMEOUT_MS || 600000) }) {
+export async function gameDivergence({ root, game, conf, gate, env = process.env, timeoutMs = 600000 }) {
   const t0 = Date.now();
   if (!conf || typeof conf.command !== 'string' || !conf.command.trim()) return { gate, error: 'the manifest\'s "divergence" has no "command"' };
   const ref = gameReference(root, conf, env);

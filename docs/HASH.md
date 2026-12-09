@@ -116,7 +116,7 @@ one JSON object, so the harness can name the field. When the check `gate` (defau
 fails, the harness runs `command` on this tree and on the reference (the last commit of `goldens`, else the merge base
 with main, else HEAD) in a detached git worktree in the temp folder (`node_modules` linked; removed afterwards), and
 compares the lines itself. The commands run with `STUDIO_DIVERGENCE=trace` set (a game's script may read it); each is
-bounded by `STUDIO_DIVERGENCE_TIMEOUT_MS` (600000).
+bounded by 600000 ms.
 
 - JS checks: `node qa/check-golden.mjs`, `node qa/check-regressions.mjs`
 - Python: `node qa/run-python.mjs qa/test-golden.py`, `node qa/run-python.mjs tools/golden.py --check qa/golden`

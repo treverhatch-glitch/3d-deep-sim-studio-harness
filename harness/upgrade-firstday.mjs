@@ -25,7 +25,7 @@ export const CHANGED_DEFAULTS = [
   { since: '3.2', name: 'engines.<x>.targetRed (the target is checked before lanes are blamed)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.targetRed === 'past' ? 'past' : 'stop'}`).join(', ') || 'no engine' },
   { since: '3.2', name: 'engines.<x>.timeoutRetry', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.timeoutRetry === false ? 'off' : 'on'}`).join(', ') || 'no engine' },
   { since: '3.2', name: 'engines.<x>.cancelGapMin (auto-start waits after a cancel)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.cancelGapMin ?? 2} min`).join(', ') || 'no engine' },
-  { since: '3.2', name: 'STUDIO_STALE_DEP_HOURS (the stale-dependency alarm)', read: () => `${process.env.STUDIO_STALE_DEP_HOURS || 12} h` },
+  { since: '3.2', name: 'the stale-dependency alarm', read: () => '12 h' },
   { since: '3.3', name: 'engines.<x>.ownTestsRed (a red on a lane\'s own tests holds that lane; no retry, no hunt)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.ownTestsRed === 'hunt' ? 'hunt' : 'hold'}`).join(', ') || 'no engine' },
   { since: '3.3', name: 'engines.<x>.fullLandWhen (the daily full run never goes ahead of waiting lanes outside a named window)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.fullLandWhen || 'idle'}`).join(', ') || 'no engine' },
   { since: '3.3', name: 'rules.inputsWritten (an input file the land run itself rewrites is left out)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.rules?.inputsWritten === 'keep' ? 'keep' : 'ignore'}`).join(', ') || 'no engine' },

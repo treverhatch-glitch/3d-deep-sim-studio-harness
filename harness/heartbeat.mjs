@@ -57,12 +57,12 @@ function eventsSince(sinceMs) {
 
 /**
  * STUDIO_OPS_BASICS: lanes wait for an engine train (.studio/train/<engine>-queue.json) and nothing landed for
- * STUDIO_LANDING_GAP_H (12) hours: one studio.landing_gap warn event a day (again once a landing has come and gone).
+ * 12 hours: one studio.landing_gap warn event a day (again once a landing has come and gone).
  */
 function landingGap({ now, root, events, emit }) {
   const queued = [];
   try { for (const f of fs.readdirSync(path.join(root, '.studio', 'train')).filter((n) => /-queue\.json$/.test(n))) for (const q of readJson(path.join(root, '.studio', 'train', f), [])) if (q?.task) queued.push(q); } catch { /* no train */ }
-  const hours = Number(process.env.STUDIO_LANDING_GAP_H) > 0 ? Number(process.env.STUDIO_LANDING_GAP_H) : 12;
+  const hours = 12;
   const last = Math.max(0, ...landings(events, 'landed').map((l) => l.at).filter((at) => at <= now));
   const since = last || Math.min(...queued.map((q) => Date.parse(q.at) || now));
   if (!queued.length || now - since < hours * 3600000) return null;

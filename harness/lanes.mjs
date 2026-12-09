@@ -4,7 +4,7 @@
  * 1 conflict or red, 2 refused.
  *    npm run lanes [-- --json] [--full] [--no-stamps] [<task|agent|branch>]   read-only
  *    npm run lanes -- refresh <task|agent|branch|--all> --by <name> [--busy-ok] [--no-tests] [--json]
- * One row per lane copy and lane branch. --full adds ahead/behind, hook stamps (STUDIO_LANES_STAMP_MS), conflicts.
+ * One row per lane copy and lane branch. --full adds ahead/behind, hook stamps, conflicts.
  * refresh, per lane in its own copy (.lanes/<agent>): refuses when its session runs (STUDIO_LANE_LIVE_MIN), with
  * uncommitted work, or mid-merge/rebase; merges main (never a rebase); runs targeted tests; a conflict stops it with
  * `git merge --abort`. Events lanes.refresh.ok|conflict|red|refused; .studio/lanes/refresh.json. Never by a worker.
@@ -120,7 +120,7 @@ function recordedTier(entry, task, events) {
  * The lane table. Options: stamps (check hook stamps, within budgetMs in all), conflicts (merge-tree predictions).
  * Returns { main, tip, lanes: [...], notes: [] }.
  */
-export async function laneTable(root = mainRoot(), { stamps = true, conflicts = true, budgetMs = Number(process.env.STUDIO_LANES_STAMP_MS) >= 0 && String(process.env.STUDIO_LANES_STAMP_MS || '').trim() !== '' ? Number(process.env.STUDIO_LANES_STAMP_MS) : 4000, now = Date.now(), full = true, only = null, progress = null } = {}) {
+export async function laneTable(root = mainRoot(), { stamps = true, conflicts = true, budgetMs = 4000, now = Date.now(), full = true, only = null, progress = null } = {}) {
   // full = false is the cheap listing; full rows (ahead/behind, dirty, stamps, conflicts) for every lane, or for the lane `only` names.
   const main = full || only ? mainBranch(root) : (mainBranchCheap(root) || mainBranch(root));
   const tip = full || only ? out(git(root, 'rev-parse', `refs/heads/${main}`)) : (refSha(root, `refs/heads/${main}`) || out(git(root, 'rev-parse', `refs/heads/${main}`)));
@@ -202,7 +202,7 @@ export async function laneTable(root = mainRoot(), { stamps = true, conflicts = 
         r.stamps = { ok: c.ok, open: (c.open || []).length, enforced: c.enforced !== false, off: Boolean(c.off), first: c.open?.[0] ? `${c.open[0].sha.slice(0, 8)} ${c.open[0].why}`.slice(0, 160) : null };
       } catch (e) { r.stamps = { error: String(e.message || e).slice(0, 160) }; }
     }
-    if (skipped) notes.push(`hook stamps: ${skipped} lane(s) not checked within ${budgetMs} ms (STUDIO_LANES_STAMP_MS; npm run hooks -- check in the lane checks one)`);
+    if (skipped) notes.push(`hook stamps: ${skipped} lane(s) not checked within ${budgetMs} ms (npm run hooks -- check in the lane checks one)`);
   }
   // Predicted conflicts: with main (every lane both ahead and behind), and pairwise among queued lanes on shared files.
   if (conflicts && rowFull && isSha(tip)) {

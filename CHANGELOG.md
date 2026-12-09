@@ -18,7 +18,8 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 - **The visual target.** `npm run asset -- target <name>`: reference pictures from the spec and the style, approved once as a
   concept design. A stand-in provider runs until a model is named; paid pictures count in `maxPerDay` and Vertex spend.
   The second look gives numbers always, and a judge that is off until configured and never approves.
-- **Settings taken out.** (the list is added by the maintainer)
+- **Settings taken out.** 93 settings that nothing set are gone (796 names to 703). Each default stays. The list is in
+  docs/RELEASE-3.6.0.md.
 - **Faults fixed:** P-493 to P-497.
 
 ## [3.5.1] — 2026-12-09

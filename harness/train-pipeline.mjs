@@ -27,7 +27,7 @@ export const NEXT_BY = 'train-next';
 export const nextLockFile = (root) => path.join(root, '.studio', 'locks', 'train-next.lock');
 const trainLockFile = (root) => path.join(root, '.studio', 'locks', 'train.lock');
 const lifeFile = (root, id) => path.join(root, '.studio', 'train', String(id), 'life.json');
-export const staleMs = (env) => (Number(env.STUDIO_TRAIN_STALE_MIN) > 0 ? Number(env.STUDIO_TRAIN_STALE_MIN) : 360) * 60000;
+export const staleMs = () => 360 * 60000;
 
 // ---- the batch cap ------------------------------------------------------------------------------------
 
@@ -96,7 +96,7 @@ export function readTrainLock(root, { env = process.env, now = Date.now() } = {}
 
 /**
  * Take the speculative train's lock (one at a time). Returns { ok, release() } or { ok: false, holder }. A lock left
- * by a dead process (or older than STUDIO_TRAIN_STALE_MIN) is taken over.
+ * by a dead process (or older than 360 min) is taken over.
  */
 export function takeNextLock(root, info, { env = process.env } = {}) {
   const f = nextLockFile(root);

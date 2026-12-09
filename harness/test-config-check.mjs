@@ -5,8 +5,8 @@
  * verifySkip({ root, gate, varName, files }) runs the runner's list mode (vitest: `npx --no vitest list --filesOnly`,
  * jest: `npx --no jest --listTests`) without the variable and with it naming the probe files: { state: 'honoured' |
  * 'not-honoured' | 'unknown' | 'off', config, why, still }. Cached per test config in <main
- * checkout>/.studio/test-config-check.json. STUDIO_QUARANTINE_VERIFY=off: not verified. STUDIO_TEST_LIST_TIMEOUT_MS
- * (120000) bounds one list run. testCheckItems({ root }): preflight and onboarding items (PASS / WARN / FAIL / INFO):
+ * checkout>/.studio/test-config-check.json. STUDIO_QUARANTINE_VERIFY=off: not verified. 120000 ms
+ * bound one list run. testCheckItems({ root }): preflight and onboarding items (PASS / WARN / FAIL / INFO):
  * FAIL a test check with no "focus" command or single-file runner (harness/train-focus.mjs); FAIL a config that
  * doesn't drop a file named in STUDIO_TEST_QUARANTINE (or STUDIO_TEST_EXCLUDE with perf/slow tests).
  *   node harness/test-config-check.mjs [--json]   the items (npm run onboard -- --check); exit 1 on a FAIL
@@ -28,7 +28,7 @@ const q = (s) => (/^[\w./\\:-]+$/.test(s) ? s : `"${String(s).replace(/"/g, '\\"
 
 export const quarantineVerifyOn = switchOf('STUDIO_QUARANTINE_VERIFY');
 
-export const listTimeoutMs = (env = process.env) => { const n = Number(env.STUDIO_TEST_LIST_TIMEOUT_MS); return Number.isFinite(n) && n > 0 ? n : 120000; };
+export const listTimeoutMs = () => 120000;
 const CACHE = 'test-config-check.json';
 
 /**

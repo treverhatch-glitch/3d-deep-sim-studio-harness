@@ -3,18 +3,17 @@
  * The supervisor and the watcher's check-in start it only:
  *   - on an event since its last start: a task done, forced or parked by a breaker, a War Room card (an agent's ask, a
  *     Watch: task, an escalation, a question or intent card), or a task queued for it;
- *   - at most once per 15 min (STUDIO_PRODUCER_MIN_MIN), unless urgent (a P0 task for the Producer, an escalation, a
+ *   - at most once per 15 min, unless urgent (a P0 task for the Producer, an escalation, a
  *     stopped studio's cards);
  *   - when asked and nothing changed, the wait doubles (15, 30, 60 ... up to 4 h) until something does.
  * A person starting it from the War Room is never held back. State: .studio/producer-wake.json.
- * STUDIO_PRODUCER_WAKE=always turns this off.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 
 const FILE = () => path.join(STUDIO_STATE_DIR, 'producer-wake.json');
-const BASE = () => Number(process.env.STUDIO_PRODUCER_MIN_MIN ?? 15) * 60000;
+const BASE = () => 15 * 60000;
 const CAP = 4 * 3600000;
 const TRIGGER = new Set(['task.done', 'task.forced', 'task.breaker', 'agent.ask', 'watch.alert', 'route.exhausted', 'ask.opened', 'ask.created', 'intent.echo', 'supervisor.halted', 'agent.finish_refused']);
 const URGENT = new Set(['supervisor.halted']);
@@ -38,7 +37,6 @@ const isTrigger = (e) => TRIGGER.has(e.type) || (e.type === 'task.added' && /\(p
  * Read-only unless `commit` is set: then a refusal for "nothing changed" doubles the wait.
  */
 export function producerWake({ now = Date.now(), events = readRecentEvents(5000), queue = null, commit = false } = {}) {
-  if (/^always$/i.test(process.env.STUDIO_PRODUCER_WAKE || '')) return { wake: true, why: 'STUDIO_PRODUCER_WAKE=always' };
   const w = readWake();
   const since = events.filter((e) => Date.parse(e.ts) > (w.lastLaunch || 0) && isTrigger(e) && e.agent !== 'producer' && !/^prod/i.test(String(e.agent || '')));
   const urgentTask = (queue?.backlog || []).some((t) => t.role === 'producer' && t.priority === 'P0');

@@ -110,10 +110,10 @@ The studio's files are the memory, not the chat.
   (`STUDIO_SESSION_CONTEXT_FACTOR_SONNET=0.8` puts a Sonnet builder at 96k). The kickoff's refresh rule, the heartbeat's
   "passed the refresh point" and `npm run session` use the role's point (harness/session-cap.mjs `contextPoint`).
 - **A red on a different cause (2.78.1).** When a builder's verify goes red on another cause (failing gate and first
-  failing line) than its previous red in the same session, and its context is past `STUDIO_REFRESH_NEW_RED_SHARE`
-  (0.5) of its refresh point, the launcher ends the session as a refresh (`agent.refresh.new_red`). The fresh session
+  failing line) than its previous red in the same session, and its context is past
+  0.5 of its refresh point, the launcher ends the session as a refresh (`agent.refresh.new_red`). The fresh session
   starts from the hand-back, whose facts carry the failure, not from a context full of the first red.
-  `STUDIO_REFRESH_ON_NEW_RED=off` turns it off; `STUDIO_REFRESH_NEW_RED_ROLES` (`builder`) names the roles. A session
+  `STUDIO_REFRESH_ON_NEW_RED=off` turns it off; only builder sessions are refreshed. A session
   flagged mid-debug (`npm run session -- exception`) keeps going, so a long investigation still waits for its commit.
   Reviewers are always fresh sessions: no launch resumes one (no `--resume`/`--continue`), and agy's stream mode stays
   one turn for them.

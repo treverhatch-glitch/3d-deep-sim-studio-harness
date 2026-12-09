@@ -8,7 +8,7 @@
  * ETA.
  * npm run status -- --brief [--since <iso>] [--now <iso>] [--peek] [--json]
  * "Since": --since, else the last brief (.studio/brief-status.json; --peek doesn't move it), else
- * STUDIO_BRIEF_DEFAULT_MIN (30). Lists are cut ("+3 more") to fit BRIEF_MAX_WORDS (100).
+ * 30 minutes ago. Lists are cut ("+3 more") to fit BRIEF_MAX_WORDS (100).
  */
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +41,7 @@ export function boardTitles(root) {
 export async function briefFacts({ root = REPO_ROOT, since = null, now = Date.now(), events = null, env = process.env } = {}) {
   const evs = events || readRecentEvents(20000);
   const mark = readJson(BRIEF_MARK(), null);
-  const fromMs = Number.isFinite(Date.parse(since)) ? Date.parse(since) : Number.isFinite(Date.parse(mark?.at)) ? Date.parse(mark.at) : now - (Number(env.STUDIO_BRIEF_DEFAULT_MIN) > 0 ? Number(env.STUDIO_BRIEF_DEFAULT_MIN) : 30) * 60000;
+  const fromMs = Number.isFinite(Date.parse(since)) ? Date.parse(since) : Number.isFinite(Date.parse(mark?.at)) ? Date.parse(mark.at) : now - 30 * 60000;
   const inWin = (e) => { const t = Date.parse(e.ts) || 0; return t > fromMs && t <= now; };
   // Workers: launched sessions running now.
   const workers = [];

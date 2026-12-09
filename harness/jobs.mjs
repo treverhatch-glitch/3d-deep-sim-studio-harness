@@ -50,13 +50,13 @@ export function jobDone({ kind, id = null, code = null, result = null, ms = null
 
 /**
  * 2.68.0: after a train or verify job, the temp-file janitor (harness/janitor.mjs --yes --auto: the harness's own temp
- * files only, never lanes) runs on its own, at most every STUDIO_JANITOR_EVERY_MIN (30) minutes; STUDIO_JANITOR=off: never.
+ * files only, never lanes) runs on its own, at most every 30 minutes; STUDIO_JANITOR=off: never.
  * Spawned, not imported: janitor.mjs's CLI awaits modules that import this one.
  */
 export function janitorAfterJob(kind, { env = process.env } = {}) {
   try {
     if (!['train', 'verify'].includes(kind) || isOff(env.STUDIO_JANITOR)) return false;
-    const every = (Number.isFinite(Number(env.STUDIO_JANITOR_EVERY_MIN)) && String(env.STUDIO_JANITOR_EVERY_MIN ?? '').trim() !== '' ? Math.max(0, Number(env.STUDIO_JANITOR_EVERY_MIN)) : 30) * 60000;
+    const every = 30 * 60000;
     const root = env.STUDIO_MAIN_ROOT ? path.resolve(env.STUDIO_MAIN_ROOT) : path.resolve(STUDIO_STATE_DIR, '..').replace(/[\\/]\.lanes[\\/][^\\/]+$/, '');
     const stamp = path.join(root, '.studio', 'janitor-last.json');
     let last = 0;

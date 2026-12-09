@@ -20,7 +20,7 @@ import { failExit as fail, flagValueOf, nowIso as now, positionalOf } from './he
 
 const INDEX = path.join(REPO_ROOT, 'studio', 'references', 'library.json');
 export const libraryDir = () => path.resolve(REPO_ROOT, process.env.STUDIO_REFERENCE_DIR || 'references');
-const MAX_MB = () => Number(process.env.STUDIO_REFERENCE_MAX_MB || 300);
+const MAX_MB = () => 300;
 const MEDIA = /^(video|image|audio)\/|^model\/|^application\/(octet-stream|pdf|zip)/;
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'ref';
 
@@ -62,7 +62,7 @@ async function download(url, dir) {
   const len = Number(head.headers.get('content-length') || 0);
   if (len && len > MAX_MB() * 1048576) {
     head.body?.cancel?.();
-    throw new Error(`${Math.round(len / 1048576)} MB is over STUDIO_REFERENCE_MAX_MB (${MAX_MB()})`);
+    throw new Error(`${Math.round(len / 1048576)} MB is over the ${MAX_MB()} MB limit`);
   }
   const name = decodeURIComponent(new URL(url).pathname.split('/').pop() || 'download').replace(/[^\w.-]+/g, '_') || 'download';
   const buf = Buffer.from(await head.arrayBuffer());

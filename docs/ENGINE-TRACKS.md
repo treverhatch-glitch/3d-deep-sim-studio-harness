@@ -271,11 +271,11 @@ the train starts only when all of these hold:
 - no web train is running (its lock is held);
 - no other job of the same heavy kind is running (for Unity, another Unity job);
 - free RAM is at or over the engine's floor;
-- CPU is under `STUDIO_ENGINE_QUIET_CPU_PCT` (default 75);
+- CPU is under 75%;
 - no web lane is waiting for the train. There is one exception: once the engine queue has waited
   `STUDIO_ENGINE_TRAIN_MAX_WAIT_MIN` (default 120) minutes, it goes anyway, so it is never starved.
 
-The Line Producer doesn't start the same engine's train again within `STUDIO_ENGINE_TRAIN_COOLDOWN_MIN` (3) minutes.
+The Line Producer doesn't start the same engine's train again within 3 minutes.
 `STUDIO_ENGINE_TRAIN_AUTO=off`, or `"trainAuto": false` for one engine, leaves starting it to a person.
 
 **Finished work is queued by the harness (2.85).** When a session hands an engine task back with a note that says the
@@ -431,8 +431,8 @@ What a land HOLDS for others (the Line Producer's engine hold, the train-first c
 **Hardware-aware scheduling (3.41, `STUDIO_RIG_LIVE`, on by default since 3.5.0;
 `=off` is the escape hatch until it is removed).** With it on, five things change. Off, nothing does.
 - Live memory. Before a heavy job is admitted, memory is read now by a memory-only probe (the scan's own source:
-  on Windows the two memory classes, on Linux `/proc/meminfo`, on macOS `vm_stat`), bounded by `STUDIO_RIG_PROBE_MS`
-  (3000). At most one probe runs every 5 s in a process. A probe that fails or times out uses the last scan, never
+  on Windows the two memory classes, on Linux `/proc/meminfo`, on macOS `vm_stat`), bounded by 3000 ms.
+  At most one probe runs every 5 s in a process. A probe that fails or times out uses the last scan, never
   "plenty". The slot record's `mem` says which it used (`live` or `scan`, and why). Tests set the live reading
   with `STUDIO_TEST_LIVE_MEM` (`{"freeGb": 3}`, or `fail`), beside `STUDIO_TEST_MACHINE`.
 - Measured needs, one rule. A kind's need is the highest peak in its kept record. With 3 records or more that replaces
@@ -652,7 +652,7 @@ All live in `studio/game.json` `engines.<x>`, beside `land`. Each is optional; a
 | --- | --- |
 | `"preLand": "<command>"` | Run once per lane before the long land run, in a throwaway checkout of the engine repo at the lane's commit (never the land script's own worktree), with `STUDIO_LANE_COMMIT`, `STUDIO_LANE_DIR` and `STUDIO_ENGINE_REPO` set (`preLandTimeoutMin`, default 10). A non-zero exit refuses that lane BEFORE the land run: it is handed back with the command's last 8 output lines, with `cause: precheck` on the event and the hand-back (not a red land run). A command that can't run defers the lane (nobody blamed). Example, generic: `"preLand": "<your pin check>"`, a script in the engine repo that compares the lane's pinned bundle id (read from the lane's own pin file in `STUDIO_LANE_DIR`) with the one the land would use, and exits 1 printing both ids when they differ. |
 | `"laneChecks": [{ "name", "when": ["<regex>"], "run", "timeoutMin": 10, "required": true }]` | 3.10: named checks that run only on lanes that touch matching files (next to `preLand`, see "Lane checks" below). |
-| `"quickCheck": "<command>"` | The porter's own check, e.g. a compile of the sim and test assemblies without the editor. `npm run engine -- check [--engine unity] [--task <ID>]` runs it in the porter's lane copy (`.lanes/engine/<ID>`), one at a time per engine on the machine (the quick check command sees `STUDIO_ENGINE_LANE_DIR` (the lane copy it runs in) and `STUDIO_ENGINE`; lock `engine-check:<engine>`, a holder that is gone or older than `STUDIO_ENGINE_CHECK_STALE_MIN` (120) is taken over; a waiting check prints a status line; `STUDIO_ENGINE_CHECK_WAIT_MIN`, default 20). `task done` of an engine-porter task runs it and refuses on red. `quickCheckTimeoutMin` (30). With no `quickCheck` but the owner's own `"rules"` command (2.82), `task done` runs no check, and `npm run engine -- check` by hand is the rules check itself on the lane's committed work as it would land on the target: in a throwaway checkout with the rules' `inputs` copied in (never in the lane's folder), and only after the same check passed on the target; whenever it can't judge the lane it is skipped and the train's check of the batch decides. For a check at `task done`, set `quickCheck` to a compile. |
+| `"quickCheck": "<command>"` | The porter's own check, e.g. a compile of the sim and test assemblies without the editor. `npm run engine -- check [--engine unity] [--task <ID>]` runs it in the porter's lane copy (`.lanes/engine/<ID>`), one at a time per engine on the machine (the quick check command sees `STUDIO_ENGINE_LANE_DIR` (the lane copy it runs in) and `STUDIO_ENGINE`; lock `engine-check:<engine>`, a holder that is gone or older than 120 minutes is taken over; a waiting check prints a status line and waits up to 20 minutes). `task done` of an engine-porter task runs it and refuses on red. `quickCheckTimeoutMin` (30). With no `quickCheck` but the owner's own `"rules"` command (2.82), `task done` runs no check, and `npm run engine -- check` by hand is the rules check itself on the lane's committed work as it would land on the target: in a throwaway checkout with the rules' `inputs` copied in (never in the lane's folder), and only after the same check passed on the target; whenever it can't judge the lane it is skipped and the train's check of the batch decides. For a check at `task done`, set `quickCheck` to a compile. |
 | `"agentLandMin": 45` | 2.99: an agent's own land run (a worker session's `task done` without `--train`, `node harness/unity-gate.mjs --task`; never the train's, a person's, a Producer's or a Director's) stops after this many minutes with a "not run" result, not red (0 or "off": the land run's own `timeoutMin`). Only where the engine lands through a train (`target` is set); without one the agent's run is the verify and keeps `timeoutMin`. Such a run, and an agent's Unity editor run (`npm run engine:gate`, `node harness/unity.mjs gate`, `heavy.mjs run --kind unity`), does not start while the engine train runs or lanes wait for it ("the train goes first"), and a land run of a lane that adds nothing over the target is refused with the train's empty-lane words. The train is the real verify: `npm run engine -- check --task <ID>`, then `task done <ID> --train`. A person's own run is never held back: run it from a shell that is not a launched worker session. |
 | `"window": "quiet"` | Keep the quiet-window start (see above) for this engine instead of the engine slot. |
 

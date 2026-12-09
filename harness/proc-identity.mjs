@@ -5,7 +5,7 @@
  * Only the kill pays for an OS query. launch: in-process, no child process (launcher and agent start times, program name;
  * Linux also /proc ticks). listing: no child process; a number in use counts as alive; on Linux a differing /proc start
  * means dead. kill: readStarts() asks the OS once (Linux /proc; macOS ps; Windows PowerShell Get-CimInstance, with a timeout),
- * sameProcess() compares within STUDIO_PROC_START_TOLERANCE_SEC (default 3): same: kill; clearly different: don't; unreadable:
+ * sameProcess() compares within 3 s: same: kill; clearly different: don't; unreadable:
  * the caller's old rule. Test hooks: STUDIO_PROC_IDENTITY_STUB=<file.json> ({ "<pid>": <start ms> | "error" | "gone" }),
  * STUDIO_PROC_IDENTITY_DELAY_MS=<ms>, STUDIO_PROC_IDENTITY_LOG=<file> (each readStarts appends a JSON line).
  */
@@ -18,13 +18,12 @@ import { pidAlive as pidExists, sleepMs } from './fsafe.mjs';
 const STUB = process.env.STUDIO_PROC_IDENTITY_STUB || '';
 // The cheap /proc checks at launch and in listings. Off under the stub, so a Linux run takes the Windows path.
 const LINUX = process.platform === 'linux' && !STUB;
-const tolSec = Number(process.env.STUDIO_PROC_START_TOLERANCE_SEC);
-export const START_TOLERANCE_MS = (Number.isFinite(tolSec) && tolSec >= 0 ? tolSec : 3) * 1000;
+export const START_TOLERANCE_MS = 3 * 1000;
 // A start a process measured itself (Date.now() - process.uptime()) is late by the time Node took to get going, so
 // the OS's creation time may be this much earlier and still be the same process. A later process can't be: a
 // number is reused only by a program created after the recorded one.
 const SELF_SLACK_MS = 10000;
-const READ_TIMEOUT_MS = Number(process.env.STUDIO_PROC_IDENTITY_TIMEOUT_MS) || 8000;
+const READ_TIMEOUT_MS = 8000;
 const USER_HZ = 100; // /proc's clock ticks per second (sysconf(_SC_CLK_TCK); 100 on every mainstream Linux)
 
 const progName = (s) => String(s || '').trim().split(/[\\/]/).pop().slice(0, 80) || null;

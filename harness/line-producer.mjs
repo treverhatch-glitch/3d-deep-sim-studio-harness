@@ -1029,7 +1029,7 @@ export async function twinPass({ now = Date.now(), env = process.env, act = true
 /** Should engine <x>'s train start now? Pure. f carries the queue, running state, web train, heavy jobs, free RAM and CPU. { start, wait, why }. Priority: the web train > builder verifies > Unity/art > soaks. */
 export function engineWindow(f, env = process.env) {
   const L = f.label || f.engine;
-  const quietPct = num(env.STUDIO_ENGINE_QUIET_CPU_PCT, 75);
+  const quietPct = 75;
   const maxWait = num(env.STUDIO_ENGINE_TRAIN_MAX_WAIT_MIN, 120);
   const waited = f.oldestAt ? Math.round(((f.now ?? Date.now()) - Date.parse(f.oldestAt)) / 60000) : 0;
   const no = (why) => ({ start: false, wait: true, why });
@@ -1050,7 +1050,7 @@ export function engineWindow(f, env = process.env) {
   const sameKind = (f.heavy || []).filter((h) => (f.heavyKind === 'unity' ? /unity/i.test(`${h.kind || ''}`) : false) || /\btrain\b/i.test(`${h.kind || ''}`));
   if (sameKind.length) return no(`machine:heavy holds ${sameKind.map((h) => h.label || h.kind).slice(0, 2).join(', ')}`);
   if (Number.isFinite(f.freeGb) && f.floorGb > 0 && f.freeGb < f.floorGb) return no(`free RAM ${f.freeGb} GB is under the ${L} floor ${f.floorGb} GB (${f.floorFrom})`);
-  if (Number.isFinite(f.cpuBusy) && f.cpuBusy * 100 >= quietPct) return no(`CPU ${Math.round(f.cpuBusy * 100)}% busy (STUDIO_ENGINE_QUIET_CPU_PCT ${quietPct})`);
+  if (Number.isFinite(f.cpuBusy) && f.cpuBusy * 100 >= quietPct) return no(`CPU ${Math.round(f.cpuBusy * 100)}% busy (the limit is ${quietPct}%)`);
   if (f.webQueued > 0 && waited < maxWait) return no(`${f.webQueued} web lane(s) wait for the web train, which goes first (the ${L} queue waited ${waited} of ${maxWait} min: STUDIO_ENGINE_TRAIN_MAX_WAIT_MIN)`);
   return { start: true, wait: false, why: `quiet window: no web train${f.webQueued ? ` (the ${L} queue waited ${waited} min, past ${maxWait})` : ''}, ${Number.isFinite(f.freeGb) ? `${f.freeGb} GB free (floor ${f.floorGb} GB)` : 'free RAM unknown (the train waits for its floor)'}${Number.isFinite(f.cpuBusy) ? `, CPU ${Math.round(f.cpuBusy * 100)}%` : ''}; one land run ~${f.expectedMin ?? '?'} min` };
 }
@@ -1174,7 +1174,7 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
     const exp = et.expectedMinutes(t.name, { root });
     const last = starts[t.name];
     const since = last ? Math.round((now - Date.parse(last.at)) / 60000) : null;
-    const f = { engine: t.name, label: t.label, heavyKind: t.heavyKind, queued: q.length, oldestAt: q[0]?.at || null, running: Boolean(running), startedRecently: since !== null && since < num(env.STUDIO_ENGINE_TRAIN_COOLDOWN_MIN, 3) ? Math.max(0, since) : 0, auto: autoOn && t.trainAuto && (ea.on || ea.source !== 'file'), webTrain, webQueued: webQ.length, heavy, freeGb: Number.isFinite(rb?.freeGb) ? rb.freeGb : Number.isFinite(rig?.freeRamGb) ? rig.freeRamGb : null, floorGb: floor.gb, floorFrom: floor.from, cpuBusy, expectedMin: exp.minutes, now, drain, trial: trialPause(root, t.name) };
+    const f = { engine: t.name, label: t.label, heavyKind: t.heavyKind, queued: q.length, oldestAt: q[0]?.at || null, running: Boolean(running), startedRecently: since !== null && since < 3 ? Math.max(0, since) : 0, auto: autoOn && t.trainAuto && (ea.on || ea.source !== 'file'), webTrain, webQueued: webQ.length, heavy, freeGb: Number.isFinite(rb?.freeGb) ? rb.freeGb : Number.isFinite(rig?.freeRamGb) ? rig.freeRamGb : null, floorGb: floor.gb, floorFrom: floor.from, cpuBusy, expectedMin: exp.minutes, now, drain, trial: trialPause(root, t.name) };
     try {
       const hv = await import('./heavy.mjs');
       f.engineSlots = hv.engineSlotsAt(root, env);

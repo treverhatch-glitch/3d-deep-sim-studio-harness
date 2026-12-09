@@ -436,7 +436,7 @@ export function budgetStopFor({ tool = '', model = '', cmd = '', keys = [] } = {
     if (!m || !(Date.parse(m.until) > now)) continue;
     if (hit(key)) return { stopped: true, by: key, until: m.until, why: `${key} is marked out until ${m.until}: ${String(m.why || m.line || '').slice(0, 120)}` };
   }
-  const at = Number(env.STUDIO_SPEND_GUARD_AT ?? 0.95);
+  const at = 0.95;
   const credit = readJson(path.join(STUDIO_STATE_DIR, 'credit.json'), {});
   for (const [key, c] of Object.entries(credit)) {
     if (!(Number(c?.guard) > 0) || Number(c.used) / Number(c.guard) < at) continue;

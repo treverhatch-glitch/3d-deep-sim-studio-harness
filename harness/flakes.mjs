@@ -3,8 +3,8 @@
  * Each failing test FILE is re-run ALONE on the same tree (run-gates --only, STUDIO_GATE_FOCUS), up to twice, and
  * labelled: real (fails alone; triage stops), seed-flake, load-flake (STUDIO_TEST_WORKERS=1), intermittent,
  * timeout-flake, load-sensitive (quiet re-run, STUDIO_FLAKE_QUIET_WAIT_MIN; never quarantined), port-collision
- * (EADDRINUSE; never quarantined). Settings: STUDIO_FLAKE_TRIAGE=off, STUDIO_FLAKE_MAX_FILES,
- * STUDIO_FLAKE_QUARANTINE_AFTER, STUDIO_FLAKE_WINDOW_DAYS, STUDIO_FLAKE_WAIT_MIN, STUDIO_FLAKE_HOLD_MIN,
+ * (EADDRINUSE; never quarantined). Settings: STUDIO_FLAKE_TRIAGE=off,
+ * STUDIO_FLAKE_QUARANTINE_AFTER, STUDIO_FLAKE_WAIT_MIN, STUDIO_FLAKE_HOLD_MIN,
  * STUDIO_FLAKE_TOGETHER=off, STUDIO_LOAD_SENSITIVE_TRUST. Labels go to .studio/flakes.jsonl. A flaky test goes on
  * studio/quarantine.json as PROPOSED; a person confirms it (`npm run flakes -- confirm <test> --by <name>`, never a
  * worker). Active entries reach game checks as STUDIO_TEST_QUARANTINE. The list silences a check: a lane changing it is
@@ -32,7 +32,7 @@ const DAY = 86400000;
 export const triageOn = switchOf('STUDIO_FLAKE_TRIAGE');
 
 export function flakeRules(env = process.env) {
-  return { after: Math.max(1, Math.floor(num(env.STUDIO_FLAKE_QUARANTINE_AFTER, 3))), days: num(env.STUDIO_FLAKE_WINDOW_DAYS, 7), maxFiles: Math.max(1, Math.floor(num(env.STUDIO_FLAKE_MAX_FILES, 5))), waitMin: num(env.STUDIO_FLAKE_WAIT_MIN, 10) };
+  return { after: Math.max(1, Math.floor(num(env.STUDIO_FLAKE_QUARANTINE_AFTER, 3))), days: 7, maxFiles: 5, waitMin: num(env.STUDIO_FLAKE_WAIT_MIN, 10) };
 }
 
 /** The labels recorded so far (newest last). */
@@ -154,7 +154,7 @@ export function readLoadSensitive(root) {
 /**
  * May this file's red alone skip the quiet wait? Yes when it is listed in .studio/load-sensitive.json and .studio/flakes.jsonl
  * has at least STUDIO_LOAD_SENSITIVE_TRUST (default 2; 0 or off: never) load-sensitive labels for it (same check) within
- * STUDIO_FLAKE_WINDOW_DAYS that a quiet machine confirmed (a trusted label never counts), and no "real" label for that file
+ * 7 days that a quiet machine confirmed (a trusted label never counts), and no "real" label for that file
  * (any check) since its first load-sensitive label. Returns { trusted, n, why }.
  */
 export function loadSensitiveTrust(root, { test, check, now = Date.now(), env = process.env } = {}) {
@@ -295,7 +295,7 @@ export function labelGroup({ check, files, runAlone, rng = null, env = process.e
 const quietWhy = (m) => `fails alone at low load while other work runs, passes alone at low load (one test worker${m > 1 ? `, with ${m - 1} other failing file(s) of its check` : ''}) on a quiet machine: it needs a quiet machine (load-sensitive)`;
 
 /**
- * After a red verify or re-check: label each failing test file (at most STUDIO_FLAKE_MAX_FILES; each once per `seen`
+ * After a red verify or re-check: label each failing test file (at most 5; each once per `seen`
  * set), record the labels, and quarantine a test flaky `after` times in the window. opts: { root, dir, text (the red
  * run's output), train, tree, runAlone, seen, now, env, log, emit, rng, together }. Returns { labels, quarantined },
  * plus real (the first file labelled real: triage stops), notRun, allPortCollision, portCollisionWait.
@@ -370,7 +370,7 @@ export function triageRed({ root, dir = root, text, train = '', tree = '', runAl
       if (r === 'stop') { stopped = true; break; }
     }
   }
-  if (!out.real && !out.notRun && pairs.length > rules.maxFiles) log(`[flakes] ${pairs.length - rules.maxFiles} more failing test file(s) not triaged (STUDIO_FLAKE_MAX_FILES ${rules.maxFiles})`);
+  if (!out.real && !out.notRun && pairs.length > rules.maxFiles) log(`[flakes] ${pairs.length - rules.maxFiles} more failing test file(s) not triaged (over ${rules.maxFiles})`);
   out.allPortCollision = out.labels.length > 0 && !out.real && !out.notRun && pairs.length <= todo.length && out.labels.length === pairs.length && out.labels.every((r) => r.label === 'port-collision');
   // Every failing file is a port collision or load-sensitive, at least one a collision (the lanes wait, see the header).
   out.portCollisionWait = out.labels.length > 0 && !out.real && !out.notRun && pairs.length <= todo.length && out.labels.length === pairs.length && out.labels.every((r) => r.label === 'port-collision' || r.label === 'load-sensitive') && out.labels.some((r) => r.label === 'port-collision');

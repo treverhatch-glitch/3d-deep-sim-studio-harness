@@ -47,4 +47,4 @@ do not point `STUDIO_HOLDOUT_DIR` inside the checkout.
 ## Settings
 
 - `STUDIO_HOLDOUT_DIR`: the folder of cases; default `<main checkout's parent>/<main checkout's folder name>-holdout`.
-- `STUDIO_HOLDOUT_TIMEOUT_MS`: how long one case may run; default `300000`.
+- A case may run up to 300000 ms.

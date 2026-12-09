@@ -3,7 +3,7 @@
  * harness/prepare-brief.mjs — cheap prepare, strong act: prepares a task brief from a bounded window of history.
  * npm run brief -- [<ID>] [--model (cheap local/free model) | --template (no model) | --force] | builder [--write]
  * 1. Gather a bounded window, never the full history: the task's last events, hand-off notes, matching lessons, the
- * newest QA result, files touched. 2. Under STUDIO_PREPARE_MIN_WORDS (500): skip the model. 3. Else a cheap local or
+ * newest QA result, files touched. 2. Under 500 words: skip the model. 3. Else a cheap local or
  * free model (or STUDIO_PREPARE_CHAIN) drafts at most 300 words: Goal, Relevant history, Known pitfalls, Files to
  * touch, Verify; with none, or --template, a script writes it. 4. The script verifies the draft (five sections, word
  * cap, files and task IDs exist); a failing draft is replaced by the script's version.
@@ -151,7 +151,7 @@ export async function prepareBrief({ taskId = null, mode = 'auto', force = false
   const task = pickTask(taskId);
   if (!task) return { ok: false, error: taskId ? `No task ${taskId}` : 'No task in progress or queued' };
   const w = gatherWindow(task);
-  const minWords = Number(process.env.STUDIO_PREPARE_MIN_WORDS || 500);
+  const minWords = 500;
   const useModel = mode === 'model' || (mode === 'auto' && process.env.STUDIO_PREPARE === 'model');
   let body = templateBrief(w);
   let by = 'a script (no model)';

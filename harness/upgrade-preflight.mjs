@@ -3,7 +3,7 @@
  * harness update.
  *
  * One line per item (PASS / WARN / FAIL / INFO), a Fix line under each WARN and FAIL; exit 1 on any FAIL. Items: node,
- * git (STUDIO_PREFLIGHT_MIN_GIT, 2.34), checkout, board, owner-key (FAIL if studio/keys/owner-ed25519.pub.pem is not
+ * git (2.34), checkout, board, owner-key (FAIL if studio/keys/owner-ed25519.pub.pem is not
  * committed), signatures (qa/protected-check.mjs), disk / ram (STUDIO_DISK_MIN_FREE_GB, STUDIO_PREFLIGHT_MIN_RAM_GB
  * 4), pull-trap (WARN), tools (STUDIO_UNITY, GODOT_BIN), webhook (STUDIO_REPORT_WEBHOOK, never printed; FAIL when .env is tracked),
  * policy (studio/policy.json, delegation.json, autonomy.json, overseer.json must parse), dotenv-identity
@@ -96,11 +96,11 @@ function checkNode(root, ref) {
 }
 
 function checkGit(env) {
-  const want = String(env.STUDIO_PREFLIGHT_MIN_GIT || '').trim() || '2.34';
+  const want = '2.34';
   const r = spawnSync('git', ['--version'], { encoding: 'utf8', windowsHide: true });
   const v = (String(r.stdout || '').match(/(\d+\.\d+(?:\.\d+)?)/) || [])[1];
   if (r.status !== 0 || !v) return item('git', 'FAIL', 'git was not found on the PATH', 'install git (git-scm.com) and open a new terminal');
-  return versionAtLeast(v, `>=${want}`) ? item('git', 'PASS', `git ${v} (needs ${want}+, STUDIO_PREFLIGHT_MIN_GIT)`) : item('git', 'FAIL', `git ${v}, older than ${want}`, `update git to ${want} or newer (git-scm.com; git update-git-for-windows on Windows)`);
+  return versionAtLeast(v, `>=${want}`) ? item('git', 'PASS', `git ${v} (needs ${want}+)`) : item('git', 'FAIL', `git ${v}, older than ${want}`, `update git to ${want} or newer (git-scm.com; git update-git-for-windows on Windows)`);
 }
 
 function checkCheckout(root, ref, deps) {

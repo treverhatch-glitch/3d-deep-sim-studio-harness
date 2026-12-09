@@ -31,7 +31,7 @@ const LOOP_MS = Number(process.env.STUDIO_SUPERVISOR_SEC || 60) * 1000;
 // 2.86: steps whose work is still running (a step past its time goes on in the background); a restart waits for none.
 let stepsRunning = 0;
 export const stepsInFlight = () => stepsRunning;
-export async function boundedStep(label, fn, { ms = num(process.env.STUDIO_SUPERVISOR_STEP_SEC, 300) * 1000, fallback, state = null, emit = emitEvent } = {}) {
+export async function boundedStep(label, fn, { ms = 300 * 1000, fallback, state = null, emit = emitEvent } = {}) {
   if (state) state.step = label;
   let timer = null;
   stepsRunning += 1;
@@ -923,9 +923,9 @@ import { ramCheck } from './ram.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { flagOf, num, parseUntil as parseWhen } from './helpers.mjs';
 
-/** Says so once per pass, as an event at most every STUDIO_RAM_NOTE_MIN (15) minutes while it stays low. */
+/** Says so once per pass, as an event at most every 15 minutes while it stays low. */
 function ramNote(ram, now) {
-  const every = Number(process.env.STUDIO_RAM_NOTE_MIN || 15) * 60000;
+  const every = 15 * 60000;
   const last = readRecentEvents(2000).filter((e) => e.type === 'supervisor.ram_low').pop();
   if (last && now - Date.parse(last.ts) < every) return;
   emitEvent({ type: 'supervisor.ram_low', agent: 'supervisor', to: 'producer', status: 'warn', msg: `Not starting agents: ${ram.why}`, meta: { freeGb: ram.freeGb, floorGb: ram.floorGb } });
@@ -1021,7 +1021,7 @@ async function main(argv) {
     await boundedStep('line-producer', () => import('./line-producer.mjs').then(({ lineProducerPass }) => lineProducerPass({})), { state }).then((lp) => { if (lp && !lp.off) state.line = { at: lp.at, mode: lp.mode, builders: lp.builders ? { running: lp.builders.running, target: lp.builders.target } : null, blocked: lp.blocked?.length || 0, error: lp.error || undefined }; }).catch(() => {});
     // A MAX SPEED boost that ran out says so once (event + Studio Status line).
     try { const mm = await import('./mode.mjs'); mm.boostExpiryPass({}); mm.enginePushExpiryPass({}); } catch {}
-    const r = await boundedStep('supervise', () => supervise(opts, state), { state, ms: num(process.env.STUDIO_SUPERVISOR_STEP_SEC, 300) * 2000, fallback: () => ({ started: [], why: ['the launch step was still running; see supervisor.step_timeout'] }) }).catch((err) => ({ started: [], why: [`error: ${err.message}`] }));
+    const r = await boundedStep('supervise', () => supervise(opts, state), { state, ms: 300 * 2000, fallback: () => ({ started: [], why: ['the launch step was still running; see supervisor.step_timeout'] }) }).catch((err) => ({ started: [], why: [`error: ${err.message}`] }));
     state.sessions += r.started.length;
     state.last = { at: new Date().toISOString(), started: r.started, why: r.why.slice(0, 6) };
     if (r.started.length) emitEvent({ type: 'supervisor.started', agent: 'supervisor', to: 'producer', msg: `Started ${r.started.join(', ')}` });
@@ -1047,7 +1047,7 @@ async function main(argv) {
     // room for a verify; never two at once, never while halted or winding down.
     if (!r.stop) await boundedStep('train-daemon', () => trainDaemonTick(state, r), { state }).catch(() => {});
     // Gate runs whose parent is gone, past STUDIO_ORPHAN_GATE_MIN, are ended with their tree (harness/gate-reaper.mjs; throttled to
-    // STUDIO_ORPHAN_GATE_SCAN_MIN).
+    // one scan in 10 minutes).
     await boundedStep('gate-reaper', () => import('./gate-reaper.mjs').then(({ reapOrphanGates }) => reapOrphanGates({ log: (m) => console.error(m) })), { state }).then((g) => { if (g && !g.skipped) state.gateReaper = { at: new Date().toISOString(), ended: (g.ended || []).map((e) => e.pid) }; }).catch(() => {});
     state.passes = (state.passes || 0) + 1; // passes finished since the start, in supervisor.json
     save();
@@ -1066,14 +1066,14 @@ async function main(argv) {
       setTimeout(() => process.exit(cc.restart === 'exit' ? cc.exitCode : 0), 300);
     }
   };
-  // The loop is set before the first pass, passes never overlap, and a pass still running after STUDIO_SUPERVISOR_STUCK_MIN (15) is
+  // The loop is set before the first pass, passes never overlap, and a pass still running after 15 minutes is
   // reported once (supervisor.pass_stuck) instead of silently stopping the studio.
   let busySince = 0;
   let stuckSaid = false;
   const loop = async () => {
     if (busySince) {
       const min = (Date.now() - busySince) / 60000;
-      if (!stuckSaid && min >= num(process.env.STUDIO_SUPERVISOR_STUCK_MIN, 15)) {
+      if (!stuckSaid && min >= 15) {
         stuckSaid = true;
         emitEvent({ type: 'supervisor.pass_stuck', agent: 'supervisor', to: 'producer', status: 'warn', msg: `A supervisor pass has run ${Math.round(min)} min (last step: ${state.step || '?'}); the next pass waits for it` });
       }
@@ -1090,9 +1090,8 @@ async function main(argv) {
 }
 
 /** Start at login: launchd on macOS, systemd --user on Linux, Task Scheduler on Windows. */
-/** The node to run at login: the one on this terminal's PATH (process.execPath may be a node bundled inside another app), unless STUDIO_NODE says otherwise. */
+/** The node to run at login: the one on this terminal's PATH (process.execPath may be a node bundled inside another app). */
 export function loginNode() {
-  if (process.env.STUDIO_NODE) return process.env.STUDIO_NODE;
   const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { windowsHide: true, encoding: 'utf8' });
   const found = (r.stdout || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean);
   return found || process.execPath;

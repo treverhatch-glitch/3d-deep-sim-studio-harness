@@ -4,7 +4,7 @@
  * A diagnostic nobody reads one event at a time (a gate timeout scaled for load, a machine sample, a prompt prefix
  * that leaks something volatile) would write one events.jsonl line per occurrence. emitSampled() counts them in
  * .studio/telemetry/<type>.json (count, top keys, the last one's facts) and writes ONE `<type>.summary` event per
- * STUDIO_TELEMETRY_HOUR_MIN (60) minutes: by the first occurrence after the hour, or by flushTelemetry() (the
+ * 60 minutes: by the first occurrence after the hour, or by flushTelemetry() (the
  * supervisor's pass), so a quiet type still reports.
  * Only types NOTHING reads per event are routed here (docs/METRICS.md "Telemetry"); hotspot.overlap, task.overlap,
  * skill.follow, watch.report and agent.heartbeat are read by plan-waves, next-board, scorecard, retro and metrics, so
@@ -37,7 +37,7 @@ function summaryEvent(type, c, now) {
 export function flushTelemetry({ env = process.env, now = Date.now(), emit = emitEvent, all = false } = {}) {
   const done = [];
   try {
-    const hourMs = num(env.STUDIO_TELEMETRY_HOUR_MIN, 60) * 60000;
+    const hourMs = 60 * 60000;
     for (const n of fs.existsSync(dirOf()) ? fs.readdirSync(dirOf()) : []) {
       if (!n.endsWith('.json')) continue;
       const f = path.join(dirOf(), n);
@@ -75,7 +75,7 @@ export function emitSampled(ev, key = '', { env = process.env, now = Date.now(),
       const cpu = ev.meta?.cpu;
       if (typeof cpu === 'number' && Number.isFinite(cpu)) { c.cpuN = (c.cpuN || 0) + 1; c.cpuSum = (c.cpuSum || 0) + cpu; if (cpu < 25) c.cpuUnder25 = (c.cpuUnder25 || 0) + 1; if (cpu > 90) c.cpuOver90 = (c.cpuOver90 || 0) + 1; }
       c.last = { msg: ev.msg || '', meta: ev.meta || null, at: new Date(now).toISOString() };
-      if (now - Date.parse(c.since) >= num(env.STUDIO_TELEMETRY_HOUR_MIN, 60) * 60000) {
+      if (now - Date.parse(c.since) >= 60 * 60000) {
         due = summaryEvent(type, c, now);
         writeAtomic(f, `${JSON.stringify({ count: 0, keys: {}, since: new Date(now).toISOString() })}\n`);
       } else writeAtomic(f, `${JSON.stringify(c)}\n`);

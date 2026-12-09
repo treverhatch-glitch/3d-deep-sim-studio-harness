@@ -38,7 +38,7 @@ export function runCase(c, root, env = process.env) {
   if (c.broken) return { ok: false };
   const cwd = path.resolve(root, c.cwd || '.');
   if (path.relative(root, cwd).startsWith('..') || path.isAbsolute(path.relative(root, cwd))) return { ok: false };
-  const r = spawnSync(c.command, { cwd, shell: true, encoding: 'utf8', windowsHide: true, env, maxBuffer: 64 * 1024 * 1024, timeout: Number(env.STUDIO_HOLDOUT_TIMEOUT_MS || 300000) });
+  const r = spawnSync(c.command, { cwd, shell: true, encoding: 'utf8', windowsHide: true, env, maxBuffer: 64 * 1024 * 1024, timeout: 300000 });
   const e = c.expect || {};
   if (e.exit == null && e.stdoutSha256 == null && !(e.contains || []).length) return { ok: false }; // no expectation: a broken case
   const stdout = String(r.stdout || '').replace(/\r\n/g, '\n');

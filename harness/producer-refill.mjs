@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson as read, writeJson as write } from './fsafe.mjs';
 
-const CHARTER = () => process.env.STUDIO_CHARTER || path.join(REPO_ROOT, 'studio', 'bible', 'CHARTER.md');
+const CHARTER = () => path.join(REPO_ROOT, 'studio', 'bible', 'CHARTER.md');
 const ASSETS = () => path.join(REPO_ROOT, 'studio', 'bible', 'ASSETS.md');
 const MS = () => path.join(STUDIO_STATE_DIR, 'milestones.json');
 
@@ -56,7 +56,7 @@ export function milestones(text = fs.existsSync(CHARTER()) ? fs.readFileSync(CHA
   });
 }
 /** The next open milestone of each ladder. */
-export function nextOpen(list = milestones(), ahead = Number(process.env.STUDIO_REFILL_AHEAD ?? 1)) {
+export function nextOpen(list = milestones(), ahead = 1) {
   const seen = new Map(); const out = [];
   for (const m of list) if (!m.closed && (seen.get(m.ladder) || 0) < Math.max(1, ahead)) { seen.set(m.ladder, (seen.get(m.ladder) || 0) + 1); out.push(m); }
   return out;

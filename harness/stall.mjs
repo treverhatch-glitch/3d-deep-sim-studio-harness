@@ -330,8 +330,8 @@ export function stallEndOf(agent, startedAt) {
 
 /*
  * Deterministic drift checks: signals that a session goes in circles or off its brief, each raised ONCE as a
- * drift.check event to the Producer; nothing is stopped, no model judges. gate-loop (STUDIO_DRIFT_SAME_FAIL (3)),
- * verify-no-diff (STUDIO_DRIFT_SAME_DIFF (2)), out-of-scope, no-heartbeat (STUDIO_DRIFT_NOHEARTBEAT_MIN (5)),
+ * drift.check event to the Producer; nothing is stopped, no model judges. gate-loop (3 same failures),
+ * verify-no-diff (2 runs), out-of-scope, no-heartbeat (5 minutes),
  * borrowed-commits. STUDIO_DRIFT=off turns them off; STUDIO_DRIFT_ADVISOR=on. State: .studio/drift/<agent>.json.
  */
 // Files the harness writes for any task, and regression replays: never "out of scope".
@@ -397,11 +397,11 @@ export function sessionScope(session, { events, locks = listLocks() } = {}) {
   return { task, paths: [...new Set(paths)] };
 }
 
-/** One drift observation for a running session: the Checks raised by this call ([] mostly); never acts on it. env: STUDIO_DRIFT, STUDIO_DRIFT_SAME_FAIL, STUDIO_DRIFT_SAME_DIFF, STUDIO_DRIFT_ADVISOR. */
+/** One drift observation for a running session: the Checks raised by this call ([] mostly); never acts on it. env: STUDIO_DRIFT, STUDIO_DRIFT_ADVISOR. */
 export function driftCheck(session, { cwd = REPO_ROOT, now = Date.now(), events, env = process.env, locks } = {}) {
   if (/^off$/i.test(env.STUDIO_DRIFT || '') || !session?.agent || !session.startedAt) return [];
-  const sameFail = num(env.STUDIO_DRIFT_SAME_FAIL, 3);
-  const sameDiff = num(env.STUDIO_DRIFT_SAME_DIFF, 2);
+  const sameFail = 3;
+  const sameDiff = 2;
   events = events || readRecentEvents(5000);
   const prev = readDrift(session.agent);
   let st = prev && prev.startedAt === session.startedAt ? prev : { agent: session.agent, startedAt: session.startedAt, seen: Date.parse(session.startedAt) || 0, fails: {}, last: null, sameDiff: 0, raised: {}, base: null };
@@ -428,7 +428,7 @@ export function driftCheck(session, { cwd = REPO_ROOT, now = Date.now(), events,
   };
 
   // Listed running with no heartbeat ever (a "starting" placeholder that never became a session has none).
-  const nobeat = num(env.STUDIO_DRIFT_NOHEARTBEAT_MIN, 5);
+  const nobeat = 5;
   const ranMin = (now - (Date.parse(session.startedAt) || now)) / 60000;
   if (nobeat > 0 && session.running === true && !session.lastBeat && ranMin >= nobeat) raise('no-heartbeat', `it is listed running but has never sent a heartbeat ${Math.round(ranMin)} min after it started (limit ${nobeat}); its tool may never have started (not on PATH, a crash at launch)`, { minutes: Math.round(ranMin) });
   if (!st.raised['borrowed-commits'] && scope.task) {
@@ -460,8 +460,7 @@ export function driftCheck(session, { cwd = REPO_ROOT, now = Date.now(), events,
   if (!st.raised['out-of-scope'] && scope.paths.length) {
     const committed = new Set(ownCommits(cwd, st.base, session.agent).map(norm));
     const edited = [...new Set([...working().files.map((f) => f.file), ...committed].map(norm))];
-    const extra = String(env.STUDIO_DRIFT_SCOPE_ALLOW || '').split(',').map(norm).filter(Boolean);
-    const allowed = [...scope.paths, ...DRIFT_SCOPE_ALWAYS, ...extra];
+    const allowed = [...scope.paths, ...DRIFT_SCOPE_ALWAYS];
     let out = edited.filter((f) => !allowed.some((p) => under(f, p)));
     // Uncommitted files the session did not touch (main's own dirty files) are not its edits.
     if (out.length) {

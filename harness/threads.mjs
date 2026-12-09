@@ -352,7 +352,7 @@ export function routeEvent(e, { idx, mode = threadsMode(), triggers = readTrigge
 // ---- sweeping the event log -------------------------------------------------------------------------------------
 
 const OWN = /^(thread|trigger)\./;
-const SWEEP_N = () => Number(process.env.STUDIO_THREADS_SWEEP_N || 5000);
+const SWEEP_N = () => 5000;
 
 function sweepLocked({ route = true, skip = null } = {}) {
   const triggers = readTriggers();
@@ -387,7 +387,7 @@ function sweepLocked({ route = true, skip = null } = {}) {
   return { mode, indexed: events.length, routed, first };
 }
 
-const lockOpts = { timeoutMs: Number(process.env.STUDIO_THREADS_LOCK_MS || 5000), what: 'the thread index' };
+const lockOpts = { timeoutMs: 5000, what: 'the thread index' };
 
 /** Index and route every event since the last sweep (the heartbeat, the brief and `sweep` call this). */
 export function sweepThreads({ lockMs, ...opts } = {}) {
