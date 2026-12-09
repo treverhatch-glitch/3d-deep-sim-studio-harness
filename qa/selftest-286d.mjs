@@ -65,7 +65,7 @@ const edit = { type: 'tool_use', name: 'Edit', input: { file_path: 'Assets/Sim/C
 const commit = { type: 'tool_use', name: 'Bash', input: { command: 'git -C .lanes/engine/T-1 commit -qm "T-1: crowd ported"' } };
 // n turns; the brief and first reads reach 136k by turn 12; the first work at turn w (its context: at); the last reading: last.
 const log = ({ n = 20, reads = 136000, w = -1, at = reads, last = reads, use = edit }) => Array.from({ length: n }, (_, i) => line(i, i === n - 1 ? last : i === w ? at : Math.min(reads, 20000 + i * 12000), i === w ? use : null)).join('\\n');
-const run = (agent, l, env = {}) => { const h = m.heartbeatCheck(agent, { log: l, model: 'claude-opus-5-5', task: 'T-1', role: 'engine-porter', env: { ...process.env, ...env } }); const d = h.decided || null; return d ? { decision: d.decision, why: d.why, start: d.start, threshold: d.threshold, worked: d.worked } : null; };
+const run = (agent, l, env = {}) => { const h = m.heartbeatCheck(agent, { log: l, model: 'claude-opus-4-1', task: 'T-1', role: 'reviewer', env: { ...process.env, ...env } }); const d = h.decided || null; return d ? { decision: d.decision, why: d.why, start: d.start, threshold: d.threshold, worked: d.worked } : null; };
 const fresh = run('porter-fresh', log({}));
 const big = run('porter-big', log({ last: 189000 }));
 const brim = run('porter-brim', log({ last: 191000 }));

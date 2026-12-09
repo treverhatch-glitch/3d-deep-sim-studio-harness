@@ -134,11 +134,11 @@ const line = (i, ctx, cmd) => JSON.stringify({ type: 'assistant', message: { id:
 const log = (n, ctx, workAt = -1) => Array.from({ length: n }, (_, i) => line(i, i === n - 1 ? ctx : 1000, i === workAt ? 'git -c core.autocrlf=false commit -qm "T-1: panel"' : null)).join('\\n');
 const evs = () => fs.readFileSync(process.env.AGENT_EVENTS_FILE, 'utf8').split('\\n').filter(Boolean).map((l) => JSON.parse(l));
 const run = (agent, l, model, env = {}) => { const h = m.heartbeatCheck(agent, { log: l, model, task: 'T-1', role: 'builder', env: { ...process.env, ...env } }); const f = m.readFlag(agent); return { decided: h.decided || null, checks: (f.checks || []).map((c) => ({ by: c.by, decision: c.decision })), endedBy: f.endedBy || null, asks: evs().filter((e) => e.type === 'agent.ask' && e.msg.includes('Check ' + agent + ':')).length, dec: evs().filter((e) => e.type === 'agent.refresh.decided' && e.agent === agent).map((e) => e.meta) }; };
-const under = run('rule-under', log(61, 100000, 50), 'claude-opus-5-5');
-const over = run('rule-over', log(61, 138110, 50), 'claude-opus-5-5');
-const idle = run('rule-idle', log(61, 50000, 10), 'claude-opus-5-5'); // 2.90: idle turns count from the first commit or edit
+const under = run('rule-under', log(61, 100000, 50), 'claude-opus-4-1'); // 3.51 (e): a 200k model (5.5 has 1M)
+const over = run('rule-over', log(61, 138110, 50), 'claude-opus-4-1');
+const idle = run('rule-idle', log(61, 50000, 10), 'claude-opus-4-1'); // 2.90: idle turns count from the first commit or edit
 const unknown = run('rule-unknown', log(61, 138110, 55), 'some-new-model');
-const asked = run('ask-mode', log(61, 138110, 50), 'claude-opus-5-5', { STUDIO_REFRESH_DECIDE: 'ask' });
+const asked = run('ask-mode', log(61, 138110, 50), 'claude-opus-4-1', { STUDIO_REFRESH_DECIDE: 'ask' });
 console.log(JSON.stringify({ under, over, idle, unknown, asked }));`);
     const j = r;
     await guard('2.85 (c) refresh, by rule: a session past its check point under STUDIO_REFRESH_HANDOFF_PCT (100k of a 200k window, a commit 11 turns ago) continues, recorded as a check by "rule" with agent.refresh.decided (decision, why, turns, tokens, pct) and no ask raised; with an unknown model the window is twice the refresh point (138k of 240k: continue) (fails before this fix: every check point raised a "Continue or hand off" ask to the Producer)', () => [

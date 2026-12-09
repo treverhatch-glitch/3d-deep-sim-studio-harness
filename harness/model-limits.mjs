@@ -4,7 +4,7 @@
  *   npm run models:limits [-- --json]
  * Awareness, never a lock: nothing blocks or skips a model. Each model's context size and rate limits (rpm, rpd, tpm)
  * come from a built-in table of published free-tier figures, overridden or extended by studio/model-limits.json:
- *   { "models": { "<name or /regex/>": { "context": 1048576, "rpm": 5, "rpd": 100, "tpm": 250000, "note": "…" } } }
+ *   { "models": { "<name or /regex/>": { "context": 1048576, "handoff": 300000, "rpm": 5, "rpd": 100, "tpm": 250000, "note": "…" } } }
  * The Director's brief and the War Room show the table with the last 24 h of use and any limit trouble (429s, quota
  * errors, reasoning-only replies, requests near the daily cap), so the Director decides routing. Edit the json when
  * figures change.
@@ -29,7 +29,8 @@ export const BUILT_IN = [
   // Claude/Opus get a context ceiling like every other model (the reviewer's ask); the 1M beta when the id says so.
   [/(opus|sonnet).*(\[1m\]|-1m\b|1m-context)/i, { context: 1000000, note: 'long-context beta; plan limits (5-hour and weekly windows), see npm run budget' }],
   // 3.51 (e): the current Claude models have a 1M window (a session ran to 210k when the table said 200k); older keep 200k.
-  [CLAUDE_1M, { context: 1000000, note: 'plan limits (5-hour and weekly windows), see npm run budget' }],
+  // handoff: a session hands off by then whatever its percent rule says (each turn past it re-reads the whole context).
+  [CLAUDE_1M, { context: 1000000, handoff: 300000, note: 'plan limits (5-hour and weekly windows), see npm run budget' }],
   [/claude.*(opus|sonnet)|^(opus|sonnet)/i, { context: 200000, note: 'plan limits (5-hour and weekly windows), see npm run budget' }],
   [/claude.*haiku|^haiku/i, { context: 200000 }],
   [/gpt-5|codex/i, { context: 400000, note: 'plan limits, see npm run budget' }],

@@ -61,6 +61,12 @@ The studio's files are the memory, not the chat.
   idle-turns rule is unchanged. `agent.refresh.decided` carries the start, the threshold, the reading, whether it has
   worked and its first reading. A studio's own `STUDIO_REFRESH_HANDOFF_PCT` keeps working with the new meaning: 85 is
   now 85 % of the room left after the start (a start of 140k of 200k hands off at 191k), not 85 % of the window.
+- **A fixed hand-off point on a big window (3.51).** The current Claude models (Opus and Sonnet 5 and 4.6 to 4.8,
+  Fable 5, Mythos 5) have a 1,000,000-token window, where the percent rule would land near 620k and every turn there
+  re-reads the whole context. Each model row in `harness/model-limits.mjs` may carry a `handoff` figure (300,000 for
+  the 1M models); a session hands off at the lower of its percent rule and that figure. A studio moves it per model in
+  `studio/model-limits.json` (`{ "models": { "claude-opus-5-5": { "handoff": 200000 } } }`; the entry's fields go over
+  the built-in row, so the window stays). Older models keep 200k and no fixed point.
 - **Sessions that end for the harness's reasons don't cost the task (2.86).** `harness/handback-kind.mjs`
   (`sessionEndKind`, `handBackKind`) is the one reading. A refresh hand-off (`refresh`, or `refresh-no-work` with no
   commit, no saved work and no file edit), a launch failure (`launch`: the session died before its first turn, on a
@@ -88,9 +94,9 @@ The studio's files are the memory, not the chat.
 - `npm run session` lists every launched session's turns and context, with the model named.
 - Limits: `STUDIO_SESSION_TURNS` (40), `STUDIO_SESSION_CONTEXT` (120000), `STUDIO_SESSION_CEILING_TURNS`
   (80), `STUDIO_CHECK_TURNS` (20), `STUDIO_CHECK_TOKENS` (40000); 0 turns one off.
-- **Refresh points per role (2.78.1).** Reviewers and engine-porters re-read big diffs or engine logs and drift, so
-  they refresh earlier: `STUDIO_SESSION_CONTEXT_EARLY` (70000) for the roles in `STUDIO_SESSION_EARLY_ROLES`
-  (`reviewer,engine-porter`). `STUDIO_SESSION_CONTEXT_<ROLE>` sets one role's point (`STUDIO_SESSION_CONTEXT_REVIEWER=60000`).
+- **Refresh points per role (2.78.1).** Reviewers re-read big diffs and drift, so they refresh earlier:
+  `STUDIO_SESSION_CONTEXT_EARLY` (70000) for the roles in `STUDIO_SESSION_EARLY_ROLES` (`reviewer`; engine-porters
+  left in 3.51: they average 35 turns and do the hardest work). `STUDIO_SESSION_CONTEXT_<ROLE>` sets one role's point (`STUDIO_SESSION_CONTEXT_REVIEWER=60000`).
   A model factor scales it: the first `STUDIO_SESSION_CONTEXT_FACTOR_<WORD>` whose word is in the model's name
   (`STUDIO_SESSION_CONTEXT_FACTOR_SONNET=0.8` puts a Sonnet builder at 96k). The kickoff's refresh rule, the heartbeat's
   "passed the refresh point" and `npm run session` use the role's point (harness/session-cap.mjs `contextPoint`).

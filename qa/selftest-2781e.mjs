@@ -2,7 +2,7 @@
  * qa/selftest-2781e.mjs — fresh sessions that stay cheap, and finished work that doesn't get lost.
  *   - Launch prompt prefix is the same bytes for every session of a role at another time, name, model and task; a
  *     launched session leaves studio/CURRENT_TASK.md alone.
- *   - Refresh points per role (reviewers and engine-porters at 70k) with per-role and per-model overrides.
+ *   - Refresh points per role (reviewers at 70k; engine-porters until 3.51) with per-role and per-model overrides.
  *   - Every hand-back carries the lane, commits, last verify and next command; a builder red on a different cause past
  *     half its refresh point hands off to a fresh session.
  *   - `lanes orphans` lists task commits on lane branches main lacks; `lanes carry <ID>` cherry-picks only the task's
@@ -102,12 +102,12 @@ const log = JSON.stringify({ type: 'assistant', message: { id: 'm1', usage: { in
 const hbR = sc.heartbeatCheck('reviewer-p1', { log, model: 'claude-opus-5-5', task: 'T-1', role: 'reviewer' });
 const hbB = sc.heartbeatCheck('builder-p1', { log, model: 'claude-opus-5-5', task: 'T-1', role: 'builder' });
 console.log(JSON.stringify({ builder: pt('builder', 'claude-opus-5-5'), reviewer: pt('reviewer', 'claude-opus-5-5'), porter: pt('engine-porter', 'claude-opus-5-5'), producer: pt('producer'),
-  reviewerOwn: pt('reviewer', null, { STUDIO_SESSION_CONTEXT_REVIEWER: '60000' }), early: pt('engine-porter', null, { STUDIO_SESSION_CONTEXT_EARLY: '80000' }), earlyOff: pt('reviewer', null, { STUDIO_SESSION_EARLY_ROLES: 'none' }),
+  reviewerOwn: pt('reviewer', null, { STUDIO_SESSION_CONTEXT_REVIEWER: '60000' }), early: pt('reviewer', null, { STUDIO_SESSION_CONTEXT_EARLY: '80000' }), earlyOff: pt('reviewer', null, { STUDIO_SESSION_EARLY_ROLES: 'none' }),
   sonnet: pt('builder', 'claude-sonnet-4-6', { STUDIO_SESSION_CONTEXT_FACTOR_SONNET: '0.8' }), opusF: pt('builder', 'claude-opus-5-5', { STUDIO_SESSION_CONTEXT_FACTOR_SONNET: '0.8' }),
   ruleNoNumber: !/\\d+k tokens|tokens of context/.test(rule + ruleB) && /ends a session at \\d+ turns/.test(rule) && /ends a session at \\d+ turns/.test(ruleB), hbR: hbR.state, hbB: hbB.state }));`, env);
-    await guard('2.78.1 (e, refresh points): builders keep 120k; reviewers and engine-porters refresh at 70k by default (STUDIO_SESSION_CONTEXT_EARLY, STUDIO_SESSION_EARLY_ROLES), STUDIO_SESSION_CONTEXT_REVIEWER=60000 sets one role, STUDIO_SESSION_CONTEXT_FACTOR_SONNET=0.8 moves a Sonnet session to 96k and leaves Opus at 120k; the launcher\'s heartbeat uses the role\'s point (a reviewer at 75k is due, a builder is not); since 2.81 the prompt\'s hand-on rule carries no token number, only the launcher\'s turn ceiling (fails on 2.78.0: one 120k point for every role and model)', () => {
+    await guard('2.78.1 (e, refresh points): builders keep 120k; reviewers refresh at 70k by default (3.51 (e): engine-porters left the early roles and keep 120k) (STUDIO_SESSION_CONTEXT_EARLY, STUDIO_SESSION_EARLY_ROLES), STUDIO_SESSION_CONTEXT_REVIEWER=60000 sets one role, STUDIO_SESSION_CONTEXT_FACTOR_SONNET=0.8 moves a Sonnet session to 96k and leaves Opus at 120k; the launcher\'s heartbeat uses the role\'s point (a reviewer at 75k is due, a builder is not); since 2.81 the prompt\'s hand-on rule carries no token number, only the launcher\'s turn ceiling (fails on 2.78.0: one 120k point for every role and model)', () => {
       const j = r.j || {};
-      return [j.builder === 120000 && j.reviewer === 70000 && j.porter === 70000 && j.producer === 120000 && j.reviewerOwn === 60000 && j.early === 80000 && j.earlyOff === 120000 && j.sonnet === 96000 && j.opusF === 120000 && j.ruleNoNumber && j.hbR === 'due' && j.hbB === 'ok', JSON.stringify({ j, err: out(r).slice(-600) })];
+      return [j.builder === 120000 && j.reviewer === 70000 && j.porter === 120000 && j.producer === 120000 && j.reviewerOwn === 60000 && j.early === 80000 && j.earlyOff === 120000 && j.sonnet === 96000 && j.opusF === 120000 && j.ruleNoNumber && j.hbR === 'due' && j.hbB === 'ok', JSON.stringify({ j, err: out(r).slice(-600) })];
     });
   }
 
