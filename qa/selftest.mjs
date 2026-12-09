@@ -6040,6 +6040,14 @@ if (inShard('selftest-350a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.60 (c): the playthrough bridge inside the Unity template, checked as text (the online Unity job runs it).
+if (inShard('selftest-360c')) {
+  const dir = copyRepo();
+  const { selftest360C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360c.mjs')).href);
+  await selftest360C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
