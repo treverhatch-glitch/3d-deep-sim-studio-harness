@@ -4,6 +4,26 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.5.1] — 2026-12-09
+A patch on 3.5.0: sessions, models and the board, and trains and the machine.
+- **The 1M window.** Opus and Sonnet 5 and 4.6 to 4.8, Fable 5, Mythos 5 and the bare opus/sonnet names have a window of
+  1,000,000 tokens. A `studio/model-limits.json` entry fills in over the built-in row. The hand-off point of a 1M model is
+  300,000 tokens (the lower of that and the percent rule). Engine porters hand off at the builders' point.
+- **A capped session says so.** A session at its turn ceiling ends with status `warn` and `meta.capped`.
+- **Effort and model belong to the task.** `task add --effort low|medium|high --model <id>`; `task set <ID>` changes them.
+  With no effort, no effort flag is passed (the model's own default).
+- **Tool servers by role.** An optional `studio/mcp-roles.json` gives a session only the project servers its role needs.
+- **A task with no track or no lane.** `task add` takes the track from the files it names. A builder task on an engine
+  track with no lane is held for a builder until it has one.
+- **An agent's question nobody answers** is posted once to the Studio Status after 30 minutes.
+- **Trains.** A train holds its land's RAM only while it runs an editor. Shard greens keyed by what they read survive a
+  dropped check ahead. A red test is a red test, whatever words its message holds. A run record's pid counts only with its
+  recorded start. A detached train can be watched.
+- **The red ranker** (`engines.<x>.redRank`: `shadow` by default, `on`, `off`) ranks lanes when the rules tie none to a red.
+- **Messages.** The merge step says what happened, runs once more, and alerts. Two more messages say what a pass
+  needs in disk and how `heavy stop` ended.
+- **Faults fixed:** P-489 to P-492.
+
 ## [3.5.0] — 2026-12-09
 "Fewer switches, switched on." The owner's words: a car with 738 buttons could not be driven. This release counts the
 settings, puts the harness under its own size check, and turns on by default what 3.4.0 to 3.4.2 shipped off.
