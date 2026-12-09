@@ -203,7 +203,7 @@ def merge_materials(obj, notes):
         m = s.material
         if not m:
             continue
-        bsdf = m.node_tree.nodes.get("Principled BSDF") if m.use_nodes and m.node_tree else None
+        bsdf = m.node_tree.nodes.get("Principled BSDF") if m.node_tree else None
         val = lambda k: tuple(round(x, 3) for x in bsdf.inputs[k].default_value) if bsdf and hasattr(bsdf.inputs[k].default_value, "__len__") else (round(bsdf.inputs[k].default_value, 3) if bsdf else None)
         key = (m.name.split(".")[0], val("Base Color"), val("Roughness"), val("Metallic"))
         if key in sig:
@@ -230,6 +230,21 @@ def copy_of(obj, name):
     return c
 
 
+def weld(obj, notes):
+    """Join the split copies of each vertex (importers split at UV and normal seams); decimation tears a split mesh."""
+    import bmesh
+    span = max(dims(obj)) or 1.0
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    n = len(bm.verts)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=span * 1e-5)
+    if len(bm.verts) < n:
+        notes.append(f"welded {n - len(bm.verts)} split vertices")
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+
 def decimate_to(obj, target):
     """Collapse-decimate until the triangles are at or under target (a few passes: the ratio is not exact)."""
     import bpy
@@ -239,6 +254,7 @@ def decimate_to(obj, target):
             return n
         mod = obj.modifiers.new("decimate", "DECIMATE")
         mod.ratio = max(0.001, target / n * 0.97)
+        mod.use_collapse_triangulate = True
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.modifier_apply(modifier=mod.name)
     return tris_of([obj])
@@ -346,6 +362,7 @@ def main():
     report["scaleFactor"] = fix_scale(obj, empties, want, tol, a.fit, notes)
     pivot_bottom_centre(obj, empties)
     merge_materials(obj, notes)
+    weld(obj, notes)
     col = convex_hull(obj, f"UCX_{name}") if spec.get("collider", "convex_hull_UCX") == "convex_hull_UCX" else None
     col_tris = tris_of([col]) if col else 0
     lod0 = budgets.get("lod0MaxTris")
