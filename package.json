@@ -102,6 +102,7 @@
     "engine:build": "node harness/unity.mjs build",
     "parity": "node qa/parity.mjs",
     "playtest": "node qa/playtest.mjs",
+    "playthrough": "node harness/playthrough.mjs",
     "playtest:stage1": "node qa/playtest.mjs --stage 1",
     "playtest:build": "node harness/engine.mjs playtest",
     "check:purity": "node scripts/check-sim-purity.mjs",

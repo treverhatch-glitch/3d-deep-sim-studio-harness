@@ -102,7 +102,7 @@ async function body({ dir, report, pt, start, steps, findings, boxLog, tasks, ru
   const stateRead = path.join(runDir(id2), 'state', '1.json');
   const hookEnv = (who) => ({ STUDIO_LOCK_OWNER: who, STUDIO_AGENT: who });
   const blueDeny = decide('Read', { file_path: stateRead }, hookEnv('blue-b'), dir);
-  const bashDeny = decide('Bash', { command: `cat ${stateRead}` }, hookEnv('blue-b'), dir);
+  const bashDeny = decide('Bash', { command: `cat .studio/playthroughs/${id2}/state/1.json` }, hookEnv('blue-b'), dir);
   const other = decide('Read', { file_path: stateRead }, hookEnv('red-z'), dir);
   const shotOk = decide('Read', { file_path: path.join(runDir(id2), 'shots', '1.png') }, hookEnv('blue-b'), dir);
   report('3.60 (a2): the blue path deny refuses a read of a state dump for the blue player only', blueDeny?.hookSpecificOutput?.permissionDecision === 'deny'
