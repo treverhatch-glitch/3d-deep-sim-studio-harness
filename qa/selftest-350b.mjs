@@ -36,6 +36,12 @@ export async function selftest350B({ dir, root, run, report, tmpRoot }) {
   put(okRoot, 'docs/RELEASE-9.0.0.md', `${MARK}\n`);
   put(okRoot, 'harness/a.mjs', '// A bridge.\nexport const a = 1;\n');
   const ro = comments(okRoot);
+  // A checkout that sits under a folder named Temp or Library (a Windows temp folder) is still read: the skip is by the path inside it.
+  const under = path.join(T, 'Temp', 'Library', 'bad');
+  put(under, 'harness/a.mjs', `// ${MARK}\nexport const a = 1;\n`);
+  const ru = comments(under);
+  report('3.50 (b4): a tree under a folder named Temp or Library is still checked (fails before this fix: skipped whole)',
+    ru.status === 1 && /harness\/a\.mjs:1/.test(ru.stderr), ru.stderr + ru.stdout);
   report('3.50 (b4): the marker word in harness/ or engine/ fails the comment check, names the file and says docs/REAL-RUNS.md',
     rb.status === 1 && /harness\/a\.mjs:1/.test(rb.stderr) && /engine\/b\.cs:1/.test(rb.stderr) && /docs\/REAL-RUNS\.md/.test(rb.stderr), rb.stderr + rb.stdout);
   report('3.50 (b4): docs/REAL-RUNS.md and a release document may carry the word', ro.status === 0, ro.stderr + ro.stdout);

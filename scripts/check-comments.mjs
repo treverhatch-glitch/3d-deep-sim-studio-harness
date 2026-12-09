@@ -50,7 +50,7 @@ export function untestedMarkers(root) {
     try { list = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of list) {
       const f = path.join(d, e.name);
-      if (MARKER_SKIP.test(f)) continue;
+      if (MARKER_SKIP.test(path.relative(root, f))) continue; // inside the repo only: a checkout under a folder named Temp is still read
       if (e.isDirectory()) walk(f);
       else if (MARKER_TEXT.test(e.name)) {
         fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (l.includes(MARKER)) out.push({ file: path.relative(root, f).split(path.sep).join('/'), line: i + 1 }); });
