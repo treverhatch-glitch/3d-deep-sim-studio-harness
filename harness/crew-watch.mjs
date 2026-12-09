@@ -3,8 +3,8 @@
  * harness/crew-watch.mjs — the crew watchdog: pauses launching a role that burns sessions without landing anything.
  *   npm run crew                                              each role's last hour, and which roles are paused
  *   npm run crew -- resume <role> --by <name> [--why "…"] [--permission "<the person's words or a link>"]
- * Per role, over STUDIO_CREW_WINDOW_MIN (60) of agent.session.start / agent.session.end events: sessions, sessions with
- * no commit, tokens per landed task (harness/token-weight.mjs), short exits (under STUDIO_CREW_SHORT_SEC, 180 s), tasks
+ * Per role, over the last 60 minutes of agent.session.start / agent.session.end events: sessions, sessions with
+ * no commit, tokens per landed task (harness/token-weight.mjs), short exits (under 180 s), tasks
  * landed. Unhealthy: more than STUDIO_CREW_MAX_SESSIONS (6) sessions with no commit to their task (2.90) and 0 landed:
  * the supervisor stops launching that role and emits crew.unhealthy. It resumes when a task lands or new work appears;
  * on `resume` by a decider (harness/decider.mjs; never a worker; emits crew.resumed); or after STUDIO_CREW_BREAKER_RESUME_MIN (30; 0 or off:
@@ -29,8 +29,8 @@ export function crewLimits(env = process.env) {
   return {
     off: isOff(env.STUDIO_CREW_WATCH),
     maxSessions: Math.max(1, num(env.STUDIO_CREW_MAX_SESSIONS, 6)),
-    windowMs: Math.max(1, num(env.STUDIO_CREW_WINDOW_MIN, 60)) * 60000,
-    shortMs: Math.max(1, num(env.STUDIO_CREW_SHORT_SEC, 180)) * 1000,
+    windowMs: 60 * 60000,
+    shortMs: 180 * 1000,
     // 2.78.2 (c): minutes a pause lasts before the supervisor resumes the role by itself (0 or off: never).
     resumeMs: /^(off|false|no)$/i.test(String(env.STUDIO_CREW_BREAKER_RESUME_MIN || '').trim()) ? 0 : Math.max(0, num(env.STUDIO_CREW_BREAKER_RESUME_MIN, 30)) * 60000,
   };

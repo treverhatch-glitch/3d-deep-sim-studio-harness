@@ -56,7 +56,7 @@ function branchOnMain(branch, root) {
   } catch { return false; }
 }
 // Every task's last closing record in the whole event history (rolled files included, newest first up to
-// STUDIO_DEP_HISTORY_MB, default 200): read only when the window has none for a dependency. Rolled files never change,
+// 200 MB): read only when the window has none for a dependency. Rolled files never change,
 // so each is read once per process; the live file again only when its size changed.
 const histCache = new Map();
 const CLOSING = /"type":"(task\.done|task\.train\.landed|lane\.merged|task\.forced|task\.reopened)"/;
@@ -82,7 +82,7 @@ function closingsIn(file) {
 function closingInHistory(taskId, env = process.env) {
   try {
     const { primary } = getEventPaths();
-    let budget = (Number(env.STUDIO_DEP_HISTORY_MB) > 0 ? Number(env.STUDIO_DEP_HISTORY_MB) : 200) * 1024 * 1024;
+    let budget = 200 * 1024 * 1024;
     for (const f of [primary, ...rolledEventFiles(primary)]) {
       if (!(budget > 0)) break;
       const m = closingsIn(f);
@@ -97,7 +97,7 @@ function closingInHistory(taskId, env = process.env) {
 /**
  * Has a done dependency's work landed? Yes when its last closing record in the window is a landing (landedOnBoard), a
  * done rescue of it ("Rescue: <ID>") landed, its lane branch brings nothing to main (harness/landed-content.mjs
- * bringsNothing), or the whole history's last closing record (up to STUDIO_DEP_HISTORY_MB) is a landing. A forced
+ * bringsNothing), or the whole history's last closing record (up to 200 MB) is a landing. A forced
  * done, a reopen or no record still waits. STUDIO_DEP_LANDED_EVIDENCE=off: landedOnBoard only.
  */
 export function depLanded(taskId, { q = { done: [] }, branch = null, events = readRecentEvents(20000), root = REPO_ROOT, env = process.env } = {}) {

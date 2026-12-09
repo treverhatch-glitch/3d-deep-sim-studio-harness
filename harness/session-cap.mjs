@@ -260,8 +260,8 @@ export function heartbeatCheck(agent, { log, model = 'unknown', task = null, rol
 
 /**
  * Fresh session for a red on a different cause (harness/handback-facts.mjs verifyCause) than the builder's previous
- * red, once its context is past STUDIO_REFRESH_NEW_RED_SHARE (0.5) of its refresh point.
- * STUDIO_REFRESH_ON_NEW_RED=off turns it off; STUDIO_REFRESH_NEW_RED_ROLES (builder) names the roles. A session
+ * red, once its context is past 0.5 of its refresh point.
+ * STUDIO_REFRESH_ON_NEW_RED=off turns it off; only builder sessions are refreshed. A session
  * flagged mid-debug (npm run session -- exception) keeps going. Returns { handoff, why }.
  */
 export function newRedDecision({ reds = [], red = null, context = 0, point = 0, exception = false, env = process.env } = {}) {
@@ -270,7 +270,7 @@ export function newRedDecision({ reds = [], red = null, context = 0, point = 0, 
   const prev = reds.filter((r) => r.key && (Number(r.at) || 0) < (Number(red.at) || 0)).pop();
   if (!prev) return { handoff: false, why: 'its first red in this session' };
   if (prev.key === red.key) return { handoff: false, why: 'the same cause as its previous red' };
-  const share = num(env.STUDIO_REFRESH_NEW_RED_SHARE, 0.5);
+  const share = 0.5;
   if (!(point > 0) || context < point * share) return { handoff: false, why: `context ${context} under ${Math.round(share * 100)} % of its refresh point` };
   if (exception) return { handoff: false, why: 'flagged mid-debug (session exception)' };
   const k = (n) => `${Math.round(n / 1000)}k`;
@@ -279,7 +279,7 @@ export function newRedDecision({ reds = [], red = null, context = 0, point = 0, 
 
 /** The launcher's beat: record a new verify of this session and decide (newRedDecision); writes the refresh flag. */
 export function newRedCheck(agent, { since = 0, context = 0, role = null, model = null, env = process.env } = {}) {
-  const roles = String(env.STUDIO_REFRESH_NEW_RED_ROLES || 'builder').toLowerCase().split(/[,\s]+/).filter(Boolean);
+  const roles = ['builder'];
   if (!role || !roles.includes(String(role).toLowerCase())) return null;
   const red = verifyCause(agent, since);
   if (!red) return null;

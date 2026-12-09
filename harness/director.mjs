@@ -6,7 +6,7 @@
  * A ping queues a "Director review" task (or adds the reason to the open one), writes the brief to
  * .studio/briefs/director.md, and wakes the Director. If STUDIO_DIRECTOR_CMD is set (a launch line from `npm run
  * kickoff -- --role director --agent director-1 --tool …`) the ping starts it, at most once per
- * STUDIO_DIRECTOR_COOLDOWN_MIN (60) and under the spend cap; else the Producer and the person are told one is needed.
+ * 60 minutes and under the spend cap; else the Producer and the person are told one is needed.
  * Pinged daily by the supervisor, by the Producer before it generates tasks, and on a phase change. The Director edits the Bible; the Producer still creates and assigns every task.
  */
 import fs from 'node:fs';
@@ -53,8 +53,8 @@ export function driftReport() {
     if (crossed.length) items.push({ kind: 'crossed-out', task: t.id, msg: `${t.id} touches crossed-out ${crossed.map((l) => l.id).join(', ')}: ${t.title}` });
   }
   const last = (b.phase?.history || []).at(-1);
-  const days = Number(process.env.STUDIO_PHASE_DAYS || 14);
-  if (b.signed && last && Date.now() - Date.parse(last.at) > days * 86400000) items.push({ kind: 'phase-long', msg: `Phase ${b.phase.open} has been open ${Math.round((Date.now() - Date.parse(last.at)) / 86400000)} days (STUDIO_PHASE_DAYS=${days}). Is it ready, or is it stuck?` });
+  const days = 14;
+  if (b.signed && last && Date.now() - Date.parse(last.at) > days * 86400000) items.push({ kind: 'phase-long', msg: `Phase ${b.phase.open} has been open ${Math.round((Date.now() - Date.parse(last.at)) / 86400000)} days (over ${days}). Is it ready, or is it stuck?` });
   const allTasks = [...open, ...q.done];
   for (const l of LAYERS.filter((x) => b.layers?.[x.id]?.answer === 'yes' && b.layers[x.id].phase <= (b.phase?.open || 1))) {
     const touched = allTasks.some((t) => (meta.get(t.id)?.serves || '') === `layer:${l.id}` || l.keywords.some((k) => t.title.toLowerCase().includes(k)));
@@ -111,7 +111,7 @@ function maybeStartDirector() {
     }
     return { started: false, why: 'no way to start a Director on its own: set STUDIO_DIRECTOR_TOOL (or STUDIO_AGENT_TOOL) and a model in .env, or STUDIO_DIRECTOR_CMD' };
   }
-  const coolMin = Number(process.env.STUDIO_DIRECTOR_COOLDOWN_MIN || 60);
+  const coolMin = 60;
   const lastStart = readRecentEvents(5000).filter((e) => e.type === 'director.started').pop();
   if (lastStart && Date.now() - Date.parse(lastStart.ts) < coolMin * 60000) return { started: false, why: `a Director was started ${Math.round((Date.now() - Date.parse(lastStart.ts)) / 60000)} min ago (cooldown ${coolMin} min)` };
   const cap = dailyCap();

@@ -3,7 +3,7 @@
  * A script: no model, no tokens. It reads the same files `npm run learn` reads, without importing harness/learn.mjs: lessons
  * from fixed bugs (studio/memory/failures.md, each with its "How to avoid it next time" rule), repeats (the same failure on two
  * or more days, .studio/events.jsonl), and retro suggestions the Producer ticked (`- [x]` in studio/memory/retros/*.md). Each becomes one line with its
- * source id, ranked by repeat count x recency (half-life STUDIO_CONSTRAINTS_HALFLIFE_DAYS, default 14). The top
+ * source id, ranked by repeat count x recency (half-life 14 days). The top
  * STUDIO_CONSTRAINTS_K (default 5) lines, each cut to STUDIO_CONSTRAINTS_LINE characters (default 200), go into the Director's
  * brief, the Producer's handoff, the planner's prepared brief and the planning roles' kickoffs as "constraints from past
  * failures". The text was written by agents and people, so it sits in the marked block (harness/untrusted.mjs). The same
@@ -167,7 +167,7 @@ function constraintSettings(env = process.env) {
     const n = Number(v);
     return Number.isFinite(n) && v !== '' && v != null ? Math.min(max, Math.max(min, Math.round(n))) : d;
   };
-  return { k: num(env.STUDIO_CONSTRAINTS_K, 5, 0, 20), lineChars: num(env.STUDIO_CONSTRAINTS_LINE, 200, 60, 400), halfLifeDays: num(env.STUDIO_CONSTRAINTS_HALFLIFE_DAYS, 14, 1, 365) };
+  return { k: num(env.STUDIO_CONSTRAINTS_K, 5, 0, 20), lineChars: num(env.STUDIO_CONSTRAINTS_LINE, 200, 60, 400), halfLifeDays: 14 };
 }
 
 /**

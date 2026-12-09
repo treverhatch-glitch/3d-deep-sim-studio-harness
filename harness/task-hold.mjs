@@ -5,7 +5,7 @@
  *   npm run task -- park T-020 --by <name> --why "…"  |  unpark T-020 --by <name>   parked: never starts until unparked
  *   npm run task -- lane T-020 game/next-floor/src/floors --by <name>   (or "none" to clear it)
  *   npm run task -- hold T-020 --by <name> --why "…" | unhold T-020 --by <name>   held for landing: no claim clock
- *   npm run agent -- stop|pause <agent>                      the task can't restart for STUDIO_STOP_COOLDOWN_MIN (15)
+ *   npm run agent -- stop|pause <agent>                      the task can't restart for 15 min
  * The supervisor, `task next` and `task start` ask holdReason() first. Holds live in studio/task-holds.json. A task's
  * lane: `task lane`, else `--lane` at add, else its part (sim → cartridges/<game>, renderer → game/<game> or
  * web/<game>); a builder with no lane works on the whole game, so no other builder runs beside it.
@@ -30,7 +30,7 @@ import { pinnedTask } from './task-pin.mjs';
 import { noLaneHold } from './track-guess.mjs'; import { engineLaneFromText } from './lane-infer.mjs'; // a cycle (attempts.mjs reads the holds): only called at run time
 
 export const HOLDS_FILE = path.join(REPO_ROOT, 'studio', 'task-holds.json');
-export const STOP_COOLDOWN_MIN = () => Number(process.env.STUDIO_STOP_COOLDOWN_MIN ?? 15);
+export const STOP_COOLDOWN_MIN = () => 15;
 
 export const readHolds = () => readJson(HOLDS_FILE, {})?.tasks || {};
 /**
