@@ -453,6 +453,26 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** stopHeavy checked at once after the kill, so a holder still on its way out was reported as still holding.
 - **Fix:** It polls up to 5 s for the killed holder to be gone before it says the slot is held.
 
+### P-493 — the asset normaliser tore a subdivided mesh apart, and the checks passed it · fixed (3.6.0, 360b)
+- **Evidence:** A real Blender run on a subdivided mesh left its vertices split, and decimation pulled the pieces apart. The gate and the picture checks passed the torn mesh; only the previews showed it.
+- **Fix:** The normaliser welds split vertices before it decimates.
+
+### P-494 — an aspect sweep left the game at the last ratio it tried · fixed (3.6.0, 360e)
+- **Evidence:** `playthrough sweep` resized the game to 16:9, 21:9 and 16:10 in turn and stopped at the last, so later steps ran at a size nobody chose.
+- **Fix:** The sweep reads the size it found and sets that size again at the end; a unit checks it.
+
+### P-495 — a burst in a batch-mode editor had no frame end to wait for · fixed (3.6.0, 360c)
+- **Evidence:** The first real editor run failed the bridge's burst test: a batch-mode editor never fires the end of a frame, so the capture could not finish.
+- **Fix:** The bridge answers `ok:false` ("no frame end came to capture") after its frame budget, and the test checks that answer, the time and the tick. A real burst needs a run with a display (docs/REAL-RUNS.md).
+
+### P-496 — the save-file start test failed on an error line it did not expect · fixed (3.6.0, 360c)
+- **Evidence:** In the same editor run the `StartsFromASaveFile` test failed: the bridge logs an error for a save file that is missing, and the test had not declared it.
+- **Fix:** The test declares that error line with `LogAssert.Expect`.
+
+### P-497 — the vault's triangle count included the collider · fixed (3.6.0, 360b)
+- **Evidence:** `vault add` read triangles and size with the gate's glTF reader, so the count did not leave out the `UCX_` collider hull as the gate's geometry report does.
+- **Fix:** It reads both from the geometry report, which counts LOD0 triangles without the collider.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
