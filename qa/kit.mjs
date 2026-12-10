@@ -118,6 +118,12 @@ export const nodeCwd240Of = (ident) => (cwd, args, env, timeout = 240000) => spa
 export const nodeS120Of = (ident) => (S, args, env) => spawnSync(process.execPath, args, { windowsHide: true, cwd: S, encoding: 'utf8', env: { ...process.env, ...ident, ...env }, timeout: 120000 });
 // bound to ident; the tests' local name: node
 export const nodeS180Of = (ident) => (S, args, env) => spawnSync(process.execPath, args, { windowsHide: true, cwd: S, encoding: 'utf8', env: { ...process.env, ...ident, ...env }, timeout: 180000 });
+/**
+ * A .cmd that runs the node script at `rel` (from the .cmd's own folder). The folder comes from CALL :find_dp0, as in
+ * npm's own shims: a plain %~dp0 is the caller's folder when npx (npm 11) starts the file by a quoted name.
+ */
+export const nodeCmd = (rel) => `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\nnode "%dp0%\\${rel}" %*\r\n`;
+
 // the tests' local name: npmShim
 export const npmShim = (pkg) => `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\${pkg}\\cli.js" %*\r\n`;
 // the tests' local name: out, text, txt
