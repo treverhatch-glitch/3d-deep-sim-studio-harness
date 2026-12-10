@@ -9,10 +9,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkItem as item, sleep } from './helpers.mjs';
+import { checkItem as item } from './helpers.mjs';
 import { readJson } from './fsafe.mjs';
 import { codeStamp, sameCode, stampWords } from './code-stamp.mjs';
 import { pidAlive } from './proc-identity.mjs';
+import { treeEnded } from './ended-check.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 
 const TREE = "const { spawn } = require('child_process'); const fs = require('fs');\nconst c = spawn(process.execPath, ['-e', \"require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 60000)\", process.argv[2]], { stdio: 'ignore' });\nc.on('exit', () => process.exit()); setTimeout(() => {}, 60000);\n";
@@ -38,11 +39,6 @@ export const CHANGED_DEFAULTS = [
   { since: '3.4', name: 'engines.<x>.play.watch (a land run ends a hung test itself; nothing until it is set)', read: (root, cfgs) => Object.entries(cfgs).map(([e, c]) => `${e} ${c?.play?.watch ? 'set' : 'not set'}`).join(', ') || 'no engine' },
 ];
 
-const gone = async (pid, ms = 10000) => {
-  for (const until = Date.now() + ms; Date.now() < until;) { if (!pidAlive(pid, null, { eperm: false })) return true; await sleep(100); }
-  return !pidAlive(pid, null, { eperm: false });
-};
-
 /** The rows. opts: { root, quick, tmp }. */
 export async function firstDay({ root, quick = false, tmp = os.tmpdir() } = {}) {
   const rows = [];
@@ -61,7 +57,7 @@ export async function firstDay({ root, quick = false, tmp = os.tmpdir() } = {}) 
     const pid = fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8')) : 0;
     if (!pid) add('hang-watch', 'FAIL', 'the stand-in process tree did not start in 4 s (machine busy?)', 'run it again');
     else if (r.error?.code !== 'ETIMEDOUT') add('hang-watch', 'FAIL', 'the wrapper did not end the stand-in tree by its time limit');
-    else if (await gone(pid)) add('hang-watch', 'PASS', `a stand-in tree (grandchild pid ${pid}) was ended on ${process.platform}`);
+    else if (treeEnded(pid, { start: fs.statSync(pidFile).mtimeMs })) add('hang-watch', 'PASS', `a stand-in tree (grandchild pid ${pid}) was ended on ${process.platform}`);
     else add('hang-watch', 'FAIL', `grandchild pid ${pid} still runs after the wrapper ended its tree on ${process.platform}`, 'end it by hand; tell the maintainer: the hang watch cannot end a tree here');
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* scratch in temp */ } }
 

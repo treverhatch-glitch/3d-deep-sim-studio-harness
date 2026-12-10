@@ -4,17 +4,17 @@
  * (the Communicator's next post) naming the overseer (studio/overseer.json "agent"), with one ask.escalated event.
  * An answer is any later event sent to the asker, or one on the asked task by someone else who is not the harness.
  * The harness's own asks (harness/ask-post.mjs) are not counted. The Line Producer counts the unanswered asks that
- * block a P0 or a chain-breaker. The watchdog pass runs escalateAsks. State: .studio/asks-escalated.json.
+ * block a P0 or a chain-breaker. The watchdog pass runs escalateAsks. State: .studio/ask-escalation.json (3.70).
  */
 import path from 'node:path';
 import { boardRoot, emitEvent, readRecentEvents } from './event.mjs';
-import { readJson, writeAtomic } from './fsafe.mjs';
+import { readJson } from './fsafe.mjs';
+import { escalationPass, taskOverAt } from './ask-escalate-pass.mjs';
 import { queueNotice } from './comm-notice.mjs';
 
 const MIN = 60000;
 const AFTER_MIN = 30;
 const HARNESS = /^(harness|launcher|line-producer|watchdog|supervisor|train|watch|communicator|director-flow)$/i;
-const keyOf = (a) => `${a.agent}|${a.task || '-'}|${a.ts}`;
 
 /** The agents' asks to the Producer still unanswered after 30 minutes: [{ agent, task, ts, msg, ageMin }], oldest first. */
 export function unansweredAsks(events = [], now = Date.now()) {
@@ -37,30 +37,13 @@ export function unansweredAsks(events = [], now = Date.now()) {
 const overseerName = () => String(readJson(path.join(boardRoot(), 'studio', 'overseer.json'), {})?.agent || '').trim()
   || 'the overseer';
 
-/** Post each unanswered ask once (a Studio Status line naming the overseer, and an ask.escalated event). */
+/** One pass of the escalation (harness/ask-escalate-pass.mjs: a summary on the first run, a cap per hour, one notice per ask). */
 export function escalateAsks({ events = null, now = Date.now(), deps = {} } = {}) {
-  const file = deps.file || path.join(boardRoot(), '.studio', 'asks-escalated.json');
-  const emit = deps.emit || emitEvent;
-  const notice = deps.notice || ((n) => queueNotice(n));
-  const who = deps.overseer || overseerName();
-  const seen = readJson(file, {}) || {};
-  const out = [];
-  for (const a of unansweredAsks(events || readRecentEvents(20000), now)) {
-    const k = keyOf(a);
-    if (seen[k]) continue;
-    seen[k] = new Date(now).toISOString();
-    out.push(a);
-    const on = a.task ? ` (on ${a.task})` : '';
-    const text = `${who}: ${a.agent} asked the Producer ${a.ageMin} min ago${on} and nobody answered: "${a.msg}"`;
-    try { notice({ key: `ask-unanswered:${k}`, kind: 'alert', text }); } catch {}
-    const ev = { type: 'ask.escalated', agent: 'harness', to: who, task: a.task || undefined, status: 'warn', msg: text.slice(0, 400) };
-    try { emit({ ...ev, meta: { asker: a.agent, at: a.ts } }); } catch {}
-  }
-  if (out.length) {
-    const keep = Object.entries(seen).filter(([, t]) => now - Date.parse(t) < 7 * 24 * 60 * MIN);
-    try { writeAtomic(file, `${JSON.stringify(Object.fromEntries(keep))}\n`); } catch { /* best effort */ }
-  }
-  return out;
+  const root = deps.root || boardRoot();
+  const evs = events || readRecentEvents(20000);
+  const ctx = { root, file: deps.file || path.join(root, '.studio', 'ask-escalation.json'), emit: deps.emit || emitEvent,
+    notice: deps.notice || ((n) => queueNotice(n)), who: deps.overseer || overseerName(), taskOver: deps.taskOver || taskOverAt(root) };
+  return escalationPass({ asks: unansweredAsks(evs, now), events: evs, now, ctx });
 }
 
 /**
