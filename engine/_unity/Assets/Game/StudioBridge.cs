@@ -20,7 +20,7 @@ namespace Studio.Game
     {
         // The two lists below are the wire's (harness/playthrough-wire.json: unity, red); scripts/unity-bridge-check.mjs compares them.
         /// <summary>The wire's commands the template answers in both modes; caps drops what this run cannot do.</summary>
-        public static readonly string[] Commands = { "ping", "ui", "shot", "burst", "press", "click", "key", "wait", "dump", "save", "load", "speed", "resize", "quit" };
+        public static readonly string[] Commands = { "ping", "ui", "shot", "burst", "press", "click", "key", "wait", "dump", "save", "load", "speed", "resize", "quit", "nav", "preset" };
 
         /// <summary>Red mode only. Blue answers them { ok: false, error: "blue mode" }.</summary>
         public static readonly string[] RedCommands = { "state", "act" };
@@ -303,6 +303,8 @@ namespace Studio.Game
                 case "quit": quitAfter = true; return null;
                 case "state": WriteState(r.W, false); return null;
                 case "act": Act(req, r); return null;
+                case "nav": Nav(req, r); return null; // StudioBridge.World.cs
+                case "preset": Preset(req, r); return null;
             }
             r.Fail($"unknown command {cmd}");
             return null;

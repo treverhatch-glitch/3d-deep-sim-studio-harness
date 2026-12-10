@@ -6104,6 +6104,14 @@ if (inShard('selftest-380a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.80 (c): the walkable gate (can an agent still walk there after set dressing?) and mood and camera presets as data.
+if (inShard('selftest-380c')) {
+  const dir = copyRepo();
+  const { selftest380C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380c.mjs')).href);
+  await selftest380C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();

@@ -1,5 +1,5 @@
 {
-  "why": "The playthrough wire's commands, in one place: the harness (playthrough-wire.mjs), the stand-in bridge and scripts/unity-bridge-check.mjs read this list; nothing keeps a copy. red: only a red run sends it. unity: the Unity template answers it.",
+  "why": "The playthrough wire's commands, in one place: the harness (playthrough-wire.mjs), the stand-in bridge and scripts/unity-bridge-check.mjs read this list; nothing keeps a copy. red: only a red run sends it. unity: the Unity template answers it. harness: only the harness sends it (map data for a gate), never a player.",
   "commands": [
     { "name": "ping", "unity": true },
     { "name": "ui", "unity": true },
@@ -19,6 +19,8 @@
     { "name": "scroll" },
     { "name": "state", "red": true, "unity": true },
     { "name": "act", "red": true, "unity": true },
-    { "name": "eval", "red": true }
+    { "name": "eval", "red": true },
+    { "name": "nav", "unity": true, "harness": true },
+    { "name": "preset", "unity": true }
   ]
 }
