@@ -87,11 +87,14 @@ export async function selftest370C({ dir, report, tmpRoot }) {
       const before = ut.playHeld(R, 'unity', cfg, {});
       rr.notePlayRun(R, 'unity', { status: 'pass', play: { mode: 'focus' }, stages: [{ name: 'play', status: 'pass', seconds: 600, total: 20 }] });
       const focusOnly = ut.playHeld(R, 'unity', cfg, {});
+      rr.notePlayRun(R, 'unity', { status: 'red', failures: [], play: { mode: 'full' }, stages: [{ name: 'play', status: 'fail', seconds: 300, total: 0 }] });
+      rr.notePlayRun(R, 'unity', { status: 'pass', compileOnly: true, play: { mode: 'full' }, stages: [{ name: 'play', status: 'pass', seconds: 60, total: 0 }] });
+      const notDone = ut.playHeld(R, 'unity', cfg, {});
       rr.notePlayRun(R, 'unity', { status: 'red', failures: [X], play: { mode: 'full' }, stages: [{ name: 'play', status: 'fail', seconds: 3840, total: 240 }] });
       const after = ut.playHeld(R, 'unity', cfg, {});
       const adds = rr.overdueAdds(R, 'unity');
-      await guard('3.70 (c3b) full_run_overdue: a selected Play run does not clear it; a completed full Play run that is RED (it names its failing test) clears it, as a green one would; the message says the minutes it adds (64 - 10 = 54) (fails before: only the daily full run of the target alone cleared it)', () => [
-        /overdue/.test(before) && /overdue/.test(focusOnly) && after === '' && /adds about 54 min to each land run/.test(adds) && /red or green, counts as the full run done/.test(adds), J({ before, focusOnly, after, adds })]);
+      await guard('3.70 (c3b) full_run_overdue: a selected Play run does not clear it, nor a full one that named no failing test, nor a compile-only one; a completed full Play run that is RED (it names its failing test) clears it, as a green one would; the message says the minutes it adds (64 - 10 = 54) (fails before: only the daily full run of the target alone cleared it)', () => [
+        /overdue/.test(before) && /overdue/.test(focusOnly) && /overdue/.test(notDone) && after === '' && /adds about 54 min to each land run/.test(adds) && /red or green, counts as the full run done/.test(adds), J({ before, focusOnly, notDone, after, adds })]);
     });
     await section('c4', async () => {
       const rr = await imp('harness/red-repeat.mjs');

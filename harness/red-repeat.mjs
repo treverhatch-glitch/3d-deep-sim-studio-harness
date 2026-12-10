@@ -213,8 +213,10 @@ export function notePlayRun(root, engine, r) {
   const done = r.status === 'pass' || (Array.isArray(r.failures) && r.failures.length > 0);
   const j = readJson(playFile(root, engine), null) || {};
   const k = full ? 'full' : 'focus';
-  j[k] = { minutes: Math.round(Number(st.seconds) / 6) / 10, at: new Date().toISOString() };
-  if (full && done && !r.compileOnly) j.playFullAt = new Date().toISOString();
+  const whole = full && done && !r.compileOnly;
+  // A full run cut short is no measure of one: its minutes are not kept.
+  if (!full || whole) j[k] = { minutes: Math.round(Number(st.seconds) / 6) / 10, at: new Date().toISOString() };
+  if (whole) j.playFullAt = new Date().toISOString();
   try { writeJson(playFile(root, engine), j); } catch { /* a record only */ }
 }
 

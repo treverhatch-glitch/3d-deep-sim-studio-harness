@@ -100,11 +100,11 @@ export async function selftest370F({ dir, report, tmpRoot }) {
     if (process.platform === 'win32' || !fs.existsSync('/bin/sleep')) { report('3.70 (f2c) skipped: a real run needs /bin/sleep (not on Windows)', true, ''); return; }
     const bin = path.join(T, 'testhost370f');
     fs.copyFileSync('/bin/sleep', bin); fs.chmodSync(bin, 0o755);
-    const old = spawn(bin, ['60'], { stdio: 'ignore' });
+    const old = spawn(bin, ['60'], { stdio: 'ignore', windowsHide: true });
     await wait(1500);
     const since = Date.now();
     await wait(300);
-    const young = spawn(bin, ['60'], { stdio: 'ignore' });
+    const young = spawn(bin, ['60'], { stdio: 'ignore', windowsHide: true });
     await wait(500);
     const gone = (c) => new Promise((res) => { if (c.exitCode !== null || c.signalCode) { res(true); return; } const t = setTimeout(() => res(false), 4000); c.once('exit', () => { clearTimeout(t); res(true); }); });
     const r = ts.endByName({ names: ['testhost370f'], since, platform: process.platform, known: new Set(), graceMs: 2000 });

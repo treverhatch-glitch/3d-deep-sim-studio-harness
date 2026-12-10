@@ -232,15 +232,15 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, fullLand: r.fullLand ||
 
     // ---- d6 / d-i3: the full run overdue or switched off suspends the selection ----
     const lanesD6 = { 'feat/a': { 'Assets/Scripts/Economy/Fees.cs': 'class Fees {}\n' }, 'feat/b': { 'Docs/readme.md': 'doc\n' }, 'feat/c': { 'Assets/Scripts/Hangar/Doors.cs': 'class Doors {}\n' } };
-    const heldRun = (env, hours) => {
+    const heldRun = (env, hours, first = ['T-601', 'feat/a'], second = ['T-602', 'feat/b']) => {
       resetState();
       const E = engineRepo(lanesD6);
       const ctl = path.join(T, `ctl-held-${rn}`);
       setGame({ engines: { unity: cfgFor(E, ctl) } });
       fullAt(49);
-      queue(E, [['T-601', 'feat/a']]);
+      queue(E, [first]);
       const a = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: hours, ...env });
-      queue(E, [['T-602', 'feat/b']]);
+      queue(E, [second]);
       const b = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: hours, ...env });
       const warn = evs(/^task\.train\.unity\.full_run_overdue$/);
       const full = probe(TRAIN, { STUDIO_ENGINE_FULL_LAND_HOURS: hours, ...env }); // the empty queue: the full run (when on)
@@ -249,18 +249,21 @@ console.log(JSON.stringify({ ok: r.ok, landed: r.landed, fullLand: r.fullLand ||
       return { a, b, full, c, runs: runsOf(ctl), warn: warn.map((e) => ({ status: e.status, why: e.meta?.why })), warnAfter: evs(/^task\.train\.unity\.full_run_overdue$/).length, land: evs(/^engine\.land$/).map((e) => ({ pm: e.meta?.playMode, full: Boolean(e.meta?.full), st: e.meta?.status })) };
     };
     const d6 = heldRun(ON, '24');
+    const d6b = heldRun(ON, '24', ['T-602', 'feat/b'], ['T-601', 'feat/a']); // the skip-only lane first
     const d6off = heldRun(ON, 'off');
     const laneRuns = (x) => x.runs.filter((r) => r.full !== '1');
-    await guard('3.41 (d6) the full run overdue: every land run of a lane (a mapped one, a skip-only one) runs Play Mode in full, with one task.train.<x>.full_run_overdue warn in the day; after the full run passes a lane is focused again. With the full run switched off ("off") every lane runs in full, one warn (fails before: focus and skip went on)', () => [
-      d6.a.landed?.join() === 'T-601' && d6.b.landed?.join() === 'T-602' && laneRuns(d6)[0]?.playMode === 'full' && laneRuns(d6)[1]?.playMode === 'full' && d6.warn.length === 1 && d6.warn[0].status === 'warn' && /overdue/.test(d6.warn[0].why || '')
+    // 3.70 (c): a lane's own completed full Play run is the full run done (a busy queue never gets the daily one), so the lane after it is selected again.
+    await guard('3.41 (d6) the full run overdue: the next land run of a lane (a mapped one, or a skip-only one) runs Play Mode in full, with one task.train.<x>.full_run_overdue warn in the day; that completed full Play run counts as the full run done (3.70), so the lane after it is on its selection again (skip, focus), and after the daily full run a lane is focused. With the full run switched off ("off") every lane runs in full, one warn (fails before: focus and skip went on)', () => [
+      d6.a.landed?.join() === 'T-601' && d6.b.landed?.join() === 'T-602' && laneRuns(d6)[0]?.playMode === 'full' && laneRuns(d6)[1]?.playMode === 'skip' && d6.warn.length === 1 && d6.warn[0].status === 'warn' && /overdue/.test(d6.warn[0].why || '')
+        && d6b.a.landed?.join() === 'T-602' && d6b.b.landed?.join() === 'T-601' && laneRuns(d6b)[0]?.playMode === 'full' && laneRuns(d6b)[1]?.playMode === 'focus' && laneRuns(d6b)[1].playFilter === 'Game.PlayTests.Economy;Game.PlayTests.Smoke' && d6b.warn.length === 1 && d6b.warnAfter === 1
         && d6.full.rec?.tries?.[0]?.outcome === 'pass' && Date.now() - Date.parse(d6.full.rec.at) < 3600000 && d6.c.landed?.join() === 'T-603' && laneRuns(d6)[2]?.playMode === 'focus' && laneRuns(d6)[2].playFilter === 'Game.PlayTests.Hangar;Game.PlayTests.Smoke'
         && d6off.a.landed?.join() === 'T-601' && laneRuns(d6off).length === 3 && laneRuns(d6off).every((r) => r.playMode === 'full') && d6off.warnAfter === 1 && /switched off/.test(d6off.warn[0]?.why || ''),
-      JSON.stringify({ d6, d6off }).slice(0, 3000)]);
+      JSON.stringify({ d6, d6b: laneRuns(d6b), d6off }).slice(0, 3000)]);
     const srcTrain = fs.readFileSync(path.join(S, 'harness', 'unity-train.mjs'), 'utf8');
     const selCalls = srcTrain.split('\n').filter((l) => /playSelection\(\{ changed: (changedPaths|batchPaths)/.test(l));
-    await guard('3.41 (d-i3) adversarial: with the full run overdue no land run lands a lane on a focus or skip selection (the stand-in, the engine.land events), and every train call of playSelection that lands lanes (the batch\'s and the land-ahead\'s) is given the suspension', () => [
-      [d6, d6off].every((x) => x.land.filter((l) => !l.full && l.st === 'pass').slice(0, 2).every((l) => l.pm === 'full')) && laneRuns(d6).slice(0, 2).every((r) => r.playMode === 'full') && selCalls.length === 2 && selCalls.every((l) => /full: Boolean\(playHold\)/.test(l)),
-      JSON.stringify({ land: d6.land, landOff: d6off.land, selCalls })]);
+    await guard('3.41 (d-i3) adversarial: with the full run overdue no land run lands a lane on a focus or skip selection before a full Play run has completed (whichever lane comes first, the first passing land run is a full one; with the full run off every one is: the stand-in, the engine.land events), and every train call of playSelection that lands lanes (the batch\'s and the land-ahead\'s) is given the suspension', () => [
+      [d6, d6b].every((x) => x.land.filter((l) => l.st === 'pass')[0]?.pm === 'full' && laneRuns(x)[0]?.playMode === 'full') && d6off.land.length >= 3 && d6off.land.filter((l) => l.st === 'pass').every((l) => l.pm === 'full') && selCalls.length === 2 && selCalls.every((l) => /full: Boolean\(playHold\)/.test(l)),
+      JSON.stringify({ land: d6.land, landB: d6b.land, landOff: d6off.land, selCalls })]);
     const d6unset = heldRun({}, '24');
     await guard('3.41 (d-off) with STUDIO_PLAY_MAP_FILL off: propose prints the placeholder entries as before with no evidence lines, apply writes skip entries only with the old words, an overdue full run leaves lanes on focus and skip with no full_run_overdue event, and a red full run logs no map miss and adds no field to the landed event', () => [
       offPropose && offApply && laneRuns(d6unset)[0]?.playMode === 'focus' && laneRuns(d6unset)[1]?.playMode === 'skip' && d6unset.warnAfter === 0
