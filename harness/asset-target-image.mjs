@@ -12,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decodePng } from './png.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
+import { vaultConfig } from './vault.mjs';
 import { sha256File } from './helpers.mjs';
 
 export const apiOf = (cfg) => (cfg.api === 'predict' || cfg.api === 'generateContent' ? cfg.api
@@ -22,15 +23,17 @@ export const originFor = (location) => (location === 'global' ? 'https://aiplatf
   : `https://${location}-aiplatform.googleapis.com`);
 
 /** { url, body } for one picture (origin from serviceOf, project from the .env). */
-export function requestFor({ cfg, origin, project, prompt }) {
+export function requestFor({ cfg, origin, project, prompt, png = true }) {
   const api = apiOf(cfg);
   const url = `${origin}/v1/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(cfg.location)}`
     + `/publishers/google/models/${encodeURIComponent(cfg.model)}:${api}`;
   if (api === 'predict') {
-    const parameters = { sampleCount: 1, outputOptions: { mimeType: 'image/png' }, ...(cfg.size ? { sampleImageSize: cfg.size } : {}) };
+    const out = png ? { outputOptions: { mimeType: 'image/png' } } : {};
+    const parameters = { sampleCount: 1, ...out, ...(cfg.size ? { sampleImageSize: cfg.size } : {}) };
     return { api, url, body: { instances: [{ prompt }], parameters } };
   }
-  const imageConfig = { imageOutputOptions: { mimeType: 'image/png' }, ...(cfg.size ? { imageSize: cfg.size } : {}) };
+  const opt = png ? { imageOutputOptions: { mimeType: 'image/png' } } : {};
+  const imageConfig = { ...opt, ...(cfg.size ? { imageSize: cfg.size } : {}) };
   const generationConfig = { responseModalities: ['IMAGE'], candidateCount: 1, imageConfig };
   return { api, url, body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig } };
 }
@@ -58,6 +61,23 @@ function kindOf(b) {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8) return { ext: '.jpg', png: false };
   if (b.length > 12 && b.toString('latin1', 8, 12) === 'WEBP') return { ext: '.webp', png: false };
   return { ext: '.png', png: true };
+}
+
+const stateFile = (root) => path.join(vaultConfig(root).folder, 'target-state.json');
+
+/** Whether to send the PNG option for a model: target.png "ask" always, "never" never, unset: until a 400 refused it. */
+export function asksPng(cfg, root) {
+  if (cfg.png === 'never') return false;
+  if (cfg.png === 'ask') return true;
+  return readJson(stateFile(root))?.models?.[cfg.model]?.png !== false;
+}
+
+/** Remember (in the vault, beside the ledgers) that a model's service refused the PNG option. */
+export function rememberNoPng(cfg, root) {
+  const st = readJson(stateFile(root)) || {};
+  st.models = { ...(st.models || {}), [cfg.model]: { png: false, at: new Date().toISOString() } };
+  fs.mkdirSync(path.dirname(stateFile(root)), { recursive: true });
+  writeJson(stateFile(root), st);
 }
 
 const readable = (f) => {

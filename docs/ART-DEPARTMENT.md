@@ -113,7 +113,11 @@ The page sends `["TEXT", "IMAGE"]`; the studio's own run sent `["IMAGE"]` and go
 which api and location were used and that the other api, or `global`, may be the fix. Each paid picture is one line in
 `.studio/vertex-usage.jsonl`, which `npm run budget` reads, and a spend budget cut on Vertex stops `target` too.
 
-The harness reads PNG only. The request asks for PNG; when a JPEG (or WebP) arrives anyway it is converted before
+The harness reads PNG only. The request asks for PNG (`target.png`: unset asks until a model's service answers 400 to
+the option, `ask` always asks, `never` never asks). On a 400 for a request that carried the option, the same request is
+sent once more without it, the output says "the service refused the PNG option; asked again without it", the ledger
+rows say `pngAsked: false`, and the vault's `target-state.json` remembers it for that model; any other 400 is not
+retried. Whatever type arrives is then handled as below; when a JPEG (or WebP) arrives anyway it is converted before
 anything else uses it, with `ffmpeg` if it is on PATH, else the Blender named in `studio/asset-review.json`. The original
 file stays beside the PNG; the ledger's `sha256` is of the original and `pngSha256` is of the PNG. With no converter the
 round is kept, its rows say `needsPng: true`, and the output says: the picture is a JPEG and no converter was found

@@ -38,7 +38,9 @@ export function targetConfig(root = REPO_ROOT) {
   const judge = { ...TARGET_DEFAULTS.judge, ...(t.judge && typeof t.judge === 'object' ? t.judge : {}) };
   judge.models = Array.isArray(judge.models) ? judge.models.filter(Boolean).map(String) : [];
   return { provider: t.provider ? String(t.provider) : null, model: t.model ? String(t.model) : null,
-    location: String(t.location || TARGET_DEFAULTS.location), api: /^(predict|generateContent)$/.test(t.api) ? t.api : null,
+    location: String(t.location || TARGET_DEFAULTS.location),
+    api: /^(predict|generateContent)$/.test(t.api) ? t.api : null,
+    png: /^(ask|never)$/.test(t.png) ? t.png : null,
     views, size: t.size ? String(t.size) : null,
     maxPerDay: num(t.maxPerDay, TARGET_DEFAULTS.maxPerDay), paletteMax: num(t.paletteMax, TARGET_DEFAULTS.paletteMax),
     aspectTolerancePct: num(t.aspectTolerancePct, TARGET_DEFAULTS.aspectTolerancePct), judge };
@@ -191,6 +193,7 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
     made.push({ view, prompt, ...r });
     prompts.push(`## ${view}\n${prompt}\n`);
   }
+  if (made.some((m) => m.pngRefused)) lines.push('[asset-target] the service refused the PNG option; asked again without it');
   fs.mkdirSync(dir, { recursive: true });
   const tag = provider === 'stand-in' ? '.stand-in' : '';
   const text = prompts.join('\n');
@@ -200,7 +203,7 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
   const pictures = made.map((m) => {
     const f = settlePicture({ dir, stem: `${m.view}-r${round}${tag}`, bytes: m.png, root: studioRoot() });
     const row = { ...f, file: `target/${f.file}`, ...(f.original ? { original: `target/${f.original}` } : {}),
-      view: m.view, provider, model: m.model };
+      view: m.view, provider, model: m.model, ...(m.pngAsked === undefined ? {} : { pngAsked: m.pngAsked }) };
     return { ...row, promptSha256: sha(m.prompt), prompt: `target/prompt-r${round}.txt`, at, by: o.by, round,
       approved: provider === 'stand-in' ? false : null, design: null };
   });

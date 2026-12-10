@@ -7,6 +7,7 @@
  * e3 a JPEG answer becomes a PNG with the first converter on PATH, the sheet is made and the design filed; with no
  *    converter: the exact sentence, `needsPng`, nothing filed, the spend line still written once.
  * e4 `--refile` files a round after a converter appears, makes no request, writes no spend line; refuses a stand-in round.
+ * e6/e7 a 400 that names the PNG option: one retry without it, remembered per model; any other 400 is not retried.
  * e5 a 404 names the api and the location and hints at the other; no key or project in the text.
  */
 import crypto from 'node:crypto';
@@ -24,15 +25,16 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 /** A local HTTP server standing in for the image service: records each request, answers per `state`. */
 function fakeService(png) {
   const seen = [];
-  const state = { status: 200, jpeg: false };
+  const state = { status: 200, jpeg: false, rejectPng: false, mention: false };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       seen.push({ url: req.url, headers: req.headers, body });
-      if (state.status !== 200) {
-        res.writeHead(state.status, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ error: { message: `no such model for key ${KEY} in projects/${PROJECT}` } }));
+      const refuse = state.status !== 200 || (state.rejectPng && /utputOptions/.test(body));
+      if (refuse) {
+        res.writeHead(state.status !== 200 ? state.status : 400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: `no such model for key ${KEY} in projects/${PROJECT}${state.mention || state.rejectPng ? ' (unknown field imageOutputOptions)' : ''}` } }));
         return;
       }
       const bytes = (state.jpeg ? FAKE_JPEG : png).toString('base64');
@@ -182,6 +184,47 @@ export async function selftest370E({ dir, run, report, tmpRoot }) {
     const ok = !r.ok && /404/.test(text) && /generateContent/.test(text) && /test-region/.test(text) && /predict/.test(text) && /global/.test(text)
       && !text.includes(KEY) && !text.includes(PROJECT) && ledgerOf('kiosk').pictures.length === before;
     return [ok, JSON.stringify({ lines: r.lines })];
+  });
+
+  const hasOption = (r) => /utputOptions/.test(r.body);
+  await guard('3.70 (e6): a 400 on the PNG option: the same request once more without it (JPEG converted and filed, one spend line, the sentence, pngAsked false); the next run for that model sends no option', async () => {
+    svc.state.jpeg = true;
+    svc.state.rejectPng = true;
+    withPath(bin);
+    const n0 = svc.seen.length;
+    const s0 = spends();
+    const first = await one({ model: 'gemini-x-six' });
+    const reqs = svc.seen.slice(n0);
+    const row = ledgerOf('kiosk').pictures.at(-1);
+    const n1 = svc.seen.length;
+    const second = await one({ model: 'gemini-x-six' });
+    const after = svc.seen.slice(n1);
+    const said = 'the service refused the PNG option; asked again without it';
+    const ok = first.ok && first.design && reqs.length === 2 && hasOption(reqs[0]) && !hasOption(reqs[1]) && reqs[0].url === reqs[1].url
+      && first.lines.join('\n').includes(said) && spends() === s0 + 2 && row.pngAsked === false && row.file.endsWith('.png')
+      && second.ok && after.length === 1 && !hasOption(after[0]) && !second.lines.join('\n').includes(said);
+    svc.state.rejectPng = false;
+    return [ok, JSON.stringify({ reqs: reqs.length, after: after.length, row, lines: first.lines })];
+  });
+
+  await guard('3.70 (e7): a 400 with no PNG option sent, or one that does not name it, is not retried; a retry that fails too ends with the service text, scrubbed; target.png "never" sends no option', async () => {
+    svc.state.status = 400;
+    const n0 = svc.seen.length;
+    const never = await one({ model: 'gemini-x-seven', png: 'never' });
+    const a = svc.seen.slice(n0);
+    const n1 = svc.seen.length;
+    const plain = await one({ model: 'gemini-x-nine', png: 'ask' });
+    const p1 = svc.seen.length - n1;
+    svc.state.mention = true;
+    const n2 = svc.seen.length;
+    const both = await one({ model: 'gemini-x-eight', png: 'ask' });
+    const b = svc.seen.slice(n2);
+    svc.state.status = 200;
+    svc.state.mention = false;
+    const text = [...never.lines, ...plain.lines, ...both.lines].join('\n');
+    const ok = !never.ok && !plain.ok && p1 === 1 && a.length === 1 && !hasOption(a[0]) && !both.ok && b.length === 2 && hasOption(b[0]) && !hasOption(b[1])
+      && /no such model/.test(text) && !text.includes(KEY) && !text.includes(PROJECT);
+    return [ok, JSON.stringify({ a: a.length, b: b.length, lines: text })];
   });
 
   await new Promise((r) => svc.server.close(r));

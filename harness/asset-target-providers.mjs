@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from './png.mjs';
 import { scrub } from './secrets.mjs';
-import { answerOf, notFoundHint, originFor, requestFor } from './asset-target-image.mjs';
+import { answerOf, asksPng, notFoundHint, originFor, rememberNoPng, requestFor } from './asset-target-image.mjs';
 
 const SIZE = 256;
 
@@ -82,14 +82,25 @@ async function vertexPng({ prompt, cfg, root, fetchImpl = globalThis.fetch }) {
   }
   const svc = await serviceOf(vals, cfg.location);
   if (!svc.origin) return { ok: false, why: svc.why };
-  const { api, url, body } = requestFor({ cfg, origin: svc.origin, project, prompt });
   const secrets = [key, project];
-  let res; let text = '';
-  try {
+  const send = async (png) => {
+    const rq = requestFor({ cfg, origin: svc.origin, project, prompt, png });
     const headers = { 'content-type': 'application/json; charset=utf-8', 'x-goog-api-key': key };
-    res = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body) });
-    text = await res.text();
-  } catch (e) { return { ok: false, why: `the request to Vertex failed: ${cleanOf(e?.message || e, secrets)}` }; }
+    try {
+      const res = await fetchImpl(rq.url, { method: 'POST', headers, body: JSON.stringify(rq.body) });
+      return { rq, res, text: await res.text() };
+    } catch (e) { return { rq, fail: `the request to Vertex failed: ${cleanOf(e?.message || e, secrets)}` }; }
+  };
+  let asked = asksPng(cfg, root || vx.studioRoot());
+  let got = await send(asked);
+  let refused = false;
+  // A 400 that names the PNG option, on a request that carried it: the same request once more without it, never a loop.
+  if (asked && got.res?.status === 400 && /output ?options|mime ?type|image\/png/i.test(got.text)) {
+    const again = await send(false);
+    if (again.res?.ok) { got = again; asked = false; refused = true; rememberNoPng(cfg, root || vx.studioRoot()); }
+  }
+  if (got.fail) return { ok: false, why: got.fail };
+  const { rq: { api }, res, text } = got;
   if (!res.ok) {
     let msg = text;
     try { msg = JSON.parse(text)?.error?.message || text; } catch { /* the text as it is */ }
@@ -99,7 +110,8 @@ async function vertexPng({ prompt, cfg, root, fetchImpl = globalThis.fetch }) {
   let a = null;
   try { a = answerOf(JSON.parse(text), api); } catch { /* below */ }
   if (!a) return { ok: false, why: `Vertex answered with no picture (api "${api}")` };
-  return { ok: true, png: Buffer.from(a.data, 'base64'), ext: /jpe?g/i.test(a.mimeType) ? '.jpg' : '.png', model: cfg.model };
+  return { ok: true, png: Buffer.from(a.data, 'base64'), ext: /jpe?g/i.test(a.mimeType) ? '.jpg' : '.png', model: cfg.model,
+    pngAsked: asked, pngRefused: refused };
 }
 
 export const TARGET_PROVIDERS = {
