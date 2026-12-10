@@ -56,6 +56,32 @@ configured, under the `machine:heavy` lock, and reads its exit code. See docs/UN
 queued Unity branches on one land run (`task done <ID> --train`, `npm run task -- train --unity`); see "The Unity
 merge train" there.
 
+## Light work copies
+
+Since 3.7.0 an engine task's work copy (`.lanes/engine/<task>`, a worktree of the engine's own repo) is light by
+default. It is made when a session starts on the task (or at `npm run task -- start` for a task started by hand),
+never when the task is queued, and the janitor's automatic run removes it once the engine train has landed the task.
+A copy with a commit that is not on the target, or with uncommitted work, is kept.
+
+- **What is left out:** files over 256 KB that are not text (pictures, models, sound, video), read from the tree
+  itself, and every Git LFS file. Code, scenes, prefabs, every `.meta` file and every small file stay, so the
+  project's folders are whole. The folders the task's lane names on the board are there in full, heavy files too:
+  an art task gets its art.
+- **What a commit does:** git marks the left-out files as not checked out. `git status` shows nothing for them, and
+  `git add -A` or `git commit -a` keeps them exactly as they are in the commit. `git add` of a left-out path is
+  refused by git.
+- **How to get a file:** `npm run engine -- lane <ID> --add <file or folder>` brings that file or folder in, and
+  nothing else. `npm run engine -- lane <ID> --full` makes the copy full. The brief says what was left out and
+  names the command.
+- **The size:** each copy is measured once after it is made (from git's own record of the files) and stored.
+  `npm run engine -- lanes` and `npm run lanes` show each copy as `light`, `full` or `sparse` with its size, and one
+  total line. The `engine.lane` event carries `meta.mb` and `meta.light`.
+- **Settings** (`studio/game.json`, `engines.<x>.sparse`, all optional): `light: false` gives full copies again;
+  `heavyOverKb` (256) is the size limit; `keep: [globs]` are always in; `leaveOut: [globs]` are always out (a docs
+  folder, for example). `sparse.paths` stay in. A role listed in `sparse.roles` keeps its include list as before.
+- **Not changed:** the merge train, the land script's gate worktree and the rules checkout build from the full tree.
+  The engine repo's shared git config is not touched: the patterns live in the copy's own git folder.
+
 ## What stays shared, and what doesn't
 
 Shared: the Game Bible, the phase exits, the sim's numbers (`TUNING`), the game ID. Separate: the code,

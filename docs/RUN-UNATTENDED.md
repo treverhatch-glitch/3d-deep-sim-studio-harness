@@ -194,7 +194,7 @@ npm run studio:status
     plain `git worktree remove` (never `--force`): git refusing a copy means it is kept, and the reason is named. The branch
     is kept and the copy is added back when the task starts again (the next session launch). `janitor --lanes` lists them
     and `--lanes --yes --by <name>` (with the owner's grant) removes them; both need `disk.pruneUnderGb` set. Any fact that
-    cannot be read keeps the copy. To keep copies small in the first place set `engines.<x>.sparse` (`docs/ENGINE-TRACKS.md`).
+    cannot be read keeps the copy. Copies are light by default since 3.7.0 (heavy art left out: `docs/ENGINE-TRACK.md`).
   - Sizes (2.98): the lane copies' size in the machine line and the disk users is measured when shown (a walk capped at 2 s,
     a measure under 5 minutes old is reused) and always carries its age: "133 GB, measured 2 min ago", "at least" when cut short.
     The engine worktrees' figure in the disk-low event is measured too (a 15 s walk, "at least" when cut short); it used to be
