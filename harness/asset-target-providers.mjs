@@ -3,9 +3,9 @@
  * the mesh providers (harness/asset-factory.mjs). make(args) -> { ok, png, ext, model } | { ok: false, why }.
  *   stand-in  a flat silhouette box per view (harness/png.mjs) from the spec's proportions and the style's palette, with
  *             a striped border. Free, never counted, never approved as a target.
- *   vertex    an image model on the studio's Vertex account, one `:predict` request per picture. The request shape:
- *             https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/set-output-resolution ; the key in the
- *             x-goog-api-key header: https://docs.cloud.google.com/docs/authentication/api-keys-use . Key and project
+ *   vertex    an image model on the studio's Vertex account, one request per picture: Imagen `:predict` or a Gemini image
+ *             model's `:generateContent` (target.api; request shapes and the documentation pages: harness/asset-target-image.mjs).
+ *             The key in the x-goog-api-key header: https://docs.cloud.google.com/docs/authentication/api-keys-use . Key and project
  *             come from the main checkout's .env as harness/vertex.mjs reads them; errors are scrubbed of both.
  * Each paid picture is one line in .studio/vertex-usage.jsonl, the spend record `npm run budget` reads.
  */
@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from './png.mjs';
 import { scrub } from './secrets.mjs';
+import { answerOf, asksPng, notFoundHint, originFor, rememberNoPng, requestFor } from './asset-target-image.mjs';
 
 const SIZE = 256;
 
@@ -60,14 +61,14 @@ function cleanOf(text, secrets) {
   return scrub(t).text.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
-/** The service's address: https://<location>-aiplatform.googleapis.com, or the .env's STUDIO_VERTEX_BASE_URL origin. */
+/** The service's address: originFor(location), or the .env's STUDIO_VERTEX_BASE_URL origin. */
 async function serviceOf(vals, location) {
   const vx = await import('./vertex.mjs');
   if (String(vals.STUDIO_VERTEX_BASE_URL || '').trim()) {
     const up = vx.vertexUpstream(vals);
     return up.base ? { origin: new URL(up.base).origin } : { why: up.why };
   }
-  return { origin: `https://${location}-aiplatform.googleapis.com` };
+  return { origin: originFor(location) };
 }
 
 async function vertexPng({ prompt, cfg, root, fetchImpl = globalThis.fetch }) {
@@ -81,27 +82,36 @@ async function vertexPng({ prompt, cfg, root, fetchImpl = globalThis.fetch }) {
   }
   const svc = await serviceOf(vals, cfg.location);
   if (!svc.origin) return { ok: false, why: svc.why };
-  const loc = encodeURIComponent(cfg.location);
-  const url = `${svc.origin}/v1/projects/${encodeURIComponent(project)}/locations/${loc}/publishers/google/models/`
-    + `${encodeURIComponent(cfg.model)}:predict`;
-  const parameters = { sampleCount: 1, ...(cfg.size ? { sampleImageSize: cfg.size } : {}) };
   const secrets = [key, project];
-  let res; let text = '';
-  try {
+  const send = async (png) => {
+    const rq = requestFor({ cfg, origin: svc.origin, project, prompt, png });
     const headers = { 'content-type': 'application/json; charset=utf-8', 'x-goog-api-key': key };
-    res = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify({ instances: [{ prompt }], parameters }) });
-    text = await res.text();
-  } catch (e) { return { ok: false, why: `the request to Vertex failed: ${cleanOf(e?.message || e, secrets)}` }; }
+    try {
+      const res = await fetchImpl(rq.url, { method: 'POST', headers, body: JSON.stringify(rq.body) });
+      return { rq, res, text: await res.text() };
+    } catch (e) { return { rq, fail: `the request to Vertex failed: ${cleanOf(e?.message || e, secrets)}` }; }
+  };
+  let asked = asksPng(cfg, root || vx.studioRoot());
+  let got = await send(asked);
+  let refused = false;
+  // A 400 that names the PNG option, on a request that carried it: the same request once more without it, never a loop.
+  if (asked && got.res?.status === 400 && /output ?options|mime ?type|image\/png/i.test(got.text)) {
+    const again = await send(false);
+    if (again.res?.ok) { got = again; asked = false; refused = true; rememberNoPng(cfg, root || vx.studioRoot()); }
+  }
+  if (got.fail) return { ok: false, why: got.fail };
+  const { rq: { api }, res, text } = got;
   if (!res.ok) {
     let msg = text;
     try { msg = JSON.parse(text)?.error?.message || text; } catch { /* the text as it is */ }
-    return { ok: false, why: `Vertex answered ${res.status}: ${cleanOf(msg, secrets)}` };
+    const hint = res.status === 404 ? ` ${notFoundHint(api, cfg.location)}` : '';
+    return { ok: false, why: `Vertex answered ${res.status}: ${cleanOf(msg, secrets)}${hint}` };
   }
-  let p = null;
-  try { p = JSON.parse(text)?.predictions?.[0]; } catch { /* below */ }
-  if (!p?.bytesBase64Encoded) return { ok: false, why: 'Vertex answered with no picture (predictions[0].bytesBase64Encoded)' };
-  const ext = /jpe?g/i.test(p.mimeType || '') ? '.jpg' : '.png';
-  return { ok: true, png: Buffer.from(p.bytesBase64Encoded, 'base64'), ext, model: cfg.model };
+  let a = null;
+  try { a = answerOf(JSON.parse(text), api); } catch { /* below */ }
+  if (!a) return { ok: false, why: `Vertex answered with no picture (api "${api}")` };
+  return { ok: true, png: Buffer.from(a.data, 'base64'), ext: /jpe?g/i.test(a.mimeType) ? '.jpg' : '.png', model: cfg.model,
+    pngAsked: asked, pngRefused: refused };
 }
 
 export const TARGET_PROVIDERS = {

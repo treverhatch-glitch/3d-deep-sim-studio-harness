@@ -32,6 +32,7 @@ import { flagOf, gitOut, isOff, isOn, quoteArg as q, devSpeedOn } from './helper
 import { compilerLines } from './engine-compile.mjs';
 import { landKind, landScope, runSample, runNumbers, numbersText, readRun } from './run-cost.mjs';
 import { stageHeadroom } from './machine.mjs';
+import { sayWatchGap } from './watch-gap.mjs';
 
 export const UNITY_EXIT = { 0: 'pass', 1: 'red', 2: 'conflict', 3: 'refused', 4: 'error' };
 const WORDS = {
@@ -444,8 +445,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   const told = batch ? { first: { engine, train: landMeta.train, round: landMeta.round ?? null, lanes: landMeta.lanes.map((l) => ({ task: l.task, agent: l.agent, head: l.head })), repo: landMeta.repo, tip: landMeta.tip, skip }, early: landMeta.stop === true ? { fails: early.fails, skip } : null } : {};
   const lw = only !== 'compile' && cfg.play?.watch ? (await import('./land-watch.mjs')).watchOf(cfg.play.watch, cwd, lwFile, storm, { ...told, speed: sp }) : null;
   if (cfg.play?.watch && only !== 'compile' && !lw) log(`[unity-gate] engines.${engine}.play.watch is set but has no log glob, or no valid "test" or "stuck" regex: the log is not watched`);
-  if (storm && !lw?.storm && !stormSaid.has(engine)) { stormSaid.add(engine); log(`[unity-gate] STUDIO_STORM_GUARD is on, but engines.${engine}.play.watch ${cfg.play?.watch ? 'has no valid "fail" regex' : 'is not set'}: the storm rule is off (a lost run goes on to its end)`); }
-  if (early && !lw?.fail && !stormSaid.has(`early:${engine}`)) { stormSaid.add(`early:${engine}`); log(`[unity-gate] STUDIO_EARLY_RED is on, but engines.${engine}.play.watch ${cfg.play?.watch ? 'has no valid "fail" regex' : 'is not set'}: the early stop is off (a red run goes on to its end)`); }
+  sayWatchGap({ engine, cfg, storm, early, lw, said: stormSaid, log, train: landMeta?.train }); // 3.70 (g): the log lines and one event per train
   if (early && lw?.fail && !/[*?[]/.test(cfg.play.watch.log)) tuneEnv.STUDIO_TEST_LINES = lw.log; // 3.41 (a): the file the template's listener writes
   const landOnce = () => runLimitedSync(cmd, { watch: lw, sample: (sample = runSample(hroot, engine, runKind, { label: landLabel, scope: landScope(env) })), cwd, encoding: 'utf8', env: { ...ownEnv, ...tuneEnv, STUDIO_HEAVY_HELD: process.env.STUDIO_HEAVY_HELD || '' }, maxBuffer: 256 * 1024 * 1024, timeoutMs: timeoutMin * 60000, windowsHide: true });
   try {

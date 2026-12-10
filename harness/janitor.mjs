@@ -565,9 +565,8 @@ export function engineLandedTasks(root) {
 
 /**
  * Removes the worktree of an engine pass (.lanes/engine/<task>) once its pass has landed (the engine train's landed event
- * names the task): it holds a full engine checkout, several GB. Kept when it has uncommitted changes or a session is on
- * the task. Only the worktree goes (git worktree remove, from the engine repo):
- * the branch stays. { removed: [{ task, path, bytes }], kept: [{ task, path, why }] }.
+ * names the task). Kept when it has uncommitted changes, a commit not on the target (3.70 (a)) or a session on the task.
+ * Only the worktree goes (git worktree remove, from the engine repo): the branch stays. { removed: [...], kept: [...] }.
  */
 export async function pruneEnginePasses({ root = studioRoot(), dryRun = false, emit = emitEvent, by = 'janitor' } = {}) {
   const removed = []; const kept = [];
@@ -575,12 +574,13 @@ export async function pruneEnginePasses({ root = studioRoot(), dryRun = false, e
   let names = []; try { names = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch {}
   if (!names.length) return { removed, kept };
   const landed = engineLandedTasks(root);
-  let running = new Set();
-  try { running = runningTasks(); } catch {}
+  let running = new Set(); try { running = runningTasks(); } catch {}
+  const { unlandedWhy } = await import('./engine-light.mjs');
   for (const task of names) {
     const dir = path.join(base, task);
     const rel = path.relative(root, dir).split(path.sep).join('/');
-    if (!landed.has(task)) { kept.push({ task, path: rel, why: 'its pass has not landed' }); continue; }
+    const notYet = !landed.has(task) ? 'its pass has not landed' : unlandedWhy({ root, task, dir });
+    if (notYet) { kept.push({ task, path: rel, why: notYet }); continue; }
     if (running.has(task)) { kept.push({ task, path: rel, why: 'a session is on its task' }); continue; }
     if (!fs.existsSync(path.join(dir, '.git'))) { kept.push({ task, path: rel, why: 'not a git worktree' }); continue; }
     const st = git(dir, 'status', '--porcelain');

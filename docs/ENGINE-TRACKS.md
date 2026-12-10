@@ -128,7 +128,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   "paths": ["Assets/Rules", "tools/tests"] }`: a worktree made for a task whose role is listed is checked out with git's
   cone-mode sparse checkout (those folders plus the repo's top-level files; made with `--no-checkout` first, so the big
   folders are never written; git 2.38 or newer, else a full worktree and one line saying so). Every other role, and the
-  land run's gate worktree, stay full. The brief says the worktree is sparse and which folders it has. A merge of the
+  land run's gate worktree, stay full (since 3.7.0 every other role gets a light copy: docs/ENGINE-TRACK.md). The brief says the worktree is sparse and which folders it has. A merge of the
   target touching files outside the folders needs nothing; a conflict outside them names those files and how to widen:
   `npm run engine -- lane <T-ID> --full` makes the worktree full (and keeps the task full if it is made again). A
   failed creation removes what it made (folder, registration, a new branch).

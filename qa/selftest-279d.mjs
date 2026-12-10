@@ -15,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fileUrlIn as u, gEnvExtraOf, gitEolLfOf, guardOf, nodeCwd240Of, out, readJsonIn as readIn, readTextIn as textIn, sleep as wait, taskCwdOf, untilWaitOf, writeIn } from './kit.mjs';
+import { fileUrlIn as u, gEnvExtraOf, gitEolLfOf, guardOf, nodeCmd, nodeCwd240Of, out, readJsonIn as readIn, readTextIn as textIn, sleep as wait, taskCwdOf, untilWaitOf, writeIn } from './kit.mjs';
 
 export async function selftest279D({ dir, report, tmpRoot, root }) {
   const harnessRoot = root || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -335,7 +335,7 @@ export async function selftest279D({ dir, report, tmpRoot, root }) {
       writeIn(S, 'game/demo/fake-vitest.mjs', FAKE);
       writeIn(S, 'game/demo/node_modules/.bin/vitest', '#!/bin/sh\nexec node "$(dirname "$0")/../../fake-vitest.mjs" "$@"\n');
       try { fs.chmodSync(path.join(S, 'game/demo/node_modules/.bin/vitest'), 0o755); } catch {}
-      writeIn(S, 'game/demo/node_modules/.bin/vitest.cmd', '@node "%~dp0\\..\\..\\fake-vitest.mjs" %*\r\n');
+      writeIn(S, 'game/demo/node_modules/.bin/vitest.cmd', nodeCmd('..\\..\\fake-vitest.mjs'));
       for (const t of ['a', 'b']) writeIn(S, `game/demo/tests/${t}.test.mjs`, `// ${t}\n`);
       writeIn(S, 'studio/quarantine.json', `${JSON.stringify([{ test: 'tests/b.test.mjs', status: 'active', check: 'game:unit' }], null, 2)}\n`);
       g(S, 'add', '-A'); g(S, 'commit', '-qm', 'web game', '--no-verify');

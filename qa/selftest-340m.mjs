@@ -64,7 +64,9 @@ console.log(JSON.stringify({ ran: fs.readFileSync(ctl, 'utf8').trim().split('\\n
   const missed = () => { try { return fs.readFileSync(evFile, 'utf8').split('\n').filter((l) => l.includes('engine.rules.ahead_missed')).map((l) => JSON.parse(l)); } catch { return []; } };
   const cache = () => JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
   const blank = () => fs.writeFileSync(cacheFile, JSON.stringify({ trees: {}, runs: [], parts: {} }));
-  const shape = () => JSON.stringify(cache(), (k, v) => (['at', 'ms', 'seconds', 'runs', 'shardsFreshAt', 'measured'].includes(k) ? undefined : v));
+  // Times aside: the fields, and the seconds a verdict's sentence carries ("passed (1 s, 4 shard(s))": 0 or 1 by the machine's load).
+  const TIMES = ['at', 'ms', 'seconds', 'runs', 'shardsFreshAt', 'measured'];
+  const shape = () => JSON.stringify(cache(), (k, v) => (TIMES.includes(k) ? undefined : k === 'why' && typeof v === 'string' ? v.replace(/\(\d+ s\b/, '(N s') : v));
   const J = (x) => JSON.stringify(x).slice(0, 2800);
 
   try {

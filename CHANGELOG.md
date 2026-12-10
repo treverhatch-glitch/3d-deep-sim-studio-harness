@@ -4,6 +4,29 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.7.0] — 2026-12-10
+"First night." Fixes from a real studio's first night on 3.6.0: disk, tokens, repeat reds, and a train that can always be cancelled.
+- **Light work copies.** An engine lane's work copy leaves out heavy binary files (over 256 KB and not text, and every LFS file)
+  and keeps the lane's own folders in full. On by default. `npm run engine -- lane <ID> --add <path>` brings one in;
+  `npm run lanes` shows each copy's size. Config: `engines.<x>.sparse` (`light`, `heavyOverKb`, `keep`, `leaveOut`).
+- **Fewer tokens a session.** A crew session of the `claude` tool loads no user plugin and no personal skill; the project's own
+  skills stay. The init record is checked after the session. `meta.loaded` and `npm run agent -- cost` show what a start costs.
+  The leak check no longer warns when a hook's record comes before the init record.
+- **Repeat reds.** A test red in two batches in a row is traced to the lanes common to them, proposed (or, with the ranker on,
+  held) as one. Every "target alone" line says full, selected or by name. A completed full Play stage clears the overdue full run.
+- **Retries and restarts.** A retry that cannot run by name says it is a full run and how long. A restart keeps its rules greens.
+- **The ask escalation cannot flood.** One summary on its first run, skips, 6 an hour, its own state file.
+  The first-day check looks again before it fails.
+- **Cancel by a ladder.** `train cancel` works when the process list cannot be read. Nothing is killed by name alone.
+- **The image provider** speaks `predict` and `generateContent`, the `global` host, converts JPEG to PNG, and has `--refile`.
+- **Rules parts sized to the machine,** longest first, long parts named with a proposed split: `npm run engine -- rules --plan`.
+- **Small truths.** Early red and the storm guard say when `play.watch` is missing. The dev speed says it starts at the next
+  land run. A clock line after the cached prefix, effort by task size and the aider empty-file guard are in. The game check
+  retries a crashed list call once. A failed self-test check keeps its whole detail. An agent restarted under the same name
+  within one minute gets its work copy (its branch name was taken).
+- **docs/SCALING.md:** keeping trains fast as the game grows.
+- **Faults fixed:** P-498 to P-505.
+
 ## [3.6.0] — 2026-12-09
 "Eyes and assets." A playtester agent plays the real build, and the art department makes and keeps 3D assets.
 - **The playthrough lane.** `npm run playthrough`: a playtester plays the real build from a new game through a mailbox bridge.

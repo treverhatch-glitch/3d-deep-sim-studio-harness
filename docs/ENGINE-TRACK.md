@@ -56,6 +56,32 @@ configured, under the `machine:heavy` lock, and reads its exit code. See docs/UN
 queued Unity branches on one land run (`task done <ID> --train`, `npm run task -- train --unity`); see "The Unity
 merge train" there.
 
+## Light work copies
+
+Since 3.7.0 an engine task's work copy (`.lanes/engine/<task>`, a worktree of the engine's own repo) is light by
+default. It is made when a session starts on the task (or at `npm run task -- start` for a task started by hand),
+never when the task is queued, and the janitor's automatic run removes it once the engine train has landed the task.
+A copy with a commit that is not on the target, or with uncommitted work, is kept.
+
+- **What is left out:** files over 256 KB that are not text (pictures, models, sound, video), read from the tree
+  itself, and every Git LFS file. Code, scenes, prefabs, every `.meta` file and every small file stay, so the
+  project's folders are whole. The folders the task's lane names on the board are there in full, heavy files too:
+  an art task gets its art.
+- **What a commit does:** git marks the left-out files as not checked out. `git status` shows nothing for them, and
+  `git add -A` or `git commit -a` keeps them exactly as they are in the commit. `git add` of a left-out path is
+  refused by git.
+- **How to get a file:** `npm run engine -- lane <ID> --add <file or folder>` brings that file or folder in, and
+  nothing else. `npm run engine -- lane <ID> --full` makes the copy full. The brief says what was left out and
+  names the command.
+- **The size:** each copy is measured once after it is made (from git's own record of the files) and stored.
+  `npm run engine -- lanes` and `npm run lanes` show each copy as `light`, `full` or `sparse` with its size, and one
+  total line. The `engine.lane` event carries `meta.mb` and `meta.light`.
+- **Settings** (`studio/game.json`, `engines.<x>.sparse`, all optional): `light: false` gives full copies again;
+  `heavyOverKb` (256) is the size limit; `keep: [globs]` are always in; `leaveOut: [globs]` are always out (a docs
+  folder, for example). `sparse.paths` stay in. A role listed in `sparse.roles` keeps its include list as before.
+- **Not changed:** the merge train, the land script's gate worktree and the rules checkout build from the full tree.
+  The engine repo's shared git config is not touched: the patterns live in the copy's own git folder.
+
 ## What stays shared, and what doesn't
 
 Shared: the Game Bible, the phase exits, the sim's numbers (`TUNING`), the game ID. Separate: the code,
@@ -67,3 +93,45 @@ results, not hashes). A mechanic is proven in web first, then ported.
 - `studio/engine/LOG.md`: every gate, parity and capture run (when, who, which commit, the result), and the track's start.
 - Tasks, notes, events and builds carry the `engine:<name>` tag, so a run can be filtered to the port.
 - `studio/engine/PARITY.md`: which mechanics are ported.
+
+## Sizing the rules check to the machine
+
+A rules check split into parts (`rules.focus.split`, `rules.shards`) runs several parts at once. With no
+`rules.focus.splitMax` in `studio/game.json` (or `"auto"`), the number at once comes from the machine:
+the smaller of (threads - 2) and (free RAM - the floor) / the RAM of one part, never under 1. A part's RAM
+is its own measured peak (each rules run is sampled), else `rules.focus.splitGb`, else 4 GB. The floor
+is `STUDIO_RAM_FLOOR_GB` (3 GB). Each start still waits while free RAM is short. A set number wins.
+With `STUDIO_MACHINE_SCAN=off` the machine is not read, so the parts run one at a time.
+
+Parts start longest first, by each part's usual time (the median of its recorded runs). A part with no
+record starts first; ties go by name. The long parts start at time 0.
+
+A part that holds the check up is named: over a third of the check's wall time, or over twice the median
+part. The check's log line, one `engine.rules.long_pole` event, and `npm run engine -- rules --plan` say
+which part, its time, and a proposed split into N parts of about equal cost. The split is built from the
+per-class test times (`engines.<x>.rules.times`, the result file the test command writes, for example a
+`.trx` from `dotnet test --logger trx`). Without them, the line says that per-class times are needed and
+how to record them. The harness only proposes: `studio/game.json` is the owner's, and it is never
+written.
+
+## Cancelling a train when the process list fails
+
+`npm run task -- train cancel --engine <x> --by <name>` does not depend on one way of listing processes.
+Each step runs when the step before fails or leaves something, and each says its result in one line:
+
+1. The process list and the train's process tree (two tries).
+2. The harness's own pid records. These are the train's process, each command the train started (the
+   wrapper and its shell, written to `.studio/train/<x>-pids-<train>.jsonl`), and the gate shells of its
+   heavy slot. A pid is ended only when its start time, read now, matches the record, so a reused pid is
+   never killed. If the management service fails, the start is read through `Get-Process`. On Windows
+   this step runs `taskkill /T /F`.
+3. On Windows, `Stop-Process -Force` on what is still running, then a plain terminate.
+4. On Linux and macOS, the recorded process groups. On Windows Node cannot put a process in a job object
+   of its own, so the pid records do this job.
+5. Only when the train's own process was confirmed: the programs named in `engines.<x>.children` (Unity's
+   default is `testhost`) that started after the train began. They are listed without the management
+   service. The start-time limit always holds. On Windows a program whose parent is alive and is not the
+   train's is left alone.
+
+Afterwards, anything still running is listed by pid and name with the one command that stops it. The
+cancel exits non-zero only when something is still running.

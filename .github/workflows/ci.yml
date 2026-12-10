@@ -97,6 +97,13 @@ jobs:
           name: selftest-timing-linux-node${{ matrix.node }}-shard${{ matrix.shard }}
           path: .studio/selftest-timing.json
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: selftest-fail-linux-node${{ matrix.node }}-shard${{ matrix.shard }}
+          path: .studio/selftest-fail
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The engine track's Godot template, with a real Godot: its port matches the web game seed by seed,
   # and its headless gate passes.
@@ -355,6 +362,13 @@ jobs:
           name: selftest-timing-windows-shard${{ matrix.shard }}
           path: .studio/selftest-timing.json
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: selftest-fail-windows-shard${{ matrix.shard }}
+          path: .studio/selftest-fail
+          retention-days: 7
+          if-no-files-found: ignore
 
   # 2.72.0 (d): one result for the release gate: red when the release checks or any self-test shard failed (or was
   # cancelled or skipped), on Linux or Windows.

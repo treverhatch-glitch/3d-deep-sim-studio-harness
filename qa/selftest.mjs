@@ -13,6 +13,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fileUrlOf as fileUrlRelOf, pause, pinnedMachine } from './kit.mjs';
+import { failDetail } from './fail-detail.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-selftest-'));
@@ -158,7 +159,7 @@ const runAsync = (dir, cmd, env = {}) =>
 const report = (label, ok, detail = '') => {
   if (strayCheck(label)) return;
   count('asserts');
-  console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'} ${label}${ok || !detail ? '' : `\n${detail.slice(-600)}`}`);
+  console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'} ${label}${ok ? '' : failDetail(detail, { dir: path.join(root, '.studio', 'selftest-fail'), label, n: failed + 1 })}`);
   if (!ok) failed += 1;
 };
 
@@ -6080,6 +6081,54 @@ if (inShard('selftest-360d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.70 (d): the unanswered-ask escalation never floods; the first-day check does not report an ended process.
+if (inShard('selftest-370d')) {
+  const dir = copyRepo();
+  const { selftest370D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370d.mjs')).href);
+  await selftest370D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.70 (e): the image provider meets a real model: two request shapes, the global host, JPEG to PNG, --refile.
+if (inShard('selftest-370e')) {
+  const dir = copyRepo();
+  const { selftest370E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370e.mjs')).href);
+  await selftest370E({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.70 (c): repeat reds held as one, the retry that is not by name says so, a restart keeps its rules greens.
+if (inShard('selftest-370c')) {
+  const dir = copyRepo();
+  const { selftest370C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370c.mjs')).href);
+  await selftest370C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.70 (a): an engine lane's work copy is light by default (no heavy binary files, its lane in full), its size shown.
+if (inShard('selftest-370a')) {
+  const dir = copyRepo();
+  const { selftest370A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370a.mjs')).href);
+  await selftest370A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.70 (g): switches that cannot act say so, dev speed says when it starts, the online checks' two fixes.
+if (inShard('selftest-370g')) {
+  const dir = copyRepo();
+  const { selftest370G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370g.mjs')).href);
+  await selftest370G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.70 (b): a crew session loads only what its role needs (no user plugins or personal skills), and the cost is logged.
+if (inShard('selftest-370b')) {
+  const dir = copyRepo();
+  const { selftest370B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370b.mjs')).href);
+  await selftest370B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();
@@ -6109,6 +6158,14 @@ if (inShard('selftest-351f')) {
   const dir = copyRepo();
   const { selftest351F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-351f.mjs')).href);
   await selftest351F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.70 (f): a train cancel that does not depend on one process listing; rules parts sized to the machine.
+if (inShard('selftest-370f')) {
+  const dir = copyRepo();
+  const { selftest370F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370f.mjs')).href);
+  await selftest370F({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

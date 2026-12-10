@@ -19,6 +19,7 @@ import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { engineRepo, engineTarget, engineTargets, readEngineTasks, samePath } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
 import { sparseState } from './engine-worktree.mjs';
+import { copySize, lightState, totalLine } from './engine-light.mjs';
 import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
 import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real, isOff, slash as fwd } from './helpers.mjs';
 
@@ -262,8 +263,8 @@ export function pruneAllEngineLanes({ root = REPO_ROOT, dryRun = false, log } = 
 // ---- 2.86 (f): the listing, the disk users, the supervisor's pass ------------------------------------------------------
 
 /**
- * Every engine worktree under .lanes/engine: [{ engine, task, dir, size: 'sparse' | 'full', paths, state, safe, why }].
- * state: done | dropped | in progress | queued | open | not on the board. Read only.
+ * Every engine worktree under .lanes/engine: [{ engine, task, dir, size: 'sparse' | 'light' | 'full', mb, paths, state, safe,
+ * why }]. state: done | dropped | in progress | queued | open | not on the board. mb: the stored size (3.70 (a)).
  */
 export function engineLaneList({ root = REPO_ROOT } = {}) {
   const base = path.join(root, '.lanes', 'engine');
@@ -276,11 +277,13 @@ export function engineLaneList({ root = REPO_ROOT } = {}) {
     const dir = path.join(base, task);
     const eng = engines.find((e) => registeredLane(e.repo, dir));
     const ss = sparseState(dir);
-    if (!eng) { out.push({ engine: null, task, dir, size: ss.sparse ? 'sparse' : 'full', paths: ss.paths, state: '?', safe: false, why: 'not a registered worktree of an engine repo' }); continue; }
+    const size = ss.sparse ? 'sparse' : lightState(dir).light ? 'light' : 'full';
+    const mb = fs.existsSync(path.join(dir, '.git')) ? copySize(root, task, dir).mb : null;
+    if (!eng) { out.push({ engine: null, task, dir, size, mb, paths: ss.paths, state: '?', safe: false, why: 'not a registered worktree of an engine repo' }); continue; }
     const f = laneFacts({ root, engine: eng.name, task, dir, events });
     const v = f.error ? { safe: false, why: f.error } : laneRemoval(f);
     const state = f.error ? '?' : f.claimed ? 'in progress' : f.queued ? 'queued' : f.status === null ? 'not on the board' : f.status;
-    out.push({ engine: eng.name, task, dir, size: ss.sparse ? 'sparse' : 'full', paths: ss.paths, state, safe: v.safe, why: v.why });
+    out.push({ engine: eng.name, task, dir, size, mb, paths: ss.paths, state, safe: v.safe, why: v.why });
   }
   return out;
 }
@@ -384,6 +387,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const rs = engineLaneList({ root });
     if (argv.includes('--json')) console.log(JSON.stringify(rs));
     else if (!rs.length) console.log('no engine worktrees');
-    else for (const r of rs) console.log(`  ${r.task.padEnd(8)} ${r.size.padEnd(6)} ${r.state.padEnd(16)} ${r.safe ? 'safe to remove' : 'keep'}: ${r.why}${r.size === 'sparse' && r.paths.length ? ` [${r.paths.join(', ')}]` : ''}`);
+    else for (const r of [...rs, null]) console.log(r ? `  ${r.task.padEnd(8)} ${r.size.padEnd(6)} ${r.state.padEnd(16)} ${r.safe ? 'safe to remove' : 'keep'}: ${r.why}${r.size === 'sparse' && r.paths.length ? ` [${r.paths.join(', ')}]` : ''} (${r.mb ?? '?'} MB)` : `  ${totalLine(rs)}`);
   } else { console.error('Usage: node harness/engine-clean.mjs lanes|builds|list [--engine <x>] [--dry-run] [--json]'); process.exit(2); }
 }

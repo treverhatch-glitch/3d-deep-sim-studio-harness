@@ -20,7 +20,7 @@ import { landNeed } from './run-cost.mjs';
 import { rigLive } from './heavy-budget.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { splitPhantom, phantomNote } from './eol-only.mjs';
-import { addEngineWorktree, sparsePathsFor, sparseState, sparseLine, outsideSparse, widenHint, widenEngineWorktree, reapplySparse } from './engine-worktree.mjs';
+import { addEngineWorktree, sparsePathsFor, sparseState, sparseLine, outsideSparse, widenHint, widenEngineWorktree, reapplySparse, lightLine, lightFlags, readCopy, widenLight, addArgs } from './engine-worktree.mjs';
 import { foldCase as fold, gitInDirOf, isOff as off, num, speedScaled } from './helpers.mjs';
 
 /** The settings every engine lane may tune itself. Each: { what, check(value) -> { ok, value, why } }. */
@@ -468,10 +468,10 @@ export function engineLaunch({ task, agent = null, role = null, root = mainRoot(
   // 2.86 (f): a sparse worktree says so in the brief, in one line, with the folders it has.
   // 3.00 (k): from { task, branch, head }: a new branch is cut from a queued lane's head (a stacked start), not the target.
   const stacked = from?.head && !has ? from : null;
-  const note = (created, sp = null) => `Your ${t.label} work is in its own repo: your worktree is ${dir.split(path.sep).join('/')} on branch ${branch}${created ? ` (new, from ${stacked ? `${stacked.task}'s branch ${stacked.branch} at ${String(stacked.head).slice(0, 8)}` : target || 'its HEAD'})` : ''}.${created && stacked ? ` Your lane is built on ${stacked.task} (queued): do not rebase; if ${stacked.task} is handed back you will be told (npm run task -- show ${task}).` : ''} Edit and commit there (no editor run needed; the land run does it). Then: npm run task -- done ${task} --agent ${agent || '<you>'} --train${rec.visual?.required ? ` (first the visual check: npm run visual -- status ${task})` : ''}.${sp?.length ? ` ${sparseLine(task, sp)}` : ''}`;
+  const note = (created, sp = null, cp = readCopy(root, task)) => `Your ${t.label} work is in its own repo: your worktree is ${dir.split(path.sep).join('/')} on branch ${branch}${created ? ` (new, from ${stacked ? `${stacked.task}'s branch ${stacked.branch} at ${String(stacked.head).slice(0, 8)}` : target || 'its HEAD'})` : ''}.${created && stacked ? ` Your lane is built on ${stacked.task} (queued): do not rebase; if ${stacked.task} is handed back you will be told (npm run task -- show ${task}).` : ''} Edit and commit there (no editor run needed; the land run does it). Then: npm run task -- done ${task} --agent ${agent || '<you>'} --train${rec.visual?.required ? ` (first the visual check: npm run visual -- status ${task})` : ''}.${sp?.length ? ` ${sparseLine(task, sp)}` : ''}${lightLine(task, cp) ? ` ${lightLine(task, cp)}` : ''}`;
   if (fs.existsSync(path.join(dir, '.git'))) {
     const cur = spawnSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true }).stdout.trim();
-    if (cur === branch) { if (!rec.branch && !dryRun) { try { setEngineTask(task, { engine: rec.engine, ...(rec.track ? { track: rec.track } : {}), branch }, { root }); } catch { /* the record is a help */ } } const ss = sparseState(dir); return { dir, branch, repo, created: false, sparse: ss.sparse ? ss.paths : null, note: note(false, ss.sparse ? ss.paths : null) }; }
+    if (cur === branch) { if (!rec.branch && !dryRun) { try { setEngineTask(task, { engine: rec.engine, ...(rec.track ? { track: rec.track } : {}), branch }, { root }); } catch { /* the record is a help */ } } const ss = sparseState(dir); const cp = readCopy(root, task); return { dir, branch, repo, created: false, sparse: ss.sparse ? ss.paths : null, ...(cp ? { copy: cp } : {}), note: note(false, ss.sparse ? ss.paths : null, cp) }; }
     return { error: `${dir} is a worktree on ${cur || 'a detached HEAD'}, not ${branch}: remove it (git -C "${repo}" worktree remove "${dir}") and start again` };
   }
   // A branch checked out in another worktree can't be checked out twice. Clean there: the pass works in that worktree.
@@ -502,13 +502,13 @@ export function engineLaunch({ task, agent = null, role = null, root = mainRoot(
   if (dryRun) return { dir, branch, repo, created: !has, dry: true, sparse, note: note(!has, sparse) };
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   g('worktree', 'prune');
-  const base = stacked ? stacked.head : target && g('rev-parse', '--verify', '--quiet', `refs/heads/${target}`).status === 0 ? target : 'HEAD';
-  const add = addEngineWorktree({ repo, dir, branch, base, create: !has, sparse });
+  const base = stacked ? stacked.head : target && g('rev-parse', '-q', '--verify', `refs/heads/${target}`).status === 0 ? target : 'HEAD';
+  const add = addEngineWorktree({ repo, dir, branch, base, create: !has, sparse, light: !rec.full && { cfg: t.cfg, task, root } });
   if (add.error) return { error: `git worktree add in ${repo} failed: ${add.error} (a branch checked out in another folder can't be checked out twice: work there, or move it)` };
   if (add.fallback) { try { emitEvent({ type: 'engine.lane', agent: agent || 'launcher', task, status: 'warn', msg: `${task}: ${add.fallback}`.slice(0, 400) }); } catch { /* a note */ } }
   // The whole record (engine, track, branch), so task done finds the branch without --branch.
   if (!rec.branch) setEngineTask(task, { engine: rec.engine, ...(rec.track ? { track: rec.track } : {}), branch }, { root });
-  return { dir, branch, repo, created: !has, sparse: add.sparse, note: note(!has, add.sparse), ...(stacked ? { stacked } : {}) };
+  return { dir, branch, repo, created: !has, sparse: add.sparse, copy: add.copy, note: note(!has, add.sparse), ...stacked && { stacked } };
 }
 
 /**
@@ -593,7 +593,7 @@ export async function engineTargetMerge(task, { mode = 'merge', engine = null, r
     if (w.error) return fail(`Not merged: ${w.error}.`);
     const { dir, target, rec, branch } = w;
     const shown = dir.split(path.sep).join('/');
-    const g = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    const g = (...a) => spawnSync('git', [...lightFlags(dir), ...a], { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 2 ** 26 });
     const ident = g('config', 'user.name').stdout.trim() ? [] : ['-c', 'user.name=studio-launcher', '-c', 'user.email=studio-launcher@example.invalid'];
     const agent = String(env.STUDIO_AGENT || env.STUDIO_LOCK_OWNER || '').trim() || 'person';
     const ev = (step, msg, meta = {}) => { try { emitEvent({ type: 'engine.target_merge', agent, task, ...(step === 'conflict' ? { to: 'producer', status: 'warn' } : {}), msg: `${task}: ${msg}`.slice(0, 500), meta: { step, dir: shown, target, ...(standIn ? { via: standIn.via } : {}), ...meta } }); } catch { /* the merge stands without its event */ } };
@@ -672,7 +672,7 @@ export async function engineTargetMerge(task, { mode = 'merge', engine = null, r
  * disable), and the task's record keeps full: true so a worktree made again for it is full too. Who may: as for merge.
  * { ok, code, lines }. Never throws.
  */
-export async function widenEngineLane(task, { engine = null, root = mainRoot(), env = process.env } = {}) {
+export async function widenEngineLane(task, { engine = null, root = mainRoot(), env = process.env, add = null } = {}) {
   const fail = (line) => ({ ok: false, code: 1, lines: [line] });
   try {
     if (!task || !/^[A-Za-z]+-\d+$/.test(String(task))) return fail('Usage: npm run engine -- lane <TASK_ID> --full');
@@ -681,11 +681,11 @@ export async function widenEngineLane(task, { engine = null, root = mainRoot(), 
     const w = engineTaskDir(task, { root, engine });
     if (w.error) return fail(`Not widened: ${w.error}.`);
     const shown = w.dir.split(path.sep).join('/');
-    const r = widenEngineWorktree(w.dir);
+    const r = add ? widenLight(w.dir, add) : widenEngineWorktree(w.dir); // 3.70 (a): --add brings left-out files into a light copy
     if (r.error) return fail(`Not widened: ${shown}: ${r.error}.`);
-    setEngineTask(task, { engine: w.rec.engine, ...(w.rec.track ? { track: w.rec.track } : {}), ...(w.rec.branch ? {} : { branch: w.branch }), full: true }, { root });
-    if (!r.already) { try { emitEvent({ type: 'engine.lane', agent: String(env.STUDIO_AGENT || env.STUDIO_LOCK_OWNER || '').trim() || 'person', task, msg: `${task}: its engine worktree ${shown} was widened to full (npm run engine -- lane ${task} --full)`.slice(0, 400), meta: { dir: shown, full: true } }); } catch { /* a record */ } }
-    return { ok: true, code: 0, lines: [r.already ? `${shown} is already a full worktree.` : `${shown} is now a full worktree (every file of ${w.branch} is checked out).`] };
+    if (!add) setEngineTask(task, { engine: w.rec.engine, ...(w.rec.track ? { track: w.rec.track } : {}), ...(w.rec.branch ? {} : { branch: w.branch }), full: true }, { root });
+    if (!r.already) { try { emitEvent({ type: 'engine.lane', agent: String(env.STUDIO_AGENT || env.STUDIO_LOCK_OWNER || '').trim() || 'person', task, msg: `${task}: its engine worktree ${shown} was widened ${add ? `by ${add.join(', ')} (npm run engine -- lane ${task} --add)` : `to full (npm run engine -- lane ${task} --full)`}`.slice(0, 400), meta: { dir: shown, ...(add ? { added: add } : { full: true }) } }); } catch { /* a record */ } }
+    return { ok: true, code: 0, lines: [add ? (r.already ? `${shown} is not a light copy: it has every file.` : `${shown} now has ${add.join(', ')}.`) : r.already ? `${shown} is already a full worktree.` : `${shown} is now a full worktree (every file of ${w.branch} is checked out).`] };
   } catch (e) { return fail(`Not widened: ${e.message}`); }
 }
 
@@ -699,7 +699,7 @@ export function syncEngineTarget({ task, dir, repo = null, root = mainRoot() } =
   const t = rec ? engineTarget(rec.engine, { root }) : null;
   const target = t?.cfg?.target;
   if (!target || !dir || !fs.existsSync(path.join(dir, '.git'))) return null;
-  const g = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', windowsHide: true });
+  const g = (...a) => spawnSync('git', [...lightFlags(dir), ...a], { cwd: dir, encoding: 'utf8', windowsHide: true });
   const ref = ['', 'refs/heads/', 'refs/remotes/'].map((p) => `${p}${target}`).find((r) => g('rev-parse', '--verify', '--quiet', `${r}^{commit}`).status === 0);
   if (!ref) return null;
   if (g('merge-base', '--is-ancestor', ref, 'HEAD').status === 0) return { merged: false, upToDate: true, conflicts: [], note: '' };
@@ -739,8 +739,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // 2.86 (f): npm run engine -- lane <ID> --full (widenEngineLane above).
   if (argv[0] === 'lane') {
     const i = argv.indexOf('--engine');
-    if (!argv.includes('--full')) { console.error('Usage: npm run engine -- lane <TASK_ID> --full   (makes the task\'s sparse engine worktree full)'); process.exit(1); }
-    const r = await widenEngineLane(argv[1], { engine: i >= 0 ? argv[i + 1] || null : null, root });
+    if (!argv.includes('--full') && !argv.includes('--add')) { console.error('Usage: npm run engine -- lane <TASK_ID> --full | --add <file or folder> [...]   (the whole tree, or a left-out file or folder)'); process.exit(1); }
+    const r = await widenEngineLane(argv[1], { engine: i >= 0 ? argv[i + 1] || null : null, root, add: addArgs(argv) });
     (r.ok ? console.log : console.error)(r.lines.join('\n'));
     process.exit(r.code);
   }

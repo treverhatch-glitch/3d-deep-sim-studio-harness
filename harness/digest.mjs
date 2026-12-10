@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
+import { costDigestLines } from './session-cost.mjs';
 import { isOff, localDate, median, wordCount as words, sessionSchemaOn, failureClassOn, switchOf, earlyRedOn, devSpeedOn } from './helpers.mjs';
 
 export const DIGEST_DIR_REL = 'studio/digest';
@@ -228,7 +229,7 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   let doorLine = ''; // 3.40 (y): the queue door's own-tests verdicts (harness/queue-compile.mjs)
   try { doorLine = (await import('./queue-compile.mjs')).doorDigestLine(ev, now); } catch { doorLine = ''; }
   let sessLines = []; // 3.40 (n): STUDIO_SESSION_SCHEMA, STUDIO_INTERVENTIONS (default off)
-  if (sessionSchemaOn()) { try { sessLines = sessionCostLines(ev, now); } catch { sessLines = []; } }
+  if (sessionSchemaOn()) { try { sessLines = [...sessionCostLines(ev, now), ...costDigestLines(ev, now)]; } catch { sessLines = []; } }
   if (failureClassOn(env)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
   if (earlyRedOn(env)) { try { const l = (await import('./land-watch.mjs')).earlyDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.41 (a)
   if (devSpeedOn(env)) { try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch { /* root */ } const l = (await import('./land-watch.mjs')).speedDigestLine(ev, mroot, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.42 (f)
