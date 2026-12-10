@@ -32,6 +32,7 @@ const GROUPS = [
     ['golden -- --update', 'new hashes after a sim change; commit them with it'],
     ['play:browser', 'a bot plays the browser build'],
     ['playthrough -- start --persona blue --by <you>', 'play the real build; the harness records and checks each step'],
+    ['dialogue -- check', 'the story files: dead ends, traps, missing targets, long lines (stats, dot)'],
     ['reach -- <file>…', 'is a code file reachable from the game? (built but not wired)'],
     ['release', 'everything, before a merge'],
   ]],

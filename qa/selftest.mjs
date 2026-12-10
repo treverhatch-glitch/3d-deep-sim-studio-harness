@@ -6080,6 +6080,14 @@ if (inShard('selftest-360d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.80 (b): the dialogue check: one graph from the harness's own files and Yarn Spinner files, the checks with no model.
+if (inShard('selftest-380b')) {
+  const dir = copyRepo();
+  const { selftest380B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380b.mjs')).href);
+  await selftest380B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();
