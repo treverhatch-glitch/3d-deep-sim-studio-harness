@@ -1,0 +1,23 @@
+{
+  "strict": {
+    "about": "For a studio where nothing unproven may land and nothing may go unseen: every strict level the panel has, on.",
+    "set": {
+      "STUDIO_AGENT_CLEAN": { "value": "strict", "why": "A claude session found to carry tool servers outside the project is ended, not only logged." },
+      "STUDIO_THREADS": { "value": "on", "why": "A red run or a handed-back lane goes to its task's inbox, so a failure is never left lying in the log." }
+    }
+  },
+  "fast": {
+    "about": "For the shortest safe train: every speed setting the panel has is already on or unproven, so this one sets nothing.",
+    "set": {}
+  },
+  "local-unity": {
+    "about": "For one Windows PC running a Unity game with a full crew: the engine train and the machine-size helpers are already on.",
+    "set": {}
+  },
+  "web-sim": {
+    "about": "For a browser game with its sim in cartridges and no engine repo: the engine settings are left alone, browser checks use the GPU.",
+    "set": {
+      "STUDIO_BROWSER_GPU": { "value": "auto", "why": "Browser playtests use the GPU when the machine scan finds one; the flags are not yet seen working on the crew's PC." }
+    }
+  }
+}

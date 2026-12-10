@@ -103,3 +103,13 @@ a family. A new setting needs a tier in `scripts/settings-tiers.json`; the panel
 
 - `STUDIO_OUTSIDE_SIGNERS` (default `-`): Outside agents who may act for the orchestrator and sign as themselves. Unset: none.
 - `STUDIO_PRODUCER_APPROVES` (default `off`): protected lets a Producer or Director session make protected-file decisions. Unset: off.
+
+## Presets
+
+Four named bundles of the settings above. `npm run settings -- preset <name>` shows what one would
+change; `-- preset <name> --apply --by <who>` writes it to the `.env`, with a backup. The data: `scripts/settings-presets.json`.
+
+- `strict` (sets 2): For a studio where nothing unproven may land and nothing may go unseen: every strict level the panel has, on.
+- `fast` (sets 0): For the shortest safe train: every speed setting the panel has is already on or unproven, so this one sets nothing.
+- `local-unity` (sets 0): For one Windows PC running a Unity game with a full crew: the engine train and the machine-size helpers are already on.
+- `web-sim` (sets 1): For a browser game with its sim in cartridges and no engine repo: the engine settings are left alone, browser checks use the GPU.
