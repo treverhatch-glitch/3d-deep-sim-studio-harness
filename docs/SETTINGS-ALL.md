@@ -166,7 +166,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_DEV_CYCLE` · no simple default · harness/dev-cycle.mjs · undocumented
 - `STUDIO_DEV_CYCLE_MIN` · default `45` · harness/dev-cycle.mjs, harness/wake-gate.mjs, qa/selftest-284a.mjs · [LINE-PRODUCER.md:89](LINE-PRODUCER.md)
 - `STUDIO_DEV_CYCLE_WAKE` · no simple default · harness/dev-cycle.mjs, qa/selftest-230o.mjs, qa/selftest-230p.mjs (+2 more) · undocumented
-- `STUDIO_DEV_SPEED` · no simple default · harness/engine.mjs, harness/helpers.mjs, harness/land-watch.mjs (+5 more) · [NATIVE-ENGINE.md:1203](NATIVE-ENGINE.md)
+- `STUDIO_DEV_SPEED` · no simple default · harness/engine.mjs, harness/helpers.mjs, harness/land-watch.mjs (+6 more) · [NATIVE-ENGINE.md:1203](NATIVE-ENGINE.md)
 
 ## DIGEST_* (2)
 
@@ -516,7 +516,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 - `STUDIO_MAIN_CHECKOUT_ENFORCE` · no simple default · harness/approve.mjs, harness/test-weakening.mjs, qa/selftest-2782e.mjs (+2 more) · [SECURITY.md:135](SECURITY.md)
 - `STUDIO_MAIN_COMMIT` · no simple default · harness/adopt.mjs, harness/overseer.mjs, scripts/hooks/pre-commit (+9 more) · [RELEASE.md:189](RELEASE.md)
-- `STUDIO_MAIN_ROOT` · default `'.'` · harness/agent-env.mjs, harness/agent.mjs, harness/aider-launch.mjs (+306 more) · [AGENT-TOOLS.md:50](AGENT-TOOLS.md)
+- `STUDIO_MAIN_ROOT` · default `'.'` · harness/agent-env.mjs, harness/agent.mjs, harness/aider-launch.mjs (+307 more) · [AGENT-TOOLS.md:50](AGENT-TOOLS.md)
 
 ## NIM_* (7)
 
@@ -586,7 +586,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 - `STUDIO_QUARANTINE` · no simple default · harness/engine-quarantine.mjs, harness/unity-gate.mjs, harness/unity-train.mjs (+2 more) · [ENGINE-TRACKS.md:962](ENGINE-TRACKS.md)
 - `STUDIO_QUARANTINE_FILE` · no simple default · harness/engine-quarantine.mjs, harness/unity-train.mjs, qa/selftest-320t.mjs · [ENGINE-TRACKS.md:1001](ENGINE-TRACKS.md)
-- `STUDIO_QUARANTINE_VERIFY` · no simple default · harness/test-config-check.mjs, qa/selftest-2782f.mjs · [ONBOARDING-A-GAME.md:274](ONBOARDING-A-GAME.md)
+- `STUDIO_QUARANTINE_VERIFY` · no simple default · harness/test-config-check.mjs, qa/selftest-2782f.mjs, qa/selftest-370g.mjs · [ONBOARDING-A-GAME.md:274](ONBOARDING-A-GAME.md)
 
 ## QUEUE_* (4)
 
@@ -942,7 +942,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_DEP_LANDED_EVIDENCE` · no simple default · harness/handout.mjs, qa/selftest-2781d.mjs · [WATCH-2.78.1.md:26](WATCH-2.78.1.md)
 - `STUDIO_DOOR_V2` · no simple default · harness/digest.mjs, harness/engine-rules.mjs, harness/engine.mjs (+11 more) · [NATIVE-ENGINE.md:900](NATIVE-ENGINE.md)
 - `STUDIO_DOTNET` · default `'dotnet'` · harness/engine-rules.mjs, harness/unity.mjs, scripts/check-unity-template.mjs (+8 more) · [ENGINE-TRACKS.md:606](ENGINE-TRACKS.md)
-- `STUDIO_EARLY_RED` · no simple default · harness/helpers.mjs, harness/land-watch.mjs, harness/unity-gate.mjs (+5 more) · [NATIVE-ENGINE.md:1170](NATIVE-ENGINE.md)
+- `STUDIO_EARLY_RED` · no simple default · harness/helpers.mjs, harness/land-watch.mjs, harness/unity-gate.mjs (+7 more) · [NATIVE-ENGINE.md:1170](NATIVE-ENGINE.md)
 - `STUDIO_ENV_FROM_FILE` · no simple default · harness/dotenv.mjs, harness/env-reload.mjs, harness/event.mjs (+8 more) · [RUN-UNATTENDED.md:88](RUN-UNATTENDED.md)
 - `STUDIO_EVENT_REPEAT_MIN` · no simple default · harness/telemetry.mjs, harness/watch.mjs, qa/selftest-285h.mjs · [METRICS.md:89](METRICS.md)
 - `STUDIO_FAILED_TAIL_LINES` · default `200` · harness/agent.mjs, qa/selftest-2601n.mjs · [AGENT-TOOLS.md:199](AGENT-TOOLS.md)
@@ -1016,7 +1016,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_SPEND_GUARD_TOKENS_*` · no simple default · harness/spend-guard.mjs · undocumented
 - `STUDIO_START_BACKOFF_MAX_MIN` · no simple default · harness/supervisor.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:109](RUN-UNATTENDED.md)
 - `STUDIO_STOP_GATE_MS` · no simple default · qa/selftest.mjs · [TOKEN-SAVERS.md:28](TOKEN-SAVERS.md)
-- `STUDIO_STORM_GUARD` · no simple default · harness/helpers.mjs, harness/land-watch.mjs, harness/task.mjs (+8 more) · [NATIVE-ENGINE.md:1147](NATIVE-ENGINE.md)
+- `STUDIO_STORM_GUARD` · no simple default · harness/helpers.mjs, harness/land-watch.mjs, harness/task.mjs (+10 more) · [NATIVE-ENGINE.md:1147](NATIVE-ENGINE.md)
 - `STUDIO_TAKEOVER` · no simple default · harness/agent.mjs, qa/selftest-258d.mjs, qa/selftest-2601n.mjs (+3 more) · undocumented
 - `STUDIO_TARGET_COMMIT` · no simple default · harness/unity-train.mjs, qa/selftest-292a.mjs · [NATIVE-ENGINE.md:1011](NATIVE-ENGINE.md)
 - `STUDIO_TELEMETRY` · no simple default · harness/agent.mjs, harness/futility.mjs, harness/scorecard.mjs (+14 more) · [METRICS.md:73](METRICS.md)

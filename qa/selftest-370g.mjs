@@ -120,7 +120,7 @@ console.log('V ' + JSON.stringify(v));`, { STUDIO_QUARANTINE_VERIFY: '' });
   });
 
   await guard('3.70 (g4) a long failing detail prints its first 2,000 and last 4,000 characters, "... (N characters cut) ...", and the path of a file holding all of it; a short one prints whole; the verdict is not touched', async () => {
-    const { failDetail } = await import(pathToFileURL(path.join(dir, 'harness', 'fail-detail.mjs')).href);
+    const { failDetail } = await import(pathToFileURL(path.join(dir, 'qa', 'fail-detail.mjs')).href);
     const long = `HEAD${'a'.repeat(3000)}${'m'.repeat(5000)}${'z'.repeat(1990)}TAIL`;
     const dest = path.join(T, 'fail');
     const t = failDetail(long, { dir: dest, label: 'a made-up check', n: 1 });

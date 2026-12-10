@@ -1,5 +1,5 @@
 /**
- * harness/fail-detail.mjs — 3.70 (g): how a failed self-test check prints its detail. Up to 6,000 characters print
+ * qa/fail-detail.mjs — 3.70 (g): how a failed self-test check prints its detail. Up to 6,000 characters print
  * whole; a longer one prints the first 2,000, "... (N characters cut) ...", the last 4,000, and the path of a file
  * holding all of it (the CI job uploads that folder when it fails). Only the printing: the verdict is the caller's.
  */

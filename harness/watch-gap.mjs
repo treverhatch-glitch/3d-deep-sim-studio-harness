@@ -13,30 +13,47 @@ import { readJson } from './fsafe.mjs';
 const told = new Set(); // engine:train pairs already given an event
 const re = (s) => { try { return typeof s === 'string' && s ? new RegExp(s) : null; } catch { return null; } };
 const fixOf = (watch) => (watch ? 'has no valid "fail" regex' : 'is not set');
+const up = (t) => t.replace(/^./, (c) => c.toUpperCase());
+const EARLY = 'STUDIO_EARLY_RED';
+const STORM = 'STUDIO_STORM_GUARD';
 
 /** Names of the switches that are on and cannot act under this `play` setting: [] when the watch has a valid fail regex. */
 export function gapNames(play, env = process.env) {
-  const ok = play?.watch && typeof play.watch === 'object' && typeof play.watch.log === 'string' && play.watch.log.trim() && re(play.watch.fail);
-  if (ok) return [];
-  return [...(stormGuardOn(env) && play?.storm !== false ? ['STUDIO_STORM_GUARD'] : []), ...(earlyRedOn(env) && play?.early !== false ? ['STUDIO_EARLY_RED'] : [])];
+  const w = play?.watch;
+  if (w && typeof w === 'object' && typeof w.log === 'string' && w.log.trim() && re(w.fail)) return [];
+  return [...(stormGuardOn(env) && play?.storm !== false ? [STORM] : []), ...(earlyRedOn(env) && play?.early !== false ? [EARLY] : [])];
 }
 
-const wordsOf = (names) => (names.length > 1 ? 'early red and the storm guard are' : names[0] === 'STUDIO_EARLY_RED' ? 'early red is' : 'the storm guard is');
-const msgOf = (engine, names, watch) => `${wordsOf(names).replace(/^./, (c) => c.toUpperCase())} on but cannot act: studio/game.json engines.${engine}.play.watch is not set. `
-  + 'With it a red test ends the land run at once, not after the whole Play run. See docs/NATIVE-ENGINE.md ("A test that hangs", "Early red").';
+const wordsOf = (names) => {
+  if (names.length > 1) return 'early red and the storm guard are';
+  return names[0] === EARLY ? 'early red is' : 'the storm guard is';
+};
+const msgOf = (engine, names, watch) => `${up(wordsOf(names))} on but cannot act: studio/game.json engines.${engine}.play.watch `
+  + `${fixOf(watch)}. With it a red test ends the land run at once, not after the whole Play run. `
+  + 'See docs/NATIVE-ENGINE.md ("A test that hangs", "Early red").';
+const logLine = (name, engine, watch, what) => `[unity-gate] ${name} is on, but engines.${engine}.play.watch ${fixOf(watch)}: ${what}`;
 
 /** The log lines of the land run (once per engine, as before) and the event (once per engine and train). */
 export function sayWatchGap({ engine, cfg, storm, early, lw, said, log, train = null }) {
   const watch = cfg?.play?.watch;
   const names = [];
-  if (storm && !lw?.storm) names.push('STUDIO_STORM_GUARD');
-  if (early && !lw?.fail) names.push('STUDIO_EARLY_RED');
-  if (names.includes('STUDIO_STORM_GUARD') && !said.has(engine)) { said.add(engine); log(`[unity-gate] STUDIO_STORM_GUARD is on, but engines.${engine}.play.watch ${fixOf(watch)}: the storm rule is off (a lost run goes on to its end)`); }
-  if (names.includes('STUDIO_EARLY_RED') && !said.has(`early:${engine}`)) { said.add(`early:${engine}`); log(`[unity-gate] STUDIO_EARLY_RED is on, but engines.${engine}.play.watch ${fixOf(watch)}: the early stop is off (a red run goes on to its end)`); }
+  if (storm && !lw?.storm) names.push(STORM);
+  if (early && !lw?.fail) names.push(EARLY);
+  if (names.includes(STORM) && !said.has(engine)) {
+    said.add(engine);
+    log(logLine(STORM, engine, watch, 'the storm rule is off (a lost run goes on to its end)'));
+  }
+  if (names.includes(EARLY) && !said.has(`early:${engine}`)) {
+    said.add(`early:${engine}`);
+    log(logLine(EARLY, engine, watch, 'the early stop is off (a red run goes on to its end)'));
+  }
   const key = `${engine}:${train || ''}`;
   if (!names.length || told.has(key)) return;
   told.add(key);
-  try { emitEvent({ type: 'engine.land.watch_missing', agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: msgOf(engine, names, watch), meta: { engine, train, switches: names } }); } catch { /* the log line has it */ }
+  try {
+    emitEvent({ type: 'engine.land.watch_missing', agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`,
+      msg: msgOf(engine, names, watch), meta: { engine, train, switches: names } });
+  } catch { /* the log line has it */ }
 }
 
 const enginesOf = (root) => {
@@ -51,7 +68,10 @@ export function needsOf(root, tiers, name) {
   const doc = readJson(path.join(root, n.file));
   const list = enginesOf(root).map(([k]) => k);
   const get = (key) => key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), doc);
-  return (list.length ? list : ['<x>']).map((x) => { const key = n.key.replace('<x>', x); return { engine: x, file: n.file, key, set: Boolean(get(key)) }; });
+  return (list.length ? list : ['<x>']).map((x) => {
+    const key = n.key.replace('<x>', x);
+    return { engine: x, file: n.file, key, set: Boolean(get(key)) };
+  });
 }
 
 export const needsText = (rows) => rows.map((r) => `needs: ${r.file} ${r.key} (${r.set ? 'set' : 'NOT set'} here)`);
@@ -61,5 +81,5 @@ export function statusGap(root, env = process.env) {
   const bad = enginesOf(root).map(([k, v]) => [k, gapNames(v.play, env)]).filter(([, n]) => n.length);
   if (!bad.length) return '';
   const [k, names] = bad[0];
-  return `${wordsOf(names).replace(/^./, (c) => c.toUpperCase())} on but cannot act: engines.${k}.play.watch is not set (npm run settings -- why ${names[0]})`;
+  return `${up(wordsOf(names))} on but cannot act: engines.${k}.play.watch is not set (npm run settings -- why ${names[0]})`;
 }

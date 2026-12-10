@@ -13,7 +13,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fileUrlOf as fileUrlRelOf, pause, pinnedMachine } from './kit.mjs';
-import { failDetail } from '../harness/fail-detail.mjs';
+import { failDetail } from './fail-detail.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-selftest-'));
