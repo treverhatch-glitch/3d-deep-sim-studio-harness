@@ -97,14 +97,17 @@ export async function selftest370F({ dir, report, tmpRoot }) {
     fs.rmSync(path.join(S1, 'studio', 'game.json'), { force: true });
     await guard('3.70 (f2b) the names come from engines.<x>.children (a name that is not a plain program name is dropped); unset, from the engine kind (Unity: testhost)', () => [
       before.join() === 'testhost' && after.join() === 'testhost370f', J({ before, after })]);
-    if (process.platform === 'win32' || !fs.existsSync('/bin/sleep')) { report('3.70 (f2c) skipped: a real run needs /bin/sleep (not on Windows)', true, ''); return; }
+    const linux = process.platform === 'linux';
+    if (process.platform === 'win32' || (!linux && !fs.existsSync('/bin/sleep'))) { report('3.70 (f2c) skipped: a real run needs Linux or /bin/sleep (not on Windows)', true, ''); return; }
     const bin = path.join(T, 'testhost370f');
-    fs.copyFileSync('/bin/sleep', bin); fs.chmodSync(bin, 0o755);
-    const old = spawn(bin, ['60'], { stdio: 'ignore', windowsHide: true });
+    // Linux: node under the test host's name (a copy of /bin/sleep is one many-tool program on newer systems, and exits under another name).
+    const host = linux ? [process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { argv0: bin }] : [bin, ['60'], {}];
+    if (!linux) { fs.copyFileSync('/bin/sleep', bin); fs.chmodSync(bin, 0o755); }
+    const old = spawn(host[0], host[1], { stdio: 'ignore', windowsHide: true, ...host[2] });
     await wait(1500);
     const since = Date.now();
     await wait(300);
-    const young = spawn(bin, ['60'], { stdio: 'ignore', windowsHide: true });
+    const young = spawn(host[0], host[1], { stdio: 'ignore', windowsHide: true, ...host[2] });
     await wait(500);
     const gone = (c) => new Promise((res) => { if (c.exitCode !== null || c.signalCode) { res(true); return; } const t = setTimeout(() => res(false), 4000); c.once('exit', () => { clearTimeout(t); res(true); }); });
     const r = ts.endByName({ names: ['testhost370f'], since, platform: process.platform, known: new Set(), graceMs: 2000 });
@@ -112,7 +115,7 @@ export async function selftest370F({ dir, report, tmpRoot }) {
     const oldAlive = old.exitCode === null && !old.signalCode;
     try { old.kill('SIGKILL'); young.kill('SIGKILL'); } catch {}
     await guard('3.70 (f2c) a real run (Linux): two copies of a program named as the engine\'s test host; the one started after the train began is ended, the older one of the same name survives', () => [
-      youngGone && oldAlive && (r.killed || []).some((x) => x.pid === young.pid) && !(r.killed || []).some((x) => x.pid === old.pid), J({ r, young: young.pid, old: old.pid })]);
+      youngGone && oldAlive && (r.killed || []).some((x) => x.pid === young.pid) && !(r.killed || []).some((x) => x.pid === old.pid), J({ r, young: young.pid, old: old.pid, youngGone, oldAlive })]);
   });
 
   // ================= f3: something still alive after the ladder =================
@@ -129,12 +132,13 @@ const pid = ${sleeper.pid};
 let id = null; for (let i = 0; i < 50 && !(id = spawnedIdentity(pid)); i += 1) await new Promise((r) => setTimeout(r, 100));
 fs.writeFileSync(${JSON.stringify(lockF)}, JSON.stringify({ id: 'tr-f3', pid, identity: id, at: Date.now() - 60000, lanes: [] }));
 const calls = [];
+// alive: running and not a zombie (where there is no /proc, as on Windows, running is enough).
 const killOpts = { platform: 'win32', graceMs: 50,
   listProcs: () => { throw new Error('Get-CimInstance: Call cancelled'); },
   exec: (cmd, args) => { calls.push([cmd, ...args].join(' ')); if (cmd === 'taskkill' && args.includes(String(pid))) { try { process.kill(pid); } catch {} } return { status: 0 }; },
   listByName: () => [{ pid: 4242, start: Date.now(), ppid: null, cmd: 'testhost' }],
   signal: (p, sig) => { calls.push('signal ' + p + ' ' + sig); return false; },
-  alive: (p) => p === 4242 || (() => { try { process.kill(p, 0); const st = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); return !/\\) [ZX] /.test(st); } catch { return false; } })() };
+  alive: (p) => { if (p === 4242) return true; try { process.kill(p, 0); } catch { return false; } try { return !/\\) [ZX] /.test(fs.readFileSync('/proc/' + p + '/stat', 'utf8')); } catch { return true; } } };
 const r = await cancelEngineTrain(process.cwd(), { engine: 'unity', by: 'a-person', waitMs: 1500, killOpts });
 console.log(JSON.stringify({ ok: r.ok, msg: String(r.message).slice(0, 1500), calls, lock: fs.existsSync(${JSON.stringify(lockF)}) }));
 `);
