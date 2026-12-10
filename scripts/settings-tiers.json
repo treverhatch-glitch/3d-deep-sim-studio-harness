@@ -1,6 +1,10 @@
 {
   "note": "Hand-kept tiers for every STUDIO_* name (node scripts/settings-map.mjs --check fails on a name with none). panel: the few settings an operator may need, by group, each [default, one plain line]; a name ending in _ is a family, STUDIO_<ROLE>_X stands for every role. hatch: an off-switch for behaviour that is on by default, with the release it came in. tuning: numbers, paths and commands that keep their default. internal: names the harness sets for a child process or a session, and names only the self-tests set. maxNames only goes down (--prune). passedToCommands: names the harness sets for a command it runs for you; not settings.",
   "panelMax": 70,
+  "needs": {
+    "STUDIO_EARLY_RED": { "file": "studio/game.json", "key": "engines.<x>.play.watch" },
+    "STUDIO_STORM_GUARD": { "file": "studio/game.json", "key": "engines.<x>.play.watch" }
+  },
   "maxNames": 703,
   "panel": [
     { "group": "Who runs (tools and models)", "rows": {
