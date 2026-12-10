@@ -6080,6 +6080,14 @@ if (inShard('selftest-360d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.80 (a): the audio gate (BS.1770 loudness, peaks, silence, loop seams), the normaliser and the recipe maker.
+if (inShard('selftest-380a')) {
+  const dir = copyRepo();
+  const { selftest380A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380a.mjs')).href);
+  await selftest380A({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();
