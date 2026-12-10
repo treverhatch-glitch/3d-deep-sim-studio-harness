@@ -11,8 +11,7 @@
  * STUDIO_UNITY_MIN_FREE_GB. Never imports harness/task.mjs. Engine <x>: own queue, lock, events (task.train.<x>.*),
  * land command (engines.<x>).
  */
-import fs from 'node:fs';
-import path from 'node:path';
+import fs from 'node:fs'; import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
@@ -38,8 +37,7 @@ import { engineSlotsAt, heavySlotsAt, floorFree } from './heavy.mjs';
 import { landCap, engineHold } from './heavy-jobs.mjs';
 import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
-import { studioZone } from './autonomy.mjs';
-import { classMeta } from './breaker.mjs';
+import { studioZone } from './autonomy.mjs'; import { classMeta } from './breaker.mjs';
 import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn, devSpeedOn } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
@@ -51,8 +49,7 @@ import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from '
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
 import { mergeRules, unionMerge, unionWhy, mergeSay, newerSay, mergeTree, mergeTreeError } from './merge-union.mjs';
 import { runningLines, liveRuns } from './run-cost.mjs';
-import { slowLines, runLine } from './rules-slow.mjs';
-import { hangLines } from './hang.mjs';
+import { slowLines, runLine } from './rules-slow.mjs'; import { hangLines } from './hang.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
 import { heldAt, liftExpired, cancelGap, cancelGapWhy, waitDecision, decideLine, staleDecision } from './train-hold.mjs';
