@@ -203,6 +203,12 @@ console.log(JSON.stringify(r));`);
           && good.dir && afterGood[known] === good.branch && !('T-98760' in afterGood) && !('T-98760:carried' in afterGood)
           && evts().some((e) => e.type === 'lane.branches_pruned' && /T-98760/.test(e.msg)),
         JSON.stringify({ known, bad, afterBad, noCopy, noBranch, good, afterGood }).slice(0, 2000)]);
+      // 3.70: the same name again at once (an agent that ended and is restarted within the minute).
+      const again = mk('lane-260e', known);
+      const kept = g('branch', '--list', 'lane/lane-260e-*').stdout.split('\n').map((x) => x.replace(/^[*+ ]+/, '').trim()).filter(Boolean);
+      guard('3.70: a second lane copy for the same agent name in the same minute gets a branch of its own, and the first one\'s branch is kept (fails before: "git worktree add failed: fatal: a branch named ... already exists", so the agent was not started)', () => [
+        Boolean(again.dir) && !again.error && again.branch !== good.branch && kept.includes(good.branch) && kept.includes(again.branch),
+        JSON.stringify({ good: good.branch, again, kept })]);
     }
 
     // ---------- #6b: slow tests get the gate's load factor ----------
