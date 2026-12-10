@@ -103,3 +103,10 @@ a family. A new setting needs a tier in `scripts/settings-tiers.json`; the panel
 
 - `STUDIO_OUTSIDE_SIGNERS` (default `-`): Outside agents who may act for the orchestrator and sign as themselves. Unset: none.
 - `STUDIO_PRODUCER_APPROVES` (default `off`): protected lets a Producer or Director session make protected-file decisions. Unset: off.
+
+## Presets
+
+Named bundles of the settings above. `npm run settings -- preset <name>` shows what one would
+change; `-- preset <name> --apply --by <who>` writes it to the `.env`, with a backup. The data: `scripts/settings-presets.json`.
+
+- `strict` (sets 6): For a studio where nothing unproven may land: every switch that has a stricter level goes to it.

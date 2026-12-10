@@ -6088,6 +6088,14 @@ if (inShard('selftest-380b')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.80 (e): four named bundles of settings (`settings -- preset`): the data, the table, --apply, --yes, the check.
+if (inShard('selftest-380e')) {
+  const dir = copyRepo();
+  const { selftest380E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380e.mjs')).href);
+  await selftest380E({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();

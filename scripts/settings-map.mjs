@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { mainBranch } from '../harness/worktree.mjs';
 import { readTextOrEmpty as read, relPosix as rel, walkFiles } from '../harness/helpers.mjs';
 import { TIERS_FILE, RUNTIME_FILE, readTiers, passedNames, readRuntime, checkTiers, tierLines, pruneTiers, panelRows, renderPanel } from './settings-tiers.mjs';
+import { presetProblems, presetsBlock } from './settings-presets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NAME = /STUDIO_[A-Z0-9_]+/g;
@@ -207,15 +208,16 @@ export function checkSettings(root = ROOT) {
   const prunable = [...base].filter((n) => !used.has(n) || used.get(n).doc).sort();
   const tiersDoc = readTiers(root);
   const stale = read(path.join(root, ALL_FILE)) !== renderMap(rows, root) || (tiersDoc
-    && read(path.join(root, MAP_FILE)) !== renderPanel(tiersDoc, rows.length));
+    && read(path.join(root, MAP_FILE)) !== renderPanel(tiersDoc, rows.length, presetsBlock(root)));
   // The baseline only shrinks: names added to it since the main branch's copy fail the check (a new setting is
   // documented instead of frozen). No main branch or no baseline there (a fresh clone, CI's shallow checkout): skipped.
   const was = baselineAt(root, process.env.STUDIO_SETTINGS_BASE_REF || mainRef());
   const grown = was ? [...base].filter((n) => !was.has(n)).sort() : [];
   const { unread, staleFamilies } = unreadNames(root, rows);
   const tiers = checkTiers(root, rows, unread);
+  const presets = presetProblems(root);
   return { ok: missing.length === 0 && grown.length === 0 && unread.length === 0 && staleFamilies.length === 0
-    && tiers.ok, missing, grown, unread, staleFamilies, tiers, prunable, baseline: baseline ? baseline.length : null, names: rows.length,
+    && tiers.ok && !presets.length, presets, missing, grown, unread, staleFamilies, tiers, prunable, baseline: baseline ? baseline.length : null, names: rows.length,
       stale };
 }
 
@@ -242,6 +244,7 @@ export function checkLines(c) {
     out.push(`[settings] Fix: take the name out of the docs and the tests (a setting nothing reads does nothing), or, if production code builds it at run time, add its family to ${RUNTIME_FILE}`);
   }
   out.push(...tierLines(c.tiers));
+  out.push(...(c.presets || []));
   if (c.staleFamilies?.length) out.push(`[settings] FAIL ${RUNTIME_FILE} lists a family whose builder is gone from production code: ${c.staleFamilies.join(', ')}. Remove the entry.`);
   if (!c.missing.length) return out;
   out.push(`[settings] FAIL ${c.missing.length} STUDIO_* setting(s) used in the code but not documented in docs/${c.baseline === null ? ` (no ${BASELINE_FILE})` : ''}:`);
@@ -287,6 +290,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (json) { console.log(JSON.stringify(rows)); process.exit(0); }
   fs.writeFileSync(path.join(ROOT, ALL_FILE), renderMap(rows));
   const tiers = readTiers();
-  if (tiers) fs.writeFileSync(path.join(ROOT, MAP_FILE), renderPanel(tiers, rows.length));
+  if (tiers) fs.writeFileSync(path.join(ROOT, MAP_FILE), renderPanel(tiers, rows.length, presetsBlock(ROOT)));
   console.log(`[settings] wrote ${ALL_FILE}: ${rows.length} names, ${rows.filter((r) => !r.doc).length} undocumented; ${tiers ? `${MAP_FILE}: the panel, ${panelRows(tiers).length} rows` : `no ${TIERS_FILE}: ${MAP_FILE} not written`}`);
 }

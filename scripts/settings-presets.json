@@ -1,0 +1,13 @@
+{
+  "strict": {
+    "about": "For a studio where nothing unproven may land: every switch that has a stricter level goes to it.",
+    "set": {
+      "STUDIO_AGENT_CLEAN": { "value": "strict", "why": "A claude session found to carry tool servers outside the project is ended, where before it was only logged." },
+      "STUDIO_PROVE_TEST": { "value": "block", "why": "A lane that adds tests which do not fail without its change is refused until a person accepts it, where before it was only reported." },
+      "STUDIO_REACHABILITY": { "value": "fail", "why": "A build task that leaves new code nothing in the game uses cannot close, where before the done-check only printed a note." },
+      "STUDIO_GODOT_PIN": { "value": "fail", "why": "A Godot version, template or test-kit mismatch fails the engine gate, where before it was only noted." },
+      "STUDIO_ANCHORS": { "value": "fail", "why": "A design anchor that the deliverable does not meet, with verified evidence, fails the done-check, where before it was only a warning." },
+      "STUDIO_GOLDEN_REASON": { "value": "strict", "why": "A golden change needs a Golden-Reason of 20+ characters naming a task on the board, even on a fresh studio that accepted any text." }
+    }
+  }
+}
