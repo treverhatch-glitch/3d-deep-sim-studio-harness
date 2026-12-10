@@ -29,7 +29,8 @@ import { launchRoute } from './routing.mjs';
 import { sessionReasoningOnly, rerouteFor } from './reasoning-only.mjs';
 import { kickoffParts } from './kickoff.mjs';
 import { sweepThreads } from './threads.mjs';
-import { layoutPrompt, recordPrefix, cacheStats, firstCall, sessionMetaProblems, LONG_CACHE_ROLES, volatileLeaks } from './prompt-layout.mjs';
+import { layoutPrompt, recordPrefix, cacheStats, firstCall, sessionMetaProblems, LONG_CACHE_ROLES, volatileLeaks, clockLine } from './prompt-layout.mjs';
+import { roleSettingsArgs, sessionLoad } from './session-load.mjs';
 import { parseNextQueue, pauseTask, readStop, nextFor } from './task.mjs';
 import { recordDenials } from './denials.mjs';
 import { taskType } from './done-check.mjs';
@@ -291,9 +292,9 @@ export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], a
       const allowed = allowedToolsList({ engineDir, role }); // an engine pass may git add / commit in its own worktree; 2.99 (D): role-limited studio entries
       const denied = deniedToolsList({ engineDir });
       const ceiling = sessionLimits().ceilingTurns;
-      // 3.40 (r2) K4: STUDIO_AGENT_CLEAN: only the project's MCP servers, after today's argv (which it never changes).
+      // 3.40 (r2) K4: STUDIO_AGENT_CLEAN: only the project's MCP servers. 3.70 (b): --settings, no user plugin (session-load.mjs).
       const mcp = agentClean() ? ['--strict-mcp-config', '--mcp-config', cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file] : [];
-      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []), ...mcp], stdin: prompt };
+      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []), ...mcp, ...roleSettingsArgs({ role })], stdin: prompt };
     }
     case 'codex': {
       // In a frozen test clone, Codex's sandbox can't write .git or bind 127.0.0.1 on macOS; the clone itself is the boundary.
@@ -920,8 +921,8 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   const firstEnd = claimSessionEnd(agent, s0.startedAt, 'launcher'); const atCeiling = !trouble && sessionCapped(log, tok.turns);
   const reason = stop ? `${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by}` : capped ? 'refreshed (session cap): a fresh session continues' : limit ? `usage limit: ${limit.text}${limitMark ? `, ${markText(limitMark.on, limitMark)}` : ''}` : trouble ? `provider: ${trouble}` : agyDenied ? `exit ${code}, ${agyDenied}` : cause.kind === 'prompt-cap' ? `exit ${code}, ended by the launcher (prompt-cap: ${cause.why})` : code === 0 ? (handed.length ? 'finished without task done' : finished.length ? 'finished (the launcher closed its task)' : 'finished') : `exit ${code}${cause.kind === 'signal' ? `, ${cause.why}` : ['stall', 'idle', 'budget', 'prompt-cap', 'tools-leak'].includes(cause.kind) ? `, ended by the launcher (${cause.kind}: ${cause.why})` : cause.kind === 'spawn-error' ? `, it never started: ${cause.why}` : ''}`;
   const schema = sessionSchemaOn(); // 3.40 (n)
-  const fc = schema ? firstCall(log) : null;
-  const endEv = firstEnd ? emitEvent({ type: 'agent.session.end', agent, model, task: oTask || claimedSince(agent, s0.startedAt) || undefined, status: bad ? (limit ? 'warn' : 'error') : atCeiling ? 'warn' : 'ok', tokensIn: tok.tokensIn, tokensOut: tok.tokensOut, msg: `${agent} ended (${reason})${agyLine ? `; agy said: ${agyLine}` : ''}${handed.length ? `; handed back ${handed.map((h) => h.task).join(', ')}` : ''}${other ? `; ${other} reported its own limit inside this session (marked on ${other})` : ''}${aider?.line && !outcome?.why ? `; aider: ${aider.line}` : ''}${outcome?.why ? `; no work on ${outcome.task}: ${outcome.why}` : ''}`.slice(0, 900), meta: { role, tool, code, reason, handed, ...(aider ? { aider } : {}), ...(followUps ? { followUps, ...(nudges ? { nudges } : {}) } : {}), ...(outcome ? { outcome } : {}), finishedByLauncher: finished, costUsd: tok.costUsd, ...(costEstimated ? { costEstimated: true } : {}), ...(Array.isArray(s0.keys) && s0.keys.length ? { keys: s0.keys } : {}), ...(vertexUse?.requests ? { usageFrom: 'vertex-proxy', requests: vertexUse.requests } : {}), ...(tok.fromStream ? { usageFrom: 'stream' } : {}), ...(agyLine ? { agyStop: agyLine } : {}), ...(agyUse ? { usage: agyUse.estimated ? 'not reported' : 'reported', ...(agyUse.estimated ? { tokensEstimated: true, estimate: 'text length / 4 (kickoff in, output out)' } : {}), ...(modelReported ? { modelReported, modelAsked: s0.model || null } : {}) } : {}), cacheRead: tok.cacheRead, cacheWrite: cache.cacheWrite || tok.cacheWrite || 0, cacheWrite5m: tok.cacheWrite5m ?? undefined, cacheWrite1h: tok.cacheWrite1h ?? undefined, cacheTtl: (cache.cacheWrite || tok.cacheWrite) ? cacheTtlAsked(role) : undefined, cacheHitRate: cache.cacheRead + cache.cacheWrite + cache.input ? Number(cache.hitRate.toFixed(3)) : undefined, prefixHash: prefixHash || undefined, turns: tok.turns, otherToolLimit: other, refreshed: capped || undefined, capped: atCeiling || undefined, ...(capped ? { refreshNoWork: refreshDidNoWork({ outcome, handed, flag: refresh }) } : {}), ...(agyDenied ? { toolDenied: agyDenied } : {}), ...(launchFail ? { launchFailure: { why: launchFail, ...(launchFolder ? { folder: launchFolder } : {}) } } : {}), usageLimit: limit ? { on: limitMark?.on || null, until: limitMark?.until || null, ...(limitMark?.suspected ? { suspected: true } : {}) } : undefined, stoppedBy: stop?.by || undefined, stopKind: stop?.kind || undefined, exitCause: cause, ...(fc ? { firstCall: fc } : {}) } }) : null;
+  const fc = schema ? firstCall(log) : null; const loaded = sessionLoad({ agent, role, tool, log }); // 3.70 (b)
+  const endEv = firstEnd ? emitEvent({ type: 'agent.session.end', agent, model, task: oTask || claimedSince(agent, s0.startedAt) || undefined, status: bad ? (limit ? 'warn' : 'error') : atCeiling ? 'warn' : 'ok', tokensIn: tok.tokensIn, tokensOut: tok.tokensOut, msg: `${agent} ended (${reason})${agyLine ? `; agy said: ${agyLine}` : ''}${handed.length ? `; handed back ${handed.map((h) => h.task).join(', ')}` : ''}${other ? `; ${other} reported its own limit inside this session (marked on ${other})` : ''}${aider?.line && !outcome?.why ? `; aider: ${aider.line}` : ''}${outcome?.why ? `; no work on ${outcome.task}: ${outcome.why}` : ''}`.slice(0, 900), meta: { role, tool, code, reason, handed, ...(aider ? { aider } : {}), ...(followUps ? { followUps, ...(nudges ? { nudges } : {}) } : {}), ...(outcome ? { outcome } : {}), finishedByLauncher: finished, costUsd: tok.costUsd, ...(costEstimated ? { costEstimated: true } : {}), ...(Array.isArray(s0.keys) && s0.keys.length ? { keys: s0.keys } : {}), ...(vertexUse?.requests ? { usageFrom: 'vertex-proxy', requests: vertexUse.requests } : {}), ...(tok.fromStream ? { usageFrom: 'stream' } : {}), ...(agyLine ? { agyStop: agyLine } : {}), ...(agyUse ? { usage: agyUse.estimated ? 'not reported' : 'reported', ...(agyUse.estimated ? { tokensEstimated: true, estimate: 'text length / 4 (kickoff in, output out)' } : {}), ...(modelReported ? { modelReported, modelAsked: s0.model || null } : {}) } : {}), cacheRead: tok.cacheRead, cacheWrite: cache.cacheWrite || tok.cacheWrite || 0, cacheWrite5m: tok.cacheWrite5m ?? undefined, cacheWrite1h: tok.cacheWrite1h ?? undefined, cacheTtl: (cache.cacheWrite || tok.cacheWrite) ? cacheTtlAsked(role) : undefined, cacheHitRate: cache.cacheRead + cache.cacheWrite + cache.input ? Number(cache.hitRate.toFixed(3)) : undefined, prefixHash: prefixHash || undefined, turns: tok.turns, otherToolLimit: other, refreshed: capped || undefined, capped: atCeiling || undefined, ...(capped ? { refreshNoWork: refreshDidNoWork({ outcome, handed, flag: refresh }) } : {}), ...(agyDenied ? { toolDenied: agyDenied } : {}), ...(launchFail ? { launchFailure: { why: launchFail, ...(launchFolder ? { folder: launchFolder } : {}) } } : {}), usageLimit: limit ? { on: limitMark?.on || null, until: limitMark?.until || null, ...(limitMark?.suspected ? { suspected: true } : {}) } : undefined, stoppedBy: stop?.by || undefined, stopKind: stop?.kind || undefined, exitCause: cause, ...(fc ? { firstCall: fc, ...(loaded ? { loaded } : {}) } : {}) } }) : null;
   // 3.40 (n): a broken record is still written (above); one agent.session.invalid per agent per day says so.
   if (endEv && schema) {
     try {
@@ -1118,7 +1119,7 @@ export function rulesLoadedOnce(text, { root = REPO_ROOT } = {}) {
   return text.replace(m[0], `\`${m[1]}\` is already in your context (CLAUDE.md imports it). Read `);
 }
 
-export function sessionPromptParts({ role, agent, model, task = null, lane = null, oneTask = false, refreshes = 0, note = '', by = null, tool = null, custom = null, copy = null, engineLane = null }) {
+export function sessionPromptParts({ role, agent, model, task = null, lane = null, oneTask = false, refreshes = 0, note = '', by = null, tool = null, custom = null, copy = null, engineLane = null, now = Date.now() }) {
   // Cache-friendly order: the fixed part comes first so every session of a role reads it from the prompt cache; what changes per session goes last.
   const { stable: kick0, volatile: kickTail } = kickoffParts({ role, agent, model, launched: true, task });
   // 2.86: Claude Code loads CLAUDE.md before the prompt; when it imports the rules file the kickoff names, asking the
@@ -1145,7 +1146,8 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
     + (tool === 'agy' && !custom ? `\n${AGY_SHELL_RULES.split('\n').slice(2).join('\n')}` : '')
     + (refreshes > 0 && task ? refreshKickoff(task) : '')
     // The --note is written by whoever started the session, so it goes in the marked block with its real sender (--by, or "unknown").
-    + (note ? `\n${untrustedBlock([{ label: `Note from ${oneLine(by) || 'unknown'} (sent with --note when this session was started)`, text: note }])}` : '');
+    + (note ? `\n${untrustedBlock([{ label: `Note from ${oneLine(by) || 'unknown'} (sent with --note when this session was started)`, text: note }])}` : '')
+    + clockLine(now); // 3.70 (b): last, after the cached prefix
   return { stable, volatile };
 }
 
@@ -1340,14 +1342,8 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   { const leaks = volatileLeaks(stable, { agent, model, task }); if (leaks.length) emitSampled({ type: 'prompt.prefix.volatile', agent, to: 'producer', status: 'warn', msg: `${role} prompt prefix carries ${leaks.join(', ')}: every ${role} session misses the prompt cache; move it below the stable marker`, meta: { role, leaks } }, `${role}: ${leaks.join(',')}`); }
   const prompt = layoutPrompt({ stable, volatile });
   let prefix = null;
-  try {
-    prefix = recordPrefix({ role, agent, prompt });
-  } catch {
-  }
-  try {
-    if (mapStale()) writeMap();
-  } catch {
-  }
+  try { prefix = recordPrefix({ role, agent, prompt }); } catch { /* the launch goes on */ }
+  try { if (mapStale()) writeMap(); } catch { /* the launch goes on */ }
   const file = path.join(STUDIO_STATE_DIR, 'kickoff', `${agent}.md`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, prompt);
@@ -2740,6 +2736,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log(`${flag('agent') || r.agent || ''} ended: ${res.reason}${res.handed?.length ? `; handed back ${res.handed.map((h) => `${h.task}${h.patch ? ` (work in ${h.patch})` : ''}`).join(', ')}` : ''}`);
     process.exit(res.bad ? 1 : 0);
   }
+  if (cmd === 'cost') process.exit((await import('./session-cost.mjs')).costCli(argv.slice(1))); // 3.70 (b)
   if (cmd === 'smoke') process.exit(await (await import('./agent-smoke.mjs')).smokeCli(argv.slice(1), { sessions, laneNameClash }));
   if (cmd === 'pause') {
     const r = pauseAgent(argv[1], flag('note') || '', flag('by') || 'human');

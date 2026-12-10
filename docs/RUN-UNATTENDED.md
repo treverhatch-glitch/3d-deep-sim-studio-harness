@@ -332,7 +332,32 @@ npm run studio:status
 - `STUDIO_AGENT_CLEAN` (on by default since 3.5.0; `strict` is opt-in; `=off` is the escape hatch until it is removed)
   launches claude sessions with only the project's MCP servers and checks
   each session's init record for others (`agent.tools.leak`); `strict` ends such a session before its first tool call.
-  Details: docs/SECURITY.md (Keys and secrets).
+  Details: docs/SECURITY.md (Keys and secrets). A hook's or another system record before the init record is normal
+  (3.7.0): only no init record in a session's first 20 records, or a non-system record before it, is "not proven clean".
+- **No user plugins or personal skills in a crew session (3.7.0, always on, `claude` tool only).** Each start gets
+  `--settings .studio/settings/<role>.json`: every known plugin id off (`enabledPlugins` false) and every personal skill
+  hidden (`skillOverrides` off); the project's own skills (`.claude/skills`) and the plugins the project's
+  `.claude/settings.json` turns on stay. Known plugin ids: the keys of `enabledPlugins` in your own `settings.json`
+  (nothing else in that file is read) and the ids past sessions' init records listed. A role may load more in
+  `studio/mcp-roles.json`: `{ "art": { "mcp": ["docs"], "plugins": ["name@marketplace"], "skills": ["name"] }, "*": {…} }`
+  (`"*"` in a list allows all; an array as a role's value is its servers only, as before). After each session the
+  launcher reads its init record: a plugin or personal skill that still loaded gives one `agent.plugins.leak` and is
+  off from the next start; after two leaking starts of a role it adds `--setting-sources project,local` (no user
+  settings at all) and says so in `agent.plugins.user_settings_off`. `"userSettings": false` for a role adds that flag
+  from the start; `"userSettings": true` never adds it (use it if a session will not start without your settings).
+  Once that ladder is done, what still loads is said once a day in `agent.plugins.cannot_turn_off` (counts by kind),
+  never once per start. A plugin's id is the init record's `source` (`name@marketplace`, `name@synced`); plugins whose
+  source ends `@builtin` are part of the program: never switched off, never a leak. The account's synced skills
+  (`anthropic-skills:<name>`) not on the role's list get `skillOverrides` "off" by their full name; the documentation
+  does not promise this works for them, so one that still loads is a leak like any other.
+- **What a start costs:** `agent.session.end` carries `meta.loaded` (tools, MCP tools, skills, plugins, slash commands,
+  agents, and `skillsBy`: project, personal, plugin, account, bundled) beside `meta.firstCall`; the digest has one line per role (median first call in the last 24 h against 7 days) and
+  `npm run agent -- cost [--role <role>]` prints the same.
+- **Clock and effort (3.7.0):** a session's first message ends with the time it started (UTC), after the cached
+  prefix. A claude task with no effort of its own runs at the effort for its size (1 low, 2-3 medium, 4-5 high;
+  `studio/task-tune.json` `{ "effortBySize": { "1": "low" } }` changes the table); no size, no flag.
+- **aider's empty files:** new files of 0 bytes an aider run leaves are removed before the launcher commits; with
+  nothing else changed the task goes back as "no change" naming them.
 
 ## Plans and quota
 

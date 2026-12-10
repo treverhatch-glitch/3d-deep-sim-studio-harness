@@ -21,6 +21,13 @@ export const LONG_CACHE_ROLES = new Set(['director', 'producer']);
 export const STABLE_MARKER = '<!-- stable-prefix-end -->';
 
 /** Lays out a prompt with a stable prefix and a volatile session-specific part. */
+/**
+ * 3.70 (b): when the session started, for its first message. It goes at the end of the part that changes per session,
+ * never in the stable prefix (a time there would miss the prompt cache at every start).
+ */
+export const clockLine = (now = Date.now()) =>
+  `\nThis session started at ${new Date(now).toISOString()} (UTC); \`date -u\` shows the time now.\n`;
+
 export function layoutPrompt({ stable, volatile }) {
   return `${stable}\n${STABLE_MARKER}\n\n## This session\n\n${volatile}`;
 }

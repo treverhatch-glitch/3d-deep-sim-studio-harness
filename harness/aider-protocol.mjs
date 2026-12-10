@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { untrustedBlock } from './untrusted.mjs';
+import { dropEmptyNew } from './aider-empty.mjs';
 import { isOff, num } from './helpers.mjs';
 
 export const AIDER_MAX_FILE_KB_DEFAULT = 200;
@@ -187,8 +188,10 @@ export function finishAiderTask({ agent, task, title = '', tool, model = null, c
     return { claimed: true, changed: extra.changed || [], committed: extra.committed || null, check: extra.check || null, result: 'handed', cause, line: `handed back (${cause}): ${why}` };
   };
   if (stopped?.kind === 'prompt-cap') return handBack('prompt-cap', `the launcher stopped aider: ${stopped.why}; its edits were not committed`);
+  const empty = dropEmptyNew(cwd, run); // 3.70 (b): aider's new empty files never count as the work
+  const left = empty.length ? `; it left ${empty.length} new empty file(s), removed: ${empty.slice(0, 6).join(', ')}` : '';
   const changed = changedFiles(cwd, run);
-  if (!changed.length) return handBack('no-change', `aider changed no file (exit ${exitCode})`);
+  if (!changed.length) return handBack('no-change', `aider changed no file (exit ${exitCode})${left}`);
   const short = `${changed.slice(0, 4).join(', ')}${changed.length > 4 ? ` +${changed.length - 4}` : ''}`;
   const add = run('git', ['add', '-A', '--', '.'], { windowsHide: true, cwd, env, encoding: 'utf8' });
   const subject = `${task}: ${String(title || 'aider edit').replace(/\s+/g, ' ').trim().slice(0, 100)} (aider on ${tool})`;
@@ -202,5 +205,5 @@ export function finishAiderTask({ agent, task, title = '', tool, model = null, c
   const done = task_(['done', task, '--agent', agent, '--note', `aider on ${tool}: the launcher committed ${changed.length} file(s) and ran the check`]);
   if (done.status !== 0) return handBack('red', `aider changed ${changed.length} file(s) (${short}), ${at}; the check passed but task done refused: ${unmet(done) || `exit ${done.status}`}`, { changed, committed: sha, check: 'pass' });
   const inQueue = queued(task);
-  return { claimed: true, changed, committed: sha, check: 'pass', result: inQueue ? 'queued' : 'done', cause: null, line: `${changed.length} file(s) changed (${short}), ${at}, check passed, ${inQueue ? 'queued for the merge train' : 'task done ran'}` };
+  return { claimed: true, changed, committed: sha, check: 'pass', result: inQueue ? 'queued' : 'done', cause: null, line: `${changed.length} file(s) changed (${short}), ${at}, check passed, ${inQueue ? 'queued for the merge train' : 'task done ran'}${left}` };
 }

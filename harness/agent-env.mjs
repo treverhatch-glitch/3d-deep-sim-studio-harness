@@ -97,22 +97,30 @@ function roleServers(root, role) {
   let j = null;
   try { j = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'mcp-roles.json'), 'utf8')); } catch { return null; }
   if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
-  const list = (k) => (Array.isArray(j[k]) ? j[k].map(String) : []);
+  // 3.70 (b): a role's entry is its servers (an array) or what it may load ({ mcp, plugins, skills, userSettings }).
+  const list = (k) => { const v = Array.isArray(j[k]?.mcp) ? j[k].mcp : j[k]; return Array.isArray(v) ? v.map(String) : []; };
   return new Set([...list(String(role || '').toLowerCase()), ...list('*')]);
 }
+/** 3.70 (b): how many records may come before the init record (a hook's or another system record: normal). */
+export const INIT_WITHIN = 20;
 /**
- * K4: what a stream-json log's first record proves: null (not there yet), { unproven } (the first record is not the init
- * record, or the init line will not parse), or { leaks: [{ name, tools }] }. A tool's server is the longest server the init
- * lists that its name starts with (mcp__<server>__); a name only starting like an allowed one is not it. A tool of a
- * server the init does not list, and a listed server that did not fail, count too.
+ * K4: what a stream-json log's init record proves: null (not yet), { unproven } (a non-system record first, no init
+ * in the first INIT_WITHIN, or it will not parse), or { leaks: [{ name, tools }] }; another system record first is
+ * normal (3.70 b). A tool's server: the longest listed server its name starts with (mcp__<server>__); a tool of an
+ * unlisted server, and a listed server that did not fail, count too.
  */
 export function toolsVerdict(log, allowed = []) {
   const ok = new Set(allowed.map(mcpName));
+  let seen = 0;
   for (const line of String(log || '').split('\n').slice(0, -1)) {
     if (!line.trim().startsWith('{')) continue;
     let o = null;
     try { o = JSON.parse(line); } catch { if (/"subtype"\s*:\s*"init"/.test(line)) return { unproven: 'its init record would not parse' }; continue; }
-    if (o?.type !== 'system' || o.subtype !== 'init') return { unproven: `its first record (${String(o?.type || 'unknown').slice(0, 30)}) came before any init record` };
+    if (o?.type === 'system' && o.subtype !== 'init') {
+      if ((seen += 1) >= INIT_WITHIN) return { unproven: `no init record in its first ${INIT_WITHIN} records` };
+      continue;
+    }
+    if (o?.type !== 'system') return { unproven: `a record of type ${String(o?.type || 'unknown').slice(0, 30)} came before any init record` };
     const listed = (Array.isArray(o.mcp_servers) ? o.mcp_servers : []).map((x) => ({ name: mcpName(x?.name), failed: /^(failed|disabled)$/i.test(String(x?.status || '')) })).filter((x) => x.name);
     const count = new Map();
     for (const t of Array.isArray(o.tools) ? o.tools : []) {

@@ -127,8 +127,12 @@ console.log(JSON.stringify({ argv: c.argv, today }));`], envExtra);
     const r = node(['--input-type=module', '-e', `import { agentEnv } from ${u('harness/agent-env.mjs')}; console.log(JSON.stringify(agentEnv({ tool: 'claude', role: 'builder', model: 'm', agent: 'a' })));`], envExtra);
     try { return JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch { return { err: out(r).slice(-500) }; }
   };
-  const mcpTail = (a) => a.argv.slice(a.today.length);
-  const sameHead = (a) => a.today.length > 5 && a.today.every((x, i) => a.argv[i] === x);
+  // 3.70 (b): every claude start ends with --settings <the role's file in the state folder> (session-load.mjs); the MCP
+  // elements sit between today's argv and that pair, and nothing else is added.
+  const loadPair = (a) => a.argv.slice(-2);
+  const loadOk = (a) => loadPair(a)[0] === '--settings' && path.resolve(String(loadPair(a)[1])) === path.resolve(S, '.studio', 'settings', 'builder.json');
+  const mcpTail = (a) => (loadOk(a) ? a.argv.slice(a.today.length, -2) : a.argv.slice(a.today.length));
+  const sameHead = (a) => a.today.length > 5 && a.today.every((x, i) => a.argv[i] === x) && loadOk(a);
   const projectFile = path.join(S, '.mcp.json');
 
   // ===== (r2-off) off: argv and env exactly as today; a leaky init record gives no event and the session runs on =====
@@ -137,7 +141,7 @@ console.log(JSON.stringify({ argv: c.argv, today }));`], envExtra);
     const e = envFor({ STUDIO_AGENT_CLEAN: 'off' });
     const s = session('builder-r2off', 'leak', { AGENT_R2_WAIT_MS: '300', STUDIO_AGENT_CLEAN: 'off' });
     await guard('3.40 (r2-off) STUDIO_AGENT_CLEAN off: the claude argv equals today\'s element by element (no --strict-mcp-config, no --mcp-config), the session env has no ENABLE_CLAUDEAI_MCP_SERVERS, a session whose init lists personal MCP servers gets no agent.tools.leak event, runs its tool call and ends as before, and no empty MCP file is written', () => [
-      sameHead(a) && a.argv.length === a.today.length && !('ENABLE_CLAUDEAI_MCP_SERVERS' in e) && s.seen && !s.seen.argv.some((x) => /mcp-config/.test(x)) && s.seen.mcpEnv === null
+      sameHead(a) && a.argv.length === a.today.length + 2 && !('ENABLE_CLAUDEAI_MCP_SERVERS' in e) && s.seen && !s.seen.argv.some((x) => /mcp-config/.test(x)) && s.seen.mcpEnv === null
         && s.leaks.length === 0 && toolCallAfterInit(s.log) && s.end?.meta?.exitCause?.kind === 'exit' && !fs.existsSync(path.join(S, '.studio', 'mcp-empty.json')),
       JSON.stringify({ tail: mcpTail(a), env: e.ENABLE_CLAUDEAI_MCP_SERVERS, seen: s.seen?.mcpEnv, leaks: s.leaks.length, end: s.end?.meta?.exitCause, runs: runs.slice(-1) })]);
   }
@@ -148,7 +152,7 @@ console.log(JSON.stringify({ argv: c.argv, today }));`], envExtra);
     const e = envFor({ STUDIO_AGENT_CLEAN: 'on' });
     const t = mcpTail(a);
     await guard('3.40 (r2-c1) STUDIO_AGENT_CLEAN=on: the claude launch passes --strict-mcp-config and --mcp-config <the project\'s .mcp.json> and the session env sets ENABLE_CLAUDEAI_MCP_SERVERS=false (fails before: no such flags)', () => [
-      t.length === 3 && t[0] === '--strict-mcp-config' && t[1] === '--mcp-config' && path.resolve(t[2]) === path.resolve(projectFile) && e.ENABLE_CLAUDEAI_MCP_SERVERS === 'false',
+      loadOk(a) && t.length === 3 && t[0] === '--strict-mcp-config' && t[1] === '--mcp-config' && path.resolve(t[2]) === path.resolve(projectFile) && e.ENABLE_CLAUDEAI_MCP_SERVERS === 'false',
       JSON.stringify({ tail: t, env: e.ENABLE_CLAUDEAI_MCP_SERVERS ?? null, err: a.err })]);
   }
 
@@ -157,7 +161,7 @@ console.log(JSON.stringify({ argv: c.argv, today }));`], envExtra);
     const on = argvOf({ STUDIO_AGENT_CLEAN: 'on' });
     const st = argvOf({ STUDIO_AGENT_CLEAN: 'strict' });
     const off = argvOf({ STUDIO_AGENT_CLEAN: 'off' });
-    const okOf = (a) => sameHead(a) && JSON.stringify(a.today) === JSON.stringify(off.argv) && mcpTail(a).length === 3 && !mcpTail(a).some((x) => /^--(allowedTools|disallowedTools|permission-mode|dangerously)/.test(x));
+    const okOf = (a) => sameHead(a) && JSON.stringify([...a.today, ...loadPair(a)]) === JSON.stringify(off.argv) && mcpTail(a).length === 3 && !mcpTail(a).some((x) => /^--(allowedTools|disallowedTools|permission-mode|dangerously)/.test(x));
     await guard('3.40 (r2-i2) adversarial: with on and with strict the argv up to the MCP flags is today\'s argv element by element (--permission-mode acceptEdits, every --allowedTools and --disallowedTools entry), and only the three MCP elements follow it (fails before: no MCP elements)', () => [
       okOf(on) && okOf(st), JSON.stringify({ on: mcpTail(on), strict: mcpTail(st) })]);
   }

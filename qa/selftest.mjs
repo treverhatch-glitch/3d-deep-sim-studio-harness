@@ -6121,6 +6121,14 @@ if (inShard('selftest-370g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.70 (b): a crew session loads only what its role needs (no user plugins or personal skills), and the cost is logged.
+if (inShard('selftest-370b')) {
+  const dir = copyRepo();
+  const { selftest370B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370b.mjs')).href);
+  await selftest370B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();
