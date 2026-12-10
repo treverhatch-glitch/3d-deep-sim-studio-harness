@@ -157,9 +157,9 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## CREW_* (3)
 
-- `STUDIO_CREW_BREAKER_RESUME_MIN` · no simple default · harness/crew-watch.mjs, qa/selftest-2782c.mjs · [RUN-UNATTENDED.md:445](RUN-UNATTENDED.md)
-- `STUDIO_CREW_MAX_SESSIONS` · no simple default · harness/crew-watch.mjs, harness/supervisor.mjs, qa/selftest-268o.mjs (+2 more) · [RUN-UNATTENDED.md:439](RUN-UNATTENDED.md)
-- `STUDIO_CREW_WATCH` · no simple default · harness/crew-watch.mjs, qa/selftest-268o.mjs, qa/selftest-269s.mjs (+9 more) · [RUN-UNATTENDED.md:444](RUN-UNATTENDED.md)
+- `STUDIO_CREW_BREAKER_RESUME_MIN` · no simple default · harness/crew-watch.mjs, qa/selftest-2782c.mjs · [RUN-UNATTENDED.md:450](RUN-UNATTENDED.md)
+- `STUDIO_CREW_MAX_SESSIONS` · no simple default · harness/crew-watch.mjs, harness/supervisor.mjs, qa/selftest-268o.mjs (+2 more) · [RUN-UNATTENDED.md:444](RUN-UNATTENDED.md)
+- `STUDIO_CREW_WATCH` · no simple default · harness/crew-watch.mjs, qa/selftest-268o.mjs, qa/selftest-269s.mjs (+9 more) · [RUN-UNATTENDED.md:449](RUN-UNATTENDED.md)
 
 ## DEV_* (4)
 
@@ -298,10 +298,10 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## FUTILITY_* (4)
 
-- `STUDIO_FUTILITY` · no simple default · harness/futility.mjs, harness/supervisor.mjs, qa/selftest-268o.mjs (+3 more) · [RUN-UNATTENDED.md:451](RUN-UNATTENDED.md)
-- `STUDIO_FUTILITY_AUTO_MAX_LATE` · no simple default · harness/futility.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:453](RUN-UNATTENDED.md)
-- `STUDIO_FUTILITY_AUTO_MIN_SHADOW` · no simple default · harness/futility.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:452](RUN-UNATTENDED.md)
-- `STUDIO_FUTILITY_MIN_N` · no simple default · harness/futility.mjs, qa/selftest-268o.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:450](RUN-UNATTENDED.md)
+- `STUDIO_FUTILITY` · no simple default · harness/futility.mjs, harness/supervisor.mjs, qa/selftest-268o.mjs (+3 more) · [RUN-UNATTENDED.md:456](RUN-UNATTENDED.md)
+- `STUDIO_FUTILITY_AUTO_MAX_LATE` · no simple default · harness/futility.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:458](RUN-UNATTENDED.md)
+- `STUDIO_FUTILITY_AUTO_MIN_SHADOW` · no simple default · harness/futility.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:457](RUN-UNATTENDED.md)
+- `STUDIO_FUTILITY_MIN_N` · no simple default · harness/futility.mjs, qa/selftest-268o.mjs, qa/selftest-278g.mjs · [RUN-UNATTENDED.md:455](RUN-UNATTENDED.md)
 
 ## FUZZ_* (2)
 
@@ -597,9 +597,9 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## QUOTA_* (3)
 
-- `STUDIO_QUOTA_MODEL_TOOLS` · default `'agy,gemini'` · harness/budget.mjs, qa/selftest-2782d.mjs · [RUN-UNATTENDED.md:386](RUN-UNATTENDED.md)
+- `STUDIO_QUOTA_MODEL_TOOLS` · default `'agy,gemini'` · harness/budget.mjs, qa/selftest-2782d.mjs · [RUN-UNATTENDED.md:391](RUN-UNATTENDED.md)
 - `STUDIO_QUOTA_PROBE` · no simple default · harness/budget.mjs, harness/supervisor.mjs, qa/selftest-268o.mjs (+27 more) · undocumented
-- `STUDIO_QUOTA_SKIP` · no simple default · harness/agent.mjs, qa/selftest-2782d.mjs, qa/selftest.mjs · [RUN-UNATTENDED.md:370](RUN-UNATTENDED.md)
+- `STUDIO_QUOTA_SKIP` · no simple default · harness/agent.mjs, qa/selftest-2782d.mjs, qa/selftest.mjs · [RUN-UNATTENDED.md:375](RUN-UNATTENDED.md)
 
 ## REFILL_* (2)
 
@@ -624,9 +624,9 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## RESCUE_* (4)
 
-- `STUDIO_RESCUE` · no simple default · harness/rescue.mjs, harness/task-budget.mjs, qa/selftest-235.mjs (+1 more) · [RUN-UNATTENDED.md:464](RUN-UNATTENDED.md)
-- `STUDIO_RESCUE_MODEL` · no simple default · harness/rescue.mjs, qa/selftest-235.mjs, qa/selftest-2583n.mjs (+1 more) · [RUN-UNATTENDED.md:461](RUN-UNATTENDED.md)
-- `STUDIO_RESCUE_MODELS` · no simple default · harness/rescue.mjs, harness/review-family.mjs, qa/selftest-235.mjs (+4 more) · [RUN-UNATTENDED.md:461](RUN-UNATTENDED.md)
+- `STUDIO_RESCUE` · no simple default · harness/rescue.mjs, harness/task-budget.mjs, qa/selftest-235.mjs (+1 more) · [RUN-UNATTENDED.md:469](RUN-UNATTENDED.md)
+- `STUDIO_RESCUE_MODEL` · no simple default · harness/rescue.mjs, qa/selftest-235.mjs, qa/selftest-2583n.mjs (+1 more) · [RUN-UNATTENDED.md:466](RUN-UNATTENDED.md)
+- `STUDIO_RESCUE_MODELS` · no simple default · harness/rescue.mjs, harness/review-family.mjs, qa/selftest-235.mjs (+4 more) · [RUN-UNATTENDED.md:466](RUN-UNATTENDED.md)
 - `STUDIO_RESCUE_WAIT_MIN` · default `60` · harness/rescue.mjs, qa/selftest-235.mjs · [RUN-UNATTENDED.md:266](RUN-UNATTENDED.md)
 
 ## REVIEW_* (6)
@@ -752,7 +752,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_TIER_*` · no simple default · harness/agent.mjs, harness/line-producer.mjs, harness/model-tiers.mjs (+3 more) · [AUTONOMY.md:307](AUTONOMY.md)
 - `STUDIO_TIER_CHEAP_MODEL` · no simple default · qa/selftest-273e.mjs, qa/selftest-276k.mjs, qa/selftest-277n.mjs (+2 more) · [AUTONOMY.md:308](AUTONOMY.md)
 - `STUDIO_TIER_MID_MODEL` · no simple default · qa/selftest-273e.mjs, qa/selftest-276k.mjs, qa/selftest-277n.mjs (+3 more) · undocumented
-- `STUDIO_TIER_TOP_MODEL` · no simple default · harness/model-tiers.mjs, harness/rescue.mjs, qa/selftest-235.mjs (+6 more) · [RUN-UNATTENDED.md:461](RUN-UNATTENDED.md)
+- `STUDIO_TIER_TOP_MODEL` · no simple default · harness/model-tiers.mjs, harness/rescue.mjs, qa/selftest-235.mjs (+6 more) · [RUN-UNATTENDED.md:466](RUN-UNATTENDED.md)
 
 ## TOOL_* (10)
 
@@ -999,7 +999,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 - `STUDIO_REGION_FILES` · no simple default · harness/lane-regions.mjs, qa/selftest-2782e.mjs · [LINE-PRODUCER.md:55](LINE-PRODUCER.md)
 - `STUDIO_REHEARSAL` · no simple default · harness/agent.mjs, harness/lane-at-claim.mjs, harness/rehearsal.mjs (+21 more) · undocumented
 - `STUDIO_RENDERER_FILE` · no simple default · harness/visual-proof.mjs, qa/chromium.mjs, qa/selftest-270t.mjs · [BROWSER-PLAY.md:85](BROWSER-PLAY.md)
-- `STUDIO_REQUIRE_LANE` · no simple default · harness/task-hold.mjs, harness/task.mjs, qa/selftest-2773d.mjs (+2 more) · [RUN-UNATTENDED.md:424](RUN-UNATTENDED.md)
+- `STUDIO_REQUIRE_LANE` · no simple default · harness/task-hold.mjs, harness/task.mjs, qa/selftest-2773d.mjs (+2 more) · [RUN-UNATTENDED.md:429](RUN-UNATTENDED.md)
 - `STUDIO_REROUTE_MODELS` · no simple default · harness/agent.mjs, harness/reasoning-only.mjs, qa/selftest-230h.mjs · [DIRECTOR-FLOW.md:97](DIRECTOR-FLOW.md)
 - `STUDIO_RESERVE_RAM_GB` · no simple default · harness/heavy-budget.mjs, qa/selftest-268n.mjs, qa/selftest-269q.mjs (+7 more) · [ENGINE-TRACKS.md:413](ENGINE-TRACKS.md)
 - `STUDIO_RESULTS_DIR` · no simple default · harness/health.mjs, scripts/new-studio.mjs, scripts/preflight.mjs (+2 more) · [TEST-RUN.md:30](TEST-RUN.md)

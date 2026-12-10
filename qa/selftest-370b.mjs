@@ -1,6 +1,5 @@
 /**
- * qa/selftest-370b.mjs — 3.70 (b): a crew session loads only what its role needs, and the cost is logged.
- * b1 a claude start carries --settings <file>: every known plugin id false (the user's settings file gives only the
+ * qa/selftest-370b.mjs — 3.70 (b): a crew session loads only what its role needs; the cost is logged. b1 a claude start carries --settings <file>: every known plugin id false (the user's settings file gives only the
  *    keys of enabledPlugins), personal skills off, the project's skills kept, never --disable-slash-commands; a role
  *    with one allowed plugin keeps exactly that one; b2 an init record with a plugin or personal skill not allowed gives
  *    one agent.plugins.leak, the id is known next start, two leaking starts add --setting-sources project,local
@@ -8,7 +7,8 @@
  *    digest line and `agent cost` show them; b4 a system record before the init record is clean, no init record still
  *    warns; b5 the clock line is in the first message, after the cached prefix (same prefix hash at two times); b6
  *    effort by size (1 low, 5 high), the task's own wins, no size no flag; b7 aider's new empty files are removed, alone
- *    they are "no change", beside a real change the change is committed. A stand-in claude: no real tool or key.
+ *    they are "no change", beside a real change the change is committed; b8-b10 a record shaped like a real one:
+ *    ids from source, @builtin never off, skillsBy, account skills, one cannot_turn_off a day. No real tool or key.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -160,7 +160,8 @@ console.log(JSON.stringify({ argv: a, settings: s }));`;
 
   await guard('3.70 (b3) agent.session.end carries meta.loaded (tools, mcpTools, skills, plugins, slashCommands from the init record) beside meta.firstCall; the digest has one line per role (median first call today against 7 days, the loaded counts) and `agent cost --role builder` prints the same (fails before: no meta.loaded, no line, no command)', async () => {
     const m = L1.end?.meta || {};
-    const want = { tools: 3, mcpTools: 1, skills: 2, plugins: 1, slashCommands: 3 };
+    // The stand-in's init: one project skill, one personal skill (no prefix, a folder in the user's skills), no agents.
+    const want = { tools: 3, mcpTools: 1, skills: 2, skillsBy: { project: 1, personal: 1, plugin: 0, account: 0, bundled: 0 }, plugins: 1, slashCommands: 3, agents: 0 };
     const sc = await imp('harness/session-cost.mjs');
     const now = Date.now();
     const at = (msAgo) => new Date(now - msAgo).toISOString();
@@ -248,5 +249,70 @@ console.log(JSON.stringify({ argv: a, settings: s }));`;
     const ok = a.result === 'handed' && a.cause === 'no-change' && /empty1\.cs/.test(rows.note) && /empty2\.cs/.test(rows.note) && rows.gone1
       && b.result === 'done' && Boolean(b.committed) && shown === 'a.txt' && rows.gone3;
     return [ok, JSON.stringify(rows)];
+  });
+
+  // ===== b8, b9, b10: an init record shaped like a real one (hook records first, init 6th), made-up names =====
+  const sl = await imp('harness/session-load.mjs');
+  const work = path.join(T, 'work');
+  write(work, '.claude/skills/proj-tool/SKILL.md', '---\nname: proj-tool\n---\n');
+  const hooks = ['hook_started', 'hook_progress', 'hook_response', 'hook_started', 'hook_response'].map((st) => JSON.stringify({ type: 'system', subtype: st, hook_name: 'SessionStart' }));
+  const pluginRow = (name, source, dirs) => ({ name, path: path.join(cfg, 'plugins', ...dirs), source, version: '1.0.0' });
+  const builtins = [1, 2, 3, 4, 5].map((i) => pluginRow(`cc-plugin-part${i}`, `cc-plugin-part${i}@builtin`, ['builtin', `part${i}`]));
+  const realLike = (plugins, skills) => [...hooks, JSON.stringify({
+    type: 'system', subtype: 'init', cwd: work, session_id: 's', model: 'm', tools: ['Bash', 'Read', 'mcp__docs__q'], mcp_servers: [{ name: 'docs', status: 'connected', source: 'project' }],
+    slash_commands: ['proj-tool', 'deep-think', 'helper:tidy'], agents: ['general-purpose', 'helper:runner'], skills, plugins,
+  }), JSON.stringify({ type: 'assistant', message: { content: [], usage: { input_tokens: 1 } } })].join('\n') + '\n';
+  const runVerify = (stateDir, role, log, said) => sl.verifyLoad({ log, role, agent: `${role}-x`, root: S, stateDir, env: { CLAUDE_CONFIG_DIR: cfg }, emit: (e) => said.push(e) });
+  const argsFor = (stateDir, role) => sl.roleSettingsArgs({ root: S, stateDir, role, env: { CLAUDE_CONFIG_DIR: cfg } });
+  const fileOf = (args) => { try { return JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8')); } catch { return null; } };
+
+  await guard('3.70 (b8) a plugin id comes from the init record\'s source (not its folder); @builtin plugins are the program\'s: never switched off, never a leak, and ten starts with only builtin plugins never add --setting-sources (fails before: builtin plugins leak and flip the role after two starts)', async () => {
+    const st = path.join(T, 'state-b8');
+    const said = [];
+    const flips = [];
+    for (let i = 0; i < 10; i++) {
+      runVerify(st, 'builder', realLike(builtins, ['proj-tool', 'deep-think']), said);
+      flips.push(argsFor(st, 'builder').includes('--setting-sources'));
+    }
+    const quiet = said.length;
+    const odd = pluginRow('tidy-kit', 'tidy-kit@made-up-market', ['cache', 'other-folder', 'not-the-name', '9.9.9']);
+    const v = runVerify(st, 'builder', realLike([...builtins, odd], ['proj-tool']), said);
+    const doc = fileOf(argsFor(st, 'builder')) || {};
+    const ids = Object.keys(doc.enabledPlugins || {});
+    const ok = quiet === 0 && !flips.some(Boolean) && JSON.stringify(v.plugins) === '["tidy-kit@made-up-market"]' && doc.enabledPlugins?.['tidy-kit@made-up-market'] === false
+      && !ids.some((k) => /@builtin$/.test(k)) && !ids.includes('not-the-name@other-folder') && sl.pluginIdOf(odd) === 'tidy-kit@made-up-market'
+      && sl.pluginIdOf({ name: 'loose', path: path.join(cfg, 'plugins', 'cache', 'mk', 'loose', '1') }) === 'loose@mk';
+    return [ok, JSON.stringify({ quiet, said: said.map((e) => e.msg), flips, v, ids })];
+  });
+
+  await guard('3.70 (b9) meta.loaded counts skills by kind (project: a folder under the record\'s working directory; plugin: a plugin prefix; account: anthropic-skills:; personal: a folder in the user\'s skills; bundled: the rest) and the agents; the cost line shows them; an account skill not allowed is a leak and gets skillOverrides "off" by its full name (fails before: no skillsBy, no agents, account skills kept)', async () => {
+    const st = path.join(T, 'state-b9');
+    const said = [];
+    const skills = ['proj-tool', 'deep-think', 'verify-ish', 'helper:tidy', 'anthropic-skills:summarize', 'anthropic-skills:sheets', 'my-notes'];
+    const log = realLike([...builtins, pluginRow('helper', 'helper@made-up-market', ['cache', 'made-up-market', 'helper', '1.0.0'])], skills);
+    const counts = sl.loadedCounts(log, { root: S, env: { CLAUDE_CONFIG_DIR: cfg } });
+    const v = runVerify(st, 'builder', log, said);
+    const doc = fileOf(argsFor(st, 'builder')) || {};
+    const cost = await imp('harness/session-cost.mjs');
+    const text = cost.loadedText(counts);
+    const want = { project: 1, personal: 1, plugin: 1, account: 2, bundled: 2 };
+    const ok = JSON.stringify(counts?.skillsBy) === JSON.stringify(want) && counts?.agents === 2 && counts?.skills === 7 && counts?.plugins === 6
+      && v.skills.includes('anthropic-skills:summarize') && v.skills.includes('anthropic-skills:sheets') && v.skills.includes('my-notes') && !v.skills.includes('deep-think')
+      && doc.skillOverrides?.['anthropic-skills:summarize'] === 'off' && doc.skillOverrides?.['anthropic-skills:sheets'] === 'off' && !('proj-tool' in (doc.skillOverrides || {}))
+      && !('deep-think' in (doc.skillOverrides || {})) && /2 account/.test(text) && /2 bundled/.test(text) && /2 agents/.test(text);
+    return [ok, JSON.stringify({ counts, v, overrides: doc.skillOverrides, text })];
+  });
+
+  await guard('3.70 (b10) with the --setting-sources fallback on and a leak that stays, five starts in a day give exactly one agent.plugins.cannot_turn_off (counts by kind) and no agent.plugins.leak (fails before: an event per start)', async () => {
+    const st = path.join(T, 'state-b10');
+    write(st, 'session-load.json', `${JSON.stringify({ leaks: { builder: 2 } })}\n`);
+    const said = [];
+    const on = argsFor(st, 'builder').includes('--setting-sources');
+    const log = realLike([...builtins, pluginRow('stuck', 'stuck@made-up-market', ['cache', 'made-up-market', 'stuck', '1'])], ['proj-tool', 'anthropic-skills:summarize']);
+    for (let i = 0; i < 5; i++) runVerify(st, 'builder', log, said);
+    const cant = said.filter((e) => e.type === 'agent.plugins.cannot_turn_off');
+    const leaks = said.filter((e) => e.type === 'agent.plugins.leak');
+    const ok = on && cant.length === 1 && leaks.length === 0 && cant[0].meta?.counts?.plugins === 1 && cant[0].meta?.counts?.account === 1 && /1 plugin/.test(cant[0].msg);
+    return [ok, JSON.stringify({ on, said: said.map((e) => [e.type, e.msg, e.meta]) })];
   });
 }

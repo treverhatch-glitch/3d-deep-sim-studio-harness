@@ -34,12 +34,14 @@ export function costRows(events, now = Date.now(), role = null) {
     .map((r) => ({ role: r.role, day: m(r.day), week: m(r.week), loaded: r.loaded }));
 }
 
-/** "loaded 54 tools (12 MCP), 9 skills, 0 plugins, 30 slash commands", or '' without a count. */
+/** "loaded 54 tools (12 MCP), 9 skills (5 project, 4 bundled), 0 plugins, 30 slash commands, 3 agents", or ''. */
 export function loadedText(l) {
   if (!l) return '';
   const n = (k) => (Number.isFinite(l[k]) ? l[k] : 0);
-  return `loaded ${plural(n('tools'), 'tool')} (${n('mcpTools')} MCP), ${plural(n('skills'), 'skill')}, `
-    + `${plural(n('plugins'), 'plugin')}, ${plural(n('slashCommands'), 'slash command')}`;
+  const kinds = l.skillsBy && typeof l.skillsBy === 'object' ? Object.entries(l.skillsBy) : [];
+  const by = kinds.filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ');
+  return `loaded ${plural(n('tools'), 'tool')} (${n('mcpTools')} MCP), ${plural(n('skills'), 'skill')}${by ? ` (${by})` : ''}, `
+    + `${plural(n('plugins'), 'plugin')}, ${plural(n('slashCommands'), 'slash command')}, ${plural(n('agents'), 'agent')}`;
 }
 
 const rowLine = (r) => {

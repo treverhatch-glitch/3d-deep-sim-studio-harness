@@ -345,8 +345,13 @@ npm run studio:status
   off from the next start; after two leaking starts of a role it adds `--setting-sources project,local` (no user
   settings at all) and says so in `agent.plugins.user_settings_off`. `"userSettings": false` for a role adds that flag
   from the start; `"userSettings": true` never adds it (use it if a session will not start without your settings).
-- **What a start costs:** `agent.session.end` carries `meta.loaded` (tools, MCP tools, skills, plugins, slash commands)
-  beside `meta.firstCall`; the digest has one line per role (median first call in the last 24 h against 7 days) and
+  Once that ladder is done, what still loads is said once a day in `agent.plugins.cannot_turn_off` (counts by kind),
+  never once per start. A plugin's id is the init record's `source` (`name@marketplace`, `name@synced`); plugins whose
+  source ends `@builtin` are part of the program: never switched off, never a leak. The account's synced skills
+  (`anthropic-skills:<name>`) not on the role's list get `skillOverrides` "off" by their full name; the documentation
+  does not promise this works for them, so one that still loads is a leak like any other.
+- **What a start costs:** `agent.session.end` carries `meta.loaded` (tools, MCP tools, skills, plugins, slash commands,
+  agents, and `skillsBy`: project, personal, plugin, account, bundled) beside `meta.firstCall`; the digest has one line per role (median first call in the last 24 h against 7 days) and
   `npm run agent -- cost [--role <role>]` prints the same.
 - **Clock and effort (3.7.0):** a session's first message ends with the time it started (UTC), after the cached
   prefix. A claude task with no effort of its own runs at the effort for its size (1 low, 2-3 medium, 4-5 high;
