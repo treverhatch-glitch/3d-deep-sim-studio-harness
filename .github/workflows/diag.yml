@@ -1,0 +1,21 @@
+name: diag
+on:
+  push:
+    branches: [claude/diag-win-npx]
+jobs:
+  npx:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node .diag/npx.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: node .diag/npx.mjs
+      - run: node qa/selftest.mjs --only selftest-2782f
