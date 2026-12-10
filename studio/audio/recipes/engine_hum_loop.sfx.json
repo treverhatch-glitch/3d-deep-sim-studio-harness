@@ -1,0 +1,53 @@
+{
+  "about": "An engine hum that loops: whole cycles of 55 Hz in 2 s; the maker cross-fades the ends.",
+  "seed": 10,
+  "sampleRate": 48000,
+  "seconds": 2,
+  "category": "ambience",
+  "layers": [
+    {
+      "wave": "saw",
+      "freq": {
+        "from": 55
+      },
+      "env": {
+        "attack": 0,
+        "decay": 0,
+        "sustain": 1,
+        "release": 0
+      },
+      "gain": 0.5,
+      "filter": {
+        "type": "low",
+        "from": 400
+      }
+    },
+    {
+      "wave": "sine",
+      "freq": {
+        "from": 110
+      },
+      "env": {
+        "attack": 0,
+        "decay": 0,
+        "sustain": 1,
+        "release": 0
+      },
+      "gain": 0.25
+    },
+    {
+      "wave": "noise",
+      "env": {
+        "attack": 0,
+        "decay": 0,
+        "sustain": 1,
+        "release": 0
+      },
+      "gain": 0.08,
+      "filter": {
+        "type": "low",
+        "from": 300
+      }
+    }
+  ]
+}

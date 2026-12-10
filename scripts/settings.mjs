@@ -6,9 +6,9 @@
  *   npm run settings -- find <word>   search every name by name and by its panel line; says each hit's tier
  *   npm run settings -- why <NAME>    one name in full: tier, default, the modules that read it, its docs page and line
  *   npm run settings -- hatches       the off-switches for behaviour that is on by default, oldest first
+ *   npm run settings -- preset [<name>]   four named bundles of settings (--apply --by <who> [--yes] writes one)
  *   --json on each; --env <file> reads another .env (default: the main checkout's, as the harness does).
- * Tiers and the panel: scripts/settings-tiers.json, read by scripts/settings-tiers.mjs.
- * Names, defaults and readers: the scan in scripts/settings-map.mjs.
+ * Tiers and the panel: scripts/settings-tiers.json (settings-tiers.mjs). Names, defaults and readers: scripts/settings-map.mjs.
  * A value is printed only when short and plain and its name not secret-looking; else "set (hidden)", --json included.
  */
 import path from 'node:path';
@@ -19,7 +19,7 @@ import { readEnvFile, isSessionIdentity, looksSecret } from '../harness/dotenv.m
 import { findSecrets } from '../harness/secrets.mjs';
 import { closestSetting, REMOVED_SETTINGS } from '../harness/env-reload.mjs';
 import { mainRoot } from '../harness/worktree.mjs';
-import { needsOf, needsText } from '../harness/watch-gap.mjs';
+import { presetCli } from './settings-presets.mjs'; import { needsOf, needsText } from '../harness/watch-gap.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HIDE_NAME = /KEY|TOKEN|SECRET|PASSWORD|WEBHOOK|KEYMAP/;
@@ -203,7 +203,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   else if (kind === 'find' && words[1]) view = findView(ctx, words.slice(1).join(' '));
   else if (kind === 'why' && words[1]) view = whyView(ctx, words[1].toUpperCase());
   else if (kind === 'hatches') view = hatchesView(ctx);
-  else { console.error('Usage: npm run settings [-- set | find <word> | why <NAME> | hatches] [--json] [--env <file>]'); process.exit(1); }
+  else if (kind === 'preset') process.exit(presetCli(ctx, words.slice(1), a, shownValue));
+  else {
+    console.error('Usage: npm run settings [-- set | find <word> | why <NAME> | hatches | preset] [--json] [--env <file>]');
+    process.exit(1);
+  }
   console.log(json ? JSON.stringify(view) : render(view, kind));
   process.exit(view.error ? 1 : 0);
 }

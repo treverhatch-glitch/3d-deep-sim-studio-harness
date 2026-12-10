@@ -13,6 +13,8 @@ import { send, refusal, launch, pingUntil, stopJob, gateFolderRefusal, playthrou
 import { runChecks } from './playthrough-checks.mjs';
 import * as R from './playthrough-record.mjs';
 import { nameGlobRe } from './helpers.mjs';
+import { walkAtStart } from './world-done.mjs';
+import { presetArgs } from './world-presets.mjs';
 
 const AUTO = ['shot', 'ui', 'dump'];
 const trackFile = (id) => path.join(R.stateDir(id), 'track.json');
@@ -69,8 +71,10 @@ export function startRun({ persona, seed, start, fromSave = '', soak = false, by
   emitEvent({ type: 'playthrough.started', agent: by,
     msg: `Playthrough ${id} (${persona}) started: build ${m.build}, seed ${m.seed}, start ${mode}`, meta: { id, persona, build: m.build,
       seed: m.seed } });
+  const walk = walkAtStart(m, { send, addFinding, runDir: R.stateDir(id), waitSec: cfg.answerWaitSec });
   return { code: 0, id,
-    lines: [`Playthrough ${id} started (${persona}, build ${m.build}, seed ${m.seed}, start ${mode}). Caps: ${m.caps.join(', ')}.`] };
+    lines: [`Playthrough ${id} started (${persona}, build ${m.build}, seed ${m.seed}, start ${mode}). Caps: ${m.caps.join(', ')}.`,
+      ...walk] };
 }
 
 /** Record a finding (harness or player) with its stamps; returns it. */
@@ -134,6 +138,9 @@ export function doStep(id, cmd, args, { expect = '' } = {}) {
   if (m.ended) return { code: 1, lines: [`${id} has ended.`] };
   const why = refusal(cmd, args, m);
   if (why) return { code: 2, lines: [`Not sent: ${why}`] };
+  const filled = cmd === 'preset' ? presetArgs(args) : { args };
+  if (filled.error) return { code: 2, lines: [`Not sent: ${filled.error}`] };
+  args = filled.args;
   return withFileLock(`playthrough-${id}`, () => {
     const cfg = playthroughConfig();
     const track = readJson(trackFile(id), {});

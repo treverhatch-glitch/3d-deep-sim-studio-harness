@@ -6,12 +6,13 @@
  * give the same answers. It logs every command it received to <box>/log.jsonl, so a test can see what was sent.
  *   node qa/fixtures/playthrough-bridge.mjs --box <dir> --scene <file> [--seed n] [--start mode] [--save <file>] [--wire <file>]
  * The wire's command list (harness/playthrough-wire.json, or --wire) says which commands exist and which are red only.
- * It ends on `quit`, on a file <box>/stop, or after 5 idle minutes.
+ * It ends on `quit`, on a file <box>/stop, or after 5 idle minutes. `nav` and `preset` are answered in worldAnswer().
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from '../../harness/png.mjs';
 import { loadWire } from '../../harness/playthrough-wire-list.mjs';
+import { perfAnswer } from './playthrough-bridge-perf.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); const v = process.argv[i + 1]; return i >= 0 && v && !v.startsWith('--') ? v : ''; };
 const box = path.resolve(arg('--box'));
@@ -120,9 +121,26 @@ function answer(c) {
       return { ok: true, dir: c.dir, everyTicks: Number(c.everyTicks || 5), files, ticks };
     }
     case 'state': return { ok: true, state: dump() };
+    case 'nav': case 'preset': return worldAnswer(c);
+    case 'perf': return perfAnswer(scene, c);
     case 'quit': return { ok: true };
     default: return { ok: true, idle: true }; // on the wire's list, with no behaviour here
   }
+}
+
+// The world's commands (docs/WORLD.md): nav writes the scene's walk map (scene.nav) where the harness asks; preset keeps
+// the mood and camera it was given and says what it applied (a stand-in has no post-processing to apply).
+function worldAnswer(c) {
+  if (c.cmd === 'nav') {
+    if (!scene.nav) return { ok: false, error: 'this scene has no walk map' };
+    fs.mkdirSync(path.dirname(c.file), { recursive: true });
+    fs.writeFileSync(c.file, JSON.stringify(scene.nav));
+    return { ok: true, file: c.file, ...(scene.level ? { level: scene.level } : {}) };
+  }
+  const applied = []; const skipped = [];
+  if (c.moodData) { S.mood = c.mood; applied.push('sun', 'ambient', 'fog'); if (c.moodData.post) skipped.push('post'); }
+  if (c.cameraData) { S.camera = c.camera; applied.push('camera'); }
+  return applied.length ? { ok: true, applied, skipped } : { ok: false, error: 'preset needs moodData or cameraData' };
 }
 
 let idle = Date.now();

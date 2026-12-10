@@ -1,0 +1,25 @@
+{
+  "about": "Filtered noise sweeping up and down.",
+  "seed": 5,
+  "sampleRate": 48000,
+  "seconds": 0.6,
+  "category": "sfx",
+  "layers": [
+    {
+      "wave": "noise",
+      "env": {
+        "attack": 0.22,
+        "decay": 0.15,
+        "sustain": 0.35,
+        "release": 0.2
+      },
+      "gain": 0.8,
+      "filter": {
+        "type": "band",
+        "from": 300,
+        "to": 3000,
+        "q": 1.2
+      }
+    }
+  ]
+}

@@ -59,7 +59,7 @@ import { recordAlive } from './proc-identity.mjs';
 import { withFileLock, writeAtomic, readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { factsFor, splitFacts, recordGateRefusal } from './handback-facts.mjs';
 import { assetGateApplies, assetGateText, fileAssetHandoff } from './asset-gate.mjs';
-import { reviewsAtDone } from './asset-review.mjs';
+import { reviewsAtDone } from './asset-review.mjs'; import { fileGatesAtDone } from './done-gates.mjs';
 import { checkStamped, stampWrite, watchCommand } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { shrinkAtDone } from './ratchet.mjs';
@@ -837,7 +837,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     if (dirty.length) return { error: 'uncommitted', dirty, message: `Commit your work first: ${dirty.length} uncommitted file(s) in your copy (${dirty.slice(0, 3).map((l) => l.slice(3)).join(', ')}). Only committed work reaches the studio. Then run task done again.` };
   }
 
-  if (!force) { const ag = assetGateAtDone(target, { agent, checkOnly }); if (ag) return ag; }
+  if (!force) { const ag = assetGateAtDone(target, { agent, checkOnly }) || fileGatesAtDone(target, agent, checkOnly); if (ag) return ag; }
 
   if (checkOnly) {
     const verifyNeeded = Boolean(check.checks?.some((c) => !c.ok && c.label === VERIFY_LABEL));

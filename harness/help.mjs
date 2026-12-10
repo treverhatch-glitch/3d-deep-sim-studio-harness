@@ -32,7 +32,11 @@ const GROUPS = [
     ['golden -- --update', 'new hashes after a sim change; commit them with it'],
     ['play:browser', 'a bot plays the browser build'],
     ['playthrough -- start --persona blue --by <you>', 'play the real build; the harness records and checks each step'],
+    ['dialogue -- check', 'the story files: dead ends, traps, missing targets, long lines (stats, dot)'],
+    ['world -- walk', 'can an agent still walk from every spawn to every goal? (and presets check)'],
+    ['playthrough -- perf', 'frame time, hitches and memory of the real game over 10 minutes, alone on the machine'],
     ['reach -- <file>…', 'is a code file reachable from the game? (built but not wired)'],
+    ['audio -- check <file>…', 'loudness, peaks, silence and loop seams of sound files (fix, make, sheet, list)'],
     ['release', 'everything, before a merge'],
   ]],
   ['Numbers and notes', [

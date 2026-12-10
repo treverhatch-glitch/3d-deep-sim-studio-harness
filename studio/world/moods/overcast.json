@@ -1,0 +1,8 @@
+{
+  "sun": { "color": "#dfe4ea", "intensity": 0.5, "pitch": 55, "yaw": 0 },
+  "ambient": { "color": "#a9b2bc", "intensity": 1.2 },
+  "fog": { "color": "#b4bcc4", "density": 0.008 },
+  "exposure": 0.3,
+  "post": { "bloom": 0.1, "contrast": -5, "saturation": -15, "vignette": 0.15 },
+  "palette": ["#a9b2bc", "#6e7a80", "#8a9478", "#c4c0b4"]
+}

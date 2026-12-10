@@ -1,0 +1,22 @@
+{
+  "id": "example",
+  "start": "greet",
+  "speakers": ["Keeper", "Visitor"],
+  "vars": { "coins": 0, "asked": false },
+  "nodes": {
+    "greet": {
+      "speaker": "Keeper",
+      "text": "Welcome to the lighthouse. Will you climb?",
+      "choices": [
+        { "text": "Yes, lead on.", "to": "climb", "set": { "asked": true } },
+        { "text": "Not today.", "to": "bye" },
+        { "text": "Pick up the coin by the door.", "to": "greet", "set": { "coins": 1 } },
+        { "text": "Here is a coin for the lamp.", "to": "thanks", "if": "coins >= 1" }
+      ]
+    },
+    "climb": { "speaker": "Keeper", "text": "Mind the steps. They are wet.", "next": "top", "if": "asked" },
+    "top": { "speaker": "Keeper", "text": "There. The whole bay.", "end": true },
+    "thanks": { "speaker": "Keeper", "text": "The lamp thanks you.", "end": true },
+    "bye": { "speaker": "Keeper", "text": "Another day, then.", "end": true }
+  }
+}

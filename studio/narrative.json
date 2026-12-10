@@ -1,0 +1,8 @@
+{
+  "note": "The dialogue check (harness/dialogue.mjs). strict: true turns every warning into a failure. lineLimit: characters per line; boxes: { \"Speaker\": { \"maxChars\": 60 } } per speaker; maxChoices: at one node; entries: extra Yarn start nodes.",
+  "strict": false,
+  "lineLimit": 140,
+  "maxChoices": 4,
+  "boxes": {},
+  "entries": []
+}

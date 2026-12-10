@@ -6081,6 +6081,46 @@ if (inShard('selftest-360d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.80 (b): the dialogue check: one graph from the harness's own files and Yarn Spinner files, the checks with no model.
+if (inShard('selftest-380b')) {
+  const dir = copyRepo();
+  const { selftest380B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380b.mjs')).href);
+  await selftest380B({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.80 (e): four named bundles of settings (`settings -- preset`): the data, the table, --apply, --yes, the check.
+if (inShard('selftest-380e')) {
+  const dir = copyRepo();
+  const { selftest380E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380e.mjs')).href);
+  await selftest380E({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.80 (a): the audio gate (BS.1770 loudness, peaks, silence, loop seams), the normaliser and the recipe maker.
+if (inShard('selftest-380a')) {
+  const dir = copyRepo();
+  const { selftest380A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380a.mjs')).href);
+  await selftest380A({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.80 (c): the walkable gate (can an agent still walk there after set dressing?) and mood and camera presets as data.
+if (inShard('selftest-380c')) {
+  const dir = copyRepo();
+  const { selftest380C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380c.mjs')).href);
+  await selftest380C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.80 (d): the speed probe: frame time, hitches and memory of the real game, judged against a budget and its last quiet run.
+if (inShard('selftest-380d')) {
+  const dir = copyRepo();
+  const { selftest380D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380d.mjs')).href);
+  await selftest380D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.70 (d): the unanswered-ask escalation never floods; the first-day check does not report an ended process.
 if (inShard('selftest-370d')) {
   const dir = copyRepo();

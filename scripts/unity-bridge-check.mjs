@@ -11,7 +11,7 @@ import { loadWire } from '../harness/playthrough-wire-list.mjs';
 
 const GAME = 'Assets/Game';
 const GENERIC = ['StudioBridge.cs', 'StudioBridge.Screen.cs', 'StudioBridge.State.cs', 'StudioBridgeJson.cs', 'StudioBridgeHooks.cs',
-  'StudioPlainImage.cs'].map((f) => `${GAME}/${f}`);
+  'StudioPlainImage.cs', 'StudioBridge.Perf.cs', 'StudioBridge.World.cs'].map((f) => `${GAME}/${f}`);
 const TEMPLATE_SIDE = [`${GAME}/GameDriver.Bridge.cs`];
 const TESTS = 'Assets/Tests/PlayMode/StudioBridgeTests.cs';
 export const BRIDGE_FILES = [...GENERIC, ...TEMPLATE_SIDE, TESTS];
