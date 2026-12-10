@@ -6080,6 +6080,14 @@ if (inShard('selftest-360d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.70 (e): the image provider meets a real model: two request shapes, the global host, JPEG to PNG, --refile.
+if (inShard('selftest-370e')) {
+  const dir = copyRepo();
+  const { selftest370E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370e.mjs')).href);
+  await selftest370E({ dir, run, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();

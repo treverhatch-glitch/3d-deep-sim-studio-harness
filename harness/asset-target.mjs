@@ -2,14 +2,14 @@
 /**
  * harness/asset-target.mjs — the visual target: reference pictures for an asset, approved once.
  *   npm run asset -- target <name> [--views front,side,three-quarter] [--provider stand-in|vertex] [--note "..."] --by <who>
+ *   npm run asset -- target <name> --refile [--round <n>] --by <who>   (file a paid round again, no request)
  * The prompt is built by code from the spec (studio/art/specs/<name>.asset-spec.json: category, metre sizes, sockets)
  * and the game's approved style (the newest approved `style` design, and studio/art/style.json: palette, materials,
  * words to avoid); --note adds one sentence. The pictures go to the vault's refs/<name>/target/ (outside the repo),
  * with prompt.txt beside them and the ledger refs/<name>/target.json. A paid set is filed as a `concept` design
  * (harness/art.mjs propose) for the Director or the owner; whether a picture is approved is read from that design each
  * time the ledger is read, so it cannot drift. A stand-in picture is never filed and never the target.
- * Settings: studio/vault.json "target" { provider, model, location, views, size, maxPerDay, paletteMax,
- * aspectTolerancePct, judge: { models, tool } } (docs/ART-DEPARTMENT.md, "The visual target").
+ * Settings: studio/vault.json "target" (docs/ART-DEPARTMENT.md, "The visual target").
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -21,6 +21,7 @@ import { flagValueOf, positionalOf, relPosix, sha256File } from './helpers.mjs';
 import { vaultConfig } from './vault.mjs';
 import { readDesigns } from './art.mjs';
 import { TARGET_PROVIDERS, spendLine } from './asset-target-providers.mjs';
+import { needsPngSentence, settlePicture } from './asset-target-image.mjs';
 
 export const TARGET_DEFAULTS = { provider: null, model: null, location: 'us-central1', views: ['front', 'side', 'three-quarter'],
   size: null, maxPerDay: 24, paletteMax: 60, aspectTolerancePct: 25, judge: { models: [], tool: 'vertex' } };
@@ -37,7 +38,8 @@ export function targetConfig(root = REPO_ROOT) {
   const judge = { ...TARGET_DEFAULTS.judge, ...(t.judge && typeof t.judge === 'object' ? t.judge : {}) };
   judge.models = Array.isArray(judge.models) ? judge.models.filter(Boolean).map(String) : [];
   return { provider: t.provider ? String(t.provider) : null, model: t.model ? String(t.model) : null,
-    location: String(t.location || TARGET_DEFAULTS.location), views, size: t.size ? String(t.size) : null,
+    location: String(t.location || TARGET_DEFAULTS.location), api: /^(predict|generateContent)$/.test(t.api) ? t.api : null,
+    views, size: t.size ? String(t.size) : null,
     maxPerDay: num(t.maxPerDay, TARGET_DEFAULTS.maxPerDay), paletteMax: num(t.paletteMax, TARGET_DEFAULTS.paletteMax),
     aspectTolerancePct: num(t.aspectTolerancePct, TARGET_DEFAULTS.aspectTolerancePct), judge };
 }
@@ -74,7 +76,7 @@ export function approvedTargets(root, id) {
   const dir = refsDirOf(root, id);
   return readTarget(root, id).pictures.filter((p) => p.approved === true && p.provider !== 'stand-in')
     .map((p) => ({ ...p, abs: path.join(dir, p.file) }))
-    .filter((p) => fs.existsSync(p.abs) && sha256File(p.abs) === p.sha256).map((p) => p.abs);
+    .filter((p) => fs.existsSync(p.abs) && sha256File(p.abs) === (p.pngSha256 || p.sha256)).map((p) => p.abs);
 }
 
 /** The game's approved style: the newest approved style design and studio/art/style.json. */
@@ -196,16 +198,18 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
   fs.writeFileSync(path.join(dir, `prompt-r${round}.txt`), text);
   const at = new Date(now).toISOString();
   const pictures = made.map((m) => {
-    const file = `target/${m.view}-r${round}${tag}${m.ext}`;
-    fs.writeFileSync(path.join(dir, path.basename(file)), m.png);
-    const row = { file, sha256: sha256File(path.join(dir, path.basename(file))), view: m.view, provider, model: m.model };
+    const f = settlePicture({ dir, stem: `${m.view}-r${round}${tag}`, bytes: m.png, root: studioRoot() });
+    const row = { ...f, file: `target/${f.file}`, ...(f.original ? { original: `target/${f.original}` } : {}),
+      view: m.view, provider, model: m.model };
     return { ...row, promptSha256: sha(m.prompt), prompt: `target/prompt-r${round}.txt`, at, by: o.by, round,
       approved: provider === 'stand-in' ? false : null, design: null };
   });
   if (TARGET_PROVIDERS[provider].paid) {
     for (const p of pictures) await spendLine(studioRoot(), { provider, model: p.model, asset: name, by: o.by });
   }
-  const filed = await fileConcept(root, { name, provider, pictures, dir, round, tag, by: o.by, model: made[0]?.model });
+  const filed = pictures.some((p) => p.needsPng)
+    ? { design: null, lines: [`[asset-target] ${needsPngSentence(name)}; the round is paid and kept in the vault.`] }
+    : await fileConcept(root, { name, provider, pictures, dir, round, tag, by: o.by, model: made[0]?.model });
   for (const p of pictures) p.design = filed.design;
   led.pictures.push(...pictures);
   writeJson(ledgerFile(root, name), led);
@@ -216,7 +220,7 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
 }
 
 /** The contact sheet, and (paid only) the concept design the Director or the owner approves. */
-async function fileConcept(root, { name, provider, pictures, dir, round, tag, by, model }) {
+export async function fileConcept(root, { name, provider, pictures, dir, round, tag, by, model }) {
   const { compareSheet } = await import('./asset-bundle.mjs');
   const files = pictures.map((p) => path.join(dir, path.basename(p.file)));
   if (provider === 'stand-in') {
@@ -246,7 +250,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const views = String(flag('views') || '').split(',').map((s) => s.trim()).filter(Boolean);
   const by = flag('by') || process.env.STUDIO_LOCK_OWNER || '';
   // Not awaited at the top level: harness/asset-bundle.mjs imports this module, and a pending top-level await would hold it.
-  makeTarget({ name, views, provider: flag('provider'), note: flag('note'), by }).then((r) => {
+  const act = argv.includes('--refile')
+    ? import('./asset-target-refile.mjs').then((m) => m.refileTarget({ name, round: flag('round'), by }))
+    : makeTarget({ name, views, provider: flag('provider'), note: flag('note'), by });
+  act.then((r) => {
     console.log(r.lines.join('\n'));
     process.exit(r.code);
   });

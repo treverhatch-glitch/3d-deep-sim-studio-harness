@@ -95,16 +95,31 @@ the target that `make` puts in the compare sheet and the review. Whether a pictu
 each time, so it cannot drift.
 
 Settings, in `studio/vault.json` under `target`: `provider` (`stand-in` or `vertex`), `model` (the image model's name;
-none is assumed), `location` (us-central1), `views` (front, side, three-quarter), `size` (sent as `sampleImageSize`
-only when set), `maxPerDay` (24 paid pictures a day across every asset, counted from the ledgers; over it `target`
-refuses and says when the UTC day ends), `paletteMax` (60), `aspectTolerancePct` (25), `judge.models` and `judge.tool`.
-With no model named the stand-in runs: a flat box per view in the style's first colour with a striped border. It costs
-nothing, is never filed for approval and is never the target. The `vertex` provider sends one Imagen `:predict` request
-per picture, as Google documents it
-(https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/set-output-resolution), with the key from the main
-checkout's `.env` in the `x-goog-api-key` header; key and project never reach a file, a log line or an error. Each paid
-picture is one line in `.studio/vertex-usage.jsonl`, which `npm run budget` reads, and a spend budget cut on Vertex
-stops `target` too.
+none is assumed), `location` (us-central1; `global` gives the host with no region prefix, which a Gemini image model needs), `api`
+(`predict` or `generateContent`; unset: `generateContent` when the model id starts with `gemini`, else `predict`),
+`views` (front, side, three-quarter), `size` (sent as `sampleImageSize` for `predict`, `imageConfig.imageSize` for
+`generateContent`, only when set), `maxPerDay` (24 paid pictures a day across every asset, counted from the ledgers;
+over it `target` refuses and says when the UTC day ends), `paletteMax` (60), `aspectTolerancePct` (25), `judge.models`
+and `judge.tool`. With no model named the stand-in runs: a flat box per view in the style's first colour with a striped
+border. It costs nothing, is never filed for approval and is never the target.
+
+The `vertex` provider sends one request per picture, in one of two shapes, with the key from the main checkout's `.env`
+in the `x-goog-api-key` header; key and project never reach a file, a log line or an error. Imagen `:predict` takes
+`instances` and `parameters` (`sampleCount`, `outputOptions.mimeType`):
+https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images . A Gemini image model's
+`:generateContent` takes `contents` and `generationConfig` (`responseModalities`, `imageConfig`) and answers in
+`candidates[0].content.parts[].inlineData`: https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/image-generation .
+The page sends `["TEXT", "IMAGE"]`; the studio's own run sent `["IMAGE"]` and got a picture, so that stays. A 404 says
+which api and location were used and that the other api, or `global`, may be the fix. Each paid picture is one line in
+`.studio/vertex-usage.jsonl`, which `npm run budget` reads, and a spend budget cut on Vertex stops `target` too.
+
+The harness reads PNG only. The request asks for PNG; when a JPEG (or WebP) arrives anyway it is converted before
+anything else uses it, with `ffmpeg` if it is on PATH, else the Blender named in `studio/asset-review.json`. The original
+file stays beside the PNG; the ledger's `sha256` is of the original and `pngSha256` is of the PNG. With no converter the
+round is kept, its rows say `needsPng: true`, and the output says: the picture is a JPEG and no converter was found
+(ffmpeg or Blender): install one, then `npm run asset -- target <name> --refile`. `--refile [--round <n>]` files the
+contact sheet of an existing paid round (the newest by default) as the concept design after converting what needs it. It
+sends no request and writes no spend line, and it refuses a stand-in round.
 
 The numbers, always on and with no model: per matching view, the palette distance between the dominant colours of the
 preview and the target (0 to 441, background ignored) and the silhouette's width-to-height ratio. They go into the
