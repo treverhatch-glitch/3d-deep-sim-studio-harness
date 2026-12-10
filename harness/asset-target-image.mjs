@@ -34,7 +34,8 @@ export function requestFor({ cfg, origin, project, prompt, png = true }) {
   }
   const opt = png ? { imageOutputOptions: { mimeType: 'image/png' } } : {};
   const imageConfig = { ...opt, ...(cfg.size ? { imageSize: cfg.size } : {}) };
-  const generationConfig = { responseModalities: ['IMAGE'], candidateCount: 1, imageConfig };
+  const withConfig = Object.keys(imageConfig).length ? { imageConfig } : {}; // none: exactly the request a studio's patch proved
+  const generationConfig = { responseModalities: ['IMAGE'], candidateCount: 1, ...withConfig };
   return { api, url, body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig } };
 }
 

@@ -207,7 +207,7 @@ export async function selftest370E({ dir, run, report, tmpRoot }) {
     return [ok, JSON.stringify({ reqs: reqs.length, after: after.length, row, lines: first.lines })];
   });
 
-  await guard('3.70 (e7): a 400 with no PNG option sent, or one that does not name it, is not retried; a retry that fails too ends with the service text, scrubbed; target.png "never" sends no option', async () => {
+  await guard('3.70 (e7): a 400 with no PNG option sent, or one that does not name it, is not retried; a retry that fails too ends with the service text, scrubbed; target.png "never" sends no option and no empty image config (the request a studio\'s patch proved)', async () => {
     svc.state.status = 400;
     const n0 = svc.seen.length;
     const never = await one({ model: 'gemini-x-seven', png: 'never' });
@@ -222,7 +222,7 @@ export async function selftest370E({ dir, run, report, tmpRoot }) {
     svc.state.status = 200;
     svc.state.mention = false;
     const text = [...never.lines, ...plain.lines, ...both.lines].join('\n');
-    const ok = !never.ok && !plain.ok && p1 === 1 && a.length === 1 && !hasOption(a[0]) && !both.ok && b.length === 2 && hasOption(b[0]) && !hasOption(b[1])
+    const ok = !never.ok && !plain.ok && p1 === 1 && a.length === 1 && !hasOption(a[0]) && !/imageConfig/.test(a[0].body) && !both.ok && b.length === 2 && hasOption(b[0]) && !hasOption(b[1])
       && /no such model/.test(text) && !text.includes(KEY) && !text.includes(PROJECT);
     return [ok, JSON.stringify({ a: a.length, b: b.length, lines: text })];
   });

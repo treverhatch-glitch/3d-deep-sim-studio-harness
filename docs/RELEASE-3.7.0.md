@@ -28,9 +28,8 @@ tests; the real runs still to do are in docs/REAL-RUNS.md.
    flaky test. With the ranker off or in shadow, it only proposes and says so.
 8. A task with a size and no effort of its own now gets an effort from its size (1 low, 2 and 3 medium, 4 and 5 high), for the
    `claude` tool. A task's own effort still wins. `studio/task-tune.json` `{ "effortBySize": { "1": "low" } }` changes the table.
-9. `target.png: "never"` in `studio/vault.json` sends no PNG option, as a studio's own patch did. Unset, the request asks for PNG
-   and asks again without it once if the service answers 400 to the option. One difference from that patch: a Gemini request
-   with `never` and no `target.size` also carries an empty `imageConfig` object.
+9. `target.png: "never"` in `studio/vault.json` sends exactly the request a studio's own patch had proven: no PNG option, and
+   nothing else added. Unset, the request asks for PNG first and asks again without the option if the service refuses it.
 
 ## 1. Light work copies for engine lanes
 
