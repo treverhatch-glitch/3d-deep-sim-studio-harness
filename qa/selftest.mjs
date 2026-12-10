@@ -13,6 +13,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fileUrlOf as fileUrlRelOf, pause, pinnedMachine } from './kit.mjs';
+import { failDetail } from './fail-detail.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-selftest-'));
@@ -158,7 +159,7 @@ const runAsync = (dir, cmd, env = {}) =>
 const report = (label, ok, detail = '') => {
   if (strayCheck(label)) return;
   count('asserts');
-  console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'} ${label}${ok || !detail ? '' : `\n${detail.slice(-600)}`}`);
+  console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'} ${label}${ok ? '' : failDetail(detail, { dir: path.join(root, '.studio', 'selftest-fail'), label, n: failed + 1 })}`);
   if (!ok) failed += 1;
 };
 
@@ -6109,6 +6110,14 @@ if (inShard('selftest-370a')) {
   const dir = copyRepo();
   const { selftest370A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370a.mjs')).href);
   await selftest370A({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// 3.70 (g): switches that cannot act say so, dev speed says when it starts, the online checks' two fixes.
+if (inShard('selftest-370g')) {
+  const dir = copyRepo();
+  const { selftest370G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370g.mjs')).href);
+  await selftest370G({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

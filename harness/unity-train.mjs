@@ -45,6 +45,7 @@ import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen }
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines } from './engine-quarantine.mjs';
 import { commonStep, retryNote, retrySkip, byNameCheck, runKind, targetSay, noteTarget, targetKind, notePlayRun, playFullAt, overdueAdds } from './red-repeat.mjs';
 import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
+import { speedNotes } from './speed-say.mjs';
 import { flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
 import { aheadStart, aheadVerdict, aheadFor, aheadLine, aheadNotStarted } from './rules-ahead.mjs';
 import { landAheadAsked, landAheadUse, landAheadStart, landAheadVerdict, landAheadFor, landAheadLanded, landAheadLine } from './land-ahead.mjs';
@@ -757,9 +758,9 @@ export function speedSet(root, { engine = 'unity', value = '', cls = '', slip = 
   if (unpin && !pins.includes(cls)) return { ok: true, message: `${cls} is not pinned to normal speed: nothing to take off.` };
   writeJson(f, unpin ? { ...j, pinned: pins.filter((c) => c !== cls) } : { ...j, speed: n, slip: sl, by: who, why: reason, at });
   const said = unpin ? `${who} took ${cls} off the ${engine} normal-speed pin list` : `${who} set the ${engine} game speed to ${n}x (slip ${sl}) for the train's complete batch runs`;
-  logDecision({ action: unpin ? 'engine speed unpin' : 'engine speed', subject: unpin ? cls : `${engine} game speed`, by: who, as: asCaller(null, env), why: reason, evidence: unpin ? `pinned since a speed miss` : `${Number(j.speed) || 1}x -> ${n}x, slip ${sl}`, root });
+  logDecision({ action: unpin ? 'engine speed unpin' : 'engine speed', subject: unpin ? cls : `${engine} game speed`, by: who, as: asCaller(null, env), why: reason, evidence: unpin ? `pinned since a speed miss` : `${Number(j.speed) || 1}x -> ${n}x, slip ${sl}; ${speedNotes(root, { engine, n }).join('; ')}`, root });
   try { emitEvent({ type: `task.train.${engine}.speed`, agent: who, to: 'producer', msg: `${said}: ${reason}`.slice(0, 600), meta: { engine, ...(unpin ? { unpin: cls } : { speed: n, slip: sl, was: Number(j.speed) || 1 }) } }); } catch { /* the decision log has it */ }
-  return { ok: true, message: `${said} (logged as a decision).${unpin || n === 1 ? '' : ' By-name steps, the full run, the target alone, probes and land-ahead runs stay at normal speed (docs/NATIVE-ENGINE.md, "Dev speed").'}` };
+  return { ok: true, message: `${said} (logged as a decision).${unpin ? '' : ` ${speedNotes(root, { engine, n }).join('. ')}.`}${unpin || n === 1 ? '' : ' By-name steps, the full run, the target alone, probes and land-ahead runs stay at normal speed (docs/NATIVE-ENGINE.md, "Dev speed").'}` };
 }
 
 const greenFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-green.json`);
