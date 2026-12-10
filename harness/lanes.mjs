@@ -528,9 +528,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const named = argv.find((a) => !a.startsWith('--')) || null;
   const full = argv.includes('--full');
   const t = await laneTable(root, { stamps: !argv.includes('--no-stamps'), full, only: named, progress: (m) => console.error(`lanes: ${m}`) });
-  // The machine line (harness/machine.mjs: the last scan, or a new one when stale).
   try { const m = await import('./machine.mjs'); const line = m.machineLine(m.readMachine({ root })); if (line) t.machine = line; } catch {}
-  console.log(json ? JSON.stringify(t) : tableText(t));
+  t.engineCopies = await import('./engine-clean.mjs').then((m) => m.engineLaneList({ root })).catch(() => []); // 3.70 (a): sizes
+  console.log(json ? JSON.stringify(t) : [tableText(t), ...(await import('./engine-light.mjs')).copiesText(t.engineCopies)].join('\n'));
   process.exit(0);
 }
 

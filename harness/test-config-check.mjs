@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveRunner, configFlag, findUp, CONFIG_EXT } from './test-timeouts.mjs';
 import { normTestPath, focusCommand, clearRunner } from './train-focus.mjs';
 import { checkItem as item, switchOf } from './helpers.mjs';
+import { spawnTwice } from './list-retry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -94,9 +95,9 @@ function listRun(plan, env, extra, timeoutMs) {
   const e = { ...env, CI: 'true' };
   for (const k of ['STUDIO_TEST_QUARANTINE', 'STUDIO_TEST_EXCLUDE', 'STUDIO_TEST_ONLY', 'STUDIO_GATE_FOCUS']) delete e[k];
   Object.assign(e, extra);
-  const r = spawnSync(plan.cmd, { cwd: plan.cwd, shell: true, encoding: 'utf8', env: e, windowsHide: true, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 });
+  const r = spawnTwice(() => spawnSync(plan.cmd, { cwd: plan.cwd, shell: true, encoding: 'utf8', env: e, windowsHide: true, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 }));
   const text = `${r.stdout || ''}\n${r.stderr || ''}`;
-  if (r.error || r.status !== 0) return { ok: false, why: `\`${plan.cmd}\` ${r.error?.code === 'ETIMEDOUT' ? `timed out after ${Math.round(timeoutMs / 1000)} s` : `exited ${r.status ?? r.signal ?? r.error?.code ?? '?'}`}${text.trim() ? `: ${text.trim().split('\n').pop().slice(0, 160)}` : ''}` };
+  if (r.error || r.status !== 0) return { ok: false, why: `\`${plan.cmd}\` ${r.error?.code === 'ETIMEDOUT' ? `timed out after ${Math.round(timeoutMs / 1000)} s` : `exited ${r.status ?? r.signal ?? r.error?.code ?? '?'}${r.tries === 2 ? ' (tried twice)' : ''}`}${text.trim() ? `: ${text.trim().split('\n').pop().slice(0, 160)}` : ''}` };
   return { ok: true, files: listedFiles(r.stdout || '') };
 }
 

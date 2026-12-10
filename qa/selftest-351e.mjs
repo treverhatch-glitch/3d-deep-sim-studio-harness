@@ -258,6 +258,7 @@ setTimeout(() => process.exit(0), 50);
     ];
     const said = [];
     const deps = { file: path.join(T, 'asks-escalated.json'), emit: (e) => said.push(['event', e]), notice: (n) => said.push(['notice', n]), overseer: 'watcher-o' };
+    ae.escalateAsks({ events: [], now: now - 3 * 3600000, deps }); // 3.70: the state file exists, so these asks are not "first run" ones
     const first = ae.escalateAsks({ events: evs, now, deps });
     const again = ae.escalateAsks({ events: evs, now: now + 5 * MIN, deps });
     const open = ae.unansweredAsks(evs, now);

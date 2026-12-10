@@ -19,7 +19,7 @@ import { readEnvFile, isSessionIdentity, looksSecret } from '../harness/dotenv.m
 import { findSecrets } from '../harness/secrets.mjs';
 import { closestSetting, REMOVED_SETTINGS } from '../harness/env-reload.mjs';
 import { mainRoot } from '../harness/worktree.mjs';
-import { presetCli } from './settings-presets.mjs';
+import { presetCli } from './settings-presets.mjs'; import { needsOf, needsText } from '../harness/watch-gap.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HIDE_NAME = /KEY|TOKEN|SECRET|PASSWORD|WEBHOOK|KEYMAP/;
@@ -120,6 +120,7 @@ export function whyView(ctx, name) {
     readers: files.filter((f) => !/^qa\/selftest/.test(f)), tests: files.filter((f) => /^qa\/selftest/.test(f)).length,
     doc: r?.doc || null, since: t?.tier === 'hatch' ? ctx.tiers.hatch[name] ?? null : null,
     here: ctx.env[name] === undefined ? 'default' : valueWord(name, ctx.env[name]),
+    needs: needsText(needsOf(mainRoot(), ctx.tiers, name)),
   };
 }
 
@@ -178,6 +179,7 @@ export function render(view, kind) {
     const tests = view.tests ? `; ${view.tests} self-test file(s)` : '';
     out.push(`  read by: ${view.readers.join(', ') || 'no module (a family or built at run time)'}${tests}`);
     out.push(`  docs: ${view.doc || 'none'}`);
+    for (const l of view.needs || []) out.push(l);
   } else {
     out.push(`${view.hatches.length} off-switches for behaviour that is on by default, oldest first`
       + ' (since: the first release its code or docs name; ? when not known):');

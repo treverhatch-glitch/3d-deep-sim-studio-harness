@@ -374,7 +374,10 @@ half as much machine time as the land runs. Five settings, all optional, in the 
     key: its own files, `shared`, the command, its inputs) plus the files no shard owns, so a batch that touches only
     other shards' files keeps it. That trusts the studio's `paths`, `shared` and filters; the backstop is
     `freshEveryHours` (default 24): once that long has passed since a sharded run that reused nothing from another
-    tree, the next one reuses nothing from another tree. The log, the result and the `engine.rules` event's
+    tree, the next one reuses nothing from another tree. A focus check is never that run, so while the backstop is due
+    it refuses only a green from another tree that is itself older than `freshEveryHours` (3.7.0: before, it refused
+    all of them, and a restarted train ran every part again). Each kept green says the train that earned it ("kept
+    green from train <id>: N of M parts"). The log, the result and the `engine.rules` event's
     `meta.shards` (`n`, `kept`, `keptOther`, `ran`, `complete`) say how many were kept and how many came from another tree.
   - **A sharded run is a full run only with `rest`.** Without it a test that no filter matches never ran: the run's mode
     is `shards`, the land run is told `STUDIO_RULES_MODE=focus` (never `full`), no last full pass is written, and the

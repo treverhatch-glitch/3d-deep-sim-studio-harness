@@ -8,7 +8,7 @@
  * result then has `hung`. 3.31 (c): inside a train (STUDIO_TRAIN_CANCEL = "<cancel file>|<train id>") the wrapper looks for that
  * train's cancel file every 2 s and ends its own child's tree at once; the result then has `cancelled`. 3.40 (b): `watch`
  * (harness/land-watch.mjs) reads the run's test log on that tick; a hung test ends the tree the same way (`landHung`).
- * <ms> 0: no time limit. Otherwise Node built-ins only, so it loads fast and alone.
+ * 3.70 (f): in a train its pids go in a record for `train cancel` (pidRecordFile). <ms> 0: no time limit. Built-ins only.
  */
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -26,6 +26,26 @@ const WATCH_MARK = '[land-watch] ended a hung test:';
 
 /** The wrapper's arguments: <ms> [--sample <json>] -- <command>. */
 export const limitedArgs = (ms, command, sample = null, cancel = '', watch = null) => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), ...(cancel ? ['--cancel', cancel] : []), ...(watch ? ['--watch', JSON.stringify(watch)] : []), '--', command];
+
+/** 3.70 (f): the pid record of train `id`, beside its cancel file (<engine>-cancel.json -> <engine>-pids-<id>.jsonl). */
+export const pidRecordFile = (cancelFile, id) => path.join(path.dirname(cancelFile),
+  `${path.basename(cancelFile, '.json').replace(/-cancel$/, '')}-pids-${String(id).replace(/[^\w.-]+/g, '_')}.jsonl`);
+
+/** Append one run's pids to the train's record (records older than 2 days go first). Never throws: the run goes on. */
+function notePids(cancelAt, child, at, win) {
+  try {
+    const f = pidRecordFile(cancelAt[0], cancelAt[1]);
+    if (!fs.existsSync(f)) {
+      for (const n of fs.readdirSync(path.dirname(f)).filter((x) => /-pids-.*\.jsonl$/.test(x))) {
+        const old = path.join(path.dirname(f), n);
+        if (Date.now() - fs.statSync(old).mtimeMs > 2 * 86400000) fs.rmSync(old, { force: true });
+      }
+    }
+    const wrapperStart = Math.round(Date.now() - process.uptime() * 1000);
+    const rec = { pid: child.pid, start: at, group: win ? null : child.pid, wrapper: process.pid, wrapperStart };
+    fs.appendFileSync(f, `${JSON.stringify(rec)}\n`);
+  } catch { /* the cancel still has the train's own tree */ }
+}
 
 export function runLimitedSync(command, { timeoutMs, sample = null, watch = null, ...options } = {}) {
   const cancel = process.env.STUDIO_TRAIN_CANCEL || '';
@@ -63,7 +83,9 @@ function run(argv) {
   try { const i = argv.indexOf('--watch'); if (i > 0 && i < sep) lw = JSON.parse(argv[i + 1]); } catch { lw = null; }
   const t0 = Date.now();
   const watched = Boolean(sample?.file && Number(sample?.hang?.min) > 0);
+  const spawnedAt = Date.now();
   const child = spawn(command, { shell: true, stdio: watched ? ['inherit', 'pipe', 'pipe'] : 'inherit', detached: !win, windowsHide: true });
+  if (cancelAt?.length === 2 && child.pid) notePids(cancelAt, child, spawnedAt, win);
   let outB = 0; let tail = '';
   if (watched) for (const o of [process.stdout, process.stderr]) o.on('error', () => {});
   if (watched) for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) from.on('data', (d) => { outB += d.length; tail = (tail + d.toString('utf8')).slice(-65536); to.write(d); });

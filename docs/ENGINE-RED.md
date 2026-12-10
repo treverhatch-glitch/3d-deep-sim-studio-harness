@@ -90,3 +90,28 @@ chain); what agents and tests wrote goes to it as marked, untrusted material.
   the usual search, and nobody leaves on the pick. One order for both: `engine-steps.mjs` `rankedStep`.
 - No call when a suspect or a split exists, when no failing test is named, or with `"off"`. An answer that names a
   lane twice or a lane not in the batch, no clear top, or a route failure: no pick, the usual search goes on.
+
+## The same test red again, and what judged the target (3.7.0)
+
+`harness/red-repeat.mjs`; the record is `.studio/train/<x>-reds.json`.
+
+- **Common suspects.** Each red batch is noted (its lanes and failing tests). When one test is red in two batches in a
+  row (two trains, or two rounds of one train) and the target alone is not red on it, the lanes that were in every
+  one of those batches are the common suspects. They are ranked by red-rank's own lane files: a lane that changes
+  files in the test's folder, its assembly's folder (`.asmdef`), a folder its failure names or a `play.focus.map`
+  entry whose filter takes the test comes first. One `task.train.<x>.common_suspects` event says them with ONE
+  command (`train decide <train> --hold A,B,D --restart`: the rest land, the held ones are tested alone next). With
+  `redRank` `"on"` the train holds them itself and goes on. At most half the lanes of those batches (rounded up) are
+  held at once; when the common set is the whole batch nothing is held and the search starts.
+- **What judged the target.** Every "the target alone is green/red" line says its Play run: "on a full Play run of
+  240 test(s)", "on a selected Play run of 40 test(s)" or "on 3 test(s) by name" (a script that ran more tests than
+  it was named is not a by-name run). The `target_alone` event and `engine.red_on_target` carry `meta.play` and
+  `meta.count`.
+- **A retry that cannot run by name.** Before "one more run ... re-running only N failed tests", the train checks the
+  names can run by name here (safe names, the Play Mode probe on, no by-name run cut this train, a test stage, full
+  names). If not, the line says "these N test(s) cannot run by name here (why): the retry is a full Play run, about M
+  min" and the `retry` event has `meta.full: true`. With `redRank` `"on"` that full retry of an unchanged tree is
+  skipped for the search, unless every failure is a listed flaky test.
+- **full_run_overdue.** Its line says how many minutes a full Play stage adds over a selected one (the last of each on
+  record, `.studio/engine/<x>-play-kinds.json`). A land run whose Play stage ran in full and completed, green or red
+  naming its tests, counts as the full run done: the Play Mode selection comes back.
