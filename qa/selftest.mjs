@@ -6096,6 +6096,14 @@ if (inShard('selftest-370e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.70 (c): repeat reds held as one, the retry that is not by name says so, a restart keeps its rules greens.
+if (inShard('selftest-370c')) {
+  const dir = copyRepo();
+  const { selftest370C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370c.mjs')).href);
+  await selftest370C({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();
