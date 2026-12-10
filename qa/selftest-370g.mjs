@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { guardOf, out, pinnedMachine, writeIn } from './kit.mjs';
+import { guardOf, nodeCmd, out, pinnedMachine, writeIn } from './kit.mjs';
 
 export async function selftest370G({ dir, report, tmpRoot }) {
   const guard = guardOf(report);
@@ -103,7 +103,7 @@ if (n <= ${crashes}) { console.error('node:internal/process\\n    at crash (x:1:
 console.log('a.test.mjs');\n`);
       writeIn(S, 'node_modules/.bin/vitest', '#!/bin/sh\nexec node "$(dirname "$0")/../../fake.mjs" "$@"\n');
       try { fs.chmodSync(path.join(S, 'node_modules/.bin/vitest'), 0o755); } catch { /* windows */ }
-      writeIn(S, 'node_modules/.bin/vitest.cmd', '@node "%~dp0\\..\\..\\fake.mjs" %*\r\n');
+      writeIn(S, 'node_modules/.bin/vitest.cmd', nodeCmd('..\\..\\fake.mjs'));
       return S;
     };
     const run = (S) => {

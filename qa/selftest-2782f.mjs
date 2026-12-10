@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { gEnvOf, gitEolLfOf, guardOf, importInDirOf, killTree, readJsonFile as readJ, writeIn } from './kit.mjs';
+import { gEnvOf, gitEolLfOf, guardOf, importInDirOf, killTree, nodeCmd, readJsonFile as readJ, writeIn } from './kit.mjs';
 
 export async function selftest2782F({ dir, report, tmpRoot, root }) {
   const harnessRoot = root || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,7 +68,7 @@ export async function selftest2782F({ dir, report, tmpRoot, root }) {
     writeIn(S, 'game/demo/run-plain.mjs', "console.log('ran'); process.exit(0);\n");
     writeIn(S, 'game/demo/node_modules/.bin/vitest', '#!/bin/sh\nexec node "$(dirname "$0")/../../fake-vitest.mjs" "$@"\n');
     try { fs.chmodSync(path.join(S, 'game/demo/node_modules/.bin/vitest'), 0o755); } catch {}
-    writeIn(S, 'game/demo/node_modules/.bin/vitest.cmd', '@node "%~dp0\\..\\..\\fake-vitest.mjs" %*\r\n');
+    writeIn(S, 'game/demo/node_modules/.bin/vitest.cmd', nodeCmd('..\\..\\fake-vitest.mjs'));
     for (const t of tests) writeIn(S, `game/demo/tests/${t}.test.mjs`, `// ${t}\n`);
     gitIn(S, 'init', '-q', '-b', 'main'); gitIn(S, 'config', 'core.autocrlf', 'false'); gitIn(S, 'config', 'core.eol', 'lf');
     gitIn(S, 'add', '-A'); gitIn(S, 'commit', '-qm', 'studio', '--no-verify');
