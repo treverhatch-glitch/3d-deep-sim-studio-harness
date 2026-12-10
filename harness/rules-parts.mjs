@@ -13,6 +13,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { limitedArgs, hungLine } from './run-limited.mjs';
+import { autoSplitMax, poleReport } from './rules-size.mjs';
+
+const CANCEL_MARK = '[run-limited] ended: the train was cancelled';
 import { ramCheck } from './ram.mjs';
 import { r1, num } from './helpers.mjs';
 import { failingTests } from './test-names.mjs';
@@ -29,14 +32,21 @@ export function readFreeGb(env = process.env) {
   } catch { return null; }
 }
 
-/** { max, gb, floorGb, parts, why } for a focus config (splitMax, splitGb). memory: run-cost.mjs partMemory, used when splitGb is unset. */
-export function splitPlan(focus = {}, { env = process.env, memory = null } = {}) {
+/**
+ * { max, gb, floorGb, parts, why } for a focus config (splitMax, splitGb). memory: run-cost.mjs partMemory, used when splitGb
+ * is unset. 3.70 (f): splitMax unset or "auto": the number at once comes from the machine (rules-size.mjs autoSplitMax;
+ * machine { threads, freeGb } is for tests, else read now). A set number wins.
+ */
+export function splitPlan(focus = {}, { env = process.env, memory = null, machine = undefined } = {}) {
   const floorGb = floorGbOf(env);
-  const max = Number(focus.splitMax) >= 1 ? Math.floor(Number(focus.splitMax)) : 1;
+  const set = Number(focus.splitMax) >= 1;
   const hand = Number(focus.splitGb) > 0 ? Number(focus.splitGb) : 0;
   const gb = hand || memory?.gb || 4;
+  const auto = set ? null : autoSplitMax({ env, gb, floorGb, machine });
+  const max = set ? Math.floor(Number(focus.splitMax)) : auto.max;
   const per = hand ? `${gb} GB per part (rules.focus.splitGb)` : memory ? `memory per part ${memory.line}` : `${gb} GB per part (the default)`;
-  return { max, gb, floorGb, parts: hand ? null : memory?.list || null, why: `up to ${max} at once${Number(focus.splitMax) >= 1 ? ' (rules.focus.splitMax)' : ' (rules.focus.splitMax is not set)'}, ${per}, floor ${floorGb} GB` };
+  const why = `up to ${max} at once (${set ? 'rules.focus.splitMax' : auto.why}), ${per}, floor ${floorGb} GB`;
+  return { max, gb, floorGb, parts: hand ? null : memory?.list || null, why };
 }
 
 /** 2.98: output lines that say a build fault, not a test result: a file another build holds (rules.infra adds to these for dotnet). */
@@ -78,7 +88,9 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
   let next = 0;
   const order = parts.map((_, i) => i);
   const long = (i) => (Number(parts[i].usual) > 0 ? Number(parts[i].usual) : Infinity);
-  if (max > 1) order.sort((a, b) => long(b) - long(a) || a - b);
+  const name = (i) => String(parts[i].filter ?? '');
+  // 3.70 (f): ties (no record, or the same usual time) by name.
+  if (max > 1) order.sort((a, b) => long(b) - long(a) || (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : a - b));
   let atOnce = 0;
   let stop = false;
   let lastWait = '';
@@ -154,6 +166,7 @@ async function cli() {
     return last ? { status: 'error', notJudged: line, hung: true } : { status: 'infra', line, hung: true };
   };
   const t0 = Date.now();
+  const cancelOf = String((job.env || process.env).STUDIO_TRAIN_CANCEL || '');
   const logs = [];
   const prog = { total: job.parts.length, done: 0, names: [] };
   let ended = 0; // 3.51 (f7): one line on stderr per part as it ends (engine-rules.mjs passes stderr through, live)
@@ -174,17 +187,25 @@ async function cli() {
       ++ended, prog.total);
     const fin = (r) => { if (done) return; done = true; process.stderr.write(`${said(r)}\n`); clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
     const smp = cost && job.root ? cost.runSample(job.root, job.engine, cost.rulesKind(part.filter), { label: `${job.engine} rules ${part.filter}` }) : null;
-    const child = spawn(process.execPath, limitedArgs(left, part.command, smp), { cwd: job.cwd, env: job.env, windowsHide: true });
+    // 3.70 (f): inside a train each part watches the cancel file and records its pids (run-limited.mjs), as a land run does.
+    const child = spawn(process.execPath, limitedArgs(left, part.command, smp, cancelOf),
+      { cwd: job.cwd, env: job.env, windowsHide: true });
     // The wrapper ends the tree at `left`; this timer is only the safety net.
     const timer = setTimeout(() => { try { child.kill(); } catch { /* it ended */ } fin({ status: 'error', timedOut: true }); }, left + 15000);
     child.stdout.on('data', keep); child.stderr.on('data', keep);
     child.on('error', (e) => fin({ status: 'error', errorCode: e.code || e.message }));
-    child.on('close', (code, signal) => fin(code === 124 && buf.includes('[run-limited] ended after') ? { status: 'error', timedOut: true } : (code === 125 && hungOf(part, smp)) || { ...judged(code, buf, job.infra), code, signal }));
+    const cancelled = (code) => code === 122 && cancelOf && buf.includes(CANCEL_MARK);
+    child.on('close', (code, signal) => fin(cancelled(code) ? { status: 'error', notJudged: 'the train was cancelled' } : code === 124 && buf.includes('[run-limited] ended after') ? { status: 'error', timedOut: true } : (code === 125 && hungOf(part, smp)) || { ...judged(code, buf, job.infra), code, signal }));
   });
   const heavy = job.root ? await import('./heavy.mjs').catch(() => null) : null;
   const admitPart = cost && heavy && job.root ? (part) => cost.measuredAdmit({ root: job.root, engine: job.engine, kind: cost.rulesKind(part.filter), handGb: job.handGb || null, holders: heavy.heavyHolders(job.root, { env: job.env }), env: job.env }) : null;
   const r = await runParts({ parts: job.parts, start, max: job.max, gb: job.gb, floorGb: job.floorGb, freeGb, log: (m) => logs.push(m), pollMs: job.pollMs || 1000, admitPart });
   note(null);
+  // 3.70 (f): a part that held the check up is named, with a proposed split (rules-size.mjs; one event, one line).
+  const all = r.results.every(Boolean) && job.root;
+  const wallSec = (Date.now() - t0) / 1000;
+  const lp = all ? poleReport({ root: job.root, engine: job.engine, parts: r.results, wallSec, atOnce: r.atOnce, train: job.train }) : null;
+  if (lp?.line) { r.decisions.push(lp.line); r.longPoles = lp.poles; }
   process.stdout.write(`${JSON.stringify({ ...r, logs })}\n`);
 }
 

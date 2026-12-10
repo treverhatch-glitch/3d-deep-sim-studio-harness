@@ -132,7 +132,7 @@ const calls = [];
 const killOpts = { platform: 'win32', graceMs: 50,
   listProcs: () => { throw new Error('Get-CimInstance: Call cancelled'); },
   exec: (cmd, args) => { calls.push([cmd, ...args].join(' ')); if (cmd === 'taskkill' && args.includes(String(pid))) { try { process.kill(pid); } catch {} } return { status: 0 }; },
-  listByName: () => [{ pid: 4242, start: Date.now() - 1000, ppid: null, cmd: 'testhost' }],
+  listByName: () => [{ pid: 4242, start: Date.now(), ppid: null, cmd: 'testhost' }],
   signal: (p, sig) => { calls.push('signal ' + p + ' ' + sig); return false; },
   alive: (p) => p === 4242 || (() => { try { process.kill(p, 0); const st = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); return !/\\) [ZX] /.test(st); } catch { return false; } })() };
 const r = await cancelEngineTrain(process.cwd(), { engine: 'unity', by: 'a-person', waitMs: 1500, killOpts });
