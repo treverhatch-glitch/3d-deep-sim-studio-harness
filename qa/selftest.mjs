@@ -6080,6 +6080,14 @@ if (inShard('selftest-360d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.80 (d): the speed probe: frame time, hitches and memory of the real game, judged against a budget and its last quiet run.
+if (inShard('selftest-380d')) {
+  const dir = copyRepo();
+  const { selftest380D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380d.mjs')).href);
+  await selftest380D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();

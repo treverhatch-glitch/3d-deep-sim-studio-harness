@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from '../../harness/png.mjs';
 import { loadWire } from '../../harness/playthrough-wire-list.mjs';
+import { perfAnswer } from './playthrough-bridge-perf.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); const v = process.argv[i + 1]; return i >= 0 && v && !v.startsWith('--') ? v : ''; };
 const box = path.resolve(arg('--box'));
@@ -120,6 +121,7 @@ function answer(c) {
       return { ok: true, dir: c.dir, everyTicks: Number(c.everyTicks || 5), files, ticks };
     }
     case 'state': return { ok: true, state: dump() };
+    case 'perf': return perfAnswer(scene, c);
     case 'quit': return { ok: true };
     default: return { ok: true, idle: true }; // on the wire's list, with no behaviour here
   }
