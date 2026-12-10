@@ -15,6 +15,7 @@
     { "name": "speed", "unity": true },
     { "name": "resize", "unity": true },
     { "name": "quit", "unity": true },
+    { "name": "perf", "unity": true },
     { "name": "drag" },
     { "name": "scroll" },
     { "name": "state", "red": true, "unity": true },

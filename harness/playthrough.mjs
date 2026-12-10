@@ -7,6 +7,7 @@
  *   | finding <id> --kind <kind> --sev P0|P1|P2 --title "..." [--step n] [--next fix|investigate] [--ui-repro <step>]
  *   | end <id> | list | show <id> | scorecard | replay <id> [--to n] | watch <id> [--finding f] [--burst]
  *   | mark <id> --finding f | control <id> --finding f --drop <step[,step]> | parity <id> [--ticks n] | sweep <id> | judge <id>
+ *   | perf [--minutes 10] [--scenario idle|script <file>|replay <id>] [--wait|--force] | perf list|show <id>|compare <a> <b>
  * Exit 0 done, 1 refused or failed, 2 a usage error or a command the harness would not send.
  */
 import path from 'node:path';
@@ -19,6 +20,7 @@ import { fileWork, doneReport, scorecard } from './playthrough-work.mjs';
 import { replayRun, controlRun, parityRun, sweepRun } from './playthrough-replay.mjs';
 import { bundle, watch, markShot } from './playthrough-film.mjs';
 import { judgeRun } from './playthrough-judge.mjs';
+import { perfCli } from './playthrough-perf.mjs';
 import * as R from './playthrough-record.mjs';
 
 const NUM = /^-?\d+(\.\d+)?$/;
@@ -90,6 +92,7 @@ export async function cli(argv) {
     case 'parity': return parityRun(id, { ticks: Number(flag('ticks') || 100) });
     case 'sweep': return sweepRun(id);
     case 'judge': return judgeRun(id);
+    case 'perf': return perfCli(argv.slice(argv.indexOf('perf') + 1).filter((a) => a !== '--json'));
     case 'stop': { const m = R.readManifest(id); if (m) closeSession({ box: m.box, job: m.job }, m.caps, by); return { code: 0,
       lines: ['Stopped.'] }; }
     default: return { code: 2, lines: [fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(4,
