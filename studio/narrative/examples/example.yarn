@@ -1,0 +1,24 @@
+// A small Yarn Spinner story that passes the dialogue check.
+title: Start
+---
+<<declare $asked = false>>
+Keeper: Welcome to the lighthouse. Will you climb? #line:keeper_welcome
+-> Yes, lead on.
+    <<set $asked to true>>
+    <<jump Climb>>
+-> Not today.
+    <<jump Bye>>
+===
+title: Climb
+---
+Keeper: Mind the steps. They are wet.
+<<if $asked>>
+    Keeper: You asked, so up we go.
+<<endif>>
+Keeper: There. The whole bay.
+===
+title: Bye
+---
+Keeper: Another day, then.
+<<stop>>
+===
