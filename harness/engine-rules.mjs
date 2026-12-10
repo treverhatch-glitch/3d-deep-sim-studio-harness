@@ -1809,7 +1809,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     tc = (c, f = '') => withQuarantine(tcB(c), f, cfg.quarantineFilter, qx);
     if (qx.length) log(`[engine-rules] ${engine}: ${qx.length} quarantined test(s) left out of the rules check (rules.quarantineFilter): ${qx.slice(0, 3).join(', ')}`);
     // rules.focus.split: one command per group. 2.85: how many run at once is decided by free RAM (harness/rules-parts.mjs): at least
-    // one, more only while free RAM - the floor holds another splitGb, never over rules.focus.splitMax (unset: 1, in sequence).
+    // one, more only while free RAM - the floor holds another splitGb, never over rules.focus.splitMax (unset: sized to the machine, rules-size.mjs).
     // Red on the first red (its output kept). The time limit covers the whole.
     // 2.95: rules.shards runs here too, one shard or more (s.shards); each part needs its own recent sampled peak.
     if (Array.isArray(s.parts) && (s.parts.length > 1 || (s.shards && s.parts.length))) {
@@ -1859,7 +1859,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         }
       }
       // One at a time (splitMax 1 or unset, the 2.84 way).
-      log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: one at a time (${admit ? 'each start waits for its memory' : plan.max > 1 ? 'the parallel runner failed' : 'rules.focus.splitMax is not set or 1'})`);
+      log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: one at a time (${admit ? 'each start waits for its memory' : plan.max > 1 ? 'the parallel runner failed' : 'rules.focus.splitMax is 1, or the machine allows one'})`);
       const groups = [];
       const texts = [];
       for (const part of parts) {
