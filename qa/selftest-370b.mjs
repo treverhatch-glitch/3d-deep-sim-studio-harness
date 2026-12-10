@@ -232,7 +232,7 @@ console.log(JSON.stringify({ argv: a, settings: s }));`;
     const ap = await imp('harness/aider-protocol.mjs');
     const repo = (name) => { const r = path.join(T, name); fs.mkdirSync(r, { recursive: true }); g(r, 'init', '-q', '-b', 'main'); write(r, 'a.txt', 'a\n'); g(r, 'add', '-A'); g(r, 'commit', '-qm', 'base'); return r; };
     const genv = { ...process.env, ...ident };
-    const run = (cmd, args, opts) => (cmd === process.execPath ? { status: 0, stdout: '', stderr: '' } : spawnSync(cmd, args, { ...opts, env: { ...(opts?.env || process.env), ...ident } }));
+    const run = (cmd, args, opts) => (cmd === process.execPath ? { status: 0, stdout: '', stderr: '' } : spawnSync(cmd, args, { ...opts, windowsHide: true, env: { ...(opts?.env || process.env), ...ident } }));
     const paused = [];
     const fin = (cwd) => ap.finishAiderTask({ agent: 'aid-1', task: 'T-9', title: 'x', tool: 'aider', cwd, env: genv, pause: (...a) => paused.push(a), run });
     const r1 = repo('aider-empty');
@@ -241,7 +241,7 @@ console.log(JSON.stringify({ argv: a, settings: s }));`;
     const r2 = repo('aider-real');
     write(r2, 'empty3.cs', ''); write(r2, 'a.txt', 'a\nb\n');
     const b = fin(r2);
-    const shown = spawnSync('git', ['show', '--name-only', '--format=', 'HEAD'], { cwd: r2, encoding: 'utf8' }).stdout.trim();
+    const shown = spawnSync('git', ['show', '--name-only', '--format=', 'HEAD'], { cwd: r2, encoding: 'utf8', windowsHide: true }).stdout.trim();
     const rows = {
       a: [a.result, a.cause, a.line], gone1: !fs.existsSync(path.join(r1, 'empty1.cs')) && !fs.existsSync(path.join(r1, 'sub', 'empty2.cs')),
       note: String(paused[0]?.[2] || ''), b: [b.result, b.committed], shown, gone3: !fs.existsSync(path.join(r2, 'empty3.cs')),

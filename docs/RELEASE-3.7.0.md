@@ -68,7 +68,11 @@ tests; the real runs still to do are in docs/REAL-RUNS.md.
 - Every "the target alone is green/red" line says its Play run: full, selected, or by name, with the test count. The
   `engine.red_on_target` event carries `meta.play` and `meta.count`.
 - A land run whose Play stage ran in full and completed, green or red, counts as the full run done: the `full_run_overdue` state is
-  cleared. Its line says how many minutes a full run adds.
+  cleared. Its line says how many minutes a full run adds. Before, only the daily full run cleared it, and that run starts only on
+  an empty queue, so a busy studio ran every Play stage in full for good. A full run cut short (no failing test named, or compile
+  only) clears nothing. The daily full run keeps its own clock.
+- Two older checks say the new rule: `341d` d6 and d-i3 (the lane after a completed full run is selected again; whichever lane
+  comes first under the overdue state runs in full).
 - Read docs/ENGINE-RED.md, "The same test red again".
 
 ## 4. Retries that cannot run by name, and restarts that keep their greens

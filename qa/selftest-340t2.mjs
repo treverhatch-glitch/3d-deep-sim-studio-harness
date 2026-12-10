@@ -127,9 +127,9 @@ export async function selftest340T2({ dir, run, report, tmpRoot }) {
     return [J(got) === '["machine","waiting","waiting","scope","unknown","unknown"]' && rows.every((x) => x.r.status === 0), J({ got, st: rows.map((x) => x.r.status), say: rows.map((x) => out(x.r).slice(-160)) })];
   });
 
-  // g3: the launch text.
+  // g3: the launch text (one start time for every build of it: since 3.70 its last line is the session's clock).
   const ag = await import(url('harness/agent.mjs'));
-  const prompt = (env) => { const was = process.env.STUDIO_FAILURE_CLASS; if (env) process.env.STUDIO_FAILURE_CLASS = env; else delete process.env.STUDIO_FAILURE_CLASS; try { const p = ag.sessionPromptParts({ role: 'builder', agent: 'b-1', model: 'm', task: 'T-001' }); return `${p.stable}\n${p.volatile}`; } finally { if (was === undefined) delete process.env.STUDIO_FAILURE_CLASS; else process.env.STUDIO_FAILURE_CLASS = was; } };
+  const prompt = (env) => { const was = process.env.STUDIO_FAILURE_CLASS; if (env) process.env.STUDIO_FAILURE_CLASS = env; else delete process.env.STUDIO_FAILURE_CLASS; try { const p = ag.sessionPromptParts({ role: 'builder', agent: 'b-1', model: 'm', task: 'T-001', now: 1796731200000 }); return `${p.stable}\n${p.volatile}`; } finally { if (was === undefined) delete process.env.STUDIO_FAILURE_CLASS; else process.env.STUDIO_FAILURE_CLASS = was; } };
   const pOff = prompt('off'); const pUnset = prompt(''); const pOn = prompt('on'); const pOff2 = prompt('0');
   const hint = pOn.split('\n').filter((l) => /pass --cause/.test(l));
   await guard('3.40 (t2-3) the launch text names --cause with its values (env, scope, blocked, train, other) in one line only with the switch on; with it off or 0 the text is unchanged, and unset is as on (fails before this change: no line)', () => [
