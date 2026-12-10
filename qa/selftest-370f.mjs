@@ -132,12 +132,13 @@ const pid = ${sleeper.pid};
 let id = null; for (let i = 0; i < 50 && !(id = spawnedIdentity(pid)); i += 1) await new Promise((r) => setTimeout(r, 100));
 fs.writeFileSync(${JSON.stringify(lockF)}, JSON.stringify({ id: 'tr-f3', pid, identity: id, at: Date.now() - 60000, lanes: [] }));
 const calls = [];
+// alive: running and not a zombie (where there is no /proc, as on Windows, running is enough).
 const killOpts = { platform: 'win32', graceMs: 50,
   listProcs: () => { throw new Error('Get-CimInstance: Call cancelled'); },
   exec: (cmd, args) => { calls.push([cmd, ...args].join(' ')); if (cmd === 'taskkill' && args.includes(String(pid))) { try { process.kill(pid); } catch {} } return { status: 0 }; },
   listByName: () => [{ pid: 4242, start: Date.now(), ppid: null, cmd: 'testhost' }],
   signal: (p, sig) => { calls.push('signal ' + p + ' ' + sig); return false; },
-  alive: (p) => p === 4242 || (() => { try { process.kill(p, 0); const st = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); return !/\\) [ZX] /.test(st); } catch { return false; } })() };
+  alive: (p) => { if (p === 4242) return true; try { process.kill(p, 0); } catch { return false; } try { return !/\\) [ZX] /.test(fs.readFileSync('/proc/' + p + '/stat', 'utf8')); } catch { return true; } } };
 const r = await cancelEngineTrain(process.cwd(), { engine: 'unity', by: 'a-person', waitMs: 1500, killOpts });
 console.log(JSON.stringify({ ok: r.ok, msg: String(r.message).slice(0, 1500), calls, lock: fs.existsSync(${JSON.stringify(lockF)}) }));
 `);
