@@ -150,8 +150,8 @@ export function createLaneCopy(agent, { task = null, lane = null, carry = true }
   const sup = worktreeSupport(root);
   if (!sup.ok) return { error: sup.why };
   const dir = path.join(root, LANES_DIR, agent);
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13).replace('T', '-');
-  const branch = `lane/${agent}-${stamp}`;
+  const at = (n) => `lane/${agent}-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, n)}`; // 13: to the minute
+  const branch = git(root, 'rev-parse', '-q', '--verify', `refs/heads/${at(13)}`).status === 0 ? at(15) : at(13); // taken: to the second
   if (fs.existsSync(dir) && removeLaneCopy(agent, { keepBranch: true, ifIdle: true }).kept) return { error: `${LANES_DIR}/${agent} is still in use; not replacing it` };
   fs.mkdirSync(path.join(root, LANES_DIR), { recursive: true });
   ignoreLanes(root);

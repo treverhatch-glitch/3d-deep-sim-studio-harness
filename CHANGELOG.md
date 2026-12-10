@@ -44,7 +44,8 @@ Every craft pipeline has one shape: maker -> normaliser -> gate (code, no model)
 - **Rules parts sized to the machine,** longest first, long parts named with a proposed split: `npm run engine -- rules --plan`.
 - **Small truths.** Early red and the storm guard say when `play.watch` is missing. The dev speed says it starts at the next
   land run. A clock line after the cached prefix, effort by task size and the aider empty-file guard are in. The game check
-  retries a crashed list call once. A failed self-test check keeps its whole detail.
+  retries a crashed list call once. A failed self-test check keeps its whole detail. An agent restarted under the same name
+  within one minute gets its work copy (its branch name was taken).
 - **docs/SCALING.md:** keeping trains fast as the game grows.
 - **Faults fixed:** P-498 to P-505.
 

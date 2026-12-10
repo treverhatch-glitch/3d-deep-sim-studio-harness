@@ -36,7 +36,8 @@ export async function selftest370F({ dir, report, tmpRoot }) {
     return S;
   };
   const evFile = () => path.join(studio(), '.studio', 'events-370f.jsonl');
-  const env = () => ({ ...clean, ...ident, AGENT_EVENTS_FILE: evFile(), STUDIO_MAIN_ROOT: studio(), STUDIO_MACHINE_SCAN: 'off', STUDIO_HOOKS_CHECK: 'off', STUDIO_OWNER_KEY: path.join(T, 'no-key.pem'), CI: '', NODE_OPTIONS: '' });
+  // The machine's own environment under the cleaned names: f3 reads a real start time, and on Windows that read needs it.
+  const env = () => ({ ...process.env, ...clean, ...ident, AGENT_EVENTS_FILE: evFile(), STUDIO_MAIN_ROOT: studio(), STUDIO_MACHINE_SCAN: 'off', STUDIO_HOOKS_CHECK: 'off', STUDIO_OWNER_KEY: path.join(T, 'no-key.pem'), CI: '', NODE_OPTIONS: '' });
   let pn = 0;
   const probe = (code, more = {}) => {
     const f = path.join(studio(), `.probe-370f-${++pn}.mjs`);

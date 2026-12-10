@@ -130,6 +130,9 @@ tests; the real runs still to do are in docs/REAL-RUNS.md.
 - A clock line (the session's start time, UTC) ends the first message, after the cached prefix. Effort comes from the task's size
   when it has none. New empty files that aider leaves are removed before the commit.
 - The game check runs a crashed test-runner list call once more. A runner's own error is not retried.
+- An agent restarted under the same name within one minute gets its work copy. Before, the copy's branch was named to the
+  minute, the first one's branch was kept, and the second start was refused ("a branch named ... already exists"). The second
+  branch's name now carries the seconds. (This was also the cause of a Windows check that failed now and then online.)
 - A failed self-test check prints its first 2,000 and last 4,000 characters and saves the whole detail to a file. The online job
   uploads that folder when it fails.
 

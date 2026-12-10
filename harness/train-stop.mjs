@@ -64,7 +64,9 @@ function startsTwoWays(pids, platform) {
   const m = readStarts(pids);
   const bad = pids.filter((p) => m.get(p)?.error);
   if (!bad.length || platform !== 'win32') return m;
-  try { for (const x of psList({ ids: bad })) if (x.start) m.set(x.pid, { start: x.start, cmd: x.cmd }); } catch { /* still unreadable */ }
+  try { for (const x of psList({ ids: bad })) if (x.start) m.set(x.pid, { start: x.start, cmd: x.cmd }); } catch (e) {
+    for (const p of bad) m.set(p, { error: `${m.get(p).error}; Get-Process: ${String(e?.message || e).slice(0, 40)}` }); // both said
+  }
   return m;
 }
 
