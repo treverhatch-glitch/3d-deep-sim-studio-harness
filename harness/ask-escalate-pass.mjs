@@ -31,7 +31,7 @@ export function taskOverAt(root) {
   };
 }
 
-const ENDED = /^task\.(done|dropped|paused|parked|closed)/;
+const ENDED = /^task\.(done|dropped|parked|closed)/;
 const overByEvents = (events, a) => events.some((e) => e.task && e.task === a.task && ENDED.test(e.type || '')
   && Date.parse(e.ts || '') >= Date.parse(a.ts));
 

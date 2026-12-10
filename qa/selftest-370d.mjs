@@ -57,6 +57,16 @@ export async function selftest370D({ dir, report, tmpRoot }) {
     return [ok, JSON.stringify({ first: first.map((a) => a.task), n: r.notices(), stale: st.stale })];
   });
 
+  await guard('3.70 (d2b) a fresh ask whose task was paused after the ask is escalated once; the same ask with the task parked is not', () => {
+    const r = rig('d2b', { taskOver: (t) => t === 'T-park' });
+    ae.escalateAsks({ events: [], now: now - 3 * HOUR, deps: r.deps });
+    const paused = (task) => ({ ts: new Date(now - 20 * MIN).toISOString(), type: 'task.paused', agent: 'b-1', task, msg: 'waiting for an answer' });
+    const evs = [ask(1, 45, 'T-pause'), paused('T-pause'), ask(2, 45, 'T-park'), paused('T-park')];
+    const first = ae.escalateAsks({ events: evs, now, deps: r.deps });
+    const again = ae.escalateAsks({ events: evs, now: now + 5 * MIN, deps: r.deps });
+    return [first.length === 1 && first[0].task === 'T-pause' && !again.length && r.events('ask.escalated').length === 1, JSON.stringify({ first: first.map((x) => x.task), again: again.length })];
+  });
+
   await guard('3.70 (d3) 10 fresh asks: 6 notices and one "and 4 more" line; the 4 are never posted one by one', () => {
     const r = rig('d3');
     ae.escalateAsks({ events: [], now: now - 3 * HOUR, deps: r.deps });
