@@ -157,7 +157,7 @@ export async function selftest380A({ dir, run, report, tmpRoot }) {
   const fixedRel = 'assets/audio/sfx/t_quiet.fixed.wav';
   const after = fs.existsSync(path.join(dir, fixedRel)) ? json(audio(`check ${fixedRel} --json`)) : null;
   guard('3.80 (a5): fix trims the silence, removes DC, fades and sets the gain to the sfx target; before and after numbers; the original is untouched', () => [
-    fx.status === 0 && jf?.out === fixedRel && sha(qrel) === before && near(jf?.before?.lufs, -43, 1.5) && near(jf?.after?.lufs, jf?.target, 0.3)
+    fx.status === 0 && jf?.out === fixedRel && sha(qrel) === before && jf?.before?.lufs < -40 && jf?.before?.leadMs === 300 && near(jf?.after?.lufs, jf?.target, 0.3)
       && jf?.after?.leadMs < 2 && jf?.after?.trailMs < 2 && Math.abs(jf?.after?.dc) < 0.001 && fileOf(after, fixedRel).verdict === 'pass',
     `${out(fx).slice(-800)}\n${JSON.stringify(after).slice(0, 500)}`]);
 

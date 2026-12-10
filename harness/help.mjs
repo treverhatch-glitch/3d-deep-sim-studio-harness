@@ -33,6 +33,7 @@ const GROUPS = [
     ['play:browser', 'a bot plays the browser build'],
     ['playthrough -- start --persona blue --by <you>', 'play the real build; the harness records and checks each step'],
     ['reach -- <file>…', 'is a code file reachable from the game? (built but not wired)'],
+    ['audio -- check <file>…', 'loudness, peaks, silence and loop seams of sound files (fix, make, sheet, list)'],
     ['release', 'everything, before a merge'],
   ]],
   ['Numbers and notes', [

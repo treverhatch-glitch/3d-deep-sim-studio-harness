@@ -1,0 +1,39 @@
+{
+  "about": "A quick bubble pop.",
+  "seed": 7,
+  "sampleRate": 48000,
+  "seconds": 0.12,
+  "category": "sfx",
+  "layers": [
+    {
+      "wave": "sine",
+      "freq": {
+        "from": 400,
+        "to": 1100,
+        "curve": "exp"
+      },
+      "env": {
+        "attack": 0.002,
+        "decay": 0.05,
+        "sustain": 0.2,
+        "release": 0.03
+      },
+      "gain": 0.7
+    },
+    {
+      "wave": "noise",
+      "env": {
+        "attack": 0.001,
+        "decay": 0.01,
+        "sustain": 0,
+        "release": 0.005
+      },
+      "gain": 0.2,
+      "seconds": 0.02,
+      "filter": {
+        "type": "high",
+        "from": 2500
+      }
+    }
+  ]
+}

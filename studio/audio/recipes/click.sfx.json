@@ -1,0 +1,43 @@
+{
+  "about": "A short UI click.",
+  "seed": 1,
+  "sampleRate": 48000,
+  "seconds": 0.04,
+  "category": "ui",
+  "layers": [
+    {
+      "wave": "square",
+      "freq": {
+        "from": 2000,
+        "to": 1200,
+        "curve": "exp"
+      },
+      "env": {
+        "attack": 0.0005,
+        "decay": 0.012,
+        "sustain": 0.15,
+        "release": 0.01
+      },
+      "gain": 0.5,
+      "filter": {
+        "type": "low",
+        "from": 6000
+      }
+    },
+    {
+      "wave": "noise",
+      "env": {
+        "attack": 0.0005,
+        "decay": 0.004,
+        "sustain": 0,
+        "release": 0.002
+      },
+      "gain": 0.3,
+      "seconds": 0.008,
+      "filter": {
+        "type": "high",
+        "from": 3000
+      }
+    }
+  ]
+}

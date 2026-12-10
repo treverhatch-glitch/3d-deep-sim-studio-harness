@@ -1,0 +1,30 @@
+{
+  "about": "A warbling warning tone.",
+  "seed": 8,
+  "sampleRate": 48000,
+  "seconds": 1.2,
+  "category": "sfx",
+  "layers": [
+    {
+      "wave": "triangle",
+      "freq": {
+        "from": 880
+      },
+      "vibrato": {
+        "rate": 4,
+        "depth": 0.15
+      },
+      "env": {
+        "attack": 0.01,
+        "decay": 0.05,
+        "sustain": 0.8,
+        "release": 0.08
+      },
+      "gain": 0.6,
+      "filter": {
+        "type": "low",
+        "from": 4000
+      }
+    }
+  ]
+}
