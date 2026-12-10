@@ -2,7 +2,7 @@
 # Settings map, every name (`STUDIO_*`)
 
 The few settings an operator may need are on the panel: [SETTINGS.md](SETTINGS.md), or `npm run settings`.
-Every `STUDIO_*` name the harness reads (harness/, scripts/, qa/*.mjs): 703 names, 572 documented in docs/, 131 undocumented.
+Every `STUDIO_*` name the harness reads (harness/, scripts/, qa/*.mjs): 703 names, 573 documented in docs/, 130 undocumented.
 Each line: the name, its default when the code shows a simple one, the files that use it, and the first docs/ page that explains it.
 A name ending in `*` is a family (one setting per suffix). Each name has a tier in `scripts/settings-tiers.json`
 (`npm run settings -- why <NAME>`). Undocumented names from before 2.66.0 are frozen in `docs/settings-baseline.json`;
@@ -351,7 +351,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 - `STUDIO_GODOT` · default `'godot'` · harness/engine.mjs, harness/game-gates.mjs, harness/gate-fix.mjs (+12 more) · [ENGINE-TRACK.md:36](ENGINE-TRACK.md)
 - `STUDIO_GODOT_MIN_FREE_GB` · no simple default · harness/engine-tracks.mjs · [ENGINE-TRACKS.md:34](ENGINE-TRACKS.md)
-- `STUDIO_GODOT_PIN` · no simple default · harness/game-gates.mjs, harness/godot-version.mjs, scripts/settings-presets.mjs (+2 more) · undocumented
+- `STUDIO_GODOT_PIN` · no simple default · harness/game-gates.mjs, harness/godot-version.mjs, scripts/settings-presets.mjs (+2 more) · [RELEASE-3.8.0.md:125](RELEASE-3.8.0.md)
 - `STUDIO_GODOT_REAL` · default `'/workspace/tools/godot472/Godot_v4.7.2-stable_linux.x86_64'` · qa/selftest-230n.mjs, qa/selftest-230o.mjs · undocumented
 - `STUDIO_GODOT_TEMPLATES` · no simple default · harness/godot-version.mjs, qa/selftest-242.mjs · undocumented
 - `STUDIO_GODOT_UNIT_ALL` · no simple default · harness/godot-unit.mjs, qa/selftest-236.mjs, qa/selftest-272c.mjs (+1 more) · undocumented
@@ -359,7 +359,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 ## GOLDEN_* (2)
 
 - `STUDIO_GOLDEN_DIVERGENCE` · no simple default · harness/divergence.mjs, qa/check-golden.mjs, qa/selftest-272a.mjs (+1 more) · [HASH.md:95](HASH.md)
-- `STUDIO_GOLDEN_REASON` · no simple default · harness/test-weakening.mjs, scripts/settings-presets.mjs, qa/selftest-285g.mjs (+1 more) · [WORK-ORGANIZATION.md:463](WORK-ORGANIZATION.md)
+- `STUDIO_GOLDEN_REASON` · no simple default · harness/test-weakening.mjs, scripts/settings-presets.mjs, qa/selftest-285g.mjs (+1 more) · [RELEASE-3.8.0.md:127](RELEASE-3.8.0.md)
 
 ## GONE_* (2)
 

@@ -4,6 +4,28 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [3.8.0] — 2026-12-10
+"Sound and world." Checks and a maker for sound, dialogue and levels, a speed probe for the real game, and one bundle of settings.
+Every craft pipeline has one shape: maker -> normaliser -> gate (code, no model) -> second look -> record.
+- **The audio gate.** `npm run audio -- check | fix | make | sheet | list`. Loudness (BS.1770), true peak, clipping, DC, silence,
+  stereo and loop seams. With no config only an unreadable, clipped or all-silent file and a clicking loop seam fail; the rest warns
+  until `studio/audio.json` has `"strict": true`. WAV is read natively; other formats need an optional `ffmpeg`. `fix` normalises;
+  `make` renders a sound from a written recipe (ten starters, same bytes every time) and records it in the asset ledger.
+- **The dialogue check.** `npm run dialogue -- check | stats | dot` reads `*.dialogue.json` and Yarn Spinner `*.yarn` into one graph.
+  Missing targets, dead ends, traps and unknown speakers fail; the rest warns until `studio/narrative.json` has `"strict": true`.
+- **The walkable gate and presets.** `npm run world -- walk` checks that every spawn can still reach every must-reach goal in the
+  game's exported nav file, and draws a map. `world -- presets check | list | show` keeps mood and camera presets as data.
+  The Unity template's bridge gains `nav` and `preset`; the package manifest gains the AI module. Needs `studio/world.json`.
+- **The speed probe.** `npm run playthrough -- perf`: frame time, hitches and memory over a quiet ten-minute run, a chart, and a
+  comparison with the last quiet passing run on the same machine. With no budget only a memory leak and a hang fail. It never
+  runs by itself. The template's bridge gains `perf`.
+- **One bundle of settings.** `npm run settings -- preset strict` sets six switches to their stricter level; `--apply --by <who>`
+  writes them with a backup. A "fast" and a "local" bundle had nothing left to set and were not shipped.
+- **At a task's close** the three gates run for the files the task changed (`harness/done-gates.mjs`), after the asset gate.
+  With no sound, dialogue or world files they say nothing.
+- **Not in this release:** generated music.
+- **Faults fixed:** P-506 to P-508.
+
 ## [3.7.0] — 2026-12-10
 "First night." Fixes from a real studio's first night on 3.6.0: disk, tokens, repeat reds, and a train that can always be cancelled.
 - **Light work copies.** An engine lane's work copy leaves out heavy binary files (over 256 KB and not text, and every LFS file)

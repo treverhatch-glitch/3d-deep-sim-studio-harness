@@ -505,6 +505,18 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** Early red was on and never fired, because `engines.<x>.play.watch` was not set. The only message was one line in a gate log.
 - **Fix:** An `engine.land.watch_missing` event once per train, a "needs:" line in `settings -- why`, and a line in `status`.
 
+### P-506 — a bundle of settings was built that set nothing · fixed (3.8.0, 380e)
+- **Evidence:** Four presets were written. Two of them, `fast` and `local-unity`, had an empty `set`: after 3.5.0 every speed and machine-size switch was already on, so there was nothing left to set. The settings check passed them.
+- **Fix:** The two were removed and `strict` was made complete (six switches at their stricter level). The settings check now fails a preset that sets nothing: a bundle that does nothing is not shipped.
+
+### P-507 — the sound maker's trial run put a file outside the repo in the asset ledger · fixed (3.8.0, 380a)
+- **Evidence:** A trial run of `audio -- make` with `--out` pointing outside the repo wrote a ledger row for that file. The ledger records repo files only.
+- **Fix:** `make` refuses an `--out` (or recipe `out`) that is outside the repo, before it renders, and says why.
+
+### P-508 — a speed-probe check passed before the code existed · fixed (3.8.0, 380d)
+- **Evidence:** The unit line "a record from another machine is not compared" passed by default while the probe code did not exist yet, because it only asserted that a name was absent from the output. Nothing was compared at all, so the line proved nothing.
+- **Fix:** The line first requires that the same-machine run is compared and a regression is found, and then that the other machine's run is left out of it.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
