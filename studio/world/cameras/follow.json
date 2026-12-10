@@ -1,0 +1,1 @@
+{ "kind": "follow", "fov": 60, "distance": { "min": 3, "max": 12, "start": 6 }, "pitch": { "min": 5, "max": 45, "start": 20 }, "height": 1.6, "damping": 0.3 }

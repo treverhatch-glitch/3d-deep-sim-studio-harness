@@ -41,6 +41,10 @@ One JSON file per request: the harness writes `<box>/in/<id>.tmp`, renames it to
   `press { name | text }`, `click { x, y }`, `key`, `drag`, `scroll`, `wait { ticks | seconds, stallSeconds? }`, `dump { file }`,
   `save { slot }` (answers `{ file }`), `load { slot }`, `speed { x }`, `resize { w, h }`, `quit`.
   Red runs only: `state`, `act { action }`, `eval { js }`.
+  The world (docs/WORLD.md): `preset { mood?, camera? }` (the harness adds the presets' data as `moodData` and
+  `cameraData`; the game answers `applied` and `skipped`), and `nav { file }` (the walk map), which only the harness
+  sends: at a run's start, when `caps` has it and `studio/world.json` exists, it runs the walk check and files what
+  fails as findings.
 - The dump: `{ tick, clock, seed, fps, counters, money, milestones, pausedBy, overlaps, entities: [{ id, kind, state,
   pos, vel, bounds, screenRect, moved, stuckFor }] }`. Every field but `tick` is optional; a check whose field is
   missing is skipped and listed as skipped.

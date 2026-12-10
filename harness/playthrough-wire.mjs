@@ -53,6 +53,8 @@ export function gateFolderRefusal(cfg, root = REPO_ROOT) {
 /** Why the harness will not send this command for this run, or '' (the caps rule, then the persona rules). */
 export function refusal(cmd, args, { caps = [], persona = 'blue', wire = WIRE } = {}) {
   if (!wire.commands.includes(cmd)) return `"${cmd}" is not a command of the wire (${wire.commands.join(', ')}).`;
+  if ((wire.harnessOnly || []).includes(cmd)) return `"${cmd}" is the harness's own: it sends it itself (the walk map at a run's start,` +
+    ' docs/WORLD.md); a player does not.';
   if (persona === 'blue'
     && wire.redOnly.includes(cmd)) return `A blue run plays from the screen only: ${cmd} is for red runs. Use press, click, key, wait` +
       ` and what you see.`;

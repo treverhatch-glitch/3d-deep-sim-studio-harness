@@ -61,7 +61,7 @@ function measure(file) {
 }
 
 /** How far palette a is from palette b: each colour's distance to the nearest of the other, weighted, both ways (0..441). */
-function paletteDistance(a, b) {
+export function paletteDistance(a, b) {
   const one = (x, y) => x.reduce((t, c) => t + c.w * Math.min(...y.map((d) => Math.hypot(...c.rgb.map((v, k) => v - d.rgb[k])))), 0);
   return Math.round(((one(a, b) + one(b, a)) / 2) * 10) / 10;
 }

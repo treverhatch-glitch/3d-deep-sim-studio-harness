@@ -1,0 +1,1 @@
+{ "kind": "top", "fov": 40, "distance": { "min": 20, "max": 300, "start": 80 }, "pitch": { "min": 90, "max": 90, "start": 90 }, "height": 80, "damping": 0.1 }
