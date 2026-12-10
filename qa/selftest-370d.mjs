@@ -103,9 +103,8 @@ export async function selftest370D({ dir, report, tmpRoot }) {
     const { spawnedIdentity } = await imp('harness/proc-identity.mjs');
     const a = sleeper();
     const rec = spawnedIdentity(a.pid, null, Date.now());
-    const slow = sleeper();
+    const slow = spawn(process.execPath, ['-e', 'setTimeout(()=>{},400)'], { stdio: 'ignore', windowsHide: true });
     const slowRec = spawnedIdentity(slow.pid, null, Date.now());
-    setTimeout(() => stop(slow), 400);
     const live = sleeper();
     const other = { start: Date.now() - 3600000, ...(rec.proc ? { proc: 'not-this-one' } : {}) };
     try {
