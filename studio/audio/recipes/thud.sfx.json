@@ -1,0 +1,39 @@
+{
+  "about": "A low body hit.",
+  "seed": 6,
+  "sampleRate": 48000,
+  "seconds": 0.35,
+  "category": "sfx",
+  "layers": [
+    {
+      "wave": "sine",
+      "freq": {
+        "from": 120,
+        "to": 45,
+        "curve": "exp"
+      },
+      "env": {
+        "attack": 0.002,
+        "decay": 0.2,
+        "sustain": 0,
+        "release": 0.05
+      },
+      "gain": 0.9
+    },
+    {
+      "wave": "noise",
+      "env": {
+        "attack": 0.001,
+        "decay": 0.03,
+        "sustain": 0,
+        "release": 0.01
+      },
+      "gain": 0.4,
+      "seconds": 0.05,
+      "filter": {
+        "type": "low",
+        "from": 500
+      }
+    }
+  ]
+}

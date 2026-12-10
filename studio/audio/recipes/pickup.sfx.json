@@ -1,0 +1,42 @@
+{
+  "about": "A rising sparkle.",
+  "seed": 9,
+  "sampleRate": 48000,
+  "seconds": 0.32,
+  "category": "sfx",
+  "layers": [
+    {
+      "wave": "triangle",
+      "freq": {
+        "from": 523,
+        "to": 1046,
+        "curve": "exp"
+      },
+      "env": {
+        "attack": 0.003,
+        "decay": 0.05,
+        "sustain": 0.6,
+        "release": 0.06
+      },
+      "gain": 0.5,
+      "seconds": 0.2
+    },
+    {
+      "wave": "sine",
+      "freq": {
+        "from": 1046,
+        "to": 2093,
+        "curve": "exp"
+      },
+      "env": {
+        "attack": 0.003,
+        "decay": 0.08,
+        "sustain": 0.4,
+        "release": 0.1
+      },
+      "gain": 0.4,
+      "start": 0.08,
+      "seconds": 0.24
+    }
+  ]
+}

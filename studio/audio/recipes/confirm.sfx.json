@@ -1,0 +1,38 @@
+{
+  "about": "Two rising notes: yes.",
+  "seed": 2,
+  "sampleRate": 48000,
+  "seconds": 0.26,
+  "category": "ui",
+  "layers": [
+    {
+      "wave": "sine",
+      "freq": {
+        "from": 660
+      },
+      "env": {
+        "attack": 0.004,
+        "decay": 0.04,
+        "sustain": 0.6,
+        "release": 0.03
+      },
+      "gain": 0.6,
+      "seconds": 0.11
+    },
+    {
+      "wave": "sine",
+      "freq": {
+        "from": 880
+      },
+      "env": {
+        "attack": 0.004,
+        "decay": 0.05,
+        "sustain": 0.5,
+        "release": 0.06
+      },
+      "gain": 0.6,
+      "start": 0.09,
+      "seconds": 0.17
+    }
+  ]
+}
