@@ -87,8 +87,13 @@ export function testFolders(repo, tip, test) {
 
 /** touches(task, test) from red-rank's own lane files (rankInput), the test's folders, its failure's paths and play.focus.map. */
 export function touchesOf({ repo, tip, lanes = [], tests = [], cfg = {}, paths = {} }) {
-  let inp; try { inp = rankInput({ repo, tip, lanes, tests }); } catch { inp = { lanes: [] }; }
-  const files = new Map(inp.lanes.map((l) => [l.task, l.files]));
+  let files = null; // read on the first ask: a red with no common suspects reads no lane's diff
+  const filesOf = (task) => {
+    if (!files) {
+      try { files = new Map(rankInput({ repo, tip, lanes, tests }).lanes.map((l) => [l.task, l.files])); } catch { files = new Map(); }
+    }
+    return files.get(task) || [];
+  };
   const folders = new Map();
   const map = playFocusConfig(cfg)?.map || [];
   const under = (f, d) => f === d || f.startsWith(`${d}/`);
@@ -100,7 +105,7 @@ export function touchesOf({ repo, tip, lanes = [], tests = [], cfg = {}, paths =
     }
     const ds = folders.get(test);
     const mapHit = (f) => map.length > 0 && (focusFilters({ changed: [f], map }).filters || []).some((x) => filterTakes(x, test));
-    return (files.get(task) || []).filter((f) => ds.some((d) => under(f, d) || f.endsWith(`/${d}`)) || mapHit(f)).length;
+    return filesOf(task).filter((f) => ds.some((d) => under(f, d) || f.endsWith(`/${d}`)) || mapHit(f)).length;
   };
 }
 
