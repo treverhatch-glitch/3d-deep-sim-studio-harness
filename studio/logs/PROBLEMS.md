@@ -473,6 +473,38 @@ PROPOSALS.md for Hatch). Mark **open** or **fixed**, with the date.
 - **Evidence:** `vault add` read triangles and size with the gate's glTF reader, so the count did not leave out the `UCX_` collider hull as the gate's geometry report does.
 - **Fix:** It reads both from the geometry report, which counts LOD0 triangles without the collider.
 
+### P-498 — an engine lane's work copy held the whole art tree · fixed (3.7.0, 370a)
+- **Evidence:** At a real studio each builder's work copy measured 8.86 GB (art 6.9 GB, tools 1.7 GB, docs 0.46 GB), and a disk floor starved builders for 6 hours. The copy was full for every role that had no include list.
+- **Fix:** A copy leaves out heavy binary files and keeps the lane's folders in full. `--add` brings a file in; its size is listed. A unit checks the commit keeps the left-out files byte for byte.
+
+### P-499 — a crew session loaded the user's plugins and skills, and the cost was not logged · fixed (3.7.0, 370b)
+- **Evidence:** The clean-session switch cut only MCP servers. The median first call of a builder was 85,705 tokens before the upgrade and 94,004 after it.
+- **Fix:** Each `claude` start gets a per-role settings file with user plugins and personal skills off. The init record is checked after the session, and `meta.loaded` and `agent -- cost` show the cost.
+
+### P-500 — the unanswered-ask escalation flooded the status channel · fixed (3.7.0, 370d)
+- **Evidence:** On its first pass it queued 318 old asks, one notice each, and the Communicator posted them for about seven hours (319 `ask.escalated`, 223 posts). The first fix failed: the "sent" marks sit in a map capped at 200 keys, so they rolled off and the posts came back.
+- **Fix:** One summary on the first run, skips for finished tasks and old asks, 6 notices an hour, and a state file of its own that is never capped by count. A unit starts from 318 old asks.
+
+### P-501 — a restart ran every rules part again · fixed (3.7.0, 370c)
+- **Evidence:** After `train decide --restart` the new train ran all 76 parts (25 minutes) for branches that had passed an hour before. The backstop `rules.shards.freshEveryHours` is written only by a sharded run that reused nothing from another tree; a studio whose full pass comes from landings never runs one, so every focus check refused every green from another tree.
+- **Fix:** A focus check refuses only a green from another tree that is older than the limit. The log names the train that earned each kept green.
+
+### P-502 — the leak check warned on a normal order of records · fixed (3.7.0, 370b)
+- **Evidence:** 30 of 33 sessions wrote `agent.tools.leak` "not proven clean: its first record (system) came before any init record". A real session writes hook records first and the init record after them.
+- **Fix:** The init record is looked for in the first 20 records. A system record before it is normal; only no init record, or a record that is not a system record first, is "not proven clean".
+
+### P-503 — the image provider spoke one request shape and filed no sheet from a JPEG · fixed (3.7.0, 370e)
+- **Evidence:** The `vertex` provider sent only `:predict` to a regional host; a Gemini image model answers `:generateContent` on `global` only, so the first try was a 404. It answered JPEG, and the compare sheet decodes PNG only: "not filed for approval: no sheet".
+- **Fix:** Both shapes by `target.api`, the `global` host, JPEG to PNG with the first converter present, `--refile`, and one retry without the PNG option on a 400 that names it.
+
+### P-504 — `train cancel` depended on one way of listing processes · fixed (3.7.0, 370f)
+- **Evidence:** The cancel failed with "the process list could not be read: Get-CimInstance: Call cancelled; taskkill was not run" under memory pressure. Stopping node by hand left 22 test-host processes running.
+- **Fix:** A ladder: pid records checked by start time, `Stop-Process`, process groups, then test hosts that started after the train began. What stays alive is listed with one command, and the exit is non-zero.
+
+### P-505 — a switch was on for two days and could not act · fixed (3.7.0, 370g)
+- **Evidence:** Early red was on and never fired, because `engines.<x>.play.watch` was not set. The only message was one line in a gate log.
+- **Fix:** An `engine.land.watch_missing` event once per train, a "needs:" line in `settings -- why`, and a line in `status`.
+
 ## Older problems (one line each; the full entries are in git history: git log -p -- studio/logs/PROBLEMS.md)
 
 - **P-001** (reopened on purpose 2026-10-31: the owner made the harness and the game's repository public so the online checks run free; they go private again once their checks pass (Hatch decides)): The harness repo is public, and two old public copies exist
