@@ -16,7 +16,7 @@ import { bundle, flatDiff } from './playthrough-film.mjs';
 import * as R from './playthrough-record.mjs';
 
 const AUTO = ['shot', 'ui', 'dump', 'ping'];
-const inputsOf = (steps) => steps.filter((s) => !AUTO.includes(s.cmd));
+export const inputsOf = (steps) => steps.filter((s) => !AUTO.includes(s.cmd));
 
 /** Play steps into a session, observing as `do` does. [{ n, ui, dump, findings, digest }]. */
 function playInto(s, m, cfg, steps, dir) {

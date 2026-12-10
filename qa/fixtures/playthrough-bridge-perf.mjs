@@ -23,7 +23,7 @@ function windowAt(p, i) {
   const w = {
     i, t, sec: clock, frames: Math.round((clock * 1000) / mean),
     frameMs: { mean, p50: mean, p95: r2(Number(p.p95 || 18) * slow), p99: r2(Number(p.p99 || 22) * slow), max },
-    hitches: { over50: hits.filter((h) => h.ms > 50).length, over100: hits.filter((h) => h.ms > 100).length, at: hits.map((h) => h.atSec) },
+    hitches: { over50: hits.filter((h) => h.ms > 50).length, over100: hits.filter((h) => h.ms > 100).length, list: hits.map((h) => ({ s: h.atSec, ms: h.ms })) },
     fps: r2(1000 / mean), memory: { totalMb },
   };
   if (!miss('managedMb')) w.memory.managedMb = r2(totalMb * 0.4);

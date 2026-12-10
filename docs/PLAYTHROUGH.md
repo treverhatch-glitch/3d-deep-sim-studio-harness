@@ -39,7 +39,8 @@ One JSON file per request: the harness writes `<box>/in/<id>.tmp`, renames it to
   time; it answers `files` and `ticks`, each frame's real tick: the record keeps them as `burstTicks` and `watch --burst`
   prints them on the sheet),
   `press { name | text }`, `click { x, y }`, `key`, `drag`, `scroll`, `wait { ticks | seconds, stallSeconds? }`, `dump { file }`,
-  `save { slot }` (answers `{ file }`), `load { slot }`, `speed { x }`, `resize { w, h }`, `quit`.
+  `save { slot }` (answers `{ file }`), `load { slot }`, `speed { x }`, `resize { w, h }`, `quit`, and the harness's own
+  `perf { op: start | read | stop }` (the speed probe, below).
   Red runs only: `state`, `act { action }`, `eval { js }`.
 - The dump: `{ tick, clock, seed, fps, counters, money, milestones, pausedBy, overlaps, entities: [{ id, kind, state,
   pos, vel, bounds, screenRect, moved, stuckFor }] }`. Every field but `tick` is optional; a check whose field is
@@ -126,3 +127,79 @@ same check and object). A new one is filed through the board's own add: `fix` as
 
 `scorecard`: for each milestone, from the newest run that reached it or ran past its budget: PLAYABLE (reached, no P0
 or P1 on the way), ROUGH (reached with a P1), BROKEN (not reached, or a P0).
+
+## The speed probe: `npm run playthrough -- perf`
+
+The harness can judge a web build's speed (`studio/rules/renderer-budget.md`: draw calls, triangles, frame time).
+This is the same budget for the real game: frame time and memory over a ten-minute run, alone on a quiet machine. It
+has the shape of every craft pipeline here: the maker is the game (it samples every frame), the normaliser turns its
+windows into one record (a number the game does not give is `null`, never 0), the gate is code with no model, the
+second look is a person reading the chart at the worst window, and the record keeps it all.
+
+```
+npm run playthrough -- perf [--minutes 10] [--scenario idle | script <file> | replay <playthrough id>] [--speed 1]
+                            [--start <mode>] [--wait | --force]
+npm run playthrough -- perf list | perf show <id> | perf compare <a> <b>
+```
+
+- **Scenarios.** `idle` waits at the first playable screen. `script <file>` sends a JSON list of bridge commands with
+  waits: `[{ "cmd": "press", "name": "build" }, { "waitSec": 30 }, ...]`. `replay <id>` sends a recorded playthrough's
+  inputs again (its seed, start and save), one per window.
+- **Alone.** The run refuses while heavy work, a merge train waiting for a slot or a quiet hold holds the machine, and
+  names who. `--wait` waits for it (`waitMin`, 60); `--force` runs beside it and the record says `quiet: false`. The game
+  starts through the heavy lock as the engine's land run does (the engine's `heavyKind`), and while it runs a quiet
+  hold keeps new heavy work back.
+- **Quiet** means: not forced, at 1x, no other heavy work started meanwhile, and other processes took no more than a
+  quarter of the CPU (the machine's load, sampled each window, less the game's own share when the game gives it). Only
+  a quiet run that passed is ever compared against.
+- **Speed** is 1x. A sped-up game is not a frame-rate measure: `--speed` over 1 is refused without `--force`, and a
+  forced one is marked and its frame times are not judged.
+- **No display.** A batch run draws no picture (`rendered: false`): its frame times say nothing about one, so the
+  verdict says so and the frame-time budgets are "not judged". Memory and hangs are still judged.
+
+The wire: `perf { op: "start", windowSec }`, then `{ op: "read", since }` each window and `{ op: "stop", since }`. Each
+answer has `rendered`, the closed `windows` from index `since` and the run's `total`. A window, every number as the game
+measured it:
+
+| Number | What it is |
+| --- | --- |
+| `frames`, `fps` | How many frames the window drew, and per second. |
+| `frameMs` `mean`, `p50`, `p95`, `p99`, `max` | Frame time in ms: the average, the middle frame, the slowest 5% and 1% start here, the slowest. |
+| `hitches` `over50`, `over100`, `list` | Frames over 50 ms and over 100 ms; `list` gives each one's time since the start (`s`) and length (`ms`). |
+| `memory.managedMb` | The script heap the garbage collector looks after. |
+| `memory.totalMb` | All the memory the engine holds. The leak fit uses it (`managedMb` when it is not given). |
+| `memory.gpuMb` | Graphics memory, where the build gives it (not in a release player). |
+| `gcAllocKbPerFrame` | Garbage made per frame, where the build gives it. |
+| `draw` `calls`, `batches`, `triangles` | The most in one frame of the window; `null` when nothing is drawn. |
+| `cpuShare` | The game's own share of the whole machine's CPU, so its load is not counted as someone else's. |
+
+**The budget** is `perf` in `studio/playthrough.json`. Defaults when a key is absent:
+
+| Key | Default | |
+| --- | --- | --- |
+| `frameMsP95`, `frameMsP99` | 33.3, 50 ms | Frame time. |
+| `hitchesPerMin` | 6 | Frames over 50 ms per minute. |
+| `totalMb` | 4096 | Peak memory. |
+| `growthMbPer10Min` | 200 | Memory growth that is a leak. |
+| `startupSec` | 60 | Launch to the first answer. |
+| `regressPct` | 15 | Worse than the last quiet pass by more than this is a regression. |
+| `drawCalls`, `triangles` | none | Judged only when set (the renderer budget's words). |
+
+With no budget of its own only two things fail: a **leak** (memory that grows in a straight line through the whole
+run: over `growthMbPer10Min`, with a line fit that explains it, r² 0.9 or more; memory that rises and is collected is
+not one) and a run that **hung or crashed** (no answer, or a window with no frame). Every other number over its
+default is a warning. A key the studio sets fails. The run settings live there too: `windowSec` (10), `minutes` (10),
+`waitMin` (60), `readWaitSec` (the playthrough's `answerWaitSec`), `engine` (`unity`) or `kind` (the heavy kind).
+
+**Against itself.** Each run is compared with the newest quiet passing run of the same scenario and start on the same
+machine (a hash of host, OS, CPU and memory). A number worse by more than `regressPct` is a regression finding that
+names both builds and, when both build ids are commits this checkout knows, the commits between them. Another
+machine's run is never compared; `perf compare <a> <b>` shows any two side by side.
+
+**The record** is `.studio/perf/<id>/`: `manifest.json` (the verdict, each check, the worst window), `windows.jsonl`
+and `chart.png` (orange: frame ms p95 per window; blue: memory; grey dashes: the p95 budget; a red line at each hitch
+over 100 ms, an amber one over 50 ms; a white bracket over the worst window). A failure or a regression becomes a
+finding (`findings/<fid>/`, with the chart) and a board task through the same path as a playthrough finding, stamped
+with the worst window's time and, for a replay, the step to replay to. Exit: 0 pass or warning, 1 a failure or not
+run, 2 a usage error or a refused speed. Event: `playthrough.perf`.
+
