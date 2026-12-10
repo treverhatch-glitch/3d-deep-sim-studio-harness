@@ -6080,6 +6080,14 @@ if (inShard('selftest-360d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.70 (d): the unanswered-ask escalation never floods; the first-day check does not report an ended process.
+if (inShard('selftest-370d')) {
+  const dir = copyRepo();
+  const { selftest370D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370d.mjs')).href);
+  await selftest370D({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 // 3.50 (c): the 3.4.0 to 3.4.2 switches are on by default (STUDIO_X=off is the escape hatch).
 if (inShard('selftest-350c')) {
   const dir = copyRepo();
