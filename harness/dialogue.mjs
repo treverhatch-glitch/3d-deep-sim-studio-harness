@@ -22,9 +22,9 @@ export function changedDialogueFiles(root, { files = null, base = null } = {}) {
   const env = String(process.env.STUDIO_GATE_CHANGED || '').split(',').filter(Boolean);
   if (!list && env.length) list = env;
   if (!list && base) {
-    const o = { windowsHide: true, cwd: root, encoding: 'utf8' };
-    const d = spawnSync('git', ['diff', '--name-only', '--diff-filter=AMR', base, 'HEAD'], o);
-    const u = spawnSync('git', ['ls-files', '--others', '--exclude-standard'], o);
+    const o = { cwd: root, encoding: 'utf8' };
+    const d = spawnSync('git', ['diff', '--name-only', '--diff-filter=AMR', base, 'HEAD'], { ...o, windowsHide: true });
+    const u = spawnSync('git', ['ls-files', '--others', '--exclude-standard'], { ...o, windowsHide: true });
     list = [...(d.status === 0 ? d.stdout.split('\n') : []), ...(u.status === 0 ? u.stdout.split('\n') : [])];
   }
   const names = [...new Set((list || []).map((f) => slash(f).trim()).filter(Boolean))];

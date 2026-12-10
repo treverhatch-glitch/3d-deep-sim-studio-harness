@@ -29,8 +29,8 @@ export function readConfig(root) {
 /** Every dialogue file under root: git's list when root is a checkout, else a walk. Sorted, with `/`. */
 export function discoverDialogue(root) {
   if (fs.existsSync(path.join(root, '.git'))) {
-    const opts = { cwd: root, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
-    const r = spawnSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], opts);
+    const big = { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
+    const r = spawnSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], { ...big, windowsHide: true });
     if (r.status === 0) return r.stdout.split('\0').filter((f) => f && isDialogueFile(f) && fs.existsSync(path.join(root, f))).sort();
   }
   const out = [];

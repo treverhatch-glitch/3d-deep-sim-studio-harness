@@ -92,10 +92,10 @@ function viaFfmpeg(abs, prog, env) {
   const args = ['-nostdin', '-v', 'error', '-y', '-i', abs, '-c:a', 'pcm_f32le', wav];
   try {
     // A .cmd or .bat (Windows) runs through the shell only; everything else is started directly.
-    const opts = { env, windowsHide: true, encoding: 'utf8', timeout: 120000 };
+    const opts = { env, encoding: 'utf8', timeout: 120000 };
     const r = process.platform === 'win32'
-      ? spawnSync([prog, ...args].map((a) => quoteArg(a)).join(' '), { ...opts, shell: true })
-      : spawnSync(prog, args, opts);
+      ? spawnSync([prog, ...args].map((a) => quoteArg(a)).join(' '), { ...opts, shell: true, windowsHide: true })
+      : spawnSync(prog, args, { ...opts, windowsHide: true });
     const said = String(r.stderr || r.error?.message || `exit ${r.status}`).trim().slice(-200);
     if (r.status !== 0 || !fs.existsSync(wav)) return { ok: false, why: `ffmpeg could not decode it (${said})` };
     return { ok: true, sound: readWav(fs.readFileSync(wav)) };

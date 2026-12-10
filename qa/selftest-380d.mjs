@@ -96,7 +96,7 @@ async function partA({ dir, report, perf, man, windows, findings, imp, config })
   // d8: a number the game does not give is null in the record and "not given" in the output.
   const g = perf('missing');
   const w = windows(g.id)[0] || {};
-  const shown = (() => { const r = spawnSync(process.execPath, ['harness/playthrough.mjs', 'perf', 'show', g.id], { cwd: dir, encoding: 'utf8' }); return `${r.stdout}${r.stderr}`; })();
+  const shown = (() => { const r = spawnSync(process.execPath, ['harness/playthrough.mjs', 'perf', 'show', g.id], { cwd: dir, encoding: 'utf8', windowsHide: true }); return `${r.stdout}${r.stderr}`; })();
   report('3.80 (d8): a missing number is null in the record and "not given" in the output, never 0', g.code === 0
     && w.memory?.gpuMb === null && w.draw === null && w.gcAllocKbPerFrame === null && /gpu[^\n]*not given/i.test(shown)
     && /draw[^\n]*not given/i.test(shown) && !/gpu[^\n]* 0 MB/i.test(shown), `${JSON.stringify(w)}\n${shown}`);
@@ -110,7 +110,7 @@ async function partA({ dir, report, perf, man, windows, findings, imp, config })
 async function partB({ dir, report, pt, perf, man, findings, imp, write, kids }) {
   // d4: the machine is held by a train stand-in.
   const lock = path.join(dir, '.studio', 'locks', 'machine-heavy-1.lock');
-  const holder = (ms) => { const k = spawn(process.execPath, ['-e', `setTimeout(() => {}, ${ms})`], { stdio: 'ignore' }); kids.push(k);
+  const holder = (ms) => { const k = spawn(process.execPath, ['-e', `setTimeout(() => {}, ${ms})`], { stdio: 'ignore', windowsHide: true }); kids.push(k);
     write(lock, { pid: k.pid, label: 'merge train verify (stand-in)', owner: 'train', at: Date.now(), landing: true }); return k; };
   const k1 = holder(120000);
   const refused = perf('forced');
