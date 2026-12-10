@@ -6112,6 +6112,14 @@ if (inShard('selftest-351f')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// 3.70 (f): a train cancel that does not depend on one process listing; rules parts sized to the machine.
+if (inShard('selftest-370f')) {
+  const dir = copyRepo();
+  const { selftest370F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370f.mjs')).href);
+  await selftest370F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
