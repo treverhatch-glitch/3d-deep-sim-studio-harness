@@ -15,8 +15,7 @@ import path from 'node:path';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { visionFixIds, visionFirst } from './vision-fix.mjs';
 import { writeJson, readJson, sleepMs as sleep } from './fsafe.mjs';
-import { spawnSync } from 'node:child_process';
-import { pidAlive, liveAs } from './proc-identity.mjs';
+import { pidAlive } from './proc-identity.mjs';
 import { changedPaths, playSelection, playFocusConfig, removeCheckout } from './engine-rules.mjs';
 import { measureTree } from './lane-disk.mjs';
 import { engineTarget, engineFiles } from './engine-tracks.mjs';
@@ -368,6 +367,9 @@ export function resetGate({ gate, repo, target, root }) {
   return { done: true, steps };
 }
 
+/** 3.70 (f): the ladder's steps, one line each, when it went past the process list (harness/train-stop.mjs). */
+const ladderSaid = (k) => (k.steps?.length > 1 ? `\n${k.steps.join('\n')}` : '');
+
 /**
  * 2.84 (u): cancel the running train of engine <x>. opts: { engine, by, why, env, waitMs, kill(holder) -> { killed,
  * survivors }, emit }. { ok, message, id?, gate?, refs? }. The queue is left as it was: every lane still queued, nobody
@@ -388,31 +390,16 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   // 1. The cancel file first: the train's land loop reads it and neither retries nor blames.
   writeJson(cancelFile(root, engine), { train: h.id, by: who, at, why: reason, onBehalfOf: (await import('./beta-mode.mjs')).whoActed(who, { env, root }).onBehalfOf });
   const acted = await noteStandIn({ by: who, env, root, msg: `${who} cancelled the ${L} train ${h.id} in beta mode`, why: reason });
-  // 2. The train's process tree (the land run below it included); Windows: taskkill /T /F (harness/heavy.mjs).
-  // 2.84: the lock's start identity goes with it, so a train pid another program has taken over is not killed (heavy.mjs
-  // holderTree: a root whose start differs is not a member, nor are its children). What the kill saw is kept for the
-  // message: on Windows the process list is one PowerShell call, and when it fails nothing can be confirmed or killed.
-  const killer = kill || (async (holder) => {
-    const hv = await import('./heavy.mjs');
-    let err = null;
-    for (let i = 0; i < 2; i += 1) { // the list is read first and a failed read killed nothing: once more, then the fallback
-      try { const r = hv.killHolderTree(holder, { ...killOpts, self: process.pid }); return { killed: r.killed || [], survivors: r.survivors || [], members: r.members || [], rootLive: r.rootLive }; } catch (e) { err = e; }
-    }
-    const why = String(err?.message || err).slice(0, 200);
-    if ((killOpts.platform || process.platform) !== 'win32') throw err;
-    // Windows, process list unreadable: taskkill needs no list, but only a CONFIRMED same process is ended (strict identity).
-    const note = {};
-    if (!liveAs(holder.pid, holder.identity, { strict: true, note, ...(killOpts.starts ? { starts: killOpts.starts } : {}) })) return { killed: [], survivors: [], error: `${why}; taskkill was not run: ${note.why || 'the pid is not the train\'s recorded process'}` };
-    const exec = killOpts.exec || ((c, a) => spawnSync(c, a, { stdio: 'ignore', windowsHide: true, timeout: 30000 }));
-    exec('taskkill', ['/PID', String(holder.pid), '/T', '/F']);
-    return { killed: [holder.pid], survivors: [], members: [holder.pid], fallback: `taskkill /PID ${holder.pid} /T /F (the process list could not be read: ${why})` };
-  });
+  // 2. The train's process tree (the land run below it included). 3.70 (f): a ladder (harness/train-stop.mjs): the process
+  // list, then the harness's own pid records checked by start time, Stop-Process, process groups, test hosts by name started
+  // after the train began. A pid another program has taken over is never killed (2.84). Each step says its result.
+  const killer = kill || (async (holder) => (await import('./train-stop.mjs')).stopTrainLadder(root, engine, holder, killOpts));
   let k = { killed: [], survivors: [] };
-  try { k = await killer({ pid: h.pid, identity: h.identity, tree: { root: h.pid, groups: [] } }) || k; } catch (e) { k = { killed: [], survivors: [], error: String(e?.message || e).slice(0, 200) }; }
+  try { k = await killer({ pid: h.pid, identity: h.identity, id: h.id, at: h.at, tree: { root: h.pid, groups: [] } }) || k; } catch (e) { k = { killed: [], survivors: [], error: String(e?.message || e).slice(0, 200) }; }
   for (const until = Date.now() + waitMs; trainProcessLive(h.pid, h.identity) && Date.now() < until;) sleep(200);
   if (trainProcessLive(h.pid, h.identity)) {
     const saw = k.error ? `the process list could not be read: ${k.error}` : k.rootLive === false ? 'its process start did not match the lock\'s record, so it was not killed' : `${(k.killed || []).length} of ${(k.members || []).length} process(es) of its tree ended, ${(k.survivors || []).length} still running`;
-    const m = `The ${L} train ${h.id} (pid ${h.pid}) did not end within ${Math.round(waitMs / 1000)} s of being killed (${saw}); its gate worktree, refs and lock were left as they are (the cancel file is written: it neither retries nor blames).${k.error ? ' The train reads that file only between steps: it ends itself when the step it is in ends (a land run can last up to its time limit), and not before.' : ''} Try again, or stop it by hand: taskkill /PID ${h.pid} /T /F (Windows) or kill ${h.pid} (elsewhere).`;
+    const m = `The ${L} train ${h.id} (pid ${h.pid}) did not end within ${Math.round(waitMs / 1000)} s of being killed (${saw}); its gate worktree, refs and lock were left as they are (the cancel file is written: it neither retries nor blames).${k.error ? ' The train reads that file only between steps: it ends itself when the step it is in ends (a land run can last up to its time limit), and not before.' : ''} Try again, or stop it by hand: taskkill /PID ${h.pid} /T /F (Windows) or kill ${h.pid} (elsewhere).${ladderSaid(k)}`;
     try { emit({ type: `task.train.${engine}.cancel_failed`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'blocked', msg: m.slice(0, 600), meta: { train: h.id, engine, pid: h.pid } }); } catch {}
     return { ok: false, id: h.id, message: m };
   }
@@ -442,5 +429,7 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   const msg = `${L} train ${h.id} cancelled by ${who}${reason ? `: ${reason}` : ''}; its process tree was ended${k.fallback ? ` by ${k.fallback}` : ''}${k.killed?.length ? ` (${k.killed.length} process(es))` : ''}; ${gate.done ? `the gate worktree is back at ${s.target} (${gate.steps.join(', ')})` : `the gate worktree was not touched (${gate.why})`}${refs.length ? `; integration ref(s) ${refs.join(', ')} deleted` : ''}${rules.n ? `; ${rules.n} rules checkout(s) removed, ${(rules.bytes / 1024 ** 3).toFixed(1)} GB freed` : ''}; the queue is as it was: nobody handed back, nobody blamed${lanes.length ? `, ${lanes.join(', ')} keep their place` : ''}.`;
   try { if (ut.claimCancelEvent(root, engine, h.id)) emit({ type: `task.train.${engine}.cancelled`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { train: h.id, engine, by: who, ...acted, why: reason || null, lanes, killed: k.killed || [], gate: gate.done ? gate.steps : null, refs, rulesRemoved: rules.n, freedBytes: rules.bytes } }); } catch {}
   const hint = engineAutoState(root, engine, { env }).on ? `\nThe automatic start may begin the next ${L} train at its next pass: npm run task -- train auto off --engine ${engine} --by <name> [--hours N] keeps it from starting.` : '';
-  return { ok: true, id: h.id, gate, refs, message: `${msg}${moved}${hint}` };
+  // 3.70 (f): something of the train still runs after the ladder: named, with the one command, and not ok (a non-zero exit).
+  if (k.left?.length) return { ok: false, id: h.id, gate, refs, left: k.left, message: `${msg}${moved}${ladderSaid(k)}\nStill running: ${k.left.map((x) => `pid ${x.pid} ${x.name}`).join(', ')}. Stop it: ${k.command}${hint}` };
+  return { ok: true, id: h.id, gate, refs, message: `${msg}${moved}${ladderSaid(k)}${hint}` };
 }

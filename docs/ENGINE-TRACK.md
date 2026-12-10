@@ -93,3 +93,45 @@ results, not hashes). A mechanic is proven in web first, then ported.
 - `studio/engine/LOG.md`: every gate, parity and capture run (when, who, which commit, the result), and the track's start.
 - Tasks, notes, events and builds carry the `engine:<name>` tag, so a run can be filtered to the port.
 - `studio/engine/PARITY.md`: which mechanics are ported.
+
+## Sizing the rules check to the machine
+
+A rules check split into parts (`rules.focus.split`, `rules.shards`) runs several parts at once. With no
+`rules.focus.splitMax` in `studio/game.json` (or `"auto"`), the number at once comes from the machine:
+the smaller of (threads - 2) and (free RAM - the floor) / the RAM of one part, never under 1. A part's RAM
+is its own measured peak (each rules run is sampled), else `rules.focus.splitGb`, else 4 GB. The floor
+is `STUDIO_RAM_FLOOR_GB` (3 GB). Each start still waits while free RAM is short. A set number wins.
+With `STUDIO_MACHINE_SCAN=off` the machine is not read, so the parts run one at a time.
+
+Parts start longest first, by each part's usual time (the median of its recorded runs). A part with no
+record starts first; ties go by name. The long parts start at time 0.
+
+A part that holds the check up is named: over a third of the check's wall time, or over twice the median
+part. The check's log line, one `engine.rules.long_pole` event, and `npm run engine -- rules --plan` say
+which part, its time, and a proposed split into N parts of about equal cost. The split is built from the
+per-class test times (`engines.<x>.rules.times`, the result file the test command writes, for example a
+`.trx` from `dotnet test --logger trx`). Without them, the line says that per-class times are needed and
+how to record them. The harness only proposes: `studio/game.json` is the owner's, and it is never
+written.
+
+## Cancelling a train when the process list fails
+
+`npm run task -- train cancel --engine <x> --by <name>` does not depend on one way of listing processes.
+Each step runs when the step before fails or leaves something, and each says its result in one line:
+
+1. The process list and the train's process tree (two tries).
+2. The harness's own pid records. These are the train's process, each command the train started (the
+   wrapper and its shell, written to `.studio/train/<x>-pids-<train>.jsonl`), and the gate shells of its
+   heavy slot. A pid is ended only when its start time, read now, matches the record, so a reused pid is
+   never killed. If the management service fails, the start is read through `Get-Process`. On Windows
+   this step runs `taskkill /T /F`.
+3. On Windows, `Stop-Process -Force` on what is still running, then a plain terminate.
+4. On Linux and macOS, the recorded process groups. On Windows Node cannot put a process in a job object
+   of its own, so the pid records do this job.
+5. Only when the train's own process was confirmed: the programs named in `engines.<x>.children` (Unity's
+   default is `testhost`) that started after the train began. They are listed without the management
+   service. The start-time limit always holds. On Windows a program whose parent is alive and is not the
+   train's is left alone.
+
+Afterwards, anything still running is listed by pid and name with the one command that stops it. The
+cancel exits non-zero only when something is still running.

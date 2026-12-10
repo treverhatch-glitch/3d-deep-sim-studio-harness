@@ -301,7 +301,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
   // The engine's rules check (harness/engine-rules.mjs) and native-engine mode (harness/native.mjs).
   if (argv[0] === 'rules' || argv[0] === 'native') {
-    const mod = argv[0] === 'rules' ? 'engine-rules.mjs' : 'native.mjs';
+    const mod = argv[0] === 'rules' ? (argv[1] === '--plan' ? 'rules-size.mjs' : 'engine-rules.mjs') : 'native.mjs'; // rules --plan: 3.70
     const r = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), mod), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true, cwd: process.cwd() });
     process.exit(r.status ?? 1);
   }
