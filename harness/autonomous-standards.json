@@ -1,0 +1,270 @@
+{
+  "registryVersion": 1,
+  "contractVersion": 1,
+  "standards": [
+    {
+      "id": "AS-01",
+      "name": "every session start passes one gate",
+      "triggerEvent": "agent.start",
+      "codeLocation": "harness/start-gate.mjs#startGate",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c2-gate"
+    },
+    {
+      "id": "AS-02",
+      "name": "a red a lane owns goes to its owner's proof with no person",
+      "triggerEvent": "task.train.red",
+      "codeLocation": "harness/engine-steps.mjs#stepInput",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c2-marks"
+    },
+    {
+      "id": "AS-03",
+      "name": "a red on the target is quarantined for 48 hours with a fix task",
+      "triggerEvent": "engine.target.red",
+      "codeLocation": "harness/engine-quarantine.mjs#quarantineTargetRed",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c2-marks"
+    },
+    {
+      "id": "AS-04",
+      "name": "the pre-land playthrough hands a broken lane back before any long stage",
+      "triggerEvent": "train.land.start",
+      "codeLocation": "harness/two-phase.mjs#preLandStep",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c3-playgate"
+    },
+    {
+      "id": "AS-05",
+      "name": "a red after landing is reverted by a checked revert, its dependants with it",
+      "triggerEvent": "train.post_land.red",
+      "codeLocation": "harness/two-phase.mjs#twoPhaseTick",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c3-gate"
+    },
+    {
+      "id": "AS-06",
+      "name": "a hung land run is ended by the train's own watch and started once more",
+      "triggerEvent": "train.land.look",
+      "codeLocation": "harness/land-hang.mjs#hangLook",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c3-hang"
+    },
+    {
+      "id": "AS-07",
+      "name": "the machine's failures get exactly one retry, then stop labelled infrastructure",
+      "triggerEvent": "train.land.not_run",
+      "codeLocation": "harness/land-hang.mjs#hangStep",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c3-hang"
+    },
+    {
+      "id": "AS-08",
+      "name": "an aider-driven builder on an engine track works in its engine lane with exact-case paths",
+      "triggerEvent": "agent.start",
+      "codeLocation": "harness/lane-paths.mjs#sessionDirFor",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c3-lane"
+    },
+    {
+      "id": "AS-09",
+      "name": "a second Play half is admitted by the machine's room at every land run",
+      "triggerEvent": "train.land.start",
+      "codeLocation": "harness/machine-headroom.mjs#secondStageAdmit",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-headroom"
+    },
+    {
+      "id": "AS-10",
+      "name": "no new builder session under 8 GB of commit headroom",
+      "triggerEvent": "supervisor.pass",
+      "codeLocation": "harness/machine-headroom.mjs#sessionsAllowed",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-headroom"
+    },
+    {
+      "id": "AS-11",
+      "name": "the test runner is told when to recycle its process",
+      "triggerEvent": "train.land.start",
+      "codeLocation": "harness/test-recycle.mjs#recycleDefaults",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-plans"
+    },
+    {
+      "id": "AS-12",
+      "name": "a .NET stage leaves no build server behind",
+      "triggerEvent": "rules.stage.end",
+      "codeLocation": "harness/compile-residue.mjs#endResidue",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-residue"
+    },
+    {
+      "id": "AS-13",
+      "name": "a failing test nobody owns is suspected of the lanes whose footprint holds it",
+      "triggerEvent": "task.train.red",
+      "codeLocation": "harness/lane-groups.mjs#footprintOwners",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-plans"
+    },
+    {
+      "id": "AS-14",
+      "name": "the janitor prunes under a floor from the measured worktree",
+      "triggerEvent": "supervisor.pass",
+      "codeLocation": "harness/janitor.mjs#janitorPass",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-janitor"
+    },
+    {
+      "id": "AS-15",
+      "name": "a mechanical after link is cleared and an already-done task closed on a proof",
+      "triggerEvent": "line.pass",
+      "codeLocation": "harness/dep-cleanup.mjs#cleanupPass",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-depclean"
+    },
+    {
+      "id": "AS-16",
+      "name": "every brief carries the standard practice that fits the task",
+      "triggerEvent": "brief.written",
+      "codeLocation": "harness/dev-practices.mjs#briefPracticeSection",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-practices"
+    },
+    {
+      "id": "AS-17",
+      "name": "a changed path no map entry takes runs the smoke set and is recorded for the map",
+      "triggerEvent": "train.land.start",
+      "codeLocation": "harness/engine-rules.mjs#playSelection",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:310i"
+    },
+    {
+      "id": "AS-18",
+      "name": "the warm editor comes on when the land script says it honours it",
+      "triggerEvent": "train.land.start",
+      "codeLocation": "harness/land-contract.mjs#contractHonours",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c6-doctor"
+    },
+    {
+      "id": "AS-19",
+      "name": "the land script's contract echo is kept and ignored hints are reported",
+      "triggerEvent": "train.land.end",
+      "codeLocation": "harness/land-contract.mjs#recordEcho",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c6-doctor"
+    },
+    {
+      "id": "AS-20",
+      "name": "the features doctor audits the 14 features and this registry",
+      "triggerEvent": "digest.daily",
+      "codeLocation": "harness/features-doctor.mjs#doctorScan",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c6-doctor"
+    },
+    {
+      "id": "AS-21",
+      "name": "tests wait in game time on a fixed, seeded tick",
+      "triggerEvent": "train.land.start",
+      "codeLocation": "harness/game-clock.mjs#clockHints",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c5-clock"
+    },
+    {
+      "id": "AS-22",
+      "name": "the graphics split takes every graphics category the project uses",
+      "triggerEvent": "engine.gate.start",
+      "codeLocation": "harness/unity.mjs#graphicsSplit",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-graphics"
+    },
+    {
+      "id": "AS-23",
+      "name": "a hashed result store lets unchanged tests be skipped on a sampled proof",
+      "triggerEvent": "train.landing",
+      "codeLocation": "harness/play-cartridge.mjs#recordHook",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c6-cartridge",
+      "gap": "the store, certificate, sample and soundness rule are built and tested; no runner gives per-test keys (code closure and traced assets) yet, so nothing is recorded or skipped: the engine-side key export is game-repository work (studio/handoff)"
+    },
+    {
+      "id": "AS-24",
+      "name": "classes over five minutes are queued for a split",
+      "triggerEvent": "rules.times.recorded",
+      "codeLocation": "harness/shard-times.mjs#overLimit",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-shards",
+      "gap": "the list and the queue entries are produced on demand (node harness/rules-times.mjs over --json); filing them from the daily digest is not wired"
+    },
+    {
+      "id": "AS-25",
+      "name": "the post-land build and the after-land tour never overlap",
+      "triggerEvent": "train.post_land.start",
+      "codeLocation": "harness/heavy-budget.mjs#GPU_CLAIM",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:c4-residue",
+      "gap": "the exclusive group machine:gpu exists and a tour takes it (npm run heavy -- --kind after-land-tour); the post-land build still runs under the engine's own exclusive claim, because a job kind belongs to one group"
+    },
+    {
+      "id": "AS-26",
+      "name": "graphics are compressed right after import",
+      "triggerEvent": "asset.imported",
+      "codeLocation": "templates/land-contract/README.md#asset-import",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": null,
+      "gap": "import presets live in the game repository: delivered as a handoff, not harness code"
+    }
+  ]
+}

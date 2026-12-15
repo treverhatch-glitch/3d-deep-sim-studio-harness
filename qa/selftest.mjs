@@ -6371,6 +6371,38 @@ if (inShard('selftest-c5-clock')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// C6: the land contract table and its echo; the features doctor on hand-made and recorded evidence.
+if (inShard('selftest-c6-doctor')) {
+  const dir = copyRepo();
+  const { selftestC6Doctor } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-doctor.mjs')).href);
+  await selftestC6Doctor({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C6: the autonomous standards registry validates against the tree, and its doc and templates follow it.
+if (inShard('selftest-c6-standards')) {
+  const dir = copyRepo();
+  const { selftestC6Standards } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-standards.mjs')).href);
+  await selftestC6Standards({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C6: the hashed test cartridge: keys, the certificate, the sample and the soundness rule.
+if (inShard('selftest-c6-cartridge')) {
+  const dir = copyRepo();
+  const { selftestC6Cartridge } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-cartridge.mjs')).href);
+  await selftestC6Cartridge({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C6: the queued tasks replay: a dry run by default, idempotent, through the board's own command.
+if (inShard('selftest-c6-handoff')) {
+  const dir = copyRepo();
+  const { selftestC6Handoff } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-handoff.mjs')).href);
+  await selftestC6Handoff({ dir, report, tmpRoot, root });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

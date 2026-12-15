@@ -86,6 +86,9 @@ export const CONTRACT = Object.freeze([
   row('STUDIO_UNITY_PLAYMODE_ARGS', null, 'is the test filter for Play Mode, passed to the test run as its argument.', 'unity'),
   row('STUDIO_UNITY_EDITMODE_ARGS', null,
     'is the argument list for the Edit Mode assemblies still to run ("SKIP": none).', 'unity'),
+  row('STUDIO_UNITY_QUARANTINE_FILTER', 12,
+    'is the test filter ("!A;!B") that leaves the quarantined tests out of every Edit and Play start; the script prints ' +
+    '"[quarantine] honoured" when it used it.', 'unity'),
   // The run hints: keys of the "run" object in the STUDIO_ENGINE_TUNE JSON (no variable of their own). A script that uses
   // one echoes its name as written here.
   row('run.lanes', null, 'lists the task ids of the lanes in this run.'),
