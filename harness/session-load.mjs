@@ -216,7 +216,63 @@ export function verifyLoad(o0 = {}) {
 }
 
 /** The launcher's one call at a session's end: meta.loaded for a claude session (null otherwise), its leaks checked. */
-export function sessionLoad({ agent, role, tool, log, task = null }) {
+export function sessionLoad({ agent, role, tool, log, task = null, stateDir = STUDIO_STATE_DIR, emit = emitEvent }) {
   if (tool !== 'claude') return null;
-  try { return verifyLoad({ log, role, agent, task }).loaded; } catch { return null; }
+  // The counts are read first and by themselves: an error while checking for leaks must not drop meta.loaded (it did, silently:
+  // every session end lacked it, so "0 leaks" was said of sessions nobody had looked at).
+  let loaded = null; let why = '';
+  const first = (e) => String(e?.message || e).split('\n')[0].slice(0, 160);
+  try { loaded = loadedCounts(log); } catch (e) {
+    why = `the init record could not be counted: ${first(e)}`;
+    try { loaded = plainCounts(log); } catch { /* said below */ }
+  }
+  try {
+    const v = verifyLoad({ log, role, agent, task });
+    if (v.loaded) loaded = v.loaded;
+  } catch (e) { why ||= `the leak check failed: ${first(e)}`; }
+  if (!loaded) why ||= `no init record in its first ${INIT_WITHIN} records`;
+  if (why) loadUnverified({ role, agent, why, log, stateDir, emit });
+  return loaded;
+}
+
+/** The init record's counts with no reading of the studio's files: what is left when loadedCounts cannot run. */
+function plainCounts(log) {
+  const o = initRecord(log);
+  if (!o) return null;
+  const tools = arr(o.tools).map(String);
+  return {
+    tools: tools.length, mcpTools: tools.filter((t) => t.startsWith('mcp__')).length, skills: arr(o.skills).length,
+    plugins: arr(o.plugins).length, slashCommands: arr(o.slash_commands).length, agents: arr(o.agents).length,
+  };
+}
+
+/** The first `n` record types of a session log ("system/init", "assistant" ...; "text" for a line that is not a record). */
+export function recordTypes(log, n = 20) {
+  const out = [];
+  for (const line of String(log || '').split(/\r?\n/)) {
+    if (out.length >= n) break;
+    const t = line.trim();
+    if (!t) continue;
+    if (!t.startsWith('{')) { out.push('text'); continue; }
+    try { const o = JSON.parse(t); out.push(`${o?.type || '?'}${o?.subtype ? `/${o.subtype}` : ''}`); } catch { out.push('not-json'); }
+  }
+  return out;
+}
+
+/** agent.load.unverified, once per role per day: what loaded in this role's sessions is not known, so no "0 leaks" may be said of them. */
+function loadUnverified({ role, agent, why, log, stateDir, emit }) {
+  const k = roleKey(role);
+  const day = localDate();
+  try {
+    const st = readObj(stateFile(stateDir));
+    if (st.unverified?.[k] === day) return;
+    writeJson(stateFile(stateDir), { ...st, unverified: { ...(st.unverified || {}), [k]: day } });
+  } catch { /* the event still says it */ }
+  const types = recordTypes(log, 20);
+  const said = `what ${k} sessions load could not be verified: ${why}. `
+    + `First record types: ${types.join(', ') || 'none'} (said once a day per role)`;
+  emit({
+    type: 'agent.load.unverified', agent: agent || 'launcher', to: 'producer', status: 'warn',
+    msg: said.slice(0, 600), meta: { role: k, why, types },
+  });
 }

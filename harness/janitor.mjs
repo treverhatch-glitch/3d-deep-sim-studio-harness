@@ -64,7 +64,7 @@ export function janitorLimits(env = process.env) {
 /** Bytes under p, not following links (a link counts as itself). Stops counting past maxEntries. */
 export function sizeOf(p, maxEntries = 200000) { return bytesUnder(p, maxEntries); }
 /** The newest mtime of a folder, its direct children and their children (shallow: a play copy's files). */
-function newestMtime(dir, depth = 2) {
+export function newestMtime(dir, depth = 2) {
   let t = mtime(dir);
   if (depth <= 0) return t;
   let names = []; try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return t; }
@@ -800,7 +800,7 @@ export function janitorFreeableGb({ root = studioRoot(), env = process.env } = {
   return janitorEstimate({ root, env }).gb;
 }
 export const freeableGb = janitorFreeableGb;
-
+export * from './janitor-pressure.mjs'; // the disk-pressure trigger
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);

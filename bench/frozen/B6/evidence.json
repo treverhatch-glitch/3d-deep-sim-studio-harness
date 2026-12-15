@@ -1,0 +1,489 @@
+{
+ "schema": 1,
+ "case": "B6",
+ "engine": "unity",
+ "landScript": {
+  "lines": 1219,
+  "sha256": "09b01f23c30a9a3068911f1ba4df7d8a8f1dba900c963a81ee309886b76bd384",
+  "studioEnvRead": {
+   "STUDIO_LAND_BUILD_AFTER": 2,
+   "STUDIO_LAND_BUILD_SCRIPTS_ONLY": 2,
+   "STUDIO_LAND_FULL": 12,
+   "STUDIO_LAND_ONLY": 14,
+   "STUDIO_LAND_PART": 6,
+   "STUDIO_LAND_POSTLAND_RESULT": 5,
+   "STUDIO_LAND_PROBE": 4,
+   "STUDIO_LAND_RESULT": 7,
+   "STUDIO_LAND_RETRY": 5,
+   "STUDIO_LAND_RETRY_STAGE": 3,
+   "STUDIO_LAND_RETRY_TESTS": 3,
+   "STUDIO_LAND_RETRY_TESTS_EDIT": 5,
+   "STUDIO_LAND_RETRY_TESTS_PLAY": 3,
+   "STUDIO_LAND_WAIT_FREE_GB": 6,
+   "STUDIO_PLAY_FILTER": 4,
+   "STUDIO_PLAY_MODE": 7,
+   "STUDIO_RULES_GREEN": 3,
+   "STUDIO_RULES_MODE": 3,
+   "STUDIO_UNITY_EDITMODE_ARGS": 2,
+   "STUDIO_UNITY_GRAPHICS_SPLIT": 4,
+   "STUDIO_UNITY_PLAYMODE_ARGS": 2,
+   "STUDIO_UNITY_QUARANTINE_FILTER": 3
+  },
+  "printsLandContract": false
+ },
+ "harnessSets": {
+  "STUDIO_LAND_PROBE": 30,
+  "STUDIO_LAND_ONLY": 19,
+  "STUDIO_UNITY_PLAYMODE_ARGS": 14,
+  "STUDIO_EDITOR_SERVICE": 13,
+  "STUDIO_PLAY_MODE": 12,
+  "STUDIO_RULES_GREEN": 10,
+  "STUDIO_PLAY_FILTER": 9,
+  "STUDIO_LAND_KNOWN_RED": 9,
+  "STUDIO_GUILTY_LANE": 9,
+  "STUDIO_LAND_RETRY": 8,
+  "STUDIO_LAND_VERIFIED": 7,
+  "STUDIO_RULES_MODE": 7,
+  "STUDIO_LAND_PART": 7,
+  "STUDIO_LAND_RETRY_STAGE": 7,
+  "STUDIO_LAND_RETRY_TESTS": 7,
+  "STUDIO_LAND_FULL": 6,
+  "STUDIO_LAND_RETRY_TESTS_PLAY": 6,
+  "STUDIO_UNITY_ACCELERATOR": 6,
+  "STUDIO_UNITY_ONE_EDITOR": 6,
+  "STUDIO_EDITOR_SERVICE_CLI": 5,
+  "STUDIO_UNITY": 5,
+  "STUDIO_GATE_PRIORITY": 5,
+  "STUDIO_QUEUE_COMPILE_MIN": 5,
+  "STUDIO_RETRY_SAME_TREE": 5,
+  "STUDIO_LOCK_OWNER": 4,
+  "STUDIO_LAND_RETRY_TESTS_EDIT": 4,
+  "STUDIO_HEAVY_RAM_FLOOR_GB": 4,
+  "STUDIO_HEAVY_WAIT_MIN": 4,
+  "STUDIO_DEV_SPEED": 4,
+  "STUDIO_ENGINE_FULL_LAND_HOURS": 4,
+  "STUDIO_ENGINE_BISECT_MAX": 4,
+  "STUDIO_UNITY_PIN": 4,
+  "STUDIO_UNITY_GRAPHICS_SPLIT": 4,
+  "STUDIO_UNITY_MIN_FREE_GB": 3,
+  "STUDIO_QUEUE_COMPILE_RUNS": 3,
+  "STUDIO_FULL_RED_LANES": 3,
+  "STUDIO_EARLY_RED": 3,
+  "STUDIO_DOTNET": 3,
+  "STUDIO_UNITY_EDITMODE_REUSE": 3,
+  "STUDIO_AGENT": 2,
+  "STUDIO_UNITY_EDITMODE_ARGS": 2,
+  "STUDIO_RAM_FLOOR_GB": 2,
+  "STUDIO_UNITY_TRAIN_RETRIES": 2,
+  "STUDIO_LANE_COMMIT": 2,
+  "STUDIO_TARGET_COMMIT": 2,
+  "STUDIO_LANE_DIR": 2,
+  "STUDIO_ENGINE_REPO": 2,
+  "STUDIO_ENGINE_LANE_DIR": 2,
+  "STUDIO_STORM_GUARD": 2,
+  "STUDIO_BASE_RED": 2,
+  "STUDIO_MAIN_ROOT": 2,
+  "STUDIO_ENGINE_RETRY_STAGES": 2,
+  "STUDIO_PLAY_MAP_FILL": 2,
+  "STUDIO_UNITY_TRAIN_ONLY": 2,
+  "STUDIO_ENGINE_KILLED_RETRY_SEC": 2,
+  "STUDIO_QUARANTINE": 2,
+  "STUDIO_HEAVY_HELD": 2,
+  "STUDIO_CONTROLS_OUT": 2,
+  "STUDIO_UNITY_ACCELERATOR_TIMEOUT_MS": 2,
+  "STUDIO_UNITY_LANDING_BUILD": 2,
+  "STUDIO_UNITY_CODE_OPT": 2,
+  "STUDIO_PLAY_": 1,
+  "STUDIO_HEAVY_POLL_MS": 1,
+  "STUDIO_UNITY_EDITMODE_PLAN": 1,
+  "STUDIO_TASK_ID": 1,
+  "STUDIO_TASK_TITLE": 1,
+  "STUDIO_PROVE_TEST": 1,
+  "STUDIO_RIG_LIVE": 1,
+  "STUDIO_TRAIN_CANCEL": 1,
+  "STUDIO_UNITY_TRAIN_RETRY_MIN": 1,
+  "STUDIO_QUARANTINE_FILE": 1,
+  "STUDIO_ENGINE_LANE_CLEAN": 1,
+  "STUDIO_ENGINE_BLAME_EVIDENCE": 1,
+  "STUDIO_OPS_BASICS": 1,
+  "STUDIO_DOOR_V": 1,
+  "STUDIO_UNITY_CODE_ONLY": 1
+ },
+ "features": [
+  {
+   "n": 1,
+   "name": "play.watch early red",
+   "logLines": 16,
+   "eventRows": 54,
+   "samples": [
+    {
+     "where": "20261211-020304-29440.out.log:109",
+     "text": "[unity-gate] STUDIO_EARLY_RED is on, but engines.unity.play.watch is not set: the early stop is off (a red run goes on to its end)"
+    },
+    {
+     "where": "20261211-041211-19884.out.log:15",
+     "text": "[unity-gate] STUDIO_EARLY_RED is on, but engines.unity.play.watch is not set: the early stop is off (a red run goes on to its end)"
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "name": "landProbe",
+   "logLines": 133,
+   "eventRows": 506,
+   "samples": [
+    {
+     "where": "20261211-020304-29440.out.log:1",
+     "text": "[unity-train] 20261211-020304-27564: left out, held: T-1349 (train hold by unity-train: held by patch's decision (train decide): land play 74->144 min (full-scene tests x2.7) -> timing reds; T-1349 72"
+    },
+    {
+     "where": "20261211-020304-29440.out.log:116",
+     "text": "[unity-train] 20261211-020304-27564: the target alone: a run of 1 failed test(s) with no branch: the target alone, no branch (unity-train/20261211-020304-27564-target at 25bbde19; STUDIO_LAND_PROBE=1)"
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "name": "Play map fill",
+   "logLines": 81,
+   "eventRows": 31,
+   "samples": [
+    {
+     "where": "20261211-041211-19884.out.log:8",
+     "text": "[unity-train] 20261211-041211-36248: play focus: 3 changed path(s) mapped by play.focus, 9 more need no Play Mode (play.focus.skip) (AirfieldGlowPlanTests|SliceCarShots|SliceIcaoLightsTests|SliceLands"
+    },
+    {
+     "where": "20261211-111014-23216.out.log:84",
+     "text": "[engine-rules] unity: 68 shard(s) ran again because of 1 file(s) no shard owns (tools/SimTests/ 1): give them an owner (rules.focus.map) or leave them to the whole-tree shards (rules.shards.looseRestO"
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "name": "fullLand.parts",
+   "logLines": 35,
+   "eventRows": 664,
+   "samples": [
+    {
+     "where": "20261211-020304-29440.out.log:81",
+     "text": "[engine-rules] unity: 76 shard(s) on 00706c10f7: 69 kept (69 from another tree), 7 to run (kept green from an earlier check: 69 of 76 parts); with rules.shards.rest this is a full run"
+    },
+    {
+     "where": "20261211-020304-29440.out.log:99",
+     "text": "[engine-rules] unity: the parts took 878 s (14.6 min) of wall time, up to 7 at once; long pole: FullyQualifiedName~NativeSeamTests|FullyQualifiedName~NativeSwitchTests took 878 s (14.6 min) (over a th"
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "name": "dev speed",
+   "logLines": 0,
+   "eventRows": 1,
+   "samples": [
+    {
+     "where": "events-2026-12-13T05-49-28-772Z.jsonl:3526",
+     "text": "{\"id\":\"evt_1797006564818_13yz4\",\"ts\":\"2026-12-11T16:29:24.818Z\",\"startedAt\":\"2026-12-11T16:29:24.818Z\",\"durationMs\":null,\"type\":\"agent.heartbeat\",\"agent\":\"bu"
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "name": "rules.times",
+   "logLines": 31,
+   "eventRows": 56,
+   "samples": [
+    {
+     "where": "20261211-020304-29440.out.log:99",
+     "text": "[engine-rules] unity: the parts took 878 s (14.6 min) of wall time, up to 7 at once; long pole: FullyQualifiedName~NativeSeamTests|FullyQualifiedName~NativeSwitchTests took 878 s (14.6 min) (over a th"
+    },
+    {
+     "where": "20261211-111014-23216.out.log:291",
+     "text": "[engine-rules] unity: the parts took 1962 s (32.7 min) of wall time, up to 24 at once; long pole: (FullyQualifiedName~Sim.Tests.Slice|FullyQualifiedName~Sim.Tests.E|FullyQualifiedName~Sim.Tests.F|Full"
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "name": "warm editor",
+   "logLines": 48,
+   "eventRows": 57,
+   "samples": [
+    {
+     "where": "20261211-111014-23216.out.log:1",
+     "text": "[unity-train] 20261211-111014-27528: left out, held: T-1349 (train hold by unity-train: held by patch's decision (train decide): land play 74->144 min (full-scene tests x2.7) -> timing reds; T-1349 72"
+    },
+    {
+     "where": "20261211-111014-23216.out.log:2",
+     "text": "[unity-train] 20261211-111014-27528: batch 12 of 38 queued: 19 held: T-1349 train hold by unity-train: held by patch's decision (train decide): land play 74->144 min (full-scene tests x2.7) -> timing "
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "name": "graphics split",
+   "logLines": 8,
+   "eventRows": 71,
+   "samples": [
+    {
+     "where": "20261211-140421-44504.out.log:295",
+     "text": "[unity-train] 20261211-140421-20436: play stage in full: 2 changed path(s) match no play.focus.map entry: tools/land/check-graphics-split.mjs, tools/land/land-unity.ps1"
+    },
+    {
+     "where": "20261211-140421-44504.out.log:596",
+     "text": "[unity-train] 20261211-140421-20436: play stage in full: 2 changed path(s) match no play.focus.map entry: tools/land/check-graphics-split.mjs, tools/land/land-unity.ps1"
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "name": "gates / landAhead",
+   "logLines": 420,
+   "eventRows": 279,
+   "samples": [
+    {
+     "where": "20261211-020304-29440.out.log:101",
+     "text": "[unity-train] 20261211-020304-27564: two land runs at once are on, not used: no second gate is configured (studio/game.json engines.<x>.gates)"
+    },
+    {
+     "where": "20261211-020304-29440.out.log:106",
+     "text": "[unity-train] 20261211-020304-27564: the check ahead of T-1777, T-1774, T-1771, T-1772 on 00706c10 waits for this land run to hold the machine, then for free memory (pid 32100)"
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "name": "runner speed options",
+   "logLines": 0,
+   "eventRows": 15,
+   "samples": [
+    {
+     "where": "events.jsonl:215",
+     "text": "{\"id\":\"evt_1797145613047_4pmrf\",\"ts\":\"2026-12-13T07:06:53.047Z\",\"startedAt\":\"2026-12-13T07:05:04.238Z\",\"durationMs\":108809,\"type\":\"job.done\",\"agent\":\"line-producer\",\"provider\":null,\"m"
+    },
+    {
+     "where": "events.jsonl:329",
+     "text": "{\"id\":\"evt_1797151372370_zwxiw\",\"ts\":\"2026-12-13T08:42:52.370Z\",\"startedAt\":\"2026-12-13T08:28:56.267Z\",\"durationMs\":836103,\"type\":\"job.done\",\"agent\":\"line-producer\",\"provider\":null,\"m"
+    }
+   ]
+  },
+  {
+   "n": 11,
+   "name": "known red on target",
+   "logLines": 20,
+   "eventRows": 24,
+   "samples": [
+    {
+     "where": "20261211-020304-29440.out.log:116",
+     "text": "[unity-train] 20261211-020304-27564: the target alone: a run of 1 failed test(s) with no branch: the target alone, no branch (unity-train/20261211-020304-27564-target at 25bbde19; STUDIO_LAND_PROBE=1)"
+    },
+    {
+     "where": "20261211-020304-29440.out.log:122",
+     "text": "[unity-train] 20261211-020304-27564: the target alone is green on 1 test(s) by name (Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests.EveryMappedTypeSpawnsItsOwnHeroAtItsSizeAndSpinsItsPr"
+    }
+   ]
+  },
+  {
+   "n": 12,
+   "name": "flaky list",
+   "logLines": 2,
+   "eventRows": 81,
+   "samples": [
+    {
+     "where": "20261211-164322-16656.out.log:346",
+     "text": "[unity-train] 20261211-164322-33336: config changed while this train ran: _patch_1212_watchflaky unset -> \"Hatch OK 12-11 23:37 ICT (ok flaky):...; play.watch.fail \"^\\\\[studio-test\\\\] FAIL (.+)$\" -> \""
+    },
+    {
+     "where": "20261213-084255-35432.out.log:363",
+     "text": "[unity-train] 20261213-084255-39868: config changed while this train ran: _patch_1213_clearanceflaky unset -> \"Patch 17:00 ICT 12-13: red with no o...; flakyTests [\"Hatchfield.Slice.PlayModeTests.Slic"
+    }
+   ]
+  },
+  {
+   "n": 13,
+   "name": "picture judge",
+   "logLines": 1,
+   "eventRows": 104,
+   "samples": [
+    {
+     "where": "20261213-084255-35432.out.log:372",
+     "text": "[unity-train] 20261213-084255-39868: unity/main alone (no branch) is red on Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests.TheTurnaroundRunsInOrderOnScreen: no lane is handed back for i"
+    }
+   ]
+  },
+  {
+   "n": 14,
+   "name": "weakening check",
+   "logLines": 0,
+   "eventRows": 54,
+   "samples": [
+    {
+     "where": "events.jsonl:30",
+     "text": "{\"id\":\"evt_1797141738241_y13m9\",\"ts\":\"2026-12-13T06:02:18.241Z\",\"startedAt\":\"2026-12-13T06:02:18.241Z\",\"durationMs\":null,\"type\":\"ask.escalated\",\"agent\":\"harness\",\"provider\":null,\"model"
+    },
+    {
+     "where": "events.jsonl:243",
+     "text": "{\"id\":\"evt_1797145746193_r4jex\",\"ts\":\"2026-12-13T07:09:06.193Z\",\"startedAt\":\"2026-12-13T07:09:06.193Z\",\"durationMs\":null,\"type\":\"agent.ask\",\"agent\":\"director-566\",\"provider\":null,\"mod"
+    }
+   ]
+  }
+ ],
+ "logs": [
+  {
+   "file": "20261211-020304-29440.out.log",
+   "bytes": 57177,
+   "lines": 136,
+   "sha256": "968821a42fcd7c82e198cd90f2ab3133c49803d346cf0442e09ddb77669d6f60"
+  },
+  {
+   "file": "20261211-035152-38344.out.log",
+   "bytes": 275,
+   "lines": 9,
+   "sha256": "d5fce093f09c82bc47b73b06752c2e3aea79d720261c0024ecf08a643ef9216a"
+  },
+  {
+   "file": "20261211-041211-19884.out.log",
+   "bytes": 13303,
+   "lines": 51,
+   "sha256": "6f0f6127775243ebd04f1e37256275fa3e2721fc401acdadb2c3c534772f50fb"
+  },
+  {
+   "file": "20261211-044009-38900.out.log",
+   "bytes": 565,
+   "lines": 22,
+   "sha256": "587c7e5b430520873a2ee71c24105373defe12b39398961d3740eaa0c5bc4d83"
+  },
+  {
+   "file": "20261211-111014-23216.out.log",
+   "bytes": 386813,
+   "lines": 1063,
+   "sha256": "87bd5fda19cb4bf2ff79665a6c03a2ef0026458772deedeb7b88eba58358a89d"
+  },
+  {
+   "file": "20261211-131837-30752.out.log",
+   "bytes": 203926,
+   "lines": 378,
+   "sha256": "a5b80bb932b5e9c283347a8aa796faf6545efea655c52426678613a0303d6ee9"
+  },
+  {
+   "file": "20261211-140421-44504.out.log",
+   "bytes": 182083,
+   "lines": 626,
+   "sha256": "b1c50c9ca05f0a298707cb47d4beedc4fe2491a26d7898e00d22efcb217abc31"
+  },
+  {
+   "file": "20261211-164322-16656.out.log",
+   "bytes": 161393,
+   "lines": 362,
+   "sha256": "a9e05fdce3e08c79dd9c39e1fbc010adf4b06c1943279889b937549bdc71cac3"
+  },
+  {
+   "file": "20261211-214822-37596.out.log",
+   "bytes": 100675,
+   "lines": 406,
+   "sha256": "9eb377b60a5d208038c7dae20f6fde89f313062783df99fe364e5835b661f990"
+  },
+  {
+   "file": "20261212-000737-11448.out.log",
+   "bytes": 50514,
+   "lines": 193,
+   "sha256": "efc4c84c381f60984ed758673d247498ad47ab0e7526e27600344fb24518e163"
+  },
+  {
+   "file": "20261212-040912-36796.out.log",
+   "bytes": 122352,
+   "lines": 409,
+   "sha256": "54e1f1f0db818c769c7f47549849f22274963edb9906b0aaaff3b5207f339fe0"
+  },
+  {
+   "file": "20261212-044948-41868.out.log",
+   "bytes": 194351,
+   "lines": 691,
+   "sha256": "771b93c3b1e15379a1e888d510a38243174b84c9ae8c72c14727306ddc051837"
+  },
+  {
+   "file": "20261212-060932-31344.out.log",
+   "bytes": 263278,
+   "lines": 984,
+   "sha256": "53115abec204f853f5d600178a694648a75311e1f50b887c0e8d8dc4650bfde2"
+  },
+  {
+   "file": "20261212-062610-42920.out.log",
+   "bytes": 1198,
+   "lines": 15,
+   "sha256": "ead862de14a9fb88bde897ee5813cd9fd141179ca48a4b1146e2fee7d2faac8f"
+  },
+  {
+   "file": "20261212-072924-14392.out.log",
+   "bytes": 1198,
+   "lines": 15,
+   "sha256": "e8c4a3c7f4a1cbdffcd07b3514b8452182a2ce85457431805afe09a52d00d927"
+  },
+  {
+   "file": "20261212-124449-20280.out.log",
+   "bytes": 1198,
+   "lines": 15,
+   "sha256": "b470015f9e9e1fd30b83ba57b9898b3575eb34dc4935f2a7d9273d8956645540"
+  },
+  {
+   "file": "20261212-124520-28068.out.log",
+   "bytes": 248160,
+   "lines": 657,
+   "sha256": "062f26e73b0b7e6ab51690703baa2238fa1a40b7d4cf98f4c778ef04e1360d4b"
+  },
+  {
+   "file": "20261212-133627-38948.out.log",
+   "bytes": 101403,
+   "lines": 367,
+   "sha256": "de8d3f8c1a7208a526d39279ba76cd4ab7c6545da5e5df7651f13066849aa307"
+  },
+  {
+   "file": "20261213-000540-40736.out.log",
+   "bytes": 156916,
+   "lines": 627,
+   "sha256": "bf38712f9446e218134daa07d61278d123df4b17d1dcf91d765e8cc8003af09a"
+  },
+  {
+   "file": "20261213-040818-32172.out.log",
+   "bytes": 370,
+   "lines": 9,
+   "sha256": "ec87dde7c4a5d24e268738a4073052f8ddf74575ac3e80394f90385280dc3ae5"
+  },
+  {
+   "file": "20261213-040832-45532.out.log",
+   "bytes": 370,
+   "lines": 9,
+   "sha256": "d349508cfff578e6b9fd8f915cff0cc652122b2e758f9828858e02bacf6f4547"
+  },
+  {
+   "file": "20261213-040850-712.out.log",
+   "bytes": 171248,
+   "lines": 597,
+   "sha256": "4ed327f4d177ebb153ed060d4a04066eae9056a4c6b282040e141593133519f8"
+  },
+  {
+   "file": "20261213-044707-20356.out.log",
+   "bytes": 331495,
+   "lines": 337,
+   "sha256": "bb6a499cd43516a763cfa961730d8c2b694da446a5531a84485858c20c901b5f"
+  },
+  {
+   "file": "20261213-052653-28588.out.log",
+   "bytes": 406491,
+   "lines": 976,
+   "sha256": "8e6b9af19bd66a8e645817ba0eb28f709b8f3707270354dd686e462585daa9df"
+  },
+  {
+   "file": "20261213-070657-43752.out.log",
+   "bytes": 175085,
+   "lines": 675,
+   "sha256": "5595fff115270611240778a111f8d6b896e1855f193abff82f09c9ccbbcfa23e"
+  },
+  {
+   "file": "20261213-084255-35432.out.log",
+   "bytes": 92205,
+   "lines": 381,
+   "sha256": "4e1b2f36a61067e4a29b0a4c8f76bddb8896612ecb41d7f59271d48778a404ed"
+  }
+ ],
+ "contractEcho": null
+}

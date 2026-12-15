@@ -492,7 +492,7 @@ the stage ran in full (about 90 minutes). Two settings in `play.focus` send such
 | `skip` | needs no Play Mode; all paths in it means no run at all |
 | `ignore` | is left out of the decision; all paths in it means the smoke alone |
 | `view` (3.10) | selects the smoke filter, whatever `unmatched` says (models, textures, materials, shaders, docs) |
-| `unmatched` (3.10) | what a path in none of the lists does: `"full"` (default, the full stage) or `"smoke"` (the smoke filter) |
+| `unmatched` (3.10) | what a path in none of the lists does: `"smoke"` (default: the smoke filter with the mapped filters; the path is recorded as a gap for the map, and Play's remainder runs after the landing with two-phase `postPlay "rest"` and in the daily full run) or `"full"` (the full stage, the default before the 2026-12 overhaul) |
 
 A batch of only view or unmatched paths runs the smoke alone; mixed with mapped paths it runs the mapped filters plus
 the smoke. With no usable `play.focus.smoke` the stage stays full and the log says why. The log line names how many
@@ -1132,6 +1132,10 @@ is busy, so the idle-tree hang check sees nothing, and only the land run's time 
 - `test`: a regex whose group 1 is the test now running. `testMaxMin`: the same test running longer ends the run
   (unset: no limit; the name is still used below).
 - `stuck`: a line that keeps appearing with the same group 1 (no group: the same line) for `maxMin` ends the run.
+- `progress`: `{ "pattern": "<regex>", "stallMin": 10, "quietMin": 15 }` makes the train its own hang watch. A log that
+  has not grown for `stallMin`, or that grows with no line matching `pattern` for `quietMin`, ends the run. Such a run
+  is the machine's, not a test's: it is "not run (hung)", never red; the train starts it once more at once, and a
+  second hang leaves the lanes queued with nobody blamed. No separate watch script is needed.
 - A rule holds only at a look that found new lines. Nothing else is read: no process list.
 
 The command's tree is ended the way a train cancel ends it (harness/run-limited.mjs), and the train is not cancelled.

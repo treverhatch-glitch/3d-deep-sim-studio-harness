@@ -158,6 +158,48 @@ async function mayAdd({ by, env, root }) {
   return { ok: true, standIn };
 }
 
+/** The longest a test red on the target alone is quarantined by the train itself (hours). */
+export const TARGET_RED_HOURS = 48;
+/**
+ * Tests red on the target alone, owned by no lane of the train: quarantined for TARGET_RED_HOURS with one fix task, so the
+ * green lanes land in the same train. The permission is the owner's engines.<x>.targetRed "past" in studio/game.json; without
+ * it nothing is stored and one test.quarantine_proposed event asks. { ok, until, task } or { ok: false, proposed, why }.
+ */
+export async function quarantineTargetRed({ root, engine, tests = [], train = '', now = Date.now(), target = 'the target' } = {}) {
+  const names = [...new Set((tests || []).map(String).filter(Boolean))].sort();
+  const cfg = cfgOf(root, engine);
+  const by = `${engine}-train`;
+  if (!names.length) return { ok: false, why: 'no test named' };
+  if (cfg.targetRed !== 'past') {
+    const why = `engines.${engine}.targetRed is not "past": the owner has not allowed the train to quarantine tests red on ${target} alone`;
+    emitEvent({
+      type: 'test.quarantine_proposed', agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`,
+      msg: (`${names.length} test(s) are red on ${target} alone (${names.slice(0, 3).join(', ')}): ${why}. `
+        + `To allow it: set engines.${engine}.targetRed to "past", or quarantine them by hand.`).slice(0, 600),
+      meta: { engine, tests: names.slice(0, 20), train },
+    });
+    return { ok: false, proposed: true, why };
+  }
+  const { max } = quarantineLimits(cfg);
+  const keep = activeQuarantine(root, engine, now).filter((e) => !names.includes(e.test));
+  if (keep.length + names.length > max) {
+    return { ok: false, why: `${keep.length} test(s) are quarantined already (engines.${engine}.quarantineMax ${max})` };
+  }
+  const { targetRedTask } = await import('./engine-target-red.mjs');
+  const task = targetRedTask(root, { engine, target, source: 'the target alone', tests: names, train })?.task || null;
+  const until = new Date(now + TARGET_RED_HOURS * 3600000).toISOString();
+  const why = `red on ${target} alone${train ? ` (train ${train})` : ''}; no lane owns it`;
+  const added = names.map((test) => ({ test, by, why, at: new Date(now).toISOString(), until, ...(task ? { task } : {}) }));
+  writeList(root, engine, [...listOf(cfgOf(root, engine)).filter((e) => !names.includes(e.test)), ...added]);
+  emitEvent({
+    type: 'engine.quarantine.added', agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`,
+    msg: (`${by} quarantined ${names.length} test(s) red on ${target} alone until ${until.slice(0, 16)}`
+      + `${task ? ` (fix task ${task})` : ''}: ${names.slice(0, 3).join(', ')}. Their red judges no lane meanwhile.`).slice(0, 600),
+    meta: { engine, tests: names.slice(0, 20), until, task, train, hours: TARGET_RED_HOURS },
+  });
+  return { ok: true, until, task };
+}
+
 export async function addQuarantine(root, engine, { test, why, until, task, by, env = process.env, now = Date.now() } = {}) {
   if (!test || !why) return { ok: false, message: 'quarantine add needs --test <name> and --why <text>' };
   const may = await mayAdd({ by, env, root });

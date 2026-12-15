@@ -70,6 +70,25 @@ for (const rel of files.filter((f) => !SKIP_FILES.has(f))) {
     }
   });
 }
+// 2.79.0: validate system specs in studio/bible/systems/ (must name task ID, have handoff section >= 80 words, sig-b7099be3)
+const systemsDir = path.join(root, 'studio', 'bible', 'systems');
+if (fs.existsSync(systemsDir)) {
+  for (const f of fs.readdirSync(systemsDir)) {
+    if (!f.endsWith('.md') || f === 'README.md') continue;
+    const rel = path.join('studio', 'bible', 'systems', f).replace(/\\/g, '/');
+    const text = fs.readFileSync(path.join(systemsDir, f), 'utf8');
+    if (!/\bT-\d+\b/.test(f) && !/\bT-\d+\b/.test(text)) {
+      problems.push(`${rel}: missing task ID (T-xxx) in filename or text`);
+    }
+    if (!/^##\s*For the next agent/im.test(text)) {
+      problems.push(`${rel}: missing "## For the next agent" handoff section`);
+    }
+    const words = (text.match(/[A-Za-z0-9]{2,}/g) || []).length;
+    if (words < 80) {
+      problems.push(`${rel}: spec is under 80 words (${words} words)`);
+    }
+  }
+}
 if (notes.length) console.log(`[docs] note: ${notes.length} command(s) in a game's own docs that its package.json or folder doesn't have (its doc rot, not the studio's):\n${notes.slice(0, 10).map((n) => `  ${n}`).join('\n')}${notes.length > 10 ? `\n  … and ${notes.length - 10} more` : ''}`);
 // 2.66.0 (d): every STUDIO_* setting the code reads is documented in docs/ or frozen in docs/settings-baseline.json
 // (scripts/settings-map.mjs --check), so the old debt stays put and a new undocumented setting fails here.

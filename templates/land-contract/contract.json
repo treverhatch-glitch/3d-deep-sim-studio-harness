@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "hints": [
+    {
+      "name": "STUDIO_LAND_ONLY",
+      "what": "runs one stage of the land: pre-land (commit the merge once the pre-land stages are green, print \"[post-land] deferred build\"), post-land (the deferred stages on the tip, print \"[post-land] green\" or \"red\"), compile or playthrough; unset: the whole land."
+    },
+    {
+      "name": "STUDIO_LAND_PROBE",
+      "what": "probes only: lands nothing and runs the stages on the target tip, so the result says what the target alone does."
+    },
+    {
+      "name": "STUDIO_LAND_FULL",
+      "what": "runs every stage in full, with no selection of parts, shards, Play Mode tests or known reds."
+    },
+    {
+      "name": "STUDIO_LAND_PART",
+      "what": "runs only the named part of a full land; the other parts are left to other runs."
+    },
+    {
+      "name": "STUDIO_LAND_RETRY",
+      "what": "marks this run as a retry of a red land: only the stages named by the retry variables run again."
+    },
+    {
+      "name": "STUDIO_LAND_RETRY_STAGE",
+      "what": "names the stage that went red, which is the only stage to run again."
+    },
+    {
+      "name": "STUDIO_LAND_RETRY_TESTS",
+      "what": "lists the tests to run again in the retry stage, separated by semicolons."
+    },
+    {
+      "name": "STUDIO_LAND_RETRY_TESTS_EDIT",
+      "what": "lists the tests to run again in the edit-mode stage, separated by semicolons."
+    },
+    {
+      "name": "STUDIO_LAND_RETRY_TESTS_PLAY",
+      "what": "lists the tests to run again in the play-mode stage, separated by semicolons."
+    },
+    {
+      "name": "STUDIO_LAND_KNOWN_RED",
+      "what": "lists tests a probe found red on the target alone: count them as known reds, not as this lane's failures."
+    },
+    {
+      "name": "STUDIO_LAND_VERIFIED",
+      "what": "names the tree a kept green land already verified: land that tree, skip the repeat tests, print \"[land-verified] honoured\"."
+    },
+    {
+      "name": "STUDIO_LAND_RESULT",
+      "what": "writes the stage results as JSON to the file named here (\"stages\" or \"gates\", each with its failures)."
+    },
+    {
+      "name": "STUDIO_RULES_GREEN",
+      "what": "says the rules checks are green for this tree, so the script may skip its own rules stage."
+    },
+    {
+      "name": "STUDIO_RULES_MODE",
+      "what": "says which rules mode the green check ran in (\"full\" or a shard mode), so the skip is judged on the same scope."
+    },
+    {
+      "name": "STUDIO_PLAY_MODE",
+      "what": "sets the Play Mode stage: \"full\" runs all of it, \"focus\" runs only STUDIO_PLAY_FILTER, \"skip\" runs none."
+    },
+    {
+      "name": "STUDIO_PLAY_FILTER",
+      "what": "lists the Play Mode tests to run in focus mode, separated by semicolons."
+    },
+    {
+      "name": "STUDIO_QUARANTINE",
+      "what": "lists tests to leave out of this run, separated by semicolons (quarantined by the owner)."
+    },
+    {
+      "name": "STUDIO_QUARANTINE_FILE",
+      "what": "names a file with the same quarantine list, one test name per line."
+    },
+    {
+      "name": "STUDIO_EDITOR_SERVICE",
+      "what": "is the folder of a warm editor: run the land in that running editor instead of starting a cold one."
+    },
+    {
+      "name": "STUDIO_EDITOR_SERVICE_CLI",
+      "what": "is the command line that asks the warm editor for a land run."
+    },
+    {
+      "name": "STUDIO_DEV_SPEED",
+      "what": "says the owner's dev-speed switch is on: scale the test time limits by the speed in STUDIO_GAME_SPEED."
+    },
+    {
+      "name": "STUDIO_GAME_SPEED",
+      "what": "is the speed of this batch run (2 to 100): scale the time limits by it and print \"[game-speed] honoured <n>\"."
+    },
+    {
+      "name": "STUDIO_GAME_SPEED_SLIP",
+      "what": "is the slip allowance (1 to 3) on the scaled time limits."
+    },
+    {
+      "name": "STUDIO_GAME_SPEED_1X",
+      "what": "lists the tests that keep normal speed, separated by semicolons."
+    },
+    {
+      "name": "STUDIO_GATE_PRIORITY",
+      "what": "is \"landing\": the land run goes before checks that wait for the same machine."
+    },
+    {
+      "name": "STUDIO_TEST_LINES",
+      "what": "names the file the test log listener writes the failing test lines to (early red)."
+    },
+    {
+      "name": "STUDIO_ENGINE",
+      "what": "names the engine of this run."
+    },
+    {
+      "name": "STUDIO_ENGINE_TUNE",
+      "what": "holds this lane's tuned settings as JSON, for this run only."
+    },
+    {
+      "name": "STUDIO_ENGINE_TUNE_FILE",
+      "what": "names the file the tuned settings are kept in."
+    },
+    {
+      "name": "STUDIO_ENGINE_FLAGS",
+      "what": "lists the engine flags of this run, separated by spaces."
+    },
+    {
+      "name": "STUDIO_HEAVY_HELD",
+      "what": "names the heavy-machine slot this run holds, so it is not taken twice."
+    },
+    {
+      "name": "STUDIO_UNITY_GRAPHICS_SPLIT",
+      "what": "on or off: runs the Graphics tests in a second start with a device and the rest headless (off: one headless run).",
+      "engine": "unity"
+    },
+    {
+      "name": "STUDIO_UNITY_PLAYMODE_ARGS",
+      "what": "is the test filter for Play Mode, passed to the test run as its argument.",
+      "engine": "unity"
+    },
+    {
+      "name": "STUDIO_UNITY_EDITMODE_ARGS",
+      "what": "is the argument list for the Edit Mode assemblies still to run (\"SKIP\": none).",
+      "engine": "unity"
+    },
+    {
+      "name": "STUDIO_UNITY_QUARANTINE_FILTER",
+      "what": "is the test filter (\"!A;!B\") that leaves the quarantined tests out of every Edit and Play start; the script prints \"[quarantine] honoured\" when it used it.",
+      "engine": "unity"
+    },
+    {
+      "name": "run.lanes",
+      "what": "lists the task ids of the lanes in this run."
+    },
+    {
+      "name": "run.recycle",
+      "what": "says when to restart the test process: after `after` test groups, or when its memory passes `rssGb` GB; every group result is kept and the run resumes at the next group."
+    },
+    {
+      "name": "run.playParallel",
+      "what": "is true when the machine has the room for the two halves of Play (headless and with a graphics device) at once."
+    },
+    {
+      "name": "run.lockstep",
+      "what": "gives the fixed tick (tickHz), the seed and the dev speed of a lockstep run: tests wait in game time, never real time."
+    }
+  ]
+}

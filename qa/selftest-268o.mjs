@@ -53,6 +53,8 @@ console.log(JSON.stringify({ started, paused, why: r.why || [] }));`, extra);
   g(dir, 'add', '-A'); g(dir, 'commit', '-qm', 'studio', '--no-verify');
   const addTask = (title, role = 'builder') => (out(run(dir, `node harness/task.mjs add "${title}" --role ${role} --priority P1`, env)).match(/"id": "(T-\d+)"/) || [])[1];
   const t1 = addTask('Make the crate stack');
+  // The supervisor starts sessions on its own only with auto-start on (harness/start-gate.mjs binds it), so this studio turns it on.
+  run(dir, 'node harness/mode.mjs autostart on --by tester', env);
   const now = Date.now();
 
   // ---- crew watchdog ----

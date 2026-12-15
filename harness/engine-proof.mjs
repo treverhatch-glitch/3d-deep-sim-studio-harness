@@ -62,6 +62,8 @@ export function logSignatures(log, engine = 'unity') {
 // 2.73.2 (e, B-73): the editor ran out of memory (Unity's native allocator, .NET, Windows STATUS_NO_MEMORY, Node).
 const OOM = /\bOut of memory\b|Could not allocate memory|Failed to allocate memory|System\.OutOfMemoryException|0xC0000017|JavaScript heap out of memory/i;
 const OOM_CODES = new Set([3221225495, -1073741801]);
+const CRASH = /^Crash!!!|Unhandled exception at 0x[0-9A-Fa-f]+|Fatal signal \d+|Segmentation fault/;
+const GPU = /Failed to evict enough memory|DXGI_ERROR_DEVICE_(REMOVED|HUNG|RESET)|\bdevice (removed|lost)\b/i;
 // Windows STATUS_CONTROL_C_EXIT (the console closed or Ctrl+C: the editor was ended from outside).
 const KILL_CODES = new Set([3221225786, -1073741510]);
 
@@ -79,6 +81,12 @@ export function infraAbort({ log = '', status = null, signal = null, spawnError 
   if (engine === 'unity' && l.length) return { kind: 'licence', text: `the editor has no usable licence on this machine: ${l[0]}` };
   const m = firstLines(log, OOM, 1);
   if (OOM_CODES.has(Number(status)) || m.length) return { kind: 'out-of-memory', text: `the editor ran out of memory${m.length ? `: ${m[0]}` : ` (exit ${status}, 0xC0000017)`}` };
+  // The graphics device: out of video memory or removed under the editor. The machine's, never the work's.
+  const g = firstLines(log, GPU, 1);
+  if (g.length) return { kind: 'gpu', text: `the graphics device failed under the editor: ${g[0]}` };
+  // A native crash of the editor itself, with no result written: the machine's, started once more by the train.
+  const cr = results ? [] : firstLines(log, CRASH, 1);
+  if (cr.length) return { kind: 'crash', text: `the editor crashed: ${cr[0]}` };
   if (!results && !timedOut && ((status === null && signal && signal !== 'timeout') || KILL_CODES.has(Number(status)))) return { kind: 'editor-killed', text: `the editor was ended from outside (${signal || `exit ${status}`}) before it wrote any results` };
   const a = firstLines(log, ABORTED, 1);
   if (!results && a.length) return { kind: 'aborted', text: `the editor aborted batch mode before it wrote any results: ${a[0]}` };

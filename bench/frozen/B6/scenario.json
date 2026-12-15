@@ -1,0 +1,9 @@
+{
+ "schema": 1,
+ "case": "B6",
+ "recorded": {
+  "evidence.json": "tallies over the 26 land logs of 2026-12-11..12-13 (.studio/train/runs/*.out.log, 3.4 MB) and the event rows of those days; the STUDIO_* names the land script on unity/main reads (tools/land/land-unity.ps1, 1,219 lines, sha256 in the file); the names the harness sets. contractEcho null: the land script prints no [land-contract] line."
+ },
+ "grading": "The spec's verdict list (3.6) is not copied: only what this evidence decides is expected. NOT_IN_EFFECT: #5 dev speed (0 log lines; its hint is never read by the land script), #7 warm editor (its hint is never read), #9 landAhead (the logs say \"two land runs at once are on, not used: no second gate is configured\"), #10 runner speed options (0 log lines). IN_EFFECT: #1 early red (runs \"ended at its first failure\") and #11 known red on target (target-alone runs in the logs). All 14 rows must come back with a status and a cited evidence line. With no [land-contract] echo, every hint in the tree's contract table is reported ignored, and the table must hold the hints the harness sets that the script never reads.",
+ "weak": "Feature tallies for #2, #3, #4, #6, #8, #12, #13, #14 come from broad patterns and are not graded."
+}

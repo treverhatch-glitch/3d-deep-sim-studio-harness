@@ -153,6 +153,8 @@ if (mode === 'once' && n === 1) { process.exitCode = ${process.platform === 'win
   {
     clearLocks();
     run(dir, 'node harness/task.mjs add "Build the session cap probe" --role builder', base);
+    // The supervisor starts sessions on its own only with auto-start on (harness/start-gate.mjs binds it), so this studio turns it on.
+    run(dir, 'node harness/mode.mjs autostart on --by tester', base);
     const sup = (claimGb) => probe(`import fs from 'node:fs';
 import { supervise } from ${u('harness/supervisor.mjs')};
 import { selfIdentity } from ${u('harness/proc-identity.mjs')};

@@ -35,15 +35,20 @@ export const JOB_KINDS = {
   // An art bake (lightmap, texture, mesh or atlas bake run by an art pass), whatever tool runs it. A fixed claim like
   // Unity's (rig kind "art"); `minutes` is what the Line Producer expects. Data: studio/machine-budget.json "jobs".
   'art-bake': { ramGb: 6, cpuThreads: 4, vramGb: 0, gpuOnly: false, minutes: 20, what: 'art bake' },
+  // The after-land tour and the post-land build share the exclusive claim GPU_CLAIM (CAP_GROUPS): one at a time.
+  'post-land-build': { ramGb: 3, cpuThreads: 2, vramGb: 0, gpuOnly: false, what: 'post-land build' },
+  'after-land-tour': { ramGb: 5, cpuThreads: 2, vramGb: 1, gpuOnly: false, what: 'after-land tour' },
 };
+/** The exclusive claim both the after-land tour and the post-land build take: at most one holder across both kinds. */
+export const GPU_CLAIM = 'machine:gpu';
 /** Per-kind concurrency caps (more slots never mean two Unity editors at once unless the owner sets it); others: none. */
-export const MAX_CONCURRENT = { unity: 1, 'browser-playtest': 1, blender: 1 };
+export const MAX_CONCURRENT = { unity: 1, 'browser-playtest': 1, blender: 1, [GPU_CLAIM]: 1 };
 /**
  * Kinds that share one per-kind cap: every Unity editor run counts as "unity", the harness's own Blender jobs as
  * "blender" (an interactive Blender someone opened is never counted, closed or touched), the landing clip as
- * "browser-playtest".
+ * "browser-playtest", the post-land build and the after-land tour as GPU_CLAIM ("machine:gpu").
  */
-export const CAP_GROUPS = { 'unity-bake': 'unity', 'unity-visual': 'unity', 'blender-preview': 'blender', 'asset-roundtrip': 'blender', 'build-clip': 'browser-playtest' };
+export const CAP_GROUPS = { 'unity-bake': 'unity', 'unity-visual': 'unity', 'blender-preview': 'blender', 'asset-roundtrip': 'blender', 'build-clip': 'browser-playtest', 'post-land-build': GPU_CLAIM, 'after-land-tour': GPU_CLAIM };
 export const capGroup = (kind) => CAP_GROUPS[kind] || kind;
 /** The kind shares a cap with others (it is in a group, or names one). */
 export const isGrouped = (kind) => Boolean(CAP_GROUPS[kind]) || Object.values(CAP_GROUPS).includes(kind);
@@ -612,18 +617,4 @@ export function sessionCap({ configured, profile = null, holders = [], env = pro
   return { cap: byRam, byRam, ...(er.gb ? { engineReserveGb: er.gb } : {}), why: `RAM: ${st.usableRamGb} GB budget (${st.totalRamGb} GB, ${st.reserveGb} kept back) - ${st.claimedGb} GB of heavy claims${er.gb ? ` - ${er.gb} GB for ${er.why}` : ''}${grow ? ` - ${grow} GB a running Play Mode land run still grows by` : ''} leaves room for ${byRam} session${byRam === 1 ? '' : 's'} at ${per} GB each (STUDIO_SESSION_RAM_GB), under the pace's ${configured}` };
 }
 
-/**
- * A memory-kill signature in a finished job ({ status, signal, stdout, stderr }): a short text, or ''. Windows
- * STATUS_NO_MEMORY (0xC0000017: 3221225495 / -1073741801), Node "JavaScript heap out of memory", exit 137 on POSIX
- * (SIGKILL, the OOM killer).
- */
-export function oomSignature(res, { platform = process.platform } = {}) {
-  if (!res) return '';
-  const code = res.status ?? res.code;
-  if (code === 3221225495 || code === -1073741801) return `exit ${code} (0xC0000017, out of memory)`;
-  const text = `${res.stdout || ''}\n${res.stderr || ''}`;
-  if (/JavaScript heap out of memory/i.test(text)) return 'JavaScript heap out of memory';
-  if (/0xC0000017/i.test(text)) return '0xC0000017 (out of memory)';
-  if (platform !== 'win32' && code === 137) return 'exit 137 (killed: out of memory)';
-  return '';
-}
+export { oomSignature } from './oom-signature.mjs';

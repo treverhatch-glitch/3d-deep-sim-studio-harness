@@ -12,6 +12,7 @@ import path from 'node:path';
 import { git } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { rankInput, redRankMode } from './red-rank.mjs';
+import { flakyMatcher } from './engine-flakes.mjs';
 import { focusFilters, filterTakes, playFocusConfig } from './engine-rules.mjs';
 import { retryNames } from './engine-steps.mjs';
 
@@ -44,13 +45,15 @@ function window(reds) {
  * no lane in all of them. Else { test, reds, trains, common (ranked), hold, rest, cap, action: 'search' (the whole batch),
  * 'hold' (redRank on) or 'propose' }. At most half the lanes of those batches (rounded up) are held, best ranked first.
  */
-export function commonSuspects({ reds = [], live = [], targetRed = () => false, touches = () => 0, mode = 'shadow' } = {}) {
+export function commonSuspects(
+  { reds = [], live = [], targetRed = () => false, touches = () => 0, mode = 'shadow', flaky = () => false } = {},
+) {
   if (reds.length < 2 || !live.length) return null;
   const win = window(reds);
   const cur = win[win.length - 1];
   let best = null;
   for (const t of cur.tests) {
-    if (targetRed(t)) continue;
+    if (targetRed(t) || flaky(t)) continue; // 5.1.4: a listed flaky test holds no lane
     const with_ = win.filter((r) => r.tests.includes(t));
     if (with_.length >= 2 && (!best || with_.length > best.with_.length)) best = { test: t, with_ };
   }
@@ -140,15 +143,32 @@ export function commonStep({ root, engine, train, repo, tip, lanes = [], tests =
     const reds = noteRed(root, engine, { train, lanes: lanes.map((l) => l.task), tests, stage });
     const touches = touchesOf({ repo, tip, lanes, tests, cfg, paths });
     const tRed = (t) => targetRed(t) || readRec(root, engine).target?.[t]?.status === 'red';
-    c = commonSuspects({ reds, live: lanes.map((l) => l.task), targetRed: tRed, touches, mode: redRankMode(cfg) });
+    c = commonSuspects({
+      reds, live: lanes.map((l) => l.task), targetRed: tRed, touches, mode: redRankMode(cfg), flaky: flakyMatcher(cfg.flakyTests),
+    });
   } catch (e) { log(`[unity-train] ${train}: the common suspects could not be worked out (${String(e?.message || e).slice(0, 160)})`); }
   if (!c) return { hold: null, c: null };
+  // The holds this step asks for, kept in the reds record, so a later flaky listing can release them (holdsToRelease).
+  if (c.action === 'hold') {
+    editRec(root, engine, (j) => {
+      const added = c.hold.map((task) => ({ task, test: c.test, train, at: new Date().toISOString() }));
+      j.holds = [...(Array.isArray(j.holds) ? j.holds : []), ...added].slice(-200);
+    });
+  }
   const msg = commonSay(c, { train, engine });
   log(`[unity-train] ${train}: ${msg}`);
   const command = c.action === 'propose' ? holdCommand(train, c.hold, c.test, engine) : null;
   ev('common_suspects', train, msg, { to: 'producer', status: 'warn', meta: { test: c.test, reds: c.reds, trains: c.trains,
     lanes: c.common, hold: c.hold, rest: c.rest, cap: c.cap, action: c.action, ...(command ? { command } : {}) } });
   return { hold: c.action === 'hold' ? c.hold : null, c };
+}
+
+/** The holds commonStep recorded for `engine`: [{ task, test, train, at }], oldest first. */
+export const recordedHolds = (root, engine) => { const h = readRec(root, engine).holds; return Array.isArray(h) ? h : []; };
+
+/** 5.1.4, pure: the holds whose test is now on the flaky list (flaky: a matcher), so the train can release them. */
+export function holdsToRelease({ holds = [], flaky = () => false } = {}) {
+  return (Array.isArray(holds) ? holds : []).filter((h) => flaky(h?.test));
 }
 
 /** H-22: can these failed tests run by name here? { ok, why }. probeOn: the land script lands nothing when told so. */

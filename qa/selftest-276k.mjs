@@ -186,6 +186,7 @@ console.log(JSON.stringify({ claimed: c.ok, locked: lock.status('task:T-040').lo
   await guard('276k supervise: the chain-breaker starts first on its routed model; a full rig holds builders with the Line Producer\'s reason; report/off change nothing', async () => {
     // The chain-breaker last on the board: only the Line Producer's order puts it first.
     const { S, env } = studio('sup', { ...board, tasks: [...board.tasks.filter((t) => t.id !== 'T-010'), board.tasks[0]] });
+    node(S, env, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest']); // the supervisor starts on its own only with auto-start on
     const body = (lineEnv) => `${lp}
 const sup = await import('../harness/supervisor.mjs');
 await lp.lineProducerPass({ env: { ...process.env, ...${JSON.stringify(lineEnv)} } });

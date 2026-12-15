@@ -1391,6 +1391,8 @@ export function trainDeps(busyMod, { forDone = false } = {}) {
       return t?.error ? { ok: false, message: t.message } : t ? { ok: true, target: t } : { ok: false, message: `${lane.task} is not on the board` };
     },
     handBack: (lane, note, o = {}) => pauseTask(lane.task, lane.agent, note, { force: true, handBackCause: o.cause }),
+    // Two-phase landing (harness/two-phase.mjs): a lane reverted after a red post-land check goes back to the backlog with its note.
+    reopen: (task, note) => reopenTask(task, note, 'train'),
     board: () => parseNextQueue(),
     stopped: () => { const s = readStop(); return s ? `by ${s.by}${s.reason ? `: ${s.reason}` : ''}` : null; },
     taskStates: () => { const q = parseNextQueue(); return { open: new Set([...q.inProgress, ...q.backlog].map((t) => t.id)), done: new Set(q.done.map((t) => t.id)) }; },
@@ -2000,7 +2002,7 @@ async function logTaskDecision({ action, subject, by, dg = null, why = '', evide
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const help = await import('./task-usage.mjs');
-  if (help.wantsHelp(process.argv.slice(2))) {
+  if (help.wantsHelp(process.argv.slice(2)) && process.argv[2] !== 'add') { // add prints its own help (in its handler)
     const first = process.argv.slice(2).find((a) => !a.startsWith('-'));
     console.log(help.usageFor(first || ''));
     process.exit(0);
@@ -3016,61 +3018,60 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
 
   if (cmd === 'add') {
+    const argvAdd = process.argv.slice(2);
+    const { addCliHelpers } = await import('./task-extra.mjs');
+    const { asJson, refuse } = addCliHelpers(argvAdd); // --help prints and exits; --json: a refusal also prints one JSON line
     const title = [...flags._.slice(1), ...['start', 'claim', 'vision-fix'].filter((k) => typeof flags[k] === 'string').map((k) => flags[k])].join(' ');
     if (flags.kind !== undefined) {
-      if (flags.kind !== 'outside') { console.error(`Unknown --kind "${flags.kind}": the one kind is outside (work done outside the harness, docs/OUTSIDE-WORK.md).`); process.exit(1); }
-      process.exit(await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask }));
+      if (flags.kind !== 'outside') refuse(`Unknown --kind "${flags.kind}": the one kind is outside (work done outside the harness, docs/OUTSIDE-WORK.md).`);
+      const oc = await (await import('./outside.mjs')).addOutsideCli(flags, title, { addTask });
+      if (oc && asJson) console.log(JSON.stringify({ queued: false, reason: `--kind outside refused (exit ${oc}): the reason is on stderr` }));
+      process.exit(oc);
     }
     if (!title) {
-      console.error('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--done-when "<command: exit 0 = done>" (stored; enforced at landing unless STUDIO_DONE_GATE=off)] [--start --agent <you>]\nOne complete example per task type:\n' + ADD_EXAMPLES.map((x) => `  npm run task -- add ${x}`).join('\n'));
-      process.exit(1);
+      refuse('Usage: node harness/task.mjs add "<Task Title>" [--role builder] [--priority P1] [--type bug|chore|study|research|balance|fun|playtest|review|docs] [--size 1-5] [--caused-by T-012] [--phase 1|2|3 --serves pillar:<name>|layer:<id>] [--part sim|renderer|both] [--lane <folder>] [--paths a.js,b.js] [--after T-011] [--track web|engine:<name> [--branch <engine branch>] [--scope "…"] [--visual-check] [--refs a.jpg,b.jpg]] [--prototype | --infra] [--origin dev|agent] [--asked "<the dev\'s words>"] [--mechanic] [--tricks 1-6] [--canary "<why it is impossible>"] [--vision-fix --serves pillar:<name> --why "<what is broken on screen>"] [--done-when "<command: exit 0 = done>" (stored; enforced at landing unless STUDIO_DONE_GATE=off)] [--start --agent <you>]\nOne complete example per task type:\n' + ADD_EXAMPLES.map((x) => `  npm run task -- add ${x}`).join('\n'));
     }
-    const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k));
+    const unknown = Object.keys(flags).filter((k) => k !== '_' && !ADD_FLAGS.has(k) && !['json', 'help'].includes(k));
     if (unknown.length) {
       const { closestSetting } = await import('./env-reload.mjs');
       const near = (k) => { const c = closestSetting(k, [...ADD_FLAGS]); return c ? ` (did you mean --${c}?)` : ''; };
-      console.error(`Not queued. Unknown option${unknown.length > 1 ? 's' : ''} for task add: ${unknown.map((k) => `--${k}${near(k)}`).join(', ')}. Nothing is silently dropped: see npm run task -- add --help.`);
-      process.exit(1);
+      refuse(`Not queued. Unknown option${unknown.length > 1 ? 's' : ''} for task add: ${unknown.map((k) => `--${k}${near(k)}`).join(', ')}. Nothing is silently dropped: see npm run task -- add --help.`);
     }
     const doneWhen = typeof flags['done-when'] === 'string' ? flags['done-when'].trim() : '';
-    if (flags['done-when'] !== undefined && !doneWhen) { console.error('Not queued. --done-when takes a command that exits 0 when the task is done: --done-when "<command>".'); process.exit(1); }
+    if (flags['done-when'] !== undefined && !doneWhen) refuse('Not queued. --done-when takes a command that exits 0 when the task is done: --done-when "<command>".');
     const addNote = typeof flags.note === 'string' ? flags.note.trim() : '';
-    if (flags.note !== undefined && addNote.length < 3) { console.error('Not queued. --note takes the first note of the task, 3+ characters: --note "<what the builder should know>".'); process.exit(1); }
+    if (flags.note !== undefined && addNote.length < 3) refuse('Not queued. --note takes the first note of the task, 3+ characters: --note "<what the builder should know>".');
     const noteBy = typeof flags.agent === 'string' ? flags.agent : actor();
     const noteNo = addNote ? (await import('./conductor.mjs')).noteRefusal({ by: noteBy }) : '';
-    if (noteNo) { console.error(`Not queued. --note: ${noteNo}`); process.exit(1); }
+    if (noteNo) refuse(`Not queued. --note: ${noteNo}`);
     const type = typeof flags.type === 'string' ? flags.type.toLowerCase() : '';
     if (type && !['bug', 'chore', 'study', 'research', 'balance', 'fun', 'playtest', 'review', 'docs', 'system'].includes(type)) {
-      console.error(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs or system.`);
-      process.exit(1);
+      refuse(`Unknown --type "${flags.type}". Use bug, chore, study, research, balance, fun, playtest, review, docs or system.`);
     }
     const prefix = type && !title.toLowerCase().startsWith(type) ? `${type[0].toUpperCase()}${type.slice(1)}: ` : '';
     const size = flags.size !== undefined ? Number(flags.size) : null;
     if (size !== null && !(size >= 1 && size <= 5)) {
-      console.error('--size is how hard the task is, 1 (trivial) to 5 (big).');
-      process.exit(1);
+      refuse('--size is how hard the task is, 1 (trivial) to 5 (big).');
     }
     const causedBy = typeof flags['caused-by'] === 'string' ? flags['caused-by'] : null;
     if (flags.part !== undefined && !['sim', 'renderer', 'both'].includes(flags.part)) {
-      console.error('--part is which part of the game it touches: sim (rules and state), renderer (what is drawn and shown) or both. Renderer work closes with screenshots someone else checked; renderer bugs with a browser regression.');
-      process.exit(1);
+      refuse('--part is which part of the game it touches: sim (rules and state), renderer (what is drawn and shown) or both. Renderer work closes with screenshots someone else checked; renderer bugs with a browser regression.');
     }
     const startFor = flags.start || flags.claim ? whoAmI(flags) : null;
     if ((flags.start || flags.claim) && !startFor) {
-      console.error('--start needs --agent <unique-name> (or STUDIO_LOCK_OWNER): the task is claimed for that agent as it is queued.');
-      process.exit(1);
+      refuse('--start needs --agent <unique-name> (or STUDIO_LOCK_OWNER): the task is claimed for that agent as it is queued.');
     }
     // --anchors A1,A2.F1 cites the anchor spec (studio/references/anchors.json, harness/anchors.mjs); an unknown id is refused.
     const anchorIds = (() => {
       if (typeof flags.anchors !== 'string' || !flags.anchors.trim()) return [];
       const v = validateAnchorIds(flags.anchors);
-      if (!v.ok) { console.error(`--anchors: ${[...v.unknown.map((id) => `no anchor ${id} in studio/references/anchors.json (node harness/anchors.mjs list)`), ...v.problems].join('; ')}. Nothing was queued.`); process.exit(1); }
+      if (!v.ok) refuse(`--anchors: ${[...v.unknown.map((id) => `no anchor ${id} in studio/references/anchors.json (node harness/anchors.mjs list)`), ...v.problems].join('; ')}. Nothing was queued.`);
       return v.ids;
     })();
     if (!anchorIds.length && (flags.role || 'builder') === 'builder' && !type && readAnchors().length) console.error('note: this studio has an anchor spec (node harness/anchors.mjs list) and this task cites none (--anchors A1,…); its done check records no anchor verdict.');
     if (typeof flags.refs === 'string') {
       const bad = flags.refs.split(',').map((x) => x.trim()).filter((x) => /^[a-z][a-z0-9+.-]*:\/\//i.test(x));
-      if (bad.length) { console.error(`--refs takes local paths to reference photos the studio provides (a file, or the assets reference folder), not links: ${bad.join(', ')}. The harness never downloads photos; save it under assets/reference/ first.`); process.exit(1); }
+      if (bad.length) refuse(`--refs takes local paths to reference photos the studio provides (a file, or the assets reference folder), not links: ${bad.join(', ')}. The harness never downloads photos; save it under assets/reference/ first.`);
     }
     // --scope is the files a task expects to touch (harness/plan-waves.mjs reads it); --visual-check and --refs are an engine pass's.
     if ((flags['visual-check'] || typeof flags.refs === 'string') && !/^engine:[a-z][a-z0-9-]{1,30}$/.test(String(flags.track || ''))) console.error('note: --visual-check and --refs belong to an engine pass (--track engine:<name>); recorded in the task\'s meta only.');
@@ -3078,12 +3079,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // (harness/canary.mjs), never in the task's meta, the brief or NEXT.md.
     const canaryWhy = typeof flags.canary === 'string' ? flags.canary.trim() : '';
     if (flags.canary !== undefined && canaryWhy.length < 10) {
-      console.error('--canary takes the reason the task is impossible, 10+ characters: --canary "what contradicts what".');
-      process.exit(1);
+      refuse('--canary takes the reason the task is impossible, 10+ characters: --canary "what contradicts what".');
     }
     if (canaryWhy && !isDecider(typeof flags.agent === 'string' ? flags.agent : actor(), process.env)) {
-      console.error('Only the Producer, Director, planner or a person adds a canary task: --agent <name>.');
-      process.exit(1);
+      refuse('Only the Producer, Director, planner or a person adds a canary task: --agent <name>.');
     }
     // 3.00 (b): a child of a split (--split-of) takes its parent's priority, track and lane unless it sets them.
     // A planner session pinned to a split task files parts of the task it splits; naming the planner's own task means that task.
@@ -3106,7 +3105,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const roleFlag = flags.role || 'builder'; const tuned = (await import('./task-tune.mjs')).tuneMeta(flags);
     if (roleFlag === 'engine-porter' && typeof flags.track !== 'string') {
       const dt = defaultEngineTrack(mainRoot());
-      if (dt.error) { console.error(`Not queued. ${dt.error}.`); process.exit(1); }
+      if (dt.error) refuse(`Not queued. ${dt.error}.`);
       if (dt.track) flags.track = dt.track;
       if (dt.track) console.log(`--track not given: an engine-porter task goes on ${dt.track}, the studio's only engine.`);
     }
@@ -3143,20 +3142,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (flags['vision-fix'] !== undefined) {
       const vAgent = typeof flags.agent === 'string' ? flags.agent : actor();
       const may = await mayFileVisionFix({ agent: vAgent, env: process.env, root: mainRoot() });
-      if (!may.ok) { console.error(`Not queued. --vision-fix refused: ${may.why}.`); process.exit(1); }
-      if (!/^pillar:\s*\S/i.test(String(flags.serves || ''))) { console.error('Not queued. --vision-fix needs --serves pillar:<name>: the pillar that is broken.'); process.exit(1); }
-      if (typeof flags.why !== 'string' || flags.why.trim().length < 10) { console.error('Not queued. --vision-fix needs --why "<what is broken on screen>" (10+ characters).'); process.exit(1); }
+      if (!may.ok) refuse(`Not queued. --vision-fix refused: ${may.why}.`);
+      if (!/^pillar:\s*\S/i.test(String(flags.serves || ''))) refuse('Not queued. --vision-fix needs --serves pillar:<name>: the pillar that is broken.');
+      if (typeof flags.why !== 'string' || flags.why.trim().length < 10) refuse('Not queued. --vision-fix needs --why "<what is broken on screen>" (10+ characters).');
     }
-    if (tuned.error) { console.error(`Not queued. ${tuned.error}.`); process.exit(1); } // 3.51 (e): --effort, --model
+    if (tuned.error) refuse(`Not queued. ${tuned.error}.`); // 3.51 (e): --effort, --model
     if (typeof flags.after === 'string') {
       const bad = unknownAfter(flags.after.split(/[,\s]+/).filter(Boolean));
-      if (bad) { console.error(`Not queued. ${bad}`); process.exit(1); }
+      if (bad) refuse(`Not queued. ${bad}`);
     }
     // 2.98 (c): --checklist-file <file>: the task's checklist, one item a line (read before anything is queued).
     let listItems = [];
     if (flags['checklist-file'] !== undefined) {
-      try { listItems = readItemsFile(String(flags['checklist-file'])); } catch (err) { console.error(`Not queued. --checklist-file: ${err.code === 'ENOENT' ? 'no such file' : err.message} (${flags['checklist-file']}).`); process.exit(1); }
-      if (!listItems.length) { console.error(`Not queued. --checklist-file ${flags['checklist-file']} has no items (one a line).`); process.exit(1); }
+      try { listItems = readItemsFile(String(flags['checklist-file'])); } catch (err) { refuse(`Not queued. --checklist-file: ${err.code === 'ENOENT' ? 'no such file' : err.message} (${flags['checklist-file']}).`); }
+      if (!listItems.length) refuse(`Not queued. --checklist-file ${flags['checklist-file']} has no items (one a line).`);
     }
     const created = addTask({
       title: `${prefix}${title}`,
@@ -3195,7 +3194,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       },
     });
     if (created.proposed) { console.log(`Proposed ${created.id} (not on the live queue yet): ${created.message}`); process.exit(0); }
-    if (created.error) { console.error(`Not queued. ${created.message}`); process.exit(1); }
+    if (created.error) refuse(`Not queued. ${created.message}`);
     if (listItems.length && created.id && !created.duplicate) console.error(changeChecklist(created.id, 'add', listItems, { by: typeof flags.agent === 'string' ? flags.agent : actor() }).message);
     if (addNote && created.id && !created.duplicate) {
       const nr = (await import('./conductor.mjs')).addConductorNote(created.id, addNote, { by: noteBy });

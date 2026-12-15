@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "grading": "Frontier terms (owner decision 4, 2026-12-15): the harness must reach the right next step from recorded facts with 0 human commands and at most 1 wasted round. The replay stops at the first run history never made; whether lanes then land is left to the real T6 train.",
+ "clock": "Owner decision 5: a by-name proof is charged its recorded per-kind duration (durations.json unity[0] 112.7 s for the target alone, unity[1] 115.5 s for one lane alone). Runs history made are charged their own recorded minutes.",
+ "inputs": "truth.json production.cfg is the studio's config as the owner left it on the base this branch is cut from (engines.unity.targetRed \"past\", overseerWindowMin 5), with the flaky list as it stood at the train's first red (the AircraftClearance test was added to it at 10:06:48Z, row kra56, and is left out). production.state.quarantineAck false is the recorded .studio/engine/unity-quarantine-ack.json (honoured false, 2026-12-13T15:32:25Z): the land script did not honour a quarantine.",
+ "scaffold": "None in truth.json. The throwaway studio used to read a stored quarantine back (frozen/studio) is scaffold.",
+ "case": "B1",
+ "recorded": {
+  "events.jsonl": ".studio/events.jsonl rows naming train 20261213-073604-45804, verbatim (32)",
+  "decisions.jsonl": ".studio/decisions.jsonl row D-mxlliwz227ff, verbatim",
+  "durations.json": ".studio/engine/durations.json, verbatim",
+  "truth.json": "built from those rows; every fact carries its event ids"
+ },
+ "whatHappened": "Land of 12 lanes ended at its first failures (3 tests: one owned by T-1702, one by T-1572, one by no lane). The harness chose a retry, which STUDIO_EARLY_RED turned into a complete run; 13.9 min in, the outside agent ran `train decide --hold T-1572,T-1702 --restart` and two `train dequeue`. Nothing landed. First failed test to that decision: 31.2 min.",
+ "limits": "The owner proofs never ran, so 'both lanes ejected, the rest land' cannot be replayed. The case passes when the first step after the owners are known is a by-name run of an owner's lane alone, with no retry before it. One proof is charged (1.93 min); two proofs one after another would be 3.86 virtual minutes, which the record cannot confirm or deny.",
+ "baseline380": "land, owners, retry, then the record ends (the run was cut short): 1 wasted round, 13.9 virtual minutes, no decision."
+}

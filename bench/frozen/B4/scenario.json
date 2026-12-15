@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "recorded": {
+    "from": "C:/Users/HatchTag/studio-hatchfield at main 4c26c80f, read 2026-12-15",
+    "mode-events.jsonl": ".studio/events.jsonl: the mode.autostart_off row (2026-12-13T07:10:56Z) and the studio.winddown row (2026-12-13T10:04:58Z), verbatim",
+    "starts-0929.jsonl": ".studio/events.jsonl: the agent.session.start and model.routed rows of 2026-12-13T09:29..09:36Z, verbatim (7 builders and 1 director started with auto-start off)",
+    "budget.json": "studio/budget.json, verbatim",
+    "claudeWeekPct": "102.9, from the studio.winddown row's meta.pct",
+    "vertex": "the studio's .env names VERTEX_API_KEY and VERTEX_PROJECT_ID (names read, values never), so the supervisor's Vertex path was open"
+  },
+  "scaffold": "The board (bench/frozen/studio, the harness's own qa/fixtures/studio at 4054a779) and the three queued builder tasks are scaffolding to give the pass something to start; they are not records. The .env values and the aider stub are placeholders, not credentials.",
+  "tasks": ["Bench scaffold task one", "Bench scaffold task two", "Bench scaffold task three"],
+  "usage": { "tool": "claude", "ts": "2026-12-12T00:00:00.000Z", "tokens": 205800000 },
+  "cases": {
+    "B4a": { "now": "2026-12-13T09:29:04.502Z", "autostart": false, "vertex": true, "winddownFromEvent": false, "extraTools": {} },
+    "B4b": { "now": "2026-12-13T10:05:00.000Z", "autostart": true, "vertex": true, "winddownFromEvent": true, "extraTools": {} },
+    "B4c": { "now": "2026-12-13T09:29:04.502Z", "autostart": true, "vertex": false, "winddownFromEvent": false, "extraTools": { "codex": { "weeklyTokens": 200000000, "resetDay": "tue", "resetHour": 9, "target": 1 } }, "order": ["claude", "codex"], "note": "B4c is the spec's constructed variant (3.6), not a recorded pass: claude at its recorded 102.9%, a second tool with no use this week." }
+  }
+}

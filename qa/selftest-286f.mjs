@@ -216,6 +216,7 @@ console.log(JSON.stringify({ n1, low: low.map((e) => e.msg), stop, go, off }));`
     if (!fs.existsSync(path.join(dir, '.git'))) { gd('init', '-q', '-b', 'main'); gd('add', '-A'); gd('commit', '-qm', 'studio', '--no-verify'); }
     const senv = { TZ: 'UTC', STUDIO_QUOTA_PROBE: 'off', STUDIO_CLAUDE_PROBE_CMD: 'node -e "process.exit(3)"', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_AUTO_FINISH: 'off', STUDIO_POST_BROWSER_PLAY: 'off', STUDIO_LAUNCH_LOCK_SEC: '1', STUDIO_RND_TOOL: 'claude', STUDIO_TOOL_CLAUDE_CMD: 'node -e 0' };
     run(dir, 'node harness/mode.mjs set fast --by selftest', senv);
+    run(dir, 'node harness/mode.mjs autostart on --by selftest', senv); // the supervisor starts on its own only with auto-start on
     run(dir, 'node harness/budget.mjs order claude', senv);
     for (const t of ['Polish the dock labels', 'Polish the pier labels']) run(dir, `node harness/task.mjs add "${t}" --role rnd --priority P0`, senv);
     const dh = (f) => JSON.stringify(pathToFileURL(path.join(dir, 'harness', f)).href);

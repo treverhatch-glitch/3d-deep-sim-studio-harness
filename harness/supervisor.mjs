@@ -507,23 +507,7 @@ export async function supervise(opts, state, now = Date.now()) {
       if (qd.asked) why.push(`queue below its depth target (${qd.ready.length} ready, target ${qd.target}): the Producer was asked`);
     } catch { /* a nudge, never a crash */ }
   }
-    // The upgrade watch (harness/upgrade-watch.mjs), every STUDIO_UPGRADE_WATCH_MIN (60) minutes.
-  if (!opts.watcher) {
-    try {
-      const uw = await import('./upgrade-watch.mjs');
-      const w = await uw.supervisorWatch({ now, dryRun: opts.dryRun });
-      if (w?.line) why.push(w.line);
-    } catch { /* a watch, never a crash */ }
-  }
-    // The janitor's stale-lane proposals (a dry run, never deletes) and the lane disk report, at most every STUDIO_JANITOR_LANES_MIN
-    // (360) minutes, in a detached child (harness/lane-disk.mjs).
-  if (!opts.watcher) {
-    try { await (await import('./lane-disk.mjs')).lanesPass({ now, inline: Boolean(opts.deps?.lanesInline) }); } catch { /* a report, never a crash */ }
-    try { await (await import('./lane-disk.mjs')).shortPass({ now }); } catch { /* off unless disk.pruneUnderGb is set */ }
-    // 2.86 (f): engine worktrees whose branch landed or whose task is done or dropped go (harness/engine-clean.mjs laneRemoval),
-    // every 30 minutes in a detached child.
-    try { (await import('./engine-clean.mjs')).engineLanesPass({ now }); } catch { /* a cleanup, never a crash */ }
-  }
+  await housekeepingPasses(opts, now, why);
   // A short planning session (producer, director, line-producer) doesn't take a builder slot: it is left out of the count the pace's
   // cap is held against. It still obeys its own per-role cap and the RAM limit, which counts every session.
   let room = builderRoom(ramCap.cap, live);
@@ -718,6 +702,7 @@ export async function supervise(opts, state, now = Date.now()) {
       why.push(`asked ${preferred} whether it is really out: ${probeTool(preferred).why}`);
     }
     let tool = custom ? undefined : pickTool(preferred, now);
+    if (tool) tool = gatedTool(preferred, { picked: tool, now, rows: st }); // over its week's line: passed over like out of quota
     // A role run by its own command (STUDIO_<ROLE>_CMD) whose limit line named no tool is marked per program (custom:<program>): wait
     // for that reset too, without holding other commands.
     const customOut = custom ? exhaustedUntil(customKey(custom) || 'custom', now) : null;
@@ -784,6 +769,9 @@ export async function supervise(opts, state, now = Date.now()) {
       why.push(`${taskId} already has an agent`);
       continue;
     }
+    // The start gate (start-gate.mjs), before the launch lock: a start it denies is skipped here.
+    const gs = launchGate({ role: g.role, vx, kind, lr, tool, agent, now, st });
+    if (gs) { why.push(`${taskId}: not started: ${gs.reason}`); if (gs.stop) break; continue; }
     const { claim: claimLaunch } = await import('./lock.mjs');
     const launch = claimLaunch(`launch:${taskId}`, agent, Number(process.env.STUDIO_LAUNCH_LOCK_SEC || 120));
     if (launch && launch.ok === false) {
@@ -912,7 +900,8 @@ async function sessionCapNow(configured) {
     const root = await h.heavyRoot();
     // 3.41 (c) STUDIO_RIG_LIVE: what a running Play Mode land run still grows by counts too (heavy-jobs.mjs playGrowGb).
     const landGrowGb = hb.rigLive() ? (await import('./heavy-jobs.mjs')).playGrowGb(root) : 0;
-    return hb.sessionCap({ configured, profile: hb.machineProfile(root), holders: h.heavyHolders(root), root: REPO_ROOT, heavyRoot: root, landGrowGb });
+    const cap = hb.sessionCap({ configured, profile: hb.machineProfile(root), holders: h.heavyHolders(root), root: REPO_ROOT, heavyRoot: root, landGrowGb });
+    return await headroomCap(cap);
   } catch { return { cap: configured, why: '' }; }
 }
 
@@ -922,6 +911,7 @@ export { ramCheck } from './ram.mjs';
 import { ramCheck } from './ram.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { flagOf, num, parseUntil as parseWhen } from './helpers.mjs';
+import { gatedTool, launchGate, headroomCap, housekeepingPasses } from './supervisor-extra.mjs';
 
 /** Says so once per pass, as an event at most every 15 minutes while it stays low. */
 function ramNote(ram, now) {

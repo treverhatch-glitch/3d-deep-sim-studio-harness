@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
+import { runCompiled } from './compile-residue.mjs';
 import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { engineTarget, engineFiles, ENGINE_NAME_RE } from './engine-tracks.mjs';
@@ -867,7 +868,8 @@ function mapFilterOf(m, p) {
 
 /**
  * engines.<x>.play.focus = { map, smoke, join (";": the Unity Test Framework's separator), ignore, skip, view, unmatched }, or
- * null (not set or unusable). view: regexes of view-only files, they select the smoke. unmatched: "full" (default) or "smoke".
+ * null (not set or unusable). view: regexes of view-only files, they select the smoke. unmatched: "smoke" (default: a path
+ * no map entry takes runs the smoke filter, and is recorded so the map gets filled) or "full".
  */
 export function playFocusConfig(cfg = {}) {
   const f = cfg?.play && typeof cfg.play === 'object' ? cfg.play.focus : null;
@@ -876,8 +878,8 @@ export function playFocusConfig(cfg = {}) {
   // play.focus.skip: paths that need no Play Mode run; a config with only skip is usable.
   const skip = ignoreList(f.skip);
   const view = ignoreList(f.view);
-  const unmatched = f.unmatched === 'smoke' ? 'smoke' : 'full';
-  if (!map.length && !skip.length && !view.length && unmatched === 'full') return null;
+  const unmatched = f.unmatched === 'full' ? 'full' : 'smoke';
+  if (!map.length && !skip.length && !view.length && f.unmatched !== 'smoke') return null;
   return { map, smoke: typeof f.smoke === 'string' ? f.smoke.trim() : '', join: typeof f.join === 'string' && f.join ? f.join : ';', ignore: ignoreList(f.ignore), skip, view, unmatched };
 }
 
@@ -1786,7 +1788,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       for (let a = 0; ; a += 1) {
         let smp = null;
         // 3.10 (k): a hung run is ended and run once more; hung again, it is not judged (harness/hang.mjs).
-        const r = retryHung(() => runLimitedSync(command, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: runEnv }), { root, engine, step: `rules ${label}`, shard, train: id, log });
+        const r = runCompiled(command, runEnv, { workDir: dir, log }, (cmd, cenv) => retryHung(() => runLimitedSync(cmd, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: cenv }), { root, engine, step: `rules ${label}`, shard, train: id, log }));
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
         if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
         if (r.cancelled) return { r, text, smp, notJudged: 'the train was cancelled' };

@@ -25,6 +25,7 @@ import { infraAbort } from './engine-proof.mjs';
 import { landWaitMin } from './engine-ram.mjs';
 import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePath, expectedMinutes } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
+import { isStalled, stalledOutcome, echoOf, quarantineOf } from './gate-extra.mjs';
 import { failingTests, failedLine } from './test-names.mjs';
 import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
@@ -406,7 +407,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // The land command may write its stages' results there (landStages).
   const stageFile = path.join(REPO_ROOT, '.studio', 'gates', `${engine}-land-stages${gs}.json`);
   try { fs.mkdirSync(path.dirname(stageFile), { recursive: true }); fs.rmSync(stageFile, { force: true }); } catch { /* an old file is only ever read after a run that wrote it again */ }
-  const tuneEnv = { STUDIO_ENGINE: engine, STUDIO_ENGINE_TUNE: JSON.stringify(tune || {}), STUDIO_ENGINE_TUNE_FILE: tunePath(REPO_ROOT, engine), STUDIO_ENGINE_FLAGS: flags.join(' '), STUDIO_LAND_RESULT: stageFile };
+  const tuneEnv = { STUDIO_ENGINE: engine, STUDIO_ENGINE_TUNE: JSON.stringify({ ...(tune || {}), ...(landMeta?.hints ? { run: landMeta.hints } : {}) }), STUDIO_ENGINE_TUNE_FILE: tunePath(REPO_ROOT, engine), STUDIO_ENGINE_FLAGS: flags.join(' '), STUDIO_LAND_RESULT: stageFile };
   // Edit Mode assemblies still to run after the .NET tests (harness/unity.mjs editModePlan; "SKIP": none); none on a
   // full run (STUDIO_LAND_FULL=1). The owner may set the arguments (engines.unity.editModeArgs, e.g. `-testCategory "!Slow"`).
   // 2.85 (B-137): nor on the compile check, which runs no test.
@@ -499,6 +500,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     infra = null;
     m = { status: 'red', why: stormHit ? `ended early: ${hung.fails} tests failed in ${hung.minutes} minutes (storm, engines.${engine}.play.storm); the land command was ended` : `ended at the first failure: ${hung.test} failed at minute ${hung.minutes} (STUDIO_EARLY_RED, engines.${engine}.play.early); the land command was ended and other failures may exist` };
     log(`[unity-gate] ${L} land: ${m.why}`);
+  } else if (isStalled(hung)) { ({ infra, m } = stalledOutcome({ hung, engine, L, task, landMeta, env, words: WORDS['not-run'] }));
   } else if (hung) {
     infra = null;
     m = { status: 'red', why: `hung: ${hung.test ? `${hung.test} was` : `"${hung.lastLine}"`} ${hung.rule === 'test' ? 'the test running' : 'unchanged'} for ${hung.minutes} min (engines.${engine}.play.watch); the land command was ended` };
@@ -539,8 +541,8 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 3.20: the failures that ran out of time (engines.<x>.timeoutPatterns), or the stage report's "timeouts".
   const timeouts = failures.length && !hung ? [...new Set([...engineTimeouts(`${text}\n${resultsText}`, failures, timeoutPatternsOf(cfg)), ...(() => { try { const j = JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, '')); return Array.isArray(j?.timeouts) ? j.timeouts.filter((x) => failures.includes(x)) : []; } catch { return []; } })()])].sort() : [];
   // 3.20: a run told STUDIO_QUARANTINE says it left those tests out: "[quarantine] honoured", or "quarantine": true in its report.
-  const quarantineAck = Boolean(env.STUDIO_QUARANTINE) && (/^\[quarantine\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.quarantine === true; } catch { return false; } })());
-  const quarantineWhy = Boolean(env.STUDIO_QUARANTINE) && !quarantineAck ? (/^\[quarantine\]\s+not honoured:?[ \t]*(.*)$/m.exec(text)?.[1] || '').trim().slice(0, 300) : '';
+  if (!only) echoOf(hroot, engine, text);
+  const { quarantineAck, quarantineWhy } = quarantineOf(env, text, stageFile);
   return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(ram ? { ram } : {}), ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(speed ? { speed } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(stormHit ? { storm: stormHit } : earlyHit ? { early: earlyHit } : hung ? { hung: { test: hung.test || null, rule: hung.rule, minutes: hung.minutes } } : {}), ...(failures.length ? { failures } : {}), ...(Object.keys(fp).length ? { failurePaths: fp } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
 
   function finish(res) {

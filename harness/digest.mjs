@@ -159,7 +159,40 @@ export function sessionCostLines(ev, now = Date.now()) {
   const byRole = {};
   for (const e of ends) if (Number.isFinite(e.meta?.firstCall?.total)) (byRole[e.meta.role || 'unknown'] ||= []).push(e.meta.firstCall.total);
   const roles = Object.entries(byRole).map(([r, xs]) => `${r} ${Math.round(median(xs))}`);
-  return [...(costs.length && done.size ? [`$ per finished task, 7 days: $${(costs.reduce((a, b) => a + b, 0) / done.size).toFixed(2)} (${done.size} done)`] : []), ...(roles.length ? [`start-up tokens (first call), median by role: ${roles.join(', ')}`] : [])];
+  const d0 = new Date(now);
+  d0.setHours(0, 0, 0, 0);
+  const d1 = new Date(d0);
+  d1.setDate(d1.getDate() + 1);
+  const day = costPerLandedPoint({ events: ev, sizeOf: sizeMapOf(ev), dayStart: d0.getTime(), dayEnd: d1.getTime() });
+  const perPointLine = day.perPoint === null
+    ? '$ per landed point: MISSING TELEMETRY (no sized task finished today)'
+    : `$ per landed point, today: $${day.perPoint.toFixed(2)} ($${day.usd.toFixed(2)} over ${day.points} point`
+      + `${day.points === 1 ? '' : 's'})`;
+  const perTask = costs.length && done.size
+    ? [`$ per finished task, 7 days: $${(costs.reduce((a, b) => a + b, 0) / done.size).toFixed(2)} (${done.size} done)`] : [];
+  // no session cost today: no line (nothing to divide)
+  return [...perTask, ...(roles.length ? [`start-up tokens (first call), median by role: ${roles.join(', ')}`] : []),
+    ...(day.usd > 0 ? [perPointLine] : [])];
+}
+
+/** A task's size points from its task.added meta.size (as harness/focus.mjs reads it): sizeOf(id) -> number | null. */
+export function sizeMapOf(events = []) {
+  const m = new Map();
+  for (const e of events) if (e.type === 'task.added' && e.task && Number(e.meta?.size) > 0) m.set(e.task, Number(e.meta.size));
+  return (t) => m.get(t) ?? null;
+}
+
+/**
+ * $ per landed point over [dayStart, dayEnd): the session costs (agent.session.end meta.costUsd) divided by the summed size
+ * points of the distinct tasks with a task.done in the day and a known size. { usd, points, perPoint } (perPoint null at 0 points).
+ */
+export function costPerLandedPoint({ events = [], sizeOf = () => null, dayStart, dayEnd }) {
+  const inDay = (e) => { const t = Date.parse(e.ts) || 0; return t >= dayStart && t < dayEnd; };
+  const usd = events.filter((e) => e.type === 'agent.session.end' && inDay(e)).map((e) => e.meta?.costUsd)
+    .filter((c) => typeof c === 'number' && Number.isFinite(c)).reduce((a, b) => a + b, 0);
+  const done = [...new Set(events.filter((e) => e.type === 'task.done' && e.task && inDay(e)).map((e) => e.task))];
+  const points = done.reduce((a, t) => { const s = Number(sizeOf(t)); return Number.isFinite(s) && s > 0 ? a + s : a; }, 0);
+  return { usd, points, perPoint: points ? usd / points : null };
 }
 
 /** The digest's text (markdown) and its parts. */

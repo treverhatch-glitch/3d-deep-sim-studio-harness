@@ -149,6 +149,8 @@ const deps = { sessions: () => [], startAgent: (o) => { starts.push(o.agent); re
 const r = await supervise({ watcher: true, dryRun: true, prefix: 'ram${mb}-', deps }, { startedAt: Date.now(), names: [] });
 console.log(JSON.stringify({ started: r.started, why: r.why, starts, events: readRecentEvents(500).filter((e) => e.type === 'supervisor.ram_low').length }));`, { STUDIO_TEST_FREEMEM_MB: String(mb), STUDIO_AGENT_TOOL: '', STUDIO_BUILDER_TOOL: '', STUDIO_BUILDER_CMD: '', STUDIO_AGENT_CMD: '' });
       run(dir, 'node harness/task.mjs add "Build the memory floor probe" --role builder', base);
+      // The supervisor starts sessions on its own only with auto-start on (harness/start-gate.mjs binds it), so this studio turns it on.
+      run(dir, 'node harness/mode.mjs autostart on --by tester', base);
       const low = sup(1024);
       const low2 = sup(1024);
       const high = sup(16384);

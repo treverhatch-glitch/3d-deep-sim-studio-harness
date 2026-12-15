@@ -1,0 +1,230 @@
+{
+ "schema": 1,
+ "note": "Filed by apply-queued-tasks.mjs after the merge; never by a live task add from this work.",
+ "tasks": [
+  {
+   "dedupeKey": "fable-1215:r1",
+   "repo": "G",
+   "title": "R1: RAM and time line per test group",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "the test runner prints one line per group: group name, seconds, RSS GB after it. Acceptance: the harness reads it into `.studio/engine/<engine>-ram-trace.json` (rows `{ group, rssGb }`); `test-recycle.mjs recycleDefaults` then derives K and the cap from it instead of the machine headroom. Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R1).",
+   "existing": "T-1789"
+  },
+  {
+   "dedupeKey": "fable-1215:r2",
+   "repo": "G",
+   "title": "R2: migrate the glb texture extraction to every art folder",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "run the pilot's extraction on each remaining art folder; commit the extracted textures and the slimmed glb files. Acceptance: Play stage peak RAM before and after per folder (the brief estimates -6 to -10 GB). Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R2).",
+   "existing": "T-1794"
+  },
+  {
+   "dedupeKey": "fable-1215:r3",
+   "repo": "G",
+   "title": "R3: DEV proxy mode HATCHFIELD_ART=dev",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "real meshes with textures stripped when the variable is `dev`; the land script sets it for every stage but the FullVisual one. Acceptance: Play peak RAM before and after (estimate -6 to -10 GB more). Depends on: R5. See studio/handoff/GAME-REPO-MANIFEST.md (R3).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r4",
+   "repo": "G",
+   "title": "R4: cut out the JS rules engine (Jint and the pack) after the C# finish",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "remove the Jint package, the pack loader and their tests once T-1878 to T-1885 have landed. Acceptance: editor start seconds and Play RAM before and after. Depends on: T-1878..T-1885. See studio/handoff/GAME-REPO-MANIFEST.md (R4).",
+   "existing": "T-1886"
+  },
+  {
+   "dedupeKey": "fable-1215:r5",
+   "repo": "G",
+   "title": "R5: FullVisual tag, then test-quality graphics",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "tag the about 41 pixel tests plus look, tour and playthrough `FullVisual`; add a test-quality render settings asset (no ray tracing, small shadow atlases, half-size textures) used by every other Play test. Acceptance: Play minutes and peak RAM before and after (estimate -3 to -6 GB and -24 min). Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R5).",
+   "existing": "T-1793 then T-1791"
+  },
+  {
+   "dedupeKey": "fable-1215:r6",
+   "repo": "G",
+   "title": "R6: move the 7 rules-only test groups from the engine to .NET",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "move the groups to the .NET rules tests. Acceptance: minutes of the Play stage before and after. Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R6).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r7",
+   "repo": "G",
+   "title": "R7: old-vs-new parity tests run nightly after the C# cutover",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "move the parity and seam tests to the nightly full run. Acceptance: train minutes before and after. Depends on: R4. See studio/handoff/GAME-REPO-MANIFEST.md (R7).",
+   "existing": "T-1886"
+  },
+  {
+   "dedupeKey": "fable-1215:r8",
+   "repo": "G",
+   "title": "R8: texture streaming on after the textures are extracted",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "turn mipmap streaming on in the quality settings and on the extracted textures. Acceptance: VRAM and texture MB per landing (the harness records deltas once X4 (d) is fed). Depends on: R2. See studio/handoff/GAME-REPO-MANIFEST.md (R8).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r9",
+   "repo": "G",
+   "title": "R9: LOD bias back to 1.0 and LOD1 models for GSE and vehicles, LOD2/3 for people",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "set the LOD bias to 1.0; add the LOD models. Acceptance: triangles and frame ms in the tour before and after. Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R9).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r10",
+   "repo": "G",
+   "title": "R10: wire the crowd LOD",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "connect the crowd LOD to the crowd spawner. Acceptance: frame ms with a full terminal. Depends on: R9. See studio/handoff/GAME-REPO-MANIFEST.md (R10).",
+   "existing": "T-1296 follow-up"
+  },
+  {
+   "dedupeKey": "fable-1215:r11",
+   "repo": "G",
+   "title": "R11: GPU Resident Drawer and GPU occlusion culling",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "turn both on in the render pipeline asset; check instancing on the shared materials. Acceptance: renderer count and frame ms. Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R11).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r12",
+   "repo": "G",
+   "title": "R12: cull landside cars, stop far shadows",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "per-layer cull distances for landside traffic; shadow distance per layer. Acceptance: frame ms landside. Depends on: R14. See studio/handoff/GAME-REPO-MANIFEST.md (R12).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r13",
+   "repo": "G",
+   "title": "R13: lighter shadow budget: area atlas 8192 to 1024, sun shadows 2.5 km to about 1.5 km",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "set the area light atlas to 1024 and the sun shadow distance to about 1.5 km. Acceptance: VRAM (0.3 to 0.5 GB) and 1 to 2 ms. Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R13).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r14",
+   "repo": "G",
+   "title": "R14: frame cap and per-layer cull distances",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "set a frame cap and the per-layer cull distances. Acceptance: GPU load idle and in the tour. Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R14).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:r15",
+   "repo": "G",
+   "title": "R15: vegetation impostors in to about 3.5 km; buildings culled by cell",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "impostor distance and cell culling. Acceptance: triangles at the far camera. Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R15).",
+   "existing": "amends T-1349/T-1350"
+  },
+  {
+   "dedupeKey": "fable-1215:r16",
+   "repo": "G",
+   "title": "R16: procedural grime instead of baked 4K condition atlases",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "a grime shader layer replaces the baked condition atlases. Acceptance: texture MB per hero set (estimate -90%). Depends on: none. See studio/handoff/GAME-REPO-MANIFEST.md (R16).",
+   "existing": "(new)"
+  },
+  {
+   "dedupeKey": "fable-1215:land-contract-echo",
+   "repo": "G",
+   "title": "Land script: print the land-contract echo line",
+   "track": "engine:unity",
+   "priority": "P1",
+   "body": "Apply studio/handoff/land-contract-echo.patch (git apply) to tools/land/land-unity.ps1: one line \"[land-contract] honours v1: <the hints the script reads>\". The harness keeps it and reports every hint the script ignores (npm run features -- doctor)."
+  },
+  {
+   "dedupeKey": "fable-1215:land-warm-editor",
+   "repo": "G",
+   "title": "Land script: use the warm editor when STUDIO_EDITOR_SERVICE is set",
+   "track": "engine:unity",
+   "priority": "P1",
+   "body": "When STUDIO_EDITOR_SERVICE and STUDIO_EDITOR_SERVICE_CLI are set, run the Edit and Play stages through the CLI (request --engine <x> --instance land) instead of starting an editor; then add STUDIO_EDITOR_SERVICE to $LandContractHonours. The harness turns the warm editor on by itself once the echo names it (harness/editor-service.mjs)."
+  },
+  {
+   "dedupeKey": "fable-1215:land-dev-speed",
+   "repo": "G",
+   "title": "Land script and tests: honour STUDIO_DEV_SPEED and the lockstep hints",
+   "track": "engine:unity",
+   "priority": "P1",
+   "body": "Read STUDIO_DEV_SPEED / STUDIO_GAME_SPEED and the lockstep run hint (run.lockstep in the STUDIO_ENGINE_TUNE JSON: tickHz, seed, speed); print \"[game-speed] honoured <n>\"; migrate the real-time waits (studio/handoff/T-1697-game-time-waits.md). Add STUDIO_DEV_SPEED and run.lockstep to $LandContractHonours."
+  },
+  {
+   "dedupeKey": "fable-1215:land-known-red",
+   "repo": "G",
+   "title": "Land script: honour STUDIO_LAND_KNOWN_RED and STUDIO_LAND_VERIFIED",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "Leave the named known-red tests out of the verdict (STUDIO_LAND_KNOWN_RED) and skip the stages a verified tree already passed (STUDIO_LAND_VERIFIED); add both names to $LandContractHonours."
+  },
+  {
+   "dedupeKey": "fable-1215:land-quarantine-focus",
+   "repo": "G",
+   "title": "Land script: honour the quarantine filter in a Play stage that has its own filter",
+   "track": "engine:unity",
+   "priority": "P1",
+   "body": "Today a stage with its own -testFilter prints \"[quarantine] not honoured\". Leave the quarantined names out of the focused filter (drop them from the list the stage passes) and print \"[quarantine] honoured\", so a target red quarantined by the harness (targetRed \"past\") does not fail a focused Play run."
+  },
+  {
+   "dedupeKey": "fable-1215:land-recycle",
+   "repo": "G",
+   "title": "Test runner: recycle the test process on the harness hints",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "Read run.recycle in the STUDIO_ENGINE_TUNE JSON ({ after, rssGb }): restart the editor between test groups after that many groups or over that RSS, keep every group result, resume at the next group; print the per-group RAM line (R1). Add run.recycle to $LandContractHonours."
+  },
+  {
+   "dedupeKey": "fable-1215:land-play-parallel",
+   "repo": "G",
+   "title": "Land script: run the two Play halves at once when run.playParallel is true",
+   "track": "engine:unity",
+   "priority": "P2",
+   "body": "When the harness says the machine has the room (run.playParallel true in the STUDIO_ENGINE_TUNE JSON), start the headless and the graphics halves of Play together; else one after the other as today. Add run.playParallel to $LandContractHonours."
+  },
+  {
+   "dedupeKey": "fable-1215:cartridge-keys",
+   "repo": "G",
+   "title": "Test runner: export per-test keys for the hashed cartridge",
+   "track": "engine:unity",
+   "priority": "P3",
+   "body": "Write, per test, the hashes of its code closure and traced assets (a JSON map test -> { closure: [{path,hash}], assets: [...] }); the harness then records and certifies (harness/play-cartridge.mjs)."
+  },
+  {
+   "dedupeKey": "fable-1215:game-json-c3",
+   "repo": "H",
+   "title": "Owner: apply the studio/game.json proposals of this branch",
+   "track": "studio",
+   "priority": "P1",
+   "body": "studio/handoff/game-json-proposals.json: twoPhase revert auto and postPlay rest, the pre-land playthrough command, play.watch.progress, janitor.caches, play.lockstep. studio/game.json is protected: the owner applies them (or signs the proposal)."
+  },
+  {
+   "dedupeKey": "fable-1215:decision-auto-revert",
+   "repo": "H",
+   "title": "Record the owner decision of 2026-12-13: automatic revert after a red post-land check",
+   "track": "studio",
+   "priority": "P1",
+   "body": "Add to the decision log: \"2026-12-13, Hatch: a lane that is red after landing is reverted automatically (checked by rules and compile first); its task is reopened\" (harness/two-phase.mjs revert auto)."
+  }
+ ]
+}

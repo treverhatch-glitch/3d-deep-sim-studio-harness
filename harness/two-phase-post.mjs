@@ -1,0 +1,225 @@
+/**
+ * harness/two-phase-post.mjs — the post-land half of two-phase landing (harness/two-phase.mjs re-exports twoPhaseTick).
+ * Before the next batch the train runs the deferred stages on the target's tip. Red: the prefix commits are bisected,
+ * the guilty lane's change is reverted with a revert commit (never a reset; revert "propose" waits on a ref), and its
+ * task is reopened with the failing tests named.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { git, short8 as short } from './helpers.mjs';
+import { readState, saveState, remember, unverifiedLanes, alert, twoPhaseOf, verdictOf, verifyDue, verifyStep } from './two-phase-state.mjs';
+import { headOf } from './two-phase-git.mjs';
+import { holdTrains, revertLane } from './two-phase-revert.mjs';
+
+const LAND_ENV_DROP = [
+  'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT',
+  'STUDIO_LAND_RETRY_TESTS_PLAY', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_VERIFIED', 'STUDIO_LAND_FULL', 'STUDIO_LAND_PART',
+  'STUDIO_PLAY_FILTER', 'STUDIO_UNITY_PLAYMODE_ARGS', 'STUDIO_RULES_GREEN', 'STUDIO_RULES_MODE',
+];
+const red3 = (tests) => tests.slice(0, 3).join(', ') || 'deferred stages';
+const firstLine = (x) => String(x || '').split('\n')[0];
+
+function postEnv({ env, postPlay, deferred, named }) {
+  const e = {
+    ...env,
+    STUDIO_GATE_PRIORITY: 'landing',
+    STUDIO_LAND_PROBE: '1',
+    STUDIO_LAND_ONLY: 'post-land',
+    STUDIO_PLAY_MODE: postPlay === 'rest' && deferred.includes('play-rest') ? 'full' : 'skip',
+  };
+  for (const k of LAND_ENV_DROP) delete e[k];
+  if (named.length && e.STUDIO_PLAY_MODE === 'full') {
+    const list = named.join(';');
+    Object.assign(e, {
+      STUDIO_LAND_RETRY: '1',
+      STUDIO_LAND_RETRY_STAGE: 'play',
+      STUDIO_LAND_RETRY_TESTS: list,
+      STUDIO_LAND_RETRY_TESTS_PLAY: list,
+    });
+  }
+  return e;
+}
+
+function postText(root, r) {
+  if (typeof r.text === 'string') return r.text;
+  try { return r.log ? fs.readFileSync(path.join(root, r.log), 'utf8') : ''; } catch { return ''; }
+}
+
+function postReport(root, engine, r) {
+  if (r.report !== undefined) return r.report;
+  try {
+    const f = path.join(root, '.studio', 'gates', `${engine}-land-stages.json`);
+    return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
+  } catch { return null; }
+}
+
+/** The land run of the deferred stages on one commit (lands nothing).
+ * { status: pass|red|unhonoured|infra|moved, failures, redStages, why }. */
+async function runPost(a) {
+  const { root, engine, repo, target, commit, label, deferred, named = [], postPlay = 'none', env, deps, refPrefix, id, log } = a;
+  const ref = `${refPrefix}post-land/${id}`;
+  if (git(repo, 'update-ref', `refs/heads/${ref}`, commit, '').status !== 0) {
+    return { status: 'infra', why: `could not make the ref ${ref}` };
+  }
+  const tip = headOf(repo, target);
+  const e = postEnv({ env, postPlay, deferred, named });
+  let r;
+  try {
+    const land = deps.land || (await import('./unity-gate.mjs')).runUnityGate;
+    r = await land({ engine, branch: ref, env: e, label: `${engine} post-land ${label}`, log });
+  } catch (err) { r = { status: 'error', why: err.message }; } finally { git(repo, 'update-ref', '-d', `refs/heads/${ref}`); }
+  if (headOf(repo, target) !== tip) {
+    const now = short(headOf(repo, target));
+    const why = `${target} moved (${short(tip)} -> ${now}) during a post-land run, which must land nothing (STUDIO_LAND_PROBE=1)`;
+    return { status: 'moved', why };
+  }
+  const v = verdictOf(postText(root, r), postReport(root, engine, r), commit);
+  if (!['pass', 'red'].includes(r.status)) return { status: 'infra', why: `${r.status}: ${firstLine(r.why)}`.slice(0, 300) };
+  if (v.status === 'none' || (v.status === 'green') !== (r.status === 'pass')) {
+    const why = v.status === 'none'
+      ? `the land script was told STUDIO_LAND_ONLY=post-land and ran (${r.status}), but gave ${v.why}`
+      : `the land script said "[post-land] ${v.status}" but exited ${r.status}`;
+    return { status: 'unhonoured', why };
+  }
+  return { status: r.status, failures: v.failures.length ? v.failures : (r.failures || []), redStages: v.redStages, ms: r.ms || 0 };
+}
+
+/** Why the verify loop stops with a hold at this step (outside, capped, or no bisect). */
+function stopWhy({ step, st, tip, n, fails }) {
+  if (step.step === 'outside') {
+    return `the tip ${short(tip)} is red twice after landing, but with every lane together it was green: `
+      + 'the red is not one lane\'s (a flaky test or the land records)';
+  }
+  if (step.step === 'capped') {
+    return `the bisect of the red after landing reached its cap with lanes ${step.lo + 2}..${Math.min(step.hi + 1, n)} still in doubt`;
+  }
+  const rev = st.entries.find((e) => e.afterRevert);
+  if (rev) {
+    return `the tip ${short(tip)} is still red after the revert of ${rev.afterRevert} (${red3(fails)}); a second revert is a person's call`;
+  }
+  return `the tip ${short(tip)} is red after landing (${red3(fails)}) and its lanes cannot be bisected (their commits were not told apart)`;
+}
+
+/** The verify loop's tip is green: the landings are verified. */
+function verifiedGreen({ root, engine, st, lanes, tip, deferred, step, log }) {
+  remember(st, { kind: 'verified', tip, lanes: lanes.map((l) => l.task), flaky: step.flaky, runs: st.verify.results.length });
+  const who = lanes.length ? lanes.map((l) => l.task).join(', ') : 'the revert';
+  const second = step.flaky ? ', on a second run: the first red was flaky' : '';
+  const m = `${who} verified after landing on ${short(tip)} (${deferred.join(' and ') || 'deferred stages'} green${second})`;
+  st.entries = []; st.verify = null;
+  saveState(root, engine, st);
+  log(m);
+  alert(root, engine, 'verified', 'ok', m, { tip, lanes: lanes.map((l) => l.task), flaky: step.flaky });
+}
+
+/** The names of the tests a bisect step re-runs: the red tip's, when they all came from Play and are safe on a command line. */
+async function bisectNames(st, step, n) {
+  const { retryNames } = await import('./engine-steps.mjs');
+  const firstRed = st.verify.results.find((x) => x.status === 'red');
+  const stages = firstRed?.redStages || [];
+  const playOnly = step.k !== n && firstRed && !stages.includes('build') && stages.every((x) => x.startsWith('play')) && stages.length;
+  return playOnly ? (retryNames(firstRed.failures) || []) : [];
+}
+
+/**
+ * One post-land run of the verify loop (the tip or a lane's prefix) and its result. { done: result } ends the tick with
+ * that result; {} goes on to the next step of the loop.
+ */
+async function verifyRun(c, step, fails) {
+  const { root, engine, repo, target, st, tp, lanes, tip, n, deferred, id, log, deps, refPrefix, env, update } = c;
+  const commit = step.k === n ? tip : lanes[step.k].prefix;
+  const named = await bisectNames(st, step, n);
+  const what = step.k === n ? `the tip ${short(tip)}` : `${lanes[step.k].task}'s prefix ${short(commit)} (${step.why})`;
+  update({ stage: 'post-land', now: `post-land check of ${what}` });
+  const byName = named.length ? `, ${named.length} test(s) by name` : '';
+  log(`post-land run of ${what}${byName}: ${deferred.join(' and ') || 'the deferred stages'}`);
+  const label = step.k === n ? 'tip' : lanes[step.k].task;
+  const postPlay = tp.postPlay;
+  const r = await runPost({ root, engine, repo, target, commit, label, deferred, named, postPlay, env, deps, refPrefix, id, log });
+  if (r.status === 'infra') {
+    saveState(root, engine, st);
+    log(`post-land run of ${what} gave no answer (${r.why}); asked again by the next train`);
+    const message = `two-phase landing: the post-land check gave no answer (${r.why}); ${st.entries.length} landing(s) wait`;
+    return { done: { go: st.entries.length < tp.maxUnverified, message } };
+  }
+  if (r.status === 'unhonoured' || r.status === 'moved') {
+    const kind = r.status === 'moved' ? 'post-land-moved' : 'not-honoured';
+    return { done: { go: false, message: holdTrains(root, engine, st, { kind, tip, why: r.why }) } };
+  }
+  const failures = (r.failures || []).slice(0, 50);
+  st.verify.results.push({ k: step.k, commit, status: r.status, failures, redStages: r.redStages || [], at: new Date().toISOString() });
+  saveState(root, engine, st);
+  if (r.status === 'red' && step.k === n && st.verify.results.length === 1) {
+    const m = `the tip ${short(tip)} is red after landing ${lanes.map((l) => l.task).join(', ')} (${red3(r.failures || [])}): bisecting`;
+    alert(root, engine, 'red', 'warn', m, { tip, tests: (r.failures || []).slice(0, 10) }, true);
+  }
+  return {};
+}
+
+/** A due verify: run the tip and the bisect steps until green, a guilty lane, or a hold. */
+async function verifyLoop(c) {
+  const { root, engine, repo, target, st, tp, lanes, tip, n, bisectOk, flaky, id, log, deps, refPrefix, env, cfg } = c;
+  for (let guard = 0; guard < 12; guard += 1) {
+    const first = st.verify.results.find((x) => x.k === n && x.status === 'red');
+    const fails = first?.failures || [];
+    const step = verifyStep({ n, results: st.verify.results, flakyOnly: fails.length > 0 && fails.every(flaky), bisectOk });
+    if (step.step === 'green') { verifiedGreen({ ...c, step }); return { go: true }; }
+    if (step.step === 'guilty') {
+      saveState(root, engine, st);
+      const tests = st.verify.results.find((x) => x.k === step.k)?.failures || fails;
+      return revertLane({ root, engine, repo, target, st, tp, lanes, k: step.k, tests, id, log, deps, refPrefix, env, cfg });
+    }
+    if (step.step !== 'run') {
+      const kind = step.step === 'outside' ? 'red-outside' : step.step;
+      const hold = { kind, tip, why: stopWhy({ step, st, tip, n, fails }), tests: fails.slice(0, 10) };
+      return { go: false, message: holdTrains(root, engine, st, hold) };
+    }
+    const v = await verifyRun(c, step, fails);
+    if (v.done) return v.done;
+  }
+  return { go: false, message: holdTrains(root, engine, st, { kind: 'capped', tip, why: 'the post-land check took too many runs' }) };
+}
+
+/**
+ * The train's step before it picks a batch (only when twoPhase is on): a held engine stays held; a due verify runs here,
+ * under the train's lock, one land run at a time. { go: true } lets the train go on; { go: false, message } ends it.
+ */
+export async function twoPhaseTick(a) {
+  const { root, engine = 'unity', cfg = {}, repo, target, queued = 0, id, log = () => {}, env = process.env } = a;
+  const { deps = {}, refPrefix = 'unity-train/', update = () => {} } = a;
+  const tp = twoPhaseOf(cfg);
+  if (!tp.on) return { go: true };
+  for (const n of tp.notes) log(`engines.${engine}.${n}`);
+  const st = readState(root, engine);
+  if (st.hold) {
+    const since = String(st.hold.at).slice(0, 16);
+    const status = `node harness/two-phase.mjs status --engine ${engine}`;
+    return { go: false, message: `two-phase landing holds the ${engine} trains since ${since}: ${st.hold.why} (${status})` };
+  }
+  let lanes = unverifiedLanes(st);
+  if (st.pending && tp.revert === 'auto') {
+    const k = lanes.findIndex((l) => l.task === st.pending.task);
+    if (k >= 0) {
+      const tests = st.pending.tests || [];
+      const v = await revertLane({ root, engine, repo, target, st, tp, lanes, k, tests, id, log, deps, refPrefix, env, cfg });
+      if (!v.go) return v;
+      lanes = unverifiedLanes(st);
+    } else { st.pending = null; saveState(root, engine, st); }
+  }
+  const due = verifyDue({ st, tp, queued });
+  if (!due.due) { if (due.why) log(due.why); return { go: true }; }
+  log(`post-land check: ${due.why}`);
+  const tip = headOf(repo, target);
+  // A red record cleared by a person is not checked or held again for this tip; a moved tip is checked afresh.
+  if (st.verify?.cleared && st.verify.tip === tip) {
+    log(`the red post-land record of ${short(tip)} was cleared by ${st.verify.cleared.by}: not checked again until the tip moves`);
+    return { go: true };
+  }
+  if (!st.verify || st.verify.tip !== tip) st.verify = { tip, results: [], at: new Date().toISOString() };
+  const deferred = [...new Set(st.entries.flatMap((e) => e.deferred || []))].filter((x) => x === 'build' || tp.postPlay === 'rest');
+  const bisectOk = st.entries.every((e) => e.bisect) && lanes.every((l) => l.prefix && l.before);
+  const flaky = (await import('./engine-flakes.mjs')).flakyMatcher(cfg.flakyTests);
+  const n = lanes.length;
+  const ctx = { root, engine, repo, target, st, tp, lanes, tip, n, deferred, bisectOk, flaky };
+  return verifyLoop({ ...ctx, id, log, deps, refPrefix, env, cfg, update });
+}

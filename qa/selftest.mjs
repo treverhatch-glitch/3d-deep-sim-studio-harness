@@ -84,7 +84,7 @@ function templateTree() {
   const building = buildingAGame(base, git);
   const rev = building ? base : '';
   if (!building || !/^[0-9a-f]{40}$/.test(rev)) {
-    if (building) console.log('[selftest] note: no origin/main to read the template from; using this checkout with its game state removed.');
+    if (building) console.error('[selftest] note: no origin/main to read the template from; using this checkout with its game state removed.');
     return (TEMPLATE = { dir: null });
   }
   // 2.80 (f, R3-6): the adopted game's files (game/, assets/, its web/<name>/) are never read into the buffer: a 1.1 GB game
@@ -103,7 +103,8 @@ function templateTree() {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.writeFileSync(path.join(dir, f), body);
   }
-  console.log(`[selftest] template folders from the harness release ${rev.slice(0, 7)} (${files.length} files); this studio's game is left out.`);
+  // On stderr: --list-shards prints one JSON object on stdout, and --balance reads it from a child run.
+  console.error(`[selftest] template folders from the harness release ${rev.slice(0, 7)} (${files.length} files); this studio's game is left out.`);
   return (TEMPLATE = { dir, rev });
 }
 
@@ -1083,6 +1084,7 @@ if (inShard()) {
   // (process listing, scan) are switched off here, as in the newer tests, so two sessions fit the window.
   const env = { STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_HEARTBEAT_SEC: '1', STUDIO_SUPERVISOR_SEC: '1', STUDIO_LANELESS: 'shared', STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} ok',
     STUDIO_WATCH_INTERVAL: '0', STUDIO_WATCHDOG: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off' };
+  run(dir, 'node harness/mode.mjs autostart on --by hatch', env); // the supervisor starts on its own only with auto-start on
   for (const t of ['Tidy the HUD', 'Tidy the menu', 'Tidy the end screen']) run(dir, `node harness/task.mjs add "${t}" --role builder`, env);
   // No timed window (a stand-in session takes 4 to 6 s on a busy machine): the supervisor runs until its status file
   // counts two sessions and two done tasks, then it is stopped. "Stops at its time" is a second, instant run whose end
@@ -1206,6 +1208,7 @@ if (inShard()) {
   run(dir, `node harness/task.mjs done ${b} --agent qa-x --force --reason "selftest forced" --accepted-by selftest`, env);
   // Builders never share files: without lanes one builder holds the whole game; with lanes, one per lane.
   run(dir, 'node harness/mode.mjs set fast --by hatch', env);
+  run(dir, 'node harness/mode.mjs autostart on --by hatch', env); // the supervisor starts on its own only with auto-start on
   for (const t of ['Fix the elevator doors', 'Fix the gun direction']) run(dir, `node harness/task.mjs add "${t}" --role builder`, env);
   const wenv = { ...env, STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} wait' };
   const live = () => JSON.parse(run(dir, 'node -e "import(\'./harness/agent.mjs\').then(m=>console.log(JSON.stringify(m.sessions().filter(s=>s.running).map(s=>s.agent))))"', env).stdout || '[]');
@@ -6206,6 +6209,198 @@ if (inShard('selftest-370f')) {
   const dir = copyRepo();
   const { selftest370F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-370f.mjs')).href);
   await selftest370F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// Local patch: two-phase landing (land fast, verify after; harness/two-phase.mjs, docs/TWO-PHASE-LANDING.md).
+if (inShard('selftest-380f')) {
+  const dir = copyRepo();
+  const { selftest380F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380f.mjs')).href);
+  await selftest380F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// Local patch: two-phase landing in a real Unity train with a stand-in land script.
+if (inShard('selftest-380g')) {
+  const dir = copyRepo();
+  const { selftest380G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380g.mjs')).href);
+  await selftest380G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// the start gate, the order of a red's proofs, the 48 h quarantine, meta.loaded, the quota probe.
+if (inShard('selftest-c2-gate')) {
+  const dir = copyRepo();
+  const { selftestC2Gate } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-gate.mjs')).href);
+  await selftestC2Gate({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// agent start: a flag with no value, an unknown flag, --dry-run.
+if (inShard('selftest-c2-start')) {
+  const dir = copyRepo();
+  const { selftestC2Start } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-start.mjs')).href);
+  await selftestC2Start({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// task add --json and --help.
+if (inShard('selftest-c2-taskadd')) {
+  const dir = copyRepo();
+  const { selftestC2TaskAdd } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-taskadd.mjs')).href);
+  await selftestC2TaskAdd({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// two-phase clear clears the red record; $ per landed point.
+if (inShard('selftest-c2-clear')) {
+  const dir = copyRepo();
+  const { selftestC2Clear } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-clear.mjs')).href);
+  await selftestC2Clear({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// the red ranker and the flaky list; land-alone marks expire.
+if (inShard('selftest-c2-marks')) {
+  const dir = copyRepo();
+  const { selftestC2Marks } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-marks.mjs')).href);
+  await selftestC2Marks({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C3: the pre-land gate's steps, the playthrough's answer, the checked revert and the lanes that come off with it.
+if (inShard('selftest-c3-gate')) {
+  const dir = copyRepo();
+  const { selftestC3Gate } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-gate.mjs')).href);
+  await selftestC3Gate({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C3: the pre-land playthrough in a real train: green, a named lane, each lane alone, no verdict.
+if (inShard('selftest-c3-playgate')) {
+  const dir = copyRepo();
+  const { selftestC3PlayGate } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-playgate.mjs')).href);
+  await selftestC3PlayGate({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C3: the train's own hang watch (a log that stops, a log with no progress line) and the machine's failures.
+if (inShard('selftest-c3-hang')) {
+  const dir = copyRepo();
+  const { selftestC3Hang } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-hang.mjs')).href);
+  await selftestC3Hang({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C3: an aider session on an engine track starts in its engine lane, with exact-case paths, and hands in to the train.
+if (inShard('selftest-c3-lane')) {
+  const dir = copyRepo();
+  const { selftestC3Lane } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-lane.mjs')).href);
+  await selftestC3Lane({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: the machine headroom (free RAM, commit charge): a second stage waits, and no new session starts under 8 GB of commit headroom.
+if (inShard('selftest-c4-headroom')) {
+  const dir = copyRepo();
+  const { selftestC4Headroom } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-headroom.mjs')).href);
+  await selftestC4Headroom({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: duration-balanced shards and the classes over five minutes, from the recorded times.
+if (inShard('selftest-c4-shards')) {
+  const dir = copyRepo();
+  const { selftestC4Shards } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-shards.mjs')).href);
+  await selftestC4Shards({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: the standing janitor: a floor from the measured worktree, caches and old builds under pressure, never unlanded work.
+if (inShard('selftest-c4-janitor')) {
+  const dir = copyRepo();
+  const { selftestC4Janitor } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-janitor.mjs')).href);
+  await selftestC4Janitor({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: a mechanical after link whose gate waits in a train is cleared, and a task parked as already done is closed on a proof.
+if (inShard('selftest-c4-depclean')) {
+  const dir = copyRepo();
+  const { selftestC4DepClean } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-depclean.mjs')).href);
+  await selftestC4DepClean({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: the graphics split takes FullVisual and Graphics, and both halves are judged by the same names.
+if (inShard('selftest-c4-graphics')) {
+  const dir = copyRepo();
+  const { selftestC4Graphics } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-graphics.mjs')).href);
+  await selftestC4Graphics({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: a .NET stage starts no build server, and only its own leftovers are ended; the machine:gpu claim.
+if (inShard('selftest-c4-residue')) {
+  const dir = copyRepo();
+  const { selftestC4Residue } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-residue.mjs')).href);
+  await selftestC4Residue({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: when a test process is recycled, and lanes grouped by the tests they touch.
+if (inShard('selftest-c4-plans')) {
+  const dir = copyRepo();
+  const { selftestC4Plans } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-plans.mjs')).href);
+  await selftestC4Plans({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: standard game development practice in every brief, by the task.
+if (inShard('selftest-c4-practices')) {
+  const dir = copyRepo();
+  const { selftestC4Practices } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-practices.mjs')).href);
+  await selftestC4Practices({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C5: a fixed, seeded game clock: tests wait in game time, and two runs tick alike.
+if (inShard('selftest-c5-clock')) {
+  const dir = copyRepo();
+  const { selftestC5Clock } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c5-clock.mjs')).href);
+  await selftestC5Clock({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C6: the land contract table and its echo; the features doctor on hand-made and recorded evidence.
+if (inShard('selftest-c6-doctor')) {
+  const dir = copyRepo();
+  const { selftestC6Doctor } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-doctor.mjs')).href);
+  await selftestC6Doctor({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C6: the autonomous standards registry validates against the tree, and its doc and templates follow it.
+if (inShard('selftest-c6-standards')) {
+  const dir = copyRepo();
+  const { selftestC6Standards } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-standards.mjs')).href);
+  await selftestC6Standards({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C6: the hashed test cartridge: keys, the certificate, the sample and the soundness rule.
+if (inShard('selftest-c6-cartridge')) {
+  const dir = copyRepo();
+  const { selftestC6Cartridge } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-cartridge.mjs')).href);
+  await selftestC6Cartridge({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C6: the queued tasks replay: a dry run by default, idempotent, through the board's own command.
+if (inShard('selftest-c6-handoff')) {
+  const dir = copyRepo();
+  const { selftestC6Handoff } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-handoff.mjs')).href);
+  await selftestC6Handoff({ dir, report, tmpRoot, root });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

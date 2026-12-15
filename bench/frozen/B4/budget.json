@@ -1,0 +1,11 @@
+{
+  "order": [],
+  "tools": {
+    "claude": {
+      "weeklyTokens": 200000000,
+      "resetDay": "tue",
+      "resetHour": 9,
+      "target": 1
+    }
+  }
+}

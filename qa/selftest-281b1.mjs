@@ -55,6 +55,7 @@ export async function selftest281B1({ dir, run, report }) {
   });
   await guard('record mode: the supervisor\'s one builder slot goes to a fresh task, not the same-blocker one listed before it (fails on 2.80: backlog order)', async () => {
     const rec = { ...env, STUDIO_ATTEMPTS: '', STUDIO_TEST_FREEMEM_MB: '65536', STUDIO_AGENT_TOOL: '', STUDIO_BUILDER_TOOL: '', STUDIO_BUILDER_CMD: '', STUDIO_AGENT_CMD: '', STUDIO_BUILDER_ORDER: '', STUDIO_LINE_PRODUCER: 'off' };
+    run(dir, 'node harness/mode.mjs autostart on --by tester', rec); // the supervisor starts on its own only with auto-start on
     const u = fileUrlRelOf(dir);
     fs.writeFileSync(path.join(dir, '.studio', '281b1-sup.mjs'), `import { supervise } from ${u('harness/supervisor.mjs')};
 const starts = [];

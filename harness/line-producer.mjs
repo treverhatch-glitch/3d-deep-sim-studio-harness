@@ -21,6 +21,8 @@ import { postAsk } from './ask-post.mjs'; import { wholeGameWatch, readyBuilders
 import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs';
+import { depCleanStatus } from './dep-cleanup.mjs';
+import { askRankedSlice } from './line-producer-extra.mjs';
 
 export const LINE_AGENT = 'line-producer';
 export const LINE_DIR = () => path.join(STUDIO_STATE_DIR, 'line');
@@ -714,16 +716,7 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
     let engineHold = null;
     try { engineHold = await engineRoomPass({ now, env, act: acting, f, deps }); } catch (e) { engineHold = { hold: false, why: `error: ${e.message}` }; }
     const p = linePlan({ ...f, engineHold });
-    let slice = null;
-    if (p.expansion.askSlice && acting) {
-      const ph = p.expansion.askSlice;
-      try {
-        const { addTask } = await import('./task.mjs');
-        const title = `Director: next ranked slice for phase ${ph} (${phaseLabel(ph)} game): rank and size the next research and expansion tasks it needs (titles "Research: …" or "Expansion: …", each with --phase ${ph} --size 1-5)`;
-        const r = addTask({ title, role: 'director', priority: 'P2', agent: LINE_AGENT, meta: { origin: LINE_AGENT, promoted: true, infra: true, phase: ph, lineSlice: true } });
-        if (r?.id && !r.error) { slice = r.id; logAction({ kind: 'slice', task: r.id, what: `asked the Director for the next ranked slice for phase ${ph} (${phaseLabel(ph)} game): ${p.expansion.open} research/expansion task(s) open, under STUDIO_LINE_EXPANSION_MIN`, meta: { phase: ph } }); }
-      } catch { /* asked again next pass */ }
-    }
+    const slice = await askRankedSlice(p, acting, { agent: LINE_AGENT, phaseLabel, logAction });
     let note = null;
     if (acting) { try { note = writeNote(p.reasons, { now }); } catch {} }
     let lineState = readLineState();
@@ -742,6 +735,7 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
     try { chainPush = await chainBreakerPush({ chainBreakers: p.chainBreakers, now, env, act: acting, deps: { ...(deps.root ? { root: deps.root } : {}), ...(deps.trainQueue ? { trainQueue: deps.trainQueue } : {}), ...(deps.heavy ? { heavy: deps.heavy } : {}) } }); } catch (e) { chainPush = { on: false, holding: false, why: `error: ${e.message}` }; }
     let twins = null;
     try { twins = await twinPass({ now, env, act: acting, deps: { ...(deps.root ? { root: deps.root } : {}), ...(deps.events ? { events: deps.events } : {}), ...(deps.queue ? { queue: deps.queue } : {}), ...(deps.engines ? { engines: deps.engines } : {}), ...(deps.filesOf ? { filesOf: deps.filesOf } : {}), ...(deps.addTask ? { addTask: deps.addTask } : {}) } }); } catch (e) { twins = { on: false, checked: [], why: `error: ${e.message}` }; }
+    const depClean = await depCleanStatus({ now, act: acting, deps: deps.depClean || {} });
     const status = {
       at: new Date(now).toISOString(),
       mode,
@@ -771,6 +765,7 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
       chainGates: gateStep.active.map((g) => ({ task: g.task, n: g.n, where: g.where, since: new Date(g.since).toISOString() })),
       danglingAsked,
       twins,
+      depClean,
     };
     status.text = summaryLine(status);
     if (!dryRun) { try { writeJson(LINE_STATUS_FILE(), status); } catch {} }

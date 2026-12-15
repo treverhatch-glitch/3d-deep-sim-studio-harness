@@ -78,6 +78,7 @@ export async function selftest284W({ dir, report, tmpRoot }) {
   // ---- 2. a reviewer plan on a Gemini-shaped id never launches claude ----
   await guard('2.84 (w, B-133): a reviewer task whose plan picks a Vertex model (google/gemini-..., another family than the Claude builder) is never launched on claude, even when the supervisor passes its default tool claude: the model\'s tool is vertex, which cannot run commands, so no session starts and the launcher says the harness asks instead (fails before this fix: the reviewer started as claude/google/gemini-..., exit 1 at launch)', async () => {
     const { S, env } = studio('route');
+    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { windowsHide: true, cwd: S, encoding: 'utf8', env: { ...process.env, ...env } }); // the supervisor starts on its own only with auto-start on
     const r = probe(S, { ...env, STUDIO_VERTEX_HARD_MODEL: 'google/gemini-3.1-pro-preview', STUDIO_REVIEWER_TOOL: 'claude', PATH: gitDir }, `
 import fs from 'node:fs'; import path from 'node:path';
 import { startAgent, reviewerRoute } from ${u(S, 'harness/agent.mjs')};
@@ -186,6 +187,7 @@ r.keyInHeader = heads.length === 2 && heads.every((h) => h['x-goog-api-key'] ===
   await guard('2.84 (w): a reviewer task owed a cross-family review whose planned model runs on vertex (a tool that cannot run commands) goes through `review ask`: the launcher starts no session, a review.ask_started event names vertex and the model, and the detached ask runs (here it fails on the unreachable stand-in endpoint: review.ask_failed, nothing recorded) (fails before this fix: a claude session was launched for it)', async () => {
     const TOKEN = `fakeTok284wB${process.pid}`;
     const { S, env, ev } = studio('owed', { dotenv: `VERTEX_API_KEY=${TOKEN}\nVERTEX_PROJECT_ID=p-284w\nSTUDIO_VERTEX_BASE_URL=http://127.0.0.1:9/v1\n` });
+    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { windowsHide: true, cwd: S, encoding: 'utf8', env: { ...process.env, ...env } }); // the supervisor starts on its own only with auto-start on
     const r = probe(S, { ...env, STUDIO_VERTEX_HARD_MODEL: 'google/gemini-3.1-pro-preview', STUDIO_REVIEWER_TOOL: 'claude', PATH: gitDir }, `
 import { startAgent } from ${u(S, 'harness/agent.mjs')};
 const res = startAgent({ role: 'reviewer', agent: 'reviewer-w2', task: 'T-102', tool: 'claude', toolDefault: true }, { detach: true });

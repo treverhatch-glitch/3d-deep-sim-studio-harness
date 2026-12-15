@@ -1,0 +1,12 @@
+{
+ "schema": 1,
+ "case": "B5",
+ "recorded": {
+  "focus": "studio/game.json engines.unity.play.focus (107 map entries), read 2026-12-15, verbatim",
+  "merges": "the 13 landing merges on unity/main that carried the 56 lanes landed 2026-12-11..12-13, each with its changed files (git diff --name-only <merge>^1 <merge>, read-only; three lists are cut at 80 of 97, 99 and 90 files)",
+  "testClasses": "file names of the test classes under Assets/Tests on unity/main, EditMode folders left out (138)",
+  "ownedReds": "recorded red rows (events) whose own row names an owning lane that is in one of the 13 merges"
+ },
+ "grading": "Owner decision 2026-12-15: replayed per landing merge, not per lane (a train merge gives every lane it carried the same file list). Selected share is counted in test classes, not test cases (the per-case count was not recorded): a class is selected when a filter token names it. Expected: mean share at most 0.70 over the 13 merges, and no owned red whose class is left out of its merge.",
+ "baseline380": "the tree's own playSelection on these merges: see the first result table in the C1 commit message."
+}

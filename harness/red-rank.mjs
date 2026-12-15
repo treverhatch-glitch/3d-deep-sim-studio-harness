@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, isOff } from './helpers.mjs';
 import { untrustedBlock } from './untrusted.mjs';
+import { flakyMatcher } from './engine-flakes.mjs';
 
 /** A clear pick: its score at least RANK_MIN and RANK_LEAD over the next one. */
 export const RANK_MIN = 0.6;
@@ -31,8 +32,8 @@ export function redRankMode(cfg) {
   return v === 'on' ? 'on' : v && isOff(v) ? 'off' : 'shadow';
 }
 
-/** What the model reads: { tests, log, lanes: [{ task, title, fileCount, files }] }. */
-export function rankInput({ repo, tip, lanes = [], tests = [], tail = '', titleOf = () => '' }) {
+/** What the model reads: { tests, log, lanes: [{ task, title, fileCount, files }] }. 5.1.4: flaky tests are not ranked on. */
+export function rankInput({ repo, tip, lanes = [], tests = [], tail = '', titleOf = () => '', flaky = () => false }) {
   const filesOf = (l) => String(git(repo, 'diff', '--name-only', '--no-renames', `${tip}...${l.head}`).stdout || '')
     .split('\n').filter(Boolean);
   const log = String(tail || '').split('\n').filter((l) => FAIL_LINE.test(l)).slice(-40).join('\n').slice(-6000);
@@ -40,7 +41,7 @@ export function rankInput({ repo, tip, lanes = [], tests = [], tail = '', titleO
     const f = filesOf(l);
     return { task: l.task, title: String(titleOf(l.task) || '').slice(0, 200), fileCount: f.length, files: f.slice(0, 60) };
   };
-  return { tests: tests.slice(0, 10), log, lanes: lanes.map(lane) };
+  return { tests: tests.filter((t) => !flaky(t)).slice(0, 10), log, lanes: lanes.map(lane) };
 }
 
 /** The request: the harness's words outside, what agents and tests wrote inside the marked block. */
@@ -113,11 +114,14 @@ function sayRank(p, pick, act, engine) {
 export async function rankRed({ engine = 'unity', cfg = {}, repo, tip, lanes = [], tests = [], tail = '', titleOf, root, id,
   decided = false, ask = routeAsk, log = () => {}, ev = () => {} } = {}) {
   const mode = redRankMode(cfg);
+  // 5.1.4: a listed flaky test is no reason to rank a lane; if only flaky tests failed, nothing is asked.
+  const isFlaky = flakyMatcher(cfg.flakyTests);
+  tests = tests.filter((t) => !isFlaky(t));
   if (mode === 'off' || decided || !tests.length || lanes.length < 2) return { mode, sp: null, asked: false };
   const t0 = Date.now();
   let inp; let a;
   try {
-    inp = rankInput({ repo, tip, lanes, tests, tail, titleOf });
+    inp = rankInput({ repo, tip, lanes, tests, tail, titleOf, flaky: isFlaky });
     a = await ask(rankMessages(inp));
   } catch (e) { a = { ok: false, why: String(e?.message || e).slice(0, 200) }; }
   const p = a?.ok ? parseRank(a.text, lanes.map((l) => l.task)) : { error: a?.why || 'no answer' };

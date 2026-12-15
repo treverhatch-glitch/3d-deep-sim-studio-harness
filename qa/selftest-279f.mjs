@@ -156,6 +156,7 @@ console.log(JSON.stringify({ g32: slotsFor(m(32, 28), {}), g16: slotsFor(m(16, 2
   // ---- 5: the API-key builder pool ----
   {
     const { S, ev, env } = studio('pool', { git: true });
+    node(S, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], env); // the supervisor starts on its own only with auto-start on
     const now = Date.now();
     writeIn(S, 'studio/budget.json', `${JSON.stringify({ order: ['claude'], tools: { claude: { weeklyTokens: 1000, target: 1, resetDay: 'monday' } } })}\n`);
     const id = add(S, 'Pool probe task', env);
@@ -218,6 +219,7 @@ console.log(JSON.stringify({ why: r.why, starts }));
     // The usage wind-down is the other "plan budget high" signal: it starts nothing new, except pool builders.
     {
       const W = studio('pool-wd', { git: true });
+      node(W.S, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], W.env); // the supervisor starts on its own only with auto-start on
       writeIn(W.S, 'studio/budget.json', `${JSON.stringify({ order: ['claude'], tools: { claude: { weeklyTokens: 1000, target: 1, resetDay: 'monday' } } })}\n`);
       const wid = add(W.S, 'Wind-down probe task', W.env);
       task(W.S, ['lane', wid, 'cartridges/mine', '--by', 'hatch'], { ...W.env, CLAUDECODE: '' });
