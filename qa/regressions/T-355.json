@@ -1,0 +1,8 @@
+{
+  "id": "T-355",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/camera/careerFrame.test.ts", "name": "T-355 career lean field fits inside the zoom range with room to wheel out" },
+  "seed": 1,
+  "description": "Career lean field needs ~311 orbit units but the apron zoom cap was 280, so the first frame sat at max zoom, cut off, and wheel zoom-out did nothing.",
+  "fixed": true
+}

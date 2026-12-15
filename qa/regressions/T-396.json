@@ -1,0 +1,8 @@
+{
+  "id": "T-396",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/render/world/texturesNode.test.ts", "name": "caps procedural ground rasters so world init stays fast" },
+  "seed": 1,
+  "description": "meshCensus timed out: Node painted 2048px procedural ground rasters (~5 s, 3x under load)",
+  "fixed": true
+}

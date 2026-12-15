@@ -1,0 +1,11 @@
+{
+  "id": "T-393",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/game/autoPause.test.ts",
+    "name": "T-393: does not resume if another auto-pausable event is still pending"
+  },
+  "seed": 31,
+  "description": "Emergency ask expires unseen while the player is signing a contract because resolving the contract resumed the clock while the emergency was still pending.",
+  "fixed": true
+}

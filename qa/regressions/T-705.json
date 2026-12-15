@@ -1,0 +1,11 @@
+{
+  "id": "T-705",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/disruptions/seam.test.ts",
+    "name": "keeps the TypeScript table when a native is present"
+  },
+  "seed": 705,
+  "description": "disruptions/index.ts built DISRUPTIONS_TS from native?.x ?? xTs, so with a native present the TS table held the native fns and a native-vs-TS seam test compared native to itself",
+  "fixed": true
+}

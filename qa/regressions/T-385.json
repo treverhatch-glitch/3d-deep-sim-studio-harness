@@ -1,0 +1,8 @@
+{
+  "id": "T-385",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/career/cargoFirstCaller.test.ts", "name": "seed 7: a tier-0 cargo carrier meets the lean field on day 1" },
+  "seed": 7,
+  "description": "Cargo-focus career start had no tier-0 cargo carrier, so no day-1 caller met the lean field (0 of 57 airlines).",
+  "fixed": true
+}

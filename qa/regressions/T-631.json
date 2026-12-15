@@ -1,0 +1,8 @@
+{
+  "id": "T-631",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/career/tier0.test.ts", "name": "seed 7 career start: the first signed carrier reads T0 in the feed, not its catalogue tier" },
+  "seed": 7,
+  "description": "P-48: on the career start the feed said 'Alpine Swift (T2) signed' for a roster regional the career treats as tier 0 (career/tier0.ts); sim.ts acceptOffer printed the numeric tier normalizeAirline defaults to 2. The label now comes from careerTierLabel (T0 on a career start for a tier-0 carrier); XP and gates keep the number.",
+  "fixed": true
+}

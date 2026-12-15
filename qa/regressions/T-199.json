@@ -1,0 +1,425 @@
+{
+  "id": "T-199",
+  "cartridge": "hatchfield-replay",
+  "seed": 10,
+  "tick": 480,
+  "actions": [
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 6,
+        "r": 8,
+        "tile": "stand"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 6,
+        "r": 12,
+        "tile": "stand"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 6,
+        "r": 16,
+        "tile": "stand"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 6,
+        "r": 20,
+        "tile": "stand"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 6,
+        "r": 24,
+        "tile": "stand"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 6,
+        "r": 28,
+        "tile": "stand"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 1,
+        "r": 18,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 2,
+        "r": 18,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 3,
+        "r": 18,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 4,
+        "r": 18,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 1,
+        "r": 19,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 2,
+        "r": 19,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 3,
+        "r": 19,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 4,
+        "r": 19,
+        "tile": "depot"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 8,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 8,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 9,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 9,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 10,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 10,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 11,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 11,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 12,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 12,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 13,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 13,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 14,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 14,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 15,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 15,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 16,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 16,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 17,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 17,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 18,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 18,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 19,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 19,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 20,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 20,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 21,
+        "r": 30,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 21,
+        "r": 31,
+        "tile": "runway"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 7,
+        "r": 28,
+        "tile": "taxi"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 7,
+        "r": 29,
+        "tile": "taxi"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "tile",
+        "c": 7,
+        "r": 30,
+        "tile": "taxi"
+      }
+    },
+    {
+      "tick": 1,
+      "action": {
+        "type": "speed",
+        "value": 5
+      }
+    }
+  ],
+  "description": "T-199: arrivalFirst (src/atc/groundSequencing.ts) moved one arrival ahead of a departure past an arrival standing nose to tail in front of it on the same taxiway, and reordered only the first arrival found, so ground control closed wait cycles on a shared taxi spine. City-start opening with a second strip (rows 30-31) fed by one taxi column and six stands on column 6, seed 10, 8 days: 15 timetable turns before the fix, 21 after.",
+  "fixed": true,
+  "gameId": "gid_0670mj1190de3g9erhj5j6gfvx",
+  "hash": "be46a9b8a4280126",
+  "sha256": "b0290e12dc7ab6f9b1b1c3b8a35e89bffeeb053e551b070d7ad736270d1b5505"
+}

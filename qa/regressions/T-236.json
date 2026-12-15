@@ -1,0 +1,11 @@
+{
+  "id": "T-236",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/test/regressionRunner.test.ts",
+    "name": "studio/game.json configures a valid regressionTest runner"
+  },
+  "seed": 1,
+  "description": "studio/game.json was missing regressionTest runner configuration, causing kind:test regressions to fail at done-check",
+  "fixed": true
+}

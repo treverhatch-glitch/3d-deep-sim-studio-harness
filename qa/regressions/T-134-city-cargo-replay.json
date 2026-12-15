@@ -1,0 +1,12 @@
+{
+  "id": "T-134",
+  "cartridge": "hatchfield-replay",
+  "seed": 23,
+  "tick": 120,
+  "actions": [],
+  "description": "T-134: tickCityCargo's cargoSigned check was cancelled by the next line, so city cargo trucks rolled to the shed (drawing the game's dice) with no cargo carrier signed. City-start opening (no cargo carrier), seed 23, 2 days. Cartridge replay of the kind:test regression T-134.json, per owner ask A-010 (builders-convert-to-replays).",
+  "fixed": true,
+  "gameId": "gid_0670mj1190de3g9erhj5j6gfvx",
+  "hash": "b9b92933d77d70ae",
+  "sha256": "d7d5f7a3c4d23a73fa9f0ea822c9a7f8a07da1e2fcdbc7d1f2db747a49da4f43"
+}

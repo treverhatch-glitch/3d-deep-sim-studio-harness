@@ -1,0 +1,11 @@
+{
+  "id": "T-166",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/game/departureCardSpend.test.ts",
+    "name": "departure card stops showing the graph guests spend as cash income and shows what was actually booked"
+  },
+  "seed": 42,
+  "description": "Departure card showed unbooked graph guest spend (sim.spent) rather than what was actually booked into cash by the walker (card.spent) since T-145",
+  "fixed": true
+}

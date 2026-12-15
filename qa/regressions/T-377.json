@@ -1,0 +1,11 @@
+{
+  "id": "T-377",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/ui/lowCash.test.tsx",
+    "name": "fires when cash covers under 7 days"
+  },
+  "seed": 377,
+  "description": "Career cash chip showed a daily burn but raised no warning when cash covered under 7 days",
+  "fixed": true
+}

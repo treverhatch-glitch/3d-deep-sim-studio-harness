@@ -1,0 +1,11 @@
+{
+  "id": "T-323",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/career/careerStart.test.ts",
+    "name": "T-323: freshly stamped lean field raises no critical alerts"
+  },
+  "seed": 42,
+  "description": "freshly stamped career lean field had an open door seam where security lane 1 was trimmed, raising a critical security bypass alert",
+  "fixed": true
+}

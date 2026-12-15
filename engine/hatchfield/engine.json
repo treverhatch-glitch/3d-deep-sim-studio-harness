@@ -1,0 +1,28 @@
+{
+  "engine": "unity",
+  "label": "Unity",
+  "game": "hatchfield",
+  "folder": "../studio-hatchfield-unity",
+  "track": "engine:unity",
+  "repo": {
+    "remote": "https://github.com/treverhatch-glitch/hatchfield-unity-harness.git",
+    "sha": "916ab2a215a068ba9add6e43d2e7f4b16697fcf3",
+    "linkedAt": "2026-10-31T11:02:12.880Z"
+  },
+  "gate": "node harness/unity.mjs gate ../studio-hatchfield-unity",
+  "parity": {
+    "command": "dotnet run --project ../studio-hatchfield-unity/tools/SimCli -- parity {seeds}",
+    "compare": [
+      "outcome",
+      "tick"
+    ]
+  },
+  "capture": null,
+  "webExport": null,
+  "buildTarget": "windows",
+  "portSource": [
+    "game/hatchfield/src/game"
+  ],
+  "started": "2026-10-31T11:02:12.880Z",
+  "by": "opus-1"
+}

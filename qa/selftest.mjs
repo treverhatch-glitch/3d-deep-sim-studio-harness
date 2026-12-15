@@ -6209,6 +6209,22 @@ if (inShard('selftest-370f')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// Local patch: two-phase landing (land fast, verify after; harness/two-phase.mjs, docs/TWO-PHASE-LANDING.md).
+if (inShard('selftest-380f')) {
+  const dir = copyRepo();
+  const { selftest380F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380f.mjs')).href);
+  await selftest380F({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// Local patch: two-phase landing in a real Unity train with a stand-in land script.
+if (inShard('selftest-380g')) {
+  const dir = copyRepo();
+  const { selftest380G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380g.mjs')).href);
+  await selftest380G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

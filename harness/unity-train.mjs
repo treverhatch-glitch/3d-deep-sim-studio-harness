@@ -57,6 +57,7 @@ import { readHolds, setHold, stackOf, stackLine, releaseFrozenPaths } from './ta
 import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
+import { twoPhaseOf, twoPhaseTick, preLandEnv, recordLanding, readState as twoPhaseState, twoPhaseLine } from './two-phase.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP, sameTree } from './engine-steps.mjs';
 import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, proveDoor, doorMissed, crowdedFiles, crowdedSay, queueTestsLines, queueTestsMode } from './queue-compile.mjs';
@@ -1348,6 +1349,12 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   { const old = oldBatchKeys(s.cfg); if (old.length) log(`[unity-train] ${id}: engines.${engine}.${old.join(' and engines.' + engine + '.')} ${old.length > 1 ? 'are' : 'is'} no longer read: since 3.00 one batch takes lanes of every Play Mode class (a mixed batch runs only the mapped Play Mode fixtures, and landParts lands the rule-only lanes first); remove ${old.length > 1 ? 'them' : 'it'} from studio/game.json`); }
   if (!dryRun) await liftExpired(root);
   const queued = readUnityQueue(root, engine);
+  // Two-phase landing (engines.<x>.twoPhase, off by default; docs/TWO-PHASE-LANDING.md): a held engine stays held, a due
+  // post-land check of earlier landings runs here, under this train's lock. Off: nothing is read or run.
+  if (!dryRun && twoPhaseOf(s.cfg).on) {
+    const tp = await twoPhaseTick({ root, engine, cfg: s.cfg, repo, target, queued: queued.length, id, log: (m) => log(`[unity-train] ${id}: ${m}`), env, deps, refPrefix: UNITY_REF_PREFIX, update });
+    if (!tp.go) { res.postLand = true; res.message = tp.message || 'two-phase landing: the post-land check holds this train'; return finish(); }
+  }
   // 2.93: the board gives a lane's task title (preQueue "titles") and the "task after" holds; 2.96 (c1): a held lane is left out before the pick.
   const board = (() => { try { return deps.board?.() || null; } catch { return null; } })();
   const holdMod = board ? await import('./task-hold.mjs') : null;
@@ -1972,10 +1979,14 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         const playEnv = playEnvOf(play, engine, qNames());
         const landEnv = { ...env, STUDIO_GATE_PRIORITY: 'landing', ...(fullWhy ? { STUDIO_LAND_FULL: '1', ...(opts.part ? { STUDIO_LAND_PART: opts.part } : {}) } : checked ? { STUDIO_RULES_GREEN: '1', STUDIO_RULES_MODE: kept0 ? 'full' : greenUsed ? rulesGreen.mode : again.mode } : {}), ...playEnv };
         if (play.mode !== 'focus') { delete landEnv.STUDIO_PLAY_FILTER; delete landEnv.STUDIO_UNITY_PLAYMODE_ARGS; }
+        // Two-phase landing (off by default): a landing run is told STUDIO_LAND_ONLY=pre-land and its Play Mode stage by twoPhase.preLandPlay.
+        const preLand = !noLand && !fullWhy && twoPhaseOf(s.cfg).on ? preLandEnv(twoPhaseOf(s.cfg), twoPhaseState(root, engine)) : null;
+        if (preLand) { for (const k of preLand.del) delete landEnv[k]; if (preLand.set.STUDIO_PLAY_MODE) landEnv.STUDIO_PLAY_MODE = preLand.set.STUDIO_PLAY_MODE; if (preLand.note && a === 0) log(`[unity-train] ${id}: ${preLand.note}`); }
         // What the harness tells a land script is its own: nothing of these comes from the train's environment.
         for (const k of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT', 'STUDIO_LAND_RETRY_TESTS_PLAY', 'STUDIO_LAND_PROBE', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_VERIFIED', 'STUDIO_EDITOR_SERVICE', 'STUDIO_EDITOR_SERVICE_CLI', ...(opts.part ? [] : ['STUDIO_LAND_PART'])]) delete landEnv[k];
         // 2.86: the target alone lands nothing (a probe or the full run).
         if (noLand) landEnv.STUDIO_LAND_PROBE = '1';
+        if (preLand) landEnv.STUDIO_LAND_ONLY = preLand.set.STUDIO_LAND_ONLY;
         // Names from the Edit or Play Mode stage only: the rules tests need no run in a run that lands nothing.
         if (nameRun && testStages) Object.assign(landEnv, { STUDIO_RULES_GREEN: '1', STUDIO_RULES_MODE: 'full' });
         // 2.86 (engines.<x>.knownRedHours, off by default): listed flaky tests a probe found red on the target alone are named to the
@@ -2173,7 +2184,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const missing = group.filter((l) => !isAncestor(repo, l.head, now));
       if (missing.length) return { ...r, status: 'error', ok: false, why: `the land command said pass, but ${target} (now ${short(now)}) doesn't contain ${missing.map((l) => `${l.branch} at ${short(l.head)}`).join(', ')}: nothing was closed` };
       if (verified) laSay(landAheadLanded(root, engine, { used: verified, r, repo, newTip: now }));
-      return { ...r, newTip: now, ...(again?.green ? { rulesHead: again.head, rulesMode: again.mode } : {}) };
+      return { ...r, newTip: now, ...(again?.green ? { rulesHead: again.head, rulesMode: again.mode } : {}), ...(twoPhaseOf(s.cfg).on ? { landedFrom: tip } : {}) };
     }
     return r;
   };
@@ -2236,6 +2247,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const pt = partOf.get(group[0]?.task);
     if (!dryRun && fullRedLanesOn(env)) { try { const f = fullLandFile(root, engine); const p = readJson(f) || {}; writeJson(f, { ...p, landed: [...(p.landed || []), ...group.map((l) => ({ task: l.task, agent: l.agent || null, head: r.newTip, lane: l.head, from: tip0, at: new Date().toISOString() }))].slice(-50) }); } catch { /* a record only */ } }
     ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}), ...(playMapFillOn(env) ? { playMode: r.play?.mode || null, playFilter: r.play?.filter || '', paths: r.playPaths || [] } : {}) } });
+    // Two-phase landing: a landing whose script deferred a stage waits for its post-land check (recordLanding never throws).
+    if (!dryRun && r.landedFrom && twoPhaseOf(s.cfg).on) recordLanding({ root, engine, repo, train: id, from: r.landedFrom, to: r.newTip, lanes: group, text: (() => { try { return fs.readFileSync(path.join(root, r.log || ''), 'utf8'); } catch { return ''; } })(), report: readJson(path.join(root, '.studio', 'gates', `${engine}-land-stages.json`)), play: r.play || null, log: (m) => log(`[unity-train] ${id}: ${m}`) });
     // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
     if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
     // 3.10 (q): studio commands after the landing (engines.<x>.onLanded); detached, never throws into the train.
@@ -2932,6 +2945,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   { const tr = targetRedLine(root, engine, st.running ? null : st.last); if (tr) lines.push(tr); }
   try { lines.push(...quarantineLines(root, engine)); } catch { /* the queue lines stand */ }
   { const al = afterLandLine(root, engine); if (al) lines.push(al); }
+  { const tl = twoPhaseLine(root, engine); if (tl) lines.push(tl); }
   if (!quiet) { try { const s = unityTrainSettings(root, engine); if (!s.error) lines.push(parallelLine(root, engine, parallelNow(root, engine, s.cfg))); } catch { /* the queue lines stand */ } }
   return lines.join('\n');
 }

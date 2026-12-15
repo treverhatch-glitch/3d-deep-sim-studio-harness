@@ -1,0 +1,14 @@
+{
+  "name": "hatchfield-replay seed 1, city-start opening and autopilot, 180 ticks (3 game days); its checkpoint equals game/hatchfield/replays/city-start-1.json day 3",
+  "cartridge": "hatchfield-replay",
+  "seed": 1,
+  "tick": 180,
+  "tuning": {
+    "autopilot": "city-start"
+  },
+  "actions": [],
+  "rulesKey": "9c6189659928cc16",
+  "hash": "ddf6415a4a6e7c32",
+  "gameId": "gid_0670mj1190de3g9erhj5j6gfvx",
+  "sha256": "47ca4ee8a1132d186f8ef05f34488285790d0691ba9bb6d2be70438f6a39e8c8"
+}

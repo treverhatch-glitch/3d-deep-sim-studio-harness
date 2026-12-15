@@ -1,0 +1,11 @@
+{
+  "id": "T-280",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/game/negotiationLive.test.ts",
+    "name": "T-280: closes the negotiation panel after signing and settles the session"
+  },
+  "seed": 42,
+  "description": "flaky negotiationLive test under load: acceptNegotiation left the negotiation panel open, unseeded fresh() drew crypto randomness, and 30-day headless run polled open panel without stand capacity clearance",
+  "fixed": true
+}

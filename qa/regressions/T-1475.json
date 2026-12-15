@@ -1,0 +1,8 @@
+{
+  "id": "T-1475",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/studio/rulesLooseRestOnly.test.ts", "name": "docs, SimCli and cutover tool files move only the whole-tree shards" },
+  "seed": 1475,
+  "description": "Unity rules check kept 0 of 69 shards per train: loose docs/cutover, tools/SimCli and tools/cutover files changed on every train and moved every mapped shard's kept green",
+  "fixed": true
+}

@@ -1,0 +1,8 @@
+{
+  "id": "T-540",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/playtest/councilSeasonMissions.test.ts", "name": "sandstorm turns leave Hot engines alone T-540" },
+  "seed": 1344,
+  "description": "accrueChallenges counted any de-rated turn toward a heat_flights goal, so desert sandstorm-season turns (derate 1.06) filled Hot engines (extreme heat only) while the season board hid it",
+  "fixed": true
+}

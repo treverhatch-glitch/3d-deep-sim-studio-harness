@@ -1,0 +1,8 @@
+{
+  "id": "T-500",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/arff/scaleHint.test.ts", "name": "arff-block hint has only the ScaleHint fields, T-500" },
+  "seed": 123,
+  "description": "scaleReport's arff-block hint pushed cells/scope, which ScaleHint lacks; game:typecheck failed (TS2353) and main went red",
+  "fixed": true
+}

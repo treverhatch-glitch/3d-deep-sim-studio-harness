@@ -1,0 +1,11 @@
+{
+  "id": "T-398",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/ui/cashForecast.test.ts",
+    "name": "T-398 losing net has no sign after the tilde"
+  },
+  "seed": 398,
+  "description": "Expenses panel showed net as ~-$5,722/day (sign after the approximation tilde)",
+  "fixed": true
+}

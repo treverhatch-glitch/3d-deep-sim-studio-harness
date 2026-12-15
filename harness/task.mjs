@@ -1391,6 +1391,8 @@ export function trainDeps(busyMod, { forDone = false } = {}) {
       return t?.error ? { ok: false, message: t.message } : t ? { ok: true, target: t } : { ok: false, message: `${lane.task} is not on the board` };
     },
     handBack: (lane, note, o = {}) => pauseTask(lane.task, lane.agent, note, { force: true, handBackCause: o.cause }),
+    // Two-phase landing (harness/two-phase.mjs): a lane reverted after a red post-land check goes back to the backlog with its note.
+    reopen: (task, note) => reopenTask(task, note, 'train'),
     board: () => parseNextQueue(),
     stopped: () => { const s = readStop(); return s ? `by ${s.by}${s.reason ? `: ${s.reason}` : ''}` : null; },
     taskStates: () => { const q = parseNextQueue(); return { open: new Set([...q.inProgress, ...q.backlog].map((t) => t.id)), done: new Set(q.done.map((t) => t.id)) }; },

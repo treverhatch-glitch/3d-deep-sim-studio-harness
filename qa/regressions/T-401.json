@@ -1,0 +1,8 @@
+{
+  "id": "T-401",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/src/game/financeBreakdown.test.ts", "name": "T-401 opening burn is listed as cost lines from minute zero" },
+  "seed": 401,
+  "description": "Expenses panel said 'Expense lines appear after the first hour' while the opening burn was -$5,722/day; daily charges now list as lines from minute zero.",
+  "fixed": true
+}

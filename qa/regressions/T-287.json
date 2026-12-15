@@ -1,0 +1,11 @@
+{
+  "id": "T-287",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/test/systemSpecs.test.ts",
+    "name": "every system spec in studio/bible/systems/ names its task ID and ends with a handoff"
+  },
+  "seed": 1,
+  "description": "system specs in studio/bible/systems/ were not mechanically validated prior to task done, leading to done-check failures (sig-b7099be3)",
+  "fixed": true
+}

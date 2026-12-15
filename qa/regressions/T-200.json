@@ -1,0 +1,8 @@
+{
+  "id": "T-200",
+  "kind": "test",
+  "test": { "file": "game/hatchfield/tests/sim/hostReadModel.test.ts", "name": "feed, hall, alerts and news" },
+  "seed": 7,
+  "description": "view(g).hall.walk listed an arrival walking the landside margin to the road (x=45.39, z=151 for an 88x44 hall), outside the hall layout",
+  "fixed": true
+}

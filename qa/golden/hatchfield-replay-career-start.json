@@ -1,0 +1,14 @@
+{
+  "name": "hatchfield-replay T-173/T-174 career start: New game -> Career start (lean field, Standard, tier-0 letters only), then answer every letter and keep fuel for 10 days",
+  "cartridge": "hatchfield-replay",
+  "scenario": "career-start",
+  "seed": 1,
+  "hash": "55a3b2bfdeb8ad2b",
+  "expect": {
+    "outcome": "won",
+    "tick": 367
+  },
+  "gameId": "gid_0670mj1190de3g9erhj5j6gfvx",
+  "sha256": "e541ed3d65398b4bea25c6386ae8f40933e66ecb7fad46c347d9b5c54fe7d27f",
+  "actionsSha256": "611a9562439e6b7cdbaa81989a3f05ca8f25c40b21b2f94626c5a8b9dade093d"
+}

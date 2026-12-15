@@ -1,0 +1,12 @@
+{
+  "id": "BUG-SEED-001",
+  "cartridge": "hatchfield-replay",
+  "seed": 42069,
+  "tick": 120,
+  "actions": [],
+  "description": "BUG-SEED-001: re-running seed 42069 to tick 120 gave two different state hashes (a helper used Math.random/Date.now instead of state.rngState). Pins the hash so any wall-clock or unseeded randomness in the replay sim fails check-regressions.",
+  "fixed": true,
+  "gameId": "gid_0670mj1190de3g9erhj5j6gfvx",
+  "hash": "fed73f50b828c3e2",
+  "sha256": "28654fdd688479529c848d48b0bdd3aa5cc110626455d09e661e2f59f2c895af"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "T-346",
+  "kind": "test",
+  "test": {
+    "file": "game/hatchfield/src/game/cargoContractStart.test.ts",
+    "name": "cargo starter kit allows signing first cargo contract"
+  },
+  "seed": 7,
+  "description": "First contract needs freighters the cargo kit does not provide",
+  "fixed": true
+}
