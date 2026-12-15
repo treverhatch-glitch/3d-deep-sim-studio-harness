@@ -255,6 +255,20 @@ function orphanRecords(root, engine) {
   return out;
 }
 
+/**
+ * A check or land run ahead of the next batch outlives the train that started it by design: while one is live, the
+ * runs recorded for gone trains are not orphans. An unknown engine, or a reader that fails, counts as live.
+ */
+async function aheadLive(root, engine, deps) {
+  if (deps.aheadLive) return deps.aheadLive(root, engine);
+  if (!engine) return true;
+  try {
+    const rules = (await import('./rules-ahead.mjs')).aheadLine(root, engine);
+    const land = (await import('./land-ahead.mjs')).landAheadLine(root, engine);
+    return Boolean(rules || land);
+  } catch { return true; }
+}
+
 /** Dead machine:heavy holders' recorded gate shells (heavy.mjs records tree.children with identities). */
 async function heavyOrphans(root, deps) {
   if (deps.heavyRecords === null) return [];
@@ -300,7 +314,8 @@ export async function reclaimBeforeBoarding(root, { engine = null, now = Date.no
   if (!daemonKeys(root).reclaim) return { ...out, skipped: 'daemon.reclaim is false' };
   try {
     const emit = await emitOf(deps);
-    const cands = [...orphanRecords(root, engine), ...(await heavyOrphans(root, deps))];
+    const runs = (await aheadLive(root, engine, deps)) ? [] : orphanRecords(root, engine);
+    const cands = [...runs, ...(await heavyOrphans(root, deps))];
     const procs = cands.length ? (deps.procs || listProcesses)() : [];
     const seen = new Set();
     for (const c of cands) {

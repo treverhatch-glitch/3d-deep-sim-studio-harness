@@ -113,7 +113,11 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
         const what = !r.cat || r.kind === 'build-fault' ? 'a build fault' : `an infrastructure red (${r.cat})`;
         again.push(i); say(`part ${i + 1} of ${parts.length} met ${what}, not a test result (${r.line}): it runs once more, alone`); return;
       }
-      results[i] = r.status === 'infra' ? { ...r, status: 'error', notJudged: r.line, label: 'infrastructure' } : r;
+      // A build fault twice is not judged. A crash that repeats alone is the red it always was: the narrowing that
+      // asks for proof (green without a lane) decides who, if anyone, caused it.
+      const fault = !r.cat || r.kind === 'build-fault';
+      const twice = fault ? { ...r, status: 'error', notJudged: r.line, label: 'infrastructure' } : { ...r, status: 'red', repeated: true };
+      results[i] = r.status === 'infra' ? twice : r;
       if (results[i].status !== 'pass') stop = true;
     });
     running.set(i, p);

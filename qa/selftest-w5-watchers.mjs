@@ -72,6 +72,12 @@ async function reclaim({ dw, tmpRoot, report }) {
     fs.writeFileSync(path.join(locks, 'claim.lock'), J({ key: 'task:x', owner: 'someone' }));
     fs.mkdirSync(path.join(root, '.studio', 'train'), { recursive: true });
     fs.writeFileSync(path.join(root, '.studio', 'train', 'eng-pids-gone1.jsonl'), `${J({ pid: orphan.pid, start: orphan.at, group: null })}\n`);
+    // A check ahead of the next batch outlives the train that started it: while one is live its runs are no orphans.
+    const kept = await dw.reclaimBeforeBoarding(root, { engine: 'eng', deps: { emit: () => {}, heavyRecords: null, aheadLive: () => true } });
+    await new Promise((res) => setTimeout(res, 150));
+    report('W5-reclaim: while a check ahead is live, the runs recorded for the train that started it are not ended',
+      kept.ended.length === 0 && orphan.exitCode === null && orphan.signalCode === null, J(kept));
+    fs.writeFileSync(path.join(locks, 'dead.lock'), J({ pid: Number(dead), at: Date.now() }));
     const events = [];
     const r = await dw.reclaimBeforeBoarding(root, { engine: 'eng', deps: { emit: (e) => events.push(e), heavyRecords: null } });
     const left = fs.readdirSync(locks).sort();

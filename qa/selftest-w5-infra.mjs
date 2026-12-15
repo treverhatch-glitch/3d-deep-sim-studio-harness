@@ -91,8 +91,8 @@ async function rulesChecks(dir, rp, report) {
       && once.r.decisions.some((d) => /infrastructure red \(infra_testhost\).*once more, alone/.test(d)), J(once));
   const twice = await runShards(2);
   const a = twice.r.results[0];
-  report('W5-3: a second infra red of the same shard stops labelled infrastructure (not judged, never red)',
-    twice.aRuns === 2 && a?.status === 'error' && a.label === 'infrastructure' && a.notJudged && a.cat === 'infra_testhost', J(twice));
+  report('W5-3: a crash that repeats when the shard runs alone is a red again, its category kept (the narrowing that asks for proof decides)',
+    twice.aRuns === 2 && a?.status === 'red' && a.repeated === true && !a.notJudged && a.cat === 'infra_testhost', J(twice));
   const off = rp.judged(1, TRUNCATED, [rp.NO_INFRA_RETRY]);
   const fault = rp.judged(1, 'error MSB3027: could not copy', ['MSB3027', rp.NO_INFRA_RETRY]);
   report('W5-3: engines.<x>.infraRetry false: a crash red is not retried (classification stays); a build fault still is',
