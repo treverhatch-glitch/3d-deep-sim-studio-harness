@@ -67,14 +67,28 @@ function context(store) {
   return cx;
 }
 
+// Verdicts by the bytes of a type already seen, so a line costs no string: hash -> [{ bytes, keep }].
+const typeSeen = new Map();
+const TYPE_KEY = Buffer.from('"type":"');
+
 /** Picks an event line by its "type" before decoding it: only types some EVENT_MAP entry maps are read. */
 function mappedType(buf, s, e) {
-  const i = buf.indexOf('"type":"', s);
+  const i = buf.indexOf(TYPE_KEY, s);
   if (i === -1 || i >= e) return false;
   const j = buf.indexOf(34, i + 8);
   if (j === -1 || j >= e) return false;
+  let h = j - i;
+  for (let k = i + 8; k < j; k++) h = (Math.imul(h, 31) + buf[k]) | 0;
+  let hits = typeSeen.get(h &= 0x3fffffff);
+  for (let k = 0; hits && k < hits.length; k++) {
+    const x = hits[k];
+    if (x.bytes.length === j - i - 8 && x.bytes.compare(buf, i + 8, j) === 0) return x.keep;
+  }
   const type = buf.toString('latin1', i + 8, j);
-  return EVENT_MAP.some((m) => m.type.test(type));
+  const keep = EVENT_MAP.some((m) => m.type.test(type));
+  if (!hits) typeSeen.set(h, hits = []);
+  if (typeSeen.size < 4096) hits.push({ bytes: Buffer.from(buf.subarray(i + 8, j)), keep });
+  return keep;
 }
 
 /** Applies one event line through EVENT_MAP. */

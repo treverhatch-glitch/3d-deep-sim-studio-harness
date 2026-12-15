@@ -167,6 +167,28 @@ async function w1Api({ dir, report, tmpRoot }) {
     JSON.stringify({ a, b }));
 }
 
+/** Row ids of the JSONL backend come in blocks: a store that was not closed skips ids, a closed one gives its rest back. */
+async function w1Ids({ dir, report, tmpRoot }) {
+  const { openStats } = await import(pathToFileURL(path.join(dir, 'harness', 'stats', 'store.mjs')).href);
+  const root = path.join(tmpRoot, 'w1-ids-jsonl');
+  const idsNow = () => JSON.parse(fs.readFileSync(path.join(root, '.studio', 'stats', 'ids.json'), 'utf8')).trains;
+  const row = (n) => ({ train_id: `t${n}`, ts: '2026-12-10T01:00:00.000Z' });
+  const lost = await openStats(root, { backend: 'jsonl' });
+  lost.putMany('trains', [row(1), row(2)]);
+  lost.put('trains', row(3));
+  const held = idsNow();
+  const b = await openStats(root, { backend: 'jsonl' });
+  b.put('trains', row(4));
+  b.close();
+  const back = idsNow();
+  const c = await openStats(root, { backend: 'jsonl' });
+  c.put('trains', row(5));
+  const ids = c.rows('trains', { order: 'id' }).map((r) => r.id);
+  c.close();
+  report('W1-1: jsonl: ids are taken in blocks (one ids.json write for three rows); a store never closed skips ids and none is used twice; a close gives the rest back',
+    held === 256 && back === 257 && idsNow() === 258 && ids.join() === '1,2,3,257,258', JSON.stringify({ held, back, last: idsNow(), ids }));
+}
+
 export async function selftest(ctx) {
   const block = eventBlock();
   const notes = [];
@@ -174,4 +196,5 @@ export async function selftest(ctx) {
   console.log(`[selftest] note: W1-1 ingest ${notes.map((n) => `${n.backend} ${n.ms} ms, peak RSS +${Math.round(n.growMb * 10) / 10} MB`).join('; ')}`);
   w1Warnings(ctx);
   await w1Api(ctx);
+  await w1Ids(ctx);
 }

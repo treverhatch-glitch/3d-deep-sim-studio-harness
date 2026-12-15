@@ -30,12 +30,16 @@ export function* jsonlRows(file) {
   } finally { fs.closeSync(fd); }
 }
 
-const matches = (row, { where = {}, since = null, until = null } = {}) => {
-  for (const [k, v] of Object.entries(where || {})) {
+// A filter is read once per query ({ pairs, since, until }), so matching a row makes no object.
+const filterOf = ({ where = {}, since = null, until = null } = {}) => ({
+  pairs: Object.entries(where || {}), since: since ? String(since) : null, until: until ? String(until) : null });
+const matches = (row, f) => {
+  for (let i = 0; i < f.pairs.length; i++) {
+    const [k, v] = f.pairs[i];
     if (v === null || v === undefined) { if (row[k] !== null && row[k] !== undefined) return false; } else if (row[k] !== v) return false;
   }
-  if (since && !(row.ts >= String(since))) return false;
-  if (until && !(row.ts < String(until))) return false;
+  if (f.since && !(row.ts >= f.since)) return false;
+  if (f.until && !(row.ts < f.until)) return false;
   return true;
 };
 
@@ -62,45 +66,98 @@ function smallFiles(dir) {
   };
 }
 
+/** The rows of a loaded table (a Map by id) that a query asks for, as copies, in its order. */
+function pick(t, { where, since, until, order = 'ts', desc = false, limit = 0 } = {}) {
+  const f = filterOf({ where, since, until });
+  const key = order || 'id';
+  const before = (x, y) => { const c = cmp(x[key], y[key]) || x.id - y.id; return desc ? c > 0 : c < 0; };
+  // One row asked for (the ingest's "latest" lookups): one pass, nothing collected and nothing sorted.
+  if (Number(limit) === 1) {
+    let best = null;
+    t.forEach((r) => { if (matches(r, f) && (!best || before(r, best))) best = r; });
+    return best ? [{ ...best }] : [];
+  }
+  const out = [];
+  t.forEach((r) => { if (matches(r, f)) out.push(r); });
+  out.sort((x, y) => (before(x, y) ? -1 : 1));
+  return (Number(limit) > 0 ? out.slice(0, Math.floor(Number(limit))) : out).map((r) => ({ ...r }));
+}
+
+const ID_BLOCK = 256;
+
+/**
+ * Row ids from ids.json in blocks of 256, so an insert does not rewrite the file: take(table, n, maxOf) gives the first
+ * of n new ids. The file holds the end of the block before any row is written, so a crash skips ids and never reuses
+ * one; two processes take separate blocks. giveBack() (on close) returns the unused end of a block nobody took after.
+ */
+function idBlocks(idFile) {
+  const mine = new Map();
+  const reserve = (table, n, maxOf) => {
+    const all = readJson(idFile, {}) || {};
+    const from = Math.max(all[table] === undefined ? maxOf() : Number(all[table]) || 0, mine.get(table)?.top || 0);
+    const b = { next: from + 1, top: from + Math.max(ID_BLOCK, n) };
+    all[table] = b.top;
+    writeJson(idFile, all);
+    mine.set(table, b);
+    return b;
+  };
+  return {
+    take(table, n, maxOf) {
+      let b = mine.get(table);
+      if (!b || b.next + n - 1 > b.top) b = reserve(table, n, maxOf);
+      b.next += n;
+      return b.next - n;
+    },
+    giveBack() {
+      if (!mine.size) return;
+      const all = readJson(idFile, {}) || {};
+      let changed = false;
+      for (const [table, b] of mine) if (Number(all[table]) === b.top && b.next - 1 < b.top) { all[table] = b.next - 1; changed = true; }
+      if (changed) writeJson(idFile, all);
+      mine.clear();
+    },
+  };
+}
+
+const COLS = new Map();
+const colsOf = (table) => { if (!COLS.has(table)) COLS.set(table, Object.keys({ ...COMMON, ...TABLES[table] })); return COLS.get(table); };
+const known = (table, row) => { const out = {}; for (const c of colsOf(table)) out[c] = row[c] === undefined ? null : row[c]; return out; };
+
 /**
  * Opens the JSONL store under `<stateDir>/stats`. A table is read once, on first use, and kept in memory for the life of
  * the store; an insert appends its rows and an update appends the row's new version (the last line of an id wins when
- * the file is read). Pruning rewrites a table compactly.
+ * the file is read). A table only read for inserts is never loaded. Pruning rewrites a table that lost rows or holds
+ * old versions.
  */
 export function openJsonlBackend(stateDir) {
   const dir = path.join(stateDir, 'stats');
   fs.mkdirSync(dir, { recursive: true });
   const file = (t) => path.join(dir, `${t}.jsonl`);
-  const idFile = path.join(dir, 'ids.json');
+  const ids = idBlocks(path.join(dir, 'ids.json'));
   const tables = new Map();
+  const stale = new Map();
   const load = (t) => {
     if (!tables.has(t)) {
       const byId = new Map();
-      for (const r of jsonlRows(file(t))) if (r && Number.isFinite(r.id)) { byId.delete(r.id); byId.set(r.id, r); }
+      let lines = 0;
+      for (const r of jsonlRows(file(t))) if (r && Number.isFinite(r.id)) { lines++; byId.delete(r.id); byId.set(r.id, r); }
       tables.set(t, byId);
+      stale.set(t, lines - byId.size);
     }
     return tables.get(t);
-  };
-  const known = (table, row) => {
-    const out = {};
-    for (const c of Object.keys({ ...COMMON, ...TABLES[table] })) out[c] = row[c] === undefined ? null : row[c];
-    return out;
   };
   const append = (t, rows) => fs.appendFileSync(file(t), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   const backend = {
     kind: 'jsonl',
     transaction(fn) { return fn(); },
+    // An insert only appends: a table not read yet stays unread (its rows are not kept).
     insert(table, rows) {
       if (!rows.length) return;
-      const t = load(table);
-      const ids = readJson(idFile, {}) || {};
-      let next = Number(ids[table] || 0);
-      for (const k of t.keys()) if (k > next) next = k;
-      const out = rows.map((r) => ({ id: ++next, ...known(table, r) }));
+      let next = ids.take(table, rows.length, () => { let m = 0; for (const k of load(table).keys()) if (k > m) m = k; return m; });
+      const out = rows.map((r) => ({ id: next++, ...known(table, r) }));
       append(table, out);
-      for (const r of out) t.set(r.id, r);
-      ids[table] = next;
-      writeJson(idFile, ids);
+      const t = tables.get(table);
+      if (t) for (const r of out) t.set(r.id, r);
     },
     update(table, id, patch) {
       const t = load(table);
@@ -109,6 +166,7 @@ export function openJsonlBackend(stateDir) {
       const cols = { ...COMMON, ...TABLES[table] };
       for (const k of Object.keys(patch)) if (k !== 'id' && k in cols) hit[k] = patch[k] === undefined ? null : patch[k];
       append(table, [hit]);
+      stale.set(table, (stale.get(table) || 0) + 1);
     },
     upsert(table, keys, row) {
       let hit = null;
@@ -117,27 +175,24 @@ export function openJsonlBackend(stateDir) {
       const patch = Object.fromEntries(Object.entries(row).filter(([k]) => !keys.includes(k)));
       return backend.update(table, hit.id, patch);
     },
-    select(table, { where, since, until, order = 'ts', desc = false, limit = 0 } = {}) {
-      const out = [];
-      for (const r of load(table).values()) if (matches(r, { where, since, until })) out.push({ ...r });
-      const key = order || 'id';
-      out.sort((a, b) => cmp(a[key], b[key]) || a.id - b.id);
-      if (desc) out.reverse();
-      return Number(limit) > 0 ? out.slice(0, Math.floor(Number(limit))) : out;
-    },
+    select(table, opts = {}) { return pick(load(table), opts); },
     count(table, filter = {}) {
       let n = 0;
-      for (const r of load(table).values()) if (matches(r, filter)) n++;
+      const f = filterOf(filter);
+      for (const r of load(table).values()) if (matches(r, f)) n++;
       return n;
     },
+    // Rewrites the file only when rows went or it holds old versions of a row: an untouched table costs no write.
     deleteBefore(table, cutoff) {
       const t = load(table);
       let dropped = 0;
       for (const [id, r] of t) if (r.ts && r.ts < cutoff) { t.delete(id); dropped++; }
-      if (dropped || fs.existsSync(file(table))) writeAtomic(file(table), [...t.values()].map((r) => `${JSON.stringify(r)}\n`).join(''));
+      if (!dropped && !stale.get(table)) return;
+      writeAtomic(file(table), [...t.values()].map((r) => `${JSON.stringify(r)}\n`).join(''));
+      stale.set(table, 0);
     },
     ...smallFiles(dir),
-    close() { tables.clear(); },
+    close() { ids.giveBack(); tables.clear(); stale.clear(); },
   };
   return backend;
 }

@@ -10,6 +10,8 @@ import { createHash } from 'node:crypto';
 import { boardRoot, rolledEventFiles } from '../event.mjs';
 
 export const CHUNK_BYTES = 1024 * 1024;
+// The read buffer of the last drain, taken by the next one of the same size: four files cost one buffer, not four.
+let spare = null;
 
 /** The event log of `root` as the harness writes it: AGENT_EVENTS_FILE (relative to the board's checkout) or .studio/events.jsonl. */
 export function eventLogOf(root, env = process.env) {
@@ -56,11 +58,13 @@ export function drainFile(store, file, onLines, { chunkBytes = CHUNK_BYTES, keep
   try { fd = fs.openSync(file, 'r'); } catch { return { id, lines: 0, from: 0, to: 0 }; }
   const name = path.basename(file);
   let count = 0;
+  let buf = null;
   try {
     const size = fs.fstatSync(fd).size;
     const from = Math.min(store.cursor(id), size);
     let pos = from;
-    let buf = Buffer.allocUnsafe(chunkBytes);
+    buf = spare?.length === chunkBytes ? spare : Buffer.allocUnsafe(chunkBytes);
+    spare = null;
     let held = 0;
     while (pos + held < size) {
       if (held === buf.length) { const bigger = Buffer.allocUnsafe(buf.length * 2); buf.copy(bigger, 0, 0, held); buf = bigger; }
@@ -82,5 +86,5 @@ export function drainFile(store, file, onLines, { chunkBytes = CHUNK_BYTES, keep
       store.transaction(() => { if (lines.length) onLines(lines); store.setCursor(id, { name, offset: pos, size }); });
     }
     return { id, lines: count, from, to: pos };
-  } finally { fs.closeSync(fd); }
+  } finally { if (buf?.length === chunkBytes) spare = buf; fs.closeSync(fd); }
 }
