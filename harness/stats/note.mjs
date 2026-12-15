@@ -3,7 +3,9 @@
  * text is at most 300 characters (longer is refused, not cut), and token-looking strings are replaced before storing.
  */
 
-export const NOTE_TAGS = ['external_infra', 'owner_override', 'root_cause', 'workaround', 'false_positive'];
+import { ANNOTATION_TAGS } from './schema.mjs';
+
+export const NOTE_TAGS = ANNOTATION_TAGS;
 export const NOTE_MAX = 300;
 
 /** Replaces key=value secrets, bearer values and well-known token prefixes. */

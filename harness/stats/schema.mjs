@@ -30,6 +30,7 @@ export const TABLES = Object.freeze({
   queue_health: { builders_busy: I, slots: I, queued_lanes: I, train_running: I, waiting_on_train: I },
   disk_janitor: { free_gb_before: R, free_gb_after: R, freed_gb: R, removed_n: I, trigger: T },
   gate_usage: { gate: T, result: T, ms: R, caller: T },
+  slot2: { action: T, why: T, commit_free_gb: R, vram_free_gb: R, p95_peak_gb: R },
   asset_sanitize: { file: T, bytes_before: I, bytes_after: I, saved_mb: R, rule: T },
   job_records: { agent: T, task: T, role: T, narrative: T, verified_outcome: T, fail_category: T, files_changed: I, train_id: T },
   annotations: { target_kind: T, target_id: T, tag: T, text: T, by: T },
@@ -42,13 +43,6 @@ export const KEEP_FOREVER = Object.freeze(['rollups', 'annotations']);
 export const FAIL_CATEGORIES = Object.freeze(['lane_own', 'main_red', 'flaky', 'infra_vram', 'infra_testhost', 'infra_native',
   'infra_host', 'program_bug']);
 export const ANNOTATION_TAGS = Object.freeze(['external_infra', 'owner_override', 'root_cause', 'workaround', 'false_positive']);
-
-/** The ordered column list of a table (without `id`), COMMON first. */
-export function columnsOf(table) {
-  const t = TABLES[table];
-  if (!t) throw new Error(`stats: no table ${table}`);
-  return [...Object.keys(COMMON), ...Object.keys(t)];
-}
 
 const quote = (c) => `"${c}"`;
 

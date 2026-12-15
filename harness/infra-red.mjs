@@ -158,9 +158,6 @@ export function finalCategory({ cat = null, harnessError = false, flaky = false,
   return 'lane_own';
 }
 
-/** The `meta` fields every event of a classified red carries (breaker.mjs leaves infra ones out of hand-back counts). */
-export const redMeta = (c) => ({ infra: Boolean(c?.infra), fail_category: c?.cat || 'unknown' });
-
 /**
  * After a train stopped on a harness exception: which stages the next train of the same batch on the same tree skips.
  * note: { batch, tree, done: [stage names finished green], last }. { resume, skip, why }.
