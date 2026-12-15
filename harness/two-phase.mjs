@@ -347,6 +347,8 @@ export async function twoPhaseTick({ root, engine = 'unity', cfg = {}, repo, tar
   if (!due.due) { if (due.why) log(due.why); return { go: true }; }
   log(`post-land check: ${due.why}`);
   const tip = headOf(repo, target);
+  // A red record cleared by a person is not checked or held again for this tip; a moved tip is checked afresh.
+  if (st.verify?.cleared && st.verify.tip === tip) { log(`the red post-land record of ${short(tip)} was cleared by ${st.verify.cleared.by}: not checked again until the tip moves`); return { go: true }; }
   if (!st.verify || st.verify.tip !== tip) st.verify = { tip, results: [], at: new Date().toISOString() };
   const n = lanes.length;
   const deferred = [...new Set(st.entries.flatMap((e) => e.deferred || []))].filter((x) => x === 'build' || tp.postPlay === 'rest');
@@ -423,6 +425,8 @@ async function main(argv) {
   if (cmd === 'clear') {
     const was = { hold: st.hold, entries: st.entries.length };
     st.hold = null; st.pending = null;
+    // The red post-land record stays (the landings are still unverified) but is marked cleared: the tick would derive the hold from it again.
+    if (st.verify?.results?.some((x) => x.status === 'red')) st.verify = { ...st.verify, cleared: { by, at: new Date().toISOString() } };
     if (flag('all')) { st.entries = []; st.verify = null; }
     remember(st, { kind: 'cleared', by, why: typeof flag('why') === 'string' ? flag('why') : '', was });
     saveState(root, engine, st);

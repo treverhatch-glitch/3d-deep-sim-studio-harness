@@ -44,7 +44,7 @@ export async function selftest300P({ dir, report, tmpRoot }) {
     fs.writeFileSync(ev, all.map((e, i) => JSON.stringify({ id: `evt_${i}`, status: 'ok', ...e })).join('\n') + '\n');
     fs.writeFileSync(path.join(S, 'studio', 'NEXT.md'), `# Studio Task Queue (\`studio/NEXT.md\`)\n\n## IN_PROGRESS\n\n## BACKLOG\n${tasks.map((t) => line({ id: t, title: `Work ${t}` })).join('\n')}\n\n## DONE\n`);
     fs.writeFileSync(path.join(S, 'studio', 'budget.json'), `${JSON.stringify({ order, tools: {} }, null, 2)}\n`);
-    fs.writeFileSync(path.join(S, 'studio', 'mode.json'), `${JSON.stringify({ mode: 'extreme', history: [] }, null, 2)}\n`);
+    fs.writeFileSync(path.join(S, 'studio', 'mode.json'), `${JSON.stringify({ mode: 'extreme', autostart: { on: true, by: 'tester' }, history: [] }, null, 2)}\n`); // the supervisor starts on its own only with auto-start on
     g(S, ['init', '-q', '-b', 'main']); g(S, ['config', 'core.autocrlf', 'false']); g(S, ['add', '-A']); g(S, ['commit', '-qm', 'studio', '--no-verify']);
     made.push(S);
     return { S, ev, env: { AGENT_EVENTS_FILE: ev } };

@@ -181,6 +181,7 @@ console.log(JSON.stringify({ ...res, near: res.near.pool, dropped: res.dropped.p
   ];
   await guard('2.77.0 (n, Priority 8): with STUDIO_MODEL_ROUTING=on the Line Producer routes size 1 to gemini-3.8-flash-high on agy, size 3 to gemini-4-argon-high, size 5 to claude-opus-5-5 on claude, and a size-3 task Gemini handed back to claude-sonnet-5-5; its pass writes .studio/routing/outcomes.json (that session: handed, pool gemini-argon, size normal); the supervisor starts T-001 on agy with the Flash model (fails on 2.76.0: tier routes with no tool, and no outcomes file)', async () => {
     const { S, env } = studio('line', { tasks: board, events: boardEvents });
+    node(S, env, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest']); // the supervisor starts on its own only with auto-start on
     const e2 = { ...env, STUDIO_MODEL_ROUTING: 'on' };
     const r = probe(S, e2, 'line', `const lp = await import(${u(S, 'harness/line-producer.mjs')});
 import fs from 'node:fs';

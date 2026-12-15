@@ -203,7 +203,7 @@ console.log(JSON.stringify({ back, parked }));`);
       setEngines({});
       write(S, 'studio/NEXT.md', '# Studio Task Queue (`studio/NEXT.md`)\n\n## IN_PROGRESS\n\n## BACKLOG\n- [ ] **T-20** [P1] (`builder`) — Fix the base\n\n## DONE\n');
       write(S, 'studio/budget.json', `${JSON.stringify({ order: ['claude'], tools: {} }, null, 2)}\n`);
-      write(S, 'studio/mode.json', `${JSON.stringify({ mode: 'extreme', history: [] }, null, 2)}\n`);
+      write(S, 'studio/mode.json', `${JSON.stringify({ mode: 'extreme', autostart: { on: true, by: 'tester' }, history: [] }, null, 2)}\n`); // the supervisor starts on its own only with auto-start on
       const holds = (stacked) => write(S, 'studio/task-holds.json', `${JSON.stringify({ tasks: { 'T-20': { lane: 'Game/Sim' }, 'T-21': { lane: 'Game/Sim/Fees', ...(stacked ? { after: ['T-20'], stackedOn: { task: 'T-20', engine: 'unity', branch: 'port/t-20', head: 'abc', depth: 1 } } : {}) } } }, null, 2)}\n`);
       const PASS = `const sup = await import(${u('harness/supervisor.mjs')});
 const starts = [];

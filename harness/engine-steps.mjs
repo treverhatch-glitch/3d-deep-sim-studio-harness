@@ -55,7 +55,7 @@ const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect
  * name), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name. 3.20 targetCheck:
  * tests no branch is tied to run by name on the target first; red there: 'stop' waits, 'past' (pastOk) quarantines them.
  */
-export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP, guilty = false } = {}) {
+export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP, guilty = false, targetFirst = false } = {}) {
   const C = { run: 'complete', lands: true };
   if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
   const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
@@ -113,6 +113,8 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   const a = of('apart')[0];
   const suspectHolds = ties?.suspect && ties.sp?.rule !== 'ranker' && left.includes(ties.suspect) && !(w && w.status !== 'pass');
   if (targetCheck && !of('probe').length && !of('bisect').length && main.status === 'red' && !main.compileOnly && F.length && namesOk(F)) {
+    // A red no lane owns (stepInput's targetFirst): the target alone runs first, before the ties are worked out and before any suspect's run.
+    if (targetFirst) return { step: 'probe', group: [], tests: F, run: 'name', lands: false, check: true };
     if (left.length > 1 && ties === undefined) return { step: 'ties', red: main };
     if (!suspectHolds && !ties?.compile?.length) return { step: 'probe', group: [], tests: F, run: 'name', lands: false, check: true };
   }
@@ -166,6 +168,69 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   // No blame by elimination (2.83): a culprit that was not red by itself is run alone first (by name when the names are known).
   if (!((bad.group || []).length === 1 && bad.group[0] === culprit)) return { step: 'confirm', group: [culprit], ...N };
   return { step: 'handback', lanes: [culprit], cause: 'red', red: bad, rounds: [after(culprit)], proof: 'alone', green: order.slice(0, hi - 1) };
+}
+
+/** A flaky-list matcher for callers that pass none: the rule of harness/engine-flakes.mjs flakyMatcher (a full name, or a prefix ending in *). */
+const listed = (list = []) => { const L = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()); return (n) => L.some((p) => (p.endsWith('*') ? String(n).startsWith(p.slice(0, -1)) : String(n) === p)); };
+/** The first red of a round, the lanes still in it and its failing tests, as nextStep reads them. */
+function redOf(lanes, results) {
+  const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
+  const opening = results.filter((x) => ['land', 'retry', 'known-red'].includes(x.kind));
+  const main = [...opening].reverse().find((x) => x.status === 'red' || x.status === 'conflict') || results[0] || null;
+  return { left: lanes.filter((t) => !landed.has(t)), main, F: [...new Set(Array.isArray(main?.failures) ? main.failures : [])] };
+}
+
+/**
+ * nextStep's input for a round of an engine train (the train calls this; nothing else builds that input).
+ *   cfg     engines.<x> of studio/game.json
+ *   state   what the round has done: { stageRetried, targetChecked, nameCut, stageRetryOn, probeHonoured, targetRed, ownCap }
+ *   live    values only a running train has (its flaky matcher, the target's known reds, a second gate, the guilty-lane
+ *           switch ...); each one left out is worked out from cfg and state.
+ * Two rules order the proofs, so a red is decided without a wasted round and without a person:
+ *   - a red whose tests a lane owns goes to that owner's run alone by name: no retry and no check of the target first;
+ *   - a red no lane owns, in a studio whose config says engines.<x>.targetRed "past", goes to the run of the target alone
+ *     by name: no retry, no suspect's run and no ties first; red there, the tests are quarantined past (pastOk).
+ * targetRed "past" is the owner's standing permission for the train to settle a red target by itself. Without it the order
+ * is as before (the retry, then the check of the target, then waiting for the target or a person).
+ */
+export function stepInput({ cfg = {}, lanes = [], results = [], ties = undefined, owners = undefined, hold = null, state = {}, live = {} } = {}) {
+  const guilty = live.guilty ?? true;
+  const byNameOk = live.byNameOk ?? (!state.nameCut && Boolean(state.probeHonoured));
+  const flaky = live.flaky || listed(cfg.flakyTests);
+  const ownTestsRed = cfg.ownTestsRed === 'hunt' ? 'hunt' : 'hold';
+  const ownCap = Number.isFinite(state.ownCap) ? state.ownCap : OWN_CAP;
+  const { left, main, F } = redOf(lanes, results);
+  const proofs = byNameOk && main?.status === 'red' && !main.compileOnly && F.length > 0 && Boolean(retryNames(F)) && !F.every((n) => flaky(n));
+  const owned = proofs && owners ? ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }).leave : [];
+  const alone = results.filter((x) => x.kind === 'owner-alone');
+  const ownerProof = guilty && ownTestsRed === 'hold' && !hold?.length && owned.length > 0 && owned.length <= (live.bisectMax ?? 3) && !alone.some((x) => x.status === 'red') && owned.some((t) => !alone.some((x) => x.group?.[0] === t));
+  const targetChecked = Boolean(state.targetChecked) || results.some((x) => x.kind === 'probe' && x.check);
+  const past = cfg.targetRed === 'past';
+  const targetFirst = past && proofs && owners !== undefined && owned.length === 0 && !targetChecked && left.length > 0;
+  return {
+    lanes, results, ties, ...(ownCap < OWN_CAP ? { ownCap } : {}), ownTestsRed, owners, hold, flaky,
+    ...(live.flakyRetries !== undefined ? { flakyRetries: live.flakyRetries } : {}),
+    // No retry of the stage while a proof is due, nor once the target alone was red on these tests (the stage is not what is wrong).
+    stageRetry: (live.stageRetry ?? (!state.stageRetried && Boolean(state.stageRetryOn))) && !ownerProof && !targetFirst && !(past && results.some((x) => x.kind === 'probe' && x.check && x.status === 'red')),
+    targetRed: live.targetRed || state.targetRed || [], knownRed: live.knownRed ?? Number(cfg.knownRedHours) > 0,
+    ...(live.bisectMax !== undefined ? { bisectMax: live.bisectMax } : {}), byNameOk, pair: Boolean(live.pair),
+    targetCheck: (live.targetCheck ?? !targetChecked) && !ownerProof, targetFirst,
+    targetRedMode: past ? 'past' : 'stop', pastOk: live.pastOk ?? past,
+    ...(live.timeoutRetry ? { timeoutRetry: live.timeoutRetry } : {}), ...(cfg.retryMaxFailures !== undefined ? { retryMaxFailures: cfg.retryMaxFailures } : {}),
+    ...(guilty ? { guilty: true } : {}),
+  };
+}
+
+/**
+ * Minutes a red waits for a person's `train decide` once its owners are known (engines.<x>.overseerWindowMin). No window
+ * when a lane owns a failing test (its proof runs), nor when the studio lets the train settle a red target itself
+ * (engines.<x>.targetRed "past") and the tests can run by name: the harness has a proof of its own to run.
+ */
+export function redWaitMin({ cfg = {}, owners = {}, tests = [], lanes = [], byNameOk = true } = {}) {
+  const win = Number(cfg.overseerWindowMin) || 0;
+  if (!(win > 0) || cfg.ownTestsRed === 'hunt') return win > 0 && cfg.ownTestsRed === 'hunt' ? win : 0;
+  if (ownVerdict({ tests, owners, lanes }).leave.length > 0) return 0;
+  return cfg.targetRed === 'past' && byNameOk && tests.length > 0 && Boolean(retryNames(tests)) ? 0 : win;
 }
 
 /**

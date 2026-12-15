@@ -58,7 +58,7 @@ console.log(JSON.stringify({ actions: r.actions, sent, ledger: o.ledgerLines({ r
     fs.mkdirSync(path.dirname(ev), { recursive: true });
     fs.writeFileSync(path.join(S, 'studio', 'NEXT.md'), `# Studio Task Queue (\`studio/NEXT.md\`)\n\n## IN_PROGRESS\n\n## BACKLOG\n${line({ id: 'T-001', title: 'Work T-001' })}\n\n## DONE\n`);
     fs.writeFileSync(path.join(S, 'studio', 'budget.json'), `${JSON.stringify({ order: ['claude'], tools: {} }, null, 2)}\n`);
-    fs.writeFileSync(path.join(S, 'studio', 'mode.json'), `${JSON.stringify({ mode: 'extreme', history: [] }, null, 2)}\n`);
+    fs.writeFileSync(path.join(S, 'studio', 'mode.json'), `${JSON.stringify({ mode: 'extreme', autostart: { on: true, by: 'tester' }, history: [] }, null, 2)}\n`); // the supervisor starts on its own only with auto-start on
     const gf = path.join(S, 'studio', 'game.json');
     let game = {};
     try { game = JSON.parse(fs.readFileSync(gf, 'utf8')); } catch { game = {}; }

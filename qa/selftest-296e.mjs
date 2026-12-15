@@ -158,6 +158,7 @@ process.stdin.resume();
   const nf = path.join(S, 'studio', 'NEXT.md');
   fs.writeFileSync(nf, fs.readFileSync(nf, 'utf8').split('\n').filter((l) => !/^- \[ \] \*\*T-/.test(l)).join('\n'));
   const added = task(['add', 'Port rule one', '--role', 'engine-porter', '--track', 'engine:unity', '--agent', 'producer']);
+  spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'tester'], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv() }); // the supervisor starts on its own only with auto-start on
   const url = (rel) => JSON.stringify(pathToFileURL(path.join(S, rel)).href);
   let pn = 0;
   const pass = (live, extra = {}, mark = '') => {

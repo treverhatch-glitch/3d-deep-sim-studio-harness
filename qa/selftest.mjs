@@ -1083,6 +1083,7 @@ if (inShard()) {
   // (process listing, scan) are switched off here, as in the newer tests, so two sessions fit the window.
   const env = { STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_HEARTBEAT_SEC: '1', STUDIO_SUPERVISOR_SEC: '1', STUDIO_LANELESS: 'shared', STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} ok',
     STUDIO_WATCH_INTERVAL: '0', STUDIO_WATCHDOG: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off' };
+  run(dir, 'node harness/mode.mjs autostart on --by hatch', env); // the supervisor starts on its own only with auto-start on
   for (const t of ['Tidy the HUD', 'Tidy the menu', 'Tidy the end screen']) run(dir, `node harness/task.mjs add "${t}" --role builder`, env);
   // No timed window (a stand-in session takes 4 to 6 s on a busy machine): the supervisor runs until its status file
   // counts two sessions and two done tasks, then it is stopped. "Stops at its time" is a second, instant run whose end
@@ -1206,6 +1207,7 @@ if (inShard()) {
   run(dir, `node harness/task.mjs done ${b} --agent qa-x --force --reason "selftest forced" --accepted-by selftest`, env);
   // Builders never share files: without lanes one builder holds the whole game; with lanes, one per lane.
   run(dir, 'node harness/mode.mjs set fast --by hatch', env);
+  run(dir, 'node harness/mode.mjs autostart on --by hatch', env); // the supervisor starts on its own only with auto-start on
   for (const t of ['Fix the elevator doors', 'Fix the gun direction']) run(dir, `node harness/task.mjs add "${t}" --role builder`, env);
   const wenv = { ...env, STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} wait' };
   const live = () => JSON.parse(run(dir, 'node -e "import(\'./harness/agent.mjs\').then(m=>console.log(JSON.stringify(m.sessions().filter(s=>s.running).map(s=>s.agent))))"', env).stdout || '[]');
@@ -6222,6 +6224,46 @@ if (inShard('selftest-380g')) {
   const dir = copyRepo();
   const { selftest380G } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380g.mjs')).href);
   await selftest380G({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// the start gate, the order of a red's proofs, the 48 h quarantine, meta.loaded, the quota probe.
+if (inShard('selftest-c2-gate')) {
+  const dir = copyRepo();
+  const { selftestC2Gate } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-gate.mjs')).href);
+  await selftestC2Gate({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// agent start: a flag with no value, an unknown flag, --dry-run.
+if (inShard('selftest-c2-start')) {
+  const dir = copyRepo();
+  const { selftestC2Start } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-start.mjs')).href);
+  await selftestC2Start({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// task add --json and --help.
+if (inShard('selftest-c2-taskadd')) {
+  const dir = copyRepo();
+  const { selftestC2TaskAdd } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-taskadd.mjs')).href);
+  await selftestC2TaskAdd({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// two-phase clear clears the red record; $ per landed point.
+if (inShard('selftest-c2-clear')) {
+  const dir = copyRepo();
+  const { selftestC2Clear } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-clear.mjs')).href);
+  await selftestC2Clear({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// the red ranker and the flaky list; land-alone marks expire.
+if (inShard('selftest-c2-marks')) {
+  const dir = copyRepo();
+  const { selftestC2Marks } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c2-marks.mjs')).href);
+  await selftestC2Marks({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

@@ -188,6 +188,7 @@ const a = process.argv.slice(2); const at = (k) => a[a.indexOf(k) + 1];
   // ---- 3: the supervisor's choice ----
   {
     const { S, env } = studio('sup', { git: true });
+    node(S, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], env); // the supervisor starts on its own only with auto-start on
     const now = Date.now();
     writeIn(S, 'studio/budget.json', `${JSON.stringify({ order: ['claude'], tools: { claude: { weeklyTokens: 1000, target: 1, resetDay: 'monday' } } })}\n`);
     node(S, ['harness/task.mjs', 'drop', 'T-003', '--why', 'the template\'s seeded builder task (no lane) is not this check\'s', '--by', 'hatch'], env);

@@ -70,7 +70,7 @@ import { readPrices, readPriceMultipliers, priceFor, dollarsOf } from './autonom
 import { reloadEnvIfChanged } from './env-reload.mjs';
 import { profileGuard, profileOf } from './profile-guard.mjs';
 import { toolCmd } from './spend-guard.mjs';
-import { pickTool, readBudget, budgetStopFor } from './budget.mjs';
+import { pickTool, readBudget, budgetStopFor, sessionEndedClean } from './budget.mjs';
 import { STOP_NOTE, loopHandBacks, parkOnce } from './busy.mjs';
 import { sessionOutcome, parkIfNoWork, holdIfSameRefusal } from './session-outcome.mjs';
 import { freeRoads } from './no-work-road.mjs';
@@ -84,6 +84,8 @@ import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
 import { spinRefusal } from './winddown.mjs';
 import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex, sessionSchemaOn, failureClassOn } from './helpers.mjs';
+import { startGate } from './start-gate.mjs';
+import { poolNames } from './api-pool.mjs';
 import { CAUSE_HINT, classMeta } from './breaker.mjs';
 
 export const AGENTS_DIR = path.join(STUDIO_STATE_DIR, 'agents');
@@ -922,6 +924,8 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   const reason = stop ? `${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by}` : capped ? 'refreshed (session cap): a fresh session continues' : limit ? `usage limit: ${limit.text}${limitMark ? `, ${markText(limitMark.on, limitMark)}` : ''}` : trouble ? `provider: ${trouble}` : agyDenied ? `exit ${code}, ${agyDenied}` : cause.kind === 'prompt-cap' ? `exit ${code}, ended by the launcher (prompt-cap: ${cause.why})` : code === 0 ? (handed.length ? 'finished without task done' : finished.length ? 'finished (the launcher closed its task)' : 'finished') : `exit ${code}${cause.kind === 'signal' ? `, ${cause.why}` : ['stall', 'idle', 'budget', 'prompt-cap', 'tools-leak'].includes(cause.kind) ? `, ended by the launcher (${cause.kind}: ${cause.why})` : cause.kind === 'spawn-error' ? `, it never started: ${cause.why}` : ''}`;
   const schema = sessionSchemaOn(); // 3.40 (n)
   const fc = schema ? firstCall(log) : null; const loaded = sessionLoad({ agent, role, tool, log }); // 3.70 (b)
+  // A real session that ended without a limit clears its tool's quota mark (a one-word probe never does: harness/budget.mjs).
+  try { if (firstEnd && !limit && sessionEndedClean(tool, { limited: false, turns: tok.turns })) emitEvent({ type: 'tool.quota.cleared', agent, to: 'producer', msg: `${tool}'s quota mark is cleared: ${agent} ended a real session on it without a limit` }); } catch { /* the mark stays until its reset */ }
   const endEv = firstEnd ? emitEvent({ type: 'agent.session.end', agent, model, task: oTask || claimedSince(agent, s0.startedAt) || undefined, status: bad ? (limit ? 'warn' : 'error') : atCeiling ? 'warn' : 'ok', tokensIn: tok.tokensIn, tokensOut: tok.tokensOut, msg: `${agent} ended (${reason})${agyLine ? `; agy said: ${agyLine}` : ''}${handed.length ? `; handed back ${handed.map((h) => h.task).join(', ')}` : ''}${other ? `; ${other} reported its own limit inside this session (marked on ${other})` : ''}${aider?.line && !outcome?.why ? `; aider: ${aider.line}` : ''}${outcome?.why ? `; no work on ${outcome.task}: ${outcome.why}` : ''}`.slice(0, 900), meta: { role, tool, code, reason, handed, ...(aider ? { aider } : {}), ...(followUps ? { followUps, ...(nudges ? { nudges } : {}) } : {}), ...(outcome ? { outcome } : {}), finishedByLauncher: finished, costUsd: tok.costUsd, ...(costEstimated ? { costEstimated: true } : {}), ...(Array.isArray(s0.keys) && s0.keys.length ? { keys: s0.keys } : {}), ...(vertexUse?.requests ? { usageFrom: 'vertex-proxy', requests: vertexUse.requests } : {}), ...(tok.fromStream ? { usageFrom: 'stream' } : {}), ...(agyLine ? { agyStop: agyLine } : {}), ...(agyUse ? { usage: agyUse.estimated ? 'not reported' : 'reported', ...(agyUse.estimated ? { tokensEstimated: true, estimate: 'text length / 4 (kickoff in, output out)' } : {}), ...(modelReported ? { modelReported, modelAsked: s0.model || null } : {}) } : {}), cacheRead: tok.cacheRead, cacheWrite: cache.cacheWrite || tok.cacheWrite || 0, cacheWrite5m: tok.cacheWrite5m ?? undefined, cacheWrite1h: tok.cacheWrite1h ?? undefined, cacheTtl: (cache.cacheWrite || tok.cacheWrite) ? cacheTtlAsked(role) : undefined, cacheHitRate: cache.cacheRead + cache.cacheWrite + cache.input ? Number(cache.hitRate.toFixed(3)) : undefined, prefixHash: prefixHash || undefined, turns: tok.turns, otherToolLimit: other, refreshed: capped || undefined, capped: atCeiling || undefined, ...(capped ? { refreshNoWork: refreshDidNoWork({ outcome, handed, flag: refresh }) } : {}), ...(agyDenied ? { toolDenied: agyDenied } : {}), ...(launchFail ? { launchFailure: { why: launchFail, ...(launchFolder ? { folder: launchFolder } : {}) } } : {}), usageLimit: limit ? { on: limitMark?.on || null, until: limitMark?.until || null, ...(limitMark?.suspected ? { suspected: true } : {}) } : undefined, stoppedBy: stop?.by || undefined, stopKind: stop?.kind || undefined, exitCause: cause, ...(fc ? { firstCall: fc, ...(loaded ? { loaded } : {}) } : {}) } }) : null;
   // 3.40 (n): a broken record is still written (above); one agent.session.invalid per agent per day says so.
   if (endEv && schema) {
@@ -2569,10 +2573,14 @@ export function startAgent(opts, { detach = false } = {}) {
     const byAgents = sessions().filter((s) => s.running && s.hiredBy && isAgentName(s.hiredBy)).length;
     if (byAgents >= limit) return { ok: false, needsApproval: true, message: `${opts.by} already has ${byAgents} agents it hired running (its limit is ${limit}): asking the game dev.`, approval: { role, agent, tool, model, task: opts.task || null, lane: opts.lane || null, division: opts.division || null, by: opts.by } };
   }
+  // The start gate (harness/start-gate.mjs), before any lock or spawn: every caller of startAgent passes it. It judges the
+  // tool and model the session would really run on, so it comes after routing, and after the refusals that say who may
+  // start what (a start that could never run, the Director, a frozen clone, the Producer's hiring limit and its question).
+  { const gate = startGate({ role, tool, model, caller: opts.by || 'launcher', byHand: Boolean(opts.byHand) || STARTED_BY_HAND, pool: poolNames().names.includes(agent), overBudget: Boolean(opts.overBudget), why: opts.why || '' }); if (!gate.allow) return { ok: false, skipped: true, gate: gate.reasons, message: `Not started: ${gate.reasons.join('; ')}.` }; }
   if (opts.next && !opts.task) opts = { ...opts, task: nextFor({ role }, parseNextQueue()).task?.id || null };
   if (detach) {
     // A supervisor process of its own, so the agent outlives this command (the supervisor and the watcher use this).
-    const args = [fileURLToPath(import.meta.url), 'start', '--attach', '--from-detach', '--role', role, '--agent', agent, '--tool', tool, '--model', model, ...(opts.fallback?.length ? ['--fallback', opts.fallback.join(',')] : []), ...(opts.task ? ['--task', opts.task] : []), ...(opts.lane ? ['--lane', opts.lane] : []), ...(opts.oneTask ? ['--one-task'] : []), ...(opts.extra ? ['--extra', String(opts.extra)] : []), ...(opts.division ? ['--division', opts.division] : []), ...(opts.note ? ['--note', String(opts.note)] : []), ...(opts.by ? ['--by', opts.by] : []), ...(opts.loop ? ['--loop', String(opts.loop)] : []), ...(opts.approved ? ['--approved'] : []), ...(STARTED_BY_HAND ? ['--by-hand'] : []), ...(opts.forceModel || (tool === 'agy' && !isGeminiModel(model)) ? ['--force-model'] : [])];
+    const args = [fileURLToPath(import.meta.url), 'start', '--attach', '--from-detach', '--role', role, '--agent', agent, '--tool', tool, '--model', model, ...(opts.fallback?.length ? ['--fallback', opts.fallback.join(',')] : []), ...(opts.task ? ['--task', opts.task] : []), ...(opts.lane ? ['--lane', opts.lane] : []), ...(opts.oneTask ? ['--one-task'] : []), ...(opts.extra ? ['--extra', String(opts.extra)] : []), ...(opts.division ? ['--division', opts.division] : []), ...(opts.note ? ['--note', String(opts.note)] : []), ...(opts.by ? ['--by', opts.by] : []), ...(opts.loop ? ['--loop', String(opts.loop)] : []), ...(opts.approved ? ['--approved'] : []), ...(STARTED_BY_HAND || opts.byHand ? ['--by-hand'] : []), ...(opts.overBudget && opts.why ? ['--over-budget', '--why', String(opts.why)] : []), ...(opts.forceModel || (tool === 'agy' && !isGeminiModel(model)) ? ['--force-model'] : [])];
     // The launcher is not the pinned session that may have started it (its agent gets its own pin).
     const sup = spawn(process.execPath, args, { windowsHide: true, cwd: REPO_ROOT, detached: true, stdio: 'ignore', env: { ...process.env, STUDIO_TASK_PIN: '' } });
     sup.unref();
@@ -2643,7 +2651,8 @@ export function wake(role, { task = null, why = '', auto = false, note = '' } = 
     return { started: false, next: `${task ? `Queued as ${task} for ${label}. ` : `Saved for ${label}. `}No tool is set to start ${label} on its own (STUDIO_AGENT_TOOL or STUDIO_${roleKey(role)}_TOOL in .env), so it waits until someone starts that agent (Start agent in Ops, or npm run agent).` };
   }
   // A note (the development cycle's brief to read first) goes into the session's kickoff.
-  const r = startAgent({ role, agent: nextAgentName(role), task, ...(note ? { note, by: 'harness (wake)' } : {}) }, { detach: true });
+  // A wake a person asked for is a start by hand (start-gate.mjs); one nobody asked for was refused above while auto-start is off.
+  const r = startAgent({ role, agent: nextAgentName(role), task, byHand: !auto, ...(note ? { note, by: 'harness (wake)' } : {}) }, { detach: true });
   if (!r.ok) return { started: false, next: `${task ? `Queued as ${task}. ` : ''}${label} didn't start: ${r.message.replace(/^Not started: /, '')} It starts when a slot frees.` };
   emitEvent({ type: 'agent.wake', agent: from, to: role, task, msg: `Started ${r.agent} (${label})${why ? ` for ${why}` : ''}` });
   return { started: true, agent: r.agent, next: `${label} is starting now as ${r.agent} (${r.tool}${r.model !== 'unknown' ? `, ${r.model}` : ''})${task ? ` on ${task}` : ''}. Watch it in Ops.` };
@@ -2662,6 +2671,42 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const flag = flagOf(argv);
   const cmd = argv[0];
   if (cmd === 'start' || cmd === 'hire') {
+    // C2: checked before anything is written. A value flag with no value (PowerShell drops the empty word) and an unknown flag exit 2.
+    const START_VALUE_FLAGS = ['role', 'agent', 'tool', 'model', 'task', 'lane', 'fallback', 'extra', 'division', 'note', 'by', 'loop', 'why', 'pool'];
+    const START_SWITCHES = ['open', 'next', 'one-task', 'approved', 'force-model', 'over-budget', 'auto-name', 'attach', 'foreground', 'detach', 'from-detach', 'by-hand', 'dry-run'];
+    for (const k of ['task', 'agent', 'role', 'tool', 'model']) {
+      const i = argv.indexOf(`--${k}`);
+      if (i < 0) continue;
+      const v = argv[i + 1];
+      if (v === undefined || v === '' || v.startsWith('--')) {
+        console.error(`agent ${cmd}: --${k} needs a value (got ${v === undefined ? 'nothing' : `"${v}"`})`);
+        process.exit(2);
+      }
+    }
+    const knownFlags = new Set([...START_VALUE_FLAGS, ...START_SWITCHES].map((k) => `--${k}`));
+    const unknownFlags = argv.slice(1).filter((t) => t.startsWith('--') && !knownFlags.has(t));
+    if (unknownFlags.length) { console.error(`agent ${cmd}: unknown flag${unknownFlags.length > 1 ? 's' : ''}: ${unknownFlags.join(', ')}`); process.exit(2); }
+    if (argv.includes('--dry-run')) {
+      // Writes nothing: no name reservation, lock, event or spawn. The agent name is picked only by a real start.
+      const dryRole = flag('role');
+      if (!dryRole) { console.error(`agent ${cmd}: --role is needed`); process.exit(2); }
+      const dryTool = flag('tool') || process.env[`STUDIO_${roleKey(dryRole)}_TOOL`] || process.env.STUDIO_AGENT_TOOL || 'claude';
+      const dryModel = flag('model') || process.env[`STUDIO_${roleKey(dryRole)}_MODEL`] || process.env.STUDIO_AGENT_MODEL || 'unknown';
+      const dryTask = flag('task') || null;
+      console.log(`dry run: role=${dryRole} agent=${flag('agent') || '(next free name, picked by a real start)'} tool=${dryTool} model=${dryModel} task=${dryTask || 'none'}`);
+      try {
+        const g = startGate({ role: dryRole, tool: dryTool, model: dryModel, caller: 'dry-run', byHand: true });
+        console.log(`dry run: start gate: ${g.allow ? 'allow' : `deny (${g.reasons.join('; ')})`}`);
+      } catch (err) { console.log(`dry run: start gate: n/a (${err.message})`); }
+      if (dryTask) {
+        try {
+          const v = startRefusal(dryTask, { agent: flag('agent') || null, role: dryRole, q: parseNextQueue() });
+          console.log(`dry run: task check: ${v ? `deny (${v.message})` : 'allow'}`);
+        } catch (err) { console.log(`dry run: task check: n/a (${err.message})`); }
+      }
+      console.log('dry run: budget stop: n/a (a real stop writes a file and an event)');
+      process.exit(0);
+    }
     // hire = start, from the Producer or the game dev, into a division, with a note; --loop keeps the
     // same desk working through the division's tasks one session at a time.
     const division = flag('division');
@@ -2692,7 +2737,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     // 2.93: the detached launcher (--from-detach) has no terminal: a start it refuses, or a crash, goes in the job record.
     if (argv.includes('--from-detach')) launcherCrashRecord(flag('agent'), { role: flag('role'), task: flag('task') });
-    const base = { autoName: argv.includes('--auto-name'), role: poolRoleOf || flag('role'), agent: poolAgent || flag('agent'), tool: flag('tool'), model: flag('model'), fallback: (flag('fallback') || '').split(',').filter(Boolean), task: flag('task'), next: argv.includes('--next'), lane: flag('lane'), oneTask: argv.includes('--one-task') || Boolean(flag('loop')), extra: Number(flag('extra')) || 0, division, note: flag('note') || '', by: flag('by') || (cmd === 'hire' ? process.env.STUDIO_LOCK_OWNER || null : null), loop: flag('loop'), approved: argv.includes('--approved'), forceModel: argv.includes('--force-model') };
+    // By hand for the start gate: typed (or run by a script or test with --attach), not an agent's hire and not the detached re-run of a start that was not by hand.
+    const base = { byHand: argv.includes('--by-hand') || (!argv.includes('--from-detach') && !(flag('by') && isAgentName(flag('by')))), overBudget: argv.includes('--over-budget'), why: flag('why') || '', autoName: argv.includes('--auto-name'), role: poolRoleOf || flag('role'), agent: poolAgent || flag('agent'), tool: flag('tool'), model: flag('model'), fallback: (flag('fallback') || '').split(',').filter(Boolean), task: flag('task'), next: argv.includes('--next'), lane: flag('lane'), oneTask: argv.includes('--one-task') || Boolean(flag('loop')), extra: Number(flag('extra')) || 0, division, note: flag('note') || '', by: flag('by') || (cmd === 'hire' ? process.env.STUDIO_LOCK_OWNER || null : null), loop: flag('loop'), approved: argv.includes('--approved'), forceModel: argv.includes('--force-model') };
     // A hire and a `start` run in the background unless --foreground (or --attach, for a script or test that wants the session
     // in this process): tied to the starter's shell, a session died with it and its record stayed "running" with its claims held.
     const attach = argv.includes('--attach') || argv.includes('--foreground');

@@ -75,6 +75,7 @@ console.log(JSON.stringify({ starts: starts.map((o) => ({ task: o.task, lane: o.
   // ---- lane-running: task lane on a task in progress reaches the supervisor ----
   await guard('2.78.1 (B-123): `task lane <ID> <folders> --by <Producer>` on a task already in progress reaches the supervisor: its running builder (launched with no lane) now works in that lane, so a waiting task scoped to another folder starts beside it; the lane is in studio/task-holds.json and in the decision log (fails on 2.78.0: the session kept its launch lane, "builder-s1 is working on the whole game (no lane)", nothing started)', async () => {
     const { S, env } = studio('running', { tasks: [{ id: 'T-001', title: 'Rework the harbour pier', ip: true }, { id: 'T-002', title: 'Tune the tide table' }], events: [added('T-001'), added('T-002')] });
+    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { cwd: S, encoding: 'utf8', env: childEnv(env) }); // the supervisor starts on its own only with auto-start on
     const pe = { ...env, STUDIO_ROLE: 'producer', STUDIO_LOCK_OWNER: 'producer-7' };
     const a = cli(S, pe, ['lane', 'T-001', 'web/example-sim/pier', '--by', 'producer-7']);
     const b = cli(S, pe, ['lane', 'T-002', 'web/example-sim/tide', '--by', 'producer-7']);
@@ -129,8 +130,10 @@ console.log(JSON.stringify({ lanes: s.lanes, blocked: s.blocked, reasons: s.reas
     const sess = [{ agent: 'builder-s1', role: 'builder', task: 'T-001', lane: null, running: true }];
     await guard('2.78.1 (B-123): two builders with no lane run side by side when both have a prediction (plan-waves: their --scope) and the predictions don\'t overlap: with builder-s1 on T-001 (src/tide/**) the supervisor starts T-002 (src/shop/**), not T-003 (src/tide/waves/**, overlaps) nor T-004 (no prediction); STUDIO_UNSCOPED_PARALLEL=off starts nothing (fails on 2.78.0: "builder-s1 is working on the whole game (no lane)", nothing started)', async () => {
       const { S, env } = studio('pred', { tasks, events });
+      spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { cwd: S, encoding: 'utf8', env: childEnv(env) }); // the supervisor starts on its own only with auto-start on
       const r = probe(S, { ...env, STUDIO_LINE_PRODUCER: 'off' }, 'pred', superviseCode(S, sess));
       const { S: S2, env: env2 } = studio('pred-off', { tasks, events });
+      spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { cwd: S2, encoding: 'utf8', env: childEnv(env2) }); // the supervisor starts on its own only with auto-start on
       const off = probe(S2, { ...env2, STUDIO_LINE_PRODUCER: 'off', STUDIO_UNSCOPED_PARALLEL: 'off' }, 'pred-off', superviseCode(S2, sess));
       const ok = (r.starts || []).map((x) => x.task).join(',') === 'T-002' && Array.isArray(off.starts) && off.starts.length === 0;
       return [ok, JSON.stringify({ starts: r.starts, why: r.why, off: off.starts, offWhy: off.why, err: ok ? '' : `${r._err} ${off._err}` }).slice(0, 3000)];

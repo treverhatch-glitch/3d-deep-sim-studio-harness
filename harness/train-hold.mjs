@@ -92,11 +92,37 @@ export async function releaseLane(root, { task, by = '', env = process.env } = {
   return { ok: true, message: `${task} is released: the next train takes it.` };
 }
 
+/** 5.1.5: a land-alone mark lasts this long after it is set, unless the caller gives its own expiry. */
+export const ALONE_HOURS = 48;
+
+/** 5.1.5: the aloneUntil ISO time for a mark set at `now`: the caller's own `until` when it parses, else ALONE_HOURS later. */
+export function aloneExpiry(now = Date.now(), until = null) {
+  const own = until ? Date.parse(until) : NaN;
+  return new Date(Number.isFinite(own) ? own : now + ALONE_HOURS * 3600000).toISOString();
+}
+
+/** 5.1.5: a land-alone mark has expired: aloneUntil is past, or (no aloneUntil) its set time (aloneAt, else the hold's at) is over ALONE_HOURS old. */
+export function aloneStale(mark, now = Date.now()) {
+  if (!mark) return false;
+  if (mark.aloneUntil) return Date.parse(mark.aloneUntil) <= now;
+  const at = Date.parse(mark.aloneAt || mark.at || '');
+  return Number.isFinite(at) && now - at > ALONE_HOURS * 3600000;
+}
+
+/** 5.1.5: the `train status` line for a stale mark ('' for one that is not stale). */
+export function aloneLine(mark, now = Date.now()) {
+  if (!aloneStale(mark, now)) return '';
+  const at = Date.parse(mark.aloneAt || mark.at || '');
+  const until = mark.aloneUntil ? Date.parse(mark.aloneUntil) : at + ALONE_HOURS * 3600000;
+  const ago = Number.isFinite(at) ? `${Math.round((now - at) / 3600000)} h ago` : 'at an unknown time';
+  return `land-alone mark is stale (set by ${mark.aloneBy || 'a person'} ${ago}, expired ${clock(new Date(until).toISOString())}): npm run task -- train unalone ${mark.task || '<TASK_ID>'} --by <name> --why "<text>"`;
+}
+
 /**
  * 3.40 (s2) `train unalone`: takes back a land-alone mark the train set (the queue entry's aloneBy 'train'), never a
  * person's (--alone, the task's record, a decision) nor a hold. A person's own terminal or the owner's stand-in only.
  */
-export async function unaloneLane(root, { task, engine = 'unity', by = '', why = '', env = process.env } = {}) {
+export async function unaloneLane(root, { task, engine = 'unity', by = '', why = '', env = process.env, now = Date.now() } = {}) {
   const who = String(by || '').trim().slice(0, 60);
   const reason = String(why || '').trim().slice(0, 300);
   if (!stormGuardOn(env)) return { ok: false, message: 'train unalone needs STUDIO_STORM_GUARD (it is off); nothing was changed.' };
@@ -108,8 +134,12 @@ export async function unaloneLane(root, { task, engine = 'unity', by = '', why =
   const ut = await import('./unity-train.mjs');
   const e = ut.readUnityQueue(root, engine).find((x) => x.task === task);
   if (!e?.alone) return { ok: false, message: `${task} is ${e ? 'not marked to land alone' : `not queued for the ${engine} train`}, so nothing was changed.` };
-  if (e.aloneBy !== 'train' || !ut.clearAlone(root, task, engine, (x) => x.aloneBy === 'train')) return { ok: false, message: `${task}'s land-alone mark was not set by the train (a person's --alone, the task's own record, a decision, or a mark that does not record who set it): train unalone takes back only the train's own marks; nothing was changed.` };
-  try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train unalone', subject: task, by: who, as: dl.asCaller(null, env), why: reason, evidence: `the ${engine} train's land-alone mark taken back; holds untouched`, root }); } catch { /* the queue is the record */ }
+  // 5.1.5: the train's own marks, and any mark whose expiry has passed (whoever set it), may be taken back.
+  const at = holdsAt(root)[task]?.trainHold?.at;
+  const stale = aloneStale({ ...e, at }, now);
+  if (e.aloneBy !== 'train' && !stale) return { ok: false, message: `${task}'s land-alone mark was not set by the train and has not expired (a person's --alone, the task's own record, a decision, or a mark that does not record who set it): train unalone takes back the train's own marks and expired ones; nothing was changed.` };
+  if (!ut.clearAlone(root, task, engine, (x) => x.aloneBy === 'train' || aloneStale({ ...x, at }, now))) return { ok: false, message: `${task}'s land-alone mark could not be cleared; nothing was changed.` };
+  try { const dl = await import('./decisions-log.mjs'); dl.logDecision({ action: 'train unalone', subject: task, by: who, as: dl.asCaller(null, env), why: reason, evidence: `the ${engine} train's land-alone mark taken back (${stale ? 'expired' : 'the train\'s own'}); holds untouched`, root }); } catch { /* the queue is the record */ }
   return { ok: true, message: `${task} no longer lands alone: the next ${engine} train may batch it${heldAt(root, task) ? ` once its hold is lifted (${heldAt(root, task)})` : ''}.` };
 }
 

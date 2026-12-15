@@ -181,7 +181,7 @@ export async function runAskAction(a, by) {
   if (!a?.action || !/^yes$/i.test(a.answer || '') || a.status !== 'answered') return null;
   if (a.action.type === 'hire') {
     const { startAgent } = await import('./agent.mjs');
-    const h = startAgent({ ...a.action.opts, approved: true, by }, { detach: true });
+    const h = startAgent({ ...a.action.opts, approved: true, byHand: true, by }, { detach: true }); // a person said yes: a start by hand (harness/start-gate.mjs)
     return { ok: h.ok, next: h.ok ? `${h.agent} hired and starting (${h.tool}, ${h.model}).` : `Couldn't hire: ${h.message}`, hired: h.ok ? h.agent : null };
   }
   if (a.action.type === 'engine') {

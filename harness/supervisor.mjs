@@ -18,7 +18,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { poolPlan, builderOrder, builderKind, orderedRole, apiTool } from './api-pool.mjs';
+import { poolPlan, builderOrder, builderKind, orderedRole, apiTool, poolNames } from './api-pool.mjs';
 const poolPlanNow = (usage, live) => poolPlan({ usage, live });
 import { readJson, writeJson } from './fsafe.mjs';
 import { selfIdentity, pidAlive, pidExists, readStarts, sameProcess } from './proc-identity.mjs';
@@ -718,6 +718,8 @@ export async function supervise(opts, state, now = Date.now()) {
       why.push(`asked ${preferred} whether it is really out: ${probeTool(preferred).why}`);
     }
     let tool = custom ? undefined : pickTool(preferred, now);
+    // The start gate (harness/start-gate.mjs): a tool at or over its week's line is passed over like one out of quota.
+    if (tool) tool = gatedTool(preferred, { picked: tool, now, rows: st });
     // A role run by its own command (STUDIO_<ROLE>_CMD) whose limit line named no tool is marked per program (custom:<program>): wait
     // for that reset too, without holding other commands.
     const customOut = custom ? exhaustedUntil(customKey(custom) || 'custom', now) : null;
@@ -784,6 +786,9 @@ export async function supervise(opts, state, now = Date.now()) {
       why.push(`${taskId} already has an agent`);
       continue;
     }
+    // The start gate, before the launch lock: auto-start off, a wind-down, a tool at its budget or out of quota start nothing here.
+    { const gate = startGate({ role: g.role, tool: vx ? 'vertex' : kind === 'api' ? apiTool(lr.tool || tool) : lr.tool || tool, caller: 'supervisor', byHand: false, pool: poolNames().names.includes(agent), now, rows: st });
+      if (!gate.allow) { why.push(`${taskId}: not started: ${gate.reasons[0]}`); if (gate.reasons[0] === AUTOSTART_OFF) break; continue; } }
     const { claim: claimLaunch } = await import('./lock.mjs');
     const launch = claimLaunch(`launch:${taskId}`, agent, Number(process.env.STUDIO_LAUNCH_LOCK_SEC || 120));
     if (launch && launch.ok === false) {
@@ -922,6 +927,8 @@ export { ramCheck } from './ram.mjs';
 import { ramCheck } from './ram.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { flagOf, num, parseUntil as parseWhen } from './helpers.mjs';
+import { startGate, gatedTool } from './start-gate.mjs';
+import { AUTOSTART_OFF } from './mode.mjs';
 
 /** Says so once per pass, as an event at most every 15 minutes while it stays low. */
 function ramNote(ram, now) {
