@@ -19,6 +19,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { ramFile } from './engine-ram.mjs';
 import { kindCost, shortText } from './run-cost.mjs';
 import { flagOf, median, engineFileOf, speedScaled } from './helpers.mjs';
+import { overLimit, shardPlan, splitTaskEntries } from './shard-times.mjs';
 
 const DAY = 86400000;
 const KEEP_TESTS = 200;
@@ -251,7 +252,63 @@ export async function costDigestLines(root, { now = Date.now(), events = null } 
   return out.slice(0, 2).map((r) => `Test cost (${r.engine}, 24 h): slowest ${r.slowest[0].name.split('.').pop().slice(0, 40)} ${mins(r.slowest[0].seconds)} (${r.slowest[0].share}%)${r.twice.length ? `; ${r.twice.length} ran twice in a train` : ''}${r.memory?.length ? `; most memory ${r.memory[0].name.split('.').pop().slice(0, 40)} ${r.memory[0].gb} GB` : ''}; npm run engine -- test-cost`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+// ---- 3.50 (c4): per-class minutes for the shard plan, and the read-only `over` and `shards` commands ----
+
+/** engines.<x>.rules.shards: the filters a configured map names (a list, or { filters }); [] when unset. */
+export function shardFilters(root, engine) {
+  const s = enginesConfig(root)[engine]?.rules?.shards;
+  const v = Array.isArray(s) ? s : Array.isArray(s?.filters) ? s.filters : [];
+  return v.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim());
+}
+
+/** Per configured filter, the classes it names exactly or as a prefix followed by a dot (already split). */
+const namedBy = (filters, classes) => filters.map((f) => classes.filter((c) => c === f || c.startsWith(`${f}.`)));
+
+/**
+ * The minutes each test class took, from the times file: per test its slowest kept time, summed by class (fixtureOf).
+ * { recorded: { <class>: minutes }, at, missing }; missing when no test row is kept (only per-part minutes). Reads only.
+ * A run keeps its slowest 200 tests (recordTimes), so a class may come out short.
+ */
+export function classMinutes(root, engine) {
+  const runs = readJson(timesFile(root, engine), null)?.runs;
+  const list = Array.isArray(runs) ? runs : [];
+  const perTest = new Map();
+  for (const r of list) for (const [name, s] of r?.tests || []) if (typeof name === 'string' && Number.isFinite(s)) perTest.set(name, Math.max(perTest.get(name) || 0, s));
+  const sum = new Map();
+  for (const [name, s] of perTest) { const c = fixtureOf({ name }); sum.set(c, (sum.get(c) || 0) + s / 60); }
+  const recorded = Object.fromEntries([...sum].map(([c, m]) => [c, Math.round(m * 1000) / 1000]));
+  return { recorded, at: list.length ? list[list.length - 1]?.at || null : null, missing: perTest.size === 0 };
+}
+
+/** `over --engine <x> [--limit 5] [--json]` and `shards --engine <x> --n <N> [--json]`: print only, write nothing. */
+async function planCli(sub, args) {
+  const pick = (k) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : undefined; };
+  const engine = String(pick('engine') || '').trim();
+  const n = Number(pick('n'));
+  const json = args.includes('--json');
+  const usage = 'usage: node harness/rules-times.mjs over --engine <x> [--limit 5] [--json]\n'
+    + '       node harness/rules-times.mjs shards --engine <x> --n <N> [--json]';
+  if (!engine || (sub === 'shards' && !(Number.isInteger(n) && n >= 1))) { console.log(usage); process.exitCode = 2; return; }
+  const { recorded, missing } = classMinutes(REPO_ROOT, engine);
+  if (missing) { console.log(`MISSING TELEMETRY: no per-class times are recorded for ${engine}`); return; }
+  const classes = Object.keys(recorded);
+  const named = namedBy(shardFilters(REPO_ROOT, engine), classes);
+  if (sub === 'over') {
+    const over = overLimit({ recorded, limitMin: pick('limit') === undefined ? 5 : Number(pick('limit')), split: named.flat() });
+    if (json) { console.log(JSON.stringify(splitTaskEntries(over, { engine }), null, 1)); return; }
+    console.log(over.length ? `Classes over the limit, not split yet (${engine}):` : `No unsplit class is over the limit (${engine}).`);
+    for (const x of over) console.log(`  ${x.minutes} min  ${x.cls}`);
+    return;
+  }
+  const plan = shardPlan({ classes, recorded, n, pinned: named });
+  if (json) { console.log(JSON.stringify(plan, null, 1)); return; }
+  plan.shards.forEach((s, i) => console.log(`shard ${i + 1}: ${plan.loads[i]} min, ${s.length} class(es)${s.map((c) => `\n    ${recorded[c]} min  ${c}`).join('')}`));
+  console.log(`spread ${plan.spread} min; unknown: ${plan.unknown.length ? plan.unknown.join(', ') : 'none'}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)) && ['over', 'shards'].includes(process.argv[2])) {
+  await planCli(process.argv[2], process.argv.slice(3));
+} else if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
   const want = flagOf(argv)('engine');
   const names = Object.keys(enginesConfig(REPO_ROOT)).filter((n) => !want || n === want);

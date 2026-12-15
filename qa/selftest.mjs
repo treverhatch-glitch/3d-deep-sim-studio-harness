@@ -6299,6 +6299,70 @@ if (inShard('selftest-c3-lane')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// C4: the machine headroom (free RAM, commit charge): a second stage waits, and no new session starts under 8 GB of commit headroom.
+if (inShard('selftest-c4-headroom')) {
+  const dir = copyRepo();
+  const { selftestC4Headroom } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-headroom.mjs')).href);
+  await selftestC4Headroom({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: duration-balanced shards and the classes over five minutes, from the recorded times.
+if (inShard('selftest-c4-shards')) {
+  const dir = copyRepo();
+  const { selftestC4Shards } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-shards.mjs')).href);
+  await selftestC4Shards({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: the standing janitor: a floor from the measured worktree, caches and old builds under pressure, never unlanded work.
+if (inShard('selftest-c4-janitor')) {
+  const dir = copyRepo();
+  const { selftestC4Janitor } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-janitor.mjs')).href);
+  await selftestC4Janitor({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: a mechanical after link whose gate waits in a train is cleared, and a task parked as already done is closed on a proof.
+if (inShard('selftest-c4-depclean')) {
+  const dir = copyRepo();
+  const { selftestC4DepClean } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-depclean.mjs')).href);
+  await selftestC4DepClean({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: the graphics split takes FullVisual and Graphics, and both halves are judged by the same names.
+if (inShard('selftest-c4-graphics')) {
+  const dir = copyRepo();
+  const { selftestC4Graphics } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-graphics.mjs')).href);
+  await selftestC4Graphics({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: a .NET stage starts no build server, and only its own leftovers are ended; the machine:gpu claim.
+if (inShard('selftest-c4-residue')) {
+  const dir = copyRepo();
+  const { selftestC4Residue } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-residue.mjs')).href);
+  await selftestC4Residue({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: when a test process is recycled, and lanes grouped by the tests they touch.
+if (inShard('selftest-c4-plans')) {
+  const dir = copyRepo();
+  const { selftestC4Plans } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-plans.mjs')).href);
+  await selftestC4Plans({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C4: standard game development practice in every brief, by the task.
+if (inShard('selftest-c4-practices')) {
+  const dir = copyRepo();
+  const { selftestC4Practices } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c4-practices.mjs')).href);
+  await selftestC4Practices({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

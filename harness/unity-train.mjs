@@ -11,11 +11,15 @@
  * STUDIO_UNITY_MIN_FREE_GB. Never imports harness/task.mjs. Engine <x>: own queue, lock, events (task.train.<x>.*),
  * land command (engines.<x>).
  */
-import fs from 'node:fs'; import path from 'node:path';
+import fs from 'node:fs';
+import os from 'node:os'; import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
 import { hangStep } from './land-hang.mjs';
+import { footprintOf, footprintOwners } from './lane-groups.mjs';
+import { recycleDefaults, recycleHint } from './test-recycle.mjs';
+import { machineHeadroom, secondStageAdmit } from './machine-headroom.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { asCaller, logDecision } from './decisions-log.mjs';
@@ -1477,7 +1481,17 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     try { for (let i = 0; i < tests.length; i += 40) { const o = testOwners({ repo, tip, lanes: ls, failures: tests.slice(i, i + 40) }); Object.assign(cls, o); for (const x of o.capped || []) if (!capped.includes(x)) capped.push(x); } } catch { /* no class owner known */ }
     let byFile = {};
     try { byFile = stackOwners({ paths: Object.fromEntries(tests.filter((t) => paths?.[t]).map((t) => [t, paths[t]])), changed: Object.fromEntries(ls.map((l) => [l.task, ownPaths(repo, tip, l.head) || []])) }); } catch { byFile = {}; }
-    const owners = Object.fromEntries(tests.map((t) => [t, [...new Set([...(cls[t] || []), ...(byFile[t] || [])])]]));
+    // A failing test nobody owns by class or file is suspected of the lanes whose footprint (the Play focus map over their
+    // diff) holds its class. A suspicion only, so only where an owner leaves on the alone-proof (the guilty-lane rule).
+    let byFoot = {};
+    if (guiltyOn && probeHonoured(root, engine, s.cfg)) {
+      try {
+        const loose = tests.filter((t) => !(cls[t] || []).length && !(byFile[t] || []).length);
+        const map = playFocusConfig(s.cfg)?.map || [];
+        if (loose.length && map.length) byFoot = footprintOwners({ tests: loose, lanes: ls.map((l) => ({ task: l.task, footprint: footprintOf({ files: ownPaths(repo, tip, l.head) || [], map }) })) });
+      } catch { byFoot = {}; }
+    }
+    const owners = Object.fromEntries(tests.map((t) => [t, [...new Set([...(cls[t] || []), ...(byFile[t] || []), ...(byFoot[t] || [])])]]));
     Object.defineProperty(owners, 'capped', { value: capped });
     const v = ownVerdict({ tests: all, owners, lanes: ls.map((l) => l.task), cap: ownCap });
     const hunt = s.cfg.ownTestsRed === 'hunt';
@@ -1917,6 +1931,27 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     say('blocked', why, { ejected: out.map((l) => l.task), failures: first.failures, byName: true });
     return { dropped: true, why };
   };
+  // The run hints a land command gets as the "run" key of its STUDIO_ENGINE_TUNE JSON (unity-gate.mjs). recycle: when the
+  // test runner restarts its process (test-recycle.mjs: after K groups, or over an RSS cap), from a recorded per-group RAM
+  // trace when the studio has one (.studio/engine/<x>-ram-trace.json), else from the machine's headroom, said once.
+  let recycleTold = null;
+  let recycleAt = 0;
+  let recycleSaid = false;
+  const recycleEnv = () => {
+    if (!recycleTold || Date.now() - recycleAt > 60000) {
+      recycleAt = Date.now();
+      const trace = readJson(path.join(root, '.studio', 'engine', `${engine}-ram-trace.json`));
+      const d = recycleDefaults({ trace: Array.isArray(trace?.rows) ? trace.rows : Array.isArray(trace) ? trace : [], totalRamGb: os.totalmem() / 1024 ** 3, headroom: machineHeadroom({ env }) });
+      // Play's two halves (headless and with a graphics device) may run at once only when the machine has the room now
+      // (machine-headroom.mjs secondStageAdmit): arithmetic at every land run, never a switch. A missing sensor says no.
+      const two = secondStageAdmit({ headroom: machineHeadroom({ env }) });
+      recycleTold = { ...recycleHint(d), playParallel: two.ok };
+      if (!two.ok && two.missing?.length && !dryRun && !recycleSaid) log(`[unity-train] ${id}: Play's halves run one after the other: ${two.why}`);
+      if (d.missing && !dryRun && !recycleSaid) log(`[unity-train] ${id}: MISSING TELEMETRY: no per-group RAM trace for ${engine}; the test runner is told to recycle after ${d.k} groups or at ${d.capGb} GB (from the machine's headroom)`);
+      recycleSaid = true;
+    }
+    return recycleTold;
+  };
   const playGate = async (...a) => { const p0 = Date.now(); try { return await playGate0(...a); } finally { spent.playthrough += Date.now() - p0; } };
   const landGroup = async (group, what, opts = {}) => {
     fresh(opts.full ? 'the full run' : `the ${what}`);
@@ -2153,7 +2188,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           const em = eo ? { lanes: group.map((l) => ({ task: l.task, agent: l.agent, head: l.head })), repo, tip, stop: !rt?.tests?.length && earlyStops < eo.perTrain, skip: [...qNames(), ...readFullBaseline(root, engine).failing] } : {};
           // 3.42 (f) STUDIO_DEV_SPEED: the main checkout's stored speed, for the batch's complete run only (never a repeat, a step or a verified tree).
           const spd = !noLand && !fullWhy && !rt && !verified && group.length && group.length === set.length && group.every((l) => set.some((x) => x.task === l.task)) ? speedOf(root, engine, env) : null;
-          r = await land({ engine, ...arg, task: gkey, label, env: landEnv, log, landMeta: { train: id, round: res.rounds || null, mode: fullWhy ? 'full' : nameRun ? 'by-name' : alone ? 'target' : 'batch', tests: (() => { const sk = [...(landEnv.STUDIO_RULES_GREEN === '1' ? ['rules'] : []), ...(play.mode === 'skip' ? ['play'] : [])]; return sk.length ? `skipped:${sk.join(',')}` : 'all'; })(), ...em, ...(spd ? { speed: spd } : {}) }, ...(fullWhy && opts.timeoutMin ? { timeoutMin: opts.timeoutMin } : nameRun ? { timeoutMin: nameMin } : {}), ...(stagesBefore.length ? { stagesBefore } : {}), ...(ahead || la ? { onOom: () => aheadSettle(null, 'the land run died out of memory; it is ended before the land run is tried once more, and not started again in this train') } : {}) });
+          r = await land({ engine, ...arg, task: gkey, label, env: landEnv, log, landMeta: { train: id, hints: { ...recycleEnv(), lanes: group.map((l) => l.task) }, round: res.rounds || null, mode: fullWhy ? 'full' : nameRun ? 'by-name' : alone ? 'target' : 'batch', tests: (() => { const sk = [...(landEnv.STUDIO_RULES_GREEN === '1' ? ['rules'] : []), ...(play.mode === 'skip' ? ['play'] : [])]; return sk.length ? `skipped:${sk.join(',')}` : 'all'; })(), ...em, ...(spd ? { speed: spd } : {}) }, ...(fullWhy && opts.timeoutMin ? { timeoutMin: opts.timeoutMin } : nameRun ? { timeoutMin: nameMin } : {}), ...(stagesBefore.length ? { stagesBefore } : {}), ...(ahead || la ? { onOom: () => aheadSettle(null, 'the land run died out of memory; it is ended before the land run is tried once more, and not started again in this train') } : {}) });
           res.runs += 1;
           landRuns += 1;
           // 3.41 (a): a run ended at its first failure is never a complete run: no quarantine verdict, no tested tree, no green.

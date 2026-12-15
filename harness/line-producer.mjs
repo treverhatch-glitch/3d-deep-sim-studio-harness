@@ -742,6 +742,10 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
     try { chainPush = await chainBreakerPush({ chainBreakers: p.chainBreakers, now, env, act: acting, deps: { ...(deps.root ? { root: deps.root } : {}), ...(deps.trainQueue ? { trainQueue: deps.trainQueue } : {}), ...(deps.heavy ? { heavy: deps.heavy } : {}) } }); } catch (e) { chainPush = { on: false, holding: false, why: `error: ${e.message}` }; }
     let twins = null;
     try { twins = await twinPass({ now, env, act: acting, deps: { ...(deps.root ? { root: deps.root } : {}), ...(deps.events ? { events: deps.events } : {}), ...(deps.queue ? { queue: deps.queue } : {}), ...(deps.engines ? { engines: deps.engines } : {}), ...(deps.filesOf ? { filesOf: deps.filesOf } : {}), ...(deps.addTask ? { addTask: deps.addTask } : {}) } }); } catch (e) { twins = { on: false, checked: [], why: `error: ${e.message}` }; }
+    let depClean = null;
+    try {
+      depClean = await (await import('./dep-cleanup.mjs')).cleanupPass({ now, act: acting, deps: deps.depClean || {} });
+    } catch (e) { depClean = { error: e.message }; }
     const status = {
       at: new Date(now).toISOString(),
       mode,
@@ -771,6 +775,9 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
       chainGates: gateStep.active.map((g) => ({ task: g.task, n: g.n, where: g.where, since: new Date(g.since).toISOString() })),
       danglingAsked,
       twins,
+      depClean: depClean && !depClean.error
+        ? { removed: depClean.removed, closed: depClean.closed, kept: depClean.kept.slice(0, 20), throttled: depClean.throttled }
+        : depClean,
     };
     status.text = summaryLine(status);
     if (!dryRun) { try { writeJson(LINE_STATUS_FILE(), status); } catch {} }

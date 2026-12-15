@@ -21,6 +21,7 @@ import { JOB_KINDS } from './heavy-budget.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs';
+import { flakyMatcher } from './engine-flakes.mjs';
 import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn } from './helpers.mjs';
 
 const rel = (f) => slash(path.relative(REPO_ROOT, f));
@@ -389,20 +390,54 @@ export function testSources(dir) {
   return out;
 }
 
+/** The test categories that need a real graphics device. FullVisual is the new tag; Graphics stays valid during the move. */
+export const GRAPHICS_CATEGORIES = ['FullVisual', 'Graphics'];
+/**
+ * The -testCategory of the headless start: the graphics categories the project uses, each excluded ("!Graphics" for a
+ * project tagged only Graphics, as before; "!FullVisual;!Graphics" once both tags are in it).
+ */
+export const headlessCategory = (cats = GRAPHICS_CATEGORIES) => cats.map((c) => `!${c}`).join(';');
+/** The -testCategory of the graphics start: the graphics categories the project uses ("Graphics", "FullVisual;Graphics"). */
+export const graphicsCategory = (cats = GRAPHICS_CATEGORIES) => cats.join(';');
+/** The graphics categories some test of the project is tagged with, in GRAPHICS_CATEGORIES order (none: the legacy one). */
+export function graphicsCategoriesIn(dir, sources = testSources(dir)) {
+  const text = [...sources.EditMode, ...sources.PlayMode].map((f) => (read(f) || '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:"])\/\/[^\n]*/g, '$1')).join('\n');
+  const found = GRAPHICS_CATEGORIES.filter((c) => new RegExp(`\\bCategory\\s*\\(\\s*"${c}"\\s*\\)`).test(text));
+  return found.length ? found : ['Graphics'];
+}
+
 export function graphicsTests(dir, sources = testSources(dir)) {
-  const re = /\bCategory\s*\(\s*"Graphics"\s*\)/;
+  const re = new RegExp(`\\bCategory\\s*\\(\\s*"(?:${GRAPHICS_CATEGORIES.join('|')})"\\s*\\)`);
   const pick = (files) => files.filter((f) => re.test((read(f) || '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:"])\/\/[^\n]*/g, '$1')));
   return { EditMode: pick(sources.EditMode), PlayMode: pick(sources.PlayMode) };
 }
 
-/** The Graphics split: STUDIO_UNITY_GRAPHICS_SPLIT=on|off (default: on when any test is tagged Graphics): `-nographics -testCategory "!Graphics"`, then the Graphics tests in a second start with a device. { on, platforms, why }. */
+/** The Graphics split: STUDIO_UNITY_GRAPHICS_SPLIT=on|off (default: on when any test is tagged Graphics or FullVisual): `-nographics -testCategory "!Graphics"` (the tags the project uses), then those tests in a second start with a device. { on, platforms, categories, why }. */
 export function graphicsSplit(dir, env = process.env) {
   const v = String(env.STUDIO_UNITY_GRAPHICS_SPLIT || '').trim();
   if (isOff(v)) return { on: false, platforms: [], why: 'STUDIO_UNITY_GRAPHICS_SPLIT=off' };
   const g = graphicsTests(dir);
   const platforms = ['EditMode', 'PlayMode'].filter((p) => g[p].length);
   if (!platforms.length) return { on: false, platforms: [], why: 'no test is tagged [Category("Graphics")]: every test runs with -nographics' };
-  return { on: true, platforms, files: [...g.EditMode, ...g.PlayMode].map(rel), why: `${g.EditMode.length + g.PlayMode.length} test file(s) tagged Graphics (${platforms.join(', ')})` };
+  return { on: true, platforms, categories: graphicsCategoriesIn(dir), files: [...g.EditMode, ...g.PlayMode].map(rel), why: `${g.EditMode.length + g.PlayMode.length} test file(s) tagged Graphics (${platforms.join(', ')})` };
+}
+
+/** For a land script, as keys of the run hints: the split's on|off and the categories of the graphics start (not wired here). */
+export function graphicsSplitHint(split) {
+  return { graphicsSplit: split?.on ? 'on' : 'off', graphicsCategories: (split?.categories || GRAPHICS_CATEGORIES).slice() };
+}
+
+/**
+ * A run's failing tests judged against engines.<x>.flakyTests (a full name, or a prefix ending in *). Pure: { red, real, flaky }.
+ * A failure on a listed test is flaky; red only on a real failure. Failures are names or { name } objects.
+ */
+export function judgeFailures({ failures = [], flakyTests = [] } = {}) {
+  const isFlaky = flakyMatcher(flakyTests);
+  const list = Array.isArray(failures) ? failures : [];
+  const names = [...new Set(list.map((f) => (typeof f === 'string' ? f : f?.name)).filter(Boolean))];
+  const flaky = names.filter((n) => isFlaky(n));
+  const real = names.filter((n) => !isFlaky(n));
+  return { red: real.length > 0, real, flaky };
 }
 
 export function graphicsVramGb() {
@@ -420,16 +455,25 @@ const sumResults = (rs) => {
 export function runPlatform(dir, platform, opts = {}, { split = null, headless = null, log = () => {} } = {}) {
   const splitHere = Boolean(split?.on && split.platforms.includes(platform));
   if (!splitHere) return headless || runUnityTests(dir, platform, opts);
-  const a = headless || runUnityTests(dir, platform, { ...opts, category: '!Graphics' });
+  const cats = split.categories || graphicsCategoriesIn(dir);
+  const a = headless || runUnityTests(dir, platform, { ...opts, category: headlessCategory(cats) });
   if (a.busy || a.notRun || a.problems.some((x) => /licence/.test(x)) || (!a.results && compileErrors(a.log))) return a;
   log(`[gate] ${platform}: the Graphics tests run in their own start with a graphics device (the rest ran with -nographics)`);
-  const b = runUnityTests(dir, platform, { ...opts, category: 'Graphics', graphics: true, suffix: '-Graphics' });
+  const b = runUnityTests(dir, platform, { ...opts, category: graphicsCategory(cats), graphics: true, suffix: '-Graphics' });
   // Device half not run: a red headless half still stands as the FAIL; else the platform is not run.
   if (b.busy || b.notRun) return a.ok ? b : a;
+  return mergeSplitHalves(platform, a, b, opts);
+}
+
+/**
+ * Two halves of a split platform as one run: the failures of both halves are kept (`results.failures`, one `problems` line each,
+ * the same lines judgeRun writes for a non-split run), so every caller judges both halves by the same names.
+ */
+export function mergeSplitHalves(platform, a, b, { allowEmpty = false } = {}) {
   const results = sumResults([a.results, b.results]);
   const problems = [...a.problems, ...b.problems].filter((x) => !/: no test ran: /.test(x));
   const proof = [...(a.proof || []), ...(b.proof || [])].filter((x) => x.kind !== 'empty-run');
-  if (results && !results.total && !opts.allowEmpty) { problems.push(`${platform}: no test ran: an empty run is not a check`); proof.push({ kind: 'empty-run', text: `${platform}: no test ran in either start: an empty run is not a check` }); }
+  if (results && !results.total && !allowEmpty) { problems.push(`${platform}: no test ran: an empty run is not a check`); proof.push({ kind: 'empty-run', text: `${platform}: no test ran in either start: an empty run is not a check` }); }
   if (!a.results && !b.results) problems.push(`${platform}: no test results written`);
   return { ok: problems.length === 0, platform, results, problems: [...new Set(problems)], proof, log: `${a.log}\n${b.log}`, graphics: { headless: a.results, device: b.results } };
 }
@@ -690,7 +734,7 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
   const acc = accelerator(dir, { env });
   log(`[unity] ${acc.line}`);
   const split = graphicsSplit(dir, env);
-  if (split.on) log(`[unity] Graphics split: ${split.why}: those run with a graphics device (in the GPU area), the rest with -nographics -testCategory "!Graphics" (STUDIO_UNITY_GRAPHICS_SPLIT=off: one headless run)`);
+  if (split.on) log(`[unity] Graphics split: ${split.why}: those run with a graphics device (in the GPU area), the rest with -nographics -testCategory "${headlessCategory(split.categories)}" (STUDIO_UNITY_GRAPHICS_SPLIT=off: one headless run)`);
   let todo = [...platforms];
   let reused = null;
   let tree = null;
@@ -717,7 +761,7 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
     // STUDIO_UNITY_ONE_EDITOR=on: both modes in one start; anything short of both results: two starts.
     let pre = null;
     if (oneEditor) {
-      const o = runOneEditor(dir, { controlsOut, extraArgs: acc.args, category: split.on ? '!Graphics' : null, allowEmpty: { EditMode: unityAllowEmpty('EditMode'), PlayMode: unityAllowEmpty('PlayMode') } });
+      const o = runOneEditor(dir, { controlsOut, extraArgs: acc.args, category: split.on ? headlessCategory(split.categories) : null, allowEmpty: { EditMode: unityAllowEmpty('EditMode'), PlayMode: unityAllowEmpty('PlayMode') } });
       if (o.ok) { pre = o.results; oneEditorUsed = true; log('[gate] one editor start: Edit Mode and Play Mode ran in one editor (STUDIO_UNITY_ONE_EDITOR=on)'); }
       else log(`[gate] note: the one editor start (STUDIO_UNITY_ONE_EDITOR=on) didn't write both results (${o.why}): falling back to one start per mode (its log: ${saveLog('unity-one-editor.log', o.log)})`);
     }

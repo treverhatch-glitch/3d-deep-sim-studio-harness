@@ -406,7 +406,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // The land command may write its stages' results there (landStages).
   const stageFile = path.join(REPO_ROOT, '.studio', 'gates', `${engine}-land-stages${gs}.json`);
   try { fs.mkdirSync(path.dirname(stageFile), { recursive: true }); fs.rmSync(stageFile, { force: true }); } catch { /* an old file is only ever read after a run that wrote it again */ }
-  const tuneEnv = { STUDIO_ENGINE: engine, STUDIO_ENGINE_TUNE: JSON.stringify(tune || {}), STUDIO_ENGINE_TUNE_FILE: tunePath(REPO_ROOT, engine), STUDIO_ENGINE_FLAGS: flags.join(' '), STUDIO_LAND_RESULT: stageFile };
+  const tuneEnv = { STUDIO_ENGINE: engine, STUDIO_ENGINE_TUNE: JSON.stringify({ ...(tune || {}), ...(landMeta?.hints ? { run: landMeta.hints } : {}) }), STUDIO_ENGINE_TUNE_FILE: tunePath(REPO_ROOT, engine), STUDIO_ENGINE_FLAGS: flags.join(' '), STUDIO_LAND_RESULT: stageFile };
   // Edit Mode assemblies still to run after the .NET tests (harness/unity.mjs editModePlan; "SKIP": none); none on a
   // full run (STUDIO_LAND_FULL=1). The owner may set the arguments (engines.unity.editModeArgs, e.g. `-testCategory "!Slow"`).
   // 2.85 (B-137): nor on the compile check, which runs no test.

@@ -523,6 +523,8 @@ export async function supervise(opts, state, now = Date.now()) {
     // 2.86 (f): engine worktrees whose branch landed or whose task is done or dropped go (harness/engine-clean.mjs laneRemoval),
     // every 30 minutes in a detached child.
     try { (await import('./engine-clean.mjs')).engineLanesPass({ now }); } catch { /* a cleanup, never a crash */ }
+    // The janitor's standing trigger (harness/janitor.mjs janitorPass): at most every 30 minutes, under the disk floor it removes.
+    if (!opts.dryRun) { try { await (await import('./janitor.mjs')).janitorPass({ now }); } catch { /* a cleanup, never a crash */ } }
   }
   // A short planning session (producer, director, line-producer) doesn't take a builder slot: it is left out of the count the pace's
   // cap is held against. It still obeys its own per-role cap and the RAM limit, which counts every session.
@@ -917,7 +919,13 @@ async function sessionCapNow(configured) {
     const root = await h.heavyRoot();
     // 3.41 (c) STUDIO_RIG_LIVE: what a running Play Mode land run still grows by counts too (heavy-jobs.mjs playGrowGb).
     const landGrowGb = hb.rigLive() ? (await import('./heavy-jobs.mjs')).playGrowGb(root) : 0;
-    return hb.sessionCap({ configured, profile: hb.machineProfile(root), holders: h.heavyHolders(root), root: REPO_ROOT, heavyRoot: root, landGrowGb });
+    const cap = hb.sessionCap({ configured, profile: hb.machineProfile(root), holders: h.heavyHolders(root), root: REPO_ROOT, heavyRoot: root, landGrowGb });
+    // Low commit headroom: no new session (the cap is the number already running); nothing running is stopped.
+    const mh = await import('./machine-headroom.mjs');
+    const gate = mh.sessionsAllowed({ headroom: mh.machineHeadroom() });
+    if (gate.ok) return cap;
+    const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;
+    return { cap: running, why: `${cap.why ? `${cap.why}; ` : ''}${gate.why}` };
   } catch { return { cap: configured, why: '' }; }
 }
 

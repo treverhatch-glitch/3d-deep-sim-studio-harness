@@ -35,15 +35,20 @@ export const JOB_KINDS = {
   // An art bake (lightmap, texture, mesh or atlas bake run by an art pass), whatever tool runs it. A fixed claim like
   // Unity's (rig kind "art"); `minutes` is what the Line Producer expects. Data: studio/machine-budget.json "jobs".
   'art-bake': { ramGb: 6, cpuThreads: 4, vramGb: 0, gpuOnly: false, minutes: 20, what: 'art bake' },
+  // The after-land tour and the post-land build share the exclusive claim GPU_CLAIM (CAP_GROUPS): one at a time.
+  'post-land-build': { ramGb: 3, cpuThreads: 2, vramGb: 0, gpuOnly: false, what: 'post-land build' },
+  'after-land-tour': { ramGb: 5, cpuThreads: 2, vramGb: 1, gpuOnly: false, what: 'after-land tour' },
 };
+/** The exclusive claim both the after-land tour and the post-land build take: at most one holder across both kinds. */
+export const GPU_CLAIM = 'machine:gpu';
 /** Per-kind concurrency caps (more slots never mean two Unity editors at once unless the owner sets it); others: none. */
-export const MAX_CONCURRENT = { unity: 1, 'browser-playtest': 1, blender: 1 };
+export const MAX_CONCURRENT = { unity: 1, 'browser-playtest': 1, blender: 1, [GPU_CLAIM]: 1 };
 /**
  * Kinds that share one per-kind cap: every Unity editor run counts as "unity", the harness's own Blender jobs as
  * "blender" (an interactive Blender someone opened is never counted, closed or touched), the landing clip as
- * "browser-playtest".
+ * "browser-playtest", the post-land build and the after-land tour as GPU_CLAIM ("machine:gpu").
  */
-export const CAP_GROUPS = { 'unity-bake': 'unity', 'unity-visual': 'unity', 'blender-preview': 'blender', 'asset-roundtrip': 'blender', 'build-clip': 'browser-playtest' };
+export const CAP_GROUPS = { 'unity-bake': 'unity', 'unity-visual': 'unity', 'blender-preview': 'blender', 'asset-roundtrip': 'blender', 'build-clip': 'browser-playtest', 'post-land-build': GPU_CLAIM, 'after-land-tour': GPU_CLAIM };
 export const capGroup = (kind) => CAP_GROUPS[kind] || kind;
 /** The kind shares a cap with others (it is in a group, or names one). */
 export const isGrouped = (kind) => Boolean(CAP_GROUPS[kind]) || Object.values(CAP_GROUPS).includes(kind);

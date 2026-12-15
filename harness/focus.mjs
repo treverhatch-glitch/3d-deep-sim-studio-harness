@@ -28,6 +28,7 @@ import { checkDone } from './done-check.mjs';
 import { anchorBriefLines } from './anchors.mjs';
 import { DEFAULT_SIZE } from './scorecard.mjs';
 import { readAttached } from './cheatsheet.mjs';
+import { briefPracticeSection } from './dev-practices.mjs';
 import { HANDOFF_MAX } from './session-cap.mjs';
 import { latestFacts, withoutFacts } from './handback-facts.mjs';
 import { untrustedBlock } from './untrusted.mjs';
@@ -251,6 +252,9 @@ export function renderFocus(f) {
   if (f.voice && ['docs', 'change'].includes(f.check.type)) L.push('', '## The game\'s voice (anything the player reads or hears)', renderVoice(f.voice));
   L.push('', '## Gates right now');
   L.push(f.gates ? (f.red.length ? `- Last verify had failures: ${f.red.join(', ')}. Don't make them worse; say so if your task can't pass because of them.` : `- Last verify was green (${f.gates.at}).`) : '- No verify recorded yet.');
+  // Standard game-development practices for this task (harness/dev-practices.mjs): one section, at most 1400 characters.
+  const practices = safe(() => briefPracticeSection({ taskId: f.task.id, title: f.task.title }));
+  if (practices) L.push('', practices.trimEnd());
   L.push('', '## Finish or hand back');
   L.push('```bash', `node harness/done-check.mjs ${f.task.id}            # what is still missing`, `node harness/task.mjs done ${f.task.id} --agent ${a}`, `node harness/task.mjs pause ${f.task.id} --agent ${a} --note "what is done, what is left, files touched"`, '```');
   L.push('', 'Running low on usage? Hand it back before you stop. Stuck after three tries? Pause with a note; the Producer will see it.');
