@@ -20,6 +20,7 @@ import { recycleDefaults, recycleHint } from './test-recycle.mjs';
 import { machineHeadroom, secondStageAdmit } from './machine-headroom.mjs';
 import { holdsToRelease, recordedHolds } from './red-repeat.mjs';
 import { aloneExpiry, aloneLine, releaseLane } from './train-hold.mjs';
+import { landStages, stampJob, trainStageDone } from './stats/hooks.mjs';
 import { twoPhaseOf, twoPhaseTick, preLandEnv, recordLanding, readState as twoPhaseState, preLandStep, runPlaythrough } from './two-phase.mjs';
 
 const err = (why) => ({ status: 'error', why, failures: [], redLanes: [], seconds: 0 });
@@ -179,6 +180,7 @@ export function runHintsOf(px) {
  */
 export function hangRound(px, { r, hungRetried, gkey, group }) {
   const { id, by, log, ev } = px;
+  if (!px.dryRun) landStages(px.root, { train_id: id, engine: px.engine, stages: r.stages });
   const hs = hangStep({ kind: r.status === 'not-run' ? r.infra?.kind : null, retried: hungRetried });
   if (hs.step === 'retry') {
     log(`[unity-train] ${id}: ${hs.why} (${String(r.why || '').slice(0, 200)})`);
@@ -218,6 +220,7 @@ export function preLandApply(px, { noLand, fullWhy, landEnv, first }) {
 /** Two-phase: a landing whose script deferred a stage waits for its post-land check (recordLanding never throws). */
 export function recordTwoPhase(px, { r, group }) {
   const { root, engine, id, s, repo, log } = px;
+  if (!px.dryRun) for (const l of group) stampJob(root, { task: l.task, train_id: id, verified_outcome: 'landed' });
   if (px.dryRun || !r.landedFrom || !twoPhaseOf(s.cfg).on) return;
   const text = (() => { try { return fs.readFileSync(path.join(root, r.log || ''), 'utf8'); } catch { return ''; } })();
   recordLanding({ root, engine, repo, train: id, from: r.landedFrom, to: r.newTip, lanes: group, text,
@@ -287,4 +290,29 @@ export function minutesOf(spent, t0) {
   const one = (x) => Math.round(x / 6000) / 10;
   return { total: one(Date.now() - t0), compile: one(spent.compile), rules: one(spent.rules), wait: one(spent.wait), land: one(spent.land),
     ...(spent.playthrough ? { playthrough: one(spent.playthrough) } : {}) };
+}
+
+/**
+ * update() for a train body: a patch with `stage` ends the stage running (kept in `stages` with its length and
+ * `closeDetail`, if it ran 2 s or more) and starts the named one at the same moment. Each finished stage also goes to
+ * the stats logbook (train_stages) with the train's running total, except in a dry run.
+ */
+export function stageUpdate(update, { root = null, id = null, engine = null, dryRun = false } = {}) {
+  const done = [];
+  let cur = null;
+  let total = 0;
+  let round = 0;
+  return (patch) => {
+    if (!patch.stage) return update(patch);
+    const { stage, closeDetail, ...rest } = patch;
+    const at = Date.now();
+    if (cur && at - cur.at >= 2000) {
+      done.push({ name: cur.name, ms: at - cur.at, ...(closeDetail ? { detail: closeDetail } : {}) });
+      total += (at - cur.at) / 1000;
+      const name = cur.name === 'land' ? `land round ${++round}` : cur.name;
+      if (root && !dryRun) trainStageDone(root, { train_id: id, engine, stage: name, seconds: (at - cur.at) / 1000, total_seconds: total });
+    }
+    cur = { name: stage, at };
+    return update({ ...rest, stage: cur, stages: done.slice(-30) });
+  };
 }

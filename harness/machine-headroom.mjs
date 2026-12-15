@@ -21,7 +21,7 @@ const fin = (x) => (Number.isFinite(x) ? x : null);
  * The default probe: the harness's own live memory probe (machine.mjs memNow: free RAM, and on Windows the commit charge),
  * kept for 10 seconds in this process. With the machine scan off (STUDIO_MACHINE_SCAN=off) nothing is read.
  */
-function defaultProbe({ env = process.env, now = Date.now() } = {}) {
+export function defaultProbe({ env = process.env, now = Date.now() } = {}) {
   if (scanOff(env)) return {};
   if (!probeCache || now - probeCache.at >= PROBE_TTL_MS || env.STUDIO_TEST_LIVE_MEM) {
     let ram = null;

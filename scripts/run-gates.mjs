@@ -337,7 +337,7 @@ for (const gate of gates) {
     else del(gate);
   }
 }
-
+try { (await import('../harness/stats/hooks.mjs')).gateUsage(root, rows, skipped); } catch { /* the logbook never stops a gate run */ }
 {
   const { gateWords } = await import('../harness/gate-words.mjs');
   console.log('\n[gates] in plain words');

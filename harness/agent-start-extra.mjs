@@ -10,6 +10,7 @@ import { laneOf, laneList } from './task-hold.mjs';
 import { engineTask, engineHandIn } from './engine-tracks.mjs';
 import { exactCasePaths, sessionDirFor } from './lane-paths.mjs';
 import { startGate } from './start-gate.mjs';
+import { promptCharsOf as statsPromptChars } from './stats/hooks.mjs';
 import { startRefusal } from './attempts.mjs';
 import { parseNextQueue } from './task.mjs';
 import { rescueOf, rescueModelFor } from './rescue.mjs';
@@ -128,3 +129,6 @@ export function rescueStartModel(opts, model) {
   }
   return model;
 }
+
+/** The exact sizes of a session's first prompt for its session.start event (the stats logbook); undefined with stats off. */
+export const promptCharsOf = ({ stable, volatile, task }) => statsPromptChars({ stable, volatile, task, root: REPO_ROOT });

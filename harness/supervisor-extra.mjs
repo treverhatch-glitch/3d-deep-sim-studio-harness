@@ -1,6 +1,7 @@
 /**
  * harness/supervisor-extra.mjs: helpers of the supervisor pass, split out of harness/supervisor.mjs: the housekeeping
- * passes it runs every pass, the start gate step before a launch, and the commit-headroom limit on the session cap.
+ * passes it runs every pass, the start gate step before a launch, the commit-headroom limit on the session cap, and the
+ * stats logbook's per-minute samples (queue health and machine resources).
  */
 import { startGate, gatedTool } from './start-gate.mjs';
 import { AUTOSTART_OFF } from './mode.mjs';
@@ -9,7 +10,8 @@ import { poolNames, apiTool } from './api-pool.mjs';
 export { gatedTool };
 
 /** The upgrade watch, the lane reports, the engine lane cleanup and the janitor: each a help that never crashes the pass. */
-export async function housekeepingPasses(opts, now, why) {
+export async function housekeepingPasses(opts, now, why, sample = null) {
+  await statsSamples(opts, now, sample);
     // The upgrade watch (harness/upgrade-watch.mjs), every STUDIO_UPGRADE_WATCH_MIN (60) minutes.
   if (!opts.watcher) {
     try {
@@ -48,4 +50,30 @@ export async function headroomCap(cap) {
   if (gate.ok) return cap;
   const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;
   return { cap: running, why: `${cap.why ? `${cap.why}; ` : ''}${gate.why}` };
+}
+
+/**
+ * The stats logbook's samples of this pass, at most one a minute (harness/stats/hooks.mjs): builders busy against the
+ * session cap, lanes queued on the trains and whether a train runs; and machine-headroom's memory figures with the
+ * free disk. Spool appends only; nothing is measured when stats is off or the minute's sample is taken.
+ */
+async function statsSamples(opts, now, sample) {
+  if (opts.dryRun || opts.watcher || !sample) return;
+  try {
+    const { REPO_ROOT: root } = await import('./event.mjs');
+    const hooks = await import('./stats/hooks.mjs');
+    if (!hooks.samplesDue(root, now)) return;
+    const { isPlanningRole } = await import('./supervisor.mjs');
+    const busy = (sample.live || []).filter((s) => s && s.running !== false && !isPlanningRole(s.role)).length;
+    const ut = await import('./unity-train.mjs');
+    const engines = (await import('./engine-tracks.mjs')).engineTargets({ root }).map((t) => t.name).filter(Boolean);
+    let queued = 0;
+    try { queued += (await import('./train.mjs')).readQueue(root).length; } catch { /* no game train queue */ }
+    for (const e of engines) queued += ut.readUnityQueue(root, e).length;
+    const running = engines.some((e) => Boolean(ut.runningUnityTrain(root, e)));
+    hooks.queueHealth(root, { builders_busy: busy, slots: sample.cap, queued_lanes: queued, train_running: running }, { now });
+    const probe = (await import('./machine-headroom.mjs')).defaultProbe({ now });
+    const diskFreeGb = (await import('./helpers.mjs')).freeDiskGb(root);
+    hooks.resourcesSample(root, { ...probe, diskFreeGb }, { now });
+  } catch { /* a sample, never a crash */ }
 }

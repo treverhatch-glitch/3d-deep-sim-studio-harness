@@ -6405,7 +6405,7 @@ if (inShard('selftest-c6-handoff')) {
 }
 
 // Wave 2 (qa/selftest-w*.mjs): one unit per file; each exports `selftest` and gets a copy of the studio.
-const WAVE2_UNITS = ['w0-fixes'];
+const WAVE2_UNITS = ['w0-fixes', 'w1-store', 'w1-ingest', 'w1-brief'];
 for (const u of WAVE2_UNITS) {
   if (!inShard(`selftest-${u}`)) continue;
   const dir = copyRepo();

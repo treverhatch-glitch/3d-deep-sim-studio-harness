@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
 import { laneSources, treeGreenOf, recheckOf, batchPathsOf, emptyRetryOf } from './train-land-parts.mjs';
-import { runHintsOf, playFirst, hangRound, twoPhaseHold, preLandApply, recordTwoPhase, footOwnersOf, releaseFlaky, storeTargetRed, markAlone, unmarkAlone, aloneLines, minutesOf } from './train-extra.mjs';
+import { runHintsOf, playFirst, hangRound, twoPhaseHold, preLandApply, recordTwoPhase, footOwnersOf, releaseFlaky, storeTargetRed, markAlone, unmarkAlone, aloneLines, minutesOf, stageUpdate } from './train-extra.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { asCaller, logDecision } from './decisions-log.mjs';
@@ -1306,7 +1306,7 @@ async function runUnityTrainBody(opts = {}) {
 }
 
 async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, update: update0, max = 0, dryRun = false, env = process.env, only = [], tag = null }) {
-  const update = stageUpdate(update0);
+  const update = stageUpdate(update0, { root, id, engine, dryRun });
   // 2.93: where the train's time went, in ms: compile, rules, wait (for the machine before a land run), land (the runs themselves).
   const t0 = Date.now();
   const spent = { compile: 0, rules: 0, wait: 0, land: 0, playthrough: 0 };
@@ -2795,22 +2795,6 @@ export function unityTrainStatus(root = mainRoot(), engine = 'unity') {
 
 const minText = (sec) => (sec < 90 ? `${Math.round(sec)} s` : `${Math.round(sec / 60)} min`);
 
-/**
- * update() for a train body: a patch with `stage` ends the stage running (kept in `stages` with its length and
- * `closeDetail`, if it ran 2 s or more) and starts the named one at the same moment.
- */
-function stageUpdate(update) {
-  const done = [];
-  let cur = null;
-  return (patch) => {
-    if (!patch.stage) return update(patch);
-    const { stage, closeDetail, ...rest } = patch;
-    const at = Date.now();
-    if (cur && at - cur.at >= 2000) done.push({ name: cur.name, ms: at - cur.at, ...(closeDetail ? { detail: closeDetail } : {}) });
-    cur = { name: stage, at };
-    return update({ ...rest, stage: cur, stages: done.slice(-30) });
-  };
-}
 
 /** The slowest rules shard running now (sampled runs), with its usual seconds: { filter, seconds, usual } or null. */
 function slowestShard(root, engine, now) {

@@ -507,7 +507,7 @@ export async function supervise(opts, state, now = Date.now()) {
       if (qd.asked) why.push(`queue below its depth target (${qd.ready.length} ready, target ${qd.target}): the Producer was asked`);
     } catch { /* a nudge, never a crash */ }
   }
-  await housekeepingPasses(opts, now, why);
+  await housekeepingPasses(opts, now, why, { live, cap: ramCap.cap });
   // A short planning session (producer, director, line-producer) doesn't take a builder slot: it is left out of the count the pace's
   // cap is held against. It still obeys its own per-role cap and the RAM limit, which counts every session.
   let room = builderRoom(ramCap.cap, live);

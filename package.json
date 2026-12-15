@@ -65,6 +65,7 @@
     "tokens": "node harness/tokens.mjs",
     "help": "node harness/help.mjs",
     "features": "node harness/features-doctor.mjs",
+    "stats": "node harness/stats/cli.mjs",
     "settings": "node scripts/settings.mjs",
     "cheatsheet": "node harness/cheatsheet.mjs",
     "session": "node harness/session-cap.mjs",
