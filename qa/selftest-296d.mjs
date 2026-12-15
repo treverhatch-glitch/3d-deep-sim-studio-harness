@@ -213,7 +213,7 @@ console.log('landed ' + srcs.join(' '));
 `);
     const playFocus = { map: [{ match: '^Game/Ui/', filter: 'Game.PlayTests.Ui' }], smoke: 'Game.PlayTests.Smoke', skip: ['^Sim/Rules/'] };
     const trainCfg = (extra = {}) => ({ unity: { land: `node "${fwd(landStub)}" "${fwd(GW)}" {branch}`, target: 'port/main', cwd: fwd(E1), gateWorktree: fwd(GW), timeoutMin: 5, rules: false, play: { focus: playFocus }, ...extra } });
-    setEngines(trainCfg());
+    setEngines(trainCfg({ play: { focus: { ...playFocus, unmatched: 'full' } } })); // this check is about the full behaviour (the default is "smoke")
     fs.rmSync(path.join(S, '.studio', 'engine'), { recursive: true, force: true });
     queueUnityOf(S)({ heads: { 'feat/gap': gapHead } }, [['T-961', 'feat/gap']]);
     const train = probe(`import { runUnityTrain } from ${u('harness/unity-train.mjs')};

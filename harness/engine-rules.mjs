@@ -868,7 +868,8 @@ function mapFilterOf(m, p) {
 
 /**
  * engines.<x>.play.focus = { map, smoke, join (";": the Unity Test Framework's separator), ignore, skip, view, unmatched }, or
- * null (not set or unusable). view: regexes of view-only files, they select the smoke. unmatched: "full" (default) or "smoke".
+ * null (not set or unusable). view: regexes of view-only files, they select the smoke. unmatched: "smoke" (default: a path no
+ * map entry takes runs the smoke filter with the mapped ones, and is recorded so the map gets filled) or "full".
  */
 export function playFocusConfig(cfg = {}) {
   const f = cfg?.play && typeof cfg.play === 'object' ? cfg.play.focus : null;
@@ -877,8 +878,8 @@ export function playFocusConfig(cfg = {}) {
   // play.focus.skip: paths that need no Play Mode run; a config with only skip is usable.
   const skip = ignoreList(f.skip);
   const view = ignoreList(f.view);
-  const unmatched = f.unmatched === 'smoke' ? 'smoke' : 'full';
-  if (!map.length && !skip.length && !view.length && unmatched === 'full') return null;
+  const unmatched = f.unmatched === 'full' ? 'full' : 'smoke';
+  if (!map.length && !skip.length && !view.length && f.unmatched !== 'smoke') return null;
   return { map, smoke: typeof f.smoke === 'string' ? f.smoke.trim() : '', join: typeof f.join === 'string' && f.join ? f.join : ';', ignore: ignoreList(f.ignore), skip, view, unmatched };
 }
 

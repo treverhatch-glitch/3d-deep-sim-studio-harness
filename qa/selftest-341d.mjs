@@ -121,7 +121,7 @@ console.log('{}');`);
     // ---- d-i1: a map built only from accepted proposals never lets an unmapped path run less than everything ----
     const sweep = probe(`import { playSelection } from ${u('harness/engine-rules.mjs')};
 const set = ${JSON.stringify(set)};
-const focus = { map: set['engines.unity.play.focus.map'] || [], skip: set['engines.unity.play.focus.skip'] || [], smoke: 'Game.Smoke' };
+const focus = { map: set['engines.unity.play.focus.map'] || [], skip: set['engines.unity.play.focus.skip'] || [], smoke: 'Game.Smoke', unmatched: 'full' }; // this check is about the full behaviour (the default is "smoke")
 const mapped = ['Assets/Code/Shop/A.cs', 'Assets/Code/Hud/B.cs', 'Assets/Ui/C.cs', 'Docs/d.md', 'Sim/Fees/e.cs'];
 const unmapped = ['Assets/Code/Core/Core.cs', 'Assets/Other/x.cs', 'Assets/Code/ShopX/y.cs', 'top.cs', 'Assets/Code/Shop2.cs'];
 let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };

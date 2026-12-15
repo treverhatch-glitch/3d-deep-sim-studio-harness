@@ -37,6 +37,7 @@ export async function selftest310I({ dir, report, tmpRoot }) {
       viewSm: { ...base, view: ['^Art/'], unmatched: 'smoke' },
       noSmoke: { ...base, smoke: '', unmatched: 'smoke' },
       viewNoSmoke: { ...base, smoke: '', view: ['^Art/'] },
+      full: { ...base, unmatched: 'full' },
     };
     const sel = probe(`import { playSelection } from ${u('harness/engine-rules.mjs')};
 const C = ${JSON.stringify(cfgs)};
@@ -50,18 +51,22 @@ console.log(JSON.stringify({
   smMix: s('sm', [...odd, ...ui, 'Sim/A.cs']),
   noSmoke: s('noSmoke', odd), viewNoSmoke: s('viewNoSmoke', art),
   skipAll: s('sm', ['Sim/A.cs']), ignAll: s('sm', ['Docs/a.md']), skipOdd: s('def', ['Sim/A.cs', 'Game/Scenes/S.unity']),
+  fullOdd: s('full', odd), skipOddFull: s('full', ['Sim/A.cs', 'Game/Scenes/S.unity']),
 }));`);
     await guard('3.10 (i1) with unmatched "smoke" paths no map entry takes select the smoke filter, and the why line counts them and names five (fails before this fix: the stage ran in full)', () => [
       sel.smOdd?.mode === 'focus' && sel.smOdd.filter === 'Game.PlayTests.Smoke' && /^7 went to the smoke filter because they are view or unmatched \(Game\/Scenes\/S0\.unity, .*S4\.unity, \.\.\.\)$/.test(sel.smOdd.why) && sel.smOdd.why.split(',').length === 6, JSON.stringify(sel.smOdd || sel)]);
-    await guard('3.10 (i2) the default is full: with no unmatched setting, or "full", or no play.focus, unmatched paths run the full stage as before', () => [
-      sel.defOdd?.mode === 'full' && sel.defOdd.unmatchedCount === 7 && /7 changed path\(s\) match no play\.focus\.map entry/.test(sel.defOdd.why) && sel.none?.mode === 'full', JSON.stringify({ d: sel.defOdd, n: sel.none })]);
+    await guard('3.10 (i2) the default is smoke: with no unmatched setting, unmatched paths select the smoke filter and are all listed as gaps (smokePaths, unmatchedAll); with "full" set explicitly, or no play.focus, unmatched paths run the full stage as before', () => [
+      sel.defOdd?.mode === 'focus' && sel.defOdd.filter === 'Game.PlayTests.Smoke' && sel.defOdd.unmatchedAll?.length === 7 && sel.defOdd.smokePaths?.length === 7 && /^7 went to the smoke filter because they are view or unmatched/.test(sel.defOdd.why)
+        && sel.fullOdd?.mode === 'full' && sel.fullOdd.filter === '' && sel.fullOdd.unmatchedCount === 7 && /7 changed path\(s\) match no play\.focus\.map entry/.test(sel.fullOdd.why) && sel.none?.mode === 'full', JSON.stringify({ d: sel.defOdd, f: sel.fullOdd, n: sel.none })]);
     await guard('3.10 (i3) a view path selects the smoke under either setting; with a mapped path it is the mapped filter plus the smoke, and unmatched joins them under "smoke" (fails before this fix: view paths ran the full stage)', () => [
       sel.viewDef?.mode === 'focus' && sel.viewDef.filter === 'Game.PlayTests.Smoke' && sel.viewSm?.filter === 'Game.PlayTests.Smoke' && sel.viewMix?.filter === 'Game.PlayTests.Hangar;Game.PlayTests.Smoke' && /1 mapped by play\.focus; 2 went to the smoke filter/.test(sel.viewMix.why)
         && sel.viewSmMix?.filter === 'Game.PlayTests.Hangar;Game.PlayTests.Smoke' && /9 went to the smoke filter/.test(sel.viewSmMix.why) && sel.smMix?.filter === 'Game.PlayTests.Hangar;Game.PlayTests.Smoke' && /1 need no Play Mode \(play\.focus\.skip\)/.test(sel.smMix.why), JSON.stringify(sel)]);
     await guard('3.10 (i4) with no usable smoke filter the stage stays full and the why line says why, for unmatched and for view paths', () => [
       sel.noSmoke?.mode === 'full' && /no usable play\.focus\.smoke/.test(sel.noSmoke.why) && sel.viewNoSmoke?.mode === 'full' && /no usable play\.focus\.smoke/.test(sel.viewNoSmoke.why), JSON.stringify({ a: sel.noSmoke, b: sel.viewNoSmoke })]);
-    await guard('3.10 (i7) skip and ignore behave as before under the new settings: all skip is skip, all ignore is the smoke alone, a skip path next to an unmatched path is full by default', () => [
-      sel.skipAll?.mode === 'skip' && sel.ignAll?.mode === 'focus' && sel.ignAll.filter === 'Game.PlayTests.Smoke' && /play\.focus\.ignore/.test(sel.ignAll.why) && sel.skipOdd?.mode === 'full' && sel.skipOdd.unmatched?.join() === 'Game/Scenes/S.unity', JSON.stringify({ a: sel.skipAll, b: sel.ignAll, c: sel.skipOdd })]);
+    await guard('3.10 (i7) skip and ignore behave as before under the new settings: all skip is skip, all ignore is the smoke alone, a skip path next to an unmatched path is smoke by default and full with unmatched "full"', () => [
+      sel.skipAll?.mode === 'skip' && sel.ignAll?.mode === 'focus' && sel.ignAll.filter === 'Game.PlayTests.Smoke' && /play\.focus\.ignore/.test(sel.ignAll.why)
+        && sel.skipOdd?.mode === 'focus' && sel.skipOdd.filter === 'Game.PlayTests.Smoke' && sel.skipOdd.unmatchedAll?.join() === 'Game/Scenes/S.unity' && sel.skipOddFull?.mode === 'full' && sel.skipOddFull.unmatched?.join() === 'Game/Scenes/S.unity',
+      JSON.stringify({ a: sel.skipAll, b: sel.ignAll, c: sel.skipOdd, cf: sel.skipOddFull })]);
 
     // ---- laneClass and the land-parts split ----
     const G = path.join(T, 'repo');
@@ -75,8 +80,9 @@ console.log(JSON.stringify({
     lane('lane/sim', ['Sim/A.cs']);
     lane('lane/odd', ['Game/Scenes/S.unity']);
     const cls = probe(`import { laneClass } from ${u('harness/engine-train-control.mjs')};
-const c = (k, b) => laneClass({ repo: ${JSON.stringify(G)}, target: 'port/main', cfg: { play: { focus: ${JSON.stringify(cfgs.view)} } }, lane: { branch: b } });
-const d = (b) => laneClass({ repo: ${JSON.stringify(G)}, target: 'port/main', cfg: { play: { focus: ${JSON.stringify(cfgs.def)} } }, lane: { branch: b } });
+// this check is about the full behaviour (the default is "smoke")
+const c = (k, b) => laneClass({ repo: ${JSON.stringify(G)}, target: 'port/main', cfg: { play: { focus: ${JSON.stringify({ ...cfgs.view, unmatched: 'full' })} } }, lane: { branch: b } });
+const d = (b) => laneClass({ repo: ${JSON.stringify(G)}, target: 'port/main', cfg: { play: { focus: ${JSON.stringify({ ...cfgs.def, unmatched: 'full' })} } }, lane: { branch: b } });
 console.log(JSON.stringify({ art: c(0, 'lane/art'), sim: c(0, 'lane/sim'), odd: c(0, 'lane/odd'), defOdd: d('lane/odd') }));`);
     const trainSrc = fs.readFileSync(path.join(dir, 'harness', 'unity-train.mjs'), 'utf8');
     await guard('3.10 (i5) laneClass gives a view-only lane "focus" (not "full"), a skip lane stays "skip", and the land-parts split (which asks laneClass for "skip") leaves the view lane with the lanes that run Play Mode (fails before this fix: the view-only lane was "full")', () => [

@@ -29,7 +29,7 @@ export async function selftest299C({ dir, report, tmpRoot }) {
 
   try {
     // ---- (1) the decision ----
-    const focus = { map: [{ match: '^Game/Ui/([A-Za-z]+)/', filter: 'Game.PlayTests.$1' }], smoke: 'Game.PlayTests.Smoke', skip: ['^Sim/'] };
+    const focus = { map: [{ match: '^Game/Ui/([A-Za-z]+)/', filter: 'Game.PlayTests.$1' }], smoke: 'Game.PlayTests.Smoke', skip: ['^Sim/'], unmatched: 'full' }; // this check is about the full behaviour (the default is "smoke")
     const sel = probe(`import { playSelection } from ${u('harness/engine-rules.mjs')};
 const cfg = { play: { focus: ${JSON.stringify(focus)} } };
 const sims = Array.from({ length: 30 }, (_, i) => 'Sim/Fees/F' + i + '.cs');

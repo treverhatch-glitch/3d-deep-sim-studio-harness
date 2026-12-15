@@ -23,6 +23,7 @@ import { unityBin } from './unity.mjs';
 import { runningUnityTrain, unityRepo } from './unity-train.mjs';
 import { safeRefName } from './unity-gate.mjs';
 import { git, isOff, num, slash as fwd, stdoutOf as gitOut, sleep } from './helpers.mjs';
+import { contractHonours } from './land-contract.mjs';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'quit'];
@@ -47,7 +48,9 @@ const enginesOf = (root) => readJson(path.join(root, 'studio', 'game.json'))?.en
 export const masterOff = (env = process.env) => isOff(env.STUDIO_EDITOR_SERVICE);
 
 /**
- * engines.<engine>.service and .warm, with the defaults. warm: false | 'land' (true means 'land').
+ * engines.<engine>.service and .warm, with the defaults. warm: false | 'land' (true means 'land'). Not set: 'land' once the
+ * engine's land script has said it honours STUDIO_EDITOR_SERVICE (land-contract.mjs: its "[land-contract] honours" line), so
+ * the warm editor comes on by itself with the script that can use it, and never holds the project under one that cannot.
  * Times may be fractions (the self-test runs on a scale of seconds).
  */
 export function serviceSettings(root = mainRoot(), engine = 'unity', env = process.env) {
@@ -59,7 +62,7 @@ export function serviceSettings(root = mainRoot(), engine = 'unity', env = proce
     cfg,
     off: masterOff(env),
     check: s.check === true,
-    warm: cfg.warm === true || cfg.warm === 'land' ? 'land' : false,
+    warm: cfg.warm === true || cfg.warm === 'land' || (cfg.warm === undefined && contractHonours(root, engine, 'STUDIO_EDITOR_SERVICE')) ? 'land' : false,
     dir: typeof s.dir === 'string' && s.dir.trim() ? s.dir.trim() : null,
     heartbeatSec,
     // A heartbeat older than this, with no request in flight, is a hung editor. Twelve beats: an import or a domain reload

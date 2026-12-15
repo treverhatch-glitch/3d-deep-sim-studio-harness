@@ -309,7 +309,7 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
   const playCfg = { map: [{ match: '^Assets/UI/Panels/([A-Za-z]+)/', filter: 'Game.PlayTests.Panels.$1' }, { match: '^Assets/Tests/PlayMode/Panels/([A-Za-z]+)Shot', filter: 'Game.PlayTests.Panels.$1' }], smoke: 'Game.PlayTests.Smoke', ignore: ['\\.md$'], skip: ['^Assets/Sim/'] };
   {
     const r = probe(`import { playSelection } from ${u('harness/engine-rules.mjs')};
-const cfg = { play: { focus: ${JSON.stringify(playCfg)} } };
+const cfg = { play: { focus: ${JSON.stringify({ ...playCfg, unmatched: 'full' })} } }; // this check is about the full behaviour (the default is "smoke")
 console.log(JSON.stringify({
   panel: playSelection({ changed: ['Assets/UI/Panels/Shop/ShopPanel.cs', 'Assets/Tests/PlayMode/Panels/ShopShotTests.cs', 'docs/shop.md'], cfg }),
   two: playSelection({ changed: ['Assets/UI/Panels/Shop/ShopPanel.cs', 'Assets/UI/Panels/Maps/MapsPanel.cs'], cfg }),
@@ -324,7 +324,7 @@ console.log(JSON.stringify({
     resetState();
     const E = engineRepo({ 'feat/a': { 'Assets/UI/Panels/Shop/ShopPanel.cs': 'class ShopPanel {}\n' }, 'feat/b': { 'Assets/UI/Hud.cs': 'class Hud {}\n' } });
     const ctl = path.join(T, 'ctl-play-panel');
-    setEngines({ unity: cfgFor(E, ctl, { play: { focus: playCfg } }) });
+    setEngines({ unity: cfgFor(E, ctl, { play: { focus: { ...playCfg, unmatched: 'full' } } }) }); // this check is about the full behaviour (the default is "smoke")
     const cli = (args) => spawnSync(process.execPath, [path.join(S, 'harness', 'engine.mjs'), 'play-plan', ...args], { windowsHide: true, cwd: S, env: envOf(), encoding: 'utf8', timeout: 120000 });
     const p1 = cli(['--paths', 'Assets/UI/Panels/Maps/MapsPanel.cs,README.md']);
     const p2 = cli(['--branch', 'feat/b']);

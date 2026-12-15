@@ -492,7 +492,7 @@ the stage ran in full (about 90 minutes). Two settings in `play.focus` send such
 | `skip` | needs no Play Mode; all paths in it means no run at all |
 | `ignore` | is left out of the decision; all paths in it means the smoke alone |
 | `view` (3.10) | selects the smoke filter, whatever `unmatched` says (models, textures, materials, shaders, docs) |
-| `unmatched` (3.10) | what a path in none of the lists does: `"full"` (default, the full stage) or `"smoke"` (the smoke filter) |
+| `unmatched` (3.10) | what a path in none of the lists does: `"smoke"` (default: the smoke filter with the mapped filters; the path is recorded as a gap for the map, and Play's remainder runs after the landing with two-phase `postPlay "rest"` and in the daily full run) or `"full"` (the full stage, the default before the 2026-12 overhaul) |
 
 A batch of only view or unmatched paths runs the smoke alone; mixed with mapped paths it runs the mapped filters plus
 the smoke. With no usable `play.focus.smoke` the stage stays full and the log says why. The log line names how many

@@ -184,7 +184,7 @@ console.log(JSON.stringify({ start: rows[0]?.start, started: started.length, why
   // ================= 3. the Play Mode selection: the pure decision =================
   {
     const r = probe(`import { playSelection, rulesSelection } from ${u('harness/engine-rules.mjs')};
-const cfg = { play: ${JSON.stringify(PLAY)} };
+const cfg = { play: ${JSON.stringify({ focus: { ...PLAY.focus, unmatched: 'full' } })} }; // this check is about the full behaviour (the default is "smoke")
 const S = (changed, extra = {}) => playSelection({ changed, cfg, ...extra });
 const rc = { command: 'all', paths: [], focus: { test: 'run {filter}', map: [{ match: '^Sim/([A-Za-z]+)/', filter: 'Category=$1' }], smoke: 'Category=Smoke', join: '|' } };
 console.log(JSON.stringify({
@@ -224,7 +224,7 @@ console.log(JSON.stringify({
     resetState();
     const E = engineRepo({ ...mapped, 'feat/c': { 'Assets/Art/logo.png': 'png\n' } });
     const ctl = path.join(T, 'ctl-play-unmapped');
-    setEngines({ unity: cfgFor(E, ctl, { play: PLAY }) });
+    setEngines({ unity: cfgFor(E, ctl, { play: { focus: { ...PLAY.focus, unmatched: 'full' } } }) }); // this check is about the full behaviour (the default is "smoke")
     queue(E, [['T-911', 'feat/a'], ['T-912', 'feat/c']]);
     const r = probe(TRAIN, noFull);
     const runs = runsOf(ctl);

@@ -6363,6 +6363,14 @@ if (inShard('selftest-c4-practices')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// C5: a fixed, seeded game clock: tests wait in game time, and two runs tick alike.
+if (inShard('selftest-c5-clock')) {
+  const dir = copyRepo();
+  const { selftestC5Clock } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c5-clock.mjs')).href);
+  await selftestC5Clock({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
