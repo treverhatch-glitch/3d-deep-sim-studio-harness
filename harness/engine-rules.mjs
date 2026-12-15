@@ -1794,7 +1794,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         if (r.cancelled) return { r, text, smp, notJudged: 'the train was cancelled' };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
         if (j?.status !== 'infra') return { r, text, smp };
-        if (a) return { r, text, smp, notJudged: j.line };
+        if (a) return { r, text, smp, ...(!j.cat || j.kind === 'build-fault' ? { notJudged: j.line } : {}) }; // a crash twice: a red
         log(`[engine-rules] ${engine}: ${label} met a build fault, not a test result (${j.line}): it runs once more, alone`);
       }
     };
