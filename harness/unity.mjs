@@ -21,7 +21,8 @@ import { JOB_KINDS } from './heavy-budget.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs';
-import { flakyMatcher } from './engine-flakes.mjs';
+import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './unity-graphics.mjs';
+export { GRAPHICS_CATEGORIES, graphicsCategory, headlessCategory, mergeSplitHalves, graphicsSplitHint, judgeFailures } from './unity-graphics.mjs';
 import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn } from './helpers.mjs';
 
 const rel = (f) => slash(path.relative(REPO_ROOT, f));
@@ -390,21 +391,8 @@ export function testSources(dir) {
   return out;
 }
 
-/** The test categories that need a real graphics device. FullVisual is the new tag; Graphics stays valid during the move. */
-export const GRAPHICS_CATEGORIES = ['FullVisual', 'Graphics'];
-/**
- * The -testCategory of the headless start: the graphics categories the project uses, each excluded ("!Graphics" for a
- * project tagged only Graphics, as before; "!FullVisual;!Graphics" once both tags are in it).
- */
-export const headlessCategory = (cats = GRAPHICS_CATEGORIES) => cats.map((c) => `!${c}`).join(';');
-/** The -testCategory of the graphics start: the graphics categories the project uses ("Graphics", "FullVisual;Graphics"). */
-export const graphicsCategory = (cats = GRAPHICS_CATEGORIES) => cats.join(';');
 /** The graphics categories some test of the project is tagged with, in GRAPHICS_CATEGORIES order (none: the legacy one). */
-export function graphicsCategoriesIn(dir, sources = testSources(dir)) {
-  const text = [...sources.EditMode, ...sources.PlayMode].map((f) => (read(f) || '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:"])\/\/[^\n]*/g, '$1')).join('\n');
-  const found = GRAPHICS_CATEGORIES.filter((c) => new RegExp(`\\bCategory\\s*\\(\\s*"${c}"\\s*\\)`).test(text));
-  return found.length ? found : ['Graphics'];
-}
+export function graphicsCategoriesIn(dir, sources = testSources(dir)) { return graphicsCategoriesOf(sources); }
 
 export function graphicsTests(dir, sources = testSources(dir)) {
   const re = new RegExp(`\\bCategory\\s*\\(\\s*"(?:${GRAPHICS_CATEGORIES.join('|')})"\\s*\\)`);
@@ -422,34 +410,10 @@ export function graphicsSplit(dir, env = process.env) {
   return { on: true, platforms, categories: graphicsCategoriesIn(dir), files: [...g.EditMode, ...g.PlayMode].map(rel), why: `${g.EditMode.length + g.PlayMode.length} test file(s) tagged Graphics (${platforms.join(', ')})` };
 }
 
-/** For a land script, as keys of the run hints: the split's on|off and the categories of the graphics start (not wired here). */
-export function graphicsSplitHint(split) {
-  return { graphicsSplit: split?.on ? 'on' : 'off', graphicsCategories: (split?.categories || GRAPHICS_CATEGORIES).slice() };
-}
-
-/**
- * A run's failing tests judged against engines.<x>.flakyTests (a full name, or a prefix ending in *). Pure: { red, real, flaky }.
- * A failure on a listed test is flaky; red only on a real failure. Failures are names or { name } objects.
- */
-export function judgeFailures({ failures = [], flakyTests = [] } = {}) {
-  const isFlaky = flakyMatcher(flakyTests);
-  const list = Array.isArray(failures) ? failures : [];
-  const names = [...new Set(list.map((f) => (typeof f === 'string' ? f : f?.name)).filter(Boolean))];
-  const flaky = names.filter((n) => isFlaky(n));
-  const real = names.filter((n) => !isFlaky(n));
-  return { red: real.length > 0, real, flaky };
-}
-
 export function graphicsVramGb() {
   const k = JOB_KINDS['unity-visual'] || JOB_KINDS['unity-graphics'] || JOB_KINDS.unity;
   return Number(k?.vramGb) > 0 ? Number(k.vramGb) : 2;
 }
-
-const sumResults = (rs) => {
-  const ok = rs.filter(Boolean);
-  if (!ok.length) return null;
-  return { total: ok.reduce((n, r) => n + r.total, 0), passed: ok.reduce((n, r) => n + r.passed, 0), failed: ok.reduce((n, r) => n + r.failed, 0), skipped: ok.reduce((n, r) => n + r.skipped, 0), result: ok.some((r) => r.failed) ? 'Failed' : 'Passed', failures: ok.flatMap((r) => r.failures) };
-};
 
 /** One platform's editor tests, split when it has Graphics tests. `headless` is a result already in hand (the one-editor run). */
 export function runPlatform(dir, platform, opts = {}, { split = null, headless = null, log = () => {} } = {}) {
@@ -463,19 +427,6 @@ export function runPlatform(dir, platform, opts = {}, { split = null, headless =
   // Device half not run: a red headless half still stands as the FAIL; else the platform is not run.
   if (b.busy || b.notRun) return a.ok ? b : a;
   return mergeSplitHalves(platform, a, b, opts);
-}
-
-/**
- * Two halves of a split platform as one run: the failures of both halves are kept (`results.failures`, one `problems` line each,
- * the same lines judgeRun writes for a non-split run), so every caller judges both halves by the same names.
- */
-export function mergeSplitHalves(platform, a, b, { allowEmpty = false } = {}) {
-  const results = sumResults([a.results, b.results]);
-  const problems = [...a.problems, ...b.problems].filter((x) => !/: no test ran: /.test(x));
-  const proof = [...(a.proof || []), ...(b.proof || [])].filter((x) => x.kind !== 'empty-run');
-  if (results && !results.total && !allowEmpty) { problems.push(`${platform}: no test ran: an empty run is not a check`); proof.push({ kind: 'empty-run', text: `${platform}: no test ran in either start: an empty run is not a check` }); }
-  if (!a.results && !b.results) problems.push(`${platform}: no test results written`);
-  return { ok: problems.length === 0, platform, results, problems: [...new Set(problems)], proof, log: `${a.log}\n${b.log}`, graphics: { headless: a.results, device: b.results } };
 }
 
 // -- no duplicate Edit Mode --

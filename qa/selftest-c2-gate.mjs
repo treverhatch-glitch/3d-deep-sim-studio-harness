@@ -1,11 +1,9 @@
 /**
- * qa/selftest-c2-gate.mjs: switches that bind, and a red decided with no person (harness/start-gate.mjs,
- * harness/engine-steps.mjs stepInput / redWaitMin, harness/engine-quarantine.mjs quarantineTargetRed, the session-load and
- * quota-probe fixes).
+ * qa/selftest-c2-gate.mjs: switches that bind, and a red decided with no person (harness/start-gate.mjs, engine-steps.mjs
+ * stepInput / redWaitMin, engine-quarantine.mjs quarantineTargetRed, the session-load and quota-probe fixes).
  * gate    auto-start off, a wind-down, a tool at its week's line or over budget, a quota mark: each denies; a start by hand
  *         passes the first two, and passes an over-budget tool only with --over-budget --why.
- * order   startAgent calls the gate before its budget stop and before anything is spawned; a supervisor pass with
- *         auto-start off starts nothing and with it on starts a builder.
+ * order   startAgent calls the gate before its budget stop and any spawn; a supervisor pass starts nothing (off) or a builder (on).
  * red     an owned red goes to the owner's run alone by name; a red no lane owns goes to the target alone first, then past
  *         it by quarantine when the studio allows it (engines.<x>.targetRed "past"), with no retry, wait or suspect run.
  * store   the quarantine is kept at most 48 h with one fix task; without the permission it is only proposed.

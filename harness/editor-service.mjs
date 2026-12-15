@@ -24,6 +24,7 @@ import { runningUnityTrain, unityRepo } from './unity-train.mjs';
 import { safeRefName } from './unity-gate.mjs';
 import { git, isOff, num, slash as fwd, stdoutOf as gitOut, sleep } from './helpers.mjs';
 import { contractHonours } from './land-contract.mjs';
+import { formatError, normalizeErrors } from './editor-errors.mjs';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'quit'];
@@ -62,7 +63,8 @@ export function serviceSettings(root = mainRoot(), engine = 'unity', env = proce
     cfg,
     off: masterOff(env),
     check: s.check === true,
-    warm: cfg.warm === true || cfg.warm === 'land' || (cfg.warm === undefined && contractHonours(root, engine, 'STUDIO_EDITOR_SERVICE')) ? 'land' : false,
+    warm: cfg.warm === true || cfg.warm === 'land'
+      || (cfg.warm === undefined && contractHonours(root, engine, 'STUDIO_EDITOR_SERVICE')) ? 'land' : false,
     dir: typeof s.dir === 'string' && s.dir.trim() ? s.dir.trim() : null,
     heartbeatSec,
     // A heartbeat older than this, with no request in flight, is a hung editor. Twelve beats: an import or a domain reload
@@ -306,15 +308,7 @@ function writeRequest(folder, kind, args = {}) {
   return req;
 }
 
-/** Errors as the harness prints them: project-relative, forward slashes, a number for the line. */
-export function normalizeErrors(list, project = null) {
-  return (Array.isArray(list) ? list : []).filter((e) => e && typeof e === 'object').map((e) => {
-    let file = String(e.file || '').replace(/\\/g, '/');
-    if (project && file) { const abs = fwd(path.resolve(project)); if (file.toLowerCase().startsWith(`${abs.toLowerCase()}/`)) file = file.slice(abs.length + 1); }
-    return { file, line: Number(e.line) || 0, code: String(e.code || ''), message: String(e.message || '').trim() };
-  });
-}
-export const formatError = (e) => `${e.file || '?'}(${e.line || 0}): ${e.code ? `${e.code} ` : ''}${e.message}`;
+export { normalizeErrors, formatError } from './editor-errors.mjs';
 
 /**
  * Send one request to a running instance and wait for its response (up to requestTimeoutMin, or timeoutMs).

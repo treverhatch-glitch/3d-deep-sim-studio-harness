@@ -136,7 +136,7 @@
       "id": "AS-14",
       "name": "the janitor prunes under a floor from the measured worktree",
       "triggerEvent": "supervisor.pass",
-      "codeLocation": "harness/janitor.mjs#janitorPass",
+      "codeLocation": "harness/janitor-pressure.mjs#janitorPass",
       "contractVersion": 1,
       "status": "autonomous",
       "lastVerifiedAt": null,

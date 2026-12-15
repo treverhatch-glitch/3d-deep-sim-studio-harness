@@ -59,6 +59,112 @@ function checkSeconds(v, name) {
   }
 }
 
+// The clock's mutable state; the module-level helpers below move it, createClock only exposes it.
+const newState = (tickHz) => ({
+  tickHz,
+  tick: 0,
+  nextId: 1,
+  waiters: [],
+  byTick: new Map(), // dueTick -> entries, in scheduling order
+  byId: new Map(), // id -> after() entry that has not run or been cancelled
+  rows: [], // { tick, event }
+});
+
+// Ticks from now for a game-time delay: at least one tick, never zero.
+const dueIn = (st, gameSeconds) => st.tick + Math.max(1, Math.round(gameSeconds * st.tickHz));
+
+function schedule(st, dueTick, kind, label, fn) {
+  const id = st.nextId;
+  st.nextId += 1;
+  const entry = { id, dueTick, kind, event: label(id), fn, cancelled: false };
+  if (!st.byTick.has(dueTick)) st.byTick.set(dueTick, []);
+  st.byTick.get(dueTick).push(entry);
+  if (kind === 'cb') st.byId.set(id, entry);
+  return id;
+}
+
+function settleWaiters(st) {
+  if (st.waiters.length === 0) return;
+  const list = st.waiters;
+  st.waiters = [];
+  for (const w of list) {
+    if (w.predicate()) {
+      st.rows.push({ tick: st.tick, event: 'until:ok' });
+      w.resolve({ ok: true, gameSeconds: st.tick / st.tickHz });
+    } else if (st.tick >= w.deadline) {
+      st.rows.push({ tick: st.tick, event: 'until:timeout' });
+      w.resolve({ ok: false, timedOut: true });
+    } else {
+      st.waiters.push(w);
+    }
+  }
+}
+
+// One fixed tick: move the tick on, run what is due on it, then check the waiters.
+function stepOnce(st, api) {
+  st.tick += 1;
+  const list = st.byTick.get(st.tick);
+  let ran = 0;
+  if (list) {
+    st.byTick.delete(st.tick);
+    for (const entry of list) {
+      if (entry.cancelled) continue;
+      st.byId.delete(entry.id);
+      st.rows.push({ tick: st.tick, event: entry.event });
+      if (entry.kind === 'cb') ran += 1;
+      entry.fn(api);
+    }
+  }
+  settleWaiters(st);
+  return ran;
+}
+
+function stepN(st, api, n) {
+  let ran = 0;
+  for (let i = 0; i < n; i += 1) ran += stepOnce(st, api);
+  return ran;
+}
+
+// Drives a test body: its promise is awaited while the clock is stepped one tick at a time.
+async function runBody(st, api, asyncFn, maxTicks) {
+  let out = null;
+  let p;
+  try {
+    p = Promise.resolve(asyncFn(api));
+  } catch (err) {
+    p = Promise.reject(err);
+  }
+  p.then((v) => { out = { ok: true, v }; }, (e) => { out = { ok: false, e }; });
+  for (let ticks = 0; ; ticks += 1) {
+    for (let k = 0; k < SETTLE_TURNS && out === null; k += 1) await Promise.resolve();
+    if (out !== null) break;
+    if (ticks >= maxTicks) {
+      throw new Error(`clock.run: the body waited longer than ${maxTicks} ticks of game time`);
+    }
+    stepOnce(st, api);
+  }
+  if (!out.ok) throw out.e;
+  return out.v;
+}
+
+// The predicate is checked after every tick. The timeout is in game seconds, counted from the call.
+function waitUntilState(st, predicate, timeoutGameSeconds) {
+  if (typeof predicate !== 'function') throw new TypeError('waitUntil needs a predicate function');
+  checkSeconds(timeoutGameSeconds, 'waitUntil timeout');
+  return new Promise((resolve) => {
+    st.waiters.push({ predicate, deadline: dueIn(st, timeoutGameSeconds), resolve });
+  });
+}
+
+// Only after() ids can be cancelled; a cancelled callback never runs. Returns false if it already ran.
+function cancelAfter(st, id) {
+  const entry = st.byId.get(id);
+  if (!entry) return false;
+  entry.cancelled = true;
+  st.byId.delete(id);
+  return true;
+}
+
 /**
  * createClock({ tickHz = 60, speed = 1, seed = 1 }) returns a clock.
  * Callbacks run in due tick, then scheduling order. A callback never runs before its due tick.
@@ -68,167 +174,53 @@ export function createClock({ tickHz = 60, speed = 1, seed = 1 } = {}) {
   checkTickHz(tickHz);
   checkSpeed(speed);
   const rand = mulberry32(seedNumber(seed));
-  let tick = 0;
-  let nextId = 1;
-  let waiters = [];
-  const byTick = new Map(); // dueTick -> entries, in scheduling order
-  const byId = new Map(); // id -> after() entry that has not run or been cancelled
-  const rows = []; // { tick, event }
-
-  // Ticks from now for a game-time delay: at least one tick, never zero.
-  const dueIn = (gameSeconds) => tick + Math.max(1, Math.round(gameSeconds * tickHz));
-
-  function schedule(dueTick, kind, label, fn) {
-    const id = nextId;
-    nextId += 1;
-    const entry = { id, dueTick, kind, event: label(id), fn, cancelled: false };
-    if (!byTick.has(dueTick)) byTick.set(dueTick, []);
-    byTick.get(dueTick).push(entry);
-    if (kind === 'cb') byId.set(id, entry);
-    return id;
-  }
-
-  function settleWaiters() {
-    if (waiters.length === 0) return;
-    const list = waiters;
-    waiters = [];
-    for (const w of list) {
-      if (w.predicate()) {
-        rows.push({ tick, event: 'until:ok' });
-        w.resolve({ ok: true, gameSeconds: tick / tickHz });
-      } else if (tick >= w.deadline) {
-        rows.push({ tick, event: 'until:timeout' });
-        w.resolve({ ok: false, timedOut: true });
-      } else {
-        waiters.push(w);
-      }
-    }
-  }
-
-  // One fixed tick: move the tick on, run what is due on it, then check the waiters.
-  function stepOnce() {
-    tick += 1;
-    const list = byTick.get(tick);
-    let ran = 0;
-    if (list) {
-      byTick.delete(tick);
-      for (const entry of list) {
-        if (entry.cancelled) continue;
-        byId.delete(entry.id);
-        rows.push({ tick, event: entry.event });
-        if (entry.kind === 'cb') ran += 1;
-        entry.fn(api);
-      }
-    }
-    settleWaiters();
-    return ran;
-  }
-
-  function stepN(n) {
-    let ran = 0;
-    for (let i = 0; i < n; i += 1) ran += stepOnce();
-    return ran;
-  }
-
+  const st = newState(tickHz);
   const api = {
     tickHz,
     speed,
     get tick() {
-      return tick;
+      return st.tick;
     },
     get gameSeconds() {
-      return tick / tickHz;
+      return st.tick / tickHz;
     },
-
     step(n = 1) {
       if (!Number.isFinite(n)) throw new RangeError(`step needs a finite tick count, got ${String(n)}`);
-      return stepN(Math.max(0, Math.floor(n)));
+      return stepN(st, api, Math.max(0, Math.floor(n)));
     },
-
     advance(gameSeconds) {
       checkSeconds(gameSeconds, 'advance');
-      return gameSeconds > 0 ? stepN(Math.ceil(gameSeconds * tickHz)) : 0;
+      return gameSeconds > 0 ? stepN(st, api, Math.ceil(gameSeconds * tickHz)) : 0;
     },
-
     after(gameSeconds, fn) {
       checkSeconds(gameSeconds, 'after');
       if (typeof fn !== 'function') throw new TypeError('after needs a function');
-      return schedule(dueIn(gameSeconds), 'cb', (id) => `cb:${id}`, fn);
+      return schedule(st, dueIn(st, gameSeconds), 'cb', (id) => `cb:${id}`, fn);
     },
-
-    // Only after() ids can be cancelled; a cancelled callback never runs. Returns false if it already ran.
-    cancel(id) {
-      const entry = byId.get(id);
-      if (!entry) return false;
-      entry.cancelled = true;
-      byId.delete(id);
-      return true;
-    },
-
+    cancel: (id) => cancelAfter(st, id),
     waitGame(gameSeconds) {
       checkSeconds(gameSeconds, 'waitGame');
       return new Promise((resolve) => {
-        schedule(dueIn(gameSeconds), 'wait', () => `wait:${gameSeconds}`, () => resolve(tick / tickHz));
+        schedule(st, dueIn(st, gameSeconds), 'wait', () => `wait:${gameSeconds}`, () => resolve(st.tick / tickHz));
       });
     },
-
-    // The predicate is checked after every tick. The timeout is in game seconds, counted from the call.
-    waitUntil(predicate, { timeoutGameSeconds = 60 } = {}) {
-      if (typeof predicate !== 'function') throw new TypeError('waitUntil needs a predicate function');
-      checkSeconds(timeoutGameSeconds, 'waitUntil timeout');
-      return new Promise((resolve) => {
-        waiters.push({ predicate, deadline: dueIn(timeoutGameSeconds), resolve });
-      });
-    },
-
-    // Drives a test body: its promise is awaited while the clock is stepped one tick at a time.
-    async run(asyncFn, { maxTicks = 1e6 } = {}) {
-      let out = null;
-      let p;
-      try {
-        p = Promise.resolve(asyncFn(api));
-      } catch (err) {
-        p = Promise.reject(err);
-      }
-      p.then((v) => { out = { ok: true, v }; }, (e) => { out = { ok: false, e }; });
-      for (let ticks = 0; ; ticks += 1) {
-        for (let k = 0; k < SETTLE_TURNS && out === null; k += 1) await Promise.resolve();
-        if (out !== null) break;
-        if (ticks >= maxTicks) {
-          throw new Error(`clock.run: the body waited longer than ${maxTicks} ticks of game time`);
-        }
-        stepOnce();
-      }
-      if (!out.ok) throw out.e;
-      return out.v;
-    },
-
-    random() {
-      return rand();
-    },
-
+    waitUntil: (predicate, { timeoutGameSeconds = 60 } = {}) => waitUntilState(st, predicate, timeoutGameSeconds),
+    run: (asyncFn, { maxTicks = 1e6 } = {}) => runBody(st, api, asyncFn, maxTicks),
+    random: () => rand(),
     randomInt(n) {
       if (!Number.isInteger(n) || n < 1) throw new RangeError(`randomInt needs a whole number from 1 up, got ${n}`);
       return Math.floor(rand() * n);
     },
-
     // Real seconds a real-time runner at this dev speed would take. For reports only; it moves no tick.
     realSecondsFor(gameSeconds) {
       checkSeconds(gameSeconds, 'realSecondsFor');
       return gameSeconds / speed;
     },
-
-    trace() {
-      return rows.map((r) => ({ ...r }));
-    },
-
+    trace: () => st.rows.map((r) => ({ ...r })),
     mark(event) {
-      rows.push({ tick, event: String(event) });
+      st.rows.push({ tick: st.tick, event: String(event) });
     },
-
-    traceHash() {
-      return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
-    },
+    traceHash: () => createHash('sha256').update(JSON.stringify(st.rows)).digest('hex'),
   };
   return api;
 }

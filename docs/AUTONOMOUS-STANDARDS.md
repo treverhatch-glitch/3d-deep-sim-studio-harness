@@ -18,7 +18,7 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-11 | the test runner is told when to recycle its process | train.land.start | harness/test-recycle.mjs#recycleDefaults | autonomous | selftest:c4-plans |
 | AS-12 | a .NET stage leaves no build server behind | rules.stage.end | harness/compile-residue.mjs#endResidue | autonomous | selftest:c4-residue |
 | AS-13 | a failing test nobody owns is suspected of the lanes whose footprint holds it | task.train.red | harness/lane-groups.mjs#footprintOwners | autonomous | selftest:c4-plans |
-| AS-14 | the janitor prunes under a floor from the measured worktree | supervisor.pass | harness/janitor.mjs#janitorPass | autonomous | selftest:c4-janitor |
+| AS-14 | the janitor prunes under a floor from the measured worktree | supervisor.pass | harness/janitor-pressure.mjs#janitorPass | autonomous | selftest:c4-janitor |
 | AS-15 | a mechanical after link is cleared and an already-done task closed on a proof | line.pass | harness/dep-cleanup.mjs#cleanupPass | autonomous | selftest:c4-depclean |
 | AS-16 | every brief carries the standard practice that fits the task | brief.written | harness/dev-practices.mjs#briefPracticeSection | autonomous | selftest:c4-practices |
 | AS-17 | a changed path no map entry takes runs the smoke set and is recorded for the map | train.land.start | harness/engine-rules.mjs#playSelection | autonomous | selftest:310i |

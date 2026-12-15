@@ -22,6 +22,7 @@ import { readJson, writeJson } from './fsafe.mjs';
 import { splitPhantom, phantomNote } from './eol-only.mjs';
 import { addEngineWorktree, sparsePathsFor, sparseState, sparseLine, outsideSparse, widenHint, widenEngineWorktree, reapplySparse, lightLine, lightFlags, readCopy, widenLight, addArgs } from './engine-worktree.mjs';
 import { foldCase as fold, gitInDirOf, isOff as off, num, speedScaled } from './helpers.mjs';
+import { engineHandIn, targetMergeCommand, targetMergeMessage } from './engine-words.mjs';
 
 /** The settings every engine lane may tune itself. Each: { what, check(value) -> { ok, value, why } }. */
 export const TUNE_KEYS = {
@@ -517,10 +518,7 @@ export function engineLaunch({ task, agent = null, role = null, root = mainRoot(
  *   npm run engine -- merge <ID> [--continue | --abort]   a conflict is LEFT in the worktree; --continue is refused
  *   while conflict markers remain. An agent caller must hold the task's claim. Events: engine.target_merge (meta.step).
  */
-/** The hand-in of an engine pass: the one wording the Claude note and an aider session's brief both use. */
-export const engineHandIn = (task, agent = null) => `npm run task -- done ${task} --agent ${agent || '<you>'} --train`;
-export const targetMergeCommand = (task) => `npm run engine -- merge ${task}`;
-export const targetMergeMessage = (target, rec, task) => `Merge ${target} into ${rec?.branch || task} (engine pass ${task})`;
+export { engineHandIn, targetMergeCommand, targetMergeMessage };
 const BOTH_SIDES = 'Small conflicts in project files (a project file, an asmdef, a package list) usually want both sides kept.';
 const mergeStateFile = (root, task) => path.join(root, '.studio', 'engine', `merge-${String(task).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
 const MARKER = /^(<{7}|>{7})(\s|$)/m;

@@ -126,3 +126,15 @@ export function endResidue({ since, workDir, list = null, kill = (pid) => proces
   }
   return res;
 }
+
+/**
+ * Runs one stage: run(command, env) with the build-server-free command and env when it is a .NET one, then ends
+ * the build servers it started. Returns what run returns.
+ */
+export function runCompiled(command, env, { workDir, log = () => {} } = {}, run) {
+  const dotnet = isCompileCommand(command);
+  const since = Date.now();
+  const r = run(dotnet ? compileArgs(command) : command, dotnet ? compileEnv(env) : env);
+  if (dotnet) endResidue({ since, workDir, log });
+  return r;
+}

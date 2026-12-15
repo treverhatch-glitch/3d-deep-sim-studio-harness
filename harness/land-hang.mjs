@@ -34,7 +34,9 @@ const KIND_WORDS = { hung: 'the run hung', gpu: 'the graphics device failed', cr
 export function hangStep({ kind = null, retried = false } = {}) {
   if (!ONE_RETRY_KINDS.includes(kind)) return { step: 'none', why: '' };
   const w = KIND_WORDS[kind];
-  return retried ? { step: 'stop', label: 'infrastructure', why: `${w} again after one more start: the lanes stay queued, nobody is blamed (infrastructure)` } : { step: 'retry', why: `${w} (the machine, not a lane): it is started once more` };
+  if (!retried) return { step: 'retry', why: `${w} (the machine, not a lane): it is started once more` };
+  const why = `${w} again after one more start: the lanes stay queued, nobody is blamed (infrastructure)`;
+  return { step: 'stop', label: 'infrastructure', why };
 }
 
 export const hangStart = (t0) => ({ lastBytesAt: t0, lastProgressAt: t0 });
@@ -54,11 +56,13 @@ export function hangLook(state, { now, added = 0, text = '' } = {}, h = {}) {
   const lim = (base) => Math.min(base, Math.max(1, base / k)) * MIN;
   if (now - lastBytesAt >= lim(stallBase)) {
     const minutes = (now - lastBytesAt) / MIN;
-    return { state: next, hit: { rule: 'stalled', minutes: round2(minutes), why: `the log has not grown for ${Math.round(minutes)} min (engines.<x>.progress.stallMin ${stallBase})` } };
+    const why = `the log has not grown for ${Math.round(minutes)} min (engines.<x>.progress.stallMin ${stallBase})`;
+    return { state: next, hit: { rule: 'stalled', minutes: round2(minutes), why } };
   }
   if (pattern && now - lastProgressAt >= lim(quietBase)) {
     const minutes = (now - lastProgressAt) / MIN;
-    return { state: next, hit: { rule: 'no-progress', minutes: round2(minutes), why: `no new line matched engines.<x>.progress.pattern for ${Math.round(minutes)} min (quietMin ${quietBase})` } };
+    const why = `no new line matched engines.<x>.progress.pattern for ${Math.round(minutes)} min (quietMin ${quietBase})`;
+    return { state: next, hit: { rule: 'no-progress', minutes: round2(minutes), why } };
   }
   return { state: next, hit: null };
 }

@@ -221,8 +221,15 @@ export function sessionLoad({ agent, role, tool, log, task = null, stateDir = ST
   // The counts are read first and by themselves: an error while checking for leaks must not drop meta.loaded (it did, silently:
   // every session end lacked it, so "0 leaks" was said of sessions nobody had looked at).
   let loaded = null; let why = '';
-  try { loaded = loadedCounts(log); } catch (e) { why = `the init record could not be counted: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`; try { loaded = plainCounts(log); } catch { /* said below */ } }
-  try { const v = verifyLoad({ log, role, agent, task }); if (v.loaded) loaded = v.loaded; } catch (e) { why ||= `the leak check failed: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`; }
+  const first = (e) => String(e?.message || e).split('\n')[0].slice(0, 160);
+  try { loaded = loadedCounts(log); } catch (e) {
+    why = `the init record could not be counted: ${first(e)}`;
+    try { loaded = plainCounts(log); } catch { /* said below */ }
+  }
+  try {
+    const v = verifyLoad({ log, role, agent, task });
+    if (v.loaded) loaded = v.loaded;
+  } catch (e) { why ||= `the leak check failed: ${first(e)}`; }
   if (!loaded) why ||= `no init record in its first ${INIT_WITHIN} records`;
   if (why) loadUnverified({ role, agent, why, log, stateDir, emit });
   return loaded;
@@ -233,7 +240,10 @@ function plainCounts(log) {
   const o = initRecord(log);
   if (!o) return null;
   const tools = arr(o.tools).map(String);
-  return { tools: tools.length, mcpTools: tools.filter((t) => t.startsWith('mcp__')).length, skills: arr(o.skills).length, plugins: arr(o.plugins).length, slashCommands: arr(o.slash_commands).length, agents: arr(o.agents).length };
+  return {
+    tools: tools.length, mcpTools: tools.filter((t) => t.startsWith('mcp__')).length, skills: arr(o.skills).length,
+    plugins: arr(o.plugins).length, slashCommands: arr(o.slash_commands).length, agents: arr(o.agents).length,
+  };
 }
 
 /** The first `n` record types of a session log ("system/init", "assistant" ...; "text" for a line that is not a record). */
@@ -259,5 +269,10 @@ function loadUnverified({ role, agent, why, log, stateDir, emit }) {
     writeJson(stateFile(stateDir), { ...st, unverified: { ...(st.unverified || {}), [k]: day } });
   } catch { /* the event still says it */ }
   const types = recordTypes(log, 20);
-  emit({ type: 'agent.load.unverified', agent: agent || 'launcher', to: 'producer', status: 'warn', msg: `what ${k} sessions load could not be verified: ${why}. First record types: ${types.join(', ') || 'none'} (said once a day per role)`.slice(0, 600), meta: { role: k, why, types } });
+  const said = `what ${k} sessions load could not be verified: ${why}. `
+    + `First record types: ${types.join(', ') || 'none'} (said once a day per role)`;
+  emit({
+    type: 'agent.load.unverified', agent: agent || 'launcher', to: 'producer', status: 'warn',
+    msg: said.slice(0, 600), meta: { role: k, why, types },
+  });
 }

@@ -5,8 +5,7 @@
  *   5. a shared declared name (class RouteCache in the diff, "use RouteCache" in the title): kept, the why names it;
  *   6. a deps function that throws: kept, the why says which fact is missing;
  *   7. parked "already ported" with a passing done-condition on main: closed, the proof quoted;
- *   8. parked "already ported" with no proof: kept (close false);
- *   9. parked with an ordinary note: not a candidate, the done-condition is never run;
+ *   8. parked "already ported", no proof: kept (close false);  9. an ordinary note: not a candidate, no done-condition run;
  *  10. the default git check on two real branches: finds the shared name, finds nothing for unrelated work;
  *  11. cleanupPass: act false changes nothing; act true acts once, a second act pass within 15 minutes does nothing.
  * Made-up task ids. Each check fails on a pass that never cleans up.

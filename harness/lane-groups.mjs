@@ -146,7 +146,10 @@ export function footprintOwners({ tests = [], lanes = [], max = 3 } = {}) {
   for (const t of Array.isArray(tests) ? tests : []) {
     const cls = String(t).replace(/\(.*$/s, '').split('.').slice(0, -1).pop() || '';
     if (!cls) continue;
-    const hit = (Array.isArray(lanes) ? lanes : []).filter((l) => Array.isArray(l?.footprint) && !l.footprint.includes(UNKNOWN) && l.footprint.some((tok) => tok === cls || tok.split('.').pop() === cls)).map((l) => l.task);
+    const hit = (Array.isArray(lanes) ? lanes : [])
+      .filter((l) => Array.isArray(l?.footprint) && !l.footprint.includes(UNKNOWN)
+        && l.footprint.some((tok) => tok === cls || tok.split('.').pop() === cls))
+      .map((l) => l.task);
     if (hit.length && hit.length <= max) out[t] = hit;
   }
   return out;

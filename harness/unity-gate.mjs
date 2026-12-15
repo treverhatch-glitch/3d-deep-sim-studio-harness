@@ -25,7 +25,7 @@ import { infraAbort } from './engine-proof.mjs';
 import { landWaitMin } from './engine-ram.mjs';
 import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePath, expectedMinutes } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
-import { recordEcho } from './land-contract.mjs';
+import { isStalled, stalledOutcome, echoOf, quarantineOf } from './gate-extra.mjs';
 import { failingTests, failedLine } from './test-names.mjs';
 import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
@@ -500,11 +500,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     infra = null;
     m = { status: 'red', why: stormHit ? `ended early: ${hung.fails} tests failed in ${hung.minutes} minutes (storm, engines.${engine}.play.storm); the land command was ended` : `ended at the first failure: ${hung.test} failed at minute ${hung.minutes} (STUDIO_EARLY_RED, engines.${engine}.play.early); the land command was ended and other failures may exist` };
     log(`[unity-gate] ${L} land: ${m.why}`);
-  } else if (hung && (hung.rule === 'stalled' || hung.rule === 'no-progress')) {
-    // The log stopped (play.watch.progress): the run is the machine's, not a test's. Not run, never red; the train starts it once more.
-    infra = { kind: 'hung', text: hung.why || `${hung.rule} for ${hung.minutes} min` };
-    m = { status: 'not-run', why: `not run (hung): ${infra.text} (engines.${engine}.play.watch.progress); the land command was ended: ${WORDS['not-run']}` };
-    try { emitEvent({ type: 'engine.land.hung', agent: env.STUDIO_LOCK_OWNER || 'gates', task: task && !String(task).includes(',') ? task : undefined, track: `engine:${engine}`, status: 'warn', msg: `${L} land: ${m.why}`.slice(0, 400), meta: { engine, test: null, rule: hung.rule, minutes: hung.minutes, lastLine: String(hung.lastLine || '').slice(0, 200), train: landMeta?.train ?? null } }); } catch {}
+  } else if (isStalled(hung)) { ({ infra, m } = stalledOutcome({ hung, engine, L, task, landMeta, env, words: WORDS['not-run'] }));
   } else if (hung) {
     infra = null;
     m = { status: 'red', why: `hung: ${hung.test ? `${hung.test} was` : `"${hung.lastLine}"`} ${hung.rule === 'test' ? 'the test running' : 'unchanged'} for ${hung.minutes} min (engines.${engine}.play.watch); the land command was ended` };
@@ -545,10 +541,8 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 3.20: the failures that ran out of time (engines.<x>.timeoutPatterns), or the stage report's "timeouts".
   const timeouts = failures.length && !hung ? [...new Set([...engineTimeouts(`${text}\n${resultsText}`, failures, timeoutPatternsOf(cfg)), ...(() => { try { const j = JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, '')); return Array.isArray(j?.timeouts) ? j.timeouts.filter((x) => failures.includes(x)) : []; } catch { return []; } })()])].sort() : [];
   // 3.20: a run told STUDIO_QUARANTINE says it left those tests out: "[quarantine] honoured", or "quarantine": true in its report.
-  // The land script's contract echo (land-contract.mjs), kept for the features that turn on by it; never for a compile-only run.
-  if (!only) { try { recordEcho(hroot, engine, text); } catch { /* a record only */ } }
-  const quarantineAck = Boolean(env.STUDIO_QUARANTINE) && (/^\[quarantine\]\s+honoured\b/m.test(text) || (() => { try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.quarantine === true; } catch { return false; } })());
-  const quarantineWhy = Boolean(env.STUDIO_QUARANTINE) && !quarantineAck ? (/^\[quarantine\]\s+not honoured:?[ \t]*(.*)$/m.exec(text)?.[1] || '').trim().slice(0, 300) : '';
+  if (!only) echoOf(hroot, engine, text);
+  const { quarantineAck, quarantineWhy } = quarantineOf(env, text, stageFile);
   return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(ram ? { ram } : {}), ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(speed ? { speed } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(stormHit ? { storm: stormHit } : earlyHit ? { early: earlyHit } : hung ? { hung: { test: hung.test || null, rule: hung.rule, minutes: hung.minutes } } : {}), ...(failures.length ? { failures } : {}), ...(Object.keys(fp).length ? { failurePaths: fp } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
 
   function finish(res) {

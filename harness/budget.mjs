@@ -349,17 +349,12 @@ export function probeTool(tool, { timeoutMs = 90000 } = {}) {
   const out = `${r.stdout || ''}\n${r.stderr || ''}`;
   // Only the provider's own limit message counts; a word like "quota" in the answer isn't one.
   const said = limitLine(r.stderr, r.stdout, r.status);
-  const limited = Boolean(said);
   const ok = r.status === 0 && !/"is_error"\s*:\s*true/.test(out);
-  // A one-word answer does not clear a quota mark (one pool can answer a probe and still refuse a session): the mark goes at
-  // its recorded reset, or when a real session on the tool ends without a limit (sessionEndedClean).
-  if (!ok && limited) markExhausted(tool, said);
-  return { ok, limited, code: r.status, why: ok ? `${tool} answered a one-word probe; its quota mark stays until its reset or a real session ends without a limit` : limited ? `${tool} is really out: ${out.trim().split('\n').pop().slice(0, 160)}` : `${tool} didn't answer (exit ${r.status ?? 'timeout'})` };
+  if (!ok && said) markExhausted(tool, said); // an answer clears no mark (a pool can answer yet refuse a session): sessionEndedClean
+  return { ok, limited: Boolean(said), code: r.status, why: ok ? `${tool} answered a one-word probe; its quota mark stays until its reset or a real session ends without a limit` : said ? `${tool} is really out: ${out.trim().split('\n').pop().slice(0, 160)}` : `${tool} didn't answer (exit ${r.status ?? 'timeout'})` };
 }
 /** A real session on `tool` ended without a limit error and did work: its quota mark, if any, is cleared. True when one was. */
-export function sessionEndedClean(tool, { limited = false, turns = 0 } = {}) {
-  return !limited && Number(turns) > 0 && Boolean(quotaMark(tool)) && clearQuota(tool);
-}
+export const sessionEndedClean = (tool, { limited, turns } = {}) => !limited && Number(turns) > 0 && !!quotaMark(tool) && clearQuota(tool);
 export const exhaustedUntil = (tool, now = Date.now()) => {
   const q = readJson(QUOTA_FILE, {})[tool];
   return q && Date.parse(q.until) > now ? q.until : null;

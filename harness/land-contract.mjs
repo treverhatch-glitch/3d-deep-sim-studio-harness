@@ -7,7 +7,8 @@
  * speed or quality feature (harness/features-doctor.mjs, 1..14) it serves. A land script that reads a hint prints
  *   [land-contract] honours v1: NAME_A, NAME_B
  * in its run's output; parseEcho takes the last such line, hintsIgnored lists the hints no line honours.
- * Engine-specific hints (names that carry an engine's name) are rows with engine: 'unity'; contractHints({ engine }) gives the rows of one engine.
+ * Engine-specific hints (names that carry an engine's name) are rows with engine: 'unity';
+ * contractHints({ engine }) gives the rows of one engine.
  *   node harness/features-doctor.mjs doctor [--engine <x>] [--json]   (the audit that uses this table)
  */
 
@@ -148,7 +149,10 @@ export function recordEcho(root, engine, text, { now = Date.now() } = {}) {
   const echo = parseEcho(text);
   if (!echo) return null;
   const rec = { version: echo.version, honoured: echo.honoured, at: new Date(now).toISOString() };
-  try { fs.mkdirSync(path.dirname(echoFile(root, engine)), { recursive: true }); fs.writeFileSync(echoFile(root, engine), `${JSON.stringify(rec)}\n`); } catch { /* a record only */ }
+  try {
+    fs.mkdirSync(path.dirname(echoFile(root, engine)), { recursive: true });
+    fs.writeFileSync(echoFile(root, engine), `${JSON.stringify(rec)}\n`);
+  } catch { /* a record only */ }
   return rec;
 }
 

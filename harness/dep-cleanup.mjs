@@ -244,3 +244,13 @@ export async function cleanupPass({ root = mainRoot(), now = Date.now(), deps = 
   if (act) writeJson(D.stateFile, { at: new Date(now).toISOString(), removed: out.removed.length, closed: out.closed.length });
   return out;
 }
+
+/** The cleanup pass for the Line Producer's status: the pass's slim result, or { error } when it throws; never throws. */
+export async function depCleanStatus({ now, act, deps = {} } = {}) {
+  try {
+    const d = await cleanupPass({ now, act, deps });
+    return d && !d.error
+      ? { removed: d.removed, closed: d.closed, kept: d.kept.slice(0, 20), throttled: d.throttled }
+      : d;
+  } catch (e) { return { error: e.message }; }
+}

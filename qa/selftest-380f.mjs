@@ -8,8 +8,7 @@
  * f5 git: a landing's lane prefixes (the train's own chain), the revert commit of one lane (git revert's merge), a conflict.
  * f6 the tick, on a made-up repo with a stand-in land run: a red tip bisects to the guilty lane, the target moves by a revert
  *    commit (compare and swap, never a reset), its task is reopened with the failing test, the next check of the new tip is
- *    green; "propose" holds with the revert on a ref; a script that gives no verdict holds; off runs nothing.
- * No Unity runs here.
+ *    green; "propose" holds with the revert on a ref; a script that gives no verdict holds; off runs nothing. No Unity runs here.
  */
 import fs from 'node:fs';
 import path from 'node:path';

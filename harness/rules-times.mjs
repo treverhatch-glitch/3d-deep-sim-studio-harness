@@ -273,7 +273,11 @@ export function classMinutes(root, engine) {
   const runs = readJson(timesFile(root, engine), null)?.runs;
   const list = Array.isArray(runs) ? runs : [];
   const perTest = new Map();
-  for (const r of list) for (const [name, s] of r?.tests || []) if (typeof name === 'string' && Number.isFinite(s)) perTest.set(name, Math.max(perTest.get(name) || 0, s));
+  for (const r of list) {
+    for (const [name, s] of r?.tests || []) {
+      if (typeof name === 'string' && Number.isFinite(s)) perTest.set(name, Math.max(perTest.get(name) || 0, s));
+    }
+  }
   const sum = new Map();
   for (const [name, s] of perTest) { const c = fixtureOf({ name }); sum.set(c, (sum.get(c) || 0) + s / 60); }
   const recorded = Object.fromEntries([...sum].map(([c, m]) => [c, Math.round(m * 1000) / 1000]));
@@ -302,13 +306,17 @@ async function planCli(sub, args) {
   }
   const plan = shardPlan({ classes, recorded, n, pinned: named });
   if (json) { console.log(JSON.stringify(plan, null, 1)); return; }
-  plan.shards.forEach((s, i) => console.log(`shard ${i + 1}: ${plan.loads[i]} min, ${s.length} class(es)${s.map((c) => `\n    ${recorded[c]} min  ${c}`).join('')}`));
+  plan.shards.forEach((s, i) => {
+    const rows = s.map((c) => `\n    ${recorded[c]} min  ${c}`).join('');
+    console.log(`shard ${i + 1}: ${plan.loads[i]} min, ${s.length} class(es)${rows}`);
+  });
   console.log(`spread ${plan.spread} min; unknown: ${plan.unknown.length ? plan.unknown.join(', ') : 'none'}`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)) && ['over', 'shards'].includes(process.argv[2])) {
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain && ['over', 'shards'].includes(process.argv[2])) {
   await planCli(process.argv[2], process.argv.slice(3));
-} else if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+} else if (isMain) {
   const argv = process.argv.slice(2);
   const want = flagOf(argv)('engine');
   const names = Object.keys(enginesConfig(REPO_ROOT)).filter((n) => !want || n === want);

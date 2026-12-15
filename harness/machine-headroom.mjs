@@ -3,11 +3,14 @@
  * available RAM and the commit charge (the commit limit less the committed bytes, where the machine's probe gives them:
  * Windows). A sensor that cannot be read is missing, never "plenty": a second stage then waits, while a session is
  * still allowed (a session is not a heavy job). Tests pass a probe, or set the harness's own
- * STUDIO_TEST_LIVE_MEM (machine.mjs: a JSON of freeGb, commitUsedGb, commitLimitGb), and never touch the real machine. Imports only machine.mjs (memNow) and node built-ins.
+ * STUDIO_TEST_LIVE_MEM (machine.mjs: a JSON of freeGb, commitUsedGb, commitLimitGb), and never touch the real
+ * machine. Imports only machine.mjs (memNow) and node built-ins.
  */
 import { memNow, scanOff } from './machine.mjs';
 
-export const HEADROOM = Object.freeze({ availGb: 12, commitGb: 16, unmeasuredPeakGb: 28, reserveGb: 4, stopAvailGb: 6, stopCommitGb: 8, sessionCommitGb: 8 });
+export const HEADROOM = Object.freeze({
+  availGb: 12, commitGb: 16, unmeasuredPeakGb: 28, reserveGb: 4, stopAvailGb: 6, stopCommitGb: 8, sessionCommitGb: 8,
+});
 
 const PROBE_TTL_MS = 10000;
 let probeCache = null;
@@ -28,7 +31,10 @@ function defaultProbe({ env = process.env, now = Date.now() } = {}) {
   const r = probeCache.ram;
   // The commit charge is a hard limit on Windows only; elsewhere the figures are an accounting heuristic and are not used.
   const hard = process.platform === 'win32' || Boolean(env.STUDIO_TEST_LIVE_MEM);
-  return { availGb: fin(r?.freeGb), commitUsedGb: hard ? fin(r?.commitUsedGb) : null, commitLimitGb: hard ? fin(r?.commitLimitGb) : null, gpuFreeGb: null };
+  return {
+    availGb: fin(r?.freeGb), commitUsedGb: hard ? fin(r?.commitUsedGb) : null,
+    commitLimitGb: hard ? fin(r?.commitLimitGb) : null, gpuFreeGb: null,
+  };
 }
 
 /**
@@ -66,8 +72,12 @@ export function secondStageAdmit({ headroom, peakGb = null, reserveGb = HEADROOM
 export function secondStageKeep({ headroom } = {}) {
   const missing = headroom.missing || [];
   if (missing.length) return { keep: false, why: `MISSING TELEMETRY: ${missing.join(', ')} unknown, one stage stops` };
-  if (headroom.availRamGb < HEADROOM.stopAvailGb) return { keep: false, why: `available RAM ${headroom.availRamGb} GB is under ${HEADROOM.stopAvailGb} GB` };
-  if (headroom.commitHeadroomGb < HEADROOM.stopCommitGb) return { keep: false, why: `commit headroom ${headroom.commitHeadroomGb} GB is under ${HEADROOM.stopCommitGb} GB` };
+  if (headroom.availRamGb < HEADROOM.stopAvailGb) {
+    return { keep: false, why: `available RAM ${headroom.availRamGb} GB is under ${HEADROOM.stopAvailGb} GB` };
+  }
+  if (headroom.commitHeadroomGb < HEADROOM.stopCommitGb) {
+    return { keep: false, why: `commit headroom ${headroom.commitHeadroomGb} GB is under ${HEADROOM.stopCommitGb} GB` };
+  }
   return { keep: true, why: '' };
 }
 

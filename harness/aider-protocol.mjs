@@ -200,7 +200,8 @@ export function finishAiderTask({ agent, task, title = '', tool, model = null, c
   const subject = `${task}: ${String(title || 'aider edit').replace(/\s+/g, ' ').trim().slice(0, 100)} (aider on ${tool})`;
   const c = add.status === 0 ? run('git', ['commit', '-q', '-m', subject, '-m', `Studio-Task: ${task}\nStudio-Agent: ${agent}`], { windowsHide: true, cwd: work, env, encoding: 'utf8', timeout: timeoutMs }) : add;
   if (c.status !== 0) return handBack('red', `aider changed ${changed.length} file(s) (${short}), but the commit was refused: ${tail(c) || `exit ${c.status}`}`, { changed });
-  const sha = String(run('git', ['rev-parse', '--short', 'HEAD'], { windowsHide: true, cwd: work, encoding: 'utf8' }).stdout || '').trim() || null;
+  const rev = run('git', ['rev-parse', '--short', 'HEAD'], { windowsHide: true, cwd: work, encoding: 'utf8' });
+  const sha = String(rev.stdout || '').trim() || null;
   const at = `committed ${sha || '?'}${branch ? ` on ${branch}` : ''}`;
   const task_ = (args) => run(process.execPath, [path.join(cwd, 'harness', 'task.mjs'), ...args], { windowsHide: true, cwd, env, encoding: 'utf8', timeout: timeoutMs });
   // An engine pass: no studio check here; its hand-in (task done --train) runs the engine train's own check on the lane.
