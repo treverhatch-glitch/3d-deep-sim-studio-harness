@@ -1175,7 +1175,8 @@ that change a same file as one group on the target, exactly as a train merges th
 newest lane of a conflicting pair is taken out of the queue and handed back with cause `conflict` and the files; the
 rest stay. A group's result is kept by the target tip and the lanes' heads (`.studio/engine/<x>-pre-verify.json`), so
 it is merged again only when one of them moves. `node harness/pre-verify.mjs group <engine> <root>` runs the group
-step once. `engines.<x>.preVerify: false` turns both off.
+step once. `engines.<x>.preVerify: false` turns both off. `engines.<x>.queueTests` written as `"off"` turns the
+hand-in run off too (the owner said: no tests at hand-in); left unset, it runs.
 
 ### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, on by default since 3.5.0; `=off` is the escape hatch until it is removed)
 

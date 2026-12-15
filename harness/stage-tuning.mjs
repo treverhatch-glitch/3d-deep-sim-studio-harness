@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { median } from './stats/collect.mjs';
+import { writeJson } from './fsafe.mjs';
 
 const DAY = 86400000;
 const HOUR = 3600000;
@@ -22,12 +23,7 @@ const stateFile = (root) => path.join(root, '.studio', 'stage-tuning.json');
 function readState(root) {
   try { const j = JSON.parse(fs.readFileSync(stateFile(root), 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; }
 }
-function writeState(root, st) {
-  fs.mkdirSync(path.dirname(stateFile(root)), { recursive: true });
-  const tmp = `${stateFile(root)}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(st, null, 2)}\n`);
-  fs.renameSync(tmp, stateFile(root));
-}
+const writeState = (root, st) => writeJson(stateFile(root), st);
 
 /** studio/game.json read for the kill-switches: tuning is off with "stats": false or "stats": { "tuning": false }. */
 export function tuningOn(cfg = {}) {

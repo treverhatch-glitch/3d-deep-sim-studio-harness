@@ -54,6 +54,8 @@ export function preVerifyLane({ root, engine = 'unity', task, branch, target = n
   const t = { ut: deps.train || {}, s: deps.settings || { error: 'no-settings', message: 'no engine settings given' } };
   const c = cfg || t.s.cfg || {};
   if (!preVerifyOn(c)) return res('off', `engines.${engine}.preVerify is false`);
+  // An owner who wrote queueTests "off" said: no test runs at hand-in. Left unset, pre-verify stays on.
+  if (String(c.queueTests ?? '').trim().toLowerCase() === 'off') return res('off', `engines.${engine}.queueTests is "off"`);
   if (t.s.error) return res('none', `pre-verify not run: ${t.s.message}`);
   const repo = t.s.repo;
   const tgt = target || t.s.target;

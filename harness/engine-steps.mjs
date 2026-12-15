@@ -206,7 +206,7 @@ export function stepInput({
   const ic = main?.status === 'red' && !main.compileOnly && owners ? culpritOf({ cfg, owners, tests: F, lanes: left, flaky }) : null;
   const own = ic?.proof === 'file'; // a namespace tie is left to the evidence step, which names the file that ties them
   if (own) owners = Object.defineProperty(Object.fromEntries(F.map((t) => [t, [ic.lane]])), 'capped', { value: [] });
-  if (own && ties === undefined) ties = { tied: [ic.lane], untied: left.filter((t) => t !== ic.lane), suspect: null, rule: 'instant' };
+  if (own && ties === undefined) ties = { tied: [ic.lane], untied: left.filter((t) => t !== ic.lane), suspect: ic.lane, rule: 'instant' };
   const proofs = byNameOk && main?.status === 'red' && !main.compileOnly && F.length > 0 && Boolean(retryNames(F))
     && !F.every((n) => flaky(n));
   const owned = proofs && owners ? ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }).leave : [];

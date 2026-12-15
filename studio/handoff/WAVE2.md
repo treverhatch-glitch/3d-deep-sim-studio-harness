@@ -80,7 +80,7 @@ batch's GPU phase (34 min).
 | pipeline.commitFloorGb, vramFloorGb, defaultPeakGb, resumeMarginGb, hysteresisMin, suspendMaxMin | 8, 2, 6, 2, 2, 20 | slot 2's figures |
 | pipeline.suspendCmd, pipeline.resumeCmd | null | Windows: argument arrays with {pid} |
 | engines.<x>.instantCulprit | on | false: the overseer window and the ties search as before |
-| engines.<x>.preVerify | on | false: no pre-verify at hand-in |
+| engines.<x>.preVerify | on | false: no pre-verify at hand-in; `queueTests` written "off" also turns the hand-in run off |
 | engines.<x>.batchShape, engines.<x>.starveHours | on, 48 | false: plain FIFO |
 | engines.<x>.play.focus.auto | unset (off) | { manifests, nameRe, refsRe, testsRe, maxFilterChars: 7000, costCapMin: 3 } |
 | engines.<x>.play.tiers, engines.<x>.playTiers | on, unset | false: no tier is sent; playTiers maps a tier to the engine's profile |

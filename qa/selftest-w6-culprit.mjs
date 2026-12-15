@@ -184,4 +184,10 @@ console.log(JSON.stringify(t.includes('BUG') ? { status: 'red', failures: ['Game
   report('W6-5b: no verdict (a timeout): queued as before, with a note', infra.verdict === 'none' && infra.queue === true && /no verdict/.test(infra.note), J(infra));
   const off = await preVerifyLane({ root, engine: 'unity', task: 'T-red', branch: 'red', deps: { ...deps, settings: { ...deps.settings, cfg: { preVerify: false } } } });
   report('W6-5b: engines.<x>.preVerify false: not run, queued', off.verdict === 'off' && off.queue === true, J(off));
+  let ran = 0;
+  const counted = { ...deps, run: (x) => { ran++; return run(x); } };
+  const said = await preVerifyLane({ root, engine: 'unity', task: 'T-red', branch: 'red', deps: { ...counted, settings: { ...deps.settings, cfg: { queueTests: 'OFF ' } } } });
+  const unset = await preVerifyLane({ root, engine: 'unity', task: 'T-green', branch: 'green', deps: counted });
+  report('W6-5b: queueTests written "off" is the owner saying no tests at hand-in: no run, queued; left unset, pre-verify runs',
+    said.verdict === 'off' && said.queue === true && /queueTests is "off"/.test(said.note) && unset.verdict === 'pass' && ran >= 1, J({ said, unset, ran }));
 }
