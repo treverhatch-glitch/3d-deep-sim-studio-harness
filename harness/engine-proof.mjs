@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { signOf, firstSign, cutShort } from './infra-red.mjs';
 
 /** The failure kinds, each with an entry in harness/gate-fix.mjs ENGINE_FIXES. */
 export const PROOF_KINDS = ['stale-results', 'no-results', 'empty-run', 'compile-error', 'licence', 'aborted', 'exit-mismatch', 'test-failed'];
@@ -21,7 +22,7 @@ export const PROOF_KINDS = ['stale-results', 'no-results', 'empty-run', 'compile
  * problem is always not run; "Aborting batchmode" is not run only with no results file and no compile error (with
  * results it stays FAIL aborted, 2.72). A compile error or a failing test is always a FAIL, whatever else the log says.
  */
-export const INFRA_KINDS = ['out-of-memory', 'editor-killed', 'launch-failed', 'licence', 'aborted', 'ram-floor', 'busy'];
+export const INFRA_KINDS = ['out-of-memory', 'editor-killed', 'launch-failed', 'licence', 'aborted', 'ram-floor', 'busy', 'testhost', 'host'];
 
 /** A run's nonce: in the results file name, so no file from another run can be mistaken for this run's. */
 export const runNonce = () => `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
@@ -59,21 +60,21 @@ export function logSignatures(log, engine = 'unity') {
   return out;
 }
 
-// 2.73.2 (e, B-73): the editor ran out of memory (Unity's native allocator, .NET, Windows STATUS_NO_MEMORY, Node).
-const OOM = /\bOut of memory\b|Could not allocate memory|Failed to allocate memory|System\.OutOfMemoryException|0xC0000017|JavaScript heap out of memory/i;
+// Out of memory, the graphics device, a native crash, the test host and the machine: the one table in infra-red.mjs.
+const OOM = signOf('out-of-memory');
 const OOM_CODES = new Set([3221225495, -1073741801]);
-const CRASH = /^Crash!!!|Unhandled exception at 0x[0-9A-Fa-f]+|Fatal signal \d+|Segmentation fault/;
-const GPU = /Failed to evict enough memory|DXGI_ERROR_DEVICE_(REMOVED|HUNG|RESET)|\bdevice (removed|lost)\b/i;
+const CRASH = signOf('crash');
+const GPU = signOf('gpu');
 // Windows STATUS_CONTROL_C_EXIT (the console closed or Ctrl+C: the editor was ended from outside).
 const KILL_CODES = new Set([3221225786, -1073741510]);
 
 /**
- * 2.73.2 (e, B-73): was this run an infrastructure abort rather than a result? { kind, text } or null. log: the editor's
- * output; status: its exit code (null: killed); signal; spawnError (the child_process error, e.g. ENOENT); results: the
- * parsed results this run wrote (null: none); timedOut (our own timeout: never infra here, a hang can be the work's).
- * Never infra when the log shows a compile error or the results show a failing test: those are the work's FAILs.
+ * Was this run an infrastructure abort rather than a result? { kind, text } or null. log: the editor's output; status:
+ * its exit code (null: killed); signal; spawnError (e.g. ENOENT); results: the parsed results (null: none); timedOut (our
+ * own timeout: never infra here). Never infra on a compile error or a failing test in the results. runner: a test
+ * runner's log (the land run), where a non-zero exit with an empty or cut-short log is the test host's.
  */
-export function infraAbort({ log = '', status = null, signal = null, spawnError = null, results = null, timedOut = false, engine = 'unity' } = {}) {
+export function infraAbort({ log = '', status = null, signal = null, spawnError = null, results = null, timedOut = false, engine = 'unity', runner = false } = {}) {
   if (spawnError && spawnError.code !== 'ETIMEDOUT') return { kind: 'launch-failed', text: `the editor could not be started (${spawnError.code || spawnError.message || 'spawn failed'}): check STUDIO_${engine === 'godot' ? 'GODOT' : 'UNITY'} points at the editor and that it opens on this machine` };
   if (COMPILE[engine] && COMPILE[engine].test(String(log || ''))) return null;
   if (results && Number(results.failed) > 0) return null;
@@ -90,7 +91,17 @@ export function infraAbort({ log = '', status = null, signal = null, spawnError 
   if (!results && !timedOut && ((status === null && signal && signal !== 'timeout') || KILL_CODES.has(Number(status)))) return { kind: 'editor-killed', text: `the editor was ended from outside (${signal || `exit ${status}`}) before it wrote any results` };
   const a = firstLines(log, ABORTED, 1);
   if (!results && a.length) return { kind: 'aborted', text: `the editor aborted batch mode before it wrote any results: ${a[0]}` };
-  return null;
+  return results || timedOut ? null : runnerAbort(log, status, runner);
+}
+
+/** The test host crashed, the machine slept or a reaper struck, or (runner: a test runner's log) the run was cut short. */
+function runnerAbort(log, status, runner) {
+  const th = firstSign(log, signOf('testhost'));
+  if (th) return { kind: 'testhost', text: `the test host crashed or aborted the run: ${th}` };
+  const h = firstSign(log, signOf('host'));
+  if (h) return { kind: 'host', text: `the machine ended the run (sleep, a reaper or the OOM killer): ${h}` };
+  const cut = runner ? cutShort({ tail: log, exit: status }) : '';
+  return cut ? { kind: 'testhost', text: `the run was cut short: ${cut}` } : null;
 }
 
 /** 2.73.2 (e): the line printed for a run that did not run: "[engine-gate] NOT RUN <kind> (<engine>): <text>". */

@@ -10,6 +10,9 @@ import { git, short8 as short } from './helpers.mjs';
 import { readState, saveState, remember, unverifiedLanes, alert, twoPhaseOf, verdictOf, verifyDue, verifyStep } from './two-phase-state.mjs';
 import { headOf } from './two-phase-git.mjs';
 import { holdTrains, revertLane } from './two-phase-revert.mjs';
+import { classifyRed, retryPlan, KIND_CAT } from './infra-red.mjs';
+import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
+import { afterVerdict } from './build-cleanup.mjs';
 
 const LAND_ENV_DROP = [
   'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT',
@@ -53,9 +56,28 @@ function postReport(root, engine, r) {
   } catch { return null; }
 }
 
-/** The land run of the deferred stages on one commit (lands nothing).
- * { status: pass|red|unhonoured|infra|moved, failures, redStages, why }. */
-async function runPost(a) {
+/**
+ * The category of a post-land run that did not pass (infra-red.mjs): the land gate's own infra kind, else the
+ * classifier on its log. { cat, infra, why }.
+ */
+function postRed(root, engine, r) {
+  if (r.status === 'pass') return { cat: null, infra: false, why: '' };
+  const k = r.infra?.kind;
+  if (k && KIND_CAT[k]) return { cat: KIND_CAT[k], infra: true, why: `${k}: ${r.infra.text || r.why}` };
+  if (!['red', 'error', 'not-run', 'killed'].includes(r.status)) return { cat: null, infra: false, why: '' };
+  // A "[post-land] green|red" verdict means the script reached its end: its own failures count, and nothing was cut short.
+  const text = postText(root, r);
+  const v = verdictOf(text, postReport(root, engine, r), '');
+  const failures = [...(r.failures || []), ...v.failures];
+  return classifyRed({ tail: text, exit: r.code ?? null, failures, signal: r.signal || null, finished: v.status !== 'none' });
+}
+
+/**
+ * The land run of the deferred stages on one commit (lands nothing). An infra red runs once more at once, alone
+ * (none with engines.<x>.infraRetry false); an infra red that stays is no answer, never a red, so no innocent lane is
+ * reverted for a crashed build. { status: pass|red|unhonoured|infra|moved, failures, redStages, why }.
+ */
+export async function runPost(a) {
   const { root, engine, repo, target, commit, label, deferred, named = [], postPlay = 'none', env, deps, refPrefix, id, log } = a;
   const ref = `${refPrefix}post-land/${id}`;
   if (git(repo, 'update-ref', `refs/heads/${ref}`, commit, '').status !== 0) {
@@ -64,15 +86,32 @@ async function runPost(a) {
   const tip = headOf(repo, target);
   const e = postEnv({ env, postPlay, deferred, named });
   let r;
+  let cls = null;
   try {
     const land = deps.land || (await import('./unity-gate.mjs')).runUnityGate;
-    r = await land({ engine, branch: ref, env: e, label: `${engine} post-land ${label}`, log });
-  } catch (err) { r = { status: 'error', why: err.message }; } finally { git(repo, 'update-ref', '-d', `refs/heads/${ref}`); }
+    for (let n = 0; ; n += 1) {
+      try { r = await land({ engine, branch: ref, env: e, label: `${engine} post-land ${label}`, log }); } catch (err) {
+        r = { status: 'error', why: err.message };
+      }
+      cls = postRed(root, engine, r);
+      if (!cls.infra) break;
+      const tests = r.failures || [];
+      spoolRed(root, { train_id: id, task: label, stage: 'post-land', tests_n: tests.length, first_test: tests[0] || '',
+        fail_category: cls.cat, why: cls.why });
+      const plan = retryPlan({ cat: cls.cat, retried: n > 0, enabled: a.infraRetry !== false });
+      if (!plan.retry || headOf(repo, target) !== tip) break;
+      log(`post-land run of ${label}: an infrastructure red (${cls.cat}: ${firstLine(cls.why).slice(0, 160)}): it runs once more, alone`);
+    }
+  } finally { git(repo, 'update-ref', '-d', `refs/heads/${ref}`); }
+  // Every verdict, pass or fail, tidies the build folders: failed and crashed ones first (harness/build-cleanup.mjs).
+  afterVerdict({ root, engine, outcome: cls?.infra ? 'crash' : r?.status === 'pass' ? 'pass' : 'fail', commit, log });
   if (headOf(repo, target) !== tip) {
     const now = short(headOf(repo, target));
     const why = `${target} moved (${short(tip)} -> ${now}) during a post-land run, which must land nothing (STUDIO_LAND_PROBE=1)`;
     return { status: 'moved', why };
   }
+  const infraWhy = cls?.infra ? `infrastructure (${cls.cat}): ${firstLine(cls.why)}`.slice(0, 300) : '';
+  if (infraWhy) return { status: 'infra', label: 'infrastructure', fail_category: cls.cat, why: infraWhy };
   const v = verdictOf(postText(root, r), postReport(root, engine, r), commit);
   if (!['pass', 'red'].includes(r.status)) return { status: 'infra', why: `${r.status}: ${firstLine(r.why)}`.slice(0, 300) };
   if (v.status === 'none' || (v.status === 'green') !== (r.status === 'pass')) {
@@ -126,7 +165,7 @@ async function bisectNames(st, step, n) {
  * that result; {} goes on to the next step of the loop.
  */
 async function verifyRun(c, step, fails) {
-  const { root, engine, repo, target, st, tp, lanes, tip, n, deferred, id, log, deps, refPrefix, env, update } = c;
+  const { root, engine, repo, target, st, tp, lanes, tip, n, deferred, id, log, deps, refPrefix, env, update, cfg } = c;
   const commit = step.k === n ? tip : lanes[step.k].prefix;
   const named = await bisectNames(st, step, n);
   const what = step.k === n ? `the tip ${short(tip)}` : `${lanes[step.k].task}'s prefix ${short(commit)} (${step.why})`;
@@ -135,7 +174,9 @@ async function verifyRun(c, step, fails) {
   log(`post-land run of ${what}${byName}: ${deferred.join(' and ') || 'the deferred stages'}`);
   const label = step.k === n ? 'tip' : lanes[step.k].task;
   const postPlay = tp.postPlay;
-  const r = await runPost({ root, engine, repo, target, commit, label, deferred, named, postPlay, env, deps, refPrefix, id, log });
+  const infraRetry = infraRetryOn(cfg);
+  const r = await runPost({ root, engine, repo, target, commit, label, deferred, named, postPlay, env, deps, refPrefix, id, log,
+    infraRetry });
   if (r.status === 'infra') {
     saveState(root, engine, st);
     log(`post-land run of ${what} gave no answer (${r.why}); asked again by the next train`);

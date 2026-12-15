@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { engineRepo, engineTarget, engineTargets, readEngineTasks, samePath } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
+import { splitBuilds } from './build-marks.mjs';
 import { sparseState } from './engine-worktree.mjs';
 import { copySize, lightState, totalLine } from './engine-light.mjs';
 import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
@@ -194,9 +195,11 @@ export function pruneEngineLanes({ root = REPO_ROOT, engine = 'unity', dryRun = 
 
 /**
  * Keep the newest `keep` (min 1) direct child folders of `dir` that match `pattern` (plus the one named `latest`), remove
- * the rest, write <dir>/LATEST.txt. { kept, removed, latestFile } or { kept: [], removed: [], latestFile: null, refused: why }.
+ * the rest, write <dir>/LATEST.txt. order 'failed-first' (build-marks.mjs): failed or crashed folders go first, `keep` may be 0,
+ * `protect` names stay. { kept, removed, latestFile } or { kept: [], removed: [], latestFile: null, refused: why }.
  */
-export function pruneBuilds({ dir, keep = 3, pattern = 'gate-*', latest = null, root = REPO_ROOT, dryRun = false, log } = {}) {
+export function pruneBuilds({ dir, keep = 3, pattern = 'gate-*', latest = null, root = REPO_ROOT, dryRun = false, log,
+  order = null, protect = [] } = {}) {
   const refuse = (why) => { say(log, `builds not pruned: ${why}`); return { kept: [], removed: [], latestFile: null, refused: why }; };
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return refuse('the builds folder is not an absolute path');
   let st; try { st = fs.statSync(dir); } catch { return refuse('the builds folder does not exist'); }
@@ -217,11 +220,8 @@ export function pruneBuilds({ dir, keep = 3, pattern = 'gate-*', latest = null, 
     if (l.isSymbolicLink() || !l.isDirectory()) continue;
     items.push({ name: e, p, m: l.mtimeMs });
   }
-  items.sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : b.m - a.m));
-  const n = Math.max(1, Math.floor(Number(keep)) || 1);
   const latestName = latest ? path.basename(String(latest)) : null;
-  const kept = []; const removed = [];
-  items.forEach((it, i) => { (i < n || it.name === latestName ? kept : removed).push(it); });
+  const { kept, removed } = splitBuilds(items, { keep, latestName, order, protect });
   const failed = [];
   for (const it of removed) {
     if (dryRun) continue;

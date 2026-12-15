@@ -28,7 +28,7 @@ import { keptAnswers, keptFromSay, keptLine } from './rules-kept.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
-import { splitPlan, judged, INFRA_DOTNET, partEndLine } from './rules-parts.mjs';
+import { splitPlan, judged, INFRA_DOTNET, partEndLine, withInfraRetry } from './rules-parts.mjs';
 import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf, doorV2, wholeMs } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isTestFile } from './train-tail.mjs';
@@ -404,7 +404,7 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   // 2.98: rules.build (one build per checkout, then tests that do not build) and rules.infra (build faults: not a test result).
   const raw = typeof r === 'string' ? r.trim() : typeof o.test === 'string' && o.test.trim() ? o.test.trim() : DEFAULTS[engine]?.test || '';
   const bu = buildConfig(o, raw, withSdk);
-  const inf = infraConfig(o.infra, [raw, f?.test]);
+  const inf = withInfraRetry(infraConfig(o.infra, [raw, f?.test]), cfg.infraRetry);
   const qfx = quarantineFilterOf(o.quarantineFilter);
   focusBad.push(...bu.errors, ...inf.errors, ...qfx.errors);
   const extra = { landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };

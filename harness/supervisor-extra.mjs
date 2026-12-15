@@ -12,6 +12,13 @@ export { gatedTool };
 /** The upgrade watch, the lane reports, the engine lane cleanup and the janitor: each a help that never crashes the pass. */
 export async function housekeepingPasses(opts, now, why, sample = null) {
   await statsSamples(opts, now, sample);
+  // The daemon's own watches: a hung run whose starter is gone is ended here (harness/daemon-watchers.mjs).
+  if (!opts.dryRun && !opts.watcher) {
+    try {
+      const { REPO_ROOT: root } = await import('./event.mjs');
+      await (await import('./daemon-watchers.mjs')).tickWatches(root, { now });
+    } catch { /* a watch, never a crash */ }
+  }
     // The upgrade watch (harness/upgrade-watch.mjs), every STUDIO_UPGRADE_WATCH_MIN (60) minutes.
   if (!opts.watcher) {
     try {

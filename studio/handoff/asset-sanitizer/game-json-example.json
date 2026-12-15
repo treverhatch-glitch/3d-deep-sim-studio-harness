@@ -1,0 +1,28 @@
+{
+  "_note": "EXAMPLE ONLY: merge the 'assets' keys into studio/game.json. The commands are placeholders the studio must own and install.",
+  "assets": {
+    "sanitizer": {
+      "rules": [
+        {
+          "match": "\\.glb$",
+          "cmd": ["node", "tools/assets/resize-glb-textures.mjs", "--max-px", "2048"],
+          "timeoutMin": 10,
+          "onlyAbove": 1000000
+        },
+        {
+          "match": "(?<!sfx/.*)\\.wav$",
+          "cmd": ["node", "tools/assets/wav-to-ogg.mjs", "--file", "{file}"],
+          "timeoutMin": 5,
+          "onlyAbove": 5000000
+        }
+      ]
+    },
+    "dedup": { "allowlist": ["^public/assets/ui/variants/"] },
+    "dataMaps": {
+      "nameRe": "(?i)(_|-)(height|mask|normal|nrm|rough|metal|ao|orm|splat|data)\\b",
+      "settingsFile": "*.meta",
+      "colourRe": "(?i)sRGBTexture:\\s*1",
+      "linearRe": "(?i)sRGBTexture:\\s*0"
+    }
+  }
+}

@@ -117,6 +117,19 @@ npm run studio:status
 - **Memory floor** (2.59.0): no new agent starts while free memory is under `STUDIO_RAM_FLOOR_GB` (3; `0` off). The pass
   says why in its status and a `supervisor.ram_low` event (at most every 15 min); running agents are never stopped; an agent
   a person starts is not held. On Windows the floor uses the smaller of free memory and commit headroom.
+- **Watches the daemon owns** (`harness/daemon-watchers.mjs`): the supervisor loop is the program's long-lived daemon.
+  A land run's wrapper (`harness/run-limited.mjs`) records the run in `.studio/daemon-watch/`; each pass looks at every
+  record and, once the process that recorded it is gone, ends a run past its deadline or hung by the stall rule
+  (`harness/land-hang.mjs`) with its tree, one `daemon.watch.ended` event. While that process lives its own watch is in
+  charge. With no supervisor running the record says so and the run's own watch is the only one.
+  `studio/game.json` `"daemon": { "watchers": false }`: nothing is recorded; runs watch themselves as before.
+- **Before a train boards** (`reclaimBeforeBoarding`): lock files in `.studio/locks/` whose recorded pid is dead are
+  removed (`daemon.reclaim.lock`); a lock with a live pid, or with no pid, is left. Processes the harness started for a
+  train that no longer exists (its pid records, its watch records, a dead heavy slot's gate shells), each confirmed by
+  its recorded start time, are ended (`daemon.reclaim.process`); a process the harness did not record is never touched.
+  `"daemon": { "reclaim": false }` turns it off.
+- **Dispatcher watchdog** (`harness/dispatcher-watch.mjs`, docs/HEARTBEAT.md): a dispatcher between its scheduled runs is
+  quiet, not offline. `"dispatcher": { "watchdog": false }` brings back the old `staleMin` rule.
 
 ## Machine scan, disk and janitor
 

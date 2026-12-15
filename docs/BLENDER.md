@@ -106,6 +106,10 @@ change adds or changes files under the game's declared asset paths. Its limits c
   "manifest": "studio/assets/manifest.json",
   "triangleBudget": { "lod0": 2500, "lod1": 1200, "lod2": 500 },
   "textureMaxPx": 2048,
+  "maxEmbeddedTextureMB": 64,
+  "maxDecodedTextureMB": 512,
+  "requireCompressedAbove": 2048,
+  "textureBudgets": true,
   "previewRequired": true,
   "sizeTolerance": 0.15,
   "sizeRequired": false,
@@ -121,11 +125,40 @@ change adds or changes files under the game's declared asset paths. Its limits c
 | licence-ask | a share-alike licence has no game dev's yes (tier C): `node harness/asset-gate.mjs allow <file> --by <person> --permission "<their words>"` (never a worker) |
 | credit | CC-BY (or a row marked credit required) without a credit line |
 | triangles | a LOD (mesh or node named `<name>_LOD<n>`, else LOD 0) is over its budget; counted from the glTF JSON (indices / 3) |
-| texture | a PNG/JPEG (loose or inside a .glb) is bigger than `textureMaxPx` |
+| texture | a PNG/JPEG (loose or inside a .glb) is bigger than `textureMaxPx` ; or a model's images are too heavy (`harness/asset-budgets.mjs`): embedded image bytes over `maxEmbeddedTextureMB`, decoded size (width x height x 4 bytes, x 4/3 with mipmaps; GPU-compressed images count their stored bytes) over `maxDecodedTextureMB`, or an image over `requireCompressedAbove` px that is not a KTX2 / `KHR_texture_basisu` source (raw TGA, BMP, uncompressed EXR are named as raw); `textureBudgets: false` turns this off; or a data map is set to colour compression (below) |
 | scale | the model's bounding box (LOD 0 meshes' POSITION min/max through their nodes' transforms, metres; Y-up: w = x, h = y, d = z) is outside the stated size ± `sizeTolerance`; the size is `"size": { "w", "d", "h" }` in its manifest row or in `<name>.asset.json` next to it (none: a note, or a failure with `sizeRequired`). A game's own engine-side model check can run as the round-trip command |
 | preview | a model has no `<name>.preview.png` (or `_preview`, `.jpg`, `.webp`) next to it |
 | roundtrip | the configured command exits non-zero (it runs under the machine:heavy lock, 2.70.0: in the GPU area when the scan shows a GPU, one harness Blender job at a time, `-t <n>` threads from `STUDIO_BLENDER_THREADS` or the scan; docs/WORK-ORGANIZATION.md; `{file}` runs it per model). No command, or the program isn't installed: skipped with a note |
 | brand | a configured brand name is in a file name, a glTF node/mesh/material/texture/image name, or the manifest row |
+
+**Data maps.** A height, mask, normal, roughness/metallic/occlusion or other linear map must not be imported with a colour
+(sRGB / perceptual) compression setting. The gate is engine-agnostic: the studio says where the per-asset import settings
+live and what colour compression looks like in them (`dataMaps: false` turns the rule off). Example for an engine that
+keeps them in `<texture>.meta` files, copied into `studio/game.json`:
+
+```json
+"assets": { "dataMaps": {
+  "nameRe": "(?i)(_|-)(height|mask|normal|nrm|rough|metal|ao|orm|data)\\b",
+  "settingsFile": "*.meta",
+  "colourRe": "(?i)sRGBTexture:\\s*1",
+  "linearRe": "(?i)sRGBTexture:\\s*0"
+} }
+```
+
+`settingsFile` is a file name pattern where `*` is the texture's file name (`rock_height.png.meta`, else `rock_height.meta`);
+a texture counts as data by its name (`nameRe`) or because a glTF material uses it as a normal, occlusion or
+metallic-roughness map. With no `settingsFile` and `colourRe` the rule checks only the glTF itself: one image used both
+as a base-colour or emissive texture and as a data texture fails.
+
+**Sanitizer and duplicates** (run just before the checks above, no AI). `assets.sanitizer.rules` is a list of
+`{ "match": "<regex>", "cmd": ["program", "arg"], "timeoutMin": 10, "onlyAbove": <bytes> }`: the studio's own command runs
+on each changed asset that matches (the file path is the last argument, or replaces a `{file}` argument), the changed
+file is re-staged and `{ file, bytes_before, bytes_after, saved_mb }` goes to the stats logbook (`asset_sanitize`). A
+command that fails, times out, deletes or empties the file leaves the file as it was and the gate judges it. No rules
+means nothing runs; `"sanitizer": false` turns it off. `assets.dedup.allowlist` is a list of path regexes: a new asset
+whose SHA-256 matches a file that exists at another path fails the `duplicate` check, naming that path (index:
+`.studio/asset-hashes.json`); `"dedup": false` turns it off. A reference set for a Unity studio is in
+`studio/handoff/asset-sanitizer/`.
 
 Every failure prints a `Fix:` line (`harness/gate-fix.mjs` ASSET_FIXES) and goes into the task's next hand-back facts.
 AI-made files are listed for the Steam AI disclosure (pre-generated content). `task done --check` runs every check

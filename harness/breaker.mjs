@@ -16,6 +16,8 @@ import { handBackKind, harnessKind, noLaneCopyRefusal } from './handback-kind.mj
 import { isOff, failureClassOn } from './helpers.mjs';
 import { INFRA_KINDS } from './engine-proof.mjs';
 
+/** An infrastructure red (meta.infra, or an infra_* fail_category from infra-red.mjs): never counted as a hand-back. */
+export const infraRed = (e) => e?.meta?.infra === true || /^infra_/.test(String(e?.meta?.fail_category || ''));
 const NOT_A_FAILURE = /\brefresh|session cap|turn ceiling|context (?:is |reached|at)|studio was stopped|paused from the war room|stopped by|out of (?:quota|usage)|usage limit|running low/i;
 export const isFailureNote = (note) => Boolean(String(note || '').trim()) && !NOT_A_FAILURE.test(String(note)) && !harnessCaused({ msg: note }) && !personCaused({ msg: note });
 
@@ -65,7 +67,7 @@ const START_CLASS = { held: 'waiting', queued: 'waiting', train: 'waiting', 'ove
 export function failureClass(e) {
   const m = e?.meta || {}; const t = String(e?.type || '');
   if (FAILURE_CLASSES[m.class]) return m.class;
-  if (m.infra === true || (/^(task\.train|engine|gate)/.test(t) && INFRA_KINDS.includes(m.kind))) return 'machine';
+  if (infraRed(e) || (/^(task\.train|engine|gate)/.test(t) && INFRA_KINDS.includes(m.kind))) return 'machine';
   if (/^task\.train(\.\w+)?\.held$/.test(t)) return m.tier === 'C' ? 'person' : m.beta ? 'scope' : m.when ? 'waiting' : 'unknown';
   if (/^task\.train(\.\w+)?\.deferred$/.test(t)) return 'waiting';
   if (t === 'task.budget') return 'scope';
@@ -127,7 +129,7 @@ export function checkBreaker(taskId, note, who = 'launcher', now = Date.now(), c
   const reset = evs.filter((e) => e.type === 'task.done' || e.type === 'task.unblocked' || (e.type === 'task.hold' && /unparked/.test(e.msg || ''))).pop();
   // 2.58.5 (H-5): hand-backs logged with a reason before this fix but caused by the harness don't count either.
   // 2.86: nor one of a harness kind (handback-kind.mjs), this hand-back (the newest) included.
-  const harnessEnd = (e) => harnessKind(handBackKind(e, all));
+  const harnessEnd = (e) => infraRed(e) || harnessKind(handBackKind(e, all));
   const newest = evs.filter((e) => e.type === 'task.paused').pop();
   if (newest && harnessEnd(newest)) return null;
   // 2.90 (f): a hand-back after commits to the task (a slice of a big unit) is progress: it is not one of the two.
@@ -155,7 +157,7 @@ export function failingTasks(evs = readRecentEvents(20000)) {
   for (const e of evs) {
     if (!e.task) continue;
     if (e.type === 'task.done' || e.type === 'task.unblocked' || (e.type === 'task.hold' && /unparked/.test(e.msg || ''))) last.set(e.task, false);
-    else if (e.type === 'task.paused' && !harnessCaused(e) && !personCaused(e)) last.set(e.task, Boolean(e.meta?.reasonKey) && !harnessKind(handBackKind(e, evs)));
+    else if (e.type === 'task.paused' && !harnessCaused(e) && !personCaused(e)) last.set(e.task, Boolean(e.meta?.reasonKey) && !infraRed(e) && !harnessKind(handBackKind(e, evs)));
   }
   return new Set([...last].filter(([, f]) => f).map(([id]) => id));
 }

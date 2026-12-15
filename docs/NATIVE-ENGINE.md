@@ -1258,6 +1258,18 @@ real-time waits, and `Pinned(string className)`. The template's game calls `Stud
 `Time.timeScale = 1` in its setup, as the template's `DevSpeedTests` does. The online engine job runs that test at
 speed 1 only: it compiles the helper and calls `Seconds()` and `Pinned()`; it never runs the game at speed.
 
+## A red that is the machine's: one retry, then "infrastructure"
+
+One classifier (`harness/infra-red.mjs`) reads every red of a rules shard, the land run and the post-land run: the
+graphics device (`infra_vram`), the test host crashing or a run cut short with no failed test (`infra_testhost`), a native
+crash (`infra_native`) or the machine itself, such as sleep, a reaper or the OOM killer (`infra_host`). Failed tests the run
+names win, unless a crash cut the run short before its summary. Such a red runs once more, alone; a second one stops
+labelled "infrastructure": no lane is handed back, reverted or counted by the circuit breaker. Every classified red goes
+to the stats logbook (`reds`, `fail_category`).
+
+`engines.<x>.infraRetry: false` in `studio/game.json` turns the retries off (the hung, graphics and crash land retries stay
+as they were); the classification and the logbook rows stay.
+
 ## The land's stage report
 
 A land command knows where its time went; the harness didn't. Now it names a file in `STUDIO_LAND_RESULT` and reads

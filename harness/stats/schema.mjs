@@ -30,6 +30,7 @@ export const TABLES = Object.freeze({
   queue_health: { builders_busy: I, slots: I, queued_lanes: I, train_running: I, waiting_on_train: I },
   disk_janitor: { free_gb_before: R, free_gb_after: R, freed_gb: R, removed_n: I, trigger: T },
   gate_usage: { gate: T, result: T, ms: R, caller: T },
+  asset_sanitize: { file: T, bytes_before: I, bytes_after: I, saved_mb: R, rule: T },
   job_records: { agent: T, task: T, role: T, narrative: T, verified_outcome: T, fail_category: T, files_changed: I, train_id: T },
   annotations: { target_kind: T, target_id: T, tag: T, text: T, by: T },
   rollups: { period: T, day: T, metric: T, value: R },

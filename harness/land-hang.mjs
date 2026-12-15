@@ -4,6 +4,7 @@
  * engines.<x>.progress.pattern for quietMin minutes. Limits are divided by the game speed (h.scale), never under 1 minute.
  * Pure: no file or process access. hangOf(cfg), hangStart(t0), hangLook(state, { now, added, text }, h) -> { state, hit }.
  */
+import { KIND_CAT, retryPlan } from './infra-red.mjs';
 
 const MIN = 60000;
 const num = (n, d) => (Number(n) > 0 ? Number(n) : d);
@@ -23,20 +24,32 @@ export const HANG_RULES = ['stalled', 'no-progress'];
 /** Is this watcher hit one of the hang rules (the machine's, never a test's or a lane's)? */
 export const isHang = (hit) => HANG_RULES.includes(hit?.rule);
 
-/** The machine's failures a train answers with exactly one more start: a hung run, the graphics device, a native crash. */
-export const ONE_RETRY_KINDS = ['hung', 'gpu', 'crash'];
-const KIND_WORDS = { hung: 'the run hung', gpu: 'the graphics device failed', crash: 'the editor crashed' };
+/**
+ * The machine's failures a train answers with exactly one more start: a hung run, the graphics device, a native crash,
+ * the test host (crashed, or a run cut short with no failed test) and the machine (sleep, a reaper). The decision is
+ * infra-red.mjs retryPlan's, the one rule for every infra red.
+ */
+export const ONE_RETRY_KINDS = ['hung', 'gpu', 'crash', 'testhost', 'host'];
+// The kinds retried before engines.<x>.infraRetry existed: its false keeps their one retry and stops the others at once.
+const FIRST_KINDS = ['hung', 'gpu', 'crash'];
+const KIND_WORDS = { hung: 'the run hung', gpu: 'the graphics device failed', crash: 'the editor crashed',
+  testhost: 'the test host crashed or cut the run short', host: 'the machine ended the run' };
 
 /**
- * What a train does with such a run: started once more at once; a second one in the same train stops there with the label
- * "infrastructure", the lanes stay queued and nobody is blamed. { step: none | retry | stop, why, label? }.
+ * What a train does with such a run: started once more at once, alone; a second one in the same train stops there with
+ * the label "infrastructure", the lanes stay queued and nobody is blamed. enabled: engines.<x>.infraRetry !== false.
+ * { step: none | retry | stop, why, label?, cat?, concurrency? }.
  */
-export function hangStep({ kind = null, retried = false } = {}) {
+export function hangStep({ kind = null, retried = false, enabled = true } = {}) {
   if (!ONE_RETRY_KINDS.includes(kind)) return { step: 'none', why: '' };
   const w = KIND_WORDS[kind];
-  if (!retried) return { step: 'retry', why: `${w} (the machine, not a lane): it is started once more` };
-  const why = `${w} again after one more start: the lanes stay queued, nobody is blamed (infrastructure)`;
-  return { step: 'stop', label: 'infrastructure', why };
+  const cat = KIND_CAT[kind];
+  const plan = retryPlan({ cat, retried, enabled: enabled || FIRST_KINDS.includes(kind) });
+  const once = `${w} (the machine, not a lane): it is started once more`;
+  if (plan.retry) return { step: 'retry', cat, concurrency: plan.concurrency, why: once };
+  const why = retried ? `${w} again after one more start: the lanes stay queued, nobody is blamed (infrastructure)`
+    : `${w} (the machine, not a lane; engines.<x>.infraRetry false: no retry): the lanes stay queued, nobody is blamed (infrastructure)`;
+  return { step: 'stop', label: plan.label, cat, why };
 }
 
 export const hangStart = (t0) => ({ lastBytesAt: t0, lastProgressAt: t0 });

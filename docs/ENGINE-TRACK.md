@@ -56,6 +56,22 @@ configured, under the `machine:heavy` lock, and reads its exit code. See docs/UN
 queued Unity branches on one land run (`task done <ID> --train`, `npm run task -- train --unity`); see "The Unity
 merge train" there.
 
+## Work-copy engine caches
+
+`studio/game.json` `worktreeCache` keeps engine import caches cheap across work copies (`harness/worktree-cache.mjs`). Off with
+`"worktreeCache": false` or `"enabled": false`; the default lists are empty, so nothing happens until a studio fills them.
+
+- `sharedPaths`: folders (relative to a work copy) linked from the main checkout into a new copy before a second pipelining copy
+  is warmed, so it does not reimport. A directory junction on Windows, a symlink elsewhere; `{ "path": ..., "mode": "copy" }`
+  copies instead. A non-empty folder already in the copy, a missing source or a path leaving the checkout is skipped, with a reason.
+- `pruneGlobs`: cache folders inside a work copy that the janitor may remove under disk pressure (after failed builds, before
+  stale lane copies). `activeLockFile`: a file inside the copy holding the owner's PID (plain number or `{ "pid": n }`); a
+  copy with no such file or a dead PID is orphaned. A link to a shared cache is never removed.
+
+```json
+"worktreeCache": { "sharedPaths": ["Library/ShaderCache"], "pruneGlobs": ["Library/Bee", "Library/Artifacts"], "activeLockFile": "Temp/UnityLockfile" }
+```
+
 ## Light work copies
 
 Since 3.7.0 an engine task's work copy (`.lanes/engine/<task>`, a worktree of the engine's own repo) is light by

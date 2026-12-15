@@ -6,7 +6,8 @@
  * `npm run heartbeat -- beat --as <name>` (.studio/heartbeat/<name>.json); the later one counts.
  * The supervisor's timed pass (studio-passes.mjs) posts one notice when a beat is older than staleMin, and one when
  * it is back (events studio.heartbeat.stale / .back; the post goes out with the Communicator when a webhook is set).
- * 3.10: watch.heartbeats[].wake starts a studio command on events (harness/wake.mjs).
+ * 3.10: watch.heartbeats[].wake starts a studio command on events (harness/wake.mjs). A dispatcher's silence is judged
+ * by its schedule (harness/dispatcher-watch.mjs silentNow): quiet between runs, an alert only when offline.
  * Commands: status | beat --as <name> [--note ".."] | catch-up --as <name> [--since <ISO>]. State: state.json beside the beats.
  */
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 import { wakeOf, wakePass, wakeLine, dir as dirOf } from './wake.mjs';
+import { silentNow } from './dispatcher-watch.mjs';
 import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins, fileSafe, opsBasicsOn } from './helpers.mjs';
 
 const MIN = 60000;
@@ -103,7 +105,7 @@ export function heartbeatPass({ now = Date.now(), root = boardRoot(), deps = {} 
         s.lastOutage = { since: s.open.since, back: last };
         s.open = null;
         say('studio.heartbeat.back', 'ok', `${w.name} is back after ${n} min`, { minutes: n });
-      } else if (!s.open && now - last > w.staleMin * MIN) {
+      } else if (!s.open && silentNow(root, w, last, now)) {
         s.open = { since: last, at: now };
         staleNow.add(w.name);
         const n = mins(now - last);
@@ -177,7 +179,7 @@ export function status({ now = Date.now(), root = boardRoot(), events = readRece
     const b = lastBeat(w.name, { events, root });
     const age = b ? mins(now - b.at) : 0;
     const wk = w.wake ? `\n${wakeLine({ name: w.name, root, now })}` : '';
-    return { name: w.name, text: `${b ? `${w.name}: last beat ${hhmm(b.at)} (${age} min ago, by ${b.via})${age > w.staleMin ? ` - silent for more than ${w.staleMin} min` : ''}` : `${w.name}: no beat seen yet`}${wk}` };
+    return { name: w.name, text: `${b ? `${w.name}: last beat ${hhmm(b.at)} (${age} min ago, by ${b.via})${silentNow(root, w, b.at, now) ? ` - silent for more than ${w.staleMin} min` : ''}` : `${w.name}: no beat seen yet`}${wk}` };
   });
 }
 

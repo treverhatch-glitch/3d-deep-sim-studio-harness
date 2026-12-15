@@ -294,10 +294,13 @@ export function nightlyPlaytests({ root = REPO_ROOT, env = process.env } = {}) {
   return started;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+/** The command line, in a function: a module that others import may hold no top-level await. */
+async function main() {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const r = await playtest({ engine: flag('engine'), ifMoved: argv.includes('--if-moved'), dryRun: argv.includes('--dry-run'), by: flag('by') || actor(), log: (m) => console.error(m) });
   console[r.ok ? 'log' : 'error'](argv.includes('--json') ? JSON.stringify(r) : r.lines.join('\n'));
   process.exit(r.ok ? 0 : 1);
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) main();
