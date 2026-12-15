@@ -22,9 +22,9 @@ export async function selftestC6Standards({ dir, report }) {
   report('C6 standards: the registry validates against the tree with no problem', v.ok,
     v.problems.length ? v.problems.join('\n') : '');
 
-  // 2. Every id AS-01..AS-26 is present, in order.
+  // 2. The ids run from AS-01 without a gap, in order, and the first 26 (the first registry) are all there.
   const ids = reg.standards.map((e) => e.id);
-  const want = Array.from({ length: 26 }, (_, i) => `AS-${String(i + 1).padStart(2, '0')}`);
+  const want = Array.from({ length: Math.max(26, ids.length) }, (_, i) => `AS-${String(i + 1).padStart(2, '0')}`);
   report('C6 standards: every id AS-01..AS-26 is present, in order',
     JSON.stringify(ids) === JSON.stringify(want), JSON.stringify(ids));
 
@@ -89,7 +89,10 @@ export async function selftestC6Standards({ dir, report }) {
   const a1 = auditRegistry({ reg: synth, eventTypes: ['a.b.x', 'a.q'] });
   const a1ok = JSON.stringify(a1) === JSON.stringify({ fired: ['AS-01', 'AS-04'], silent: ['AS-03'], gaps: ['AS-02'] });
   const realAudit = auditRegistry({ reg, eventTypes: ['agent.start'] });
-  const realGaps = JSON.stringify(realAudit.gaps) === JSON.stringify(['AS-23', 'AS-24', 'AS-25', 'AS-26']);
+  // The first registry's four gaps are still gaps, and the audit's list is exactly the registry's P0_gap entries.
+  const gapIds = reg.standards.filter((e) => e.status === 'P0_gap').map((e) => e.id);
+  const realGaps = JSON.stringify(realAudit.gaps) === JSON.stringify(gapIds)
+    && JSON.stringify(gapIds.slice(0, 4)) === JSON.stringify(['AS-23', 'AS-24', 'AS-25', 'AS-26']);
   const realFired = realAudit.fired.includes('AS-01') && realAudit.fired.includes('AS-08') && !realAudit.fired.includes('AS-02');
   report('C6 standards: auditRegistry sorts fired, silent and gaps as specified, and the real gaps are AS-23..AS-26',
     a1ok && realGaps && realFired, `${JSON.stringify(a1)} ${JSON.stringify(realAudit)}`);

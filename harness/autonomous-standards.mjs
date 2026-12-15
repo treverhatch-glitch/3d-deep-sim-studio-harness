@@ -19,7 +19,7 @@ const STATUSES = ['autonomous', 'P0_gap'];
 const ID_RE = /^AS-\d{2}$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const EVIDENCE_RE = /^selftest:([A-Za-z0-9-]+)$/;
-const CODE_RE = /^harness\/([A-Za-z0-9_.-]+\.mjs)#([A-Za-z_$][\w$]*)$/;
+const CODE_RE = /^harness\/((?:[A-Za-z0-9_-]+\/)?[A-Za-z0-9_.-]+\.mjs)#([A-Za-z_$][\w$]*)$/;
 const REQUIRED = ['id', 'name', 'triggerEvent', 'codeLocation', 'contractVersion', 'status', 'lastVerifiedAt', 'evidence'];
 
 /** Reads the registry JSON of a tree (default: this tree). Throws when the file is missing or not JSON. */
