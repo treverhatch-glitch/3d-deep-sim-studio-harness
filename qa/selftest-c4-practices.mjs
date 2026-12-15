@@ -118,7 +118,7 @@ export async function selftestC4Practices({ dir, report, tmpRoot }) {
 
   // (8) wiring: a real brief for a UI task
   const run = (args) => spawnSync(process.execPath, args, {
-    cwd: dir, encoding: 'utf8', env: { ...process.env, STUDIO_PRODUCER_NAME: 'producer' },
+    windowsHide: true, cwd: dir, encoding: 'utf8', env: { ...process.env, STUDIO_PRODUCER_NAME: 'producer' },
   });
   const added = run(['harness/task.mjs', 'add', 'Add the pause menu', '--role', 'builder', '--lane', 'src/ui/hud']);
   let id = null;

@@ -68,7 +68,7 @@ export async function selftestC6Standards({ dir, report }) {
   const expected = { version: contract.CONTRACT_VERSION, hints: contract.CONTRACT.map(hintOf) };
   const tplDir = path.join(tplRoot, 'templates', 'land-contract');
   const readTpl = (f) => (fs.existsSync(path.join(tplDir, f)) ? fs.readFileSync(path.join(tplDir, f), 'utf8') : '');
-  const contractText = readTpl('contract.json');
+  const contractText = readTpl('contract.json').replace(/\r\n/g, '\n'); // a Windows checkout may hold CRLF
   const sh = readTpl('echo.sh');
   const ps = readTpl('echo.ps1');
   const shEmpty = /LAND_CONTRACT_HONOURS=\(\s*\)/.test(sh) && !/STUDIO_[A-Z0-9_]/.test(sh);

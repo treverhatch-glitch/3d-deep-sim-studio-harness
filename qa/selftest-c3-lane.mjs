@@ -30,11 +30,13 @@ export async function selftestC3Lane({ dir, report, tmpRoot }) {
     got('Assets/Art/Ship.txt') === 'Assets/Art/Ship.txt', `got ${got('Assets/Art/Ship.txt')}`);
   report('C3 lane: exactCasePath returns a path with .. segments unchanged (refused)',
     got('assets/../assets/art/ship.txt') === 'assets/../assets/art/ship.txt', `got ${got('assets/../assets/art/ship.txt')}`);
-  // Two entries that differ only by case (Linux): the exact match wins.
+  // Two entries that differ only by case: the exact match wins. A file system that folds case holds one entry
+  // (the first made), and both spellings map to it.
   fs.mkdirSync(path.join(root, 'Clash'), { recursive: true });
   fs.mkdirSync(path.join(root, 'clash'), { recursive: true });
   report('C3 lane: exactCasePath prefers the exact match when two entries differ only by case',
-    got('clash/a.txt') === 'clash/a.txt' && got('Clash/a.txt') === 'Clash/a.txt', `got ${got('clash/a.txt')} / ${got('Clash/a.txt')}`);
+    got('Clash/a.txt') === 'Clash/a.txt' && got('clash/a.txt') === (fs.readdirSync(root).includes('clash') ? 'clash/a.txt' : 'Clash/a.txt'),
+    `got ${got('clash/a.txt')} / ${got('Clash/a.txt')}`);
 
   // 2. exactCasePaths maps a list and keeps its order.
   const list = typeof lp.exactCasePaths === 'function' ? lp.exactCasePaths(root, ['assets/art/ship.txt', 'assets/x.txt', 'Assets/Art/Ship.txt']) : null;

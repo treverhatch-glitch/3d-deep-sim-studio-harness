@@ -14,17 +14,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const FAKE_EDITOR = `#!/bin/sh
-out=""; nog=0; prev=""
-for a in "$@"; do
-  [ "$prev" = "-testResults" ] && out="$a"
-  [ "$a" = "-nographics" ] && nog=1
-  prev="$a"
-done
-printf '%s\\n' "$*" >> "$FAKE_LOG"
-if [ "$nog" = 1 ]; then cp "$FAKE_HEADLESS_XML" "$out"; else cp "$FAKE_DEVICE_XML" "$out"; fi
-grep -q 'result="Failed"' "$out" && exit 1
-exit 0
+const FAKE_EDITOR = `#!/usr/bin/env node
+import fs from 'node:fs';
+const a = process.argv.slice(2);
+const out = a.includes('-testResults') ? a[a.indexOf('-testResults') + 1] : '';
+fs.appendFileSync(process.env.FAKE_LOG, a.join(' ') + '\\n');
+const xml = fs.readFileSync(a.includes('-nographics') ? process.env.FAKE_HEADLESS_XML : process.env.FAKE_DEVICE_XML, 'utf8');
+fs.writeFileSync(out, xml);
+process.exit(/result="Failed"/.test(xml) ? 1 : 0);
 `;
 
 /** A made-up Unity project: one test assembly (Editor only, so Edit Mode), one test file per tag ('' = no attribute). */
@@ -83,7 +80,7 @@ export async function selftestC4Graphics({ dir, report, tmpRoot }) {
 
   // 2. the two starts' arguments, from a fake editor
   check('C4 graphics: with both tags in the project the headless start excludes both categories and the graphics start includes both', () => {
-    const fake = path.join(T, 'fake-unity.sh');
+    const fake = path.join(T, 'fake-unity.mjs');
     fs.writeFileSync(fake, FAKE_EDITOR);
     fs.chmodSync(fake, 0o755);
     const log = path.join(T, 'args.log');

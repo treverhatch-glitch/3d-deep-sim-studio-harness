@@ -85,7 +85,7 @@ console.log(JSON.stringify({ starts: starts.map((o) => ({ task: o.task, lane: o.
     const holds = { 'T-010': { parked: { by: 'harness', why: 'owner-only', at: iso(now) } }, 'T-011': { after: ['T-010'] }, 'T-012': { after: ['T-010'] }, 'T-013': { after: ['T-010'] } };
     const evs = [added('T-010'), added('T-011'), added('T-012'), added('T-013'), ...laned.map((x) => x.ev)];
     const { S, ev, env } = studio('freeze-cb', { tasks, holds, events: evs });
-    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { cwd: S, encoding: 'utf8', env: childEnv(env) }); // the supervisor starts on its own only with auto-start on
+    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(env) }); // the supervisor starts on its own only with auto-start on
     const r = probe(S, env, 'cb', `const lp = await import(${u(S, 'harness/line-producer.mjs')});
 const a = await lp.lineProducerPass({});
 const b = await lp.lineProducerPass({});
@@ -103,7 +103,7 @@ ${superviseCode(S, [{ agent: 'builder-s1', role: 'builder', task: 'T-030', lane:
     ];
     const evs = [added('T-040'), added('T-041'), added('T-042', { scope: 'web/example-sim/a/**' }), added('T-043', { scope: 'web/example-sim/b/**' }), added('T-044', { scope: 'web/example-sim/c/**' })];
     const { S, ev, env } = studio('freeze-lane', { tasks, events: evs });
-    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { cwd: S, encoding: 'utf8', env: childEnv(env) }); // the supervisor starts on its own only with auto-start on
+    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(env) }); // the supervisor starts on its own only with auto-start on
     const r = probe(S, env, 'lane', `const lp = await import(${u(S, 'harness/line-producer.mjs')});
 const a = await lp.lineProducerPass({});
 const b = await lp.lineProducerPass({});
@@ -113,7 +113,7 @@ ${superviseCode(S, [])}`);
       asked.length === 1 && asked[0].to === 'producer' && /T-040/.test(asked[0].msg) && /T-041/.test(asked[0].msg) && (r.starts || []).length === 3 && (r.starts || []).every((s) => s.lane) && !(r.starts || []).some((s) => /T-04[01]/.test(s.task)),
       JSON.stringify({ asked: asked.map((e) => e.msg), starts: r.starts, why: r.why, err: r._err.slice(-400) })]);
     const only = studio('freeze-only', { tasks: [{ id: 'T-050', title: 'Laneless job only' }], events: [added('T-050')] });
-    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { cwd: only.S, encoding: 'utf8', env: childEnv(only.env) }); // the supervisor starts on its own only with auto-start on
+    spawnSync(process.execPath, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], { windowsHide: true, cwd: only.S, encoding: 'utf8', env: childEnv(only.env) }); // the supervisor starts on its own only with auto-start on
     const r2 = probe(only.S, only.env, 'only', `const lp = await import(${u(only.S, 'harness/line-producer.mjs')});
 await lp.lineProducerPass({});
 ${superviseCode(only.S, [])}`);
