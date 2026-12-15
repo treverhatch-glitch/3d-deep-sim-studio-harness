@@ -36,10 +36,11 @@ export async function selftest380F({ dir, report, tmpRoot }) {
   await guard('380f2: a landing run is told STUDIO_LAND_ONLY=pre-land; preLandPlay full runs all of Play, none skips it only after the script deferred Play once', () => {
     const sel = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true } }));
     const full = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'full' } }));
-    const none0 = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'none' } }));
+    // postPlay "none" is written out: the default is "rest" since 2026-12-13, and these two cases are about a studio without it.
+    const none0 = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'none', postPlay: 'none' } }));
     const none1 = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'none', postPlay: 'rest' } }), { playRestAck: true });
     const none3 = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'none', postPlay: 'rest' } }));
-    const none2 = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'none' } }), { playRestAck: true });
+    const none2 = tp.preLandEnv(tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'none', postPlay: 'none' } }), { playRestAck: true });
     const ok = sel.set.STUDIO_LAND_ONLY === 'pre-land' && !sel.set.STUDIO_PLAY_MODE && !sel.del.length
       && full.set.STUDIO_PLAY_MODE === 'full' && full.del.includes('STUDIO_PLAY_FILTER')
       && !none0.set.STUDIO_PLAY_MODE && /postPlay is not "rest"/.test(none0.note) && none1.set.STUDIO_PLAY_MODE === 'skip' && !none2.set.STUDIO_PLAY_MODE && !none3.set.STUDIO_PLAY_MODE && /has not yet shown/.test(none3.note) && /postPlay is not "rest"/.test(none2.note);
