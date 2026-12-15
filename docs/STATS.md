@@ -32,6 +32,14 @@ write daily and weekly rollups, and drop raw rows older than 30 days. Rollups an
 A figure nothing measures stays empty (NULL) and reads `MISSING TELEMETRY`; nothing is estimated. Kill-switch:
 `"stats": false` in `studio/game.json` turns every hook, ingest and command into a no-op.
 
+## Stage auto-tuning (`harness/stage-tuning.mjs`)
+
+Once an hour the supervisor's housekeeping reads `train_stages`. When a stage's latest duration (the median of its
+last 3 runs) is more than 30% above its 7-day median, one board task "Speed up stage <name>" is filed with the
+figures and a `[tuning:<stage>]` marker in its title. At most one per stage per 7 days, and none while one for the
+stage is open (`.studio/stage-tuning.json` keeps when each was filed). Fewer than 5 runs in the 7 days: no task.
+`"stats": { "tuning": false }` in `studio/game.json` turns it off.
+
 ## Commands
 
 All commands read the local logbook only (no model calls, no network). `brief`, `why` and `handoff-pack` ingest new events first. With `"stats": false` in `studio/game.json` each command prints one line saying the logbook is off and exits 0.

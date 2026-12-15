@@ -39,6 +39,10 @@ export async function housekeepingPasses(opts, now, why, sample = null) {
     try { (await import('./engine-clean.mjs')).engineLanesPass({ now }); } catch { /* a cleanup, never a crash */ }
     // The janitor's standing trigger (harness/janitor.mjs janitorPass): at most every 30 minutes, under the disk floor it removes.
     if (!opts.dryRun) { try { await (await import('./janitor.mjs')).janitorPass({ now }); } catch { /* a cleanup, never a crash */ } }
+    // Stage auto-tuning (harness/stage-tuning.mjs): a slowed train stage gets one board task, at most once an hour.
+    if (!opts.dryRun) {
+      try { await (await import('./stage-tuning.mjs')).tuningTick({ now }); } catch { /* a report, never a crash */ }
+    }
   }
 }
 

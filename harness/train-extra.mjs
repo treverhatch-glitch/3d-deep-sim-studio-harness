@@ -24,6 +24,9 @@ import { aloneExpiry, aloneLine, releaseLane } from './train-hold.mjs';
 import { landStages, stampJob, trainStageDone } from './stats/hooks.mjs';
 import { twoPhaseOf, twoPhaseTick, preLandEnv, recordLanding, readState as twoPhaseState, preLandStep, runPlaythrough } from './two-phase.mjs';
 import { afterTrainEnd } from './build-cleanup.mjs';
+import { costHints } from './train-extra2.mjs';
+
+export { withRulesSkip, shapePick, ownersWith, playPick, playVia, compiledKeyed, settledFull, handInVerify } from './train-extra2.mjs';
 
 const err = (why) => ({ status: 'error', why, failures: [], redLanes: [], seconds: 0 });
 
@@ -172,7 +175,10 @@ export function runHintsOf(px) {
     }
     return recycleTold;
   };
-  return (group) => ({ ...recycleEnv(), ...lockstepHint(), lanes: group.map((l) => l.task) });
+  // play: the land run's Play selection (its graphics tier); built: { tree, command } of a compile-first (compile reuse).
+  return (group, play = null, built = null) => ({
+    ...recycleEnv(), ...lockstepHint(), ...costHints(px, play, built), lanes: group.map((l) => l.task),
+  });
 }
 
 /**

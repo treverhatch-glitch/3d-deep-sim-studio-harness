@@ -100,6 +100,12 @@ export const CONTRACT = Object.freeze([
     'is true when the machine has the room for the two halves of Play (headless and with a graphics device) at once.'),
   row('run.lockstep', 5,
     'gives the fixed tick (tickHz), the seed and the dev speed of a lockstep run: tests wait in game time, never real time.'),
+  row('run.playTier', null,
+    'gives the graphics tier of this playthrough (headless, dev or full), its reason and the studio\'s engines.<x>.playTiers ' +
+    'profile for it.'),
+  row('run.skipCompile', null,
+    'is true when this exact tree, engine version and defines compiled green within 6 hours: skip the compile stage and ' +
+    'go straight to the tests (sent only once the script echoes run.skipCompile).'),
 ]);
 
 /** The rows a land script of one engine is sent: every row with no engine, and the rows of that engine. */
