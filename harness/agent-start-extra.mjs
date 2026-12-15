@@ -11,6 +11,8 @@ import { engineTask, engineHandIn } from './engine-tracks.mjs';
 import { exactCasePaths, sessionDirFor } from './lane-paths.mjs';
 import { startGate } from './start-gate.mjs';
 import { promptCharsOf as statsPromptChars } from './stats/hooks.mjs';
+import { spool } from './stats/spool.mjs';
+import { recordRoleStart } from './role-assembly.mjs';
 import { startRefusal } from './attempts.mjs';
 import { parseNextQueue } from './task.mjs';
 import { rescueOf, rescueModelFor } from './rescue.mjs';
@@ -131,4 +133,14 @@ export function rescueStartModel(opts, model) {
 }
 
 /** The exact sizes of a session's first prompt for its session.start event (the stats logbook); undefined with stats off. */
-export const promptCharsOf = ({ stable, volatile, task }) => statsPromptChars({ stable, volatile, task, root: REPO_ROOT });
+export function promptCharsOf({ stable, volatile, task, role = null, agent = null }) {
+  const pc = statsPromptChars({ stable, volatile, task, root: REPO_ROOT });
+  // W2: the role arm (compact or the legacy shadow), its alias note and its prompt_arms row (harness/role-assembly.mjs).
+  let title = '';
+  try {
+    const q = task ? parseNextQueue() : null;
+    title = q ? [...q.inProgress, ...q.backlog].find((t) => t.id === task)?.title || '' : '';
+  } catch { title = ''; }
+  const arm = role ? recordRoleStart({ root: REPO_ROOT, role, agent, task, title, deps: { emit: emitEvent, spool } }) : null;
+  return pc && arm ? { ...pc, arm: arm.arm } : pc;
+}

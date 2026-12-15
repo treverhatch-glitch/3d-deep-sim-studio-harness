@@ -10,6 +10,8 @@ import { poolNames, apiTool } from './api-pool.mjs';
 export { gatedTool };
 
 /** The upgrade watch, the lane reports, the engine lane cleanup and the janitor: each a help that never crashes the pass. */
+let authorityAt = 0; // when this process last ran the dispatcher's authority pass
+
 export async function housekeepingPasses(opts, now, why, sample = null) {
   await statsSamples(opts, now, sample);
   // The daemon's own watches: a hung run whose starter is gone is ended here (harness/daemon-watchers.mjs).
@@ -42,6 +44,15 @@ export async function housekeepingPasses(opts, now, why, sample = null) {
     // Stage auto-tuning (harness/stage-tuning.mjs): a slowed train stage gets one board task, at most once an hour.
     if (!opts.dryRun) {
       try { await (await import('./stage-tuning.mjs')).tuningTick({ now }); } catch { /* a report, never a crash */ }
+    }
+    // The dispatcher's standing authority (harness/dispatcher-authority.mjs), at most every ten minutes: proven
+    // no-ops closed, in-lane folder splits accepted, a timed-out Producer ask requeued once.
+    if (!opts.dryRun && now - authorityAt >= 600000) {
+      authorityAt = now;
+      try {
+        const { REPO_ROOT: root } = await import('./event.mjs');
+        await (await import('./dispatcher-authority.mjs')).authorityPass({ root, now });
+      } catch { /* a tidy-up, never a crash */ }
     }
   }
 }

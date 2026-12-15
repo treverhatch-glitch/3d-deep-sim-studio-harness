@@ -33,6 +33,7 @@ export const TABLES = Object.freeze({
   slot2: { action: T, why: T, commit_free_gb: R, vram_free_gb: R, p95_peak_gb: R },
   asset_sanitize: { file: T, bytes_before: I, bytes_after: I, saved_mb: R, rule: T },
   job_records: { agent: T, task: T, role: T, narrative: T, verified_outcome: T, fail_category: T, files_changed: I, train_id: T },
+  prompt_arms: { agent: T, task: T, role: T, canonical: T, packs: T, arm: T, chars_role: I, chars_brief: I, chars_task: I },
   annotations: { target_kind: T, target_id: T, tag: T, text: T, by: T },
   rollups: { period: T, day: T, metric: T, value: R },
 });

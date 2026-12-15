@@ -41,6 +41,7 @@ import { readHolds, laneList } from './task-hold.mjs';
 import { itemsOf, openItems, progress, briefItems } from './task-checklist.mjs';
 import { toFollow, followLines, followQuoted } from './ask.mjs';
 import { readTextLf } from './helpers.mjs';
+import { identityFor, firstSteps } from './role-assembly.mjs';
 
 const read = (rel) => readTextLf(path.join(REPO_ROOT, rel));
 const part = (text, label) => (text?.match(new RegExp(`\\*\\*${label}\\.?\\*\\*\\s*([\\s\\S]*?)(?=\\n\\*\\*[A-Z][^*]*\\*\\*|$)`)) || [, ''])[1].trim();
@@ -113,7 +114,7 @@ export function namedFiles(task, root = REPO_ROOT) {
   return out;
 }
 
-export function buildFocus(taskId, agent = null) {
+export function buildFocus(taskId, agent = null, opts = {}) {
   const q = parseNextQueue();
   const task = [...q.inProgress, ...q.backlog, ...q.done].find((t) => t.id === taskId);
   if (!task) return null;
@@ -149,8 +150,9 @@ export function buildFocus(taskId, agent = null) {
     ? fs.readdirSync(path.join(REPO_ROOT, 'studio', 'meetings')).filter((f) => f.endsWith('.md') && f !== 'README.md').map((f) => read(`studio/meetings/${f}`)).filter((t) => t && t.includes(taskId))
     : [];
   // Who this role is, the refusals agents in this role hit most, and lessons filed for the role.
-  const roleText = read(`studio/roles/${task.role}.md`) || '';
-  const identity = (roleText.split(/^## Who you are\s*$/m)[1] || '').split(/^## /m)[0].trim();
+  // W2: the arm's role card (harness/role-assembly.mjs): compact = canonical role, legacy = the old file of this name.
+  const who = identityFor({ root: REPO_ROOT, role: task.role, task: { id: taskId, type: check.type }, arm: opts.arm || null });
+  const identity = who.text;
   const sig = (m) => String(m).replace(/\bT-\d+\b/g, '#').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
   const refusals = new Map();
   const roleOf = new Map(events.filter((e) => e.type === 'task.added' && e.task).map((e) => [e.task, (e.msg.match(/\(([^)]+)\):/) || [])[1]]));
@@ -180,7 +182,8 @@ export function buildFocus(taskId, agent = null) {
   const lane = (() => { try { return readHolds()[taskId]?.lane || ''; } catch { return ''; } })();
   const follow = safe(() => toFollow({ role: task.role, task: taskId })) || [];
   const ranges = namedRanges([task.title, added?.meta?.scope, (added?.meta?.paths || []).join(','), added?.meta?.lane, lane]);
-  return { items: safe(() => itemsOf(taskId)) || [], follow, ranges, vision, task, check, skill, size, causedBy, anchors, handoff: readTaskHandoff(taskId), tricks: readAttached(taskId)?.tricks || [], tricksBy: readAttached(taskId)?.preapproved?.approvedBy || null, mine, others, offLimits, lessons, gates, red, meetingNotes, agent, prepared, historyWords, identity, roleRefusals, roleLessons, voice, verdictNotes: safe(() => notesForBrief({ id: task.id, title: task.title, role: task.role })), godotFailures: safe(() => godotFailuresForBrief()), inbox: safe(() => inboxForBrief(task.id)) || null, conductor: safe(() => conductorForBrief(task.id)) || null };
+  const compact = who.arm === 'compact';
+  return { arm: who.arm, identityLabel: who.label, items: safe(() => itemsOf(taskId)) || [], follow, ranges, vision, task, check, skill, size, causedBy, anchors, handoff: readTaskHandoff(taskId), tricks: readAttached(taskId)?.tricks || [], tricksBy: readAttached(taskId)?.preapproved?.approvedBy || null, mine, others, offLimits, lessons: compact ? lessons.filter((l) => l.hits >= 2).slice(0, 1) : lessons, gates, red, meetingNotes, agent, prepared, historyWords, identity, roleRefusals, roleLessons, voice, verdictNotes: safe(() => notesForBrief({ id: task.id, title: task.title, role: task.role })), godotFailures: safe(() => godotFailuresForBrief()), inbox: safe(() => inboxForBrief(task.id)) || null, conductor: safe(() => conductorForBrief(task.id)) || null };
 }
 
 export function renderVoice(v) {
@@ -224,7 +227,7 @@ export function renderFocus(f) {
   // what the task is and what done means, so the builder sees it before working (harness/vision-card.mjs).
   if (f.vision?.card) L.push('', ...visionSection(f.vision.card, f.task.id, { reviewed: f.vision.reviewed }));
   if (f.inbox) L.push('', '## Inbox', `${f.inbox.total} follow-up(s) routed to this task (${f.inbox.unread} unread), quoted in the marked block above. Read them before you start: \`npm run thread -- inbox ${f.task.id}\`. New ones arrive while you work; a Claude Code session is told at its next tool call.`);
-  if (f.identity) L.push('', `## Who you are (studio/roles/${f.task.role}.md)`, f.identity);
+  if (f.identity) L.push('', `## Who you are (${f.identityLabel || `studio/roles/${f.task.role}.md`})`, f.identity);
   // 2.98 (c): a task with a checklist lands in slices: every landing with an item open sends it back to ready.
   if (openItems(f.items || []).length) L.push('', `## Checklist: ${progress(f.items)}`, `The first open items are in the marked block above. Work one item at a time: do it, commit it, then mark it: \`npm run task -- checklist ${f.task.id} done "<item>"\` (or \`skip "<item>" --why "<reason>"\`). When you will not finish, queue what is committed (\`npm run task -- done ${f.task.id} --agent <you> --train --slice\`) rather than handing back with nothing. While an item is open, task done queues your work as a slice and the task comes back for the next session; it closes when the list is empty.`);
   L.push('', '## Done means', `${f.check.means}.${f.check.ok ? ' (Already true; confirm before you finish.)' : ''}`);
@@ -237,7 +240,7 @@ export function renderFocus(f) {
   if (f.skill) {
     const steps = part(f.skill, 'Steps');
     const never = part(f.skill, 'Never');
-    if (steps) L.push('', `## Steps (${f.check.skill})`, steps);
+    if (steps) L.push('', `## Steps (${f.check.skill})`, f.arm === 'compact' ? firstSteps(steps, f.check.skill) : steps);
     if (never) L.push('', '## Never', never);
   }
   if (f.prepared) L.push('', '## Prepared brief', `A short summary of this task's history is in \`${f.prepared}\`. Read it instead of the event log.`);
@@ -253,7 +256,8 @@ export function renderFocus(f) {
   L.push('', '## Gates right now');
   L.push(f.gates ? (f.red.length ? `- Last verify had failures: ${f.red.join(', ')}. Don't make them worse; say so if your task can't pass because of them.` : `- Last verify was green (${f.gates.at}).`) : '- No verify recorded yet.');
   // Standard game-development practices for this task (harness/dev-practices.mjs): one section, at most 1400 characters.
-  const practices = safe(() => briefPracticeSection({ taskId: f.task.id, title: f.task.title }));
+  const cap = f.arm === 'compact' ? { maxChars: 700 } : {}; // W2: a compact brief keeps the first practices
+  const practices = safe(() => briefPracticeSection({ taskId: f.task.id, title: f.task.title, ...cap }));
   if (practices) L.push('', practices.trimEnd());
   L.push('', '## Finish or hand back');
   L.push('```bash', `node harness/done-check.mjs ${f.task.id}            # what is still missing`, `node harness/task.mjs done ${f.task.id} --agent ${a}`, `node harness/task.mjs pause ${f.task.id} --agent ${a} --note "what is done, what is left, files touched"`, '```');

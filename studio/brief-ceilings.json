@@ -49,6 +49,10 @@
       "words": 703,
       "bytes": 4147
     },
+    "prompt:dispatcher": {
+      "words": 820,
+      "bytes": 4922
+    },
     "prompt:engine-porter": {
       "words": 821,
       "bytes": 4937
@@ -101,6 +105,10 @@
       "words": 821,
       "bytes": 4940
     },
+    "prompt:verifier": {
+      "words": 820,
+      "bytes": 4916
+    },
     "role-brief:builder": {
       "words": 800,
       "bytes": 7000,
@@ -151,6 +159,10 @@
     "studio/roles/director.md": {
       "words": 596,
       "bytes": 3845
+    },
+    "studio/roles/dispatcher.md": {
+      "words": 169,
+      "bytes": 1083
     },
     "studio/roles/engine-porter.md": {
       "words": 729,
@@ -203,6 +215,10 @@
     "studio/roles/sound-designer.md": {
       "words": 99,
       "bytes": 721
+    },
+    "studio/roles/verifier.md": {
+      "words": 178,
+      "bytes": 1013
     }
   }
 }
