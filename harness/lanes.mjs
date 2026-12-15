@@ -28,7 +28,7 @@ import { recordAlive } from './proc-identity.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { protectSharedLinks } from './lane-sparse.mjs';
 import { readJson } from './fsafe.mjs';
-import { argAfterOf, cleanEnv, gitClean as git, isGitSha as isSha, stdoutOf as out } from './helpers.mjs';
+import { argAfterOf, cleanEnv, gitClean as git, isGitSha as isSha, stdoutOf as out, wholeMs } from './helpers.mjs';
 
 const TASK_ID = /^[A-Z]+-\d+$/;
 
@@ -419,7 +419,7 @@ export async function refreshLane(root, lane, { by, busyOk = false, tests = true
     // Bounded per lane (STUDIO_LANES_REFRESH_TEST_S, 600; 0 = no limit): a lane whose tests don't finish keeps the merge and
     // is left to the next train's full verify.
     const limS = Number(env.STUDIO_LANES_REFRESH_TEST_S ?? 600);
-    const r = spawnSync(process.execPath, [script, '--json', '--paths', own.join(','), '--changed', own.join(',')], { cwd: lane.dir, encoding: 'utf8', env: { ...laneEnv, STUDIO_GATE_RELATED: 'on', STUDIO_JOB_TASK: lane.task || '', ...(lane.agent ? { STUDIO_LOCK_OWNER: lane.agent } : {}) }, maxBuffer: 64 * 1024 * 1024, windowsHide: true, ...(Number.isFinite(limS) && limS > 0 ? { timeout: limS * 1000, killSignal: 'SIGKILL' } : {}) });
+    const r = spawnSync(process.execPath, [script, '--json', '--paths', own.join(','), '--changed', own.join(',')], { cwd: lane.dir, encoding: 'utf8', env: { ...laneEnv, STUDIO_GATE_RELATED: 'on', STUDIO_JOB_TASK: lane.task || '', ...(lane.agent ? { STUDIO_LOCK_OWNER: lane.agent } : {}) }, maxBuffer: 64 * 1024 * 1024, windowsHide: true, ...(Number.isFinite(limS) && limS > 0 ? { timeout: wholeMs(limS * 1000), killSignal: 'SIGKILL' } : {}) });
     if (r.error?.code === 'ETIMEDOUT' || (r.status === null && r.signal)) {
       testRes = { ok: true, ran: [], failed: [], skipped: [], timedOut: true, note: `targeted tests not finished in ${limS} s (STUDIO_LANES_REFRESH_TEST_S): left to the next train's full verify` };
       return done('ok', `${merged ? `merged ${main} (${behind} commit(s))` : `already has ${main}`}${restamped ? `; re-stamped ${restamped} commit(s)` : ''}; ${testRes.note}`, { head, merged, restamped, behind, tests: testRes });

@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
-import { gitText } from './helpers.mjs';
+import { gitText, wholeMs } from './helpers.mjs';
 
 export const CLAIM_ALLOWLIST = [
   /^npm run verify(\s|$)/,
@@ -90,7 +90,7 @@ export function rerunClaim(claim, { cwd = REPO_ROOT, env = process.env, timeoutS
   if (claim.error) return { ...claim, ok: false, verdict: 'malformed' };
   if (!claim.allowed) return { ...claim, ok: false, verdict: 'unverifiable', why: 'not a read-only studio check the harness re-runs (npm run verify, node qa/selftest.mjs --only …, npm run golden, node qa/check-regressions.mjs, done-check, anchors validate)' };
   const [bin, ...args] = claim.cmd.split(/\s+/);
-  const r = spawnSync(bin, args, { windowsHide: true, cwd, encoding: 'utf8', env, timeout: timeoutS * 1000, shell: process.platform === 'win32' });
+  const r = spawnSync(bin, args, { windowsHide: true, cwd, encoding: 'utf8', env, timeout: wholeMs(timeoutS * 1000), shell: process.platform === 'win32' });
   const fold = (s) => String(s).replace(/\s+/g, ' ').trim();
   const tail = [...String(r.stdout || '').split(/\r?\n/), ...String(r.stderr || '').split(/\r?\n/)].map((l) => l.trim()).filter(Boolean).slice(-3);
   const got = lastLine(r.stdout) || lastLine(r.stderr);

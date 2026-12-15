@@ -79,9 +79,10 @@ export function twoPhaseLine(root, engine = 'unity') {
 function clearHold(root, engine, st, by, flag) {
   const was = { hold: st.hold, entries: st.entries.length };
   st.hold = null; st.pending = null;
-  // The red post-land record stays (the landings are still unverified) but is marked cleared: the tick would derive the
-  // hold from it again.
-  if (st.verify?.results?.some((x) => x.status === 'red')) st.verify = { ...st.verify, cleared: { by, at: new Date().toISOString() } };
+  // The post-land record of a held or red tip stays (the landings are still unverified) but is marked cleared: the tick
+  // would derive the hold from it again.
+  const red = st.verify?.results?.some((x) => x.status === 'red');
+  if (st.verify && (was.hold || red)) st.verify = { ...st.verify, cleared: { by, at: new Date().toISOString() } };
   if (flag('all')) { st.entries = []; st.verify = null; }
   remember(st, { kind: 'cleared', by, why: typeof flag('why') === 'string' ? flag('why') : '', was });
   saveState(root, engine, st);

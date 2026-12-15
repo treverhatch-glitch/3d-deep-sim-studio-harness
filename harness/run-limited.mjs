@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import os from 'node:os';
+import { wholeMs } from './whole-ms.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,7 +52,7 @@ export function runLimitedSync(command, { timeoutMs, sample = null, watch = null
   const cancel = process.env.STUDIO_TRAIN_CANCEL || '';
   if (!(Number(timeoutMs) > 0) && !sample?.file && !cancel && !watch) return spawnSync(command, { shell: true, ...options, windowsHide: true });
   const { shell, timeout, ...rest } = options;
-  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel, watch), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: timeoutMs + 60000 } : {}), windowsHide: true });
+  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel, watch), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: wholeMs(timeoutMs + 60000) } : {}), windowsHide: true });
   const hit = (r.status === 124 && (r.stderr == null || String(r.stderr).includes(MARK))) || r.error?.code === 'ETIMEDOUT';
   if (hit) Object.assign(r, { error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), signal: 'SIGTERM', status: null });
   if (r.status === CANCELLED && cancel) r.cancelled = true;

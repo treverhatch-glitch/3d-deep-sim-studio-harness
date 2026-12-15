@@ -23,7 +23,7 @@ import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, inf
 import { readJson } from './fsafe.mjs';
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './unity-graphics.mjs';
 export { GRAPHICS_CATEGORIES, graphicsCategory, headlessCategory, mergeSplitHalves, graphicsSplitHint, judgeFailures } from './unity-graphics.mjs';
-import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn } from './helpers.mjs';
+import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn, wholeMs } from './helpers.mjs';
 
 const rel = (f) => slash(path.relative(REPO_ROOT, f));
 const fwd = (f) => slash(path.resolve(f));
@@ -302,7 +302,7 @@ export function runCodeOnly(dir, { log = console.log, root = REPO_ROOT, env = pr
     }
     const cmd = st.cmd.replaceAll('{folder}', q(dir));
     const t0 = Date.now();
-    const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: 'utf8', env: { ...env }, timeout: st.timeoutMin * 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+    const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: 'utf8', env: { ...env }, timeout: wholeMs(st.timeoutMin * 60000), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
     ran.push(st.cmd);
     const ok = r.status === 0 && !r.error;
     log(`[gate] ${ok ? 'PASS' : 'FAIL'} code-only: ${st.cmd} (${Math.round((Date.now() - t0) / 1000)} s; no editor, no machine:heavy)`);
@@ -634,7 +634,7 @@ export function runOneEditor(dir, { controlsOut = null, extraArgs = [], category
     fs.writeFileSync(path.join(sdir, 'StudioHarnessTemp.asmdef'), ONE_EDITOR_ASMDEF);
     const args = ['-batchmode', '-nographics', '-projectPath', dir, '-executeMethod', 'StudioHarnessRunAll.Run', '-studioEditModeResults', files.EditMode, '-studioPlayModeResults', files.PlayMode, ...(category ? ['-studioTestCategory', category] : []), '-logFile', '-', ...extraArgs];
     startedAt = Date.now();
-    r = spawnSync(unityBin(), args, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, ...(controlsOut ? { STUDIO_CONTROLS_OUT: controlsOut } : {}) }, timeout: timeoutMin * 60000, maxBuffer: 256 * 1024 * 1024 });
+    r = spawnSync(unityBin(), args, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, ...(controlsOut ? { STUDIO_CONTROLS_OUT: controlsOut } : {}) }, timeout: wholeMs(timeoutMin * 60000), maxBuffer: 256 * 1024 * 1024 });
   } finally {
     removeOneEditorFiles(dir);
   }

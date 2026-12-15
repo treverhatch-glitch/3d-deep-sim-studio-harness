@@ -1348,10 +1348,10 @@ export async function autoQueuePass({ root, now = Date.now(), env = process.env,
 }
 
 /** `node harness/task.mjs train --engine <x> --by line-producer`, detached, its output in .studio/line/<x>-train.log. */
-export function startEngineTrain(root, engine, env = process.env, tag = null) {
+export function startEngineTrain(root, engine, env = process.env, tag = null, only = null) {
   fs.mkdirSync(LINE_DIR(), { recursive: true });
   const fd = fs.openSync(path.join(LINE_DIR(), `${engine}-train.log`), 'a');
-  const child = spawn(process.execPath, [path.join(root, 'harness', 'task.mjs'), 'train', '--engine', engine, ...(tag ? ['--tag', tag] : []), '--by', LINE_AGENT], { cwd: root, env: { ...env, STUDIO_LOCK_OWNER: LINE_AGENT }, detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
+  const child = spawn(process.execPath, [path.join(root, 'harness', 'task.mjs'), 'train', '--engine', engine, ...(tag ? ['--tag', tag] : []), ...(only?.length ? ['--only', only.join(',')] : []), '--by', LINE_AGENT], { cwd: root, env: { ...env, STUDIO_LOCK_OWNER: LINE_AGENT }, detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
   child.unref();
   try { fs.closeSync(fd); } catch {}
   return { pid: child.pid };

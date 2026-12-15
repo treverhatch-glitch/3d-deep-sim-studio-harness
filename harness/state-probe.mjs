@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { git, slash as fwd } from './helpers.mjs';
+import { git, slash as fwd, wholeMs } from './helpers.mjs';
 
 
 /** The studio game's folder (game/<name> or web/<name>) from studio/game.json "game" or STUDIO_GAME. */
@@ -65,7 +65,7 @@ export function parseDigests(text) {
 /** Run the probe in `cwd`: { ok, digests, problems, out }. */
 export function runProbe(cfg, { cwd = REPO_ROOT, env = process.env } = {}) {
   const cmd = cfg.command.replaceAll('{ticks}', cfg.ticks.join(','));
-  const r = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8', env: { ...env }, timeout: cfg.timeoutMin * 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  const r = spawnSync(cmd, { cwd, shell: true, encoding: 'utf8', env: { ...env }, timeout: wholeMs(cfg.timeoutMin * 60000), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const digests = parseDigests(r.stdout || '');
   const problems = [];

@@ -6404,6 +6404,16 @@ if (inShard('selftest-c6-handoff')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// Wave 2 (qa/selftest-w*.mjs): one unit per file; each exports `selftest` and gets a copy of the studio.
+const WAVE2_UNITS = ['w0-fixes'];
+for (const u of WAVE2_UNITS) {
+  if (!inShard(`selftest-${u}`)) continue;
+  const dir = copyRepo();
+  const m = await import(pathToFileURL(path.join(dir, 'qa', `selftest-${u}.mjs`)).href);
+  await m.selftest({ dir, report, tmpRoot, root, run });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

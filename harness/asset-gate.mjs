@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { agentOnPermission } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
-import { flagOf, quoteArg as q, isOff, sha256File as sha, slashRel as slash } from './helpers.mjs';
+import { flagOf, quoteArg as q, isOff, sha256File as sha, slashRel as slash, wholeMs } from './helpers.mjs';
 import { assetKills } from './asset-shape.mjs';
 
 export const MODEL_EXT = ['.glb', '.gltf', '.fbx', '.obj', '.blend', '.dae', '.usd', '.usdz'];
@@ -337,7 +337,7 @@ export async function runRoundTrip(root, cfg, models, { env, log }) {
   try {
     for (const { f, cmd } of cmds) {
       log(`[asset-gate] round trip: ${cmd}`);
-      const once = () => spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', env: { ...env, STUDIO_HEAVY_HELD: '1' }, timeout: timeoutMin * 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+      const once = () => spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', env: { ...env, STUDIO_HEAVY_HELD: '1' }, timeout: wholeMs(timeoutMin * 60000), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
       let r = once();
       // Killed for memory (heavy-budget.mjs oomSignature): run once more, with a note.
       const oom = isOff(env.STUDIO_HEAVY_OOM_RETRY) ? '' : (await import('./heavy-budget.mjs')).oomSignature(r);
