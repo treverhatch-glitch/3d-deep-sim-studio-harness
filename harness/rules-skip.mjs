@@ -80,7 +80,9 @@ export function withRulesSkip(gate, { changedOf = changedOfLanes, now = () => Da
   return (o = {}) => {
     const root = o.root || mainRoot();
     const engine = o.engine || 'unity';
-    if (!o.cfg || !(o.lanes || []).length) return gate(o);
+    // With rules.shards.ignore the shard keys leave the ignored paths out already: such a batch reuses every green
+    // shard at no cost and owes nothing, so the gate answers as it always has.
+    if (!o.cfg || !(o.lanes || []).length || o.cfg.shards?.ignore) return gate(o);
     const owed = readRulesOwed(root, engine);
     const d = rulesSkip({ changed: changedOf(o), cfg: o.cfg, owed, now: now(), on: skipIgnoreOnlyOn(root, engine) });
     const log = o.log || (() => {});

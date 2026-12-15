@@ -61,12 +61,15 @@ function shaped(lanes, room) {
   const free = lanes.filter((l) => !isolated(l.f));
   const alone = lanes.filter((l) => isolated(l.f)).map((l) => l.task);
   const aloneWhy = alone.length ? [`${alone.join(', ')} ride${alone.length > 1 ? '' : 's'} alone later (red hand-backs)`] : [];
-  if (artOnly(head.f)) {
-    const art = free.filter((l) => artOnly(l.f));
+  // One art-only lane rides with the rest: a train of its own would cost a land run to save a rules check.
+  const pair = free.filter((l) => artOnly(l.f)).length >= 2;
+  const isArt = (l) => pair && artOnly(l.f);
+  if (isArt(head)) {
+    const art = free.filter(isArt);
     const why = ['art-only lanes ride together (their rules check is skipped)', ...aloneWhy];
     return { taken: fill([], art, lanes, room), kind: 'art', why };
   }
-  const code = free.filter((l) => !artOnly(l.f));
+  const code = free.filter((l) => !isArt(l));
   const taken = fill([], code, lanes, room);
   const art = free.length - code.length;
   const why = [art ? `${art} art-only lane(s) wait for an art batch` : '', ...aloneWhy].filter(Boolean);

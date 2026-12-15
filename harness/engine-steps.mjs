@@ -204,8 +204,9 @@ export function stepInput({
   const { left, main, F } = redOf(lanes, results);
   // W6.d: one lane alone tied to every failing test owns them all, so the existing owner path (and its proof) takes it.
   const ic = main?.status === 'red' && !main.compileOnly && owners ? culpritOf({ cfg, owners, tests: F, lanes: left, flaky }) : null;
-  if (ic) owners = Object.defineProperty(Object.fromEntries(F.map((t) => [t, [ic.lane]])), 'capped', { value: [] });
-  if (ic && ties === undefined) ties = { tied: [ic.lane], untied: left.filter((t) => t !== ic.lane), suspect: null, rule: 'instant' };
+  const own = ic?.proof === 'file'; // a namespace tie is left to the evidence step, which names the file that ties them
+  if (own) owners = Object.defineProperty(Object.fromEntries(F.map((t) => [t, [ic.lane]])), 'capped', { value: [] });
+  if (own && ties === undefined) ties = { tied: [ic.lane], untied: left.filter((t) => t !== ic.lane), suspect: null, rule: 'instant' };
   const proofs = byNameOk && main?.status === 'red' && !main.compileOnly && F.length > 0 && Boolean(retryNames(F))
     && !F.every((n) => flaky(n));
   const owned = proofs && owners ? ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }).leave : [];

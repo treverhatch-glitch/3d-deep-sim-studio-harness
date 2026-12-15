@@ -58,11 +58,16 @@ async function culpritChecks(mod, report) {
   const nw = redWaitMin({ cfg, owners: nsOwners, tests: F, lanes });
   report('W6-4: namespace proof: instantCulprit names the one lane whose changes declare the namespace, redWaitMin is 0',
     nc?.lane === 'L2' && nc.proof === 'namespace' && nw === 0, J({ nc, nw }));
-  const p = pathOf(steps, { cfg, lanes, F, owners: nsOwners, outcome: (st) => (st.step === 'probe' ? 'pass' : 'red') });
+  // A file proof takes the owner path; a namespace tie is left to the evidence step, which names the file that ties them.
+  const ownF = { [F[0]]: ['L2'], [F[1]]: ['L2'] };
+  const pn = pathOf(steps, { cfg, lanes, F, owners: nsOwners, outcome: (st) => (st.step === 'probe' ? 'pass' : 'red') });
+  report('W6-4: a namespace tie goes to the ties step (the evidence path), with no bisect and no wait for the target',
+    pn.steps.includes('ties') && !pn.steps.some((s) => ['bisect', 'wait-target', 'owner-alone'].includes(s)), J(pn));
+  const p = pathOf(steps, { cfg, lanes, F, owners: ownF, outcome: (st) => (st.step === 'probe' ? 'pass' : 'red') });
   const bad = p.steps.filter((s) => ['ties', 'bisect', 'apart', 'without', 'wait-target'].includes(s));
   report('W6-4: the decision path goes to the owner\'s run alone by name (and the target check) and its hold: no window, no ties, no bisect',
     !bad.length && p.steps.includes('owner-alone') && p.last?.step === 'own' && J(p.last.lanes) === J(['L2']) && p.last.proof === 'alone', J(p));
-  const p2 = pathOf(steps, { cfg, lanes, F, owners: nsOwners, guilty: false });
+  const p2 = pathOf(steps, { cfg, lanes, F, owners: ownF, guilty: false });
   report('W6-4: without the guilty rule the owner path holds the culprit at once',
     p2.last?.step === 'own' && J(p2.last.lanes) === J(['L2']) && !p2.steps.some((s) => ['ties', 'bisect'].includes(s)), J(p2));
   // 10 lanes, 500 failing tests in 10 namespaces, one lane declares them all.
