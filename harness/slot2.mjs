@@ -166,8 +166,7 @@ export function slot2Begin({ root, engine, pid, train = null, tasks = [], worktr
   try {
     if (!pipelineCfg(root).slot2 || !pid) return null;
     save(root, engine, { pid, train, tasks, worktreePrefix, at: Date.now() });
-    const opts = { cwd: root, env, detached: true, stdio: 'ignore', windowsHide: true };
-    const w = spawn(process.execPath, [SELF, 'watch', root, engine], opts);
+    const w = spawn(process.execPath, [SELF, 'watch', root, engine], { cwd: root, env, detached: true, stdio: 'ignore', windowsHide: true });
     w.on('error', () => {}); w.unref();
     return w.pid;
   } catch { return null; }
