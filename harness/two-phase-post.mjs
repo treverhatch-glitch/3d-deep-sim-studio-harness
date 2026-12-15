@@ -139,6 +139,20 @@ function stopWhy({ step, st, tip, n, fails }) {
   return `the tip ${short(tip)} is red after landing (${red3(fails)}) and its lanes cannot be bisected (their commits were not told apart)`;
 }
 
+/**
+ * The visual step after a post-land verdict (harness/visual-post.mjs): budgets on a full capture and the golden bless.
+ * It never holds the train; a budget problem is an alert.
+ */
+function visualAfter({ root, engine, st, lanes, tip, log }, verdict) {
+  const said = (r) => {
+    if (!r?.problems?.length) return;
+    const m = `visual budgets after landing on ${short(tip)}: ${r.problems.slice(0, 3).join('; ')}`;
+    alert(root, engine, 'visual', 'warn', m, { tip, problems: r.problems.slice(0, 10) }, true);
+  };
+  import('./visual-post.mjs').then((m) => m.afterPostVerdict({ root, engine, commit: tip, lanes, st, verdict, log }))
+    .then(said).catch(() => {});
+}
+
 /** The verify loop's tip is green: the landings are verified. */
 function verifiedGreen({ root, engine, st, lanes, tip, deferred, step, log }) {
   remember(st, { kind: 'verified', tip, lanes: lanes.map((l) => l.task), flaky: step.flaky, runs: st.verify.results.length });
@@ -147,6 +161,7 @@ function verifiedGreen({ root, engine, st, lanes, tip, deferred, step, log }) {
   const m = `${who} verified after landing on ${short(tip)} (${deferred.join(' and ') || 'deferred stages'} green${second})`;
   st.entries = []; st.verify = null;
   saveState(root, engine, st);
+  visualAfter({ root, engine, st, lanes, tip, log }, 'green');
   log(m);
   alert(root, engine, 'verified', 'ok', m, { tip, lanes: lanes.map((l) => l.task), flaky: step.flaky });
 }
@@ -193,6 +208,7 @@ async function verifyRun(c, step, fails) {
   if (r.status === 'red' && step.k === n && st.verify.results.length === 1) {
     const m = `the tip ${short(tip)} is red after landing ${lanes.map((l) => l.task).join(', ')} (${red3(r.failures || [])}): bisecting`;
     alert(root, engine, 'red', 'warn', m, { tip, tests: (r.failures || []).slice(0, 10) }, true);
+    visualAfter({ root, engine, st, lanes, tip, log }, 'red');
   }
   return {};
 }

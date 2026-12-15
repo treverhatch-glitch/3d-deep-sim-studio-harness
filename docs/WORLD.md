@@ -53,6 +53,11 @@ What the game side adds (the Unity template has it): `StudioNavExport.cs` (the b
   `longer` times longer, a narrowest gap that shrank under `minGap`, a share of the reached area lost.
 
 **FAIL** (always): a `must` goal no spawn can reach; a spawn or a must goal off walkable ground.
+**Reach gate** (at task done, harness/walkable-gate.mjs): every walkable node of the graph (triangle or cell an agent
+of the radius can stand on) must be reachable from a spawn. A cut-off region fails with its node ids (the first 20)
+and the share reached; an empty graph or no spawn on the graph fails too. The islands share above only warns, and
+not at all under its limit, so this gate is what catches a region cut off. `studio/game.json` `world.walkableGate:
+false` turns it off.
 **WARNING** (until `"strict": true`): a goal that is not a must and cannot be reached or is off the ground, islands over
 the limit, and everything from the comparison.
 

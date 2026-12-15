@@ -43,7 +43,8 @@ export const KEEP_FOREVER = Object.freeze(['rollups', 'annotations']);
 
 export const FAIL_CATEGORIES = Object.freeze(['lane_own', 'main_red', 'flaky', 'infra_vram', 'infra_testhost', 'infra_native',
   'infra_host', 'program_bug']);
-export const ANNOTATION_TAGS = Object.freeze(['external_infra', 'owner_override', 'root_cause', 'workaround', 'false_positive']);
+export const ANNOTATION_TAGS = Object.freeze(['external_infra', 'owner_override', 'root_cause', 'workaround', 'false_positive',
+  'auto_bless']);
 
 const quote = (c) => `"${c}"`;
 

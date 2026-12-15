@@ -1,7 +1,8 @@
 /**
  * harness/world-done.mjs — when the walkable gate runs by itself (docs/WORLD.md "When it runs"), besides by hand:
  *   at task done   for every level of studio/world.json whose paths the task changed and that names a nav file: a
- *                  failure refuses task done, warnings are printed (task.mjs calls walkableAtDone);
+ *                  failure refuses task done, warnings are printed (task.mjs calls walkableAtDone); done also needs
+ *                  every walkable node reachable (harness/walkable-gate.mjs; world.walkableGate false: off);
  *   at a playthrough's start   when the bridge's caps has `nav`: the harness asks the game for its walk map and
  *                  records each failure as a playthrough finding (filed at the run's end like any other).
  * No studio/world.json: neither runs.
@@ -11,6 +12,7 @@ import { emitEvent, REPO_ROOT } from './event.mjs';
 import { worldConfig, walkOnce, walkLines } from './world-walk.mjs';
 import { inLaneCopy, laneDiff } from './worktree.mjs';
 import { taskChanges, startedAt } from './done-check.mjs';
+import { reachGate } from './walkable-gate.mjs';
 
 const under = (f, paths) => paths.some((p) => f === p || f.startsWith(`${p}/`));
 
@@ -23,7 +25,10 @@ export function walkForFiles(files, { root = REPO_ROOT, by = 'task-done' } = {})
   const levels = cfg.levels.filter((l) => navOf(l) && changed.some((f) => under(f, l.paths) || f === navOf(l)));
   if (!levels.length) return null;
   const runs = levels.map((l) => walkOnce({ navFile: path.resolve(root, navOf(l)), level: l.name, root, fileTask: false, by }));
-  return { ok: runs.every((r) => r.code === 0), message: runs.flatMap(walkLines).join('\n'), runs };
+  // Done also needs every walkable node reachable from a spawn (harness/walkable-gate.mjs).
+  const reach = reachGate(root, levels.map((l, k) => ({ level: l.name, navFile: path.resolve(root, navOf(l)), radius: runs[k].radius })));
+  const message = [...runs.flatMap(walkLines), ...reach.lines].join('\n');
+  return { ok: runs.every((r) => r.code === 0) && reach.ok, message, runs, reach: reach.results };
 }
 
 /** task done's call: null = nothing blocks; else the refusal { error, message }. Never throws. */

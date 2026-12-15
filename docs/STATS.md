@@ -48,7 +48,7 @@ All commands read the local logbook only (no model calls, no network). `brief`, 
 
 `why <id>` tells the story of a train, a task or an agent in time order, at most 60 lines. Example: `npm run stats -- why train-0142`.
 
-`note` adds an append-only note. The tag is one of `external_infra`, `owner_override`, `root_cause`, `workaround`, `false_positive`; the text is at most 300 characters (longer is refused) and token-looking strings are removed. Example: `npm run stats -- note --on train:train-0142 --tag root_cause --by overseer "disk full on the test host"`.
+`note` adds an append-only note. The tag is one of `external_infra`, `owner_override`, `root_cause`, `workaround`, `false_positive` (and `auto_bless`, which the visual step writes); the text is at most 300 characters (longer is refused) and token-looking strings are removed. Example: `npm run stats -- note --on train:train-0142 --tag root_cause --by overseer "disk full on the test host"`.
 
 `handoff-pack` writes `brief.txt`, `rollups.json`, `meta.json`, `reds.json` and `annotations.json` (the newest 200 each for reds and notes) into a folder, with no raw session text. Example: `npm run stats -- handoff-pack --out out/stats-pack`.
 

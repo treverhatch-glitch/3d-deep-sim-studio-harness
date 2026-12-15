@@ -186,6 +186,43 @@ the oldest entry, taken as green because it was verified or landed under the ful
 | `maxUnverified` | 1-10 | 1 | Unverified landings a train may stack on. |
 | `revert` | `"auto"`, `"propose"` | `"auto"` | `auto`: the revert is checked, then put on the target. `propose` is record-only: the revert commit waits on a ref and the trains hold until `apply` or `clear`. An unreadable value means `auto`. |
 
+## Visual QA after landing
+
+Visual, layout and gameplay QA runs strictly after a landing, in the post-land window, never before it
+(harness/visual-post.mjs; a call with no landed commit is refused). The harness renders nothing: the studio's post-land
+capture step writes a capture report and the harness judges it.
+
+**The capture report** (`visual.report`, default `.studio/gates/{engine}-visual-capture.json`; `{engine}` is filled in):
+
+```json
+{ "commit": "<landed sha>", "tier": "full",
+  "presets": [ { "preset": "high", "frames": [{ "ms": 16.4 }, { "ms": 17.1 }], "drawCalls": { "max": 1800 },
+                 "textureVramMB": 910, "frameFiles": ["shots/high/hall.png"] } ] }
+```
+
+`frames[].ms` gives the p95 frame time exactly (nearest rank); without frames, `p95FrameMs` is read. `drawCalls` is a
+number or `{ "max" }` / `{ "p95" }` (max wins). `frameFiles` are relative to the report's folder. A report for another
+commit is not used. `presets` may also be an object keyed by preset name.
+
+**Budgets** (harness/visual-budgets.mjs) are judged only on a full (FullVisual) capture (`tier` "full"); any other tier
+is skipped and enforces nothing. `visual.budgets.<preset>` `{ "p95FrameMs", "drawCalls", "textureVramMB" }`, with
+`visual.budgets.default` for a preset that has none. It fails closed: no report, a budgeted preset or metric not
+measured, a value that is not a number, or a value over budget (a texture-memory spike names the preset, the measured
+value and the budget). A preset with no budget and no default is reported as unbudgeted (a warning).
+
+**Auto-bless.** A graphics lane (its task has a `lookRubricId`) whose look passed land-judge's judge (the results file
+of its after-land step: at least one view scored, every assert passed) makes its captured frames the preset's golden
+frames (`visual.goldenDir`, default `.studio/visual/golden/<preset>/`), only from a full capture within budget, and
+only when no other unverified landing touches that preset and its own post-land verdict is green. Until then the
+bless waits in `.studio/visual/bless-queue.json` (with copies of its frames) and is tried at each verdict; a red
+verdict drops what waits. A landing that lists no `presets` counts as touching every preset. Each golden is replaced
+by a copy and a rename, the one it replaces kept as `<frame>.prev`; `node harness/visual-post.mjs unbless <preset>`
+restores them. Every bless is a `visual.golden.blessed` event (meta: lane, preset, frames, rubric) and an annotation
+row on the lane (tag `auto_bless`).
+
+`studio/game.json` `visual`: `postLand` (default on; `false` turns the whole step off), `autoBless` (default on;
+`false` never blesses), `budgets`, `goldenDir`, `report`.
+
 ## The pre-land gate and its playthrough
 
 Before the land command runs, the train asks `preLandStep` (harness/two-phase.mjs) for the next stage of the pre-land
