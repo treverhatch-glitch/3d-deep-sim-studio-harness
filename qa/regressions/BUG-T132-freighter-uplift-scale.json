@@ -1,8 +1,0 @@
-{
-  "id": "BUG-T132",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/game/cargoStart.test.ts", "name": "T-132: a 747-8F uplifts more than a 757F from a full warehouse" },
-  "seed": 7,
-  "description": "Freighter uplift need was clamp(18 + floor(pax/8), 18, 48) and freighters carry pax 0, so a 747-8F took the same 18 units as a 757F. Now scales with the airframe's cargoHold.",
-  "fixed": true
-}

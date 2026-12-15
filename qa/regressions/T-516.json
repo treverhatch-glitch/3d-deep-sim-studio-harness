@@ -1,8 +1,0 @@
-{
-  "id": "T-516",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/game/roadLine.test.ts", "name": "a drag across five tiles lays five road tiles at the per-tile cost" },
-  "seed": 516,
-  "description": "Dragging the Access road tool laid only one tile: the apron paint drag stamped on press and ignored the move, and placeSingle refuses a second road while the first is a site. A drag now lays a straight run at the per-tile cost under the same placement rule.",
-  "fixed": true
-}

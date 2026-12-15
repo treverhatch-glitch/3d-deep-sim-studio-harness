@@ -1,8 +1,0 @@
-{
-  "id": "T-327",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/ui/hudDedupe.test.tsx", "name": "T-327: one speed cluster, one Airlines entry, no cash in the Money menu, no vitals pill" },
-  "seed": 1,
-  "description": "Career HUD showed speed controls twice, money twice, Airlines three times, a long vitals pill and an overflowing Field Lv pill.",
-  "fixed": true
-}

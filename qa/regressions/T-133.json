@@ -1,8 +1,0 @@
-{
-  "id": "T-133",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/game/cargoStart.test.ts", "name": "T-133: an uplift from an empty warehouse carries no freight" },
-  "seed": 11,
-  "description": "Empty warehouse still sent 6 phantom cargo units on a freighter uplift (cargoUnits = take > 0 ? take : 6).",
-  "fixed": true
-}

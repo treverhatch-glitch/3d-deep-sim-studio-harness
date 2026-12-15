@@ -1,8 +1,0 @@
-{
-  "id": "T-331",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/game/careerFirstArrival.test.ts", "name": "ticks the Land goal with its reward, a celebration and a camera beat" },
-  "seed": 7,
-  "description": "Career start: the first landing banner did not name the flight ('First arrival: <flight>').",
-  "fixed": true
-}

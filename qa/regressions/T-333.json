@@ -1,8 +1,0 @@
-{
-  "id": "T-333",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/ui/newGameCareerFirst.e2e.test.ts", "name": "shows the career card above the fold, before the Quick start dev kits" },
-  "seed": 1,
-  "description": "New Game sheet listed the career start as a small link after the dev kits; it is now the first, primary card and the dev kits are labelled Quick start.",
-  "fixed": true
-}

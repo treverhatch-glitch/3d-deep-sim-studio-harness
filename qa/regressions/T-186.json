@@ -1,8 +1,0 @@
-{
-  "id": "T-186",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/test/e2eCwd.test.ts", "name": "no e2e test spawns vite in the process working directory" },
-  "seed": 1,
-  "description": "e2e tests spawned vite with cwd: process.cwd() and served an empty page when run from the repo root",
-  "fixed": true
-}

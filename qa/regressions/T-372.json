@@ -1,8 +1,0 @@
-{
-  "id": "T-372",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/game/contractPacing.test.ts", "name": "eager signer at triple speed stays under six carriers, seed 23" },
-  "seed": 23,
-  "description": "contractPacing.test.ts timed out under load: three 5-minute sims in one test shared one 60 s timeout; now one test per seed",
-  "fixed": true
-}

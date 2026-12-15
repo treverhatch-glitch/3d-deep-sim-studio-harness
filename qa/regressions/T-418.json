@@ -1,8 +1,0 @@
-{
-  "id": "T-418",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/tests/sim/replayGuard.test.ts", "name": "T-418: a tick that calls Math.random makes the replay throw" },
-  "seed": 1,
-  "description": "BUG-SEED-001: a helper on the tick path used Math.random/Date.now and replays drifted. play() in tools/replay now throws on either inside a tick (wallNow timestamps allowed: stored, never read back).",
-  "fixed": true
-}

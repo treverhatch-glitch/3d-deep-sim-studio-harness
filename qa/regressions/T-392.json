@@ -1,8 +1,0 @@
-{
-  "id": "T-392",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/game/autoPause.test.ts", "name": "declining a contract letter from the phone resumes the clock" },
-  "seed": 31,
-  "description": "A contract letter or emergency ask auto-paused the clock and answering it from the phone left the game paused.",
-  "fixed": true
-}

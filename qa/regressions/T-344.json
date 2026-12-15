@@ -1,8 +1,0 @@
-{
-  "id": "T-344",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/ui/phone/phoneLayout.test.ts", "name": "cards and their action rows are not squeezed by the scrolling page" },
-  "seed": 344,
-  "description": "Phone contract/message cards shrank inside the scrolling flex page and clipped their Accept/Sign/Decline buttons",
-  "fixed": true
-}

@@ -1,8 +1,0 @@
-{
-  "id": "T-391",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/ui/phone/phoneLayout.test.ts", "name": "open phone in the left dock is not capped to a ~120px window" },
-  "seed": 391,
-  "description": "The embedded open phone was capped at max-height 42% of the left dock and regions.css set .phone-actions to position: relative (undoing sticky), so the contract card showed ~120px and Sign scrolled out of view",
-  "fixed": true
-}

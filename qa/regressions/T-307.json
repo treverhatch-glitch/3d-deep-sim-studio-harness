@@ -1,8 +1,0 @@
-{
-  "id": "T-307",
-  "kind": "test",
-  "test": { "file": "game/hatchfield/src/game/runwayCapacity.test.ts", "name": "starts every field from the same seed for T-307" },
-  "seed": 20817,
-  "description": "runwayCapacity.test.ts field() called beginNew('easy') unseeded, drawing OS randomness, so the exact movement counts flaked",
-  "fixed": true
-}
