@@ -47,10 +47,10 @@ export async function housekeepingPasses(opts, now, why, sample = null) {
 }
 
 /** The start gate for one launch: null when it may start, else { reason, stop } (stop: auto-start is off, so stop the pass). */
-export function launchGate({ role, vx, kind, lr, tool, agent, now, st }) {
+export function launchGate({ role, vx, kind, lr, tool, agent, now, st, task = null }) {
   const gateTool = vx ? 'vertex' : kind === 'api' ? apiTool(lr.tool || tool) : lr.tool || tool;
   const pool = poolNames().names.includes(agent);
-  const gate = startGate({ role, tool: gateTool, caller: 'supervisor', byHand: false, pool, now, rows: st });
+  const gate = startGate({ role, tool: gateTool, caller: 'supervisor', byHand: false, pool, now, rows: st, task });
   return gate.allow ? null : { reason: gate.reasons[0], stop: gate.reasons[0] === AUTOSTART_OFF };
 }
 

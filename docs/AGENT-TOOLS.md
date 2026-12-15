@@ -324,6 +324,39 @@ npm run budget -- clear vertex --by opus-1 --why "Hatch: measure only"
   Producer or Director session only with `STUDIO_PRODUCER_APPROVES=protected`; never a worker or a lane copy. Setting a budget is not
   an owner-only act.
 
+### The spend breaker: rolling caps for unattended runs (`harness/spend-breaker.mjs`)
+
+A budget above is a total a person sets and lifts; the breaker is a rolling cap that needs nobody. Set it in `studio/game.json`:
+
+```json
+"budget": { "hourlyUsdCap": 5, "dailyUsdCap": 60, "hourlyTokenCap": 0, "dailyTokenCap": 0, "softCapRatio": 0.8, "criticalRoles": [] }
+```
+
+- Before every session start the start gate (`harness/start-gate.mjs`) asks it. It sums the last hour's and the last 24 hours' spend:
+  the stats logbook's `sessions.cost_usd` (and `total_tokens` for the token caps), or this section's own records when they hold more
+  (session ends not yet in the logbook, Vertex's live log). A cap of 0 or none leaves that window uncapped.
+- Under `softCapRatio` (0.8): normal. From there to 99%: a routine start moves to the cheapest model proven in its task's
+  `(task_tier, engine)` bucket (`harness/model-score.mjs`, below), else the policy's cheapest tier; a critical start keeps its route.
+- At 100%: new non-critical starts are refused with the reason; running sessions finish. One `budget.breaker` event with
+  `meta.alert: "budget_breaker"` (and one Studio Status line) per breach, kept in `.studio/spend-breaker.json`; repeated checks send
+  nothing more. When the window falls back under the cap starts resume by themselves (a `budget.breaker` event says so).
+- Critical: a P0 task, a fix the train filed, or a role listed in `criticalRoles`. A start by hand is never refused by the breaker;
+  its gate result carries the breaker's state.
+- Caps set but no session in reach has a cost: the breaker stays normal with `MISSING TELEMETRY` and warns once a day. Missing cost
+  is never read as $0.
+- `"budget": { "breaker": false }` turns it off.
+
+### Data-driven model routing (`harness/model-score.mjs`)
+
+Cheap-first routing (`studio/policy.json` "routing", `harness/routing.mjs`) refines a routine task's first round with 14 days of the
+logbook: per `(task_tier, engine)` bucket and model, the share of judged lanes that landed and the dollars per landed size point (per
+landed lane when size points are missing). A landed lane and a proven no-op (0 changed files and the no-op close the done check
+accepted) are successes; a dropped lane counts against its model only with a `lane_own` red; other reds, deferred lanes and a claim
+that expired while its lane was queued for a train are neutral. A model with no cost row has cost NULL (`MISSING TELEMETRY`) and is
+ranked by land share only. A model qualifies in a bucket at >= 75% landed over 5+ lanes; the cheapest qualified model the policy lists
+starts the task, else the tier default stands. The pick and its reason are in the `model.routed` event's `meta.dataDriven`.
+`npm run autonomy -- routing` prints the table; `"routing": { "dataDriven": false }` in `studio/policy.json` turns it off.
+
 ## How an owner adds a provider: Vertex, DeepSeek, NIM, OpenRouter… (`studio/tools.json`, 2.79.1)
 
 Any provider with a coding agent the owner trusts becomes a harness tool by an entry in `studio/tools.json`. A registered tool is

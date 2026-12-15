@@ -2550,7 +2550,7 @@ export function startAgent(opts, { detach = false } = {}) {
   // The start gate (harness/start-gate.mjs), before any lock or spawn: every caller of startAgent passes it. It judges the
   // tool and model the session would really run on, so it comes after routing, and after the refusals that say who may
   // start what (a start that could never run, the Director, a frozen clone, the Producer's hiring limit and its question).
-  { const gate = startGate({ role, tool, model, caller: opts.by || 'launcher', byHand: Boolean(opts.byHand) || STARTED_BY_HAND, pool: poolNames().names.includes(agent), overBudget: Boolean(opts.overBudget), why: opts.why || '' }); if (!gate.allow) return { ok: false, skipped: true, gate: gate.reasons, message: `Not started: ${gate.reasons.join('; ')}.` }; }
+  { const gate = startGate({ role, tool, model, caller: opts.by || 'launcher', byHand: Boolean(opts.byHand) || STARTED_BY_HAND, pool: poolNames().names.includes(agent), overBudget: Boolean(opts.overBudget), why: opts.why || '', task: opts.task || null }); if (!gate.allow) return { ok: false, skipped: true, gate: gate.reasons, message: `Not started: ${gate.reasons.join('; ')}.` }; if (gate.model) model = gate.model; }
   if (opts.next && !opts.task) opts = { ...opts, task: nextFor({ role }, parseNextQueue()).task?.id || null };
   if (detach) {
     // A supervisor process of its own, so the agent outlives this command (the supervisor and the watcher use this).

@@ -14,6 +14,7 @@ import { emitEvent } from './event.mjs';
 import { autostartOn, AUTOSTART_OFF } from './mode.mjs';
 import { budgetStatus, exhaustedUntil, readBudget } from './budget.mjs';
 import { readWinddown, winddownOver, winddownPct, usageFigure } from './winddown.mjs';
+import { breakerVerdict } from './spend-breaker.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
 export const WINDDOWN_DEFAULT_PCT = 90;
@@ -29,12 +30,18 @@ const pctOf = (rows, tool) => {
 
 export function startGate({
   role = '', tool = '', model = '', caller = '', byHand = false, pool = false, now = Date.now(), env = process.env,
-  rows = null, overBudget = false, why = '', deps = {},
+  rows = null, overBudget = false, why = '', task = null, deps = {},
 } = {}) {
-  const d = { autostartOn, readWinddown, budgetStatus, exhaustedUntil, ...deps };
+  const d = { autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict, ...deps };
   const reasons = [];
   if (!byHand && !d.autostartOn()) reasons.push(AUTOSTART_OFF);
-  if (pool) return { allow: reasons.length === 0, reasons };
+  // The spend breaker (spend-breaker.mjs) holds pool and plan starts alike: at its hard cap a non-critical start is
+  // denied; under its soft cap `model` is the one a routine start uses; `breaker` tells a start by hand the state.
+  let br = null;
+  try { br = d.spendBreaker({ task, role, byHand, now }); } catch { br = null; /* a breaker that cannot read lets starts by */ }
+  if (br?.deny) reasons.push(`the spend breaker is paused (${br.reason}): only critical work starts until the window clears`);
+  const extra = { ...(br?.model ? { model: br.model } : {}), ...(br && br.action !== 'normal' ? { breaker: br } : {}) };
+  if (pool) return { allow: reasons.length === 0, reasons, ...extra };
   const st = (rows ||= d.budgetStatus(now));
   if (!byHand) {
     const wd = d.readWinddown();
@@ -65,7 +72,7 @@ export function startGate({
       meta: { role, tool: t, model, why: String(why).slice(0, 300) },
     });
   }
-  return { allow, reasons };
+  return { allow, reasons, ...extra };
 }
 
 /**

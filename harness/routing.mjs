@@ -11,11 +11,12 @@
  *    npm run autonomy -- routing [--days 14] [--json]
  */
 import crypto from 'node:crypto';
-import { readRecentEvents } from './event.mjs';
+import { readRecentEvents, REPO_ROOT } from './event.mjs';
 import { tierOf, escalationFor } from './model-tiers.mjs';
 import { readPolicy } from './policy-rules.mjs';
 import { tsMs as ts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
+import { refineRoute, readModelScores, scoreLines } from './model-score.mjs';
 
 export const TIER_ORDER = ['cheap', 'mid', 'top'];
 export const HOLDOUT_NOTE = 'off (0): the owner deferred it until API credit is available, so cheap-first is not compared with the default tier on the same kind of task';
@@ -60,7 +61,7 @@ export function cheapFirstMatch(rp, { type = '', track = '', role = '' } = {}) {
  * The route for a session about to start on `task` ({ id, type, track, role }), or null (no routing applies).
  * { task, type, matched, arm, tier, model, failed, why } — model null means the launcher keeps its default.
  */
-export function routeFor(task, { policy, events = readRecentEvents(20000), env = process.env } = {}) {
+export function routeFor(task, { policy, events = readRecentEvents(20000), env = process.env, scores = null } = {}) {
   if (!task?.id) return null;
   const rp = routingPolicy(policy);
   if (!rp.on) return null;
@@ -83,7 +84,9 @@ export function routeFor(task, { policy, events = readRecentEvents(20000), env =
   if (prev && Number(prev.meta?.failed || 0) === failed && prev.meta?.model && avail.some((t) => models[t] === prev.meta.model)) return { ...base, arm: 'cheap-first', tier: prev.meta.tier, model: prev.meta.model, failed, sticky: true, why: `it started on ${prev.meta.model}; no red round since` };
   const idx = Math.min(avail.length - 1, failed);
   const tier = avail[idx];
-  return { ...base, arm: 'cheap-first', tier, model: models[tier], failed, why: failed ? `${failed} red round(s): one tier up each, from ${avail[0]} to ${tier}` : `cheap-first (${matched}): the cheapest listed tier` };
+  const route = { ...base, arm: 'cheap-first', tier, model: models[tier], failed, why: failed ? `${failed} red round(s): one tier up each, from ${avail[0]} to ${tier}` : `cheap-first (${matched}): the cheapest listed tier` };
+  // W4: a routine first round moves to the cheapest model proven in the task's (task_tier, engine) bucket (model-score.mjs).
+  return refineRoute(route, { policy, rp, task, scores });
 }
 
 /**
@@ -94,7 +97,10 @@ export function launchRoute(task, { events = null, env = process.env, root = und
   try {
     const policy = readPolicy(root ? { root } : {});
     if (!policy.counts || !policy.effective?.routing?.cheapFirst?.length) return null;
-    return routeFor(task, { policy, events: events || readRecentEvents(20000), env });
+    const evs = events || readRecentEvents(20000);
+    let scores = null;
+    try { scores = readModelScores(root || REPO_ROOT, { events: evs }); } catch { /* unproven: today's route */ }
+    return routeFor(task, { policy, events: evs, env, scores });
   } catch { return null; }
 }
 
@@ -140,12 +146,15 @@ export function routingStats(events, { now = Date.now(), days = 14, typeOfTask =
   return { days, holdout, note: holdout > 0 ? `${Math.round(holdout * 100)}% of matching tasks go to the default tier (seeded by the task id)` : HOLDOUT_NOTE, rows: out };
 }
 
-/** The CLI text for `npm run autonomy -- routing`. */
-export function routingText(stats, rp) {
+const scoresOrNull = () => { try { return readModelScores(REPO_ROOT, { events: readRecentEvents(20000) }); } catch { return null; } };
+
+/** The CLI text for `npm run autonomy -- routing`, with the per-bucket model scores (W4). */
+export function routingText(stats, rp, scores = scoresOrNull()) {
   const L = [rp.on ? `Cheap-first routing: on for ${rp.cheapFirst.join(', ')} (studio/policy.json "routing"); tiers ${TIER_ORDER.filter((t) => rp.tiers?.[t]).map((t) => `${t} ${rp.tiers[t]}`).join(', ') || 'none listed'}; only models the policy lists.` : `Cheap-first routing: off (${rp.why}).`];
   L.push(`Holdout: ${stats.note}.`);
   L.push(`Per task type and tier, ${stats.days} days of session ends that name their task:`);
   if (!stats.rows.length) L.push('  no session end names a task yet.');
   for (const r of stats.rows) L.push(`  ${r.type} · ${r.tier}: ${r.sessions} session(s) on ${r.tasks} task(s), ${r.landed} landed (success ${r.successRate === null ? '-' : `${Math.round(r.successRate * 100)}%`}), ${r.tokensPerLanded === null ? 'no landing yet' : `${r.tokensPerLanded.toLocaleString()} tokens per landed change`}.`);
+  L.push(...scoreLines(scores));
   return L.join('\n');
 }

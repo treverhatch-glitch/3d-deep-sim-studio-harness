@@ -770,7 +770,7 @@ export async function supervise(opts, state, now = Date.now()) {
       continue;
     }
     // The start gate (start-gate.mjs), before the launch lock: a start it denies is skipped here.
-    const gs = launchGate({ role: g.role, vx, kind, lr, tool, agent, now, st });
+    const gs = launchGate({ role: g.role, vx, kind, lr, tool, agent, now, st, task: g.tasks[0] });
     if (gs) { why.push(`${taskId}: not started: ${gs.reason}`); if (gs.stop) break; continue; }
     const { claim: claimLaunch } = await import('./lock.mjs');
     const launch = claimLaunch(`launch:${taskId}`, agent, Number(process.env.STUDIO_LAUNCH_LOCK_SEC || 120));
