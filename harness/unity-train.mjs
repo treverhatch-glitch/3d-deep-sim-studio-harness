@@ -15,6 +15,7 @@ import fs from 'node:fs'; import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runLimitedSync } from './run-limited.mjs';
+import { hangStep } from './land-hang.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { asCaller, logDecision } from './decisions-log.mjs';
@@ -57,7 +58,7 @@ import { readHolds, setHold, stackOf, stackLine, releaseFrozenPaths } from './ta
 import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
-import { twoPhaseOf, twoPhaseTick, preLandEnv, recordLanding, readState as twoPhaseState, twoPhaseLine } from './two-phase.mjs';
+import { twoPhaseOf, twoPhaseTick, preLandEnv, recordLanding, readState as twoPhaseState, twoPhaseLine, preLandStep, runPlaythrough } from './two-phase.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP, sameTree, stepInput, redWaitMin } from './engine-steps.mjs';
 import { queueCompileOn, doorCombined, compileCached, compiledGreen, noteCompiled, recheckStart, queueCompileLine, doorTests, proveDoor, doorMissed, crowdedFiles, crowdedSay, queueTestsLines, queueTestsMode } from './queue-compile.mjs';
@@ -1308,7 +1309,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const update = stageUpdate(update0);
   // 2.93: where the train's time went, in ms: compile, rules, wait (for the machine before a land run), land (the runs themselves).
   const t0 = Date.now();
-  const spent = { compile: 0, rules: 0, wait: 0, land: 0 };
+  const spent = { compile: 0, rules: 0, wait: 0, land: 0, playthrough: 0 };
   let landRuns = 0;
   // 3.41 (b) STUDIO_GUILTY_LANE: a lane leaves on a run's proof only (docs/ENGINE-RED.md); blameN goes on the done event.
   const guiltyOn = guiltyLaneOn(env);
@@ -1758,6 +1759,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   // compileOff: the land script showed it does not honour that, so this train stops asking.
   let compileOff = false;
   const compiledGroups = new Set();
+  const playedGroups = new Set();
   const compiledLanes = new Set();
   res.compileRuns = 0;
   // 2.94: the check ahead (harness/rules-ahead.mjs): started once per train, settled when the land run answers.
@@ -1822,6 +1824,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   };
   // A land killed from outside is tried once more after STUDIO_ENGINE_KILLED_RETRY_SEC (60 s).
   let killedRetried = false;
+  let hungRetried = false;
   const killedWaitMs = Math.max(0, num(env.STUDIO_ENGINE_KILLED_RETRY_SEC, 60)) * 1000;
 
   /** 2.96: the kept full rules pass of `group` merged on `tip` (with the lanes' own input folders), or null. */
@@ -1862,6 +1865,59 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
    */
   let targetChecked = false;
   const timeoutRetried = new Set();
+  /**
+   * The playthrough stage of the pre-land gate for `group` on `tip`. Red: the lanes it names (one lane alone is its own red;
+   * several lanes that it does not tell apart are each played alone on the target) are handed back by name, never a halving
+   * search. { dropped: true, why } | { stage } (the record of a pass) | {} (no verdict: the land run goes on).
+   */
+  const playGate0 = async (group, tip, { merged = null } = {}) => {
+    const tasks = group.map((l) => l.task);
+    const play1 = (lanesOf, name) => {
+      // Always the lanes merged on the target (what would land), on a ref of its own that is removed after the run.
+      const c = lanesOf === group && merged ? { head: merged } : chainOnTarget(repo, tip, lanesOf, id, engine, { union });
+      if (!c.head || c.error) return { status: 'error', why: c.error || 'the lanes do not merge', failures: [], redLanes: [], seconds: 0 };
+      const made = `${UNITY_REF_PREFIX}${id}-play-${name}`;
+      if (git(repo, 'update-ref', `refs/heads/${made}`, c.head).status !== 0) return { status: 'error', why: `could not make the ref ${made}`, failures: [], redLanes: [], seconds: 0 };
+      // {dir} in the command: a throwaway checkout of that commit (the rules check's kind, with its sparse paths), removed after.
+      const wantDir = /\{dir\}/.test(String(s.cfg.preLand?.playthrough?.command || ''));
+      const dir = wantDir ? path.join(root, '.studio', 'tmp', `playthrough-${id}-${name}`) : '';
+      try {
+        if (wantDir) {
+          fs.mkdirSync(path.dirname(dir), { recursive: true });
+          removeCheckout(repo, dir);
+          const co = rulesCheckout({ repo, sha: c.head, dir, cfg: rcfg || {}, env });
+          if (!co.ok) return { status: 'error', why: `could not check ${short(c.head)} out for the playthrough: ${co.why}`, failures: [], redLanes: [], seconds: 0 };
+        }
+        return (deps.playthrough || runPlaythrough)({ cfg: s.cfg, branch: made, target, folder: s.folder || repo, dir: dir.split(path.sep).join('/'), cwd: s.cfg.cwd ? path.resolve(root, s.cfg.cwd) : (s.folder || repo), lanes: lanesOf.map((l) => l.task), env, run: runLimitedSync });
+      } finally { if (wantDir) removeCheckout(repo, dir); git(repo, 'update-ref', '-d', `refs/heads/${made}`); }
+    };
+    update({ stage: 'playthrough', now: `pre-land playthrough: ${tasks.join(', ')}` });
+    const p0 = Date.now();
+    const first = await play1(group, 'batch');
+    const say = (status, msg, meta = {}) => ev('playthrough', id, msg, { agent: by, status, ...(status === 'blocked' ? { to: 'producer' } : {}), meta: { status: first.status, seconds: first.seconds, lanes: tasks, ...meta } });
+    if (first.status === 'pass') { log(`[unity-train] ${id}: pre-land playthrough of ${tasks.join(', ')}: green in ${first.seconds} s`); say('ok', `pre-land playthrough of ${tasks.join(', ')}: green in ${first.seconds} s; the land run starts now`); return { stage: { name: 'playthrough', status: 'pass', seconds: first.seconds } }; }
+    if (first.status !== 'red') { log(`[unity-train] ${id}: pre-land playthrough of ${tasks.join(', ')} gave no verdict (${first.status}: ${String(first.why).split('\n')[0]}); the land run goes on`); say('warn', `pre-land playthrough of ${tasks.join(', ')}: no verdict (${first.status}: ${String(first.why).split('\n')[0].slice(0, 200)}); the land run goes on without it`); return {}; }
+    const done = [{ stage: 'playthrough', status: 'red', redLanes: first.redLanes }];
+    let st = preLandStep({ cfg: s.cfg, done, lanes: tasks });
+    const alone = {};
+    if (st.step === 'each') {
+      for (const l of group) { update({ stage: 'playthrough', now: `pre-land playthrough of ${l.task} alone (the batch's was red)` }); alone[l.task] = await play1([l], String(l.task).replace(/[^A-Za-z0-9._-]/g, '_')); }
+      done[0] = { ...done[0], each: true, redLanes: group.filter((l) => alone[l.task].status === 'red').map((l) => l.task) };
+      st = preLandStep({ cfg: s.cfg, done, lanes: tasks });
+    }
+    if (st.step !== 'eject') { log(`[unity-train] ${id}: pre-land playthrough of ${tasks.join(', ')} is red, but no lane is red alone: the land run judges the batch`); say('warn', `pre-land playthrough of ${tasks.join(', ')}: red together, no lane red alone; the land run judges the batch`, { failures: first.failures }); return {}; }
+    const out = group.filter((l) => st.lanes.includes(l.task));
+    for (const l of out) {
+      const mine = alone[l.task] || first;
+      const tests = mine.failures.length ? mine.failures : first.failures;
+      drop(l, `refused before the land run: the pre-land playthrough (engines.${engine}.preLand.playthrough) is red with ${l.branch} on ${target} at ${short(tip)}${tests.length ? `: ${tests.slice(0, 5).join(', ')}` : ''}.\n${String(mine.why || '').split('\n').slice(-6).map((x) => `  ${x}`).join('\n')}\nFix it on the branch and queue it again.`, { cause: 'playthrough', evidence: { tests } });
+    }
+    const why = `the pre-land playthrough is red: ${out.map((l) => l.task).join(', ')} handed back by name in ${Math.round((Date.now() - p0) / 1000)} s${tasks.length > out.length ? `; ${tasks.filter((t) => !st.lanes.includes(t)).join(', ')} go on` : ''}`;
+    log(`[unity-train] ${id}: ${why}`);
+    say('blocked', why, { ejected: out.map((l) => l.task), failures: first.failures, byName: true });
+    return { dropped: true, why };
+  };
+  const playGate = async (...a) => { const p0 = Date.now(); try { return await playGate0(...a); } finally { spent.playthrough += Date.now() - p0; } };
   const landGroup = async (group, what, opts = {}) => {
     fresh(opts.full ? 'the full run' : `the ${what}`);
     const retries = Math.max(0, num(env.STUDIO_UNITY_TRAIN_RETRIES ?? s.cfg.trainRetries, 2));
@@ -2037,6 +2093,14 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         // answers with an error or not-run code, does not honour STUDIO_LAND_ONLY.
         let decided = null;
         let stagesBefore = [];
+        // The pre-land gate's first stage (two-phase.mjs preLandStep): the playthrough of the batch as it would land, about two
+        // minutes, before any long stage. A lane it convicts is handed back now and the round starts again with the lanes left.
+        if (!noLand && !rt && !verified && !fullWhy && a === 0 && !dryRun && !playedGroups.has(gkey) && preLandStep({ cfg: s.cfg, done: [], lanes: group.map((l) => l.task) }).stage === 'playthrough') {
+          const pt = await playGate(group, tip, { merged });
+          if (pt.dropped) return { status: 'rules-dropped', ok: false, why: pt.why, failures: [] };
+          if (pt.stage) stagesBefore = [pt.stage];
+          playedGroups.add(gkey);
+        }
         // 3.1: a group whose tree on this tip compiled green with the same land command before (any train) is not compiled again.
         const cfKey = `land:${s.cfg.land}`;
         const cfTree = compileOn && queueCompileOn(s.cfg) && !alone && !rt && !verified ? (() => { const c = merged ? { head: merged } : chainOnTarget(repo, tip, group, id, engine, { union }); return c.head ? out(git(repo, 'rev-parse', `${c.head}^{tree}`)) : ''; })() : '';
@@ -2068,7 +2132,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           } else if (rc.status === 'pass') {
             compiledGroups.add(gkey); for (const l of group) compiledLanes.add(l.task);
             if (cfTree) noteCompiled(root, engine, { tree: cfTree, command: cfKey, status: 'pass', tasks: group.map((l) => l.task), target: tip, by: `train ${id}` });
-            stagesBefore = [{ name: 'compile', status: 'pass', seconds: secs }];
+            stagesBefore = [...stagesBefore, { name: 'compile', status: 'pass', seconds: secs }];
             ev('compile', id, `compile check of ${gkey}: passed in ${secs} s; the land run starts now${fullWhy ? ' (the daily full run)' : ''}`, { agent: by, status: 'ok', meta: { status: 'pass', seconds: secs, lanes: group.map((l) => l.task), ...(fullWhy ? { full: true } : {}) } });
             update({ stage: 'land', now: `compile check passed in ${secs} s; ${runText} starts now: ${group.map((l) => l.task).join(', ')}` });
           } else if (rc.status === 'red' || rc.status === 'conflict') {
@@ -2128,6 +2192,17 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           continue;
         }
         if (r.compileOnly) break;
+        // The machine's failures (land-hang.mjs: a hung run the train's own watcher ended, the graphics device, a native crash):
+        // once more at once, no wait; a second one stops here, labelled infrastructure. Never a lane's red.
+        const hs = hangStep({ kind: r.status === 'not-run' ? r.infra?.kind : null, retried: hungRetried });
+        if (hs.step === 'retry') {
+          hungRetried = true;
+          log(`[unity-train] ${id}: ${hs.why} (${String(r.why || '').slice(0, 200)})`);
+          ev('infra_retry', id, `the land of ${gkey} did not run (${r.infra.kind}: ${String(r.infra?.text || '').slice(0, 160)}): one more run now; nobody is blamed`, { agent: by, to: 'producer', status: 'warn', meta: { lanes: group.map((l) => l.task), kind: r.infra.kind } });
+          a -= 1;
+          continue;
+        }
+        if (hs.step === 'stop') { r = { ...r, infra: { ...r.infra, label: hs.label } }; log(`[unity-train] ${id}: ${hs.why}`); break; }
         if ((r.status !== 'refused' && r.status !== 'not-run') || a >= retries) break;
         log(`[unity-train] ${id}: the land command ${r.status === 'not-run' ? 'did not run' : 'refused'} (${r.why}); nobody is blamed; trying again in ${Math.round(retryMs / 1000)} s (${a + 1} of ${retries} retries)`);
         update({ stage: 'waiting', now: `waiting after a refusal (${r.why.slice(0, 120)})` });
@@ -2261,7 +2336,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     held = r.status;
     if (r.status === 'refused') res.refused = { at: new Date().toISOString(), why: r.why };
     // An infrastructure abort: not run, not red; the branches wait for the next train.
-    if (r.status === 'not-run') res.notRun = { at: new Date().toISOString(), why: r.why, kind: r.infra?.kind || null };
+    if (r.status === 'not-run') res.notRun = { at: new Date().toISOString(), why: r.why, kind: r.infra?.kind || null, ...(r.infra?.label ? { label: r.infra.label } : {}) };
     res.ok = false;
     // Killed twice from outside, or cancelled by a person: nobody is blamed, the branches stay queued.
     if (r.status === 'killed') res.killed = { at: new Date().toISOString(), why: r.why };
@@ -2758,7 +2833,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     if (!dryRun) staleDecision(root, engine, id, 'the train ended without it');
     res.message = res.message || summary(res);
     const one = (x) => Math.round(x / 6000) / 10;
-    const minutes = { total: one(Date.now() - t0), compile: one(spent.compile), rules: one(spent.rules), wait: one(spent.wait), land: one(spent.land) };
+    const minutes = { total: one(Date.now() - t0), compile: one(spent.compile), rules: one(spent.rules), wait: one(spent.wait), land: one(spent.land), ...(spent.playthrough ? { playthrough: one(spent.playthrough) } : {}) };
     try { writeJson(lastFile(root, engine), { ...res, minutes, landRuns, by, at: new Date().toISOString() }); } catch {}
     ranker?.rankEnd(root, { id, ev: (t, i, m, x) => ev(t, i, m, { agent: by, ...x }) }); ev('done', id, res.message, { agent: by, status: res.landed.length ? 'ok' : 'warn', meta: { landed: res.landed, dropped: res.dropped.map((d) => d.task), deferred: res.deferred.map((d) => d.task), runs: res.runs, minutes, landRuns, refused: Boolean(res.refused), notRun: Boolean(res.notRun), ...(res.killed ? { killed: true } : {}), ...(res.cancelled ? { cancelled: true } : {}), ...(res.compileRuns ? { compileRuns: res.compileRuns } : {}), ...(res.fullLand ? { fullLand: res.fullLand } : {}), ...(res.fullRedOnTarget ? { fullRedOnTarget: res.fullRedOnTarget } : {}), ...(res.playUnmatched ? { playUnmatched: res.playUnmatched } : {}), ...(res.waitTarget ? { waitTarget: res.waitTarget.tests } : {}), ...(guiltyOn ? { blame: blameN } : {}) } });
     return res;

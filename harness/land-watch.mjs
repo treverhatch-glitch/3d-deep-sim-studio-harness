@@ -20,6 +20,7 @@ import { emitEvent, readRecentEvents } from './event.mjs';
 import { fixtureOf } from './rules-times.mjs';
 import { testOwners } from './engine-rules.mjs';
 import { flakyMatcher } from './engine-flakes.mjs';
+import { hangOf, hangStart, hangLook } from './land-hang.mjs';
 
 export const stateFileOf = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-land-watch.json`);
 const re = (s) => { try { return typeof s === 'string' && s ? new RegExp(s) : null; } catch { return null; } };
@@ -98,8 +99,10 @@ export function watchOf(cfg, base, state = '', storm = null, { first = null, ear
   const stuck = (Array.isArray(cfg.stuck) ? cfg.stuck : []).filter((s) => re(s?.line) && pos(s.maxMin)).map((s) => ({ line: s.line, maxMin: pos(s.maxMin) }));
   const test = re(cfg.test) ? cfg.test : '';
   const fail = (storm || first || early) && re(cfg.fail) ? cfg.fail : '';
-  if (!test && !stuck.length && !fail) return null;
-  return { log: path.resolve(base, cfg.log.trim()), test, testMaxMin: test ? pos(cfg.testMaxMin) : 0, stuck, everySec: pos(cfg.everySec) || 30, state, ...(fail ? { fail, pass: re(cfg.pass) ? cfg.pass : '', ...(storm ? { storm: { fails: storm.fails, withinMin: storm.withinMin } } : {}), ...(early ? { early } : {}), ...(first ? { first } : {}) } : {}), ...(speed ? { speed: { n: speed.n, slip: speed.slip } } : {}) };
+  // The hang rules (land-hang.mjs) where play.watch.progress is set; they need no test or stuck regex.
+  const hang = cfg.progress && typeof cfg.progress === 'object' && !Array.isArray(cfg.progress) ? hangOf(cfg) : null;
+  if (!test && !stuck.length && !fail && !hang) return null;
+  return { log: path.resolve(base, cfg.log.trim()), test, testMaxMin: test ? pos(cfg.testMaxMin) : 0, stuck, everySec: pos(cfg.everySec) || 30, state, hang, ...(fail ? { fail, pass: re(cfg.pass) ? cfg.pass : '', ...(storm ? { storm: { fails: storm.fails, withinMin: storm.withinMin } } : {}), ...(early ? { early } : {}), ...(first ? { first } : {}) } : {}), ...(speed ? { speed: { n: speed.n, slip: speed.slip } } : {}) };
 }
 
 /** The one rule (storm, early): `fails` counted failures, inside withinMin of the first look when it is set, end the run. */
@@ -133,6 +136,7 @@ export function startLook(w, t0 = Date.now()) {
   // A log that was there before the run is read from where it ended then.
   const before = new Map(resultFiles([w.log], { maxFiles: 50 }).filter((f) => f.mtimeMs < t0).map((f) => [f.file, f.size]));
   let file = null; let off = 0; let carry = ''; let dec = null; let cur = null; let last = '';
+  let hang = hangStart(t0); // the stall and no-progress rules (land-hang.mjs), at every look
   const reset = (at = 0) => { off = at; carry = ''; dec = new StringDecoder('utf8'); cur = null; for (const r of rules) Object.assign(r, { tok: null, first: 0, seen: 0, line: '' }); };
   const onLine = (line, now) => {
     if (!line.trim()) return;
@@ -150,25 +154,35 @@ export function startLook(w, t0 = Date.now()) {
     }
   };
   const hit = (rule, ms, line) => ({ test: cur?.test || '', rule, minutes: Math.round(ms / 600) / 100, lastLine: String(line).slice(0, 200) });
+  // The hang rules: the bytes and (with a pattern) the text added at this look; the hit in the same shape as the rules above.
+  const hangAt = (now, added, text) => {
+    if (!w.hang) return null;
+    const r = hangLook(hang, { now, added, text }, { ...w.hang, scale: fast ? w.speed?.n : 1 });
+    hang = r.state;
+    return r.hit ? { ...hit(r.hit.rule, r.hit.minutes * 60000, last), why: r.hit.why } : null;
+  };
   return {
     look(now = Date.now()) {
       const f = resultFiles([w.log], { sinceMs: t0, maxFiles: 1 })[0];
       if (!f) return null;
       if (f.file !== file) { file = f.file; first = first || now; reset(Math.min(before.get(f.file) ?? 0, f.size)); }
       if (f.size < off) reset();
-      if (f.size === off) return null;
+      if (f.size === off) return hangAt(now, 0, '');
+      let got = 0; let text = '';
       const fd = fs.openSync(f.file, 'r');
       try {
         const b = Buffer.alloc(4 * 1024 * 1024);
         while (off < f.size) {
           const n = fs.readSync(fd, b, 0, Math.min(b.length, f.size - off), off);
           if (n <= 0) break;
-          off += n;
+          off += n; got += n;
           const lines = (carry + dec.write(b.subarray(0, n))).split(/\r?\n/);
           carry = lines.pop().slice(-65536);
+          if (w.hang?.pattern) text += lines.join('\n') + '\n';
           for (const l of lines) onLine(l, now);
         }
       } finally { fs.closeSync(fd); }
+      const hung = hangAt(now, got, text);
       if (w.state && cur) writeJsonQuiet(w.state, { test: cur.test, since: cur.since, at: now });
       const c = counted();
       const ends = endsRun(w.storm, failed.size, now - first) ? { ...hit('storm', now - first, last), fails: failed.size, tests: [...failed].slice(0, 200) }
@@ -177,7 +191,7 @@ export function startLook(w, t0 = Date.now()) {
       if (ends) return ends;
       if (cur && w.testMaxMin && now - cur.since > limMs(w.testMaxMin)) return hit('test', now - cur.since, last);
       for (const r of rules) if (r.tok !== null && r.seen === now && now - r.first >= limMs(r.min)) return hit('stuck', now - r.first, r.line);
-      return null;
+      return hung;
     },
   };
 }

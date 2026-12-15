@@ -178,7 +178,10 @@ export function changedFiles(cwd, run = spawnSync) {
  * cause: null|'no-change'|'red'|'prompt-cap', line }. pause(task, agent, note, { cause }): the hand-back (pauseTask with force).
  * queued(task): is it in the merge train's queue now. stopped: { kind, why } when the launcher stopped aider (only 'prompt-cap').
  */
-export function finishAiderTask({ agent, task, title = '', tool, model = null, cwd, env, branch = null, aiderOutput = '', exitCode = 0, stopped = null, secrets = [], pause, queued = () => false, run = spawnSync, timeoutMs = 20 * 60000 }) {
+export function finishAiderTask({ agent, task, title = '', tool, model = null, cwd, env, branch = null, aiderOutput = '', exitCode = 0, stopped = null, secrets = [], pause, queued = () => false, run = spawnSync, timeoutMs = 20 * 60000, engineDir = null }) {
+  // An engine pass: the edits are in its engine lane worktree (engineDir), so the change, commit and hand-in are there;
+  // the studio copy (cwd) still runs the harness's task command. Without engineDir everything is in cwd, as before.
+  const work = engineDir || cwd;
   const said = aiderTailLines(aiderOutput, { secrets });
   const quote = said.length ? ` aider's last lines: "${said.join(' / ').replace(/"/g, "'").slice(0, 700)}".` : ' aider printed nothing.';
   const who = `${agent} (aider on ${tool}${model ? `, ${model}` : ''})`;
@@ -188,21 +191,22 @@ export function finishAiderTask({ agent, task, title = '', tool, model = null, c
     return { claimed: true, changed: extra.changed || [], committed: extra.committed || null, check: extra.check || null, result: 'handed', cause, line: `handed back (${cause}): ${why}` };
   };
   if (stopped?.kind === 'prompt-cap') return handBack('prompt-cap', `the launcher stopped aider: ${stopped.why}; its edits were not committed`);
-  const empty = dropEmptyNew(cwd, run); // 3.70 (b): aider's new empty files never count as the work
+  const empty = dropEmptyNew(work, run); // 3.70 (b): aider's new empty files never count as the work
   const left = empty.length ? `; it left ${empty.length} new empty file(s), removed: ${empty.slice(0, 6).join(', ')}` : '';
-  const changed = changedFiles(cwd, run);
-  if (!changed.length) return handBack('no-change', `aider changed no file (exit ${exitCode})${left}`);
+  const changed = changedFiles(work, run);
+  if (!changed.length) return handBack('no-change', `aider changed no file (exit ${exitCode})${left}${engineDir ? `; the engine lane ${engineDir} has no change` : ''}`);
   const short = `${changed.slice(0, 4).join(', ')}${changed.length > 4 ? ` +${changed.length - 4}` : ''}`;
-  const add = run('git', ['add', '-A', '--', '.'], { windowsHide: true, cwd, env, encoding: 'utf8' });
+  const add = run('git', ['add', '-A', '--', '.'], { windowsHide: true, cwd: work, env, encoding: 'utf8' });
   const subject = `${task}: ${String(title || 'aider edit').replace(/\s+/g, ' ').trim().slice(0, 100)} (aider on ${tool})`;
-  const c = add.status === 0 ? run('git', ['commit', '-q', '-m', subject, '-m', `Studio-Task: ${task}\nStudio-Agent: ${agent}`], { windowsHide: true, cwd, env, encoding: 'utf8', timeout: timeoutMs }) : add;
+  const c = add.status === 0 ? run('git', ['commit', '-q', '-m', subject, '-m', `Studio-Task: ${task}\nStudio-Agent: ${agent}`], { windowsHide: true, cwd: work, env, encoding: 'utf8', timeout: timeoutMs }) : add;
   if (c.status !== 0) return handBack('red', `aider changed ${changed.length} file(s) (${short}), but the commit was refused: ${tail(c) || `exit ${c.status}`}`, { changed });
-  const sha = String(run('git', ['rev-parse', '--short', 'HEAD'], { windowsHide: true, cwd, encoding: 'utf8' }).stdout || '').trim() || null;
+  const sha = String(run('git', ['rev-parse', '--short', 'HEAD'], { windowsHide: true, cwd: work, encoding: 'utf8' }).stdout || '').trim() || null;
   const at = `committed ${sha || '?'}${branch ? ` on ${branch}` : ''}`;
   const task_ = (args) => run(process.execPath, [path.join(cwd, 'harness', 'task.mjs'), ...args], { windowsHide: true, cwd, env, encoding: 'utf8', timeout: timeoutMs });
-  const chk = task_(['done', task, '--agent', agent, '--check']);
+  // An engine pass: no studio check here; its hand-in (task done --train) runs the engine train's own check on the lane.
+  const chk = engineDir ? { status: 0 } : task_(['done', task, '--agent', agent, '--check']);
   if (chk.status !== 0) return handBack('red', `aider changed ${changed.length} file(s) (${short}), ${at}; the task's check failed: ${unmet(chk) || `exit ${chk.status}`}`, { changed, committed: sha, check: 'fail' });
-  const done = task_(['done', task, '--agent', agent, '--note', `aider on ${tool}: the launcher committed ${changed.length} file(s) and ran the check`]);
+  const done = task_(['done', task, '--agent', agent, ...(engineDir ? ['--train'] : []), '--note', `aider on ${tool}: the launcher committed ${changed.length} file(s) and ran the check`]);
   if (done.status !== 0) return handBack('red', `aider changed ${changed.length} file(s) (${short}), ${at}; the check passed but task done refused: ${unmet(done) || `exit ${done.status}`}`, { changed, committed: sha, check: 'pass' });
   const inQueue = queued(task);
   return { claimed: true, changed, committed: sha, check: 'pass', result: inQueue ? 'queued' : 'done', cause: null, line: `${changed.length} file(s) changed (${short}), ${at}, check passed, ${inQueue ? 'queued for the merge train' : 'task done ran'}${left}` };

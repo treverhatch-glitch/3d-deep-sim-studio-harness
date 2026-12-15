@@ -499,6 +499,11 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     infra = null;
     m = { status: 'red', why: stormHit ? `ended early: ${hung.fails} tests failed in ${hung.minutes} minutes (storm, engines.${engine}.play.storm); the land command was ended` : `ended at the first failure: ${hung.test} failed at minute ${hung.minutes} (STUDIO_EARLY_RED, engines.${engine}.play.early); the land command was ended and other failures may exist` };
     log(`[unity-gate] ${L} land: ${m.why}`);
+  } else if (hung && (hung.rule === 'stalled' || hung.rule === 'no-progress')) {
+    // The log stopped (play.watch.progress): the run is the machine's, not a test's. Not run, never red; the train starts it once more.
+    infra = { kind: 'hung', text: hung.why || `${hung.rule} for ${hung.minutes} min` };
+    m = { status: 'not-run', why: `not run (hung): ${infra.text} (engines.${engine}.play.watch.progress); the land command was ended: ${WORDS['not-run']}` };
+    try { emitEvent({ type: 'engine.land.hung', agent: env.STUDIO_LOCK_OWNER || 'gates', task: task && !String(task).includes(',') ? task : undefined, track: `engine:${engine}`, status: 'warn', msg: `${L} land: ${m.why}`.slice(0, 400), meta: { engine, test: null, rule: hung.rule, minutes: hung.minutes, lastLine: String(hung.lastLine || '').slice(0, 200), train: landMeta?.train ?? null } }); } catch {}
   } else if (hung) {
     infra = null;
     m = { status: 'red', why: `hung: ${hung.test ? `${hung.test} was` : `"${hung.lastLine}"`} ${hung.rule === 'test' ? 'the test running' : 'unchanged'} for ${hung.minutes} min (engines.${engine}.play.watch); the land command was ended` };

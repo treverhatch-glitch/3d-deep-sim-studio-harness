@@ -41,7 +41,7 @@ import { nowOf } from './agent-doing.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
 import { laneList, laneEntries, readHolds, laneOf, cooldown, inAnyTrain, stackFor, recordStack } from './task-hold.mjs';
 import { regionOnlyFiles } from './lane-regions.mjs';
-import { engineLaunch, syncEngineTarget, engineWork, targetMergeCommand, engineTask, isEngineRole } from './engine-tracks.mjs';
+import { engineLaunch, syncEngineTarget, engineWork, targetMergeCommand, engineTask, isEngineRole, engineHandIn } from './engine-tracks.mjs';
 import { mainRoot, laneWantsCopy, lanelessWantsCopy, laneShareDirs, createLaneCopy, removeLaneCopy, unmerged, rememberTaskBranch, worktreeSupport, isLaneWorktree, LANES_DIR, laneLive } from './worktree.mjs';
 import { effectiveMode, AUTOSTART_OFF } from './mode.mjs';
 import { ownerOnlyStep } from './owner-only.mjs';
@@ -51,6 +51,7 @@ import { stopIfOverBudget } from './task-budget.mjs';
 import { agentEnv, nimKeyMissing, nimModel, NIM_DEFAULT_MODEL, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './agent-env.mjs';
 import { aiderProgram, writeAiderIgnore, excludeAiderFiles } from './aider-launch.mjs';
 import { aiderDriven, laneFiles, laneIgnoreLines, editBrief, claimTask, finishAiderTask } from './aider-protocol.mjs';
+import { exactCasePaths, sessionDirFor } from './lane-paths.mjs';
 import { pickNimModel, stubFetchFrom } from './nim-check.mjs';
 import { AIDER_SESSION } from './models.config.mjs';
 import { rescueOf, rescueModelFor } from './rescue.mjs';
@@ -1362,20 +1363,28 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   let aider = {};
   let driveLane = [];
   const editFile = driven.on ? path.join(STUDIO_STATE_DIR, 'kickoff', `${agent}.aider.md`) : null;
+  // An aider session on an engine track starts in its engine lane worktree (lane-paths.mjs sessionDirFor); its lane paths
+  // are given with the casing on disk in that folder. The protocol's own steps (claim, commit, check) stay in the copy.
+  const aiderNow = aiderRun || driven.on;
+  const engineTrackNow = aiderNow && engineLane?.dir && task ? (engineTask(task)?.track || null) : null;
+  const sessionDir = sessionDirFor({ aider: aiderNow, track: engineTrackNow, laneDir: engineLane?.dir || null, copyDir: copy?.dir || null, mainRoot: REPO_ROOT });
   if (driven.on) {
     let laneNow = lane;
     if (!laneNow) { try { laneNow = laneOf(task); } catch { laneNow = null; } }
-    driveLane = laneList(laneNow || '');
+    driveLane = exactCasePaths(sessionDir, laneList(laneNow || ''));
+  }
+  if (aiderNow && engineLane?.dir && sessionDir === engineLane.dir) {
+    emitEvent({ type: 'agent.lane.engine', agent, task, msg: `${agent} (${tool}) starts in the engine lane ${sessionDir.split(path.sep).join('/')} with exact-case paths`.slice(0, 400), meta: { tool, track: engineTrackNow, dir: sessionDir, paths: driveLane } });
   }
   if (aiderRun || driven.on) {
     const prog = aiderProgram({ env: process.env, onPath });
     let ignoreFile = null;
     let first = [];
-    if (driven.on) { try { first = laneIgnoreLines({ cwd: copy.dir, lanePaths: driveLane }); } catch { first = []; } }
+    if (driven.on) { try { first = laneIgnoreLines({ cwd: sessionDir, lanePaths: driveLane }); } catch { first = []; } }
     try { ignoreFile = writeAiderIgnore(agent, { first }); } catch {}
     if (copy) excludeAiderFiles(agent);
     const brief = task ? path.join(STUDIO_STATE_DIR, 'briefs', `${task}.md`) : null;
-    const files = driven.on ? laneFiles({ cwd: copy.dir, lanePaths: driveLane }) : [];
+    const files = driven.on ? laneFiles({ cwd: sessionDir, lanePaths: driveLane }) : [];
     aider = { program: prog.cmd || 'aider', ignoreFile, reads: !driven.on && brief && fs.existsSync(brief) ? [brief] : [], files };
     if (prog.cmd && prog.via !== 'PATH') launchNotes.push(`aider: ${prog.cmd} (${prog.via === 'venv' ? "the studio's .studio/aider-venv" : 'STUDIO_AIDER_CMD'})`);
     if (ignoreFile) launchNotes.push(`aider ignores the harness's folders and the protected paths (${path.relative(REPO_ROOT, ignoreFile).split(path.sep).join('/')})${aider.reads.length ? `; the brief is passed with --read` : ''}`);
@@ -1462,7 +1471,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   if (viaProxy && !rehearsal && promptCap() > 0) {
     const sizeOf = (p) => { try { return fs.statSync(p).size; } catch { return 0; } };
     const promptBytes = driven.on
-      ? sizeOf(path.join(STUDIO_STATE_DIR, 'briefs', `${task}.md`)) + (aider.files || []).reduce((n, f) => n + sizeOf(path.isAbsolute(f) ? f : path.join(cwd, f)), 0)
+      ? sizeOf(path.join(STUDIO_STATE_DIR, 'briefs', `${task}.md`)) + (aider.files || []).reduce((n, f) => n + sizeOf(path.isAbsolute(f) ? f : path.join(sessionDir, f)), 0)
       : sizeOf(file) + (aider.reads || []).reduce((n, f) => n + sizeOf(f), 0);
     const estimate = Math.ceil(promptBytes / 4);
     if (estimate > promptCap()) {
@@ -1484,7 +1493,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
       line = fillCommand(loc.template, { kickoff: editFile || file, agent, model, role, task: task || '', mainRoot: REPO_ROOT, addDirs: copy ? laneShareDirs().flatMap((d) => ['--add-dir', d]) : [], ...(viaProxy ? { proxyBase: proxyBase(), sessionKey: sessionKey(agent) } : {}), ...(driven.on ? { aiderArgs: aiderTail(aider) } : {}), ...loc.values });
     }
     else if (toolPreflight(tool, env)) throw new Error(toolPreflight(tool, env));
-    else plan = launchPlan(cmd.argv, { env, cwd, promptAt: cmd.promptAt, promptFile: editFile || file });
+    else plan = launchPlan(cmd.argv, { env, cwd: sessionDir, promptAt: cmd.promptAt, promptFile: editFile || file });
     if (driven.on) {
       const c = claimTask({ agent, task, model, cwd, env });
       if (!c.ok) {
@@ -1496,7 +1505,9 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
       try { briefText = fs.readFileSync(path.join(STUDIO_STATE_DIR, 'briefs', `${task}.md`), 'utf8'); } catch {}
       let title = '';
       try { title = parseNextQueue().inProgress.find((t) => t.id === task)?.title || ''; } catch {}
-      fs.writeFileSync(editFile, editBrief({ task, title, brief: briefText, lanePaths: driveLane, files: aider.files || [] }));
+      // An engine pass's hand-in: the same wording as the Claude note (engine-tracks.mjs engineHandIn). aider runs no commands.
+      const handIn = engineLane?.dir ? `\nHand-in for this engine pass: ${engineHandIn(task, agent)} (the studio runs it when you stop; you do not run it).\n` : '';
+      fs.writeFileSync(editFile, editBrief({ task, title, brief: briefText, lanePaths: driveLane, files: aider.files || [] }) + handIn);
     }
   } catch (err) {
     fs.writeSync(out, `\n[launcher] could not start: ${err.message}\n`);
@@ -1514,8 +1525,8 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const t0 = Date.now();
   if (custom && copy) fs.writeSync(out, `[launcher] the custom command runs in this agent's own copy (${path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/')}); the main checkout is $STUDIO_MAIN_ROOT, {mainRoot} in the command; {addDirs} gives the --add-dir pair for its studio/ and .studio/\n`);
   const child = custom
-    ? spawn(line, { windowsHide: true, cwd, shell: true, env, stdio: ['ignore', out, out] })
-    : spawnPlan(plan, { cwd, env, stdio: [cmd.stdin ? 'pipe' : 'ignore', out, out] });
+    ? spawn(line, { windowsHide: true, cwd: sessionDir, shell: true, env, stdio: ['ignore', out, out] })
+    : spawnPlan(plan, { cwd: sessionDir, env, stdio: [cmd.stdin ? 'pipe' : 'ignore', out, out] });
   // When the agent's process started, for a later stop to check the number is still the agent (in-process only; /proc ticks on Linux).
   const identity = { pid: spawnedIdentity(child.pid, custom ? line.split(/\s+/)[0] : plan.file), supervisor: launcherIdentity() };
   const startedAt = new Date().toISOString();
@@ -1713,7 +1724,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
       try { title = parseNextQueue().inProgress.find((t) => t.id === task)?.title || ''; } catch {}
       const held = listLocks().some((l) => l.key === `task:${task}` && l.owner === agent);
       if (held) {
-        aiderDone = finishAiderTask({ agent, task, title, tool: session.tool, model, cwd, env, branch: copy.branch, aiderOutput: readLogFrom(logFile, logStart, 256 * 1024), exitCode: code, stopped: killedBy, secrets: [env.OPENAI_API_KEY, env.AIDER_OPENAI_API_KEY],
+        aiderDone = finishAiderTask({ agent, task, title, tool: session.tool, model, cwd, env, branch: copy.branch, engineDir: engineLane?.dir && sessionDir === engineLane.dir && sessionDir !== copy?.dir ? sessionDir : null, aiderOutput: readLogFrom(logFile, logStart, 256 * 1024), exitCode: code, stopped: killedBy, secrets: [env.OPENAI_API_KEY, env.AIDER_OPENAI_API_KEY],
           pause: (t, a, n, o) => pauseTask(t, a, n, { force: true, handBackCause: o?.cause }), queued: (t) => trainQueued(t, { agent, branch: copy.branch }) });
         if (aiderDone.result === 'handed' && unmerged(copy.branch) > 0) rememberTaskBranch(task, copy.branch);
       } else aiderDone = { claimed: true, changed: [], committed: null, check: null, result: 'released', cause: null, line: `${task} was no longer held by ${agent} when aider exited: nothing committed` };

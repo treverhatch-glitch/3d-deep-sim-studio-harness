@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 /**
  * harness/two-phase.mjs — two-phase landing for an engine train: land fast, verify after (docs/TWO-PHASE-LANDING.md).
- * engines.<x>.twoPhase { on, preLandPlay: "selected"|"none"|"full", maxUnverified, revert: "auto"|"propose" }; off by
- * default, and off is today's train, unchanged (nothing here runs or is read but the switch).
+ * engines.<x>.twoPhase { on, preLandPlay: "selected"|"none"|"full", maxUnverified, revert: "auto"|"propose", postPlay }.
+ * On (twoPhase.on true; the studio templates set it), the revert is automatic and checked before it lands, and Play's
+ * remainder and the build run after the landing (owner, 2026-12-13). A land script that does not honour
+ * STUDIO_LAND_ONLY=pre-land defers nothing, so nothing is recorded and the train is the one-phase train.
+ * The pre-land gate (preLandStep): the playthrough (engines.<x>.preLand.playthrough, about 2 minutes, first), then compile,
+ * rules and the batch's own tests; a lane the playthrough convicts is handed back before any long stage.
  *
  * On: the train tells a landing run STUDIO_LAND_ONLY=pre-land. A land script that honours it commits the merge once its
  * pre-land stages are green and prints "[post-land] deferred build" (and "deferred play-rest" when it left Play's remainder
@@ -31,7 +35,7 @@ export const POST_PLAY = ['none', 'rest'];
 const BOT = { GIT_AUTHOR_NAME: 'launcher', GIT_AUTHOR_EMAIL: 'launcher@studio.local', GIT_COMMITTER_NAME: 'launcher', GIT_COMMITTER_EMAIL: 'launcher@studio.local' };
 const HISTORY_KEEP = 30;
 
-/** engines.<x>.twoPhase, checked: { on, preLandPlay, maxUnverified, revert, notes }. Anything but on: true is off. */
+/** engines.<x>.twoPhase, checked: { on, preLandPlay, maxUnverified, revert, postPlay, notes }. Anything but on: true is off. */
 export function twoPhaseOf(cfg = {}) {
   const t = cfg && typeof cfg.twoPhase === 'object' && cfg.twoPhase && !Array.isArray(cfg.twoPhase) ? cfg.twoPhase : null;
   const notes = [];
@@ -47,9 +51,79 @@ export function twoPhaseOf(cfg = {}) {
     if (Number.isInteger(n) && n >= 1 && n <= 10) maxUnverified = n;
     else notes.push(`twoPhase.maxUnverified ${JSON.stringify(t.maxUnverified).slice(0, 40)} is not a whole number from 1 to 10: 1 is used`);
   }
-  // Defaults for one PC (Patch, 2026-12-11): the post-land check is the Win64 build only, one unverified landing, and the
-  // revert proposed (record-only) until the owner switches it to auto. postPlay "rest" adds Play's remainder after the landing.
-  return { on: t?.on === true, preLandPlay: pick('preLandPlay', PRE_LAND_PLAY, 'selected'), maxUnverified, revert: pick('revert', REVERT_MODES, 'propose'), postPlay: pick('postPlay', POST_PLAY, 'none'), notes };
+  // Defaults (owner, 2026-12-13): one unverified landing (a bound, never a switch), the revert automatic and checked before
+  // it lands, Play's remainder and the build after the landing. "propose" and postPlay "none" are still a studio's to set.
+  return { on: t?.on === true, preLandPlay: pick('preLandPlay', PRE_LAND_PLAY, 'selected'), maxUnverified, revert: pick('revert', REVERT_MODES, 'auto'), postPlay: pick('postPlay', POST_PLAY, 'rest'), notes };
+}
+
+// ---- the pre-land gate ----
+
+export const PRE_LAND_STAGES = ['playthrough', 'compile', 'rules', 'own-tests'];
+const PLAYTHROUGH_MIN = 2;
+
+/** engines.<x>.preLand.playthrough, checked: { command, minutes, fail, noVerdict } or null when no command is set. noVerdict: exit codes that judge nobody. */
+export function playthroughOf(cfg = {}) {
+  const p = cfg?.preLand?.playthrough;
+  const command = typeof p?.command === 'string' ? p.command.trim() : '';
+  if (!command) return null;
+  return { command, minutes: Number(p.minutes) > 0 ? Number(p.minutes) : PLAYTHROUGH_MIN, fail: typeof p.fail === 'string' ? p.fail : '', noVerdict: (Array.isArray(p.noVerdict) ? p.noVerdict : []).map(Number).filter(Number.isInteger) };
+}
+
+/**
+ * The next step of the pre-land gate. done: [{ stage, status: pass|red, redLanes?, each? }] in the order they ran; lanes:
+ * the batch's task ids. { stage } (run it next) | { step: 'land' } | { step: 'eject', lanes, byName: true } (the lanes a
+ * red stage names; one lane alone is its own red) | { step: 'each', of } (a red playthrough of several lanes that names
+ * none: run it on each lane alone and ask again with each: true) | { step: 'red', of } (the land run's own red).
+ * No stage after a red one: a broken lane leaves before the long stages.
+ */
+export function preLandStep({ cfg = {}, done = [], lanes = [] } = {}) {
+  const red = done.find((d) => d?.status === 'red');
+  if (red) {
+    const named = [...new Set((Array.isArray(red.redLanes) ? red.redLanes : []).filter((t) => !lanes.length || lanes.includes(t)))];
+    const out = named.length ? named : lanes.length === 1 ? lanes.slice() : [];
+    if (out.length) return { step: 'eject', lanes: out, byName: true, of: red.stage };
+    if (red.stage !== 'playthrough') return { step: 'red', of: red.stage };
+    // Red together, green each alone: no lane is convicted by the playthrough, and the land run judges the batch.
+    return red.each ? { step: 'land', why: 'the playthrough is red only with the lanes together' } : { step: 'each', of: 'playthrough' };
+  }
+  const passed = new Set(done.filter((d) => d?.status === 'pass').map((d) => d.stage));
+  const next = PRE_LAND_STAGES.find((x) => !passed.has(x) && (x !== 'playthrough' || playthroughOf(cfg)));
+  return next ? { stage: next } : { step: 'land' };
+}
+
+/** The lanes a playthrough's output names as broken ("[playthrough] lane <task>" lines) and its failed checks ("[playthrough] FAIL <name>", or the command's own `fail` regex, group 1). */
+export function playthroughSays(text = '', { fail = '' } = {}) {
+  const t = String(text || '');
+  const lanes = [...t.matchAll(/^\[playthrough\][ \t]+lane[ \t]+(\S+)/gm)].map((m) => m[1]);
+  let re = null;
+  try { re = fail ? new RegExp(fail, 'gm') : null; } catch { re = null; }
+  const names = [...t.matchAll(/^\[playthrough\][ \t]+FAIL[ \t]+(.+?)[ \t]*$/gm), ...(re ? t.matchAll(re) : [])].map((m) => String(m[1] || '').trim()).filter(Boolean);
+  return { lanes: [...new Set(lanes)], failures: [...new Set(names)].slice(0, 20) };
+}
+
+/**
+ * Run the pre-land playthrough of `branch` (the batch as it would land, or one lane on the target). The command is the
+ * studio's (engines.<x>.preLand.playthrough.command; {branch}, {target}, {folder}, and {dir}: a checkout of the merged
+ * commit the caller made); it is told STUDIO_LAND_ONLY=playthrough, STUDIO_LAND_PROBE=1 (it lands nothing) and the
+ * batch's task ids (run.lanes in the STUDIO_ENGINE_TUNE JSON), and answers by its exit code: 0 green, a code in noVerdict "could not judge", any other red. Cut at its
+ * minutes: no verdict. { status: pass|red|none|timeout|error, failures, redLanes, seconds, why }.
+ */
+export function runPlaythrough({ cfg = {}, branch, target = '', folder = '', dir = '', cwd, lanes = [], env = process.env, run }) {
+  const pt = playthroughOf(cfg);
+  if (!pt) return { status: 'none', failures: [], redLanes: [], seconds: 0, why: 'no preLand.playthrough command is set' };
+  if (!/^[A-Za-z0-9._/-]+$/.test(String(branch || ''))) return { status: 'error', failures: [], redLanes: [], seconds: 0, why: `"${String(branch).slice(0, 80)}" is not a plain branch name` };
+  const cmd = pt.command.replaceAll('{branch}', branch).replaceAll('{target}', target).replaceAll('{folder}', folder).replaceAll('{dir}', dir);
+  const t0 = Date.now();
+  let r;
+  try { r = run(cmd, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeoutMs: pt.minutes * 60000, env: { ...env, STUDIO_LAND_ONLY: 'playthrough', STUDIO_LAND_PROBE: '1', STUDIO_ENGINE_TUNE: JSON.stringify({ run: { lanes } }) } }); } catch (e) { r = { error: e }; }
+  const seconds = Math.round((Date.now() - t0) / 1000);
+  const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n');
+  if (r.error?.code === 'ETIMEDOUT' || r.timedOut) return { status: 'timeout', failures: [], redLanes: [], seconds, why: `cut at its ${pt.minutes} min (preLand.playthrough.minutes)` };
+  if (r.error) return { status: 'error', failures: [], redLanes: [], seconds, why: String(r.error.code || r.error.message).slice(0, 200) };
+  if (r.status === 0) return { status: 'pass', failures: [], redLanes: [], seconds, why: '' };
+  if (pt.noVerdict.includes(Number(r.status))) return { status: 'none', failures: [], redLanes: [], seconds, why: `it could not judge (exit ${r.status}): ${text.trimEnd().split('\n').pop() || ''}`.slice(0, 300) };
+  const said = playthroughSays(text, pt);
+  return { status: 'red', failures: said.failures, redLanes: said.lanes, seconds, why: text.trimEnd().split('\n').slice(-6).join('\n').slice(0, 600) || `exit ${r.status ?? r.signal ?? '?'}` };
 }
 
 // ---- state ----
@@ -285,15 +359,55 @@ function holdTrains(root, engine, st, hold) {
 }
 
 /**
+ * A revert commit's own check before it lands: the rules check (when the engine has one) and a compile-only run of the
+ * land command (when engines.<x>.compileFirst says it has one). { status: pass|red|none|error, why, checks }. "none": no
+ * check is configured, and the post-land check of the new tip is the first to see it.
+ */
+async function checkRevert({ root, engine, repo, target, sha, task, cfg = {}, env, deps = {}, refPrefix, id, log }) {
+  if (deps.checkRevert) { const r = await deps.checkRevert({ sha, task }); return { status: r?.status || 'none', why: r?.why || '', checks: r?.checks || [] }; }
+  const checks = [];
+  try {
+    const { rulesConfig, runRulesAt } = await import('./engine-rules.mjs');
+    const rcfg = cfg.rules === false ? null : rulesConfig(engine, { root, env, repo, ref: target, engineCfg: cfg });
+    if (rcfg) {
+      const r = runRulesAt({ engine, repo, sha, cfg: rcfg, root, id: `${id}-revert`, env, log });
+      if (r.status === 'red') return { status: 'red', why: `the rules check is red on it: ${(r.failures || []).slice(0, 3).join(', ') || String(r.why || '').split('\n')[0]}`, checks: ['rules'] };
+      if (r.status !== 'pass') return { status: 'error', why: `the rules check of the revert gave no answer (${String(r.why || '').split('\n')[0]})`, checks };
+      checks.push('rules');
+    }
+    if (cfg.compileFirst === true) {
+      const ref = `${refPrefix}post-land-revert-check/${task}`;
+      git(repo, 'update-ref', `refs/heads/${ref}`, sha);
+      let c;
+      try {
+        const land = deps.land || (await import('./unity-gate.mjs')).runUnityGate;
+        c = await land({ engine, branch: ref, env: { ...env, STUDIO_GATE_PRIORITY: 'landing', STUDIO_LAND_PROBE: '1', STUDIO_LAND_ONLY: 'compile' }, label: `${engine} revert check ${task}`, log, only: 'compile', timeoutMin: Math.max(1, Number(cfg.compileTimeoutMin) || 10) });
+      } finally { git(repo, 'update-ref', '-d', `refs/heads/${ref}`); }
+      if (c.status === 'red') return { status: 'red', why: `it does not compile: ${String(c.why || '').split('\n')[0]}`, checks: [...checks, 'compile'] };
+      if (c.status !== 'pass') return { status: 'error', why: `the compile check of the revert gave no answer (${c.status}: ${String(c.why || '').split('\n')[0]})`, checks };
+      checks.push('compile');
+    }
+  } catch (e) { return { status: 'error', why: e.message, checks }; }
+  return { status: checks.length ? 'pass' : 'none', why: '', checks };
+}
+
+/**
  * The guilty lane at `k` of the unverified lanes is reverted on the target (revert "auto", when no land run is in the
  * way) or proposed (a ref, trains hold). Its task is reopened with the failing tests. { go, message }.
  */
-async function revertLane({ root, engine, repo, target, st, tp, lanes, k, tests, id, log, deps, refPrefix, env }) {
+async function revertLane({ root, engine, repo, target, st, tp, lanes, k, tests, id, log, deps, refPrefix, env, cfg = {} }) {
   const lane = lanes[k];
   const tip = headOf(repo, target);
-  const rc = revertCommit(repo, { tip, prefix: lane.prefix, before: lane.before, task: lane.task, train: lane.train, tests });
+  let rc = revertCommit(repo, { tip, prefix: lane.prefix, before: lane.before, task: lane.task, train: lane.train, tests });
+  // The lanes landed after it changed the same files: they depend on the red lane, so they come off with it in one revert
+  // commit and their tasks go back to the backlog. No person is asked, and the trains are not held.
+  let withIt = [];
+  if (rc.conflict && k < lanes.length - 1 && lanes.at(-1).prefix) {
+    const all = revertCommit(repo, { tip, prefix: lanes.at(-1).prefix, before: lane.before, task: lanes.slice(k).map((l) => l.task).join(' + '), train: lane.train, tests });
+    if (!all.conflict && !all.error) { rc = all; withIt = lanes.slice(k + 1); }
+  }
   if (rc.conflict || rc.error) return { go: false, message: holdTrains(root, engine, st, { kind: 'revert-failed', task: lane.task, tip, why: `${lane.task} is the first red lane after the landing (red: ${tests.slice(0, 3).join(', ') || 'the deferred stages'}), but ${rc.why || rc.error}; a person reverts it by hand` }) };
-  const after = lanes.slice(k + 1);
+  const after = withIt.length ? [] : lanes.slice(k + 1);
   const settle = (sha) => {
     // Lanes before the guilty one are verified (their prefix was green); the ones after it wait for a check of the new tip.
     remember(st, { kind: 'reverted', task: lane.task, sha, tip, tests: tests.slice(0, 10), verified: lanes.slice(0, k).map((l) => l.task) });
@@ -310,6 +424,16 @@ async function revertLane({ root, engine, repo, target, st, tp, lanes, k, tests,
     st.pending = { task: lane.task, k, sha: rc.sha, tip, tests: tests.slice(0, 20), lane, note: note(rc.sha) };
     return { go: false, message: holdTrains(root, engine, st, { kind: 'revert-proposed', task: lane.task, sha: rc.sha, tip, ref, why: `${lane.task} is red after landing (${tests.slice(0, 3).join(', ') || 'deferred stages'}); its revert commit ${short(rc.sha)} waits on ${ref} (twoPhase.revert "propose")` }) };
   }
+  // The revert is checked before it lands (rules, and a compile-only run where the land script has one): a revert that is
+  // itself red never reaches the target.
+  const chk = await checkRevert({ root, engine, repo, target, sha: rc.sha, task: lane.task, cfg, env, deps, refPrefix, id, log });
+  if (chk.status === 'red') return { go: false, message: holdTrains(root, engine, st, { kind: 'revert-red', task: lane.task, sha: rc.sha, tip, why: `${lane.task} is red after landing (${tests.slice(0, 3).join(', ') || 'deferred stages'}), and its revert ${short(rc.sha)} does not pass its own check (${String(chk.why).slice(0, 200)}): it was not put on ${target}` }) };
+  if (chk.status === 'error') {
+    st.pending = { task: lane.task, k, tip, tests: tests.slice(0, 20), why: chk.why };
+    saveState(root, engine, st);
+    log(`the revert of ${lane.task} waits: ${chk.why}`);
+    return { go: false, message: `two-phase landing: the revert of ${lane.task} waits (${String(chk.why).slice(0, 200)}); the next train tries again` };
+  }
   const busy = await landBusy(root, repo, engine, { env });
   const moved = busy || moveTarget(repo, target, rc.sha, tip);
   if (moved) {
@@ -321,9 +445,14 @@ async function revertLane({ root, engine, repo, target, st, tp, lanes, k, tests,
   settle(rc.sha);
   let reopened = false;
   try { reopened = Boolean(deps.reopen?.(lane.task, note(rc.sha))); } catch (e) { log(`could not reopen ${lane.task}: ${e.message}`); }
-  const m = `${lane.task} was red after landing (${tests.slice(0, 3).join(', ') || 'deferred stages'}): reverted on ${target} by ${short(rc.sha)} (${short(tip)} -> ${short(rc.sha)}); ${reopened ? 'its task is reopened with the failing tests' : 'its task could not be reopened: reopen it by hand'}${after.length ? `; ${after.map((l) => l.task).join(', ')} wait for a check of the new tip` : ''}`;
+  const back = [];
+  for (const d of withIt) {
+    try { if (deps.reopen?.(d.task, `Taken off ${target} with ${lane.task} (two-phase landing): ${lane.task} was red after landing, and this task's change touches the same files, so the revert commit ${short(rc.sha)} undoes both. Nothing is wrong with this task as far as the checks know. Its commits stay in the history of ${target}: put the work on a new commit on top of ${target} (git revert of ${short(rc.sha)} for this task's files is the shortest way) and hand it in again.`)) back.push(d.task); } catch (e) { log(`could not reopen ${d.task}: ${e.message}`); }
+  }
+  const m = `${lane.task} was red after landing (${tests.slice(0, 3).join(', ') || 'deferred stages'}): reverted on ${target} by ${short(rc.sha)} (${short(tip)} -> ${short(rc.sha)}), checked first (${chk.checks.join(' and ') || 'no rules or compile check is configured'}); ${reopened ? 'its task is reopened with the failing tests' : 'its task could not be reopened: reopen it by hand'}${withIt.length ? `; ${withIt.map((l) => l.task).join(', ')} changed the same files and came off with it (${back.length === withIt.length ? 'reopened' : `reopened: ${back.join(', ') || 'none'}`})` : ''}${after.length ? `; ${after.map((l) => l.task).join(', ')} wait for a check of the new tip` : ''}`;
   log(m);
   alert(root, engine, 'reverted', 'warn', m, { task: lane.task, sha: rc.sha, tip, tests: tests.slice(0, 10), reopened }, true);
+  try { emitEvent({ type: 'train.revert.auto', agent: `${engine}-train`, task: lane.task, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: m.slice(0, 600), meta: { engine, culprit: lane.task, sha: rc.sha, from: tip, tests: tests.slice(0, 10), checks: chk.checks, with: withIt.map((l) => l.task), reopened: [...(reopened ? [lane.task] : []), ...back] } }); } catch { /* the post_land event above says it too */ }
   return { go: st.entries.length < tp.maxUnverified, message: `two-phase landing: ${m}` };
 }
 
@@ -340,7 +469,7 @@ export async function twoPhaseTick({ root, engine = 'unity', cfg = {}, repo, tar
   let lanes = unverifiedLanes(st);
   if (st.pending && tp.revert === 'auto') {
     const k = lanes.findIndex((l) => l.task === st.pending.task);
-    if (k >= 0) { const v = await revertLane({ root, engine, repo, target, st, tp, lanes, k, tests: st.pending.tests || [], id, log, deps, refPrefix, env }); if (!v.go) return v; lanes = unverifiedLanes(st); }
+    if (k >= 0) { const v = await revertLane({ root, engine, repo, target, st, tp, lanes, k, tests: st.pending.tests || [], id, log, deps, refPrefix, env, cfg }); if (!v.go) return v; lanes = unverifiedLanes(st); }
     else { st.pending = null; saveState(root, engine, st); }
   }
   const due = verifyDue({ st, tp, queued });
@@ -367,7 +496,7 @@ export async function twoPhaseTick({ root, engine = 'unity', cfg = {}, repo, tar
       alert(root, engine, 'verified', 'ok', m, { tip, lanes: lanes.map((l) => l.task), flaky: step.flaky });
       return { go: true };
     }
-    if (step.step === 'guilty') { saveState(root, engine, st); return revertLane({ root, engine, repo, target, st, tp, lanes, k: step.k, tests: (st.verify.results.find((x) => x.k === step.k)?.failures || fails), id, log, deps, refPrefix, env }); }
+    if (step.step === 'guilty') { saveState(root, engine, st); return revertLane({ root, engine, repo, target, st, tp, lanes, k: step.k, tests: (st.verify.results.find((x) => x.k === step.k)?.failures || fails), id, log, deps, refPrefix, env, cfg }); }
     if (step.step !== 'run') {
       const why = step.step === 'outside' ? `the tip ${short(tip)} is red twice after landing, but with every lane together it was green: the red is not one lane's (a flaky test or the land records)`
         : step.step === 'capped' ? `the bisect of the red after landing reached its cap with lanes ${step.lo + 2}..${Math.min(step.hi + 1, n)} still in doubt`

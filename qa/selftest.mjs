@@ -6267,6 +6267,38 @@ if (inShard('selftest-c2-marks')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// C3: the pre-land gate's steps, the playthrough's answer, the checked revert and the lanes that come off with it.
+if (inShard('selftest-c3-gate')) {
+  const dir = copyRepo();
+  const { selftestC3Gate } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-gate.mjs')).href);
+  await selftestC3Gate({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C3: the pre-land playthrough in a real train: green, a named lane, each lane alone, no verdict.
+if (inShard('selftest-c3-playgate')) {
+  const dir = copyRepo();
+  const { selftestC3PlayGate } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-playgate.mjs')).href);
+  await selftestC3PlayGate({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C3: the train's own hang watch (a log that stops, a log with no progress line) and the machine's failures.
+if (inShard('selftest-c3-hang')) {
+  const dir = copyRepo();
+  const { selftestC3Hang } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-hang.mjs')).href);
+  await selftestC3Hang({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
+// C3: an aider session on an engine track starts in its engine lane, with exact-case paths, and hands in to the train.
+if (inShard('selftest-c3-lane')) {
+  const dir = copyRepo();
+  const { selftestC3Lane } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-lane.mjs')).href);
+  await selftestC3Lane({ dir, report, tmpRoot });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);

@@ -32,10 +32,13 @@ Add this to `studio/game.json` under `engines.unity`:
 "twoPhase": { "on": true }
 ```
 
-That gives the one-PC defaults: `preLandPlay "selected"`, `postPlay "none"` (the build only after landing),
-`maxUnverified 1`, `revert "propose"`. On one PC the post-land check shares the single Unity slot and its RAM with
-landing, so it is kept to the build. Keep `revert: "propose"` (record-only: the revert commit is made and proposed,
-nobody's work is taken off `unity/main` until a person runs `apply`) for the first week; then switch to `"auto"`. Watch
+That gives the defaults (owner, 2026-12-13): `preLandPlay "selected"`, `postPlay "rest"` (Play's remainder and the build
+after the landing), `maxUnverified 1` (a bound, never a switch), `revert "auto"`. The post-land check takes the single
+engine slot only when no lane waits, or when `maxUnverified` landings already wait. A revert is checked before it
+lands (the rules check, and a compile-only run where `compileFirst` is set); a revert that is red itself is never put
+on the target (hold `revert-red`). Lanes that landed after the red lane and changed the same files come off with it
+in one revert commit and their tasks are reopened; the trains are not held. Each automatic revert is one
+`train.revert.auto` event naming the culprit lane. `revert: "propose"` and `postPlay: "none"` are still a studio's to set. Watch
 `npm run task -- train status`, which shows a "Two-phase landing:" line, and `node harness/two-phase.mjs status`.
 
 **How to roll back.**
@@ -179,9 +182,28 @@ the oldest entry, taken as green because it was verified or landed under the ful
 | --- | --- | --- | --- |
 | `on` | `true` | off | Anything else, or no `twoPhase`, is off: today's train, unchanged. |
 | `preLandPlay` | `"selected"`, `"none"`, `"full"` | `"selected"` | Play Mode before the landing. `selected`: the train's own play-focus selection and smoke set (as today). `full`: all of Play. `none`: no Play before the landing; used only with `postPlay: "rest"` and after the script once printed `[post-land] deferred play-rest`, until then `selected`. |
-| `postPlay` | `"none"`, `"rest"` | `"none"` | After the landing: `none`, the Win64 build only (Play's remainder stays with the nightly full land run); `rest`, the build plus Play. |
+| `postPlay` | `"none"`, `"rest"` | `"rest"` | After the landing: `none`, the Win64 build only (Play's remainder stays with the nightly full land run); `rest`, the build plus Play. |
 | `maxUnverified` | 1-10 | 1 | Unverified landings a train may stack on. |
-| `revert` | `"auto"`, `"propose"` | `"propose"` | `propose` is record-only: the revert commit waits on a ref and the trains hold until `apply` or `clear`. An unreadable value means `propose`. |
+| `revert` | `"auto"`, `"propose"` | `"auto"` | `auto`: the revert is checked, then put on the target. `propose` is record-only: the revert commit waits on a ref and the trains hold until `apply` or `clear`. An unreadable value means `auto`. |
+
+## The pre-land gate and its playthrough
+
+Before the land command runs, the train asks `preLandStep` (harness/two-phase.mjs) for the next stage of the pre-land
+gate: the playthrough first, then compile, rules and the batch's own tests (those three are the land command's own
+pre-land run). The playthrough is the studio's command, about two minutes:
+
+```json
+"preLand": { "playthrough": { "command": "<command> {dir}", "minutes": 2, "fail": "^RED ([^:]+):", "noVerdict": [2] } }
+```
+
+`{branch}` is a temporary ref at the batch as it would land (every lane merged on the target), `{dir}` a throwaway
+checkout of that commit, `{target}` and `{folder}` as in the land command. The command is told
+`STUDIO_LAND_ONLY=playthrough`, `STUDIO_LAND_PROBE=1` and the batch's task ids (`run.lanes` in the `STUDIO_ENGINE_TUNE` JSON). Exit 0 is green; an exit code listed in
+`noVerdict`, a run cut at its `minutes` or one that cannot start judges nobody and the land run goes on; any other
+exit is red. A red playthrough hands lanes back by name before any long stage: the lanes it names
+(`[playthrough] lane <task>` lines), a lane that is alone in the batch, or, when several lanes are not told apart, each
+lane that is red when played alone on the target. The round then starts again with the lanes left. Failed checks are
+read from `[playthrough] FAIL <name>` lines or the `fail` regex. One `task.train.<engine>.playthrough` event per gate.
 
 ## The land script's contract (for T-1796)
 

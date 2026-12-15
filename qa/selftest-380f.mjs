@@ -1,6 +1,6 @@
 /**
  * qa/selftest-380f.mjs — local patch: two-phase landing (harness/two-phase.mjs, docs/TWO-PHASE-LANDING.md).
- * f1 the switch: absent, or anything but on: true, is off; bad values fall back (revert to "propose"); off tells a land run nothing.
+ * f1 the switch: absent, or anything but on: true, is off; bad values fall back (revert to "auto"); off tells a land run nothing.
  * f2 what a land run is told: pre-land, the Play Mode stage by preLandPlay ("none" only after the script showed it defers Play).
  * f3 what a land script says: "[post-land] deferred ...", "[post-land] green|red", the report, a record for another commit.
  * f4 the step order: tip first; a red bisects over lane prefixes; the guilty lane is the first red prefix after a green one;
@@ -23,12 +23,12 @@ export async function selftest380F({ dir, report, tmpRoot }) {
   fs.mkdirSync(T, { recursive: true });
   const tp = await import(pathToFileURL(path.join(dir, 'harness', 'two-phase.mjs')).href);
 
-  await guard('380f1: two-phase landing is off unless engines.<x>.twoPhase.on is true; defaults for one PC (build only after, 1 unverified, revert proposed); bad values fall back; off tells a land run nothing', () => {
+  await guard('380f1: two-phase landing is off unless engines.<x>.twoPhase.on is true; defaults (Play's remainder and the build after, 1 unverified, the revert automatic: owner 2026-12-13); bad values fall back; off tells a land run nothing', () => {
     const off = [tp.twoPhaseOf({}), tp.twoPhaseOf({ twoPhase: { on: 'yes' } }), tp.twoPhaseOf({ twoPhase: [] }), tp.twoPhaseOf(null)];
     const on = tp.twoPhaseOf({ twoPhase: { on: true } });
     const bad = tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'most', maxUnverified: 0, revert: 'maybe' } });
-    const ok = off.every((x) => x.on === false) && on.on && on.preLandPlay === 'selected' && on.maxUnverified === 1 && on.revert === 'propose' && on.postPlay === 'none'
-      && bad.preLandPlay === 'selected' && bad.maxUnverified === 1 && bad.revert === 'propose' && bad.notes.length === 3
+    const ok = off.every((x) => x.on === false) && on.on && on.preLandPlay === 'selected' && on.maxUnverified === 1 && on.revert === 'auto' && on.postPlay === 'rest'
+      && bad.preLandPlay === 'selected' && bad.maxUnverified === 1 && bad.revert === 'auto' && bad.notes.length === 3
       && tp.preLandEnv(off[0]) === null;
     return [ok, JSON.stringify({ off, on, bad })];
   });

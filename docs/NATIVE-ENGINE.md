@@ -1132,6 +1132,10 @@ is busy, so the idle-tree hang check sees nothing, and only the land run's time 
 - `test`: a regex whose group 1 is the test now running. `testMaxMin`: the same test running longer ends the run
   (unset: no limit; the name is still used below).
 - `stuck`: a line that keeps appearing with the same group 1 (no group: the same line) for `maxMin` ends the run.
+- `progress`: `{ "pattern": "<regex>", "stallMin": 10, "quietMin": 15 }` makes the train its own hang watch. A log that
+  has not grown for `stallMin`, or that grows with no line matching `pattern` for `quietMin`, ends the run. Such a run
+  is the machine's, not a test's: it is "not run (hung)", never red; the train starts it once more at once, and a
+  second hang leaves the lanes queued with nobody blamed. No separate watch script is needed.
 - A rule holds only at a look that found new lines. Nothing else is read: no process list.
 
 The command's tree is ended the way a train cancel ends it (harness/run-limited.mjs), and the train is not cancelled.
