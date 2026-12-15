@@ -79,7 +79,14 @@ export async function selftestC4Graphics({ dir, report, tmpRoot }) {
   });
 
   // 2. the two starts' arguments, from a fake editor
-  check('C4 graphics: with both tags in the project the headless start excludes both categories and the graphics start includes both', () => {
+  check('C4 graphics: both tags give the category arguments "!FullVisual;!Graphics" and "FullVisual;Graphics"', () => {
+    assert.equal(mod.headlessCategory(['FullVisual', 'Graphics']), '!FullVisual;!Graphics');
+    assert.equal(mod.graphicsCategory(['FullVisual', 'Graphics']), 'FullVisual;Graphics');
+  });
+  // The stand-in editor is a script with a #! line, which Windows cannot start (as in 2.70.0 (u)): the arguments are
+  // checked above on every platform, the two real starts where the stand-in runs.
+  if (process.platform === 'win32') report('C4 graphics: the stand-in editor check (skipped on Windows: the stand-in editor is a POSIX script)', true, '');
+  else check('C4 graphics: with both tags in the project the headless start excludes both categories and the graphics start includes both', () => {
     const fake = path.join(T, 'fake-unity.mjs');
     fs.writeFileSync(fake, FAKE_EDITOR);
     fs.chmodSync(fake, 0o755);
