@@ -68,7 +68,10 @@ export const withInfraRetry = (inf, on) => (on === false ? { ...inf, infra: [...
 export function judged(code, text, infra = []) {
   if (code === 0) return { status: 'pass' };
   const list = (infra || []).filter((x) => x !== NO_INFRA_RETRY);
-  const c = classifyRed({ tail: text, exit: code, failures: failingTests(text), extra: list });
+  // A failed test the runner names is a red, whatever follows it in the output: a crash after it is that test's.
+  const fails = failingTests(text);
+  if (fails.length) return { status: 'red', cat: 'lane_or_main' };
+  const c = classifyRed({ tail: text, exit: code, failures: fails, extra: list });
   const retry = c.kind === 'build-fault' || !(infra || []).includes(NO_INFRA_RETRY);
   if (c.infra && retry) return { status: 'infra', line: c.line, cat: c.cat, kind: c.kind };
   return { status: 'red', cat: c.cat, ...(c.infra ? { infraWhy: c.why } : {}) };
