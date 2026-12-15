@@ -730,6 +730,10 @@ Eight changes, each from a crew's 26 hours on the train (`harness/unity-train.mj
   `STUDIO_LAND_PROBE=1` (a probe or the full run; kept in `.studio/train/<x>-probe.json`), or the owner sets
   `engines.<x>.landProbe: true`. A by-name step on lanes gives the script the lanes' branches (or an integration
   branch): a script that ignored the variable could land them, which is why it must have said so first.
+- **One compile per tree: `run.skipCompile`.** A land run whose exact tree, engine version and defines compiled green
+  within 6 hours (`.studio/engine/<x>-compiled.json`, harness/compile-reuse.mjs) gets `"skipCompile": true` under `run`
+  in `STUDIO_ENGINE_TUNE`, only once the script's `[land-contract]` echo lists `run.skipCompile`; off:
+  `engines.<x>.compileReuse: false`.
 - **By-name runs (2.99): the contract.** A by-name run gets `STUDIO_LAND_PROBE=1`, `STUDIO_LAND_RETRY=1`,
   `STUDIO_LAND_RETRY_STAGE` (the first red stage), `STUDIO_LAND_RETRY_TESTS` and, per stage,
   `STUDIO_LAND_RETRY_TESTS_EDIT` / `STUDIO_LAND_RETRY_TESTS_PLAY`. It runs only that stage. When the names came from the
@@ -1151,6 +1155,29 @@ After a red, a lane leaves the batch only when a run proves it: an owner of the 
 the batch green without it. A red no single lane reproduces is named `combination` or `flaky` by a written rule. The
 table of every way a lane leaves a batch, and what the switch changes: [ENGINE-RED.md](ENGINE-RED.md).
 
+### One lane tied to the whole red: no overseer window (W6.d, `engines.<x>.instantCulprit`, on unless false)
+
+When every failing test of a red is tied to exactly one lane of the batch, by file (it changed the test's own file or
+the file its class lives in) or by namespace (the tests' namespace is one only its changed files declare), and no
+other lane touches those tests, files or namespaces, that lane is the culprit at once (`harness/culprit.mjs`, a pure
+decision that reads no file). The overseer window does not open and the ties search and bisect are skipped: the lane
+goes the owner path as before (its failing tests by name with it alone, and the check of the target, then the hold).
+Two candidate lanes, a test nobody is tied to, a flaky-listed test, a lane too large to read, or `ownTestsRed: "hunt"`:
+the steps as before. `engines.<x>.instantCulprit: false` turns it off.
+
+### Pre-verify: lanes checked before a train boards them (W6.e, `engines.<x>.preVerify`, on unless false)
+
+`harness/pre-verify.mjs`. At `task done --train`, `preVerifyLane` runs the lane's own test classes by name (the
+`queueTests` selection) and the focused rules tests of its changed files (`rules.focus`) on the target with the lane
+alone. Red, and green on the target without it: not queued, with the failing names. No verdict (an infra fault, a
+timeout, nothing selected): queued as before, with a note. While lanes wait, `preVerifyGroup` merges the queued lanes
+that change a same file as one group on the target, exactly as a train merges them (`merge.union`, `merge.newer`): the
+newest lane of a conflicting pair is taken out of the queue and handed back with cause `conflict` and the files; the
+rest stay. A group's result is kept by the target tip and the lanes' heads (`.studio/engine/<x>-pre-verify.json`), so
+it is merged again only when one of them moves. `node harness/pre-verify.mjs group <engine> <root>` runs the group
+step once. `engines.<x>.preVerify: false` turns both off. `engines.<x>.queueTests` written as `"off"` turns the
+hand-in run off too (the owner said: no tests at hand-in); left unset, it runs.
+
 ### A lost run, and its fallout (3.40, `STUDIO_STORM_GUARD`, on by default since 3.5.0; `=off` is the escape hatch until it is removed)
 
 When one lane breaks something many tests share, most of the Play run fails in its first minutes and still runs for
@@ -1257,6 +1284,18 @@ real-time waits, and `Pinned(string className)`. The template's game calls `Stud
 `Time.timeScale` and prints the line once (also to `STUDIO_TEST_LINES` when set). A pinned test class sets
 `Time.timeScale = 1` in its setup, as the template's `DevSpeedTests` does. The online engine job runs that test at
 speed 1 only: it compiles the helper and calls `Seconds()` and `Pinned()`; it never runs the game at speed.
+
+## A red that is the machine's: one retry, then "infrastructure"
+
+One classifier (`harness/infra-red.mjs`) reads every red of a rules shard, the land run and the post-land run: the
+graphics device (`infra_vram`), the test host crashing or a run cut short with no failed test (`infra_testhost`), a native
+crash (`infra_native`) or the machine itself, such as sleep, a reaper or the OOM killer (`infra_host`). Failed tests the run
+names win, unless a crash cut the run short before its summary. Such a red runs once more, alone; a second one stops
+labelled "infrastructure": no lane is handed back, reverted or counted by the circuit breaker. Every classified red goes
+to the stats logbook (`reds`, `fail_category`).
+
+`engines.<x>.infraRetry: false` in `studio/game.json` turns the retries off (the hung, graphics and crash land retries stay
+as they were); the classification and the logbook rows stay.
 
 ## The land's stage report
 
@@ -1427,3 +1466,73 @@ Two kinds are added: `category-added` (a test put into a listed category: `[Cate
   the cause ("nothing can start: n open tasks wait for the engine train or for another task. Propose the next ready work
   from the plan.") at most once an hour, even while many tasks are open. The `builders-low` alert gives the same cause
   and says it is not a fault.
+
+## Pipeline slot 2: the check ahead by commit headroom
+
+The check ahead (`harness/rules-ahead.mjs`) is slot 2: the next batch's CPU-only work beside the land run. Windows ends
+processes on the commit charge, not on RAM in use, so `harness/slot2.mjs` watches the commit headroom (commit limit
+less committed; where the commit charge is not known, available RAM). Slot 2 is admitted when the headroom clears
+`commitFloorGb` plus the p95 commit rise of past `rules check` stages in the stats logbook (none yet: `defaultPeakGb`,
+and the log says "default"). Below the floor while it runs, its process tree is suspended, not killed; it resumes after
+the headroom held over the floor plus `resumeMarginGb` for `hysteresisMin` minutes, and is ended (its work left to the
+next train) after `suspendMaxMin` minutes suspended. A second GPU editor (`gpu`) must also clear `vramFloorGb` of free
+VRAM and find the GPU lock (machine:gpu) free. Every refusal is a line in `.studio/engine/<x>-slot2.log` and a row
+of the stats table `slot2`. With no memory sensor at all, slot 2 runs as before.
+
+studio/game.json `pipeline` (all optional): `slot2` (true; false turns it off and the check ahead runs as before),
+`commitFloorGb` 8, `vramFloorGb` 2, `defaultPeakGb` 6, `resumeMarginGb` 2, `hysteresisMin` 2, `suspendMaxMin` 20,
+`suspendCmd` / `resumeCmd` (null; argument arrays, `{pid}` replaced). Linux and macOS use SIGSTOP / SIGCONT. Windows
+needs the two commands (reference PowerShell scripts in `studio/handoff/pipeline/`); without them slot 2 is ended
+where it would be suspended.
+
+## Cost-shaped batches (W6.f, `harness/batch-shape.mjs`)
+
+A train cuts its batch by what the lanes cost to check, still oldest first inside a batch:
+
+- Art-only lanes (every changed path matches `rules.focus.ignore`) ride together in a batch of their own, so that
+  batch skips the rules check. Code lanes ride in the next batch; an art lane waits for an art batch.
+- Lanes that change a common path form a shared-file group; when no lane of the group clashed with another at the
+  queue door, the group is verified and rides together.
+- A lane with 2 or more red hand-backs (the train's `dropped` events) rides alone, so it cannot sink a batch.
+- Starvation cap: a lane waiting longer than `engines.<x>.starveHours` (48) goes on the next train with room, oldest
+  first, ahead of the shaping. Only a full train leaves it behind, and then it is among the first on the next one.
+- Nothing is dropped; lanes not taken stay queued. When the shaping cannot improve the queue, the batch is the plain
+  FIFO head. `--only`, a lane that lands alone and the held and waiting lanes stay the train's own decision.
+
+`engines.<x>.batchShape: false` turns it off (plain FIFO).
+
+## Play tests from module manifests (`play.focus.auto`, `harness/play-auto.mjs`)
+
+`engines.<x>.play.focus.auto` works out the Play test filter from the studio's module manifests, for any engine:
+
+```json
+"play": { "focus": { "auto": { "manifests": "Assets/**/*.asmdef", "nameRe": "\"name\"\\s*:\\s*\"([^\"]+)\"",
+  "refsRe": "\"references\"\\s*:\\s*\\[([^\\]]*)\\]", "testsRe": "\"UNITY_INCLUDE_TESTS\"" } } }
+```
+
+(Example values for a Unity studio; another engine sets its own glob and regexes.) A manifest declares a module: its
+folder holds the module's files, `nameRe`'s first group names it (else the file name), every `refsRe` match's first
+group lists the modules it references, and `testsRe` (on the text or the name) marks a test module. For the changed
+paths the filter names the test modules that reach a changed module through references at any depth. The hand-written
+`play.focus.map` wins: only the paths it does not take go to the generator.
+
+- Cost cap: when the selected tests' recorded minutes (unknown ones at the median) pass the smoke's minutes plus
+  `costCapMin` (3), the full stage runs and the reason is said.
+- Length cap: a filter over `maxFilterChars` (7000) is regrouped by namespace prefix (the deepest that fits); every
+  selected test stays covered. If even the first namespace part does not fit, the full stage runs.
+- A path in no module folder, or a module no test reaches, is listed as unmatched: `play.focus.unmatched` decides
+  (`smoke` adds the smoke filter, `full` runs the full stage). Nothing is dropped silently.
+
+## Play tiers (`harness/play-tiers.mjs`)
+
+A playthrough runs in one of three graphics tiers, chosen from the diff:
+
+- `headless` (no GPU rendering): every changed path matches `engines.<x>.play.tiers.headless` (simulation, economy,
+  AI, save code). Nothing is headless unless listed.
+- `full`: a changed path matches `play.tiers.full` (default: shader, material, mesh, VFX and lighting file extensions),
+  or a visual QA run asks for it. A path in both lists is `full`.
+- `dev` (stripped, low-resolution, low-VRAM graphics): everything else, and an unconfigured studio.
+
+What a tier means to the engine is the studio's: `engines.<x>.playTiers: { "headless": {...}, "dev": {...}, "full":
+{...} }` (flags, quality profile). The land script gets it as the run hint `run.playTier` (`{ tier, why, ...profile }`)
+in `STUDIO_ENGINE_TUNE`. `play.tiers: false` turns it off: no tier and no hint.

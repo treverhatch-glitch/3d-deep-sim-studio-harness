@@ -51,7 +51,7 @@ import { stopIfOverBudget } from './task-budget.mjs';
 import { agentEnv, nimKeyMissing, nimModel, NIM_DEFAULT_MODEL, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './agent-env.mjs';
 import { aiderProgram, writeAiderIgnore, excludeAiderFiles } from './aider-launch.mjs';
 import { aiderDriven, laneFiles, laneIgnoreLines, editBrief, claimTask, finishAiderTask } from './aider-protocol.mjs';
-import { rescueStartModel, startPreflight, clearQuotaOnCleanEnd, engineSession, engineHandInNote } from './agent-start-extra.mjs';
+import { rescueStartModel, startPreflight, clearQuotaOnCleanEnd, engineSession, engineHandInNote, promptCharsOf } from './agent-start-extra.mjs';
 import { pickNimModel, stubFetchFrom } from './nim-check.mjs';
 import { AIDER_SESSION } from './models.config.mjs';
 import { reviewLaunch, studioRoot } from './review-family.mjs';
@@ -1557,7 +1557,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const session = { agent, role, tool: custom && !viaTool ? 'custom' : tool, ...(viaProxy ? { proxy: 'vertex' } : {}), keys: billKeys, model, profile: profileOf(role, custom || ''), pid: child.pid, supervisor: process.pid, identity, status: 'running', startedAt, lastBeat: startedAt, log: path.relative(REPO_ROOT, logFile), task, ...(task ? { pinned: task } : {}), lane, oneTask, division, hiredBy: by, prefixHash: prefix?.hash || null, logFrom, ...(addDirs.length ? { reach: addDirs.map((d) => d.split(path.sep).join('/')) } : {}), ...(copy ? { copy: { dir: path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/'), branch: copy.branch } } : {}) };
   writeSession(agent, session);
   resetStall(agent); // the last session's stall record never judges this one
-  emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, pid: child.pid, division, hiredBy: by, lane, ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
+  emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, pid: child.pid, division, hiredBy: by, lane, promptChars: promptCharsOf({ stable, volatile, task, role, agent }), ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
   let lastBeatEvent = 0;
   const beat = setInterval(() => {
     // Limits changed in .env since this launcher started (STUDIO_STALL_MIN, ...) apply from this beat.
@@ -2550,7 +2550,7 @@ export function startAgent(opts, { detach = false } = {}) {
   // The start gate (harness/start-gate.mjs), before any lock or spawn: every caller of startAgent passes it. It judges the
   // tool and model the session would really run on, so it comes after routing, and after the refusals that say who may
   // start what (a start that could never run, the Director, a frozen clone, the Producer's hiring limit and its question).
-  { const gate = startGate({ role, tool, model, caller: opts.by || 'launcher', byHand: Boolean(opts.byHand) || STARTED_BY_HAND, pool: poolNames().names.includes(agent), overBudget: Boolean(opts.overBudget), why: opts.why || '' }); if (!gate.allow) return { ok: false, skipped: true, gate: gate.reasons, message: `Not started: ${gate.reasons.join('; ')}.` }; }
+  { const gate = startGate({ role, tool, model, caller: opts.by || 'launcher', byHand: Boolean(opts.byHand) || STARTED_BY_HAND, pool: poolNames().names.includes(agent), overBudget: Boolean(opts.overBudget), why: opts.why || '', task: opts.task || null }); if (!gate.allow) return { ok: false, skipped: true, gate: gate.reasons, message: `Not started: ${gate.reasons.join('; ')}.` }; if (gate.model) model = gate.model; }
   if (opts.next && !opts.task) opts = { ...opts, task: nextFor({ role }, parseNextQueue()).task?.id || null };
   if (detach) {
     // A supervisor process of its own, so the agent outlives this command (the supervisor and the watcher use this).

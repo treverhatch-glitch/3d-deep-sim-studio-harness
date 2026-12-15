@@ -249,7 +249,7 @@ export function compileErrorFiles(text) {
 export function landInfra(text, { status = null, signal = null, timedOut = false } = {}) {
   if (timedOut) return null;
   const failed = WORK_FAILED.test(String(text || ''));
-  return infraAbort({ log: text, status, signal, results: failed ? { failed: 1 } : null, engine: 'unity' });
+  return infraAbort({ log: text, status, signal, results: failed ? { failed: 1 } : null, engine: 'unity', runner: true });
 }
 
 /**

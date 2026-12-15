@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import os from 'node:os';
+import { wholeMs } from './whole-ms.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,7 +52,7 @@ export function runLimitedSync(command, { timeoutMs, sample = null, watch = null
   const cancel = process.env.STUDIO_TRAIN_CANCEL || '';
   if (!(Number(timeoutMs) > 0) && !sample?.file && !cancel && !watch) return spawnSync(command, { shell: true, ...options, windowsHide: true });
   const { shell, timeout, ...rest } = options;
-  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel, watch), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: timeoutMs + 60000 } : {}), windowsHide: true });
+  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel, watch), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: wholeMs(timeoutMs + 60000) } : {}), windowsHide: true });
   const hit = (r.status === 124 && (r.stderr == null || String(r.stderr).includes(MARK))) || r.error?.code === 'ETIMEDOUT';
   if (hit) Object.assign(r, { error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), signal: 'SIGTERM', status: null });
   if (r.status === CANCELLED && cancel) r.cancelled = true;
@@ -89,13 +90,14 @@ function run(argv) {
   let outB = 0; let tail = '';
   if (watched) for (const o of [process.stdout, process.stderr]) o.on('error', () => {});
   if (watched) for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) from.on('data', (d) => { outB += d.length; tail = (tail + d.toString('utf8')).slice(-65536); to.write(d); });
-  const leave = (code) => { if (!watched) process.exit(code); setTimeout(() => process.exit(code), 3000); process.stdout.write('', () => process.stderr.write('', () => process.exit(code))); };
+  const leave = (code) => { try { unwatch(); } catch { /* the daemon drops a gone run's record */ } if (!watched) process.exit(code); setTimeout(() => process.exit(code), 3000); process.stdout.write('', () => process.stderr.write('', () => process.exit(code))); };
   // 2.96 (a): a sampler that cannot load or start leaves the run as it was; one that loads after the run ended never starts.
   let sampler = null;
   let ended = false;
   const endSample = (code, signal, more = {}) => { ended = true; try { sampler?.stop({ code, signal, ...more }); } catch { /* the run's result stands */ } sampler = null; };
   // Ends the command's whole tree, then calls `then`. POSIX: the process group, SIGTERM then SIGKILL after 3 s.
   let ending = false;
+  let unwatch = () => {};
   const stop = (then, end = { signal: 'ended' }) => {
     ending = true;
     endSample(null, end.signal, end.more);
@@ -112,6 +114,12 @@ function run(argv) {
   let look = null; let nextLook = 0;
   const lookMs = lw ? Math.max(100, Number(lw.everySec) * 1000 || 30000) : 0;
   if (lw) import('./land-watch.mjs').then((m) => { look = m.startLook(lw, t0); }).catch(() => {});
+  // W5: the run is also recorded for the daemon (harness/daemon-watchers.mjs), which ends it if this wrapper dies.
+  if (lw && child.pid) {
+    import('./daemon-watchers.mjs').then((m) => {
+      if (!ending && !fin) unwatch = m.watchLandRun({ lw, pid: child.pid, ms, t0, cancel: cancelAt });
+    }).catch(() => {});
+  }
   if (cancelAt?.length === 2 || lw) {
     const tick = setInterval(() => {
       if (ending || fin) return;

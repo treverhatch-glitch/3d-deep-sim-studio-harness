@@ -263,7 +263,8 @@ export async function decideTrain(root, { train, hold = [], restart = false, by 
   if (!restart) return { ok: true, message: `${held}: ${after}. Train ${train} goes on with these lanes as it is running; the hold applies from the next train. --restart ends it and starts a new train without them.` };
   const c = await (await import('./engine-train-control.mjs')).cancelEngineTrain(root, { engine, by: who, why: `train decide --restart: ${reason}`, env });
   if (!c.ok) return { ok: false, message: `${held}, but train ${train} was NOT ended: ${c.message}` };
-  const st = (await import('./line-producer.mjs')).startEngineTrain(root, engine, env);
+  const left = (await import('./train-restart.mjs')).restartBatch({ running: inRun, held: ids, queued: inRun.filter((t) => queuedOn(root, t, engine)) });
+  const st = (await import('./line-producer.mjs')).startEngineTrain(root, engine, env, null, left);
   return { ok: true, message: `${held}: ${after}. Train ${train} is cancelled and one new ${engine} train (pid ${st.pid}) takes the rest without them.` };
 }
 

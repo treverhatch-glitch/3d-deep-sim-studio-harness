@@ -13,6 +13,7 @@ import { readJson } from './fsafe.mjs';
 import { git, short8 as short } from './helpers.mjs';
 import { playFocusConfig, ownPaths, removeCheckout, rulesCheckout } from './engine-rules.mjs';
 import { hangStep } from './land-hang.mjs';
+import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
 import { footprintOf, footprintOwners } from './lane-groups.mjs';
 import { clockHints } from './game-clock.mjs';
 import { speedOf } from './land-watch.mjs';
@@ -20,7 +21,12 @@ import { recycleDefaults, recycleHint } from './test-recycle.mjs';
 import { machineHeadroom, secondStageAdmit } from './machine-headroom.mjs';
 import { holdsToRelease, recordedHolds } from './red-repeat.mjs';
 import { aloneExpiry, aloneLine, releaseLane } from './train-hold.mjs';
+import { landStages, stampJob, trainStageDone } from './stats/hooks.mjs';
 import { twoPhaseOf, twoPhaseTick, preLandEnv, recordLanding, readState as twoPhaseState, preLandStep, runPlaythrough } from './two-phase.mjs';
+import { afterTrainEnd } from './build-cleanup.mjs';
+import { costHints } from './train-extra2.mjs';
+
+export { withRulesSkip, shapePick, ownersWith, playPick, playVia, compiledKeyed, settledFull, handInVerify } from './train-extra2.mjs';
 
 const err = (why) => ({ status: 'error', why, failures: [], redLanes: [], seconds: 0 });
 
@@ -169,34 +175,51 @@ export function runHintsOf(px) {
     }
     return recycleTold;
   };
-  return (group) => ({ ...recycleEnv(), ...lockstepHint(), lanes: group.map((l) => l.task) });
+  // play: the land run's Play selection (its graphics tier); built: { tree, command } of a compile-first (compile reuse).
+  return (group, play = null, built = null) => ({
+    ...recycleEnv(), ...lockstepHint(), ...costHints(px, play, built), lanes: group.map((l) => l.task),
+  });
 }
 
 /**
- * The machine's failures (land-hang.mjs: a hung run the train's own watcher ended, the graphics device, a native crash):
- * once more at once, no wait; a second one stops here, labelled infrastructure. Never a lane's red.
+ * The machine's failures (land-hang.mjs: a hung run, the graphics device, a native crash, the test host, the machine):
+ * once more at once, no wait (infraRetry false: only the first three); a second one stops, labelled infrastructure.
+ * Never a lane's red.
  * Returns { act: 'retry' | 'stop' | null, r } (r with the infra label on a stop).
  */
 export function hangRound(px, { r, hungRetried, gkey, group }) {
   const { id, by, log, ev } = px;
-  const hs = hangStep({ kind: r.status === 'not-run' ? r.infra?.kind : null, retried: hungRetried });
+  if (!px.dryRun) landStages(px.root, { train_id: id, engine: px.engine, stages: r.stages });
+  const hs = hangStep({ kind: r.status === 'not-run' ? r.infra?.kind : null, retried: hungRetried, enabled: infraRetryOn(px.s?.cfg) });
+  const why = r.infra?.text || r.why;
+  if (hs.cat && !px.dryRun) spoolRed(px.root, { train_id: id, task: gkey, stage: 'land', fail_category: hs.cat, why });
   if (hs.step === 'retry') {
     log(`[unity-train] ${id}: ${hs.why} (${String(r.why || '').slice(0, 200)})`);
     const text = String(r.infra?.text || '').slice(0, 160);
     ev('infra_retry', id, `the land of ${gkey} did not run (${r.infra.kind}: ${text}): one more run now; nobody is blamed`,
-      { agent: by, to: 'producer', status: 'warn', meta: { lanes: group.map((l) => l.task), kind: r.infra.kind } });
+      { agent: by, to: 'producer', status: 'warn',
+        meta: { lanes: group.map((l) => l.task), kind: r.infra.kind, infra: true, fail_category: hs.cat } });
     return { act: 'retry', r };
   }
   if (hs.step === 'stop') {
     log(`[unity-train] ${id}: ${hs.why}`);
-    return { act: 'stop', r: { ...r, infra: { ...r.infra, label: hs.label } } };
+    return { act: 'stop', r: { ...r, infra: { ...r.infra, label: hs.label, fail_category: hs.cat } } };
   }
   return { act: null, r };
 }
 
-/** Two-phase landing (engines.<x>.twoPhase, off by default): a held engine stays held, a due post-land check runs. Null: go on. */
+/**
+ * Before a train boards: locks of dead processes and the harness's own orphaned engine processes are reclaimed
+ * (harness/daemon-watchers.mjs). Then two-phase landing (engines.<x>.twoPhase, off by default): a held engine stays held,
+ * a due post-land check runs. Null: go on.
+ */
 export async function twoPhaseHold(px, queued) {
   const { root, engine, id, s, repo, target, env, deps, log } = px;
+  if (!px.dryRun) {
+    try {
+      await (await import('./daemon-watchers.mjs')).reclaimBeforeBoarding(root, { engine, log });
+    } catch { /* a tidy-up, never a stop */ }
+  }
   if (px.dryRun || !twoPhaseOf(s.cfg).on) return null;
   const tp = await twoPhaseTick({ root, engine, cfg: s.cfg, repo, target, queued, id, log: (m) => log(`[unity-train] ${id}: ${m}`),
     env, deps, refPrefix: px.prefix, update: px.update });
@@ -218,6 +241,7 @@ export function preLandApply(px, { noLand, fullWhy, landEnv, first }) {
 /** Two-phase: a landing whose script deferred a stage waits for its post-land check (recordLanding never throws). */
 export function recordTwoPhase(px, { r, group }) {
   const { root, engine, id, s, repo, log } = px;
+  if (!px.dryRun) for (const l of group) stampJob(root, { task: l.task, train_id: id, verified_outcome: 'landed' });
   if (px.dryRun || !r.landedFrom || !twoPhaseOf(s.cfg).on) return;
   const text = (() => { try { return fs.readFileSync(path.join(root, r.log || ''), 'utf8'); } catch { return ''; } })();
   recordLanding({ root, engine, repo, train: id, from: r.landedFrom, to: r.newTip, lanes: group, text,
@@ -283,8 +307,43 @@ export function aloneLines(queue) {
 }
 
 /** The minutes the train spent, by stage (spent is in ms). */
-export function minutesOf(spent, t0) {
+export function minutesOf(spent, t0, px = null, res = null) {
+  trainEnded(px, res);
   const one = (x) => Math.round(x / 6000) / 10;
   return { total: one(Date.now() - t0), compile: one(spent.compile), rules: one(spent.rules), wait: one(spent.wait), land: one(spent.land),
     ...(spent.playthrough ? { playthrough: one(spent.playthrough) } : {}) };
+}
+
+/**
+ * update() for a train body: a patch with `stage` ends the stage running (kept in `stages` with its length and
+ * `closeDetail`, if it ran 2 s or more) and starts the named one at the same moment. Each finished stage also goes to
+ * the stats logbook (train_stages) with the train's running total, except in a dry run.
+ */
+export function stageUpdate(update, { root = null, id = null, engine = null, dryRun = false } = {}) {
+  const done = [];
+  let cur = null;
+  let total = 0;
+  let round = 0;
+  return (patch) => {
+    if (!patch.stage) return update(patch);
+    const { stage, closeDetail, ...rest } = patch;
+    const at = Date.now();
+    if (cur && at - cur.at >= 2000) {
+      done.push({ name: cur.name, ms: at - cur.at, ...(closeDetail ? { detail: closeDetail } : {}) });
+      total += (at - cur.at) / 1000;
+      const name = cur.name === 'land' ? `land round ${++round}` : cur.name;
+      if (root && !dryRun) trainStageDone(root, { train_id: id, engine, stage: name, seconds: (at - cur.at) / 1000, total_seconds: total });
+    }
+    cur = { name: stage, at };
+    return update({ ...rest, stage: cur, stages: done.slice(-30) });
+  };
+}
+
+/** A train that ended red or cancelled leaves no failed or crashed build folder behind (harness/build-cleanup.mjs). */
+function trainEnded(px, res) {
+  if (!px || !res || px.dryRun) return;
+  const red = !res.landed?.length && (res.dropped?.length || res.notRun || res.killed);
+  const outcome = res.cancelled ? 'cancelled' : red ? 'red' : null;
+  if (!outcome) return;
+  try { afterTrainEnd({ root: px.root, engine: px.engine, outcome, log: px.log }); } catch { /* a tidy-up, never a stop */ }
 }

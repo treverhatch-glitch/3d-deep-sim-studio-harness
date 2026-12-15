@@ -8,6 +8,8 @@
  *   sameTree     3.40 (j): whether a by-name landing retry would land the tree a complete run tested
  * harness/unity-train.mjs runs the steps; qa/selftest-286b.mjs, -296b, -320t and -330t check them directly.
  */
+import { instantCulprit } from './culprit.mjs';
+
 /** The characters a Play Mode filter may hold (it reaches a command line); anything else runs the stage in full. Here so the queue core imports nothing impure (harness/engine-rules.mjs re-exports it). */
 export const PLAY_FILTER_SAFE = /^[A-Za-z0-9_.;|~=!()* -]+$/;
 /** The failing tests a retry can be told to re-run: the names when every one is safe on a command line (PLAY_FILTER_SAFE, no ";", 50 at most), else null (the whole land runs again). */
@@ -200,6 +202,11 @@ export function stepInput({
   const ownTestsRed = cfg.ownTestsRed === 'hunt' ? 'hunt' : 'hold';
   const ownCap = Number.isFinite(state.ownCap) ? state.ownCap : OWN_CAP;
   const { left, main, F } = redOf(lanes, results);
+  // W6.d: one lane alone tied to every failing test owns them all, so the existing owner path (and its proof) takes it.
+  const ic = main?.status === 'red' && !main.compileOnly && owners ? culpritOf({ cfg, owners, tests: F, lanes: left, flaky }) : null;
+  const own = ic?.proof === 'file'; // a namespace tie is left to the evidence step, which names the file that ties them
+  if (own) owners = Object.defineProperty(Object.fromEntries(F.map((t) => [t, [ic.lane]])), 'capped', { value: [] });
+  if (own && ties === undefined) ties = { tied: [ic.lane], untied: left.filter((t) => t !== ic.lane), suspect: ic.lane, rule: 'instant' };
   const proofs = byNameOk && main?.status === 'red' && !main.compileOnly && F.length > 0 && Boolean(retryNames(F))
     && !F.every((n) => flaky(n));
   const owned = proofs && owners ? ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }).leave : [];
@@ -227,14 +234,25 @@ export function stepInput({
 }
 
 /**
+ * W6.d: instantCulprit with engines.<x>.instantCulprit (false: off) and engines.<x>.flakyTests; the lanes' namespaces and
+ * changed files from `facts`, else from owners.facts (harness/culprit-facts.mjs, set where the owners are found).
+ */
+export function culpritOf({ cfg = {}, owners = {}, tests = [], lanes = [], flaky = null, facts = {} } = {}) {
+  const f = { ...(owners?.facts || {}), ...Object.fromEntries(Object.entries(facts || {}).filter(([, v]) => v)) };
+  const on = cfg.instantCulprit !== false;
+  return instantCulprit({ tests, lanes, owners, namespaces: f.namespaces, files: f.files, flaky: flaky || cfg.flakyTests, on });
+}
+
+/**
  * Minutes a red waits for a person's `train decide` once its owners are known (engines.<x>.overseerWindowMin). No window
  * when a lane owns a failing test (its proof runs), nor when the studio lets the train settle a red target itself
  * (engines.<x>.targetRed "past") and the tests can run by name: the harness has a proof of its own to run.
  */
-export function redWaitMin({ cfg = {}, owners = {}, tests = [], lanes = [], byNameOk = true } = {}) {
+export function redWaitMin({ cfg = {}, owners = {}, tests = [], lanes = [], byNameOk = true, namespaces, files } = {}) {
   const win = Number(cfg.overseerWindowMin) || 0;
   if (!(win > 0) || cfg.ownTestsRed === 'hunt') return win > 0 && cfg.ownTestsRed === 'hunt' ? win : 0;
   if (ownVerdict({ tests, owners, lanes }).leave.length > 0) return 0;
+  if (culpritOf({ cfg, owners, tests, lanes, facts: { namespaces, files } })) return 0;
   return cfg.targetRed === 'past' && byNameOk && tests.length > 0 && Boolean(retryNames(tests)) ? 0 : win;
 }
 

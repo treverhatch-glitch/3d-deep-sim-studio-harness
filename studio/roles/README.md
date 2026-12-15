@@ -1,17 +1,18 @@
 # Roles
 
+Five canonical roles. Specialist know-how is in skill packs (`packs/<pack>.md`), loaded only when a task calls for one
+(its role alias, its track or its lane paths: `harness/role-packs.mjs`). See docs/ROLES.md.
+
 | Role | File | One-line description |
 |------|------|----------------------|
-| Producer | producer.md | Oversees work and assigns non-overlapping tasks |
-| Line Producer | line-producer.md | Harness code on the supervisor's loop: orders launches, routes models, watches the rig, unblocks, reports up |
-| Builder | builder.md | Implements cartridge and harness changes |
-| Playtester | playtester.md | Seed/tick replay and bug reports |
-| QA Playtester | qa-playtester.md | Runs the seeded stage-1 playtest and the browser check; files what fails |
-| Designer Calibrator | designer-calibrator.md | Tuning tables and invariants |
-| Balancer | balancer.md | Sweeps costs and writes studio/balance/latest.md |
-| Fun Tester | fun-tester.md | Scores proxies and requires human review |
-| Reference Scout | reference-scout.md | Finds assets and marks them for approval |
-| Reviewer | reviewer.md | Cross-model review marker |
-| 3D Assets | asset-3d.md | Blender and mesh tasks |
+| Producer | producer.md | Owns the plan and the board; decisions, not code |
+| Director | director.md | Guards the Game Bible; says whether work is on course |
+| Builder | builder.md | Turns a task into a small, deterministic change |
+| Verifier | verifier.md | Reviews, playtests and fun checks; reports, never fixes |
+| Dispatcher | dispatcher.md | The scheduled role: launches, routes, unblocks, `npm run dispatch` |
 
-Agents should read the relevant role file before acting in that role.
+The legacy role names (line-producer.md, engine-porter.md, reviewer.md, sound-designer.md, …) are deprecated aliases
+for one release: each resolves to a canonical role and packs. Their files stay as they were, and the old text of the
+three canonical names is in `legacy/`, because one session start in three reads them (the shadow arm of the A/B).
+
+Agents should read the role card their launch prompt names before acting in that role.

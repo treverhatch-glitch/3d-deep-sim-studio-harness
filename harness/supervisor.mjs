@@ -507,7 +507,7 @@ export async function supervise(opts, state, now = Date.now()) {
       if (qd.asked) why.push(`queue below its depth target (${qd.ready.length} ready, target ${qd.target}): the Producer was asked`);
     } catch { /* a nudge, never a crash */ }
   }
-  await housekeepingPasses(opts, now, why);
+  await housekeepingPasses(opts, now, why, { live, cap: ramCap.cap });
   // A short planning session (producer, director, line-producer) doesn't take a builder slot: it is left out of the count the pace's
   // cap is held against. It still obeys its own per-role cap and the RAM limit, which counts every session.
   let room = builderRoom(ramCap.cap, live);
@@ -770,7 +770,7 @@ export async function supervise(opts, state, now = Date.now()) {
       continue;
     }
     // The start gate (start-gate.mjs), before the launch lock: a start it denies is skipped here.
-    const gs = launchGate({ role: g.role, vx, kind, lr, tool, agent, now, st });
+    const gs = launchGate({ role: g.role, vx, kind, lr, tool, agent, now, st, task: g.tasks[0] });
     if (gs) { why.push(`${taskId}: not started: ${gs.reason}`); if (gs.stop) break; continue; }
     const { claim: claimLaunch } = await import('./lock.mjs');
     const launch = claimLaunch(`launch:${taskId}`, agent, Number(process.env.STUDIO_LAUNCH_LOCK_SEC || 120));

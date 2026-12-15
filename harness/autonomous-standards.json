@@ -265,6 +265,188 @@
       "lastVerifiedAt": null,
       "evidence": null,
       "gap": "import presets live in the game repository: delivered as a handoff, not harness code"
+    },
+    {
+      "id": "AS-27",
+      "name": "the logbook takes in events and spools with no model call",
+      "triggerEvent": "stats.ingest",
+      "codeLocation": "harness/stats/ingest.mjs#ingest",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w1-ingest"
+    },
+    {
+      "id": "AS-28",
+      "name": "an infrastructure red is retried once alone and never counts against a lane",
+      "triggerEvent": "train.red",
+      "codeLocation": "harness/infra-red.mjs#classifyRed",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w5-infra"
+    },
+    {
+      "id": "AS-29",
+      "name": "build folders are tidied at every post-land verdict, failed ones first",
+      "triggerEvent": "train.post_land",
+      "codeLocation": "harness/build-cleanup.mjs#afterVerdict",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w5-builds"
+    },
+    {
+      "id": "AS-30",
+      "name": "locks of dead processes are reclaimed before a train boards",
+      "triggerEvent": "train.start",
+      "codeLocation": "harness/daemon-watchers.mjs#reclaimBeforeBoarding",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w5-watchers"
+    },
+    {
+      "id": "AS-31",
+      "name": "assets are sanitised, checked for duplicates and gated at hand-in",
+      "triggerEvent": "task.done",
+      "codeLocation": "harness/asset-pipeline.mjs#assetPipeline",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w5-sanitize"
+    },
+    {
+      "id": "AS-32",
+      "name": "orphaned work-copy engine caches go under disk pressure",
+      "triggerEvent": "supervisor.pass",
+      "codeLocation": "harness/worktree-cache.mjs#pruneOrphanCaches",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w5-wtcache"
+    },
+    {
+      "id": "AS-33",
+      "name": "an ignore-only batch skips the rules stage and owes a full run",
+      "triggerEvent": "train.rules",
+      "codeLocation": "harness/rules-skip.mjs#rulesSkip",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w6-rules-compile"
+    },
+    {
+      "id": "AS-34",
+      "name": "slot 2 is admitted on commit headroom and suspended below the floor",
+      "triggerEvent": "train.land.start",
+      "codeLocation": "harness/machine-headroom.mjs#canAdmitSlot2",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w6-slot2"
+    },
+    {
+      "id": "AS-35",
+      "name": "a red one lane alone is tied to opens no overseer window",
+      "triggerEvent": "train.red",
+      "codeLocation": "harness/culprit.mjs#instantCulprit",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w6-culprit"
+    },
+    {
+      "id": "AS-36",
+      "name": "batches are shaped by cost and no lane waits past the starvation cap",
+      "triggerEvent": "train.start",
+      "codeLocation": "harness/batch-shape.mjs#shapeBatch",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w6-batching"
+    },
+    {
+      "id": "AS-37",
+      "name": "routine work goes to the cheapest model that holds the land floor",
+      "triggerEvent": "agent.start",
+      "codeLocation": "harness/model-score.mjs#pickModel",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w4-routing"
+    },
+    {
+      "id": "AS-38",
+      "name": "spend past the hourly or daily cap pauses non-critical starts with one alert",
+      "triggerEvent": "agent.start",
+      "codeLocation": "harness/spend-breaker.mjs#evalSpendBreaker",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w4-routing"
+    },
+    {
+      "id": "AS-39",
+      "name": "legacy role names resolve to five roles and their packs",
+      "triggerEvent": "agent.start",
+      "codeLocation": "harness/role-packs.mjs#roleFor",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w2-roles"
+    },
+    {
+      "id": "AS-40",
+      "name": "the dispatcher closes proven no-ops and requeues a timed-out ask once",
+      "triggerEvent": "supervisor.pass",
+      "codeLocation": "harness/dispatcher-authority.mjs#authorityPass",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w2-roles"
+    },
+    {
+      "id": "AS-41",
+      "name": "golden frames are blessed only when no landing is unverified",
+      "triggerEvent": "train.post_land",
+      "codeLocation": "harness/visual-post.mjs#postLandVisual",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w3-visual"
+    },
+    {
+      "id": "AS-42",
+      "name": "a world is done only when every walkable node is reachable",
+      "triggerEvent": "task.done",
+      "codeLocation": "harness/walkable-gate.mjs#checkWalkable",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w3-visual"
+    },
+    {
+      "id": "AS-43",
+      "name": "a train resumes after a harness exception from its last finished stage",
+      "triggerEvent": "train.error",
+      "codeLocation": "harness/infra-red.mjs#resumePlan",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w5-infra",
+      "gap": "the train does not save its finished stages on an exception yet: the decision function and its test are in"
+    },
+    {
+      "id": "AS-44",
+      "name": "lanes that share files are merged speculatively while they wait",
+      "triggerEvent": "task.queued",
+      "codeLocation": "harness/pre-verify.mjs#preVerifyGroup",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:w6-culprit",
+      "gap": "the detached group check is not started by the train or the hand-in yet"
     }
   ]
 }

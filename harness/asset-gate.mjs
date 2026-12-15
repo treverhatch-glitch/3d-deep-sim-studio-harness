@@ -18,8 +18,9 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { agentOnPermission } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
-import { flagOf, quoteArg as q, isOff, sha256File as sha, slashRel as slash } from './helpers.mjs';
+import { flagOf, quoteArg as q, isOff, sha256File as sha, slashRel as slash, wholeMs } from './helpers.mjs';
 import { assetKills } from './asset-shape.mjs';
+import { assetBudgets, budgetConfig } from './asset-budgets.mjs';
 
 export const MODEL_EXT = ['.glb', '.gltf', '.fbx', '.obj', '.blend', '.dae', '.usd', '.usdz'];
 export const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.tga', '.ktx2', '.exr', '.hdr'];
@@ -45,7 +46,6 @@ export const ASSET_DEFAULTS = {
   sizeRequired: false,
 };
 
-
 /** The game's asset settings (studio/game.json "assets") merged over the defaults; declared = the block exists. */
 export function assetConfig(root = REPO_ROOT) {
   const a = readJson(path.join(root, 'studio', 'game.json'))?.assets;
@@ -64,6 +64,7 @@ export function assetConfig(root = REPO_ROOT) {
     sizeTolerance: Number(own?.sizeTolerance) >= 0 && own?.sizeTolerance !== null && own?.sizeTolerance !== undefined ? Number(own.sizeTolerance) : ASSET_DEFAULTS.sizeTolerance,
     sizeRequired: Boolean(own?.sizeRequired),
     roundTrip: own?.roundTrip && typeof own.roundTrip === 'object' && typeof own.roundTrip.command === 'string' && own.roundTrip.command.trim() ? own.roundTrip : null,
+    ...budgetConfig(own),
   };
 }
 
@@ -239,7 +240,6 @@ export function classifyLicence(licence, lists = ASSET_DEFAULTS.licences) {
   return 'unknown';
 }
 export const isCcBy = (licence) => hasSeq(tokens(licence), ['cc', 'by']);
-
 /** The manifest's rows ({ assets: [...] } or a plain list), by file path. */
 export function manifestRows(root, cfg) {
   const m = readJson(path.join(root, cfg.manifest));
@@ -248,7 +248,6 @@ export function manifestRows(root, cfg) {
   for (const r of rows) if (r && typeof r.file === 'string') by.set(slash(r.file), r);
   return by;
 }
-
 
 /** A game dev's recorded yes for a share-alike licence on this file at this checksum (asset.licence_yes). */
 export function licenceYes(rel, hash) {
@@ -337,7 +336,7 @@ export async function runRoundTrip(root, cfg, models, { env, log }) {
   try {
     for (const { f, cmd } of cmds) {
       log(`[asset-gate] round trip: ${cmd}`);
-      const once = () => spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', env: { ...env, STUDIO_HEAVY_HELD: '1' }, timeout: timeoutMin * 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+      const once = () => spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', env: { ...env, STUDIO_HEAVY_HELD: '1' }, timeout: wholeMs(timeoutMin * 60000), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
       let r = once();
       // Killed for memory (heavy-budget.mjs oomSignature): run once more, with a note.
       const oom = isOff(env.STUDIO_HEAVY_OOM_RETRY) ? '' : (await import('./heavy-budget.mjs')).oomSignature(r);
@@ -364,10 +363,10 @@ export async function runAssetGate({ root = REPO_ROOT, files = null, task = null
   const cfg = assetConfig(root);
   const { assetFix } = await import('./gate-fix.mjs');
   const all = changedAssetFiles(root, cfg, { files, base });
-  const notes = [], failures = [], steam = [];
+  const notes = [], failures = [], steam = [], review = { required: false, items: [] };
   const fail = (check, file, why) => failures.push({ check, file, why, fix: assetFix(check, file) });
-  const review = { required: false, items: [] };
   if (!all.length) return { status: 'skipped', ok: true, files: [], failures, notes: [`no asset file under ${cfg.paths.join(', ')} in the change`], task };
+  for (const p of (await (await import('./asset-pipeline.mjs')).assetPipeline({ root, files: all, cfg, log })).problems) failures.push(p);
   const rows = manifestRows(root, cfg);
   const brands = cfg.brandNames.map((b) => ({ b, n: normBrand(b) })).filter((x) => x.n.length >= 2);
   const brandIn = (text) => { const n = normBrand(text); return brands.find((x) => n.includes(x.n))?.b || null; };
@@ -398,6 +397,7 @@ export async function runAssetGate({ root = REPO_ROOT, files = null, task = null
       }
     }
     // textures
+    const tb = assetBudgets(abs, ext, cfg, rel); for (const f of tb.failures) fail(f.check, rel, f.why);
     if (IMAGE_EXT.includes(ext)) {
       const s = imageSize(fs.readFileSync(abs));
       if (s && Math.max(s.w, s.h) > cfg.textureMaxPx) fail('texture', rel, `${s.w}x${s.h} is over the texture budget (${cfg.textureMaxPx} px on the longest side)`);
@@ -406,7 +406,7 @@ export async function runAssetGate({ root = REPO_ROOT, files = null, task = null
     if (ext === '.glb' || ext === '.gltf') {
       let info = null;
       try {
-        info = gltfInfo(fs.readFileSync(abs), ext, { readUri: (u) => { try { return fs.readFileSync(path.join(path.dirname(abs), decodeURIComponent(u))); } catch { return null; } } });
+        info = tb.big ? null : gltfInfo(fs.readFileSync(abs), ext, { readUri: (u) => { try { return fs.readFileSync(path.join(path.dirname(abs), decodeURIComponent(u))); } catch { return null; } } });
       } catch (err) {
         fail('triangles', rel, `the glTF can't be read: ${err.message}`);
       }

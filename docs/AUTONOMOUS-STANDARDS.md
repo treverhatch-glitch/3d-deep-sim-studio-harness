@@ -31,6 +31,24 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-24 | classes over five minutes are queued for a split | rules.times.recorded | harness/shard-times.mjs#overLimit | P0_gap | selftest:c4-shards |
 | AS-25 | the post-land build and the after-land tour never overlap | train.post_land.start | harness/heavy-budget.mjs#GPU_CLAIM | P0_gap | selftest:c4-residue |
 | AS-26 | graphics are compressed right after import | asset.imported | templates/land-contract/README.md#asset-import | P0_gap | - |
+| AS-27 | the logbook takes in events and spools with no model call | stats.ingest | harness/stats/ingest.mjs#ingest | autonomous | selftest:w1-ingest |
+| AS-28 | an infrastructure red is retried once alone and never counts against a lane | train.red | harness/infra-red.mjs#classifyRed | autonomous | selftest:w5-infra |
+| AS-29 | build folders are tidied at every post-land verdict, failed ones first | train.post_land | harness/build-cleanup.mjs#afterVerdict | autonomous | selftest:w5-builds |
+| AS-30 | locks of dead processes are reclaimed before a train boards | train.start | harness/daemon-watchers.mjs#reclaimBeforeBoarding | autonomous | selftest:w5-watchers |
+| AS-31 | assets are sanitised, checked for duplicates and gated at hand-in | task.done | harness/asset-pipeline.mjs#assetPipeline | autonomous | selftest:w5-sanitize |
+| AS-32 | orphaned work-copy engine caches go under disk pressure | supervisor.pass | harness/worktree-cache.mjs#pruneOrphanCaches | autonomous | selftest:w5-wtcache |
+| AS-33 | an ignore-only batch skips the rules stage and owes a full run | train.rules | harness/rules-skip.mjs#rulesSkip | autonomous | selftest:w6-rules-compile |
+| AS-34 | slot 2 is admitted on commit headroom and suspended below the floor | train.land.start | harness/machine-headroom.mjs#canAdmitSlot2 | autonomous | selftest:w6-slot2 |
+| AS-35 | a red one lane alone is tied to opens no overseer window | train.red | harness/culprit.mjs#instantCulprit | autonomous | selftest:w6-culprit |
+| AS-36 | batches are shaped by cost and no lane waits past the starvation cap | train.start | harness/batch-shape.mjs#shapeBatch | autonomous | selftest:w6-batching |
+| AS-37 | routine work goes to the cheapest model that holds the land floor | agent.start | harness/model-score.mjs#pickModel | autonomous | selftest:w4-routing |
+| AS-38 | spend past the hourly or daily cap pauses non-critical starts with one alert | agent.start | harness/spend-breaker.mjs#evalSpendBreaker | autonomous | selftest:w4-routing |
+| AS-39 | legacy role names resolve to five roles and their packs | agent.start | harness/role-packs.mjs#roleFor | autonomous | selftest:w2-roles |
+| AS-40 | the dispatcher closes proven no-ops and requeues a timed-out ask once | supervisor.pass | harness/dispatcher-authority.mjs#authorityPass | autonomous | selftest:w2-roles |
+| AS-41 | golden frames are blessed only when no landing is unverified | train.post_land | harness/visual-post.mjs#postLandVisual | autonomous | selftest:w3-visual |
+| AS-42 | a world is done only when every walkable node is reachable | task.done | harness/walkable-gate.mjs#checkWalkable | autonomous | selftest:w3-visual |
+| AS-43 | a train resumes after a harness exception from its last finished stage | train.error | harness/infra-red.mjs#resumePlan | P0_gap | selftest:w5-infra |
+| AS-44 | lanes that share files are merged speculatively while they wait | task.queued | harness/pre-verify.mjs#preVerifyGroup | P0_gap | selftest:w6-culprit |
 
 ## Gaps
 
@@ -38,3 +56,5 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 - AS-24 classes over five minutes are queued for a split: the list and the queue entries are produced on demand (node harness/rules-times.mjs over --json); filing them from the daily digest is not wired
 - AS-25 the post-land build and the after-land tour never overlap: the exclusive group machine:gpu exists and a tour takes it (npm run heavy -- --kind after-land-tour); the post-land build still runs under the engine's own exclusive claim, because a job kind belongs to one group
 - AS-26 graphics are compressed right after import: import presets live in the game repository: delivered as a handoff, not harness code
+- AS-43 a train resumes after a harness exception from its last finished stage: the train does not save its finished stages on an exception yet: the decision function and its test are in
+- AS-44 lanes that share files are merged speculatively while they wait: the detached group check is not started by the train or the hand-in yet

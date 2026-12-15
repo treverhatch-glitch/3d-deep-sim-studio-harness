@@ -28,8 +28,8 @@ import { keptAnswers, keptFromSay, keptLine } from './rules-kept.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
-import { splitPlan, judged, INFRA_DOTNET, partEndLine } from './rules-parts.mjs';
-import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf, doorV2 } from './helpers.mjs';
+import { splitPlan, judged, INFRA_DOTNET, partEndLine, withInfraRetry } from './rules-parts.mjs';
+import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf, doorV2, wholeMs } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isTestFile } from './train-tail.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
@@ -404,7 +404,7 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   // 2.98: rules.build (one build per checkout, then tests that do not build) and rules.infra (build faults: not a test result).
   const raw = typeof r === 'string' ? r.trim() : typeof o.test === 'string' && o.test.trim() ? o.test.trim() : DEFAULTS[engine]?.test || '';
   const bu = buildConfig(o, raw, withSdk);
-  const inf = infraConfig(o.infra, [raw, f?.test]);
+  const inf = withInfraRetry(infraConfig(o.infra, [raw, f?.test]), cfg.infraRetry);
   const qfx = quarantineFilterOf(o.quarantineFilter);
   focusBad.push(...bu.errors, ...inf.errors, ...qfx.errors);
   const extra = { landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
@@ -1788,13 +1788,13 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       for (let a = 0; ; a += 1) {
         let smp = null;
         // 3.10 (k): a hung run is ended and run once more; hung again, it is not judged (harness/hang.mjs).
-        const r = runCompiled(command, runEnv, { workDir: dir, log }, (cmd, cenv) => retryHung(() => runLimitedSync(cmd, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: Math.max(1, deadline - Date.now()), env: cenv }), { root, engine, step: `rules ${label}`, shard, train: id, log }));
+        const r = runCompiled(command, runEnv, { workDir: dir, log }, (cmd, cenv) => retryHung(() => runLimitedSync(cmd, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: wholeMs(deadline - Date.now()), env: cenv }), { root, engine, step: `rules ${label}`, shard, train: id, log }));
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
         if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
         if (r.cancelled) return { r, text, smp, notJudged: 'the train was cancelled' };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
         if (j?.status !== 'infra') return { r, text, smp };
-        if (a) return { r, text, smp, notJudged: j.line };
+        if (a) return { r, text, smp, ...(!j.cat || j.kind === 'build-fault' ? { notJudged: j.line } : {}) }; // a crash twice: a red
         log(`[engine-rules] ${engine}: ${label} met a build fault, not a test result (${j.line}): it runs once more, alone`);
       }
     };
@@ -1843,9 +1843,9 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       let ran = null;
       // admit decides before every start, so its runs go one at a time.
       if (plan.max > 1 && !admit) {
-        const job = { parts, root, engine, train: id, ...(Number(cfg.focus?.splitGb) > 0 ? { handGb: Number(cfg.focus.splitGb) } : {}), cwd: dir, env: runEnv, timeoutMs: Math.max(1, deadline - Date.now()), infra: cfg.infra || [], max: plan.max, gb: plan.gb, floorGb: plan.floorGb, ...(typeof freeGb === 'function' && Number.isFinite(Number(freeGb())) ? { freeGb: Number(freeGb()) } : {}) };
+        const job = { parts, root, engine, train: id, ...(Number(cfg.focus?.splitGb) > 0 ? { handGb: Number(cfg.focus.splitGb) } : {}), cwd: dir, env: runEnv, timeoutMs: wholeMs(deadline - Date.now()), infra: cfg.infra || [], max: plan.max, gb: plan.gb, floorGb: plan.floorGb, ...(typeof freeGb === 'function' && Number.isFinite(Number(freeGb())) ? { freeGb: Number(freeGb()) } : {}) };
         log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: ${plan.why}; longest first, by each part's usual time`);
-        const w = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'rules-parts.mjs')], { input: JSON.stringify(job), encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: cfg.timeoutMin * 60000 + 30000, stdio: ['pipe', 'pipe', 'inherit'] }); // 3.51 (f7): each part's end line, live
+        const w = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'rules-parts.mjs')], { input: JSON.stringify(job), encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: wholeMs(cfg.timeoutMin * 60000 + 30000), stdio: ['pipe', 'pipe', 'inherit'] }); // 3.51 (f7): each part's end line, live
         try { ran = JSON.parse(String(w.stdout || '').trim().split('\n').pop()); } catch { ran = null; }
         if (ran) recordTimes(root, engine, { dir, train: id, command: parts.map((x) => x.filter).join('+'), since: t0 });
         if (!ran) log(`[engine-rules] ${engine}: the parallel runner gave no result (${lastLine(w) || `exit ${w.status}`}); the parts run in sequence`);

@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, emitEvent } from './event.mjs';
-import { isoDay } from './helpers.mjs';
+import { isoDay, wholeMs } from './helpers.mjs';
 
 const DAY = 86400000;
 
@@ -39,7 +39,7 @@ export function runCanary(g, { root = REPO_ROOT, env = process.env, focusCommand
     extra.STUDIO_CANARY = path.join(root, g.canary);
   }
   const ms = Number(env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000);
-  const r = spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', env: { ...gateEnv({ ...env, CI: 'true' }), ...extra }, timeout: ms, maxBuffer: 32 * 1024 * 1024, windowsHide: true });
+  const r = spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', env: { ...gateEnv({ ...env, CI: 'true' }), ...extra }, timeout: wholeMs(ms), maxBuffer: 32 * 1024 * 1024, windowsHide: true });
   const tail = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 240);
   if (r.error?.code === 'ETIMEDOUT' || (r.status === null && r.signal)) return { id: g.id, kind, cmd, status: 'broken', why: `the canary ${r.signal ? `was killed (${r.signal})` : 'timed out'} after ${Math.round(ms / 1000)} s: no proof either way` };
   if (r.error || r.status === 126 || r.status === 127) return { id: g.id, kind, cmd, status: 'broken', why: `the canary couldn't run (${r.error?.code || `exit ${r.status}`}${tail ? `: ${tail}` : ''})` };

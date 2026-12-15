@@ -24,6 +24,7 @@ import { selfIdentity } from './proc-identity.mjs';
 import { measuredAdmit, rulesKind, partMemory } from './run-cost.mjs';
 import { noteTimeoutFlake } from './engine-flakes.mjs';
 import { ownVerdict } from './engine-steps.mjs';
+import { slot2Begin } from './slot2.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const { fileOf, clear, endWith } = aheadFiles('rules-ahead');
@@ -46,6 +47,7 @@ export function aheadStart({ root, engine, repo, target, head, next, lanes, cfg,
   c.on('error', () => {}); c.unref();
   const m = { train, pid: c.pid, tasks: job.lanes.map((l) => l.task), heads: job.lanes.map((l) => l.head), head, next, reads: cfg?.shards?.keep === 'reads', key: rulesKey({ repo, sha: next, cfg }), baseKey: rulesKey({ repo, sha: head, cfg }), at: new Date().toISOString(), told: 0 };
   put(fileOf(root, engine, ''), m);
+  slot2Begin({ root, engine, pid: c.pid, train, tasks: m.tasks, worktreePrefix: `rules-${train}-ahead`, env });
   note(root, engine, train, 'started', `${m.tasks.join(', ')} on ${short(head)}`);
   log(`of ${m.tasks.join(', ')} on ${short(head)} waits for this land run to hold the machine, then for free memory (pid ${c.pid})`);
   return m;
@@ -55,7 +57,8 @@ export function aheadStart({ root, engine, repo, target, head, next, lanes, cfg,
 async function endIt(root, engine, m, o, why) {
   if (live(m, o)) {
     if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(m.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-    else { try { process.kill(-m.pid, 'SIGTERM'); } catch { /* gone */ } }
+    // SIGCONT after SIGTERM: a tree slot 2 suspended (harness/slot2.mjs) gets the end at once.
+    else { for (const sig of ['SIGTERM', 'SIGCONT']) { try { process.kill(-m.pid, sig); } catch { /* gone */ } } }
     for (const until = Date.now() + 15000; live(m, o) && Date.now() < until;) await pause(100);
     if (live(m, o) && process.platform !== 'win32') { try { process.kill(-m.pid, 'SIGKILL'); } catch { /* gone */ } }
   }

@@ -51,7 +51,7 @@ export async function selftest2671J({ dir, run, report, tmpRoot }) {
 
   const gameJson = path.join(dir, 'studio', 'game.json');
   const gameBefore = fs.existsSync(gameJson) ? JSON.parse(fs.readFileSync(gameJson, 'utf8')) : {};
-  const setGame = (assets, extra = {}) => fs.writeFileSync(gameJson, JSON.stringify({ ...gameBefore, ...extra, assets }, null, 2));
+  const setGame = (assets, extra = {}) => fs.writeFileSync(gameJson, JSON.stringify({ ...gameBefore, ...extra, assets: { dedup: false, ...assets } }, null, 2));
   const manifest = path.join(dir, 'studio', 'assets', 'manifest.json');
   const rows = [];
   const row = (file, licence, more = {}) => { rows.push({ id: `A-${rows.length + 1}`, file, use: 'game', licence, ...more }); fs.mkdirSync(path.dirname(manifest), { recursive: true }); fs.writeFileSync(manifest, JSON.stringify({ assets: rows }, null, 2)); };

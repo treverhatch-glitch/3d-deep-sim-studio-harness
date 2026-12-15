@@ -73,6 +73,28 @@ export function spendFor(name, { since = 0, events = null, usage = null } = {}) 
 }
 function usageLines() { try { return readUsage(); } catch { return []; } }
 
+/**
+ * Spend over every tool and key in [since, until] (ms), by spendFor's rules: session ends with a measured cost (an
+ * estimate is not spend), a Vertex-proxied session from its usage log. entries: [{ ts, usd, tokens }] per record.
+ */
+export function spendTotal({ since = 0, until = Infinity, events = null, usage = null } = {}) {
+  const entries = [];
+  const inside = (t) => t >= since && t <= until;
+  for (const e of events || readRecentEvents(100000)) {
+    if (e.type !== 'agent.session.end' || e.meta?.usageFrom === 'vertex-proxy' || e.meta?.costEstimated) continue;
+    const t = Date.parse(e.ts) || 0;
+    const usd = Number(e.meta?.costUsd);
+    if (!inside(t) || !Number.isFinite(usd)) continue;
+    entries.push({ ts: t, usd, tokens: (Number(e.tokensIn) || 0) + (Number(e.tokensOut) || 0) });
+  }
+  for (const u of usage || usageLines()) {
+    const t = Date.parse(u.ts) || 0;
+    if (inside(t)) entries.push({ ts: t, usd: Number(u.usd) || 0, tokens: (Number(u.in) || 0) + (Number(u.out) || 0) });
+  }
+  const usd = Math.round(entries.reduce((s, x) => s + x.usd, 0) * 10000) / 10000;
+  return { usd, tokens: entries.reduce((s, x) => s + x.tokens, 0), entries };
+}
+
 /** Each budget now: [{ name, usd, spent, pct, since, cut, paged }]. */
 export function budgetRows({ events = null, usage = null } = {}) {
   const b = readBudgets();

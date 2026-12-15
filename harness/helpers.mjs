@@ -385,3 +385,4 @@ export const dropCause = (as, cause, handBack = true) => [as, CAUSE_OF[cause] ||
 
 // One id for one act, written on every record of it (an event and its decision, meta.act).
 export const actId = () => `A-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+export { wholeMs } from './whole-ms.mjs';

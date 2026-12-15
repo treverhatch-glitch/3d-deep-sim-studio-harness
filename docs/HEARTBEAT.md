@@ -30,3 +30,16 @@ A timer inside a session dies with the session. Give a watched name a `wake` and
 - Events: `studio.heartbeat.wake` (reason, pid) and `studio.heartbeat.wake_failed` (the command could not start; one event, the pass goes on). `npm run heartbeat -- status` shows the last wake and why.
 - The command is yours: the harness starts it and does not know what it launches. It runs with the supervisor's environment without the chat webhooks, and without `STUDIO_ROLE` and `STUDIO_TASK_PIN`. A session started this way is bound by exactly what the rules already give its name, and it signs nothing the owner has not granted to that name.
 - No `wake`: nothing changes.
+
+## Dispatcher watchdog: quiet between runs is not offline
+
+A dispatcher is a watched name that runs on a schedule: one with a `wake` (its period is `wake.everyMin`), or the one
+named in `studio/game.json` `"dispatcher": { "name": "<name>", "cronPeriodMin": 30 }` (its own schedule is outside the
+studio; `cronPeriodMin` defaults to 30).
+
+- Up to one period since its last beat it is quiet (ok while its run is alive); up to two periods it is late (no alert);
+  past two periods it is offline: one `studio.heartbeat.stale` notice, as above. `staleMin` does not apply to it.
+- A wake run that started after the last beat, had `minGapMin` (5) minutes to beat, and whose process is gone is
+  offline at once.
+- `"dispatcher": { "watchdog": false }`: every watched name uses the `staleMin` rule again.
+

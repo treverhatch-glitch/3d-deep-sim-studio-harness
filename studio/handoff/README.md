@@ -25,6 +25,10 @@ Everything here is for after the merge. Nothing in this folder was applied to a 
 | `T-1697-game-time-waits.md` | every real-time clock read in the game's tests (559 lines in 126 files) and the replacement patterns |
 | `STATUS.md` | what shipped, what did not, and why |
 | `fable-run-checkpoint.md` | the run's log, one short block per commit |
+| `WAVE2.md` | Wave 2: what shipped, what is built but not acting yet, and every new `studio/game.json` key with its default |
+| `asset-sanitizer/` | reference sanitizer rules and the texture import postprocessor for the game repository |
+| `pipeline/` | reference scripts that suspend and resume a process tree on Windows (slot 2) |
+| `replay/` | the recorded train the throughput model is checked against |
 
 ## Handed to Patch (game repository, not done here)
 

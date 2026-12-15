@@ -19,6 +19,8 @@ const CANCEL_MARK = '[run-limited] ended: the train was cancelled';
 import { ramCheck } from './ram.mjs';
 import { r1, num } from './helpers.mjs';
 import { failingTests } from './test-names.mjs';
+import { classifyRed } from './infra-red.mjs';
+import { spoolRed } from './infra-red-log.mjs';
 
 
 /** The floor the free RAM is held against: STUDIO_RAM_FLOOR_GB (3 when unset; 0 is none). */
@@ -51,23 +53,28 @@ export function splitPlan(focus = {}, { env = process.env, memory = null, machin
 
 /** 2.98: output lines that say a build fault, not a test result: a file another build holds (rules.infra adds to these for dotnet). */
 export const INFRA_DOTNET = ['error CS2012', 'MSB3021', 'MSB3026', 'MSB3027', 'being used by another process', 'locked by'];
-/** 2.98: the first line of `text` that one of `infra` (regex sources, any case) matches, trimmed, or ''. */
-function infraLine(text, infra = []) {
-  const res = infra.map((x) => { try { return new RegExp(x, 'i'); } catch { return null; } }).filter(Boolean);
-  if (!res.length) return '';
-  const l = String(text || '').split(/\r?\n/).find((x) => res.some((re) => re.test(x)));
-  return l ? l.trim().slice(0, 300) : '';
-}
 /**
- * 2.98: a rules command's result, the one reading for every run: { status: 'pass' | 'red' } or { status: 'infra', line }.
- * 3.51 (f5): the runner's own result first: a failed test it names is a red, whatever words its message holds; the
- * build-fault lines count only when it reported no failed test.
+ * engines.<x>.infraRetry false, carried in the rules.infra list (it reaches the part runner as JSON): a regex that never
+ * matches, so any older reader of the list is unchanged. withInfraRetry adds it to a rulesConfig infra result.
+ */
+export const NO_INFRA_RETRY = '(?!)engines.infraRetry=false';
+export const withInfraRetry = (inf, on) => (on === false ? { ...inf, infra: [...(inf?.infra || []), NO_INFRA_RETRY] } : inf);
+/**
+ * A rules command's result, the one reading for every run: { status: 'pass' | 'red', cat } or { status: 'infra', line,
+ * cat, kind }. The classifier (infra-red.mjs) decides: a failed test the runner names is a red, whatever words its
+ * output holds, unless a crash cut the run short; else a machine sign, a build-fault line (`infra`, regex sources) or a
+ * cut-short run is infra, run once more alone. With NO_INFRA_RETRY only a build-fault line is.
  */
 export function judged(code, text, infra = []) {
   if (code === 0) return { status: 'pass' };
-  if (failingTests(text).length) return { status: 'red' };
-  const line = infraLine(text, infra);
-  return line ? { status: 'infra', line } : { status: 'red' };
+  const list = (infra || []).filter((x) => x !== NO_INFRA_RETRY);
+  // A failed test the runner names is a red, whatever follows it in the output: a crash after it is that test's.
+  const fails = failingTests(text);
+  if (fails.length) return { status: 'red', cat: 'lane_or_main' };
+  const c = classifyRed({ tail: text, exit: code, failures: fails, extra: list });
+  const retry = c.kind === 'build-fault' || !(infra || []).includes(NO_INFRA_RETRY);
+  if (c.infra && retry) return { status: 'infra', line: c.line, cat: c.cat, kind: c.kind };
+  return { status: 'red', cat: c.cat, ...(c.infra ? { infraWhy: c.why } : {}) };
 }
 
 /** 3.51 (f7): the line a rules part writes as it ends, so a long rules check shows progress part by part (and a hang). */
@@ -106,9 +113,14 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
       if (r.status === 'infra' && !tried.has(i)) {
         tried.add(i);
         if (r.hung) { say(`part ${i + 1} of ${parts.length} hung, and was ended (${r.line}): it runs once more, at once; the others go on`); launch(i, 'again, after a hang'); return; }
-        again.push(i); say(`part ${i + 1} of ${parts.length} met a build fault, not a test result (${r.line}): it runs once more, alone`); return;
+        const what = !r.cat || r.kind === 'build-fault' ? 'a build fault' : `an infrastructure red (${r.cat})`;
+        again.push(i); say(`part ${i + 1} of ${parts.length} met ${what}, not a test result (${r.line}): it runs once more, alone`); return;
       }
-      results[i] = r.status === 'infra' ? { ...r, status: 'error', notJudged: r.line } : r;
+      // A build fault twice is not judged. A crash that repeats alone is the red it always was: the narrowing that
+      // asks for proof (green without a lane) decides who, if anyone, caused it.
+      const fault = !r.cat || r.kind === 'build-fault';
+      const twice = fault ? { ...r, status: 'error', notJudged: r.line, label: 'infrastructure' } : { ...r, status: 'red', repeated: true };
+      results[i] = r.status === 'infra' ? twice : r;
       if (results[i].status !== 'pass') stop = true;
     });
     running.set(i, p);
@@ -145,6 +157,15 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
   return { results, atOnce, decisions };
 }
 
+/** The `reds` row of a part that did not pass (harness/stats/spool.mjs), with its infra-red.mjs category. */
+function redRow(job, part, r, text) {
+  const tests = failingTests(text);
+  const cat = r.cat || (r.status === 'infra' || r.notJudged ? 'infra_testhost' : 'unknown');
+  const why = r.notJudged || r.line || r.infraWhy || (r.timedOut ? 'timed out' : r.errorCode || `exit ${r.code ?? '?'}`);
+  const stage = `rules ${part.filter}`;
+  return { train_id: job.train || '', stage, tests_n: tests.length, first_test: tests[0] || '', fail_category: cat, why };
+}
+
 /** The script: one JSON job on stdin ({ parts: [{ filter, command }], cwd, env, timeoutMs, max, gb, floorGb, freeGb?, infra? }), one result on stdout. */
 async function cli() {
   let text = '';
@@ -168,6 +189,7 @@ async function cli() {
   const t0 = Date.now();
   const cancelOf = String((job.env || process.env).STUDIO_TRAIN_CANCEL || '');
   const logs = [];
+  const spools = []; // the reds rows (stats logbook), waited for before the result is written
   const prog = { total: job.parts.length, done: 0, names: [] };
   let ended = 0; // 3.51 (f7): one line on stderr per part as it ends (engine-rules.mjs passes stderr through, live)
   const note = (rec = prog) => { try { slow?.runNote(job.root, job.engine, rec && { ...rec, names: [...rec.names] }); } catch { /* display only */ } };
@@ -185,7 +207,8 @@ async function cli() {
     const seconds = () => Math.round((Date.now() - g0) / 1000);
     const said = (r) => partEndLine(job.engine || 'engine', { filter: part.filter, status: r?.status || 'error', seconds: seconds() },
       ++ended, prog.total);
-    const fin = (r) => { if (done) return; done = true; process.stderr.write(`${said(r)}\n`); clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
+    const tell = (r) => { if (r?.status && r.status !== 'pass' && job.root) spools.push(spoolRed(job.root, redRow(job, part, r, buf))); };
+    const fin = (r) => { if (done) return; done = true; tell(r); process.stderr.write(`${said(r)}\n`); clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
     const smp = cost && job.root ? cost.runSample(job.root, job.engine, cost.rulesKind(part.filter), { label: `${job.engine} rules ${part.filter}` }) : null;
     // 3.70 (f): inside a train each part watches the cancel file and records its pids (run-limited.mjs), as a land run does.
     const child = spawn(process.execPath, limitedArgs(left, part.command, smp, cancelOf),
@@ -206,6 +229,7 @@ async function cli() {
   const wallSec = (Date.now() - t0) / 1000;
   const lp = all ? poleReport({ root: job.root, engine: job.engine, parts: r.results, wallSec, atOnce: r.atOnce, train: job.train }) : null;
   if (lp?.line) { r.decisions.push(lp.line); r.longPoles = lp.poles; }
+  await Promise.all(spools);
   process.stdout.write(`${JSON.stringify({ ...r, logs })}\n`);
 }
 

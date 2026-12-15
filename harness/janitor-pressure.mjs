@@ -1,12 +1,14 @@
 /**
  * harness/janitor-pressure.mjs — the janitor's standing trigger (harness/janitor.mjs re-exports it): a disk floor from
- * the measured lane copies, the pressure plan (stale lanes, old gate builds, configured caches), and one pass per 30 minutes.
+ * the measured lane copies, the pressure plan (builds, orphaned work-copy caches, stale lanes, configured caches), one pass per 30 minutes.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { freeDiskGb, isOff, mtimeMs as mtime, nameGlobRe } from './helpers.mjs';
+import { pressureItems } from './build-cleanup.mjs';
+import { orphanCaches } from './worktree-cache.mjs';
 import { human, laneProposals, newestMtime, runJanitor, sizeOf, studioRoot } from './janitor.mjs';
 
 export const FLOOR_DEFAULT_GB = 40;
@@ -148,8 +150,9 @@ function cacheItems(root, caches, inUse) {
 }
 
 /**
- * Under pressure: what to remove, in order: stale lane copies (laneProposals' rules: nothing unlanded, uncommitted, held or
- * running), old gate builds, configured caches; each class oldest first; planned until the bytes cover the gap to floorGb.
+ * Under pressure: what to remove, in order: engine build folders (failed or crashed first, build-cleanup.mjs), orphaned
+ * work-copy engine caches (worktree-cache.mjs), stale lane copies (laneProposals' rules: nothing unlanded, uncommitted,
+ * held or running), old gate builds, configured caches; each class oldest first; planned until the bytes cover the gap.
  * Above the floor: nothing. Returns { items, bytes, gapGb }.
  */
 export async function pressurePlan({
@@ -160,7 +163,11 @@ export async function pressurePlan({
   const lanes = (await lanesNow(root, env, now, deps)).filter((l) => l.stale)
     .sort((a, b) => a.last - b.last)
     .map((l) => ({ kind: 'lane', path: l.dir, agent: l.agent, bytes: l.bytes || sizeOf(l.dir), last: l.last, why: l.why }));
-  const candidates = [...lanes, ...buildItems(root, inUse).sort((a, b) => a.last - b.last), ...cacheItems(root, cfg.caches, inUse)];
+  const engineBuilds = pressureItems(root).filter((b) => !inUse(b.path));
+  const old = buildItems(root, inUse).sort((a, b) => a.last - b.last);
+  const wtCaches = (await orphanCaches({ root, worktrees: deps.worktrees, deps })).filter((c) => !inUse(c.path))
+    .map((c) => ({ ...c, kind: 'worktree-cache' }));
+  const candidates = [...engineBuilds, ...wtCaches, ...lanes, ...old, ...cacheItems(root, cfg.caches, inUse)];
   const items = []; let bytes = 0;
   for (const c of candidates) {
     if (bytes >= gap) break;

@@ -160,6 +160,14 @@
     {
       "name": "run.lockstep",
       "what": "gives the fixed tick (tickHz), the seed and the dev speed of a lockstep run: tests wait in game time, never real time."
+    },
+    {
+      "name": "run.playTier",
+      "what": "gives the graphics tier of this playthrough (headless, dev or full), its reason and the studio's engines.<x>.playTiers profile for it."
+    },
+    {
+      "name": "run.skipCompile",
+      "what": "is true when this exact tree, engine version and defines compiled green within 6 hours: skip the compile stage and go straight to the tests (sent only once the script echoes run.skipCompile)."
     }
   ]
 }

@@ -22,6 +22,7 @@ import { SHARED_OWNERS } from './lock.mjs';
 import { readMode, scopeOf } from './mode.mjs';
 import { constraintsBlock } from './learning-edge.mjs';
 import { ensureRoleBrief } from './role-brief.mjs';
+import { roleCardLine } from './role-assembly.mjs';
 import { latestFacts } from './handback-facts.mjs';
 import { pendingReds, seenLinesFor } from './error-memory.mjs';
 import { nativeBrief } from './native.mjs';
@@ -111,7 +112,7 @@ export function kickoffParts(opts, { named = false } = {}) {
   }
   // How long the verify takes here, so nobody sends it to the background and ends the session under it.
   // It changes with every full verify, so it goes in the volatile part, never mid-prefix.
-  let volatile = '';
+  let volatile = roleCardLine({ root: REPO_ROOT, role: opts.role, task: opts.task || null }); // W2: canonical role + packs
   try {
     const last = JSON.parse(fs.readFileSync(path.join(STUDIO_STATE_DIR, 'gates-last-full.json'), 'utf8'));
     const min = Math.ceil((last.rows || []).reduce((n, r) => n + (Number(r.ms) || 0), 0) / 60000);

@@ -32,7 +32,7 @@ import { gateEnv, applyGateEnv } from './gate-env.mjs';
 import { clearRunner } from './train-focus.mjs';
 import { verifySkip, listPlan, skipFix } from './test-config-check.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff } from './helpers.mjs';
+import { isOff, wholeMs } from './helpers.mjs';
 
 const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
 
@@ -536,7 +536,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       testTO = scaled.info;
       if (testTO) console.error(testTimeoutLine(cmdLabel, testTO));
       const t0 = Date.now();
-      const res = spawnSync(scaled.command, { windowsHide: true, cwd: REPO_ROOT, shell: true, encoding: 'utf8', env: runEnv, maxBuffer: 32 * 1024 * 1024, timeout: timing.ms });
+      const res = spawnSync(scaled.command, { windowsHide: true, cwd: REPO_ROOT, shell: true, encoding: 'utf8', env: runEnv, maxBuffer: 32 * 1024 * 1024, timeout: wholeMs(timing.ms) });
       // A pass at load factor 1 is the check's quiet run (its floor); a pass of self-triage's re-run at the cap is also
       // its lastPass at any factor, standing in for the floor only while no quiet run is recorded.
       if (res.status === 0 && !curRelated && !plan.slowTier?.run) {

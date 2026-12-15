@@ -5,6 +5,7 @@
  * still allowed (a session is not a heavy job). Tests pass a probe, or set the harness's own
  * STUDIO_TEST_LIVE_MEM (machine.mjs: a JSON of freeGb, commitUsedGb, commitLimitGb), and never touch the real
  * machine. Imports only machine.mjs (memNow) and node built-ins.
+ * canAdmitSlot2: the admission rule of pipeline slot 2 (harness/slot2.mjs), pure, with its hysteresis state passed in.
  */
 import { memNow, scanOff } from './machine.mjs';
 
@@ -21,7 +22,7 @@ const fin = (x) => (Number.isFinite(x) ? x : null);
  * The default probe: the harness's own live memory probe (machine.mjs memNow: free RAM, and on Windows the commit charge),
  * kept for 10 seconds in this process. With the machine scan off (STUDIO_MACHINE_SCAN=off) nothing is read.
  */
-function defaultProbe({ env = process.env, now = Date.now() } = {}) {
+export function defaultProbe({ env = process.env, now = Date.now() } = {}) {
   if (scanOff(env)) return {};
   if (!probeCache || now - probeCache.at >= PROBE_TTL_MS || env.STUDIO_TEST_LIVE_MEM) {
     let ram = null;
@@ -90,4 +91,59 @@ export function sessionsAllowed({ headroom, floorGb = HEADROOM.sessionCommitGb }
   if (c === null || c === undefined) return { ok: true, why: 'commit charge unknown (MISSING TELEMETRY)' };
   if (c < floorGb) return { ok: false, why: `commit headroom ${c} GB is under ${floorGb} GB: no new builder session` };
   return { ok: true, why: '' };
+}
+
+/** Slot 2 (the next batch's CPU-only work beside the land run) defaults; studio/game.json `pipeline` overrides them. */
+export const SLOT2 = Object.freeze({ commitFloorGb: 8, vramFloorGb: 2, defaultPeakGb: 6, hysteresisMin: 2 });
+
+const gb1 = (x) => (x === null ? null : Math.round(x * 10) / 10);
+
+/**
+ * Hysteresis: once `state.blocked` (a refusal or a suspension), ok holds only after it held for `holdMs` without a break.
+ * { ok, state, waitMs? }; the state is plain JSON for the caller to keep.
+ */
+export function heldFor(state, ok, now, holdMs) {
+  const s = state || {};
+  if (!ok) return { ok: false, state: { ...s, blocked: true, okSince: null, refusedAt: now } };
+  if (!s.blocked) return { ok: true, state: { ...s, okSince: null } };
+  const since = Number.isFinite(s.okSince) ? s.okSince : now;
+  if (now - since >= holdMs) return { ok: true, state: { ...s, blocked: false, okSince: null } };
+  return { ok: false, waitMs: holdMs - (now - since), state: { ...s, okSince: since } };
+}
+
+/**
+ * May slot 2 start? Commit headroom (else, where the commit charge is not known, available RAM: said in why) must be at
+ * least the floor plus the p95 peak of what slot 2 runs (the logbook's, else the configured default: peakSource says
+ * which). With gpu (a second GPU editor) free VRAM must also clear its floor plus its peak, and the GPU lock must be
+ * free. After a refusal the figures must hold for hysteresisMin minutes. { admit, why, state, figures }.
+ */
+export function canAdmitSlot2({ headroom = {}, p95PeakGb = null, vram, vramPeakGb = null, gpu = false, gpuLocked = false,
+  state = {}, now = Date.now(), floors = {} } = {}) {
+  const f = { ...SLOT2, ...floors };
+  const measured = fin(p95PeakGb) !== null;
+  const peak = measured ? p95PeakGb : f.defaultPeakGb;
+  const peakSource = measured ? 'logbook' : 'default';
+  const commit = fin(headroom.commitHeadroomGb);
+  const free = commit ?? fin(headroom.availRamGb);
+  const basis = commit !== null ? 'commit headroom' : 'available RAM (commit charge unknown)';
+  const vfree = fin(vram === undefined ? headroom.gpuFreeGb : vram);
+  const vpeak = fin(vramPeakGb) ?? peak;
+  const figures = { commitFreeGb: gb1(free), vramFreeGb: gb1(vfree), peakGb: peak, peakSource };
+  let why = '';
+  if (free === null) why = 'MISSING TELEMETRY: neither the commit headroom nor available RAM is known';
+  else if (free < f.commitFloorGb + peak) {
+    why = `${basis} ${gb1(free)} GB is under the floor ${f.commitFloorGb} GB + the ${peakSource} p95 peak ${peak} GB`;
+  } else if (gpu && gpuLocked) why = 'the GPU lock (machine:gpu) is held: no second GPU editor';
+  else if (gpu && vfree === null) why = 'free VRAM is not known: no second GPU editor';
+  else if (gpu && vfree < f.vramFloorGb + vpeak) {
+    why = `free VRAM ${gb1(vfree)} GB is under the floor ${f.vramFloorGb} GB + the peak ${vpeak} GB: no second GPU editor`;
+  }
+  const h = heldFor(state, !why, now, f.hysteresisMin * 60000);
+  if (why) return { admit: false, why, state: h.state, figures };
+  const fits = `${basis} ${gb1(free)} GB clears the floor ${f.commitFloorGb} GB + the ${peakSource} p95 peak ${peak} GB`;
+  if (!h.ok) {
+    const held = Math.round((f.hysteresisMin * 60000 - h.waitMs) / 1000);
+    return { admit: false, why: `${fits}, but only for ${held} s of the ${f.hysteresisMin} min after a refusal`, state: h.state, figures };
+  }
+  return { admit: true, why: fits, state: h.state, figures };
 }

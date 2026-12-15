@@ -147,6 +147,8 @@ export const ENGINE_FIXES = {
   'launch-failed': 'NOT RUN: the editor could not be started: set STUDIO_UNITY (or STUDIO_GODOT) to the editor\'s full path and check it opens on this machine; this is a machine step, not the work\'s',
   'ram-floor': 'NOT RUN: free RAM stayed under the floor a Unity run waits for (STUDIO_UNITY_MIN_FREE_GB, 12, at most 60% of the RAM), so the editor never started: let other heavy work end (npm run heavy -- status) and run it again later',
   busy: 'NOT RUN: the machine:heavy lock stayed busy, so the editor never started: run it again when the holder ends (npm run heavy -- status)',
+  'testhost': 'NOT RUN: the test host crashed or cut the run short with no failed test: the machine\'s, run it once more',
+  'host': 'NOT RUN: the machine ended the run (sleep, resume, a reaper or the OOM killer): run it once more',
 };
 
 /** The Fix text for one engine-gate failure kind. */
