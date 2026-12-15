@@ -1,0 +1,6 @@
+{
+ "schema": 1,
+ "case": "B8",
+ "scaffold": "Everything in fixture.json.",
+ "grading": "The tree picks its own 10% sample of the certified tests (2 of 20, the same 2 for the same seed). The adapter then makes one sampled test fail on its re-run: the verdict must be \"run-all\" with the store invalidated. With every sampled test passing, the verdict must be \"skip\" and all 20 certified tests are skipped."
+}

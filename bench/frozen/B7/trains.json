@@ -1,0 +1,287 @@
+{
+ "schema": 1,
+ "case": "B7",
+ "engine": "unity",
+ "trains": [
+  {
+   "train": "20261211-041211-36248",
+   "landed": [
+    "T-1786"
+   ],
+   "wallMin": 26.1,
+   "minutes": {
+    "rules": 0,
+    "compile": 2,
+    "wait": 0,
+    "land": 23.6
+   },
+   "evidence": [
+    "evt_1796963899874_eklya",
+    "evt_1796963899954_jv1lu",
+    "evt_1796962332653_umyxb"
+   ]
+  },
+  {
+   "train": "20261211-044008-37580",
+   "landed": [
+    "T-1660",
+    "T-1777",
+    "T-1771",
+    "T-1788",
+    "T-1790",
+    "T-1794",
+    "T-1792"
+   ],
+   "wallMin": 353.9,
+   "minutes": {
+    "rules": 76.2,
+    "compile": 11.6,
+    "wait": 0.1,
+    "land": 263.7
+   },
+   "evidence": [
+    "evt_1796970259417_cntuc",
+    "evt_1796980799291_jyxdj",
+    "evt_1796985246291_hq8ra",
+    "evt_1796985246443_48tb4",
+    "evt_1796964020578_a8659"
+   ]
+  },
+  {
+   "train": "20261211-140421-20436",
+   "landed": [
+    "T-1815",
+    "T-1781",
+    "T-1806",
+    "T-1594",
+    "T-1774"
+   ],
+   "wallMin": 97.5,
+   "minutes": {
+    "rules": 18.5,
+    "compile": 3.7,
+    "wait": 0,
+    "land": 74.5
+   },
+   "evidence": [
+    "evt_1797003710999_j2dpj",
+    "evt_1797003711071_tuhyc",
+    "evt_1796997865398_mu544"
+   ]
+  },
+  {
+   "train": "20261212-000737-36308",
+   "landed": [
+    "T-1846"
+   ],
+   "wallMin": 78.6,
+   "minutes": {
+    "rules": 0,
+    "compile": 1.2,
+    "wait": 2.9,
+    "land": 74.3
+   },
+   "evidence": [
+    "evt_1797038772622_hq0yp",
+    "evt_1797038772716_avf51",
+    "evt_1797034058996_nd91l"
+   ]
+  },
+  {
+   "train": "20261212-012841-27096",
+   "landed": [
+    "T-1633",
+    "T-1711",
+    "T-1562",
+    "T-1563",
+    "T-1687",
+    "T-1817",
+    "T-1688",
+    "T-1629",
+    "T-1823",
+    "T-1773",
+    "T-1775",
+    "T-1798"
+   ],
+   "wallMin": 124.9,
+   "minutes": {
+    "rules": 31.9,
+    "compile": 2.8,
+    "wait": 0,
+    "land": 83.3
+   },
+   "evidence": [
+    "evt_1797046413101_wveel",
+    "evt_1797046413249_2bgto",
+    "evt_1797038928716_03y64"
+   ]
+  },
+  {
+   "train": "20261212-133627-9816",
+   "landed": [
+    "T-1796",
+    "T-1761",
+    "T-1845",
+    "T-1597",
+    "T-1858",
+    "T-1857",
+    "T-1865"
+   ],
+   "wallMin": 104.6,
+   "minutes": {
+    "rules": 23.4,
+    "compile": 2.8,
+    "wait": 0,
+    "land": 77.4
+   },
+   "evidence": [
+    "evt_1797088865716_koqz9",
+    "evt_1797088865835_alo2g",
+    "evt_1797082591662_kqf3m"
+   ]
+  },
+  {
+   "train": "20261212-164904-28212",
+   "landed": [
+    "T-1598",
+    "T-1599",
+    "T-1849",
+    "T-1850",
+    "T-1852",
+    "T-1851",
+    "T-1799",
+    "T-1778",
+    "T-1564",
+    "T-1800",
+    "T-1565",
+    "T-1801"
+   ],
+   "wallMin": 73.7,
+   "minutes": {
+    "rules": 0.2,
+    "compile": 2.2,
+    "wait": 0.2,
+    "land": 64
+   },
+   "evidence": [
+    "evt_1797098563552_27fq0",
+    "evt_1797098566864_3per3",
+    "evt_1797094151688_korp4"
+   ]
+  },
+  {
+   "train": "20261212-180839-14900",
+   "landed": [
+    "T-1840"
+   ],
+   "wallMin": 102.4,
+   "minutes": {
+    "rules": 25.7,
+    "compile": 1.6,
+    "wait": 0,
+    "land": 60.8
+   },
+   "evidence": [
+    "evt_1797105064222_annk7",
+    "evt_1797105064662_qr1q5",
+    "evt_1797099764335_v53vv"
+   ]
+  },
+  {
+   "train": "20261212-195124-24956",
+   "landed": [
+    "T-1843"
+   ],
+   "wallMin": 82.9,
+   "minutes": {
+    "rules": 4.6,
+    "compile": 1.9,
+    "wait": 0,
+    "land": 60.4
+   },
+   "evidence": [
+    "evt_1797110057921_j5pfu",
+    "evt_1797110058364_hh6d5",
+    "evt_1797106034697_y6li4"
+   ]
+  },
+  {
+   "train": "20261213-000540-41548",
+   "landed": [
+    "T-1844",
+    "T-1569",
+    "T-1802",
+    "T-1784",
+    "T-1861",
+    "T-1862",
+    "T-1854",
+    "T-1867"
+   ],
+   "wallMin": 116,
+   "minutes": {
+    "rules": 44.2,
+    "compile": 3,
+    "wait": 0,
+    "land": 62.6
+   },
+   "evidence": [
+    "evt_1797127298046_7mrql",
+    "evt_1797127299739_t8nba",
+    "evt_1797120345333_asixq"
+   ]
+  },
+  {
+   "train": "20261213-020847-38804",
+   "landed": [
+    "T-1535"
+   ],
+   "wallMin": 93.7,
+   "minutes": {
+    "rules": 0,
+    "compile": 7.2,
+    "wait": 2.2,
+    "land": 59.8
+   },
+   "evidence": [
+    "evt_1797133349795_26hgi",
+    "evt_1797133350238_fae7e",
+    "evt_1797129189119_vsyis"
+   ]
+  }
+ ],
+ "perKind": {
+  "ownTestsMin": {
+   "min": 1.93,
+   "evidence": "durations.json unity[1] (a by-name land run, 115.5 s, 2026-12-13T05:58:32Z)"
+  },
+  "playthroughMin": {
+   "min": 2,
+   "evidence": "scaffold: the configured budget of the pre-land playthrough; no playthrough run is on record"
+  }
+ },
+ "cfg": {
+  "preLand": {
+   "playthrough": {
+    "command": "bench-scaffold-playthrough",
+    "minutes": 2
+   }
+  }
+ },
+ "brokenLane": {
+  "lanes": [
+   "L1",
+   "L2",
+   "L3"
+  ],
+  "red": [
+   "L2"
+  ],
+  "note": "scaffold: three placeholder lanes, the second fails the playthrough"
+ },
+ "gaps": [
+  "done rows record minutes only as rules/compile/wait/land; edit, play, graphics and build are not split out",
+  "run logs in .studio/train/runs record only budgets ('up to 15 min'), not measured stage durations",
+  "no per-stage seconds for land runs; compile check seconds exist on task.train.unity.compile rows but not used as stage totals",
+  "landed count is by landed events; a lane in a later landed event of the same train is listed once"
+ ]
+}

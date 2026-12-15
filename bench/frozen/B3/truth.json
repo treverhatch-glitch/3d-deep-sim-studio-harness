@@ -1,0 +1,340 @@
+{
+ "schema": 1,
+ "case": "B3",
+ "engine": "unity",
+ "train": "20261212-060932-44312",
+ "lanes": [
+  "T-1776",
+  "T-1796",
+  "T-1761",
+  "T-1845",
+  "T-1597"
+ ],
+ "batchAtStart": [
+  "T-1840",
+  "T-1843",
+  "T-1844",
+  "T-1776",
+  "T-1796",
+  "T-1842",
+  "T-1761",
+  "T-1583",
+  "T-1772",
+  "T-1845",
+  "T-1596",
+  "T-1597"
+ ],
+ "tests": {
+  "A": "Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests.TheTurnaroundRunsInOrderOnScreen",
+  "B": "Hatchfield.Slice.PlayModeTests.SlicePaxStreamPlayModeTests.PassengersWalkTowardTheAircraftWhileBoardingAtAStairsStand"
+ },
+ "facts": [
+  {
+   "id": "F1",
+   "kind": "land",
+   "lanes": [
+    "T-1776",
+    "T-1796",
+    "T-1761",
+    "T-1845",
+    "T-1597"
+   ],
+   "byName": false,
+   "early": false,
+   "status": "red",
+   "failures": [
+    "A",
+    "B"
+   ],
+   "failuresComplete": true,
+   "minutes": 66.4,
+   "endTs": "2026-12-12T08:09:53.146Z",
+   "evidence": [
+    "evt_1797062993146_6g32x",
+    "evt_1797062995779_s1f7s"
+   ]
+  },
+  {
+   "id": "F2",
+   "kind": "retry",
+   "lanes": [
+    "T-1776",
+    "T-1796",
+    "T-1761",
+    "T-1845",
+    "T-1597"
+   ],
+   "byName": false,
+   "early": false,
+   "status": "red",
+   "failures": [
+    "A",
+    "B"
+   ],
+   "failuresComplete": true,
+   "minutes": 90.6,
+   "endTs": "2026-12-12T09:45:39.510Z",
+   "evidence": [
+    "evt_1797063295843_2g1sk",
+    "evt_1797063297083_oqapg",
+    "evt_1797068739510_neghg",
+    "evt_1797068740517_9x9x7"
+   ]
+  },
+  {
+   "id": "F3",
+   "kind": "without",
+   "lanes": [
+    "T-1776",
+    "T-1796",
+    "T-1761",
+    "T-1845"
+   ],
+   "byName": true,
+   "early": false,
+   "status": "red",
+   "failures": [],
+   "failuresComplete": false,
+   "minutes": 19.6,
+   "endTs": "2026-12-12T10:05:16.991Z",
+   "evidence": [
+    "evt_1797069916991_pkse1",
+    "evt_1797068740517_9x9x7",
+    "evt_1797068740548_k8j2i"
+   ]
+  },
+  {
+   "id": "F4",
+   "kind": "target-alone",
+   "lanes": [],
+   "byName": true,
+   "early": false,
+   "status": "red",
+   "failures": [
+    "A",
+    "B"
+   ],
+   "failuresComplete": true,
+   "minutes": 15.3,
+   "endTs": "2026-12-12T10:20:35.447Z",
+   "evidence": [
+    "evt_1797070835447_ol56y",
+    "evt_1797070835609_kes5p",
+    "evt_1797069917109_bxs8x"
+   ]
+  },
+  {
+   "id": "F5",
+   "kind": "bisect",
+   "lanes": [
+    "T-1776",
+    "T-1796"
+   ],
+   "byName": true,
+   "early": false,
+   "status": "red",
+   "failures": [
+    "A",
+    "B"
+   ],
+   "failuresComplete": true,
+   "minutes": 15.3,
+   "endTs": "2026-12-12T10:35:53.190Z",
+   "evidence": [
+    "evt_1797071753190_jzes2",
+    "evt_1797072992557_ttr8w"
+   ]
+  },
+  {
+   "id": "F6",
+   "kind": "bisect",
+   "lanes": [
+    "T-1776"
+   ],
+   "byName": true,
+   "early": false,
+   "status": "red",
+   "failures": [
+    "A",
+    "B"
+   ],
+   "failuresComplete": true,
+   "minutes": 20.6,
+   "endTs": "2026-12-12T10:56:32.408Z",
+   "evidence": [
+    "evt_1797072992408_1brsc",
+    "evt_1797072992557_ttr8w"
+   ]
+  },
+  {
+   "id": "F7",
+   "kind": "land",
+   "lanes": [
+    "T-1796",
+    "T-1761",
+    "T-1845",
+    "T-1597"
+   ],
+   "byName": false,
+   "early": true,
+   "status": "red",
+   "failures": [
+    "A",
+    "B"
+   ],
+   "failuresComplete": false,
+   "minutes": 67.4,
+   "endTs": "2026-12-12T12:23:08.106Z",
+   "evidence": [
+    "evt_1797078188106_ygqdx",
+    "evt_1797078190192_9q611"
+   ]
+  },
+  {
+   "id": "F8",
+   "kind": "without",
+   "lanes": [
+    "T-1796",
+    "T-1761",
+    "T-1845"
+   ],
+   "byName": true,
+   "early": false,
+   "status": "red",
+   "failures": [],
+   "failuresComplete": false,
+   "minutes": 15.6,
+   "endTs": "2026-12-12T12:43:49.591Z",
+   "evidence": [
+    "evt_1797079429591_u66xo",
+    "evt_1797078491466_yjdiv"
+   ]
+  },
+  {
+   "id": "F9",
+   "kind": "by-name",
+   "lanes": [
+    "T-1796",
+    "T-1761"
+   ],
+   "byName": true,
+   "early": false,
+   "status": "error",
+   "failures": [],
+   "failuresComplete": false,
+   "minutes": 1.4,
+   "endTs": "2026-12-12T12:45:16.876Z",
+   "evidence": [
+    "evt_1797079516876_wvvvm"
+   ]
+  }
+ ],
+ "owners": {
+  "A": [],
+  "B": []
+ },
+ "ownersEvidence": "evt_1797062995779_s1f7s",
+ "ties": {
+  "tied": [
+   "T-1597"
+  ],
+  "untied": [
+   "T-1776",
+   "T-1796",
+   "T-1761",
+   "T-1845"
+  ],
+  "suspect": "T-1597",
+  "rule": "namespace",
+  "plan": "without",
+  "llmCalls": 0,
+  "evidence": "evt_1797068740517_9x9x7"
+ },
+ "disjoint": {
+  "test": "B",
+  "setA": {
+   "lanes": [
+    "T-1776"
+   ],
+   "evidence": [
+    "evt_1797072992408_1brsc",
+    "evt_1797072992557_ttr8w"
+   ]
+  },
+  "setB": {
+   "lanes": [
+    "T-1796",
+    "T-1761",
+    "T-1845",
+    "T-1597"
+   ],
+   "evidence": [
+    "evt_1797078188106_ygqdx",
+    "evt_1797078190192_9q611"
+   ]
+  }
+ },
+ "production": {
+  "cfg": {
+   "targetRed": "past",
+   "overseerWindowMin": 5,
+   "flakyTests": [
+    "Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests.TheTurnaroundRunsInOrderOnScreen",
+    "Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests.EveryMappedTypeSpawnsItsOwnHeroAtItsSizeAndSpinsItsProps",
+    "Hatchfield.Slice.CrewAnim.Tests.SliceCrewLiveAnimTests.DrawnCrewAndPassengersAnimateNearTheCamera"
+   ]
+  },
+  "env": {
+   "STUDIO_GUILTY_LANE": "on",
+   "STUDIO_EARLY_RED": "on"
+  },
+  "state": {
+   "stageRetryOn": true,
+   "probeHonoured": true,
+   "quarantineAck": false,
+   "ownCap": 20
+  }
+ },
+ "durations": {
+  "laneAloneByNameMin": {
+   "min": 1.93,
+   "evidence": "durations.json unity[1]"
+  },
+  "targetAloneByNameMin": {
+   "min": 1.88,
+   "evidence": "durations.json unity[0]"
+  },
+  "thisTrainTargetAloneWallMin": 15.3,
+  "thisTrainLandMin": 66.4,
+  "thisTrainRetryMin": 90.6
+ },
+ "recorded": {
+  "firstRedTs": "2026-12-12T08:09:53.146Z",
+  "decisionTs": "2026-12-12T12:45:14.734Z",
+  "decision": "stop the bisect: the boarding test is red on unity/main (disjoint sets T-1776 vs T-1796+T-1761+T-1845+T-1597 both red); cause = T-1629 DeboardClear wait vs the ",
+  "minutesFirstRedToDecision": 275.36,
+  "wastedRounds": 7,
+  "humanCommands": [
+   {
+    "ts": "2026-12-12T12:45:14.734Z",
+    "cmd": "train decide 20261212-060932-44312 --hold T-1796,T-1761,T-1845,T-1597 --restart (decision D-mxkeqs1a5e71)",
+    "by": "patch (agent)",
+    "evidence": "evt_1797079515221_t85bl"
+   }
+  ],
+  "landed": [],
+  "heldOrDropped": [
+   "T-1776 (dropped: handed back, land red)",
+   "T-1796 (held, deferred)",
+   "T-1761 (held, deferred)",
+   "T-1845 (held, deferred)",
+   "T-1597 (held, deferred)"
+  ],
+  "bisectRan": true,
+  "bisectEvidence": [
+   "evt_1797072992557_ttr8w",
+   "evt_1797072992408_1brsc",
+   "evt_1797071753190_jzes2"
+  ]
+ }
+}

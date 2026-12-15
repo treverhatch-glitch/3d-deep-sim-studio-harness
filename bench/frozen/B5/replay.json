@@ -1,0 +1,1243 @@
+{
+ "schema": 1,
+ "case": "B5",
+ "engine": "unity",
+ "focus": {
+  "skip": [
+   "^Assets/Tests/EditMode/Sim/",
+   "^tools/rules-port/",
+   "^tools/SimTests/",
+   "^docs/",
+   "^Assets/Tests/EditMode/",
+   "^Assets/Tests/EditModeArt/",
+   "^tools/cutover/",
+   "^tools/SimCli/",
+   "^Assets/Hatchfield/Art/Post/Tests/",
+   "^Assets/Hatchfield/Slice/Art/JetBridges/Tests/",
+   "^Assets/Hatchfield/Slice/Art/VehicleRigs/Tests/",
+   "^Assets/Hatchfield/Slice/Ground/Tests/",
+   "^Assets/Hatchfield/Slice/Rendering/Tests/",
+   "^Assets/Hatchfield/Slice/Runtime/Audio/Tests/",
+   "^Assets/Hatchfield/Slice/Runtime/Perf/Tests/",
+   "^Assets/Rules/Opening/Tests/",
+   "^Assets/Rules/Placement/Tests/",
+   "^Assets/ThirdParty/HatchfieldBuilt/Terminal/Tests/",
+   "^art-notes/",
+   "^tools/t1638/"
+  ],
+  "map": [
+   {
+    "match": "^Assets/(Sim|Rules)/",
+    "filter": "Hatchfield.Proofs.Group2.SystemProofsGroup2Live;SlicePlayModeTests",
+    "why": "Patch 12-11: C# drives the live game since T-1786 landed, so sim/rules changes run the live system proofs + smoke instead of skipping Play"
+   },
+   {
+    "match": "^(Assets/Hatchfield/Art/|Assets/ThirdParty/HatchfieldBuilt/|Assets/ThirdParty/Kenney|tools/blender/|tools/assets/|docs/design/gse-previews/|ASSETS_LICENSES.md$|CREDITS.md$)",
+    "filter": "Shots|SlicePlayModeTests|SliceChoreographyPlayModeTests|SliceTurnaroundPlayModeTests|SliceNightLookTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Ui/",
+    "filter": "Shots|SlicePanelsPlayModeTests|SlicePlayerPlayModeTests|SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Tests/PlayMode/(?:[A-Za-z0-9_]+/)*([A-Za-z0-9_]+)\\.cs(?:\\.meta)?$",
+    "filter": "$1"
+   },
+   {
+    "match": "^Assets/Hatchfield/Art/Shaders/Retroreflective/Tests/RetroreflectivePlayModeTests\\.cs(?:\\.meta)?$",
+    "filter": "RetroreflectivePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/CrewAnim/Tests/SliceCrewAnimTests\\.cs(?:\\.meta)?$",
+    "filter": "SliceCrewAnimTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Construction/Tests/ConstructionRevealTests\\.cs(?:\\.meta)?$",
+    "filter": "ConstructionRevealTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Lighting/Tests/AirfieldGlowPlanTests\\.cs(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/TerminalShell/Tests/KitJetBridgePlayModeTests\\.cs(?:\\.meta)?$",
+    "filter": "KitJetBridgePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/TerminalShell/Tests/TerminalShellPlayModeTests\\.cs(?:\\.meta)?$",
+    "filter": "TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Tests/HallKit/HallKitPlanTests\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Economy/HourlyBilling|Assets/Hatchfield/Slice/Logic/(?:Inspector|SliceKeyMap)|Assets/Hatchfield/Slice/Runtime/SliceHud)\\.cs(?:\\.meta)?$",
+    "filter": "SliceAircraftTypeShots|SliceAirportDockShots|SliceBuildFlowTests|SliceCapacityBarsShots|SliceCarShots|SliceCommandBarLive|SliceFlightStripsLive|SliceHallGhostPlayModeTests|SliceHotkeyShots|SliceHubRestyleShots|SliceHudDockShots|SliceInspectorShots|SlicePanelsPlayModeTests|SliceTerminalDockShots|SliceTerminalPanelShots|SliceTopBarShots|SliceTurnaroundCardShots|SliceUiShellShots|SliceVehicleLightsNightShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Editor/(?:SliceArtBuilder|SliceLandsideArtBuilder|SliceLookBuilder|SlicePeopleImport)|Assets/Hatchfield/Slice/Logic/LodPlan|Assets/Hatchfield/Slice/Runtime/SliceLodBuilder)\\.cs(?:\\.meta)?$",
+    "filter": "EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftTypeShots|SliceBuildingShots|SliceCrewSeatPlayModeTests|SliceGroundMarkingsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceSecurityGateLive|SliceTerminalPlayModeTests|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AircraftEnvelope|BoardHold))\\.cs(?:\\.meta)?$",
+    "filter": "EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAirsideShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceEnvironmentShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceInboxShots|SliceMorningPathRun|SliceNegotiationShots|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayerPlayModeTests|SliceRampAudioLive|SliceScheduleShots|SliceTerminalPanelShots|SliceTerminalShots|SliceTurnaroundCardShots|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVisualShots|SliceWorldGrowthShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AircraftServicePoints|GseCatalog))\\.cs(?:\\.meta)?$",
+    "filter": "CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftTypeShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceInboxShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNegotiationShots|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleColoursPlayTests|SliceVehicleLightsNightShots|SliceVisualShots|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/AirfieldDressing)\\.cs(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests|ConstructionRevealTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|RetroreflectivePlayModeTests|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirportDockShots|SliceAirsideShots|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCommandBarLive|SliceEnvironmentShots|SliceFinancesShots|SliceFlightStripsLive|SliceGroundMarkingsTests|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryLive|SliceMorningPathRun|SliceNegotiationShots|SliceNightLookTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlaythroughPlayModeTests|SliceSecurityGateLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceVisualShots|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AirportDock|LetterPay)|Assets/Rules/RulesJson)\\.cs(?:\\.meta)?$",
+    "filter": "SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceCapacityBarsShots|SliceCentreCardShots|SliceCloseShotsTests|SliceControlStyleShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHotkeyShots|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceScheduleShots|SliceStandFloodlightsLive|SliceTerminalDockShots|SliceTerminalPanelShots|SliceTopBarShots|SliceTourLifeLive|SliceTurnaroundCardShots|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsNightShots|SliceWeatherShots|SliceWorldGrowthShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AirsideBuildingDressing|ForecourtPlan|GroundMarkingsPlan|KerbLife|LandscapePlan|LandsideAmbient|RoadPaintPlan|SecurityGate|TerminalDressing|TerminalSilhouette|TerrainPlan)|Assets/Hatchfield/Slice/Runtime/(?:HeroBuildingHooks|SliceDecals|SliceEnvironmentSet|SliceForecourtView|SliceGroundDetailView|SliceGroundMarkingsView|SliceLandscapeView|SliceRoadPaintView|SliceSecurityGateView|SliceTerrainView))\\.cs(?:\\.meta)?$",
+    "filter": "KitJetBridgePlayModeTests|SliceAircraftTypeShots|SliceBuildingShots|SliceGroundMarkingsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceSecurityGateLive|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AirsidePanel|CapacityBars|DockReach|FeeLineFactors|FinanceBook|HudLayout|HudLook|NegotiationPanel|TitleGate|UiHotkeys|WeatherPanel|WorldGrowth)|Assets/Hatchfield/Slice/Logic/Menus/(?:GameSettings|MenuConfirm|SaveSlots)|Assets/Hatchfield/Slice/Runtime/Ui/Menus/(?:SliceSaveStore|SliceSettings)|Assets/Hatchfield/Slice/Runtime/Ui/(?:SliceAirportDock|SliceAirsideHook|SliceCapacityBars|SliceFactorsList|SliceFirstSteps|SliceFlightStrips|SliceInspector|SliceKeyHelp|SliceTerminalDock|SliceTrendMark|SliceUiKeys))\\.cs(?:\\.meta)?$",
+    "filter": "SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceBuildFlowTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceHallGhostPlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceLandscapeShots|SliceLandsideShots|SliceMorningPathRun|SliceNegotiationShots|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceScheduleShots|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTopBarShots|SliceTurnaroundCardShots|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWorldGrowthShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Art/Shaders/Retroreflective/(?:RetroreflectiveDriver|RetroreflectiveMaterials|RetroreflectiveModel)|Assets/Hatchfield/Slice/Logic/(?:AtmospherePlan|LookTuning|WetWeatherPlan)|Assets/Hatchfield/Slice/Runtime/Build/SliceBuildFlow|Assets/Hatchfield/Slice/Runtime/(?:SliceAtmosphere|SliceNightLife|SliceShotExposure|SliceWeatherSky|SliceWetWeather))\\.cs(?:\\.meta)?$",
+    "filter": "RetroreflectivePlayModeTests|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceLookTuningTests|SliceNightLifeTests|SliceWeatherSkyTests|SliceWetWeatherTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:CarrierLeaveLog|DayLog|FirstTurnMoney|FirstTurnPick|HandoffTrail|HoldLog|LowCashLog|PlaneSpot|StandFootprint)|Assets/Tests/PlayMode/HoldDetail)\\.cs(?:\\.meta)?$",
+    "filter": "SliceBuildFlowTests|SliceFirstStepsPlayModeTests|SliceLandsideShots|SliceMorningPathRun|SliceTerminalShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AirlinesDealsPanel|CentreCard|CentreHud|FinancesPanel|HubFieldProgress|HubFrame|Inbox|LockedBuildWords|OwnAirlinePanel|PeoplePanel|PlayerPanels|ResearchScreen|Schedule|TopBar|ViewFit)|Assets/Rules/RulesActions)\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceLandscapeShots|SliceLandsideLive|SliceLandsideShots|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceScheduleShots|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTopBarShots|SliceTurnaroundCardShots|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/FlightPhaseMap|Assets/Hatchfield/Slice/Runtime/SlicePlaneView)\\.cs(?:\\.meta)?$",
+    "filter": "KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBusyApronLive|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceGseLightsLive|SliceHeroAircraftPlayModeTests|SliceIcaoLightsTests|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNightLifeTests|SliceNightLookTests|SlicePlayModeTests|SliceRampAudioLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundVideo|SliceVehicleLightsNightShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Art/JetBridges/JetBridgeRig|Assets/Hatchfield/Slice/Logic/(?:FreighterTurn|GseHeroes|JetBridgeRig|PushHold|RampKit|TurnaroundCloseUp)|Assets/Hatchfield/Slice/Logic/Gse/GseHomes|Assets/Hatchfield/Slice/Runtime/(?:SliceFreightDrawer|SliceGseHero|SliceGseLook|SliceJetBridge|SliceVehicleColours))\\.cs(?:\\.meta)?$",
+    "filter": "EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceApronCrewPlayModeTests|SliceBusyApronLive|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFreighterPlayModeTests|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SlicePaxStreamPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleColoursPlayTests|SliceVehicleLightsNightShots|SliceVisualShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:FuselageSections|LiverySleevePlan)|Assets/Hatchfield/Slice/Logic/Terminal/TerminalFlow|Assets/Hatchfield/Slice/Runtime/Lighting/AirfieldGlowPlan|Assets/Hatchfield/Slice/Runtime/SliceIcaoLights|Assets/Hatchfield/Slice/Runtime/Terminal/SliceTerminalFlowOverlay|Assets/Rules/(?:RulesHost|RulesPack))\\.cs(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests|SliceCarShots|SliceIcaoLightsTests|SliceLandsideLive|SliceLiveryCoverageLive|SliceLiveryModelsLive|SliceStandLiveryLive|SliceTerminalFlowPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Art/CrewAnim/(?:CrewJob|SliceCrewJobDriver)|Assets/Hatchfield/Slice/Logic/(?:GseLightPlan|RampAudioPlan)|Assets/Hatchfield/Slice/Runtime/Gse/(?:SliceGseLights\\.HiVis|SliceGseLights)|Assets/Hatchfield/Slice/Runtime/(?:SliceRampAudio|SliceVehicleLights|SliceVehicleLightsDrive))\\.cs(?:\\.meta)?$",
+    "filter": "SliceCrewAnimTests|SliceGseLightsLive|SliceRampAudioLive|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:HallFids|HallInteriorPlan)|Assets/Hatchfield/Slice/Runtime/(?:BuildingFinish|HallRealismPlan|SliceHallGhost|SliceLayoutBuilder\\.BuildingDressing|SliceLayoutBuilder\\.Environment|SliceLayoutBuilder\\.FacadeDressing|SliceLayoutBuilder\\.Forecourt|SliceLayoutBuilder\\.GroundDetail|SliceLayoutBuilder\\.GroundMarkings|SliceLayoutBuilder\\.Landscape|SliceLayoutBuilder\\.Landside|SliceLayoutBuilder\\.Roads|SliceLayoutBuilder\\.Terminal|SliceLayoutBuilder\\.TerminalRoof|SliceLayoutBuilder\\.TerminalShell|SliceLayoutBuilder\\.Terrain|SliceLayoutBuilder))\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftTypeShots|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceGroundMarkingsTests|SliceHallGhostPlayModeTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SlicePaxStreamPlayModeTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalFlowPlayModeTests|SliceTerminalPlayModeTests|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsNightShots|SliceWetWeatherTests|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/HallInPlace|Assets/Hatchfield/Slice/Runtime/(?:SliceHallView\\.Dressing|SliceHallView\\.InPlace|SliceHallView\\.Realism|SliceHallView\\.TerminalKit|SliceHallView|SliceInput))\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirportDockShots|SliceAirsideShots|SliceBuildFlowTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFlightStripsLive|SliceHallGhostPlayModeTests|SliceHotkeyShots|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceScheduleShots|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWorldGrowthShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:BuildingModels|HallKitPlan|TourShots))\\.cs(?:\\.meta)?$",
+    "filter": "CrowdPerfPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceBuildingShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceCrewAnimTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceIcaoLightsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryModelsLive|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalFlowPlayModeTests|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsNightShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:HallView|LiveryPaints))\\.cs(?:\\.meta)?$",
+    "filter": "CrowdFarPlayModeTests|CrowdPerfPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceBuildFlowTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTurnaroundCardShots|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:HatchDriveLiveries|VehicleTrueScale)|Assets/Hatchfield/Slice/Runtime/TerminalExterior)\\.cs(?:\\.meta)?$",
+    "filter": "CrowdPerfPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceCheckInStaffShots|SliceCrewAnimTests|SliceEnvironmentShots|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceHeroAircraftPlayModeTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceNightLifeTests|SliceSecurityGateLive|SliceStandLiveryLive|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsNightShots|SliceVisualShots|SliceWetWeatherTests|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AirfieldLightPlan|LandsideModels|TerminalMassing)|Assets/Hatchfield/Slice/Runtime/SliceLiveryFactory)\\.cs(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests|CrowdPerfPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceBuildingShots|SliceCheckInStaffShots|SliceCrewAnimTests|SliceGroundMarkingsTests|SliceIcaoLightsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryModelsLive|SliceNightLookTests|SlicePaxStreamPlayModeTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AircraftLightPlan|CabinWindowPlan|NightLookPlan|VehicleLightPlan)|Assets/Hatchfield/Slice/Runtime/(?:IcaoLightPlan|SliceAircraftLights\\.Flares|SliceAircraftLights\\.Showcase|SliceAircraftLights|SliceSkySwitch|SliceTimeOfDay))\\.cs(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests|KitJetBridgePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAirfieldLightsNightShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceCloseShotsTests|SliceEnvironmentShots|SliceGseLightsLive|SliceIcaoLightsTests|SliceNightLifeTests|SliceNightLookTests|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalShots|SliceTourLifeLive|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceWeatherSkyTests|SliceWetWeatherTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:PaxStream|StandPlan|StandTraffic))\\.cs(?:\\.meta)?$",
+    "filter": "CrowdPerfPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceCarShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFreighterPlayModeTests|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceKerbLifeLive|SliceLandsideAmbientLive|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceTerminalPanelShots|SliceTerminalShots|SliceTourLifeLive|SliceTurnaroundPlayModeTests|SliceVisualShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:OrbitCameraModel|PlayerUi)|Assets/Hatchfield/Slice/Runtime/SliceCameraRig)\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWetWeatherTests|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/StandFloodPlan|Assets/Hatchfield/Slice/Runtime/(?:SliceCloseShots|SliceLandsideAmbientView|SlicePaxStreamView|SliceStandFloodlights))\\.cs(?:\\.meta)?$",
+    "filter": "SliceCloseShotsTests|SliceKerbLifeLive|SliceLandsideAmbientLive|SlicePaxStreamPlayModeTests|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTourLifeLive|SliceVehicleLightsNightShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/TerminalShellPlan|Assets/Hatchfield/Slice/Runtime/(?:SliceTrueScale|TerminalShellKit))\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftTypeShots|SliceApronCrewPlayModeTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SlicePaxStreamPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleLightsNightShots|SliceVisualShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:CommandBarPlacement|FirstSteps|FirstStepsPlace|FlightStrips|HallGhost|RadioLog|TurnaroundCard)|Assets/Hatchfield/Slice/Runtime/(?:HatchJetBridgeModel|SliceAirportBranding)|Assets/Hatchfield/Slice/Runtime/Ui/(?:SliceCommandBar|SliceTurnaroundCard))\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|KitJetBridgePlayModeTests|SliceBuildingMaterialsPlayModeTests|SliceCommandBarLive|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceHallGhostPlayModeTests|SliceHudDockShots|SliceScheduleShots|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTurnaroundCardShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:TerminalDock|TerminalPanel|UiParts|UiStyle|VehicleSchemes)|Assets/Hatchfield/Slice/Runtime/Ui/(?:SliceUiStyle|SliceVehicleColourPanel))\\.cs(?:\\.meta)?$",
+    "filter": "EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceBuildFlowTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceHallGhostPlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceMorningPathRun|SliceNegotiationShots|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTurnaroundCardShots|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/EmergencyHeroes|Assets/Hatchfield/Slice/Runtime/Construction/(?:ConstructionPlan|ConstructionSite|MeshClip)|Assets/Hatchfield/Slice/Runtime/Crowd/(?:CrowdAnimLod|CrowdFar|CrowdFarRenderer|CrowdFarStandIn|CrowdLod|CrowdQuality|CrowdSampler|CrowdVatSet)|Assets/Hatchfield/Slice/Runtime/(?:SliceEmergencyDrill|SliceEmergencyHero))\\.cs(?:\\.meta)?$",
+    "filter": "ConstructionRevealTests|CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AircraftModels|CrewDirector|FlightTracks|Turnaround)|Assets/Hatchfield/Slice/Runtime/SliceArtSet)\\.cs(?:\\.meta)?$",
+    "filter": "CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirportDockShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceBuildFlowTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHudDockShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNightLifeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsNightShots|SliceVisualShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Runtime/SliceBuildTool|Assets/Hatchfield/Slice/Runtime/Ui/Menus/SlicePlayerUi\\.Menus|Assets/Hatchfield/Slice/Runtime/Ui/(?:SliceAirlinesDeals|SliceAirside|SliceFinances|SliceHub|SliceHubProgress|SliceInbox|SliceNegotiation|SliceOwnAirline|SlicePeople|SlicePlayerUi\\.CentreCard|SlicePlayerUi\\.Dock|SlicePlayerUi\\.FeeFactors|SlicePlayerUi\\.Hall|SlicePlayerUi\\.Overlays|SlicePlayerUi\\.PauseMenu|SlicePlayerUi\\.SidePanels|SlicePlayerUi\\.Ticker|SlicePlayerUi\\.Title|SlicePlayerUi\\.TopBar|SlicePlayerUi\\.VehicleColours|SlicePlayerUi|SliceResearch|SliceSchedule|SliceTerminalPanel|SliceWeather|SliceWorldGrowth))\\.cs(?:\\.meta)?$",
+    "filter": "EmergencyDrillPlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceBuildFlowTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceHallGhostPlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceScheduleShots|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWorldGrowthShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Runtime/(?:SliceAircraftFinish|SliceAircraftHero|SliceAircraftLook|SliceClearanceOverlay|SliceLivery|SliceLiverySleeve))\\.cs(?:\\.meta)?$",
+    "filter": "KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceHeroAircraftPlayModeTests|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceNightLifeTests|SliceStandLiveryLive|SliceTerminalShots|SliceVisualShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AircraftSpecs|ApronClearance|GseDirector|TurnaroundTimeline)|Assets/Hatchfield/Slice/Runtime/SliceColliders)\\.cs(?:\\.meta)?$",
+    "filter": "CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceApronCrewPlayModeTests|SliceBusyApronLive|SliceCapacityBarsShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGseLightsLive|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceNightLifeTests|SlicePaxStreamPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalShots|SliceTourLifeLive|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceVisualShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AirportLayout|GroundView|GseMotion|SimSnapshot|WorldMapping)|Assets/Hatchfield/Slice/Runtime/(?:SliceFleetView|SliceGseView|SliceMaterials|SliceSimDriver)|Assets/Rules/PathNative|Assets/Tests/PlayMode/SliceTestEnv)\\.cs(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests|ConstructionRevealTests|CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWetWeatherTests|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/ApronCrewLook|Assets/Hatchfield/Slice/Runtime/(?:SliceCrewBillboards|SliceGseHeroTag))\\.cs(?:\\.meta)?$",
+    "filter": "SliceApronCrewPlayModeTests|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceRampCrewPlayModeTests|SliceTurnaroundVideo|SliceVehicleLightsNightShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AircraftHeroes|BusyApron)|Assets/Hatchfield/Slice/Runtime/(?:SliceBusyApron|SliceModelInfo))\\.cs(?:\\.meta)?$",
+    "filter": "KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceBuildingShots|SliceBusyApronLive|SliceEnvironmentShots|SliceFirstStepsPlayModeTests|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceHeroAircraftPlayModeTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNightLifeTests|SliceSecurityGateLive|SliceStandLiveryLive|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsNightShots|SliceVisualShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/NightLifePlan|Assets/Hatchfield/Slice/Runtime/(?:AirfieldLights|SliceCarView|SliceNightLook))\\.cs(?:\\.meta)?$",
+    "filter": "KitJetBridgePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildingShots|SliceCarShots|SliceCloseShotsTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceIcaoLightsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceNightLifeTests|SliceNightLookTests|SliceRampAudioLive|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Runtime/(?:SlicePeopleView|SliceRig))\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceBuildingShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHotkeyShots|SliceIcaoLightsTests|SliceNightLifeTests|SliceNightLookTests|SlicePaxStreamPlayModeTests|SlicePlayModeTests|SlicePlayerPlayModeTests|SliceRampCrewPlayModeTests|SliceStandFloodlightsLive|SliceTerminalFlowPlayModeTests|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTourLifeLive|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleLightsNightShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:GroundDetailPlan|SkyWeatherPlan)|Assets/Hatchfield/Slice/Runtime/SliceTurnaroundCloseUp)\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftTypeShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingShots|SliceGroundMarkingsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceSecurityGateLive|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceWeatherSkyTests|SliceWetWeatherTests|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Rules/(?:AcademyNative|AirlinesNative|AirsideNative|AtcNative|CareerNative|CargoNative|CateringNative|CheckinNative|CommercialNative|ContentNative|ContractsNative|CoreCatalogNative|CoreCheckinNative|CoreFittingsNative|CoreHallNative|CoreInspectNative|CoreMoneyNative|CoreOpsApronNative|CoreOpsFleetNative|CoreOpsLateNative|CorePlacementNative|CoreRequirementsNative|CoreRosterNative|CoreStandAssignNative|CoreTurnClocksNative|CrowdNative|DiplomacyNative|DisruptionsNative|EconomyNative|FeaturesNative\\.Camera|FeaturesNative\\.Events|FeaturesNative\\.Save|FeaturesNative\\.Settings|FeaturesNative|FidsNative|FlowNative|FuelNative|GuestsNative|HallNavNative|HubNative|HubProgressNative\\.BacklashVehicles|HubProgressNative\\.LeasesChecklist|HubProgressNative|InboundNative|LandsideNative|LogisticsNative|MapsNative|NativeSeam|NegotiationNative|OwnAirlineNative|PaxNative|PaxNavNative|PeopleNative|PhoneNative|PlayerScript|PremiumNative|ProgressionNative|RampNative|RelationshipsNative|ReportsNative|ResearchNative|RivalNative|ScaleNative|StaffHousingNative|StandsNative|TerminalBuildNative|TerminalNative|TerminalPlayNative|Tier3Native|TycoonNative|Wave3Native)|Assets/Rules/Placement/AirsideServiceRules)\\.cs(?:\\.meta)?$",
+    "filter": "EmergencyDrillPlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirportDockShots|SliceBuildFlowTests|SliceCapacityBarsShots|SliceCarShots|SliceHeroAircraftPlayModeTests|SliceHudDockShots|SliceLandsideLive|SliceLiveryLive|SliceMorningPathRun|SliceStandLiveryLive|SliceTerminalDockShots|SliceUiShellShots|SliceVehicleLightsNightShots"
+   },
+   {
+    "match": "^(?:Assets/Game/HatchfieldRulesDriver|Assets/Hatchfield/Art/Post/(?:SliceLightingQuality|SlicePostBootstrap)|Assets/Hatchfield/Slice/Art/Look/SliceTurnaroundLook|Assets/Hatchfield/Slice/Art/VehicleRigs/VehicleRigs|Assets/Hatchfield/Slice/Art/Wear/(?:SliceWearMark|SliceWearPass)|Assets/Hatchfield/Slice/Baggage/BagDropSizing|Assets/Hatchfield/Slice/Entry/SliceEntryPoint|Assets/Hatchfield/Slice/Ground/(?:GroundLookPlan|SliceGroundGrass|SliceGroundLook)|Assets/Hatchfield/Slice/Logic/(?:StandCloseUpPlan|WearVariation)|Assets/Hatchfield/Slice/Rendering/(?:FilmicLookPlan|SliceFilmicLook)|Assets/Hatchfield/Slice/Runtime/Audio/(?:GameAudioPlan|SliceGameAudio)|Assets/Hatchfield/Slice/Runtime/Construction/SliceConstructionView|Assets/Hatchfield/Slice/Runtime/Crowd/CrowdAnimDriver|Assets/Hatchfield/Slice/Runtime/Lighting/SliceAirfieldGlow|Assets/Hatchfield/Slice/Runtime/Perf/(?:PerfLedger|SlicePerfProbe|SliceRenderBudget)|Assets/TutorialInfo/Readme)\\.cs(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Logic/(?:AircraftFinishParts|LiveryPlate|PreviewQueue|RulesSelfPause))\\.cs(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests|ConstructionRevealTests|CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|RetroreflectivePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWetWeatherTests|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Runtime/Crowd/CrowdVat)\\.cs(?:\\.meta)?$",
+    "filter": "CrowdFarPlayModeTests|CrowdPerfPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Runtime/SliceLook)\\.cs(?:\\.meta)?$",
+    "filter": "HallKitPlanTests|SliceAircraftClearancePlayModeTests|SliceAircraftTypeShots|SliceBuildingShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceHotkeyShots|SlicePaxStreamPlayModeTests|SlicePlayModeTests|SlicePlayerPlayModeTests|SliceTerminalFlowPlayModeTests|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Art/Post/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Art/Shaders/Retroreflective/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "RetroreflectivePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Art/Shaders/Retroreflective/Tests/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "RetroreflectivePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/CrewAnim/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SliceCrewAnimTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/CrewAnim/Tests/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SliceCrewAnimTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/JetBridges/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceApronCrewPlayModeTests|SliceBusyApronLive|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SlicePaxStreamPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleLightsNightShots|SliceVisualShots"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/Look/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/VehicleRigs/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/Wear/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Baggage/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Economy/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SliceCarShots|SlicePanelsPlayModeTests|SliceTerminalPanelShots"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Entry/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Ground/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Rendering/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Construction/Tests/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "ConstructionRevealTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests|ConstructionRevealTests|CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceLookTuningTests|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWetWeatherTests|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Lighting/Tests/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "AirfieldGlowPlanTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Perf/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "SlicePlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/TerminalShell/Tests/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "KitJetBridgePlayModeTests|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Tests/HallKit/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "HallKitPlanTests"
+   },
+   {
+    "match": "^Assets/Rules/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceLandscapeShots|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTopBarShots|SliceTourLifeLive|SliceTurnaroundCardShots|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWorldGrowthShots"
+   },
+   {
+    "match": "^Assets/Tests/PlayMode/[^/]+\\.asmdef(?:\\.meta)?$",
+    "filter": "CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceLookTuningTests|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWetWeatherTests|SliceWorldGrowthShots"
+   },
+   {
+    "match": "^(?:Assets/ThirdParty-CCBY/Sketchfab/CateringTruck_spot1studios/CateringTruck\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/ApronBus\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/BaggageCart\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/BaggageTug\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/BeltLoader\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/CateringTruck\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/FuelBowser\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/GroundPowerUnit\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/JetBridge\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/LavatoryServiceTruck\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/PassengerAirStairs\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/PushbackTug\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/|Assets/ThirdParty/HatchfieldBuilt/GSE/ApronBus\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/BaggageCart\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/BaggageTractor\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/BeltLoader\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/CateringHiLift\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/DeIcer\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/FuelTruck\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/GroundPowerUnit\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/PushbackTug\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/StairsTruck\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/WaterTruck\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/Baggage/BeltModule\\.|Assets/ThirdParty/Innerscene/BoxTruck7t5/7-5-t-class-box-truck-with-roll-up-door\\.)",
+    "filter": "CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftTypeShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceInboxShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNegotiationShots|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleColoursPlayTests|SliceVehicleLightsNightShots|SliceVisualShots|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/SecurityLane\\.|Assets/ThirdParty/HatchDrive/Logos/Concessions/duty_free\\.|Assets/ThirdParty/HatchDrive/TerminalItems/InteriorConcepts/restrooms\\.|Assets/ThirdParty/HatchDrive/TerminalItems/Signs/restrooms\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/Security/SecurityLane\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Ceiling_Tile\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_CheckIn_Island\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_ColumnClad_Square\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_FIDS\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Floor_Terrazzo\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_GateSeating\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_SecurityLane\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_ShopFront\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_ToiletEntrance\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Wayfinding_Hanging\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_Ceiling_Slat\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_CheckIn_Island\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_FIDS\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_Floor_Stone\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_GateSeating\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_SecurityLane\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_ShopFront_Cafe\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_ToiletEntrance\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_TreeColumn\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_Wayfinding_Hanging\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_Wayfinding_Totem\\.)",
+    "filter": "CrowdPerfPlayModeTests|HallKitPlanTests|SliceAircraftTypeShots|SliceBuildingShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceCrewAnimTests|SliceHallGhostPlayModeTests|SliceLiveryCoverageLive|SliceLiveryModelsLive|SliceTerminalFlowPlayModeTests|SliceTerminalPlayModeTests|SliceTourLifeLive"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Art/Aircraft/Liveries/liveries\\.|Assets/Hatchfield/Slice/Art/Liveries/liveries\\.|Assets/Hatchfield/Slice/Art/Materials/Apron_Concrete01\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_ApronJoints\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_ApronSafetyLineRed\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_ApronStains\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_ApronWalkway\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_ApronWhiteLine\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_GrassDry\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_GrassLush\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_GseParkingBox\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_HoldingPositionA\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_RunwayAimingPoint\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_RunwayCentreline\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_RunwayDesignator\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_RunwayEdge\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_RunwayThreshold\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_StandNumberAtlas\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_StandStopBar\\.|Assets/Hatchfield/Slice/Art/Materials/Decal_TaxiwayCentreline\\.|Assets/Hatchfield/Slice/Art/Materials/Facade_PowderCoatCharcoal\\.|Assets/Hatchfield/Slice/Art/Materials/Grass_Grass004\\.|Assets/Hatchfield/Slice/Art/Materials/Ramp_TrafficCone\\.|Assets/Hatchfield/Slice/Art/Materials/Runway_CleanAsphalt\\.|Assets/Hatchfield/Slice/Art/Materials/Taxiway_AerialAsphalt\\.|Assets/Hatchfield/Slice/Art/Materials/Terminal_PlasterPaint\\.|Assets/Hatchfield/Slice/Art/Materials/Terminal_TerrazzoLight\\.|Assets/Hatchfield/Slice/Art/Prefabs/Aircraft_Boeing737MAX8\\.|Assets/Hatchfield/Slice/Art/Prefabs/Bridge_JetBridge\\.|Assets/Hatchfield/Slice/Art/Prefabs/Building_ControlTower\\.|Assets/Hatchfield/Slice/Art/Prefabs/Facade_ColumnRound6m\\.|Assets/Hatchfield/Slice/Art/Prefabs/Facade_WallDoorSliding4m\\.|Assets/Hatchfield/Slice/Art/Prefabs/Facade_WallGlazed4m\\.|Assets/Hatchfield/Slice/Art/Prefabs/Prop_BaggageBeltModule\\.|Assets/Hatchfield/Slice/Art/Prefabs/Vehicle_ApronBus\\.|Assets/Hatchfield/Slice/Art/Prefabs/Vehicle_TowTruck\\.|Assets/Hatchfield/Slice/Art/Prefabs/Vehicle_Tug_KenneyTractor\\.|Assets/Hatchfield/Slice/SliceHdriSkyProfile\\.|Assets/Hatchfield/Slice/SliceLookProfile\\.|Assets/Hatchfield/Slice/SliceSkyProfile\\.|Assets/ThirdParty-CCBY/Sketchfab/Jetway_vishnevsky/JetwayRigged\\.|Assets/ThirdParty/|Assets/ThirdParty/Generated/Markings/ApronJoints_5x5m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/ApronSafetyLineRed_1x10m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/ApronStains_40x40m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/ApronWalkway_4x10m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/ApronWhiteLine_1x10m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/GrassDry_80x80m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/GrassLush_50x50m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/GseParkingBox_10x5m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/HoldingPositionA_23x2m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/RunwayAimingPoint_30x45m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/RunwayCentreline_2x50m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/RunwayDesignatorAtlas_52x10m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/RunwayEdge_2x20m_tile_BaseColor\\.|Assets/ThirdParty/Generated/Markings/RunwayThreshold_30x30m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/StandNumberAtlas_12x2p4m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/StandStopBar_6x1m_BaseColor\\.|Assets/ThirdParty/Generated/Markings/TaxiwayCentreline_1x10m_tile_BaseColor\\.|Assets/ThirdParty/Generated/TrafficCone/TrafficCone\\.|Assets/ThirdParty/Generated/TrafficCone/TrafficCone_BaseColor\\.|Assets/ThirdParty/Generated/TrafficCone/TrafficCone_MaskMap\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/Architecture/ColumnRound_6m\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/Architecture/WallDoorSliding4m\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/Architecture/WallGlazed4m\\.|Assets/ThirdParty/HatchfieldBuilt/People/|Assets/ThirdParty/HatchfieldBuilt/People/PeopleAnims\\.|Assets/ThirdParty/HatchfieldBuilt/People/Suitcase_Cabin\\.|Assets/ThirdParty/PolyHaven/HDRI/kloofendal_48d_partly_cloudy_puresky_8k\\.)",
+    "filter": "SliceAircraftTypeShots|SliceBuildingShots|SliceLookTuningTests|SliceTerminalPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_ApproachBar\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_FixtureYellow\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_FloodPanel\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_FloodlightMast\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_GuidanceScreen\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_LensGreen\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_LensWhite\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_RunwayEdge\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_RunwayThreshold\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_SignFace\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_StandGuidance\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_TaxiCentrelineLeadOn\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_TaxiCentreline\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Light_TaxiwaySign\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Models/ApproachLightGantry_LOD1\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Models/ApronFloodlightMast\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Models/ElevatedLight\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Models/StandGuidanceDisplay\\.|Assets/Hatchfield/Art/Lights/Resources/AirfieldLights/Models/TaxiwaySign\\.|Assets/ThirdParty-CCBY/Sketchfab/ApproachLights_TRYFIELD/ApproachLightGantry_LOD1\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/ApronFloodlightMast\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/StandGuidanceDisplay\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/TaxiwaySign\\.|Assets/ThirdParty/Innerscene/CityBus12m/12-m-low-floor-city-bus\\.|Assets/ThirdParty/Innerscene/CrewCabPickup/crew-cab-pickup-with-open-bed\\.|Assets/ThirdParty/Kenney/CarKit/Models/hatchback-sports\\.)",
+    "filter": "KitJetBridgePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAtmosphereFollowsSunLive|SliceBuildingShots|SliceCarShots|SliceCloseShotsTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceIcaoLightsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceNightLifeTests|SliceNightLookTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsNightShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/ThirdParty/HatchfieldBuilt/GSE/Hero/Resources/|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero3/Resources/|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Canopy\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Corner\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_EndCap\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_EntranceBay\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_FacadeBay_Glazed\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_FacadeBay_SmallWindow\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_KerbCanopy\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_PierBay\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_PierBay_Gate\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_PierEnd\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Roof_Flat\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Roof_Parapet\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_Roof_Plant\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_SignFrame_2Bay\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/E_TowerAddon\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/JB_Early\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Early/JB_GateStairs_Early\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/JB_FixedLink_Late_6m\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/JB_Late\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_Corner\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_CurtainWall_Bay\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_EndCap\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_EntranceBay\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_KerbCanopy\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_PierBay\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_PierBay_Gate\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_PierEnd\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_RoofEndCap_E\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_RoofEndCap_W\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_Roof_Curved\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_Roof_EdgeTrim\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_SignRail_3Bay\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Models/Late/L_TowerAddon\\.|Assets/ThirdParty/HatchfieldBuilt/Terminal/Prefabs/|Assets/ThirdParty/Kenney/PrototypeKit/Models/column\\.)",
+    "filter": "EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftTypeShots|SliceApronCrewPlayModeTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceChoreographyPlayModeTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SlicePaxStreamPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceVehicleLightsNightShots|SliceVisualShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Art/SliceArtSet\\.|Assets/Hatchfield/Slice/Resources/SliceBaseLit\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/catering\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/police\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/terminal\\.|Assets/ThirdParty/HatchDrive/Vehicles/Concepts/baggage_tug\\.|Assets/ThirdParty/HatchDrive/Vehicles/Concepts/belt_loader\\.|Assets/ThirdParty/HatchDrive/Vehicles/Concepts/citycargo\\.|Assets/ThirdParty/HatchDrive/Vehicles/Concepts/pushback_tug\\.|Assets/ThirdParty/HatchDrive/Vehicles/Concepts/termbus\\.|Assets/ThirdParty/HatchDrive/Vehicles/DevlogRefs/belt_loader\\.|Assets/ThirdParty/HatchDrive/Vehicles/DevlogRefs/catering\\.|Assets/ThirdParty/HatchDrive/Vehicles/DevlogRefs/pushback_tug\\.|Assets/ThirdParty/Kenney/CarKit/Models/delivery\\.|Assets/ThirdParty/Kenney/CarKit/Models/police\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/Black/target\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/White/target\\.)",
+    "filter": "AirfieldGlowPlanTests|ConstructionRevealTests|CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|RetroreflectivePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVehicleLightsSockets|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWetWeatherTests|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Art/Terminal/Resources/TerminalExterior/Term_CladdingPanel\\.|Assets/Hatchfield/Art/Terminal/Resources/TerminalExterior/Term_ConcreteBase\\.|Assets/Hatchfield/Art/Terminal/Resources/TerminalExterior/Term_Glazing\\.|Assets/Hatchfield/Art/Terminal/Resources/TerminalExterior/Term_JetBridgeSkin\\.|Assets/Hatchfield/Art/Terminal/Resources/TerminalExterior/Term_RoofMetal\\.|Assets/Hatchfield/Slice/Art/CrewAnim/CrewJobs\\.|Assets/Hatchfield/Slice/Runtime/Crowd/Resources/CrowdQuality\\.|Assets/Hatchfield/Slice/Runtime/Crowd/Resources/HatchfieldCrowdVat\\.|Assets/ThirdParty-CCBY/Sketchfab/ATR72_600_AirplaneChef/ATR72_600\\.|Assets/ThirdParty-CCBY/Sketchfab/AirbusA321_barengdoc13/AirbusA321\\.|Assets/ThirdParty-CCBY/Sketchfab/CRJ200_car66254/CRJ200\\.|Assets/ThirdParty/HatchDrive/Liveries/GeminiAircraft/bushline\\.|Assets/ThirdParty/HatchDrive/Liveries/GeminiAircraft/zoomjet\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/Black/warning\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/White/warning\\.)",
+    "filter": "CrowdFarPlayModeTests|CrowdPerfPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceCarShots|SliceCheckInStaffShots|SliceCommandBarLive|SliceCrewAnimTests|SliceFlightStripsLive|SliceGroundMarkingsTests|SliceHeroAircraftPlayModeTests|SliceHudDockShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceNightLifeTests|SliceNightLookTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandLiveryLive|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsNightShots|SliceWetWeatherTests|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/ThirdParty-CCBY/Sketchfab/Helipad_ahmagh2e/Helipad\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/AirfieldSupportCompound\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/ControlTower\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/CrewBuilding\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/GSEStore\\.|Assets/ThirdParty/3DAssetsDev/AirportTerminalGroundOps/HangarFrontage\\.|Assets/ThirdParty/Grab3D/Warehouse/warehouse\\.|Assets/ThirdParty/HatchDrive/Vehicles/DevlogRefs/apron_bus\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/|Assets/ThirdParty/HatchfieldBuilt/Buildings/AirfieldSupportCompound\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/CargoShed_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/ControlTowerSmall\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/ControlTower\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/CrewBuilding\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/FireStation\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/FuelFarm\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/GSEDepot_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/GSEStore\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/GaClubhouse\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/HangarFrontage\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/MaintenanceHangar\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/PolicePost_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/Resources/TerminalMassing\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/Resources/TerminalMassing_LOD1\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/Resources/TerminalWaveRoof\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/Resources/TerminalWaveRoof_LOD1\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/THangar\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/THangar_Row4\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/Windsock\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/Amenities/Planter\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/Vertical/Stairs\\.)",
+    "filter": "CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceCheckInStaffShots|SliceCloseShotsTests|SliceCrewAnimTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceIcaoLightsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryModelsLive|SlicePaxStreamPlayModeTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalFlowPlayModeTests|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsNightShots|SliceWetWeatherTests|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Slice/Resources/HatchfieldRuntimeTheme\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/bag_drop\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/fire_station\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/fuel_farm\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/fuel_rail\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/hangar\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/helipad\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/hotel_biz\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/hotel_inn\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/hotel_resort\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/nighthub\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/people_mover\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/skywalk\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/travelator\\.|Assets/ThirdParty/HatchDrive/Props/Concepts/checkin_desk\\.|Assets/ThirdParty/HatchDrive/TerminalItems/InteriorConcepts/office\\.|Assets/ThirdParty/HatchDrive/TerminalItems/InteriorConcepts/security_lane\\.|Assets/ThirdParty/HatchDrive/TerminalItems/Signs/checkin\\.|Assets/ThirdParty/HatchDrive/TerminalItems/Signs/security\\.|Assets/ThirdParty/HatchfieldBuilt/Interior/|Assets/ThirdParty/Kenney/CityKitSuburban/Models/planter\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/Black/locked\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/Black/unlocked\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/White/locked\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/White/unlocked\\.|Assets/ThirdParty/Kenney/PrototypeKit/Models/stairs\\.)",
+    "filter": "CrowdFarPlayModeTests|CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirfieldLightsNightShots|SliceAirlinesDealsPlayModeTests|SliceAirportDockShots|SliceAirsideShots|SliceAtmosphereFollowsSunLive|SliceAtmosphereTests|SliceBuildFlowTests|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceCapacityBarsShots|SliceCarShots|SliceCentreCardShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCommandBarLive|SliceControlStyleShots|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFinancesChartsPlayModeTests|SliceFinancesShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHotkeyShots|SliceHubProgressPlayModeTests|SliceHubRestyleShots|SliceHubShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInboxShots|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNegotiationShots|SliceNightLifeTests|SliceNightLookTests|SliceOwnAirlinePlayModeTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SlicePeopleShots|SlicePlayModeTests|SlicePlayerPlayModeTests|SlicePlaythroughPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceScheduleShots|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTopBarShots|SliceTourLifeLive|SliceTowerCameraPlayModeTests|SliceTurnaroundCardShots|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleColoursPlayTests|SliceVehicleLightsNightShots|SliceVisualShots|SliceWeatherShots|SliceWeatherSkyTests|SliceWetWeatherTests|SliceWorldGrowthShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/ThirdParty-CCBY/Sketchfab/|Assets/ThirdParty-CCBY/Sketchfab/AirbusA380_Brout/AirbusA380\\.|Assets/ThirdParty-CCBY/Sketchfab/Boeing737MAX8_AMGP3D/Boeing737MAX8\\.|Assets/ThirdParty-CCBY/Sketchfab/Boeing777_300ER_hakai315/Boeing777_300ER\\.|Assets/ThirdParty-CCBY/Sketchfab/Boeing787_Twardun/Boeing787_8\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Helicopter_Medevac\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Helicopter_Utility\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/ATR72_600_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/ATR72_600_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero/Resources/BeltLoader_Late_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero/Resources/FuelTruck_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero/Resources/PushbackTug_Late_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero3/Resources/BaggageCart_Late_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero3/Resources/BaggageTractor_Late_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero3/Resources/StairsTruck_Late_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/People/P_Backpacker_F\\.|Assets/ThirdParty/HatchfieldBuilt/People/P_Business_F\\.|Assets/ThirdParty/HatchfieldBuilt/People/P_Business_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/P_Casual_F\\.|Assets/ThirdParty/HatchfieldBuilt/People/P_Casual_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/P_Older_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/P_Parent_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/R_Catering_F\\.|Assets/ThirdParty/HatchfieldBuilt/People/R_Cleaner_F\\.|Assets/ThirdParty/HatchfieldBuilt/People/R_Fueller_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/R_Marshaller_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/R_RampAgent_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/R_TugDriver_M\\.|Assets/ThirdParty/HatchfieldBuilt/People/S_CabinCrew_F\\.|Assets/ThirdParty/HatchfieldBuilt/People/S_CheckIn_F\\.|Assets/ThirdParty/HatchfieldBuilt/People/S_Security_M\\.)",
+    "filter": "CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|HallKitPlanTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirportDockShots|SliceApronCrewPlayModeTests|SliceAtmosphereFollowsSunLive|SliceBuildFlowTests|SliceBuildingShots|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceCheckInStaffShots|SliceChoreographyPlayModeTests|SliceCloseShotsTests|SliceCrewAnimTests|SliceCrewSeatPlayModeTests|SliceEnvironmentShots|SliceFirstStepsPlayModeTests|SliceFlightStripsLive|SliceFreighterPlayModeTests|SliceGroundMarkingsTests|SliceGseLightsLive|SliceHallGhostPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHeroGseLatePlayModeTests|SliceHeroGsePlayModeTests|SliceHotkeyShots|SliceHudDockShots|SliceIcaoLightsTests|SliceInspectorShots|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryLive|SliceLiveryModelsLive|SliceMorningPathRun|SliceNightLifeTests|SliceNightLookTests|SlicePanelsPlayModeTests|SlicePaxStreamPlayModeTests|SliceRampAudioLive|SliceRampCrewPlayModeTests|SliceSecurityGateLive|SliceStandFloodlightsLive|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalFlowPlayModeTests|SliceTerminalPanelShots|SliceTerminalPlayModeTests|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceTurnaroundCardShots|SliceTurnaroundCloseUpLive|SliceTurnaroundHookupsLive|SliceTurnaroundPlayModeTests|SliceTurnaroundVideo|SliceUiShellShots|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVisualShots|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^(?:Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/hydrant\\.|Assets/ThirdParty/HatchDrive/ConceptArt/Buildings/substation\\.|Assets/ThirdParty/HatchDrive/TerminalItems/InteriorConcepts/lounge\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/A320neo_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/B1900D_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/BN2_Islander_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/C172S_Skyhawk_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/C208_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/DHC6_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/E175_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/PC12_NGX_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Notes~/Q400_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/B1900D_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/BN2_Islander_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/C172S_Skyhawk_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/C208_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/DHC6_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/E175_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/PC12_NGX_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/Q400_Hero\\.|Assets/ThirdParty/Kenney/CarKit/Models/ambulance\\.|Assets/ThirdParty/Kenney/FactoryKit/Models/machine\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/Black/previous\\.|Assets/ThirdParty/Kenney/GameIcons/PNG/White/previous\\.|Assets/ThirdParty/Kenney/RacingKit/Models/overhead\\.)",
+    "filter": "EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftClearancePlayModeTests|SliceAircraftFlaresLive|SliceAircraftLightsLive|SliceAircraftSocketsLive|SliceAircraftTypeShots|SliceAirportDockShots|SliceBuildFlowTests|SliceBusyApronLive|SliceCapacityBarsShots|SliceCarShots|SliceFirstStepsPlayModeTests|SliceFreighterPlayModeTests|SliceHeroAircraftPlayModeTests|SliceHudDockShots|SliceLandsideLive|SliceLiveryCoverageLive|SliceLiveryLive|SliceMorningPathRun|SliceNightLifeTests|SliceStandLiveryLive|SliceTerminalDockShots|SliceTerminalShots|SliceUiShellShots|SliceVehicleLightsDriveLive|SliceVehicleLightsNightShots|SliceVisualShots"
+   },
+   {
+    "match": "^(?:Assets/Hatchfield/Art/GroundDetail/Resources/GroundDetail/GD_ApronHoldDash\\.|Assets/Hatchfield/Art/GroundDetail/Resources/GroundDetail/GD_Crosswalk\\.|Assets/Hatchfield/Art/GroundDetail/Resources/GroundDetail/GD_RoadCentreDash\\.|Assets/Hatchfield/Art/GroundDetail/Resources/GroundDetail/GD_RoadLine\\.|Assets/Hatchfield/Art/GroundDetail/Resources/GroundDetail/GD_SignGlyphs\\.|Assets/Hatchfield/Art/GroundDetail/Resources/GroundDetail/GD_StandId\\.|Assets/Hatchfield/Art/GroundMarkings/Resources/GroundMarkings/GM_EdgeWear\\.|Assets/Hatchfield/Art/GroundMarkings/Resources/GroundMarkings/GM_OilStains\\.|Assets/Hatchfield/Art/Landscape/Resources/LandscapeModels/TreeLinden\\.|Assets/Hatchfield/Art/Landscape/Resources/LandscapeModels/TreeMaple\\.|Assets/Hatchfield/Art/Landscape/Resources/LandscapeModels/TreeOak\\.|Assets/Hatchfield/Art/Landscape/Resources/SliceLandscape\\.|Assets/Hatchfield/Art/Post/SlicePostProfile\\.|Assets/Hatchfield/Audio/Resources/RampAudio/apron_day\\.|Assets/Hatchfield/Audio/Resources/RampAudio/apron_night\\.|Assets/Hatchfield/Audio/Resources/RampAudio/belt_motor\\.|Assets/Hatchfield/Audio/Resources/RampAudio/fuel_pump\\.|Assets/Hatchfield/Audio/Resources/RampAudio/gpu_hum\\.|Assets/Hatchfield/Audio/Resources/RampAudio/hydraulics\\.|Assets/Hatchfield/Audio/Resources/RampAudio/jet_engine\\.|Assets/Hatchfield/Audio/Resources/RampAudio/prop_engine\\.|Assets/Hatchfield/Audio/Resources/RampAudio/reverse_beeper\\.|Assets/Hatchfield/Audio/Resources/RampAudio/tug_engine\\.|Assets/Hatchfield/Audio/Resources/RampAudio/vehicle_diesel\\.|Assets/Hatchfield/Slice/Resources/SliceEnvironmentSet\\.|Assets/ThirdParty-CCBY/Sketchfab/RailwayTrack_AlexandrKovbasa/RailwayTrack\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/Resources/HatchJetBridge\\.|Assets/ThirdParty/HatchfieldBuilt/Buildings/Resources/HatchJetBridge_LOD1\\.|Assets/ThirdParty/HatchfieldBuilt/Emergency/Resources/EmergencyHeroes/|Assets/ThirdParty/HatchfieldBuilt/Emergency/Resources/EmergencyHeroes/ARFF_Large_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Emergency/Resources/EmergencyHeroes/ARFF_Medium_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Emergency/Resources/EmergencyHeroes/ARFF_Small_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Emergency/Resources/EmergencyHeroes/Ambulance_TypeI_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/Emergency/Resources/EmergencyHeroes/Ambulance_Van_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero5/Resources/PatrolCar_Hero\\.|Assets/ThirdParty/HatchfieldBuilt/GSE/Hero5/Resources/SwatTruck_Hero\\.|Assets/ThirdParty/Innerscene/BarrierArm/level-crossing-barrier\\.|Assets/ThirdParty/Innerscene/ConcreteBollard/concrete-site-bollard\\.|Assets/ThirdParty/Innerscene/SteelBollard/steel-security-bollard\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-b\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-g\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-h\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-l\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-n\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-skyscraper-a\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-skyscraper-b\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-skyscraper-c\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-skyscraper-d\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/building-skyscraper-e\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/detail-awning-wide\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/detail-overhang-wide\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/detail-overhang\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/low-detail-building-wide-a\\.|Assets/ThirdParty/Kenney/CityKitCommercial/Models/low-detail-building-wide-b\\.|Assets/ThirdParty/Kenney/CityKitIndustrial/Models/building-b\\.|Assets/ThirdParty/Kenney/CityKitIndustrial/Models/building-g\\.|Assets/ThirdParty/Kenney/CityKitIndustrial/Models/building-h\\.|Assets/ThirdParty/Kenney/CityKitIndustrial/Models/building-l\\.|Assets/ThirdParty/Kenney/CityKitIndustrial/Models/building-n\\.|Assets/ThirdParty/Kenney/CityKitRoads/Models/|Assets/ThirdParty/Kenney/CityKitRoads/Models/light-square\\.|Assets/ThirdParty/Kenney/CityKitSuburban/Models/)",
+    "filter": "CrowdPerfPlayModeTests|EmergencyDrillPlayModeTests|KitJetBridgePlayModeTests|SliceAircraftTypeShots|SliceBuildingMaterialsPlayModeTests|SliceBuildingShots|SliceCheckInStaffShots|SliceCrewAnimTests|SliceGroundMarkingsTests|SliceKerbLifeLive|SliceLandscapeShots|SliceLandsideAmbientLive|SliceLandsideShots|SliceLiveryCoverageLive|SliceLiveryModelsLive|SliceLookTuningTests|SliceRampAudioLive|SliceSecurityGateLive|SliceTerminalShots|SliceTerminalSilhouettePlayModeTests|SliceTourLifeLive|SliceVehicleLightsDriveLive|TerminalShellPlayModeTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/",
+    "filter": "Hatchfield.Art.Airfield.Tests.AirfieldKitLampsTests;Hatchfield.Art.Landscape.BackdropPlayTests.TerrainKitBackdropPlayTests;Hatchfield.Art.Retroreflective.Tests.RetroreflectivePlayModeTests;Hatchfield.Art.Surfaces.PlayModeTests.AirfieldSurfaceSkinPlayTests;Hatchfield.Proofs.Group2.SystemProofsGroup2Live;Hatchfield.Slice.Audio.Tests.GameAudioPlanTests;Hatchfield.Slice.Construction.Tests.ConstructionRevealTests;Hatchfield.Slice.CrewAnim.Tests.Probe;Hatchfield.Slice.CrewAnim.Tests.SliceCrewAnimTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewArtSetTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewHumanoidTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewLiveAnimTests;Hatchfield.Slice.GlowTests.AirfieldGlowPlanTests;Hatchfield.Slice.HallKitTests.HallKitPlanTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightRulesPlayTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightsNightShots;Hatchfield.Slice.Perf.Tests.PerfLedgerTests;Hatchfield.Slice.PlayModeTests.CrowdFarPlayModeTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.EmergencyDrillPlayModeTests;Hatchfield.Slice.PlayModeTests.FeeWatch;Hatchfield.Slice.PlayModeTests.FireStationBaysPlayModeTests;Hatchfield.Slice.PlayModeTests.Model;Hatchfield.Slice.PlayModeTests.PaxJourneyRulesTests;Hatchfield.Slice.PlayModeTests.Seen;Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftFlaresLive;Hatchfield.Slice.PlayModeTests.SliceAircraftLightsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftSocketsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftTypeShots;Hatchfield.Slice.PlayModeTests.SliceAirfieldKitTests;Hatchfield.Slice.PlayModeTests.SliceAirfieldLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirlinesDealsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirportDockShots;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceApronCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAtmosphereFollowsSunLive;Hatchfield.Slice.PlayModeTests.SliceAtmosphereTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceBuildingMaterialsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceBuildingShots;Hatchfield.Slice.PlayModeTests.SliceBusyApronLive;Hatchfield.Slice.PlayModeTests.SliceCapacityBarsShots;Hatchfield.Slice.PlayModeTests.SliceCarShots;Hatchfield.Slice.PlayModeTests.SliceCentreCardShots;Hatchfield.Slice.PlayModeTests.SliceCheckInStaffShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceCivCarTests;Hatchfield.Slice.PlayModeTests.SliceCloseShotsTests;Hatchfield.Slice.PlayModeTests.SliceCommandBarLive;Hatchfield.Slice.PlayModeTests.SliceControlStyleShots;Hatchfield.Slice.PlayModeTests.SliceCrewSeatPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceDecalBleedShots;Hatchfield.Slice.PlayModeTests.SliceEnvironmentShots;Hatchfield.Slice.PlayModeTests.SliceFinancesChartsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFinancesShots;Hatchfield.Slice.PlayModeTests.SliceFirstStepsLayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFirstStepsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFlightStripsLive;Hatchfield.Slice.PlayModeTests.SliceFreehandCallGapPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFreighterPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGameOverPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SliceGroundMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceGseLightsLive;Hatchfield.Slice.PlayModeTests.SliceHallCameraBoundsTests;Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGse2PlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGseLatePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGsePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHotkeyShots;Hatchfield.Slice.PlayModeTests.SliceHubProgressPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHubRestyleShots;Hatchfield.Slice.PlayModeTests.SliceHubShots;Hatchfield.Slice.PlayModeTests.SliceHudArtefactsTests;Hatchfield.Slice.PlayModeTests.SliceHudDockShots;Hatchfield.Slice.PlayModeTests.SliceHudPc2Shots;Hatchfield.Slice.PlayModeTests.SliceIcaoLightsTests;Hatchfield.Slice.PlayModeTests.SliceIcaoMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceInboxShots;Hatchfield.Slice.PlayModeTests.SliceInspectorShots;Hatchfield.Slice.PlayModeTests.SliceKerbLifeLive;Hatchfield.Slice.PlayModeTests.SliceLandscapeShots;Hatchfield.Slice.PlayModeTests.SliceLandsideAmbientLive;Hatchfield.Slice.PlayModeTests.SliceLandsideLive;Hatchfield.Slice.PlayModeTests.SliceLandsideShots;Hatchfield.Slice.PlayModeTests.SliceLiveryCoverageLive;Hatchfield.Slice.PlayModeTests.SliceLiveryLive;Hatchfield.Slice.PlayModeTests.SliceLiveryModelsLive;Hatchfield.Slice.PlayModeTests.SliceLookTuningTests;Hatchfield.Slice.PlayModeTests.SliceMorningPathRun;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SliceNegotiationShots;Hatchfield.Slice.PlayModeTests.SliceNewGameCareerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceNightLifeTests;Hatchfield.Slice.PlayModeTests.SliceNightLookTests;Hatchfield.Slice.PlayModeTests.SliceOwnAirlinePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePaxJourneysLive;Hatchfield.Slice.PlayModeTests.SlicePaxStreamPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePeopleShots;Hatchfield.Slice.PlayModeTests.SlicePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlaythroughPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceRampAudioLive;Hatchfield.Slice.PlayModeTests.SliceRampCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceScheduleBoardShots;Hatchfield.Slice.PlayModeTests.SliceScheduleReassignShots;Hatchfield.Slice.PlayModeTests.SliceScheduleShots;Hatchfield.Slice.PlayModeTests.SliceScheduleWeekShots;Hatchfield.Slice.PlayModeTests.SliceSecurityGateLive;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceStandLiveryLive;Hatchfield.Slice.PlayModeTests.SliceTerminalDockShots;Hatchfield.Slice.PlayModeTests.SliceTerminalEntryTests;Hatchfield.Slice.PlayModeTests.SliceTerminalFlowPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalPanelShots;Hatchfield.Slice.PlayModeTests.SliceTerminalPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalShots;Hatchfield.Slice.PlayModeTests.SliceTerminalSilhouettePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalViewTests;Hatchfield.Slice.PlayModeTests.SliceTopBarShots;Hatchfield.Slice.PlayModeTests.SliceTourLifeLive;Hatchfield.Slice.PlayModeTests.SliceTowerCameraPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCardShots;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundHookupsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundVideo;Hatchfield.Slice.PlayModeTests.SliceUiShellShots;Hatchfield.Slice.PlayModeTests.SliceVehicleColoursPlayTests;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsDriveLive;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsSockets;Hatchfield.Slice.PlayModeTests.SliceVisualShots;Hatchfield.Slice.PlayModeTests.SliceWeatherShots;Hatchfield.Slice.PlayModeTests.SliceWeatherSkyTests;Hatchfield.Slice.PlayModeTests.SliceWetWeatherTests;Hatchfield.Slice.PlayModeTests.SliceWorldGrowthShots;Hatchfield.Slice.PlayModeTests.SliceZonePaintPlayModeTests;Hatchfield.Slice.PlayModeTests.Stats;Hatchfield.Slice.PlayModeTests.StepRecord;Hatchfield.Slice.PlayModeTests.StudioTestLinesTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup3Live;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4;Hatchfield.Slice.PlayModeTests.TestFrame;Hatchfield.Slice.PlayModeTests.View;Hatchfield.Slice.PlayModeTests.model;Hatchfield.Slice.PlayModeTests.models;Hatchfield.Slice.PlayModeTests.narrow;Hatchfield.Slice.PlayModeTests.regional;Hatchfield.Slice.PlayModeTests.twin;Hatchfield.Slice.Scenery.PlayTests.SliceBackdropPlayTests;Hatchfield.Slice.TerminalShellTests.HeroTerminalPlayModeTests;Hatchfield.Slice.TerminalShellTests.KitJetBridgePlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalShellPlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalViewOutsidePlayModeTests;Hatchfield.Slice.TerminalShellTests.Turn"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Logic/",
+    "filter": "Hatchfield.Art.Airfield.Tests.AirfieldKitLampsTests;Hatchfield.Art.Landscape.BackdropPlayTests.TerrainKitBackdropPlayTests;Hatchfield.Art.Retroreflective.Tests.RetroreflectivePlayModeTests;Hatchfield.Art.Surfaces.PlayModeTests.AirfieldSurfaceSkinPlayTests;Hatchfield.Proofs.Group2.SystemProofsGroup2Live;Hatchfield.Slice.Construction.Tests.ConstructionRevealTests;Hatchfield.Slice.CrewAnim.Tests.Probe;Hatchfield.Slice.CrewAnim.Tests.SliceCrewAnimTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewArtSetTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewHumanoidTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewLiveAnimTests;Hatchfield.Slice.GlowTests.AirfieldGlowPlanTests;Hatchfield.Slice.HallKitTests.HallKitPlanTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightRulesPlayTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightsNightShots;Hatchfield.Slice.PlayModeTests.CrowdFarPlayModeTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.EmergencyDrillPlayModeTests;Hatchfield.Slice.PlayModeTests.FeeWatch;Hatchfield.Slice.PlayModeTests.FireStationBaysPlayModeTests;Hatchfield.Slice.PlayModeTests.Model;Hatchfield.Slice.PlayModeTests.PaxJourneyRulesTests;Hatchfield.Slice.PlayModeTests.Seen;Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftFlaresLive;Hatchfield.Slice.PlayModeTests.SliceAircraftLightsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftSocketsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftTypeShots;Hatchfield.Slice.PlayModeTests.SliceAirfieldKitTests;Hatchfield.Slice.PlayModeTests.SliceAirfieldLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirlinesDealsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirportDockShots;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceApronCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAtmosphereFollowsSunLive;Hatchfield.Slice.PlayModeTests.SliceAtmosphereTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceBuildingMaterialsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceBuildingShots;Hatchfield.Slice.PlayModeTests.SliceBusyApronLive;Hatchfield.Slice.PlayModeTests.SliceCapacityBarsShots;Hatchfield.Slice.PlayModeTests.SliceCarShots;Hatchfield.Slice.PlayModeTests.SliceCentreCardShots;Hatchfield.Slice.PlayModeTests.SliceCheckInStaffShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceCivCarTests;Hatchfield.Slice.PlayModeTests.SliceCloseShotsTests;Hatchfield.Slice.PlayModeTests.SliceCommandBarLive;Hatchfield.Slice.PlayModeTests.SliceControlStyleShots;Hatchfield.Slice.PlayModeTests.SliceCrewSeatPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceDecalBleedShots;Hatchfield.Slice.PlayModeTests.SliceEnvironmentShots;Hatchfield.Slice.PlayModeTests.SliceFinancesChartsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFinancesShots;Hatchfield.Slice.PlayModeTests.SliceFirstStepsLayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFirstStepsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFlightStripsLive;Hatchfield.Slice.PlayModeTests.SliceFreehandCallGapPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFreighterPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGameOverPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SliceGroundMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceGseLightsLive;Hatchfield.Slice.PlayModeTests.SliceHallCameraBoundsTests;Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGse2PlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGseLatePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGsePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHotkeyShots;Hatchfield.Slice.PlayModeTests.SliceHubProgressPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHubRestyleShots;Hatchfield.Slice.PlayModeTests.SliceHubShots;Hatchfield.Slice.PlayModeTests.SliceHudArtefactsTests;Hatchfield.Slice.PlayModeTests.SliceHudDockShots;Hatchfield.Slice.PlayModeTests.SliceHudPc2Shots;Hatchfield.Slice.PlayModeTests.SliceIcaoLightsTests;Hatchfield.Slice.PlayModeTests.SliceIcaoMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceInboxShots;Hatchfield.Slice.PlayModeTests.SliceInspectorShots;Hatchfield.Slice.PlayModeTests.SliceKerbLifeLive;Hatchfield.Slice.PlayModeTests.SliceLandscapeShots;Hatchfield.Slice.PlayModeTests.SliceLandsideAmbientLive;Hatchfield.Slice.PlayModeTests.SliceLandsideLive;Hatchfield.Slice.PlayModeTests.SliceLandsideShots;Hatchfield.Slice.PlayModeTests.SliceLiveryCoverageLive;Hatchfield.Slice.PlayModeTests.SliceLiveryLive;Hatchfield.Slice.PlayModeTests.SliceLiveryModelsLive;Hatchfield.Slice.PlayModeTests.SliceLookTuningTests;Hatchfield.Slice.PlayModeTests.SliceMorningPathRun;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SliceNegotiationShots;Hatchfield.Slice.PlayModeTests.SliceNewGameCareerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceNightLifeTests;Hatchfield.Slice.PlayModeTests.SliceNightLookTests;Hatchfield.Slice.PlayModeTests.SliceOwnAirlinePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePaxJourneysLive;Hatchfield.Slice.PlayModeTests.SlicePaxStreamPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePeopleShots;Hatchfield.Slice.PlayModeTests.SlicePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlaythroughPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceRampAudioLive;Hatchfield.Slice.PlayModeTests.SliceRampCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceScheduleBoardShots;Hatchfield.Slice.PlayModeTests.SliceScheduleReassignShots;Hatchfield.Slice.PlayModeTests.SliceScheduleShots;Hatchfield.Slice.PlayModeTests.SliceScheduleWeekShots;Hatchfield.Slice.PlayModeTests.SliceSecurityGateLive;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceStandLiveryLive;Hatchfield.Slice.PlayModeTests.SliceTerminalDockShots;Hatchfield.Slice.PlayModeTests.SliceTerminalEntryTests;Hatchfield.Slice.PlayModeTests.SliceTerminalFlowPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalPanelShots;Hatchfield.Slice.PlayModeTests.SliceTerminalPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalShots;Hatchfield.Slice.PlayModeTests.SliceTerminalSilhouettePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalViewTests;Hatchfield.Slice.PlayModeTests.SliceTopBarShots;Hatchfield.Slice.PlayModeTests.SliceTourLifeLive;Hatchfield.Slice.PlayModeTests.SliceTowerCameraPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCardShots;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundHookupsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundVideo;Hatchfield.Slice.PlayModeTests.SliceUiShellShots;Hatchfield.Slice.PlayModeTests.SliceVehicleColoursPlayTests;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsDriveLive;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsSockets;Hatchfield.Slice.PlayModeTests.SliceVisualShots;Hatchfield.Slice.PlayModeTests.SliceWeatherShots;Hatchfield.Slice.PlayModeTests.SliceWeatherSkyTests;Hatchfield.Slice.PlayModeTests.SliceWetWeatherTests;Hatchfield.Slice.PlayModeTests.SliceWorldGrowthShots;Hatchfield.Slice.PlayModeTests.SliceZonePaintPlayModeTests;Hatchfield.Slice.PlayModeTests.Stats;Hatchfield.Slice.PlayModeTests.StepRecord;Hatchfield.Slice.PlayModeTests.StudioTestLinesTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4;Hatchfield.Slice.PlayModeTests.TestFrame;Hatchfield.Slice.PlayModeTests.View;Hatchfield.Slice.PlayModeTests.model;Hatchfield.Slice.PlayModeTests.models;Hatchfield.Slice.PlayModeTests.narrow;Hatchfield.Slice.PlayModeTests.regional;Hatchfield.Slice.PlayModeTests.twin;Hatchfield.Slice.Scenery.PlayTests.SliceBackdropPlayTests;Hatchfield.Slice.TerminalShellTests.HeroTerminalPlayModeTests;Hatchfield.Slice.TerminalShellTests.KitJetBridgePlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalShellPlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalViewOutsidePlayModeTests;Hatchfield.Slice.TerminalShellTests.Turn;Studio.Game.Tests.DevSpeedStepTests;Studio.Game.Tests.Turn"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Lighting/",
+    "filter": "Hatchfield.Slice.Lighting.Tests.NightFillPlanTests;Hatchfield.Slice.Lighting.Tests.NightSkyPlanTests;Hatchfield.Slice.Lighting.Tests.SliceNightFillTests;Hatchfield.Slice.Lighting.Tests.SliceNightSkyTests;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Lighting/Tests/",
+    "filter": "Hatchfield.Slice.Lighting.Tests.NightFillPlanTests;Hatchfield.Slice.Lighting.Tests.NightSkyPlanTests;Hatchfield.Slice.Lighting.Tests.SliceNightFillTests;Hatchfield.Slice.Lighting.Tests.SliceNightSkyTests;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Rendering/",
+    "filter": "Hatchfield.Art.Airfield.Tests.AirfieldKitLampsTests;Hatchfield.Art.Retroreflective.Tests.RetroreflectivePlayModeTests;Hatchfield.Proofs.Group2.SystemProofsGroup2Live;Hatchfield.Slice.CrewAnim.Tests.SliceCrewAnimTests;Hatchfield.Slice.Filmic.Tests.FilmicLookPlanTests;Hatchfield.Slice.Filmic.Tests.GroundPass2Tests;Hatchfield.Slice.Filmic.Tests.LookPassTests;Hatchfield.Slice.HallKitTests.HallKitPlanTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.FireStationBaysPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftFlaresLive;Hatchfield.Slice.PlayModeTests.SliceAirfieldLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAtmosphereTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceBusyApronLive;Hatchfield.Slice.PlayModeTests.SliceCarShots;Hatchfield.Slice.PlayModeTests.SliceCheckInStaffShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceCivCarTests;Hatchfield.Slice.PlayModeTests.SliceCloseShotsTests;Hatchfield.Slice.PlayModeTests.SliceControlStyleShots;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceFinancesChartsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SliceGroundMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceGseLightsLive;Hatchfield.Slice.PlayModeTests.SliceHeroGse2PlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGseLatePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceIcaoLightsTests;Hatchfield.Slice.PlayModeTests.SliceLandscapeShots;Hatchfield.Slice.PlayModeTests.SliceLandsideAmbientLive;Hatchfield.Slice.PlayModeTests.SliceLandsideLive;Hatchfield.Slice.PlayModeTests.SliceMorningPathRun;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SliceNegotiationShots;Hatchfield.Slice.PlayModeTests.SliceNightLifeTests;Hatchfield.Slice.PlayModeTests.SliceNightLookTests;Hatchfield.Slice.PlayModeTests.SliceOwnAirlinePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup3Live;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4"
+   },
+   {
+    "match": "^Assets/Game/DevSpeed/",
+    "filter": "Hatchfield.Slice.PlayModeTests.CrowdFarPlayModeTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.EmergencyDrillPlayModeTests;Hatchfield.Slice.PlayModeTests.FeeWatch;Hatchfield.Slice.PlayModeTests.FireStationBaysPlayModeTests;Hatchfield.Slice.PlayModeTests.Model;Hatchfield.Slice.PlayModeTests.PaxJourneyRulesTests;Hatchfield.Slice.PlayModeTests.Seen;Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftFlaresLive;Hatchfield.Slice.PlayModeTests.SliceAircraftLightsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftSocketsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftTypeShots;Hatchfield.Slice.PlayModeTests.SliceAirfieldKitTests;Hatchfield.Slice.PlayModeTests.SliceAirfieldLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirlinesDealsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirportDockShots;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceApronCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAtmosphereFollowsSunLive;Hatchfield.Slice.PlayModeTests.SliceAtmosphereTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceBuildingMaterialsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceBuildingShots;Hatchfield.Slice.PlayModeTests.SliceBusyApronLive;Hatchfield.Slice.PlayModeTests.SliceCapacityBarsShots;Hatchfield.Slice.PlayModeTests.SliceCarShots;Hatchfield.Slice.PlayModeTests.SliceCentreCardShots;Hatchfield.Slice.PlayModeTests.SliceCheckInStaffShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceCivCarTests;Hatchfield.Slice.PlayModeTests.SliceCloseShotsTests;Hatchfield.Slice.PlayModeTests.SliceCommandBarLive;Hatchfield.Slice.PlayModeTests.SliceControlStyleShots;Hatchfield.Slice.PlayModeTests.SliceCrewSeatPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceDecalBleedShots;Hatchfield.Slice.PlayModeTests.SliceEnvironmentShots;Hatchfield.Slice.PlayModeTests.SliceFinancesChartsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFinancesShots;Hatchfield.Slice.PlayModeTests.SliceFirstStepsLayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFirstStepsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFlightStripsLive;Hatchfield.Slice.PlayModeTests.SliceFreehandCallGapPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFreighterPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGameOverPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SliceGroundMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceGseLightsLive;Hatchfield.Slice.PlayModeTests.SliceHallCameraBoundsTests;Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGse2PlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGseLatePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGsePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHotkeyShots;Hatchfield.Slice.PlayModeTests.SliceHubProgressPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHubRestyleShots;Hatchfield.Slice.PlayModeTests.SliceHubShots;Hatchfield.Slice.PlayModeTests.SliceHudArtefactsTests;Hatchfield.Slice.PlayModeTests.SliceHudDockShots;Hatchfield.Slice.PlayModeTests.SliceHudPc2Shots;Hatchfield.Slice.PlayModeTests.SliceIcaoLightsTests;Hatchfield.Slice.PlayModeTests.SliceIcaoMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceInboxShots;Hatchfield.Slice.PlayModeTests.SliceInspectorShots;Hatchfield.Slice.PlayModeTests.SliceKerbLifeLive;Hatchfield.Slice.PlayModeTests.SliceLandscapeShots;Hatchfield.Slice.PlayModeTests.SliceLandsideAmbientLive;Hatchfield.Slice.PlayModeTests.SliceLandsideLive;Hatchfield.Slice.PlayModeTests.SliceLandsideShots;Hatchfield.Slice.PlayModeTests.SliceLiveryCoverageLive;Hatchfield.Slice.PlayModeTests.SliceLiveryLive;Hatchfield.Slice.PlayModeTests.SliceLiveryModelsLive;Hatchfield.Slice.PlayModeTests.SliceLookTuningTests;Hatchfield.Slice.PlayModeTests.SliceMorningPathRun;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SliceNegotiationShots;Hatchfield.Slice.PlayModeTests.SliceNewGameCareerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceNightLifeTests;Hatchfield.Slice.PlayModeTests.SliceNightLookTests;Hatchfield.Slice.PlayModeTests.SliceOwnAirlinePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePaxJourneysLive;Hatchfield.Slice.PlayModeTests.SlicePaxStreamPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePeopleShots;Hatchfield.Slice.PlayModeTests.SlicePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlaythroughPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceRampAudioLive;Hatchfield.Slice.PlayModeTests.SliceRampCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceScheduleBoardShots;Hatchfield.Slice.PlayModeTests.SliceScheduleReassignShots;Hatchfield.Slice.PlayModeTests.SliceScheduleShots;Hatchfield.Slice.PlayModeTests.SliceScheduleWeekShots;Hatchfield.Slice.PlayModeTests.SliceSecurityGateLive;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceStandLiveryLive;Hatchfield.Slice.PlayModeTests.SliceTerminalDockShots;Hatchfield.Slice.PlayModeTests.SliceTerminalEntryTests;Hatchfield.Slice.PlayModeTests.SliceTerminalFlowPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalPanelShots;Hatchfield.Slice.PlayModeTests.SliceTerminalPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalShots;Hatchfield.Slice.PlayModeTests.SliceTerminalSilhouettePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalViewTests;Hatchfield.Slice.PlayModeTests.SliceTopBarShots;Hatchfield.Slice.PlayModeTests.SliceTourLifeLive;Hatchfield.Slice.PlayModeTests.SliceTowerCameraPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCardShots;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundHookupsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundVideo;Hatchfield.Slice.PlayModeTests.SliceUiShellShots;Hatchfield.Slice.PlayModeTests.SliceVehicleColoursPlayTests;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsDriveLive;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsSockets;Hatchfield.Slice.PlayModeTests.SliceVisualShots;Hatchfield.Slice.PlayModeTests.SliceWeatherShots;Hatchfield.Slice.PlayModeTests.SliceWeatherSkyTests;Hatchfield.Slice.PlayModeTests.SliceWetWeatherTests;Hatchfield.Slice.PlayModeTests.SliceWorldGrowthShots;Hatchfield.Slice.PlayModeTests.SliceZonePaintPlayModeTests;Hatchfield.Slice.PlayModeTests.Stats;Hatchfield.Slice.PlayModeTests.StepRecord;Hatchfield.Slice.PlayModeTests.StudioTestLinesTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4;Hatchfield.Slice.PlayModeTests.TestFrame;Hatchfield.Slice.PlayModeTests.View;Hatchfield.Slice.PlayModeTests.model;Hatchfield.Slice.PlayModeTests.models;Hatchfield.Slice.PlayModeTests.narrow;Hatchfield.Slice.PlayModeTests.regional;Hatchfield.Slice.PlayModeTests.twin;Studio.Game.Tests.DevSpeedStepTests;Studio.Game.Tests.StudioDevSpeedTests;Studio.Game.Tests.Turn;Studio.Game.Tests.not;Studio.Game.Tests.on;Studio.Game.Tests.stays"
+   },
+   {
+    "match": "^Assets/Game/DevSpeed/Tests/",
+    "filter": "Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Studio.Game.Tests.StudioDevSpeedTests;Studio.Game.Tests.not;Studio.Game.Tests.on;Studio.Game.Tests.stays"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Art/CrewAnim/Tests/",
+    "filter": "Hatchfield.Art.Landscape.BackdropPlayTests.TerrainKitBackdropPlayTests;Hatchfield.Slice.CrewAnim.Tests.Probe;Hatchfield.Slice.CrewAnim.Tests.SliceCrewAnimTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewArtSetTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewHumanoidTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewLiveAnimTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Lights/Tests/",
+    "filter": "Hatchfield.Slice.LightsTests.VehicleAircraftLightRulesPlayTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirlinesDealsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceScheduleShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundPlayModeTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup3Live;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Scenery/",
+    "filter": "Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalExteriorTests;Hatchfield.Slice.Scenery.PlayTests.SliceBackdropPlayTests;Hatchfield.Slice.Scenery.Tests.BackdropPlanTests"
+   },
+   {
+    "match": "^Assets/Game/DevSpeed/StepTests/",
+    "filter": "Studio.Game.Tests.DevSpeedStepTests;Studio.Game.Tests.Turn"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Agent/",
+    "filter": "Hatchfield.Art.Airfield.Tests.AirfieldKitLampsTests;Hatchfield.Art.Landscape.BackdropPlayTests.TerrainKitBackdropPlayTests;Hatchfield.Art.Surfaces.PlayModeTests.AirfieldSurfaceSkinPlayTests;Hatchfield.Proofs.Group2.SystemProofsGroup2Live;Hatchfield.Slice.Construction.Tests.ConstructionRevealTests;Hatchfield.Slice.CrewAnim.Tests.Probe;Hatchfield.Slice.CrewAnim.Tests.SliceCrewAnimTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewArtSetTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewHumanoidTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewLiveAnimTests;Hatchfield.Slice.GlowTests.AirfieldGlowPlanTests;Hatchfield.Slice.HallKitTests.HallKitPlanTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightRulesPlayTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightsNightShots;Hatchfield.Slice.PlayModeTests.CrowdFarPlayModeTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.EmergencyDrillPlayModeTests;Hatchfield.Slice.PlayModeTests.FeeWatch;Hatchfield.Slice.PlayModeTests.FireStationBaysPlayModeTests;Hatchfield.Slice.PlayModeTests.Model;Hatchfield.Slice.PlayModeTests.PaxJourneyRulesTests;Hatchfield.Slice.PlayModeTests.Seen;Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftFlaresLive;Hatchfield.Slice.PlayModeTests.SliceAircraftLightsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftSocketsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftTypeShots;Hatchfield.Slice.PlayModeTests.SliceAirfieldKitTests;Hatchfield.Slice.PlayModeTests.SliceAirfieldLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirlinesDealsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirportDockShots;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceApronCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAtmosphereFollowsSunLive;Hatchfield.Slice.PlayModeTests.SliceAtmosphereTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceBuildingMaterialsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceBuildingShots;Hatchfield.Slice.PlayModeTests.SliceBusyApronLive;Hatchfield.Slice.PlayModeTests.SliceCapacityBarsShots;Hatchfield.Slice.PlayModeTests.SliceCarShots;Hatchfield.Slice.PlayModeTests.SliceCentreCardShots;Hatchfield.Slice.PlayModeTests.SliceCheckInStaffShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceCivCarTests;Hatchfield.Slice.PlayModeTests.SliceCloseShotsTests;Hatchfield.Slice.PlayModeTests.SliceCommandBarLive;Hatchfield.Slice.PlayModeTests.SliceControlStyleShots;Hatchfield.Slice.PlayModeTests.SliceCrewSeatPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceDecalBleedShots;Hatchfield.Slice.PlayModeTests.SliceEnvironmentShots;Hatchfield.Slice.PlayModeTests.SliceFinancesChartsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFinancesShots;Hatchfield.Slice.PlayModeTests.SliceFirstStepsLayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFirstStepsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFlightStripsLive;Hatchfield.Slice.PlayModeTests.SliceFreehandCallGapPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFreighterPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGameOverPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SliceGroundMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceGseLightsLive;Hatchfield.Slice.PlayModeTests.SliceHallCameraBoundsTests;Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGse2PlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGseLatePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGsePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHotkeyShots;Hatchfield.Slice.PlayModeTests.SliceHubProgressPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHubRestyleShots;Hatchfield.Slice.PlayModeTests.SliceHubShots;Hatchfield.Slice.PlayModeTests.SliceHudArtefactsTests;Hatchfield.Slice.PlayModeTests.SliceHudDockShots;Hatchfield.Slice.PlayModeTests.SliceHudPc2Shots;Hatchfield.Slice.PlayModeTests.SliceIcaoLightsTests;Hatchfield.Slice.PlayModeTests.SliceIcaoMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceInboxShots;Hatchfield.Slice.PlayModeTests.SliceInspectorShots;Hatchfield.Slice.PlayModeTests.SliceKerbLifeLive;Hatchfield.Slice.PlayModeTests.SliceLandscapeShots;Hatchfield.Slice.PlayModeTests.SliceLandsideAmbientLive;Hatchfield.Slice.PlayModeTests.SliceLandsideLive;Hatchfield.Slice.PlayModeTests.SliceLandsideShots;Hatchfield.Slice.PlayModeTests.SliceLiveryCoverageLive;Hatchfield.Slice.PlayModeTests.SliceLiveryLive;Hatchfield.Slice.PlayModeTests.SliceLiveryModelsLive;Hatchfield.Slice.PlayModeTests.SliceLookTuningTests;Hatchfield.Slice.PlayModeTests.SliceMorningPathRun;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SliceNegotiationShots;Hatchfield.Slice.PlayModeTests.SliceNewGameCareerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceNightLifeTests;Hatchfield.Slice.PlayModeTests.SliceNightLookTests;Hatchfield.Slice.PlayModeTests.SliceOwnAirlinePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePaxJourneysLive;Hatchfield.Slice.PlayModeTests.SlicePaxStreamPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePeopleShots;Hatchfield.Slice.PlayModeTests.SlicePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlaythroughPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceRampAudioLive;Hatchfield.Slice.PlayModeTests.SliceRampCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceScheduleBoardShots;Hatchfield.Slice.PlayModeTests.SliceScheduleReassignShots;Hatchfield.Slice.PlayModeTests.SliceScheduleShots;Hatchfield.Slice.PlayModeTests.SliceScheduleWeekShots;Hatchfield.Slice.PlayModeTests.SliceSecurityGateLive;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceStandLiveryLive;Hatchfield.Slice.PlayModeTests.SliceTerminalDockShots;Hatchfield.Slice.PlayModeTests.SliceTerminalEntryTests;Hatchfield.Slice.PlayModeTests.SliceTerminalFlowPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalPanelShots;Hatchfield.Slice.PlayModeTests.SliceTerminalPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalShots;Hatchfield.Slice.PlayModeTests.SliceTerminalSilhouettePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalViewTests;Hatchfield.Slice.PlayModeTests.SliceTopBarShots;Hatchfield.Slice.PlayModeTests.SliceTourLifeLive;Hatchfield.Slice.PlayModeTests.SliceTowerCameraPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCardShots;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundHookupsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundVideo;Hatchfield.Slice.PlayModeTests.SliceUiShellShots;Hatchfield.Slice.PlayModeTests.SliceVehicleColoursPlayTests;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsDriveLive;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsSockets;Hatchfield.Slice.PlayModeTests.SliceVisualShots;Hatchfield.Slice.PlayModeTests.SliceWeatherShots;Hatchfield.Slice.PlayModeTests.SliceWeatherSkyTests;Hatchfield.Slice.PlayModeTests.SliceWetWeatherTests;Hatchfield.Slice.PlayModeTests.SliceWorldGrowthShots;Hatchfield.Slice.PlayModeTests.SliceZonePaintPlayModeTests;Hatchfield.Slice.PlayModeTests.Stats;Hatchfield.Slice.PlayModeTests.StepRecord;Hatchfield.Slice.PlayModeTests.StudioTestLinesTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4;Hatchfield.Slice.PlayModeTests.TestFrame;Hatchfield.Slice.PlayModeTests.View;Hatchfield.Slice.PlayModeTests.model;Hatchfield.Slice.PlayModeTests.models;Hatchfield.Slice.PlayModeTests.narrow;Hatchfield.Slice.PlayModeTests.regional;Hatchfield.Slice.PlayModeTests.twin;Hatchfield.Slice.Scenery.PlayTests.SliceBackdropPlayTests;Hatchfield.Slice.TerminalShellTests.HeroTerminalPlayModeTests;Hatchfield.Slice.TerminalShellTests.KitJetBridgePlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalShellPlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalViewOutsidePlayModeTests;Hatchfield.Slice.TerminalShellTests.Turn"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Scenery/PlayTests/",
+    "filter": "Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalExteriorTests;Hatchfield.Slice.Scenery.PlayTests.SliceBackdropPlayTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Scenery/Tests/",
+    "filter": "Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalExteriorTests;Hatchfield.Slice.Scenery.Tests.BackdropPlanTests"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Logic/Menus/",
+    "filter": "Hatchfield.Art.Airfield.Tests.AirfieldKitLampsTests;Hatchfield.Art.Landscape.BackdropPlayTests.TerrainKitBackdropPlayTests;Hatchfield.Art.Surfaces.PlayModeTests.AirfieldSurfaceSkinPlayTests;Hatchfield.Proofs.Group2.SystemProofsGroup2Live;Hatchfield.Slice.Construction.Tests.ConstructionRevealTests;Hatchfield.Slice.CrewAnim.Tests.Probe;Hatchfield.Slice.CrewAnim.Tests.SliceCrewAnimTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewArtSetTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewHumanoidTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewLiveAnimTests;Hatchfield.Slice.GlowTests.AirfieldGlowPlanTests;Hatchfield.Slice.HallKitTests.HallKitPlanTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightRulesPlayTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightsNightShots;Hatchfield.Slice.PlayModeTests.CrowdFarPlayModeTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.EmergencyDrillPlayModeTests;Hatchfield.Slice.PlayModeTests.FeeWatch;Hatchfield.Slice.PlayModeTests.FireStationBaysPlayModeTests;Hatchfield.Slice.PlayModeTests.Model;Hatchfield.Slice.PlayModeTests.PaxJourneyRulesTests;Hatchfield.Slice.PlayModeTests.Seen;Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftFlaresLive;Hatchfield.Slice.PlayModeTests.SliceAircraftLightsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftSocketsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftTypeShots;Hatchfield.Slice.PlayModeTests.SliceAirfieldKitTests;Hatchfield.Slice.PlayModeTests.SliceAirfieldLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirlinesDealsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirportDockShots;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceApronCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAtmosphereFollowsSunLive;Hatchfield.Slice.PlayModeTests.SliceAtmosphereTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceBuildingMaterialsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceBuildingShots;Hatchfield.Slice.PlayModeTests.SliceBusyApronLive;Hatchfield.Slice.PlayModeTests.SliceCapacityBarsShots;Hatchfield.Slice.PlayModeTests.SliceCarShots;Hatchfield.Slice.PlayModeTests.SliceCentreCardShots;Hatchfield.Slice.PlayModeTests.SliceCheckInStaffShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceCivCarTests;Hatchfield.Slice.PlayModeTests.SliceCloseShotsTests;Hatchfield.Slice.PlayModeTests.SliceCommandBarLive;Hatchfield.Slice.PlayModeTests.SliceControlStyleShots;Hatchfield.Slice.PlayModeTests.SliceCrewSeatPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceDecalBleedShots;Hatchfield.Slice.PlayModeTests.SliceEnvironmentShots;Hatchfield.Slice.PlayModeTests.SliceFinancesChartsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFinancesShots;Hatchfield.Slice.PlayModeTests.SliceFirstStepsLayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFirstStepsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFlightStripsLive;Hatchfield.Slice.PlayModeTests.SliceFreehandCallGapPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFreighterPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGameOverPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SliceGroundMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceGseLightsLive;Hatchfield.Slice.PlayModeTests.SliceHallCameraBoundsTests;Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGse2PlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGseLatePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGsePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHotkeyShots;Hatchfield.Slice.PlayModeTests.SliceHubProgressPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHubRestyleShots;Hatchfield.Slice.PlayModeTests.SliceHubShots;Hatchfield.Slice.PlayModeTests.SliceHudArtefactsTests;Hatchfield.Slice.PlayModeTests.SliceHudDockShots;Hatchfield.Slice.PlayModeTests.SliceHudPc2Shots;Hatchfield.Slice.PlayModeTests.SliceIcaoLightsTests;Hatchfield.Slice.PlayModeTests.SliceIcaoMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceInboxShots;Hatchfield.Slice.PlayModeTests.SliceInspectorShots;Hatchfield.Slice.PlayModeTests.SliceKerbLifeLive;Hatchfield.Slice.PlayModeTests.SliceLandscapeShots;Hatchfield.Slice.PlayModeTests.SliceLandsideAmbientLive;Hatchfield.Slice.PlayModeTests.SliceLandsideLive;Hatchfield.Slice.PlayModeTests.SliceLandsideShots;Hatchfield.Slice.PlayModeTests.SliceLiveryCoverageLive;Hatchfield.Slice.PlayModeTests.SliceLiveryLive;Hatchfield.Slice.PlayModeTests.SliceLiveryModelsLive;Hatchfield.Slice.PlayModeTests.SliceLookTuningTests;Hatchfield.Slice.PlayModeTests.SliceMorningPathRun;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SliceNegotiationShots;Hatchfield.Slice.PlayModeTests.SliceNewGameCareerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceNightLifeTests;Hatchfield.Slice.PlayModeTests.SliceNightLookTests;Hatchfield.Slice.PlayModeTests.SliceOwnAirlinePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePaxJourneysLive;Hatchfield.Slice.PlayModeTests.SlicePaxStreamPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePeopleShots;Hatchfield.Slice.PlayModeTests.SlicePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlaythroughPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceRampAudioLive;Hatchfield.Slice.PlayModeTests.SliceRampCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceScheduleBoardShots;Hatchfield.Slice.PlayModeTests.SliceScheduleReassignShots;Hatchfield.Slice.PlayModeTests.SliceScheduleShots;Hatchfield.Slice.PlayModeTests.SliceScheduleWeekShots;Hatchfield.Slice.PlayModeTests.SliceSecurityGateLive;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceStandLiveryLive;Hatchfield.Slice.PlayModeTests.SliceTerminalDockShots;Hatchfield.Slice.PlayModeTests.SliceTerminalEntryTests;Hatchfield.Slice.PlayModeTests.SliceTerminalFlowPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalPanelShots;Hatchfield.Slice.PlayModeTests.SliceTerminalPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalShots;Hatchfield.Slice.PlayModeTests.SliceTerminalSilhouettePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalViewTests;Hatchfield.Slice.PlayModeTests.SliceTopBarShots;Hatchfield.Slice.PlayModeTests.SliceTourLifeLive;Hatchfield.Slice.PlayModeTests.SliceTowerCameraPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCardShots;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundHookupsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundVideo;Hatchfield.Slice.PlayModeTests.SliceUiShellShots;Hatchfield.Slice.PlayModeTests.SliceVehicleColoursPlayTests;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsDriveLive;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsSockets;Hatchfield.Slice.PlayModeTests.SliceVisualShots;Hatchfield.Slice.PlayModeTests.SliceWeatherShots;Hatchfield.Slice.PlayModeTests.SliceWeatherSkyTests;Hatchfield.Slice.PlayModeTests.SliceWetWeatherTests;Hatchfield.Slice.PlayModeTests.SliceWorldGrowthShots;Hatchfield.Slice.PlayModeTests.SliceZonePaintPlayModeTests;Hatchfield.Slice.PlayModeTests.Stats;Hatchfield.Slice.PlayModeTests.StepRecord;Hatchfield.Slice.PlayModeTests.StudioTestLinesTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4;Hatchfield.Slice.PlayModeTests.TestFrame;Hatchfield.Slice.PlayModeTests.View;Hatchfield.Slice.PlayModeTests.model;Hatchfield.Slice.PlayModeTests.models;Hatchfield.Slice.PlayModeTests.narrow;Hatchfield.Slice.PlayModeTests.regional;Hatchfield.Slice.PlayModeTests.twin;Hatchfield.Slice.Scenery.PlayTests.SliceBackdropPlayTests;Hatchfield.Slice.TerminalShellTests.HeroTerminalPlayModeTests;Hatchfield.Slice.TerminalShellTests.KitJetBridgePlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalShellPlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalViewOutsidePlayModeTests;Hatchfield.Slice.TerminalShellTests.Turn;Studio.Game.Tests.DevSpeedStepTests;Studio.Game.Tests.Turn"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/Runtime/Lights/",
+    "filter": "Hatchfield.Art.Airfield.Tests.AirfieldKitLampsTests;Hatchfield.Art.Landscape.BackdropPlayTests.TerrainKitBackdropPlayTests;Hatchfield.Art.Surfaces.PlayModeTests.AirfieldSurfaceSkinPlayTests;Hatchfield.Proofs.Group2.SystemProofsGroup2Live;Hatchfield.Slice.Construction.Tests.ConstructionRevealTests;Hatchfield.Slice.CrewAnim.Tests.Probe;Hatchfield.Slice.CrewAnim.Tests.SliceCrewAnimTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewArtSetTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewHumanoidTests;Hatchfield.Slice.CrewAnim.Tests.SliceCrewLiveAnimTests;Hatchfield.Slice.GlowTests.AirfieldGlowPlanTests;Hatchfield.Slice.HallKitTests.HallKitPlanTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightRulesPlayTests;Hatchfield.Slice.LightsTests.VehicleAircraftLightsNightShots;Hatchfield.Slice.PlayModeTests.CrowdFarPlayModeTests;Hatchfield.Slice.PlayModeTests.CrowdPerfPlayModeTests;Hatchfield.Slice.PlayModeTests.EmergencyDrillPlayModeTests;Hatchfield.Slice.PlayModeTests.FeeWatch;Hatchfield.Slice.PlayModeTests.FireStationBaysPlayModeTests;Hatchfield.Slice.PlayModeTests.Model;Hatchfield.Slice.PlayModeTests.PaxJourneyRulesTests;Hatchfield.Slice.PlayModeTests.Seen;Hatchfield.Slice.PlayModeTests.SliceAircraftClearancePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAircraftFlaresLive;Hatchfield.Slice.PlayModeTests.SliceAircraftLightsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftSocketsLive;Hatchfield.Slice.PlayModeTests.SliceAircraftTypeShots;Hatchfield.Slice.PlayModeTests.SliceAirfieldKitTests;Hatchfield.Slice.PlayModeTests.SliceAirfieldLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirlinesDealsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAirportDockShots;Hatchfield.Slice.PlayModeTests.SliceAirsideShots;Hatchfield.Slice.PlayModeTests.SliceApronCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceAtmosphereFollowsSunLive;Hatchfield.Slice.PlayModeTests.SliceAtmosphereTests;Hatchfield.Slice.PlayModeTests.SliceBuildFlowTests;Hatchfield.Slice.PlayModeTests.SliceBuildingMaterialsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceBuildingShots;Hatchfield.Slice.PlayModeTests.SliceBusyApronLive;Hatchfield.Slice.PlayModeTests.SliceCapacityBarsShots;Hatchfield.Slice.PlayModeTests.SliceCarShots;Hatchfield.Slice.PlayModeTests.SliceCentreCardShots;Hatchfield.Slice.PlayModeTests.SliceCheckInStaffShots;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceCivCarTests;Hatchfield.Slice.PlayModeTests.SliceCloseShotsTests;Hatchfield.Slice.PlayModeTests.SliceCommandBarLive;Hatchfield.Slice.PlayModeTests.SliceControlStyleShots;Hatchfield.Slice.PlayModeTests.SliceCrewSeatPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceDaytimeLookTests;Hatchfield.Slice.PlayModeTests.SliceDecalBleedShots;Hatchfield.Slice.PlayModeTests.SliceEnvironmentShots;Hatchfield.Slice.PlayModeTests.SliceFinancesChartsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFinancesShots;Hatchfield.Slice.PlayModeTests.SliceFirstStepsLayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFirstStepsPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFlightStripsLive;Hatchfield.Slice.PlayModeTests.SliceFreehandCallGapPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceFreighterPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGameOverPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SliceGroundMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceGseLightsLive;Hatchfield.Slice.PlayModeTests.SliceHallCameraBoundsTests;Hatchfield.Slice.PlayModeTests.SliceHallGhostPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroAircraftPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGse2PlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGseLatePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHeroGsePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHotkeyShots;Hatchfield.Slice.PlayModeTests.SliceHubProgressPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceHubRestyleShots;Hatchfield.Slice.PlayModeTests.SliceHubShots;Hatchfield.Slice.PlayModeTests.SliceHudArtefactsTests;Hatchfield.Slice.PlayModeTests.SliceHudDockShots;Hatchfield.Slice.PlayModeTests.SliceHudPc2Shots;Hatchfield.Slice.PlayModeTests.SliceIcaoLightsTests;Hatchfield.Slice.PlayModeTests.SliceIcaoMarkingsTests;Hatchfield.Slice.PlayModeTests.SliceInboxShots;Hatchfield.Slice.PlayModeTests.SliceInspectorShots;Hatchfield.Slice.PlayModeTests.SliceKerbLifeLive;Hatchfield.Slice.PlayModeTests.SliceLandscapeShots;Hatchfield.Slice.PlayModeTests.SliceLandsideAmbientLive;Hatchfield.Slice.PlayModeTests.SliceLandsideLive;Hatchfield.Slice.PlayModeTests.SliceLandsideShots;Hatchfield.Slice.PlayModeTests.SliceLiveryCoverageLive;Hatchfield.Slice.PlayModeTests.SliceLiveryLive;Hatchfield.Slice.PlayModeTests.SliceLiveryModelsLive;Hatchfield.Slice.PlayModeTests.SliceLookTuningTests;Hatchfield.Slice.PlayModeTests.SliceMorningPathRun;Hatchfield.Slice.PlayModeTests.SliceMotionLightsT1541Tests;Hatchfield.Slice.PlayModeTests.SliceNegotiationShots;Hatchfield.Slice.PlayModeTests.SliceNewGameCareerPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceNightLifeTests;Hatchfield.Slice.PlayModeTests.SliceNightLookTests;Hatchfield.Slice.PlayModeTests.SliceOwnAirlinePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePanelsPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePaxJourneysLive;Hatchfield.Slice.PlayModeTests.SlicePaxStreamPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePeopleShots;Hatchfield.Slice.PlayModeTests.SlicePlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlayerPlayModeTests;Hatchfield.Slice.PlayModeTests.SlicePlaythroughPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceRampAudioLive;Hatchfield.Slice.PlayModeTests.SliceRampCrewPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceScheduleBoardShots;Hatchfield.Slice.PlayModeTests.SliceScheduleReassignShots;Hatchfield.Slice.PlayModeTests.SliceScheduleShots;Hatchfield.Slice.PlayModeTests.SliceScheduleWeekShots;Hatchfield.Slice.PlayModeTests.SliceSecurityGateLive;Hatchfield.Slice.PlayModeTests.SliceStandCodeMarkingsShots;Hatchfield.Slice.PlayModeTests.SliceStandFloodlightsLive;Hatchfield.Slice.PlayModeTests.SliceStandLiveryLive;Hatchfield.Slice.PlayModeTests.SliceTerminalDockShots;Hatchfield.Slice.PlayModeTests.SliceTerminalEntryTests;Hatchfield.Slice.PlayModeTests.SliceTerminalFlowPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalPanelShots;Hatchfield.Slice.PlayModeTests.SliceTerminalPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalShots;Hatchfield.Slice.PlayModeTests.SliceTerminalSilhouettePlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTerminalViewTests;Hatchfield.Slice.PlayModeTests.SliceTopBarShots;Hatchfield.Slice.PlayModeTests.SliceTourLifeLive;Hatchfield.Slice.PlayModeTests.SliceTowerCameraPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCardShots;Hatchfield.Slice.PlayModeTests.SliceTurnaroundCloseUpLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundHookupsLive;Hatchfield.Slice.PlayModeTests.SliceTurnaroundPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceTurnaroundVideo;Hatchfield.Slice.PlayModeTests.SliceUiShellShots;Hatchfield.Slice.PlayModeTests.SliceVehicleColoursPlayTests;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsDriveLive;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsNightShots;Hatchfield.Slice.PlayModeTests.SliceVehicleLightsSockets;Hatchfield.Slice.PlayModeTests.SliceVisualShots;Hatchfield.Slice.PlayModeTests.SliceWeatherShots;Hatchfield.Slice.PlayModeTests.SliceWeatherSkyTests;Hatchfield.Slice.PlayModeTests.SliceWetWeatherTests;Hatchfield.Slice.PlayModeTests.SliceWorldGrowthShots;Hatchfield.Slice.PlayModeTests.SliceZonePaintPlayModeTests;Hatchfield.Slice.PlayModeTests.Stats;Hatchfield.Slice.PlayModeTests.StepRecord;Hatchfield.Slice.PlayModeTests.StudioTestLinesTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup3Live;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4;Hatchfield.Slice.PlayModeTests.TestFrame;Hatchfield.Slice.PlayModeTests.View;Hatchfield.Slice.PlayModeTests.model;Hatchfield.Slice.PlayModeTests.models;Hatchfield.Slice.PlayModeTests.narrow;Hatchfield.Slice.PlayModeTests.regional;Hatchfield.Slice.PlayModeTests.twin;Hatchfield.Slice.Scenery.PlayTests.SliceBackdropPlayTests;Hatchfield.Slice.TerminalShellTests.HeroTerminalPlayModeTests;Hatchfield.Slice.TerminalShellTests.KitJetBridgePlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalShellPlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalViewOutsidePlayModeTests;Hatchfield.Slice.TerminalShellTests.Turn"
+   },
+   {
+    "match": "^Assets/Hatchfield/Slice/TerminalShell/Tests/",
+    "filter": "Hatchfield.Slice.TerminalShellTests.HeroTerminalPlayModeTests;Hatchfield.Slice.TerminalShellTests.KitJetBridgePlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalShellPlayModeTests;Hatchfield.Slice.TerminalShellTests.TerminalViewOutsidePlayModeTests;Hatchfield.Slice.TerminalShellTests.Turn"
+   },
+   {
+    "match": "^Assets/Tests/PlayMode/Proofs/Group2/",
+    "filter": "Hatchfield.Proofs.Group2.SystemProofsGroup2Live;Hatchfield.Slice.PlayModeTests.SliceAirlineBoardPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceChoreographyPlayModeTests;Hatchfield.Slice.PlayModeTests.SliceGroundGrassColourTests;Hatchfield.Slice.PlayModeTests.SystemProofsGroup1;Hatchfield.Slice.PlayModeTests.SystemProofsGroup3Live;Hatchfield.Slice.PlayModeTests.SystemProofsGroup4"
+   }
+  ],
+  "ignore": [
+   "^Assets/(?:[^/]+/)*[^/.]+\\.meta$"
+  ],
+  "smoke": "SlicePlayModeTests"
+ },
+ "testClasses": [
+  "CrowdFarPlayModeTests",
+  "CrowdPerfPlayModeTests",
+  "EmergencyDrillPlayModeTests",
+  "FireStationBaysPlayModeTests",
+  "HoldDetail",
+  "PaxJourneyRulesTests",
+  "SeamCallCounter",
+  "SliceAircraftClearancePlayModeTests",
+  "SliceAircraftFlaresLive",
+  "SliceAircraftLightsLive",
+  "SliceAircraftSocketsLive",
+  "SliceAircraftTypeShots",
+  "SliceAirfieldKitTests",
+  "SliceAirfieldLightsNightShots",
+  "SliceAirlineBoardPlayModeTests",
+  "SliceAirlinesDealsPlayModeTests",
+  "SliceAirportDockShots",
+  "SliceAirsideShots",
+  "SliceApronCrewPlayModeTests",
+  "SliceAtmosphereFollowsSunLive",
+  "SliceAtmosphereTests",
+  "SliceBuildFlowTests",
+  "SliceBuildingMaterialsPlayModeTests",
+  "SliceBuildingShots",
+  "SliceBusyApronLive",
+  "SliceCapacityBarsShots",
+  "SliceCarShots",
+  "SliceCentreCardShots",
+  "SliceCheckInStaffShots",
+  "SliceChoreographyPlayModeTests",
+  "SliceCivCarTests",
+  "SliceCloseShotsTests",
+  "SliceCommandBarLive",
+  "SliceControlStyleShots",
+  "SliceCouncilPlayModeTests",
+  "SliceCrewSeatPlayModeTests",
+  "SliceDaytimeLookTests",
+  "SliceDecalBleedShots",
+  "SliceEnvironmentShots",
+  "SliceFinancesChartsPlayModeTests",
+  "SliceFinancesShots",
+  "SliceFirstStepsLayerPlayModeTests",
+  "SliceFirstStepsPlayModeTests",
+  "SliceFlightStripsLive",
+  "SliceFreehandCallGapPlayModeTests",
+  "SliceFreighterPlayModeTests",
+  "SliceGameOverPlayModeTests",
+  "SliceGroundGrassColourTests",
+  "SliceGroundMarkingsTests",
+  "SliceGseLightsLive",
+  "SliceHallCameraBoundsTests",
+  "SliceHallGhostPlayModeTests",
+  "SliceHeroAircraftPlayModeTests",
+  "SliceHeroGse2PlayModeTests",
+  "SliceHeroGseLatePlayModeTests",
+  "SliceHeroGsePlayModeTests",
+  "SliceHotkeyShots",
+  "SliceHubProgressPlayModeTests",
+  "SliceHubRestyleShots",
+  "SliceHubShots",
+  "SliceHubsPlayModeTests",
+  "SliceHudArtefactsTests",
+  "SliceHudDockShots",
+  "SliceHudPc2Shots",
+  "SliceIcaoLightsTests",
+  "SliceIcaoMarkingsTests",
+  "SliceInboxShots",
+  "SliceInspectorShots",
+  "SliceKerbLifeLive",
+  "SliceLandscapeShots",
+  "SliceLandsideAmbientLive",
+  "SliceLandsideLive",
+  "SliceLandsideShots",
+  "SliceLiveryCoverageLive",
+  "SliceLiveryLive",
+  "SliceLiveryModelsLive",
+  "SliceLookTuningTests",
+  "SliceMorningPathRun",
+  "SliceMotionLightsT1541Tests",
+  "SliceNegotiationShots",
+  "SliceNewGameCareerPlayModeTests",
+  "SliceNightLifeTests",
+  "SliceNightLookTests",
+  "SliceOwnAirlinePlayModeTests",
+  "SlicePanelsPlayModeTests",
+  "SlicePaxJourneysLive",
+  "SlicePaxStreamNoOverlapTests",
+  "SlicePaxStreamPlayModeTests",
+  "SlicePeopleShots",
+  "SlicePlayModeTests",
+  "SlicePlayerPlayModeTests",
+  "SlicePlaythroughPlayModeTests",
+  "SlicePremiumPlayModeTests",
+  "SliceRampAudioLive",
+  "SliceRampCrewPlayModeTests",
+  "SliceScheduleBoardShots",
+  "SliceScheduleReassignShots",
+  "SliceScheduleShots",
+  "SliceScheduleWeekShots",
+  "SliceSecurityGateLive",
+  "SliceStandCodeMarkingsShots",
+  "SliceStandFloodlightsLive",
+  "SliceStandLiveryLive",
+  "SliceTerminalDockShots",
+  "SliceTerminalEntryTests",
+  "SliceTerminalFlowPlayModeTests",
+  "SliceTerminalPanelShots",
+  "SliceTerminalPlayModeTests",
+  "SliceTerminalShots",
+  "SliceTerminalSilhouettePlayModeTests",
+  "SliceTerminalViewTests",
+  "SliceTestEnv",
+  "SliceTopBarShots",
+  "SliceTourLifeLive",
+  "SliceTowerCameraPlayModeTests",
+  "SliceTurnaroundCardShots",
+  "SliceTurnaroundCloseUpLive",
+  "SliceTurnaroundHookupsLive",
+  "SliceTurnaroundPlayModeTests",
+  "SliceTurnaroundVideo",
+  "SliceUiShellShots",
+  "SliceVehicleColoursPlayTests",
+  "SliceVehicleLightsDriveLive",
+  "SliceVehicleLightsNightShots",
+  "SliceVehicleLightsSockets",
+  "SliceVisualShots",
+  "SliceWeatherShots",
+  "SliceWeatherSkyTests",
+  "SliceWetWeatherTests",
+  "SliceWorldFresh",
+  "SliceWorldGrowthShots",
+  "SliceZonePaintPlayModeTests",
+  "StudioTestFootprint",
+  "StudioTestLines",
+  "StudioTestLinesTests",
+  "SystemProofsGroup1",
+  "SystemProofsGroup2Live",
+  "SystemProofsGroup4"
+ ],
+ "merges": [
+  {
+   "merge": "64a74c60551761c7627702087ba8347b23713bd0",
+   "train": "20261211-041211-36248",
+   "lanes": [
+    "T-1786"
+   ],
+   "files": [
+    "Assets/Rules/Opening/Tests/CSharpLandsideTests.cs",
+    "Assets/Rules/Opening/Tests/CSharpLandsideTests.cs.meta",
+    "Assets/Rules/RulesHost.cs",
+    "Assets/Sim/Core/Sim/Sim.Ledger.cs",
+    "Assets/Sim/Core/Sim/Sim.Wire.P29.cs",
+    "Assets/Sim/Replay/MiniJson.cs",
+    "Assets/Tests/EditMode/Sim/CSharpLivePathTests.cs",
+    "Assets/Tests/EditMode/Sim/CSharpLivePathTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/RulesSelfPauseTests.cs",
+    "Assets/Tests/PlayMode/Proofs/Group2/SystemProofsGroup2Live.cs",
+    "Assets/Tests/PlayMode/SliceCommandBarLive.cs",
+    "tools/SimCli/Shadow.cs"
+   ],
+   "fileCount": 12
+  },
+  {
+   "merge": "d286ceb333714847c40731916a0676978fffa645",
+   "train": "20261211-044008-37580",
+   "lanes": [
+    "T-1660",
+    "T-1777"
+   ],
+   "files": [
+    "Assets/Rules/RulesHost.cs",
+    "Assets/Sim/Core/Sim/Sim.DayClose.Upkeep.cs",
+    "Assets/Sim/Ventures/VentureLetters.cs",
+    "Assets/Tests/EditMode/CareerLadderNeedsTests.cs",
+    "Assets/Tests/EditMode/Sim/DayCloseLateVentureTests.cs",
+    "Assets/Tests/EditMode/Sim/DayCloseLateVentureTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/SliceMidGameStartTests.cs"
+   ],
+   "fileCount": 7
+  },
+  {
+   "merge": "84d55386b2cba4e21a9d16fc554b17504ebc4476",
+   "train": "20261211-044008-37580",
+   "lanes": [
+    "T-1771"
+   ],
+   "files": [
+    "Assets/Hatchfield/Slice/Logic/TerminalDock.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceSimDriver.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceTerminalDock.cs",
+    "Assets/Rules/RulesHost.Rooms.cs",
+    "Assets/Rules/RulesHost.Rooms.cs.meta",
+    "Assets/Tests/EditMode/Slice/TerminalDockTests.cs"
+   ],
+   "fileCount": 6
+  },
+  {
+   "merge": "e8fbff86ba146bf2dbec18bcc464edf9d612a123",
+   "train": "20261211-044008-37580",
+   "lanes": [
+    "T-1788",
+    "T-1790",
+    "T-1794",
+    "T-1792"
+   ],
+   "files": [
+    "Assets/Hatchfield/Art/Landscape/Backdrop/TerrainKitBackdropView.cs",
+    "Assets/Hatchfield/Art/Landscape/Edges/Runtime/SliceEdgeKitView.cs",
+    "Assets/Hatchfield/Art/Surfaces/Runtime/AirfieldSurfaceSkin.cs",
+    "Assets/Hatchfield/Slice/Editor/ThirdPartyTextureImport.cs",
+    "Assets/Hatchfield/Slice/Runtime/AirfieldKit.cs",
+    "Assets/Hatchfield/Slice/Runtime/AirfieldLights.cs",
+    "Assets/Hatchfield/Slice/Runtime/BuildingFinish.cs",
+    "Assets/Hatchfield/Slice/Runtime/HeroTerminal.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceAircraftHero.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceAssetCacheReset.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceAssetCacheReset.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/SliceEmergencyHero.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceGseHero.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceLandscape.cs",
+    "Assets/Tests/PlayMode/SliceMotionLightsT1541Tests.cs",
+    "Assets/Tests/PlayMode/SliceTestEnv.cs",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.glb",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_decal_basecolor.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_decal_basecolor.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_decal_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_decal_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_decal_orm.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_decal_orm.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_engine_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_engine_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_engine_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_engine_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_engine_orm.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_engine_orm.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_fuse_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_fuse_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_fuse_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_fuse_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_fuse_orm.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_fuse_orm.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_gear_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_gear_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_gear_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_gear_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_gear_orm.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_gear_orm.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_tail_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_tail_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_tail_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_tail_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_tail_orm.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_tail_orm.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_trim_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_trim_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_wing_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_wing_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_wing_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_wing_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_wing_orm.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero.tex/A320neo_Hero_wing_orm.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.glb",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_decal_basecolor.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_decal_basecolor.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_decal_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_decal_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_decal_orm.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_decal_orm.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_engine_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_engine_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_engine_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_engine_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_engine_orm.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_engine_orm.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_fuse_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_fuse_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_fuse_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_fuse_normal.png.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_fuse_orm.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_fuse_orm.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_gear_basecolor.jpg",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_gear_basecolor.jpg.meta",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_gear_normal.png",
+    "Assets/ThirdParty/HatchfieldBuilt/Aircraft/Hero/Resources/A320neo_Hero_LOD1.tex/A320neo_Hero_LOD1_gear_normal.png.meta"
+   ],
+   "fileCount": 97
+  },
+  {
+   "merge": "a9a91b20885b9d08ef8261eb9248d05a4fb9595a",
+   "train": "20261211-140421-20436",
+   "lanes": [
+    "T-1815",
+    "T-1781",
+    "T-1806",
+    "T-1594",
+    "T-1774"
+   ],
+   "files": [
+    "Assets/Hatchfield/Slice/Logic/AirsidePanel.cs",
+    "Assets/Rules/RulesHost.Fittings.cs",
+    "Assets/Rules/RulesHost.Fittings.cs.meta",
+    "Assets/Rules/RulesHost.cs",
+    "Assets/Sim/Core/Sim/Sim.ViewBlocks.cs",
+    "Assets/Sim/Core/Sim/Sim.ViewBlocks.cs.meta",
+    "Assets/Sim/Progression/Unlocks.cs",
+    "Assets/Tests/EditMode/Sim/CSharpLivePathTests.cs",
+    "Assets/Tests/EditMode/Sim/ViewBlocksTests.cs",
+    "Assets/Tests/EditMode/Sim/ViewBlocksTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/StandFittingsTests.cs",
+    "Assets/Tests/EditMode/Slice/StandFittingsTests.cs.meta",
+    "tools/land/check-graphics-split.mjs",
+    "tools/land/land-unity.ps1",
+    "tools/rules-port/progression/vectors.json"
+   ],
+   "fileCount": 15
+  },
+  {
+   "merge": "cfe786fb69b87941aebbace00808d109f5b1b3c3",
+   "train": "20261212-000737-36308",
+   "lanes": [
+    "T-1846"
+   ],
+   "files": [
+    "Assets/Hatchfield/Slice/Art/CrewAnim/Tests/SliceCrewLiveAnimTests.cs",
+    "Assets/Hatchfield/Slice/Runtime/Lights/Tests/VehicleAircraftLightsNightShots.cs",
+    "Assets/Hatchfield/Slice/TerminalShell/Tests/HeroTerminalPlayModeTests.cs",
+    "Assets/Tests/PlayMode/Proofs/Group2/SystemProofsGroup2Live.cs",
+    "Assets/Tests/PlayMode/SliceAircraftTypeShots.cs",
+    "Assets/Tests/PlayMode/SliceAirfieldLightsNightShots.cs",
+    "Assets/Tests/PlayMode/SliceAirsideShots.cs",
+    "Assets/Tests/PlayMode/SliceBuildingShots.cs",
+    "Assets/Tests/PlayMode/SliceCarShots.cs",
+    "Assets/Tests/PlayMode/SliceCheckInStaffShots.cs",
+    "Assets/Tests/PlayMode/SliceChoreographyPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SliceCivCarTests.cs",
+    "Assets/Tests/PlayMode/SliceCloseShotsTests.cs",
+    "Assets/Tests/PlayMode/SliceDaytimeLookTests.cs",
+    "Assets/Tests/PlayMode/SliceEnvironmentShots.cs",
+    "Assets/Tests/PlayMode/SliceFinancesShots.cs",
+    "Assets/Tests/PlayMode/SliceFirstStepsPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SliceFlightStripsLive.cs",
+    "Assets/Tests/PlayMode/SliceFreehandCallGapPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SliceGroundGrassColourTests.cs",
+    "Assets/Tests/PlayMode/SliceHubShots.cs",
+    "Assets/Tests/PlayMode/SliceHudArtefactsTests.cs",
+    "Assets/Tests/PlayMode/SliceHudDockShots.cs",
+    "Assets/Tests/PlayMode/SliceHudPc2Shots.cs",
+    "Assets/Tests/PlayMode/SliceIcaoLightsTests.cs",
+    "Assets/Tests/PlayMode/SliceInboxShots.cs",
+    "Assets/Tests/PlayMode/SliceLandscapeShots.cs",
+    "Assets/Tests/PlayMode/SliceLandsideAmbientLive.cs",
+    "Assets/Tests/PlayMode/SliceLandsideShots.cs",
+    "Assets/Tests/PlayMode/SliceNegotiationShots.cs",
+    "Assets/Tests/PlayMode/SliceNightLookTests.cs",
+    "Assets/Tests/PlayMode/SlicePanelsPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SlicePeopleShots.cs",
+    "Assets/Tests/PlayMode/SlicePlayModeTests.cs",
+    "Assets/Tests/PlayMode/SliceStandCodeMarkingsShots.cs",
+    "Assets/Tests/PlayMode/SliceStandFloodlightsLive.cs",
+    "Assets/Tests/PlayMode/SliceStandLiveryLive.cs",
+    "Assets/Tests/PlayMode/SliceTerminalPanelShots.cs",
+    "Assets/Tests/PlayMode/SliceTerminalPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SliceTerminalShots.cs",
+    "Assets/Tests/PlayMode/SliceTourLifeLive.cs",
+    "Assets/Tests/PlayMode/SliceTurnaroundPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SliceTurnaroundVideo.cs",
+    "Assets/Tests/PlayMode/SliceUiShellShots.cs",
+    "Assets/Tests/PlayMode/SliceVehicleLightsNightShots.cs",
+    "Assets/Tests/PlayMode/SliceVisualShots.cs",
+    "Assets/Tests/PlayMode/SliceWorldGrowthShots.cs",
+    "Assets/Tests/PlayMode/Terminal/SliceTerminalFlowPlayModeTests.cs",
+    "tools/land/check-graphics-split.mjs"
+   ],
+   "fileCount": 49
+  },
+  {
+   "merge": "284960ebed8a8efd289fcb0e70e3a91552082d6b",
+   "train": "20261212-012841-27096",
+   "lanes": [
+    "T-1633",
+    "T-1711",
+    "T-1562",
+    "T-1563",
+    "T-1687",
+    "T-1817",
+    "T-1688",
+    "T-1629",
+    "T-1823",
+    "T-1773",
+    "T-1775",
+    "T-1798"
+   ],
+   "files": [
+    "Assets/Hatchfield/Slice/Logic/AircraftServicePoints.cs",
+    "Assets/Hatchfield/Slice/Logic/CrewDirector.cs",
+    "Assets/Hatchfield/Slice/Logic/FinanceBook.cs",
+    "Assets/Hatchfield/Slice/Logic/FloodShadowPlan.cs",
+    "Assets/Hatchfield/Slice/Logic/FloodShadowPlan.cs.meta",
+    "Assets/Hatchfield/Slice/Logic/GseDirector.cs",
+    "Assets/Hatchfield/Slice/Logic/GseLightPlan.cs",
+    "Assets/Hatchfield/Slice/Logic/PaxStream.cs",
+    "Assets/Hatchfield/Slice/Logic/SliceViewGraph.cs",
+    "Assets/Hatchfield/Slice/Logic/SliceViewGraph.cs.meta",
+    "Assets/Hatchfield/Slice/Logic/TerminalDock.cs",
+    "Assets/Hatchfield/Slice/Logic/TitleGate.cs",
+    "Assets/Hatchfield/Slice/Runtime/Gse/SliceGseLights.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceLayoutBuilder.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceNightLook.cs",
+    "Assets/Hatchfield/Slice/Runtime/SlicePaxStreamView.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceRig.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceSimDriver.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceStandFloodlights.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceTurnaroundCloseUp.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SlicePlayerUi.Title.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SlicePlayerUi.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceTerminalDock.cs",
+    "Assets/Hatchfield/Slice/Runtime/World.meta",
+    "Assets/Hatchfield/Slice/Runtime/World/SliceViewsAttribute.cs",
+    "Assets/Hatchfield/Slice/Runtime/World/SliceViewsAttribute.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/World/SliceWorld.cs",
+    "Assets/Hatchfield/Slice/Runtime/World/SliceWorld.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/World/WorldStart.cs",
+    "Assets/Hatchfield/Slice/Runtime/World/WorldStart.cs.meta",
+    "Assets/Rules/RulesHost.HallTier.cs",
+    "Assets/Rules/RulesHost.HallTier.cs.meta",
+    "Assets/Rules/RulesHost.cs",
+    "Assets/Sim/Core/Sim/Sim.Emergency.Tick.cs",
+    "Assets/Sim/Snow.meta",
+    "Assets/Sim/Snow/SnowRules.cs",
+    "Assets/Sim/Snow/SnowRules.cs.meta",
+    "Assets/Sim/Snow/SnowState.cs",
+    "Assets/Sim/Snow/SnowState.cs.meta",
+    "Assets/Sim/Snow/Tests.meta",
+    "Assets/Sim/Snow/Tests/Hatchfield.Sim.Snow.Tests.asmdef",
+    "Assets/Sim/Snow/Tests/Hatchfield.Sim.Snow.Tests.asmdef.meta",
+    "Assets/Sim/Snow/Tests/SnowRulesTests.cs",
+    "Assets/Sim/Snow/Tests/SnowRulesTests.cs.meta",
+    "Assets/Sim/Winter/SeasonalClimate.cs",
+    "Assets/Sim/Winter/SeasonalClimate.cs.meta",
+    "Assets/Sim/Winter/Tests.meta",
+    "Assets/Sim/Winter/Tests/Hatchfield.Sim.Winter.Tests.asmdef",
+    "Assets/Sim/Winter/Tests/Hatchfield.Sim.Winter.Tests.asmdef.meta",
+    "Assets/Sim/Winter/Tests/SeasonalClimateTests.cs",
+    "Assets/Sim/Winter/Tests/SeasonalClimateTests.cs.meta",
+    "Assets/Sim/Winter/WeatherTick.cs",
+    "Assets/Tests/EditMode/Sim/CoreEmergency/CoreEmergencyVectorTests.cs",
+    "Assets/Tests/EditMode/Sim/CoreEmergency/EmergencyFieldGateT1687Tests.cs",
+    "Assets/Tests/EditMode/Sim/CoreEmergency/EmergencyFieldGateT1687Tests.cs.meta",
+    "Assets/Tests/EditMode/Slice/FinanceBookTests.cs",
+    "Assets/Tests/EditMode/Slice/FloodShadowPlanTests.cs",
+    "Assets/Tests/EditMode/Slice/FloodShadowPlanTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/GseLightPlanTests.cs",
+    "Assets/Tests/EditMode/Slice/LoadKeepsLedgerTests.cs",
+    "Assets/Tests/EditMode/Slice/LoadKeepsLedgerTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/PaxDoorPlanTests.cs",
+    "Assets/Tests/EditMode/Slice/PaxDoorPlanTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/SliceCareerFreehandStartTests.cs",
+    "Assets/Tests/EditMode/Slice/SliceCareerFreehandStartTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/SliceViewGraphTests.cs",
+    "Assets/Tests/EditMode/Slice/SliceViewGraphTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/TerminalDockTests.cs",
+    "Assets/Tests/PlayMode/SliceGseLightsLive.cs",
+    "Assets/Tests/PlayMode/SliceHeroAircraftPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SlicePaxStreamNoOverlapTests.cs",
+    "Assets/Tests/PlayMode/SlicePaxStreamNoOverlapTests.cs.meta",
+    "Assets/Tests/PlayMode/SliceTurnaroundCloseUpLive.cs",
+    "Assets/Tests/PlayMode/StudioTestFootprint.cs",
+    "Assets/Tests/PlayMode/StudioTestFootprint.cs.meta",
+    "Assets/Tests/PlayMode/StudioTestLines.cs"
+   ],
+   "fileCount": 76
+  },
+  {
+   "merge": "3c72ee83161a02051dc804d99a64decfc85ba7b2",
+   "train": "20261212-133627-9816",
+   "lanes": [
+    "T-1796",
+    "T-1761",
+    "T-1845",
+    "T-1597",
+    "T-1858",
+    "T-1857",
+    "T-1865"
+   ],
+   "files": [
+    "Assets/Hatchfield/Slice/Art/CrewAnim/Tests/SliceCrewLiveAnimTests.cs",
+    "Assets/Hatchfield/Slice/Editor/SliceBuild.cs",
+    "Assets/Hatchfield/Slice/Logic/CouncilPanel.cs",
+    "Assets/Hatchfield/Slice/Logic/CouncilPanel.cs.meta",
+    "Assets/Hatchfield/Slice/Logic/HubFrame.cs",
+    "Assets/Hatchfield/Slice/Logic/SimSnapshot.cs",
+    "Assets/Hatchfield/Slice/Runtime/SlicePaxStreamView.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/Hub.meta",
+    "Assets/Hatchfield/Slice/Runtime/Ui/Hub/SliceCouncil.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/Hub/SliceCouncil.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceHub.cs",
+    "Assets/Rules/RulesHost.PavementWear.cs",
+    "Assets/Rules/RulesHost.PavementWear.cs.meta",
+    "Assets/Rules/RulesHost.cs",
+    "Assets/Sim/Core/Sim/Sim.Persist.cs",
+    "Assets/Sim/Core/Sim/Sim.Tick.Flights.Side.cs",
+    "Assets/Sim/Core/Sim/Sim.Tick.Whole.cs",
+    "Assets/Sim/Core/Sim/Sim.Wire.P30.cs",
+    "Assets/Sim/Core/Sim/Sim.Wire.W5.cs",
+    "Assets/Sim/Core/Sim/Sim.lifecycle.cs",
+    "Assets/Sim/PavementWear.meta",
+    "Assets/Sim/PavementWear/PavementWearRules.cs",
+    "Assets/Sim/PavementWear/PavementWearRules.cs.meta",
+    "Assets/Sim/PavementWear/PavementWearView.cs",
+    "Assets/Sim/PavementWear/PavementWearView.cs.meta",
+    "Assets/Sim/PavementWear/Sim.PavementWear.cs",
+    "Assets/Sim/PavementWear/Sim.PavementWear.cs.meta",
+    "Assets/Tests/EditMode/Sim/PavementWearTests.cs",
+    "Assets/Tests/EditMode/Sim/PavementWearTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/CouncilPanelTests.cs",
+    "Assets/Tests/EditMode/Slice/CouncilPanelTests.cs.meta",
+    "Assets/Tests/PlayMode/SliceCouncilPlayModeTests.cs",
+    "Assets/Tests/PlayMode/SliceCouncilPlayModeTests.cs.meta",
+    "Assets/Tests/PlayMode/SlicePaxStreamPlayModeTests.cs",
+    "tools/SimCli/CareerRun.cs",
+    "tools/SimCli/Program.cs",
+    "tools/SimCli/SimCli.csproj",
+    "tools/SimTests/Playthrough/CareerPlaythroughTests.cs",
+    "tools/SimTests/SimTests.csproj",
+    "tools/land/check-build-after.mjs",
+    "tools/land/land-unity.ps1"
+   ],
+   "fileCount": 41
+  },
+  {
+   "merge": "5f18f822b15a39128f4215173c4c80db95d2cac5",
+   "train": "20261212-164904-28212",
+   "lanes": [
+    "T-1598",
+    "T-1599",
+    "T-1849",
+    "T-1850",
+    "T-1852",
+    "T-1851",
+    "T-1799",
+    "T-1778",
+    "T-1564",
+    "T-1800",
+    "T-1565",
+    "T-1801"
+   ],
+   "files": [
+    "Assets/Hatchfield/Art/Landscape/Backdrop/TerrainKitBackdropView.cs",
+    "Assets/Hatchfield/Art/Landscape/Edges/Runtime/SliceEdgeKitView.cs",
+    "Assets/Hatchfield/Art/Post/Hatchfield.Art.Post.asmdef",
+    "Assets/Hatchfield/Art/Post/SliceLightingQuality.cs",
+    "Assets/Hatchfield/Art/Post/SlicePostBootstrap.cs",
+    "Assets/Hatchfield/Art/Shaders/Retroreflective/Hatchfield.Art.Retroreflective.asmdef",
+    "Assets/Hatchfield/Art/Shaders/Retroreflective/RetroreflectiveDriver.cs",
+    "Assets/Hatchfield/Art/Surfaces/Runtime/AirfieldSurfacePlan.cs",
+    "Assets/Hatchfield/Art/Surfaces/Runtime/AirfieldSurfaceSkin.cs",
+    "Assets/Hatchfield/Art/Surfaces/Runtime/Hatchfield.Art.Surfaces.asmdef",
+    "Assets/Hatchfield/Art/Surfaces/Tests/AirfieldSurfacePlanTests.cs",
+    "Assets/Hatchfield/Slice/Art/CrewAnim/SliceCrewJobDriver.cs",
+    "Assets/Hatchfield/Slice/Art/CrewAnim/Tests/SliceCrewLiveAnimTests.cs",
+    "Assets/Hatchfield/Slice/Art/Wear/SliceWearPass.cs",
+    "Assets/Hatchfield/Slice/Ground/SliceGroundLook.cs",
+    "Assets/Hatchfield/Slice/Lighting/SliceNightFill.cs",
+    "Assets/Hatchfield/Slice/Lighting/SliceNightSky.cs",
+    "Assets/Hatchfield/Slice/Logic/HubFrame.cs",
+    "Assets/Hatchfield/Slice/Logic/HubsPanel.cs",
+    "Assets/Hatchfield/Slice/Logic/HubsPanel.cs.meta",
+    "Assets/Hatchfield/Slice/Logic/KerbLife.cs",
+    "Assets/Hatchfield/Slice/Logic/PremiumPanel.cs",
+    "Assets/Hatchfield/Slice/Logic/PremiumPanel.cs.meta",
+    "Assets/Hatchfield/Slice/Logic/SimSnapshot.cs",
+    "Assets/Hatchfield/Slice/Logic/TerminalDock.cs",
+    "Assets/Hatchfield/Slice/Logic/TourShots.cs",
+    "Assets/Hatchfield/Slice/Rendering/SliceFilmicLook.cs",
+    "Assets/Hatchfield/Slice/Rendering/SliceGroundPass2.cs",
+    "Assets/Hatchfield/Slice/Rendering/SliceLookPass.cs",
+    "Assets/Hatchfield/Slice/Runtime/Agent/AgentBridge.cs",
+    "Assets/Hatchfield/Slice/Runtime/Audio/SliceGameAudio.cs",
+    "Assets/Hatchfield/Slice/Runtime/Build/SliceBuildFlow.cs",
+    "Assets/Hatchfield/Slice/Runtime/Construction/SliceConstructionView.cs",
+    "Assets/Hatchfield/Slice/Runtime/Gse/SliceGseLights.cs",
+    "Assets/Hatchfield/Slice/Runtime/Lighting/SliceAirfieldGlow.cs",
+    "Assets/Hatchfield/Slice/Runtime/Perf/SlicePerfProbe.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceAircraftLights.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceAirportBranding.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceAtmosphere.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceCarView.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceEmergencyDrill.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceIcaoLights.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceLandsideAmbientView.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceNightLife.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceNightLook.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceRampAudio.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceShotExposure.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceSimDriver.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceStandFloodlights.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceVehicleLights.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceVehicleLightsDrive.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceWeatherSky.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceWetWeather.cs",
+    "Assets/Hatchfield/Slice/Runtime/Terminal/SliceTerminalFlowOverlay.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/Hub/SliceHubs.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/Hub/SliceHubs.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Ui/Hub/SlicePremium.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/Hub/SlicePremium.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceAirsideHook.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceCommandBar.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceHub.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceTurnaroundCard.cs",
+    "Assets/Hatchfield/Slice/Scenery/SliceBackdropView.cs",
+    "Assets/Hatchfield/Slice/TerminalShell/Tests/HeroTerminalPlayModeTests.cs",
+    "Assets/Rules/RulesHost.Rooms.cs",
+    "Assets/Sim/Snow/RunwayCode.cs",
+    "Assets/Sim/Snow/RunwayCode.cs.meta",
+    "Assets/Sim/Snow/SnowCatalog.cs",
+    "Assets/Sim/Snow/SnowCatalog.cs.meta",
+    "Assets/Sim/Snow/Tests/RunwayCodeTests.cs",
+    "Assets/Sim/Snow/Tests/RunwayCodeTests.cs.meta",
+    "Assets/Sim/Snow/Tests/SnowCatalogTests.cs",
+    "Assets/Sim/Snow/Tests/SnowCatalogTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/HubsPanelTests.cs",
+    "Assets/Tests/EditMode/Slice/HubsPanelTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/KerbLifeTests.cs",
+    "Assets/Tests/EditMode/Slice/PremiumPanelTests.cs",
+    "Assets/Tests/EditMode/Slice/PremiumPanelTests.cs.meta",
+    "Assets/Tests/EditMode/Slice/TerminalDockTests.cs",
+    "Assets/Tests/EditMode/SliceViewsGuardTests.cs"
+   ],
+   "fileCount": 99
+  },
+  {
+   "merge": "129708d34a8b7e14b95a1b5f23e9c2a9f2ab7c0d",
+   "train": "20261212-180839-14900",
+   "lanes": [
+    "T-1840"
+   ],
+   "files": [
+    "Assets/Editor/Import.meta",
+    "Assets/Editor/Import/HatchfieldImportReport.cs",
+    "Assets/Editor/Import/HatchfieldImportReport.cs.meta",
+    "Assets/Editor/Import/HatchfieldImportRules.cs",
+    "Assets/Editor/Import/HatchfieldImportRules.cs.meta",
+    "Assets/Tests/EditModeArt/ImportRulesTests.cs",
+    "Assets/Tests/EditModeArt/ImportRulesTests.cs.meta"
+   ],
+   "fileCount": 7
+  },
+  {
+   "merge": "e5ec69c71abf4c1c71dec8d2b177258b14e14a65",
+   "train": "20261212-195124-24956",
+   "lanes": [
+    "T-1843"
+   ],
+   "files": [
+    "Assets/Tests/EditMode/Slice/PaxJourneysSimTests.cs",
+    "Assets/Tests/EditMode/Slice/PaxJourneysSimTests.cs.meta",
+    "Assets/Tests/PlayMode/PaxJourneys/SlicePaxJourneysLive.cs"
+   ],
+   "fileCount": 3
+  },
+  {
+   "merge": "d245865fb4466271b9c40f10075206661505daed",
+   "train": "20261213-000540-41548",
+   "lanes": [
+    "T-1844",
+    "T-1569",
+    "T-1802",
+    "T-1784",
+    "T-1861",
+    "T-1862",
+    "T-1854",
+    "T-1867"
+   ],
+   "files": [
+    "Assets/Hatchfield/Art/Post/SliceLightingQuality.cs",
+    "Assets/Hatchfield/Art/Post/Tests/SliceLightingQualityTests.cs",
+    "Assets/Hatchfield/Audio/AUDIO_LICENSES.md",
+    "Assets/Hatchfield/Audio/Resources/Music.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_01_main_menu.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_01_main_menu.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_02_build_calm.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_02_build_calm.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_03_busy_day.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_03_busy_day.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_04_night_shift.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_04_night_shift.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_01_main_theme.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_01_main_theme.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_02_build_flow.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_02_build_flow.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_03_rush_hour.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_03_rush_hour.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_04_skyline_night.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_04_skyline_night.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_05_tension.ogg",
+    "Assets/Hatchfield/Audio/Resources/Music/music_v2_05_tension.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_crash.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_crash.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_fire.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_fire.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_fuel.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_fuel.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_pax.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_pax.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_purchase.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_purchase.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_security.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_security.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_takeoff.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_takeoff.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_taxi_idle.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_taxi_idle.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_touchdown.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_touchdown.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_trucks.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_trucks.ogg.meta",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_turnaround.ogg",
+    "Assets/Hatchfield/Audio/Resources/Vertex/veo_turnaround.ogg.meta",
+    "Assets/Hatchfield/Slice/Editor/Hatchfield.Slice.Editor.asmdef",
+    "Assets/Hatchfield/Slice/Editor/SliceLookBuilder.cs",
+    "Assets/Hatchfield/Slice/Lighting/ProbeVolumeSetup.cs",
+    "Assets/Hatchfield/Slice/Lighting/ProbeVolumeSetup.cs.meta",
+    "Assets/Hatchfield/Slice/Lighting/Tests/ProbeVolumeSetupTests.cs",
+    "Assets/Hatchfield/Slice/Lighting/Tests/ProbeVolumeSetupTests.cs.meta",
+    "Assets/Hatchfield/Slice/Logic/AirportDock.cs",
+    "Assets/Hatchfield/Slice/Logic/StartPlan.cs",
+    "Assets/Hatchfield/Slice/Logic/StartPlan.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Audio/GameAudioPlan.Vertex.cs",
+    "Assets/Hatchfield/Slice/Runtime/Audio/GameAudioPlan.Vertex.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Audio/GameAudioPlan.cs",
+    "Assets/Hatchfield/Slice/Runtime/Audio/PlayTests.meta",
+    "Assets/Hatchfield/Slice/Runtime/Audio/PlayTests/Hatchfield.Slice.Audio.PlayTests.asmdef",
+    "Assets/Hatchfield/Slice/Runtime/Audio/PlayTests/Hatchfield.Slice.Audio.PlayTests.asmdef.meta",
+    "Assets/Hatchfield/Slice/Runtime/Audio/PlayTests/SliceVertexAudioPlayTests.cs",
+    "Assets/Hatchfield/Slice/Runtime/Audio/PlayTests/SliceVertexAudioPlayTests.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Audio/SliceGameAudio.cs",
+    "Assets/Hatchfield/Slice/Runtime/Audio/SliceVertexAudio.cs",
+    "Assets/Hatchfield/Slice/Runtime/Audio/SliceVertexAudio.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Audio/Tests/GameAudioPlanVertexTests.cs",
+    "Assets/Hatchfield/Slice/Runtime/Audio/Tests/GameAudioPlanVertexTests.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/SliceCameraRig.cs",
+    "Assets/Hatchfield/Slice/Runtime/SliceSimDriver.cs",
+    "Assets/Hatchfield/Slice/Runtime/Ui/SliceAirportDock.cs",
+    "Assets/Hatchfield/Slice/Runtime/World/WorldStart.cs",
+    "Assets/Rules/RulesHost.Commission.cs",
+    "Assets/Rules/RulesHost.Commission.cs.meta",
+    "Assets/Sim/Progression/Unlocks.cs",
+    "Assets/Sim/Snow/Friction.cs",
+    "Assets/Sim/Snow/Friction.cs.meta",
+    "Assets/Sim/Snow/Tests/WaterFrictionTests.cs",
+    "Assets/Sim/Snow/Tests/WaterFrictionTests.cs.meta",
+    "Assets/Sim/Snow/Water.cs",
+    "Assets/Sim/Snow/Water.cs.meta"
+   ],
+   "fileCount": 90
+  },
+  {
+   "merge": "3eeb4a1f8bfd23eff8187880e21824602a0a1141",
+   "train": "20261213-020847-38804",
+   "lanes": [
+    "T-1535"
+   ],
+   "files": [
+    "Assets/Hatchfield/Slice/Runtime/Perf/SliceLandscapeDetail.cs",
+    "Assets/Hatchfield/Slice/Runtime/Perf/SliceLandscapeDetail.cs.meta",
+    "Assets/Hatchfield/Slice/Runtime/Perf/Tests/SliceLandscapeDetailTests.cs",
+    "Assets/Hatchfield/Slice/Runtime/Perf/Tests/SliceLandscapeDetailTests.cs.meta"
+   ],
+   "fileCount": 4
+  }
+ ],
+ "ownedReds": [],
+ "limit": {
+  "meanSelectedShare": 0.7
+ }
+}
