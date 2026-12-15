@@ -84,7 +84,7 @@ function templateTree() {
   const building = buildingAGame(base, git);
   const rev = building ? base : '';
   if (!building || !/^[0-9a-f]{40}$/.test(rev)) {
-    if (building) console.log('[selftest] note: no origin/main to read the template from; using this checkout with its game state removed.');
+    if (building) console.error('[selftest] note: no origin/main to read the template from; using this checkout with its game state removed.');
     return (TEMPLATE = { dir: null });
   }
   // 2.80 (f, R3-6): the adopted game's files (game/, assets/, its web/<name>/) are never read into the buffer: a 1.1 GB game
@@ -103,7 +103,8 @@ function templateTree() {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.writeFileSync(path.join(dir, f), body);
   }
-  console.log(`[selftest] template folders from the harness release ${rev.slice(0, 7)} (${files.length} files); this studio's game is left out.`);
+  // On stderr: --list-shards prints one JSON object on stdout, and --balance reads it from a child run.
+  console.error(`[selftest] template folders from the harness release ${rev.slice(0, 7)} (${files.length} files); this studio's game is left out.`);
   return (TEMPLATE = { dir, rev });
 }
 

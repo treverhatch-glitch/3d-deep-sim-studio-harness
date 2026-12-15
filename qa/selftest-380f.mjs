@@ -23,7 +23,7 @@ export async function selftest380F({ dir, report, tmpRoot }) {
   fs.mkdirSync(T, { recursive: true });
   const tp = await import(pathToFileURL(path.join(dir, 'harness', 'two-phase.mjs')).href);
 
-  await guard('380f1: two-phase landing is off unless engines.<x>.twoPhase.on is true; defaults (Play's remainder and the build after, 1 unverified, the revert automatic: owner 2026-12-13); bad values fall back; off tells a land run nothing', () => {
+  await guard('380f1: two-phase landing is off unless engines.<x>.twoPhase.on is true; defaults (the remainder of Play and the build after, 1 unverified, the revert automatic: owner 2026-12-13); bad values fall back; off tells a land run nothing', () => {
     const off = [tp.twoPhaseOf({}), tp.twoPhaseOf({ twoPhase: { on: 'yes' } }), tp.twoPhaseOf({ twoPhase: [] }), tp.twoPhaseOf(null)];
     const on = tp.twoPhaseOf({ twoPhase: { on: true } });
     const bad = tp.twoPhaseOf({ twoPhase: { on: true, preLandPlay: 'most', maxUnverified: 0, revert: 'maybe' } });
