@@ -146,10 +146,33 @@ Wave 2 shipped, no job kind calls those scripts, and everything works with the k
 - The pre-merge check that names kept and colliding local edits runs from the next upgrade on: this merge is done by
   the guard that is on the PC today.
 - After the merge: `node scripts/check-brief-ceilings.mjs --update` and `node scripts/settings-map.mjs`, as for Wave 2.
+- Tiers and the PC's own `studio/models.json`: that file lists `claude-opus` first for every size (the 10 Nov note,
+  "Opus for most coding at every size"). From this update a small task and the first try of a normal one start on the
+  `claude-sonnet` pool's model instead, as U-1217n asks; a retry and a hard task stay on Opus. `"routing.tiers": false`
+  in `studio/game.json` gives the 10 Nov behaviour back, and `"routing.tiers": { ... }` names other models.
+- Checked on the PC's own tree (a copy of this branch on the PC's base, in the PC's Linux VM): no path this update
+  changes is among the PC's uncommitted or untracked files, the bench is 10 of 10, and the quick-wins units pass except
+  where the VM's git 2.34 lacks what the train needs (`git merge-tree --write-tree`, `git patch-id --verbatim`): 8
+  checks of `qw-wired-m2`, and 1 each of `qw-wired-m6`, `qw-postsched` and `qw-upgrade`. Run the self-test on the PC.
 
 ## 7. Checks that changed
+
+Older checks:
 
 - `qa/selftest-c2-clear.mjs` H4-3: the hold kind is `pinned-outside` (was `nobisect`): a red that is also red before
   the stack is pinned outside the landings (N3).
 - `qa/selftest-w6-wired.mjs` W6W-3: it pinned an empty engine version matching itself; it now uses a version file and
   also checks that no version means no skip (U-1217b).
+
+Found by the first full run on GitHub and fixed in this branch (each has its check):
+
+- The upgrade guard also runs as a lone copy outside `harness/`: the local-edits check is now loaded as a helper
+  (`2.60.0 (#3a)`).
+- With model pools on, the tier now heads only a list that starts on a Claude pool, on a first try; the built-in
+  Gemini-first routes and every retry list stay as listed (`2.77.0 (n)`, and one more check in `qw-routing`).
+- "The newest runnable build" follows the prune's own order, so folders made in the same instant no longer keep an
+  extra one (`2.83 builds`).
+- On Windows a lane folder under a short path name (`RUNNER~1`) is the same folder as git's long name: a stale lane
+  is merged there again (`QW-U1216aw`).
+- Not from this work, found on the way: a role's server file was rewritten right after the launch and a new session
+  could read it empty (`3.51 (e4)` failed once). It is now written only when it differs.
