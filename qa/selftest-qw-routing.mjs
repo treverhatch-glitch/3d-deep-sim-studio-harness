@@ -94,7 +94,7 @@ async function tierChecks({ dir, report }) {
     said && poolSig[0]?.n === 'tier_model_picked' && poolSig[0].m.tierSource === 'flag' && poolSig[0].m.model === strong && changed === null,
     JSON.stringify({ poolSig, changed }));
   // The built-in routes start small and normal work on another tool's pools: the tier leaves those lists, and a retry's list, as listed.
-  const stock = mp.readModels({ root: dir });
+  const stock = JSON.parse(JSON.stringify(mp.DEFAULT_MODELS)); // the built-in routes, whatever studio/models.json this studio has
   const stockPick = (ctx) => mp.pickPool(ctx, { cfg: { ...stock, tiers: on }, state: mp.poolState(stock, {}) });
   const kept = [stockPick({ size: 'small' }), stockPick({ size: 'normal' }), stockPick({ size: 'normal', failed: 1, lastFailedPool: stock.routes.normal[0] }), stockPick({ size: 'hard' })];
   report('QW-U1217n: a list that starts on another tool\'s pool stays as listed (small, normal, and the first Claude try after that pool failed); hard still names its tier',

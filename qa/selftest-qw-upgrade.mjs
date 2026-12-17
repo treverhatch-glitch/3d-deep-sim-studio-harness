@@ -22,7 +22,9 @@ export async function selftest({ dir, report, tmpRoot }) {
   // A studio: the harness as it is, an update branch `release`, then the local edits on main.
   const studio = (name, update) => {
     const S = path.join(tmpRoot, `qwup-${name}-${process.pid}-${++n}`);
-    fs.cpSync(dir, S, { recursive: true, filter: (src) => !/[\\/](\.git|\.lanes|node_modules|\.studio)$/.test(src) });
+    // The harness and its settings only: a studio's game, art and proof folders (gigabytes on a real studio) play no part here.
+    const lean = (src) => { const rel = path.relative(dir, src).split(path.sep).join('/'); return !/^(game|assets|web|engine|cartridges|templates|skills|bench|studio\/(notes|proof))$/.test(rel); };
+    fs.cpSync(dir, S, { recursive: true, filter: (src) => !/[\\/](\.git|\.lanes|node_modules|\.studio)$/.test(src) && lean(src) });
     w(S, '.env', ''); w(S, 'studio/game.json', `${JSON.stringify(GAME, null, 2)}\n`);
     g(S, 'init', '-q', '-b', 'main'); g(S, 'config', 'core.autocrlf', 'false'); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'studio', '--no-verify');
     g(S, 'checkout', '-q', '-b', 'release');
