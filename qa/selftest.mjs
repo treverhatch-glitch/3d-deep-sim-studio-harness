@@ -6414,6 +6414,16 @@ for (const u of WAVE2_UNITS) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
+// Quick Wins v2 (qa/selftest-qw-*.mjs): one unit per file, as above.
+const QW_UNITS = ['qw-signals'];
+for (const u of QW_UNITS) {
+  if (!inShard(`selftest-${u}`)) continue;
+  const dir = copyRepo();
+  const m = await import(pathToFileURL(path.join(dir, 'qa', `selftest-${u}.mjs`)).href);
+  await m.selftest({ dir, report, tmpRoot, root, run });
+  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
+}
+
 endUnit();
 if (TIMING_FILE && !LIST_SHARDS) {
   const t = await flushTiming(true);
