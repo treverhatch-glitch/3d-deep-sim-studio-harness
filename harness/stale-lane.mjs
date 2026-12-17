@@ -6,9 +6,9 @@
  *   runStaleLane      one lane, in its own worktree, through injected deps ({ git, compileCheck, signal })
  * The runner never works in the main checkout, never pushes, and undoes its merge when the compile is red.
  */
-import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { signal as emitSignal } from './signals.mjs';
+import { samePath as same } from './engine-tracks.mjs';
 
 const HOUR = 3600000;
 export const STALE_LANE_HOURS = 24;
@@ -42,7 +42,6 @@ export const gitDep = (cwd, ...args) => {
   return { status: r.status ?? 1, stdout: r.stdout || '', stderr: r.stderr || '' };
 };
 
-const same = (a, b) => path.resolve(a) === path.resolve(b);
 
 /**
  * lane: { task, worktree, ageH }; target: the engine's main branch; mainRoot: the main checkout (refused as a worktree).

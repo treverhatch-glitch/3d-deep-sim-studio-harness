@@ -18,7 +18,7 @@ import { compileAt } from './engine-compile.mjs';
 import { rulesConfig } from './engine-rules.mjs';
 import { compileCached, queueCompileOn } from './queue-compile.mjs';
 import { status as lockStatus, holderGone } from './lock.mjs';
-import { targetMergeCommand } from './engine-tracks.mjs';
+import { targetMergeCommand, samePath as same } from './engine-tracks.mjs';
 
 const note = (m) => process.stderr.write(`${m}\n`);
 let chainBreakers = null;
@@ -153,10 +153,6 @@ export function leftOutHolder({ root, engine = 'unity', train = null, cfg = {}, 
   };
 }
 
-const same = (a, b) => {
-  const f = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-  return Boolean(a && b) && f(a) === f(b);
-};
 
 /** The engine repo's worktrees as [{ dir, branch }] (branch: refs/heads/<name>, or '' when detached). */
 function worktrees(repo) {
