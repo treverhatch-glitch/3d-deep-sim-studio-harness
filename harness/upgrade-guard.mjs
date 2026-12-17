@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { localEditsGate } from './upgrade-local-edits.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 export const BOARD_FILES = ['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/handoffs'];
@@ -426,8 +427,7 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
     if (mergeHead) return stop('a merge is already in progress here: finish it (a person resolves the files, then --continue) or undo it with git merge --abort');
     if (git(['diff', '--cached', '--quiet'], root).status !== 0) return stop('there are staged changes; they would go into the merge commit. Commit them or unstage them (git restore --staged <files>) first');
   }
-  const from = versionAt(root, 'HEAD');
-  const to = versionAt(root, sha);
+  const from = versionAt(root, 'HEAD'); const to = versionAt(root, sha);
   if (!cont && git(['merge-base', '--is-ancestor', sha, 'HEAD'], root).status === 0) return { ok: true, code: 0, lines: [...lines, `[upgrade] ${branch} already has ${ref} (${sha.slice(0, 10)}): nothing to merge.`] };
 
   // 2.96: a train loads some modules late, so an upgrade under it leaves it on half of each version.
@@ -436,10 +436,10 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
   if (running.length && duringTrain && !String(why).trim()) return stop('--during-train takes the update under a running train only with the reason: add --why "<why now>" (it is recorded in the upgrade.merged event)');
   if (trains.length) return stop(`${trains.map((t) => `a ${t.kind === 'next' ? 'next (speculative)' : t.kind} train is running (train ${t.id || '?'}, pid ${t.pid}, since ${t.at ? t.at.slice(0, 16).replace('T', ' ') : 'a time not recorded'} UTC)`).join('; ')}. Nothing was merged. Wait for it to end (npm run lanes shows it), then run this again. To take the update anyway: add --during-train --why "<why now>".`);
   if (!cont && !(rr && rr.branch === rr.main) && !(await releaseRefs(root, env)).has(ref)) lines.push('[upgrade] this is not main: a branch can still change and its online checks may not have finished');
+  const le = cont ? null : localEditsGate({ root, sha, lines, board: BOARD_FILES }); if (le?.stop) return stop(le.stop);
   // The scorecard just before the update (.studio/upgrades/<from>-to-<to>.json; kept on --continue).
   const snap = await beforeSnapshot({ root, from, to, ref, sha, by, env, now });
-  lines.push(...snap.lines);
-  const betaBefore = betaAt(root, 'HEAD');
+  lines.push(...snap.lines); const betaBefore = betaAt(root, 'HEAD');
   // 2.86 (B-139): the board is committed, checked, merged and committed under the studio's own board and holds locks, so a
   // running supervisor or agent can't write the board between the snapshot commit and the merge commit (they wait, then
   // write). The board snapshot commit goes through the hooks like any other (stamped by them).
@@ -458,7 +458,7 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
   await emit(root, {
     type: 'upgrade.merged', agent: String(by).trim().slice(0, 60),
     msg: `harness update ${ref} (${from} -> ${to}) merged into ${branch} as ${commit.slice(0, 10)} for ${String(by).trim()}${who.permission ? ` (recorded by ${who.recordedBy} on their permission: "${who.permission.slice(0, 120)}")` : ''}; backup ${backup}`.slice(0, 600),
-    meta: { ref, sha, from, to, branch, backup, commit, by: String(by).trim().slice(0, 60), recordedBy: who.recordedBy, permission: who.permission || null, goldens: g.fromRef.length + g.combined.length, ...(running.length ? { duringTrain: { why: String(why).trim().slice(0, 300), trains: running.map(({ kind, id, at }) => ({ kind, id, at })) } } : {}), ...(snap.file ? { baseline: snap.file } : {}) },
+    meta: { ref, sha, from, to, branch, backup, commit, by: String(by).trim().slice(0, 60), recordedBy: who.recordedBy, permission: who.permission || null, goldens: g.fromRef.length + g.combined.length, ...(le ? { localEdits: le.meta } : {}), ...(running.length ? { duringTrain: { why: String(why).trim().slice(0, 300), trains: running.map(({ kind, id, at }) => ({ kind, id, at })) } } : {}), ...(snap.file ? { baseline: snap.file } : {}) },
   });
   // 3.3.1: every step after the merge commit runs in a fresh node process from the merged files (the modules this
   // process loaded are the old release's).

@@ -1,0 +1,32 @@
+--- a/harness/engine-worktree.mjs
++++ b/harness/engine-worktree.mjs
+@@ -12,8 +12,9 @@
+  */
+ import fs from 'node:fs';
+ import path from 'node:path';
+-import { spawn, spawnSync } from 'node:child_process';
++import { spawnSync } from 'node:child_process';
+ import { slash as fwd } from './helpers.mjs';
++import { compressCopy } from './copy-compress.mjs';
+ import { SPARSE_ON, finishCopy, fullLight, lightState, prepareLight, reapplyLight } from './engine-light.mjs';
+ 
+ export { lightLine, lightFlags, readCopy, widenLight, addArgs } from './engine-light.mjs';
+@@ -161,18 +162,3 @@
+   if (sparseState(dir).sparse) run(dir, ['sparse-checkout', 'reapply']);
+   else reapplyLight(dir, { run });
+ }
+-/**
+- * LOCAL PATCH (Patch 12-11, H-28, for Fable): engines.<x>.sparse.compress = ["tools/rules-port", ...] folders are
+- * NTFS/WOF-compressed (compact /exe:lzx) in the background right after a work copy is checked out. Reads are transparent,
+- * git sees no change (same content, size and mtime), and a file a builder rewrites just becomes uncompressed again.
+- * Measured 12-11: tools/rules-port 1.71 GB -> 179 MB (9.6:1) in 32 s per copy. Windows only; a no-op elsewhere or unset.
+- */
+-export function compressCopy(dir, cfg, { platform = process.platform, launch = spawn } = {}) {
+-  const want = Array.isArray(cfg?.sparse?.compress) ? cfg.sparse.compress.map((p) => String(p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')).filter((p) => p && !p.split('/').includes('..')) : [];
+-  if (platform !== 'win32' || !want.length) return null;
+-  const folders = want.map((p) => path.join(dir, p)).filter((d) => fs.existsSync(d));
+-  for (const d of folders) {
+-    try { const c = launch('compact.exe', ['/c', `/s:${d}`, '/i', '/q', '/exe:lzx'], { detached: true, stdio: 'ignore', windowsHide: true }); c.on?.('error', () => {}); c.unref?.(); } catch { /* best effort */ }
+-  }
+-  return folders.length ? { folders: folders.map(fwd), how: 'compact /exe:lzx (background)' } : null;
+-}
