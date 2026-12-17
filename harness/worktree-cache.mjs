@@ -6,12 +6,14 @@
  *   pruneOrphanCaches  removes those folders; a link to a shared cache is never followed or removed
  * studio/game.json worktreeCache: { sharedPaths: [], pruneGlobs: [], activeLockFile }. false or enabled:false: all off.
  * The owner file holds a PID (plain number or { "pid": n }); no file or a dead PID means the copy has no live owner.
+ * An engine gate's folder (engines.<x>.cwd / gateWorktree / gates) keeps its own cache: never seeded, never pruned.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson } from './fsafe.mjs';
 import { bytesUnder, nameGlobRe } from './helpers.mjs';
 import { recordAlive } from './proc-identity.mjs';
+import { gateFolders } from './gate-admit.mjs';
 
 const say = (log, m) => { try { (log || (() => {}))(m); } catch { /* a log line only */ } };
 const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
@@ -44,6 +46,11 @@ export function seedWorktreeCache({ root, worktree, cfg, log, deps = {} } = {}) 
   if (!c) return out;
   const fsx = { symlinkSync: fs.symlinkSync, cpSync: fs.cpSync, platform: process.platform, ...deps };
   const rootReal = real(root); const wtReal = real(worktree);
+  if (isGate(root, worktree, deps)) {
+    for (const e of c.sharedPaths) out.skipped.push({ path: e.path, why: 'an engine gate keeps its own cache' });
+    say(log, `worktree cache: ${worktree} is an engine gate's folder: not seeded (each gate keeps its own cache)`);
+    return out;
+  }
   for (const e of c.sharedPaths) {
     const skip = (why) => { out.skipped.push({ path: e.path, why }); say(log, `worktree cache: ${e.path} skipped (${why})`); };
     const source = path.resolve(root, e.from); const link = path.resolve(worktree, e.path);
@@ -69,6 +76,12 @@ export function seedWorktreeCache({ root, worktree, cfg, log, deps = {} } = {}) 
     } catch (err) { skip(`could not ${e.mode}: ${String(err?.code || err?.message || err).slice(0, 80)}`); }
   }
   return out;
+}
+
+/** Is dir a configured engine gate's folder (deps.gates: the folders, for tests)? */
+function isGate(root, dir, deps = {}) {
+  const r = real(dir);
+  return (deps.gates || gateFolders(root)).some((g) => real(g) === r);
 }
 
 /** Real (non-link) paths under base matching a relative glob, one segment at a time; links are never entered or listed. */
@@ -123,6 +136,7 @@ export async function orphanCaches({ root, cfg, worktrees, now = Date.now(), dep
   const alive = deps.alive || recordAlive;
   const out = [];
   for (const wt of worktrees || await knownWorktrees(root)) {
+    if (isGate(root, wt, deps)) continue;
     const why = fs.existsSync(wt) ? ownerGone(wt, c.activeLockFile, alive) : 'work copy is gone';
     if (!why) continue;
     for (const pat of c.pruneGlobs) {

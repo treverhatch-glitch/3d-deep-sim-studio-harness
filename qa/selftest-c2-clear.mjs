@@ -53,11 +53,12 @@ export async function selftestC2Clear({ dir, report, tmpRoot }) {
   const held = tp.readState(dir, 'unity').hold;
   report('C2 H4-2: three ticks after the clear do not recreate the hold', ticks.every((r) => r.go === true) && held === null, `go ${JSON.stringify(ticks.map((r) => r.go))}, hold ${JSON.stringify(held)}, checks run ${calls.length}`);
 
-  // H4-3: a new red after the clear (a new tip, checked and red again) holds
+  // H4-3: a new red after the clear (a new tip, checked and red again) holds. The red is there before the stack too (the
+  // stand-in is red at every commit), so it is pinned outside the landings: no lane is reverted, a person decides.
   git(repo, '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '--no-verify', '-q', '-m', 'C2 new tip');
   const r3 = await tick(redLand);
   const h3 = tp.readState(dir, 'unity').hold;
-  report('C2 H4-3: a new red recorded after the clear holds again', r3.go === false && h3 !== null && h3.kind === 'nobisect', `go ${r3.go}, hold ${JSON.stringify(h3)}`);
+  report('C2 H4-3: a new red recorded after the clear holds again', r3.go === false && h3 !== null && h3.kind === 'pinned-outside', `go ${r3.go}, hold ${JSON.stringify(h3)}`);
 
   // H5c-1: the pure function on two session ends (1.50, 2.50 USD) and two done tasks (sizes 3, 5)
   const dayStart = Date.parse('2026-12-15T00:00:00Z');

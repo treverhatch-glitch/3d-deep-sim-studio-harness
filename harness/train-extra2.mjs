@@ -7,7 +7,8 @@
  */
 import { settleRulesOwed } from './rules-skip.mjs';
 import { fullRulesRun } from './engine-rules.mjs';
-import { compileKeyNow, noteCompileKey, skipCompileHint } from './compile-reuse.mjs';
+import { compileKeyFor, compileReuse, compileReuseOf, noteCompileKey, skipCompileHint } from './compile-reuse.mjs';
+import { signal as emitSignal } from './signals.mjs';
 import { culpritFacts } from './culprit-facts.mjs';
 import { preVerifyLane } from './pre-verify.mjs';
 import { autoPlaySelection } from './play-auto.mjs';
@@ -16,6 +17,7 @@ import { noteCompiled, crowdedSay } from './queue-compile.mjs';
 
 export { withRulesSkip } from './rules-skip.mjs';
 export { shapePick } from './batch-shape.mjs';
+export { laneRank, loneWindow, leftOutHolder, staleStep, testParts, rankReady } from './train-qw.mjs';
 
 /**
  * A red's owners carry `capped` and, read on first use only (git reads per lane), `facts` for the instant culprit
@@ -46,30 +48,57 @@ export const playVia = (dir, call) => call((o) => playPick({ ...o, dir }));
 
 /**
  * The run hints of the cost modules: run.playTier for a Play selection with a tier, and run.skipCompile when `built`
- * ({ tree, command }: the land run's tree and land command) compiled green with this version and defines and the land
- * script echoes run.skipCompile. {} when neither applies.
+ * ({ tree, command }: the land run's tree and land command) compiled green under the same key (tree, engine version,
+ * defines) and the land script echoes run.skipCompile. {} when neither applies. A key part that cannot be read is
+ * signal compile_key_error; a green under the key is signal compile_key_hit (sent says whether the hint went).
  */
 export function costHints(px, play = null, built = null) {
-  const { root, engine, repo, s } = px;
+  const { s } = px;
   const h = {};
-  try { Object.assign(h, tierRunHint(play, s.cfg)); } catch { /* no tier hint */ }
-  if (built?.tree) {
-    try {
-      const key = compileKeyNow({ root, engine, repo, tree: built.tree, cfg: s.cfg });
-      Object.assign(h, skipCompileHint({ root, engine, cfg: s.cfg, tree: built.tree, command: built.command, ...key }).hints);
-    } catch { /* the land run compiles */ }
+  try { Object.assign(h, tierRunHint(play, s.cfg)); } catch (e) {
+    process.stderr.write(`[train-extra] no tier hint: ${e?.message || e}\n`);
   }
+  if (built?.tree && compileReuseOf(s.cfg).on) Object.assign(h, skipHintOf(px, built));
   return h;
 }
 
-/** A compile-first green: queue-compile's record, then its key (engine version and defines) for the land run's skip. */
+/** run.skipCompile for the land run of built.tree, or {}: an unreadable key and a found green are signalled. */
+function skipHintOf(px, built) {
+  const { root, engine, repo, s } = px;
+  const say = px.deps?.signal || emitSignal;
+  const k = compileKeyFor({ root, engine, repo, tree: built.tree, cfg: s.cfg });
+  if (!k.ok) {
+    say('compile_key_error', { engine, tree: built.tree, missing: k.missing, why: k.why, at: 'land-run' }, { agent: 'unity-train' });
+    return {};
+  }
+  const g = compileReuse({ root, engine, tree: built.tree, version: k.version, defines: k.defines, command: built.command,
+    maxAgeH: compileReuseOf(s.cfg).maxAgeH });
+  if (!g) return {};
+  const r = skipCompileHint({ root, engine, cfg: s.cfg, tree: built.tree, command: built.command, version: k.version, defines: k.defines });
+  const sent = r.hints.skipCompile === true;
+  const savedFrom = /^train /.test(g.by || '') ? 'compile-check' : 'recorded-compile';
+  say('compile_key_hit', { engine, tree: built.tree, key: k.key, savedFrom, by: g.by || null, sent, why: r.why }, { agent: 'unity-train' });
+  return r.hints;
+}
+
+/**
+ * A compile-first green: queue-compile's record, then its key (tree, engine version, defines) so the land run of the same
+ * tree (this train's, or a restart's) skips its compile. A key part that cannot be read is signal compile_key_error and
+ * no key is written: the land run compiles.
+ */
 export function compiledKeyed(px, o) {
   const { root, engine, repo, s } = px;
   noteCompiled(root, engine, o);
-  try {
-    noteCompileKey(root, engine, { tree: o.tree, command: o.command, ...compileKeyNow({ root, engine, repo, tree: o.tree, cfg: s.cfg }),
-      by: o.by });
-  } catch { /* the next land run compiles */ }
+  if (!compileReuseOf(s.cfg).on) return;
+  const k = compileKeyFor({ root, engine, repo, tree: o.tree, cfg: s.cfg });
+  if (!k.ok) {
+    (px.deps?.signal || emitSignal)('compile_key_error', { engine, tree: o.tree, missing: k.missing, why: k.why, at: 'compile-check' },
+      { agent: 'unity-train' });
+    return;
+  }
+  if (!noteCompileKey(root, engine, { tree: o.tree, command: o.command, version: k.version, defines: k.defines, by: o.by })) {
+    process.stderr.write(`[train-extra] ${engine}: the compile key of ${String(o.tree).slice(0, 10)} was not kept\n`);
+  }
 }
 
 /** The periodic full rules run (deps.fullRulesRun or fullRulesRun); its result settles the ignore-only debt first. */

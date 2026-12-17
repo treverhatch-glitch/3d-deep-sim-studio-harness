@@ -21,6 +21,9 @@ import { readJson } from './fsafe.mjs';
 import { endNotAFailure } from './busy.mjs';
 import { isOff, num, tsMs as ts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
+import { sizeClass, tierSettings, pickTieredModel } from './task-tier.mjs';
+
+export { sizeClass };
 
 export const MODELS_REL = 'studio/models.json';
 export const ROUTING_DIR = () => path.join(STUDIO_STATE_DIR, 'routing');
@@ -76,7 +79,8 @@ export function readModels({ root = REPO_ROOT } = {}) {
     if (own.protectedHours !== undefined) d.protectedHours = num(own.protectedHours, d.protectedHours);
   }
   for (const list of [...Object.values(d.routes), ...Object.values(d.escalate)]) for (const p of list) if (!d.pools[p]) errors.push(`a route names pool "${p}", which isn't in pools`);
-  return { ...d, file: own ? MODELS_REL : null, errors: [...new Set(errors)] };
+  const tiers = tierSettings(readJson(path.join(root, 'studio', 'game.json'), {}) || {}, d.pools);
+  return { ...d, tiers, file: own ? MODELS_REL : null, errors: [...new Set(errors)] };
 }
 
 /** { on, why }: STUDIO_MODEL_ROUTING on|off|auto (auto: on with studio/models.json or agy enrolled). */
@@ -98,14 +102,6 @@ export function poolOf(model, cfg) {
   return null;
 }
 export const isGeminiPool = (name, cfg) => cfg.pools?.[name]?.tool === 'agy' || /^gemini/i.test(String(cfg.pools?.[name]?.model || ''));
-
-/** small | normal | hard from a task's size (1-2, 3, 4-5) or, with none, its type (chore/docs/test small). */
-export function sizeClass(meta = {}, type = '', { chainBreaker = false } = {}) {
-  if (chainBreaker) return 'hard';
-  const s = Number(meta?.size);
-  if (Number.isFinite(s) && s > 0) return s <= 2 ? 'small' : s >= 4 ? 'hard' : 'normal';
-  return ['chore', 'docs', 'test'].includes(String(type || '').toLowerCase()) ? 'small' : 'normal';
-}
 
 /** Observed use per pool: { sessions5h, sessionsDay, tokens5h, tokensDay, estimated } from the events. */
 export function poolUse(cfg, events, now = Date.now()) {
@@ -294,7 +290,14 @@ export function pickPool(ctx, { cfg, state = {}, rates = {}, recentProt = {} }) 
   if (ctx.startedOn?.model && ctx.startedOn.tool !== 'vertex' && !failed && !(ctx.protectedHeavy && stickyPool && recentProt[stickyPool]) && !(stickyPool && state[stickyPool]?.out)) return { pool: poolOf(ctx.startedOn.model, cfg), tool: ctx.startedOn.tool || null, model: ctx.startedOn.model, size, why: `it already started on ${ctx.startedOn.model}: it keeps that model until it lands or fails`, skipped: [] };
   const geminiFailed = failed > 0 && ctx.lastFailedPool && isGeminiPool(ctx.lastFailedPool, cfg);
   const listName = failed >= 2 || (failed > 0 && !geminiFailed) ? 'twice' : failed > 0 ? size : null;
-  const chain = (listName ? cfg.escalate?.[listName] : cfg.routes?.[size]) || [];
+  const listed = (listName ? cfg.escalate?.[listName] : cfg.routes?.[size]) || [];
+  // U-1217n: on a first try whose list starts on a Claude pool, the task's tier picks the head (task-tier.mjs) and the
+  // rest stays as the fallback. A list that starts on another tool's pool, and every escalation list, stays as listed.
+  const tiered = cfg.tiers?.on && !listName && cfg.pools?.[listed[0]]?.tool === 'claude';
+  const tp = tiered ? pickTieredModel({ tier: size, attempt: failed + 1, map: cfg.tiers.map }) : null;
+  const tierPool = tp?.model ? poolOf(tp.model, cfg) : null;
+  const chain = tierPool ? [tierPool, ...listed.filter((p) => p !== tierPool)] : listed;
+  const tierPick = tierPool ? { tier: size, attempt: failed + 1, model: tp.model, reason: tp.reason, pool: tierPool } : undefined;
   const head = listName ? (failed >= 2 ? `${failed} red rounds: Claude, strongest first` : geminiFailed ? `a Gemini failure (${ctx.lastFailedPool}): escalated to Claude` : `a red round on ${ctx.lastFailedPool || 'its last model'}: the strongest model`) : `${ctx.chainBreaker ? 'a chain-breaker' : `${size} task`}`;
   const skipped = [];
   const near = [];
@@ -307,7 +310,9 @@ export function pickPool(ctx, { cfg, state = {}, rates = {}, recentProt = {} }) 
     if (rates[p]?.[size]?.dropped) { const r = rates[p][size]; skipped.push({ pool: p, why: `it landed ${r.landed} of its last ${r.n} ${size} tasks (under ${Math.round(num(cfg.success?.floor, 0.34) * 100)}%)` }); dropped.push(p); continue; }
     if (st.near) { skipped.push({ pool: p, why: `near its limit: ${st.why}` }); near.push(p); continue; }
     const fell = skipped.length ? `; skipped ${skipped.map((s) => `${s.pool} (${s.why})`).join(', ')}` : '';
-    return { pool: p, tool: st.tool, model: st.model, size, why: `${head} -> ${p} (${st.model} on ${st.tool})${fell}`, skipped };
+    const tierSaid = tierPick ? ` (tier ${size}: ${tp.reason})` : '';
+    return { pool: p, tool: st.tool, model: st.model, size, why: `${head}${tierSaid} -> ${p} (${st.model} on ${st.tool})${fell}`, skipped,
+      ...(tierPick && p === tierPool ? { tierPick } : {}) };
   }
   // Nothing fit: the least-used pool that is only near its limit, else one dropped for this size, else the default.
   const pick = near.sort((a, b) => (state[a].usedPct || 0) - (state[b].usedPct || 0))[0] || dropped[0] || null;

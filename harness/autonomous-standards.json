@@ -447,6 +447,268 @@
       "lastVerifiedAt": null,
       "evidence": "selftest:w6-culprit",
       "gap": "the detached group check is not started by the train or the hand-in yet"
+    },
+    {
+      "id": "AS-45",
+      "name": "a chain-breaker in a train holds only its own waiters; lane-less tasks are parked",
+      "triggerEvent": "line.pass",
+      "codeLocation": "harness/dispatch-guard.mjs#planGuard",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-dispatch"
+    },
+    {
+      "id": "AS-46",
+      "name": "a task added without a lane gets one from its paths, its test or its system",
+      "triggerEvent": "signal.auto_lane_resolved",
+      "codeLocation": "harness/auto-lane.mjs#autoLaneAtAdd",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-dispatch"
+    },
+    {
+      "id": "AS-47",
+      "name": "no session starts on a task queued for or riding in a train",
+      "triggerEvent": "signal.refused_already_queued",
+      "codeLocation": "harness/dispatch-guard.mjs#queuedRefusal",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-dispatch"
+    },
+    {
+      "id": "AS-48",
+      "name": "a restart that only removes lanes keeps the parent's green rules parts",
+      "triggerEvent": "signal.restart_reuse",
+      "codeLocation": "harness/restart-reuse.mjs#computeReusableParts",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-reuse"
+    },
+    {
+      "id": "AS-49",
+      "name": "a tree that compiled green is not compiled again by its land run",
+      "triggerEvent": "signal.compile_key_hit",
+      "codeLocation": "harness/compile-reuse.mjs#compileKeyFor",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-reuse"
+    },
+    {
+      "id": "AS-50",
+      "name": "the train's batch is picked by priority and unblocked work before wait",
+      "triggerEvent": "signal.priority_pick",
+      "codeLocation": "harness/batch-shape.mjs#compareTrainCandidates",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-wired-m2"
+    },
+    {
+      "id": "AS-51",
+      "name": "a lane the narrowing leaves out is held before any restart",
+      "triggerEvent": "signal.left_out_held",
+      "codeLocation": "harness/train-hold.mjs#holdLeftOut",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-wired-m2"
+    },
+    {
+      "id": "AS-52",
+      "name": "a decision window that runs out holds the one lane tied to the red by its files",
+      "triggerEvent": "signal.lone_overlap_held",
+      "codeLocation": "harness/lone-overlap.mjs#loneOverlapHold",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-wired-m2"
+    },
+    {
+      "id": "AS-53",
+      "name": "a lane queued over a day is merged with the target and compile-checked before boarding",
+      "triggerEvent": "signal.stale_lane_rebased",
+      "codeLocation": "harness/stale-lane.mjs#runStaleLane",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-wired-m2"
+    },
+    {
+      "id": "AS-54",
+      "name": "a priority train goes ahead of a due post-land check, at most once in a row",
+      "triggerEvent": "signal.post_land_preempted",
+      "codeLocation": "harness/post-land-schedule.mjs#preemptGate",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-postsched"
+    },
+    {
+      "id": "AS-55",
+      "name": "every post-land red is pinned to one unit, also around a landing that cannot be split",
+      "triggerEvent": "signal.bisect_unit_pinned",
+      "codeLocation": "harness/bisect-units.mjs#bisectPlan",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-postland"
+    },
+    {
+      "id": "AS-56",
+      "name": "the unverified stack's size follows the post-land ladder",
+      "triggerEvent": "signal.ladder_step",
+      "codeLocation": "harness/post-land-ladder.mjs#ladderStep",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-postland"
+    },
+    {
+      "id": "AS-57",
+      "name": "build and tour run after a red post-land check too",
+      "triggerEvent": "train.post_land",
+      "codeLocation": "harness/post-land-schedule.mjs#redBuildAndTour",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-postsched"
+    },
+    {
+      "id": "AS-58",
+      "name": "the RAM trace is written after each land run",
+      "triggerEvent": "signal.ram_trace_written",
+      "codeLocation": "harness/ram-trace.mjs#ramLinesOf",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-ram"
+    },
+    {
+      "id": "AS-59",
+      "name": "the train holds the reserve of its running stage; no new session without headroom beside it",
+      "triggerEvent": "signal.stage_reserve_gb",
+      "codeLocation": "harness/stage-reserve.mjs#guardLaunch",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-ram"
+    },
+    {
+      "id": "AS-60",
+      "name": "the second gate is admitted only on measured RAM and commit headroom",
+      "triggerEvent": "signal.gate2_idle_reason",
+      "codeLocation": "harness/gate-admit.mjs#gate2Admit",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-ram"
+    },
+    {
+      "id": "AS-61",
+      "name": "the second gate runs the post-land check or a media job beside a train",
+      "triggerEvent": "signal.gate2_idle_reason",
+      "codeLocation": "harness/gate-admit.mjs#gate2Pick",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-ram",
+      "gap": "the use order is a picker only: nothing schedules a post-land check or a media job onto gate 2 yet"
+    },
+    {
+      "id": "AS-62",
+      "name": "heavy one-off jobs run inside the program behind land runs",
+      "triggerEvent": "signal.media_job_queued",
+      "codeLocation": "harness/job-queue.mjs#jobsTick",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-jobs"
+    },
+    {
+      "id": "AS-63",
+      "name": "the newest runnable build is always kept",
+      "triggerEvent": "train.post_land",
+      "codeLocation": "harness/build-marks.mjs#newestRunnable",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-jobs"
+    },
+    {
+      "id": "AS-64",
+      "name": "a session's model follows the task's tier",
+      "triggerEvent": "signal.tier_model_picked",
+      "codeLocation": "harness/task-tier.mjs#pickTieredModel",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-routing"
+    },
+    {
+      "id": "AS-65",
+      "name": "the daemon tick writes the stats logbook",
+      "triggerEvent": "signal.stats_tick_rows",
+      "codeLocation": "harness/stats/tick.mjs#statsTick",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-wired-m6"
+    },
+    {
+      "id": "AS-66",
+      "name": "a red rules part gets a verdict with its test names, also before a batch timeout",
+      "triggerEvent": "signal.rules_red_verdict",
+      "codeLocation": "harness/rules-red-verdict.mjs#classifyRedRulesPart",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-wired-m6"
+    },
+    {
+      "id": "AS-67",
+      "name": "a red from a cancelled run is never an infra red",
+      "triggerEvent": "signal.train_cancelled",
+      "codeLocation": "harness/infra-red.mjs#partCategory",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-truth"
+    },
+    {
+      "id": "AS-68",
+      "name": "an automatic-start OFF does not outlive its reason",
+      "triggerEvent": "signal.auto_start_expired",
+      "codeLocation": "harness/auto-off-expiry.mjs#expireAutoOff",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-wired-m6"
+    },
+    {
+      "id": "AS-69",
+      "name": "an upgrade names the local edits it keeps and stops before overwriting one",
+      "triggerEvent": "upgrade.merged",
+      "codeLocation": "harness/upgrade-local-edits.mjs#localEdits",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-upgrade"
+    },
+    {
+      "id": "AS-70",
+      "name": "a restart keeps green land-run parts and Play results",
+      "triggerEvent": "signal.restart_reuse",
+      "codeLocation": "harness/restart-reuse.mjs#computeReusableParts",
+      "contractVersion": 1,
+      "status": "P0_gap",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-reuse",
+      "gap": "the harness has no per-part land results and the land script takes no keep-parts hint: only rules parts are carried"
     }
   ]
 }

@@ -16,7 +16,13 @@ import { tierOf, escalationFor } from './model-tiers.mjs';
 import { readPolicy } from './policy-rules.mjs';
 import { tsMs as ts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
-import { refineRoute, readModelScores, scoreLines } from './model-score.mjs';
+import { refineRoute, readModelScores, scoreLines, pickModel, bucketKey, dataDrivenOn } from './model-score.mjs';
+import path from 'node:path';
+import { STUDIO_STATE_DIR } from './event.mjs';
+import { readJson } from './fsafe.mjs';
+import { readModels } from './model-pools.mjs';
+import { tierSettings, tierRoute, refineWithinTier, noteTierStart } from './task-tier.mjs';
+import { modelFitsTool } from './task-tune.mjs';
 
 export const TIER_ORDER = ['cheap', 'mid', 'top'];
 export const HOLDOUT_NOTE = 'off (0): the owner deferred it until API credit is available, so cheap-first is not compared with the default tier on the same kind of task';
@@ -91,17 +97,53 @@ export function routeFor(task, { policy, events = readRecentEvents(20000), env =
 
 /**
  * The launcher's call (harness/agent.mjs startAgent, only when no --model was given): the route, or null. Never throws.
- * task: { id, type, track, role }.
+ * task: { id, type, track, role, tool? }. A cheap-first match of the policy goes first; else the task's tier (U-1217n,
+ * task-tier.mjs) with its tier_model_picked signal. deps (tests): { policy, game, pools, routeRoles, lineStatus, signal }.
  */
-export function launchRoute(task, { events = null, env = process.env, root = undefined } = {}) {
+export function launchRoute(task, { events = null, env = process.env, root = undefined, deps = {} } = {}) {
   try {
-    const policy = readPolicy(root ? { root } : {});
-    if (!policy.counts || !policy.effective?.routing?.cheapFirst?.length) return null;
+    const policy = deps.policy || readPolicy(root ? { root } : {});
     const evs = events || readRecentEvents(20000);
     let scores = null;
-    try { scores = readModelScores(root || REPO_ROOT, { events: evs }); } catch { /* unproven: today's route */ }
-    return routeFor(task, { policy, events: evs, env, scores });
-  } catch { return null; }
+    try { scores = deps.scores !== undefined ? deps.scores : readModelScores(root || REPO_ROOT, { events: evs }); } catch (err) {
+      console.error(`[routing] model scores unreadable (${err.message}): the route stays unrefined`);
+    }
+    const listed = policy.counts && policy.effective?.routing?.cheapFirst?.length;
+    const cheap = listed ? routeFor(task, { policy, events: evs, env, scores }) : null;
+    if (cheap && cheap.arm !== 'none') return cheap;
+    const tr = tierLaunch(task, { policy, events: evs, root: root || REPO_ROOT, scores, deps });
+    return tr || cheap;
+  } catch (err) {
+    console.error(`[routing] no route for ${task?.id || 'a task'} (${err.message}): the launcher's default model`);
+    return null;
+  }
+}
+
+/** The tier route at launch (task-tier.mjs tierRoute) with its signal, or null when the tier does not apply. */
+function tierLaunch(task, { policy, events, root, scores, deps }) {
+  const cfg = deps.pools ? { pools: deps.pools, routeRoles: deps.routeRoles || ['builder', 'engine-porter'] } : readModels({ root });
+  const game = deps.game || readJson(path.join(root, 'studio', 'game.json'), {}) || {};
+  const settings = tierSettings(game, cfg.pools);
+  const meta = events.filter((e) => e.type === 'task.added' && e.task === task.id).pop()?.meta || {};
+  const ls = deps.lineStatus !== undefined ? deps.lineStatus : lineStatusNow();
+  const chainBreaker = (ls?.chainBreakers || []).some((c) => c.task === task.id);
+  const failed = escalationFor(task.id, { events, env: {} })?.failed || 0;
+  const candidates = [...Object.values(cfg.pools || {}).map((p) => p?.model).filter(Boolean), ...(routingPolicy(policy).models || [])];
+  const engine = (String(task.track || meta.track || '').match(/^engine:(.+)$/) || [])[1] || scores?.engine || null;
+  const pick = (models) => pickModel({ bucket: bucketKey(null, engine), scores, policy: models, routine: true });
+  const refine = scores && dataDrivenOn(policy) ? (r) => refineWithinTier(r, { candidates, pick: (m) => pick(m) }) : null;
+  const r = tierRoute({ ...task, meta }, { chainBreaker, failed, settings, routeRoles: cfg.routeRoles || [], fits: modelFitsTool, refine });
+  if (r.skip) return null;
+  noteTierStart({ ...r, chainBreaker }, { meta, signal: deps.signal });
+  return r;
+}
+
+/** The Line Producer's last status (its chain-breakers), or null; an unreadable one is said. */
+function lineStatusNow() {
+  try { return readJson(path.join(STUDIO_STATE_DIR, 'line', 'status.json'), null); } catch (err) {
+    console.error(`[routing] the line status is unreadable (${err.message}): no chain-breaker is known`);
+    return null;
+  }
 }
 
 /**

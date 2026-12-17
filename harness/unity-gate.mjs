@@ -34,6 +34,7 @@ import { compilerLines } from './engine-compile.mjs';
 import { landKind, landScope, runSample, runNumbers, numbersText, readRun } from './run-cost.mjs';
 import { stageHeadroom } from './machine.mjs';
 import { sayWatchGap } from './watch-gap.mjs';
+import { ramLinesOf } from './ram-trace.mjs';
 
 export const UNITY_EXIT = { 0: 'pass', 1: 'red', 2: 'conflict', 3: 'refused', 4: 'error' };
 const WORDS = {
@@ -112,8 +113,7 @@ export const emptyWhy = (target) => `empty lane: nothing to land (its tree adds 
 
 /** 2.99 (b): an agent's own land run of `branch`: emptyWhy when its lane adds nothing over the target (as the queue door tests it), else ''. */
 async function emptyLaneWhy(root, engine, task, branch) {
-  const ut = await import('./unity-train.mjs');
-  const s = ut.unityTrainSettings(root, engine);
+  const ut = await import('./unity-train.mjs'); const s = ut.unityTrainSettings(root, engine);
   const rev = (b) => (s.error ? '' : gitOut(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${b}^{commit}`));
   const head = rev(branch);
   if (!head) return '';
@@ -543,7 +543,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 3.20: a run told STUDIO_QUARANTINE says it left those tests out: "[quarantine] honoured", or "quarantine": true in its report.
   if (!only) echoOf(hroot, engine, text);
   const { quarantineAck, quarantineWhy } = quarantineOf(env, text, stageFile);
-  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...(ram ? { ram } : {}), ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(speed ? { speed } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(stormHit ? { storm: stormHit } : earlyHit ? { early: earlyHit } : hung ? { hung: { test: hung.test || null, rule: hung.rule, minutes: hung.minutes } } : {}), ...(failures.length ? { failures } : {}), ...(Object.keys(fp).length ? { failurePaths: fp } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
+  return finish({ ...m, ok: m.status === 'pass', code: r.status, ...ramLinesOf(text), ...(ram ? { ram } : {}), ...(timedOut ? { timedOut: true } : {}), ...(measured ? { measured } : {}), ...(probeAck ? { probeAck: true } : {}), ...(quarantineAck ? { quarantineAck: true } : {}), ...(quarantineWhy ? { quarantineWhy } : {}), ...(speed ? { speed } : {}), ...(timeouts.length ? { timeouts } : {}), ...(infra ? { infra } : {}), ...(stormHit ? { storm: stormHit } : earlyHit ? { early: earlyHit } : hung ? { hung: { test: hung.test || null, rule: hung.rule, minutes: hung.minutes } } : {}), ...(failures.length ? { failures } : {}), ...(Object.keys(fp).length ? { failurePaths: fp } : {}), ...(errorFiles.length ? { errorFiles, errorLines } : {}), ...(stages.length ? { stages } : {}), log: path.relative(REPO_ROOT, out).split(path.sep).join('/'), ...(m.status === 'pass' ? {} : { tail }) });
 
   function finish(res) {
     const full = { ...res, engine, ms: Date.now() - t0, ...(ranAt ? { waitMs: ranAt - t0 } : {}), ...(task ? { task } : {}), ...(br ? { branch: br } : {}), ...(many ? { branches: many } : {}), at: new Date().toISOString() };

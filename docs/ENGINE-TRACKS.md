@@ -1036,3 +1036,38 @@ is lifted (that tree, part or shard runs again; the log says "its kept green was
 quarantine, now lifted"). The rules check judges a red as the land run does: a quarantined name is never counted against
 a lane, and a red only on quarantined names counts green only with `quarantineTrustNames`. `STUDIO_QUARANTINE*` still
 goes to the land script.
+
+## Dispatch, restarts, post-land and memory (the 2026-12 quick wins)
+
+Each of these is on by default; the key named turns it off. Every one writes a named signal (harness/signals.mjs: one
+`signal.<name>` line in `.studio/events.jsonl`, its facts under `meta`).
+
+- **Dispatch** (`dispatch.*` at the top of `studio/game.json`). A chain-breaker that sits in a train holds only the
+  tasks that wait on it (`chainScoped`). `task add` derives a lane from file paths, from a test name or from the
+  system's folder (`autoLane`); a lane-less ready task is parked from dispatch (`parkLaneless`). No session starts on a
+  task that is queued for or riding in a train unless the train handed it back (`refuseQueued`). No new session starts
+  beside a live land run without measured headroom for it (`headroomGuard`).
+- **Restarts** (`engines.<x>.restartReuse`). A restart that only removes lanes keeps the parent batch's green rules
+  parts whose read sets miss the removed lanes' files. A part with no read set runs again; an added or changed lane
+  turns the reuse off. Land-run parts and Play results are not carried: the harness has no per-part land results.
+- **One compile per tree** (`engines.<x>.compileReuse`, `compileReuse.versionFile`). The key is the tree, the engine
+  version read from `versionFile` and the defines; without a version nothing is reused and `compile_key_error` says so.
+- **The batch** (`batchPriority`, `leftOutHold`, `loneOverlapHold`, `staleLaneHours`). Candidates rank by priority, then
+  by the tasks they unblock, then by wait. A lane a narrowing leaves out is held. A decision window that runs out with
+  one lane tied to the failing tests by its files holds that lane. A lane queued longer than `staleLaneHours` (24) is
+  merged with the target in its own folder and compile-checked before it boards.
+- **Post-land** (`twoPhase.*`). `maxUnverified` (1 to 20) is the start of the ladder (`ladder`: green +2, a pinned red
+  0, an unpinned or missed red -2, infra 0, cap 20, floor 2; `npm run task -- train ladder` shows it and takes
+  `--missed "<what>" --by <name>`). A landing whose lanes cannot be told apart is one unit of the bisect; a red that
+  is also red before the stack is pinned outside it (`baseCheck`). A lane of priority P0 or P1, or with a tag in
+  `preemptTags`, lets its train go ahead of a due check, `maxPreempt` (1) times in a row (`preempt`). The build and the
+  tour run after a red check too (`buildOnRed`).
+- **Memory** (`ramTrace`, `reserve.perStage`, `reserve.fallbackGb`, `gate2`). The RAM trace is written after each land
+  run. The train holds the reserve of its running stage; only a marked narrowing holds less. A second gate
+  (`engines.<x>.gates`) is admitted only when measured free RAM and, on Windows, commit headroom cover a second
+  editor plus a floor; the figures are read again just before it starts.
+- **Jobs** (`jobs.<kind>` = `{ cmd, needGb, timeoutMin }`). `npm run job -- <kind>` queues a one-off heavy run; the
+  daemon starts it detached, behind land runs, under the same lock and headroom rule. `npm run job -- list` and
+  `npm run job -- cancel <id>`.
+- **Automatic start** (`autoOffMaxHours`, 24). `npm run task -- train auto off --engine <x> --by <name>` ends when the
+  task its reason names is done, or after the maximum, unless it was given `--keep`; `--until-task <id>` names the task.

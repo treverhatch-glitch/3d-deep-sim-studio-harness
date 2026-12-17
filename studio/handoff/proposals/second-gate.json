@@ -1,0 +1,17 @@
+{
+  "changes": [
+    {
+      "file": "studio/game.json",
+      "set": {
+        "engines.unity.gates": [
+          {
+            "land": "powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/HatchTag/hatchfield-unity-gate-2/tools/land/land-unity.ps1 -Branch {branch} -EditTests auto -TrustRulesCheck",
+            "cwd": "C:/Users/HatchTag/hatchfield-unity-gate-2",
+            "gateWorktree": "C:/Users/HatchTag/hatchfield-unity-gate-2"
+          }
+        ]
+      }
+    }
+  ],
+  "why": "N10 (owner decision #3, 17 Dec 16:43 ICT: 'put it in, we use it or not thats different'): the second Unity gate at ~/hatchfield-unity-gate-2, a worktree of unity/main with its own Library. Its land command is gate 1's (studio/game.json engines.unity.land) with the folder changed. Gate 2 is admitted only when measured free RAM and Windows commit headroom each cover a second editor (its p90 from .studio/engine/unity-ram-trace.json, default 10 GB) plus a 4 GB floor (harness/gate-admit.mjs); otherwise it stays idle and logs gate2_idle_reason. Apply only after the gate-2 worktree exists on the PC and the admission is wired (gate2Now into parallelNow/landAheadUse, gate2Recheck into runGateChild)."
+}

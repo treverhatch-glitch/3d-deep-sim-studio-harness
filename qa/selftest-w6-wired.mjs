@@ -65,18 +65,33 @@ export async function selftest({ dir, report, tmpRoot }) {
   {
     const S = path.join(T, 'compile');
     fs.mkdirSync(path.join(S, '.studio', 'engine'), { recursive: true });
-    const px = { root: S, engine: 'unity', repo: S, s: { cfg: {} } };
-    X.compiledKeyed(px, { tree: 'tree1', command: 'land:x', status: 'pass', tasks: ['A'], target: 'tip', by: 'train t1' });
-    const rec = JSON.parse(fs.readFileSync(path.join(S, '.studio', 'engine', 'unity-compiled.json'), 'utf8')).find((r) => r.tree === 'tree1');
-    const before = X.costHints(px, null, { tree: 'tree1', command: 'land:x' });
+    g(S, 'init', '-q', '-b', 'main'); write(S, 'ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: 6000.0.1f1\n');
+    write(S, 'b.txt', 'b\n'); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'v');
+    const tree1 = g(S, 'rev-parse', 'HEAD^{tree}').stdout.trim();
+    const cfg = { compileReuse: { versionFile: 'ProjectSettings/ProjectVersion.txt' } };
+    const px = { root: S, engine: 'unity', repo: S, s: { cfg } };
+    X.compiledKeyed(px, { tree: tree1, command: 'land:x', status: 'pass', tasks: ['A'], target: 'tip', by: 'train t1' });
+    const recs = () => JSON.parse(fs.readFileSync(path.join(S, '.studio', 'engine', 'unity-compiled.json'), 'utf8'));
+    const rec = recs().find((r) => r.tree === tree1);
+    const before = X.costHints(px, null, { tree: tree1, command: 'land:x' });
     (await H('land-contract.mjs')).recordEcho(S, 'unity', '[land-contract] honours v1: run.skipCompile\n');
-    const after = X.costHints(px, null, { tree: 'tree1', command: 'land:x' });
+    const after = X.costHints(px, null, { tree: tree1, command: 'land:x' });
     const other = X.costHints(px, null, { tree: 'tree2', command: 'land:x' });
-    const offH = X.costHints({ ...px, s: { cfg: { compileReuse: false } } }, null, { tree: 'tree1', command: 'land:x' });
+    const offH = X.costHints({ ...px, s: { cfg: { ...cfg, compileReuse: false } } }, null, { tree: tree1, command: 'land:x' });
     await guard('W6W-3: a compile-first green is keyed (version, defines); run.skipCompile goes only to an echoing script, same tree, switch on', () => [
-      rec?.status === 'pass' && rec.version === '' && rec.defines === '' && !before.skipCompile && after.skipCompile === true
+      rec?.status === 'pass' && rec.version === 'm_EditorVersion: 6000.0.1f1' && rec.defines === '' && !before.skipCompile && after.skipCompile === true
         && !other.skipCompile && !offH.skipCompile,
       JSON.stringify({ rec, before, after, other, offH })]);
+    // With no versionFile the engine version is unknown: no key is written and nothing is skipped.
+    write(S, 'c.txt', 'c\n'); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'c');
+    const tree3 = g(S, 'rev-parse', 'HEAD^{tree}').stdout.trim();
+    const bare = { ...px, s: { cfg: {} } };
+    X.compiledKeyed(bare, { tree: tree3, command: 'land:x', status: 'pass', tasks: ['A'], target: 'tip', by: 'train t2' });
+    const rec3 = recs().find((r) => r.tree === tree3);
+    const hint3 = X.costHints(bare, null, { tree: tree3, command: 'land:x' });
+    await guard('W6W-3: no compileReuse.versionFile: the record carries no key and run.skipCompile is not sent', () => [
+      rec3?.status === 'pass' && !('version' in rec3) && !('defines' in rec3) && !hint3.skipCompile,
+      JSON.stringify({ rec3, hint3 })]);
   }
 
   // ---- W6W-4: play tiers: the selection carries a tier and the hint follows it ----

@@ -19,6 +19,9 @@ import { splitEntry, entriesClash, regionFiles } from './lane-regions.mjs';
 import { parseScope, overlapHistory, firstOverlap } from './plan-waves.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isOff, normRel as norm, switchOf } from './helpers.mjs';
+import { resolveTaskLane } from './auto-lane.mjs';
+import { dispatchSwitches } from './dispatch-guard.mjs';
+import { signal } from './signals.mjs';
 
 const GLOB = /[*?[\]{}]/;
 
@@ -135,7 +138,7 @@ const collapse = (list) => {
  * The lane a task's own words and history give: { lane: 'a,b', from: ['scope', 'paths', 'title', 'history'] } or null.
  * history: plan-waves' overlap history (Map id -> Set of files).
  */
-export function inferTaskLane({ id, title = '', meta = {}, root = REPO_ROOT, hist = new Map() } = {}) {
+export function inferTaskLane({ id, title = '', meta = {}, root = REPO_ROOT, hist = new Map(), autoLane = null } = {}) {
   const from = [];
   const found = [];
   const sc = scopeFolders(meta.scope);
@@ -148,6 +151,12 @@ export function inferTaskLane({ id, title = '', meta = {}, root = REPO_ROOT, his
   if (guess) { found.push(...laneList(guess)); from.push('title'); }
   const h = [...(hist.get(id) || [])].filter((p) => !NOT_A_LANE.test(p));
   if (h.length) { found.push(...h); from.push('history'); }
+  // A test or a system the title names, found in the repository where its track's code lives (harness/auto-lane.mjs).
+  if (!found.length && autoLane && dispatchSwitches(root).autoLane) {
+    const engine = String(meta.track || '').match(/^engine:(.+)$/)?.[1] || null;
+    const r = resolveTaskLane({ text: `${title} ${meta.why || ''} ${meta.asked || ''}`, engine, root, deps: autoLane });
+    if (r.lane) { found.push(r.lane); from.push(r.source); }
+  }
   const lane = collapse(found);
   return lane.length ? { lane: lane.join(','), from } : null;
 }
@@ -246,7 +255,7 @@ async function logLaneDecision({ action, subject, by, why, evidence, undo }) {
  * { mode, set: [{ task, lane, from, dry? }], unscoped: [{ task, why, fix }], stacked: [{ task, after, via, dry? }],
  *   running: [{ task, why }] (running builders that hold the whole game), shared: { from, n }, changed }.
  */
-export async function lanePass({ tasks = [], order = null, holds = {}, events = [], root = REPO_ROOT, env = process.env, act = false, by = 'line-producer', files = null } = {}) {
+export async function lanePass({ tasks = [], order = null, holds = {}, events = [], root = REPO_ROOT, env = process.env, act = false, by = 'line-producer', files = null, autoLaneDeps = {} } = {}) {
   const mode = lineLanesMode(env);
   const writing = act && mode === 'on';
   const hist = overlapHistory(events);
@@ -269,7 +278,7 @@ export async function lanePass({ tasks = [], order = null, holds = {}, events = 
       if (t.state === 'ready') unscoped.push({ task: t.id, why: `${t.id} has no lane (STUDIO_LINE_LANES=off): a builder on it holds the whole game`, fix: `npm run task -- lane ${t.id} <folders> --by <you>` });
       continue;
     }
-    const inf = inferTaskLane({ id: t.id, title: t.title, meta, root, hist });
+    const inf = inferTaskLane({ id: t.id, title: t.title, meta, root, hist, autoLane: autoLaneDeps });
     if (!inf) {
       unscoped.push({ task: t.id, why: `${t.id} names no folder, file or --scope and has no overlap history: unscoped, a builder on it holds the whole game`, fix: `npm run task -- lane ${t.id} <folders> --by <you> (or --lane all on purpose)` });
       continue;
@@ -280,6 +289,9 @@ export async function lanePass({ tasks = [], order = null, holds = {}, events = 
       try {
         setHold(t.id, { lane: inf.lane });
         emitEvent({ type: 'task.lane', agent: by, task: t.id, to: 'producer', msg: `${by} (for the Producer): ${t.id} works in ${inf.lane} (worked out from its ${inf.from.join(', ')})`.slice(0, 500), meta: { lane: inf.lane, inferred: true, from: inf.from } });
+        const how = { task: t.id, agent: by, ...(autoLaneDeps.emit ? { emit: autoLaneDeps.emit } : {}) };
+        const sig = { task: t.id, lane: inf.lane, source: inf.from.join('+') };
+        if (inf.from.some((x) => x === 'test' || x === 'system')) signal('auto_lane_resolved', sig, how);
         await logLaneDecision({ action: 'task-lane', subject: t.id, by, why: `the Producer's lane for ${t.id}, set by the Line Producer's pass: ${inf.lane}`, evidence: `worked out from its ${inf.from.join(', ')} (harness/lane-plan.mjs inferTaskLane)`, undo: { kind: 'text', text: `npm run task -- lane ${t.id} <the right folders> --by <you> (or "all": the whole game)` } });
       } catch (e) { row.error = e.message; }
     } else row.dry = true;

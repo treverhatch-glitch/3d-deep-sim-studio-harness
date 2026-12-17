@@ -1731,7 +1731,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   // back, or the one it was started on if not yet claimed and not done).
   const again = result.capped ? result.handed[0]?.task || (task && !parseNextQueue().done.some((t) => t.id === task) ? task : null) : null;
   const maxRefresh = Number(process.env.STUDIO_REFRESH_RELAUNCH ?? 5);
-  if (again && !readStop() && (opts2.refreshes || 0) < maxRefresh) {
+  if (again && !readStop() && (opts2.refreshes || 0) < maxRefresh && !(await import('./dispatch-guard.mjs')).queued(again, agent)) {
     // 2.86: the successor works on in this session's own copy (same task) once this session's process is confirmed gone.
     const own = ownCopy ? takeOverOwnCopy(agent, ownCopy, { sameTask: again === task || result.handed.some((h) => h.task === again) }) : null;
     if (!own) await dropCopies();
@@ -2437,14 +2437,14 @@ export function startAgent(opts, { detach = false } = {}) {
       if (t) {
         const evs = readRecentEvents(20000);
         const track = evs.filter((e) => e.type === 'task.added' && e.task === t.id).pop()?.meta?.track || '';
-        const r = launchRoute({ id: t.id, type: taskType(t), track, role: t.role || role }, { events: evs });
+        const r = launchRoute({ id: t.id, type: taskType(t), track, role: t.role || role, tool }, { events: evs });
         if (r && r.arm !== 'none') {
           routed = r;
           if (r.model) model = r.model;
           emitEvent({ type: 'model.routed', agent: opts.by || 'launcher', task: t.id, msg: `${t.id} (${r.matched}): ${r.arm === 'holdout' ? `holdout: starts on the default model ${model}` : `starts on ${r.model} (${r.tier} tier)`}: ${r.why}`.slice(0, 400), meta: { ...r, model: r.model || model } });
         }
       }
-    } catch { /* routing is a preference, never a blocker */ }
+    } catch (err) { console.error(`[launcher] no route (${err.message}): routing is a preference, never a blocker`); }
   }
   // 2.30d: a task that came back without being done starts one model tier up.
   if (opts.task && !opts.model && !routed) {

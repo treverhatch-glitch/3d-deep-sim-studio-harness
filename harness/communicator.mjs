@@ -138,6 +138,7 @@ export async function commFacts({ root = REPO_ROOT, env = process.env, now = Dat
   // 2.85 (e): the rest of what is running (an engine train, an engine land or rules check, other heavy work).
   f.inProgress = deps.inProgress !== undefined ? deps.inProgress : await workInProgress(root, { env });
   f.engines = deps.engines !== undefined ? deps.engines : await engineTrains(root);
+  f.ladders = await (await import('./truth-qw.mjs')).ladderLines(root, f.engines);
   const starts = events.filter((e) => e.type === 'task.train.start' && e.meta?.train);
   const ends = events.filter((e) => /^task\.train\.(done|died|dead|crashed)$/.test(e.type) && e.meta?.train);
   const lastEnd = ends[ends.length - 1] || null;
@@ -172,15 +173,14 @@ export async function commFacts({ root = REPO_ROOT, env = process.env, now = Dat
   try { f.asks = fs.readdirSync(path.join(root, 'studio', 'asks')).filter((n) => /^A-\d+\.json$/.test(n)).sort().map((n) => readJson(path.join(root, 'studio', 'asks', n))).filter((x) => x && x.status === 'open'); } catch { f.asks = []; }
   // Beta mode and delegation: may the orchestrator do it itself?
   try { f.beta = deps.beta !== undefined ? deps.beta : (await import('./beta-mode.mjs')).readBeta({ root }); } catch { f.beta = { on: false }; }
-  f.config = readCommConfig(root);
-  f.delegatedRelease = false;
+  f.config = readCommConfig(root); f.delegatedRelease = false;
   if (deps.delegated !== undefined) f.delegatedRelease = Boolean(deps.delegated);
   else if (f.config.agents.orchestrator) {
     try { const d = await import('./delegation.mjs'); f.delegatedRelease = Boolean(d.delegationFor({ action: 'train-release', by: f.config.agents.orchestrator, env: { STUDIO_LOCK_OWNER: f.config.agents.orchestrator }, root, now, lane: false, autonomy: false }).ok); } catch {}
   }
   // 2.96 (d): how many open builder tasks can start now (harness/producer-refill.mjs); null when it cannot be read.
   try { f.stuck = deps.stuck !== undefined ? deps.stuck : await (await import('./producer-refill.mjs')).stuckCounts(); } catch { f.stuck = null; }
-  f.line = readLineStatus(root, now);
+  Object.assign(f, (await import('./status-truth.mjs')).truthFacts(readLineStatus(root, now), f));
   // 3.30 (z): the builders-held line (supervisor.json ramHeld) and the running named jobs, each only when there is one.
   try { const h = await import('./heavy.mjs'); const hr = await h.heavyRoot(); f.heldLines = deps.heldLines || [(await import('./heavy-jobs.mjs')).namedJobsLine(hr, h.heavyHolders(hr), now), sup?.ramHeld?.line].filter(Boolean); } catch { f.heldLines = []; }
   f.stopFiles = [];
@@ -283,7 +283,7 @@ export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {
   const err = (passWhy || []).find((w) => /^error:/i.test(String(w)));
   if (err) add('harness-error:supervisor', 'fix', `Harness error: the supervisor's pass failed (${short(String(err).replace(/^error:\s*/i, ''), 200)}). npm run studio:status`);
   // Builders.
-  const builders = f.workers.filter((w) => /^builder/i.test(w.role || '')).length;
+  const builders = f.builders ?? f.workers.filter((w) => /^builder/i.test(w.role || '')).length;
   const stopped = f.stopFiles.length > 0 || Boolean(f.sup?.halted) || f.blockers.some((b) => b.kind === 'winddown');
   let low = null;
   if (f.line?.fresh && Number.isFinite(f.line.target) && Number.isFinite(f.line.running) && f.line.running < f.line.target) low = { have: f.line.running, want: f.line.target, from: 'the Line Producer' };
@@ -341,7 +341,7 @@ export function statusText(f, { alerts = [] } = {}) {
   const L = [];
   L.push(`Studio status ${hhmm(f.now)} (run since ${hhmm(f.t0)}, ${mins(f.now - f.t0)}${f.supRunning ? '' : '; no supervisor running'})`);
   L.push(f.workers.length ? `Agents (${f.workers.length}): ${cut(f.workers.map((w) => `${w.agent}${w.task ? ` ${w.task}` : ''}`), 8)}` : 'Agents: none running');
-  L.push(`Landed since ${hhmm(f.t0)}: ${f.landed.length} (${f.perHour}/h)${f.landed.length ? `: ${cut(f.landed, 8)}` : ''}`);
+  L.push(`Landed since ${hhmm(f.t0)}: ${f.landed.length} (${f.perHour}/h)${f.landed[0] ? `: ${cut(f.landed, 8)}` : ''}${f.landedAge||''}`);
   const qn = f.queue.length; const hn = f.held.length;
   const queue = qn ? `; ${qn} lane${qn === 1 ? '' : 's'} queued${hn ? ` (${hn} held)` : ''}` : '';
   if (f.train) L.push(`Train ${f.train.train}${f.train.lanes ? ` (${f.train.lanes} lanes)` : ''}: ${short(String(f.train.text || f.train.step || '').split(';')[0], 80)}${f.train.since ? `, since ${hhmm(Date.parse(f.train.since))}` : ''}${f.train.eta?.text ? `; ${String(f.train.eta.text).replace(/\s*\(.*\)$/, '')}` : ''}${queue}`);
@@ -349,7 +349,7 @@ export function statusText(f, { alerts = [] } = {}) {
   else L.push(`Train: idle${queue}${f.lastTrain ? `; last ${f.lastTrain.id} ${f.lastTrain.died ? 'died' : 'ended'} ${hhmm(f.lastTrain.at)}${f.lastTrain.ms ? ` after ${mins(f.lastTrain.ms)}` : ''}${f.lastTrain.msg ? `: ${f.lastTrain.msg}` : ''}` : ''}`);
   // 2.90: an engine train that runs or has branches queued, beside the web train (its name from studio/game.json).
   const eng = (f.engines || []).filter((e) => e.running || e.queued || e.batch).map((e) => `${e.label} train: ${e.running ? 'running' : 'not running'}${e.batch ? `, ${e.batch} branch${e.batch === 1 ? '' : 'es'}` : ''}${e.queued ? `, ${e.queued} queued` : ''}`);
-  if (eng.length) L[L.length - 1] += `; ${eng.join('; ')}`;
+  if (eng.length) L[L.length - 1] += `; ${eng.join('; ')}`; for (const l of f.ladders || []) L.push(short(l, 300));
   L.push(f.rigLine ? f.rigLine.replace(/^Machine:/, 'Rig:') : 'Rig: no recent machine scan');
   if (f.api) L.push(`API: $${f.api.usd.toFixed(2)} since ${hhmm(f.t0)} (${f.api.sessions} session${f.api.sessions === 1 ? '' : 's'}${f.api.unpriced ? `; ${f.api.unpriced} unpriced` : ''})`);
   if (f.line && (f.line.text || Number.isFinite(f.line.target))) {

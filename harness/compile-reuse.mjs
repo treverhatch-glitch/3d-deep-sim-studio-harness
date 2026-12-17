@@ -5,12 +5,14 @@
  * that key may skip its own compile: a GREEN record no older than maxAgeH (default 6) hours. The land run is told so only
  * through the run hint run.skipCompile (a key of STUDIO_ENGINE_TUNE's "run"), and only when the land script's last echo
  * says it honours it (land-contract.mjs contractHonours); otherwise it compiles as before. A record without a version
- * and defines (one queue-compile.mjs wrote alone) never matches. Off: engines.<x>.compileReuse false.
+ * and defines (one queue-compile.mjs wrote alone), or with an empty version, never matches: the key is "tree|version|
+ * defines" (restart-reuse.mjs buildCompileKey) and a missing part is a typed failure. Off: engines.<x>.compileReuse false.
  */
 import { readJson, writeJson } from './fsafe.mjs';
 import { engineFileOf, git, stdoutOf } from './helpers.mjs';
 import { contractHonours } from './land-contract.mjs';
 import { readTune } from './engine-tracks.mjs';
+import { buildCompileKey } from './restart-reuse.mjs';
 
 export const compiledFile = engineFileOf('compiled.json');
 export const SKIP_HINT = 'run.skipCompile';
@@ -32,15 +34,34 @@ export function compileKeyOf({ version = '', defines = [] } = {}) {
 }
 
 /**
- * The key parts of a land run now: version = the first line of engines.<x>.compileReuse.versionFile in the tree (unset: ''),
- * defines = the lane's tuned batch flags (the {flags} unity-gate.mjs gives the land command). { version, defines }.
+ * The key parts of a land run now: version = the first line of engines.<x>.compileReuse.versionFile in the tree (unset or
+ * unreadable: ''), defines = the lane's tuned batch flags (the {flags} unity-gate.mjs gives the land command).
+ * { version, defines, missing: [field], why }: missing names what could not be read (an empty flag list is known).
  */
 export function compileKeyNow({ root, engine, repo, tree, cfg = {} } = {}) {
   const vf = typeof cfg?.compileReuse?.versionFile === 'string' ? cfg.compileReuse.versionFile.trim() : '';
   const text = vf && repo && tree ? stdoutOf(git(repo, 'show', `${tree}:${vf}`)) : '';
+  const missing = [];
+  const why = [];
   let flags = [];
-  try { flags = readTune(engine, root).values['batch-flags'] || []; } catch { /* no tuned flags */ }
-  return compileKeyOf({ version: text.split(/\r?\n/).find((l) => l.trim()) || '', defines: Array.isArray(flags) ? flags : [] });
+  try { flags = readTune(engine, root).values['batch-flags'] || []; } catch (e) {
+    missing.push('defines'); why.push(`the tuned batch flags could not be read (${String(e?.message || e).slice(0, 120)})`);
+  }
+  const k = compileKeyOf({ version: text.split(/\r?\n/).find((l) => l.trim()) || '', defines: Array.isArray(flags) ? flags : [] });
+  if (!k.version) {
+    missing.unshift('version');
+    const t = String(tree || '').slice(0, 10);
+    why.unshift(vf ? `${vf} is not readable at tree ${t}` : `engines.${engine}.compileReuse.versionFile is unset`);
+  }
+  return { ...k, missing, why: why.join('; ') };
+}
+
+/** The deterministic key of a tree now: buildCompileKey's result, with `why` naming the setting or read that failed. */
+export function compileKeyFor(o = {}) {
+  const k = compileKeyNow(o);
+  const defines = k.missing.includes('defines') ? null : k.defines;
+  const b = buildCompileKey({ treeSha: o.tree, engineVersion: k.version, defines });
+  return b.ok ? b : { ...b, why: [b.why, k.why].filter(Boolean).join(': ') };
 }
 
 const records = (root, engine) => { const c = readJson(compiledFile(root, engine), null); return Array.isArray(c) ? c : []; };
@@ -53,7 +74,11 @@ export function noteCompileKey(root, engine, o = {}) {
   const all = records(root, engine);
   const was = all.find((x) => x?.tree === tree && x.command === command) || {};
   const rec = { ...was, tree, command, status, ...k, at: new Date(now).toISOString(), ...(by ? { by } : {}) };
-  try { writeJson(compiledFile(root, engine), [...all.filter((x) => x !== was), rec].slice(-KEEP)); } catch { return null; }
+  try { writeJson(compiledFile(root, engine), [...all.filter((x) => x !== was), rec].slice(-KEEP)); } catch (e) {
+    const t = String(tree).slice(0, 10);
+    process.stderr.write(`[compile-reuse] ${engine}: the compile key of ${t} was not written: ${e?.message || e}\n`);
+    return null;
+  }
   return rec;
 }
 
@@ -65,6 +90,7 @@ export function compileReuse(o = {}) {
   const { root, engine, tree, version, unity, defines = [], command = null, now = Date.now(), maxAgeH = 6 } = o;
   if (!root || !engine || !tree) return null;
   const k = compileKeyOf({ version: version ?? unity ?? '', defines });
+  if (!k.version) return null;
   const fresh = (x) => { const at = Date.parse(x.at || ''); return Number.isFinite(at) && now >= at && now - at <= maxAgeH * 3600000; };
   const same = (x) => x?.tree === tree && x.status === 'pass' && x.version === k.version && x.defines === k.defines;
   const hit = records(root, engine).filter((x) => same(x) && (!command || x.command === command) && fresh(x));
@@ -79,6 +105,7 @@ export function skipCompileHint(a = {}) {
   const { root, engine, cfg = {}, tree, version = '', defines = [], command = null, now = Date.now(), honours = contractHonours } = a;
   const o = compileReuseOf(cfg);
   if (!o.on) return { hints: {}, why: `engines.${engine}.compileReuse is false` };
+  if (!String(version ?? '').trim()) return { hints: {}, why: 'the compile key has no engine version: the land run compiles' };
   const g = compileReuse({ root, engine, tree, version, defines, command, now, maxAgeH: o.maxAgeH });
   if (!g) return { hints: {}, why: `no green compile of this tree, version and defines in the last ${o.maxAgeH} h` };
   if (!honours(root, engine, SKIP_HINT, { now })) return { hints: {}, why: `the land script does not echo ${SKIP_HINT}: it compiles` };

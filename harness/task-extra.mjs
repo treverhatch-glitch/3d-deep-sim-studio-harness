@@ -11,6 +11,7 @@ export const ADD_HELP = [
   '  --priority <P0|P1|P2|P3>      how urgent (default P1)',
   '  --type <type>                 bug, chore, study, research, balance, fun, playtest, review, docs or system',
   '  --track web|engine:<engine>   the build track; engine work names its engine',
+  '  --tier small|normal|hard      how hard it is: picks the model (default: from --size, --type)',
   '  --phase <1|2|3>               the phase it belongs to (with --serves)',
   '  --serves <pillar:<name>|layer:<id>>   what it serves',
   '  --lane <folder>               the folder it may change (several: a,b)',

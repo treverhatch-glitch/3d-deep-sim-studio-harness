@@ -1,0 +1,37 @@
+{
+  "_what": "The Line Producer's board at 17 Dec 07:57:57 UTC (two chain-breakers queued for the Unity train, three lane-less Unity fix tasks, laned ready work), the Unity refresh that restarted a queued task, and the hand lane Patch gave a test-named task. A replay fixture for the dispatch guard (chain-scoped waits, parked lane-less tasks, auto-lane from a test name, refusal of queued/riding tasks).",
+  "source": {
+    "planBlocked": ".studio/events.jsonl line 20040, evt_1797494277610_sjg2d (line.plan_blocked 07:57:57.610Z): chain-breaker T-1894 (waiting T-1886, T-1923, T-1926, T-1974, T-1975) and T-1285 (waiting T-1286, T-1287, T-1296, T-1297) 'queued for the unity train'; 'T-1979, T-1980, T-1981' have no lane",
+    "scopeAsked": ".studio/events.jsonl line 20041, evt_1797494277613_7q0b4 (line.scope_asked): T-1980, T-1981 skipped for no lane",
+    "readyLaned": ".studio/events.jsonl line 20097, evt_1797495484564_3svpy (line.whole_game_alert 08:18:04Z): '13 ready builder tasks (T-1782, T-1820, T-1703, T-1702, T-1821)'; only these five are named",
+    "lanelessAdded": ".studio/events.jsonl task.added evt_1797494201682_5i113 (T-1979), evt_1797494221144_htogf (T-1980), evt_1797494240970_o58ja (T-1981): meta.track engine:unity, no lane",
+    "handLane": ".studio/events.jsonl line 20232, evt_1797497751065_ka4r5 (task.lane by patch 08:55:51Z): T-1981 works in Assets/Tests/PlayMode/SliceChoreographyPlayModeTests.cs,Assets/Hatchfield/Slice/Logic",
+    "riding": ".studio/events.jsonl line 18175, evt_1797473439747_x4pt4 (line.plan_blocked 02:10:39Z): T-1894 'in the unity train 20261217-005929-21164, which is landing it now'",
+    "queuedRestart": ".studio/events.jsonl lines 19008-19018: evt_1797481601447_h2yhx (T-1552 task.train.unity.queued 04:26:41Z), evt_1797481615093_fkvmc (agent.refresh 04:26:55Z), evt_1797481623940_ud2mo (engine-porter-538 agent.session.start 04:27:03Z, ended 76 s later)"
+  },
+  "modelled": "The holds are rebuilt from the waiting lists of the plan_blocked reasons (each waiter --after its chain-breaker); the five laned ready tasks get stand-in lanes (their real lanes are not in the cut); no builder runs (the alert says builders were idle); the pace allows 6. The stand-in repository holds only the one test file Patch named.",
+  "board": {
+    "pace": 6,
+    "chainBreakers": [
+      { "task": "T-1894", "waiting": ["T-1886", "T-1923", "T-1926", "T-1974", "T-1975"], "why": "queued for the unity train (branch unity/t-1894) since 2026-12-17T06:26: it counts as in progress until that train lands it or hands it back (npm run task -- train status --engine unity)" },
+      { "task": "T-1285", "waiting": ["T-1286", "T-1287", "T-1296", "T-1297"], "why": "queued for the unity train (branch unity/t-1285) since 2026-12-17T07:09: it counts as in progress until that train lands it or hands it back (npm run task -- train status --engine unity)" }
+    ],
+    "laneless": [
+      { "id": "T-1979", "track": "engine:unity", "title": "Fix (Unity P1, post-land red 12-17): SliceAircraftClearancePlayModeTests.NoVehicleOverlapsItsAircraftOverAWholeTurnaround - PassengerStairs:PaxDoor x aircraft left wing a" },
+      { "id": "T-1980", "track": "engine:unity", "title": "Fix (Unity P1, post-land red 12-17): SliceSnowLayerTests.SnowWhitensTheGroundAndASweptThirdShowsBare - snow-covered apron whiteness 2.86, needs > 3.0 (headless play-rest)" },
+      { "id": "T-1981", "track": "engine:unity", "title": "Fix (Unity P1, post-land red 12-17): SliceChoreographyPlayModeTests.TheTurnaroundRunsInOrderOnScreen red in the GRAPHICS play-rest (playmode-rest-graphics) on main tip 3a03a059" }
+    ],
+    "readyLaned": ["T-1782", "T-1820", "T-1703", "T-1702", "T-1821"],
+    "riding": { "task": "T-1894", "train": "20261217-005929-21164" },
+    "queuedRestart": { "task": "T-1552", "agent": "engine-porter-538", "branch": "unity/t-1552" },
+    "testFile": { "task": "T-1981", "path": "Assets/Tests/PlayMode/SliceChoreographyPlayModeTests.cs", "cls": "SliceChoreographyPlayModeTests", "method": "TheTurnaroundRunsInOrderOnScreen" }
+  },
+  "expect": {
+    "dispatched": ["T-1782", "T-1820", "T-1703", "T-1702", "T-1821"],
+    "parked": ["T-1979", "T-1980", "T-1981"],
+    "chainWait": { "T-1886": "T-1894", "T-1923": "T-1894", "T-1926": "T-1894", "T-1974": "T-1894", "T-1975": "T-1894", "T-1286": "T-1285", "T-1287": "T-1285", "T-1296": "T-1285", "T-1297": "T-1285" },
+    "planBlockedByChainBreaker": false,
+    "autoLane": { "T-1981": "Assets/Tests/PlayMode/SliceChoreographyPlayModeTests.cs" },
+    "refused": { "T-1552": "queued", "T-1894": "riding" }
+  }
+}

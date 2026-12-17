@@ -1,0 +1,22 @@
+{
+  "_what": "The unity queue the train pick of 20261217-075747 chose from: lanes not held at the time, with the facts the shaper reads. A replay fixture for the N5 priority shaper.",
+  "source": {
+    "queuedAt": ".studio/train/unity-queue.json (queue copy of 17 Dec 10:40 UTC; the lanes with `at` before 07:57:47 UTC that the run log does not list as held)",
+    "handBacks": ".studio/events.jsonl, task.train.unity.dropped events: T-1925 at lines 16974 and 17951 (2), T-1894 at line 10845 (1), the others none",
+    "pick": ".studio/train/runs/20261217-075747-27848.out.log: 'batch 1 of 20 queued, shaped (isolated): T-1925 has 2 red hand-backs: it rides alone; cap 12'",
+    "priority": "not in the logs: priority 1 and 5 waiting tasks for T-1894 are the owner packet's N5 card (Fable-Quick-Wins-v2, item N5)"
+  },
+  "now": "2026-12-17T07:57:47.000Z",
+  "cap": 12,
+  "queue": ["T-1925", "T-1607", "T-1894", "T-1779", "T-1559", "T-1285", "T-1805"],
+  "facts": {
+    "T-1925": { "queuedAt": "2026-12-17T01:50:53.549Z", "handBacks": 2 },
+    "T-1607": { "queuedAt": "2026-12-17T05:42:48.739Z", "handBacks": 0 },
+    "T-1894": { "queuedAt": "2026-12-17T06:26:37.274Z", "handBacks": 1, "priority": 1, "unblocks": 5 },
+    "T-1779": { "queuedAt": "2026-12-17T06:42:59.866Z", "handBacks": 0 },
+    "T-1559": { "queuedAt": "2026-12-17T06:49:14.356Z", "handBacks": 0 },
+    "T-1285": { "queuedAt": "2026-12-17T07:09:31.098Z", "handBacks": 0 },
+    "T-1805": { "queuedAt": "2026-12-17T07:45:18.083Z", "handBacks": 0 }
+  },
+  "expect": { "mustInclude": "T-1894", "mustNotRideFirst": "T-1925", "oldPick": ["T-1925"] }
+}

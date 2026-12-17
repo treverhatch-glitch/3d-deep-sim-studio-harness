@@ -1,20 +1,22 @@
 /**
  * harness/start-gate.mjs: the one gate every session start passes (startAgent calls it before any lock or spawn, so the
  * supervisor, the Line Producer's routes, the watcher, the Director flow and a wake are all covered).
- *   startGate({ role, tool, model, caller, byHand, now })  ->  { allow, reasons[] }
- * It denies when auto-start is off and the start is not by hand (npm run mode -- autostart on|off); when a usage wind-down
- * is active and the start is not by hand (harness/winddown.mjs), or the tool's share of its week is at or over
- * STUDIO_USAGE_WINDDOWN_PCT (unset: WINDDOWN_DEFAULT_PCT; off: no such line); when the tool's weekly budget is used up (a
- * start by hand may pass with --over-budget --why "<text>"); or a quota mark is in force (it clears at its reset or after a clean session).
- * A start by hand is `npm run agent -- start|hire` or a person's approved ask. Nothing here is a switch: the gate is always on.
- * pool: a builder of the API-key pool (harness/api-pool.mjs) bills its own key, not the plan: the plan's wind-down, its
- * week's share and its quota mark do not hold it (the pool exists for exactly then); auto-start off still does.
+ *   startGate({ role, tool, model, caller, byHand, task, now })  ->  { allow, reasons[] }. It denies when auto-start is
+ * off and the start is not by hand (npm run mode -- autostart on|off); when a usage wind-down is active and the start is
+ * not by hand (harness/winddown.mjs), or the tool's share of its week is at or over STUDIO_USAGE_WINDDOWN_PCT (unset:
+ * WINDDOWN_DEFAULT_PCT; off: no such line); when the tool's weekly budget is used up (a start by hand may pass with
+ * --over-budget --why "<text>"); when a quota mark is in force (it clears at its reset or after a clean session); or when
+ * its task is queued for or riding in a train and is no hand-back (dispatch-guard.mjs, dispatch.refuseQueued). By hand:
+ * `npm run agent -- start|hire` or a person's approved ask. pool: an API-key pool builder (harness/api-pool.mjs) bills
+ * its own key: the plan's wind-down, week's share and quota mark do not hold it; auto-start off still does.
  */
 import { emitEvent } from './event.mjs';
 import { autostartOn, AUTOSTART_OFF } from './mode.mjs';
 import { budgetStatus, exhaustedUntil, readBudget } from './budget.mjs';
 import { readWinddown, winddownOver, winddownPct, usageFigure } from './winddown.mjs';
 import { breakerVerdict } from './spend-breaker.mjs';
+import { launchGuardNow } from './stage-reserve.mjs';
+import { queuedRefusal } from './dispatch-guard.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
 export const WINDDOWN_DEFAULT_PCT = 90;
@@ -32,7 +34,7 @@ export function startGate({
   role = '', tool = '', model = '', caller = '', byHand = false, pool = false, now = Date.now(), env = process.env,
   rows = null, overBudget = false, why = '', task = null, deps = {},
 } = {}) {
-  const d = { autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict, ...deps };
+  const d = { autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict, launchGuard: launchGuardNow, ...deps };
   const reasons = [];
   if (!byHand && !d.autostartOn()) reasons.push(AUTOSTART_OFF);
   // The spend breaker (spend-breaker.mjs) holds pool and plan starts alike: at its hard cap a non-critical start is
@@ -41,6 +43,12 @@ export function startGate({
   try { br = d.spendBreaker({ task, role, byHand, now }); } catch { br = null; /* a breaker that cannot read lets starts by */ }
   if (br?.deny) reasons.push(`the spend breaker is paused (${br.reason}): only critical work starts until the window clears`);
   const extra = { ...(br?.model ? { model: br.model } : {}), ...(br && br.action !== 'normal' ? { breaker: br } : {}) };
+  // A task queued for or riding in a train is refused, by hand too, unless the train handed it back (dispatch-guard.mjs).
+  const queued = task ? (d.queuedRefusal || queuedRefusal)({ task, agent: caller || null }) : null;
+  if (queued) reasons.push(queued.why);
+  // No new session beside a live land run without measured headroom for it (stage-reserve.mjs); a start by hand is told too.
+  const mem = d.launchGuard({ env });
+  if (mem && !mem.ok) reasons.push(mem.why);
   if (pool) return { allow: reasons.length === 0, reasons, ...extra };
   const st = (rows ||= d.budgetStatus(now));
   if (!byHand) {

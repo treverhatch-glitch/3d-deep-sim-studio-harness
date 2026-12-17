@@ -46,9 +46,10 @@ export function parallelState(root, engine) {
 
 /**
  * May the train use the second gate now? { ok, why }. on: the switch; probeOk: the land script honours STUDIO_LAND_PROBE
- * (unity-train.mjs probeHonoured); admit: { slots, freeGb, needGb } from the machine budget (heavy.mjs).
+ * (unity-train.mjs probeHonoured); admit: { slots, freeGb, needGb } from the machine budget (heavy.mjs); gate2: the
+ * second editor's admission (gate-admit.mjs gate2Now), refused when given and not admitted.
  */
-export function parallelUse({ state, cfg = {}, probeOk = false, admit = null, env = process.env } = {}) {
+export function parallelUse({ state, cfg = {}, probeOk = false, admit = null, env = process.env, gate2 = null } = {}) {
   if (!state?.on) return { ok: false, why: 'two land runs at once are off (npm run task -- train parallel on --engine <x> --by <name>)' };
   const g = secondGate(cfg);
   if (!g.ok) return g;
@@ -56,6 +57,8 @@ export function parallelUse({ state, cfg = {}, probeOk = false, admit = null, en
   if (String(env.STUDIO_HEAVY_HELD || '').trim()) return { ok: false, why: 'this train runs inside another machine:heavy hold: a second run would not get its own admission' };
   if (admit && !(admit.slots >= 2)) return { ok: false, why: `the machine admits ${admit.slots} engine land run(s) at once (STUDIO_ENGINE_SLOTS, STUDIO_HEAVY_SLOTS, and for Unity STUDIO_HEAVY_MAX_UNITY)` };
   if (admit && Number.isFinite(admit.freeGb) && Number.isFinite(admit.needGb) && admit.freeGb < admit.needGb) return { ok: false, why: `free RAM ${admit.freeGb} GB is under the ${admit.needGb} GB two land runs need` };
+  // gate2: gate-admit.mjs gate2Now (measured free RAM and commit headroom for a second editor); idle says why.
+  if (gate2 && !gate2.admit) return { ok: false, why: `gate 2 idle (${gate2.reason}): ${gate2.why}` };
   return { ok: true, why: '' };
 }
 
@@ -96,9 +99,13 @@ export async function setEngineParallel(root, { engine, on, by = '', why = '', e
 /**
  * One land run on gate k in its own process (harness/unity-gate.mjs --json --gate k, args: --branch b or --branches b), so two can run at once and each takes
  * its own machine:heavy admission. Resolves to the gate's result, or { status: 'error', why } when it gave none. onChild(child): its process.
+ * admit(): re-checked right before gate 2's process starts; not admitted: { status: 'not-run', idle: reason }.
  */
-export function runGateChild({ root, engine, gate, args = [], env, timeoutMs = 0, onChild = null }) {
+export function runGateChild({ root, engine, gate, args = [], env, timeoutMs = 0, onChild = null, admit = null }) {
   return new Promise((resolve) => {
+    // admit (gate 2 and up): the read right before the editor starts (gate-admit.mjs gate2Recheck); idle: no process.
+    const a = gate >= 2 && admit ? admit() : null;
+    if (a && !a.admit) { resolve({ status: 'not-run', gate, idle: a.reason, why: `gate ${gate} idle: ${a.why}` }); return; }
     let outText = '';
     const child = spawn(process.execPath, [path.join(HERE, 'unity-gate.mjs'), '--json', '--engine', engine, ...args, '--gate', String(gate)], { cwd: root, env, windowsHide: true });
     onChild?.(child);

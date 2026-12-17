@@ -176,6 +176,12 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    board with `--no-verify`. It waits up to 120000 ms for the board lock.
 3. Other uncommitted work: commit it on a branch, or set it aside with a named stash
    (`git stash push -u -m "<unique-tag>" -- <paths>`) that leaves `studio/` out. Never `git stash` the whole checkout.
+   **Local edits are kept.** Before it changes anything (before the board commit and the backup branch), `--merge` reads the
+   uncommitted edits of the checkout and says which stay exactly as they are: tracked files with changes the update does not
+   touch, and untracked files (the count and the first 20 names). If the update changes a file with an uncommitted edit, or
+   adds a path that exists untracked here, it stops first and names those files. The two ways out are to commit them or to
+   put them aside by hand: the upgrade never stashes or discards them. The kept counts are recorded in the `upgrade.merged`
+   event (`localEdits`). `--continue` does not run this check.
 4. **Merge:** `npm run upgrade -- --merge <ref> --by <you>`. **Not during a train (2.96):** it refuses while a web or engine train runs (a train loads some modules late, so it would run half of each version), saying which train and since when; `--during-train --why "<reason>"` takes the update anyway (3.3: the reason and the trains are recorded in the `upgrade.merged` event). 2.97: a `<remote>/<branch>` is fetched from its remote first, and the merge says what it takes (short id, date,
    subject); a fetch that fails merges nothing (`--no-fetch` merges the copy that is here). A branch other than the remote's
    main (or the ref the upgrade watcher watches) is refused: add `--not-main` if you mean it. A local branch or a commit id

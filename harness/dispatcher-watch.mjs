@@ -12,11 +12,13 @@ import { fileSafe } from './helpers.mjs';
 const MIN = 60000;
 
 /**
- * ok | quiet | late | offline. inProgress (default: a pid is given): a run is recorded as running; its pid dead is
- * offline at once. Otherwise by the beat's age: up to one period ok (a live run) or quiet, up to two late, then offline.
+ * ok | quiet | late | offline. activityAt: the dispatcher's newest act (see actedBy), counted as a beat. inProgress
+ * (default: a pid is given): a run is recorded as running; its pid dead is offline at once.
+ * Otherwise by the beat's age: up to one period ok (a live run) or quiet, up to two late, then offline.
  */
-export function dispatcherState({ lastBeatAt = 0, cronPeriodMs = 30 * MIN, pid = null, pidAlive: live = null, inProgress = null,
-  now = Date.now() } = {}) {
+export function dispatcherState({ lastBeatAt: beatAt = 0, activityAt = 0, cronPeriodMs = 30 * MIN, pid = null, pidAlive: live = null,
+  inProgress = null, now = Date.now() } = {}) {
+  const lastBeatAt = Math.max(Number(beatAt) || 0, Number(activityAt) || 0);
   const p = Number(cronPeriodMs) > 0 ? Number(cronPeriodMs) : 30 * MIN;
   const running = inProgress === null ? Boolean(pid) : Boolean(inProgress);
   if (running && pid && live === false) return 'offline';
@@ -25,6 +27,15 @@ export function dispatcherState({ lastBeatAt = 0, cronPeriodMs = 30 * MIN, pid =
   if (age > 2 * p) return 'offline';
   if (age > p) return 'late';
   return running && live ? 'ok' : 'quiet';
+}
+
+/**
+ * Did the watched name `me` (lower case) do this event? Its own event, one it signed (meta.by, meta.actor: a chat reply or a
+ * train command), or a session it started by hand (meta.hiredBy). Each is a sign the dispatcher is there.
+ */
+export function actedBy(e, me) {
+  const is = (v) => typeof v === 'string' && v.toLowerCase() === me;
+  return is(e?.agent) || is(e?.meta?.by) || is(e?.meta?.actor) || is(e?.meta?.hiredBy);
 }
 
 /** The game.json dispatcher block: { name, cronPeriodMin, watchdog }. */

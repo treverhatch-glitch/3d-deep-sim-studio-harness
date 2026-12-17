@@ -19,7 +19,8 @@ const CANCEL_MARK = '[run-limited] ended: the train was cancelled';
 import { ramCheck } from './ram.mjs';
 import { r1, num } from './helpers.mjs';
 import { failingTests } from './test-names.mjs';
-import { classifyRed } from './infra-red.mjs';
+import { classifyRed, partCategory } from './infra-red.mjs';
+import { cancelFactFromEnv } from './train-cancel-note.mjs';
 import { spoolRed } from './infra-red-log.mjs';
 
 
@@ -65,7 +66,8 @@ export const withInfraRetry = (inf, on) => (on === false ? { ...inf, infra: [...
  * output holds, unless a crash cut the run short; else a machine sign, a build-fault line (`infra`, regex sources) or a
  * cut-short run is infra, run once more alone. With NO_INFRA_RETRY only a build-fault line is.
  */
-export function judged(code, text, infra = []) {
+export function judged(code, text, infra = [], cancelled = false) {
+  if (cancelled) return { status: 'error', notJudged: 'the train was cancelled', cancelled: true };
   if (code === 0) return { status: 'pass' };
   const list = (infra || []).filter((x) => x !== NO_INFRA_RETRY);
   // A failed test the runner names is a red, whatever follows it in the output: a crash after it is that test's.
@@ -160,7 +162,7 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
 /** The `reds` row of a part that did not pass (harness/stats/spool.mjs), with its infra-red.mjs category. */
 function redRow(job, part, r, text) {
   const tests = failingTests(text);
-  const cat = r.cat || (r.status === 'infra' || r.notJudged ? 'infra_testhost' : 'unknown');
+  const cat = partCategory(r);
   const why = r.notJudged || r.line || r.infraWhy || (r.timedOut ? 'timed out' : r.errorCode || `exit ${r.code ?? '?'}`);
   const stage = `rules ${part.filter}`;
   return { train_id: job.train || '', stage, tests_n: tests.length, first_test: tests[0] || '', fail_category: cat, why };
@@ -218,7 +220,7 @@ async function cli() {
     child.stdout.on('data', keep); child.stderr.on('data', keep);
     child.on('error', (e) => fin({ status: 'error', errorCode: e.code || e.message }));
     const cancelled = (code) => code === 122 && cancelOf && buf.includes(CANCEL_MARK);
-    child.on('close', (code, signal) => fin(cancelled(code) ? { status: 'error', notJudged: 'the train was cancelled' } : code === 124 && buf.includes('[run-limited] ended after') ? { status: 'error', timedOut: true } : (code === 125 && hungOf(part, smp)) || { ...judged(code, buf, job.infra), code, signal }));
+    child.on('close', (code, signal) => fin(cancelled(code) ? { status: 'error', notJudged: 'the train was cancelled', cancelled: true } : code === 124 && buf.includes('[run-limited] ended after') ? { status: 'error', timedOut: true } : (code === 125 && hungOf(part, smp)) || { ...judged(code, buf, job.infra, cancelFactFromEnv(job.env || process.env).cancelled), code, signal }));
   });
   const heavy = job.root ? await import('./heavy.mjs').catch(() => null) : null;
   const admitPart = cost && heavy && job.root ? (part) => cost.measuredAdmit({ root: job.root, engine: job.engine, kind: cost.rulesKind(part.filter), handGb: job.handGb || null, holders: heavy.heavyHolders(job.root, { env: job.env }), env: job.env }) : null;

@@ -345,6 +345,118 @@
       "priority": "P3",
       "body": "The settings count is capped at 703 and no name could be retired without editing a test (STUDIO_MODE is read only by qa/selftest-255.mjs). Owner: approve removing it there, then the plain variable can be added beside run.skipCompile.",
       "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:version-file",
+      "repo": "H",
+      "title": "Apply the compile-reuse version file proposal",
+      "priority": "P1",
+      "body": "studio/handoff/proposals/compile-reuse.json sets engines.unity.compileReuse.versionFile. Until it is applied every compile check ends as signal compile_key_error {missing:[version]} and no land run skips its compile. Owner-protected setting.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:reads-lists",
+      "repo": "H",
+      "title": "Apply the reads lists for the six whole-tree rules parts",
+      "priority": "P1",
+      "body": "Run node studio/handoff/check-scoping/make-proposal.mjs --out studio-proposals/<ID>.json and land it (owner-protected). It is the safe superset: what the one test assembly compiles, the rules data folders and the loose paths already listed.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:trace-reads",
+      "repo": "G",
+      "title": "Trace which files each whole-tree rules part reads",
+      "priority": "P2",
+      "body": "No file-access trace of the six whole-tree parts exists, so their reads lists are one shared superset. Trace each part (the footprint trace of T-1823 is the starting point) and narrow the lists; a file left out never runs that part again, so only narrow on evidence.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:slice-namespace",
+      "repo": "G",
+      "title": "Move the tests that read Hatchfield.Slice into namespace Hatchfield.Slice.Tests",
+      "priority": "P2",
+      "body": "Engine track. Patch's T-1721 study (game/hatchfield/tools/t1721/README.md): the Slice tests share the Sim tests' namespace and match 35 Sim part filters by substring, so no setting gives Slice/Logic one owner part. After the move, apply studio/handoff/check-scoping/slice-logic-owner-after-namespace-move.json and re-run shards.mjs: no Sim part may select a Slice test.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:land-parts",
+      "repo": "G",
+      "title": "Land script: report per-part results and honour a kept-parts hint",
+      "priority": "P2",
+      "body": "Restart reuse (H-1216e+) carries green rules parts only. For land-run logic parts and Play results the land script must write each part's result and honour a run hint that names the parts to keep; the harness side (restart-reuse.mjs computeReusableParts) is ready and marks them unrecorded until then.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:build-on-red",
+      "repo": "G",
+      "title": "Land script: build on a red Play result and say so",
+      "priority": "P2",
+      "body": "studio/handoff/post-land/README.md. Until the script builds on red and prints its build's result, the harness starts one more editor run for the build after each red post-land check (about 20 min).",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:gate2-order",
+      "repo": "H",
+      "title": "Run the post-land check and media jobs on gate 2 beside a train",
+      "priority": "P2",
+      "body": "N10: gate 2's admission (measured RAM and commit headroom, re-read before start) guards the existing two-land-runs path. gate2Pick (harness/gate-admit.mjs) orders the uses (check beside a train, media, two small trains) but nothing schedules the first two yet; decidePostLand already answers 'side-by-side' when px.secondGateFree is set.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:second-gate",
+      "repo": "H",
+      "title": "Apply the second gate proposal and make its folder",
+      "priority": "P2",
+      "body": "studio/handoff/proposals/second-gate.json (owner-protected). The folder is a worktree of unity/main with its own Library (about 20 GB). With the recorded figures (a land run peaked at 12.3 GB with 6.4 GB free) gate 2 will mostly stay idle: signal gate2_idle_reason says why.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:media-placeholders",
+      "repo": "H",
+      "title": "Fill the two placeholders of the media job proposal",
+      "priority": "P2",
+      "body": "studio/handoff/proposals/media-job.json: the cinematic cut's arguments and the frame file pattern are not in the logs. Until they are filled in, npm run job -- media fails loudly at the cut step.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:chat-beat",
+      "repo": "H",
+      "title": "Chat bridge: write an event (or run heartbeat beat) when the dispatcher replies",
+      "priority": "P3",
+      "body": "N9: a chat reply leaves no event in .studio/events.jsonl, so it cannot count as a dispatcher beat. An event with meta.by or meta.actor = the dispatcher's name is enough. Also apply studio/handoff/proposals/dispatcher.json.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:ram-lines",
+      "repo": "G",
+      "title": "Confirm the [ram] line format the tests print",
+      "priority": "P3",
+      "body": "U-1217g: no real [ram] line was in the logs of 17 Dec; the parser follows the format of the proposal. After the first train, read signal ram_trace_written: a count under malformed means the printed format differs.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:compress-copy",
+      "repo": "H",
+      "title": "Move the local compressCopy edit onto harness/copy-compress.mjs",
+      "priority": "P3",
+      "body": "studio/handoff/local-edits/README.md: the PC's uncommitted edit of harness/engine-worktree.mjs is kept by this update. Apply engine-worktree-compress.patch and commit, so later updates of that file do not collide.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:narrow-part-size",
+      "repo": "H",
+      "title": "Pass the narrowing part's measured size to the reserve",
+      "priority": "P3",
+      "body": "H-1216c: the narrowing marker carries no part size, so the reserve during a narrowing is the trace's narrow figure, else 4 GB. The rules split knows each part's measured RAM; hand it out of the rules gate.",
+      "track": "studio"
+    },
+    {
+      "dedupeKey": "qw2:play-shards",
+      "repo": "G",
+      "title": "Shard the Play rest over headless processes",
+      "priority": "P3",
+      "body": "N2, third option: studio/handoff/post-land/README.md lists what it takes. Not built.",
+      "track": "studio"
     }
   ]
 }

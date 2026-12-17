@@ -16,10 +16,16 @@ export async function housekeepingPasses(opts, now, why, sample = null) {
   await statsSamples(opts, now, sample);
   // The daemon's own watches: a hung run whose starter is gone is ended here (harness/daemon-watchers.mjs).
   if (!opts.dryRun && !opts.watcher) {
-    try {
-      const { REPO_ROOT: root } = await import('./event.mjs');
-      await (await import('./daemon-watchers.mjs')).tickWatches(root, { now });
-    } catch { /* a watch, never a crash */ }
+    const { REPO_ROOT: root } = await import('./event.mjs');
+    // Each tick on its own: one that fails is said on the pass's line and the others still run.
+    const ticks = [
+      ['watches', async () => (await import('./daemon-watchers.mjs')).tickWatches(root, { now })],
+      ['jobs', async () => (await import('./job-queue.mjs')).jobsTick({ root, now })],
+      ['stats', async () => (await import('./truth-qw.mjs')).statsTickOrThrow(root, now)],
+    ];
+    for (const [name, run] of ticks) {
+      try { await run(); } catch (err) { why.push(`the ${name} tick failed: ${err.message}`); }
+    }
   }
     // The upgrade watch (harness/upgrade-watch.mjs), every STUDIO_UPGRADE_WATCH_MIN (60) minutes.
   if (!opts.watcher) {

@@ -16,8 +16,8 @@ write daily and weekly rollups, and drop raw rows older than 30 days. Rollups an
 | --- | --- | --- |
 | `trains` | engine train: start, end, minutes, lanes landed, dropped, deferred | train start and done events |
 | `train_stages` | finished train stage or land-run stage, with seconds and a running total | the train's stage hooks |
-| `lane_results` | lane landed, handed back or deferred by a train | train events |
-| `reds` | red train run: stage, failing tests, first test; `fail_category` stays empty until classified | train red events |
+| `lane_results` | lane landed, handed back or deferred by a train, with its task tier and size points | train events, the task's `task.added` |
+| `reds` | red train run: stage, failing tests, first test; `fail_category` stays empty until classified; a lane the train hands back gives its red's final category (`lane_own`, `main_red`, `flaky`, `program_bug` or an `infra_*` one) | train red events and spools, train drop events |
 | `tests` | failing or flaky test named by a train | train red and flaky events |
 | `sessions` | agent session: role, tool, model, minutes, measured tokens and cost, exact prompt sizes | session start and end events |
 | `job_records` | session end: task, role, its own hand-off note (at most 280 characters); the train stamps the outcome | session end, train stamps |
@@ -31,6 +31,17 @@ write daily and weekly rollups, and drop raw rows older than 30 days. Rollups an
 
 A figure nothing measures stays empty (NULL) and reads `MISSING TELEMETRY`; nothing is estimated. Kill-switch:
 `"stats": false` in `studio/game.json` turns every hook, ingest and command into a no-op.
+
+### The daemon's stats tick (`harness/stats/tick.mjs`)
+
+Each supervisor pass drains a bounded slice of the event log and the spools, so the logbook fills while the studio
+runs: at most `maxMs` (1500) of work and `maxRows` (4000) rows a tick; the rest waits for the next tick (the cursors
+keep the place, so nothing is counted twice). It never runs while a land run holds `.studio/locks/land.lock`. Rollups
+and pruning run when the backlog is drained, at most every `rollupMin` (10) minutes. A line that does not parse is
+counted and said on stderr; a failed tick is said and tried again next tick. A tick that wrote rows says
+`stats_tick_rows` (`rows` per table, `ms`, `backlogLines`, `backend`). Settings: `"statsTick": { "maxMs", "maxRows",
+"rollupMin" }` in `studio/game.json`; `"statsTick": false` turns only the tick off (`npm run stats -- ingest` still
+works); `"stats": false` turns everything off.
 
 ## Stage auto-tuning (`harness/stage-tuning.mjs`)
 

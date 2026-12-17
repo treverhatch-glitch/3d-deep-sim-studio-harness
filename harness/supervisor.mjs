@@ -783,7 +783,7 @@ export async function supervise(opts, state, now = Date.now()) {
     const moved = rr && (vx ? 'vertex' : String(lr.tool || tool).split(':')[0]) !== rr.tool ? `${vx ? vx.model : lr.model || tool} (${vx ? 'vertex' : lr.tool || tool})` : '';
     if (r.ok && moved) emitEvent({ type: 'model.routed', agent: 'supervisor', task: taskId, msg: `${nwr.retryWhy(taskId, rr)}: trying ${moved}`.slice(0, 400), meta: { task: taskId, arm: 'no-work-retry', model: vx ? vx.model : lr.model || null, tool: vx ? 'vertex' : lr.tool || tool, avoided: rr } });
     if (r.ok && vx) emitEvent({ type: 'model.routed', agent: 'supervisor', task: taskId, msg: `${taskId}: starts on ${vx.model} (vertex): ${vx.why}`.slice(0, 400), meta: { task: taskId, arm: 'vertex', tier: vx.size, model: vx.model, tool: 'vertex' } });
-    else if (r.ok && lr.model) emitEvent({ type: 'model.routed', agent: 'line-producer', task: taskId, msg: `${taskId}: starts on ${lr.model}${lr.tool ? ` (${lr.tool})` : ''} (${lr.tier} ${lr.tool ? 'task' : 'tier'}, the Line Producer): ${lr.why}`.slice(0, 400), meta: { task: taskId, arm: 'line-producer', tier: lr.tier, model: lr.model, ...(lr.tool ? { tool: lr.tool } : {}), failed: lr.failed || 0 } });
+    else if (r.ok && lr.model) { emitEvent({ type: 'model.routed', agent: 'line-producer', task: taskId, msg: `${taskId}: starts on ${lr.model}${lr.tool ? ` (${lr.tool})` : ''} (${lr.tier} ${lr.tool ? 'task' : 'tier'}, the Line Producer): ${lr.why}`.slice(0, 400), meta: { task: taskId, arm: 'line-producer', tier: lr.tier, model: lr.model, ...(lr.tool ? { tool: lr.tool } : {}), failed: lr.failed || 0 } }); (await import('./truth-qw.mjs')).notePoolStart(taskId, lr); }
     if (r.ok) {
       if (kind ? kind === 'api' : poolMode && !vx) emitEvent({ type: 'supervisor.api_pool', agent: 'supervisor', task: taskId, msg: `${agent} starts on ${taskId} billed to its API key: ${poolUsage?.why || `STUDIO_BUILDER_ORDER=${bOrder}`}`, meta: { agent, reason: !poolUsage ? 'builder-order' : poolUsage.over ? 'over-target' : 'winddown' } });
       started.push(`${agent} on ${g.tasks[0].id}${g.lane ? ` in ${g.lane}` : ''}${vx ? ` (vertex, ${vx.model})` : tool && tool !== preferred ? ` (${tool}: ${preferred} is out of quota)` : ''}`);
@@ -882,9 +882,9 @@ export async function linePlanNow(now, { plan: planIn = null, models = null } = 
         if (!routeAppliesToRole(g.role, routeCfg)) return {};
         // A model-pool route names its tool too (agy for Gemini, claude for Claude): taken unless that tool is marked out of quota now
         // (the pool's own limits were weighed when the route was made).
-        if (r.tool) return outUntil && (outUntil(r.tool) || outUntil(`${r.tool}:${r.model}`)) ? {} : { tool: r.tool, model: r.model, tier: r.tier, why: r.why };
+        if (r.tool) return outUntil && (outUntil(r.tool) || outUntil(`${r.tool}:${r.model}`)) ? {} : { tool: r.tool, model: r.model, tier: r.tier, why: r.why, tierPick: r.tierPick };
         if (tool && tool !== preferred) return {};
-        return { model: r.model, tier: r.tier, why: r.why };
+        return { model: r.model, tier: r.tier, why: r.why, tierPick: r.tierPick };
       },
       // A task whose protected step the Line Producer routed to an approver waits for that approval.
       holdTask: (g) => (plan.hold && plan.hold.has(g.tasks[0]?.id) ? `${g.tasks[0].id}: ${String(plan.hold.get(g.tasks[0].id)).slice(0, 200)} (the Line Producer holds it until then)` : ''),

@@ -1,0 +1,1324 @@
+{
+ "source": {
+  "parentRun": ".studio/train/runs/20261217-080051-31124.out.log lines 1-6 (batch, target 3a03a059 from line 21 of the land-run line), part results: every \"part ... ended\" line (lines 95-176)",
+  "restartRun": ".studio/train/runs/20261217-093622-40748.out.log lines 1-13 and the first rules check's \"ran again\" lines (its read check against the parent tree 7890442e92)",
+  "heads": ".studio/events.jsonl: task.train.unity.queued and task.train.hold meta.head (T-1595 319784f9 / T-1538 99eb6485 from the 09:36:15 hold events; the five kept lanes from their last queued event before 08:00; no later queued event before 09:36 changes them)",
+  "target": "both logs: \"on unity/main at 3a03a059\"; the full sha is NOT in the evidence: the 8-hex prefix is used for both trains",
+  "removedFiles": "the files the restart's own read check named, taken only from parts green in the parent (their last green is the parent tree 7890442e92) as changed since the parent green (093622 log): 10 of the 24 changed files are named; the 14 more the whole-tree shard counted are not named in the evidence (only whole-tree parts read them, and those run again anyway). The lanes' claimed paths (task.overlap meta.lane) are coarser and are not used.",
+  "rules": "studio/game.json engines.unity.rules (focus.map, focus.auto, focus.smoke, focus.ignore incl. ^Assets/ThirdParty-CCBY/, shards.filters/rest/ignore/looseRestOnly) as on the PC; no shards.reads is set",
+  "keys": ".studio/engine/unity-rules.json parts: the same filter's key from train 080051 and from 093622",
+  "landPlay": "NOT in the evidence: the 080051 land run was cancelled (no engine.land event, no stage result); its per-part results (the packet's 12 parts / 4,370 tests) are not recorded on the PC copy",
+  "rulesCheckStatus": "the parent rules check timed out (task.train.unity.rules_no_judge 08:37:23): 79 parts pass, 2 red, 1 error; it was not a green check"
+ },
+ "parent": {
+  "train": "20261217-080051-39668",
+  "target": "3a03a059",
+  "lanes": [
+   {
+    "task": "T-1595",
+    "head": "319784f9c792d4acd6bcc143aa010b8e82ff5508"
+   },
+   {
+    "task": "T-1538",
+    "head": "99eb64857795b2cb75251ddf25770d30ca7f60fc"
+   },
+   {
+    "task": "T-1547",
+    "head": "20227445cc4c421d597b56c9175b785ddfb9555a"
+   },
+   {
+    "task": "T-1780",
+    "head": "4450f63c1a4a8e92f0104b6eace095a08e5a5ae0"
+   },
+   {
+    "task": "T-1894",
+    "head": "f0ba3a72ea33c22f37f67a9bca62fb232282a45c"
+   },
+   {
+    "task": "T-1779",
+    "head": "81b7fc45fdfb4f6fe695820c96f07c5a71ba498e"
+   },
+   {
+    "task": "T-1559",
+    "head": "d811a5ec492e2922e1eac4daab1adae12f739368"
+   }
+  ]
+ },
+ "restart": {
+  "train": "20261217-093622-42344",
+  "target": "3a03a059",
+  "lanes": [
+   {
+    "task": "T-1547",
+    "head": "20227445cc4c421d597b56c9175b785ddfb9555a"
+   },
+   {
+    "task": "T-1780",
+    "head": "4450f63c1a4a8e92f0104b6eace095a08e5a5ae0"
+   },
+   {
+    "task": "T-1894",
+    "head": "f0ba3a72ea33c22f37f67a9bca62fb232282a45c"
+   },
+   {
+    "task": "T-1779",
+    "head": "81b7fc45fdfb4f6fe695820c96f07c5a71ba498e"
+   },
+   {
+    "task": "T-1559",
+    "head": "d811a5ec492e2922e1eac4daab1adae12f739368"
+   }
+  ]
+ },
+ "parentParts": [
+  {
+   "id": "FullyQualifiedName~PaxNav",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 137
+  },
+  {
+   "id": "FullyQualifiedName~Logistics",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 143
+  },
+  {
+   "id": "FullyQualifiedName~TerminalBuild",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 153
+  },
+  {
+   "id": "FullyQualifiedName~CoreHall",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 158
+  },
+  {
+   "id": "FullyQualifiedName~HallNav|FullyQualifiedName~Guest",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 169
+  },
+  {
+   "id": "FullyQualifiedName~Stands",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 176
+  },
+  {
+   "id": "FullyQualifiedName~Landside",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 195
+  },
+  {
+   "id": "FullyQualifiedName~Contract",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 199
+  },
+  {
+   "id": "FullyQualifiedName~ReplayTests",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 231
+  },
+  {
+   "id": "FullyQualifiedName~Sim.Tests.Logistics&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 100
+  },
+  {
+   "id": "FullyQualifiedName~Ramp",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 238
+  },
+  {
+   "id": "FullyQualifiedName~Hub",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 101
+  },
+  {
+   "id": "FullyQualifiedName~Diplomacy",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 99
+  },
+  {
+   "id": "FullyQualifiedName~Pax",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 260
+  },
+  {
+   "id": "FullyQualifiedName~People",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 101
+  },
+  {
+   "id": "FullyQualifiedName~Airside",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 96
+  },
+  {
+   "id": "FullyQualifiedName~Tests.Core.Construction.|FullyQualifiedName~Tests.CoreFieldTasks|FullyQualifiedName~Tests.Core.Staff.|FullyQualifiedName~Tests.Core.Ledger.|FullyQualifiedName~Tests.CoreArrivals",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 98
+  },
+  {
+   "id": "FullyQualifiedName~Tests.Core.Land.|FullyQualifiedName~Tests.Core.Emergency.|FullyQualifiedName~Tests.Core.Departures.|FullyQualifiedName~Tests.Core.Standing.",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 101
+  },
+  {
+   "id": "FullyQualifiedName~Fuel",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 98
+  },
+  {
+   "id": "FullyQualifiedName~Tests.Core&FullyQualifiedName!~Tests.Core.Land.&FullyQualifiedName!~Tests.Core.Emergency.&FullyQualifiedName!~Tests.Core.Departures.&FullyQualifiedName!~Tests.Core.Standing.&FullyQualifiedName!~Tests.Core.Construction.&FullyQualifiedName!~Tests.CoreFieldTasks&FullyQualifiedName!~Tests.Core.Staff.&FullyQualifiedName!~Tests.Core.Ledger.&FullyQualifiedName!~Tests.CoreArrivals&FullyQualifiedName!~Tests.CoreSupply&FullyQualifiedName!~Tests.Core.Servicing.&FullyQualifiedName!~Tests.Core.Carts.&FullyQualifiedName!~Tests.Core.Advice.&FullyQualifiedName!~Tests.Core.Hall.&FullyQualifiedName!~Tests.Core.HallBuild.&FullyQualifiedName!~Tests.Core.Stuck.&FullyQualifiedName!~Tests.Core.DayClose.",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 305
+  },
+  {
+   "id": "FullyQualifiedName~Cargo",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 78
+  },
+  {
+   "id": "FullyQualifiedName~Wave3",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 53
+  },
+  {
+   "id": "FullyQualifiedName~Atc",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 48
+  },
+  {
+   "id": "FullyQualifiedName~Scale",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 63
+  },
+  {
+   "id": "FullyQualifiedName~Flow",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 78
+  },
+  {
+   "id": "FullyQualifiedName~Checkin",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 64
+  },
+  {
+   "id": "FullyQualifiedName~Inbound",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 89
+  },
+  {
+   "id": "FullyQualifiedName~Research",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 97
+  },
+  {
+   "id": "FullyQualifiedName~Catering",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 77
+  },
+  {
+   "id": "FullyQualifiedName~Carts",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 333
+  },
+  {
+   "id": "FullyQualifiedName~Rival",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 46
+  },
+  {
+   "id": "FullyQualifiedName~Negotiation",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 46
+  },
+  {
+   "id": "FullyQualifiedName~Tycoon",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 44
+  },
+  {
+   "id": "FullyQualifiedName~Commercial",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 46
+  },
+  {
+   "id": "FullyQualifiedName~Features",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 42
+  },
+  {
+   "id": "FullyQualifiedName~Economy",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 50
+  },
+  {
+   "id": "FullyQualifiedName~Crowd",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 44
+  },
+  {
+   "id": "FullyQualifiedName~Premium",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 42
+  },
+  {
+   "id": "FullyQualifiedName~Info",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 46
+  },
+  {
+   "id": "FullyQualifiedName~StaffHousing",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 46
+  },
+  {
+   "id": "FullyQualifiedName~Council",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 41
+  },
+  {
+   "id": "FullyQualifiedName~Airlines",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 43
+  },
+  {
+   "id": "FullyQualifiedName~OwnAirline",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 39
+  },
+  {
+   "id": "FullyQualifiedName~TerminalPlay",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 40
+  },
+  {
+   "id": "FullyQualifiedName~Phone",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 43
+  },
+  {
+   "id": "FullyQualifiedName~Relationships",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 38
+  },
+  {
+   "id": "FullyQualifiedName~Academy",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 18
+  },
+  {
+   "id": "FullyQualifiedName~HubProgress",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 22
+  },
+  {
+   "id": "FullyQualifiedName~Content",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 22
+  },
+  {
+   "id": "FullyQualifiedName~Bridges",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 20
+  },
+  {
+   "id": "FullyQualifiedName~Fids",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 23
+  },
+  {
+   "id": "FullyQualifiedName~Maps",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 24
+  },
+  {
+   "id": "FullyQualifiedName~Throughput",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 21
+  },
+  {
+   "id": "FullyQualifiedName~Winter",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 30
+  },
+  {
+   "id": "FullyQualifiedName~Tier3",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 30
+  },
+  {
+   "id": "FullyQualifiedName~Disruptions",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 30
+  },
+  {
+   "id": "FullyQualifiedName~TerminalAdvisor",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 15
+  },
+  {
+   "id": "FullyQualifiedName~BuildingInfo",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 9
+  },
+  {
+   "id": "FullyQualifiedName~Arff",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 8
+  },
+  {
+   "id": "FullyQualifiedName~Parking",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 14
+  },
+  {
+   "id": "FullyQualifiedName~GridPath",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 9
+  },
+  {
+   "id": "FullyQualifiedName~CoreCatalog",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 9
+  },
+  {
+   "id": "FullyQualifiedName~Branding",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 9
+  },
+  {
+   "id": "FullyQualifiedName~ServicePoints",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 9
+  },
+  {
+   "id": "FullyQualifiedName~Sustainability",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 13
+  },
+  {
+   "id": "FullyQualifiedName~Connectivity",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 6
+  },
+  {
+   "id": "FullyQualifiedName~Progression",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 12
+  },
+  {
+   "id": "FullyQualifiedName~Advisors",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 7
+  },
+  {
+   "id": "FullyQualifiedName~Ventures",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 8
+  },
+  {
+   "id": "FullyQualifiedName~PaxProfile",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 5
+  },
+  {
+   "id": "FullyQualifiedName~Tier3Plus",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 5
+  },
+  {
+   "id": "FullyQualifiedName~Tests.CoreSupply|FullyQualifiedName~Tests.Core.Servicing.|FullyQualifiedName~Tests.Core.Carts.|FullyQualifiedName~Tests.Core.Advice.|FullyQualifiedName~Tests.Core.Hall.|FullyQualifiedName~Tests.Core.HallBuild.|FullyQualifiedName~Tests.Core.Stuck.|FullyQualifiedName~Tests.Core.DayClose.",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 434
+  },
+  {
+   "id": "FullyQualifiedName~CareerPlaythroughSeed1Tests",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 483
+  },
+  {
+   "id": "FullyQualifiedName~CareerPlaythroughSeed3Tests",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 500
+  },
+  {
+   "id": "FullyQualifiedName~Land",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 505
+  },
+  {
+   "id": "FullyQualifiedName~CareerPlaythroughSeed2Tests",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 507
+  },
+  {
+   "id": "(FullyQualifiedName~Sim.Tests.A|FullyQualifiedName~Sim.Tests.B|FullyQualifiedName~Sim.Tests.C|FullyQualifiedName~Sim.Tests.D)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "kind": "rules",
+   "status": "red",
+   "seconds": 688
+  },
+  {
+   "id": "FullyQualifiedName~Career&FullyQualifiedName!~CareerPlaythrough",
+   "kind": "rules",
+   "status": "red",
+   "seconds": 889
+  },
+  {
+   "id": "(FullyQualifiedName~Sim.Tests.Rules|FullyQualifiedName~Sim.Tests.Player|FullyQualifiedName~Sim.Tests.Hall)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 965
+  },
+  {
+   "id": "(FullyQualifiedName~Sim.Tests.Slice|FullyQualifiedName~Sim.Tests.E|FullyQualifiedName~Sim.Tests.F|FullyQualifiedName~Sim.Tests.G)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 1230
+  },
+  {
+   "id": "FullyQualifiedName~NativeSeamTests|FullyQualifiedName~NativeSwitchTests",
+   "kind": "rules",
+   "status": "pass",
+   "seconds": 1247
+  },
+  {
+   "id": "FullyQualifiedName!~Sim.Tests.Logistics&FullyQualifiedName!~Sim.Tests.Rules&FullyQualifiedName!~Sim.Tests.Player&FullyQualifiedName!~Sim.Tests.Hall&FullyQualifiedName!~Sim.Tests.Slice&FullyQualifiedName!~Sim.Tests.E&FullyQualifiedName!~Sim.Tests.F&FullyQualifiedName!~Sim.Tests.G&FullyQualifiedName!~Sim.Tests.A&FullyQualifiedName!~Sim.Tests.B&FullyQualifiedName!~Sim.Tests.C&FullyQualifiedName!~Sim.Tests.D&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "kind": "rules",
+   "status": "error",
+   "seconds": 2054
+  }
+ ],
+ "removedFiles": [
+  "Assets/Rules/RulesHost.cs",
+  "Assets/Sim/Content/ContentCSharpOnly.cs",
+  "Assets/Sim/Content/ContentCSharpOnly.cs.meta",
+  "Assets/Sim/Core/Sim/Sim.Arrivals.Ghost.cs",
+  "Assets/Sim/Core/Sim/Sim.StarterZoning.cs",
+  "Assets/Sim/Core/Sim/Sim.StarterZoning.cs.meta",
+  "Assets/Sim/Scale/ScaleGates.cs",
+  "Assets/Sim/Stands/CSharpOnlyStands.cs",
+  "Assets/Sim/Stands/CSharpOnlyStands.cs.meta",
+  "Assets/Sim/Stands/StandsCatalog.cs"
+ ],
+ "removedFilesComplete": false,
+ "rules": {
+  "focus": {
+   "map": [
+    {
+     "match": "^(Assets/Sim/Atc/|Assets/Tests/EditMode/Sim/Atc|tools/rules-port/atc/|Assets/Rules/AtcNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Atc\\.cs$)",
+     "filter": "FullyQualifiedName~Atc"
+    },
+    {
+     "match": "^(Assets/Sim/Cargo/|Assets/Tests/EditMode/Sim/Cargo|tools/rules-port/cargo/|Assets/Rules/CargoNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Cargo\\.cs$)",
+     "filter": "FullyQualifiedName~Cargo"
+    },
+    {
+     "match": "^(Assets/Sim/Checkin/|Assets/Tests/EditMode/Sim/Checkin|tools/rules-port/checkin/|Assets/Rules/CheckinNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Checkin\\.cs$)",
+     "filter": "FullyQualifiedName~Checkin"
+    },
+    {
+     "match": "^(Assets/Sim/Commercial/|Assets/Tests/EditMode/Sim/Commercial|tools/rules-port/commercial/|Assets/Rules/CommercialNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Commercial\\.cs$)",
+     "filter": "FullyQualifiedName~Commercial"
+    },
+    {
+     "match": "^(Assets/Sim/Contracts/|Assets/Tests/EditMode/Sim/Contracts|tools/rules-port/contracts/|Assets/Rules/ContractNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Contract\\.cs$)",
+     "filter": "FullyQualifiedName~Contract"
+    },
+    {
+     "match": "^(Assets/Sim/Economy/|Assets/Tests/EditMode/Sim/Economy|tools/rules-port/economy/|Assets/Rules/EconomyNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Economy\\.cs$)",
+     "filter": "FullyQualifiedName~Economy"
+    },
+    {
+     "match": "^(Assets/Sim/Fuel/|Assets/Tests/EditMode/Sim/Fuel|tools/rules-port/fuel/|Assets/Rules/FuelNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Fuel\\.cs$)",
+     "filter": "FullyQualifiedName~Fuel"
+    },
+    {
+     "match": "^(Assets/Sim/Hall/|Assets/Tests/EditMode/Sim/Hall|tools/rules-port/hall/|tools/rules-port/hallnav/|Assets/Rules/HallNavNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.HallNav\\.cs$|Assets/Rules/GuestNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Guest\\.cs$)",
+     "filter": "FullyQualifiedName~HallNav|FullyQualifiedName~Guest"
+    },
+    {
+     "match": "^(Assets/Sim/Hub/|Assets/Tests/EditMode/Sim/Hub|tools/rules-port/hub/|Assets/Rules/HubNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Hub\\.cs$)",
+     "filter": "FullyQualifiedName~Hub"
+    },
+    {
+     "match": "^(Assets/Sim/HubProgress/|Assets/Tests/EditMode/Sim/HubProgress|tools/rules-port/hubprogress/|Assets/Rules/HubProgressNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.HubProgress\\.cs$)",
+     "filter": "FullyQualifiedName~HubProgress"
+    },
+    {
+     "match": "^(Assets/Sim/Inbound/|Assets/Tests/EditMode/Sim/Inbound|tools/rules-port/inbound/|Assets/Rules/InboundNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Inbound\\.cs$)",
+     "filter": "FullyQualifiedName~Inbound"
+    },
+    {
+     "match": "^(Assets/Sim/Landside/|Assets/Tests/EditMode/Sim/Landside|tools/rules-port/landside/|Assets/Rules/LandsideNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Landside\\.cs$)",
+     "filter": "FullyQualifiedName~Landside"
+    },
+    {
+     "match": "^(Assets/Sim/Negotiation/|Assets/Tests/EditMode/Sim/Negotiation|tools/rules-port/negotiation/|Assets/Rules/NegotiationNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Negotiation\\.cs$)",
+     "filter": "FullyQualifiedName~Negotiation"
+    },
+    {
+     "match": "^(Assets/Sim/Path/|Assets/Tests/EditMode/Sim/Path|tools/rules-port/path/|Assets/Rules/GridPathNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.GridPath\\.cs$)",
+     "filter": "FullyQualifiedName~GridPath"
+    },
+    {
+     "match": "^(Assets/Sim/Pax/|Assets/Tests/EditMode/Sim/Pax|tools/rules-port/pax/|Assets/Rules/PaxNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Pax\\.cs$)",
+     "filter": "FullyQualifiedName~Pax"
+    },
+    {
+     "match": "^(Assets/Sim/People/|Assets/Tests/EditMode/Sim/People|tools/rules-port/people/|Assets/Rules/PeopleNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.People\\.cs$)",
+     "filter": "FullyQualifiedName~People"
+    },
+    {
+     "match": "^(Assets/Sim/Phone/|Assets/Tests/EditMode/Sim/Phone|tools/rules-port/phone/|Assets/Rules/PhoneNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Phone\\.cs$)",
+     "filter": "FullyQualifiedName~Phone"
+    },
+    {
+     "match": "^(Assets/Sim/Premium/|Assets/Tests/EditMode/Sim/Premium|tools/rules-port/premium/|Assets/Rules/PremiumNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Premium\\.cs$)",
+     "filter": "FullyQualifiedName~Premium"
+    },
+    {
+     "match": "^(Assets/Sim/Progression/|Assets/Tests/EditMode/Sim/Progression|tools/rules-port/progression/|Assets/Rules/ProgressionNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Progression\\.cs$)",
+     "filter": "FullyQualifiedName~Progression"
+    },
+    {
+     "match": "^(Assets/Sim/Ramp/|Assets/Tests/EditMode/Sim/Ramp|tools/rules-port/ramp/|Assets/Rules/RampNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Ramp\\.cs$)",
+     "filter": "FullyQualifiedName~Ramp"
+    },
+    {
+     "match": "^(Assets/Sim/Research/|Assets/Tests/EditMode/Sim/Research|tools/rules-port/research/|Assets/Rules/ResearchNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Research\\.cs$)",
+     "filter": "FullyQualifiedName~Research"
+    },
+    {
+     "match": "^(Assets/Sim/Scale/|Assets/Tests/EditMode/Sim/Scale|tools/rules-port/scale/|Assets/Rules/ScaleNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Scale\\.cs$)",
+     "filter": "FullyQualifiedName~Scale"
+    },
+    {
+     "match": "^(Assets/Sim/Stands/|Assets/Tests/EditMode/Sim/Stands|tools/rules-port/stands/|Assets/Rules/StandsNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Stands\\.cs$)",
+     "filter": "FullyQualifiedName~Stands"
+    },
+    {
+     "match": "^(Assets/Sim/TerminalBuild/|Assets/Tests/EditMode/Sim/TerminalBuild|tools/rules-port/terminalbuild/|tools/rules-port/terminalbuildB/|Assets/Rules/TerminalBuildNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.TerminalBuild\\.cs$)",
+     "filter": "FullyQualifiedName~TerminalBuild"
+    },
+    {
+     "match": "^(Assets/Sim/TerminalPlay/|Assets/Tests/EditMode/Sim/TerminalPlay|tools/rules-port/terminalplay/|Assets/Rules/TerminalPlayNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.TerminalPlay\\.cs$)",
+     "filter": "FullyQualifiedName~TerminalPlay"
+    },
+    {
+     "match": "^(Assets/Sim/PaxNav/|Assets/Tests/EditMode/Sim/PaxNav|tools/rules-port/paxnav/|Assets/Rules/PaxNavNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.PaxNav\\.cs$)",
+     "filter": "FullyQualifiedName~PaxNav"
+    },
+    {
+     "match": "^(Assets/Sim/Disruptions/|Assets/Tests/EditMode/Sim/Disruptions|tools/rules-port/disruptions/|Assets/Rules/DisruptionsNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Disruptions\\.cs$)",
+     "filter": "FullyQualifiedName~Disruptions"
+    },
+    {
+     "match": "^(Assets/Sim/Relationships/|Assets/Tests/EditMode/Sim/Relationships|tools/rules-port/relationships/|Assets/Rules/RelationshipsNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Relationships\\.cs$)",
+     "filter": "FullyQualifiedName~Relationships"
+    },
+    {
+     "match": "^(Assets/Sim/Rival/|Assets/Tests/EditMode/Sim/Rival|tools/rules-port/rival/|Assets/Rules/RivalNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Rival\\.cs$)",
+     "filter": "FullyQualifiedName~Rival"
+    },
+    {
+     "match": "^(Assets/Sim/Career/|Assets/Tests/EditMode/Sim/Career|tools/rules-port/career/|Assets/Rules/CareerNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Career\\.cs$)",
+     "filter": "FullyQualifiedName~Career&FullyQualifiedName!~CareerPlaythrough"
+    },
+    {
+     "match": "^(Assets/Sim/Career/|Assets/Tests/EditMode/Sim/Career|tools/rules-port/career/|Assets/Rules/CareerNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Career\\.cs$)",
+     "filter": "FullyQualifiedName~CareerPlaythroughSeed1Tests"
+    },
+    {
+     "match": "^(Assets/Sim/Career/|Assets/Tests/EditMode/Sim/Career|tools/rules-port/career/|Assets/Rules/CareerNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Career\\.cs$)",
+     "filter": "FullyQualifiedName~CareerPlaythroughSeed2Tests"
+    },
+    {
+     "match": "^(Assets/Sim/Career/|Assets/Tests/EditMode/Sim/Career|tools/rules-port/career/|Assets/Rules/CareerNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Career\\.cs$)",
+     "filter": "FullyQualifiedName~CareerPlaythroughSeed3Tests"
+    },
+    {
+     "match": "^(Assets/Sim/OwnAirline/|Assets/Tests/EditMode/Sim/OwnAirline|tools/rules-port/ownairline/|Assets/Rules/OwnAirlineNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.OwnAirline\\.cs$)",
+     "filter": "FullyQualifiedName~OwnAirline"
+    },
+    {
+     "match": "^(Assets/Sim/Tier3/|Assets/Tests/EditMode/Sim/Tier3|tools/rules-port/tier3/|Assets/Rules/Tier3Native\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Tier3\\.cs$)",
+     "filter": "FullyQualifiedName~Tier3"
+    },
+    {
+     "match": "^(Assets/Sim/Wave3/|Assets/Tests/EditMode/Sim/Wave3|tools/rules-port/wave3/|Assets/Rules/Wave3Native\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Wave3\\.cs$)",
+     "filter": "FullyQualifiedName~Wave3"
+    },
+    {
+     "match": "^(Assets/Sim/Flow/|Assets/Tests/EditMode/Sim/Flow|tools/rules-port/flow/|Assets/Rules/FlowNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Flow\\.cs$)",
+     "filter": "FullyQualifiedName~Flow"
+    },
+    {
+     "match": "^(Assets/Sim/Tycoon/|Assets/Tests/EditMode/Sim/Tycoon|tools/rules-port/tycoon/|Assets/Rules/TycoonNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Tycoon\\.cs$)",
+     "filter": "FullyQualifiedName~Tycoon"
+    },
+    {
+     "match": "^(Assets/Sim/Airside/|Assets/Tests/EditMode/Sim/Airside|tools/rules-port/airside/|Assets/Rules/AirsideNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Airside\\.cs$)",
+     "filter": "FullyQualifiedName~Airside"
+    },
+    {
+     "match": "^(Assets/Sim/StaffHousing/|Assets/Tests/EditMode/Sim/StaffHousing|tools/rules-port/staffhousing/|Assets/Rules/StaffHousingNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.StaffHousing\\.cs$)",
+     "filter": "FullyQualifiedName~StaffHousing"
+    },
+    {
+     "match": "^(Assets/Sim/Winter/|Assets/Tests/EditMode/Sim/Winter|tools/rules-port/winter/|Assets/Rules/WinterNative\\.cs$|Assets/Tests/EditMode/NativeSeamTests\\.Winter\\.cs$)",
+     "filter": "FullyQualifiedName~Winter"
+    },
+    {
+     "match": "^(Assets/Sim/Core/|Assets/Tests/EditMode/Sim/Core|tools/rules-port/core-)",
+     "filter": "FullyQualifiedName~Tests.Core.Land.|FullyQualifiedName~Tests.Core.Emergency.|FullyQualifiedName~Tests.Core.Departures.|FullyQualifiedName~Tests.Core.Standing."
+    },
+    {
+     "match": "^(Assets/Sim/Core/|Assets/Tests/EditMode/Sim/Core|tools/rules-port/core-)",
+     "filter": "FullyQualifiedName~Tests.Core.Construction.|FullyQualifiedName~Tests.CoreFieldTasks|FullyQualifiedName~Tests.Core.Staff.|FullyQualifiedName~Tests.Core.Ledger.|FullyQualifiedName~Tests.CoreArrivals"
+    },
+    {
+     "match": "^(Assets/Sim/Core/|Assets/Tests/EditMode/Sim/Core|tools/rules-port/core-)",
+     "filter": "FullyQualifiedName~Tests.CoreSupply|FullyQualifiedName~Tests.Core.Servicing.|FullyQualifiedName~Tests.Core.Carts.|FullyQualifiedName~Tests.Core.Advice.|FullyQualifiedName~Tests.Core.Hall.|FullyQualifiedName~Tests.Core.HallBuild.|FullyQualifiedName~Tests.Core.Stuck.|FullyQualifiedName~Tests.Core.DayClose."
+    },
+    {
+     "match": "^(Assets/Sim/Core/|Assets/Tests/EditMode/Sim/Core|tools/rules-port/core-)",
+     "filter": "FullyQualifiedName~Tests.Core&FullyQualifiedName!~Tests.Core.Land.&FullyQualifiedName!~Tests.Core.Emergency.&FullyQualifiedName!~Tests.Core.Departures.&FullyQualifiedName!~Tests.Core.Standing.&FullyQualifiedName!~Tests.Core.Construction.&FullyQualifiedName!~Tests.CoreFieldTasks&FullyQualifiedName!~Tests.Core.Staff.&FullyQualifiedName!~Tests.Core.Ledger.&FullyQualifiedName!~Tests.CoreArrivals&FullyQualifiedName!~Tests.CoreSupply&FullyQualifiedName!~Tests.Core.Servicing.&FullyQualifiedName!~Tests.Core.Carts.&FullyQualifiedName!~Tests.Core.Advice.&FullyQualifiedName!~Tests.Core.Hall.&FullyQualifiedName!~Tests.Core.HallBuild.&FullyQualifiedName!~Tests.Core.Stuck.&FullyQualifiedName!~Tests.Core.DayClose."
+    },
+    {
+     "match": "^(Assets/Sim/|Assets/Rules/|Assets/Tests/EditMode/|tools/rules/|replays/|Saves~/)",
+     "filter": "FullyQualifiedName~ReplayTests"
+    }
+   ],
+   "auto": {
+    "root": "Assets/Sim",
+    "paths": [
+     "Assets/Sim/{name}/",
+     "Assets/Sim/{name}.meta",
+     "Assets/Tests/EditMode/Sim/{name}",
+     "tools/rules-port/{name}/",
+     "Assets/Rules/{name}Native.cs",
+     "Assets/Tests/EditMode/NativeSeamTests.{name}.cs"
+    ],
+    "filter": "FullyQualifiedName~{name}"
+   },
+   "smoke": "FullyQualifiedName~NativeSeamTests|FullyQualifiedName~NativeSwitchTests",
+   "ignore": [
+    "^Assets/Hatchfield/Art/",
+    "^Assets/ThirdParty/",
+    "^Assets/ThirdParty-CCBY/",
+    "^tools/blender/",
+    "^tools/assets/",
+    "^docs/design/gse-previews/",
+    "^Assets/Hatchfield/Slice/Runtime/Ui/",
+    "^Assets/Tests/PlayMode/",
+    "^Assets/Hatchfield/Slice/Runtime/",
+    "^Assets/Hatchfield/Slice/Art/",
+    "^Assets/Hatchfield/Slice/Editor/",
+    "^Assets/Tests/EditModeArt/",
+    "^ASSETS_LICENSES.md$",
+    "^CREDITS.md$",
+    "^tools/land/"
+   ]
+  },
+  "shards": {
+   "filters": [
+    "FullyQualifiedName~Sim.Tests.Logistics&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+    "(FullyQualifiedName~Sim.Tests.Rules|FullyQualifiedName~Sim.Tests.Player|FullyQualifiedName~Sim.Tests.Hall)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+    "(FullyQualifiedName~Sim.Tests.Slice|FullyQualifiedName~Sim.Tests.E|FullyQualifiedName~Sim.Tests.F|FullyQualifiedName~Sim.Tests.G)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+    "(FullyQualifiedName~Sim.Tests.A|FullyQualifiedName~Sim.Tests.B|FullyQualifiedName~Sim.Tests.C|FullyQualifiedName~Sim.Tests.D)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte"
+   ],
+   "rest": "FullyQualifiedName!~Sim.Tests.Logistics&FullyQualifiedName!~Sim.Tests.Rules&FullyQualifiedName!~Sim.Tests.Player&FullyQualifiedName!~Sim.Tests.Hall&FullyQualifiedName!~Sim.Tests.Slice&FullyQualifiedName!~Sim.Tests.E&FullyQualifiedName!~Sim.Tests.F&FullyQualifiedName!~Sim.Tests.G&FullyQualifiedName!~Sim.Tests.A&FullyQualifiedName!~Sim.Tests.B&FullyQualifiedName!~Sim.Tests.C&FullyQualifiedName!~Sim.Tests.D&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "ignore": true,
+   "looseRestOnly": [
+    "^Assets/Hatchfield/Slice/(Art|Editor|Ground|LookDev|Rendering|Runtime|TerminalShell)/",
+    "^docs/",
+    "^tools/SimCli/",
+    "^tools/cutover/"
+   ],
+   "keep": "reads"
+  }
+ },
+ "keys": {
+  "FullyQualifiedName~Academy": {
+   "parent": "shard:reads:part:396228cea51c|own:3325d19c47fa|shared:da39a3ee5e6b|5e91fedf8315|in:1135e8110347|loose:5b2171915253",
+   "restart": "shard:reads:part:396228cea51c|own:3325d19c47fa|shared:da39a3ee5e6b|5e91fedf8315|in:1135e8110347|loose:4985a9339a0c"
+  }
+ },
+ "restartReadCheck": {
+  "FullyQualifiedName~NativeSeamTests|FullyQualifiedName~NativeSwitchTests": {
+   "line": 9,
+   "same": false,
+   "text": "24 file(s) it reads changed since its last green: Assets/Rules/RulesHost.cs, Assets/Sim/Content/ContentCSharpOnly.cs, Assets/Sim/Content/ContentCSharpOnly.cs.me"
+  },
+  "FullyQualifiedName~Academy": {
+   "line": 10,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Advisors": {
+   "line": 11,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Airlines": {
+   "line": 12,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Airside": {
+   "line": 13,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Arff": {
+   "line": 14,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Atc": {
+   "line": 15,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Branding": {
+   "line": 16,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Bridges": {
+   "line": 17,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~BuildingInfo": {
+   "line": 18,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Career&FullyQualifiedName!~CareerPlaythrough": {
+   "line": 19,
+   "same": false,
+   "text": "3 file(s) it reads changed since its last green: Assets/Hatchfield/Slice/Logic/KerbLife.cs, Assets/Hatchfield/Slice/Logic/LockedBuildWords.cs, Assets/Hatchfield"
+  },
+  "FullyQualifiedName~CareerPlaythroughSeed1Tests": {
+   "line": 20,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~CareerPlaythroughSeed2Tests": {
+   "line": 21,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~CareerPlaythroughSeed3Tests": {
+   "line": 22,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Cargo": {
+   "line": 23,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Carts": {
+   "line": 24,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Catering": {
+   "line": 25,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Checkin": {
+   "line": 26,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Commercial": {
+   "line": 27,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Connectivity": {
+   "line": 28,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Content": {
+   "line": 29,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Contract": {
+   "line": 30,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~CoreCatalog": {
+   "line": 31,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~CoreHall": {
+   "line": 32,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Council": {
+   "line": 33,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Crowd": {
+   "line": 34,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Diplomacy": {
+   "line": 35,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Disruptions": {
+   "line": 36,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Economy": {
+   "line": 37,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Features": {
+   "line": 38,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Fids": {
+   "line": 39,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Flow": {
+   "line": 40,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Fuel": {
+   "line": 41,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~GridPath": {
+   "line": 42,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~HallNav|FullyQualifiedName~Guest": {
+   "line": 43,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Hub": {
+   "line": 44,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~HubProgress": {
+   "line": 45,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Inbound": {
+   "line": 46,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Info": {
+   "line": 47,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Land": {
+   "line": 48,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Landside": {
+   "line": 49,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Logistics": {
+   "line": 50,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Maps": {
+   "line": 51,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Negotiation": {
+   "line": 52,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~OwnAirline": {
+   "line": 53,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Parking": {
+   "line": 54,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Pax": {
+   "line": 55,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~PaxNav": {
+   "line": 56,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~PaxProfile": {
+   "line": 57,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~People": {
+   "line": 58,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Phone": {
+   "line": 59,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Premium": {
+   "line": 60,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Progression": {
+   "line": 61,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Ramp": {
+   "line": 62,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Relationships": {
+   "line": 63,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~ReplayTests": {
+   "line": 64,
+   "same": false,
+   "text": "24 file(s) it reads changed since its last green: Assets/Rules/RulesHost.cs, Assets/Sim/Content/ContentCSharpOnly.cs, Assets/Sim/Content/ContentCSharpOnly.cs.me"
+  },
+  "FullyQualifiedName~Research": {
+   "line": 65,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Rival": {
+   "line": 66,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Scale": {
+   "line": 67,
+   "same": false,
+   "text": "1 file(s) it reads changed since its last green: Assets/Sim/Scale/ScaleGates.cs"
+  },
+  "FullyQualifiedName~ServicePoints": {
+   "line": 68,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~StaffHousing": {
+   "line": 69,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Stands": {
+   "line": 70,
+   "same": false,
+   "text": "3 file(s) it reads changed since its last green: Assets/Sim/Stands/CSharpOnlyStands.cs, Assets/Sim/Stands/CSharpOnlyStands.cs.meta, Assets/Sim/Stands/StandsCata"
+  },
+  "FullyQualifiedName~Sustainability": {
+   "line": 71,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~TerminalAdvisor": {
+   "line": 72,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~TerminalBuild": {
+   "line": 73,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~TerminalPlay": {
+   "line": 74,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Tests.Core&FullyQualifiedName!~Tests.Core.Land.&FullyQualifiedName!~Tests.Core.Emergency.&FullyQualifiedName!~Tests.Core.Departures.&FullyQualifiedName!~Tests.Core.Standing.&FullyQualifiedName!~Tests.Core.Construction.&FullyQualifiedName!~Tests.CoreFieldTasks&FullyQualifiedName!~Tests.Core.Staff.&FullyQualifiedName!~Tests.Core.Ledger.&FullyQualifiedName!~Tests.CoreArrivals&FullyQualifiedName!~Tests.CoreSupply&FullyQualifiedName!~Tests.Core.Servicing.&FullyQualifiedName!~Tests.Core.Carts.&FullyQualifiedName!~Tests.Core.Advice.&FullyQualifiedName!~Tests.Core.Hall.&FullyQualifiedName!~Tests.Core.HallBuild.&FullyQualifiedName!~Tests.Core.Stuck.&FullyQualifiedName!~Tests.Core.DayClose.": {
+   "line": 75,
+   "same": false,
+   "text": "3 file(s) it reads changed since its last green: Assets/Sim/Core/Sim/Sim.Arrivals.Ghost.cs, Assets/Sim/Core/Sim/Sim.StarterZoning.cs, Assets/Sim/Core/Sim/Sim.St"
+  },
+  "FullyQualifiedName~Tests.Core.Construction.|FullyQualifiedName~Tests.CoreFieldTasks|FullyQualifiedName~Tests.Core.Staff.|FullyQualifiedName~Tests.Core.Ledger.|FullyQualifiedName~Tests.CoreArrivals": {
+   "line": 76,
+   "same": false,
+   "text": "3 file(s) it reads changed since its last green: Assets/Sim/Core/Sim/Sim.Arrivals.Ghost.cs, Assets/Sim/Core/Sim/Sim.StarterZoning.cs, Assets/Sim/Core/Sim/Sim.St"
+  },
+  "FullyQualifiedName~Tests.Core.Land.|FullyQualifiedName~Tests.Core.Emergency.|FullyQualifiedName~Tests.Core.Departures.|FullyQualifiedName~Tests.Core.Standing.": {
+   "line": 77,
+   "same": false,
+   "text": "3 file(s) it reads changed since its last green: Assets/Sim/Core/Sim/Sim.Arrivals.Ghost.cs, Assets/Sim/Core/Sim/Sim.StarterZoning.cs, Assets/Sim/Core/Sim/Sim.St"
+  },
+  "FullyQualifiedName~Tests.CoreSupply|FullyQualifiedName~Tests.Core.Servicing.|FullyQualifiedName~Tests.Core.Carts.|FullyQualifiedName~Tests.Core.Advice.|FullyQualifiedName~Tests.Core.Hall.|FullyQualifiedName~Tests.Core.HallBuild.|FullyQualifiedName~Tests.Core.Stuck.|FullyQualifiedName~Tests.Core.DayClose.": {
+   "line": 78,
+   "same": false,
+   "text": "3 file(s) it reads changed since its last green: Assets/Sim/Core/Sim/Sim.Arrivals.Ghost.cs, Assets/Sim/Core/Sim/Sim.StarterZoning.cs, Assets/Sim/Core/Sim/Sim.St"
+  },
+  "FullyQualifiedName~Throughput": {
+   "line": 79,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Tier3": {
+   "line": 80,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Tier3Plus": {
+   "line": 81,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Tycoon": {
+   "line": 82,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Ventures": {
+   "line": 83,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Wave3": {
+   "line": 84,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Winter": {
+   "line": 85,
+   "same": true,
+   "text": "the files it reads are the same as at its last green (on tree 7890442e92); its kept green was pushed out or forgotten"
+  },
+  "FullyQualifiedName~Sim.Tests.Logistics&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte": {
+   "line": 86,
+   "same": false,
+   "text": "24 file(s) it reads changed since its last green: Assets/Rules/RulesHost.cs, Assets/Sim/Content/ContentCSharpOnly.cs, Assets/Sim/Content/ContentCSharpOnly.cs.me"
+  },
+  "(FullyQualifiedName~Sim.Tests.Rules|FullyQualifiedName~Sim.Tests.Player|FullyQualifiedName~Sim.Tests.Hall)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte": {
+   "line": 87,
+   "same": false,
+   "text": "24 file(s) it reads changed since its last green: Assets/Rules/RulesHost.cs, Assets/Sim/Content/ContentCSharpOnly.cs, Assets/Sim/Content/ContentCSharpOnly.cs.me"
+  },
+  "(FullyQualifiedName~Sim.Tests.Slice|FullyQualifiedName~Sim.Tests.E|FullyQualifiedName~Sim.Tests.F|FullyQualifiedName~Sim.Tests.G)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte": {
+   "line": 88,
+   "same": false,
+   "text": "24 file(s) it reads changed since its last green: Assets/Rules/RulesHost.cs, Assets/Sim/Content/ContentCSharpOnly.cs, Assets/Sim/Content/ContentCSharpOnly.cs.me"
+  },
+  "(FullyQualifiedName~Sim.Tests.A|FullyQualifiedName~Sim.Tests.B|FullyQualifiedName~Sim.Tests.C|FullyQualifiedName~Sim.Tests.D)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte": {
+   "line": 89,
+   "same": false,
+   "text": "34 file(s) it reads changed since its last green: Assets/Hatchfield/Slice/Logic/KerbLife.cs, Assets/Hatchfield/Slice/Logic/LockedBuildWords.cs, Assets/Hatchfiel"
+  },
+  "FullyQualifiedName!~Sim.Tests.Logistics&FullyQualifiedName!~Sim.Tests.Rules&FullyQualifiedName!~Sim.Tests.Player&FullyQualifiedName!~Sim.Tests.Hall&FullyQualifiedName!~Sim.Tests.Slice&FullyQualifiedName!~Sim.Tests.E&FullyQualifiedName!~Sim.Tests.F&FullyQualifiedName!~Sim.Tests.G&FullyQualifiedName!~Sim.Tests.A&FullyQualifiedName!~Sim.Tests.B&FullyQualifiedName!~Sim.Tests.C&FullyQualifiedName!~Sim.Tests.D&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte": {
+   "line": 90,
+   "same": false,
+   "text": "34 file(s) it reads changed since its last green: Assets/Hatchfield/Slice/Logic/KerbLife.cs, Assets/Hatchfield/Slice/Logic/LockedBuildWords.cs, Assets/Hatchfiel"
+  }
+ },
+ "expect": {
+  "removedLanes": [
+   "T-1595",
+   "T-1538"
+  ],
+  "recordedTouched": [
+   "FullyQualifiedName~NativeSeamTests|FullyQualifiedName~NativeSwitchTests",
+   "FullyQualifiedName~ReplayTests",
+   "FullyQualifiedName~Scale",
+   "FullyQualifiedName~Stands",
+   "FullyQualifiedName~Tests.Core&FullyQualifiedName!~Tests.Core.Land.&FullyQualifiedName!~Tests.Core.Emergency.&FullyQualifiedName!~Tests.Core.Departures.&FullyQualifiedName!~Tests.Core.Standing.&FullyQualifiedName!~Tests.Core.Construction.&FullyQualifiedName!~Tests.CoreFieldTasks&FullyQualifiedName!~Tests.Core.Staff.&FullyQualifiedName!~Tests.Core.Ledger.&FullyQualifiedName!~Tests.CoreArrivals&FullyQualifiedName!~Tests.CoreSupply&FullyQualifiedName!~Tests.Core.Servicing.&FullyQualifiedName!~Tests.Core.Carts.&FullyQualifiedName!~Tests.Core.Advice.&FullyQualifiedName!~Tests.Core.Hall.&FullyQualifiedName!~Tests.Core.HallBuild.&FullyQualifiedName!~Tests.Core.Stuck.&FullyQualifiedName!~Tests.Core.DayClose.",
+   "FullyQualifiedName~Tests.Core.Construction.|FullyQualifiedName~Tests.CoreFieldTasks|FullyQualifiedName~Tests.Core.Staff.|FullyQualifiedName~Tests.Core.Ledger.|FullyQualifiedName~Tests.CoreArrivals",
+   "FullyQualifiedName~Tests.Core.Land.|FullyQualifiedName~Tests.Core.Emergency.|FullyQualifiedName~Tests.Core.Departures.|FullyQualifiedName~Tests.Core.Standing.",
+   "FullyQualifiedName~Tests.CoreSupply|FullyQualifiedName~Tests.Core.Servicing.|FullyQualifiedName~Tests.Core.Carts.|FullyQualifiedName~Tests.Core.Advice.|FullyQualifiedName~Tests.Core.Hall.|FullyQualifiedName~Tests.Core.HallBuild.|FullyQualifiedName~Tests.Core.Stuck.|FullyQualifiedName~Tests.Core.DayClose.",
+   "FullyQualifiedName~Sim.Tests.Logistics&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "(FullyQualifiedName~Sim.Tests.Rules|FullyQualifiedName~Sim.Tests.Player|FullyQualifiedName~Sim.Tests.Hall)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte",
+   "(FullyQualifiedName~Sim.Tests.Slice|FullyQualifiedName~Sim.Tests.E|FullyQualifiedName~Sim.Tests.F|FullyQualifiedName~Sim.Tests.G)&FullyQualifiedName!~Atc&FullyQualifiedName!~Cargo&FullyQualifiedName!~Checkin&FullyQualifiedName!~Commercial&FullyQualifiedName!~Contract&FullyQualifiedName!~Economy&FullyQualifiedName!~Fuel&FullyQualifiedName!~HallNav&FullyQualifiedName!~Guest&FullyQualifiedName!~Hub&FullyQualifiedName!~HubProgress&FullyQualifiedName!~Inbound&FullyQualifiedName!~Landside&FullyQualifiedName!~Negotiation&FullyQualifiedName!~GridPath&FullyQualifiedName!~Pax&FullyQualifiedName!~People&FullyQualifiedName!~Phone&FullyQualifiedName!~Premium&FullyQualifiedName!~Progression&FullyQualifiedName!~Ramp&FullyQualifiedName!~Research&FullyQualifiedName!~Scale&FullyQualifiedName!~Stands&FullyQualifiedName!~TerminalBuild&FullyQualifiedName!~TerminalPlay&FullyQualifiedName!~PaxNav&FullyQualifiedName!~Disruptions&FullyQualifiedName!~Relationships&FullyQualifiedName!~Rival&FullyQualifiedName!~Career&FullyQualifiedName!~OwnAirline&FullyQualifiedName!~Tier3&FullyQualifiedName!~Wave3&FullyQualifiedName!~Flow&FullyQualifiedName!~Tycoon&FullyQualifiedName!~Airside&FullyQualifiedName!~StaffHousing&FullyQualifiedName!~Winter&FullyQualifiedName!~Tests.Core&FullyQualifiedName!~RulesReplayTests&FullyQualifiedName!~NativeSeamTests&FullyQualifiedName!~NativeSwitchTests&FullyQualifiedName!~ReplayTests&FullyQualifiedName!~PortedSystemsRegenerateByteForByte"
+  ],
+  "recordedSameReads": [
+   "FullyQualifiedName~Academy",
+   "FullyQualifiedName~Advisors",
+   "FullyQualifiedName~Airlines",
+   "FullyQualifiedName~Airside",
+   "FullyQualifiedName~Arff",
+   "FullyQualifiedName~Atc",
+   "FullyQualifiedName~Branding",
+   "FullyQualifiedName~Bridges",
+   "FullyQualifiedName~BuildingInfo",
+   "FullyQualifiedName~CareerPlaythroughSeed1Tests",
+   "FullyQualifiedName~CareerPlaythroughSeed2Tests",
+   "FullyQualifiedName~CareerPlaythroughSeed3Tests",
+   "FullyQualifiedName~Cargo",
+   "FullyQualifiedName~Carts",
+   "FullyQualifiedName~Catering",
+   "FullyQualifiedName~Checkin",
+   "FullyQualifiedName~Commercial",
+   "FullyQualifiedName~Connectivity",
+   "FullyQualifiedName~Content",
+   "FullyQualifiedName~Contract",
+   "FullyQualifiedName~CoreCatalog",
+   "FullyQualifiedName~CoreHall",
+   "FullyQualifiedName~Council",
+   "FullyQualifiedName~Crowd",
+   "FullyQualifiedName~Diplomacy",
+   "FullyQualifiedName~Disruptions",
+   "FullyQualifiedName~Economy",
+   "FullyQualifiedName~Features",
+   "FullyQualifiedName~Fids",
+   "FullyQualifiedName~Flow",
+   "FullyQualifiedName~Fuel",
+   "FullyQualifiedName~GridPath",
+   "FullyQualifiedName~HallNav|FullyQualifiedName~Guest",
+   "FullyQualifiedName~Hub",
+   "FullyQualifiedName~HubProgress",
+   "FullyQualifiedName~Inbound",
+   "FullyQualifiedName~Info",
+   "FullyQualifiedName~Land",
+   "FullyQualifiedName~Landside",
+   "FullyQualifiedName~Logistics",
+   "FullyQualifiedName~Maps",
+   "FullyQualifiedName~Negotiation",
+   "FullyQualifiedName~OwnAirline",
+   "FullyQualifiedName~Parking",
+   "FullyQualifiedName~Pax",
+   "FullyQualifiedName~PaxNav",
+   "FullyQualifiedName~PaxProfile",
+   "FullyQualifiedName~People",
+   "FullyQualifiedName~Phone",
+   "FullyQualifiedName~Premium",
+   "FullyQualifiedName~Progression",
+   "FullyQualifiedName~Ramp",
+   "FullyQualifiedName~Relationships",
+   "FullyQualifiedName~Research",
+   "FullyQualifiedName~Rival",
+   "FullyQualifiedName~ServicePoints",
+   "FullyQualifiedName~StaffHousing",
+   "FullyQualifiedName~Sustainability",
+   "FullyQualifiedName~TerminalAdvisor",
+   "FullyQualifiedName~TerminalBuild",
+   "FullyQualifiedName~TerminalPlay",
+   "FullyQualifiedName~Throughput",
+   "FullyQualifiedName~Tier3",
+   "FullyQualifiedName~Tier3Plus",
+   "FullyQualifiedName~Tycoon",
+   "FullyQualifiedName~Ventures",
+   "FullyQualifiedName~Wave3",
+   "FullyQualifiedName~Winter"
+  ]
+ }
+}

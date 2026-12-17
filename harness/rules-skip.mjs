@@ -5,12 +5,15 @@
  * The next batch that touches a path the ignore list does not match pays it with the full rules run, and only a green
  * full run clears it. An empty change list, a mixed batch or an unknown change list is never a skip; an invalid ignore
  * pattern matches nothing (engine-rules.mjs ignoreSplit). Off: engines.<x>.rules.focus.skipIgnoreOnly false.
+ * Before the gate, a train's batch check (repo and tip given) records its lane heads and keeps what a shrink-only restart
+ * may keep (train-restart.mjs restartReuseAt; off: engines.<x>.restartReuse false).
  */
 import { readJson, writeJson } from './fsafe.mjs';
 import { engineFileOf } from './helpers.mjs';
 import { ignoreSplit, ownPaths } from './engine-rules.mjs';
 import { engineTarget } from './engine-tracks.mjs';
 import { mainRoot } from './worktree.mjs';
+import { restartReuseAt } from './train-restart.mjs';
 
 export const owedFile = engineFileOf('rules-owed.json');
 const TRAINS_KEPT = 20;
@@ -71,15 +74,31 @@ const changedOfLanes = (o) => {
   try { return [...new Set((o.lanes || []).flatMap((l) => ownPaths(o.repo, o.tip, l.head) || []))]; } catch { return null; }
 };
 
+/** engines.<x>.restartReuse as the studio wrote it: false turns the restart reuse off. */
+export function restartReuseOn(root, engine) {
+  try { return engineTarget(engine, { root })?.cfg?.restartReuse !== false; } catch (e) {
+    process.stderr.write(`[rules-skip] ${engine}: engines.${engine}.restartReuse not read (${e?.message || e}): on\n`);
+    return true;
+  }
+}
+/** The restart reuse before a batch check; a failure is said and the check runs as before. */
+function restartStep(restart, o) {
+  try { restart(o, { on: restartReuseOn(o.root, o.engine) }); } catch (e) {
+    (o.log || (() => {}))(`[engine-rules] ${o.engine}: restart reuse not applied: ${String(e?.message || e).slice(0, 200)}`);
+    process.stderr.write(`[rules-skip] restart reuse not applied: ${e?.message || e}\n`);
+  }
+}
+
 /**
  * rulesGate (engine-rules.mjs) with the skip in front: an ignore-only batch returns a skipped result with no shard run and
  * records the debt; an owed debt makes the batch's check a full run; a green full run pays it. Same arguments and result
  * shape as rulesGate. changedOf(o) gives the batch's changed paths (default: the union of each lane's own paths).
  */
-export function withRulesSkip(gate, { changedOf = changedOfLanes, now = () => Date.now() } = {}) {
+export function withRulesSkip(gate, { changedOf = changedOfLanes, now = () => Date.now(), restart = restartReuseAt } = {}) {
   return (o = {}) => {
     const root = o.root || mainRoot();
     const engine = o.engine || 'unity';
+    if (o.repo && o.tip && o.id && (o.lanes || []).length) restartStep(restart, { ...o, root, engine });
     // With rules.shards.ignore the shard keys leave the ignored paths out already: such a batch reuses every green
     // shard at no cost and owes nothing, so the gate answers as it always has.
     if (!o.cfg || !(o.lanes || []).length || o.cfg.shards?.ignore) return gate(o);

@@ -1,0 +1,46 @@
+{
+  "what": "N2: the post-land check 064522 on 12-17 and the priority lane that waited behind it. Times UTC (ICT = UTC+7).",
+  "source": {
+    "events": ".studio/events.jsonl (copy taken 2026-12-17 ~10:40 UTC)",
+    "ids": {
+      "stackAt8": "evt_1797489833031_zhg96 (line 19697, 06:43:53: 8 landing(s) wait for the post-land check)",
+      "priorityQueued": "evt_1797488797277_aup61 (line 19596, 06:26:37: T-1894 queued at f0ba3a72)",
+      "priorityPriority": "evt_1797328680931_tv7fc (line 6827: Queued T-1894 [P0])",
+      "otherQueuedPriority": "evt_1797354417772_b3zw9 (line 9473: Queued T-1925 [P2])",
+      "checkGateRun": "evt_1797493813283_2wy6w (line 19989: unity-gate post-land 064522, startedAt 06:45:24.549, red after 3888734 ms)",
+      "checkRed": "evt_1797493813486_p1il6 (line 19991, 07:50:13)",
+      "holdCleared": "evt_1797494259986_z9jsv (line 20034, 07:57:39)",
+      "loneTrainCancelled": "evt_1797494450371_w7cho (line 20047, 08:00:50: train 075747 picked only T-1925)",
+      "priorityBoarded": "evt_1797494456338_nid8y (line 20048, 08:00:56: train 080051 carries T-1894)",
+      "trainLength": "evt_1797484561376_wg131 -> evt_1797487486401_d4hh7 (lines 19236, 19450: train 051557 with T-1894, 05:16:01 -> 06:04:46)"
+    },
+    "trainLog": ".studio/train/runs/20261217-064522-13212.out.log lines 1-4 (8 landing(s), twoPhase.maxUnverified 8; build and play-rest)",
+    "stages": "play-headless end 07:22 UTC is Patch's report (packet N2: headless play-rest finished 14:22 ICT; DEVLOG-opus-bot.md line 3179 at 14:38 ICT: headless 148/2/1 done, graphics running); no log line holds it"
+  },
+  "check": {
+    "train": "20261217-064522-25800",
+    "tip": "3a03a059a3346f09e2e1a5380035145341e5fc00",
+    "start": "2026-12-17T06:45:24.549Z",
+    "end": "2026-12-17T07:50:13.283Z",
+    "stack": 8,
+    "maxUnverified": 8,
+    "stages": [
+      { "name": "play-headless", "start": "2026-12-17T06:45:24.549Z", "end": "2026-12-17T07:22:00.000Z", "measured": false },
+      { "name": "play-graphics", "start": "2026-12-17T07:22:00.000Z", "end": "2026-12-17T07:50:13.283Z", "measured": false }
+    ],
+    "verdict": "red"
+  },
+  "queue": [
+    { "task": "T-1894", "priority": "P0", "queuedAt": "2026-12-17T06:26:37.277Z", "boardedAt": "2026-12-17T08:00:56.338Z" },
+    { "task": "T-1925", "priority": "P2", "queuedAt": null, "alone": true }
+  ],
+  "trainMs": 2925025,
+  "expect": {
+    "priorityTask": "T-1894",
+    "recordedWaitMin": 75,
+    "replayBoardsAt": "2026-12-17T06:45:24.549Z",
+    "replayCheckStartsAt": "2026-12-17T07:34:09.574Z",
+    "replayWaitedTrains": 1,
+    "note": "replay figures are modelled (train length from train 051557), never measured"
+  }
+}

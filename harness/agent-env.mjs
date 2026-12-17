@@ -83,8 +83,13 @@ export function cleanMcp({ root, stateDir, role = null, env = process.env }) {
       if (!want) return { file, servers: [...Object.keys(m), ...allow] };
       const keep = Object.fromEntries(Object.entries(m).filter(([k]) => want.has(k) || allow.includes(k)));
       const copy = path.join(stateDir, 'mcp', `${String(role || 'any').replace(/[^\w.-]/g, '_')}.json`);
-      fs.mkdirSync(path.dirname(copy), { recursive: true });
-      fs.writeFileSync(copy, `${JSON.stringify({ ...doc, mcpServers: keep }, null, 2)}\n`);
+      const text = `${JSON.stringify({ ...doc, mcpServers: keep }, null, 2)}\n`;
+      // Written only when it differs: the launcher asks again right after the launch, and a rewrite
+      // at that moment is a file the new session can read empty.
+      if (!fs.existsSync(copy) || fs.readFileSync(copy, 'utf8') !== text) {
+        fs.mkdirSync(path.dirname(copy), { recursive: true });
+        fs.writeFileSync(copy, text);
+      }
       return { file: copy, servers: [...Object.keys(keep), ...allow.filter((x) => !(x in keep))] };
     }
   } catch {}

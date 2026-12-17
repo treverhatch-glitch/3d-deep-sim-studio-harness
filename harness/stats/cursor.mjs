@@ -48,10 +48,10 @@ export function fileIdentity(file) {
 /**
  * Reads `file` from its stored cursor to its last whole line. onLines(lines) gets each chunk's lines (strings) inside a
  * store transaction that also moves the cursor past them. keep(buf, start, end), when given, picks lines before they
- * are decoded, so a line nobody maps costs no string. One read buffer is reused (no 1 MB strings are made: those would
- * sit in the large-object heap until a full GC). Returns { id, lines, from, to }.
+ * are decoded (an unmapped line costs no string); one read buffer is reused (no 1 MB strings). stop(): asked before
+ * each chunk and after each line; true ends the drain, cursor past the last line applied. { id, lines, from, to, stopped }.
  */
-export function drainFile(store, file, onLines, { chunkBytes = CHUNK_BYTES, keep = null } = {}) {
+export function drainFile(store, file, onLines, { chunkBytes = CHUNK_BYTES, keep = null, stop = null } = {}) {
   const id = fileIdentity(file);
   if (!id) return { id: null, lines: 0, from: 0, to: 0 };
   let fd;
@@ -74,17 +74,38 @@ export function drainFile(store, file, onLines, { chunkBytes = CHUNK_BYTES, keep
       const last = buf.lastIndexOf(10, len - 1);
       if (last === -1) { held = len; continue; }
       const lines = [];
+      const ends = [];
       for (let s0 = 0; s0 < last;) {
         const e = buf.indexOf(10, s0);
-        if (e > s0 && (!keep || keep(buf, s0, e))) lines.push(buf.toString('utf8', s0, e));
+        if (e > s0 && (!keep || keep(buf, s0, e))) { lines.push(buf.toString('utf8', s0, e)); ends.push(pos + e + 1); }
         s0 = e + 1;
       }
+      if (stop && stop()) return { id, lines: count, from, to: pos, stopped: true };
+      const setAt = (offset) => store.setCursor(id, { name, offset, size });
+      const cut = stop ? applyUntil(store, lines, ends, onLines, stop, setAt) : lines.length;
+      const to = cut < lines.length ? ends[cut - 1] : pos + last + 1;
+      count += cut;
+      if (!stop) store.transaction(() => { if (lines.length) onLines(lines); store.setCursor(id, { name, offset: to, size }); });
+      else setAt(to);
+      if (cut < lines.length) return { id, lines: count, from, to, stopped: true };
       buf.copy(buf, 0, last + 1, len);
       held = len - last - 1;
       pos += last + 1;
-      count += lines.length;
-      store.transaction(() => { if (lines.length) onLines(lines); store.setCursor(id, { name, offset: pos, size }); });
     }
-    return { id, lines: count, from, to: pos };
+    return { id, lines: count, from, to: pos, stopped: false };
   } finally { if (buf?.length === chunkBytes) spare = buf; fs.closeSync(fd); }
+}
+
+/** Applies lines one at a time until stop() says so, then moves the cursor past the last one: one transaction. */
+function applyUntil(store, lines, ends, onLines, stop, setAt) {
+  let i = 0;
+  store.transaction(() => {
+    while (i < lines.length) {
+      onLines([lines[i]]);
+      i += 1;
+      if (stop()) break;
+    }
+    if (i) setAt(ends[i - 1]);
+  });
+  return i;
 }

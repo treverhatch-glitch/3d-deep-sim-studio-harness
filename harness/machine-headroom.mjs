@@ -20,21 +20,24 @@ const fin = (x) => (Number.isFinite(x) ? x : null);
 
 /**
  * The default probe: the harness's own live memory probe (machine.mjs memNow: free RAM, and on Windows the commit charge),
- * kept for 10 seconds in this process. With the machine scan off (STUDIO_MACHINE_SCAN=off) nothing is read.
+ * kept for 10 seconds in this process (fresh: read now). With the machine scan off (STUDIO_MACHINE_SCAN=off) nothing is read.
  */
-export function defaultProbe({ env = process.env, now = Date.now() } = {}) {
+export function defaultProbe({ env = process.env, now = Date.now(), fresh = false, platform } = {}) {
   if (scanOff(env)) return {};
-  if (!probeCache || now - probeCache.at >= PROBE_TTL_MS || env.STUDIO_TEST_LIVE_MEM) {
+  if (fresh || !probeCache || now - probeCache.at >= PROBE_TTL_MS || env.STUDIO_TEST_LIVE_MEM) {
     let ram = null;
-    try { ram = memNow({ env })?.ram || null; } catch { ram = null; }
+    try { ram = memNow({ env })?.ram || null; } catch (e) {
+      ram = null;
+      process.stderr.write(`[machine-headroom] memory probe failed: ${e.message}\n`);
+    }
     probeCache = { at: now, ram };
   }
   const r = probeCache.ram;
   // The commit charge is a hard limit on Windows only; elsewhere the figures are an accounting heuristic and are not used.
-  const hard = process.platform === 'win32' || Boolean(env.STUDIO_TEST_LIVE_MEM);
+  const hard = (platform ?? process.platform) === 'win32' || (platform === undefined && Boolean(env.STUDIO_TEST_LIVE_MEM));
   return {
     availGb: fin(r?.freeGb), commitUsedGb: hard ? fin(r?.commitUsedGb) : null,
-    commitLimitGb: hard ? fin(r?.commitLimitGb) : null, gpuFreeGb: null,
+    commitLimitGb: hard ? fin(r?.commitLimitGb) : null, gpuFreeGb: null, commitApplies: hard,
   };
 }
 
@@ -42,15 +45,40 @@ export function defaultProbe({ env = process.env, now = Date.now() } = {}) {
  * The headroom now: { availRamGb, commitHeadroomGb, gpuFreeGb, missing: [names], at }. A probe that throws gives both sensors
  * missing.
  */
-export function machineHeadroom({ probe = defaultProbe, env = process.env, now = Date.now() } = {}) {
+export function machineHeadroom({ probe = defaultProbe, env = process.env, now = Date.now(), fresh = false } = {}) {
   let p = {};
-  try { p = probe({ env, now }) || {}; } catch { p = {}; }
+  try { p = probe({ env, now, fresh }) || {}; } catch (e) {
+    p = {};
+    process.stderr.write(`[machine-headroom] probe failed: ${e.message}\n`);
+  }
   const availRamGb = fin(p.availGb);
   const commitHeadroomGb = fin(p.commitLimitGb) !== null && fin(p.commitUsedGb) !== null ? p.commitLimitGb - p.commitUsedGb : null;
   const missing = [];
   if (availRamGb === null) missing.push('availRamGb');
   if (commitHeadroomGb === null) missing.push('commitHeadroomGb');
-  return { availRamGb, commitHeadroomGb, gpuFreeGb: fin(p.gpuFreeGb), missing, at: new Date(now).toISOString() };
+  return { availRamGb, commitHeadroomGb, gpuFreeGb: fin(p.gpuFreeGb), missing, commitApplies: p.commitApplies !== false,
+    at: new Date(now).toISOString() };
+}
+
+/**
+ * THE memory rule for starting something heavy: measured available RAM must cover needGb everywhere (missing: no). The
+ * commit headroom must too where it is a measure: on Windows (platform 'win32', or a headroom whose probe says
+ * commitApplies) a missing commit figure refuses; elsewhere the commit test is not applicable and RAM alone decides.
+ * { ok, reason: fits|unknown_ram|unknown_commit|low_ram|low_commit, why, missing: [names], commit: 'measured'|'n/a' }.
+ */
+export function memoryCovers({ headroom = {}, needGb = 0, platform } = {}) {
+  const applies = platform !== undefined ? platform === 'win32' : headroom.commitApplies !== false;
+  const a = fin(headroom.availRamGb);
+  const c = applies ? fin(headroom.commitHeadroomGb) : null;
+  const need = gb1(Number(needGb) || 0);
+  const missing = [...(a === null ? ['availRamGb'] : []), ...(applies && c === null ? ['commitHeadroomGb'] : [])];
+  const out = (ok, reason, why) => ({ ok, reason, why, missing, commit: applies ? 'measured' : 'n/a' });
+  if (a === null) return out(false, 'unknown_ram', 'MISSING TELEMETRY: availRamGb unknown');
+  if (applies && c === null) return out(false, 'unknown_commit', 'MISSING TELEMETRY: commitHeadroomGb unknown');
+  if (a < need) return out(false, 'low_ram', `free RAM ${gb1(a)} GB is under ${need} GB`);
+  if (applies && c < need) return out(false, 'low_commit', `commit headroom ${gb1(c)} GB is under ${need} GB`);
+  const cw = applies ? `, commit headroom ${gb1(c)} GB` : ' (commit headroom not a measure here)';
+  return out(true, 'fits', `free RAM ${gb1(a)} GB${cw} cover ${need} GB`);
 }
 
 /**
@@ -91,6 +119,19 @@ export function sessionsAllowed({ headroom, floorGb = HEADROOM.sessionCommitGb }
   if (c === null || c === undefined) return { ok: true, why: 'commit charge unknown (MISSING TELEMETRY)' };
   if (c < floorGb) return { ok: false, why: `commit headroom ${c} GB is under ${floorGb} GB: no new builder session` };
   return { ok: true, why: '' };
+}
+
+/**
+ * May a NEW agent start while a land stage runs? stage: { stage, reserveGb } of the running land stage (stage-reserve.mjs
+ * landStageNow), or null (no land run: ok). memoryCovers decides for sessionGb plus the stage's reserve (a missing
+ * available-RAM figure refuses; commit only where it is a measure). { ok, why, reason } (reason: a code for the signal).
+ */
+export function headroomGuard({ headroom = {}, stage = null, sessionGb = 0.6, platform } = {}) {
+  if (!stage) return { ok: true, why: 'no land run is live', reason: 'no_land' };
+  const need = Math.round(((Number(sessionGb) || 0) + (Number(stage.reserveGb) || 0)) * 10) / 10;
+  const m = memoryCovers({ headroom, needGb: need, platform });
+  const at = `beside the ${stage.stage || 'land'} stage (the session ${sessionGb} GB + its reserve ${stage.reserveGb} GB)`;
+  return { ok: m.ok, why: m.ok ? `${m.why} ${at}` : `no new agent ${at}: ${m.why}`, reason: m.reason };
 }
 
 /** Slot 2 (the next batch's CPU-only work beside the land run) defaults; studio/game.json `pipeline` overrides them. */

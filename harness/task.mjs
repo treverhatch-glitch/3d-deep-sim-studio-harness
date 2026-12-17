@@ -1969,7 +1969,7 @@ const ADD_EXAMPLES = [
 ];
 // 3.40 (w2): { meta: { class } } for an event whose meta was empty, {} with STUDIO_FAILURE_CLASS off.
 const classCarry = (type, meta) => { const c = classMeta(type, meta); return c.class ? { meta: c } : {}; };
-export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'done-when', 'effort', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
+export const ADD_FLAGS = new Set(['after', 'agent', 'anchors', 'asked', 'branch', 'by', 'canary', 'caused-by', 'checklist-file', 'claim', 'desc', 'description', 'done-when', 'effort', 'infra', 'kind', 'lane', 'mechanic', 'model', 'not-layer', 'note', 'origin', 'part', 'paths', 'phase', 'priority', 'prototype', 'refs', 'role', 'scope', 'serves', 'size', 'split-of', 'start', 'tier', 'track', 'tricks', 'type', 'vision-fix', 'visual-check', 'why', 'wide']);
 
 function parseFlags(argv) {
   const flags = { _: [] };
@@ -2455,7 +2455,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   if (cmd === 'train') {
     // A word that is not a train subcommand starts nothing: usage, exit 2. A train starts with `train`, `train run` or
     // `train --engine <name>`.
-    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide', 'shadow', ...(stormGuardOn() ? ['unalone'] : [])].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
+    if ((arg1 && !['run', 'status', 'release', 'hold', 'leave', 'dequeue', 'auto', 'parallel', 'slice', 'config', 'cancel', 'decide', 'shadow', 'ladder', ...(stormGuardOn() ? ['unalone'] : [])].includes(arg1)) || (typeof flags.unity === 'string' && flags.unity !== 'status')) {
       console.error(`"${arg1 || flags.unity}" is not a train subcommand, so no train was started. Usage: npm run task -- train [run] [--engine <name> [--only T-a,T-b] [--tag <word>]] | train status [--engine <name>] | train release <ID> | train hold <ID> --why "…" [--until <time|2h>] --by <name> [--engine <name>] | train leave <ID> --by <name> --why "…" | train dequeue <ID> [--engine <name>] --by <name> | train cancel [--engine <name>] | train decide <train id> --hold T-a,T-b [--restart] --by <name> --why "…" | train config <ID> | train auto [on|off] [--engine <name>] | train parallel [on|off] --engine <name> --by <name> | train slice <ID> --engine <name> --by <name> [--off] | train shadow [--days N]`);
       process.exit(2);
     }
@@ -2553,7 +2553,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const want = flags._[2];
       if (!want) { console.log(ctl.autoLine(mainRoot(), eng)); process.exit(0); }
       if (!/^(on|off)$/.test(want) || typeof flags.by !== 'string') { console.error(`Usage: npm run task -- train auto off|on --engine ${eng} --by <name> [--why "…"] [--hours N]`); process.exit(1); }
-      const r = await ctl.setEngineAuto(mainRoot(), { engine: eng, on: want === 'on', by: flags.by, why: typeof flags.why === 'string' ? flags.why : '', hours: flags.hours ?? null });
+      const r = await ctl.setEngineAuto(mainRoot(), { engine: eng, on: want === 'on', by: flags.by, keep: flags.keep === true, untilTask: flags['until-task'] || null, why: typeof flags.why === 'string' ? flags.why : '', hours: flags.hours ?? null });
       (r.ok ? console.log : console.error)(r.message);
       process.exit(r.ok ? 0 : 1);
     }
@@ -2603,10 +2603,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       (r.ok ? console.log : console.error)(r.message);
       process.exit(r.ok ? 0 : 1);
     }
+    if (arg1 === 'ladder') process.exit(await (await import('./post-land-ladder.mjs')).ladderCli(mainRoot(), flags));
     if (arg1 === 'decide') {
       const r = await (await import('./train-hold.mjs')).decideTrain(mainRoot(), { train: flags._[2], hold: String(typeof flags.hold === 'string' ? flags.hold : '').split(','), restart: Boolean(flags.restart), by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
-      (r.ok ? console.log : console.error)(r.message);
-      process.exit(r.ok ? 0 : 1);
+      (r.ok ? console.log : console.error)(r.message); process.exit(r.ok ? 0 : 1);
     }
     if (arg1 === 'cancel' && (typeof flags.engine === 'string' || flags.unity)) {
       const eng = typeof flags.engine === 'string' ? flags.engine : 'unity';
@@ -3102,7 +3102,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       if (took.length) console.log(`A part of ${splitOf}: it takes its ${took.join(', ')}.`);
     }
     // An engine-porter task with no --track gets the studio's only engine (else refused with the list).
-    const roleFlag = flags.role || 'builder'; const tuned = (await import('./task-tune.mjs')).tuneMeta(flags);
+    const roleFlag = flags.role || 'builder'; const tuned = (await import('./task-tier.mjs')).tuneAndTier(flags);
     if (roleFlag === 'engine-porter' && typeof flags.track !== 'string') {
       const dt = defaultEngineTrack(mainRoot());
       if (dt.error) refuse(`Not queued. ${dt.error}.`);
@@ -3128,7 +3128,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const eng = addEngine ? engineLaneFromText(text, addEngine, { root: mainRoot() }) : null;
       const inf = eng || (roleFlag === 'builder' ? inferLaneFromText(text, mainRoot()) : null);
       if (inf?.lane) { flags.lane = inf.lane; console.log(`--lane not given: inferred ${inf.lane} from ${inf.from.join(', ')} named in the title${eng ? ` (in the ${addEngine} repository)` : ''} (change it: task lane <ID> <folder>).`); }
-      else if (eng) console.log(`--lane not given and none guessed: ${eng.why}. Set one: npm run task -- lane <ID> <folder> --by <you>.`);
+      (await import('./auto-lane.mjs')).autoLaneAtAdd({ text, engine: addEngine, root: mainRoot(), flags, inf, eng });
     }
     for (const k of ['lane', 'paths']) {
       if (typeof flags[k] !== 'string') continue;
@@ -3203,7 +3203,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // 3.40 (q): the task's done-condition (a command; exit 0 = it holds), kept in its hold; enforced unless STUDIO_DONE_GATE=off.
     if (doneWhen && created.id && !created.duplicate) setHold(created.id, { doneWhen: { cmd: doneWhen, by: noteBy, at: new Date().toISOString() } }, { by: noteBy, msg: `${noteBy}: ${created.id} is done when this holds on the landed tree: ${doneWhen}`.slice(0, 400) });
     if (canaryWhy && created.id && !created.duplicate) recordCanary(created.id, canaryWhy, typeof flags.agent === 'string' ? flags.agent : actor());
-    for (const w of created.warnings || []) console.error(`note: ${w}`);
+    for (const w of created.warnings || []) console.error(`note: ${w}`); (await import('./auto-lane.mjs')).reportAutoLane(created);
     if (startFor && created.started) console.error(`Started ${created.id} for ${startFor}${created.brief ? `. Your brief: ${created.brief}` : ''}`);
     if (startFor && created.started === false) console.error(`note: queued but not started for ${startFor}: ${created.startError}`);
     if (created.split) console.error(`note: size ${size} is over the builder cap of ${SIZE_CAP}; ${created.split} (planner) splits it first.`);

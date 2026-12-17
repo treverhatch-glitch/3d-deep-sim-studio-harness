@@ -6,11 +6,24 @@ import path from 'node:path';
 import { readJson, writeJson } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { short8 as short } from './helpers.mjs';
+import { unitStep } from './bisect-units.mjs';
 
 export const PRE_LAND_PLAY = ['selected', 'none', 'full'];
 export const REVERT_MODES = ['auto', 'propose'];
 export const POST_PLAY = ['none', 'rest'];
 const HISTORY_KEEP = 30;
+export const MAX_UNVERIFIED = 20;
+
+/** twoPhase.maxUnverified, 1..20 (default 1). Out of range: the nearest bound, with a note; not a whole number: 1. */
+function maxUnverifiedOf(t, notes) {
+  if (t?.maxUnverified === undefined) return 1;
+  const n = Number(t.maxUnverified);
+  const shown = JSON.stringify(t.maxUnverified).slice(0, 40);
+  if (Number.isInteger(n) && n >= 1 && n <= MAX_UNVERIFIED) return n;
+  const used = Number.isInteger(n) ? Math.min(MAX_UNVERIFIED, Math.max(1, n)) : 1;
+  notes.push(`twoPhase.maxUnverified ${shown} is not a whole number from 1 to ${MAX_UNVERIFIED}: ${used} is used`);
+  return used;
+}
 
 /** engines.<x>.twoPhase, checked: { on, preLandPlay, maxUnverified, revert, postPlay, notes }. Anything but on: true is off. */
 export function twoPhaseOf(cfg = {}) {
@@ -22,15 +35,7 @@ export function twoPhaseOf(cfg = {}) {
     notes.push(`twoPhase.${k} ${JSON.stringify(t[k]).slice(0, 40)} is not one of ${list.join(', ')}: ${bad} is used`);
     return bad;
   };
-  let maxUnverified = 1;
-  if (t?.maxUnverified !== undefined) {
-    const n = Number(t.maxUnverified);
-    if (Number.isInteger(n) && n >= 1 && n <= 10) maxUnverified = n;
-    else {
-      const shown = JSON.stringify(t.maxUnverified).slice(0, 40);
-      notes.push(`twoPhase.maxUnverified ${shown} is not a whole number from 1 to 10: 1 is used`);
-    }
-  }
+  const maxUnverified = maxUnverifiedOf(t, notes);
   // Defaults (owner, 2026-12-13): one unverified landing (a bound, never a switch), the revert automatic and checked
   // before it lands, Play's remainder and the build after the landing. "propose" and postPlay "none" are a studio's to set.
   return {
@@ -155,11 +160,11 @@ export function verifyDue({ st, tp, queued = 0 }) {
   const n = (st?.entries || []).length;
   if (!n) return { due: false, why: '' };
   if (st.verify?.results?.length) return { due: true, why: 'a post-land check of this tip is under way' };
-  if (n >= tp.maxUnverified) {
-    return { due: true, why: `${n} landing(s) wait for their post-land check (twoPhase.maxUnverified ${tp.maxUnverified})` };
-  }
+  // tp.start is set when the size is the post-land ladder's (post-land-ladder.mjs liveTwoPhase).
+  const size = tp.start === undefined ? `twoPhase.maxUnverified ${tp.maxUnverified}` : `the post-land ladder's size ${tp.maxUnverified}`;
+  if (n >= tp.maxUnverified) return { due: true, why: `${n} landing(s) wait for their post-land check (${size})` };
   if (!queued) return { due: true, why: 'no lane waits: the machine is free for the post-land check' };
-  const under = `under twoPhase.maxUnverified ${tp.maxUnverified}`;
+  const under = `under ${size}`;
   return { due: false, why: `${n} landing(s) unverified, ${under}: this train lands on top of them` };
 }
 
@@ -167,6 +172,7 @@ export function verifyDue({ st, tp, queued = 0 }) {
  * The next post-land step. n lanes, index k = the target with lanes 0..k (k = n: the tip, which also holds the
  * land records); -1 (the target before the oldest unverified landing) is taken as green. results [{ k, status }].
  * { step: run, k, why } | green (flaky: a red tip that passed when run again) | guilty k | outside | capped | nobisect.
+ * Each red test is bisected on its own (bisect-units.mjs); bisectOk { base: true } may also run the target before them (-1).
  */
 export function verifyStep({ n, results = [], flakyOnly = false, bisectOk = true, max = 0 }) {
   if (!results.length) return { step: 'run', k: n, why: 'the tip' };
@@ -175,18 +181,5 @@ export function verifyStep({ n, results = [], flakyOnly = false, bisectOk = true
   if (lastTip?.status === 'pass' && results.at(-1) === lastTip) return { step: 'green', flaky: tips.some((x) => x.status !== 'pass') };
   if (flakyOnly && tips.length < 2) return { step: 'run', k: n, why: 'every failing test is a listed flaky test: the tip runs once more' };
   if (!bisectOk || n < 1) return { step: 'nobisect' };
-  let lo = -1;
-  let hi = n;
-  for (const r of results) {
-    if (r.k <= lo || r.k >= hi) continue;
-    if (r.status === 'pass') lo = r.k; else hi = r.k;
-  }
-  const runs = results.filter((x) => x.k !== n).length;
-  if (hi - lo <= 1) {
-    if (hi !== n) return { step: 'guilty', k: hi, after: lo };
-    return tips.length < 2 ? { step: 'run', k: n, why: 'every lane passed together: the tip runs once more' } : { step: 'outside' };
-  }
-  const cap = max > 0 ? max : Math.ceil(Math.log2(n + 1)) + 1;
-  if (runs >= cap) return { step: 'capped', lo, hi };
-  return { step: 'run', k: Math.floor((lo + hi) / 2), why: `bisect: lanes ${lo + 2}..${Math.min(hi + 1, n)} of ${n} in doubt` };
+  return unitStep({ n, results, max, base: bisectOk?.base === true, tips: tips.length });
 }
