@@ -43,10 +43,12 @@ export function recordLanding(a) {
       ...(play ? { play: { mode: play.mode || null, filter: play.filter || '' } } : {}),
       lanes: (c.prefixes || lanes.map((l) => ({ task: l.task, agent: l.agent || null, branch: l.branch || null, head: l.head }))),
       bisect: Boolean(c.prefixes),
+      ...(c.prefixes ? {} : { bisectWhy: c.why || 'their lane commits could not be told apart' }),
     };
     st.entries.push(entry);
     saveState(root, engine, st);
-    const alone = c.prefixes ? '' : ' (their lane commits could not be told apart: a red cannot be bisected)';
+    const alone = c.prefixes ? ''
+      : ` (their lane commits could not be told apart: ${entry.bisectWhy}; a red is bisected around this landing as one unit)`;
     const m = `${lanes.map((l) => l.task).join(', ')} landed (${short(from)} -> ${short(to)}) before ${deferred.join(' and ')}; `
       + `${st.entries.length} landing(s) wait for the post-land check${alone}`;
     log(m);
@@ -103,7 +105,8 @@ async function applyRevert(root, engine, st, by) {
   const why = busy || moveTarget(repo, cfg.target, st.pending.sha, st.pending.tip);
   if (why) { console.error(`Not applied: ${why}. Nothing changed.`); return 1; }
   const lanes = unverifiedLanes(st);
-  const k = lanes.findIndex((l) => l.task === st.pending.task);
+  const gone = st.pending.tasks || [st.pending.task];
+  const k = lanes.reduce((at, l, i) => (gone.includes(l.task) ? i : at), -1);
   remember(st, { kind: 'reverted', task: st.pending.task, sha: st.pending.sha, tip: st.pending.tip, by });
   st.entries = [{
     train: `revert-${st.pending.task}`,

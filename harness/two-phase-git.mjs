@@ -20,26 +20,36 @@ const treeOf = (repo, c) => out(git(repo, 'rev-parse', '--verify', '--quiet', `$
 
 /**
  * The commits one landing made of its lanes: the landed merge (the newest first-parent merge in from..to whose second
- * parent holds every lane) and, per lane in order, `prefix` (the target with lanes 0..k) and `before` (with lanes 0..k-1).
- * The train's chain (unity-train.mjs chainOnTarget) builds exactly these. { merge, prefixes | null }.
+ * parent holds every lane) and, per lane in order, `prefix` (the target with lanes 0..k) and `before` (with lanes 0..k-1),
+ * as the train's chain (unity-train.mjs chainOnTarget) builds them. A lane the land script merged itself (a lone lane lands
+ * its own branch; one behind the target holds no commit of target + lane) has that merge as its prefix.
  */
+// { merge, prefixes | null, why }: why says which lane could not be told apart, and how.
 export function chainPrefixes(repo, { from, to, lanes = [] }) {
   const fp = out(git(repo, 'rev-list', '--first-parent', '--parents', `${from}..${to}`))
     .split('\n').filter(Boolean).map((l) => l.split(' '));
   const m = fp.find(([, , p2]) => p2 && lanes.every((l) => isAnc(repo, l.head, p2)));
   const head = m ? m[2] : to;
   const list = out(git(repo, 'rev-list', '--first-parent', '--reverse', `${from}..${head}`)).split('\n').filter(Boolean);
+  const merges = [...fp].reverse();
   let at = 0;
   let before = from;
   const res = [];
   for (const l of lanes) {
     const i = list.findIndex((c, j) => j >= at && isAnc(repo, l.head, c));
-    if (i < 0 || !isAnc(repo, before, list[i])) return { merge: m?.[0] || null, prefixes: null };
-    res.push({ task: l.task, agent: l.agent || null, branch: l.branch || null, head: l.head, prefix: list[i], before });
-    before = list[i];
-    at = i;
+    let prefix = i >= 0 && isAnc(repo, before, list[i]) ? list[i] : null;
+    // Merged straight onto the target: the first-parent merge whose first parent is `before` and second holds the lane.
+    if (!prefix) prefix = merges.find(([, p1, p2]) => p1 === before && p2 && isAnc(repo, l.head, p2))?.[0] || null;
+    if (!prefix) {
+      const why = i < 0 ? `${l.task}'s head ${short(l.head)} is in no commit of ${short(from)}..${short(to)}`
+        : `no commit of ${short(from)}..${short(to)} holds ${short(before)} and ${l.task} alone`;
+      return { merge: m?.[0] || null, prefixes: null, why };
+    }
+    res.push({ task: l.task, agent: l.agent || null, branch: l.branch || null, head: l.head, prefix, before });
+    before = prefix;
+    if (i >= 0 && list[i] === prefix) at = i;
   }
-  return { merge: m?.[0] || null, prefixes: res };
+  return { merge: m?.[0] || null, prefixes: res, why: '' };
 }
 
 function revertConflict(mt, tip, task) {
