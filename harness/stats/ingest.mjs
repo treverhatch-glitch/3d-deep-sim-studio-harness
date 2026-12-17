@@ -41,6 +41,27 @@ function context(store) {
       if (last && last.verified_outcome === verified_outcome && (last.train_id ?? null) === (train_id ?? null)) return;
       store.put('job_records', { ts, task, train_id, verified_outcome, fail_category });
     },
+    // A task's tier and size points (task.added), kept in store meta so a later tick's lane rows find them.
+    taskFacts(task, facts) { if (task && facts?.task_tier) store.setMeta(`facts.${task}`, JSON.stringify(facts)); },
+    factsOf(task) {
+      let f = null;
+      try { f = task ? JSON.parse(store.meta(`facts.${task}`) || 'null') : null; } catch (err) {
+        cx.bad.facts = (cx.bad.facts || 0) + 1;
+        void err;
+      }
+      return f && typeof f === 'object' ? dropNulls({ task_tier: f.task_tier, size_points: f.size_points }) : {};
+    },
+    // A handed-back lane's red: the train's uncategorised red row of that train (this task's or no task's) gets the
+    // category and the task; with none, the drop is its own red row. A drop that is no red (category null) adds nothing.
+    ownRed(row) {
+      if (!row.fail_category || !row.task) return;
+      flush();
+      const open = store.rows('reds', { where: { train_id: row.train_id, fail_category: null }, order: 'id', desc: true })
+        .find((r) => !r.task || r.task === row.task);
+      if (open) store.update('reds', open.id, { fail_category: row.fail_category, task: row.task });
+      else store.put('reds', row);
+    },
+    bad: {},
     sessionStart(ev) { flush(); store.put('sessions', sessionStartRow(ev)); },
     sessionEnd(ev) {
       flush();
@@ -94,7 +115,7 @@ function mappedType(buf, s, e) {
 /** Applies one event line through EVENT_MAP. */
 function onEvent(line, cx, store) {
   let ev;
-  try { ev = JSON.parse(line); } catch { return; }
+  try { ev = JSON.parse(line); } catch (err) { cx.bad.events = (cx.bad.events || 0) + 1; void err; return; }
   if (!ev || typeof ev.type !== 'string') return;
   for (const m of EVENT_MAP) {
     if (!m.type.test(ev.type)) continue;
@@ -108,14 +129,19 @@ function onEvent(line, cx, store) {
 /** Applies one spool line: a table row as written, or a job stamp. */
 function onSpool(kind, line, cx) {
   let row;
-  try { row = JSON.parse(line); } catch { return; }
-  if (!row || typeof row !== 'object') return;
+  try { row = JSON.parse(line); } catch (err) { row = null; void err; }
+  if (!row || typeof row !== 'object' || Array.isArray(row)) { cx.bad[`spool-${kind}`] = (cx.bad[`spool-${kind}`] || 0) + 1; return; }
   if (kind === 'job_stamps') cx.stamp(row);
   else if (TABLES[kind]) cx.add(kind, [row]);
 }
 
-/** Drains events and spools into the store, then rollups and pruning. Returns counts. */
-export async function ingest(root, { now = Date.now(), store: given = null, backend, env = process.env } = {}) {
+/**
+ * Drains spools and events into the store, then rollups and pruning. Returns counts. Spools go first, except job stamps
+ * (they mark rows events make), so a train's red row is in before the drop that categorises it. stop(), when given,
+ * ends the drain between lines (the rest waits for the next run; no rollup then); rollup: false skips the rollups.
+ * bad: lines that did not parse, by source (counted, never applied).
+ */
+export async function ingest(root, { now = Date.now(), store: given = null, backend, env = process.env, stop = null, rollup = true } = {}) {
   if (!statsOn(root)) return { skipped: 'stats is off (studio/game.json "stats": false)' };
   const store = given || await openStats(root, { backend });
   try {
@@ -124,19 +150,26 @@ export async function ingest(root, { now = Date.now(), store: given = null, back
       if (g.cartridge) store.setMeta('studio_id', String(g.cartridge));
     }
     const cx = context(store);
-    let events = 0;
-    let spooled = 0;
-    for (const f of eventFiles(root, env)) {
-      events += drainFile(store, f, (lines) => { for (const l of lines) onEvent(l, cx, store); cx.flush(); }, { keep: mappedType }).lines;
-    }
-    for (const s of spoolFiles(root, { now })) {
-      const r = drainFile(store, s.file, (lines) => { for (const l of lines) onSpool(s.kind, l, cx); cx.flush(); });
-      spooled += r.lines;
+    const out = { events: 0, spooled: 0, stopped: false };
+    const spools = spoolFiles(root, { now });
+    const drainSpool = (s) => {
+      const r = drainFile(store, s.file, (lines) => { for (const l of lines) onSpool(s.kind, l, cx); cx.flush(); }, { stop });
+      out.spooled += r.lines;
       if (s.rolled) removeIfDrained(s.file, r, now);
+      return r.stopped;
+    };
+    const drainEvents = (f) => drainFile(store, f, (lines) => { for (const l of lines) onEvent(l, cx, store); cx.flush(); },
+      { keep: mappedType, stop });
+    out.stopped = spools.filter((s) => s.kind !== 'job_stamps').some(drainSpool);
+    for (const f of out.stopped ? [] : eventFiles(root, env)) {
+      const r = drainEvents(f);
+      out.events += r.lines;
+      if (r.stopped) { out.stopped = true; break; }
     }
-    const rollups = store.rollup({ now });
-    store.prune({ now });
-    return { events, spooled, rollups, backend: store.kind };
+    if (!out.stopped) out.stopped = spools.filter((s) => s.kind === 'job_stamps').some(drainSpool);
+    const rollups = rollup && !out.stopped ? store.rollup({ now }) : null;
+    if (rollup && !out.stopped) store.prune({ now });
+    return { ...out, rollups, bad: cx.bad, backend: store.kind };
   } finally { if (!given) store.close(); }
 }
 

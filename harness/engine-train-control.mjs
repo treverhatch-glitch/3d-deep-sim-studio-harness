@@ -18,6 +18,7 @@ import { writeJson, readJson, sleepMs as sleep } from './fsafe.mjs';
 import { pidAlive } from './proc-identity.mjs';
 import { changedPaths, playSelection, playFocusConfig, removeCheckout } from './engine-rules.mjs';
 import { measureTree } from './lane-disk.mjs';
+import { autoOffExpiry, boardStatusOf } from './auto-off-expiry.mjs';
 import { engineTarget, engineFiles } from './engine-tracks.mjs';
 import { actId, git, foldRealOf, isOff as offWord, realOrResolved as real, slash as fwd, stdoutOf as out, engineFileOf } from './helpers.mjs';
 
@@ -221,8 +222,8 @@ export function engineAutoState(root, engine, { env = process.env, now = Date.no
   if (offWord(env.STUDIO_ENGINE_TRAIN_AUTO)) return { on: false, source: 'env', why: 'STUDIO_ENGINE_TRAIN_AUTO=off' };
   const r = readJson(autoFile(root, engine));
   if (r && r.off) {
-    const until = Date.parse(r.until || '');
-    if (Number.isFinite(until) && until <= now) return { on: true, source: null, expired: r };
+    const expiry = autoOffExpiry({ record: r, cfg: engineTarget(engine, { root })?.cfg, now, status: boardStatusOf(root) });
+    if (expiry.expired) return { on: true, source: null, expired: r, expiry };
     return { on: false, source: 'file', by: r.by || '?', at: r.at || null, why: r.why || '', until: r.until || null };
   }
   try { if (engineTarget(engine, { root })?.trainAuto === false) return { on: false, source: 'config', why: `engines.${engine}.trainAuto is false` }; } catch {}
@@ -231,9 +232,8 @@ export function engineAutoState(root, engine, { env = process.env, now = Date.no
 
 /** One line for `train status --engine`. */
 export function autoLine(root, engine, opts = {}) {
-  const a = engineAutoState(root, engine, opts);
-  const L = labelOf(engine);
-  if (a.on) return `${L} train automatic start: on${a.expired ? ` (the off by ${a.expired.by || '?'} ran out at ${String(a.expired.until).slice(0, 16)})` : ''}`;
+  const a = engineAutoState(root, engine, opts); const L = labelOf(engine);
+  if (a.on) return `${L} train automatic start: on${a.expired ? ` (the off by ${a.expired.by || '?'} expired: ${a.expiry.why})` : ''}`;
   if (a.source === 'file') return `${L} train automatic start: OFF (by ${a.by}${a.at ? ` at ${String(a.at).slice(0, 16)}` : ''}${a.why ? `: ${a.why}` : ''}${a.until ? `; back on by itself at ${String(a.until).slice(0, 16)} UTC` : ''}); a person's npm run task -- train --engine ${engine} still starts one; train auto on --engine ${engine} --by <name> turns it back on`;
   return `${L} train automatic start: off (${a.why})`;
 }
@@ -247,7 +247,7 @@ export function autoOffWhy(a, engine) {
  * 2.84 (u): `train auto off|on --engine <x> --by <name> [--why "…"] [--hours N]`. { ok, message }. Off writes
  * .studio/train/<x>-auto.json (with `until` when --hours is given); on removes it. One task.train.<x>.auto_off|auto_on event.
  */
-export async function setEngineAuto(root, { engine, on, by = '', why = '', hours = null, env = process.env, emit = emitEvent, now = Date.now() } = {}) {
+export async function setEngineAuto(root, { engine, on, by = '', why = '', hours = null, keep = false, untilTask = null, env = process.env, emit = emitEvent, now = Date.now() } = {}) {
   const L = labelOf(engine);
   const who = String(by || '').trim().slice(0, 60);
   if (!who) return { ok: false, message: `Say who switches it: npm run task -- train auto ${on ? 'on' : 'off'} --engine ${engine} --by <name>.` };
@@ -263,7 +263,7 @@ export async function setEngineAuto(root, { engine, on, by = '', why = '', hours
   const at = new Date(now).toISOString();
   const f = autoFile(root, engine);
   if (on) { try { fs.rmSync(f, { force: true }); } catch {} }
-  else writeJson(f, { off: true, engine, by: who, why: reason, at, ...(until ? { until } : {}) });
+  else writeJson(f, { off: true, engine, by: who, why: reason, at, ...(until ? { until } : {}), ...(keep === true ? { keep: true } : {}), ...(untilTask && untilTask !== true ? { untilTask: String(untilTask).slice(0, 120) } : {}) });
   try { emit({ type: `task.train.${engine}.auto_${on ? 'on' : 'off'}`, agent: who, to: 'producer', track: `engine:${engine}`, status: on ? 'ok' : 'warn', msg: `${who} turned the ${L} train's automatic start ${on ? 'on' : 'off'}${until ? ` until ${until.slice(0, 16)} UTC` : ''}${reason ? `: ${reason}` : ''}`.slice(0, 600), meta: { engine, on, by: who, why: reason || null, until } }); } catch {}
   await noteStandIn({ by: who, env, root, msg: `${who} turned the ${L} train's automatic start ${on ? 'on' : 'off'} in beta mode`, why: reason });
   const envOff = offWord(env.STUDIO_ENGINE_TRAIN_AUTO);
@@ -427,7 +427,7 @@ export async function cancelEngineTrain(root, { engine = 'unity', by = '', why =
   try { const b = await import('./busy.mjs'); for (const t of h.lanes || []) { try { await b.clearDoneRunning(t); } catch {} } } catch {}
   const lanes = (h.lanes || []).filter(Boolean);
   const msg = `${L} train ${h.id} cancelled by ${who}${reason ? `: ${reason}` : ''}; its process tree was ended${k.fallback ? ` by ${k.fallback}` : ''}${k.killed?.length ? ` (${k.killed.length} process(es))` : ''}; ${gate.done ? `the gate worktree is back at ${s.target} (${gate.steps.join(', ')})` : `the gate worktree was not touched (${gate.why})`}${refs.length ? `; integration ref(s) ${refs.join(', ')} deleted` : ''}${rules.n ? `; ${rules.n} rules checkout(s) removed, ${(rules.bytes / 1024 ** 3).toFixed(1)} GB freed` : ''}; the queue is as it was: nobody handed back, nobody blamed${lanes.length ? `, ${lanes.join(', ')} keep their place` : ''}.`;
-  try { if (ut.claimCancelEvent(root, engine, h.id)) emit({ type: `task.train.${engine}.cancelled`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { train: h.id, engine, by: who, ...acted, why: reason || null, lanes, killed: k.killed || [], gate: gate.done ? gate.steps : null, refs, rulesRemoved: rules.n, freedBytes: rules.bytes } }); } catch {}
+  try { if (ut.claimCancelEvent(root, engine, h.id)) { (await import('./train-cancel-note.mjs')).noteTrainCancelled({ engine, train: h.id, by: who, why: reason || null, stage: h.stage || null }); emit({ type: `task.train.${engine}.cancelled`, agent: who, to: 'producer', track: `engine:${engine}`, status: 'warn', msg: msg.slice(0, 600), meta: { train: h.id, engine, by: who, ...acted, why: reason || null, lanes, killed: k.killed || [], gate: gate.done ? gate.steps : null, refs, rulesRemoved: rules.n, freedBytes: rules.bytes } }); } } catch (err) { console.error(`[train] the cancel of ${h.id} could not be logged: ${err.message}`); }
   const hint = engineAutoState(root, engine, { env }).on ? `\nThe automatic start may begin the next ${L} train at its next pass: npm run task -- train auto off --engine ${engine} --by <name> [--hours N] keeps it from starting.` : '';
   // 3.70 (f): something of the train still runs after the ladder: named, with the one command, and not ok (a non-zero exit).
   if (k.left?.length) return { ok: false, id: h.id, gate, refs, left: k.left, message: `${msg}${moved}${ladderSaid(k)}\nStill running: ${k.left.map((x) => `pid ${x.pid} ${x.name}`).join(', ')}. Stop it: ${k.command}${hint}` };

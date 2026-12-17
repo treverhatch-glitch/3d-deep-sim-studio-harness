@@ -96,6 +96,17 @@ with a `[launcher]` line when a Windows tool was started as an npm shim or throu
   `STUDIO_REVIEW_AGY_FALLBACK` (comma list, default gemini-3.8-flash-high). A reviewer session (`STUDIO_REVIEWER_TOOL=agy`) is
   cross-family only for work by another family, which the done check (`Approved by a reviewer from another model family`) enforces.
 
+- **Difficulty tiers** (U-1217n, `harness/task-tier.mjs`): every task has a tier, small, normal or hard: its own (`npm run task
+  -- add … --tier hard`, the Director tags it at filing) or derived (size 1-2 small, 3 normal, 4-5 hard; no size: chore, docs
+  and test small, else normal; a chain-breaker is hard). Small starts on the cheap model, normal on the cheap one and on the
+  strong one after a red round, hard on the strong one. The names are `"routing.tiers": { "small", "normal", "normalRetry",
+  "hard" }` in `studio/game.json`, by default the `claude-sonnet` and `claude-opus` pools' models of `harness/model-pools.mjs`.
+  The tier is one more input of the existing routes: the pool route tries the tier's pool first (the rest of its list stays the
+  fallback), and `npm run agent -- start` without `--model` uses it when no cheap-first policy entry matches. Only the roles
+  in `routeRoles` (builder, engine-porter) are tiered; an explicit `--model` always wins; with `routing.dataDriven` on, the
+  data-driven pick may only change the model within the tier's class. Each tiered start says `tier_model_picked`.
+  `"routing.tiers": false` gives today's routes.
+
 ## Adding to the command list (2.83)
 
 The built-in list is `ALLOWED` in `harness/allowlist.mjs`. A studio adds its own in `studio/allowlist.json`, an array of `[label,

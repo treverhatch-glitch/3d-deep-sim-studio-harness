@@ -18,7 +18,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 import { wakeOf, wakePass, wakeLine, dir as dirOf } from './wake.mjs';
-import { silentNow } from './dispatcher-watch.mjs';
+import { silentNow, actedBy } from './dispatcher-watch.mjs';
 import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins, fileSafe, opsBasicsOn } from './helpers.mjs';
 
 const MIN = 60000;
@@ -38,7 +38,7 @@ export function lastBeat(name, { events = [], root }) {
   let at = 0;
   for (const e of events) {
     if (String(e.type || '').startsWith('studio.heartbeat') || e.meta?.onBehalf) continue;
-    if (String(e.agent || '').toLowerCase() === me || String(e.meta?.by || '').toLowerCase() === me) at = Math.max(at, tsMs(e));
+    if (actedBy(e, me)) at = Math.max(at, tsMs(e));
   }
   const b = readJson(fileOf(root, name), null);
   const bAt = Date.parse(b?.at) || 0;

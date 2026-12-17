@@ -5,10 +5,10 @@
  *   infra_testhost  the test host crashed or aborted, or the run ended non-zero with no failed test and a cut-short log;
  *   infra_native    a native crash of the program under test (access violation, segmentation fault);
  *   infra_host      the machine: sleep or resume, a reaper or the OOM killer, a Ctrl-C exit, out of memory, a build fault;
- *   lane_or_main    tests failed (whose red it is, the train decides: finalCategory); unknown otherwise.
- * One table (RED_SIGNS) serves the rules shards (rules-parts.mjs), the land run (engine-proof.mjs infraAbort, through
- * land-hang.mjs hangStep) and the post-land run (two-phase-post.mjs). retryPlan says what is done with an infra red: run
- * once more alone, then stop labelled infrastructure.
+ *   lane_or_main    tests failed (whose red it is, the train decides: finalCategory); unknown otherwise;
+ *   cancelled       the caller says a person cancelled the train (`cancelled: true`, never read from log text).
+ * One table (RED_SIGNS) serves the rules shards, the land run (engine-proof.mjs, land-hang.mjs) and the post-land run
+ * (two-phase-post.mjs). retryPlan: an infra red runs once more alone, then stops labelled infrastructure.
  */
 
 /**
@@ -63,6 +63,11 @@ export const KIND_CAT = {
 };
 export const INFRA_CATS = ['infra_vram', 'infra_testhost', 'infra_native', 'infra_host'];
 export const isInfraCat = (cat) => INFRA_CATS.includes(cat);
+/** The category of a run a person cancelled: not infrastructure, not retried, charged to no lane. */
+export const CANCELLED_CAT = 'cancelled';
+/** The category of a rules part's result `r` ({ cat, status, notJudged, cancelled }): a cancelled run is never infra_*. */
+export const partCategory = (r) => (r?.cancelled ? CANCELLED_CAT
+  : r?.cat || (r?.status === 'infra' || r?.notJudged ? 'infra_testhost' : 'unknown'));
 
 // A test runner's start banner, and the summary a finished run writes: a banner without a summary is a cut-short run.
 const BANNER = /\bTest run for\b/;
@@ -110,12 +115,16 @@ export function cutShort({ tail = '', exit = null, failures = [], finished = fal
 }
 
 /**
- * The category of one red. failures: the failed test names the run reported. finished: a results file or summary was
- * written (the run reached its end). The rule for a red that real failing tests explain: it is never infrastructure,
- * whatever the log says, unless a crash sign cut the run short (no summary, no results): then the named tests may be
- * the crash's victims and the run is the machine's. { cat, infra, kind, why, line }.
+ * The category of one red. failures: failed test names the run reported. finished: the run reached its end (a results
+ * file or summary). Tests that explain a red make it never infrastructure, unless a crash sign cut the run short with no
+ * summary: then the machine's. cancelled: the caller knows a person cancelled the run: `cancelled`, whatever the log
+ * shows. { cat, infra, kind, why, line }.
  */
-export function classifyRed({ tail = '', exit, failures = [], seconds = null, signal = null, finished = false, extra = [] } = {}) {
+export function classifyRed({ tail = '', exit, failures = [], seconds = null, signal = null, finished = false, extra = [],
+  cancelled = false } = {}) {
+  if (cancelled === true) {
+    return { cat: CANCELLED_CAT, infra: false, kind: 'cancelled', why: 'the train was cancelled by a person', line: '' };
+  }
   const fails = Array.isArray(failures) ? failures.filter(Boolean) : [];
   const sign = signIn({ tail, exit, signal, extra });
   const took = Number(seconds) >= 0 && seconds !== null ? ` after ${Math.round(Number(seconds))} s` : '';
@@ -148,9 +157,11 @@ export function retryPlan({ cat, retried = false, enabled = true } = {}) {
 /**
  * The telemetry category of a red the train has judged. An infra category stays as it is. Otherwise, from what the
  * train knows: harnessError (harness code threw) -> program_bug; flaky (every failed test is on the flaky list) ->
- * flaky; targetRed (the target alone is red) -> main_red; else (owner proof, or the batch red on a green target) lane_own.
+ * flaky; targetRed (the target alone is red) -> main_red; a cancelled run stays cancelled; else (owner proof, or the batch
+ * red on a green target) lane_own.
  */
 export function finalCategory({ cat = null, harnessError = false, flaky = false, targetRed = false } = {}) {
+  if (cat === CANCELLED_CAT) return CANCELLED_CAT;
   if (harnessError) return 'program_bug';
   if (isInfraCat(cat)) return cat;
   if (flaky) return 'flaky';

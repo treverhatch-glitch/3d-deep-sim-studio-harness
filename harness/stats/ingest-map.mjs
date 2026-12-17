@@ -2,8 +2,12 @@
  * harness/stats/ingest-map.mjs — which harness events become which stats rows. EVENT_MAP is declarative: each entry
  * has a `type` pattern and either `rows(ev)` (plain rows put into `table`), `upsert: [keys]` with `rows`, or `apply(ev,
  * cx)` for a row that must find an earlier one (a session's end, a job stamp). A later section adds an entry here and
- * touches no ingest logic. What the harness does not measure stays NULL.
+ * touches no ingest logic. What the harness does not measure stays NULL. A task's tier and size points come from its
+ * task.added (task-tier.mjs); a lane the train hands back gives its red's final category (infra-red-log.mjs).
  */
+import { sizeClass } from '../task-tier.mjs';
+import { dropCategory } from '../infra-red-log.mjs';
+
 const GB = 1024 ** 3;
 const num = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -34,6 +38,12 @@ function trainDone(ev) {
     ...(started ? { started_at_guess: started } : {}) };
 }
 
+/** A task's tier (its own or derived) and size points, as its task.added meta gives them. */
+export function factsOf(meta = {}) {
+  const m = meta && typeof meta === 'object' ? meta : {};
+  return { task_tier: sizeClass(m, m.type || ''), size_points: num(m.size) };
+}
+
 /** A person's train command (not the train's own automatic acts). */
 const personActs = (ev) => !/(^|-)train$|^harness$|^janitor$|^supervisor$/.test(String(ev.agent || ''))
   && !ev.meta?.expired && !ev.meta?.reminder;
@@ -42,14 +52,17 @@ export const EVENT_MAP = [
   { type: TRAIN('start'), table: 'trains', upsert: ['train_id'],
     rows: (ev) => [{ ...base(ev), train_id: train(ev), started_at: ev.ts, lanes_n: arr(ev.meta?.lanes).length, by: ev.agent || null }] },
   { type: TRAIN('done'), table: 'trains', apply: (ev, cx) => cx.trainEnd(trainDone(ev)) },
-  { type: TRAIN('landed'), table: 'lane_results',
-    rows: (ev) => arr(ev.meta?.lanes).map((task) => ({ ...base(ev), train_id: train(ev), task, outcome: 'landed' })) },
+  { type: /^task\.added$/, table: 'lane_results', apply: (ev, cx) => cx.taskFacts(ev.task, factsOf(ev.meta)) },
+  { type: TRAIN('landed'), table: 'lane_results', apply: (ev, cx) => cx.add('lane_results',
+    arr(ev.meta?.lanes).map((task) => ({ ...base(ev), train_id: train(ev), task, outcome: 'landed', ...cx.factsOf(task) }))) },
   { type: TRAIN('landed'), table: 'job_records',
     apply: (ev, cx) => arr(ev.meta?.lanes).forEach((task) => cx.stamp({ ts: ev.ts, task, train_id: train(ev),
       verified_outcome: 'landed' })) },
-  { type: TRAIN('dropped'), table: 'lane_results',
-    rows: (ev) => [{ ...base(ev), train_id: train(ev), task: ev.task, agent: ev.to || null, outcome: 'dropped',
-      cause: ev.meta?.cause || null }] },
+  { type: TRAIN('dropped'), table: 'lane_results', apply: (ev, cx) => cx.add('lane_results', [{ ...base(ev),
+    train_id: train(ev), task: ev.task, agent: ev.to || null, outcome: 'dropped', cause: ev.meta?.cause || null,
+    ...cx.factsOf(ev.task) }]) },
+  { type: TRAIN('dropped'), table: 'reds', apply: (ev, cx) => cx.ownRed({ ...base(ev), train_id: train(ev), task: ev.task,
+    stage: ev.meta?.cause || null, fail_category: dropCategory(ev.meta), why: String(ev.msg || '').slice(0, 300) || null }) },
   { type: TRAIN('dropped'), table: 'job_records',
     apply: (ev, cx) => cx.stamp({ ts: ev.ts, task: ev.task, train_id: train(ev), verified_outcome: 'handed_back' }) },
   { type: TRAIN('deferred'), table: 'lane_results',

@@ -5,7 +5,8 @@ on course and what the next work should serve (`npm run director -- review`: Pha
 
 ## Who you are
 - **Good work looks like:** a verdict with evidence (captures, playtest reports, what landed), ranked and sized next
-  tasks (`--phase`, `--size`, `--after`), met criteria recorded (`npm run refill -- met …`).
+  tasks (`--phase`, `--size`, `--after`, `--tier small|normal|hard`: it picks the model; hard is ports, races, save/load),
+  met criteria recorded (`npm run refill -- met …`).
 - **Common mistakes:** polish tasks filed as vision fixes; plans with no measurable exit; editing game code.
 
 ## You may
