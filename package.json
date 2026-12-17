@@ -91,6 +91,7 @@
     "page": "node harness/owner-page.mjs",
     "report": "node harness/report-post.mjs",
     "comm": "node harness/communicator.mjs",
+    "job": "node harness/job.mjs",
     "heartbeat": "node harness/heartbeat.mjs",
     "next-board": "node harness/next-board.mjs",
     "denials": "node harness/denials.mjs",

@@ -28,7 +28,12 @@ Everything here is for after the merge. Nothing in this folder was applied to a 
 | `WAVE2.md` | Wave 2: what shipped, what is built but not acting yet, and every new `studio/game.json` key with its default |
 | `asset-sanitizer/` | reference sanitizer rules and the texture import postprocessor for the game repository |
 | `pipeline/` | reference scripts that suspend and resume a process tree on Windows (slot 2) |
-| `replay/` | the recorded train the throughput model is checked against |
+| `replay/` | recorded trains, queues and stacks from the studio PC that the replay checks run on |
+| `QUICK-WINS-V2.md` | the 17 Dec packet: each item with what acts now, its switch, its signal, effort and first-train risk |
+| `proposals/` | settings the owner approved, as proposals: compile reuse version file, second gate, media job, dispatcher |
+| `check-scoping/` | (a-lite): the reads lists for the whole-tree rules parts (generator), and the Slice owner part that waits for a game-side step |
+| `local-edits/` | the PC's uncommitted local edits this update keeps, and the patch that moves one of them upstream |
+| `post-land/` | what the game's land script must change for build-on-red, and what sharding the Play rest takes |
 
 ## Handed to Patch (game repository, not done here)
 

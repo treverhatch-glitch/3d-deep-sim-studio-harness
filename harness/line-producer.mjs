@@ -114,7 +114,8 @@ export function routeTask(t, { meta = {}, type = '', chainBreaker = false, faile
 export function poolRoute(t, { chainBreaker = false, pools }) {
   if (/^Rescue:/i.test(String(t.title || ''))) return { tier: null, model: null, why: 'a rescue: the rescue model starts it' };
   const r = pickPoolFn(pools)({ size: t.size || 'normal', chainBreaker, failed: t.poolFailed ?? t.failed ?? 0, lastFailedPool: t.lastFailedPool || null, protectedHeavy: Boolean(t.protectedHeavy), startedOn: t.started && t.state !== 'running' ? t.startedOn || null : null }, pools);
-  return { tier: r.size, model: r.model, ...(r.tool ? { tool: r.tool } : {}), ...(r.pool ? { pool: r.pool } : {}), why: r.why };
+  return { tier: r.size, model: r.model, ...(r.tool ? { tool: r.tool } : {}), ...(r.pool ? { pool: r.pool } : {}), why: r.why,
+    ...(r.tierPick ? { tierPick: r.tierPick } : {}) };
 }
 let pickPoolImpl = null;
 const pickPoolFn = (pools) => pools.pickPool || pickPoolImpl;
@@ -1155,10 +1156,7 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
     if (idle) q = qAll.filter((e) => e.tag === idle.tag && !waitT.has(e.task));
     // `train auto off --engine <x>` (.studio/train/<x>-auto.json; --hours runs out by itself).
     const ea = ctl.engineAutoState(root, t.name, { env, now });
-    if (ea.expired && acting) {
-      try { fs.rmSync(ctl.autoFile(root, t.name), { force: true }); } catch {}
-      try { emitEvent({ type: `task.train.${t.name}.auto_on`, agent: LINE_AGENT, to: 'producer', track: `engine:${t.name}`, msg: `Line Producer: the ${t.label} train's automatic start is on again: the off by ${ea.expired.by || '?'} ran out at ${String(ea.expired.until).slice(0, 16)} UTC`, meta: { engine: t.name, expired: true, by: ea.expired.by || null } }); } catch {}
-    }
+    if (ea.expired && acting) (await import('./auto-off-expiry.mjs')).expireAutoOff({ root, engine: t.name, label: t.label, file: ctl.autoFile(root, t.name), record: ea.expired, expiry: ea.expiry, agent: LINE_AGENT });
     const running = ut.runningUnityTrain(root, t.name);
     const floor = et.engineFloor(t.name, { env, root });
     const exp = et.expectedMinutes(t.name, { root });

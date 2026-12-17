@@ -35,6 +35,7 @@ import { noteUnmatched, playCostLines, proposeGaps, playMap, asmFolderOf, playMa
 import { playFixtures, recordPlayTimes } from './rules-times.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
 import { parallelState, parallelUse, parallelLine, runGateChild } from './engine-gates.mjs';
+import { gate2For } from './gate-admit.mjs';
 import { engineSlotsAt, heavySlotsAt, floorFree } from './heavy.mjs';
 import { landCap, engineHold } from './heavy-jobs.mjs';
 import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget.mjs';
@@ -60,6 +61,7 @@ import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
 import { afterLandLine } from './after-land.mjs';
 import { twoPhaseOf, twoPhaseLine, preLandStep } from './two-phase.mjs';
+import { ladderLine } from './post-land-ladder.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP, sameTree, stepInput, redWaitMin } from './engine-steps.mjs';
 import { queueCompileOn, doorCombined, compileCached, compiledGreen, recheckStart, queueCompileLine, doorTests, proveDoor, doorMissed, crowdedFiles, queueTestsLines, queueTestsMode } from './queue-compile.mjs';
@@ -803,7 +805,8 @@ export function parallelNow(root, engine, cfg = {}, env = process.env) {
     const needGb = 2 * (Number(engineFloor(engine, { env, root }).gb) || 0);
     admit = { slots, needGb, freeGb: floorFree(needGb, { env, ...(profile ? { profile } : {}) }).freeGb };
   } catch { admit = { slots: 1 }; }
-  return { ...parallelUse({ state, cfg, probeOk: probeHonoured(root, engine, cfg), admit, env }), state, admit };
+  const gate2 = gate2For(root, engine, cfg, env);
+  return { ...parallelUse({ state, cfg, probeOk: probeHonoured(root, engine, cfg), admit, env, gate2 }), state, admit };
 }
 
 export { retryNames, nextStep, bisectPlan, unityFilterArg };
@@ -1348,7 +1351,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   if (!dryRun) await liftExpired(root);
   const queued = readUnityQueue(root, engine);
   // Two-phase landing (docs/TWO-PHASE-LANDING.md): a held engine stays held, a due post-land check runs here, under this lock.
-  const held2 = await twoPhaseHold(px, queued.length);
+  const held2 = await twoPhaseHold(px, queued.length, queued);
   if (held2) { res.postLand = true; res.message = held2; return finish(); }
   // 2.93: the board gives a lane's task title (preQueue "titles") and the "task after" holds; 2.96 (c1): a held lane is left out before the pick.
   const board = (() => { try { return deps.board?.() || null; } catch { return null; } })();
@@ -1632,9 +1635,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       const rg0 = Date.now();
       let restart = false;
       // 3.40 (a): a decision with --restart ends the check at once, as in the land stage.
-      const onRed = (x) => { const o = redSeen(x.tests, x.lanes, 'rules'); restart = restart || Boolean(o.restart); return o.hold && (o.decided || o.lone || !guiltyOn) ? { hold: o.hold, stop: Boolean(o.restart) } : null; };
+      const onRed = (x) => { const o = redSeen(x.tests, x.lanes, 'rules'); update({ reserveStage: o.restart ? null : 'narrow' }); restart = restart || Boolean(o.restart); return o.hold && (o.decided || o.lone || !guiltyOn) ? { hold: o.hold, stop: Boolean(o.restart) } : null; };
       const rg = withRulesSkip(deps.rulesGate || rulesGate)({ engine, repo, tip: tip0, lanes: set, cfg: rc, from, extraFrom, owe: true, root, id, env: { ...env, ...quarantineEnv(root, engine, qNames()) }, log, onRed, onLeftOut: leftOutHolder({ root, engine, train: id, cfg: s.cfg, hold: holdOwnLane, log }), chain: (t, ls) => chainOnTarget(repo, t, ls, id, engine, { union }), ...(aw?.admit ? { admit: aw.admit, later: aw.later } : {}) });
-      if (aw?.settle) Object.assign(aw, await aw.settle());
+      update({ reserveStage: null }); if (aw?.settle) Object.assign(aw, await aw.settle());
       spent.rules += Date.now() - rg0;
       log(`[unity-train] ${id}: rules check: ${rg.why}${rg.runs ? ` (${rg.runs} run(s), ${Math.round(rg.ms / 1000)} s)` : ''}${rg.runsSaid ? `; ${rg.runsSaid}` : ''}${aw && ['pass', 'red'].includes(aw.status) ? `; the batch's result came from the check ahead of train ${aw.train}${aw.waitedMs >= 1000 ? ` (waited ${Math.round(aw.waitedMs / 6000) / 10} min for it)` : ''}` : ''}${aw?.status === 'partial' ? `; the check ahead of train ${aw.train} finished some shards, this train ran the rest` : ''}${aw?.status === 'other' ? `; ${aw.shards} shard green(s) came from the check ahead of train ${aw.train}` : ''}`);
       // 2.90: a check that judged no lane because of the target is said where people look (event; train status after 2 in a row).
@@ -2351,7 +2354,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         for (const x of ['STUDIO_LAND_ONLY', 'STUDIO_LAND_KNOWN_RED', 'STUDIO_LAND_FULL', 'STUDIO_LAND_PART', 'STUDIO_RULES_GREEN', 'STUDIO_RULES_MODE', 'STUDIO_HEAVY_HELD', 'STUDIO_EDITOR_SERVICE', 'STUDIO_EDITOR_SERVICE_CLI', 'STUDIO_PLAY_FILTER', 'STUDIO_UNITY_PLAYMODE_ARGS']) delete e[x];
         if (engine === 'unity' && String(stage || '').toLowerCase() === 'play' && tests.length) e.STUDIO_UNITY_PLAYMODE_ARGS = unityFilterArg(tests, qNames());
         log(`[unity-train] ${id}: gate ${k + 1}: run ${st.group.join(', ')} on ${target} at ${short(tip)} through ${ref}; by name, does not land`);
-        return runGateChild({ root, engine, gate: k + 1, args: s.many ? ['--branches', ref] : ['--branch', ref], env: e }).then((r) => ({ ...r, tree, kind }));
+        return runGateChild({ root, engine, gate: k + 1, args: s.many ? ['--branches', ref] : ['--branch', ref], env: e, admit: () => gate2For(root, engine, s.cfg, e, { fresh: true }) }).then((r) => ({ ...r, tree, kind }));
       });
       const rs = await Promise.all(jobs);
       const now = headOf(repo, target);
@@ -2901,7 +2904,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   { const tr = targetRedLine(root, engine, st.running ? null : st.last); if (tr) lines.push(tr); }
   try { lines.push(...quarantineLines(root, engine)); } catch { /* the queue lines stand */ }
   { const al = afterLandLine(root, engine); if (al) lines.push(al); }
-  { const tl = twoPhaseLine(root, engine); if (tl) lines.push(tl); }
+  { const tl = twoPhaseLine(root, engine); if (tl) lines.push(tl); const ll = ladderLine(root, engine); if (ll) lines.push(ll); }
   if (!quiet) { try { const s = unityTrainSettings(root, engine); if (!s.error) lines.push(parallelLine(root, engine, parallelNow(root, engine, s.cfg))); } catch { /* the queue lines stand */ } }
   return lines.join('\n');
 }

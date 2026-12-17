@@ -20,6 +20,7 @@ import { heavyHolders, aheadFiles, aheadLive as live, floorFree, killHolderTree 
 import { machineProfile } from './heavy-budget.mjs';
 import { selfIdentity } from './proc-identity.mjs';
 import { gateConfig, parallelUse, runGateChild } from './engine-gates.mjs';
+import { gate2For } from './gate-admit.mjs';
 import { diskBudget } from './machine.mjs';
 import { git, sleep as pause, stdoutOf as out, short8 as short, sha1Hex } from './helpers.mjs';
 
@@ -65,7 +66,7 @@ export function landAheadUse({ root, engine, cfg = {}, admit = null, probeOk = f
   if (cfg?.landAhead !== true) return { ok: false, why: `it is off (studio/game.json engines.${engine}.landAhead)` };
   const rv = readJson(fileOf(root, engine, '-revoked'));
   if (rv) return { ok: false, why: `the land script landed another tree than the verified one (${String(rv.at || '').slice(0, 16)}): off until a person removes .studio/engine/${engine}-land-ahead-revoked.json` };
-  const p = parallelUse({ state: { on: true }, cfg, probeOk, admit, env });
+  const p = parallelUse({ state: { on: true }, cfg, probeOk, admit, env, gate2: gate2For(root, engine, cfg, env) });
   if (!p.ok) return p;
   const g2 = gateConfig(cfg, 2);
   const d = disk || diskBudget({ root: path.resolve(root, g2.gateWorktree || g2.cwd || '.'), env });
@@ -204,7 +205,7 @@ async function child(jobFile) {
   // A probe; no Edit Mode plan (every Edit Mode test runs), so what it ran is no less than what the next land run is told.
   Object.assign(e, job.told, { STUDIO_GATE_PRIORITY: 'landing', STUDIO_LAND_PROBE: '1', STUDIO_UNITY_EDITMODE_PLAN: 'off', STUDIO_HEAVY_WAIT_MIN: String(Math.min(Number(env.STUDIO_HEAVY_WAIT_MIN) || 2, 2)) });
   const s0 = Date.now();
-  const r = await runGateChild({ root, engine, gate: 2, args: job.many ? ['--branches', ref] : ['--branch', ref], env: e, timeoutMs: job.limitMin * 60000, onChild: (c) => { gateChild = c; } });
+  const r = await runGateChild({ root, engine, gate: 2, args: job.many ? ['--branches', ref] : ['--branch', ref], env: e, timeoutMs: job.limitMin * 60000, onChild: (c) => { gateChild = c; }, admit: () => gate2For(root, engine, null, e, { fresh: true }) });
   clearInterval(watch);
   dropRef(repo, engine, train);
   if (o.status === 'ended') return;

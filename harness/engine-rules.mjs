@@ -24,6 +24,7 @@ import { failingTests, compileErrorFiles, unityTrack } from './unity-gate.mjs';
 import { PLAY_FILTER_SAFE } from './engine-steps.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as qJudged } from './engine-quarantine.mjs';
+import { gateRunners, redBeforeTimeout, cancelledEnv } from './truth-qw.mjs';
 import { keptAnswers, keptFromSay, keptLine } from './rules-kept.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -1791,7 +1792,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         const r = runCompiled(command, runEnv, { workDir: dir, log }, (cmd, cenv) => retryHung(() => runLimitedSync(cmd, { sample: (smp = smpOf()), cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeoutMs: wholeMs(deadline - Date.now()), env: cenv }), { root, engine, step: `rules ${label}`, shard, train: id, log }));
         const text = `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd();
         if (r.hungOut) return { r, text, smp, notJudged: r.hungOut };
-        if (r.cancelled) return { r, text, smp, notJudged: 'the train was cancelled' };
+        if (r.cancelled || cancelledEnv(runEnv)) return { r, text, smp, notJudged: 'the train was cancelled' };
         const j = r.error ? null : judged(r.status, text, cfg.infra);
         if (j?.status !== 'infra') return { r, text, smp };
         if (a) return { r, text, smp, ...(!j.cat || j.kind === 'build-fault' ? { notJudged: j.line } : {}) }; // a crash twice: a red
@@ -1853,7 +1854,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
           for (const d of ran.decisions || []) log(`[engine-rules] ${engine}: ${d}`);
           const rs = ran.results.map((r) => r).filter(Boolean);
           const groups = rs.map((r) => ({ filter: r.filter, seconds: r.seconds, status: r.status === 'error' ? 'error' : r.status, code: r.code, ...(r.measured ? { measured: r.measured } : {}) }));
-          const bad = rs.find((r) => r.status === 'error');
+          const bad = redBeforeTimeout(rs, log, engine) ? null : rs.find((r) => r.status === 'error');
           if (bad && s.shards) keepGreens(groups);
           if (bad?.notJudged) return notJudged(bad.notJudged, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: ran.atOnce });
           if (bad) return { status: 'error', why: bad.timedOut ? timedOut(rs.filter((r) => r.status === 'pass').length, bad.filter) : `the rules check could not run: ${bad.errorCode || bad.why || '?'}`, ms: Date.now() - t0, mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: ran.atOnce };
@@ -1927,9 +1928,8 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
  * (STUDIO_ENGINE_RULES_MAX_RUNS, 12). 2.95: a full selection runs as rules.shards; admit goes to every run (the check ahead).
  */
 export function rulesGate(o = {}) {
-  const run0 = o.run || runRulesAt;
   // 3.20: a quarantined test's red judges no lane, as in the land run (harness/engine-quarantine.mjs judged).
-  const qn = o.cfg ? namesInForce(o.root || mainRoot(), o.engine || 'unity', o.env || process.env) : [];
+  const { qn, run0 } = gateRunners(o, runRulesAt);
   const run = (a) => {
     const r = run0(a);
     if (r?.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged });

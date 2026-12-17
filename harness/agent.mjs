@@ -2437,14 +2437,14 @@ export function startAgent(opts, { detach = false } = {}) {
       if (t) {
         const evs = readRecentEvents(20000);
         const track = evs.filter((e) => e.type === 'task.added' && e.task === t.id).pop()?.meta?.track || '';
-        const r = launchRoute({ id: t.id, type: taskType(t), track, role: t.role || role }, { events: evs });
+        const r = launchRoute({ id: t.id, type: taskType(t), track, role: t.role || role, tool }, { events: evs });
         if (r && r.arm !== 'none') {
           routed = r;
           if (r.model) model = r.model;
           emitEvent({ type: 'model.routed', agent: opts.by || 'launcher', task: t.id, msg: `${t.id} (${r.matched}): ${r.arm === 'holdout' ? `holdout: starts on the default model ${model}` : `starts on ${r.model} (${r.tier} tier)`}: ${r.why}`.slice(0, 400), meta: { ...r, model: r.model || model } });
         }
       }
-    } catch { /* routing is a preference, never a blocker */ }
+    } catch (err) { console.error(`[launcher] no route (${err.message}): routing is a preference, never a blocker`); }
   }
   // 2.30d: a task that came back without being done starts one model tier up.
   if (opts.task && !opts.model && !routed) {
