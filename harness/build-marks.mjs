@@ -58,12 +58,15 @@ export function findExe(dir, name = null, depth = 3) {
 
 /**
  * The name of the newest folder of `items` ([{ name, p, m }]) that holds an executable, or null. A folder marked pass
- * or fail goes before an unmarked one (it may still be building), and both before a crashed one.
+ * or fail goes before an unmarked one (it may still be building), and both before a crashed one. Newest is by time,
+ * with the name deciding a tie; byName: by name first, the order a by-name prune keeps folders in.
  */
-export function newestRunnable(items, { exe = null } = {}) {
+export function newestRunnable(items, { exe = null, byName = false } = {}) {
   const rank = (o) => (o === 'pass' || o === 'fail' ? 0 : o ? 2 : 1);
   const rows = items.map((it) => ({ it, r: rank(outcomeOf(it.p)) })).filter((x) => findExe(x.it.p, exe));
-  rows.sort((a, b) => a.r - b.r || b.it.m - a.it.m);
+  const name = (a, b) => (a.it.name < b.it.name ? 1 : a.it.name > b.it.name ? -1 : 0);
+  const time = (a, b) => b.it.m - a.it.m;
+  rows.sort((a, b) => a.r - b.r || (byName ? name(a, b) || time(a, b) : time(a, b) || name(a, b)));
   return rows.length ? rows[0].it.name : null;
 }
 
@@ -97,7 +100,7 @@ export function keptBuild(bc, { exe = null } = {}) {
  */
 export function splitBuilds(items, { keep = 3, latestName = null, order = null, protect = [], keepRunnable = false, exe = null } = {}) {
   const kept = []; const removed = [];
-  const runnable = keepRunnable ? newestRunnable(items, { exe }) : null;
+  const runnable = keepRunnable ? newestRunnable(items, { exe, byName: order !== 'failed-first' }) : null;
   const held = (it) => protect.includes(it.name) || it.name === latestName || it.name === runnable;
   if (order !== 'failed-first') {
     items.sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : b.m - a.m));

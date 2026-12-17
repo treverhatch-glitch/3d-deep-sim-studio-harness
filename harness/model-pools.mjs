@@ -291,8 +291,10 @@ export function pickPool(ctx, { cfg, state = {}, rates = {}, recentProt = {} }) 
   const geminiFailed = failed > 0 && ctx.lastFailedPool && isGeminiPool(ctx.lastFailedPool, cfg);
   const listName = failed >= 2 || (failed > 0 && !geminiFailed) ? 'twice' : failed > 0 ? size : null;
   const listed = (listName ? cfg.escalate?.[listName] : cfg.routes?.[size]) || [];
-  // U-1217n: the task's tier picks the head of its chain (task-tier.mjs); the rest stays as the fallback.
-  const tp = cfg.tiers?.on ? pickTieredModel({ tier: size, attempt: failed + 1, map: cfg.tiers.map }) : null;
+  // U-1217n: on a first try whose list starts on a Claude pool, the task's tier picks the head (task-tier.mjs) and the
+  // rest stays as the fallback. A list that starts on another tool's pool, and every escalation list, stays as listed.
+  const tiered = cfg.tiers?.on && !listName && cfg.pools?.[listed[0]]?.tool === 'claude';
+  const tp = tiered ? pickTieredModel({ tier: size, attempt: failed + 1, map: cfg.tiers.map }) : null;
   const tierPool = tp?.model ? poolOf(tp.model, cfg) : null;
   const chain = tierPool ? [tierPool, ...listed.filter((p) => p !== tierPool)] : listed;
   const tierPick = tierPool ? { tier: size, attempt: failed + 1, model: tp.model, reason: tp.reason, pool: tierPool } : undefined;

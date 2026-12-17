@@ -6,7 +6,7 @@
  * model on the first try, the strong one on a retry; hard -> the strong one. Names: studio/game.json "routing.tiers"
  * { small, normal, normalRetry, hard } over the model-pools.mjs pools' Claude models (claude-sonnet cheap, claude-opus
  * strong). "routing.tiers": false turns tiers off: every route is today's. An explicit --model always wins. The tier is
- * one more input of the two existing routers: pickPool (model-pools.mjs) puts the tier's pool first, and launchRoute
+ * one more input of the two existing routers: pickPool (model-pools.mjs) heads a Claude-first list with it, and launchRoute
  * (routing.mjs) uses tierRoute at an agent start without --model. Pure, except noteTierStart (one signal).
  */
 import { signal as signalImpl } from './signals.mjs';

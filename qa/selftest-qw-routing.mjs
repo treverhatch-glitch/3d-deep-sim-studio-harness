@@ -93,6 +93,14 @@ async function tierChecks({ dir, report }) {
   report('QW-U1217n: a start on a pool route the tier picked says tier_model_picked (tierSource from the task), a changed model does not',
     said && poolSig[0]?.n === 'tier_model_picked' && poolSig[0].m.tierSource === 'flag' && poolSig[0].m.model === strong && changed === null,
     JSON.stringify({ poolSig, changed }));
+  // The built-in routes start small and normal work on another tool's pools: the tier leaves those lists, and a retry's list, as listed.
+  const stock = mp.readModels({ root: dir });
+  const stockPick = (ctx) => mp.pickPool(ctx, { cfg: { ...stock, tiers: on }, state: mp.poolState(stock, {}) });
+  const kept = [stockPick({ size: 'small' }), stockPick({ size: 'normal' }), stockPick({ size: 'normal', failed: 1, lastFailedPool: stock.routes.normal[0] }), stockPick({ size: 'hard' })];
+  report('QW-U1217n: a list that starts on another tool\'s pool stays as listed (small, normal, and the first Claude try after that pool failed); hard still names its tier',
+    kept[0].pool === stock.routes.small[0] && kept[1].pool === stock.routes.normal[0] && kept[2].pool === stock.escalate.normal[0]
+      && kept.slice(0, 3).every((x) => !x.tierPick) && kept[3].tierPick?.reason === 'tier_hard' && stock.pools[stock.routes.small[0]].tool !== 'claude',
+    JSON.stringify(kept.map((x) => ({ pool: x.pool, why: x.why, tp: x.tierPick }))));
   const today = [pick(tt.tierSettings({ routing: { tiers: false } }, pools), 'small'), pick(tt.tierSettings({ routing: { tiers: false } }, pools), 'normal')];
   report('QW-U1217n: with routing.tiers false the pool route is today\'s (claude-opus for every class here)',
     today.every((x) => x.model === strong && !x.tierPick), JSON.stringify(today.map((x) => x.why)));

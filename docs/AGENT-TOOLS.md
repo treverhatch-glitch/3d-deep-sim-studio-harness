@@ -101,8 +101,9 @@ with a `[launcher]` line when a Windows tool was started as an npm shim or throu
   and test small, else normal; a chain-breaker is hard). Small starts on the cheap model, normal on the cheap one and on the
   strong one after a red round, hard on the strong one. The names are `"routing.tiers": { "small", "normal", "normalRetry",
   "hard" }` in `studio/game.json`, by default the `claude-sonnet` and `claude-opus` pools' models of `harness/model-pools.mjs`.
-  The tier is one more input of the existing routes: the pool route tries the tier's pool first (the rest of its list stays the
-  fallback), and `npm run agent -- start` without `--model` uses it when no cheap-first policy entry matches. Only the roles
+  The tier is one more input of the existing routes: on a first try the pool route puts the tier's pool at the head of a list
+  that starts on a Claude pool (the rest stays the fallback; a list that starts on another tool's pool, and a retry's list, stay
+  as listed), and `npm run agent -- start` without `--model` uses it when no cheap-first policy entry matches. Only the roles
   in `routeRoles` (builder, engine-porter) are tiered; an explicit `--model` always wins; with `routing.dataDriven` on, the
   data-driven pick may only change the model within the tier's class. Each tiered start says `tier_model_picked`.
   `"routing.tiers": false` gives today's routes.
