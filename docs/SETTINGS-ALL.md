@@ -703,7 +703,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 
 ## STATE_* (3)
 
-- `STUDIO_STATE_DIR` · no simple default · harness/agent-smoke.mjs, harness/agent.mjs, harness/agy-allow.mjs (+87 more) · undocumented
+- `STUDIO_STATE_DIR` · no simple default · harness/agent-smoke.mjs, harness/agent.mjs, harness/agy-allow.mjs (+89 more) · undocumented
 - `STUDIO_STATE_LOCK_STALE_MS` · no simple default · harness/fsafe.mjs, qa/selftest-258b.mjs · undocumented
 - `STUDIO_STATE_PROBE_BASE` · no simple default · harness/state-probe.mjs, qa/selftest-272c.mjs · [ONBOARDING-A-GAME.md:163](ONBOARDING-A-GAME.md)
 

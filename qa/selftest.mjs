@@ -6415,7 +6415,7 @@ for (const u of WAVE2_UNITS) {
 }
 
 // Quick Wins v2 (qa/selftest-qw-*.mjs): one unit per file, as above.
-const QW_UNITS = ['qw-signals'];
+const QW_UNITS = ['qw-signals', 'qw-dispatch'];
 for (const u of QW_UNITS) {
   if (!inShard(`selftest-${u}`)) continue;
   const dir = copyRepo();

@@ -22,7 +22,7 @@ import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs';
 import { depCleanStatus } from './dep-cleanup.mjs';
-import { askRankedSlice } from './line-producer-extra.mjs';
+import { askRankedSlice, planGuard, guardSignals } from './line-producer-extra.mjs';
 
 export const LINE_AGENT = 'line-producer';
 export const LINE_DIR = () => path.join(STUDIO_STATE_DIR, 'line');
@@ -184,19 +184,14 @@ export function linePlan(f) {
     ready.filter((t) => exp.includes(t)).sort((a, b) => phaseRank(a) - phaseRank(b) || PRI(a.priority) - PRI(b.priority) || boardIdx.get(a.id) - boardIdx.get(b.id)).slice(0, expNeed).forEach(take);
   }
   ready.slice().sort((a, b) => PRI(a.priority) - PRI(b.priority) || boardIdx.get(a.id) - boardIdx.get(b.id)).forEach(take);
-  // A lane-less ready task holds the whole game: skipped while other work can run, alone when not (3.51 (e): engine, never).
-  const skip = []; if (f.lanes?.unscoped?.length) {
-    const unscoped = new Set(f.lanes.unscoped.map((u) => u.task));
-    const otherWork = target > 1 && (builders.length > 0 || ready.some((t) => t.role === 'builder' && !unscoped.has(t.id)));
-    const eng = (id) => /^engine:/.test(String(byTask.get(id)?.meta?.track || ''));
-    for (const id of unscoped) if (otherWork || eng(id)) { skip.push(id); const i = order.indexOf(id); if (i >= 0) order.splice(i, 1); }
-  }
+  // The dispatch guard (harness/dispatch-guard.mjs): lane-less parked, in-train skipped, chain-breakers hold their waiters only.
+  const guard = planGuard({ f, ready, order, cbs, builders, target, byTask }); const skip = guard.skip;
   const routes = {};
   for (const t of tasks.filter((x) => x.state !== 'blocked' || cbSet.has(x.id))) routes[t.id] = f.pools ? poolRoute(t, { chainBreaker: cbSet.has(t.id), pools: f.pools }) : routeTask(t, { meta: t.meta || {}, type: t.type, chainBreaker: cbSet.has(t.id), failed: t.failed || 0, started: Boolean(t.started), models: f.models || {} });
   const reasons = [];
   for (const c of cbs) {
     const t = byTask.get(c.task);
-    if (t?.state === 'blocked' && OWNER_KINDS.has(t.block.kind)) reasons.push(`chain-breaker ${c.task} (${c.n} task${c.n === 1 ? '' : 's'} wait on it: ${c.waiting.slice(0, 5).join(', ')}${c.n > 5 ? ' …' : ''}) can't start: ${t.block.why}`);
+    if (t?.state === 'blocked' && OWNER_KINDS.has(t.block.kind) && !guard.scoped.has(c.task)) reasons.push(`chain-breaker ${c.task} (${c.n} task${c.n === 1 ? '' : 's'} wait on it: ${c.waiting.slice(0, 5).join(', ')}${c.n > 5 ? ' …' : ''}) can't start: ${t.block.why}`);
   }
   const free = target - builders.length;
   const bBlocked = blocked.filter((b) => b.role === 'builder' && !b.fixed);
@@ -222,7 +217,7 @@ export function linePlan(f) {
   return {
     builders: { running: builders.length, target, paceCap, rigCap, ready: readyB.length, why, ...(room ? { room } : {}) },
     order,
-    skip,
+    skip, skipWhy: guard.why,
     routes,
     blocked,
     gates,
@@ -715,7 +710,7 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
     f.enginePush = enginePush;
     let engineHold = null;
     try { engineHold = await engineRoomPass({ now, env, act: acting, f, deps }); } catch (e) { engineHold = { hold: false, why: `error: ${e.message}` }; }
-    const p = linePlan({ ...f, engineHold });
+    const p = linePlan({ ...f, engineHold }); if (acting) guardSignals(p);
     const slice = await askRankedSlice(p, acting, { agent: LINE_AGENT, phaseLabel, logAction });
     let note = null;
     if (acting) { try { note = writeNote(p.reasons, { now }); } catch {} }
@@ -757,7 +752,7 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
       lanes: f.lanes ? (f.lanes.error ? { error: f.lanes.error } : { mode: f.lanes.mode, set: f.lanes.set, unscoped: f.lanes.unscoped, running: f.lanes.running, stacked: f.lanes.stacked, shared: f.lanes.shared }) : null,
       chainPush,
       engineHold: engineHold ? { hold: Boolean(engineHold.hold), why: engineHold.why, cap: engineHold.cap ?? null, land: engineHold.land?.engine || null, until: engineHold.until ? new Date(engineHold.until).toISOString() : null } : null,
-      skip: p.skip,
+      skip: p.skip, skipWhy: p.skipWhy,
       enginePush,
       paged,
       lead: leadInfo.lead,

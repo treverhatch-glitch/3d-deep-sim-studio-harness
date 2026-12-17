@@ -3128,7 +3128,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const eng = addEngine ? engineLaneFromText(text, addEngine, { root: mainRoot() }) : null;
       const inf = eng || (roleFlag === 'builder' ? inferLaneFromText(text, mainRoot()) : null);
       if (inf?.lane) { flags.lane = inf.lane; console.log(`--lane not given: inferred ${inf.lane} from ${inf.from.join(', ')} named in the title${eng ? ` (in the ${addEngine} repository)` : ''} (change it: task lane <ID> <folder>).`); }
-      else if (eng) console.log(`--lane not given and none guessed: ${eng.why}. Set one: npm run task -- lane <ID> <folder> --by <you>.`);
+      (await import('./auto-lane.mjs')).autoLaneAtAdd({ text, engine: addEngine, root: mainRoot(), flags, inf, eng });
     }
     for (const k of ['lane', 'paths']) {
       if (typeof flags[k] !== 'string') continue;
@@ -3203,7 +3203,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     // 3.40 (q): the task's done-condition (a command; exit 0 = it holds), kept in its hold; enforced unless STUDIO_DONE_GATE=off.
     if (doneWhen && created.id && !created.duplicate) setHold(created.id, { doneWhen: { cmd: doneWhen, by: noteBy, at: new Date().toISOString() } }, { by: noteBy, msg: `${noteBy}: ${created.id} is done when this holds on the landed tree: ${doneWhen}`.slice(0, 400) });
     if (canaryWhy && created.id && !created.duplicate) recordCanary(created.id, canaryWhy, typeof flags.agent === 'string' ? flags.agent : actor());
-    for (const w of created.warnings || []) console.error(`note: ${w}`);
+    for (const w of created.warnings || []) console.error(`note: ${w}`); (await import('./auto-lane.mjs')).reportAutoLane(created);
     if (startFor && created.started) console.error(`Started ${created.id} for ${startFor}${created.brief ? `. Your brief: ${created.brief}` : ''}`);
     if (startFor && created.started === false) console.error(`note: queued but not started for ${startFor}: ${created.startError}`);
     if (created.split) console.error(`note: size ${size} is over the builder cap of ${SIZE_CAP}; ${created.split} (planner) splits it first.`);

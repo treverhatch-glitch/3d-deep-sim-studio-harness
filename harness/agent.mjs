@@ -1731,7 +1731,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   // back, or the one it was started on if not yet claimed and not done).
   const again = result.capped ? result.handed[0]?.task || (task && !parseNextQueue().done.some((t) => t.id === task) ? task : null) : null;
   const maxRefresh = Number(process.env.STUDIO_REFRESH_RELAUNCH ?? 5);
-  if (again && !readStop() && (opts2.refreshes || 0) < maxRefresh) {
+  if (again && !readStop() && (opts2.refreshes || 0) < maxRefresh && !(await import('./dispatch-guard.mjs')).queued(again, agent)) {
     // 2.86: the successor works on in this session's own copy (same task) once this session's process is confirmed gone.
     const own = ownCopy ? takeOverOwnCopy(agent, ownCopy, { sameTask: again === task || result.handed.some((h) => h.task === again) }) : null;
     if (!own) await dropCopies();
