@@ -17,6 +17,7 @@ import { gateCopies } from './engine-gates.mjs';
 import { diskBudget } from './machine.mjs';
 import { machineCfg, readRun, summarize, liveRuns, foldRuns, kindCost, landP90, landNeed } from './run-cost.mjs';
 import { floorGbOf } from './rules-parts.mjs';
+import { trainStageGb } from './stage-reserve.mjs';
 import { startSampler } from './run-sampler.mjs';
 import { pidAlive, spawnedIdentity } from './proc-identity.mjs';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
@@ -107,7 +108,8 @@ export function studioHold(root, studio, { env = process.env, holders = [], free
     if (!b.running && !b.n) continue;
     if (holders.some((h) => claimOf(h).engine === engine)) continue;
     const hold = engineHold(engine, { root, env, profile });
-    const land = hold.gb;
+    // A running train holds only its running stage's reserve (stage-reserve.mjs); waiting lanes, the full figure.
+    const land = b.running && b.t ? trainStageGb(root, engine, b.t, hold.gb) : hold.gb;
     if (!(land > 0)) continue;
     if (free === null) free = floorFree(0.1, { env, freemem, profile }).freeGb;
     if (Number.isFinite(free) && free - studio.ramGb < land) return { area: 'train', why: `the ${engine} train goes first: ${b.running ? `train ${b.t?.id || ''} runs` : `${b.n} lane(s) wait for it`} and its land run needs ${land} GB free (${hold.from}); this job (${studio.ramGb} GB) would leave ${r1(free - studio.ramGb)} GB` };

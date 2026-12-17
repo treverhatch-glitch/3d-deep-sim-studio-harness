@@ -19,6 +19,7 @@ import { clockHints } from './game-clock.mjs';
 import { speedOf } from './land-watch.mjs';
 import { recycleDefaults, recycleHint } from './test-recycle.mjs';
 import { machineHeadroom, secondStageAdmit } from './machine-headroom.mjs';
+import { writeRamTrace } from './ram-trace.mjs';
 import { holdsToRelease, recordedHolds } from './red-repeat.mjs';
 import { aloneExpiry, aloneLine, releaseLane } from './train-hold.mjs';
 import { landStages, stampJob, trainStageDone } from './stats/hooks.mjs';
@@ -182,6 +183,18 @@ export function runHintsOf(px) {
 }
 
 /**
+ * After each land run: the RAM trace (ram-trace.mjs) from the run's [ram] lines (r.ramLines) and the sample files.
+ * engines.<x>.ramTrace false: not written. A failure is said in the train log; the train goes on.
+ */
+export function traceAfterLand(px, r, write = writeRamTrace) {
+  if (px.s?.cfg?.ramTrace === false) return null;
+  try { return write(px.root, px.engine, { train: px.id, lines: r?.ramLines || [], defaultStage: 'play' }); } catch (e) {
+    px.log(`[unity-train] ${px.id}: the RAM trace was not written: ${e.message}`);
+    return { ok: false, why: e.message };
+  }
+}
+
+/**
  * The machine's failures (land-hang.mjs: a hung run, the graphics device, a native crash, the test host, the machine):
  * once more at once, no wait (infraRetry false: only the first three); a second one stops, labelled infrastructure.
  * Never a lane's red.
@@ -190,6 +203,7 @@ export function runHintsOf(px) {
 export function hangRound(px, { r, hungRetried, gkey, group }) {
   const { id, by, log, ev } = px;
   if (!px.dryRun) landStages(px.root, { train_id: id, engine: px.engine, stages: r.stages });
+  if (!px.dryRun) traceAfterLand(px, r);
   const hs = hangStep({ kind: r.status === 'not-run' ? r.infra?.kind : null, retried: hungRetried, enabled: infraRetryOn(px.s?.cfg) });
   const why = r.infra?.text || r.why;
   if (hs.cat && !px.dryRun) spoolRed(px.root, { train_id: id, task: gkey, stage: 'land', fail_category: hs.cat, why });
@@ -213,7 +227,7 @@ export function hangRound(px, { r, hungRetried, gkey, group }) {
  * (harness/daemon-watchers.mjs). Then two-phase landing (engines.<x>.twoPhase, off by default): a held engine stays held,
  * a due post-land check runs. Null: go on.
  */
-export async function twoPhaseHold(px, queued) {
+export async function twoPhaseHold(px, queued, queue = null) {
   const { root, engine, id, s, repo, target, env, deps, log } = px;
   if (!px.dryRun) {
     try {
@@ -222,7 +236,8 @@ export async function twoPhaseHold(px, queued) {
   }
   if (px.dryRun || !twoPhaseOf(s.cfg).on) return null;
   const tp = await twoPhaseTick({ root, engine, cfg: s.cfg, repo, target, queued, id, log: (m) => log(`[unity-train] ${id}: ${m}`),
-    env, deps, refPrefix: px.prefix, update: px.update });
+    env, deps: queue ? { ...deps, schedule: { ...(deps?.schedule || {}), queue } } : deps,
+    refPrefix: px.prefix, update: px.update, secondGateFree: px.secondGateFree === true });
   return tp.go ? null : (tp.message || 'two-phase landing: the post-land check holds this train');
 }
 
@@ -316,8 +331,8 @@ export function minutesOf(spent, t0, px = null, res = null) {
 
 /**
  * update() for a train body: a patch with `stage` ends the stage running (kept in `stages` with its length and
- * `closeDetail`, if it ran 2 s or more) and starts the named one at the same moment. Each finished stage also goes to
- * the stats logbook (train_stages) with the train's running total, except in a dry run.
+ * `closeDetail`, if it ran 2 s or more) and starts the named one at the same moment (any reserveStage marker is cleared).
+ * Each finished stage also goes to the stats logbook (train_stages) with the train's running total, except in a dry run.
  */
 export function stageUpdate(update, { root = null, id = null, engine = null, dryRun = false } = {}) {
   const done = [];
@@ -335,7 +350,8 @@ export function stageUpdate(update, { root = null, id = null, engine = null, dry
       if (root && !dryRun) trainStageDone(root, { train_id: id, engine, stage: name, seconds: (at - cur.at) / 1000, total_seconds: total });
     }
     cur = { name: stage, at };
-    return update({ ...rest, stage: cur, stages: done.slice(-30) });
+    // A new stage drops a reserve marker (stage-reserve.mjs) unless the patch sets one: an editor may start next.
+    return update({ reserveStage: null, partGb: null, ...rest, stage: cur, stages: done.slice(-30) });
   };
 }
 

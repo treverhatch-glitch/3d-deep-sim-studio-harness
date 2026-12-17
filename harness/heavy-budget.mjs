@@ -17,6 +17,7 @@ import { readMachine, memNow, memHeadroomGb } from './machine.mjs';
 import { pidAlive as aliveP, readJson } from './fsafe.mjs';
 import { isOff as off, num, r1, switchOf } from './helpers.mjs';
 import { trainRam } from './train-ram.mjs';
+import { trainStageGb } from './stage-reserve.mjs';
 
 
 /** Default claims per job kind; studio/machine-budget.json "jobs": { "<kind>": { ramGb, cpuThreads, vramGb, gpuOnly } } overrides. */
@@ -575,7 +576,7 @@ export function sessionRamGb({ env = process.env, root = process.cwd() } = {}) {
  * The RAM a running engine train will take again between its land runs (no machine:heavy claim shows it then). Every
  * <root>/.studio/locks/<engine>-train.lock whose train holds RAM now (train-ram.mjs) counts its recorded ramGb (else
  * the engine kind's claim), unless a live holder is that engine's land now. Returns { gb, trains: [{ engine, id, ramGb }], why }.
- * Never throws. STUDIO_ENGINE_TRAIN_RESERVE=off: { gb: 0 }.
+ * Never throws. STUDIO_ENGINE_TRAIN_RESERVE=off: { gb: 0 }. Per stage: stage-reserve.mjs trainStageGb.
  */
 export function engineTrainReserve(root, holders = [], { env = process.env, now = Date.now() } = {}) {
   const none = { gb: 0, trains: [], why: '' };
@@ -585,13 +586,12 @@ export function engineTrainReserve(root, holders = [], { env = process.env, now 
   const landing = new Set(holders.map((h) => claimOf(h).engine).filter(Boolean));
   const trains = [];
   for (const n of names) {
-    const m = n.match(/^([a-z][a-z0-9-]{1,30})-train\.lock$/);
-    if (!m) continue;
+    const m = n.match(/^([a-z][a-z0-9-]{1,30})-train\.lock$/); if (!m) continue;
     const h = readJson(path.join(root, '.studio', 'locks', n));
     if (!h || !trainRam(h, { env, now }).holds) continue; // 3.51 (f1): live by its start, in a stage that holds
     const engine = String(h.engine || m[1]);
     if (landing.has(engine)) continue;
-    const ramGb = Number(h.ramGb) > 0 ? Number(h.ramGb) : (JOB_KINDS[engine] || JOB_KINDS.heavy).ramGb;
+    const ramGb = trainStageGb(root, engine, h, Number(h.ramGb) > 0 ? Number(h.ramGb) : (JOB_KINDS[engine] || JOB_KINDS.heavy).ramGb);
     trains.push({ engine, id: h.id || null, ramGb });
   }
   const gb = r1(trains.reduce((a, t) => a + t.ramGb, 0));
