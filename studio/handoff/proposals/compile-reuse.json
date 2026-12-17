@@ -1,0 +1,6 @@
+{
+  "changes": [
+    { "file": "studio/game.json", "set": { "engines.unity.compileReuse": { "versionFile": "ProjectSettings/ProjectVersion.txt" } } }
+  ],
+  "why": "U-1217b / U-1217m (owner's yes 17 Dec 2026): a compile is only reused when its record names the engine version. With no versionFile every compile check ends as signal compile_key_error {missing:[version]} and nothing is skipped. ProjectSettings/ProjectVersion.txt is the file on unity/main 2c4776448 that holds the editor version (6000.6.7f1)."
+}

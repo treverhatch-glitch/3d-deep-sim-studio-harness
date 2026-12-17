@@ -1950,7 +1950,7 @@ export function rulesGate(o = {}) {
 }
 
 /** rulesGate's body; its run throws on a "not judged" result (2.98). */
-function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], extraFrom = [], full = false, owe = false, useCache = true, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, run = runRulesAt, slice = null, batchOnly = false, admit = null, later = null, noSlice = false, onRed = null } = {}) {
+function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], extraFrom = [], full = false, owe = false, useCache = true, root = mainRoot(), id = 'rules', env = process.env, log = () => {}, run = runRulesAt, slice = null, batchOnly = false, admit = null, later = null, noSlice = false, onRed = null, onLeftOut = null } = {}) {
   const src = [...from, ...extraFrom];
   const res = { ran: false, kept: lanes.slice(), dropped: [], owned: [], runs: 0, ms: 0, why: '', inputs: inputsPrint(cfg, src), mode: 'full', filter: '' };
   if (!cfg) return { ...res, skipped: true, why: 'no rules check is configured' };
@@ -1963,7 +1963,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     for (let i = 0; i < n; i += 1) {
       const part = lanes.slice(i * cfg.maxLanes, (i + 1) * cfg.maxLanes);
       log(`[engine-rules] ${engine}: slice ${i + 1} of ${n} (rules.maxLanes ${cfg.maxLanes}): ${part.map((l) => l.task).join(', ')}`);
-      const r = rulesGate({ engine, repo, tip, lanes: part, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-s${i + 1}`, env, log, run, slice: { i: i + 1, n }, batchOnly, admit, later, onRed });
+      const r = rulesGate({ engine, repo, tip, lanes: part, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-s${i + 1}`, env, log, run, slice: { i: i + 1, n }, batchOnly, admit, later, onRed, onLeftOut });
       if (r.notJudged) throw Object.assign(new Error(r.why), { notJudged: r.notJudged });
       if (batchOnly) all.ahead = all.ahead && all.ahead !== 'pass' ? all.ahead : r.ahead;
       all.ran = all.ran || r.ran;
@@ -1982,7 +1982,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     let w = null;
     if (all.kept.length && (!batchOnly || all.ahead === 'pass')) {
       log(`[engine-rules] ${engine}: the ${n} slices are done; one check of the whole batch left (${all.kept.map((l) => l.task).join(', ')}) decides what the land run is told`);
-      w = rulesGate({ engine, repo, tip, lanes: all.kept, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-whole`, env, log, run, batchOnly, admit, later, noSlice: true, onRed });
+      w = rulesGate({ engine, repo, tip, lanes: all.kept, chain, cfg, from, extraFrom, full, owe, useCache, root, id: `${id}-whole`, env, log, run, batchOnly, admit, later, noSlice: true, onRed, onLeftOut });
       if (w.notJudged) throw Object.assign(new Error(w.why), { notJudged: w.notJudged });
       if (batchOnly) all.ahead = w.ahead;
       all.ran = all.ran || w.ran; all.runs += w.runs; all.ms += w.ms;
@@ -2306,7 +2306,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
         res.dropped.push({ lane: g.lane, failures: r.failures || [], part: r.part?.filter || null, blame: true, ...(ratchet ? { ratchet: true } : {}), why: dropWhy(`${said}${head}`, r) });
       }
       set = set.filter((l) => !got.some((g) => g.lane.task === l.task));
-      if (nf) log(`[engine-rules] ${engine}: ${got.map((g) => g.lane.task).join(', ')} left out by name; one whole check of the lanes left decides`);
+      if (nf) { log(`[engine-rules] ${engine}: ${got.map((g) => g.lane.task).join(', ')} left out by name; one whole check of the lanes left decides`); onLeftOut?.(got.map((g) => g.lane)); }
       continue;
     }
     // The smallest red prefix: its last lane turns the batch red.
@@ -2318,7 +2318,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     const before = set.slice(0, hi - 1).map((l) => l.task);
     // A by-name red names no part: the evidence of the batch's own red is kept with it.
     if (bad.mode === 'names') bad = { ...r, failures: bad.failures?.length ? bad.failures : r.failures };
-    res.dropped.push({ lane: culprit, failures: bad.failures || [], part: bad.part?.filter || null, ...(ratchet ? { ratchet: true } : {}), why: `${said}the rules check (${bad.part ? `${bad.part.command}, part ${bad.part.filter} of ${res.parts}` : sel.command}${slice ? `, slice ${slice.i} of ${slice.n}` : ''}) is red with ${culprit.branch}${before.length ? ` on top of ${before.join(' + ')}` : ''}; it is green without it${nf ? ' (the failing tests by name)' : ''}${bad.failures?.length ? `. Failing${bad.part ? ` in part ${bad.part.filter}` : ''}: ${bad.failures.slice(0, 8).join(', ')}${bad.failures.length > 8 ? ', ...' : ''}` : bad.part ? `. Part ${bad.part.filter} failed; no test name was read from its output` : ''}${bad.tail ? `\n${bad.tail.split('\n').map((x) => `  ${x}`).join('\n')}` : ''}` });
+    res.dropped.push({ lane: culprit, failures: bad.failures || [], part: bad.part?.filter || null, ...(ratchet ? { ratchet: true } : {}), why: `${said}the rules check (${bad.part ? `${bad.part.command}, part ${bad.part.filter} of ${res.parts}` : sel.command}${slice ? `, slice ${slice.i} of ${slice.n}` : ''}) is red with ${culprit.branch}${before.length ? ` on top of ${before.join(' + ')}` : ''}; it is green without it${nf ? ' (the failing tests by name)' : ''}${bad.failures?.length ? `. Failing${bad.part ? ` in part ${bad.part.filter}` : ''}: ${bad.failures.slice(0, 8).join(', ')}${bad.failures.length > 8 ? ', ...' : ''}` : bad.part ? `. Part ${bad.part.filter} failed; no test name was read from its output` : ''}${bad.tail ? `\n${bad.tail.split('\n').map((x) => `  ${x}`).join('\n')}` : ''}` }); if (nf) onLeftOut?.([culprit]);
     set = set.filter((l) => l.task !== culprit.task);
     if (nf) log(`[engine-rules] ${engine}: ${culprit.task} left out by name; one whole check of the lanes left decides`);
   }

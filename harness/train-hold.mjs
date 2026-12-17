@@ -15,6 +15,7 @@ import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { hhmmUtc, parseUntil as parseWhen, stormGuardOn } from './helpers.mjs';
+import { signal as emitSignal } from './signals.mjs';
 
 const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
 export const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
@@ -263,9 +264,34 @@ export async function decideTrain(root, { train, hold = [], restart = false, by 
   if (!restart) return { ok: true, message: `${held}: ${after}. Train ${train} goes on with these lanes as it is running; the hold applies from the next train. --restart ends it and starts a new train without them.` };
   const c = await (await import('./engine-train-control.mjs')).cancelEngineTrain(root, { engine, by: who, why: `train decide --restart: ${reason}`, env });
   if (!c.ok) return { ok: false, message: `${held}, but train ${train} was NOT ended: ${c.message}` };
-  const left = (await import('./train-restart.mjs')).restartBatch({ running: inRun, held: ids, queued: inRun.filter((t) => queuedOn(root, t, engine)) });
+  const left = (await import('./train-restart.mjs')).restartBatch({ running: inRun, held: restartHeld({ root, running: inRun, held: ids }), queued: inRun.filter((t) => queuedOn(root, t, engine)) });
   const st = (await import('./line-producer.mjs')).startEngineTrain(root, engine, env, null, left);
   return { ok: true, message: `${held}: ${after}. Train ${train} is cancelled and one new ${engine} train (pid ${st.pid}) takes the rest without them.` };
+}
+
+/** The lanes a restart leaves out: `held` plus every lane of the running batch that carries a live hold (a left-out lane too). */
+export function restartHeld({ root, running = [], held = [], now = Date.now() } = {}) {
+  return [...new Set([...held, ...running.filter((t) => heldAt(root, t, now))])];
+}
+
+/**
+ * A lane the narrowing left out goes on the same hold as a lane whose own tests are red (holdOwnLane: held off trains,
+ * landing alone next time), so a restart cannot take it back. lanes: [{ task, head }]. deps.hold(task, opts) returns ''
+ * or why it failed; deps.signal records `left_out_held`. { held: [task], failed: [{ task, why }] }; a held lane is skipped.
+ */
+export async function holdLeftOut(root, engine, { train = null, lanes = [], why = '', now = Date.now() } = {}, deps = {}) {
+  const hold = deps.hold || (async (...a) => (await import('./unity-train.mjs')).holdOwnLane(root, engine, ...a));
+  const say = deps.signal || emitSignal;
+  const out = { held: [], failed: [] };
+  for (const l of lanes) {
+    if (heldAt(root, l.task, now)) continue;
+    const reason = `left out by the narrowing of train ${train}${why ? `: ${why}` : ''}`;
+    const bad = await hold(l.task, { why: reason, head: l.head || null, train });
+    if (bad) { out.failed.push({ task: l.task, why: String(bad) }); continue; }
+    out.held.push(l.task);
+    say('left_out_held', { engine, train, task: l.task, why: reason }, { task: l.task });
+  }
+  return out;
 }
 
 /** The last decision, for `train status` (12 h). */

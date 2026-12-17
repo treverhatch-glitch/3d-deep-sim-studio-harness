@@ -145,30 +145,54 @@ export function contractGaps({ sets = [] } = {}) {
 // ---- what the land script said it honours, kept per engine ----
 
 const ECHO_DAYS = 14;
+const SEEN_HOURS = 24;
 export const echoFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-land-contract.json`);
 
+/** The stored record as it is on disk, or null (none or unreadable). */
+function storedEcho(root, engine) {
+  try {
+    return JSON.parse(fs.readFileSync(echoFile(root, engine), 'utf8'));
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.error(`[land-contract] ${echoFile(root, engine)} could not be read: ${err.message}`);
+    return null;
+  }
+}
+
 /**
- * Keep a land run's echo: { version, honoured, at }. A run that printed no "[land-contract]" line changes nothing (a
- * compile-only or cut run prints none); the record ages out after 14 days without a new echo. Never throws.
+ * Keep a land run's echo: { version, honoured, at, seen }. `seen` holds when each name was last echoed, for 24 hours:
+ * a run that is cut short prints only its first, shorter echo, and that must not unlearn what a whole run said an
+ * hour before. A run that printed no "[land-contract]" line changes nothing; the record ages out after 14 days
+ * without a new echo. A record that cannot be written is said on stderr.
  */
 export function recordEcho(root, engine, text, { now = Date.now() } = {}) {
   const echo = parseEcho(text);
   if (!echo) return null;
-  const rec = { version: echo.version, honoured: echo.honoured, at: new Date(now).toISOString() };
+  const at = new Date(now).toISOString();
+  const old = storedEcho(root, engine);
+  const seen = {};
+  for (const [name, when] of Object.entries(old?.version === echo.version && old.seen ? old.seen : {})) {
+    if (now - Date.parse(when) < SEEN_HOURS * 3600000) seen[name] = when;
+  }
+  for (const name of echo.honoured) seen[name] = at;
+  const rec = { version: echo.version, honoured: echo.honoured, at, seen };
   try {
     fs.mkdirSync(path.dirname(echoFile(root, engine)), { recursive: true });
     fs.writeFileSync(echoFile(root, engine), `${JSON.stringify(rec)}\n`);
-  } catch { /* a record only */ }
+  } catch (err) {
+    console.error(`[land-contract] the echo of ${engine}'s land script could not be kept: ${err.message}`);
+  }
   return rec;
 }
 
-/** The last echo of the engine's land script, or null (none, unreadable, or older than 14 days). */
+/**
+ * The last echo of the engine's land script, or null (none, unreadable, or older than 14 days). `honoured` is that
+ * echo's names plus every name another echo of the same version gave in the last 24 hours.
+ */
 export function lastEcho(root, engine, { now = Date.now() } = {}) {
-  try {
-    const rec = JSON.parse(fs.readFileSync(echoFile(root, engine), 'utf8'));
-    if (!Array.isArray(rec?.honoured) || !(now - Date.parse(rec.at) < ECHO_DAYS * 86400000)) return null;
-    return rec;
-  } catch { return null; }
+  const rec = storedEcho(root, engine);
+  if (!Array.isArray(rec?.honoured) || !(now - Date.parse(rec.at) < ECHO_DAYS * 86400000)) return null;
+  const fresh = Object.entries(rec.seen || {}).filter(([, when]) => now - Date.parse(when) < SEEN_HOURS * 3600000).map(([name]) => name);
+  return { ...rec, honoured: [...new Set([...rec.honoured, ...fresh])].sort() };
 }
 
 /** Did the land script's last echo say it honours this hint? A feature that needs the script's part turns on by this, not by a switch. */

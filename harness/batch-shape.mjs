@@ -4,11 +4,14 @@
  * (its rules check is skipped); the lanes of a verified shared-file group ride together; a lane with 2 or more red
  * hand-backs rides alone. A lane waiting past `starveHours` (48) is forced onto the next train with room, oldest first,
  * ahead of the shaping. shapePick wraps the train's own selectBatch with the queue facts read from git, the queue and the
- * event log; engines.<x>.batchShape false gives plain FIFO.
+ * event log; engines.<x>.batchShape false gives plain FIFO. Ranking (engines.<x>.batchPriority false turns it off): when the
+ * facts carry a task priority or a chain-breaker weight, lanes are taken by priority (lower first, none = 9), then by how
+ * many waiting tasks they unblock, then by wait time; a lane that rides alone goes after the batch, never before it.
  */
 import { git, stdoutOf as out } from './helpers.mjs';
 import { changedPaths, ignoreSplit, ignoreList } from './engine-rules.mjs';
 import { readRecentEvents } from './event.mjs';
+import { signal as emitSignal } from './signals.mjs';
 
 const HOUR = 3600000;
 export const STARVE_HOURS = 48;
@@ -22,6 +25,24 @@ const at = (f) => {
   const t = typeof f?.queuedAt === 'number' ? f.queuedAt : Date.parse(f?.queuedAt || '');
   return Number.isFinite(t) ? t : null;
 };
+/** A task priority as a number, lower is more urgent: 1, "P1" or "p1"; anything else (or none) is 9. */
+export function priorityOf(v) {
+  const n = typeof v === 'number' ? v : Number(/^p?(\d)$/i.exec(String(v ?? '').trim())?.[1]);
+  return Number.isFinite(n) ? n : 9;
+}
+
+/**
+ * The train's order of candidates: a lane that rides alone last, then lower priority number first, then the lane that
+ * unblocks more waiting tasks, then the one that waited longer (queuedAtMs).
+ */
+export function compareTrainCandidates(a, b) {
+  if (Boolean(a.ridesAlone) !== Boolean(b.ridesAlone)) return a.ridesAlone ? 1 : -1;
+  if ((a.priority ?? 9) !== (b.priority ?? 9)) return (a.priority ?? 9) - (b.priority ?? 9);
+  if ((b.unblocksCount ?? 0) !== (a.unblocksCount ?? 0)) return (b.unblocksCount ?? 0) - (a.unblocksCount ?? 0);
+  return (a.queuedAtMs ?? Number.MAX_SAFE_INTEGER) - (b.queuedAtMs ?? Number.MAX_SAFE_INTEGER);
+}
+
+const hasRank = (f) => f?.priority != null || Number(f?.unblocks) > 0;
 const isolated = (f) => Number(f?.handBacks) >= ISOLATE_AT;
 const artOnly = (f) => f?.ignoreOnly === true && Array.isArray(f.changed) && f.changed.length > 0;
 const groupOf = (f) => (f?.verified === true && f.group != null && f.group !== '' ? String(f.group) : null);
@@ -52,13 +73,24 @@ function fill(taken, pool, lanes, room) {
   return taken;
 }
 
+/** The lanes in the train's rank order (compareTrainCandidates; FIFO order breaks ties). */
+function rankOrder(lanes) {
+  const cand = (l) => ({
+    ridesAlone: isolated(l.f),
+    priority: priorityOf(l.f.priority),
+    unblocksCount: Number(l.f.unblocks) || 0,
+    queuedAtMs: at(l.f) ?? undefined,
+  });
+  return lanes.slice().sort((a, b) => compareTrainCandidates(cand(a), cand(b)) || a.i - b.i);
+}
+
 /** The batch when no lane starves: the head decides whether this train is an alone, an art or a code batch. */
-function shaped(lanes, room) {
-  const head = lanes[0];
+function shaped(lanes, room, order = lanes) {
+  const head = order[0];
   if (isolated(head.f)) {
     return { taken: [head], kind: 'isolated', why: [`${head.task} has ${head.f.handBacks} red hand-backs: it rides alone`] };
   }
-  const free = lanes.filter((l) => !isolated(l.f));
+  const free = order.filter((l) => !isolated(l.f));
   const alone = lanes.filter((l) => isolated(l.f)).map((l) => l.task);
   const aloneWhy = alone.length ? [`${alone.join(', ')} ride${alone.length > 1 ? '' : 's'} alone later (red hand-backs)`] : [];
   // One art-only lane rides with the rest: a train of its own would cost a land run to save a rules check.
@@ -93,11 +125,12 @@ function starvingBatch(lanes, starving, room, hours) {
 
 /**
  * The shaped batch: { batch: [task ids, FIFO order], why: [plain sentences], kind: 'fifo' | 'art' | 'code' | 'isolated' |
- * 'starved', behind: [starving lanes left for lack of room] }. cap 0 is no cap. facts[task] = { changed, ignoreOnly,
- * handBacks, queuedAt, group, verified }. Nothing is dropped: a lane not taken stays queued. A batch equal to the plain
- * FIFO head is kind 'fifo'.
+ * 'starved', behind: [starving lanes left for lack of room], ranked, deferred: [lanes that ride alone, left for later] }.
+ * cap 0 is no cap. facts[task] = { changed, ignoreOnly, handBacks, queuedAt, group, verified, priority, unblocks }. A lane
+ * not taken stays queued. A batch equal to the plain FIFO head is kind 'fifo'.
  */
-export function shapeBatch({ queue = [], cap = 0, now = Date.now(), facts = {}, starveHours = STARVE_HOURS, shape = true } = {}) {
+export function shapeBatch(o = {}) {
+  const { queue = [], cap = 0, now = Date.now(), facts = {}, starveHours = STARVE_HOURS, shape = true, rank = true } = o;
   const lanes = lanesOf(queue, facts);
   const room = Number(cap) > 0 ? Math.floor(Number(cap)) : Math.max(1, lanes.length);
   const fifo = lanes.slice(0, room).map((l) => l.task);
@@ -105,12 +138,16 @@ export function shapeBatch({ queue = [], cap = 0, now = Date.now(), facts = {}, 
   if (shape === false) return { batch: fifo, why: ['batch shaping is off: plain FIFO'], kind: 'fifo', behind: [] };
   const hours = Number(starveHours) > 0 ? Number(starveHours) : STARVE_HOURS;
   const starving = starvingOf(lanes, now, hours);
-  const r = starving.length ? starvingBatch(lanes, starving, room, hours) : shaped(lanes, room);
+  const ranked = rank !== false && lanes.some((l) => hasRank(l.f));
+  const r = starving.length ? starvingBatch(lanes, starving, room, hours) : shaped(lanes, room, ranked ? rankOrder(lanes) : lanes);
+  if (ranked && !starving.length) r.why.unshift('ranked by priority, then chain-breaker weight, then wait time');
   const batch = [...r.taken].sort((a, b) => a.i - b.i).map((l) => l.task);
   const behind = starving.filter((l) => !batch.includes(l.task)).map((l) => l.task);
   if (behind.length) r.why.push(`${behind.join(', ')} waited past ${hours} h too and go first next train (no room on this one)`);
   const same = batch.length === fifo.length && batch.every((t, i) => t === fifo[i]);
-  return { batch, why: r.why, kind: same && r.kind !== 'starved' ? 'fifo' : r.kind, behind };
+  const wait = ranked && r.kind !== 'isolated' && r.kind !== 'starved';
+  const deferred = wait ? lanes.filter((l) => isolated(l.f) && !batch.includes(l.task)).map((l) => l.task) : [];
+  return { batch, why: r.why, kind: same && r.kind !== 'starved' ? 'fifo' : r.kind, behind, ranked, deferred };
 }
 
 /**
@@ -159,7 +196,7 @@ function laneChanged(repo, target, lane) {
 }
 
 /** The facts of each queued lane: { [task]: { changed, ignoreOnly, handBacks, queuedAt, group, verified } }. */
-export function queueFacts({ repo, target, cfg = {}, lanes = [], events = null, changedOf = null } = {}) {
+export function queueFacts({ repo, target, cfg = {}, lanes = [], events = null, changedOf = null, rankOf = null } = {}) {
   const ignore = ignoreList(cfg?.rules?.focus?.ignore);
   let evs = events;
   if (!Array.isArray(evs)) { try { evs = readRecentEvents(20000); } catch { evs = []; } }
@@ -170,7 +207,9 @@ export function queueFacts({ repo, target, cfg = {}, lanes = [], events = null, 
   for (const l of rows) {
     const ig = ignore.length && l.changed.length ? ignoreSplit(l.changed, ignore) : null;
     const g = groups.get(l.task);
-    facts[l.task] = { changed: l.changed, ignoreOnly: Boolean(ig && !ig.kept.length), handBacks: reds.get(l.task) || 0,
+    const rk = typeof rankOf === 'function' ? rankOf(l.task) || {} : {};
+    const rank = { ...(rk.priority != null ? { priority: rk.priority } : {}), ...(rk.unblocks ? { unblocks: Number(rk.unblocks) } : {}) };
+    facts[l.task] = { ...rank, changed: l.changed, ignoreOnly: Boolean(ig && !ig.kept.length), handBacks: reds.get(l.task) || 0,
       queuedAt: l.at || null, group: g?.group ?? null, verified: Boolean(g?.verified) };
   }
   return facts;
@@ -179,10 +218,11 @@ export function queueFacts({ repo, target, cfg = {}, lanes = [], events = null, 
 /**
  * The train's pick, shaped: `select` is engine-train-control's selectBatch and `opts` its options. The pool is what
  * selectBatch takes with no cap (held, waiting, tagged and alone lanes stay its decision); shapeBatch then cuts the batch
- * within the cap. --only, an alone lane, an error or engines.<x>.batchShape false: selectBatch's own result.
+ * within the cap. --only, an alone lane, an error or engines.<x>.batchShape false: selectBatch's own result. o.rankOf(task)
+ * gives { priority, unblocks } for the ranking; o.engine and o.signal name and record the `priority_pick` signal.
  */
 export function shapePick(select, queued, o = {}) {
-  const { repo, target, cfg = {}, opts = {}, now = Date.now(), events = null, changedOf = null } = o;
+  const { repo, target, cfg = {}, opts = {}, now = Date.now(), events = null, changedOf = null, rankOf = null } = o;
   const plain = () => select(queued, opts);
   if (cfg?.batchShape === false || (Array.isArray(opts.only) ? opts.only.length : opts.only)) return plain();
   const all = select(queued, { ...opts, max: 0, batchMax: 0 });
@@ -190,9 +230,19 @@ export function shapePick(select, queued, o = {}) {
   const caps = [Number(opts.max) || 0, Number(opts.batchMax) || 0].filter((n) => n > 0);
   const cap = caps.length ? Math.min(...caps) : 0;
   let facts;
-  try { facts = queueFacts({ repo, target, cfg, lanes: all.lanes, events, changedOf }); } catch { return plain(); }
-  const r = shapeBatch({ queue: all.lanes.map((l) => l.task), cap, now, facts, starveHours: starveHoursOf(cfg) });
+  try {
+    facts = queueFacts({ repo, target, cfg, lanes: all.lanes, events, changedOf, rankOf });
+  } catch (e) {
+    console.error(`[batch-shape] queue facts unreadable: ${e.message}`);
+    return plain();
+  }
+  const rank = cfg?.batchPriority !== false;
+  const r = shapeBatch({ queue: all.lanes.map((l) => l.task), cap, now, facts, starveHours: starveHoursOf(cfg), rank });
   if (r.kind === 'fifo') return plain();
+  if (r.ranked) {
+    const meta = { engine: o.engine || null, taken: r.batch, ridesAloneDeferred: r.deferred, why: r.why.join('; ') };
+    (o.signal || emitSignal)('priority_pick', meta);
+  }
   const lanes = r.batch.map((t) => all.lanes.find((l) => l.task === t));
   const waiting = all.total - lanes.length - (all.held?.length || 0);
   const capSaid = cap ? `; cap ${cap}` : '';
