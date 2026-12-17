@@ -140,7 +140,8 @@ export function autoLaneAtAdd({ text = '', engine = null, root = REPO_ROOT, flag
     pending = { lane: r.lane, source: r.source, signal: deps.signal };
   } else {
     const fix = 'npm run task -- lane <ID> <folder> --by <you>';
-    log(`WARNING: no lane for this builder task (${r.why}). It is parked from dispatch until it has one: ${fix}.`);
+    if (eng) (deps.out || console.log)(`--lane not given and none guessed: ${eng.why}. Set one: ${fix}.`);
+    log(`WARNING: no lane for this builder task (${r.why}). It is parked from dispatch until it has one${eng ? '' : `: ${fix}`}.`);
     pending = null;
   }
   return r;
