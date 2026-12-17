@@ -196,10 +196,11 @@ export function pruneEngineLanes({ root = REPO_ROOT, engine = 'unity', dryRun = 
 /**
  * Keep the newest `keep` (min 1) direct child folders of `dir` that match `pattern` (plus the one named `latest`), remove
  * the rest, write <dir>/LATEST.txt. order 'failed-first' (build-marks.mjs): failed or crashed folders go first, `keep` may be 0,
- * `protect` names stay. { kept, removed, latestFile } or { kept: [], removed: [], latestFile: null, refused: why }.
+ * `protect` names and (keepRunnable) the newest folder holding an executable stay. { kept, removed, latestFile, runnable }
+ * or { kept: [], removed: [], latestFile: null, refused: why }.
  */
 export function pruneBuilds({ dir, keep = 3, pattern = 'gate-*', latest = null, root = REPO_ROOT, dryRun = false, log,
-  order = null, protect = [] } = {}) {
+  order = null, protect = [], keepRunnable = true, exe = null } = {}) {
   const refuse = (why) => { say(log, `builds not pruned: ${why}`); return { kept: [], removed: [], latestFile: null, refused: why }; };
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return refuse('the builds folder is not an absolute path');
   let st; try { st = fs.statSync(dir); } catch { return refuse('the builds folder does not exist'); }
@@ -221,7 +222,7 @@ export function pruneBuilds({ dir, keep = 3, pattern = 'gate-*', latest = null, 
     items.push({ name: e, p, m: l.mtimeMs });
   }
   const latestName = latest ? path.basename(String(latest)) : null;
-  const { kept, removed } = splitBuilds(items, { keep, latestName, order, protect });
+  const { kept, removed, runnable } = splitBuilds(items, { keep, latestName, order, protect, keepRunnable, exe });
   const failed = [];
   for (const it of removed) {
     if (dryRun) continue;
@@ -233,12 +234,14 @@ export function pruneBuilds({ dir, keep = 3, pattern = 'gate-*', latest = null, 
   if (latestFile && !dryRun) fs.writeFileSync(latestFile, `${target}\n`);
   const res = { kept: kept.map((i) => i.name), removed: removed.filter((i) => !failed.includes(i.name)).map((i) => i.name), latestFile };
   if (failed.length) res.failed = [...new Set(failed)];
-  if (!dryRun) try { emitEvent({ type: 'engine.builds.pruned', agent: 'engine-clean', msg: `builds in ${fwd(dir)}: ${res.kept.length} kept, ${res.removed.length} removed`.slice(0, 400), meta: { dir: fwd(dir), kept: res.kept.length, removed: res.removed.length, pattern } }); } catch {}
-  say(log, `builds in ${fwd(dir)}: ${dryRun ? 'would remove' : 'removed'} ${removed.length}, kept ${kept.length}`);
+  if (runnable) res.runnable = runnable;
+  if (!dryRun) try { emitEvent({ type: 'engine.builds.pruned', agent: 'engine-clean', msg: `builds in ${fwd(dir)}: ${res.kept.length} kept, ${res.removed.length} removed`.slice(0, 400), meta: { dir: fwd(dir), kept: res.kept.length, removed: res.removed.length, pattern, runnable } }); } catch (e) { say(log, `builds pruned, not recorded: ${e.message}`); }
+  const held = runnable ? ` (newest runnable: ${runnable})` : '';
+  say(log, `builds in ${fwd(dir)}: ${dryRun ? 'would remove' : 'removed'} ${removed.length}, kept ${kept.length}${held}`);
   return res;
 }
 
-/** studio/game.json engines.<x>.builds -> { dir, keep, pattern } | null. STUDIO_ENGINE_KEEP_BUILDS overrides keep (0 or "off": no pruning). */
+/** engines.<x>.builds -> { dir, keep, pattern, keepRunnable, exe } | null. STUDIO_ENGINE_KEEP_BUILDS overrides keep ("off": none). */
 export function buildsConfig(engine, { root = REPO_ROOT, env = process.env } = {}) {
   const b = readJson(path.join(root, 'studio', 'game.json'))?.engines?.[engine]?.builds;
   if (!b || typeof b !== 'object' || typeof b.dir !== 'string' || !b.dir.trim()) return null;
@@ -248,7 +251,9 @@ export function buildsConfig(engine, { root = REPO_ROOT, env = process.env } = {
     if (isOff(ov)) return null;
     if (Number(ov) >= 1) keep = Math.floor(Number(ov));
   }
-  return { dir: path.resolve(root, b.dir), keep, pattern: typeof b.pattern === 'string' && b.pattern ? b.pattern : 'gate-*' };
+  const exe = typeof b.exe === 'string' && b.exe.trim() ? b.exe.trim() : null;
+  const pattern = typeof b.pattern === 'string' && b.pattern ? b.pattern : 'gate-*';
+  return { dir: path.resolve(root, b.dir), keep, pattern, keepRunnable: b.keepRunnable !== false, exe };
 }
 
 /** The lane folders of every engine the studio names, for `npm run lanes -- prune`: [{ engine, task, dir, removed, would, why }]. */

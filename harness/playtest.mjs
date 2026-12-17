@@ -19,6 +19,9 @@ import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf, git, gitOut, quoteArg as q, engineFileOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { readSwitches } from './switches.mjs';
+import { findExe, keptBuild, readMark } from './build-marks.mjs';
+
+export { findExe } from './build-marks.mjs';
 
 const short = (s) => String(s || '').slice(0, 7);
 const buildsFile = engineFileOf('land-builds.json');
@@ -58,19 +61,23 @@ export function recordLandBuild(engine, stageFile, { cwd = REPO_ROOT, tasks = []
   return rec;
 }
 
-/** The executable in a folder: `name` when given, else the first .exe / .x86_64 / .app (three levels down at most). */
-export function findExe(dir, name = null, depth = 3) {
-  let ents = [];
-  try { ents = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); } catch { return null; }
-  const hit = ents.find((e) => (name ? e.name === name : /\.(exe|x86_64|app)$/i.test(e.name)) && (e.isFile() || /\.app$/i.test(e.name)));
-  if (hit) return path.join(dir, hit.name);
-  if (depth <= 1) return null;
-  for (const e of ents) if (e.isDirectory() && !e.name.startsWith('.')) { const f = findExe(path.join(dir, e.name), name, depth - 1); if (f) return f; }
-  return null;
-}
-
 /** The engines whose playtest is set: [names]. */
 export const playtestEngines = (root = REPO_ROOT) => Object.keys(enginesConfig(root)).filter((e) => playtestConfig(e, { root })).sort();
+
+/**
+ * The newest build to offer: the newest land build on disk, or a newer runnable folder kept in engines.<x>.builds.dir
+ * (a post-land or red run's build is never a land record). Each carries its folder's mark: 'fail' is a red run's build.
+ */
+export function newestPlayable(root, engine) {
+  const land = readLandBuilds(root, engine).filter((b) => fs.existsSync(b.output)).pop() || null;
+  const b = enginesConfig(root)[engine]?.builds;
+  const bc = b && typeof b.dir === 'string' && b.dir.trim() ? { dir: path.resolve(root, b.dir), pattern: b.pattern } : null;
+  const kept = keptBuild(bc, { exe: playtestConfig(engine, { root })?.exe || null });
+  const landFolder = land ? path.dirname(land.output) : null;
+  const sameOrOlder = kept && land && (kept.folder === landFolder || Date.parse(kept.at) <= Date.parse(land.at));
+  if (land && (!kept || sameOrOlder)) return { ...land, mark: kept?.folder === landFolder ? kept.mark : readMark(landFolder)?.outcome || null };
+  return kept ? { ...kept, source: 'kept' } : null;
+}
 
 /**
  * Where the engine stands: { repo, target, tip, tipAt, ignore, newest (build on disk), fresh, behind: { commits, tasks } }.
@@ -84,7 +91,7 @@ async function standing(engine, root, events) {
   const tip = repo && target ? gitOut(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${target}^{commit}`) : '';
   const tipAt = tip ? gitOut(repo, 'log', '-1', '--format=%cI', tip) : '';
   const ignore = (Array.isArray(cfg.rules?.ignore) ? cfg.rules.ignore : []).map((x) => String(x || '').trim().replace(/\\/g, '/').replace(/\/+$/, '')).filter(Boolean);
-  const newest = readLandBuilds(root, engine).filter((b) => fs.existsSync(b.output)).pop() || null;
+  const newest = newestPlayable(root, engine);
   const isAnc = (a, b) => Boolean(a && b) && git(repo, 'merge-base', '--is-ancestor', a, b).status === 0;
   let fresh = false;
   if (newest && tip && newest.commit) {
@@ -125,6 +132,7 @@ export function playtestNotes(n) {
   L.push(`This is ${n.target || 'the target'} at ${short(n.commit)}, built ${String(n.builtAt).slice(0, 16).replace('T', ' ')} UTC. The target last moved ${n.tipAt ? n.tipAt.slice(0, 16).replace('T', ' ') : 'at an unknown time'}.`);
   if (n.behindText) L.push(n.behindText);
   else L.push('It is the newest there is: nothing that changes the game landed after it.');
+  if (n.mark === 'fail') L.push('MARKED RED: the run that made this build failed its checks. It is offered so there is something to play.');
   L.push(`Start it: double-click "${n.shortcutName}" (in ${n.dir}${n.desktop ? ' and on the Desktop' : ''}), or open ${n.exeRel}.`, '');
   if (n.switches && !n.switches.bad) {
     const s = n.switches;
@@ -203,6 +211,17 @@ function prune(pt, promoted) {
   return { promoted: [...left, ...keepN], removed, left: left.map((p) => p.folder) };
 }
 
+/** A playtest candidate from a build record (land or kept): its folder, executable, tasks, source and mark. */
+const candOf = (n) => ({ commit: n.commit, builtAt: n.at, exe: n.output, src: path.dirname(n.output), tasks: n.tasks || [],
+  source: n.source || 'land', mark: n.mark || null });
+
+/** Where a promoted build came from, in words; a red run's build says so. */
+function sourceText(c) {
+  if (c.source === 'build') return 'built now from the tip';
+  if (c.mark === 'fail') return 'a red run\'s build, MARKED RED: the run that made it failed its checks';
+  return c.source === 'kept' ? 'the newest runnable build kept in the builds folder' : 'a green land run\'s build';
+}
+
 /**
  * npm run engine -- playtest. { ok, action: 'promoted' | 'unchanged' | 'nothing' | 'dry-run', lines, ... }.
  * ifMoved: nothing to do when the promoted build is already the newest there is.
@@ -226,18 +245,18 @@ export async function playtest({ engine = null, ifMoved = false, dryRun = false,
   // The newest there is: a fresh build, else the tip when it can be built, else the newest build.
   const newestCommit = st.newest && (st.fresh || !canBuild) ? st.newest.commit : canBuild ? st.tip : null;
   if (ifMoved && last && newestCommit && last.commit === newestCommit) return { ok: true, action: 'unchanged', lines: [`The playtest build is already the newest there is (${short(last.commit)} in ${path.join(pt.dir, last.folder)}): nothing to do.`] };
-  let cand = st.newest && (st.fresh || !canBuild) ? { commit: st.newest.commit, builtAt: st.newest.at, exe: st.newest.output, src: path.dirname(st.newest.output), tasks: st.newest.tasks || [], source: 'land' } : null;
+  let cand = st.newest && (st.fresh || !canBuild) ? candOf(st.newest) : null;
   if (!cand && canBuild) {
     if (dryRun) return { ok: true, action: 'dry-run', lines: [`Would build ${st.target} at ${short(st.tip)} with engines.${engine}.playtest.build (${st.newest ? `the newest land build ${short(st.newest.commit)} is behind it` : 'there is no land build on disk'}), then promote it into ${pt.dir}.`] };
     const b = await buildTip({ engine, pt, st, root, env, log, by });
     if (b.ok) cand = { commit: st.tip, builtAt: new Date().toISOString(), exe: b.exe, src: b.staging, tasks: [], source: 'build', move: true };
     else {
       lines.push(`The tip was not built: ${b.why}.${st.newest ? ' The newest land build is promoted instead.' : ''}`);
-      if (st.newest) cand = { commit: st.newest.commit, builtAt: st.newest.at, exe: st.newest.output, src: path.dirname(st.newest.output), tasks: st.newest.tasks || [], source: 'land' };
+      if (st.newest) cand = candOf(st.newest);
     }
   }
   if (!cand) return { ok: ifMoved, action: 'nothing', lines: [...lines, `No playable ${label} build yet: a green land run must write the built executable's path as gates.build.output in its result (STUDIO_LAND_RESULT)${pt.build ? '' : ', or set engines.' + engine + '.playtest.build'}.`] };
-  const behindNow = cand.source === 'land' && !st.fresh && st.tip && cand.commit !== st.tip;
+  const behindNow = cand.source !== 'build' && !st.fresh && st.tip && cand.commit !== st.tip;
   const tl = await titles();
   const behindText = behindNow ? (st.behind.tasks.length ? `It is ${st.behind.tasks.length} landing(s) behind ${st.target}: ${st.behind.tasks.map((t) => `${t}${tl[t] ? ` (${tl[t].slice(0, 60)})` : ''}`).join(', ')}.` : `${st.target} has ${st.behind.commits ?? 'some'} commit(s) this build does not have.`) : '';
   if (behindText) lines.push(behindText.replace(/^It is/, `The build ${short(cand.commit)} is`));
@@ -264,17 +283,17 @@ export async function playtest({ engine = null, ifMoved = false, dryRun = false,
   let open = new Set();
   try { const t = (await import('./task.mjs')).parseNextQueue(); open = new Set([...t.inProgress, ...t.backlog].map((x) => x.id)); } catch { /* none open */ }
   const sw = await readSwitches(engine, { root }).catch(() => null);
-  const notes = playtestNotes({ label, target: st.target, commit: cand.commit, builtAt: cand.builtAt, tipAt: st.tipAt, behindText, shortcutName: sc.name, dir: pt.dir, desktop: Boolean(desk), exeRel: path.relative(pt.dir, exe), switches: sw, first: !prev, landed, known: await knownLines(root, engine, st.cfg, st.tm, open), feedback: pt.feedback });
+  const notes = playtestNotes({ label, target: st.target, commit: cand.commit, builtAt: cand.builtAt, tipAt: st.tipAt, behindText, shortcutName: sc.name, dir: pt.dir, desktop: Boolean(desk), exeRel: path.relative(pt.dir, exe), switches: sw, first: !prev, landed, mark: cand.mark, known: await knownLines(root, engine, st.cfg, st.tm, open), feedback: pt.feedback });
   fs.writeFileSync(path.join(dest, 'PLAYTEST.md'), notes);
   fs.writeFileSync(path.join(pt.dir, 'PLAYTEST.md'), notes);
-  const entry = { folder: path.basename(dest), commit: cand.commit, builtAt: cand.builtAt, at: new Date().toISOString(), exe, source: cand.source, tasks: cand.tasks || [], ...(behindNow ? { behind: st.behind } : {}) };
+  const entry = { folder: path.basename(dest), commit: cand.commit, builtAt: cand.builtAt, at: new Date().toISOString(), exe, source: cand.source, tasks: cand.tasks || [], mark: cand.mark, ...(behindNow ? { behind: st.behind } : {}) };
   const pr = prune(pt, [...(Array.isArray(rec.promoted) ? rec.promoted : []), entry]);
   writeJson(playtestFile(root, engine), { last: entry, promoted: pr.promoted, shortcuts });
-  lines.push(`Promoted ${short(cand.commit)} (${cand.source === 'build' ? 'built now from the tip' : 'a green land run\'s build'}) to ${dest}; notes in ${path.join(pt.dir, 'PLAYTEST.md')}; shortcut ${shortcuts.join(' and ')}.`);
+  lines.push(`Promoted ${short(cand.commit)} (${sourceText(cand)}) to ${dest}; notes in ${path.join(pt.dir, 'PLAYTEST.md')}; shortcut ${shortcuts.join(' and ')}.`);
   if (pr.removed.length) lines.push(`Removed older playtest folders: ${pr.removed.join(', ')} (keep ${pt.keep}).`);
   if (pr.left.length) lines.push(`Left in place (in use or locked; removed on a later run): ${pr.left.join(', ')}.`);
-  try { emitEvent({ type: 'engine.playtest', agent: by, to: 'human', track: `engine:${engine}`, status: behindNow ? 'warn' : 'ok', msg: `${label} playtest build ${short(cand.commit)} is ready in ${dest}${behindNow ? ` (${behindText.replace(/^It is /, '')})` : ''}`.slice(0, 400), meta: { engine, commit: cand.commit, folder: entry.folder, source: cand.source, behind: behindNow ? st.behind.tasks.length : 0 } }); } catch { /* a record only */ }
-  return { ok: true, action: 'promoted', lines, folder: dest, exe, commit: cand.commit, source: cand.source, behind: behindNow ? st.behind : null, shortcuts, removed: pr.removed, left: pr.left };
+  try { emitEvent({ type: 'engine.playtest', agent: by, to: 'human', track: `engine:${engine}`, status: behindNow ? 'warn' : 'ok', msg: `${label} playtest build ${short(cand.commit)} is ready in ${dest}${behindNow ? ` (${behindText.replace(/^It is /, '')})` : ''}`.slice(0, 400), meta: { engine, commit: cand.commit, folder: entry.folder, source: cand.source, mark: cand.mark, behind: behindNow ? st.behind.tasks.length : 0 } }); } catch { /* a record only */ }
+  return { ok: true, action: 'promoted', lines, folder: dest, exe, commit: cand.commit, source: cand.source, mark: cand.mark, behind: behindNow ? st.behind : null, shortcuts, removed: pr.removed, left: pr.left };
 }
 
 /** The daily tick: `playtest --if-moved` for each engine with playtest.nightly, started on its own (a build can take long). */
