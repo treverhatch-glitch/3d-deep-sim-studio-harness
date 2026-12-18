@@ -88,3 +88,11 @@ engine repo, one of them through the Communicator's alert list.
   `again: true` shows up in practice.
 - **Other fixed limits.** The compile check's limit (`compileTimeoutMin`, 10 by default) and the land run's
   (`timeoutMin`) are still plain numbers a studio sets. They were not part of this report and are unchanged.
+
+## Found on the way
+
+- The Quick Wins signal `stale_lane_rebased` carried the lane's age in hours (`ageH`). An age moves with the clock, so
+  two runs of the same batch wrote different facts, and an older check that compares two runs (`3.40 (s3, s4)`)
+  failed once on Windows when they fell either side of a tenth of an hour. The signal now carries `since` (when the
+  lane was queued) and no age. The check in `qw-shaping` that pinned `ageH` pins `since` instead.
+

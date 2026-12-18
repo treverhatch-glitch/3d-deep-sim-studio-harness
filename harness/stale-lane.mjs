@@ -30,7 +30,7 @@ export function staleLanePlan({ queued = [], now = Date.now(), maxAgeH = STALE_L
     if (!e?.task) continue;
     const t = typeof e.at === 'number' ? e.at : Date.parse(e.at || '');
     const ageH = Number.isFinite(t) ? Math.round(((now - t) / HOUR) * 10) / 10 : null;
-    if (ageH !== null && ageH > max) merge.push({ task: e.task, ageH, branch: e.branch || null, head: e.head || null });
+    if (ageH !== null && ageH > max) merge.push({ task: e.task, ageH, at: e.at ?? null, branch: e.branch || null, head: e.head || null });
     else keep.push(e.task);
   }
   return { merge, keep, off: false };
@@ -44,7 +44,7 @@ export const gitDep = (cwd, ...args) => {
 
 
 /**
- * lane: { task, worktree, ageH }; target: the engine's main branch; mainRoot: the main checkout (refused as a worktree).
+ * lane: { task, worktree, at (when it was queued) }; target: the engine's main branch; mainRoot: the main checkout (refused).
  * deps.git(cwd, ...args), deps.compileCheck(worktree) -> { ok, why? }, deps.signal. Returns
  * { ok, merged, conflicts, result: 'merged' | 'conflict' | 'compile-red' | 'refused', why?, upToDate? }.
  */
@@ -53,7 +53,8 @@ export function runStaleLane({ lane, target, mainRoot, engine = null }, deps = {
   const say = deps.signal || emitSignal;
   const wt = lane?.worktree;
   const done = (r) => {
-    const meta = { engine, task: lane.task, ageH: lane.ageH ?? null, result: r.result, conflicts: r.conflicts };
+    // since, not an age: an age moves with the clock, and two runs of one batch must write the same facts.
+    const meta = { engine, task: lane.task, since: lane.at ?? null, result: r.result, conflicts: r.conflicts };
     if (r.result !== 'refused') say('stale_lane_rebased', meta, { task: lane.task });
     return r;
   };

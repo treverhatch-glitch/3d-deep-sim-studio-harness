@@ -271,8 +271,8 @@ function staleOne(ctx, p) {
   const seen = {};
   const deps = { compileCheck: compileCheckOf(ctx, lane, seen), ...(ctx.deps?.signal ? { signal: ctx.deps.signal } : {}) };
   const r = where.dir
-    ? { ...runStaleLane({ lane: { ...lane, ageH: p.ageH, worktree: where.dir }, target, mainRoot: repo, engine }, deps), head: null }
-    : inThrowaway(ctx, { ...lane, ageH: p.ageH }, deps);
+    ? { ...runStaleLane({ lane: { ...lane, at: p.at, worktree: where.dir }, target, mainRoot: repo, engine }, deps), head: null }
+    : inThrowaway(ctx, { ...lane, at: p.at }, deps);
   if (r.result === 'refused') { say(`not merged with ${target}: ${r.why}; it boards as queued`); return {}; }
   const asQueued = (m) => { say(`${m}; it boards as queued`); return {}; };
   if (r.result === 'conflict' && !r.conflicts.length) return asQueued(`the merge with ${target} failed with no conflict named`);
@@ -312,7 +312,7 @@ export function staleStep(px) {
       if (!lane || ctx.done.size >= STALE_PER_TRAIN) continue;
       ctx.done.add(lane.task);
       let r = {};
-      try { r = staleOne(ctx, { lane, ageH: m.ageH }); } catch (e) {
+      try { r = staleOne(ctx, { lane, ageH: m.ageH, at: m.at }); } catch (e) {
         const msg = String(e?.message || e).slice(0, 200);
         log(`[unity-train] ${ctx.id}: the stale-lane step for ${lane.task} was not judged (${msg}); it boards as queued`);
       }
