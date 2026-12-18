@@ -1099,4 +1099,3 @@ second run takes (a quarter of the check's parts, at least one).
 part and the green parts, and says what the land run now costs by this studio's own land runs (the median of whole
 runs with their own rules tests against those without). The Communicator posts it at once, tagged for the
 orchestrator. `rules.limits: false` turns all of this section off.
-
