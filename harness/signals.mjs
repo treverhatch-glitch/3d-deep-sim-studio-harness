@@ -15,6 +15,7 @@ export const SIGNALS = Object.freeze([
   'ram_trace_written', 'stage_reserve_gb', 'media_job_queued',
   'tier_model_picked', 'stats_tick_rows', 'train_cancelled', 'rules_red_verdict',
   'stale_lane_rebased', 'left_out_held', 'lone_overlap_held', 'priority_pick', 'auto_start_expired', 'headroom_guard',
+  'rules_limit', 'rules_finish_run', 'rules_timeout',
 ]);
 
 /**
