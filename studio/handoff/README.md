@@ -30,6 +30,7 @@ Everything here is for after the merge. Nothing in this folder was applied to a 
 | `pipeline/` | reference scripts that suspend and resume a process tree on Windows (slot 2) |
 | `replay/` | recorded trains, queues and stacks from the studio PC that the replay checks run on |
 | `QUICK-WINS-V2.md` | the 17 Dec packet: each item with what acts now, its switch, its signal, effort and first-train risk |
+| `H-1218F-SLOW-PART.md` | the 18 Dec slow part: what the logs say, what the program now does with a rules part that runs out of time, what is not measured yet |
 | `proposals/` | settings the owner approved, as proposals: compile reuse version file, second gate, media job, dispatcher |
 | `check-scoping/` | (a-lite): the reads lists for the whole-tree rules parts (generator), and the Slice owner part that waits for a game-side step |
 | `local-edits/` | the PC's uncommitted local edits this update keeps, and the patch that moves one of them upstream |

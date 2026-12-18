@@ -75,6 +75,9 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-68 | an automatic-start OFF does not outlive its reason | signal.auto_start_expired | harness/auto-off-expiry.mjs#expireAutoOff | autonomous | selftest:qw-wired-m6 |
 | AS-69 | an upgrade names the local edits it keeps and stops before overwriting one | upgrade.merged | harness/upgrade-local-edits.mjs#localEdits | autonomous | selftest:qw-upgrade |
 | AS-70 | a restart keeps green land-run parts and Play results | signal.restart_reuse | harness/restart-reuse.mjs#computeReusableParts | P0_gap | selftest:qw-reuse |
+| AS-71 | a rules check's time limit follows the game's own record and the machine's load | signal.rules_limit | harness/rules-limits.mjs#runLimit | autonomous | selftest:qw-slow-part |
+| AS-72 | parts of a rules check that ran out of time run once more alone and the green parts are kept | signal.rules_finish_run | harness/rules-finish.mjs#finishRun | autonomous | selftest:qw-slow-wired |
+| AS-73 | a rules check that times out without a verdict is an alert with the land run's extra cost | signal.rules_timeout | harness/rules-finish.mjs#timeoutAlert | autonomous | selftest:qw-slow-wired |
 
 ## Gaps
 

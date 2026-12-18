@@ -36,6 +36,7 @@ import { isTestFile } from './train-tail.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes, relOk } from './rules-times.mjs';
 import { slowStart, slowLines } from './rules-slow.mjs';
+import { runLimit, partsJob, finishRun, timeoutAlert } from './rules-finish.mjs';
 import { retryHung, hangLines } from './hang.mjs';
 import { rulesKind, runSample, runNumbers, costLines, partMemory } from './run-cost.mjs';
 
@@ -408,7 +409,7 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   const inf = withInfraRetry(infraConfig(o.infra, [raw, f?.test]), cfg.infraRetry);
   const qfx = quarantineFilterOf(o.quarantineFilter);
   focusBad.push(...bu.errors, ...inf.errors, ...qfx.errors);
-  const extra = { landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
+  const extra = { limits: o.limits, landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
   const test = typeof r === 'string' ? r.trim() : typeof o.test === 'string' ? o.test.trim() : '';
   if (test) return { command: withSdk(test), inputs, timeoutMin, source: `studio/game.json engines.${engine}.rules`, ...extra };
   const d = DEFAULTS[engine];
@@ -1756,8 +1757,8 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
   const key = rulesKey({ repo, sha, cfg, sel: s, print });
   // 2.90: this run's timeout (rulesTimeout), said in the log; a tree that timed out with no smaller timeout is not run again.
   // 2.95: shards without rules.shards.rest run what a full run runs: they get its time limit.
-  const tmo = rulesTimeout(root, engine, cfg, s.mode === 'shards' ? 'full' : s.mode);
-  const cfg0 = cfg;
+  const cfg0 = cfg; const tmo0 = rulesTimeout(root, engine, cfg, s.mode === 'shards' ? 'full' : s.mode);
+  const tmo = runLimit(tmo0, { root, engine, cfg, env, log, train: id, parts: s.parts, usual: (f) => usualSeconds(root, engine, f) });
   cfg = { ...cfg, timeoutMin: tmo.min };
   // 3.20: rules.quarantineFilter leaves the quarantined tests out of every command; a green says which it left out.
   const qx = cfg.quarantineFilter ? namesInForce(root, engine, env) : [];
@@ -1846,8 +1847,8 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       if (plan.max > 1 && !admit) {
         const job = { parts, root, engine, train: id, ...(Number(cfg.focus?.splitGb) > 0 ? { handGb: Number(cfg.focus.splitGb) } : {}), cwd: dir, env: runEnv, timeoutMs: wholeMs(deadline - Date.now()), infra: cfg.infra || [], max: plan.max, gb: plan.gb, floorGb: plan.floorGb, ...(typeof freeGb === 'function' && Number.isFinite(Number(freeGb())) ? { freeGb: Number(freeGb()) } : {}) };
         log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: ${plan.why}; longest first, by each part's usual time`);
-        const w = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'rules-parts.mjs')], { input: JSON.stringify(job), encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: wholeMs(cfg.timeoutMin * 60000 + 30000), stdio: ['pipe', 'pipe', 'inherit'] }); // 3.51 (f7): each part's end line, live
-        try { ran = JSON.parse(String(w.stdout || '').trim().split('\n').pop()); } catch { ran = null; }
+        const w = partsJob(job); // 3.51 (f7): each part's end line, live
+        ran = finishRun(w.ran, job, { cfg: cfg0, wholeMin: cfg.timeoutMin, engine, log, keep: keepGreens }); // parts out of time run once more
         if (ran) recordTimes(root, engine, { dir, train: id, command: parts.map((x) => x.filter).join('+'), since: t0 });
         if (!ran) log(`[engine-rules] ${engine}: the parallel runner gave no result (${lastLine(w) || `exit ${w.status}`}); the parts run in sequence`);
         else {
@@ -1855,16 +1856,15 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
           const rs = ran.results.map((r) => r).filter(Boolean);
           const groups = rs.map((r) => ({ filter: r.filter, seconds: r.seconds, status: r.status === 'error' ? 'error' : r.status, code: r.code, ...(r.measured ? { measured: r.measured } : {}) }));
           const bad = redBeforeTimeout(rs, log, engine) ? null : rs.find((r) => r.status === 'error');
-          if (bad && s.shards) keepGreens(groups);
+          if (bad && (s.shards || bad.timedOut)) keepGreens(groups);
           if (bad?.notJudged) return notJudged(bad.notJudged, { groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: ran.atOnce });
-          if (bad) return { status: 'error', why: bad.timedOut ? timedOut(rs.filter((r) => r.status === 'pass').length, bad.filter) : `the rules check could not run: ${bad.errorCode || bad.why || '?'}`, ms: Date.now() - t0, mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: ran.atOnce };
+          if (bad) return { status: 'error', why: bad.timedOut ? `${timedOut(rs.filter((r) => r.status === 'pass').length, bad.filter)}${ran.finishNote || ''}` : `the rules check could not run: ${bad.errorCode || bad.why || '?'}`, ms: Date.now() - t0, mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: ran.atOnce, ...(ran.finish ? { finish: ran.finish } : {}) };
           return finish(groups, rs.map((r) => String(r.text || '').replace(/\r\n?/g, '\n').trimEnd()), ran.atOnce);
         }
       }
       // One at a time (splitMax 1 or unset, the 2.84 way).
       log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: one at a time (${admit ? 'each start waits for its memory' : plan.max > 1 ? 'the parallel runner failed' : 'rules.focus.splitMax is 1, or the machine allows one'})`);
-      const groups = [];
-      const texts = [];
+      const groups = []; const texts = [];
       for (const part of parts) {
         const left = cfg.timeoutMin * 60000 - (Date.now() - t0);
         if (left <= 0) return { status: 'error', why: timedOut(groups.length), ms: Date.now() - t0, mode: s.mode, groups, splitAtOnce: 1 };
@@ -2283,7 +2283,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
       const tmoOut = Boolean(no.timedOut);
       const fix = tmoOut ? `raise engines.${engine}.rules.timeoutMin, or make the run smaller with rules.focus (map, auto, paths)` : `fix the target, or name the inputs its tests read in studio/game.json engines.${engine}.rules.inputs`;
       const why = `the rules check ${tmoOut ? (no.notRun ? `was not run on ${no.where}` : `timed out on ${no.where}`) : `is ${no.status === 'red' ? 'red' : 'not runnable'} on ${no.where}`} (${no.why}${no.failures?.length ? `: ${no.failures.slice(0, 3).join(', ')}` : ''}), so it judges no lane: ${fix}`;
-      let noJudge = null;
+      let noJudge = null; if (tmoOut) timeoutAlert({ root, engine, train: id, no, ahead: Boolean(admit), log });
       writeCache(root, engine, (j) => { const p = j.noJudge || {}; noJudge = { n: (p.n || 0) + 1, minutes: min2((p.minutes || 0) + res.ms / 60000), since: p.since || new Date().toISOString(), why: String(no.why || '').slice(0, 200), fix, timeout: tmoOut }; j.noJudge = noJudge; });
       return { ...res, ran: false, kept: set.slice(), skipped: true, ...(tmoBatch ? {} : { calibration: no.status }), ...(tmoOut ? { timedOut: true } : {}), noJudge, why, ...(no.status === 'red' && !tmoBatch ? { redTests: (no.failures || []).slice(0, 40) } : {}) };
     }

@@ -709,6 +709,36 @@
       "lastVerifiedAt": null,
       "evidence": "selftest:qw-reuse",
       "gap": "the harness has no per-part land results and the land script takes no keep-parts hint: only rules parts are carried"
+    },
+    {
+      "id": "AS-71",
+      "name": "a rules check's time limit follows the game's own record and the machine's load",
+      "triggerEvent": "signal.rules_limit",
+      "codeLocation": "harness/rules-limits.mjs#runLimit",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-slow-part"
+    },
+    {
+      "id": "AS-72",
+      "name": "parts of a rules check that ran out of time run once more alone and the green parts are kept",
+      "triggerEvent": "signal.rules_finish_run",
+      "codeLocation": "harness/rules-finish.mjs#finishRun",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-slow-wired"
+    },
+    {
+      "id": "AS-73",
+      "name": "a rules check that times out without a verdict is an alert with the land run's extra cost",
+      "triggerEvent": "signal.rules_timeout",
+      "codeLocation": "harness/rules-finish.mjs#timeoutAlert",
+      "contractVersion": 1,
+      "status": "autonomous",
+      "lastVerifiedAt": null,
+      "evidence": "selftest:qw-slow-wired"
     }
   ]
 }

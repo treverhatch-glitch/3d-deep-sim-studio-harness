@@ -100,7 +100,7 @@ async function stale({ dir, report, tmpRoot }) {
   put(main, 'shared.txt', 'main\n'); put(main, 'main-only.txt', 'm\n');
   const seen = [];
   const deps = (ok) => ({ signal: (n, m) => seen.push([n, m]), compileCheck: () => ({ ok, why: 'CS0103 in A.cs' }) });
-  const run = (wt, task, d) => S.runStaleLane({ lane: { task, worktree: wt, ageH: 30 }, target: 'main', mainRoot: main, engine: 'unity' }, d);
+  const run = (wt, task, d) => S.runStaleLane({ lane: { task, worktree: wt, at: '2026-12-16T00:00:00.000Z' }, target: 'main', mainRoot: main, engine: 'unity' }, d);
   const c = run(clean, 'CLEAN', deps(true));
   report('QW-U1216a: a clean merge is merged and compile-checked', c.ok && c.merged && c.result === 'merged' && fs.existsSync(path.join(clean, 'main-only.txt')), JSON.stringify(c));
   const k = run(bad, 'BAD', deps(true));
@@ -110,9 +110,9 @@ async function stale({ dir, report, tmpRoot }) {
   report('QW-U1216a: a compile-red merge is undone and reported', !rd.ok && rd.result === 'compile-red' && !fs.existsSync(path.join(red, 'main-only.txt')) && /CS0103/.test(rd.why), JSON.stringify(rd));
   const refused = run(main, 'MAIN', deps(true));
   report('QW-U1216a: the main checkout is never merged into', !refused.ok && refused.result === 'refused' && !seen.some(([, m]) => m.task === 'MAIN'), JSON.stringify(refused));
-  report('QW-U1216a: stale_lane_rebased carries engine, task, ageH, result and conflicts',
+  report('QW-U1216a: stale_lane_rebased carries engine, task, since (when it was queued; no age, which would differ between two runs of one batch), result and conflicts',
     seen.map(([n, m]) => `${n}:${m.result}`).join() === 'stale_lane_rebased:merged,stale_lane_rebased:conflict,stale_lane_rebased:compile-red'
-    && seen[1][1].conflicts.join() === 'shared.txt' && seen[0][1].engine === 'unity' && seen[0][1].ageH === 30 && seen[0][1].task === 'CLEAN', JSON.stringify(seen));
+    && seen[1][1].conflicts.join() === 'shared.txt' && seen[0][1].engine === 'unity' && seen[0][1].since === '2026-12-16T00:00:00.000Z' && !('ageH' in seen[0][1]) && seen[0][1].task === 'CLEAN', JSON.stringify(seen));
 }
 
 export async function selftest(ctx) {
