@@ -1071,3 +1071,32 @@ Each of these is on by default; the key named turns it off. Every one writes a n
   `npm run job -- cancel <id>`.
 - **Automatic start** (`autoOffMaxHours`, 24). `npm run task -- train auto off --engine <x> --by <name>` ends when the
   task its reason names is done, or after the maximum, unless it was given `--keep`; `--until-task <id>` names the task.
+
+## A rules check that runs out of time (H-1218f)
+
+A game that starts from nothing and a game with thousands of tests need different time limits, and one game needs a
+longer limit while builders run their own tests beside the train. So a limit the studio did not set itself
+(`engines.<x>.rules.timeoutMin`; a set number stands as it is) is never one fixed number
+(harness/rules-limits.mjs, `engines.<x>.rules.limits`):
+
+- **The suite**: the default 30 min, or 1.5 times the longest passing run on record (2.90).
+- **The longest part**: at least `poleTimes` (3) times the usual time of the check's longest part.
+- **The load**: times the machine's load factor now (other heavy jobs, other checks, a busy CPU), 1 to 3. `load: false`
+  turns it off; with `STUDIO_CPU_PROBE=off` no CPU reading is taken.
+- `floorMin` (none) is a floor the studio may add; `capMin` (120) is the ceiling.
+
+When the limit changes, the run's log says the number and why, and the signal `rules_limit` records it.
+
+**A part that still runs out of time** is not the end of the check (harness/rules-finish.mjs). When parts timed out
+and nothing else is wrong (no red part, no part that was not judged, no cancel), the green parts are kept and the
+unfinished ones run once more by themselves, with their own limit: `finishTimes` (2) times what they usually take, at
+least half the check's limit, never over it. The merged result is the check's verdict, so the land run gets the
+ordinary rules green and does not repeat the rules tests. Signal `rules_finish_run`; the Communicator posts one
+notice when the second run settled the check. `finish: false` turns it off; `finishMaxParts` is the most parts a
+second run takes (a quarter of the check's parts, at least one).
+
+**A check that still gives no verdict** is an alert, not a log line: the signal `rules_timeout` names the train, the
+part and the green parts, and says what the land run now costs by this studio's own land runs (the median of whole
+runs with their own rules tests against those without). The Communicator posts it at once, tagged for the
+orchestrator. `rules.limits: false` turns all of this section off.
+
