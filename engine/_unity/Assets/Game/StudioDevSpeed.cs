@@ -15,6 +15,12 @@ namespace Studio.Game
     {
         static bool applied;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatics()
+        {
+            applied = false;
+        }
+
         static float Read(string name, float min, float max, float fallback)
         {
             var raw = Environment.GetEnvironmentVariable(name);

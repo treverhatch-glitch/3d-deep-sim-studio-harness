@@ -41,6 +41,18 @@ namespace Studio.Game
         static IStudioActions actions;
         static IStudioPauseSource pauser;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatics()
+        {
+            Current = null;
+            StartMode = null;
+            clock = null;
+            source = null;
+            saves = null;
+            actions = null;
+            pauser = null;
+        }
+
         string box;
         string pendingSave;
         string saveAsked;

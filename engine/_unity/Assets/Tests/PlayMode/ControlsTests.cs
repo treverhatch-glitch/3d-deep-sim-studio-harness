@@ -22,6 +22,9 @@ namespace Studio.Game.Tests
     public class ControlsTests : InputTestFixture
     {
         static readonly List<(string id, bool ok, string why)> Results = new List<(string, bool, string)>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Results.Clear();
         Keyboard keyboard;
         Mouse mouse;
         GameDriver game;

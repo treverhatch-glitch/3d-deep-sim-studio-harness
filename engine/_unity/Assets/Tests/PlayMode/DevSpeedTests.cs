@@ -27,5 +27,31 @@ namespace Studio.Game.Tests
             yield return new WaitForSecondsRealtime(wait);
             Assert.That(Time.realtimeSinceStartup - start, Is.GreaterThanOrEqualTo(wait * 0.9f));
         }
+
+        [Test]
+        public void ResetStaticsAllowsRepeatApply()
+        {
+            var prevSpeed = System.Environment.GetEnvironmentVariable("STUDIO_GAME_SPEED");
+            var prevScale = Time.timeScale;
+            try
+            {
+                System.Environment.SetEnvironmentVariable("STUDIO_GAME_SPEED", "4");
+                StudioDevSpeed.ResetStatics();
+                Time.timeScale = 1f;
+                StudioDevSpeed.Apply();
+                Assert.That(Time.timeScale, Is.EqualTo(4f).Within(1e-3f));
+                // Simulate a second Play Mode entry without domain reload: ResetStatics must re-arm Apply().
+                Time.timeScale = 1f;
+                StudioDevSpeed.ResetStatics();
+                StudioDevSpeed.Apply();
+                Assert.That(Time.timeScale, Is.EqualTo(4f).Within(1e-3f));
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable("STUDIO_GAME_SPEED", prevSpeed);
+                StudioDevSpeed.ResetStatics();
+                Time.timeScale = prevScale;
+            }
+        }
     }
 }
