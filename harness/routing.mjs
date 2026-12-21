@@ -130,8 +130,8 @@ function tierLaunch(task, { policy, events, root, scores, deps }) {
   const failed = escalationFor(task.id, { events, env: {} })?.failed || 0;
   const candidates = [...Object.values(cfg.pools || {}).map((p) => p?.model).filter(Boolean), ...(routingPolicy(policy).models || [])];
   const engine = (String(task.track || meta.track || '').match(/^engine:(.+)$/) || [])[1] || scores?.engine || null;
-  const pick = (models) => pickModel({ bucket: bucketKey(null, engine), scores, policy: models, routine: true });
-  const refine = scores && dataDrivenOn(policy) ? (r) => refineWithinTier(r, { candidates, pick: (m) => pick(m) }) : null;
+  const pick = (models, tier) => pickModel({ bucket: bucketKey(tier, engine), scores, policy: models, routine: true });
+  const refine = scores && dataDrivenOn(policy) ? (r) => refineWithinTier(r, { candidates, pick: (m) => pick(m, r.tier) }) : null;
   const r = tierRoute({ ...task, meta }, { chainBreaker, failed, settings, routeRoles: cfg.routeRoles || [], fits: modelFitsTool, refine });
   if (r.skip) return null;
   noteTierStart({ ...r, chainBreaker }, { meta, signal: deps.signal });

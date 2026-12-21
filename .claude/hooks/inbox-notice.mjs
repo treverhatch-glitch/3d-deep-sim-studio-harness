@@ -11,9 +11,11 @@ function main() {
   if (!owner || process.env.STUDIO_INBOX_NOTICE === 'off') return;
   const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
   const file = path.join(root, '.studio', 'inbox-notice', `${owner.replace(/[^\w.-]/g, '_')}.json`);
+  const claim = `${file}.claim.${process.pid}.${Date.now()}`;
+  try { fs.renameSync(file, claim); } catch { return; }
   let n;
-  try { n = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
-  try { fs.rmSync(file, { force: true }); } catch { return; }
+  try { n = JSON.parse(fs.readFileSync(claim, 'utf8')); } catch { return; }
+  finally { try { fs.rmSync(claim, { force: true }); } catch {} }
   const task = /^[A-Z]+-\d+$/.test(String(n.task || '')) ? n.task : null;
   if (!task) return;
   const count = Math.max(1, Math.min(999, Number(n.n) || 1));

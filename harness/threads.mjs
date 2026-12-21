@@ -33,7 +33,7 @@ const PRODUCER_INBOX = () => path.join(REPO_ROOT, 'studio', 'producer', 'INBOX.m
 export const SOURCES = ['ci', 'train', 'discord', 'github'];
 export const POLICIES = ['respond', 'candidate', 'ignore'];
 export const DEFAULT_TRIGGERS = {
-  mode: 'shadow',
+  mode: 'off',
   live: ['ci', 'train'],
   sources: {
     ci: { policy: 'respond', types: { 'ci.green': 'ignore' } },
@@ -126,7 +126,7 @@ export function threadsMode(env = process.env, triggers = readTriggers()) {
   const v = String(env.STUDIO_THREADS || '').trim().toLowerCase();
   if (['off', '0', 'false', 'no', 'shadow'].includes(v)) return 'off';
   if (['on', '1', 'true', 'yes'].includes(v)) return 'on';
-  return triggers.mode === 'shadow' ? 'off' : triggers.mode;
+  return triggers.mode === 'on' ? 'on' : 'off';
 }
 
 /** Which source an event comes from, or null (not a trigger: never routed). */
@@ -284,9 +284,7 @@ const lineOf = (e, source, ref) => `- ${stamp(e.ts)} · ${source} · ${oneLine(e
 export function inboxLines(id) {
   try {
     return fs.readFileSync(inboxFile(id), 'utf8').replace(/\r\n/g, '\n').split('\n').filter((l) => l.startsWith('- '));
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 export const unreadCount = (id, idx = readThreads()) => Math.max(0, inboxLines(id).length - Number(idx.read?.[id] || 0));
 
@@ -298,10 +296,11 @@ function deliverToTask(id, line, { notice }) {
   // The session holding the task hears of it at its next tool call (the PostToolUse hook .claude/hooks/inbox-notice.mjs).
   const owner = listLocks().find((l) => l.key === `task:${id}`)?.owner;
   if (!owner) return null;
-  fs.mkdirSync(NOTICE_DIR(), { recursive: true });
-  let n = 0;
-  try { n = Number(JSON.parse(fs.readFileSync(noticeFile(owner), 'utf8')).n) || 0; } catch {}
-  fs.writeFileSync(noticeFile(owner), `${JSON.stringify({ task: id, n: n + 1, last: line.slice(0, 300), at: new Date().toISOString() })}\n`);
+  const nf = noticeFile(owner);
+  withFileLock(`inbox-notice-${fileSafe(owner)}`, () => {
+    let n = 0; try { n = Number(JSON.parse(fs.readFileSync(nf, 'utf8')).n) || 0; } catch {}
+    writeAtomic(nf, `${JSON.stringify({ task: id, n: n + 1, last: line.slice(0, 300), at: new Date().toISOString() })}\n`);
+  }, { dir: path.join(STUDIO_STATE_DIR, 'locks') });
   return owner;
 }
 

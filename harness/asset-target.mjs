@@ -175,12 +175,11 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
   const dir = path.join(refsDirOf(root, name), 'target');
   const led = readTarget(root, name);
   const round = 1 + Math.max(0, ...led.pictures.map((p) => Number(p.round) || 0));
-  const { studioRoot } = await import('./vertex.mjs');
   const made = [];
   const prompts = [];
   for (const view of views) {
     const prompt = buildPrompt(name, spec, style, view, o.note);
-    let r = await TARGET_PROVIDERS[provider].make({ prompt, view, spec, style, cfg, root: studioRoot(), fetchImpl });
+    let r = await TARGET_PROVIDERS[provider].make({ prompt, view, spec, style, cfg, root, fetchImpl });
     if (!r.ok && (r.noModel || r.unset) && !made.length) {
       lines.push(`[asset-target] ${r.why}: the stand-in runs instead.`);
       provider = 'stand-in';
@@ -201,14 +200,14 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
   fs.writeFileSync(path.join(dir, `prompt-r${round}.txt`), text);
   const at = new Date(now).toISOString();
   const pictures = made.map((m) => {
-    const f = settlePicture({ dir, stem: `${m.view}-r${round}${tag}`, bytes: m.png, root: studioRoot() });
+    const f = settlePicture({ dir, stem: `${m.view}-r${round}${tag}`, bytes: m.png, root });
     const row = { ...f, file: `target/${f.file}`, ...(f.original ? { original: `target/${f.original}` } : {}),
       view: m.view, provider, model: m.model, ...(m.pngAsked === undefined ? {} : { pngAsked: m.pngAsked }) };
     return { ...row, promptSha256: sha(m.prompt), prompt: `target/prompt-r${round}.txt`, at, by: o.by, round,
       approved: provider === 'stand-in' ? false : null, design: null };
   });
   if (TARGET_PROVIDERS[provider].paid) {
-    for (const p of pictures) await spendLine(studioRoot(), { provider, model: p.model, asset: name, by: o.by });
+    for (const p of pictures) await spendLine(root, { provider, model: p.model, asset: name, by: o.by });
   }
   const filed = pictures.some((p) => p.needsPng)
     ? { design: null, lines: [`[asset-target] ${needsPngSentence(name)}; the round is paid and kept in the vault.`] }

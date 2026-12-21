@@ -5,7 +5,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJson, writeJson, writeAtomic } from '../fsafe.mjs';
+import { StringDecoder } from 'node:string_decoder';
+import { readJson, withFileLock, writeJson, writeAtomic } from '../fsafe.mjs';
 import { TABLES, COMMON } from './schema.mjs';
 
 // 64 KB reads: a decoded chunk stays a small string (a 1 MB one sits in the large-object heap until a full GC).
@@ -17,15 +18,17 @@ export function* jsonlRows(file) {
   try { fd = fs.openSync(file, 'r'); } catch { return; }
   try {
     const buf = Buffer.allocUnsafe(CHUNK);
+    const dec = new StringDecoder('utf8');
     let rest = '';
     for (;;) {
       const n = fs.readSync(fd, buf, 0, CHUNK, null);
       if (n <= 0) break;
-      const text = rest + buf.toString('utf8', 0, n);
+      const text = rest + dec.write(buf.subarray(0, n));
       const lines = text.split('\n');
       rest = lines.pop();
       for (const l of lines) { if (l.trim()) { try { yield JSON.parse(l); } catch { /* torn line */ } } }
     }
+    rest += dec.end();
     if (rest.trim()) { try { yield JSON.parse(rest); } catch { /* torn line */ } }
   } finally { fs.closeSync(fd); }
 }
@@ -92,7 +95,8 @@ const ID_BLOCK = 256;
  */
 function idBlocks(idFile) {
   const mine = new Map();
-  const reserve = (table, n, maxOf) => {
+  const lockOpts = { dir: path.dirname(idFile) };
+  const reserve = (table, n, maxOf) => withFileLock('stats-ids', () => {
     const all = readJson(idFile, {}) || {};
     const from = Math.max(all[table] === undefined ? maxOf() : Number(all[table]) || 0, mine.get(table)?.top || 0);
     const b = { next: from + 1, top: from + Math.max(ID_BLOCK, n) };
@@ -100,7 +104,7 @@ function idBlocks(idFile) {
     writeJson(idFile, all);
     mine.set(table, b);
     return b;
-  };
+  }, lockOpts);
   return {
     take(table, n, maxOf) {
       let b = mine.get(table);
@@ -110,10 +114,14 @@ function idBlocks(idFile) {
     },
     giveBack() {
       if (!mine.size) return;
-      const all = readJson(idFile, {}) || {};
-      let changed = false;
-      for (const [table, b] of mine) if (Number(all[table]) === b.top && b.next - 1 < b.top) { all[table] = b.next - 1; changed = true; }
-      if (changed) writeJson(idFile, all);
+      withFileLock('stats-ids', () => {
+        const all = readJson(idFile, {}) || {};
+        let changed = false;
+        for (const [table, b] of mine) {
+          if (Number(all[table]) === b.top && b.next - 1 < b.top) { all[table] = b.next - 1; changed = true; }
+        }
+        if (changed) writeJson(idFile, all);
+      }, lockOpts);
       mine.clear();
     },
   };

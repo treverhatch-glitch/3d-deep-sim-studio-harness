@@ -40,6 +40,7 @@ function entries(store, id) {
   addAll('job', 'job_records', { agent: id });
   for (const t of tasks) addAll('job', 'job_records', { task: t });
   addAll('session', 'sessions', { agent: id });
+  for (const t of tasks) addAll('session', 'sessions', { task: t });
   for (const t of tasks) addAll('note', 'annotations', { target_id: t });
   return out;
 }

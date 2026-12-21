@@ -145,7 +145,7 @@ function evictOverBudget(st, { protect = [], dryRun = false, by = 'pitfalls', en
   if (over <= 0) return { evicted: [], refused: [], over: 0 };
   const use = pitfallUsefulness(st.lines);
   const ctx = { regressions: regressionNames() };
-  const order = st.lines.filter((l) => !protect.includes(l.id)).map((l) => ({ l, use: use[l.id] || 0, ties: tiesOf(l, ctx) })).sort((a, b) => a.use - b.use || String(a.l.acceptedAt || a.l.at).localeCompare(String(b.l.acceptedAt || b.l.at)));
+  const order = st.lines.filter((l) => !protect.includes(l.id)).map((l) => ({ l, use: use[l.id] || 0, ties: tiesOf(l, ctx) })).sort((a, b) => b.use - a.use || String(a.l.acceptedAt || a.l.at).localeCompare(String(b.l.acceptedAt || b.l.at)));
   const evicted = order.filter((x) => !x.ties.length).slice(0, over);
   const refused = evicted.length < over ? order.filter((x) => x.ties.length).slice(0, over - evicted.length) : [];
   if (!dryRun && evicted.length) {

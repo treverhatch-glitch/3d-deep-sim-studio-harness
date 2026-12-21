@@ -96,11 +96,14 @@ export const EVENT_MAP = [
 /** The session row an agent.session.end gives (without its start's figures). */
 export function sessionEndRow(ev) {
   const m = ev.meta || {};
+  const fc = m.firstCall || {};
   const tin = num(ev.tokensIn) || 0;
   const tout = num(ev.tokensOut) || 0;
   const measured = (tin || tout) && !m.tokensEstimated;
   return { ts: ev.ts, agent: ev.agent || null, role: m.role || null, tool: m.tool || null, model: ev.model || null,
-    task: ev.task || null, ended_at: m.endedAt || ev.ts, exit_code: num(m.code), first_call_tokens: num(m.firstCall?.total),
+    task: ev.task || null, ended_at: m.endedAt || ev.ts, exit_code: num(m.code), first_call_tokens: num(fc.total),
+    tok_client_base: num(fc.clientBase ?? m.tok_client_base), tok_tools: num(fc.tools ?? m.tok_tools),
+    tok_role: num(fc.role ?? m.tok_role), tok_brief: num(fc.brief ?? m.tok_brief), tok_task: num(fc.task ?? m.tok_task),
     total_tokens: measured ? tin + tout : null, cost_usd: m.costEstimated ? null : num(m.costUsd) };
 }
 

@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decodePng } from './png.mjs';
-import { readJson, writeJson } from './fsafe.mjs';
+import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { vaultConfig } from './vault.mjs';
 import { sha256File } from './helpers.mjs';
 
@@ -75,10 +75,13 @@ export function asksPng(cfg, root) {
 
 /** Remember (in the vault, beside the ledgers) that a model's service refused the PNG option. */
 export function rememberNoPng(cfg, root) {
-  const st = readJson(stateFile(root)) || {};
-  st.models = { ...(st.models || {}), [cfg.model]: { png: false, at: new Date().toISOString() } };
-  fs.mkdirSync(path.dirname(stateFile(root)), { recursive: true });
-  writeJson(stateFile(root), st);
+  const f = stateFile(root);
+  withFileLock('target-state', () => {
+    const st = readJson(f) || {};
+    st.models = { ...(st.models || {}), [cfg.model]: { png: false, at: new Date().toISOString() } };
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    writeJson(f, st);
+  }, { dir: path.join(root, '.studio', 'locks') });
 }
 
 const readable = (f) => {
@@ -90,10 +93,9 @@ function viaBlender(from, to, root) {
   const py = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'png-')), 'to-png.py');
   fs.writeFileSync(py, ['import bpy, sys', 'a = sys.argv[sys.argv.index("--") + 1:]',
     'i = bpy.data.images.load(a[0]); i.file_format = "PNG"; i.filepath_raw = a[1]; i.save()'].join('\n'));
-  const q = (s) => `"${s}"`;
   const cmd = String(readJson(path.join(root, 'studio', 'asset-review.json'))?.blender || 'blender').trim();
-  const line = `${cmd} -b --factory-startup -P ${q(py)} -- ${q(from)} ${q(to)}`;
-  const r = spawnSync(line, { shell: true, windowsHide: true, stdio: 'ignore', timeout: 120000 });
+  const r = spawnSync(cmd, ['-b', '--factory-startup', '-P', py, '--', from, to],
+    { shell: false, windowsHide: true, stdio: 'ignore', timeout: 120000 });
   fs.rmSync(path.dirname(py), { recursive: true, force: true });
   return r.status === 0;
 }
@@ -101,7 +103,7 @@ function viaBlender(from, to, root) {
 /** PNG at `to` from the picture at `from`, with the first converter that works: 'ffmpeg' | 'blender' | null. */
 export function convertToPng(from, to, root) {
   const f = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', from, to],
-    { windowsHide: true, stdio: 'ignore', timeout: 120000, shell: process.platform === 'win32' });
+    { shell: false, windowsHide: true, stdio: 'ignore', timeout: 120000 });
   if (f.status === 0 && readable(to)) return 'ffmpeg';
   if (viaBlender(from, to, root) && readable(to)) return 'blender';
   fs.rmSync(to, { force: true });

@@ -176,7 +176,8 @@ const pitId = (line) => `pit-${sha1Hex(String(line).toLowerCase().replace(/\s+/g
  * the echoed prompts do.
  */
 export function followFromSession({ kickoff = '', log = '', taskSkill = null, pitfallLines = [], readSkill = (rel) => { try { return fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'); } catch { return ''; } } } = {}) {
-  const named = [...new Set(String(kickoff).match(/studio\/skills\/[\w.-]+\.md/g) || [])].filter((s) => !/README\.md$/.test(s));
+  const matched = String(kickoff).match(/studio\/(?:skills|roles\/packs)\/[\w.-]+\.md/g) || [];
+  const named = [...new Set(matched)].filter((s) => !/README\.md$/.test(s));
   const skills = [...new Set([...(taskSkill ? [taskSkill] : []), ...named])];
   const head = String(kickoff).split('\n').find((l) => l.trim().length >= 30)?.trim() || '';
   const echoes = head ? count(log, head) : 0;
