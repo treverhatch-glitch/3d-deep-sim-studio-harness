@@ -150,19 +150,21 @@ function stopWhy({ step, st, tip, n, fails }) {
  * The visual step after a post-land verdict (harness/visual-post.mjs): budgets on a full capture and the golden bless.
  * It never holds the train; a budget problem is an alert.
  */
-function visualAfter({ root, engine, st, lanes: units, tip, log }, verdict) {
+function visualAfter({ root, engine, st, lanes: units, tip, log, deps = {} }, verdict) {
   const lanes = units.flatMap(laneRecordsOf);
   const said = (r) => {
     if (!r?.problems?.length) return;
     const m = `visual budgets after landing on ${short(tip)}: ${r.problems.slice(0, 3).join('; ')}`;
     alert(root, engine, 'visual', 'warn', m, { tip, problems: r.problems.slice(0, 10) }, true);
   };
-  import('./visual-post.mjs').then((m) => m.afterPostVerdict({ root, engine, commit: tip, lanes, st, verdict, log }))
-    .then(said).catch(() => {});
+  const run = deps.afterPostVerdict
+    ? Promise.resolve(deps.afterPostVerdict({ root, engine, commit: tip, lanes, st, verdict, log }))
+    : import('./visual-post.mjs').then((m) => m.afterPostVerdict({ root, engine, commit: tip, lanes, st, verdict, log }));
+  return run.then(said).catch(() => {});
 }
 
 /** The verify loop's tip is green: the landings are verified. */
-function verifiedGreen({ root, engine, repo, st, lanes, tip, deferred, step, log, id, env, deps, cfg }) {
+async function verifiedGreen({ root, engine, repo, st, lanes, tip, deferred, step, log, id, env, deps, cfg }) {
   const landed = { entries: st.entries };
   remember(st, { kind: 'verified', tip, lanes: lanes.flatMap(tasksOf), flaky: step.flaky, runs: st.verify.results.length });
   const who = lanes.length ? lanes.flatMap(tasksOf).join(', ') : 'the revert';
@@ -171,10 +173,11 @@ function verifiedGreen({ root, engine, repo, st, lanes, tip, deferred, step, log
   ladderStep({ root, engine, cfg, verdict: 'green', check: id, trains: st.entries.map((e) => e.train), deps: { log } });
   st.entries = []; st.verify = null;
   saveState(root, engine, st);
-  visualAfter({ root, engine, st, lanes, tip, log }, 'green');
+  const vis = visualAfter({ root, engine, st: landed, lanes, tip, log, deps }, 'green');
   if (deferred.includes('build')) {
     startTour({ root, engine, repo, st: landed, tip, id, env, log, deps }).catch((e) => log(`no tour after the green check: ${e.message}`));
   }
+  await vis;
   log(m);
   alert(root, engine, 'verified', 'ok', m, { tip, lanes: lanes.flatMap(tasksOf), flaky: step.flaky });
 }
@@ -233,7 +236,7 @@ async function verifyRun(c, step, fails) {
   if (r.status === 'red' && step.k === n && st.verify.results.length === 1) {
     const m = `the tip ${short(tip)} is red after landing ${lanes.flatMap(tasksOf).join(', ')} (${red3(r.failures || [])}): bisecting`;
     alert(root, engine, 'red', 'warn', m, { tip, tests: (r.failures || []).slice(0, 10) }, true);
-    visualAfter({ root, engine, st, lanes, tip, log }, 'red');
+    await visualAfter({ root, engine, st, lanes, tip, log, deps }, 'red');
   }
   return {};
 }
@@ -258,7 +261,7 @@ async function verifyLoop(c) {
     const first = st.verify.results.find((x) => x.k === n && x.status === 'red');
     const fails = first?.failures || [];
     const step = verifyStep({ n, results: st.verify.results, flakyOnly: fails.length > 0 && fails.every(flaky), bisectOk });
-    if (step.step === 'green') { c.green = true; verifiedGreen({ ...c, step }); return { go: true }; }
+    if (step.step === 'green') { c.green = true; await verifiedGreen({ ...c, step }); return { go: true }; }
     if (step.step === 'guilty') {
       saveState(root, engine, st);
       const tests = st.verify.results.find((x) => x.k === step.k)?.failures || fails;

@@ -48,7 +48,7 @@ export const ENGINES = {
     gate: 'node harness/unity.mjs gate {folder}',
     // Parity needs no editor: the same sim source, built with .NET (engine/_unity/tools/SimCli).
     parity: 'dotnet run --project {folder}/tools/SimCli -- parity {seeds}',
-    capture: null,
+    capture: 'node harness/unity-capture.mjs --folder {folder} --out {folder}/captures',
     // A Unity track builds a Windows .exe by default, with no browser export (the web version is the
     // browser game). npm run engine -- link unity <repo> --build web turns the WebGL export back on.
     webExport: null,
@@ -382,22 +382,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
   if (argv[0] === 'capture') {
-    const t = readTrack();
-    if (!t?.capture) {
-      console.error(t ? `${t.label} has no capture command in engine.json.` : 'No engine track.');
-      process.exit(1);
-    }
-    fs.mkdirSync(path.join(REPO_ROOT, t.folder, 'captures'), { recursive: true });
-    const cmd = engineCommand(t, 'capture', { frames: Number(flag('frames')) || 120 });
-    const r = spawnSync(cmd, { cwd: REPO_ROOT, shell: true, encoding: 'utf8', timeout: 10 * 60000 });
-    const shots = fs.readdirSync(path.join(REPO_ROOT, t.folder, 'captures')).filter((f) => /\.png$/.test(f)).sort();
-    if (r.status !== 0 || !shots.length) {
-      console.error(`No frames (exit ${r.status}): ${String(r.stderr || r.stdout).trim().split('\n').slice(-2).join(' ')}. Frames need a display: on a Linux server install xvfb (xvfb-run).`);
-      process.exit(1);
-    }
-    logEngine(`capture: ${shots.length} frames`);
-    console.log(`${shots.length} frames in ${t.folder}/captures/ (last: ${shots[shots.length - 1]}). Keep one with a task: npm run proof -- add <task> ${t.folder}/captures/${shots[shots.length - 1]} "<what it shows>"`);
-    process.exit(0);
+    const { runEngineCapture } = await import('./unity-capture.mjs');
+    process.exit(runEngineCapture({ argv, flag, readTrack, engineCommand, logEngine, root: REPO_ROOT }));
   }
   const t = readTrack();
   console.log(t ? `Engine track: ${t.label} in ${t.folder} since ${t.started.slice(0, 10)} (gate: ${t.gate})` : 'No engine track. The web version stays the design lab until Phase 1 is proven fun; then:');

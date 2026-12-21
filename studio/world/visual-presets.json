@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "timeScale": 1.0,
+  "description": "Six mandatory visual tour presets (PR-10): day/night hero closeups, grounding, day/night wide overviews, and UI HUD.",
+  "presets": [
+    {
+      "preset": "hero-closeup-day",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "ui": false,
+      "settleFrames": 4,
+      "mood": {
+        "sun": { "color": "#fff4dc", "intensity": 1.35, "pitch": 42, "yaw": 32 },
+        "sky": { "background": "#6ea4d8" },
+        "ambient": { "color": "#c8d8e8", "intensity": 1.0 },
+        "fog": { "color": "#cfdbe6", "start": 80, "end": 400 },
+        "exposure": 0,
+        "post": { "bloom": 0.2, "tonemapping": "ACES" }
+      },
+      "camera": { "kind": "orbit", "fov": 45, "target": [2, 0.7, 0], "distance": 5.5, "pitch": 18, "yaw": -25 }
+    },
+    {
+      "preset": "hero-closeup-night",
+      "timeOfDay": "night",
+      "weather": "clear",
+      "ui": false,
+      "settleFrames": 4,
+      "mood": {
+        "sun": { "color": "#7aa4e8", "intensity": 0.45, "pitch": 28, "yaw": 215 },
+        "sky": { "background": "#0d1830" },
+        "ambient": { "color": "#263450", "intensity": 0.55 },
+        "fog": { "color": "#141e33", "density": 0.014 },
+        "exposure": -0.5,
+        "post": { "bloom": 0.45, "tonemapping": "ACES" }
+      },
+      "camera": { "kind": "orbit", "fov": 45, "target": [2, 0.7, 0], "distance": 5.5, "pitch": 18, "yaw": -25 }
+    },
+    {
+      "preset": "vehicles-chars-grounding",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "ui": false,
+      "settleFrames": 4,
+      "mood": {
+        "sun": { "color": "#fff2d6", "intensity": 1.3, "pitch": 32, "yaw": 55 },
+        "sky": { "background": "#7cb0df" },
+        "ambient": { "color": "#cad6e2", "intensity": 0.95 },
+        "fog": { "color": "#d4e0ea", "start": 90, "end": 450 },
+        "exposure": 0,
+        "post": { "bloom": 0.15, "tonemapping": "ACES" }
+      },
+      "camera": { "kind": "follow", "fov": 50, "target": [3, 0.4, 1], "distance": 7.0, "pitch": 12, "yaw": 20, "height": 1.2 }
+    },
+    {
+      "preset": "wide-overview-day",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "ui": false,
+      "settleFrames": 4,
+      "mood": {
+        "sun": { "color": "#fff6e8", "intensity": 1.3, "pitch": 62, "yaw": 30 },
+        "sky": { "background": "#78b2e6" },
+        "ambient": { "color": "#c8d4e0", "intensity": 1.0 },
+        "fog": { "color": "#cfdbe6", "start": 120, "end": 600 },
+        "exposure": 0,
+        "post": { "bloom": 0.2, "tonemapping": "ACES" }
+      },
+      "camera": { "kind": "orbit", "fov": 55, "target": [6, 0.5, 1], "distance": 22.0, "pitch": 38, "yaw": -30 }
+    },
+    {
+      "preset": "wide-overview-night",
+      "timeOfDay": "night",
+      "weather": "clear",
+      "ui": false,
+      "settleFrames": 4,
+      "mood": {
+        "sun": { "color": "#6e98dc", "intensity": 0.4, "pitch": 24, "yaw": 230 },
+        "sky": { "background": "#0b1428" },
+        "ambient": { "color": "#24304c", "intensity": 0.5 },
+        "fog": { "color": "#121a2e", "density": 0.012 },
+        "exposure": -0.6,
+        "post": { "bloom": 0.5, "tonemapping": "ACES" }
+      },
+      "camera": { "kind": "orbit", "fov": 55, "target": [6, 0.5, 1], "distance": 22.0, "pitch": 38, "yaw": -30 }
+    },
+    {
+      "preset": "ui-hud-and-menus",
+      "timeOfDay": "day",
+      "weather": "clear",
+      "ui": true,
+      "settleFrames": 4,
+      "mood": {
+        "sun": { "color": "#fff5e4", "intensity": 1.25, "pitch": 48, "yaw": 35 },
+        "sky": { "background": "#6da2d4" },
+        "ambient": { "color": "#c8d4e0", "intensity": 1.0 },
+        "fog": { "color": "#cfdbe6", "start": 100, "end": 500 },
+        "exposure": 0,
+        "post": { "bloom": 0.2, "tonemapping": "ACES" }
+      },
+      "camera": { "kind": "orbit", "fov": 55, "target": [6, 0.8, 0], "distance": 16.0, "pitch": 26, "yaw": -18 }
+    }
+  ]
+}

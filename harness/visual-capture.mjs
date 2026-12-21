@@ -13,17 +13,36 @@ import { activeGame } from './cartridge.mjs';
 // A task's visual proof folder (before/ and after/). Here so visual-check and visual-proof share it without an import cycle.
 export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
 
-/** 2.59.0: the studio game's root and its manifest's visual capture command (null when none). */
+/** 2.59.0+: the studio game's root and its visual capture command (null when none). */
 export function gameCapture() {
   let g = null;
   try { g = activeGame(); } catch { g = null; }
   const name = g?.name;
-  if (!name) return { root: null, capture: null, manifest: null };
+  const gameJson = readJson(path.join(REPO_ROOT, 'studio', 'game.json'), null);
+  const cfgCapture = gameJson?.engines?.unity?.capture || gameJson?.visual?.capture || null;
+  const cfgStr = typeof cfgCapture === 'string' && cfgCapture.trim() ? cfgCapture.trim() : null;
+  if (!name) {
+    if (!cfgStr) return { root: null, capture: null, manifest: null };
+    const r = gameJson?.engines?.unity?.folder || 'engine/_unity';
+    return { root: r, capture: cfgStr, manifest: 'studio/game.json', godot: false };
+  }
   const root = [`game/${name}`, `web/${name}`].find((r) => fs.existsSync(path.join(REPO_ROOT, r))) || null;
-  if (!root) return { root: null, capture: null, manifest: null };
+  const engFile = `engine/${name}/engine.json`;
+  const engCapture = readJson(path.join(REPO_ROOT, engFile), null)?.capture || null;
+  const engStr = typeof engCapture === 'string' && engCapture.trim() ? engCapture.trim() : null;
+  if (!root) {
+    if (engStr) return { root: `engine/${name}`, capture: engStr, manifest: engFile, godot: false };
+    if (cfgStr) {
+      const r = gameJson?.engines?.unity?.folder || `engine/${name}`;
+      return { root: r, capture: cfgStr, manifest: 'studio/game.json', godot: false };
+    }
+    return { root: null, capture: null, manifest: null };
+  }
   const manifest = `${root}/studio.gates.json`;
-  const capture = readJson(path.join(REPO_ROOT, manifest))?.visual?.capture || null;
-  return { root, capture: typeof capture === 'string' && capture.trim() ? capture.trim() : null, manifest, godot: fs.existsSync(path.join(REPO_ROOT, root, 'project.godot')) };
+  const raw = readJson(path.join(REPO_ROOT, manifest))?.visual?.capture || null;
+  const cap = typeof raw === 'string' && raw.trim() ? raw.trim() : (engStr || cfgStr || null);
+  const srcManifest = raw ? manifest : engStr ? engFile : cfgStr ? 'studio/game.json' : manifest;
+  return { root, capture: cap, manifest: srcManifest, godot: fs.existsSync(path.join(REPO_ROOT, root, 'project.godot')) };
 }
 
 /** 2.59.0: what a render task without a visual result is told to run, for this studio's game (not always Godot). */

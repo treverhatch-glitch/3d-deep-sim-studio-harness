@@ -257,12 +257,15 @@ export function preLandApply(px, { noLand, fullWhy, landEnv, first }) {
 export function recordTwoPhase(px, { r, group }) {
   const { root, engine, id, s, repo, log } = px;
   if (!px.dryRun) for (const l of group) stampJob(root, { task: l.task, train_id: id, verified_outcome: 'landed' });
-  if (px.dryRun || !r.landedFrom || !twoPhaseOf(s.cfg).on) return;
+  if (px.dryRun || !r.landedFrom || !twoPhaseOf(s.cfg).on) return null;
   const text = (() => { try { return fs.readFileSync(path.join(root, r.log || ''), 'utf8'); } catch { return ''; } })();
-  recordLanding({ root, engine, repo, train: id, from: r.landedFrom, to: r.newTip, lanes: group, text,
+  return recordLanding({ root, engine, repo, train: id, from: r.landedFrom, to: r.newTip, lanes: group, text,
     report: readJson(path.join(root, '.studio', 'gates', `${engine}-land-stages.json`)), play: r.play || null,
     log: (m) => log(`[unity-train] ${id}: ${m}`) });
 }
+
+/** True when two-phase landing deferred 'build' (two-phase-post startTour fires after-land once built). */
+export const defersBuild = (rec) => Boolean(rec?.recorded && Array.isArray(rec.deferred) && rec.deferred.includes('build'));
 
 /**
  * A failing test nobody owns by class or file is suspected of the lanes whose footprint (the Play focus map over their

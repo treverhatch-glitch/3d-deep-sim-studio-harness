@@ -7,6 +7,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -18,6 +19,8 @@ namespace Studio.Game
     public sealed partial class StudioBridge
     {
         const int MaxFramesForCapture = 60;
+        const int DefaultPressRetryFrames = 15;
+        const int MaxPressRetryFrames = 180;
 
         static bool Shown(Component c)
         {
@@ -126,21 +129,137 @@ namespace Studio.Game
             w.EndObject();
         }
 
-        void Press(Dictionary<string, object> req, Reply r)
+        /// <summary>
+        /// Bounded-retry button press: searches active uGUI Selectables first, then falls back to UI Toolkit
+        /// UIDocument elements (by element name or text) via reflection so no extra asmdef reference is needed.
+        /// Retries across frames up to waitFrames (default 15) so async UI loads/fades do not race the click.
+        /// </summary>
+        IEnumerator Press(Dictionary<string, object> req, Reply r)
         {
             string name = Str(req, "name"), text = Str(req, "text");
-            if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(text)) { r.Fail("press needs a name or a text"); return; }
+            if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(text))
+            {
+                r.Fail("press needs a name or a text");
+                yield break;
+            }
+            int waitFrames = Math.Max(0, Math.Min(MaxPressRetryFrames, (int)Math.Round(Num(req, "waitFrames", DefaultPressRetryFrames))));
+            var what = !string.IsNullOrEmpty(name) ? name : $"\"{text}\"";
+            string lastErr = $"no button {what} on the screen";
+
+            for (int attempt = 0; attempt <= waitFrames; attempt++)
+            {
+                if (TryPressUGui(name, text, what, r, out lastErr)) yield break;
+                if (TryPressUiToolkit(name, text, r, out var tkErr)) yield break;
+                if (!string.IsNullOrEmpty(tkErr)) lastErr = tkErr;
+                if (attempt < waitFrames) yield return null;
+            }
+            r.Fail(lastErr);
+        }
+
+        static bool TryPressUGui(string name, string text, string what, Reply r, out string err)
+        {
+            err = $"no button {what} on the screen";
             Selectable target = null;
             foreach (var s in Selectable.allSelectablesArray)
             {
                 if (!Shown(s)) continue;
                 if (!string.IsNullOrEmpty(name) ? s.gameObject.name == name : TextOf(s.gameObject) == text) { target = s; break; }
             }
-            var what = !string.IsNullOrEmpty(name) ? name : $"\"{text}\"";
-            if (target == null) { r.Fail($"no button {what} on the screen"); return; }
-            if (!target.IsInteractable()) { r.Fail($"{what} is not enabled"); return; }
-            if (!UiRect((RectTransform)target.transform, out var rect)) { r.Fail($"{what} has no place on the screen"); return; }
+            if (target == null) return false;
+            if (!target.IsInteractable()) { err = $"{what} is not enabled"; return false; }
+            if (!UiRect((RectTransform)target.transform, out var rect)) { err = $"{what} has no place on the screen"; return false; }
             ClickAt(rect.center, r, target.gameObject);
+            return true;
+        }
+
+        static bool TryPressUiToolkit(string name, string text, Reply r, out string err)
+        {
+            err = null;
+            var docType = Type.GetType("UnityEngine.UIElements.UIDocument, UnityEngine.UIElementsModule");
+            if (docType == null) return false;
+            var docs = FindObjectsByType(docType, FindObjectsSortMode.None);
+            if (docs == null || docs.Length == 0) return false;
+            var rootProp = docType.GetProperty("rootVisualElement", BindingFlags.Public | BindingFlags.Instance);
+            foreach (var doc in docs)
+            {
+                var bh = doc as Behaviour;
+                if (bh == null || !bh.isActiveAndEnabled) continue;
+                var root = rootProp?.GetValue(doc, null);
+                if (root == null) continue;
+                var hit = FindVisualElement(root, name, text);
+                if (hit == null) continue;
+                var enabledProp = hit.GetType().GetProperty("enabledInHierarchy", BindingFlags.Public | BindingFlags.Instance);
+                if (enabledProp != null && Equals(enabledProp.GetValue(hit, null), false))
+                {
+                    err = $"{(!string.IsNullOrEmpty(name) ? name : $"\"{text}\"")} is not enabled";
+                    return false;
+                }
+                if (InvokeVisualElementClick(hit))
+                {
+                    var hitName = hit.GetType().GetProperty("name", BindingFlags.Public | BindingFlags.Instance)?.GetValue(hit, null) as string;
+                    r.W.Field("hit", string.IsNullOrEmpty(hitName) ? (name ?? text) : hitName).Field("uiToolkit", true);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static object FindVisualElement(object el, string name, string text)
+        {
+            if (el == null) return null;
+            var t = el.GetType();
+            var visibleProp = t.GetProperty("visible", BindingFlags.Public | BindingFlags.Instance);
+            if (visibleProp != null && Equals(visibleProp.GetValue(el, null), false)) return null;
+            if (!string.IsNullOrEmpty(name))
+            {
+                var n = t.GetProperty("name", BindingFlags.Public | BindingFlags.Instance)?.GetValue(el, null) as string;
+                if (string.Equals(n, name, StringComparison.Ordinal)) return el;
+            }
+            else if (!string.IsNullOrEmpty(text))
+            {
+                var txt = t.GetProperty("text", BindingFlags.Public | BindingFlags.Instance)?.GetValue(el, null) as string;
+                if (string.Equals(txt, text, StringComparison.Ordinal)) return el;
+            }
+            var childrenMethod = t.GetMethod("Children", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+            var children = childrenMethod?.Invoke(el, null) as IEnumerable;
+            if (children != null)
+            {
+                foreach (var child in children)
+                {
+                    var found = FindVisualElement(child, name, text);
+                    if (found != null) return found;
+                }
+            }
+            return null;
+        }
+
+        static bool InvokeVisualElementClick(object el)
+        {
+            var t = el.GetType();
+            // Button.clickable holds a Clickable manipulator with a clicked event; also dispatch ClickEvent.GetPooled().
+            var clickEvtType = Type.GetType("UnityEngine.UIElements.ClickEvent, UnityEngine.UIElementsModule");
+            var sendMethod = t.GetMethod("SendEvent", BindingFlags.Public | BindingFlags.Instance);
+            if (clickEvtType != null && sendMethod != null)
+            {
+                var getPooled = clickEvtType.GetMethod("GetPooled", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+                var evt = getPooled?.Invoke(null, null);
+                if (evt != null)
+                {
+                    var targetProp = evt.GetType().GetProperty("target", BindingFlags.Public | BindingFlags.Instance);
+                    targetProp?.SetValue(evt, el, null);
+                    sendMethod.Invoke(el, new[] { evt });
+                    return true;
+                }
+            }
+            var clickable = t.GetProperty("clickable", BindingFlags.Public | BindingFlags.Instance)?.GetValue(el, null);
+            var simulate = clickable?.GetType().GetMethod("SimulateSingleClick", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            if (simulate != null)
+            {
+                var parms = simulate.GetParameters();
+                simulate.Invoke(clickable, new object[parms.Length]);
+                return true;
+            }
+            return false;
         }
 
         void Click(Dictionary<string, object> req, Reply r)
@@ -230,6 +349,45 @@ namespace Studio.Game
             if (!ui) foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (c.isRootCanvas && c.enabled) { c.enabled = false; job.Hidden.Add(c); }
             StartCoroutine(CaptureAtEndOfFrame(job));
             return job;
+        }
+
+        /// <summary>
+        /// Renders a camera directly into a RenderTexture and writes a PNG. Useful as a headless/batchmode fallback when
+        /// a graphics device is present; real visual captures should still run rendered (never -nographics).
+        /// Returns null on success, or an error string.
+        /// </summary>
+        public static string CaptureCameraToPng(Camera cam, int w, int h, string targetPath)
+        {
+            if (cam == null) return "no camera";
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                return "Null graphics device (-nographics); cannot render frames";
+            RenderTexture rt = null;
+            Texture2D tex = null;
+            var prevTarget = cam.targetTexture;
+            var prevActive = RenderTexture.active;
+            try
+            {
+                rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+                rt.Create();
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply(false, false);
+                var dir = Path.GetDirectoryName(targetPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllBytes(targetPath, ImageConversion.EncodeToPNG(tex));
+                return null;
+            }
+            catch (Exception e) { return e.Message; }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                RenderTexture.active = prevActive;
+                if (tex != null) Destroy(tex);
+                if (rt != null) { rt.Release(); Destroy(rt); }
+            }
         }
 
         static IEnumerator CaptureAtEndOfFrame(FrameJob job)

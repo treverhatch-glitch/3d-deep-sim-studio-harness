@@ -53,7 +53,7 @@ export function recordLanding(a) {
       + `${st.entries.length} landing(s) wait for the post-land check${alone}`;
     log(m);
     alert(root, engine, 'queued', 'ok', m, { train, tip: to, lanes: lanes.map((l) => l.task), deferred });
-    return { recorded: true };
+    return { recorded: true, deferred };
   } catch (e) {
     log(`could not record the landing for its post-land check: ${e.message}`);
     return { recorded: false, why: e.message };

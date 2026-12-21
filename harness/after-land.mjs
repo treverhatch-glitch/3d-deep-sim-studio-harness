@@ -24,6 +24,7 @@ import { appendHistory, findDrops, postLines, readHistory, readResults, resultLi
 import { judgePictures, judgeSpec } from './land-judge.mjs';
 import { retryHung } from './hang.mjs';
 import { runSample } from './run-cost.mjs';
+import { outcomeOf } from './build-marks.mjs';
 
 const KEEP_RUNS = 5;
 const dirOf = engineFileOf('after-land');
@@ -57,7 +58,7 @@ export function stepsOf(root, engine) {
   }));
 }
 
-/** The newest build folder under engines.<x>.builds.dir (named by builds.pattern, default gate-*), or null. */
+/** The newest passing (or unmarked) build folder under engines.<x>.builds.dir; skips outcome !== 'pass'. */
 export function latestBuild(root, engine) {
   const b = readJson(path.join(root, 'studio', 'game.json'), null)?.engines?.[engine]?.builds;
   if (!b || typeof b.dir !== 'string' || !b.dir.trim()) return null;
@@ -67,11 +68,39 @@ export function latestBuild(root, engine) {
   try {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!e.isDirectory() || !re.test(e.name)) continue;
-      const t = fs.statSync(path.join(dir, e.name)).mtimeMs;
+      const full = path.join(dir, e.name);
+      const mark = outcomeOf(full);
+      if (mark && mark !== 'pass') continue;
+      const t = fs.statSync(full).mtimeMs;
       if (!best || t > best.t || (t === best.t && e.name > best.name)) best = { name: e.name, t };
     }
   } catch { return null; }
   return best ? path.join(dir, best.name) : null;
+}
+
+/** Diagnostic reason why latestBuild() returned null (missing builds.dir, nonexistent folder, or only failed/crashed builds). */
+export function latestBuildReason(root, engine) {
+  const b = readJson(path.join(root, 'studio', 'game.json'), null)?.engines?.[engine]?.builds;
+  if (!b || typeof b.dir !== 'string' || !b.dir.trim()) {
+    return { code: 'builds_dir_unset', detail: `no build folder: engines.${engine}.builds.dir is not set in studio/game.json` };
+  }
+  const dir = path.resolve(root, b.dir);
+  if (!fs.existsSync(dir)) {
+    return { code: 'builds_dir_missing', detail: `no build folder under engines.${engine}.builds.dir (${slash(b.dir)} does not exist)` };
+  }
+  const re = globRe(typeof b.pattern === 'string' && b.pattern ? b.pattern : 'gate-*');
+  let failed = 0;
+  try {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!e.isDirectory() || !re.test(e.name)) continue;
+      const mark = outcomeOf(path.join(dir, e.name));
+      if (mark && mark !== 'pass') failed += 1;
+    }
+  } catch { /* reported below */ }
+  if (failed > 0) {
+    return { code: 'no_passing_build', detail: `no build folder under engines.${engine}.builds.dir (${failed} failed/crashed build(s) skipped)` };
+  }
+  return { code: 'no_matching_build', detail: `no build folder under engines.${engine}.builds.dir` };
 }
 
 /** Files under dir whose path (forward slashes, relative to dir) matches the glob: [{ rel, abs }], sorted. */
@@ -144,7 +173,11 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
   const meta = { step: step.name, train };
   try {
     const build = latestBuild(root, engine);
-    if (!build) { ev(engine, 'skipped', 'warn', `After-land step ${step.name} (train ${train}) skipped: no build folder under engines.${engine}.builds.dir`, meta); return { status: 'skipped', why: 'no build' }; }
+    if (!build) {
+      const why = latestBuildReason(root, engine);
+      ev(engine, 'skipped', 'warn', `After-land step ${step.name} (train ${train}) skipped: ${why.detail}`, { ...meta, reason: why.code });
+      return { status: 'skipped', why: why.detail, reason: why.code };
+    }
     const base = path.join(dirOf(root, engine), step.name);
     const out = path.join(base, train);
     const prev = runDirs(base).find((d) => d.name !== train)?.p || null;

@@ -291,7 +291,7 @@ namespace Studio.Game
                 case "ui": WriteUi(r.W); return null;
                 case "shot": return Shot(req, r);
                 case "burst": return Burst(req, r);
-                case "press": Press(req, r); return null;
+                case "press": return Press(req, r);
                 case "click": Click(req, r); return null;
                 case "key": return KeyPress(req, r);
                 case "wait": return Wait(req, r);

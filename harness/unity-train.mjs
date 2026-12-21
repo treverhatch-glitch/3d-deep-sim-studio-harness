@@ -2216,9 +2216,9 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const pt = partOf.get(group[0]?.task);
     if (!dryRun && fullRedLanesOn(env)) { try { const f = fullLandFile(root, engine); const p = readJson(f) || {}; writeJson(f, { ...p, landed: [...(p.landed || []), ...group.map((l) => ({ task: l.task, agent: l.agent || null, head: r.newTip, lane: l.head, from: tip0, at: new Date().toISOString() }))].slice(-50) }); } catch { /* a record only */ } }
     ev('landed', id, `${target} moved to ${short(r.newTip)} on one land run${pt ? `, ${pt}` : ''}: ${group.map((l) => l.task).join(', ')}`, { agent: by, status: 'ok', meta: { head: r.newTip, lanes: group.map((l) => l.task), ...(pt ? { part: pt } : {}), ...(playMapFillOn(env) ? { playMode: r.play?.mode || null, playFilter: r.play?.filter || '', paths: r.playPaths || [] } : {}) } });
-    recordTwoPhase(px, { r, group });
-    // 3.00 (g): pictures after the landing (engines.<x>.afterLand); detached, never waited for, never throws into the train.
-    if (!dryRun) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
+    const tpRec = recordTwoPhase(px, { r, group });
+    // 3.00 (g): pictures after the landing (engines.<x>.afterLand); skipped when two-phase defers 'build' (startTour fires once built).
+    if (!dryRun && !tpRec?.deferred?.includes('build')) afterJobs.push(import('./after-land.mjs').then((m) => m.afterLandStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, repo, env })).catch(() => {}));
     // 3.10 (q): studio commands after the landing (engines.<x>.onLanded); detached, never throws into the train.
     if (!dryRun) afterJobs.push(import('./land-hooks.mjs').then((m) => m.onLandedStart({ root, engine, train: id, tasks: group.map((l) => l.task), from: tip0, to: r.newTip, env })).catch(() => {}));
   };
