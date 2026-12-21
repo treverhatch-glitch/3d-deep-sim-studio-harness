@@ -21,6 +21,8 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { withHeavy } from './heavy.mjs';
 import { JOB_KINDS } from './heavy-budget.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
+import { assertSafeUnityArgs, buildUnityBatchArgs } from './unity-warm-cache.mjs';
+export { assertSafeUnityArgs, buildUnityBatchArgs };
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs';
 import { stripCs } from './cs-strip.mjs';
@@ -157,7 +159,7 @@ export function runUnityTests(dir, platform, { controlsOut = null, extraArgs = [
   const resultsFile = path.join(dir, `TestResults-${platform}${suffix}-${nonce}.xml`);
   removeOldResults(dir, `${platform}${suffix}`);
   let startedAt = null;
-  const args = (file) => ['-batchmode', ...(graphics ? [] : ['-nographics']), '-projectPath', dir, '-runTests', '-testPlatform', platform, ...(category ? ['-testCategory', category] : []), '-testResults', file, '-logFile', '-', ...extraArgs];
+  const args = (file) => buildUnityBatchArgs({ projectPath: dir, platform, resultsFile: file, graphics, category, extraArgs });
   // STUDIO_HEAVY_HELD (set while held) reaches the editor's own children.
   const h = underHeavy(`unity ${platform} tests (${rel(dir) || '.'})`, () => { startedAt = Date.now(); return spawnSync(unityBin(), args(resultsFile), { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, ...(controlsOut ? { STUDIO_CONTROLS_OUT: controlsOut } : {}) }, timeout: 30 * 60000, maxBuffer: 256 * 1024 * 1024 }); }, heavyOpts);
   if (h.busy) return { ok: false, busy: true, platform, results: null, problems: [`${platform}: did not run: ${h.busy}`], log: '', notRun: { kind: h.floor ? 'ram-floor' : 'busy', text: `${platform}: ${h.busy}` } };

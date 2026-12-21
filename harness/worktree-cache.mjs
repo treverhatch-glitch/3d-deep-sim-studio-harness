@@ -53,6 +53,10 @@ export function seedWorktreeCache({ root, worktree, cfg, log, deps = {} } = {}) 
   }
   for (const e of c.sharedPaths) {
     const skip = (why) => { out.skipped.push({ path: e.path, why }); say(log, `worktree cache: ${e.path} skipped (${why})`); };
+    const cleanRel = String(e.path || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (e.mode !== 'copy' && ['library', 'temp', 'assets', 'projectsettings', 'usersettings'].includes(cleanRel)) {
+      skip('writable root folder cannot be linked (link read-mostly subdirs only)'); continue;
+    }
     const source = path.resolve(root, e.from); const link = path.resolve(worktree, e.path);
     if (!within(source, path.resolve(root)) || !within(link, path.resolve(worktree)) || link === path.resolve(worktree)) {
       skip('path leaves the main checkout or the work copy'); continue;
