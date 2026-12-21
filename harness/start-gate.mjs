@@ -16,6 +16,7 @@ import { budgetStatus, exhaustedUntil, readBudget } from './budget.mjs';
 import { readWinddown, winddownOver, winddownPct, usageFigure } from './winddown.mjs';
 import { breakerVerdict } from './spend-breaker.mjs';
 import { launchGuardNow } from './stage-reserve.mjs';
+import { diskFloorGuard } from './machine-headroom.mjs';
 import { queuedRefusal } from './dispatch-guard.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
@@ -32,9 +33,12 @@ const pctOf = (rows, tool) => {
 
 export function startGate({
   role = '', tool = '', model = '', caller = '', byHand = false, pool = false, now = Date.now(), env = process.env,
-  rows = null, overBudget = false, why = '', task = null, deps = {},
+  rows = null, overBudget = false, why = '', task = null, root = undefined, deps = {},
 } = {}) {
-  const d = { autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict, launchGuard: launchGuardNow, ...deps };
+  const d = {
+    autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict,
+    launchGuard: launchGuardNow, diskGuard: diskFloorGuard, ...deps,
+  };
   const reasons = [];
   if (!byHand && !d.autostartOn()) reasons.push(AUTOSTART_OFF);
   // The spend breaker (spend-breaker.mjs) holds pool and plan starts alike: at its hard cap a non-critical start is
@@ -46,8 +50,10 @@ export function startGate({
   // A task queued for or riding in a train is refused, by hand too, unless the train handed it back (dispatch-guard.mjs).
   const queued = task ? (d.queuedRefusal || queuedRefusal)({ task, agent: caller || null }) : null;
   if (queued) reasons.push(queued.why);
-  // No new session beside a live land run without measured headroom for it (stage-reserve.mjs); a start by hand is told too.
-  const mem = d.launchGuard({ env });
+  // Hard disk floor (disk.minFreeGb, default 10 GB) and RAM headroom (stage-reserve.mjs guardLaunch) gate every start.
+  const disk = d.diskGuard ? d.diskGuard({ root, env, statfs: d.statfs, profile: d.diskProfile }) : null;
+  if (disk && !disk.ok) reasons.push(disk.why || 'disk_below_hard_floor');
+  const mem = d.launchGuard({ root, env });
   if (mem && !mem.ok) reasons.push(mem.why);
   if (pool) return { allow: reasons.length === 0, reasons, ...extra };
   const st = (rows ||= d.budgetStatus(now));

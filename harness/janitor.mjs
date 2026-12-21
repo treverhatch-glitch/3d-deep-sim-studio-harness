@@ -21,6 +21,7 @@ import { recordAlive } from './proc-identity.mjs';
 import { bytesUnder, flagOf, freeDiskGb, git, mtimeMs as mtime, num, isoDay } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { sweepEvent, sweepPlan, sweepRemove, sweepRules } from './disk-sweep.mjs';
+import { readCopiesManifest, reconcileCopies, registerCopy, unregisterCopy } from './janitor-copies.mjs';
 
 const H = 3600000;
 export const MARKER = '.studio-temp.json';
@@ -742,10 +743,9 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   // Under the disk floor the engine lane copies that are provably safe go without --lanes (floorCopies).
   let floor = { picks: [], kept: [] };
   try { floor = await floorCopies({ root, env, statfs, yes, emit, ...(marginGb === undefined ? {} : { marginGb }) }); } catch {}
-  // The automatic run (after a train or verify job) also removes idle lane copies: pruneIdleLanes' rule is stricter than a
-  // stale proposal's (nothing unsaved or unlanded, no queued task), and it keeps the branch.
-  let enginePasses = null;
+  let enginePasses = null; let copies = null;
   if (yes) { try { enginePasses = await pruneEnginePasses({ root, emit, by: auto ? 'janitor' : by || 'janitor' }); } catch {} }
+  try { copies = reconcileCopies({ root, dryRun: !yes, runningTasks: runningTasks() }); } catch {}
   let pruned = null;
   if (auto && yes) { try { pruned = await pruneIdleLanes({ root, env, now, emit, by: 'janitor' }); } catch {} }
   // The janitor has time the status line has not: it writes the full size (lane copies and engine worktrees) to the cache.
@@ -776,7 +776,7 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
     for (const l of props) L.push(`  ${lanesDeleted.some((x) => x.agent === l.agent) ? 'deleted' : l.stale ? 'proposed' : 'kept'} ${l.path}${l.stale ? ` (${l.atLeast ? 'at least ' : ''}${human(l.bytes)})` : ''}: ${l.why}`);
     if (refused) L.push(refused);
   }
-  return { dryRun: !yes, pruned, enginePasses, floor, items: plan.items, deleted, freed, lanes: props, lanesDeleted, kept: plan.kept, failed, refused, text: L.join('\n') };
+  return { dryRun: !yes, pruned, enginePasses, copies, floor, items: plan.items, deleted, freed, lanes: props, lanesDeleted, kept: plan.kept, failed, refused, text: L.join('\n') };
 }
 
 /** For the disk monitor: { bytes, gb, line } (lanes not counted: they need a person). */
@@ -800,7 +800,7 @@ export function janitorFreeableGb({ root = studioRoot(), env = process.env } = {
   return janitorEstimate({ root, env }).gb;
 }
 export const freeableGb = janitorFreeableGb;
-export * from './janitor-pressure.mjs'; // the disk-pressure trigger
+export * from './janitor-pressure.mjs'; export { readCopiesManifest, reconcileCopies, registerCopy, unregisterCopy };
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);

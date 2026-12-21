@@ -7,7 +7,7 @@
  * machine. Imports only machine.mjs (memNow) and node built-ins.
  * canAdmitSlot2: the admission rule of pipeline slot 2 (harness/slot2.mjs), pure, with its hysteresis state passed in.
  */
-import { memNow, scanOff } from './machine.mjs';
+import { diskBudget, memNow, scanOff } from './machine.mjs';
 
 export const HEADROOM = Object.freeze({
   availGb: 12, commitGb: 16, unmeasuredPeakGb: 28, reserveGb: 4, stopAvailGb: 6, stopCommitGb: 8, sessionCommitGb: 8,
@@ -119,6 +119,23 @@ export function sessionsAllowed({ headroom, floorGb = HEADROOM.sessionCommitGb }
   if (c === null || c === undefined) return { ok: true, why: 'commit charge unknown (MISSING TELEMETRY)' };
   if (c < floorGb) return { ok: false, why: `commit headroom ${c} GB is under ${floorGb} GB: no new builder session` };
   return { ok: true, why: '' };
+}
+
+/**
+ * NGS-9 (PR-02, INV-9.1): hard free-disk admission check before launching a builder session.
+ * Skips real statfs when STUDIO_MACHINE_SCAN=off unless a custom statfs/profile was supplied (for tests).
+ * Returns { ok, freeGb, minFreeGb, reason, why }.
+ */
+export function diskFloorGuard({ root, env = process.env, statfs, profile = null, minFreeGb } = {}) {
+  if (scanOff(env) && !statfs && !profile) {
+    return { ok: true, freeGb: null, minFreeGb: minFreeGb ?? 10, reason: 'scan_off', why: '' };
+  }
+  const d = diskBudget({ ...(root ? { root } : {}), env, ...(statfs ? { statfs } : {}), profile, minFreeGb });
+  if (!d.ok) {
+    const why = `disk_below_hard_floor: ${d.freeGb} GB free is under hard floor ${d.minFreeGb} GB (disk.minFreeGb)`;
+    return { ok: false, freeGb: d.freeGb, minFreeGb: d.minFreeGb, reason: 'disk_below_hard_floor', why };
+  }
+  return { ok: true, freeGb: d.freeGb, minFreeGb: d.minFreeGb, reason: d.reason || 'ok', why: '' };
 }
 
 /**

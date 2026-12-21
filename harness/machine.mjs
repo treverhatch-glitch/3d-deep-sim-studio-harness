@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { readJson, sleepMs } from './fsafe.mjs';
 import { laneCopiesSize, laneSizeText } from './lane-disk.mjs';
 import { isOff, num } from './helpers.mjs';
+import { evalDiskFloor } from './disk-floor.mjs';
 
 export const MACHINE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const machineFile = (root = MACHINE_ROOT) => path.join(root, '.studio', 'machine.json');
@@ -351,16 +352,15 @@ export function machineLine(p) {
   if (p.power?.onBattery) parts.push(`on battery${Number.isFinite(p.power.percent) ? ` ${p.power.percent}%` : ''}`);
   return `Machine: ${parts.join(', ')}`;
 }
-
 // ---- the disk budget -----------------------------------------------------------------------------------------------
 
-/** Free space on the studio's disk against STUDIO_DISK_MIN_FREE_GB (default max(20, 5% of the disk)). Cheap: one statfs. */
-export function diskBudget({ root = MACHINE_ROOT, env = process.env, statfs = (p) => fs.statfsSync(p), profile = null } = {}) {
+/** Free space on the studio's disk against disk.minFreeGb (hard floor, default 10) and STUDIO_DISK_MIN_FREE_GB. */
+export function diskBudget({ root = MACHINE_ROOT, env = process.env, statfs = (p) => fs.statfsSync(p), profile = null, minFreeGb } = {}) {
   let freeGb = profile?.disk?.freeGb ?? null; let totalGb = profile?.disk?.totalGb ?? null;
-  if (freeGb === null) { try { const s = statfs(root); freeGb = r1((Number(s.bavail) * Number(s.bsize)) / GB); totalGb = r1((Number(s.blocks) * Number(s.bsize)) / GB); } catch { return { low: false, freeGb: null, totalGb: null, minGb: null }; } }
+  if (freeGb === null) { try { const s = statfs(root); freeGb = r1((Number(s.bavail) * Number(s.bsize)) / GB); totalGb = r1((Number(s.blocks) * Number(s.bsize)) / GB); } catch { return { ...evalDiskFloor(root, null, minFreeGb), low: false, freeGb: null, totalGb: null, minGb: null }; } }
   const minGb = num(env.STUDIO_DISK_MIN_FREE_GB, Math.max(20, Number.isFinite(totalGb) ? r1(totalGb * 0.05) : 20));
   const low = minGb > 0 && Number.isFinite(freeGb) && freeGb < minGb;
-  return { low, freeGb, totalGb, minGb, why: low ? `disk low: ${fmt(freeGb)} GB free (under ${fmt(minGb)} GB, STUDIO_DISK_MIN_FREE_GB)` : '' };
+  return { ...evalDiskFloor(root, freeGb, minFreeGb), low, freeGb, totalGb, minGb, why: low ? `disk low: ${fmt(freeGb)} GB free (under ${fmt(minGb)} GB, STUDIO_DISK_MIN_FREE_GB)` : '' };
 }
 
 // 2.86 (f): the volumes the studio writes to, a warning level and a stop level. A crew's disk fell from 133 to 78 GB in a

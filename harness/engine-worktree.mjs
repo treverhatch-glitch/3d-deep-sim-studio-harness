@@ -15,6 +15,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { slash as fwd } from './helpers.mjs';
 import { SPARSE_ON, finishCopy, fullLight, lightState, prepareLight, reapplyLight } from './engine-light.mjs';
+import { registerCopy } from './janitor-copies.mjs';
 
 export { lightLine, lightFlags, readCopy, widenLight, addArgs } from './engine-light.mjs';
 
@@ -141,6 +142,7 @@ export function addEngineWorktree({ repo, dir, branch, base = null, create = fal
   const fill = run(dir, [...(lt?.on ? SPARSE_ON : []), 'read-tree', '-mu', 'HEAD']);
   if (fill.status !== 0) return fail('git read-tree (checking the files out)', fill);
   const copy = light && !paths ? finishCopy({ dir, light, lt, run }) : null;
+  if (light?.root) { try { registerCopy(light.root, { path: dir, kind: 'engine-worktree', repo, branch, task: light.task }); } catch {} }
   return { ok: true, sparse: paths, ...(copy ? { copy } : {}), ...(fallback ? { fallback } : {}) };
 }
 

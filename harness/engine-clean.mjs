@@ -23,6 +23,7 @@ import { sparseState } from './engine-worktree.mjs';
 import { copySize, lightState, totalLine } from './engine-light.mjs';
 import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
 import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real, isOff, slash as fwd } from './helpers.mjs';
+import { unregisterCopy } from './janitor-copies.mjs';
 
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true, timeout: 120000 });
 const say = (log, m) => { try { (log || (() => {}))(m); } catch {} };
@@ -63,7 +64,8 @@ export function laneRemoval(f = {}) {
   if (f.status === 'done') return { safe: true, why: `its task is done (the branch is kept)${f.onTarget ? `, its commit is on ${t}` : ''}` };
   if (f.status === 'dropped') return { safe: true, why: 'its task was dropped (the branch is kept)' };
   if (!f.onTarget) return keep(`its commit is not on ${t} yet (unlanded work${f.ahead ? `: ${f.ahead} commit(s)` : ''}; handed back or not finished)`);
-  // A lane just made from the target has the target's own commit: that is a fresh lane as often as a landed one.
+  if (f.warm) return keep('warm persistent worktree kept for reuse');
+  if (f.landed && f.onTarget) return { safe: true, why: `landed on ${t}, clean` };
   if (f.atTip) return keep(`its commit is ${t}'s tip itself (a fresh lane, or landed by fast-forward: kept until ${t} moves on or its task is done)`);
   return { safe: true, why: `landed on ${t}, clean` };
 }
@@ -123,19 +125,19 @@ function queuedFor(task, root, engine) {
  * Remove <root>/.lanes/engine/<task> when laneRemoval says it is safe; else keep it and say why. Only `git worktree
  * remove` (never --force), so git itself still refuses a folder with work in it. { removed, why, dir, would? }.
  */
-export function removeLandedLane({ root = REPO_ROOT, engine = 'unity', task, log, dryRun = false, events = null } = {}) {
+export function removeLandedLane({ root = REPO_ROOT, engine = 'unity', task, log, dryRun = false, events = null, landed = false } = {}) {
   const dir = path.join(root, '.lanes', 'engine', String(task || ''));
   const keep = (why) => ({ removed: false, why, dir });
   if (!/^[A-Za-z0-9._-]+$/.test(String(task || '')) || /^\.+$/.test(String(task))) return keep('not a task folder name');
   if (!fs.existsSync(dir)) return keep('no such folder');
   const f = laneFacts({ root, engine, task, dir, events });
   if (f.error) return keep(f.error);
-  const v = laneRemoval(f);
+  const v = laneRemoval({ ...f, landed });
   if (!v.safe) return keep(v.why);
   if (dryRun) return { removed: false, why: `${v.why}: would remove`, dir, would: true };
   const rm = git(f.repo, 'worktree', 'remove', dir);
   if (rm.status !== 0) return keep(`git refused to remove it: ${String(rm.stderr || rm.stdout).trim().split(/\r?\n/)[0].slice(0, 200)}`);
-  git(f.repo, 'worktree', 'prune');
+  git(f.repo, 'worktree', 'prune'); try { unregisterCopy(root, dir); } catch {}
   try { emitEvent({ type: 'engine.lane.removed', agent: 'engine-clean', task, msg: `${task}: its engine lane folder was removed (${v.why}, nothing unsaved): ${fwd(dir)}`.slice(0, 400), meta: { engine, folder: fwd(dir), target: f.target, status: f.status, onTarget: f.onTarget } }); } catch {}
   say(log, `removed ${fwd(dir)}`);
   return { removed: true, why: v.why, dir };
@@ -167,7 +169,7 @@ export function laneFacts({ root = REPO_ROOT, engine = 'unity', task, dir, event
   // The queued commit counts only when the repo can read it: the train reads the lane by that sha.
   const queuedHead = q?.head && git(repo, 'cat-file', '-e', `${q.head}^{commit}`).status === 0 ? q.head : null;
   const branchTip = branch ? git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`).stdout.trim() : '';
-  return { repo, target, onTarget, atTip: sha === tip, ahead, merging, dirty, claimed: claimHolder(task, root, now), queued: Boolean(q), queuedHead, status: boardStatus(task, { root, events }), branch, taskBranch, onBranchTip: Boolean(branch) && branch === taskBranch && sha === branchTip };
+  return { repo, target, onTarget, atTip: sha === tip, ahead, merging, dirty, claimed: claimHolder(task, root, now), queued: Boolean(q), queuedHead, status: boardStatus(task, { root, events }), branch, taskBranch, onBranchTip: Boolean(branch) && branch === taskBranch && sha === branchTip, warm: fs.existsSync(path.join(dir, '.studio-warm-worktree')) };
 }
 
 /**
