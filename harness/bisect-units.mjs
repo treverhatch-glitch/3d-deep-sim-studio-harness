@@ -97,7 +97,8 @@ export function trackedTests(results, n) {
 
 function redAt(r, t) {
   if (r.status === 'pass') return false;
-  if (t === ANY || t.startsWith('stage:') || !r.failures?.length) return true;
+  if (t === ANY || t.startsWith('stage:')) return true;
+  if (!r.failures?.length) return (r.redStages || []).includes('build') ? null : true;
   return r.failures.includes(t);
 }
 
@@ -109,7 +110,9 @@ export function intervals({ n, results = [], base = false }) {
     let hi = n;
     for (const r of results) {
       if (r.k <= lo || r.k >= hi || r.status === 'infra') continue;
-      if (redAt(r, test)) hi = r.k; else lo = r.k;
+      const v = redAt(r, test);
+      if (v === null) continue;
+      if (v) hi = r.k; else lo = r.k;
     }
     return { test, lo, hi };
   });

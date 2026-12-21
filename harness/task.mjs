@@ -2699,7 +2699,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
   if (cmd === 'alone') {
-    const on = !/^(off|no|false|0)$/i.test(String(process.argv[4] || 'on'));
+    const on = !/^(off|no|false|0)$/i.test(String(flags._[2] || 'on'));
     if (!/^[A-Z]+-\d+$/.test(String(arg1 || ''))) { console.error('Usage: npm run task -- alone <TASK_ID> [on|off]'); process.exit(2); }
     const et = await import('./engine-tracks.mjs');
     const rec = et.engineTask(arg1);

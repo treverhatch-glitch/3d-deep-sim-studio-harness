@@ -15,7 +15,7 @@ import { readRamTrace, traceP90 } from './ram-trace.mjs';
 import { headroomGuard, machineHeadroom } from './machine-headroom.mjs';
 import { scanOff } from './machine.mjs';
 import { REPO_ROOT } from './event.mjs';
-import { sessionRamGb } from './heavy-budget.mjs';
+import { JOB_KINDS, sessionRamGb } from './heavy-budget.mjs';
 import { trainRam } from './train-ram.mjs';
 
 export const RESERVE = Object.freeze({ factor: 1.15, minSamples: 5, narrowGb: 4, rulesGb: null });
@@ -106,7 +106,8 @@ export function trainStageGb(root, engine, h, fullGb, deps = {}) {
  * The running land stage of any engine train: { engine, train, stage, reserveGb, source } for the train lock that holds
  * RAM now (train-ram.mjs) with the largest reserve, or null. fullGb(engine, lock): today's full land figure.
  */
-export function landStageNow(root, { fullGb = (e, h) => Number(h?.ramGb) || 0, env = process.env, now = Date.now(), alive } = {}) {
+const defaultFullGb = (e, h) => (Number(h?.ramGb) > 0 ? Number(h.ramGb) : (JOB_KINDS[e] || JOB_KINDS.heavy).ramGb);
+export function landStageNow(root, { fullGb = defaultFullGb, env = process.env, now = Date.now(), alive } = {}) {
   let names = [];
   try { names = fs.readdirSync(path.join(root, '.studio', 'locks')); } catch (e) {
     if (e.code !== 'ENOENT') process.stderr.write(`[stage-reserve] the train locks could not be listed: ${e.message}\n`);

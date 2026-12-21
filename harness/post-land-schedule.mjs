@@ -135,7 +135,7 @@ async function gateOnce({ root, engine, cfg, tp, st, due, tip, secondGateFree = 
   const stack = (st?.entries || []).length;
   const started = Boolean(st?.verify?.results?.length) && !st.verify.cleared && st.verify.tip === tip;
   let look = deps;
-  if (sched.preempt && !started && !deps.queue) {
+  if (sched.preempt && !started && (!deps.queue || !deps.priorityOf || !deps.isHeld)) {
     try { look = { ...(await liveLookups(root, engine)), ...deps }; } catch (e) {
       const why = String(e?.message || e).slice(0, 160);
       log(`post-land pre-emption: the queue or the board could not be read (${why}); the check runs first`);

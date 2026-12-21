@@ -229,6 +229,7 @@ export async function slot2Tick({ root, engine, cfg, now = Date.now(), deps = {}
     return { action: 'waiting', why: held ? `${free} GB held over ${need} GB for ${held} s` : `${free} GB is under ${need} GB` };
   }
   const s = treeSignal({ pid: st.pid, stop: false, cfg: c, deps });
+  if (!s.ok) return { action: 'resume_failed', why: 'resume command failed; keeping suspended state' };
   save(root, engine, { ...slot2State(root, engine), suspended: null });
   const partly = s.ok ? '' : ' (the resume did not reach every process)';
   try { log(`slot 2 resumed (pid ${st.pid}): ${free} GB held over ${need} GB for ${c.hysteresisMin} min${partly}`); } catch { /* a log */ }
@@ -251,6 +252,7 @@ function suspend(root, engine, st, c, log, now, deps, why, figures = {}) {
     save(root, engine, { ...cur, admit, saidNoCmd: true });
     return endSlot(root, engine, { ...cur, saidNoCmd: true }, log, `${why || 'refused at its start'}${said}`, figures, now, deps);
   }
+  if (!s.ok) return endSlot(root, engine, { ...cur, admit }, log, `${why || 'refused'}: suspend command failed`, figures, now, deps);
   save(root, engine, { ...cur, admit, suspended: { at: now, how: s.how } });
   if (why) record(root, engine, log, 'suspended', `${why} (pid ${st.pid}, not killed)`, figures, now);
   return { action: 'suspended', ok: s.ok };

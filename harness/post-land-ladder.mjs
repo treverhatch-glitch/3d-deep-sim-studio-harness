@@ -43,7 +43,8 @@ export function ladderOf(cfg = {}) {
 /** The owner's rule, pure: { next, delta }. An unknown verdict moves nothing. */
 export function nextSize(size, verdict, { step = 2, cap = MAX_UNVERIFIED, min = 2 } = {}) {
   const sign = verdict === 'green' ? 1 : verdict === 'red_unpinned' || verdict === 'missed' ? -1 : 0;
-  const next = Math.max(min, Math.min(cap, size + sign * step));
+  const floor = sign <= 0 ? Math.min(size, min) : min;
+  const next = Math.max(floor, Math.min(cap, size + sign * step));
   return { next, delta: next - size };
 }
 

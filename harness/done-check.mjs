@@ -899,11 +899,11 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     if (!s1.replaced) stage1Warnings(reps.map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1));
     workAndVerify();
     const implementer = (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === task.id).pop() || {}).model;
-    const notes = filesUnder('studio/reviews', (n) => n.endsWith('.md') && n !== 'README.md').map((f) => fs.readFileSync(abs(f), 'utf8')).filter((t) => new RegExp(`\\b${task.id}\\b`).test(t));
+    const notes = newestSince(filesUnder('studio/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => fs.readFileSync(abs(f), 'utf8')).filter((t) => new RegExp(`\\b${task.id}\\b`).test(t));
     const approving = notes.filter(reviewApproves);
     const cross = approving.filter((t) => {
       const rev = (t.match(/model-family\s*:\s*(\S+)/i) || [])[1];
-      const impl = (t.match(/implementer-family\s*:\s*(\S+)/i) || [])[1] || (implementer ? modelFamily(implementer) : null);
+      const impl = (implementer ? modelFamily(implementer) : null) || (t.match(/implementer-family\s*:\s*(\S+)/i) || [])[1];
       // The same-family line counts only while no other family is configured (harness/review-family.mjs).
       if (rev && impl && modelFamily(rev) === modelFamily(impl) && sameFamilyAccepted(t, impl)) return true;
       return rev && impl && modelFamily(rev) !== modelFamily(impl) && modelFamily(rev) !== 'unknown';

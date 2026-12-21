@@ -56,14 +56,16 @@ export function identityFor({ root, role, task = {}, arm = null } = {}) {
 }
 
 /** A board task's track and lane paths ({ track: '', lanes: [] } when it has none or can't be read). */
-export function taskContext(task) {
-  if (!task) return { track: '', lanes: [] };
-  try { return { track: trackOf(task) || '', lanes: laneList(laneOf(task) || '') }; } catch { return { track: '', lanes: [] }; }
+export function taskContext(task, type = '') {
+  if (!task) return { track: '', lanes: [], type };
+  try {
+    return { track: trackOf(task) || '', lanes: laneList(laneOf(task) || ''), type };
+  } catch { return { track: '', lanes: [], type }; }
 }
 
 /** The launch prompt's line naming the role files for this session (volatile: it depends on the task's arm). */
-export function roleCardLine({ root, role, task = null, ctx = taskContext(task) } = {}) {
-  const set = roleFilesFor({ root, role, task: { id: task }, ...ctx });
+export function roleCardLine({ root, role, task = null, type = '', ctx = taskContext(task, type) } = {}) {
+  const set = roleFilesFor({ root, role, task: { id: task, type: ctx.type || type }, ...ctx });
   const own = rel(`${String(role || '').replace(/[^\w.-]/g, '')}.md`);
   const index = set.arm === 'compact' && set.canonical && !OWN_KICKOFF.has(String(role)) && exists(root, SKILLS_INDEX);
   if (!set.files.length || (set.files.length === 1 && set.files[0] === own && !index)) return '';
@@ -92,9 +94,10 @@ export function aliasNote(role, set) {
  * At a session start: the role.alias_used note (stderr and one event) and one prompt_arms spool row with the arm and
  * the character counts (role files, the task's brief file, the task text). deps: { emit, spool, warn }. Never throws.
  */
-export function recordRoleStart({ root, role, agent = null, task = null, title = '', ctx = null, deps = {} } = {}) {
+export function recordRoleStart({ root, role, agent = null, task = null, title = '', type = '', ctx = null, deps = {} } = {}) {
   try {
-    const set = roleFilesFor({ root, role, task: { id: task }, ...(ctx || taskContext(task)) });
+    const c0 = ctx || taskContext(task, type);
+    const set = roleFilesFor({ root, role, task: { id: task, type: c0.type || type }, ...c0 });
     const brief = task && /^[\w.-]+$/.test(String(task)) ? readText(root, path.posix.join('.studio', 'briefs', `${task}.md`)) : '';
     const c = controllableChars({ role: roleText(root, set.reads), brief, task: title || '' });
     const note = aliasNote(role, set);

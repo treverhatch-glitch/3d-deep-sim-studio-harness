@@ -187,7 +187,9 @@ async function pressureDeps(root) {
     freeGb: () => freeDiskGb(root),
     inUse: (p) => {
       const rel = path.relative(root, p).split(path.sep);
-      if (rel[0] === '.lanes' && rel[1]) { try { if (wt.laneLive(rel[1], root).live) return true; } catch { return true; } }
+      const laneKey = rel[0] === '.lanes' && rel[1] === 'engine' && rel[2]
+        ? `engine/${rel[2]}` : rel[0] === '.lanes' ? rel[1] : null;
+      if (laneKey) { try { if (wt.laneLive(laneKey, root).live) return true; } catch { return true; } }
       return claimDirs.some((c) => isInside(p, c));
     },
     removeLane: (agent) => wt.removeLaneCopy(agent, { keepBranch: true }),
@@ -262,12 +264,16 @@ export async function janitorPass({ root = studioRoot(), env = process.env, now 
   const freeGbBefore = freeOf();
   const pressure = Number.isFinite(freeGbBefore) && freeGbBefore < fl.floorGb;
   let removed = []; let failed = []; let kinds = {}; let bytes = 0;
-  if (!pressure) {
-    const r = await runJanitor({ root, env, yes: true, auto: true, emit: () => {} });
-    for (const it of r.deleted || []) { removed.push(it); kinds[it.kind] = (kinds[it.kind] || 0) + 1; }
-    bytes = r.freed || 0;
-  } else {
-    ({ removed, failed, kinds, bytes } = await removeUnderPressure({ root, env, now, freeGbBefore, fl, cfg, d, freeOf }));
+  const r = await runJanitor({ root, env, yes: true, auto: true, emit: () => {} });
+  for (const it of r.deleted || []) { removed.push(it); kinds[it.kind] = (kinds[it.kind] || 0) + 1; }
+  bytes = r.freed || 0;
+  const afterRoutine = freeOf();
+  if (pressure && (!Number.isFinite(afterRoutine) || afterRoutine < fl.floorGb)) {
+    const p = await removeUnderPressure({
+      root, env, now, freeGbBefore: afterRoutine ?? freeGbBefore, fl, cfg, d, freeOf,
+    });
+    removed.push(...p.removed); failed.push(...p.failed); bytes += p.bytes;
+    for (const [k, v] of Object.entries(p.kinds)) kinds[k] = (kinds[k] || 0) + v;
   }
   const freeGbAfter = freeOf();
   const record = {

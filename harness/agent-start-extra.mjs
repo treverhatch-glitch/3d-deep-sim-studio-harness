@@ -15,6 +15,7 @@ import { spool } from './stats/spool.mjs';
 import { recordRoleStart } from './role-assembly.mjs';
 import { startRefusal } from './attempts.mjs';
 import { parseNextQueue } from './task.mjs';
+import { taskType } from './done-check.mjs';
 import { rescueOf, rescueModelFor } from './rescue.mjs';
 
 /** Checks the flags of a start or hire (exit 2 on a bad one); with --dry-run prints what would start and exits 0. */
@@ -137,10 +138,15 @@ export function promptCharsOf({ stable, volatile, task, role = null, agent = nul
   const pc = statsPromptChars({ stable, volatile, task, root: REPO_ROOT });
   // W2: the role arm (compact or the legacy shadow), its alias note and its prompt_arms row (harness/role-assembly.mjs).
   let title = '';
+  let type = '';
   try {
     const q = task ? parseNextQueue() : null;
-    title = q ? [...q.inProgress, ...q.backlog].find((t) => t.id === task)?.title || '' : '';
-  } catch { title = ''; }
-  const arm = role ? recordRoleStart({ root: REPO_ROOT, role, agent, task, title, deps: { emit: emitEvent, spool } }) : null;
+    const rec = q ? [...q.inProgress, ...q.backlog].find((t) => t.id === task) : null;
+    title = rec?.title || '';
+    if (rec) type = taskType(rec) || '';
+  } catch { title = ''; type = ''; }
+  const arm = role
+    ? recordRoleStart({ root: REPO_ROOT, role, agent, task, title, type, deps: { emit: emitEvent, spool } })
+    : null;
   return pc && arm ? { ...pc, arm: arm.arm } : pc;
 }

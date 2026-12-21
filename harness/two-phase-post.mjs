@@ -118,6 +118,7 @@ export async function runPost(a) {
   const infraWhy = cls?.infra ? `infrastructure (${cls.cat}): ${firstLine(cls.why)}`.slice(0, 300) : '';
   if (infraWhy) return { status: 'infra', label: 'infrastructure', fail_category: cls.cat, why: infraWhy };
   const v = verdictOf(postText(root, r), postReport(root, engine, r), commit);
+  if (r.status === 'cancelled') return { status: 'cancelled', why: firstLine(r.why) || 'cancelled' };
   if (!['pass', 'red'].includes(r.status)) return { status: 'infra', why: `${r.status}: ${firstLine(r.why)}`.slice(0, 300) };
   if (v.status === 'none' || (v.status === 'green') !== (r.status === 'pass')) {
     const why = v.status === 'none'
@@ -208,6 +209,10 @@ async function verifyRun(c, step, fails) {
     infraRetry, keepBuild: step.k === n });
   c.runs.push({ label, kind, ms: r.ms || 0, stages: r.stages || [] });
   if (r.status === 'red' && step.k === n) c.redTip = r;
+  if (r.status === 'cancelled') {
+    c.open = true;
+    return { done: { go: false, cancelled: true, message: 'two-phase landing: post-land check cancelled' } };
+  }
   if (r.status === 'infra') {
     c.open = true;
     saveState(root, engine, st);

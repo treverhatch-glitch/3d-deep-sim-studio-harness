@@ -16,7 +16,7 @@ This directory implements a **closed-loop verification harness** synthesizing le
 Full-resolution screenshots consume thousands of vision tokens and slow down agent loops. Always follow this order:
 
 1. **Direct Sim State (`window.__sim`)**: Verify `{ seed, tick, hash, entities }` via `qa/browser.adapter.mjs`.
-2. **Accessibility Snapshot (`microsoft/playwright-mcp` / `locator('body').ariaSnapshot()`)**: Inspect the semantic DOM tree in ~150 tokens (`qa/visual-check.mjs`).
+2. **Accessibility Snapshot (`microsoft/playwright-mcp` / `locator('body').ariaSnapshot()`)**: Inspect the semantic DOM tree in ~150 tokens (`npm run play:browser` / `qa/browser-play.mjs`).
 3. **Layout Bounds Check (`mhjabreel/uisentinel`)**: Detect viewport overflow or overlapping HUD panels programmatically.
 4. **Targeted Screenshots**: Capture `.png` screenshots **only** when a layout/visual invariant fails or when recording milestone B-roll for `studio/daily/`.
 
@@ -42,8 +42,8 @@ node qa/selftest.mjs --only <unit ids>
 # Player journeys: play a whole game through public inputs, with a no-input control and a fresh-process reopen (docs/JOURNEYS.md)
 node qa/journey.mjs [--cartridge name]
 
-# Accessibility-first visual check against a local URL
-node qa/visual-check.mjs http://127.0.0.1:5173/?playtest=1
+# Live browser play & shot capture against a local URL
+npm run play:browser -- --url http://127.0.0.1:5173/?playtest=1
 ```
 
 ## Render tasks: visual proof (`npm run visual`)

@@ -13,7 +13,7 @@ import { readJson, writeJson } from './fsafe.mjs';
 import { engineFileOf, git } from './helpers.mjs';
 import { rulesFile, shardKeysAt } from './engine-rules.mjs';
 import { signal as emitSignal } from './signals.mjs';
-import { restartShape, restartReuseOf, computeReusableParts, partReadsOf, notLooseOf, sameButLoose, restartReuseMeta,
+import { restartShape, computeReusableParts, partReadsOf, notLooseOf, sameButLoose, restartReuseMeta,
   modelledSaving } from './restart-reuse.mjs';
 
 export const batchesFile = engineFileOf('restart-batches.json');
@@ -95,7 +95,10 @@ export function carryGreens(root, engine, { carry = [], parent, now = Date.now()
   const j = readJson(rulesFile(root, engine), {}) || {};
   j.parts = j.parts && typeof j.parts === 'object' ? j.parts : {};
   const at = new Date(now).toISOString();
-  for (const c of carry) { delete j.parts[c.key]; j.parts[c.key] = { ...c.rec, at, train: `${parent}-carried`, carried: parent }; }
+  for (const c of carry) {
+    delete j.parts[c.key];
+    j.parts[c.key] = { ...c.rec, at: c.rec.at || at, train: `${parent}-carried`, carried: parent };
+  }
   const keys = Object.keys(j.parts);
   for (const k of keys.slice(0, Math.max(0, keys.length - PART_KEEP))) delete j.parts[k];
   writeJson(rulesFile(root, engine), j);

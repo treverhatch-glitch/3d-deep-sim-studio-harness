@@ -21,6 +21,8 @@ import { JOB_KINDS } from './heavy-budget.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs';
+import { stripCs } from './cs-strip.mjs';
+export { stripCs };
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './unity-graphics.mjs';
 export { GRAPHICS_CATEGORIES, graphicsCategory, headlessCategory, mergeSplitHalves, graphicsSplitHint, judgeFailures } from './unity-graphics.mjs';
 import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn, wholeMs } from './helpers.mjs';
@@ -57,23 +59,6 @@ export const SIM_BANNED = [
   { re: /\bTask\s*\.\s*(?:Run|Delay)\b|\bnew\s+Thread\s*\(|\bThreadPool\b|\bParallel\s*\./, why: 'threads or tasks (the order of a step must not depend on scheduling)' },
   { re: /\bFile\s*\.|\bDirectory\s*\.|\bHttpClient\b|\bWebRequest\b/, why: 'files or the network' },
 ];
-
-export function stripCs(src) {
-  let out = '';
-  let i = 0;
-  const n = src.length;
-  while (i < n) {
-    const c = src[i];
-    const d = src[i + 1];
-    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
-    if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ' '; i++; } i += 2; continue; }
-    if (c === '@' && d === '"') { i += 2; while (i < n && !(src[i] === '"' && src[i + 1] !== '"')) { if (src[i] === '"') i++; out += src[i] === '\n' ? '\n' : ' '; i++; } i++; out += '""'; continue; }
-    if (c === '"' || c === "'") { const q = c; i++; while (i < n && src[i] !== q && src[i] !== '\n') { if (src[i] === '\\') i++; i++; } i++; out += `${q}${q}`; continue; }
-    out += c;
-    i++;
-  }
-  return out;
-}
 
 function csFiles(dir) {
   const out = [];

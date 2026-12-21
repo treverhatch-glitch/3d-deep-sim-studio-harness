@@ -23,7 +23,8 @@ async function main() {
     const gitStatus = await runCommand('git', ['status', '--porcelain'], 1500);
     if (gitStatus.code !== 0) process.exit(0);
 
-    const changedFiles = gitStatus.stdout.trim().split('\n').map(line => line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')).filter(Boolean);
+    const changedFiles = gitStatus.stdout.replace(/\r\n/g, '\n').trimEnd().split('\n').filter(Boolean)
+      .map(line => line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')).filter(Boolean);
     const hasUnsafeChanges = changedFiles.some(file => !ALLOWED_CHANGE_PREFIXES.some(prefix => file.startsWith(prefix)));
 
     if (!hasUnsafeChanges) process.exit(0);

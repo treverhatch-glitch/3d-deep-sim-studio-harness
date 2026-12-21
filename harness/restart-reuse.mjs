@@ -13,9 +13,6 @@ export const KINDS = Object.freeze(['rules', 'land', 'play']);
 export const MODEL_LABEL = 'modelled from recorded part times';
 const HEX = /^[0-9a-f]{7,64}$/i;
 
-/** engines.<x>.restartReuse: on unless false. */
-export const restartReuseOf = (cfg = {}) => cfg?.restartReuse !== false;
-
 const laneList = (x) => (Array.isArray(x?.lanes) ? x.lanes : []).map((l) => ({ task: String(l?.task || ''), head: String(l?.head || '') }));
 const byKind = (f) => Object.fromEntries(KINDS.map((k) => [k, f(k)]));
 

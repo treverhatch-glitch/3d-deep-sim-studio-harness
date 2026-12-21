@@ -17,7 +17,7 @@ export const builderCount = (workers) => (Array.isArray(workers) ? workers : [])
 /** The line status ({ running, target, text, ... } or null) with `running` at least `n`; its "<a> of <b>" text follows. */
 export function withAllBuilders(line, n) {
   if (!line || !Number.isFinite(line.running) || n <= line.running) return line;
-  const text = typeof line.text === 'string' ? line.text.replace(`${line.running} of `, `${n} of `) : line.text;
+  const text = typeof line.text === 'string' ? line.text.replace(new RegExp(`\\b${line.running} of `), `${n} of `) : line.text;
   return { ...line, running: n, text, handStarted: n - line.running };
 }
 

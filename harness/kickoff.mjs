@@ -26,6 +26,8 @@ import { roleCardLine } from './role-assembly.mjs';
 import { latestFacts } from './handback-facts.mjs';
 import { pendingReds, seenLinesFor } from './error-memory.mjs';
 import { nativeBrief } from './native.mjs';
+import { parseNextQueue } from './task.mjs';
+import { taskType } from './done-check.mjs';
 const NATIVE_ROLES = new Set(['producer', 'director', 'builder', 'engine-porter', 'line-producer']);
 
 /**
@@ -112,11 +114,12 @@ export function kickoffParts(opts, { named = false } = {}) {
   }
   // How long the verify takes here, so nobody sends it to the background and ends the session under it.
   // It changes with every full verify, so it goes in the volatile part, never mid-prefix.
-  let volatile = roleCardLine({ root: REPO_ROOT, role: opts.role, task: opts.task || null }); // W2: canonical role + packs
+  const type = opts.type || boardTaskType(opts.task);
+  let volatile = roleCardLine({ root: REPO_ROOT, role: opts.role, task: opts.task || null, type }); // W2: canonical role + packs
   try {
     const last = JSON.parse(fs.readFileSync(path.join(STUDIO_STATE_DIR, 'gates-last-full.json'), 'utf8'));
     const min = Math.ceil((last.rows || []).reduce((n, r) => n + (Number(r.ms) || 0), 0) / 60000);
-    if (min) volatile = `Run \`npm run verify\` in the foreground: your session ends when you stop, and the task goes back to the queue; the last full verify here took about ${min} min.\n`;
+    if (min) volatile += `Run \`npm run verify\` in the foreground: your session ends when you stop, and the task goes back to the queue; the last full verify here took about ${min} min.\n`;
   } catch {}
   // 2.61 (the learning edge): the roles that plan and cut work start with the constraints from past failures. They
   // change as failures happen, so they go in the volatile part, never in the cached prefix.
@@ -140,6 +143,15 @@ export function kickoffParts(opts, { named = false } = {}) {
     try { for (const l of seenBeforeFor(opts.task)) volatile += `${opts.task}'s failure was ${l}\n`; } catch {}
   }
   return { stable: text, volatile };
+}
+
+function boardTaskType(task) {
+  if (!task) return '';
+  try {
+    const q = parseNextQueue();
+    const rec = [...q.inProgress, ...q.backlog].find((t) => t.id === task);
+    return rec ? taskType(rec) || '' : '';
+  } catch { return ''; }
 }
 
 /** 2.72.0 (c): "seen before" lines for a task's red signatures: [sig …] in its newest hand-back facts, and pending reds. */

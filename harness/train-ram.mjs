@@ -10,7 +10,9 @@ import { readJson } from './fsafe.mjs';
 import { liveAs } from './proc-identity.mjs';
 
 /** The train stages (unity-train.mjs update({ stage })) in which the land's RAM is held. */
-export const RAM_STAGES = ['compile', 'land', 'full rules run', 'deciding', 'overseer window', 'waiting'];
+export const RAM_STAGES = [
+  'compile', 'land', 'full rules run', 'post-land', 'playthrough', 'deciding', 'overseer window', 'waiting',
+];
 export const trainLockFile = (root, engine) => path.join(root, '.studio', 'locks', `${engine}-train.lock`);
 
 /** A train lock's record: { live, stage, holds }. A lock older than 1440 min is not live. */
