@@ -19,6 +19,7 @@ import { openStatsReader } from './stats/read-sync.mjs';
 import { MISSING, bucketKey, pickModel, readModelScores } from './model-score.mjs';
 import { routingPolicy } from './routing.mjs';
 import { readPolicy } from './policy-rules.mjs';
+import { resolvePacing } from './pacing-mode.mjs';
 
 export const SOFT_CAP_RATIO = 0.8;
 export const ALERT = 'budget_breaker';
@@ -34,7 +35,8 @@ export function breakerConfig(game = {}) {
   const caps = { hourlyUsdCap: pos(b.hourlyUsdCap), dailyUsdCap: pos(b.dailyUsdCap), hourlyTokenCap: pos(b.hourlyTokenCap),
     dailyTokenCap: pos(b.dailyTokenCap) };
   const soft = Number(b.softCapRatio);
-  return { on: b.breaker !== false, capped: Object.values(caps).some((c) => c > 0), ...caps,
+  const pacingMode = b.pacingMode === 'enforced' ? 'enforced' : b.pacingMode === 'advisory' ? 'advisory' : null;
+  return { on: b.breaker !== false, capped: Object.values(caps).some((c) => c > 0), ...caps, pacingMode,
     softCapRatio: Number.isFinite(soft) && soft > 0 && soft < 1 ? soft : SOFT_CAP_RATIO,
     criticalRoles: (Array.isArray(b.criticalRoles) ? b.criticalRoles : []).map((r) => String(r).toLowerCase()) };
 }
@@ -56,7 +58,7 @@ function resumeAtOf(entries, { window, kind, cap, now }) {
  * A sum of null is unknown (no cost row): it is never read as zero. alerted: this breach already has its alert.
  */
 export function evalSpendBreaker({ spend1hUsd = null, spend24hUsd = null, tokens1h = null, tokens24h = null, cfg = {},
-  alerted = false, now = Date.now(), entries = [] } = {}) {
+  alerted = false, now = Date.now(), entries = [], source = undefined, lastSyncedAt = null } = {}) {
   const c = cfg.capped === undefined ? breakerConfig({ budget: cfg }) : cfg;
   const none = { emitAlert: false, window: null, resumeAt: null };
   if (c.on === false) return { action: 'normal', reason: 'off (budget.breaker: false)', ...none };
@@ -69,9 +71,19 @@ export function evalSpendBreaker({ spend1hUsd = null, spend24hUsd = null, tokens
   const ratio = Number(spent) / cap;
   const what = `${window} ${kind === 'usd' ? `$${Math.round(spent * 100) / 100} of $${cap}` : `${spent} of ${cap} tokens`}`;
   const gap = known.length < all.length ? `; ${MISSING} for ${all.length - known.length} capped window(s)` : '';
+  const pacing = (c.pacingMode || source !== undefined)
+    ? resolvePacing({ configuredMode: c.pacingMode || 'advisory', source: source || 'heuristic', lastSyncedAt, now })
+    : null;
   if (ratio >= 1) {
+    if (pacing && pacing.mode !== 'enforced') {
+      const note = pacing.alert ? ` [${pacing.alert}]` : '';
+      return {
+        action: 'advisory', emitAlert: pacing.degraded, reason: `advisory only: ${what} (${pct(ratio)})${gap}${note}`,
+        window, kind, resumeAt: null, pacing,
+      };
+    }
     return { action: 'pause', emitAlert: !alerted, reason: `hard cap: ${what} (${pct(ratio)})${gap}`, window, kind,
-      resumeAt: resumeAtOf(entries, { window, kind, cap, now }) };
+      resumeAt: resumeAtOf(entries, { window, kind, cap, now }), ...(pacing ? { pacing } : {}) };
   }
   if (ratio >= c.softCapRatio) {
     return { action: 'downgrade_cheapest', emitAlert: false, reason: `soft cap: ${what} (${pct(ratio)})${gap}`, window, kind,

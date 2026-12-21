@@ -19,6 +19,7 @@ import { launchGuardNow } from './stage-reserve.mjs';
 import { diskFloorGuard } from './machine-headroom.mjs';
 import { queuedRefusal } from './dispatch-guard.mjs';
 import { preflightMainTip } from './train-invariants.mjs';
+import { resolvePacing } from './pacing-mode.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
 export const WINDDOWN_DEFAULT_PCT = 90;
@@ -69,20 +70,37 @@ export function startGate({
     }
   }
   const t = baseTool(tool);
+  const pacingWarnings = [];
   if (t) {
+    const row = (st || []).find((x) => x.tool === t) || null;
     const pct = pctOf(st, t);
     const line = gatePct(env);
+    // NGS-11 (INV-11.1/11.2): rows carrying provenance/mode only block in enforced mode with fresh verified_api;
+    // advisory (or degraded enforced) logs a pacing warning without holding builders at 0/6.
+    const paced = row && (row.source !== undefined || row.mode !== undefined)
+      ? resolvePacing({
+        root, configuredMode: row.configuredMode || row.mode, source: row.source || 'heuristic',
+        lastSyncedAt: row.lastSyncedAt || null, now,
+      }) : null;
+    const advisoryOnly = Boolean(paced && paced.mode !== 'enforced');
     if (pct !== null && pct >= 100) {
-      if (!(byHand && overBudget && String(why).trim())) {
+      if (advisoryOnly) {
+        pacingWarnings.push(`${t} at ${Math.round(pct)}% (${paced.source}, mode=advisory${paced.alert ? `; ${paced.alert}` : ''})`);
+      } else if (!(byHand && overBudget && String(why).trim())) {
         const hint = byHand ? ' (a start by hand needs --over-budget --why "<text>")' : '';
         reasons.push(`${t} is at ${Math.round(pct)}% of its weekly budget${hint}`);
       }
     } else if (!byHand && pct !== null && line !== null && pct >= line) {
-      reasons.push(`${t} is at ${Math.round(pct)}% of its week, at or over the wind-down line of ${line}% (STUDIO_USAGE_WINDDOWN_PCT)`);
+      if (advisoryOnly) {
+        pacingWarnings.push(`${t} at ${Math.round(pct)}% (${paced.source}, mode=advisory${paced.alert ? `; ${paced.alert}` : ''})`);
+      } else {
+        reasons.push(`${t} is at ${Math.round(pct)}% of its week, at or over the wind-down line of ${line}% (STUDIO_USAGE_WINDDOWN_PCT)`);
+      }
     }
     const out = d.exhaustedUntil(t, now) || (tool !== t ? d.exhaustedUntil(tool, now) : null);
     if (out) reasons.push(`${t} is marked out of quota until ${out}`);
   }
+  if (pacingWarnings.length) extra.pacingWarnings = pacingWarnings;
   const allow = reasons.length === 0;
   if (allow && byHand && overBudget && t && (pctOf(st, t) ?? 0) >= 100) {
     emitEvent({

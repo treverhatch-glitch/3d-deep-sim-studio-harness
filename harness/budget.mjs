@@ -21,6 +21,7 @@ import { cacheReadWeight, weightedTokens } from './token-weight.mjs';
 import { cutFor } from './spend-budget.mjs';
 import { flagOf, isOff } from './helpers.mjs';
 import { readJson } from './fsafe.mjs';
+import { decorateBudgetRow } from './pacing-mode.mjs';
 
 export const BUDGET_FILE = path.join(REPO_ROOT, 'studio', 'budget.json');
 export const QUOTA_FILE = path.join(STUDIO_STATE_DIR, 'tool-quota.json');
@@ -467,7 +468,7 @@ export function budgetStatus(now = Date.now(), events = readRecentEvents(50000))
     const cache = cacheSince(tool, start, events);
     const w = cacheReadWeight();
     const when = out ? (Date.parse(out) - now > 20 * 3600000 ? `${out.slice(5, 10)} ${out.slice(11, 16)} UTC` : `${out.slice(11, 16)} UTC`) : '';
-    return { tool, used, recent, weekly, pct, targetPct, verdict, cacheRead: cache.cacheRead, cacheWeight: w, models: cache.models, exhaustedUntil: out, quotaLine: mark?.line || mark?.why || null, resets: new Date(start + 7 * 86400000).toISOString(), text: `${tool}${cache.models.length ? ` (${cache.models.join(', ')})` : ''}: ${recent.toLocaleString()} tokens in the last 5 h, ${used.toLocaleString()} this week, cache reads counted at ${w}x (${cache.cacheRead.toLocaleString()} read)${weekly ? ` (${Math.round(pct * 100)}% of ${weekly.toLocaleString()}; target ${Math.round(targetPct * 100)}% by now: ${verdict === 'under' ? 'under, start more lanes' : verdict === 'over' ? 'over, slow down' : 'on track'})` : ' (set --weekly to pace)'}${out ? `; out of quota until ${when}${mark?.used ? ` (it stopped at ${mark.used.last5h.toLocaleString()} counted tokens in the last 5 h${mark.used.models?.length ? `, ${mark.used.models.join(', ')}` : ''})` : ''}${mark?.resetKnown === false ? ` (the provider gave no reset time: ${mark.window || 'the 5-hour window'})` : ''}. The provider said: "${(mark?.line || mark?.why || '').slice(0, 160)}". Wrong? npm run budget -- probe ${tool}` : ''}` };
+    return decorateBudgetRow({ tool, used, recent, weekly, pct, targetPct, verdict, cacheRead: cache.cacheRead, cacheWeight: w, models: cache.models, exhaustedUntil: out, quotaLine: mark?.line || mark?.why || null, resets: new Date(start + 7 * 86400000).toISOString(), text: `${tool}${cache.models.length ? ` (${cache.models.join(', ')})` : ''}: ${recent.toLocaleString()} tokens in the last 5 h, ${used.toLocaleString()} this week, cache reads counted at ${w}x (${cache.cacheRead.toLocaleString()} read)${weekly ? ` (${Math.round(pct * 100)}% of ${weekly.toLocaleString()}; target ${Math.round(targetPct * 100)}% by now: ${verdict === 'under' ? 'under, start more lanes' : verdict === 'over' ? 'over, slow down' : 'on track'})` : ' (set --weekly to pace)'}${out ? `; out of quota until ${when}${mark?.used ? ` (it stopped at ${mark.used.last5h.toLocaleString()} counted tokens in the last 5 h${mark.used.models?.length ? `, ${mark.used.models.join(', ')}` : ''})` : ''}${mark?.resetKnown === false ? ` (the provider gave no reset time: ${mark.window || 'the 5-hour window'})` : ''}. The provider said: "${(mark?.line || mark?.why || '').slice(0, 160)}". Wrong? npm run budget -- probe ${tool}` : ''}` }, { root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, now, events });
   });
 }
 
@@ -549,6 +550,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   console.log(st.length ? st.map((s) => s.text).join('\n') : 'No tool has reported usage yet. Agents started with npm run agent or npm run studio:start report it.');
   console.log(quotaLine() || 'Quota: no tool is marked out and none is suspected.');
   console.log(`Order when a tool runs out: ${(readBudget().order || []).join(' → ')}`);
-  // Spend in dollars per tool and key (Vertex's live usage log too), and each spend budget (none by default).
   try { const sb = await import('./spend-budget.mjs'); await sb.spendPass(); for (const l of await sb.spendLines()) console.log(l); } catch (e) { console.log(`Spend: couldn't be read (${e.message})`); }
 })().catch((e) => { console.error(e?.stack || String(e)); process.exit(1); });

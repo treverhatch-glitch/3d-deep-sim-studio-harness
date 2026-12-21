@@ -16,6 +16,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './even
 import { agentEnv, keymapFor } from './agent-env.mjs';
 import { readUsage } from './vertex.mjs';
 import { queueNotice } from './comm-notice.mjs';
+import { provenanceTag, readVerifiedFeed, resolvePacing } from './pacing-mode.mjs';
 
 export const PAGE_AT = 0.75;
 const NAME = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/;
@@ -236,6 +237,14 @@ export function spendLines({ events = null } = {}) {
   if (tools.size) L.push(`Dollars at API prices by tool (reported or estimated per session; a plan isn't billed this): ${[...tools].map(([t, d]) => `${t} ${usd2(d)}`).join(', ')}.`);
   const rows = budgetRows({ events: ev, usage: us });
   if (!rows.length) L.push('Spend budgets: none (spend is measured only). Set one: npm run budget -- set <tool or key name> <usd> --by <who> --why "<the owner\'s order>".');
-  for (const r of rows) L.push(`Spend budget ${r.name}: ${usd2(r.spent)} of ${usd2(r.usd)} (${Math.round(r.pct * 100)}%) ${r.since ? `since ${r.since.slice(0, 16)}` : 'all time'}${r.cut ? `; CUT at ${r.cut.at.slice(0, 16)}: new sessions refused until raised or resumed` : r.pct >= PAGE_AT ? '; past 75%' : ''}.`);
+  for (const r of rows) {
+    const feed = readVerifiedFeed(STUDIO_STATE_DIR, r.name);
+    const p = resolvePacing({ root: REPO_ROOT, source: feed?.source || 'heuristic', lastSyncedAt: feed?.lastSyncedAt || null });
+    const pctText = `${Math.round(r.pct * 100)}% ${provenanceTag(p)}`;
+    const status = r.cut ? `; CUT at ${r.cut.at.slice(0, 16)}: new sessions refused until raised or resumed`
+      : r.pct >= PAGE_AT ? '; past 75%' : '';
+    const since = r.since ? `since ${r.since.slice(0, 16)}` : 'all time';
+    L.push(`Spend budget ${r.name}: ${usd2(r.spent)} of ${usd2(r.usd)} (${pctText}) ${since}${status}.`);
+  }
   return L;
 }
