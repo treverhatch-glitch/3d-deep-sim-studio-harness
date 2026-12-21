@@ -21,6 +21,7 @@ import { readJson } from './fsafe.mjs';
 import { flagOf, quoteArg as q, isOff, sha256File as sha, slashRel as slash, wholeMs } from './helpers.mjs';
 import { assetKills } from './asset-shape.mjs';
 import { assetBudgets, budgetConfig } from './asset-budgets.mjs';
+import { parseImageSize } from './image-size.mjs';
 
 export const MODEL_EXT = ['.glb', '.gltf', '.fbx', '.obj', '.blend', '.dae', '.usd', '.usdz'];
 export const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.tga', '.ktx2', '.exr', '.hdr'];
@@ -88,24 +89,8 @@ export const underPaths = (rel, paths) => paths.some((p) => rel === p || rel.sta
 
 // ---------- images ----------
 
-/** { format, w, h } from a PNG or JPEG's first bytes, or null (another format, or not an image). */
-export function imageSize(buf) {
-  if (!buf || buf.length < 24) return null;
-  if (buf[0] === 0x89 && buf.toString('latin1', 1, 4) === 'PNG' && buf.toString('latin1', 12, 16) === 'IHDR') return { format: 'png', w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
-  if (buf[0] === 0xff && buf[1] === 0xd8) {
-    let i = 2;
-    while (i + 9 < buf.length) {
-      if (buf[i] !== 0xff) { i++; continue; }
-      const m = buf[i + 1];
-      if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7) || m === 0xff) { i += m === 0xff ? 1 : 2; continue; }
-      const len = buf.readUInt16BE(i + 2);
-      if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { format: 'jpeg', w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5) };
-      i += 2 + len;
-    }
-    return null;
-  }
-  return null;
-}
+/** { format, w, h, gpu?, raw? } from an image header (PNG, JPEG, WebP, TGA, KTX2, EXR, HDR), or null. */
+export const imageSize = (buf, hint = '') => parseImageSize(buf, hint);
 
 // ---------- glTF ----------
 
@@ -399,7 +384,7 @@ export async function runAssetGate({ root = REPO_ROOT, files = null, task = null
     // textures
     const tb = assetBudgets(abs, ext, cfg, rel); for (const f of tb.failures) fail(f.check, rel, f.why);
     if (IMAGE_EXT.includes(ext)) {
-      const s = imageSize(fs.readFileSync(abs));
+      const s = imageSize(fs.readFileSync(abs), rel);
       if (s && Math.max(s.w, s.h) > cfg.textureMaxPx) fail('texture', rel, `${s.w}x${s.h} is over the texture budget (${cfg.textureMaxPx} px on the longest side)`);
     }
     // models

@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from '../harness/event.mjs';
 import { loadCartridge, runScenario } from '../harness/cartridge.mjs';
 import { dotnetBin, runSim, simPurity } from '../harness/unity.mjs';
+import { checkUnityManifestAndColorSpace } from '../harness/unity-craft.mjs';
 import { BRIDGE_FILES, bridgeProblems, gameNames } from './unity-bridge-check.mjs';
 
 // The playthrough bridge needs no .NET: it is checked as text here and compiled by the online Unity job.
@@ -26,6 +27,11 @@ for (const p of bridge) console.error(`[unity-template] FAIL bridge: ${p}`);
 if (bridge.length) process.exit(1);
 console.log(`[unity-template] bridge: ${BRIDGE_FILES.length} files, the wire's commands, the blue refusal and the Play Mode tests`
   + ' are in place');
+
+const craft = checkUnityManifestAndColorSpace(path.join(REPO_ROOT, 'engine', '_unity'));
+for (const p of craft.problems) console.error(`[unity-template] FAIL craft: ${p}`);
+if (!craft.ok) process.exit(1);
+console.log(`[unity-template] craft: pipeline=${craft.pipeline}, colorSpace=${craft.colorSpace}`);
 
 const has = spawnSync(dotnetBin(), ['--version'], { windowsHide: true, encoding: 'utf8' }).status === 0;
 if (!has) {

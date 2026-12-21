@@ -9,3 +9,4 @@ PlayerSettings:
   defaultScreenHeight: 720
   runInBackground: 1
   activeInputHandler: 1
+  m_ActiveColorSpace: 1

@@ -265,14 +265,37 @@ function dataMapProblems(rel, json, imgs, dm) {
   return out;
 }
 
+function looseImageProblems(abs, rel, c) {
+  let bytes;
+  let stored = 0;
+  try {
+    stored = fs.statSync(abs).size;
+    bytes = readBytes(abs, 0, HEAD_BYTES);
+  } catch { return []; }
+  const h = headerInfo(bytes, abs);
+  if (!h) return [];
+  const gpu = Boolean(h.gpu);
+  const raw = Boolean(h.raw) || (h.format === 'hdr' && stored >= h.w * h.h * 3);
+  const decoded = gpu ? stored : h.w * h.h * 4 * (4 / 3);
+  const img = { i: 0, name: path.basename(abs), format: h.format, w: h.w, h: h.h, stored, embedded: false, gpu, raw, decoded, file: abs };
+  const probs = weightProblems(rel, [img], c);
+  const maxPx = Number(c.maxImagePx) > 0 ? Number(c.maxImagePx) : 0;
+  if (maxPx && Math.max(h.w, h.h) > maxPx) probs.push(`${rel}: image ${describe(img)} exceeds maxImagePx (${maxPx} px)`);
+  const maxMb = Number(c.maxTotalMb) > 0 ? Number(c.maxTotalMb) : 0;
+  if (maxMb && stored > maxMb * MB) probs.push(`${rel}: image ${describe(img)} exceeds maxTotalMb (${maxMb} MB)`);
+  return probs;
+}
+
 /** The budget problems of one file: { failures: [{ check, why }], big }. `big` = too large to read whole. */
 export function assetBudgets(abs, ext, cfg, rel) {
   const c = { ...budgetConfig(null), ...cfg };
   const out = { failures: [], big: false };
   const add = (list) => out.failures.push(...list.map((why) => ({ check: 'texture', why })));
   if (ext !== '.glb' && ext !== '.gltf') {
-    const p = c.dataMaps !== false && IMAGE_FILE.test(abs) ? settingsProblem(abs, rel, c.dataMaps, false) : null;
-    if (p) add([p]);
+    if (IMAGE_FILE.test(abs)) {
+      if (c.dataMaps !== false) { const p = settingsProblem(abs, rel, c.dataMaps, false); if (p) add([p]); }
+      if (c.textureBudgets !== false) add(looseImageProblems(abs, rel, c));
+    }
     return out;
   }
   let head;
