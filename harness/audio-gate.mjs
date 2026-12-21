@@ -112,7 +112,10 @@ export function checkFile(root, rel, cfg, { env = process.env, category = null }
   const loop = isLoop(rel, cfg);
   const base = { file: rel, category: cat.name, loop };
   const r = readSound(path.join(root, rel), cfg, env);
-  if (!r.ok && r.notJudged) return { ...base, verdict: 'not judged', fails: [], warnings: [{ check: 'not-judged', why: r.why }] };
+  if (!r.ok && r.notJudged) {
+    if (cfg.strict) return { ...base, verdict: 'fail', fails: [{ check: 'not-judged', why: r.why }], warnings: [] };
+    return { ...base, verdict: 'not judged', fails: [], warnings: [{ check: 'not-judged', why: r.why }] };
+  }
   if (!r.ok) return { ...base, verdict: 'fail', fails: [{ check: 'unreadable', why: r.why }], warnings: [] };
   const numbers = measureSound(r.sound, { loop, silenceDb: cfg.silenceDb });
   return { ...base, decodedBy: r.decodedBy, numbers, ...judge(rel, numbers, cfg, cat), sound: r.sound };

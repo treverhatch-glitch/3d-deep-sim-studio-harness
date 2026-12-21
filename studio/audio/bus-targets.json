@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "mixer": "Assets/Audio/StudioMasterMixer.mixer",
+  "voiceBudget": 32,
+  "truePeakMaxDb": -1.0,
+  "modelJudge": "final-only",
+  "buses": {
+    "Master": { "param": "MasterVolume", "targetLufs": -18.0, "toleranceLu": 4.0 },
+    "Music": { "param": "MusicVolume", "targetLufs": -23.0, "toleranceLu": 2.0 },
+    "SFX": { "param": "SFXVolume", "targetLufs": -18.0, "toleranceLu": 2.0 },
+    "Ambience": { "param": "AmbienceVolume", "targetLufs": -23.0, "toleranceLu": 3.0 },
+    "VoicePA": { "param": "VoicePAVolume", "targetLufs": -18.0, "toleranceLu": 2.0 },
+    "UI": { "param": "UIVolume", "targetLufs": -20.0, "toleranceLu": 3.0 }
+  },
+  "snapshots": {
+    "Default": { "description": "Normal active gameplay mix" },
+    "Duck": { "musicDropMinDb": 4.0, "description": "Music ducked -6 dB under VoicePA/events" },
+    "Paused": { "gameplayDropMinDb": 12.0, "description": "Gameplay SFX/Ambience attenuated while paused" },
+    "Interior": { "ambienceDropMinDb": 4.0, "description": "Exterior ambience attenuated indoors" }
+  }
+}

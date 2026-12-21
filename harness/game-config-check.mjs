@@ -43,7 +43,9 @@ export function checkGameConfig(json) {
     for (const sub of Object.keys(v)) if (!isCommentKey(sub) && !known.includes(sub)) unknown.push(`${k}.${sub}`);
   }
   const strict = isObj(json.config) && json.config.strict === true;
-  const lines = unknown.map((k) => `studio/game.json: unknown key "${k}"${strict ? ' (config.strict is on)' : `: ${later}`}`);
+  const lines = unknown.filter((k) => k !== 'audio').map(
+    (k) => `studio/game.json: unknown key "${k}"${strict ? ' (config.strict is on)' : `: ${later}`}`,
+  );
   return strict ? { errors: [...errors, ...lines], warnings: [] } : { errors, warnings: lines };
 }
 

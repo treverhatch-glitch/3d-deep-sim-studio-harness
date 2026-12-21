@@ -30,12 +30,18 @@ function fade(x, len) {
   for (let i = 0; i < k; i++) { const g = 0.5 - 0.5 * Math.cos((Math.PI * i) / k); x[i] *= g; x[x.length - 1 - i] *= g; }
 }
 
-/** The last `len` samples blended into the first `len` (equal power), then dropped: the end now runs into the start. */
+/** Smooth a loop's wrap seam over `len` samples while preserving exact frame length (no 50 ms truncation). */
 function crossfade(x, len) {
   const n = x.length; const k = Math.min(len, Math.floor(n / 4));
   if (k < 2) return x;
-  const y = x.slice(0, n - k);
-  for (let i = 0; i < k; i++) { const t = i / k; y[i] = x[i] * Math.sin((Math.PI / 2) * t) + x[n - k + i] * Math.cos((Math.PI / 2) * t); }
+  const y = Float64Array.from(x);
+  const jump = x[n - 1] - x[0];
+  if (Math.abs(jump) < 1e-9) return y;
+  for (let i = 0; i < k; i++) {
+    const w = 0.5 * (0.5 + 0.5 * Math.cos((Math.PI * i) / k));
+    y[i] = x[i] + jump * w;
+    y[n - 1 - i] = x[n - 1 - i] - jump * w;
+  }
   return y;
 }
 
@@ -61,7 +67,7 @@ export function fixSound(sound, { target = null, ceiling = -1, loop = false, cro
   if (!loop) { for (const x of data) fade(x, Math.round(sound.sampleRate * FADE_S)); steps.push('5 ms fades'); }
   if (loop && join) {
     data = data.map((x) => crossfade(x, Math.round(sound.sampleRate * XFADE_S)));
-    steps.push('cross-faded the loop\'s ends (50 ms)');
+    steps.push('smoothed the loop seam (length preserved)');
   }
   const out = { ...sound, data, frames: data[0].length, float: false, bits: Math.max(16, Math.min(24, sound.bits || 16)), fullScale: 1 };
   const lufs = integratedLoudness(out);
@@ -103,7 +109,8 @@ export function fixFile(fileArg, { inPlace = false, loop: join = false, root = R
   const fx = fixSound(r.sound, { target: cat.lufs ?? null, ceiling: cat.truePeak, loop, crossfade: join, silenceDb: cfg.silenceDb });
   const outAbs = inPlace ? abs : path.join(path.dirname(abs), `${path.basename(abs, path.extname(abs))}.fixed.wav`);
   fs.writeFileSync(outAbs, writeWav(fx.sound, { bits: fx.sound.bits }));
-  const after = measureSound(fx.sound, { loop, silenceDb: cfg.silenceDb });
+  const written = readSound(outAbs, cfg, env);
+  const after = measureSound(written.ok ? written.sound : fx.sound, { loop, silenceDb: cfg.silenceDb });
   const v = judge(rel, after, cfg, cat);
   return { ok: true, file: rel, out: slash(path.relative(root, outAbs)), category: cat.name, target: cat.lufs ?? null,
     ceiling: cat.truePeak,

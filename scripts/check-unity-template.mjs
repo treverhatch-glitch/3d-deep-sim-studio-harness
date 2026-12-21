@@ -83,6 +83,10 @@ fs.rmSync(broken, { recursive: true, force: true });
   fs.rmSync(copy, { recursive: true, force: true });
 }
 
+const mfAudio = fs.readFileSync(path.join(REPO_ROOT, 'engine', '_unity', 'Packages', 'manifest.json'), 'utf8');
+if (!mfAudio.includes('"com.unity.modules.audio"')) {
+  problems.push('Packages/manifest.json lacks com.unity.modules.audio (AudioMixer/AudioSource require it)');
+}
 for (const p of problems) console.error(`[unity-template] FAIL ${p}`);
 if (problems.length) process.exit(1);
 console.log('[unity-template] PASS');

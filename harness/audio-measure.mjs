@@ -44,7 +44,12 @@ function filterChain(x, stages) {
   return y;
 }
 
-const weightsOf = (n) => (n === 6 ? [1, 1, 1, 0, 1.41, 1.41] : n === 5 ? [1, 1, 1, 1.41, 1.41] : Array(n).fill(1));
+const weightsOf = (n) => {
+  if (n >= 8) return [1, 1, 1, 0, 1.41, 1.41, 1.41, 1.41, ...Array(n - 8).fill(1)];
+  if (n === 6) return [1, 1, 1, 0, 1.41, 1.41];
+  if (n === 5) return [1, 1, 1, 1.41, 1.41];
+  return Array(n).fill(1);
+};
 const blockLoudness = (z) => -0.691 + 10 * Math.log10(z);
 
 /**
@@ -106,8 +111,7 @@ export function truePeakOf(x) {
   for (let i = 0; i < x.length; i++) {
     const a = Math.abs(x[i]);
     if (a > peak) peak = a;
-    if (a < peak / 2 && Math.abs(x[i + 1] ?? 0) < peak / 2) continue;
-    // Between x[i] and x[i+1]: taps x[i-15] .. x[i+16].
+    // Between x[i] and x[i+1]: evaluate all 4x polyphase sinc taps x[i-15] .. x[i+16] without lossy skip.
     for (const h of PHASES) {
       let acc = 0;
       for (let k = 0; k < h.length; k++) { const j = i - TAPS + 1 + k; if (j >= 0 && j < x.length) acc += h[k] * x[j]; }
