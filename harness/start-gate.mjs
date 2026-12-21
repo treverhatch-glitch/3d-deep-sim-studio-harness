@@ -18,6 +18,7 @@ import { breakerVerdict } from './spend-breaker.mjs';
 import { launchGuardNow } from './stage-reserve.mjs';
 import { diskFloorGuard } from './machine-headroom.mjs';
 import { queuedRefusal } from './dispatch-guard.mjs';
+import { preflightMainTip } from './train-invariants.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
 export const WINDDOWN_DEFAULT_PCT = 90;
@@ -47,6 +48,10 @@ export function startGate({
   try { br = d.spendBreaker({ task, role, byHand, now }); } catch { br = null; /* a breaker that cannot read lets starts by */ }
   if (br?.deny) reasons.push(`the spend breaker is paused (${br.reason}): only critical work starts until the window clears`);
   const extra = { ...(br?.model ? { model: br.model } : {}), ...(br && br.action !== 'normal' ? { breaker: br } : {}) };
+  if (task && typeof task === 'object' && Array.isArray(task.failingTests) && task.failingTests.length) {
+    const pf = d.preflightMainTip || preflightMainTip;
+    extra.preflight = pf({ root, tests: task.failingTests, cache: task.preflightCache, runTest: task.runMainTipTest });
+  }
   // A task queued for or riding in a train is refused, by hand too, unless the train handed it back (dispatch-guard.mjs).
   const queued = task ? (d.queuedRefusal || queuedRefusal)({ task, agent: caller || null }) : null;
   if (queued) reasons.push(queued.why);

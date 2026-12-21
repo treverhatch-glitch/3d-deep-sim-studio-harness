@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { readJson } from './fsafe.mjs';
 import { isOff as off } from './helpers.mjs';
+import { readUpgradeLock, TRAIN_INVARIANT_CODES } from './train-invariants.mjs';
 
 export const AUTO_FILE = (root) => path.join(root, '.studio', 'train', 'auto.json');
 
@@ -28,6 +29,13 @@ export function autoOffUntil(s, env = process.env) {
 /** Is the daemon on? { on, why, key, lapsed? }: STUDIO_TRAIN_AUTO (default on), then the recorded switch (2.85: it may have lapsed). */
 export function trainAuto(root, env = process.env, now = Date.now()) {
   if (off(env.STUDIO_TRAIN_AUTO)) return { on: false, why: 'STUDIO_TRAIN_AUTO is off', key: 'env-off' };
+  const up = readUpgradeLock(root);
+  if (up) {
+    return {
+      on: false, key: 'upgrade-lock', code: TRAIN_INVARIANT_CODES.NO_TRAIN_DURING_UPGRADE,
+      why: 'upgrade lock (.studio/locks/upgrade.lock) is active: auto-train waits until upgrade finishes',
+    };
+  }
   const s = readJson(AUTO_FILE(root));
   if (s && s.off) {
     const until = autoOffUntil(s, env);

@@ -182,6 +182,14 @@ const decideFile = (root, engine) => path.join(root, '.studio', 'train', `${engi
 
 const windowFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-window.json`);
 const cancelFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-cancel.json`);
+export const ackFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-ack.json`);
+
+/** Post an overseer heartbeat `ack` extending an open decision window by `extendMin` minutes (LIB-008). */
+export function ackOverseerWindow(root, { engine = 'unity', train, by = 'overseer', extendMin = 12, now = Date.now() } = {}) {
+  const rec = { train, by, extendMin: Math.max(0.001, Number(extendMin) || 12), at: new Date(now).toISOString(), consumed: false };
+  decideLock(root, () => writeJson(ackFile(root, engine), rec));
+  return rec;
+}
 const decideLock = (root, fn) => withFileLock('train-decide', fn, { dir: path.join(root, '.studio', 'locks') });
 const cancelledFor = (root, engine, train) => {
   const c = readJson(cancelFile(root, engine));
@@ -215,8 +223,10 @@ export function staleDecision(root, engine, train, why) {
  * window record (its tests and lanes) stands meanwhile. 3.40 (a): one left from an earlier window, or one that names no lane
  * of this window, is stale, not taken; so is one that comes in as the window closes.
  */
-export function waitDecision(root, engine, train, minutes, tests = [], lanes = []) {
-  const end = Date.now() + minutes * 60000;
+export function waitDecision(root, engine, train, minutes, tests = [], lanes = [], { maxExtendMin = 60, pollMs = 1000 } = {}) {
+  const start = Date.now();
+  let end = start + minutes * 60000;
+  const hardEnd = start + (minutes + Math.max(0, maxExtendMin)) * 60000;
   decideLock(root, () => {
     staleDecision(root, engine, train, 'it was made in an earlier window, which the train had passed');
     writeJson(windowFile(root, engine), { train, until: new Date(end).toISOString(), tests, lanes });
@@ -226,6 +236,16 @@ export function waitDecision(root, engine, train, minutes, tests = [], lanes = [
       const c = cancelledFor(root, engine, train);
       if (c) return { cancelled: true, by: c.by || 'a person', why: c.why || '', train: c.train || train };
       const hit = decideLock(root, () => {
+        const ack = readJson(ackFile(root, engine));
+        if (ack && ack.train === train && !ack.consumed) {
+          const baseMs = Date.parse(ack.at || '') || Date.now();
+          const next = Math.min(hardEnd, Math.max(end, baseMs + (Number(ack.extendMin) || minutes) * 60000));
+          if (next > end) {
+            end = next;
+            writeJson(windowFile(root, engine), { train, until: new Date(end).toISOString(), tests, lanes, extendedBy: ack.by || 'overseer' });
+          }
+          writeJson(ackFile(root, engine), { ...ack, consumed: true });
+        }
         const d = readJson(decideFile(root, engine));
         if (d?.train === train && !d.taken && !d.stale) {
           if (lanes.length && !d.hold.some((t) => lanes.includes(t))) {
@@ -239,11 +259,12 @@ export function waitDecision(root, engine, train, minutes, tests = [], lanes = [
       });
       if (hit) return hit;
       if (Date.now() >= end) return null;
-      sleepMs(Math.min(1000, end - Date.now()));
+      sleepMs(Math.min(pollMs, Math.max(10, end - Date.now())));
     }
   } finally {
     decideLock(root, () => {
       try { fs.rmSync(windowFile(root, engine), { force: true }); } catch { /* until has passed anyway */ }
+      try { fs.rmSync(ackFile(root, engine), { force: true }); } catch {}
       staleDecision(root, engine, train, 'it came in as the window closed');
     });
   }

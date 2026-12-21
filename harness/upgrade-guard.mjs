@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { withUpgradeLock } from './train-invariants.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 export const BOARD_FILES = ['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/handoffs'];
@@ -413,7 +414,7 @@ export async function upgradeMerge(opts = {}) {
   }
   const fsafe = FSAFE || await tryImp(path.join(root, 'harness', 'fsafe.mjs'));
   const run = (fn) => (fsafe?.withFileLock ? fsafe.withFileLock('upgrade', fn, upLockOpts(root)) : fn());
-  let r; try { r = await run(() => upgradeMergeBody({ ...opts, root })); }
+  let r; try { r = await run(() => withUpgradeLock(root, { ref: opts.ref || null }, () => upgradeMergeBody({ ...opts, root }))); }
   catch (e) { if (e?.code === 'ELOCKBUSY') return { ok: false, code: 1, lines: [`[upgrade] Not merged: ${e.message}`] }; throw e; }
   if (!r._post) return r;
   const { _post: p, lines, commit, backup, g, who, ref, sha, from, to, branch, boardCommits } = r;

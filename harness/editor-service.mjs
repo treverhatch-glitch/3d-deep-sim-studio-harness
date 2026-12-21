@@ -25,7 +25,7 @@ import { safeRefName } from './unity-gate.mjs';
 import { git, isOff, num, slash as fwd, stdoutOf as gitOut, sleep } from './helpers.mjs';
 import { contractHonours } from './land-contract.mjs';
 import { formatError, normalizeErrors } from './editor-errors.mjs';
-
+export { porterPlayAccess } from './porter-play.mjs';
 const THIS_FILE = fileURLToPath(import.meta.url);
 export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'quit'];
 export const INSTANCES = ['check', 'land'];

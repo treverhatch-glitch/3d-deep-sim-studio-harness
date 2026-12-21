@@ -55,7 +55,7 @@ import { runningLines, liveRuns } from './run-cost.mjs';
 import { slowLines, runLine } from './rules-slow.mjs'; import { hangLines } from './hang.mjs';
 import { processHarness } from './harness-version.mjs';
 import { trainGate, gateResult } from './train-gate.mjs';
-import { heldAt, liftExpired, cancelGap, cancelGapWhy, waitDecision, decideLine, staleDecision } from './train-hold.mjs'; import { laneRank, loneWindow, leftOutHolder, staleStep, testParts, rankReady } from './train-extra2.mjs';
+import { heldAt, liftExpired, cancelGap, cancelGapWhy, waitDecision, decideLine, staleDecision } from './train-hold.mjs'; import { laneRank, loneWindow, leftOutHolder, staleStep, testParts, rankReady } from './train-extra2.mjs'; import { overseerWindowForTrain, readUpgradeLock, TRAIN_INVARIANT_CODES } from './train-invariants.mjs';
 import { readHolds, setHold, stackOf, stackLine, releaseFrozenPaths } from './task-hold.mjs';
 import { trialRun } from './upgrade-trial.mjs';
 import { runLaneChecks } from './lane-checks.mjs';
@@ -1267,7 +1267,7 @@ function aheadSet(root, engine, queued, { repo, tip, cfg }) {
  * stopped() -> reason|null, drained() -> line|'', restart() -> pid, markRunning(task, agent), clearRunning(task) }.
  * Returns { ok, id, landed, dropped: [{ task, why }], deferred: [{ task, why }], runs, refused?, busy?, message }.
  */
-export async function runUnityTrain(opts = {}) { return trialRun(opts.root || mainRoot(), opts.engine || 'unity', () => runUnityTrainBody(opts)); } // 3.0: the first train after an upgrade is a trial
+export async function runUnityTrain(opts = {}) { const root = opts.root || mainRoot(); if (readUpgradeLock(root)) return { ok: false, code: TRAIN_INVARIANT_CODES.NO_TRAIN_DURING_UPGRADE, why: 'upgrade lock (.studio/locks/upgrade.lock) is active' }; return trialRun(root, opts.engine || 'unity', () => runUnityTrainBody(opts)); } // 3.0: the first train after an upgrade is a trial
 async function runUnityTrainBody(opts = {}) {
   const root = opts.root || mainRoot();
   const log = opts.log || ((m) => console.error(m));
@@ -1483,7 +1483,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const owned = tests.filter((t) => v.lanes.some((x) => owners[t].includes(x))).length;
     const whose = v.lanes.map((x) => `${x} (${v.byOwner[x]})`).join(', ');
     const then = hunt && v.leave.length ? ` (engines.${engine}.ownTestsRed "hunt": the search as before)` : guiltyOn && v.leave.length ? `: a suspicion (STUDIO_GUILTY_LANE): an owner leaves only when the failing tests are red with it alone on ${target}` : v.unique ? ': they leave the batch, held off trains and landing alone next time; the rest go on' : v.leave.length ? `: they leave the batch, held off trains and landing alone next time; the other ${all.length - owned} are judged by the next run of the lanes left` : ': the retry and the search as before';
-    const win = Number(s.cfg.overseerWindowMin) || 0;
+    const win = overseerWindowForTrain(s.cfg);
     const missed = [...new Set(tests.flatMap((t) => cls[t] || []))].map((t) => doorMissed(root, engine, t)).filter(Boolean);
     const leaves = v.leave.length > 0 && !hunt;
     // The window opens only when the harness has no proof of its own to run (harness/engine-steps.mjs redWaitMin).

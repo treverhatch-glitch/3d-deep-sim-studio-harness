@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, writeJson } from './fsafe.mjs';
 import { liveTwoPhase } from './post-land-ladder.mjs';
+import { checkTrainInvariants } from './train-invariants.mjs';
 
 const PRIORITY_MAX = 1;
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -60,10 +61,20 @@ export function priorityLanes(queue = [], { tags = [], priorityOf = () => null, 
  * check gave way; lanes: priorityLanes; secondGateFree: a second engine gate can take the check beside the train.
  * { action: train|check|preempt|side-by-side, why, by, hardLimit }.
  */
-export function decidePostLand({ due, started = false, stack = 0, limit = 1, preempts = 0, lanes = [], sched, secondGateFree = false }) {
+export function decidePostLand({
+  due, started = false, stack = 0, limit = 1, preempts = 0, lanes = [], sched, secondGateFree = false,
+  tip = null, runningStages = null, completedGreenStages = null, upgradeLockActive = false,
+}) {
   const s = sched || scheduleOf({});
   const hardLimit = limit + s.maxPreempt;
   const base = { by: [], hardLimit };
+  if (upgradeLockActive || (tip && (runningStages?.length || completedGreenStages?.length))) {
+    const inv = checkTrainInvariants({
+      stage: 'post-land', targetTip: tip, runningStages: runningStages || [],
+      completedGreenStages: completedGreenStages || [], upgradeLockActive,
+    });
+    if (!inv.ok) return { ...base, action: 'skip', code: inv.code, why: inv.why };
+  }
   if (!due?.due) return { ...base, action: 'train', why: 'no post-land check is due' };
   if (started) return { ...base, action: 'check', why: 'the check already started on this tip: it is never cut' };
   if (secondGateFree) return { ...base, action: 'side-by-side', why: 'a second gate is free: the check runs beside the train' };

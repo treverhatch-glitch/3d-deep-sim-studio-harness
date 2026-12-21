@@ -29,8 +29,41 @@ export function landedAgeText(events, now) {
   return at ? ` (last one ${ago(now - at)} ago)` : ' (no landing seen)';
 }
 
-/** What commFacts adds, from the line status and its facts f ({ workers, events, now }): { line, builders, landedAge }. */
+/**
+ * Single top-level culprit verdict line for Studio Status (NGS-10, INV-10.2):
+ * `Culprit Verdict: <lane | none> (<proof>, <confidence>)`.
+ */
+export function culpritVerdictLine(events = [], explicit = null) {
+  if (explicit && typeof explicit === 'object') {
+    const lane = explicit.lane || explicit.culprit || 'none';
+    const proof = explicit.proof || 'none';
+    const conf = explicit.confidence || (lane === 'none' ? 'n/a' : 'high');
+    return `Culprit Verdict: ${lane} (${proof}, ${conf})`;
+  }
+  const list = Array.isArray(events) ? events : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const e = list[i];
+    if (!e || typeof e.type !== 'string') continue;
+    if (e.type === 'culprit.verdict' || /^task\.train\.[a-z0-9-]+\.(blame|bisect)$/.test(e.type)) {
+      const m = e.meta || {};
+      const lane = m.culprit || (Array.isArray(m.culprits) && m.culprits.length === 1 ? m.culprits[0] : null) || 'none';
+      const proof = m.proof || (
+        m.rule === 'combination' ? 'combination' : m.capped ? 'bisect-capped' : m.byName ? 'bisect-by-name' : 'bisect'
+      );
+      const conf = m.confidence || (m.capped ? 'low' : lane === 'none' ? 'none' : 'high');
+      return `Culprit Verdict: ${lane} (${proof}, ${conf})`;
+    }
+  }
+  return 'Culprit Verdict: none (no active red, n/a)';
+}
+
+/** What commFacts adds, from the line status and its facts f ({ workers, events, now }): { line, builders, landedAge, culpritVerdict }. */
 export function truthFacts(line, f) {
   const builders = builderCount(f.workers);
-  return { line: withAllBuilders(line, builders), builders, landedAge: landedAgeText(f.events, f.now) };
+  return {
+    line: withAllBuilders(line, builders),
+    builders,
+    landedAge: landedAgeText(f.events, f.now),
+    culpritVerdict: culpritVerdictLine(f.events, f.culprit || null),
+  };
 }

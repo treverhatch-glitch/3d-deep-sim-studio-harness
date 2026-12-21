@@ -10,6 +10,36 @@ import { short8 as short } from './helpers.mjs';
 const ANY = '*';
 // The verify loop's runs per tick (two-phase-post.mjs verifyLoop guard) must stay above this.
 const MAX_RUNS = 20;
+export const DEFAULT_BISECT_MAX_PROBES = 6;
+
+/** Configured bisect probe cap (engines.<x>.bisect.maxProbes, default 6). */
+export function bisectMaxProbes(cfg = {}) {
+  const n = Number(cfg?.bisect?.maxProbes);
+  return Number.isInteger(n) && n >= 1 ? n : DEFAULT_BISECT_MAX_PROBES;
+}
+
+const normPath = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+
+/**
+ * Rank suspect lanes by overlap between touched files and failing tests' declared read sets.
+ * Returns { ranked: [{ index, task, overlap, hits }], uniqueTop }.
+ */
+export function rankSuspectsByReadSet(lanes = [], failingTests = [], readSets = {}) {
+  const readPaths = new Set();
+  for (const t of failingTests || []) {
+    const rs = readSets?.[t];
+    for (const p of Array.isArray(rs) ? rs : []) { const np = normPath(p); if (np) readPaths.add(np); }
+  }
+  const rsArr = [...readPaths];
+  const ranked = (lanes || []).map((l, index) => {
+    const files = (l?.files || []).map(normPath).filter(Boolean);
+    const hits = files.filter((f) => rsArr.some((r) => f === r || f.startsWith(`${r}/`) || r.startsWith(`${f}/`)));
+    return { index, task: l?.task || null, overlap: hits.length, hits };
+  }).sort((a, b) => (b.overlap - a.overlap) || (a.index - b.index));
+  const top = ranked[0];
+  const uniqueTop = top && top.overlap > 0 && (ranked.length === 1 || top.overlap > ranked[1].overlap) ? top : null;
+  return { ranked, uniqueTop };
+}
 
 /** The tasks a unit stands for (a lane: one; a landing: all its lanes; a gap or the base: none). */
 export const tasksOf = (u) => (Array.isArray(u?.tasks) ? u.tasks : u?.task ? [u.task] : []);
@@ -137,7 +167,7 @@ export function runCap(n, tests, base) {
  * own interval; the widest one in doubt is halved. All resolved: guilty at the earliest pin below the tip (with `pins`),
  * else the tip runs once more, then outside. { step, k, why, pins, after } | { step: 'capped', lo, hi }.
  */
-export function unitStep({ n, results, max = 0, base = false, tips = 1 }) {
+export function unitStep({ n, results, max = 0, base = false, tips = 1, lanes = null, failingTests = null, readSets = null, cfg = null }) {
   const iv = intervals({ n, results, base });
   const open = iv.filter((x) => x.hi - x.lo > 1).sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo) || a.lo - b.lo);
   if (!open.length) {
@@ -150,9 +180,24 @@ export function unitStep({ n, results, max = 0, base = false, tips = 1 }) {
     return tips < 2 ? { step: 'run', k: n, why: 'every lane passed together: the tip runs once more' } : { step: 'outside', pins };
   }
   const runs = results.filter((x) => x.k !== n).length;
-  const cap = max > 0 ? max : runCap(n, iv.length, base);
+  const cap = max > 0 ? max : (cfg ? bisectMaxProbes(cfg) : runCap(n, iv.length, base));
   const { lo, hi } = open[0];
-  if (runs >= cap) return { step: 'capped', lo, hi };
+  if (runs >= cap) {
+    return {
+      step: 'capped', lo, hi, needsDecision: true, maxProbes: cap,
+      why: `bisect reached maxProbes (${cap}): pause and request decision`,
+    };
+  }
+  if (runs === 0 && Array.isArray(lanes) && readSets) {
+    const tests = failingTests?.length ? failingTests : iv.map((x) => x.test);
+    const { uniqueTop } = rankSuspectsByReadSet(lanes, tests, readSets);
+    if (uniqueTop && uniqueTop.index > lo && uniqueTop.index < hi) {
+      return {
+        step: 'run', k: uniqueTop.index, preRanked: true, suspect: uniqueTop.task,
+        why: `bisect: read-set pre-rank probes ${uniqueTop.task || `lane ${uniqueTop.index}`} first (${uniqueTop.overlap} overlap)`,
+      };
+    }
+  }
   const k = Math.floor((lo + hi) / 2);
   const which = iv.length > 1 ? ` (${open.length} of ${iv.length} red tests in doubt)` : '';
   const at = lo < -1 ? 'the target before them' : `lanes ${lo + 2}..${Math.min(hi + 1, n)}`;

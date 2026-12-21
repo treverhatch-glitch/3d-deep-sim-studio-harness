@@ -19,6 +19,7 @@ import { routeChatCompletion } from './route.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 import { constraintsBlock, read } from './learning-edge.mjs';
 import { pitfallPartsForRole } from './pitfalls.mjs';
+import { preflightMainTip } from './train-invariants.mjs';
 import { slash, wordCount as words } from './helpers.mjs';
 
 // 2.61 (the learning edge): roles whose work is planning and cutting work get the constraints from past failures.
@@ -80,7 +81,10 @@ export function gatherWindow(task) {
       constraints = constraintsBlock({ for: task.role === 'director' ? 'director' : 'planning' });
     } catch {}
   }
-  return { task, history, handoff, lessons, qa, files, constraints, sourceWords: words(source) };
+  const preflight = task.preflight || preflightMainTip({
+    root: REPO_ROOT, tests: task.failingTests || [], cache: task.preflightCache || null, runTest: task.runMainTipTest || null,
+  });
+  return { task, history, handoff, lessons, qa, files, constraints, preflight, sourceWords: words(source) };
 }
 
 /**
@@ -103,7 +107,10 @@ export function untrustedParts(w) {
 /** The script's own brief: always available, never calls a model. */
 export function templateBrief(w) {
   const t = w.task;
+  const pf = w.preflight?.line || preflightMainTip({ root: REPO_ROOT, tests: t.failingTests || [] }).line;
   return [
+    pf,
+    ``,
     `## Goal`,
     `${t.id} (${t.priority}, ${t.role}). Its title is in the marked block below.`,
     ``,
