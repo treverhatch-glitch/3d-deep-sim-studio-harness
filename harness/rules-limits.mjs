@@ -111,3 +111,13 @@ export function finishLimit(open, { wholeMin, atOnce = 1, settings = limitSettin
   const why = want >= wholeMin ? `the check's own limit of ${r2(wholeMin)} min` : want > wholeMin / 2 ? usualWords : half;
   return { min, estMin: r2(estMin), why };
 }
+
+/** Whether a cached timedOut record still blocks re-running (expires by TTL or when load drops). */
+export function timedOutActive(was, tmo, ttlMin = 60, now = Date.now()) {
+  if (!was || !(Number(was.min) >= Number(tmo?.min))) return false;
+  const ttl = Number(ttlMin);
+  const atMs = Date.parse(was.at || '');
+  if (Number.isFinite(ttl) && ttl >= 0 && Number.isFinite(atMs) && now - atMs >= ttl * 60000) return false;
+  if (Number(was.load) > 1 && Number(tmo?.load || 1) < Number(was.load)) return false;
+  return true;
+}

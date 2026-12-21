@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emitEvent } from './event.mjs';
-import { readJson, writeJson } from './fsafe.mjs';
+import { readJson, writeJson, withFileLock } from './fsafe.mjs';
 import { taskOpen } from './engine-target-red.mjs';
 import { mainRoot } from './worktree.mjs';
 
@@ -31,6 +31,25 @@ const FILTER_UNSAFE = /[;"\r\n]/;
 /** The Unity -testFilter value that leaves names out ("!A;!B"; '' for none). A name with ; " or a newline is never in it. */
 export const unityQuarantineFilter = (names = []) => [...new Set([...names].map(String).filter((n) => n && !FILTER_UNSAFE.test(n)))].sort().map((n) => `!${n}`).join(';');
 export const unsafeQuarantineNames = (names = []) => [...new Set([...names].map(String).filter((n) => FILTER_UNSAFE.test(n)))];
+
+/** Positive -testFilter with exact matches removed and nested quarantined children negated ("P;!P.Flaky"). */
+export function unityPositiveFilterArg(tests, q = []) {
+  const l = tests.filter((n) => !q.includes(n));
+  if (!l.length) return `-testFilter "${tests.join(';')}"`;
+  const neg = [...new Set(q.map(String)
+    .filter((x) => x && !FILTER_UNSAFE.test(x) && l.some((p) => x.startsWith(`${p}.`))))]
+    .sort().map((x) => `!${x}`);
+  return `-testFilter "${[...l, ...neg].join(';')}"`;
+}
+
+/** EditMode args with quarantine -testFilter added when PlayMode focus suppressed STUDIO_UNITY_QUARANTINE_FILTER. */
+export function editModeQuarantineArgs(existing = '', names = []) {
+  const base = String(existing || '').trim();
+  if (base === 'SKIP' || /(?:^|\s)-testFilter(?:\s|=|$)/.test(base)) return base;
+  const uf = unityQuarantineFilter(names);
+  if (!uf) return base;
+  return base ? `${base} -testFilter "${uf}"` : `-testFilter "${uf}"`;
+}
 
 /** The variables a run is told; {} when no name is quarantined. `positive`: the run has a filter of its own (no Unity filter then). */
 export function quarantineEnv(root, engine, names = [], positive = false) {
@@ -65,12 +84,23 @@ export function activeQuarantine(root, engine, now = Date.now()) {
   return listOf(cfg).filter((e) => !endOf(root, e, days, now));
 }
 
-const writeList = (root, engine, list) => {
+const lockGame = (root, fn) => withFileLock('game-json', fn, { dir: path.join(root, '.studio', 'locks') });
+const writeList = (root, engine, list) => lockGame(root, () => {
   const j = readJson(gameFile(root), {});
   j.engines = j.engines || {};
   j.engines[engine] = { ...(j.engines[engine] || {}), quarantine: list };
   writeJson(gameFile(root), j);
-};
+});
+const updateList = (root, engine, mutate) => lockGame(root, () => {
+  const j = readJson(gameFile(root), {});
+  j.engines = j.engines || {};
+  const cur = listOf(j.engines[engine] || {});
+  const next = mutate(cur, j);
+  if (next === null) return false;
+  j.engines[engine] = { ...(j.engines[engine] || {}), quarantine: next };
+  writeJson(gameFile(root), j);
+  return true;
+});
 
 const lifted = (root, engine, e, why, by) => {
   const rec = { test: e.test, why, by, at: new Date().toISOString() };
@@ -81,12 +111,15 @@ const lifted = (root, engine, e, why, by) => {
 /** Lift every entry no longer in force (each: one event, one line in train status for a day). The entries lifted. */
 export function liftDue(root, engine, now = Date.now(), by = `${engine}-train`) {
   try {
-    const cfg = cfgOf(root, engine);
-    const { days } = quarantineLimits(cfg);
-    const all = listOf(cfg);
-    const gone = all.map((e) => ({ e, why: endOf(root, e, days, now) })).filter((x) => x.why);
-    if (!gone.length) return [];
-    writeList(root, engine, all.filter((e) => !gone.some((x) => x.e === e)));
+    let gone = [];
+    lockGame(root, () => {
+      const cfg = cfgOf(root, engine);
+      const { days } = quarantineLimits(cfg);
+      const all = listOf(cfg);
+      gone = all.map((e) => ({ e, why: endOf(root, e, days, now) })).filter((x) => x.why);
+      if (!gone.length) return;
+      writeList(root, engine, all.filter((e) => !gone.some((x) => x.e === e)));
+    });
     for (const { e, why } of gone) lifted(root, engine, e, why, by);
     return gone;
   } catch { return []; }
@@ -115,6 +148,15 @@ export function namesInForce(root, engine, env = process.env) {
   return [...new Set([...act, ...String(env?.STUDIO_QUARANTINE || '').split(';')].map((x) => x.trim()).filter((x) => x && NAME_SAFE.test(x)))].sort();
 }
 
+function filterIndex(command, filter) {
+  if (!filter) return -1;
+  const esc = filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:--filter|-testFilter)(?:\\s+|=)(["']?)(${esc})\\1(?=\\s|$)`, 'g');
+  let hit = -1;
+  for (const m of command.matchAll(re)) hit = m.index + m[0].length - m[1].length - filter.length;
+  return hit >= 0 ? hit : command.lastIndexOf(filter);
+}
+
 /**
  * A rules command with the quarantined tests left out: a command built with `filter` gets "(filter)<join><terms>" in its
  * place; one with no filter (a whole run, a shard without one) gets "whole" appended. Unchanged with no names or no qf.
@@ -122,7 +164,7 @@ export function namesInForce(root, engine, env = process.env) {
 export function withQuarantine(command, filter, qf, names = []) {
   if (!qf || !names.length || !command) return command;
   const terms = names.map((n) => qf.term.split('{test}').join(n)).join(qf.join);
-  const i = filter ? command.lastIndexOf(filter) : -1;
+  const i = filterIndex(command, filter);
   return i >= 0 ? `${command.slice(0, i)}(${filter})${qf.join}${terms}${command.slice(i + filter.length)}` : `${command} ${qf.whole.split('{terms}').join(terms)}`;
 }
 
@@ -190,7 +232,7 @@ export async function quarantineTargetRed({ root, engine, tests = [], train = ''
   const until = new Date(now + TARGET_RED_HOURS * 3600000).toISOString();
   const why = `red on ${target} alone${train ? ` (train ${train})` : ''}; no lane owns it`;
   const added = names.map((test) => ({ test, by, why, at: new Date(now).toISOString(), until, ...(task ? { task } : {}) }));
-  writeList(root, engine, [...listOf(cfgOf(root, engine)).filter((e) => !names.includes(e.test)), ...added]);
+  updateList(root, engine, (cur) => [...cur.filter((e) => !names.includes(e.test)), ...added]);
   emitEvent({
     type: 'engine.quarantine.added', agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`,
     msg: (`${by} quarantined ${names.length} test(s) red on ${target} alone until ${until.slice(0, 16)}`
@@ -216,18 +258,20 @@ export async function addQuarantine(root, engine, { test, why, until, task, by, 
   const over = may.standIn ? standInNeverQuarantine({ count: live.length + 1, until: u && u < cap ? u : cap, now }) : null;
   if (over) return { ok: false, message: `Refused: ${standInNeverWhy(over)}` };
   const e = { test, by, why: String(why).slice(0, 300), at: new Date(now).toISOString(), until: u && u < cap ? u : cap, ...(task ? { task } : {}) };
-  writeList(root, engine, [...listOf(cfg).filter((x) => x.test !== test), e]);
+  updateList(root, engine, (cur) => [...cur.filter((x) => x.test !== test), e]);
   emitEvent({ type: 'engine.quarantine.added', agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: `${by} quarantined ${test} until ${e.until.slice(0, 16)}${task ? ` (until ${task} lands)` : ''}: ${e.why}. Its red judges no lane meanwhile.`.slice(0, 600), meta: { engine, entry: e } });
   return { ok: true, message: `Quarantined ${test} until ${e.until.slice(0, 16)} UTC${task ? ` or until ${task} is done` : ''}: the engine runs are told (STUDIO_QUARANTINE) and its red judges no lane.` };
 }
 
 export function liftQuarantine(root, engine, { test, by } = {}) {
   if (!test || !by) return { ok: false, message: 'quarantine lift needs --test <name> and --by <who>' };
-  const all = listOf(cfgOf(root, engine));
-  const e = all.find((x) => x.test === test);
-  if (!e) return { ok: false, message: `${test} is not quarantined for ${engine}` };
-  writeList(root, engine, all.filter((x) => x !== e));
-  lifted(root, engine, e, `lifted by ${by}`, by);
+  let found = null;
+  updateList(root, engine, (all) => {
+    found = all.find((x) => x.test === test) || null;
+    return found ? all.filter((x) => x !== found) : null;
+  });
+  if (!found) return { ok: false, message: `${test} is not quarantined for ${engine}` };
+  lifted(root, engine, found, `lifted by ${by}`, by);
   return { ok: true, message: `Lifted ${test}: its red judges lanes again.` };
 }
 

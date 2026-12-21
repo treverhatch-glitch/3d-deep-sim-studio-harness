@@ -43,7 +43,7 @@ import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs'
 import { studioZone } from './autonomy.mjs'; import { classMeta } from './breaker.mjs';
 import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn, devSpeedOn } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
-import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines, quarantineTargetRed } from './engine-quarantine.mjs';
+import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines, quarantineTargetRed, unityPositiveFilterArg, editModeQuarantineArgs } from './engine-quarantine.mjs';
 import { commonStep, retryNote, retrySkip, byNameCheck, runKind, targetSay, noteTarget, targetKind, notePlayRun, playFullAt, overdueAdds } from './red-repeat.mjs';
 import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
 import { speedNotes } from './speed-say.mjs';
@@ -110,7 +110,7 @@ const headOf = (repo, branch) => out(git(repo, 'rev-parse', '--verify', '--quiet
 const isAncestor = (repo, a, b) => git(repo, 'merge-base', '--is-ancestor', a, b).status === 0;
 /** The Play Mode variables a land run is told for a selection (playSelection). */
 // A Unity -testFilter of names: the quarantined ones are left out of a positive list (all quarantined: the list as it was).
-const unityFilterArg = (tests, q = []) => { const l = tests.filter((n) => !q.includes(n)); return `-testFilter "${(l.length ? l : tests).join(';')}"`; };
+const unityFilterArg = (tests, q = []) => unityPositiveFilterArg(tests, q);
 const playEnvOf = (play, engine, q = []) => ({ STUDIO_PLAY_MODE: play.mode, ...(play.mode === 'focus' ? { STUDIO_PLAY_FILTER: play.filter, ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: unityFilterArg(play.filter.split(';'), q) } : {}) } : {}) });
 
 /** 2.90: engines.<x>.preQueue, checked: [{ touches: [glob], titles: [regex], run, say, timeoutMin, env }]; an entry needs a run and touches or titles (2.93); a bad regex leaves it out and is added to `bad`. */
@@ -1500,7 +1500,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     update({ stage: 'overseer window', now: `red on ${said}: waiting up to ${win} min for ${cmd}` });
     log(`[unity-train] ${id}: the overseer window (engines.${engine}.overseerWindowMin ${win}): waiting for a decision before ${stage === 'rules' ? 'the narrowing' : 'the retry or the search'}`);
     const t0 = Date.now();
-    const d = waitDecision(root, engine, id, win, tests, ls.map((l) => l.task));
+    const d = waitDecision(root, engine, id, win, tests, ls.map((l) => l.task)); if (d?.cancelled) return { owners, hold: null };
     const lone = d ? null : loneWindow(s.cfg, { engine, train: id, repo, tests, lanes: ls, owners, paths, log });
     const hold = lone ? lone.hold : (d?.hold || []).filter((t) => ls.some((l) => l.task === t));
     update({ now: d ? `${d.by}'s decision taken: hold ${hold.join(', ') || 'none of this batch'}${d.restart ? ', then restart' : ''}` : lone ? `no decision in ${win} min: ${lone.say}` : `no decision in ${win} min: the ${stage === 'rules' ? 'narrowing' : 'retry or the search'} as before` });
@@ -1970,8 +1970,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
           }
         }
         if (!noLand && knownRedUsed) landEnv.STUDIO_LAND_KNOWN_RED = knownRedUsed.join(';');
-        for (const k of ['STUDIO_QUARANTINE', 'STUDIO_QUARANTINE_FILE']) delete landEnv[k];
-        Object.assign(landEnv, quarantineEnv(root, engine, qNames(), Boolean(landEnv.STUDIO_UNITY_PLAYMODE_ARGS || opts.retry?.tests?.length)));
+        for (const k of ['STUDIO_QUARANTINE', 'STUDIO_QUARANTINE_FILE', 'STUDIO_UNITY_QUARANTINE_FILTER']) delete landEnv[k];
+        const qn = qNames(); const posPlay = Boolean(landEnv.STUDIO_UNITY_PLAYMODE_ARGS); Object.assign(landEnv, quarantineEnv(root, engine, qn, Boolean(posPlay || opts.retry?.tests?.length))); if (engine === 'unity' && posPlay && !opts.retry?.tests?.length && qn.length && !fullWhy && landEnv.STUDIO_LAND_ONLY !== 'compile') { const ea = editModeQuarantineArgs(landEnv.STUDIO_UNITY_EDITMODE_ARGS, qn); if (ea) landEnv.STUDIO_UNITY_EDITMODE_ARGS = ea; }
         // The warm editor (engines.<x>.warm, harness/editor-service.mjs): offered to the land script, never required. Not healthy after one restart:
         // the variables stay unset (the cold path) and engine.warm.fallback says why.
         if (s.cfg.warm && !dryRun) { try { Object.assign(landEnv, await (await import('./editor-service.mjs')).warmLandEnv({ root, engine, cfg: s.cfg, env, log })); } catch { /* the cold path */ } }

@@ -36,7 +36,7 @@ import { isTestFile } from './train-tail.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
 import { recordTimes, partLines, filterMinutes, relOk } from './rules-times.mjs';
 import { slowStart, slowLines } from './rules-slow.mjs';
-import { runLimit, partsJob, finishRun, timeoutAlert } from './rules-finish.mjs';
+import { runLimit, timedOutActive, partsJob, finishRun, timeoutAlert } from './rules-finish.mjs';
 import { retryHung, hangLines } from './hang.mjs';
 import { rulesKind, runSample, runNumbers, costLines, partMemory } from './run-cost.mjs';
 
@@ -409,7 +409,7 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   const inf = withInfraRetry(infraConfig(o.infra, [raw, f?.test]), cfg.infraRetry);
   const qfx = quarantineFilterOf(o.quarantineFilter);
   focusBad.push(...bu.errors, ...inf.errors, ...qfx.errors);
-  const extra = { limits: o.limits, landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
+  const extra = { limits: o.limits, timedOutTtlMin: o.timedOutTtlMin !== undefined && Number(o.timedOutTtlMin) >= 0 ? Number(o.timedOutTtlMin) : 60, landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
   const test = typeof r === 'string' ? r.trim() : typeof o.test === 'string' ? o.test.trim() : '';
   if (test) return { command: withSdk(test), inputs, timeoutMin, source: `studio/game.json engines.${engine}.rules`, ...extra };
   const d = DEFAULTS[engine];
@@ -1772,7 +1772,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     if (hit && ['pass', 'red'].includes(hit.status)) return { ...hit, cached: true };
   }
   const was = useCache ? readCache(root, engine).timedOut?.[key] : null;
-  if (was && Number(was.min) >= tmo.min) return { status: 'error', timedOut: true, notRun: true, timeoutMin: tmo.min, timeoutSet: tmo.set, mode: s.mode, ms: 0, why: `not run again: this tree timed out after ${was.min} min (${String(was.at || '').slice(0, 16)}) and the timeout is still ${tmo.min} min (${tmo.why})` };
+  if (timedOutActive(was, tmo, cfg.timedOutTtlMin ?? 60)) return { status: 'error', timedOut: true, notRun: true, timeoutMin: tmo.min, timeoutSet: tmo.set, mode: s.mode, ms: 0, why: `not run again: this tree timed out after ${was.min} min (${String(was.at || '').slice(0, 16)}) and the timeout is still ${tmo.min} min (${tmo.why})` };
   const dir = path.join(root, '.studio', 'tmp', `rules-${safe(id)}-${short(sha)}`);
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   removeCheckout(repo, dir);
@@ -1866,7 +1866,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       log(`[engine-rules] ${engine}: split of ${s.parts.length} part(s) on ${short(sha)}: one at a time (${admit ? 'each start waits for its memory' : plan.max > 1 ? 'the parallel runner failed' : 'rules.focus.splitMax is 1, or the machine allows one'})`);
       const groups = []; const texts = [];
       for (const part of parts) {
-        const left = cfg.timeoutMin * 60000 - (Date.now() - t0);
+        const left = cfg.timeoutMin * 60000 - (Date.now() - t0); if (left <= 0) keepGreens(groups);
         if (left <= 0) return { status: 'error', why: timedOut(groups.length), ms: Date.now() - t0, mode: s.mode, groups, splitAtOnce: 1 };
         const ok = admit ? admit({ filter: part.filter }) : true;
         // 3.00: 'kept': the check ahead ran this shard for the same key and its green is kept; it is not run here.
@@ -1882,7 +1882,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
         recordTimes(root, engine, { dir, train: id, command: part.filter, since: g0 });
         groups.push(gs);
         texts.push(text);
-        if (rp.error) { if (s.shards) keepGreens(groups); return { status: 'error', why: rp.error.code === 'ETIMEDOUT' ? timedOut(0, part.filter) : `the rules check could not run: ${rp.error.code || rp.error.message}`, ms: Date.now() - t0, mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }; }
+        if (rp.error) { if (s.shards || rp.error.code === 'ETIMEDOUT') keepGreens(groups); return { status: 'error', why: rp.error.code === 'ETIMEDOUT' ? timedOut(0, part.filter) : `the rules check could not run: ${rp.error.code || rp.error.message}`, ms: Date.now() - t0, mode: s.mode, groups: groups.map(({ code, ...gr }) => gr), splitAtOnce: 1 }; }
         if (rp.status !== 0) return finish(groups, texts, 1);
       }
       return finish(groups, texts, 1);
@@ -1914,7 +1914,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
   } finally { removeCheckout(repo, dir); } })();
   // 2.90: a timeout is recorded for this tree; a pass of the mode clears the raise a timeout on the target left.
   if (r9.status === 'error' && /timed out after/.test(String(r9.why || ''))) {
-    writeCache(root, engine, (j) => { j.timedOut = { ...(j.timedOut || {}), [key]: { min: tmo.min, at: new Date().toISOString(), mode: s.mode } }; const ks = Object.keys(j.timedOut); for (const k of ks.slice(0, Math.max(0, ks.length - 60))) delete j.timedOut[k]; });
+    writeCache(root, engine, (j) => { j.timedOut = { ...(j.timedOut || {}), [key]: { min: tmo.min, load: tmo.load || 1, at: new Date().toISOString(), mode: s.mode } }; const ks = Object.keys(j.timedOut); for (const k of ks.slice(0, Math.max(0, ks.length - 60))) delete j.timedOut[k]; });
     return { ...r9, timedOut: true, timeoutMin: tmo.min, timeoutSet: tmo.set };
   }
   if (r9.status === 'pass' && !r9.cached && readCache(root, engine).raise?.[s.mode]) writeCache(root, engine, (j) => { delete j.raise[s.mode]; });

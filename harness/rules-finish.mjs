@@ -60,8 +60,10 @@ const startLine = (engine, open, total, kept, lim) => {
 };
 const endLine = (engine, result, names, lim, seconds) => (result === 'timeout'
   ? `[engine-rules] ${engine}: the second run timed out too after ${lim.min} min (${names}): the check gives no verdict`
-  : `[engine-rules] ${engine}: the second run is ${result === 'pass' ? 'green' : 'red'} in ${mins(seconds)} min (${names}): `
-    + 'the check has its verdict');
+  : result === 'error'
+    ? `[engine-rules] ${engine}: the second run ended with an error in ${mins(seconds)} min (${names}): the check gives no verdict`
+    : `[engine-rules] ${engine}: the second run is ${result === 'pass' ? 'green' : 'red'} in ${mins(seconds)} min (${names}): `
+      + 'the check has its verdict');
 
 /** One line for the Communicator when the second run settled the check. A queue that fails is said, never thrown. */
 function tellSettled({ job, engine, names, wholeMin, result, seconds, kept, log, notice }) {
@@ -105,14 +107,15 @@ export function finishRun(ran, job, { cfg = {}, wholeMin, engine = job?.engine, 
   const results = ran.results.slice();
   idx.forEach((i, k) => { const r = w.ran.results[k]; if (r) results[i] = { ...r, firstSeconds: open[k].seconds, again: true }; });
   const got = idx.map((i) => results[i]);
-  const result = got.every((r) => r?.status === 'pass') ? 'pass' : got.some((r) => r?.status === 'red') ? 'red' : 'timeout';
+  const result = got.every((r) => r?.status === 'pass') ? 'pass' : got.some((r) => r?.status === 'red') ? 'red'
+    : got.some((r) => r?.timedOut) ? 'timeout' : 'error';
   const seconds = Math.round((Date.now() - t0) / 1000);
   const meta = { engine, train: job.train || '', parts: open.map((p) => p.filter), firstSeconds: open.map((p) => p.seconds),
     usual: open.map((p) => p.usual), limitMin: lim.min, wholeMin: r2(wholeMin), result, seconds, kept: greens.length };
   const line = endLine(engine, result, names, lim, seconds);
   log(line);
   (deps.signal || emitSignal)('rules_finish_run', meta, { msg: line });
-  if (result !== 'timeout' && job.root) {
+  if ((result === 'pass' || result === 'red') && job.root) {
     tellSettled({ job, engine, names, wholeMin, result, seconds, kept: greens.length, log, notice: deps.notice || queueNotice });
   }
   const again = `; run again by ${open.length === 1 ? 'itself' : 'themselves'} for up to ${lim.min} min, timed out again`;
@@ -169,4 +172,4 @@ export function timeoutAlert({ root, engine, train = '', no, ahead = false, log 
   return text;
 }
 
-export { runLimit } from './rules-limits.mjs';
+export { runLimit, timedOutActive } from './rules-limits.mjs';
