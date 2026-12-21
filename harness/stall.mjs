@@ -25,7 +25,7 @@ import { laneOf, laneList } from './task-hold.mjs';
 import { listLocks } from './lock.mjs';
 import { boardStates } from './train-deps.mjs';
 import { mainOf, snapshotDirty, notTheSessions } from './drift-baseline.mjs';
-
+import { activeTestChildStatus } from './stall-child-test.mjs';
 import { streamUsages } from './futility.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
 import { jsonFileOf, normRel as norm, num, fileSafe, sha1Hex } from './helpers.mjs';
@@ -199,9 +199,9 @@ function countNamedReads(st, { files, log, from = 0, roots = [] }) {
 export function stallVerdict(s, now = Date.now(), lim = stallLimits(s.role, process.env, s.model)) {
   const ran = (now - Date.parse(s.startedAt)) / 60000;
   const quiet = (now - Date.parse(s.lastProgressAt || s.startedAt)) / 60000;
-  // s.busy (set by observe) stretches the wall-clock cap by at most STUDIO_STALL_VERIFY_MAX_MIN.
   const stretch = s.busy ? Math.max(0, num(lim.busyMaxMin, 60)) : 0;
-  if (lim.maxMin > 0 && ran >= lim.maxMin + stretch) return { stalled: true, kind: 'wall-clock', why: `ran ${Math.round(ran)} min, past the ${lim.maxMin} min cap for a ${s.role} session${stretch ? ` (+${stretch} min while it waits on its own ${s.busy.kind}, STUDIO_STALL_VERIFY_MAX_MIN)` : ''}` };
+  const testCap = s.testChild?.active ? Math.max(lim.maxMin + stretch, num(s.testChild.testMaxMin, 120)) : lim.maxMin + stretch;
+  if (lim.maxMin > 0 && ran >= testCap) return { stalled: true, kind: 'wall-clock', why: `ran ${Math.round(ran)} min, past the ${lim.maxMin} min cap for a ${s.role} session${stretch ? ` (+${stretch} min while it waits on its own ${s.busy.kind}, STUDIO_STALL_VERIFY_MAX_MIN)` : ''}` };
   // Reads of the task's files held the clock: count the quiet from the last write, and stop holding at the bound.
   const wrote = Date.parse(s.lastWriteAt || '');
   const held = Number.isFinite(wrote) && s.lastReadAt && Date.parse(s.lastReadAt) > wrote ? (Date.parse(s.lastReadAt) - wrote) / 60000 : 0;
@@ -216,7 +216,8 @@ export function stallVerdict(s, now = Date.now(), lim = stallLimits(s.role, proc
 }
 
 /** One observation for a running session (heartbeat, watchdog); tokens = { in, out } so far. Updates .studio/stall/<agent>.json, returns the verdict. */
-export function observe(session, { tokens = { in: 0, out: 0 }, cwd = REPO_ROOT, now = Date.now(), events, reads = null } = {}) {
+export function observe(session, opts = {}) {
+  const { tokens: tok0 = { in: 0, out: 0 }, cwd = REPO_ROOT, now = Date.now(), reads = null } = opts; let { events } = opts; let tokens = tok0;
   // Drift checks ride this observation, at most once per STUDIO_DRIFT_EVERY_S (120 s) per session: they run git
   // synchronously, and on Windows every beat held the launcher up.
   const every = Number(process.env.STUDIO_DRIFT_EVERY_S ?? 120) * 1000;
@@ -236,18 +237,17 @@ export function observe(session, { tokens = { in: 0, out: 0 }, cwd = REPO_ROOT, 
   // Fewer tokens than last time means the count started over (a new Claude session in this launcher run): restart the
   // window so the old base neither kills the new session nor hides a burn. The no-progress clock is kept.
   if (!fresh && Number(tokens.in) < Number(prev.tokensIn || 0)) s = { ...s, baseIn: Number(tokens.in) || 0, baseOut: Number(tokens.out) || 0, recounted: new Date(now).toISOString() };
-  // Waiting on its own task done or verify is busy, not stalled (busyWait).
-  let doing = null;
-  try { doing = busyWait(session, { now }); } catch { doing = null; }
+  let doing = null; try { doing = busyWait(session, { now }); } catch { doing = null; }
+  const tc = activeTestChildStatus({ session, prev: s, root: cwd, now, logFile: opts.logFile || reads?.log || null, ...opts });
   const lim = stallLimits(s.role, process.env, s.model || session.model);
-  // Reads of the task's files (reads = { files, log, from, roots } from the launcher): new ones hold the clock, for at most lim.readMaxMin since the last write.
   let rd = null;
   if (reads?.files?.length && reads.log && lim.readMaxMin > 0) rd = countNamedReads(fresh ? { offset: reads.from } : s.reads, reads);
   const iso = new Date(now).toISOString();
   if (fresh) s = { ...s, lastWriteAt: session.startedAt };
-  else if (fp !== prev.fp || doing) s = { ...s, fp, lastProgressAt: iso, lastWriteAt: iso, lastReadAt: null, lastProgress: 'write', baseIn: tokens.in, baseOut: tokens.out };
+  else if (fp !== prev.fp || doing || tc.active) s = { ...s, fp, lastProgressAt: iso, lastWriteAt: iso, lastReadAt: null, lastProgress: tc.active ? 'test-child' : 'write', baseIn: tokens.in, baseOut: tokens.out };
   else if (rd && rd.count > Number(prev.reads?.count || 0) && now - Date.parse(s.lastWriteAt || s.startedAt) < lim.readMaxMin * 60000) s = { ...s, lastProgressAt: iso, lastReadAt: iso, lastProgress: 'read', baseIn: tokens.in, baseOut: tokens.out };
   if (rd) s.reads = rd;
+  s.testChild = tc.active ? { ...tc.child, active: true, testMaxMin: tc.testMaxMin } : null;
   s.busy = doing ? { kind: doing.kind, since: doing.since, pid: doing.pid, file: doing.file } : null;
   s.tokensIn = tokens.in; s.tokensOut = tokens.out;
   s.windowIn = tokens.in - (s.baseIn || 0); s.windowOut = tokens.out - (s.baseOut || 0);

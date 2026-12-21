@@ -21,13 +21,11 @@ import { measureTree } from './lane-disk.mjs';
 import { autoOffExpiry, boardStatusOf } from './auto-off-expiry.mjs';
 import { engineTarget, engineFiles } from './engine-tracks.mjs';
 import { actId, git, foldRealOf, isOff as offWord, realOrResolved as real, slash as fwd, stdoutOf as out, engineFileOf } from './helpers.mjs';
-
+import { trainAloneMatch } from './rules-guard.mjs';
+import { pauseAfterLandState } from './train-pause.mjs';
 export { writeJson };
 export const labelOf = (engine) => engineTarget(engine)?.label || engine;
-
-// ---- lane tags --------------------------------------------------------------------------------------------------
-
-/** 2.84 (u): a lane tag is one plain word (letters, digits, _ and -, up to 31). */
+// ---- lane tags ----
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,30}$/;
 /** A tag as given: the word (lower case), null for none ("none", "off", empty), undefined when it is not a plain word. */
 export function normTag(v) {
@@ -37,9 +35,7 @@ export function normTag(v) {
 }
 /** "T-1, T-2" -> ['T-1', 'T-2'] (a list, a string or nothing). */
 export const onlyList = (v) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[,\s]+/)).map((x) => String(x).trim()).filter(Boolean))];
-
-// ---- the batch -----------------------------------------------------------------------------------------------------
-
+// ---- the batch ----
 /** 2.84 (u): engines.<x>.batchMax (STUDIO_ENGINE_BATCH_MAX over it; 0: no cap). { batchMax }. */
 export function batchLimits(cfg = {}, env = process.env) {
   let batchMax = 0;
@@ -60,18 +56,16 @@ export function laneClass({ repo, target, cfg = {}, lane }) {
   const changed = base ? changedPaths(repo, base, head) : null;
   try { return String(playSelection({ changed, cfg, full: false }).mode || 'full'); } catch { return 'full'; }
 }
-
-/**
- * 2.86: does one queued lane change a path engines.<x>.batchAlone names (a list of regexes, like play.focus.skip: long Play Mode
- * scenario tests, say)? Then it lands alone, as --alone does. The first matching path, or null (no list, no match, git can't tell).
- */
-export function laneAloneWhy({ repo, target, cfg = {}, lane }) {
+/** Does one queued lane change an engines.<x>.batchAlone (regex) or engines.<x>.train.alone (glob) path? First match or null. */
+export function laneAloneWhy({ repo, target, cfg = {}, lane, changed = null }) {
   const pats = (Array.isArray(cfg?.batchAlone) ? cfg.batchAlone : []).map((p) => { try { return new RegExp(String(p)); } catch { return null; } }).filter(Boolean);
-  if (!pats.length) return null;
-  const head = out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${lane.branch}^{commit}`)) || lane.head;
-  const base = head ? out(git(repo, 'merge-base', `refs/heads/${target}`, head)) : '';
-  const changed = base ? changedPaths(repo, base, head) : null;
-  return (changed || []).find((p) => pats.some((re) => re.test(p))) || null;
+  if (!pats.length && !(cfg?.train?.alone?.length)) return null;
+  let files = Array.isArray(changed) ? changed : (Array.isArray(lane?.files) && !repo ? lane.files : null);
+  if (!files && repo) {
+    const h = out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${lane.branch}^{commit}`)) || lane.head;
+    const b = h ? out(git(repo, 'merge-base', `refs/heads/${target}`, h)) : ''; files = b ? changedPaths(repo, b, h) : null;
+  }
+  return (files || []).find((p) => pats.some((re) => re.test(p))) || trainAloneMatch(files || [], cfg) || null;
 }
 
 /**
@@ -80,7 +74,7 @@ export function laneAloneWhy({ repo, target, cfg = {}, lane }) {
  * held, vision fix, lanes waiting for the target, alone (head: by itself; behind: skipped, next train), the cap.
  * { lanes, why, total, waiting, alone, tagged, held } or { error: 'unknown', unknown, why } when an --only id is not queued.
  */
-export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 0, isVision = null, waits = null, aloneOf = null, held = null } = {}) {
+export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 0, isVision = null, waits = null, aloneOf = null, held = null, cfg = null } = {}) {
   const q = Array.isArray(queue) ? queue.filter((e) => e && e.task) : [];
   const ids = onlyList(only);
   const unknown = ids.filter((id) => !q.some((e) => e.task === id));
@@ -106,7 +100,9 @@ export function selectBatch(queue, { only = [], tag = null, max = 0, batchMax = 
   if (!ids.length && waits && waits.size) { const n = pool.filter((l) => waits.has(l.task)).length; if (n) { pool = pool.filter((l) => !waits.has(l.task)); parts.push(`${n} wait for the target (red on it alone)`); } }
   // 2.86 (aloneOf): a lane that changes an engines.<x>.batchAlone path lands alone too; the batch line says which path.
   const soloWhy = new Map();
-  const solo = (l) => { if (l.alone) return true; if (typeof aloneOf !== 'function') return false; if (!soloWhy.has(l.task)) { let w = null; try { w = aloneOf(l) || null; } catch { w = null; } soloWhy.set(l.task, w); } return Boolean(soloWhy.get(l.task)); };
+  const soloFn = typeof aloneOf === 'function' ? aloneOf
+    : (cfg?.train?.alone?.length ? (l) => trainAloneMatch(l.files || l.changed || [], cfg) : null);
+  const solo = (l) => { if (l.alone) return true; if (!soloFn) return false; if (!soloWhy.has(l.task)) { let w = null; try { w = soloFn(l) || null; } catch { w = null; } soloWhy.set(l.task, w); } return Boolean(soloWhy.get(l.task)); };
   const why1 = (l) => (soloWhy.get(l.task) && !l.alone ? ` (it changes ${soloWhy.get(l.task)}, which engines.<x>.batchAlone lands alone)` : '');
   let alone = null;
   const soloAt = pool.findIndex(solo);
@@ -174,11 +170,9 @@ export function configChanges(a = {}, b = {}, max = 6) {
 }
 
 /** Tags in a queue: { <tag>: n } (untagged lanes left out). */
-export function tagCounts(queue = []) {
-  const n = {};
-  for (const e of queue) if (e?.tag) n[e.tag] = (n[e.tag] || 0) + 1;
-  return n;
-}
+export const tagCounts = (queue = []) => {
+  const n = {}; for (const e of queue) if (e?.tag) n[e.tag] = (n[e.tag] || 0) + 1; return n;
+};
 
 // ---- who may ----------------------------------------------------------------------------------------------------
 
@@ -220,6 +214,11 @@ export const autoFile = engineFileOf('auto.json', 'train');
  */
 export function engineAutoState(root, engine, { env = process.env, now = Date.now() } = {}) {
   if (offWord(env.STUDIO_ENGINE_TRAIN_AUTO)) return { on: false, source: 'env', why: 'STUDIO_ENGINE_TRAIN_AUTO=off' };
+  const p = pauseAfterLandState(root, engine, { now });
+  if (p.paused) {
+    const { by = '?', pausedAt: at = null, why = 'paused after land', until = null } = p.record;
+    return { on: false, source: 'pause-after-land', by, at, why, until };
+  }
   const r = readJson(autoFile(root, engine));
   if (r && r.off) {
     const expiry = autoOffExpiry({ record: r, cfg: engineTarget(engine, { root })?.cfg, now, status: boardStatusOf(root) });
@@ -234,7 +233,7 @@ export function engineAutoState(root, engine, { env = process.env, now = Date.no
 export function autoLine(root, engine, opts = {}) {
   const a = engineAutoState(root, engine, opts); const L = labelOf(engine);
   if (a.on) return `${L} train automatic start: on${a.expired ? ` (the off by ${a.expired.by || '?'} expired: ${a.expiry.why})` : ''}`;
-  if (a.source === 'file') return `${L} train automatic start: OFF (by ${a.by}${a.at ? ` at ${String(a.at).slice(0, 16)}` : ''}${a.why ? `: ${a.why}` : ''}${a.until ? `; back on by itself at ${String(a.until).slice(0, 16)} UTC` : ''}); a person's npm run task -- train --engine ${engine} still starts one; train auto on --engine ${engine} --by <name> turns it back on`;
+  if (a.source === 'file' || a.source === 'pause-after-land') return `${L} train automatic start: OFF (by ${a.by}${a.at ? ` at ${String(a.at).slice(0, 16)}` : ''}${a.why ? `: ${a.why}` : ''}${a.until ? `; back on by itself at ${String(a.until).slice(0, 16)} UTC` : ''}); a person's npm run task -- train --engine ${engine} still starts one; train ${a.source === 'pause-after-land' ? 'resume' : 'auto on'} --engine ${engine} --by <name> turns it back on`;
   return `${L} train automatic start: off (${a.why})`;
 }
 

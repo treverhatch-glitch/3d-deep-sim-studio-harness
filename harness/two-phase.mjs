@@ -13,11 +13,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { short8 as short } from './helpers.mjs';
-import { readState, saveState, remember, unverifiedLanes, alert, deferredOf } from './two-phase-state.mjs';
+import { readState, saveState, remember, unverifiedLanes, alert, deferredOf, finishedTipVerdict } from './two-phase-state.mjs';
 import { chainPrefixes, landBusy, moveTarget } from './two-phase-git.mjs';
 
 export { PRE_LAND_PLAY, REVERT_MODES, POST_PLAY, twoPhaseOf, stateFile, readState, unverifiedLanes } from './two-phase-state.mjs';
-export { deferredOf, verdictOf, preLandEnv, verifyDue, verifyStep } from './two-phase-state.mjs';
+export { deferredOf, verdictOf, preLandEnv, verifyDue, verifyStep, finishedTipVerdict } from './two-phase-state.mjs';
 export { PRE_LAND_STAGES, playthroughOf, preLandStep, playthroughSays, runPlaythrough } from './two-phase-preland.mjs';
 export { chainPrefixes, revertCommit, landBusy, moveTarget } from './two-phase-git.mjs';
 export { twoPhaseTick } from './two-phase-post.mjs';
@@ -78,19 +78,28 @@ export function twoPhaseLine(root, engine = 'unity') {
 
 // ---- the command line ----
 
-function clearHold(root, engine, st, by, flag) {
+/** Clear a post-land hold or stamp a finished red verdict cleared even when st.hold is null (H-1218c / U-1217o). */
+export function clearHold(root, engine, st, by, flag) {
+  const getFlag = typeof flag === 'function' ? flag : (k) => (flag && typeof flag === 'object' ? flag[k] : null);
+  const whyText = typeof getFlag('why') === 'string' ? getFlag('why') : '';
   const was = { hold: st.hold, entries: st.entries.length };
   st.hold = null; st.pending = null;
-  // The post-land record of a held or red tip stays (the landings are still unverified) but is marked cleared: the tick
-  // would derive the hold from it again.
-  const red = st.verify?.results?.some((x) => x.status === 'red');
-  if (st.verify && (was.hold || red)) st.verify = { ...st.verify, cleared: { by, at: new Date().toISOString() } };
-  if (flag('all')) { st.entries = []; st.verify = null; }
-  remember(st, { kind: 'cleared', by, why: typeof flag('why') === 'string' ? flag('why') : '', was });
+  const fv = st.verify ? finishedTipVerdict(st.verify, st.verify.tip) : null;
+  const red = Boolean(fv?.status === 'red' || st.verify?.results?.some((x) => x.status === 'red'));
+  if (st.verify && (was.hold || red)) {
+    st.verify = {
+      ...st.verify, terminated: true, open: false,
+      cleared: { by, at: new Date().toISOString(), ...(whyText ? { why: whyText } : {}) },
+    };
+  }
+  if (getFlag('all')) { st.entries = []; st.verify = null; }
+  remember(st, { kind: 'cleared', by, why: whyText, was });
   saveState(root, engine, st);
-  alert(root, engine, 'cleared', 'ok', `cleared by ${by}${flag('all') ? ', with every unverified landing' : ''}`, { by });
-  const held = was.hold ? `the hold (${was.hold.why}) is cleared` : 'nothing was held';
-  console.log(`Two-phase landing (${engine}): ${held}${flag('all') ? `; ${was.entries} unverified landing(s) dropped` : ''}.`);
+  alert(root, engine, 'cleared', 'ok', `cleared by ${by}${getFlag('all') ? ', with every unverified landing' : ''}`, { by });
+  const tipShort = st.verify?.tip ? short(st.verify.tip) : '?';
+  const held = was.hold ? `the hold (${was.hold.why}) is cleared`
+    : red ? `cleared red verdict on ${tipShort} (no active hold)` : 'nothing was held';
+  console.log(`Two-phase landing (${engine}): ${held}${getFlag('all') ? `; ${was.entries} unverified landing(s) dropped` : ''}.`);
   return 0;
 }
 

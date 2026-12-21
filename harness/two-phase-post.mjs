@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, short8 as short } from './helpers.mjs';
-import { readState, saveState, remember, alert, verdictOf, verifyDue, verifyStep } from './two-phase-state.mjs';
+import { readState, saveState, remember, alert, verdictOf, verifyDue, verifyStep, finishedTipVerdict } from './two-phase-state.mjs';
 import { headOf } from './two-phase-git.mjs';
 import { bisectPlan, tasksOf, laneRecordsOf } from './bisect-units.mjs';
 import { liveTwoPhase, ladderStep } from './post-land-ladder.mjs';
@@ -16,6 +16,8 @@ import { classifyRed, retryPlan, KIND_CAT } from './infra-red.mjs';
 import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
 import { afterVerdict } from './build-cleanup.mjs';
 import { preemptGate, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
+import { bisectBudgetDecision } from './bisect-budget.mjs';
+import { quarantineBisectOverBudget } from './engine-quarantine.mjs';
 
 const LAND_ENV_DROP = [
   'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT',
@@ -127,7 +129,11 @@ export async function runPost(a) {
     return { status: 'unhonoured', why };
   }
   const failures = v.failures.length ? v.failures : (r.failures || []);
-  return { status: r.status, failures, redStages: v.redStages, ms: r.ms || 0, stages: r.stages || [], build };
+  const extra = r.status === 'red' ? {
+    text: postText(root, r).slice(-4000),
+    failureMessages: Array.isArray(r.failureMessages) ? r.failureMessages.slice(0, 20) : [],
+  } : {};
+  return { status: r.status, failures, redStages: v.redStages, ms: r.ms || 0, stages: r.stages || [], build, ...extra };
 }
 
 /** Why the verify loop stops with a hold at this step (outside, capped, or no bisect). */
@@ -214,10 +220,13 @@ async function verifyRun(c, step, fails) {
   if (r.status === 'red' && step.k === n) c.redTip = r;
   if (r.status === 'cancelled') {
     c.open = true;
+    st.verify.open = true;
+    saveState(root, engine, st);
     return { done: { go: false, cancelled: true, message: 'two-phase landing: post-land check cancelled' } };
   }
   if (r.status === 'infra') {
     c.open = true;
+    st.verify.open = true;
     saveState(root, engine, st);
     log(`post-land run of ${what} gave no answer (${r.why}); asked again by the next train`);
     ladderStep({ root, engine, cfg, verdict: 'infra', check: id, trains: st.entries.map((e) => e.train), deps: { log } });
@@ -230,7 +239,12 @@ async function verifyRun(c, step, fails) {
     return { done: { go: false, message: holdTrains(root, engine, st, { kind, tip, why: r.why }, { cfg, check: id }) } };
   }
   const failures = (r.failures || []).slice(0, 50);
-  const row = { k: step.k, commit, status: r.status, failures, redStages: r.redStages || [], at: new Date().toISOString() };
+  const excerpt = r.status === 'red' ? postText(root, r).slice(-4000) : '';
+  const msgs = Array.isArray(r.failureMessages) ? r.failureMessages.slice(0, 20) : [];
+  const row = {
+    k: step.k, commit, status: r.status, failures, redStages: r.redStages || [], at: new Date().toISOString(),
+    ...(msgs.length ? { failureMessages: msgs } : {}), ...(excerpt ? { excerpt } : {}),
+  };
   st.verify.results.push(r.build ? { ...row, build: r.build } : row);
   saveState(root, engine, st);
   if (r.status === 'red' && step.k === n && st.verify.results.length === 1) {
@@ -263,18 +277,52 @@ async function verifyLoop(c) {
     const step = verifyStep({ n, results: st.verify.results, flakyOnly: fails.length > 0 && fails.every(flaky), bisectOk });
     if (step.step === 'green') { c.green = true; await verifiedGreen({ ...c, step }); return { go: true }; }
     if (step.step === 'guilty') {
+      st.verify.terminated = true; st.verify.open = false; st.verify.verdict = 'red';
       saveState(root, engine, st);
       const tests = st.verify.results.find((x) => x.k === step.k)?.failures || fails;
       return revertLane({ root, engine, repo, target, st, tp, lanes, k: step.k, tests, id, log, deps, refPrefix, env, cfg });
     }
     if (step.step !== 'run') {
+      st.verify.terminated = true; st.verify.open = false; st.verify.verdict = 'red';
       const kind = step.step === 'outside' ? 'red-outside' : step.step;
       const hold = { kind, tip, why: stopWhy({ step, st, tip, n, fails }), tests: fails.slice(0, 10) };
       return { go: false, message: holdTrains(root, engine, st, hold, { cfg, check: id }) };
     }
+    if (step.step === 'run' && step.k !== n && !c.budgetChecked) {
+      c.budgetChecked = true;
+      const bd = bisectBudgetDecision({
+        unitsCount: lanes.length, cfg, medianStepMin: c.medianStepMin ?? null,
+        secondGateFree: Boolean(c.secondGateFree), runs: c.runs,
+      });
+      if (bd.action === 'gate2_background') {
+        log(`post-land bisect estimate ${bd.estimatedBisectMin}m > ${bd.maxMin}m: offloading to Gate 2 background`);
+        if (typeof deps.startGate2Bisect === 'function') {
+          await deps.startGate2Bisect({ root, engine, repo, target, tip, lanes, fails, id, bd });
+        }
+        st.verify.terminated = true; st.verify.open = false; st.verify.gate2Bisect = true;
+        saveState(root, engine, st);
+        return { go: true, gate2Bisect: true, estimatedBisectMin: bd.estimatedBisectMin };
+      }
+      if (bd.action === 'quarantine_and_fix') {
+        const from = st.entries[0]?.from || tip;
+        const q = await quarantineBisectOverBudget({
+          root, engine, tests: fails, from, tip,
+          failureMessages: first?.failureMessages || [], logExcerpt: first?.excerpt || '',
+          estimatedBisectMin: bd.estimatedBisectMin, maxMin: bd.maxMin, train: id,
+          createTask: deps.createTask || null,
+        });
+        st.verify.terminated = true; st.verify.open = false; st.verify.verdict = 'red';
+        st.verify.quarantined = { task: q.task, tests: q.tests, until: q.until, rule: q.rule };
+        saveState(root, engine, st);
+        const qNames = q.tests.join(', ');
+        log(`post-land bisect (${bd.estimatedBisectMin}m > ${bd.maxMin}m): quarantined ${qNames} (${q.task}); trains keep running`);
+        return { go: true, quarantined: true, task: q.task, tests: q.tests, until: q.until, estimatedBisectMin: bd.estimatedBisectMin };
+      }
+    }
     const v = await verifyRun(c, step, fails);
     if (v.done) return v.done;
   }
+  st.verify.terminated = true; st.verify.open = false; st.verify.verdict = 'red';
   return { go: false, message: holdTrains(root, engine, st, { kind: 'capped', tip, why: 'the post-land check took too many runs' }) };
 }
 
@@ -304,25 +352,35 @@ export async function twoPhaseTick(a) {
       lanes = bisectPlan(st, cfg).lanes;
     } else { st.pending = null; saveState(root, engine, st); }
   }
-  const due = verifyDue({ st, tp, queued });
-  if (!due.due) { if (due.why) log(due.why); return { go: true }; }
   const tip = headOf(repo, target);
+  if (!a.force && st.verify?.tip === tip && !st.verify.open) {
+    if (st.verify.cleared) {
+      log(`the red post-land record of ${short(tip)} was cleared by ${st.verify.cleared.by}: not checked again until the tip moves`);
+      return { go: true, reused: true, status: finishedTipVerdict(st.verify, tip)?.status || 'cleared' };
+    }
+    const fv = finishedTipVerdict(st.verify, tip);
+    if (fv) {
+      const ok = fv.status === 'green' || Boolean(st.verify.acknowledged || st.verify.quarantined);
+      log(`reusing finished ${fv.status} post-land verdict on ${short(tip)} (no Unity re-run)`);
+      return {
+        go: ok, reused: true, status: fv.status, failures: fv.row.failures || [],
+        ...(ok ? {} : { message: `reused finished red post-land verdict on ${short(tip)}: ${red3(fv.row.failures || [])}` }),
+      };
+    }
+  }
+  const due = verifyDue({ st, tp, queued, tip });
+  if (!due.due) { if (due.why) log(due.why); return { go: true, ...(due.reused ? { reused: true, status: due.status } : {}) }; }
   const pre = await preemptGate({ root, engine, cfg, tp, st, due, tip, secondGateFree: a.secondGateFree, log, deps: deps.schedule || {} });
   if (pre.preempt) return { go: true, preempted: pre.decision };
   log(`post-land check: ${due.why}`);
-  // A red record cleared by a person is not checked or held again for this tip; a moved tip is checked afresh.
-  if (st.verify?.cleared && st.verify.tip === tip) {
-    log(`the red post-land record of ${short(tip)} was cleared by ${st.verify.cleared.by}: not checked again until the tip moves`);
-    return { go: true };
-  }
-  if (!st.verify || st.verify.tip !== tip) st.verify = { tip, results: [], at: new Date().toISOString() };
+  if (!st.verify || st.verify.tip !== tip || a.force) st.verify = { tip, results: [], at: new Date().toISOString() };
   const deferred = [...new Set(st.entries.flatMap((e) => e.deferred || []))].filter((x) => x === 'build' || tp.postPlay === 'rest');
   const bisectOk = bisectPlan(st, cfg).bisectOk;
   const flaky = (await import('./engine-flakes.mjs')).flakyMatcher(cfg.flakyTests);
   const n = lanes.length;
   const redBefore = st.verify.results.find((x) => x.k === n && x.status === 'red') || null;
   const c = { root, engine, repo, target, st, tp, lanes, tip, n, deferred, bisectOk, flaky, runs: [], redBefore };
-  Object.assign(c, { id, log, deps, refPrefix, env, cfg, update });
+  Object.assign(c, { id, log, deps, refPrefix, env, cfg, update, secondGateFree: a.secondGateFree, medianStepMin: a.medianStepMin });
   const out = await verifyLoop(c);
   await afterRedEnd(c);
   const times = stageTimes(c.runs);

@@ -91,7 +91,7 @@ export function startGate({
   if (queued) reasons.push(queued.why);
   const disk = d.diskGuard ? d.diskGuard({ root, env, statfs: d.statfs, profile: d.diskProfile }) : null;
   if (disk && !disk.ok) reasons.push(disk.why || 'disk_below_hard_floor');
-  const mem = d.launchGuard({ root, env });
+  const mem = d.launchGuard({ root, env, role, activeBuilders: d.activeBuilders });
   if (mem && !mem.ok) reasons.push(mem.why);
   if (pool) return { allow: reasons.length === 0, reasons, ...extra };
   const st = (rows ||= d.budgetStatus(now));

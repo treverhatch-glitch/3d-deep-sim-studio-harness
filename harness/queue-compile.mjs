@@ -28,7 +28,7 @@ import { personOrOverseer } from './permission.mjs';
 import { readOverseer } from './overseer.mjs';
 import { mainRoot } from './worktree.mjs';
 import { git, num, short8 as short, stdoutOf as out, engineFileOf, doorV2 } from './helpers.mjs';
-
+export { checkRulesGuard, rulesGuardConfig, matchGlobs, queueGuardStep } from './rules-guard.mjs';
 const SELF = fileURLToPath(import.meta.url);
 const KEEP = 300;
 const cacheFile = engineFileOf('compiled.json');

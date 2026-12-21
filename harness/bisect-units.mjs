@@ -6,6 +6,7 @@
  * bisected on its own: test t at position k is red iff k >= its culprit. Pure, apart from the unit list's base slot.
  */
 import { short8 as short } from './helpers.mjs';
+export { estimateBisectMin, bisectBudgetDecision, maxBlockingBisectMinOf } from './bisect-budget.mjs';
 
 const ANY = '*';
 // The verify loop's runs per tick (two-phase-post.mjs verifyLoop guard) must stay above this.

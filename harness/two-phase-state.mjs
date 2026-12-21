@@ -155,11 +155,51 @@ export function preLandEnv(tp, { playRestAck = false } = {}) {
   return { set, del, note };
 }
 
-/** Is a verify due before the next batch? { due, why }. Lands are counted (one train's landing is one). */
-export function verifyDue({ st, tp, queued = 0 }) {
+/**
+ * Finished tip-level verdict recorded in `verify.results` for `tip` (green or red only; never cancelled or infra).
+ * Returns { status: 'green'|'red', row, cleared, terminated } or null.
+ */
+export function finishedTipVerdict(verify, tip = null) {
+  if (!verify || typeof verify !== 'object') return null;
+  if (tip && verify.tip !== tip) return null;
+  const rows = Array.isArray(verify.results) ? verify.results : [];
+  let row = null;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const r = rows[i];
+    if (!r || r.status === 'cancelled' || r.status === 'infra') continue;
+    if (!['pass', 'green', 'red'].includes(r.status)) continue;
+    if (verify.tip && r.commit && r.commit !== verify.tip) continue;
+    row = r;
+    break;
+  }
+  if (!row) return null;
+  return {
+    status: row.status === 'pass' ? 'green' : row.status,
+    row,
+    cleared: Boolean(verify.cleared),
+    terminated: Boolean(verify.terminated || verify.cleared || verify.acknowledged || verify.quarantined),
+  };
+}
+
+/** Is a verify due before the next batch? { due, why, reused?, status? }. Lands are counted (one train's landing is one). */
+export function verifyDue({ st, tp, queued = 0, tip = null }) {
   const n = (st?.entries || []).length;
   if (!n) return { due: false, why: '' };
-  if (st.verify?.results?.length) return { due: true, why: 'a post-land check of this tip is under way' };
+  const sameTip = !tip || !st.verify?.tip || st.verify.tip === tip;
+  if (st.verify && sameTip) {
+    const fv = finishedTipVerdict(st.verify, tip || st.verify.tip);
+    if (fv && !st.verify.open && (fv.status === 'green' || st.verify.cleared || st.verify.acknowledged || st.verify.terminated)) {
+      const label = st.verify.cleared ? 'cleared' : 'finished';
+      return {
+        due: false, reused: true, status: fv.status,
+        why: `reusing ${label} ${fv.status} post-land verdict on ${short(st.verify.tip || tip || '')}`,
+      };
+    }
+    if (st.verify.cleared && !st.verify.results?.length) {
+      return { due: false, reused: true, status: 'cleared', why: `post-land record on ${short(st.verify.tip || '')} already cleared` };
+    }
+    if (st.verify.results?.length) return { due: true, why: 'a post-land check of this tip is under way' };
+  }
   // tp.start is set when the size is the post-land ladder's (post-land-ladder.mjs liveTwoPhase).
   const size = tp.start === undefined ? `twoPhase.maxUnverified ${tp.maxUnverified}` : `the post-land ladder's size ${tp.maxUnverified}`;
   if (n >= tp.maxUnverified) return { due: true, why: `${n} landing(s) wait for their post-land check (${size})` };

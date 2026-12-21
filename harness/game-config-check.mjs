@@ -17,6 +17,7 @@ export const KNOWN_TOP = Object.freeze([
   'stats', 'worktreeCache', 'outside', 'report', 'task', 'perfTests', 'practices', 'tester', 'visualPaths', 'visualStrict',
   'pipeline', 'budget', 'routing', 'roles', 'config', 'play', 'visual', 'world', 'dispatch', 'jobs', 'statsTick',
   'gates', 'kickoff', // Wave 4 (PR-01 gates.strictStopGate, PR-05 kickoff.requireSignedV2)
+  'stall', // Wave 6 (PR-0A-p0 stall.testMaxMin)
 ]);
 
 /** Sections with a known-keys list: an unknown key inside one warns like an unknown top-level key. */

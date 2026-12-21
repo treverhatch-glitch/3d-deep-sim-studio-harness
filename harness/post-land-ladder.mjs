@@ -17,13 +17,26 @@ import { twoPhaseOf, MAX_UNVERIFIED } from './two-phase-state.mjs';
 const STEPS_KEEP = 50;
 const signed = (d) => `${d >= 0 ? '+' : ''}${d}`;
 export const VERDICTS = ['green', 'red_pinned', 'red_unpinned', 'missed', 'infra'];
+export const DEFAULT_MAX_UNVERIFIED_LANDINGS = 10;
 const DEFAULTS = { on: true, step: 2, cap: MAX_UNVERIFIED, min: 2 };
 
-/** twoPhase.ladder, checked: { on, step, cap, min, notes }. A bad value is a note and its default. */
+/** Configured hard ceiling on unverified landings (twoPhase.maxUnverifiedLandings: integer or true -> 10), or null. */
+export function maxUnverifiedLandingsOf(cfg = {}) {
+  const t = cfg?.twoPhase && typeof cfg.twoPhase === 'object' ? cfg.twoPhase : {};
+  const raw = t.maxUnverifiedLandings ?? (t.ladder && typeof t.ladder === 'object' ? t.ladder.maxUnverifiedLandings : undefined);
+  if (raw === true) return DEFAULT_MAX_UNVERIFIED_LANDINGS;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? Math.min(MAX_UNVERIFIED, n) : null;
+}
+
+/** twoPhase.ladder, checked: { on, step, cap, min, maxUnverifiedLandings, notes }. A bad value is a note and its default. */
 export function ladderOf(cfg = {}) {
   const t = cfg?.twoPhase && typeof cfg.twoPhase === 'object' ? cfg.twoPhase : {};
   const l = t.ladder;
-  if (l === false || (l && typeof l === 'object' && l.on === false)) return { ...DEFAULTS, on: false, notes: [] };
+  const ceiling = maxUnverifiedLandingsOf(cfg);
+  if (l === false || (l && typeof l === 'object' && l.on === false)) {
+    return { ...DEFAULTS, on: false, cap: ceiling ?? DEFAULTS.cap, maxUnverifiedLandings: ceiling, notes: [] };
+  }
   const o = l && typeof l === 'object' ? l : {};
   const bad = l !== undefined && (typeof l !== 'object' || Array.isArray(l));
   const notes = bad ? [`twoPhase.ladder ${JSON.stringify(l).slice(0, 30)} is not an object or false: the default ladder is used`] : [];
@@ -35,16 +48,18 @@ export function ladderOf(cfg = {}) {
     return DEFAULTS[k];
   };
   const step = int('step', 1, 10);
-  const cap = int('cap', 1, MAX_UNVERIFIED);
+  const rawCap = int('cap', 1, MAX_UNVERIFIED);
+  const cap = ceiling !== null ? Math.min(rawCap, ceiling) : rawCap;
   const min = Math.min(int('min', 1, MAX_UNVERIFIED), cap);
-  return { on: true, step, cap, min, notes };
+  return { on: true, step, cap, min, maxUnverifiedLandings: ceiling, notes };
 }
 
-/** The owner's rule, pure: { next, delta }. An unknown verdict moves nothing. */
-export function nextSize(size, verdict, { step = 2, cap = MAX_UNVERIFIED, min = 2 } = {}) {
+/** The owner's rule, pure: { next, delta }. Enforces maxUnverifiedLandings ceiling on top of the HF-09 floor rule. */
+export function nextSize(size, verdict, { step = 2, cap = MAX_UNVERIFIED, min = 2, maxUnverifiedLandings = null } = {}) {
   const sign = verdict === 'green' ? 1 : verdict === 'red_unpinned' || verdict === 'missed' ? -1 : 0;
+  const effCap = Number.isInteger(maxUnverifiedLandings) && maxUnverifiedLandings >= 1 ? Math.min(cap, maxUnverifiedLandings) : cap;
   const floor = sign <= 0 ? Math.min(size, min) : min;
-  const next = Math.max(floor, Math.min(cap, size + sign * step));
+  const next = Math.max(floor, Math.min(effCap, size + sign * step));
   return { next, delta: next - size };
 }
 

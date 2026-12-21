@@ -2594,14 +2594,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       (r.ok ? console.log : console.error)(r.message);
       process.exit(r.ok ? 0 : 1);
     }
-    // Stop the running train cleanly (harness/train-cancel.mjs). `train cancel --engine <x> --by <name> [--why "…"]`
-    // cancels that engine's train (harness/engine-train-control.mjs); the queue is kept, nobody handed back or blamed.
-    // 3.30: `train decide <train> --hold T-a,T-b [--restart] --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
-    // 3.40 (s2) STUDIO_STORM_GUARD: `train unalone <ID> --by <name> --why "…" [--engine <x>]` (harness/train-hold.mjs).
     if (arg1 === 'unalone') {
       const r = await (await import('./train-hold.mjs')).unaloneLane(mainRoot(), { task: flags._[2], by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
       (r.ok ? console.log : console.error)(r.message);
       process.exit(r.ok ? 0 : 1);
+    }
+    if (arg1 === 'pause' || arg1 === 'resume') {
+      process.exit(await (await import('./train-pause.mjs')).trainPauseCli(mainRoot(), arg1, flags));
     }
     if (arg1 === 'ladder') process.exit(await (await import('./post-land-ladder.mjs')).ladderCli(mainRoot(), flags));
     if (arg1 === 'decide') {

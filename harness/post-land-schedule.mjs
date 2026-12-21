@@ -12,6 +12,7 @@ import path from 'node:path';
 import { readJson, writeJson } from './fsafe.mjs';
 import { liveTwoPhase } from './post-land-ladder.mjs';
 import { checkTrainInvariants } from './train-invariants.mjs';
+export { estimateBisectMin, bisectBudgetDecision, maxBlockingBisectMinOf } from './bisect-budget.mjs';
 
 const PRIORITY_MAX = 1;
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

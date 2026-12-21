@@ -17,6 +17,7 @@ import { emitEvent } from './event.mjs';
 import { readJson, writeJson, withFileLock } from './fsafe.mjs';
 import { taskOpen } from './engine-target-red.mjs';
 import { mainRoot } from './worktree.mjs';
+import { BISECT_QUARANTINE_HOURS, BISECT_OVER_BUDGET_RULE, openBisectFixTask } from './bisect-budget.mjs';
 
 const DAY = 86400000;
 const ackFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-quarantine-ack.json`);
@@ -242,9 +243,44 @@ export async function quarantineTargetRed({ root, engine, tests = [], train = ''
   return { ok: true, until, task };
 }
 
-export async function addQuarantine(root, engine, { test, why, until, task, by, env = process.env, now = Date.now() } = {}) {
+/**
+ * U-1219a (Owner Decision D8): auto-quarantine failing tests when estimated bisect exceeds maxBlockingBisectMin
+ * (48 h TTL, autoLiftOnTaskDone: true, rule: "bisect_over_budget") and open a P0 fix task with full failure details.
+ */
+export async function quarantineBisectOverBudget({
+  root, engine = 'unity', tests = [], from = '', tip = '', failureMessages = [], logExcerpt = '',
+  estimatedBisectMin = 0, maxMin = 90, train = '', by = null, now = Date.now(), createTask = null,
+} = {}) {
+  const names = [...new Set((tests || []).map(String).filter(Boolean))].sort();
+  const actor = String(by || `${engine}-train`).trim().slice(0, 60);
+  const until = new Date(now + BISECT_QUARANTINE_HOURS * 3600000).toISOString();
+  const opened = openBisectFixTask(root, {
+    engine, tests: names, failureMessages, logExcerpt, from, tip, estimatedBisectMin, maxMin, train, createTask,
+  });
+  const task = opened.task;
+  const span = `${String(from).slice(0, 8)}..${String(tip).slice(0, 8)}`;
+  const why = `${BISECT_OVER_BUDGET_RULE}: estimated ${estimatedBisectMin}m > ${maxMin}m (${span})`;
+  if (names.length) {
+    const added = names.map((test) => ({
+      test, by: actor, why: why.slice(0, 300), at: new Date(now).toISOString(), until,
+      task, autoLiftOnTaskDone: true, rule: BISECT_OVER_BUDGET_RULE,
+    }));
+    updateList(root, engine, (cur) => [...cur.filter((e) => !names.includes(e.test)), ...added]);
+    const note = `${actor} auto-quarantined ${names.length} test(s) (${BISECT_OVER_BUDGET_RULE})`;
+    emitEvent({
+      type: 'engine.quarantine.added', agent: actor, to: 'producer', status: 'warn', track: `engine:${engine}`,
+      msg: `${note} until ${until.slice(0, 16)} (${task})`.slice(0, 600),
+      meta: { engine, tests: names.slice(0, 20), until, task, train, rule: BISECT_OVER_BUDGET_RULE, autoLiftOnTaskDone: true },
+    });
+  }
+  return { ok: true, tests: names, until, task, rule: BISECT_OVER_BUDGET_RULE, autoLiftOnTaskDone: true, handoffFile: opened.handoffFile };
+}
+
+export async function addQuarantine(root, engine, opts = {}) {
+  const { test, why, until, task, by, rule = null, autoLiftOnTaskDone = false, env = process.env, now = Date.now() } = opts;
   if (!test || !why) return { ok: false, message: 'quarantine add needs --test <name> and --why <text>' };
-  const may = await mayAdd({ by, env, root });
+  const isOverBudget = rule === BISECT_OVER_BUDGET_RULE && Boolean(task);
+  const may = isOverBudget ? { ok: true, standIn: true } : await mayAdd({ by, env, root });
   if (!may.ok) return { ok: false, message: `Refused: ${may.why}` };
   const cfg = cfgOf(root, engine);
   const { max, days } = quarantineLimits(cfg);
@@ -252,12 +288,17 @@ export async function addQuarantine(root, engine, { test, why, until, task, by, 
   if (u === undefined) return { ok: false, message: `--until ${until}: an ISO time or a span such as 12h or 3d` };
   const live = activeQuarantine(root, engine, now).filter((e) => e.test !== test);
   if (live.length >= max) return { ok: false, message: `Refused: ${live.length} test(s) are quarantined already (engines.${engine}.quarantineMax ${max}): lift one first` };
-  // 3.40 (g): a stand-in's quarantine: at most 3 in force and 72 h ahead (no --until: 72 h); more is the owner's key only.
+  // 3.40 (g): a stand-in's quarantine: at most 3 in force and 72 h ahead (no --until: 72 h); D8 over-budget: <= 48 h.
   const { standInNeverQuarantine, standInNeverWhy, STAND_IN_QUARANTINE } = await import('./owner-acts.mjs');
-  const cap = new Date(now + (may.standIn && !u ? Math.min(days * 24, STAND_IN_QUARANTINE.hours) * 3600000 : days * DAY)).toISOString();
-  const over = may.standIn ? standInNeverQuarantine({ count: live.length + 1, until: u && u < cap ? u : cap, now }) : null;
+  const maxH = isOverBudget ? BISECT_QUARANTINE_HOURS : (may.standIn && !u ? Math.min(days * 24, STAND_IN_QUARANTINE.hours) : days * 24);
+  const cap = new Date(now + maxH * 3600000).toISOString();
+  const finalUntil = u && u < cap ? u : cap;
+  const over = !isOverBudget && may.standIn ? standInNeverQuarantine({ count: live.length + 1, until: finalUntil, now }) : null;
   if (over) return { ok: false, message: `Refused: ${standInNeverWhy(over)}` };
-  const e = { test, by, why: String(why).slice(0, 300), at: new Date(now).toISOString(), until: u && u < cap ? u : cap, ...(task ? { task } : {}) };
+  const e = {
+    test, by, why: String(why).slice(0, 300), at: new Date(now).toISOString(), until: finalUntil,
+    ...(task ? { task } : {}), ...(rule ? { rule } : {}), ...(autoLiftOnTaskDone || isOverBudget ? { autoLiftOnTaskDone: true } : {}),
+  };
   updateList(root, engine, (cur) => [...cur.filter((x) => x.test !== test), e]);
   emitEvent({ type: 'engine.quarantine.added', agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: `${by} quarantined ${test} until ${e.until.slice(0, 16)}${task ? ` (until ${task} lands)` : ''}: ${e.why}. Its red judges no lane meanwhile.`.slice(0, 600), meta: { engine, entry: e } });
   return { ok: true, message: `Quarantined ${test} until ${e.until.slice(0, 16)} UTC${task ? ` or until ${task} is done` : ''}: the engine runs are told (STUDIO_QUARANTINE) and its red judges no lane.` };

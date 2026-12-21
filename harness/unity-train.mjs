@@ -64,7 +64,8 @@ import { twoPhaseOf, twoPhaseLine, preLandStep } from './two-phase.mjs';
 import { ladderLine } from './post-land-ladder.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP, sameTree, stepInput, redWaitMin } from './engine-steps.mjs';
-import { queueCompileOn, doorCombined, compileCached, compiledGreen, recheckStart, queueCompileLine, doorTests, proveDoor, doorMissed, crowdedFiles, queueTestsLines, queueTestsMode } from './queue-compile.mjs';
+import { queueCompileOn, doorCombined, compileCached, compiledGreen, recheckStart, queueCompileLine, doorTests, proveDoor, doorMissed, crowdedFiles, queueTestsLines, queueTestsMode, queueGuardStep } from './queue-compile.mjs';
+import { onTrainLandCompleted } from './train-pause.mjs';
 
 const labelOf = (engine) => engineTarget(engine)?.label || engine;
 const evTop = (type, id, msg, extra = {}) => { const e = extra.engine || 'unity'; try { emitEvent({ type: `task.train.${e}.${type}`, agent: extra.agent || `${e}-train`, task: extra.task, to: extra.to, status: extra.status, track: `engine:${e}`, msg: `${labelOf(e)} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine: e, ...(extra.meta || {}), ...classMeta(`task.train.${e}.${type}`, extra.meta, extra.klass) } }); } catch {} };
@@ -266,7 +267,6 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
   // 2.92: what the door found is kept on the entry (preQueue: the target tip it judged; clash: the queued lanes it does not compile with).
   let kept = inQueue && inQueue.head === head ? { ...(inQueue.preQueue ? { preQueue: inQueue.preQueue } : {}), ...(inQueue.clash ? { clash: inQueue.clash } : {}), ...(inQueue.weakening ? { weakening: inQueue.weakening } : {}) } : {};
   let say = ''; let crowdMeta = {};
-  // 3.40 (x): announce(line) says each long door step before it starts (task done --train), so a shell ended early saw why.
   let told = false;
   const step = (what) => { if (!announce) return; announce(`[task done] ${task}: ${what} ...${told ? '' : ' It is queued only when these checks end: do not end this command.'}`); told = true; };
   if (!inQueue || inQueue.head !== head) {
@@ -283,7 +283,6 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
     const apart = (alone == null ? Boolean(rec0?.alone || inQueue?.alone) : Boolean(alone)) || Boolean(tag == null ? rec0?.tag || inQueue?.tag : tag);
     const waits = waitingOnTarget(root, engine, q0);
     const ahead = apart ? [] : q0.slice(0, inQueue ? q0.indexOf(inQueue) : q0.length).filter((e) => !e.tag && !e.alone && !waits.has(e.task));
-    // 3.30: crowded files (2 or more queued lanes change them too), from refs; said, never refused.
     const rc = (() => { try { return rulesConfig(engine, { root, repo: s.repo, ref: s.target }); } catch { return null; } })();
     const lanesOf = (es) => es.map((e) => ({ task: e.task, branch: e.branch, head: headOf(s.repo, e.branch) || e.head })).filter((l) => l.head);
     const crowded = (() => { try { return crowdedFiles(s.repo, tipAt, changedPaths(s.repo, out(git(s.repo, 'merge-base', tipAt, head)) || tipAt, head) || [], lanesOf(q0.filter((e) => e.task !== task)), { union: unionOf(s.cfg), ignore: rc?.ignore || [] }); } catch { return {}; } })();
@@ -296,7 +295,6 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       if (qc.clash) kept.clash = qc.clash;
       if (qc.verdict !== 'pass') say = `\n${qc.say}`;
     }
-    // 3.30 (engines.<x>.queueTests): the lane's own changed tests by name with the lanes queued ahead.
     const qt = !qc || qc.verdict === 'pass' ? doorTests({ root, engine, s, lane: { task, branch: br, head }, lanes: lanesOf(ahead), tip: tipAt, rules: rc, from: rulesFromOf(root, s), probe: doorProbe(root, engine, s, task), probeWhy: doorV2() ? probeOff(root, engine, { cfg: s.cfg, warn: true }).split('; ')[0] : '', stageOf: () => runningUnityTrain(root, engine)?.stage || null, chain: (t, ls) => chainOnTarget(s.repo, t, ls, 'queue', engine, { union: unionOf(s.cfg) }), announce: step }) : null;
     if (qt) {
       // 3.40 (v2), STUDIO_PROVE_TEST: its new test classes without the change (qt.prove): words, event fields, a block refusal.
@@ -306,8 +304,11 @@ export function queueUnityTask(root, { engine = 'unity', task, agent = null, bra
       if (pv?.refused) return { ok: false, error: 'unproven-tests', message: `${task} was not queued: ${pv.say}` };
       say += `\n${qt.say}${pv?.say ? `\n${pv.say}` : ''}`;
     }
-    const v = handInVerify({ root, engine, task, br, s, qt, crowded }, { chainOnTarget, unionOf }); if (v.stop) return v.stop; say += v.say;
-    // 3.40 (h): the lane's own weakened tests in the engine repo (engines.<x>.weakening.mode: report, hold, off).
+    const qg = queueGuardStep({
+      root, engine, s, task, agent, br, head, tipAt, rules: rc, from: rulesFromOf(root, s), chainOnTarget, unionOf, evTop,
+    });
+    const v = qg.stop ? qg : handInVerify({ root, engine, task, br, s, qt, crowded }, { chainOnTarget, unionOf });
+    if (v.stop) return v.stop; say += `${qg.say}${v.say}`;
     { const w = engineWeakening(s, { task, branch: br, head }, { root, engine }); if (w) { kept.weakening = w.kept; say += w.say; } }
   }
   const holds = readHolds();
@@ -2720,7 +2721,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   }
 
   function finish() {
-    if (!dryRun) staleDecision(root, engine, id, 'the train ended without it');
+    if (!dryRun) { staleDecision(root, engine, id, 'the train ended without it'); if (res.landed.length) onTrainLandCompleted(root, engine, { trainId: id }); }
     res.message = res.message || summary(res);
     const minutes = minutesOf(spent, t0, px, res);
     try { writeJson(lastFile(root, engine), { ...res, minutes, landRuns, by, at: new Date().toISOString() }); } catch {}
