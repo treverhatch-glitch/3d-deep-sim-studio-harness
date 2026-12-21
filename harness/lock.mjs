@@ -56,10 +56,10 @@ export function normalizeKey(key) {
 export const foldPath = (p) => String(p || '').toLowerCase();
 
 function lockPath(key) {
-  const k = normalizeKey(key);
+  const n = normalizeKey(key);
+  const k = n.startsWith('path:') ? `path:${foldPath(n.slice(5))}` : n;
   const slug = k.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60);
-  const digest = sha1Hex(k, 10);
-  return path.join(LOCK_DIR, `${slug}.${digest}.lock`);
+  return path.join(LOCK_DIR, `${slug}.${sha1Hex(k, 10)}.lock`);
 }
 
 function assertOwner(owner) {

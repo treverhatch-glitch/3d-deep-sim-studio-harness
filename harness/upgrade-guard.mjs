@@ -107,6 +107,16 @@ const AGENT_SHELL = ['CLAUDECODE', 'AI_AGENT', 'CODEX_SANDBOX', 'GEMINI_CLI'];
 const AGENTISH = /^(prod|producer|director|builder|rnd|qa|qa-playtester|playtester|reviewer|planner|art|artist|scout|designer|balancer|agent|watch|supervisor|launcher|unknown|codex|claude|gemini|agy|gpt|grok|opus|sonnet|haiku|cursor|aider|hermes|nim|sound|composer|writer)\b/i;
 
 const importFile = (f) => import(pathToFileURL(f).href);
+const tryImp = async (f) => { try { return fs.existsSync(f) ? await importFile(f) : null; } catch { return null; } };
+const PROC = await tryImp(path.join(path.dirname(SELF), 'proc-identity.mjs'));
+const FSAFE = await tryImp(path.join(path.dirname(SELF), 'fsafe.mjs'));
+const upLockOpts = (r) => ({ dir: path.join(r, '.studio', 'locks'), timeoutMs: 120000, what: 'Harness upgrade' });
+const trainAlive = (h) => {
+  const id = h.identity || (h.start || h.proc ? h : null);
+  const fn = PROC?.liveAs || PROC?.pidAlive;
+  if (fn) return fn(Number(h.pid), id, { eperm: true });
+  try { process.kill(Number(h.pid), 0); return true; } catch (e) { return e.code === 'EPERM'; }
+};
 /** harness/permission.mjs: beside this file, in the studio, or from the ref being merged. */
 async function loadPermission(root, ref = null) {
   for (const f of [path.join(path.dirname(SELF), 'permission.mjs'), path.join(root, 'harness', 'permission.mjs')]) {
@@ -369,8 +379,7 @@ export function runningTrains(root, env = process.env, now = Date.now()) {
     const web = /^train(-next)?\.lock$/.test(f);
     const stale = (web ? 360 : 1440) * 60000;
     const at = typeof h?.at === 'number' ? h.at : Date.parse(h?.at);
-    if (!h?.pid || now - at > stale) continue;
-    try { process.kill(Number(h.pid), 0); } catch (e) { if (e.code !== 'EPERM') continue; }
+    if (!h?.pid || now - at > stale || !trainAlive(h)) continue;
     found.push({ kind: f === 'train-next.lock' ? 'next' : web ? 'web' : f.replace(/-train\.lock$/, ''), id: h.id || null, pid: h.pid, at: Number.isFinite(at) ? new Date(at).toISOString() : null, by: h.by || null });
   }
   return found;
@@ -397,10 +406,31 @@ export function remoteRef(root, ref) {
 }
 
 /** `--merge` (see the header; `cont` = --continue). Returns { ok, code, lines, commit?, backup?, conflicts? }. */
-export async function upgradeMerge({ ref, by, permission = '', goldenReason = '', cont = false, duringTrain = false, why = '', notMain = false, noFetch = false, root = ROOT, env = process.env, now = new Date(), deps = {} } = {}) {
+export async function upgradeMerge(opts = {}) {
+  const root = opts.root ?? ROOT;
+  if (!root || !repoRoot(root)) {
+    return { ok: false, code: 1, lines: ['[upgrade] Not merged: this isn\'t a git checkout; run it in the studio\'s main checkout'] };
+  }
+  const fsafe = FSAFE || await tryImp(path.join(root, 'harness', 'fsafe.mjs'));
+  const run = (fn) => (fsafe?.withFileLock ? fsafe.withFileLock('upgrade', fn, upLockOpts(root)) : fn());
+  let r; try { r = await run(() => upgradeMergeBody({ ...opts, root })); }
+  catch (e) { if (e?.code === 'ELOCKBUSY') return { ok: false, code: 1, lines: [`[upgrade] Not merged: ${e.message}`] }; throw e; }
+  if (!r._post) return r;
+  const { _post: p, lines, commit, backup, g, who, ref, sha, from, to, branch, boardCommits } = r;
+  const post = runAfterMerge(p);
+  if (!post.ok) return { ok: false, code: 1, commit, backup, lanes: null, oldCode: [], boardCommits, lines: [...lines, ...post.lines] };
+  const { pre, lanes, old, trap } = post;
+  return {
+    ok: true, code: 0, commit, backup, lanes, oldCode: old.processes, boardCommits,
+    lines: [...lines, ...pre, `[upgrade] PASS merged ${ref} (${sha.slice(0, 10)}, harness ${from} -> ${to}) into ${branch}: ${commit.slice(0, 10)}, recorded for ${p.by}${who.permission ? ` on their permission (recorded by ${who.recordedBy})` : ''}.`,
+      ...(g.fromRef.length ? [`[upgrade] ${g.fromRef.length} golden file(s) came unchanged from ${ref}: Golden-Reason added for them only.`] : []),
+      ...lanes.lines, ...old.lines, ...(trap ? [`[upgrade] Note: ${trap.detail}. Remove the trap: ${trap.fix}`] : []),
+      `[upgrade] Next: npm run verify -- --all, then npm run task -- drain off --by <you>. Undo: git reset --hard ${backup} (only before anything else lands).`],
+  };
+}
+async function upgradeMergeBody({ ref, by, permission = '', goldenReason = '', cont = false, duringTrain = false, why = '', notMain = false, noFetch = false, root = ROOT, env = process.env, now = new Date(), deps = {} } = {}) {
   const lines = [];
   const stop = (why, extra = {}) => ({ ok: false, code: 1, lines: [...lines, `[upgrade] Not merged: ${why}`], ...extra });
-  if (!root || !repoRoot(root)) return stop('this isn\'t a git checkout; run it in the studio\'s main checkout');
   if (!ref) return stop('which ref? npm run upgrade -- --merge <ref> --by <your name> (for example upstream/main, after git fetch upstream)');
   if (!isMainCheckout(root)) return stop('this is a lane copy; take the update in the studio\'s main checkout (the board and main live there)');
   const branch = out1(git(['symbolic-ref', '-q', '--short', 'HEAD'], root));
@@ -460,19 +490,9 @@ export async function upgradeMerge({ ref, by, permission = '', goldenReason = ''
     msg: `harness update ${ref} (${from} -> ${to}) merged into ${branch} as ${commit.slice(0, 10)} for ${String(by).trim()}${who.permission ? ` (recorded by ${who.recordedBy} on their permission: "${who.permission.slice(0, 120)}")` : ''}; backup ${backup}`.slice(0, 600),
     meta: { ref, sha, from, to, branch, backup, commit, by: String(by).trim().slice(0, 60), recordedBy: who.recordedBy, permission: who.permission || null, goldens: g.fromRef.length + g.combined.length, ...(le ? { localEdits: le.meta } : {}), ...(running.length ? { duringTrain: { why: String(why).trim().slice(0, 300), trains: running.map(({ kind, id, at }) => ({ kind, id, at })) } } : {}), ...(snap.file ? { baseline: snap.file } : {}) },
   });
-  // 3.3.1: every step after the merge commit runs in a fresh node process from the merged files (the modules this
-  // process loaded are the old release's).
-  const post = runAfterMerge({ root, ref, from, to, backup, by: String(by).trim(), since: now.getTime(), env });
-  if (!post.ok) return { ok: false, code: 1, commit, backup, lanes: null, oldCode: [], boardCommits: res.boardCommits || [], lines: [...lines, ...post.lines] };
-  const { pre, lanes, old, trap } = post;
   return {
-    ok: true, code: 0, commit, backup, lanes, oldCode: old.processes, boardCommits: res.boardCommits || [],
-    lines: [...lines, ...pre, `[upgrade] PASS merged ${ref} (${sha.slice(0, 10)}, harness ${from} -> ${to}) into ${branch}: ${commit.slice(0, 10)}, recorded for ${String(by).trim()}${who.permission ? ` on their permission (recorded by ${who.recordedBy})` : ''}.`,
-      ...(g.fromRef.length ? [`[upgrade] ${g.fromRef.length} golden file(s) came unchanged from ${ref}: Golden-Reason added for them only.`] : []),
-      ...lanes.lines,
-      ...old.lines,
-      ...(trap ? [`[upgrade] Note: ${trap.detail}. Remove the trap: ${trap.fix}`] : []),
-      '[upgrade] Next: npm run verify -- --all, then npm run task -- drain off --by <you>. Undo: git reset --hard ' + backup + ' (only before anything else lands).'],
+    _post: { root, ref, from, to, backup, by: String(by).trim(), since: now.getTime(), env },
+    lines, commit, backup, g, who, ref, sha, from, to, branch, boardCommits: res.boardCommits || [],
   };
 }
 
@@ -772,33 +792,28 @@ export function refreshLanesAfterUpgrade({ root = ROOT, by, env = process.env } 
 
 /** Run `lanes refresh` detached (log .studio/upgrades/lanes-refresh-<time>.log), waiting at most STUDIO_UPGRADE_REFRESH_WAIT_S. { stdout, status, running, pid, log, waitedS }. */
 export function runRefreshBackground(root, args, env = process.env) {
-  const dir = path.join(root, '.studio', 'upgrades');
-  fs.mkdirSync(dir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const logFile = path.join(dir, `lanes-refresh-${stamp}.log`);
-  const exitFile = `${logFile}.exit`;
-  const rel = path.relative(root, logFile).split(path.sep).join('/');
-  // A wrapper records the exit code next to the log.
-  const wrapper = `const { spawnSync } = require('node:child_process'); const fs = require('node:fs');
+  const go = () => {
+    const dir = path.join(root, '.studio', 'upgrades'); fs.mkdirSync(dir, { recursive: true });
+    const logFile = path.join(dir, `lanes-refresh-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
+    const exitFile = `${logFile}.exit`; const rel = path.relative(root, logFile).split(path.sep).join('/');
+    const wrapper = `const { spawnSync } = require('node:child_process'); const fs = require('node:fs');
 const r = spawnSync(process.execPath, ${JSON.stringify(args)}, { cwd: ${JSON.stringify(root)}, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
 fs.writeFileSync(${JSON.stringify(exitFile)}, String(r.status === null ? 'signal ' + (r.signal || '') : r.status));`;
-  const fd = fs.openSync(logFile, 'a');
-  let child;
-  try {
-    child = spawn(process.execPath, ['-e', wrapper], { cwd: root, env, detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
-    child.unref();
-  } finally { fs.closeSync(fd); }
-  const waitS = Number(env.STUDIO_UPGRADE_REFRESH_WAIT_S ?? 120);
-  const limit = Number.isFinite(waitS) && waitS >= 0 ? waitS * 1000 : 120000;
-  const t0 = Date.now();
-  const nap = new Int32Array(new SharedArrayBuffer(4));
-  while (!fs.existsSync(exitFile) && Date.now() - t0 < limit) Atomics.wait(nap, 0, 0, 200);
-  const done = fs.existsSync(exitFile);
-  let stdout = '';
-  try { stdout = fs.readFileSync(logFile, 'utf8'); } catch {}
-  let status = null;
-  try { const t = fs.readFileSync(exitFile, 'utf8').trim(); status = /^\d+$/.test(t) ? Number(t) : t; } catch {}
-  return { stdout, status, running: !done, pid: child?.pid ?? null, log: rel, waitedS: Math.round((Date.now() - t0) / 1000) };
+    const fd = fs.openSync(logFile, 'a'); let child;
+    try {
+      child = spawn(process.execPath, ['-e', wrapper], { cwd: root, env, detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
+      child.unref();
+    } finally { fs.closeSync(fd); }
+    const waitS = Number(env.STUDIO_UPGRADE_REFRESH_WAIT_S ?? 120);
+    const limit = Number.isFinite(waitS) && waitS >= 0 ? waitS * 1000 : 120000;
+    const t0 = Date.now(); const nap = new Int32Array(new SharedArrayBuffer(4));
+    while (!fs.existsSync(exitFile) && Date.now() - t0 < limit) Atomics.wait(nap, 0, 0, 200);
+    const done = fs.existsSync(exitFile);
+    let stdout = ''; try { stdout = fs.readFileSync(logFile, 'utf8'); } catch {}
+    let status = null; try { const t = fs.readFileSync(exitFile, 'utf8').trim(); status = /^\d+$/.test(t) ? Number(t) : t; } catch {}
+    return { stdout, status, running: !done, pid: child?.pid ?? null, log: rel, waitedS: Math.round((Date.now() - t0) / 1000) };
+  };
+  return FSAFE?.withFileLock ? FSAFE.withFileLock('upgrade', go, upLockOpts(root)) : go();
 }
 
 /** Is every line of a conflict side a task row (a list item or a table row) or blank? */
@@ -913,9 +928,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
     ].join('\n'));
     process.exit(0);
   }
+  const needRoot = (m = '[upgrade] not a git checkout: run it in the studio\'s main checkout') => {
+    const r = repoRoot(); if (!r) { console.error(m); process.exit(1); } return r;
+  };
   if (a.includes('--preflight') || a.includes('--smoke')) {
-    const root = repoRoot();
-    if (!root) { console.error('[upgrade] not a git checkout: run it in the studio\'s main checkout'); process.exit(1); }
+    const root = needRoot();
     const r = await prePost({ root, smokeRun: a.includes('--smoke'), ref: flag('--ref'), keep: a.includes('--keep') });
     if (a.includes('--json')) console.log(JSON.stringify({ ok: r.ok, items: r.items, ...(r.scratch ? { scratch: r.scratch } : {}) }, null, 2));
     else for (const l of r.lines) (r.ok ? console.log : console.error)(l);
@@ -923,21 +940,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
   }
   if (a[0] === 'watch') {
     const uw = await import(pathToFileURL(path.join(path.dirname(SELF), 'upgrade-watch.mjs')).href);
-    const root = repoRoot();
-    if (!root) { console.error('[upgrade watch] not a git checkout'); process.exit(1); }
+    const root = needRoot('[upgrade watch] not a git checkout');
     const self = { repoRoot, isMainCheckout, whoActs, upgradeMerge };
     if (a[1] === 'auto') {
       if (!['on', 'off'].includes(a[2])) { console.error('Usage: npm run upgrade -- watch auto on --by <person> [--permission "<their words or a link>"] [--ref <remote>/<branch>] | watch auto off [--by <name>]'); process.exit(1); }
       const r = await uw.setAuto({ on: a[2] === 'on', by: flag('--by') || '', permission: flag('--permission') || '', ref: flag('--ref') || '', root, commit: !a.includes('--no-commit'), guard: self });
-      (r.ok ? console.log : console.error)(r.message);
-      process.exit(r.ok ? 0 : 1);
+      (r.ok ? console.log : console.error)(r.message); process.exit(r.ok ? 0 : 1);
     }
     if (a[1] === 'status') {
-      const auto = await uw.readAuto(root);
-      const st = uw.readWatchState(root);
+      const auto = await uw.readAuto(root); const st = uw.readWatchState(root);
       console.log(`[upgrade watch] auto-upgrade ${auto.on ? `on for ${auto.by}${auto.setBy !== auto.by ? ` (set by ${auto.setBy})` : ''}` : `off (${auto.why})`}; window ${process.env.STUDIO_UPGRADE_WINDOW || 'unset (report only)'}`);
-      console.log(st.lastPoll ? `[upgrade watch] last check ${st.lastPoll}: ${st.line}` : '[upgrade watch] no check yet');
-      process.exit(0);
+      console.log(st.lastPoll ? `[upgrade watch] last check ${st.lastPoll}: ${st.line}` : '[upgrade watch] no check yet'); process.exit(0);
     }
     const r = await uw.upgradeWatch({ root, guard: self });
     if (a.includes('--json')) console.log(JSON.stringify({ status: r.status, ref: r.ref || null, sha: r.sha || null, ours: r.ours || null, theirs: r.theirs || null, ci: r.ci || null, filed: r.filed || [], lines: r.lines }));
@@ -945,35 +958,25 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
     process.exit(r.status === 'failed' ? 1 : 0);
   }
   if (a[0] === 'firstday') {
-    const root = repoRoot();
-    if (!root) { console.error('[upgrade] not a git checkout: run it in the studio\'s main checkout'); process.exit(1); }
+    const root = needRoot();
     const fd = await importFile(path.join(root, 'harness', 'upgrade-firstday.mjs'));
-    fd.printRows(await fd.firstDay({ root, quick: a.includes('--quick') }), a.includes('--json'));
-    process.exit(process.exitCode || 0);
+    fd.printRows(await fd.firstDay({ root, quick: a.includes('--quick') }), a.includes('--json')); process.exit(process.exitCode || 0);
   }
   if (a[0] === 'trial') {
-    const root = repoRoot();
-    if (!root) { console.error('[upgrade] not a git checkout'); process.exit(1); }
+    const root = needRoot('[upgrade] not a git checkout');
     const tr = await importFile(path.join(root, 'harness', 'upgrade-trial.mjs'));
     if (a[1] === 'clear') {
-      const by = flag('--by');
-      const no = (await importFile(path.join(root, 'harness', 'task-hold.mjs'))).holdRefusal(by);
+      const by = flag('--by'); const no = (await importFile(path.join(root, 'harness', 'task-hold.mjs'))).holdRefusal(by);
       if (no) { console.error(`[upgrade] ${no.replace('hold a lane', 'clear the trial').replace('holds lanes', 'clears it').replace('Say who holds it', 'Say who clears it')}`); process.exit(1); }
       const had = tr.clearTrial(root);
       if (had) await emit(root, { type: 'upgrade.trial.cleared', agent: by, to: 'producer', msg: `The upgrade trial was cleared by ${by}: automatic trains start again.` });
-      console.log(had ? `[upgrade] trial cleared by ${by}: automatic trains start again.` : '[upgrade] no upgrade trial is open.');
-      process.exit(0);
+      console.log(had ? `[upgrade] trial cleared by ${by}: automatic trains start again.` : '[upgrade] no upgrade trial is open.'); process.exit(0);
     }
-    const lines = tr.trialLines(root);
-    console.log(lines.length ? lines.join('\n') : '[upgrade] no upgrade trial is open.');
-    process.exit(0);
+    const lines = tr.trialLines(root); console.log(lines.length ? lines.join('\n') : '[upgrade] no upgrade trial is open.'); process.exit(0);
   }
   if (a.includes('--after-merge')) {
-    // 3.3.1: the steps after a merge commit, from this checkout's own files; no arguments = the last merge's trailers.
-    const root = repoRoot();
-    if (!root) { console.error('[upgrade] not a git checkout: run it in the studio\'s main checkout'); process.exit(1); }
-    const last = lastUpgradeMerge(root);
-    const [vf, vt] = String(last?.versions || '').split(/\s*->\s*/);
+    const root = needRoot();
+    const last = lastUpgradeMerge(root); const [vf, vt] = String(last?.versions || '').split(/\s*->\s*/);
     const v = { ref: flag('--ref') || String(last?.ref || '').split(/\s+/)[0], from: flag('--from') || vf, to: flag('--to') || vt, backup: flag('--backup') || last?.backup, by: flag('--by') || last?.by };
     const miss = Object.keys(v).filter((k) => !v[k]);
     if (miss.length) { console.error(`[upgrade] --after-merge: no update merge in this branch's history to read ${miss.join(', ')} from; give --ref --from --to --backup --by`); process.exit(1); }
@@ -982,19 +985,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
     else console.log([...r.pre, ...r.lanes.lines, ...r.old.lines, ...(r.trap ? [`[upgrade] Note: ${r.trap.detail}. Remove the trap: ${r.trap.fix}`] : [])].join('\n'));
     process.exit(0);
   }
-  if (a.includes('--merge')) {
-    show(await upgradeMerge({ ref: flag('--merge'), by: flag('--by'), permission: flag('--permission') || '', goldenReason: flag('--golden-reason') || '', cont: a.includes('--continue'), duringTrain: a.includes('--during-train'), why: flag('--why') || '', notMain: a.includes('--not-main'), noFetch: a.includes('--no-fetch') }));
-  }
-  if (a.includes('--rollback')) {
-    show(await upgradeRollback({ by: flag('--by'), permission: flag('--permission') || '' }));
-  }
+  if (a.includes('--merge')) show(await upgradeMerge({ ref: flag('--merge'), by: flag('--by'), permission: flag('--permission') || '', goldenReason: flag('--golden-reason') || '', cont: a.includes('--continue'), duringTrain: a.includes('--during-train'), why: flag('--why') || '', notMain: a.includes('--not-main'), noFetch: a.includes('--no-fetch') }));
+  if (a.includes('--rollback')) show(await upgradeRollback({ by: flag('--by'), permission: flag('--permission') || '' }));
   if (a.includes('--restore-stash')) {
     show(await restoreStash({ stash: flag('--restore-stash'), by: flag('--by'), permission: flag('--permission') || '' }));
   }
   if (a.includes('--snapshot')) {
-    try { console.log(`[upgrade] board copied to ${snapshotBoard()}`); } catch (e) { console.error(`[upgrade] could not copy the board: ${e.message}`); process.exit(1); }
+    try { console.log(`[upgrade] board copied to ${snapshotBoard()}`); }
+    catch (e) { console.error(`[upgrade] could not copy the board: ${e.message}`); process.exit(1); }
   }
-  const r = checkUpgrade(repoRoot());
-  for (const l of r.lines) (r.ok ? console.log : console.error)(l);
-  process.exit(r.ok ? 0 : 1);
+  const r = checkUpgrade(repoRoot()); for (const l of r.lines) (r.ok ? console.log : console.error)(l); process.exit(r.ok ? 0 : 1);
 }

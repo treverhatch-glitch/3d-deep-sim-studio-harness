@@ -112,10 +112,12 @@ function streamGate(command, { cwd, env, lk, spawnFn, identity, onData, outFile 
     const recorded = lk?.update && child.pid ? recordGateShell(lk, child.pid, { identity }) : false;
     const timer = setInterval(pump, 150);
     let done = false;
+    let drain = null;
     const finish = (status, signal = null) => {
       if (done) return;
       done = true;
       clearInterval(timer);
+      clearTimeout(drain);
       pump();
       const rest = dec.end();
       if (rest) onData(rest);
@@ -124,6 +126,10 @@ function streamGate(command, { cwd, env, lk, spawnFn, identity, onData, outFile 
       resolve({ status, signal, stdout: '', stderr: '', pid: child.pid || null, recorded });
     };
     child.on('error', (e) => { pump(); onData(`could not run the gate: ${e.message}\n`); finish(1); });
-    child.on('exit', (code, signal) => finish(code === null ? 1 : code, signal || null));
+    child.on('close', (code, signal) => finish(code === null ? 1 : code, signal || null));
+    child.on('exit', (code, signal) => {
+      if (done || drain) return;
+      drain = setTimeout(() => finish(code === null ? 1 : code, signal || null), 250);
+    });
   });
 }

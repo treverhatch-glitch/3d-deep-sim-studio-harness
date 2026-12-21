@@ -114,8 +114,11 @@ export function localEdits({ root, sha, git = defaultGit, board = [] } = {}) {
 export function localEditsGate({ root, sha, lines, board, git } = {}) {
   const r = localEdits({ root, sha, git, board });
   lines.push(...r.lines);
-  const n = r.collide.tracked.length + r.collide.untracked.length;
   const meta = { tracked: r.counts.tracked, untracked: r.counts.untracked };
+  if (r.error) {
+    return { meta, stop: `could not inspect local edits (${r.error}). Nothing was committed, merged or backed up.` };
+  }
+  const n = r.collide.tracked.length + r.collide.untracked.length;
   if (!n) return { meta };
   const names = listOf([...r.collide.tracked, ...r.collide.untracked]);
   return { meta, stop: `${n} local edit(s) collide with the update: ${names}. Nothing was committed, merged or backed up.` };

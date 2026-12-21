@@ -492,8 +492,16 @@ async function passOne(root, engine, env, log, emit) {
     if (!repo || !head) throw new Error(!repo ? `the ${engine} repo was not found (engines.${engine}.gateWorktree or cwd)` : `branch ${entry.branch} not found`);
     const tree = checkTree(root, engine, s, repo, head);
     if (!tree.dir) throw new Error(tree.why);
-    const co = git(tree.dir, 'checkout', '-q', '-f', '--detach', head);
-    if (co.status !== 0) throw new Error(`could not check out ${String(head).slice(0, 8)} in the service's checkout: ${String(co.stderr || '').trim().split('\n')[0]}`);
+    const sameHead = gitOut(git(tree.dir, 'rev-parse', 'HEAD')) === head && !gitOut(git(tree.dir, 'status', '--porcelain'));
+    if (!sameHead) {
+      const cur = readInstance(root, engine, 'check');
+      if (cur?.pid && editorAlive(cur) && path.resolve(cur.project || '') === path.resolve(tree.dir)) {
+        const st = await stopEditor(engine, { root, instance: 'check', env, log, why: 'checkout before check' });
+        if (!st.ok) throw new Error(st.why || 'could not stop the running check editor before checkout');
+      }
+      const co = git(tree.dir, 'checkout', '-q', '-f', '--detach', head);
+      if (co.status !== 0) throw new Error(`could not check out ${String(head).slice(0, 8)} in the service's checkout: ${String(co.stderr || '').trim().split('\n')[0]}`);
+    }
     const opts = { root, instance: 'check', project: tree.dir, env, log };
     const c = await request(engine, 'compile', {}, opts);
     result.errors = c.errors || [];
@@ -562,30 +570,24 @@ async function main(argv = process.argv.slice(2)) {
     const s = serviceSettings(root, engine);
     const rows = INSTANCES.map((i) => { const h = healthy(engine, { root, instance: i }); return { instance: i, healthy: h.ok, why: h.why, pid: h.rec?.pid || null, project: h.rec?.project ? fwd(h.rec.project) : null, requests: h.rec?.requests || 0, busy: h.hb?.busy || null }; });
     const st = { engine, off: s.off, check: s.check, warm: s.warm, instances: rows, queue: readQueue(root).filter((e) => e.engine === engine).length, last: readJson(path.join(stateDir(root), 'status.json')) };
-    if (o.json) print(st);
-    else {
-      console.log(`Editor service (${engine}): ${s.off ? 'off (STUDIO_EDITOR_SERVICE=off)' : `queue ${s.check ? 'on' : 'off'}, warm land ${s.warm ? 'on' : 'off'}`}; ${st.queue} check request(s) waiting.`);
-      for (const r of rows) console.log(`  ${r.instance}: ${r.healthy ? 'healthy' : 'not healthy'} (${r.why})${r.pid ? `, pid ${r.pid}, ${r.requests} request(s), ${r.project}` : ''}`);
-      if (st.last?.skipped) console.log(`  last pass skipped: ${st.last.skipped}`);
-    }
+    if (o.json) { print(st); return 0; }
+    console.log(`Editor service (${engine}): ${s.off ? 'off (STUDIO_EDITOR_SERVICE=off)' : `queue ${s.check ? 'on' : 'off'}, warm land ${s.warm ? 'on' : 'off'}`}; ${st.queue} check request(s) waiting.`);
+    for (const r of rows) console.log(`  ${r.instance}: ${r.healthy ? 'healthy' : 'not healthy'} (${r.why})${r.pid ? `, pid ${r.pid}, ${r.requests} request(s), ${r.project}` : ''}`);
+    if (st.last?.skipped) console.log(`  last pass skipped: ${st.last.skipped}`);
     return 0;
   }
   if (cmd === 'stop') { print(await stopEditor(engine, { root, instance, log })); return 0; }
   if (cmd === 'request') {
-    const kind = o._[1];
-    const args = {};
+    const kind = o._[1]; const args = {};
     if (kind === 'test') { args.mode = typeof o.mode === 'string' ? o.mode : 'EditMode'; if (typeof o.filter === 'string') args.filter = o.filter; if (typeof o.assemblies === 'string') args.assemblyNames = o.assemblies.split(';').filter(Boolean); args.resultsPath = path.resolve(typeof o.results === 'string' ? o.results : `TestResults-service-${Date.now()}.xml`); }
     if (kind === 'capture') { args.scene = o.scene || ''; args.camera = typeof o.camera === 'string' ? o.camera : ''; args.width = num(o.width, 1280); args.height = num(o.height, 720); args.out = path.resolve(typeof o.out === 'string' ? o.out : `capture-${Date.now()}.png`); }
     const h = healthy(engine, { root, instance });
     if (!h.ok) {
-      // An editor of ours that is not healthy still holds the project: stop it so the caller's cold path can open it.
       if (h.rec?.pid) await stopEditor(engine, { root, instance, log, why: `not healthy: ${h.why}` });
-      print({ ok: false, kind, down: true, why: `no healthy editor (${h.why}): fall back to the cold path` });
-      return 3;
+      print({ ok: false, kind, down: true, why: `no healthy editor (${h.why}): fall back to the cold path` }); return 3;
     }
     const r = await sendRequest(engine, kind, args, { root, instance, log, timeoutMs: o['timeout-min'] ? num(o['timeout-min'], 30) * 60000 : null });
-    print(r);
-    return r.ok ? 0 : r.down || r.timedOut || r.died ? 3 : 1;
+    print(r); return r.ok ? 0 : r.down || r.timedOut || r.died ? 3 : 1;
   }
   if (cmd === 'check') {
     const lane = typeof o.lane === 'string' ? o.lane : process.env.STUDIO_LOCK_OWNER || process.env.STUDIO_AGENT || '';
@@ -608,15 +610,13 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (cmd === 'result') {
     const lane = typeof o.lane === 'string' ? o.lane : process.env.STUDIO_LOCK_OWNER || process.env.STUDIO_AGENT || '';
-    const res = readResult(root, lane);
-    if (o.json) print(res); else console.log(resultText(res));
+    const res = readResult(root, lane); if (o.json) print(res); else console.log(resultText(res));
     return res ? (res.ok ? 0 : 1) : 3;
   }
-  if (cmd === 'pass') { const r = await editorServicePass({ root, log }); print(r); return 0; }
+  if (cmd === 'pass') { print(await editorServicePass({ root, log })); return 0; }
   console.error('usage: npm run editor -- start|status|stop|request <kind>|check|result|pass [--engine x] (docs/NATIVE-ENGINE.md)');
   return 2;
 }
-
 if (process.argv[1] && path.resolve(process.argv[1]) === THIS_FILE) {
-  main().then((code) => { process.exitCode = code; }, (e) => { console.error(`[editor-service] ${e?.stack || e}`); process.exitCode = 1; });
+  main().then((c) => { process.exitCode = c; }, (e) => { console.error(`[editor-service] ${e?.stack || e}`); process.exitCode = 1; });
 }

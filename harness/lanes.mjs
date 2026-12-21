@@ -27,8 +27,8 @@ import { listLocks } from './lock.mjs';
 import { recordAlive } from './proc-identity.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { protectSharedLinks } from './lane-sparse.mjs';
-import { readJson } from './fsafe.mjs';
-import { argAfterOf, cleanEnv, gitClean as git, isGitSha as isSha, stdoutOf as out, wholeMs } from './helpers.mjs';
+import { readJson, withFileLock, writeAtomic } from './fsafe.mjs';
+import { argAfterOf, cleanEnv, fileSafe, gitClean as git, isGitSha as isSha, stdoutOf as out, wholeMs } from './helpers.mjs';
 
 const TASK_ID = /^[A-Z]+-\d+$/;
 
@@ -37,12 +37,9 @@ export const readRefreshes = (root = mainRoot()) => readJson(REFRESH_FILE(root),
 function recordRefresh(root, key, rec) {
   const f = REFRESH_FILE(root);
   try {
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    const all = readJson(f, {});
-    all[key] = rec;
-    const tmp = `${f}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`);
-    fs.renameSync(tmp, f);
+    withFileLock('lanes-refresh-log', () => {
+      const all = readJson(f, {}); all[key] = rec; writeAtomic(f, `${JSON.stringify(all, null, 2)}\n`);
+    }, { dir: path.join(root, '.studio', 'locks') });
   } catch {}
 }
 
@@ -354,13 +351,11 @@ export async function refreshLane(root, lane, { by, busyOk = false, tests = true
   if (who) return refuse(who);
   if (!lane) return refuse('no such lane (npm run lanes lists them)');
   if (!lane.dir || !fs.existsSync(lane.dir)) return refuse(`it has no lane copy to merge in (${lane.branch || 'no branch'}); the next agent on ${lane.task || 'the task'} gets main when its copy is made`);
-  // A folder in .lanes/ that isn't a registered worktree is no lane: git there answers for the main checkout.
   if (!isLaneWorktree(lane.dir, root)) return refuse(`${path.relative(root, lane.dir).split(path.sep).join('/') || lane.dir} is a leftover folder, not a lane (no git worktree): nothing to refresh; the next agent on ${lane.task || 'the task'} gets a fresh copy`);
   if (!isSha(tip)) return refuse(`${main} has no commit`);
-  // The lane's studio/ and .studio/ are links to main's: leave them out of the lane's index again before anything reads its
-  // status or merges, or a merge would write main's live board files through the link.
-  const prot = protectSharedLinks(lane.dir);
-  if (prot.why) return done('red', prot.why, { stage: 'merge', head: out(git(lane.dir, 'rev-parse', 'HEAD')), merged: false });
+  return withFileLock(`lane-refresh-${fileSafe(name)}`, async () => {
+    const prot = protectSharedLinks(lane.dir);
+    if (prot.why) return done('red', prot.why, { stage: 'merge', head: out(git(lane.dir, 'rev-parse', 'HEAD')), merged: false });
   const busy = laneBusy(root, lane);
   if (busy.busy && !busyOk) return refuse(`someone is working in it (${busy.why}); --busy-ok merges anyway (a Producer or Director session, a person, or an agent outside the harness)`);
   const gd = out(git(lane.dir, 'rev-parse', '--absolute-git-dir'));
@@ -431,6 +426,7 @@ export async function refreshLane(root, lane, { by, busyOk = false, tests = true
   } else testRes = { ok: true, ran: [], failed: [], skipped: [], note: tests ? 'no files of its own' : 'not run (--no-tests)' };
   const words = [merged ? `merged ${main} (${behind} commit(s))` : `already has ${main}`, restamped ? `re-stamped ${restamped} commit(s)` : '', testRes.ran.length ? `targeted tests green (${testRes.ran.join(', ')})` : `tests: ${testRes.note || 'none to run'}`].filter(Boolean).join('; ');
   return done('ok', words, { head, merged, restamped, behind, tests: testRes });
+  }, { dir: path.join(root, '.studio', 'locks') });
 }
 
 // ---- CLI ----------------------------------------------------------------------------------------

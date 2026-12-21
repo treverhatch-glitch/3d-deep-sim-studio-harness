@@ -317,7 +317,7 @@ const defaultExec = (cmd, args) => spawnSync(cmd, args, { stdio: 'ignore', windo
  * (listProcesses), exec(cmd, args) (taskkill), signal(pid, sig) (process.kill), platform.
  */
 export function killHolderTree(h, { listProcs = listProcesses, exec = defaultExec, signal = defaultSignal, platform = process.platform, graceMs = 3000, self = process.pid } = {}) {
-  const t = holderTree(h, listProcs(), { self });
+  const initial = listProcs(); const t = holderTree(h, initial, { self });
   const commands = [];
   if (!t.members.length) return { ...t, killed: [], survivors: [], commands };
   // The same process as before the kill (not a new one given its number): same /proc start, else start within 2 s.
@@ -329,7 +329,7 @@ export function killHolderTree(h, { listProcs = listProcesses, exec = defaultExe
     const m = new Map(now.map((p) => [Number(p.pid), p]));
     return t.members.filter((pid) => { const p = m.get(pid); return p && !p.zombie && (!before.has(pid) || same(before.get(pid), p)); });
   };
-  try { for (const p of listProcs()) if (t.members.includes(Number(p.pid))) before.set(Number(p.pid), p); } catch {}
+  for (const p of initial) if (t.members.includes(Number(p.pid))) before.set(Number(p.pid), p);
   if (platform === 'win32') {
     for (const pid of t.top) { commands.push(['taskkill', '/T', '/F', '/PID', String(pid)]); exec('taskkill', ['/T', '/F', '/PID', String(pid)]); }
   } else {
@@ -337,14 +337,14 @@ export function killHolderTree(h, { listProcs = listProcesses, exec = defaultExe
     for (const pid of t.members) { commands.push(['kill', '-TERM', String(pid)]); signal(pid, 'SIGTERM'); }
   }
   let left = alive();
-  for (const t0 = Date.now(); left.length && Date.now() - t0 < graceMs; left = alive()) sleep(100);
+  for (const t0 = Date.now(); left.length && Date.now() - t0 < graceMs; left = alive()) sleep(platform === 'win32' ? 750 : 100);
   if (left.length) {
     if (platform === 'win32') for (const pid of left) { commands.push(['taskkill', '/T', '/F', '/PID', String(pid)]); exec('taskkill', ['/T', '/F', '/PID', String(pid)]); }
     else {
       for (const g of t.groups) { commands.push(['kill', '-KILL', `-${g}`]); signal(-g, 'SIGKILL'); }
       for (const pid of left) { commands.push(['kill', '-KILL', String(pid)]); signal(pid, 'SIGKILL'); }
     }
-    for (const t0 = Date.now(); left.length && Date.now() - t0 < 5000; left = alive()) sleep(100);
+    for (const t0 = Date.now(); left.length && Date.now() - t0 < 5000; left = alive()) sleep(platform === 'win32' ? 750 : 100);
   }
   return { ...t, killed: t.members.filter((p) => !left.includes(p)), survivors: left, commands };
 }
