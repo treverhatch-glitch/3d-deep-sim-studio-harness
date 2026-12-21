@@ -318,7 +318,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'queue-compile.mjs'), ...argv], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1);
   }
   if (argv[0] === 'test-cost') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'rules-times.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
-  if (argv[0] === 'switches' || argv[0] === 'playtest') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', `${argv[0]}.mjs`), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
+  if (argv[0] === 'switches' || argv[0] === 'playtest' || argv[0] === 'ai-playtest') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', `${argv[0]}.mjs`), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'start') {
     const r = await startEngine(argv[1], { by: flag('by') || actor() });
     console[r.ok ? 'log' : 'error'](r.ok ? (r.already ? 'The engine track already exists.' : `Started: ${r.track.folder} (${r.track.label}); ${r.tasks.join(', ')} queued.`) : r.message);

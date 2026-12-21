@@ -40,7 +40,14 @@ export function playtestConfig(engine, { root = REPO_ROOT } = {}) {
   if (p.shortcut !== undefined && ![true, false].includes(p.shortcut) && typeof p.shortcut !== 'string') return { bad: `${where}.shortcut is true, false or a folder` };
   const keep = p.keep === undefined ? 3 : Number(p.keep);
   if (!Number.isInteger(keep) || keep < 1) return { bad: `${where}.keep must be a whole number of 1 or more` };
-  return { dir: path.resolve(root, p.dir.trim()), exe: typeof p.exe === 'string' && p.exe.trim() ? p.exe.trim() : null, build: p.build || null, shortcut: p.shortcut === undefined ? true : p.shortcut, feedback: typeof p.feedback === 'string' ? p.feedback.trim() : '', keep, nightly: p.nightly === true };
+  const ai = p.aiPlaytest && typeof p.aiPlaytest === 'object' ? {
+    enabled: p.aiPlaytest.enabled !== false,
+    durationMin: Number(p.aiPlaytest.durationMin) > 0 ? Number(p.aiPlaytest.durationMin) : 20,
+    seed: Number(p.aiPlaytest.seed) > 0 ? Number(p.aiPlaytest.seed) : 1,
+    upload: p.aiPlaytest.upload === true,
+    uploadDir: typeof p.aiPlaytest.uploadDir === 'string' ? p.aiPlaytest.uploadDir.trim() : '',
+  } : null;
+  return { dir: path.resolve(root, p.dir.trim()), exe: typeof p.exe === 'string' && p.exe.trim() ? p.exe.trim() : null, build: p.build || null, shortcut: p.shortcut === undefined ? true : p.shortcut, feedback: typeof p.feedback === 'string' ? p.feedback.trim() : '', keep, nightly: p.nightly === true, ...(ai ? { aiPlaytest: ai } : {}) };
 }
 
 /** The green land runs' builds, oldest first: [{ at, commit, output, tasks }]. */
@@ -296,18 +303,40 @@ export async function playtest({ engine = null, ifMoved = false, dryRun = false,
   return { ok: true, action: 'promoted', lines, folder: dest, exe, commit: cand.commit, source: cand.source, mark: cand.mark, behind: behindNow ? st.behind : null, shortcuts, removed: pr.removed, left: pr.left };
 }
 
+/** Launch daily AI playtest on a promoted standalone build (PR-13 / NGS-12). */
+export function scheduleDailyAiPlaytest({ root = REPO_ROOT, engine = 'unity', env = process.env, config = null } = {}) {
+  const pt = config || playtestConfig(engine, { root });
+  const ai = pt?.aiPlaytest;
+  if (!ai?.enabled) return null;
+  const args = [
+    path.join(root, 'harness', 'ai-playtest.mjs'),
+    '--engine', engine,
+    '--duration-min', String(ai.durationMin || 20),
+    '--seed', String(ai.seed || 1),
+    ...(ai.upload ? ['--upload'] : []),
+  ];
+  fs.mkdirSync(path.join(root, '.studio', 'engine'), { recursive: true });
+  const out = fs.openSync(path.join(root, '.studio', 'engine', `${engine}-ai-playtest.log`), 'a');
+  const c = spawn(process.execPath, args, { cwd: root, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  c.unref();
+  fs.closeSync(out);
+  return { engine, pid: c.pid, durationMin: ai.durationMin, seed: ai.seed };
+}
+
 /** The daily tick: `playtest --if-moved` for each engine with playtest.nightly, started on its own (a build can take long). */
 export function nightlyPlaytests({ root = REPO_ROOT, env = process.env } = {}) {
   const started = [];
   for (const engine of playtestEngines(root)) {
-    if (!playtestConfig(engine, { root }).nightly) continue;
+    const pt = playtestConfig(engine, { root });
+    if (!pt.nightly) continue;
     try {
       fs.mkdirSync(path.join(root, '.studio', 'engine'), { recursive: true });
       const out = fs.openSync(path.join(root, '.studio', 'engine', `${engine}-playtest.log`), 'a');
       const c = spawn(process.execPath, [path.join(root, 'harness', 'playtest.mjs'), '--engine', engine, '--if-moved'], { cwd: root, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
       c.unref();
       fs.closeSync(out);
-      started.push({ engine, pid: c.pid });
+      const aiRun = pt.aiPlaytest?.enabled ? scheduleDailyAiPlaytest({ root, engine, env, config: pt }) : null;
+      started.push({ engine, pid: c.pid, ...(aiRun ? { aiPlaytestPid: aiRun.pid } : {}) });
     } catch { /* tried again tomorrow */ }
   }
   return started;

@@ -11,15 +11,99 @@ namespace Studio.Game
     public sealed partial class StudioBridge
     {
         readonly List<KeyValuePair<long, Dictionary<string, double[]>>> samples = new List<KeyValuePair<long, Dictionary<string, double[]>>>();
+        readonly List<double> frameMsSamples = new List<double>();
+        static int exceptionCount;
+        static bool exceptionHooked;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetPlaytestMetricsStatics()
+        {
+            exceptionCount = 0;
+            if (exceptionHooked)
+            {
+                Application.logMessageReceived -= OnPlaytestLogMessage;
+                exceptionHooked = false;
+            }
+        }
+
+        static void EnsureExceptionHook()
+        {
+            if (exceptionHooked) return;
+            exceptionHooked = true;
+            Application.logMessageReceived += OnPlaytestLogMessage;
+        }
+
+        static void OnPlaytestLogMessage(string condition, string stackTrace, LogType type)
+        {
+            if (type == LogType.Exception || type == LogType.Assert) exceptionCount += 1;
+        }
+
+        /// <summary>Record one frame's unscaled delta in milliseconds for frame-time p95 telemetry.</summary>
+        public void RecordFrameTimeMs(double ms)
+        {
+            if (ms <= 0 || double.IsNaN(ms) || double.IsInfinity(ms)) return;
+            frameMsSamples.Add(ms);
+            if (frameMsSamples.Count > 256) frameMsSamples.RemoveAt(0);
+        }
+
+        double ComputeFrameTimeP95Ms()
+        {
+            if (frameMsSamples.Count == 0) return Fps > 0 ? Math.Round(1000.0 / Fps, 2) : 0;
+            var copy = new List<double>(frameMsSamples);
+            copy.Sort();
+            int idx = Math.Min(copy.Count - 1, Math.Max(0, (int)Math.Ceiling(copy.Count * 0.95) - 1));
+            return Math.Round(copy[idx], 2);
+        }
+
+        /// <summary>Structured gameplay metrics JSON for NGS-12 daily AI playtest reports.</summary>
+        public string PlaytestMetricsJson()
+        {
+            EnsureExceptionHook();
+            var f = Collect();
+            int holdsOrStalls = 0;
+            int throughput = 0;
+            if (f != null)
+            {
+                throughput = f.Entities.Count;
+                foreach (var e in f.Entities)
+                    if (e.StuckFor.HasValue && e.StuckFor.Value > 0) holdsOrStalls += 1;
+            }
+            if (pauser != null && !string.IsNullOrEmpty(pauser.PausedBy)) holdsOrStalls += 1;
+            var w = new StudioJsonWriter().BeginObject();
+            w.Field("tick", Tick);
+            if (clock != null) w.Field("seed", clock.Seed);
+            w.Field("timeScale", Time.timeScale);
+            w.Field("captureSource", CaptureSourceInEngine);
+            w.Field("throughput", throughput);
+            w.Field("holdsOrStalls", holdsOrStalls);
+            w.Field("frameTimeP95Ms", ComputeFrameTimeP95Ms());
+            w.Field("exceptionCount", exceptionCount);
+            if (f != null && f.Money.HasValue) w.Field("money", f.Money.Value);
+            if (f != null && f.Counters.Count > 0)
+            {
+                w.Name("resources").BeginObject();
+                foreach (var kv in f.Counters) w.Field(kv.Key, kv.Value);
+                w.EndObject();
+            }
+            return w.EndObject().ToString();
+        }
 
         /// <summary>The state dump: tick, clock, seed, fps, pausedBy and the game's frame with screenRect and moved.</summary>
         public string DumpJson()
         {
+            EnsureExceptionHook();
+            if (Time.unscaledDeltaTime > 0f) RecordFrameTimeMs(Time.unscaledDeltaTime * 1000.0);
             var w = new StudioJsonWriter().BeginObject();
             w.Field("tick", Tick).Field("clock", Time.time);
             if (clock != null) w.Field("seed", clock.Seed);
             w.Field("fps", Fps);
+            w.Field("timeScale", Time.timeScale);
             WriteFrame(w, true);
+            w.Name("playtestMetrics").BeginObject()
+                .Field("captureSource", CaptureSourceInEngine)
+                .Field("frameTimeP95Ms", ComputeFrameTimeP95Ms())
+                .Field("exceptionCount", exceptionCount)
+                .EndObject();
             return w.EndObject().ToString();
         }
 
