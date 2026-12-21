@@ -22,8 +22,8 @@ import { parseReview } from './bible.mjs';
 import { failsBefore, regressionKind } from '../qa/fails-before.mjs';
 import { ownerType, ownerTypeWords } from './reclassify.mjs';
 import { renderDecision, readVerdict } from './verdict-split.mjs';
-import { modelFamily } from './families.mjs';
-import { sameFamilyAccepted, sameFamilyRefusal, SAME_FAMILY_RE } from './review-family.mjs';
+import { crossFamilyApprovals, needsCrossFamilyReview } from './core-review.mjs';
+import { sameFamilyRefusal, SAME_FAMILY_RE } from './review-family.mjs';
 import { proofStatus } from './proof.mjs';
 import { listLocks, coveringLock } from './lock.mjs';
 import { overLimits, isGameCode, LIMITS } from '../scripts/check-function-size.mjs';
@@ -759,6 +759,15 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
       if (grew !== null) check(`No function or file grown past the size limit${sizeInfo.length && !grew.length ? ` (${sizeInfo.slice(0, 3).join('; ')})` : ''}`, !grew.length, `${sizeList(task.id, grew)}. Split it first (move a part into its own function or file), or ask the Producer for a split task (npm run task -- add "Split …")`);
     }
   };
+  // INV-7.2 (harness/core-review.mjs): a system task, or a change/bug touching Assets/Core|Sim or harness/, needs another family.
+  const crossFamilyReview = () => {
+    const implementer = (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === task.id).pop() || {}).model;
+    const notes = newestSince(filesUnder('studio/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => fs.readFileSync(abs(f), 'utf8')).filter((t) => new RegExp(`\\b${task.id}\\b`).test(t));
+    const approving = notes.filter(reviewApproves);
+    const cross = crossFamilyApprovals(approving, implementer);
+    const famNote = (() => { for (const t of approving) { if (!SAME_FAMILY_RE.test(t.replace(/\r\n/g, '\n'))) continue; const w = sameFamilyRefusal((t.match(/implementer-family\s*:\s*(\S+)/i) || [])[1] || implementer); if (w) return ` (${w})`; } return ''; })();
+    check('Approved by a reviewer from another model family', cross.length, approving.length ? `the approving review is from the same model family as the builder (or has no model-family line)${famNote}` : `no review in studio/reviews/ names ${task.id} and approves it (with "model-family:" and "implementer-family:" lines)`);
+  };
 
   // A chore closes like a change, without the gameplay, reach and screenshot checks below. A chore closed --no-op (with
   // its reason) has no change to verify and skips those two items.
@@ -842,6 +851,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     check('Lesson written in studio/memory/failures.md', named || dated, `no lesson in studio/memory/failures.md naming ${ids.join(' or ')} or dated since the task started (\`node scripts/distill-bug.mjs\`)`);
     workAndVerify();
   }
+  if (type !== 'system' && needsCrossFamilyReview(type, taskChanges(task.id, since).files)) crossFamilyReview();
   const fresh = lastGameChange();
   if (type === 'balance') {
     const rel = 'studio/balance/latest.md';
@@ -898,18 +908,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     else check('Playtest of the current build', reps.length, 'no playtest report newer than the last game change (npm run playtest:stage1)');
     if (!s1.replaced) stage1Warnings(reps.map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1));
     workAndVerify();
-    const implementer = (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === task.id).pop() || {}).model;
-    const notes = newestSince(filesUnder('studio/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => fs.readFileSync(abs(f), 'utf8')).filter((t) => new RegExp(`\\b${task.id}\\b`).test(t));
-    const approving = notes.filter(reviewApproves);
-    const cross = approving.filter((t) => {
-      const rev = (t.match(/model-family\s*:\s*(\S+)/i) || [])[1];
-      const impl = (implementer ? modelFamily(implementer) : null) || (t.match(/implementer-family\s*:\s*(\S+)/i) || [])[1];
-      // The same-family line counts only while no other family is configured (harness/review-family.mjs).
-      if (rev && impl && modelFamily(rev) === modelFamily(impl) && sameFamilyAccepted(t, impl)) return true;
-      return rev && impl && modelFamily(rev) !== modelFamily(impl) && modelFamily(rev) !== 'unknown';
-    });
-    const famNote = (() => { for (const t of approving) { if (!SAME_FAMILY_RE.test(t.replace(/\r\n/g, '\n'))) continue; const w = sameFamilyRefusal((t.match(/implementer-family\s*:\s*(\S+)/i) || [])[1] || implementer); if (w) return ` (${w})`; } return ''; })();
-    check('Approved by a reviewer from another model family', cross.length, approving.length ? `the approving review is from the same model family as the builder (or has no model-family line)${famNote}` : `no review in studio/reviews/ names ${task.id} and approves it (with "model-family:" and "implementer-family:" lines)`);
+    crossFamilyReview();
   }
   if (type === 'direction') {
     const reviews = newestSince(filesUnder('studio/bible/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => parseReview(abs(f))).filter(Boolean);

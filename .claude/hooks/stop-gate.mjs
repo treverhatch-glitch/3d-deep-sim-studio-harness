@@ -2,6 +2,8 @@
 // 2.30g: Stop hook. A launched agent with changed files can't end its turn until the fast (lite) gates pass.
 // Fast-only: the whole hook has a hard budget of a few seconds. If the checks don't finish in time they
 // are skipped (fail open), so the hook can never hold an agent up; the full gates still run at hand-off.
+// NGS-7 (PR-01): every fail-open skip (timeout, runtime error) is appended to .studio/stop-gate-skips.jsonl, and with
+// studio/game.json "gates": { "strictStopGate": true } the hook blocks instead of failing open (INV-7.1).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -10,6 +12,31 @@ const ALLOWED_CHANGE_PREFIXES = ['studio/', '.studio/'];
 const GATES_JSON = 'studio/gates.json';
 const RUN_GATES_SCRIPT = 'scripts/run-gates.mjs';
 const BUDGET_MS = Number(process.env.STUDIO_STOP_GATE_MS) > 0 ? Math.min(Number(process.env.STUDIO_STOP_GATE_MS), 8000) : 6000;
+const ROOT = () => process.env.CLAUDE_PROJECT_DIR || process.cwd();
+
+function strictMode() {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(ROOT(), 'studio', 'game.json'), 'utf8').replace(/^\uFEFF/, ''));
+    return cfg?.gates?.strictStopGate === true;
+  } catch {
+    return false;
+  }
+}
+
+/** A fail-open path: log the skip, then block (strict) or let the agent stop (default). Never throws. */
+function skip(reason) {
+  const mode = strictMode() ? 'strict' : 'fail-open';
+  try {
+    fs.mkdirSync(path.join(ROOT(), '.studio'), { recursive: true });
+    const row = { at: new Date().toISOString(), hook: 'stop-gate', reason: String(reason).slice(0, 500), mode };
+    fs.appendFileSync(path.join(ROOT(), '.studio', 'stop-gate-skips.jsonl'), JSON.stringify(row) + '\n');
+  } catch {}
+  if (mode === 'strict') {
+    const why = `Stop gate could not finish (${String(reason).slice(0, 300)}) and gates.strictStopGate is on: run the fast checks`;
+    fs.writeSync(1, JSON.stringify({ decision: 'block', reason: `${why} (npm run verify) before you stop.` }) + '\n');
+  }
+  process.exit(0);
+}
 
 async function main() {
   try {
@@ -21,7 +48,7 @@ async function main() {
     if (input.stop_hook_active) process.exit(0);
 
     const gitStatus = await runCommand('git', ['status', '--porcelain'], 1500);
-    if (gitStatus.code !== 0) process.exit(0);
+    if (gitStatus.code !== 0) skip(`git status failed (code ${gitStatus.code})`);
 
     const changedFiles = gitStatus.stdout.replace(/\r\n/g, '\n').trimEnd().split('\n').filter(Boolean)
       .map(line => line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')).filter(Boolean);
@@ -35,7 +62,8 @@ async function main() {
     const gateResult = await runCommand('node', [RUN_GATES_SCRIPT, '--only', liteGates.join(',')], Math.max(500, BUDGET_MS - (Date.now() - STARTED) - 500));
 
     // Passed, or ran out of time / was killed: never block on a check that didn't finish.
-    if (gateResult.code === 0 || gateResult.timedOut) process.exit(0);
+    if (gateResult.code === 0) process.exit(0);
+    if (gateResult.timedOut) skip(`fast checks timed out after ${BUDGET_MS} ms`);
 
     let failingGates = [...gateResult.stdout.matchAll(/\[gates\] FAIL (\S+)/g)].map((m) => m[1]) ; if (!failingGates.length) failingGates.push('see the last lines');
     const lastLines = (gateResult.stdout + gateResult.stderr).split('\n').slice(-25).join('\n');
@@ -43,7 +71,7 @@ async function main() {
 
     console.log(JSON.stringify({ decision: 'block', reason }));
   } catch (e) {
-    process.exit(0);
+    skip(`runtime error: ${e?.message || e}`);
   }
 }
 
@@ -77,5 +105,5 @@ function readStdin() {
 }
 
 const STARTED = Date.now();
-const timeout = setTimeout(() => process.exit(0), BUDGET_MS);
+const timeout = setTimeout(() => skip(`hook budget of ${BUDGET_MS} ms ran out`), BUDGET_MS);
 main().finally(() => clearTimeout(timeout));

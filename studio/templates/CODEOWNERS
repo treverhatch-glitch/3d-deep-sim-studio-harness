@@ -1,0 +1,17 @@
+# studio/templates/CODEOWNERS — NGS-7 (PR-01) template. Not installed: the owner copies it to .github/CODEOWNERS
+# (and replaces @studio-owner with the real GitHub user or team) when turning on branch protection.
+# Gate configs, hooks and the core/sim code need the owner's review; everything else follows the default rule.
+
+*                               @studio-owner
+/studio/protected.json          @studio-owner
+/studio/policy.json             @studio-owner
+/studio/gates.json              @studio-owner
+/studio/game.json               @studio-owner
+/.claude/                       @studio-owner
+/.github/                       @studio-owner
+/scripts/hooks/                 @studio-owner
+/scripts/run-gates.mjs          @studio-owner
+/harness/                       @studio-owner
+/qa/                            @studio-owner
+**/Assets/Core/                 @studio-owner
+**/Assets/Sim/                  @studio-owner
