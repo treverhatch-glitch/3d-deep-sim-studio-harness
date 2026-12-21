@@ -93,6 +93,11 @@ const bibleFile = path.join(root, 'studio', 'bible', 'bible.json');
 const bibleData = fs.existsSync(bibleFile) ? JSON.parse(fs.readFileSync(bibleFile, 'utf8')) : null;
 if (engineArg === 'unity' || bibleData?.techProfile?.engine === 'unity') {
   const { scaffoldUnitySystems } = await import('./scaffold-unity-systems.mjs');
+  const { copyDay1Plumbing } = await import('../harness/asset-intake.mjs');
   const sc = scaffoldUnitySystems({ root, name, bible: bibleData, updateGameJson: !process.argv.includes('--keep-active') });
-  console.log(`[new-game] engine/${name}/ scaffolded (${sc.systems.length} system(s), ${sc.csprojs.length} .csproj)`);
+  const dp = copyDay1Plumbing({ root, unityDir: path.join(root, 'engine', name) });
+  console.log(
+    `[new-game] engine/${name}/ scaffolded (${sc.systems.length} system(s), `
+    + `${sc.csprojs.length} .csproj, ${dp.files.length} Day-1 plumbing file(s))`,
+  );
 }

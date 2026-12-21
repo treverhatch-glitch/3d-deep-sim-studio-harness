@@ -17,6 +17,8 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { addRef } from './refs.mjs';
 import { failExit as fail, flagValueOf, positionalOf, relPosix, sha256File, isoDay } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
+import { validateAssetIntake } from './asset-intake.mjs';
+export { validateAssetIntake };
 
 export const MANIFEST = path.join(REPO_ROOT, 'studio', 'assets', 'manifest.json');
 const AGENTISH = /^(producer|director|builder|rnd|planner|reviewer|watch|agent|claude|codex|cursor|grok|gemini)(-|$)/i;
@@ -172,6 +174,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const r = await importManifest(a1, { by: flag('by') || '', owner: flag('owner') || '', pack: flag('pack') || '' });
     console.log(`Recorded ${r.done.length} file(s)${r.done.length ? `: ${r.done.join(', ')}` : ''}.`);
     if (!r.ok) fail(r.message);
+  } else if (cmd === 'intake') {
+    const abs = path.resolve(REPO_ROOT, String(a1 || ''));
+    const r = validateAssetIntake(abs, { root: REPO_ROOT });
+    console.log(JSON.stringify(r, null, 2));
+    if (!r.ok) fail(`intake failed for ${r.file}: ${r.violations.map((v) => `${v.rule}: ${v.detail}`).join('; ')}`);
   } else if (['review', 'reviews', 'make', 'look', 'spec', 'target'].includes(cmd)) {
     // The review (2.70.0 v), the factory (3.60 b) and the target (3.60 d) in their own process (they import task.mjs).
     const { spawnSync } = await import('node:child_process');

@@ -13,6 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { walkFiles } from '../harness/helpers.mjs';
+import { loadAssetWaivers, validateAssetIntake } from '../harness/asset-intake.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => path.relative(root, p).split(path.sep).join('/');
@@ -31,6 +32,7 @@ const shipped = [...walk(path.join(root, 'assets')).filter((f) => !rel(f).starts
 const carts = path.join(root, 'cartridges');
 if (fs.existsSync(carts)) for (const c of fs.readdirSync(carts)) shipped.push(...walk(path.join(carts, c, 'assets')));
 
+const waivers = loadAssetWaivers(root);
 const problems = [];
 for (const f of shipped) {
   const r = rel(f);
@@ -38,6 +40,8 @@ for (const f of shipped) {
   if (!entry) problems.push(`${r} has no record: npm run asset -- add ${r} --use game --owner "…" --licence "…" --by <person> (or move it to the reference library)`);
   else if (entry.use !== 'game') problems.push(`${r} is recorded as a reference, not for the game`);
   else if (entry.sha256 !== crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')) problems.push(`${r} changed since ${entry.declaredBy} recorded it; record the new version: npm run asset -- update ${r} --by <person>`);
+  const intake = validateAssetIntake(f, { root, relPath: r, waivers });
+  for (const v of intake.violations) problems.push(`${r} failed intake (${v.rule}): ${v.detail}`);
 }
 
 const refDir = process.env.STUDIO_REFERENCE_DIR ? rel(path.resolve(root, process.env.STUDIO_REFERENCE_DIR)) : 'references';
