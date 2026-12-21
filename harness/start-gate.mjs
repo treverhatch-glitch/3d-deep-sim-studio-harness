@@ -20,6 +20,7 @@ import { diskFloorGuard } from './machine-headroom.mjs';
 import { queuedRefusal } from './dispatch-guard.mjs';
 import { preflightMainTip } from './train-invariants.mjs';
 import { resolvePacing } from './pacing-mode.mjs';
+import { bibleGateCheck } from './kickoff-interview.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
 export const WINDDOWN_DEFAULT_PCT = 90;
@@ -33,30 +34,57 @@ const pctOf = (rows, tool) => {
   return r && r.weekly && Number.isFinite(r.pct) ? r.pct * 100 : null;
 };
 
+function checkToolBudget({ t, tool, st, root, now, env, byHand, overBudget, why, d, reasons, pacingWarnings }) {
+  const row = (st || []).find((x) => x.tool === t) || null;
+  const pct = pctOf(st, t);
+  const line = gatePct(env);
+  const paced = row && (row.source !== undefined || row.mode !== undefined)
+    ? resolvePacing({
+      root, configuredMode: row.configuredMode || row.mode, source: row.source || 'heuristic',
+      lastSyncedAt: row.lastSyncedAt || null, now,
+    }) : null;
+  const advisoryOnly = Boolean(paced && paced.mode !== 'enforced');
+  if (pct !== null && pct >= 100) {
+    if (advisoryOnly) {
+      pacingWarnings.push(`${t} at ${Math.round(pct)}% (${paced.source}, mode=advisory${paced.alert ? `; ${paced.alert}` : ''})`);
+    } else if (!(byHand && overBudget && String(why).trim())) {
+      const hint = byHand ? ' (a start by hand needs --over-budget --why "<text>")' : '';
+      reasons.push(`${t} is at ${Math.round(pct)}% of its weekly budget${hint}`);
+    }
+  } else if (!byHand && pct !== null && line !== null && pct >= line) {
+    if (advisoryOnly) {
+      pacingWarnings.push(`${t} at ${Math.round(pct)}% (${paced.source}, mode=advisory${paced.alert ? `; ${paced.alert}` : ''})`);
+    } else {
+      reasons.push(`${t} is at ${Math.round(pct)}% of its week, at or over the wind-down line of ${line}% (STUDIO_USAGE_WINDDOWN_PCT)`);
+    }
+  }
+  const out = d.exhaustedUntil(t, now) || (tool !== t ? d.exhaustedUntil(tool, now) : null);
+  if (out) reasons.push(`${t} is marked out of quota until ${out}`);
+}
+
 export function startGate({
   role = '', tool = '', model = '', caller = '', byHand = false, pool = false, now = Date.now(), env = process.env,
   rows = null, overBudget = false, why = '', task = null, root = undefined, deps = {},
 } = {}) {
   const d = {
     autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict,
-    launchGuard: launchGuardNow, diskGuard: diskFloorGuard, ...deps,
+    launchGuard: launchGuardNow, diskGuard: diskFloorGuard, bibleGuard: bibleGateCheck, ...deps,
   };
   const reasons = [];
   if (!byHand && !d.autostartOn()) reasons.push(AUTOSTART_OFF);
-  // The spend breaker (spend-breaker.mjs) holds pool and plan starts alike: at its hard cap a non-critical start is
-  // denied; under its soft cap `model` is the one a routine start uses; `breaker` tells a start by hand the state.
   let br = null;
-  try { br = d.spendBreaker({ task, role, byHand, now }); } catch { br = null; /* a breaker that cannot read lets starts by */ }
+  try { br = d.spendBreaker({ task, role, byHand, now }); } catch { br = null; }
   if (br?.deny) reasons.push(`the spend breaker is paused (${br.reason}): only critical work starts until the window clears`);
   const extra = { ...(br?.model ? { model: br.model } : {}), ...(br && br.action !== 'normal' ? { breaker: br } : {}) };
+  // NGS-1 (PR-05, INV-1.1): block non-preproduction tasks when bible v2 is unsigned or incomplete.
+  const bg = d.bibleGuard ? d.bibleGuard({ root, task, role, bible: d.bible }) : null;
+  if (bg && !bg.ok) { reasons.push(bg.why || 'bible_unsigned_or_incomplete'); extra.exitCode = 1; }
   if (task && typeof task === 'object' && Array.isArray(task.failingTests) && task.failingTests.length) {
     const pf = d.preflightMainTip || preflightMainTip;
     extra.preflight = pf({ root, tests: task.failingTests, cache: task.preflightCache, runTest: task.runMainTipTest });
   }
-  // A task queued for or riding in a train is refused, by hand too, unless the train handed it back (dispatch-guard.mjs).
   const queued = task ? (d.queuedRefusal || queuedRefusal)({ task, agent: caller || null }) : null;
   if (queued) reasons.push(queued.why);
-  // Hard disk floor (disk.minFreeGb, default 10 GB) and RAM headroom (stage-reserve.mjs guardLaunch) gate every start.
   const disk = d.diskGuard ? d.diskGuard({ root, env, statfs: d.statfs, profile: d.diskProfile }) : null;
   if (disk && !disk.ok) reasons.push(disk.why || 'disk_below_hard_floor');
   const mem = d.launchGuard({ root, env });
@@ -71,35 +99,7 @@ export function startGate({
   }
   const t = baseTool(tool);
   const pacingWarnings = [];
-  if (t) {
-    const row = (st || []).find((x) => x.tool === t) || null;
-    const pct = pctOf(st, t);
-    const line = gatePct(env);
-    // NGS-11 (INV-11.1/11.2): rows carrying provenance/mode only block in enforced mode with fresh verified_api;
-    // advisory (or degraded enforced) logs a pacing warning without holding builders at 0/6.
-    const paced = row && (row.source !== undefined || row.mode !== undefined)
-      ? resolvePacing({
-        root, configuredMode: row.configuredMode || row.mode, source: row.source || 'heuristic',
-        lastSyncedAt: row.lastSyncedAt || null, now,
-      }) : null;
-    const advisoryOnly = Boolean(paced && paced.mode !== 'enforced');
-    if (pct !== null && pct >= 100) {
-      if (advisoryOnly) {
-        pacingWarnings.push(`${t} at ${Math.round(pct)}% (${paced.source}, mode=advisory${paced.alert ? `; ${paced.alert}` : ''})`);
-      } else if (!(byHand && overBudget && String(why).trim())) {
-        const hint = byHand ? ' (a start by hand needs --over-budget --why "<text>")' : '';
-        reasons.push(`${t} is at ${Math.round(pct)}% of its weekly budget${hint}`);
-      }
-    } else if (!byHand && pct !== null && line !== null && pct >= line) {
-      if (advisoryOnly) {
-        pacingWarnings.push(`${t} at ${Math.round(pct)}% (${paced.source}, mode=advisory${paced.alert ? `; ${paced.alert}` : ''})`);
-      } else {
-        reasons.push(`${t} is at ${Math.round(pct)}% of its week, at or over the wind-down line of ${line}% (STUDIO_USAGE_WINDDOWN_PCT)`);
-      }
-    }
-    const out = d.exhaustedUntil(t, now) || (tool !== t ? d.exhaustedUntil(tool, now) : null);
-    if (out) reasons.push(`${t} is marked out of quota until ${out}`);
-  }
+  if (t) checkToolBudget({ t, tool, st, root, now, env, byHand, overBudget, why, d, reasons, pacingWarnings });
   if (pacingWarnings.length) extra.pacingWarnings = pacingWarnings;
   const allow = reasons.length === 0;
   if (allow && byHand && overBudget && t && (pctOf(st, t) ?? 0) >= 100) {

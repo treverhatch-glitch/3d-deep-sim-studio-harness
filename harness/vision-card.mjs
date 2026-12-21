@@ -71,6 +71,31 @@ export function visionKind({ task = {}, meta = {}, type = null } = {}) {
   return null;
 }
 
+/** NGS-1 (PR-05): surface locked techProfile and system boundary rules from bible.json v2 on every vision card. */
+function techAndBoundaryLines(b) {
+  const out = [];
+  const tp = b?.techProfile;
+  if (tp && typeof tp === 'object') {
+    const bits = [
+      tp.renderPipeline ? `pipeline=${tp.renderPipeline}` : '',
+      tp.targetFps ? `targetFps=${tp.targetFps}` : '',
+      tp.colorSpace ? `colorSpace=${tp.colorSpace}` : '',
+      tp.unityVersion ? `unity=${tp.unityVersion}` : '',
+    ].filter(Boolean);
+    if (bits.length) out.push(`- Tech profile (locked): ${bits.join(', ')}`);
+  }
+  const sys = Array.isArray(b?.systemMap) ? b.systemMap : [];
+  if (sys.length) {
+    const rules = sys.slice(0, 6).map((s) => {
+      const name = String(s?.name || s?.id || '?');
+      const deps = Array.isArray(s?.deps || s?.dependencies) ? (s.deps || s.dependencies) : [];
+      return `${name}${deps.length ? ` -> [${deps.join(', ')}]` : ' (no deps)'}`;
+    });
+    out.push(`- System boundaries: ${rules.join('; ')} (do not cross undeclared dependencies)`);
+  }
+  return out;
+}
+
 /**
  * The card for one task: { lines, words, kind, pillar?, layer? } or null. task: { id, title, role }; meta: its
  * task.added meta (serves, phase, part, lane, track); type: its task type (harness/done-check.mjs taskType), when
@@ -137,6 +162,7 @@ export function visionCard({ task = {}, meta = {}, type = null, bible, root = pr
       const partName = meta.part || meta.lane || (Array.isArray(meta.paths) && meta.paths[0]) || task.role || 'this task';
       L.push({ text: `- More on feel: studio/bible/FEEL.md (read the part for ${partName} only)`, prio: 0 });
     }
+    for (const line of techAndBoundaryLines(b)) L.push({ text: line, prio: 0 });
     const lines = L.map((l) => l.text);
     return { lines, words: countWords(lines), kind, ...(pillar ? { pillar } : {}), ...(layer ? { layer } : {}) };
   } catch {

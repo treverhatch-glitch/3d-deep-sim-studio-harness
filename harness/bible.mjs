@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { phaseExitGaps } from './verdict.mjs';
 import { flagValueOf, nowIso as now, positionalOf, relPosix } from './helpers.mjs';
+import { runInterviewCli, validateBibleV2 } from './kickoff-interview.mjs';
 
 export const BIBLE_DIR = path.join(REPO_ROOT, 'studio', 'bible');
 export const BIBLE_FILE = path.join(BIBLE_DIR, 'bible.json');
@@ -268,6 +269,7 @@ export function checkBible(b) {
   const explore = LAYERS.filter((l) => b.layers?.[l.id]?.answer === 'explore');
   if (explore.length) warnings.push(`${explore.length} layer(s) marked explore: R&D prototypes them, then they become yes or no (${explore.map((l) => l.id).join(', ')})`);
   if (budget && explore.length > budget) warnings.push(`${explore.length} explore layers is a lot for this play length; decide yes or no for most now (npm run bible -- layer <id> yes|no) so R&D can focus.`);
+  if (Number(b.version) === 2) missing.push(...validateBibleV2(b).missing);
   return { ok: missing.length === 0, missing, warnings, kept: kept.map((l) => l.id), crossed: LAYERS.filter((l) => b.layers?.[l.id]?.answer === 'no').map((l) => l.id) };
 }
 
@@ -277,7 +279,7 @@ export function signBible(b, by, { via = null } = {}) {
   if (!by || /^(producer|director|builder|agent|unknown)$/i.test(by) || by === process.env.STUDIO_PRODUCER_NAME) return { ok: false, error: 'person', message: 'A person signs the Bible, not an agent: pass --by <your name> (or use the War Room).' };
   const resign = Boolean(b.signed);
   if (b.signed) b.signHistory = [...(b.signHistory || []), { ...b.signed, amended: b.amended || null }];
-  b.signed = { by, at: now(), ...(via ? { via: String(via).slice(0, 200) } : {}) };
+  b.signed = { by, at: now(), ...(via ? { via: String(via).slice(0, 200) } : {}) }; b.signedBy = by; b.signedAt = b.signed.at;
   if (resign) delete b.amended;
   else b.phase = { open: 1, stage: 'build', history: [...(b.phase?.history || []), { phase: 1, at: now(), by, reason: 'Bible signed' }] };
   writeBible(b);
@@ -442,6 +444,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const positional = positionalOf(argv);
   const [cmd = 'show', ...rest] = positional;
   const b = readBible();
+  if (cmd === 'interview') process.exit(runInterviewCli(argv.slice(1), { root: REPO_ROOT }));
   if (cmd === 'json') {
     console.log(JSON.stringify({ bible: b, check: b ? checkBible(b) : null, suggested: b ? suggestedLayers(b.answers) : [], ...catalog() }, null, 2));
     process.exit(0);
@@ -450,11 +453,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log('No Game Bible yet. Start one with `npm run intake` (questions about the game, its three phases and its layers).');
     process.exit(cmd === 'check' ? 1 : 0);
   }
-  if (cmd === 'render') {
-    renderBible(b);
-    console.log('Wrote studio/bible/BIBLE.md and NOT-DOING.md');
-    process.exit(0);
-  }
+  if (cmd === 'render') { renderBible(b); console.log('Wrote studio/bible/BIBLE.md and NOT-DOING.md'); process.exit(0); }
   if (cmd === 'check' || cmd === 'show') {
     const c = checkBible(b);
     console.log(`${b.answers.title || '(untitled)'}: ${b.signed ? `signed by ${b.signed.by}, Phase ${b.phase.open} open` : 'not signed (pre-production)'}`);
@@ -543,12 +542,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
   if (cmd === 'phase' && rest[0] === 'open') {
     const res = openPhase(b, rest[1], { by: flag('by') || process.env.STUDIO_LOCK_OWNER || 'producer', force: flag('force') });
-    if (!res.ok) {
-      console.error(res.message);
-      process.exit(1);
-    }
-    console.log(`Phase ${rest[1]} is open.`);
-    process.exit(0);
+    if (!res.ok) { console.error(res.message); process.exit(1); }
+    console.log(`Phase ${rest[1]} is open.`); process.exit(0);
   }
   console.log('Usage: npm run bible -- [show | check | render | json | layer <id> yes|explore|no [--phase n] [--why "…"] --by <name> | sign --by <person> | phase open <2|3> --by <name> [--force "reason"] | phase open <2|3> --now "<the dev\'s words>" --by <dev>]');
   process.exit(1);

@@ -16,7 +16,7 @@ export const KNOWN_TOP = Object.freeze([
   'game', 'cartridge', 'name', 'since', 'by', 'engines', 'native', 'assets', 'machine', 'disk', 'janitor', 'daemon', 'dispatcher', 'watch',
   'stats', 'worktreeCache', 'outside', 'report', 'task', 'perfTests', 'practices', 'tester', 'visualPaths', 'visualStrict',
   'pipeline', 'budget', 'routing', 'roles', 'config', 'play', 'visual', 'world', 'dispatch', 'jobs', 'statsTick',
-  'gates', // Wave 4 (PR-01): gates.strictStopGate
+  'gates', 'kickoff', // Wave 4 (PR-01 gates.strictStopGate, PR-05 kickoff.requireSignedV2)
 ]);
 
 /** Sections with a known-keys list: an unknown key inside one warns like an unknown top-level key. */
