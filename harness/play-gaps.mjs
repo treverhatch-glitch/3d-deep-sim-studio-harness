@@ -73,7 +73,7 @@ function costOf(kind, folder, fixtures) {
 }
 
 /** 2.85: the .asmdef files at `ref` ([{ file, dir }]), listed once per ref in `cache`. */
-const asmdefsAt = (repo, ref, cache) => {
+export const asmdefsAt = (repo, ref, cache) => {
   if (!cache.has(ref)) cache.set(ref, out(git(repo, 'ls-tree', '-r', '--name-only', ref)).split('\n').filter((x) => /\.asmdef$/i.test(x)).map((file) => ({ file, dir: path.posix.dirname(file) })));
   return cache.get(ref);
 };
@@ -84,7 +84,7 @@ export function asmFolderOf(repo, ref, file, cache) {
 }
 
 /** 3.41 (d): the assemblies at `ref`: { dir, name, guid, refs, test, play } (play: not an Edit Mode only test assembly). */
-function asmGraph(repo, ref, cache) {
+export function asmGraph(repo, ref, cache) {
   return asmdefsAt(repo, ref, cache).map((a) => {
     let j = {}; try { j = JSON.parse(out(git(repo, 'show', `${ref}:${a.file}`))) || {}; } catch { /* an unreadable .asmdef has no name and no references */ }
     const arr = (k) => (Array.isArray(j[k]) ? j[k].map(String) : []);

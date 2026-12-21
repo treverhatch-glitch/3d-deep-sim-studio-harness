@@ -15,6 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runCompiled } from './compile-residue.mjs';
+import { checkPurity } from './unity-modularity.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { withHeavy } from './heavy.mjs';
 import { JOB_KINDS } from './heavy-budget.mjs';
@@ -53,6 +55,12 @@ export const SIM_BANNED = [
   { re: /\bTime\s*\.\s*(?:deltaTime|time|fixedDeltaTime|unscaledDeltaTime|realtimeSinceStartup|frameCount|timeSinceLevelLoad)\b/, why: 'Unity time (the sim counts ticks; FixedUpdate calls Step once per tick)' },
   { re: /\bnew\s+(?:System\s*\.\s*)?Random\s*\(\s*\)/, why: 'an unseeded System.Random (seed it from the state, or use the sim\'s Mulberry32)' },
   { re: /\bRandom\s*\.\s*(?:Shared|value|Range|insideUnitCircle|insideUnitSphere|onUnitSphere|rotation)\b/, why: 'a shared or engine random (seeded RNG in the state only)' },
+  {
+    re: /\b(?:System\s*\.\s*)?Math\s*\.\s*(?:Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Sinh|Cosh|Tanh|Pow|Exp|Log|Log10|Log2|Cbrt)\s*\(/,
+    why: 'platform-dependent Math transcendental (use deterministic fixed/LUT math)',
+  },
+  { re: /\b(?:System\s*\.\s*)?MathF\s*\./, why: 'platform-dependent MathF (use deterministic fixed/LUT math)' },
+  { re: /\.GetHashCode\s*\(/, why: 'non-deterministic GetHashCode() (randomized per process in .NET)' },
   { re: /\bDateTime(?:Offset)?\s*\.\s*(?:Now|UtcNow|Today)\b/, why: 'the wall clock' },
   { re: /\bEnvironment\s*\.\s*TickCount|\bStopwatch\b/, why: 'a timer' },
   { re: /\bGuid\s*\.\s*NewGuid\s*\(/, why: 'a random Guid (ids come from the state: tick and a counter)' },
@@ -71,28 +79,9 @@ function csFiles(dir) {
   return out;
 }
 
-/** The sim stays pure: Assets/Sim's asmdef has noEngineReferences and no engine assembly, and no file there uses what SIM_BANNED lists. { ok, problems, files }. */
+/** The sim stays pure: Assets/Sim's asmdefs (and Assets/Core + pure Assets/Systems) stay pure C#. { ok, problems, files }. */
 export function simPurity(dir, simRel = 'Assets/Sim') {
-  const simDir = path.join(dir, simRel);
-  const problems = [];
-  if (!fs.existsSync(simDir)) return { ok: false, problems: [`${rel(simDir)} doesn't exist: keep the game's rules in a pure C# assembly there (see engine/_unity)`], files: 0 };
-  const asmdefs = fs.readdirSync(simDir).filter((f) => f.endsWith('.asmdef'));
-  if (!asmdefs.length) problems.push(`${rel(simDir)} has no .asmdef: without one its code joins Assembly-CSharp, which can use the whole engine`);
-  for (const a of asmdefs) {
-    let j = null;
-    try { j = JSON.parse(read(path.join(simDir, a))); } catch { problems.push(`${rel(path.join(simDir, a))} is not valid JSON`); continue; }
-    if (j.noEngineReferences !== true) problems.push(`${rel(path.join(simDir, a))}: "noEngineReferences" must be true (then the compiler itself refuses UnityEngine in the sim)`);
-    const engineRefs = (j.references || []).filter((r) => /^(?:Unity|UnityEngine|UnityEditor)\b|^GUID:/i.test(String(r)));
-    if (engineRefs.length) problems.push(`${rel(path.join(simDir, a))} references ${engineRefs.join(', ')}: the sim may reference only other pure assemblies, by name`);
-  }
-  const files = csFiles(simDir);
-  for (const f of files) {
-    const code = stripCs(read(f) || '').split('\n');
-    code.forEach((line, i) => {
-      for (const b of SIM_BANNED) if (b.re.test(line)) problems.push(`${rel(f)}:${i + 1} uses ${b.why}`);
-    });
-  }
-  return { ok: problems.length === 0, problems, files: files.length };
+  return checkPurity(dir, simRel, { stripCs, banned: SIM_BANNED, relFn: rel });
 }
 
 /** Unity's NUnit XML: { total, passed, failed, skipped, result, failures: [{ name, message }] } or null. */
@@ -135,7 +124,11 @@ export function runSim(dir, { log = console.log } = {}) {
   if (!which(dotnetBin())) return { ok: false, step: 'tests', problems: [`.NET isn't installed (dotnet not on the PATH; or set STUDIO_DOTNET): the sim's tests need the .NET 8 SDK, not Unity`] };
   const results = path.join(proj, 'TestResults');
   fs.rmSync(results, { recursive: true, force: true });
-  const r = spawnSync(dotnetBin(), ['test', proj, '--logger', 'trx;LogFileName=sim.trx', '--results-directory', results], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }, timeout: 10 * 60000, maxBuffer: 64 * 1024 * 1024 });
+  const baseEnv = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' };
+  const r = runCompiled(`dotnet test ${proj}`, baseEnv, { workDir: dir, log }, (_c, cenv) => spawnSync(
+    dotnetBin(), ['test', proj, '--logger', 'trx;LogFileName=sim.trx', '--results-directory', results],
+    { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: cenv, timeout: 10 * 60000, maxBuffer: 64 * 1024 * 1024 },
+  ));
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const trx = read(path.join(results, 'sim.trx')) || '';
   const c = trx.match(/<Counters\b([^>]*)>/);

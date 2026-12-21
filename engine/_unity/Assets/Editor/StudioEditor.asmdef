@@ -1,0 +1,14 @@
+{
+  "name": "StudioEditor",
+  "rootNamespace": "",
+  "references": ["Sim", "Game"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

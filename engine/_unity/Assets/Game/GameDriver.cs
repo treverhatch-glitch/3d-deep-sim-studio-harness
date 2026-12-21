@@ -3,12 +3,14 @@
 //
 // The sim owns the rules: FixedUpdate calls Sim.Step once per tick with what the player asked for since the
 // last tick. This file only turns input into SimActions and draws the state. Nothing here changes the state.
+using System;
 using System.Collections.Generic;
 using Studio.Sim;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Studio.Game
@@ -32,10 +34,27 @@ namespace Studio.Game
         Text hud;
         int asked;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Instance = null;
+
+        public static bool ShouldAutoBoot()
+        {
+            var scene = SceneManager.GetActiveScene().name;
+            if (string.Equals(scene, "StudioTestWorld", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(scene, "GoldenLookDev", StringComparison.OrdinalIgnoreCase))
+                return false;
+            foreach (var arg in Environment.GetCommandLineArgs())
+            {
+                if (string.Equals(arg, "-runTests", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+            return true;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
-            if (Instance != null) return;
+            if (Instance != null || !ShouldAutoBoot()) return;
             new GameObject("Game").AddComponent<GameDriver>();
         }
 

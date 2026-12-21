@@ -85,3 +85,14 @@ Next:
   npm run verify                                  every gate, now including ${name}
   npm run playtest -- --cartridge ${name}         play it tick by tick
   ${process.argv.includes('--keep-active') ? `set it active in studio/game.json when ready` : `studio/game.json now names ${name}: gates and playtests test it by default`}`);
+
+// PR-07: scaffold per-system Unity assemblies & mirrored .csproj files when requested or declared in bible.json.
+const engineIdx = process.argv.indexOf('--engine');
+const engineArg = engineIdx >= 0 ? String(process.argv[engineIdx + 1] || '').toLowerCase() : '';
+const bibleFile = path.join(root, 'studio', 'bible', 'bible.json');
+const bibleData = fs.existsSync(bibleFile) ? JSON.parse(fs.readFileSync(bibleFile, 'utf8')) : null;
+if (engineArg === 'unity' || bibleData?.techProfile?.engine === 'unity') {
+  const { scaffoldUnitySystems } = await import('./scaffold-unity-systems.mjs');
+  const sc = scaffoldUnitySystems({ root, name, bible: bibleData, updateGameJson: !process.argv.includes('--keep-active') });
+  console.log(`[new-game] engine/${name}/ scaffolded (${sc.systems.length} system(s), ${sc.csprojs.length} .csproj)`);
+}

@@ -37,7 +37,7 @@ export function checkGameConfig(json) {
   if (!isObj(json)) return { errors: ['studio/game.json is not a JSON object'], warnings: [] };
   for (const [k, v] of Object.entries(json)) {
     if (isCommentKey(k)) continue;
-    if (!KNOWN_TOP.includes(k)) { unknown.push(k); continue; }
+    if (!KNOWN_TOP.includes(k) && k !== 'shards') { unknown.push(k); continue; }
     const known = SECTIONS[k];
     if (!known || !isObj(v)) continue;
     for (const sub of Object.keys(v)) if (!isCommentKey(sub) && !known.includes(sub)) unknown.push(`${k}.${sub}`);
