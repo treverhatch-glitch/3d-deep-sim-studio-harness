@@ -70,5 +70,64 @@ namespace Studio.Sim.Tests
             for (int t = 0; t < 600 && Sim.Outcome(s) == ""; t++) s = Sim.Step(s);
             Assert.AreEqual("lost", Sim.Outcome(s));
         }
+
+        [Test]
+        public void StepWithStateHashIsDeterministicAcrossRuns()
+        {
+            var a = Sim.Step(1, null, 30, Sim.ExpandPolicy);
+            var b = Sim.Step(1, null, 30, Sim.ExpandPolicy);
+            Assert.AreEqual(64, a.StateHash.Length);
+            Assert.AreEqual(a.StateHash, b.StateHash);
+            Assert.AreEqual(0, a.State.UnknownActionCount);
+        }
+
+        [Test]
+        public void DualRunDetectsExactFirstDivergingTick()
+        {
+            var clean = Sim.RunDualDeterminismCheck(1, 30, Sim.ExpandPolicy);
+            Assert.IsTrue(clean.Ok);
+            Assert.AreEqual(-1, clean.FirstDivergingTick);
+
+            var drifted = Sim.RunDualDeterminismCheck(1, 30, Sim.ExpandPolicy, injectDriftAtTick: 12);
+            Assert.IsFalse(drifted.Ok);
+            Assert.AreEqual(12, drifted.FirstDivergingTick);
+            Assert.AreNotEqual(drifted.HashA, drifted.HashB);
+        }
+
+        [Test]
+        public void UnknownActionThrowsAndIncrementsCounter()
+        {
+            Sim.ResetTelemetry();
+            var s0 = Sim.CreateInitialState(1);
+            Assert.Throws<UnknownActionException>(() => Sim.Step(s0, new[] { new SimAction { Type = "BOGUS_ACTION" } }));
+            Assert.GreaterOrEqual(Sim.UnknownActionCount, 1);
+            Sim.ResetTelemetry();
+        }
+
+        [Test]
+        public void SaveSchemaMigrationRoundTripAndMissingMigrationFails()
+        {
+            var env = Sim.CreateCheckpoint(1, 7, "test-rules");
+            env.SchemaVersion = 1;
+            env.State.SchemaVersion = 1;
+            var migrated = SimMigrations.Migrate(env, Sim.CurrentSchemaVersion);
+            Assert.AreEqual(Sim.CurrentSchemaVersion, migrated.SchemaVersion);
+            Assert.AreEqual(Sim.ComputeStateHash(migrated.State), migrated.StateHash);
+
+            var missing = Sim.CreateCheckpoint(1, 7, "test-rules");
+            missing.SchemaVersion = 1;
+            Assert.Throws<MissingMigrationException>(() => SimMigrations.Migrate(missing, 3));
+        }
+
+        [Test]
+        public void MidgameStartFromCheckpointMatchesTick0ColdRun()
+        {
+            var cp = Sim.CreateCheckpoint(1, 14, "test-rules");
+            var mid = Sim.StartMidgame(cp, 25);
+            var cold = Sim.RunTick0ColdStart(1, cp.Tick + 25);
+            Assert.AreEqual(cold.StateHash, mid.StateHash);
+            Assert.AreEqual(cold.State.Credits, mid.State.Credits);
+            Assert.AreEqual(0, mid.State.UnknownActionCount);
+        }
     }
 }

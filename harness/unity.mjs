@@ -66,6 +66,14 @@ export const SIM_BANNED = [
   { re: /\bGuid\s*\.\s*NewGuid\s*\(/, why: 'a random Guid (ids come from the state: tick and a counter)' },
   { re: /\bTask\s*\.\s*(?:Run|Delay)\b|\bnew\s+Thread\s*\(|\bThreadPool\b|\bParallel\s*\./, why: 'threads or tasks (the order of a step must not depend on scheduling)' },
   { re: /\bFile\s*\.|\bDirectory\s*\.|\bHttpClient\b|\bWebRequest\b/, why: 'files or the network' },
+  {
+    re: /\busing\s+(?:Jint|Jurassic|Microsoft\.ClearScript)\b|\bJint\s*\.|\bV8ScriptEngine\b/,
+    why: 'shadow JS/Jint engine inside C# Sim (one pure-C# rules engine only)',
+  },
+  {
+    re: /\bforeach\s*\([^)]*\bin\s+[^)]*(?:Dictionary|\.(?:Keys|Values)\b)(?!\s*\.\s*OrderBy)/,
+    why: 'Dictionary iteration order reliance (sort keys before iterating)',
+  },
 ];
 
 function csFiles(dir) {

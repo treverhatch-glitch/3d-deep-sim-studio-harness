@@ -25,7 +25,7 @@ import { PLAY_FILTER_SAFE } from './engine-steps.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as qJudged } from './engine-quarantine.mjs';
 import { gateRunners, redBeforeTimeout, cancelledEnv } from './truth-qw.mjs';
-import { keptAnswers, keptFromSay, keptLine } from './rules-kept.mjs';
+import { keptAnswers, keptFromSay, keptLine } from './rules-kept.mjs'; import { recordRulesCacheStage } from './result-cache.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
@@ -992,7 +992,7 @@ function writeCache(root, engine, fn) {
   } catch { /* the cache is a saving, never a requirement */ }
 }
 function keep(root, engine, key, rec, run = true) {
-  writeCache(root, engine, (j) => {
+  recordRulesCacheStage(root, engine, key, rec); writeCache(root, engine, (j) => {
     delete j.trees[key];
     j.trees[key] = rec;
     const keys = Object.keys(j.trees);
