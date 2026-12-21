@@ -12,6 +12,7 @@ import path from 'node:path';
 import { writeJson } from './fsafe.mjs';
 import { cut, isObj, num, strList } from './helpers.mjs';
 import { scrub } from './secrets.mjs';
+import { readStyleLock } from './storyboard.mjs';
 
 export const MAX_VIEWS_DEFAULT = 12;
 const TOOLS = new Set(['vertex', 'claude', 'codex', 'agy']);
@@ -49,9 +50,13 @@ async function toolOf(spec, env, root) {
 /** The picture of a view in dir (<view>.png, .jpg, .jpeg or .webp), or null. */
 const pictureIn = (dir, view) => (dir ? EXTS.map((e) => path.join(dir, `${view}${e}`)).find((f) => fs.existsSync(f)) || null : null);
 
-function referenceOf(root, spec, view) {
+function referenceOf(root, spec, view, styleLock = null) {
   if (Array.isArray(spec.reference)) { const f = spec.reference.find((r) => stem(r) === view); return f && fs.existsSync(path.resolve(root, f)) ? path.resolve(root, f) : null; }
-  return spec.reference ? pictureIn(path.resolve(root, spec.reference), view) : null;
+  const direct = spec.reference ? pictureIn(path.resolve(root, spec.reference), view) : null;
+  if (direct) return direct;
+  const sl = styleLock || (root ? readStyleLock(root) : null);
+  const hit = sl?.frames?.find((f) => f.shotId === view || stem(f.file || '') === view);
+  return hit?.file && fs.existsSync(path.resolve(root, hit.file)) ? path.resolve(root, hit.file) : null;
 }
 
 function messagesFor({ rubric, view, now, ref, last }) {
@@ -82,14 +87,16 @@ export async function judgePictures({ root, engine, step, out, prev = null, resF
     if (who.why) return { judged: 0, calls, notJudged: [...views.map((view) => ({ view, why: who.why })), ...notJudged] };
     const { budgetStopFor } = await import('./budget.mjs');
     const ask = deps.ask || (await import('./review-ask.mjs')).askTool;
-    const data = { scores: {}, asserts: [] };
+    const styleLock = readStyleLock(root);
+    const data = { scores: {}, asserts: [], ...(styleLock.lookRubricId ? { lookRubricId: styleLock.lookRubricId } : {}) };
     for (const view of views) {
       const now = pictureIn(out, view);
       if (!now) { notJudged.push({ view, why: 'no picture of it was made' }); continue; }
       const stop = budgetStopFor({ tool: who.tool, model: who.model || '' }, Date.now(), env);
       if (stop.stopped) { notJudged.push({ view, why: `budget: ${cut(stop.why, 120)}` }); continue; }
       calls += 1;
-      const r = await ask({ tool: who.tool, model: who.model, messages: messagesFor({ rubric, view, now, ref: referenceOf(root, spec, view), last: pictureIn(prev, view) }), task: `afterland:${engine}:${step.name}`, root, vertexRoot: root });
+      const ref = referenceOf(root, spec, view, styleLock);
+      const r = await ask({ tool: who.tool, model: who.model, messages: messagesFor({ rubric, view, now, ref, last: pictureIn(prev, view) }), task: `afterland:${engine}:${step.name}`, root, vertexRoot: root });
       const v = r?.ok ? parseVerdict(r.text) : null;
       if (!v) { notJudged.push({ view, why: r?.ok ? 'the answer was not the JSON asked for' : `the tool failed: ${cut(scrub(String(r?.why || 'no answer')).text, 160)}` }); continue; }
       data.scores[view] = { score: v.score, artefacts: v.regressions };

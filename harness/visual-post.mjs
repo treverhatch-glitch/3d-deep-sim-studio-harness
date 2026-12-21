@@ -16,6 +16,7 @@ import { unverifiedLanes } from './two-phase-state.mjs';
 import { readResults } from './land-results.mjs';
 import { checkVisualBudgets, presetsOf } from './visual-budgets.mjs';
 import { blessFrames, readQueue, saveQueue, stageFrames, unstage, unbless as unblessPreset } from './visual-golden.mjs';
+import { readStyleLock } from './storyboard.mjs';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 export const REPORT_DEFAULT = path.join('.studio', 'gates', '{engine}-visual-capture.json');
@@ -24,12 +25,15 @@ export const REPORT_DEFAULT = path.join('.studio', 'gates', '{engine}-visual-cap
 export function visualConfig(root) {
   const v = readJson(path.join(root, 'studio', 'game.json'), null)?.visual;
   const o = isObj(v) ? v : {};
+  const sl = root ? readStyleLock(root) : { lookRubricId: null, frames: [], valid: false };
   return {
     postLand: o.postLand !== false,
     autoBless: o.autoBless !== false,
     budgets: isObj(o.budgets) ? o.budgets : {},
     goldenDir: typeof o.goldenDir === 'string' ? o.goldenDir : '',
     report: typeof o.report === 'string' && o.report.trim() ? o.report.trim() : REPORT_DEFAULT,
+    lookRubricId: sl.lookRubricId,
+    styleLockFrames: sl.frames.map((f) => f.file).filter(Boolean),
   };
 }
 
@@ -53,11 +57,11 @@ export function judgeVerdict(lane) {
 const touches = (lane, preset) => !Array.isArray(lane?.presets) || lane.presets.includes(preset);
 
 /** The new blesses this verdict's lanes ask for: { items, notBlessed }. Frames are copied into the queue's folder. */
-function newBlesses({ root, lanes, entries, reportDir, budgetsOk, tier, commit, deps }) {
+function newBlesses({ root, cfg, lanes, entries, reportDir, budgetsOk, tier, commit, deps }) {
   const items = [];
   const notBlessed = [];
   for (const lane of lanes) {
-    const rubric = deps.rubricOf ? deps.rubricOf(lane) : lane.lookRubricId;
+    const rubric = deps.rubricOf ? deps.rubricOf(lane) : (lane.lookRubricId || cfg?.lookRubricId || null);
     if (!rubric) continue;
     const no = (why) => notBlessed.push({ lane: lane.task, why });
     if (tier !== 'full') { no('not a full capture: no golden frame is taken from it'); continue; }

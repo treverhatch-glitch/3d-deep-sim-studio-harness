@@ -21,6 +21,7 @@ import { queuedRefusal } from './dispatch-guard.mjs';
 import { preflightMainTip } from './train-invariants.mjs';
 import { resolvePacing } from './pacing-mode.mjs';
 import { bibleGateCheck } from './kickoff-interview.mjs';
+import { styleLockGateCheck } from './storyboard.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
 export const WINDDOWN_DEFAULT_PCT = 90;
@@ -68,7 +69,8 @@ export function startGate({
 } = {}) {
   const d = {
     autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict,
-    launchGuard: launchGuardNow, diskGuard: diskFloorGuard, bibleGuard: bibleGateCheck, ...deps,
+    launchGuard: launchGuardNow, diskGuard: diskFloorGuard, bibleGuard: bibleGateCheck,
+    styleLockGuard: styleLockGateCheck, ...deps,
   };
   const reasons = [];
   if (!byHand && !d.autostartOn()) reasons.push(AUTOSTART_OFF);
@@ -76,9 +78,11 @@ export function startGate({
   try { br = d.spendBreaker({ task, role, byHand, now }); } catch { br = null; }
   if (br?.deny) reasons.push(`the spend breaker is paused (${br.reason}): only critical work starts until the window clears`);
   const extra = { ...(br?.model ? { model: br.model } : {}), ...(br && br.action !== 'normal' ? { breaker: br } : {}) };
-  // NGS-1 (PR-05, INV-1.1): block non-preproduction tasks when bible v2 is unsigned or incomplete.
+  // NGS-1 (PR-05, INV-1.1) & NGS-3 (PR-06, INV-3.1): preproduction locks before build/art tasks start.
   const bg = d.bibleGuard ? d.bibleGuard({ root, task, role, bible: d.bible }) : null;
   if (bg && !bg.ok) { reasons.push(bg.why || 'bible_unsigned_or_incomplete'); extra.exitCode = 1; }
+  const sl = d.styleLockGuard ? d.styleLockGuard({ root, task, role, enforce: d.enforceStyleLock }) : null;
+  if (sl && !sl.ok) reasons.push(sl.why || 'style_lock_missing');
   if (task && typeof task === 'object' && Array.isArray(task.failingTests) && task.failingTests.length) {
     const pf = d.preflightMainTip || preflightMainTip;
     extra.preflight = pf({ root, tests: task.failingTests, cache: task.preflightCache, runTest: task.runMainTipTest });

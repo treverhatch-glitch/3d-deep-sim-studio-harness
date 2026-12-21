@@ -18,6 +18,7 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { isAgent } from './ask.mjs';
 import { doneExit as done, flagValueOf, nowIso as now, positionalOf, relPosix, sha256File } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
+import { runStoryboardCli } from './storyboard.mjs';
 
 export const DESIGNS = path.join(REPO_ROOT, 'studio', 'art', 'designs.json');
 export const ART_REFS = path.join(REPO_ROOT, 'studio', 'art', 'references.json');
@@ -278,6 +279,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const pos = positionalOf(argv);
   const [cmd = 'list', a1, a2] = pos;
   const gen = flag('generated') ? { tool: flag('generated').split(':')[0], model: flag('generated').split(':').slice(1).join(':') || null, prompt: flag('prompt') || null, terms: flag('terms') || null, at: now().slice(0, 10) } : null;
+  if (cmd === 'storyboard') {
+    const r = await runStoryboardCli({ sub: a1, args: pos.slice(2), flag, root: REPO_ROOT });
+    done(r, (res) => JSON.stringify(res, null, 2));
+  }
   if (cmd === 'propose') done(propose({ file: a1, title: flag('title'), kind: flag('kind') || 'asset', task: flag('task'), licence: flag('licence') || flag('license') || '', source: flag('source') || '', author: flag('author') || '', generated: gen, thumb: flag('thumb'), pack: flag('pack') || '', roundOf: flag('round-of'), replaces: flag('replaces'), by: flag('by') || undefined }), (r) => `#${numberOf(r.design)} ${r.design.title}${r.design.round > 1 ? ` round ${r.design.round}` : ''} (${r.design.id}) is in the Asset studio. Keep going: more rounds don't need the dev's answer.`);
   if (cmd === 'approve') done(await approve(a1, flag('by'), flag('note') || ''), (r) => r.next);
   if (cmd === 'changes') done(await changes(a1, a2 || flag('note'), flag('by')), (r) => r.next);
