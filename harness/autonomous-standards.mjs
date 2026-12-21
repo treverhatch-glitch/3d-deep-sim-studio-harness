@@ -16,7 +16,7 @@ const DEFAULT_ROOT = path.resolve(path.dirname(FILE), '..');
 const REGISTRY_REL = path.join('harness', 'autonomous-standards.json');
 const DOC_REL = path.join('docs', 'AUTONOMOUS-STANDARDS.md');
 const STATUSES = ['autonomous', 'P0_gap'];
-const ID_RE = /^AS-\d{2}$/;
+const ID_RE = /^AS-\d{2,}$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const EVIDENCE_RE = /^selftest:([A-Za-z0-9-]+)$/;
 const CODE_RE = /^harness\/((?:[A-Za-z0-9_-]+\/)?[A-Za-z0-9_.-]+\.mjs)#([A-Za-z_$][\w$]*)$/;
@@ -84,7 +84,7 @@ function checkEvidence(root, evidence, entryLabel, problems) {
 
 /**
  * Validates a registry object against the tree at root. Returns { ok, problems: [text] }.
- * Checks versions, ids (unique, AS-nn, in order), required fields and their types, the two statuses, a gap text on
+ * Checks versions, ids (unique, AS-nn with 2+ digits, in order), required fields and their types, the two statuses, a gap text on
  * every P0_gap, the codeLocation and evidence of each entry against the files, and lastVerifiedAt (null or a valid UTC
  * time not in the future).
  */
@@ -101,7 +101,7 @@ export function validateRegistry(reg, { root = DEFAULT_ROOT, now = Date.now() } 
     if (!e || typeof e !== 'object') { problems.push(`${label}: not an object`); return; }
     for (const k of REQUIRED) if (!(k in e)) problems.push(`${label}: missing field ${k}`);
     if (typeof e.id !== 'string' || !ID_RE.test(e.id)) {
-      problems.push(`${label}: id must match AS-nn`);
+      problems.push(`${label}: id must match AS-nn (2+ digits)`);
     } else {
       if (seen.has(e.id)) problems.push(`${label}: duplicate id`);
       const expected = `AS-${String(i + 1).padStart(2, '0')}`;
