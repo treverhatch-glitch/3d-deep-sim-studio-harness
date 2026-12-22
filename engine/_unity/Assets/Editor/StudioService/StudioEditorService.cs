@@ -7,8 +7,10 @@
 // start`). A person's own editor, without that argument, never runs any of this.
 //
 // The protocol (files, no sockets), in <folder>:
-//   requests/<id>.json   { id, kind, at, mode, filter, assemblyNames, resultsPath, scene, camera, width, height, out }
-//                        kind: ping | refresh | compile | test | capture | quit
+//   requests/<id>.json   { id, kind, at, mode, filter, assemblyNames, resultsPath, scene, camera, width, height, out, validators }
+//                        kind: ping | refresh | compile | test | capture | validate-batch | quit
+//                        validate-batch: validators (ids, or ["all"]) run after one refresh; the report goes to the file
+//                        `out` ({ results: [{ id, ok, problems, ms }] }) and `results` in the response names it
 //   responses/<id>.json  { id, ok, kind, ms, errors: [{ file, line, code, message }], results, images, log, why }
 //   heartbeat.json       { pid, at, busy, unityVersion, domainReloads }, every -studioHeartbeatSec seconds (default 5)
 // One request at a time, oldest file name first (the harness names them <ms>-<pid>-<n>-<kind>). A compile or test
@@ -34,6 +36,7 @@ public static class StudioEditorService
         // "out" is a C# keyword: the verbatim name @out is still "out" to JsonUtility (it reads the field's name).
         public string @out;
         public string[] assemblyNames;
+        public string[] validators;
         public int width, height;
     }
     [Serializable] class Err { public string file; public int line; public string code; public string message; }
@@ -154,6 +157,10 @@ public static class StudioEditorService
                     Finish(true, null);
                     EditorApplication.Exit(0); // ends the editor process with this exit code
                     return;
+                case "validate-batch":
+                    if (string.IsNullOrEmpty(req.@out)) { Finish(false, "validate-batch: no out file"); return; }
+                    AssetDatabase.Refresh(); // the one refresh of the batch; Continue runs the validators after it
+                    return;
                 case "refresh":
                     AssetDatabase.Refresh(); // imports what changed on disk; may start a compile
                     return; // finished in Continue once nothing is updating or compiling
@@ -182,6 +189,11 @@ public static class StudioEditorService
             if (!EditorApplication.isUpdating && !EditorApplication.isCompiling) Finish(true, null);
             return;
         }
+        if (r.kind == "validate-batch")
+        {
+            if (!EditorApplication.isUpdating && !EditorApplication.isCompiling) ValidateBatch(r);
+            return;
+        }
         if (r.kind == "compile")
         {
             if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
@@ -199,6 +211,19 @@ public static class StudioEditorService
         // test and capture answer from their own callbacks; a request in flight from before a reload that is neither
         // (it cannot be resumed) is answered as failed so the queue moves on.
         if (r.kind != "test") Finish(false, "interrupted by a domain reload");
+    }
+
+    static void ValidateBatch(Request r)
+    {
+        // After a failed compile the loaded validators are the old ones: their verdicts would be about other code.
+        if (EditorUtility.scriptCompilationFailed) { Finish(false, "validate-batch: the scripts have compile errors"); return; }
+        try
+        {
+            var report = StudioValidatorRunner.Run(r.validators);
+            StudioValidatorRunner.Write(report, r.@out);
+            Finish(report.AllOk, report.AllOk ? null : "a validator failed", null, r.@out);
+        }
+        catch (Exception e) { Finish(false, "validate-batch: " + e.Message); }
     }
 
     static ErrList Errors()

@@ -10,7 +10,7 @@
     "pacingMode": "enforced"
   },
   "kickoff": {
-    "requireSignedV2": false
+    "requireSignedV2": true
   },
   "roles": {
     "shadow": false

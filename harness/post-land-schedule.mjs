@@ -244,13 +244,15 @@ export function buildOutcome({ infra = false, status, said = null }) {
 
 /**
  * The tour (engines.<x>.afterLand) over everything the unverified stack landed, from the build a post-land run made.
- * Detached (harness/after-land.mjs afterLandStart). { started, queued, why }.
+ * Detached (harness/after-land.mjs afterLandStart), and with it the visual pipeline: its budgets and golden frames are
+ * judged there, on the pictures of this build. verdict 'red': no golden frame is taken. { started, queued, why }.
  */
-export async function startTour({ root, engine, repo, st, tip, id, env, log = () => {}, deps = {} }) {
+export async function startTour({ root, engine, repo, st, tip, id, env, verdict = 'green', log = () => {}, deps = {} }) {
   const entries = st?.entries || [];
-  const tasks = entries.flatMap((e) => (e.lanes || []).map((l) => l.task)).filter(Boolean);
+  const lanes = entries.flatMap((e) => e.lanes || []).filter((l) => l.task);
+  const tasks = lanes.map((l) => l.task);
   const start = deps.afterLandStart || (await import('./after-land.mjs')).afterLandStart;
-  const r = start({ root, engine, train: id, tasks, from: entries[0]?.from || null, to: tip, repo, env }) || {};
+  const r = start({ root, engine, train: id, tasks, lanes, verdict, from: entries[0]?.from || null, to: tip, repo, env }) || {};
   log(r.started || r.queued ? `post-land build of ${String(tip).slice(0, 8)}: the tour starts (${r.why || 'detached'})`
     : `post-land build of ${String(tip).slice(0, 8)}: no tour (${r.why || 'not started'})`);
   return r;
@@ -278,6 +280,6 @@ export async function redBuildAndTour(a) {
     if (!build) log(`the build after the red post-land check gave no answer (${b.status}: ${String(b.why || '').slice(0, 200)})`);
   }
   if (build !== 'pass') return { build, skipped: build === 'red' ? 'the build is red' : 'the build gave no answer' };
-  const tour = await startTour({ root, engine, repo, st, tip, id, env, log, deps });
+  const tour = await startTour({ root, engine, repo, st, tip, id, env, verdict: 'red', log, deps });
   return { build, tour };
 }

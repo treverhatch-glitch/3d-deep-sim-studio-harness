@@ -297,7 +297,7 @@ export function commitBoardSnapshot({ root, ref, to, by, env = process.env, trie
  * the merge and its commit. { lines, stop?, conflicts?, backup?, g?, boardCommits? }. deps.inLock (tests) runs
  * once the locks are held, before anything is committed.
  */
-function mergeSection({ root, ref, sha, by, who, cont, from, to, branch, now, env, goldenReason, betaBefore, inLock }) {
+function mergeSection({ root, ref, sha, by, who, cont, from, to, branch, now, env, goldenReason, betaBefore, inLock, settle }) {
   const lines = [];
   if (typeof inLock === 'function') inLock();
   let boardCommits = [];
@@ -321,19 +321,19 @@ function mergeSection({ root, ref, sha, by, who, cont, from, to, branch, now, en
   lines.push(`[upgrade] ${branch} backed up as ${backup} (${head.slice(0, 10)}).`);
   if (!cont) {
     const m = git(['merge', '--no-ff', '--no-commit', sha], root, { env: { ...env, GIT_MERGE_AUTOEDIT: 'no' } });
-    // Beta mode is the owner's switch: studio/beta.json stays as the studio had it.
-    keepStudioBeta(root, betaBefore);
+    keepStudioBeta(root, betaBefore); // beta mode is the owner's switch: studio/beta.json stays as the studio had it
+    const auto = settle?.({ root, sha, files: unmergedFiles(root), board: BOARD_FILES }); lines.push(...(auto?.lines || []));
     const conflicts = unmergedFiles(root);
     if (conflicts.length) {
       return {
         backup, conflicts,
-        lines: [...lines, `[upgrade] STOP: merging ${ref} into ${branch} conflicts in ${conflicts.length} file(s). Nothing was committed and nothing was resolved:`,
+        lines: [...lines, `[upgrade] STOP: merging ${ref} into ${branch} conflicts in ${conflicts.length} file(s). Nothing was committed${auto?.resolved.length ? '' : ' and nothing was resolved'}:`,
           ...conflicts.map((f) => `  ${f}`),
           '[upgrade] Undo it (the branch goes back to where it was): git merge --abort',
           `[upgrade] How to resolve an update's conflicts is the owner's call. A person who resolves them by hand (git add each file) finishes with: npm run upgrade -- --merge ${ref} --by <name> --continue`],
       };
     }
-    if (m.status !== 0 || !out1(git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], root))) return { lines, backup, stop: `git merge refused: ${(m.stderr || m.stdout).trim().split('\n').slice(0, 6).join(' / ')}` };
+    if ((m.status !== 0 && !auto?.resolved.length) || !out1(git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], root))) return { lines, backup, stop: `git merge refused: ${(m.stderr || m.stdout).trim().split('\n').slice(0, 6).join(' / ')}` };
   }
   // Goldens exactly as on the ref carry the upgrade's reason; a combined one needs a person's.
   const g = mergeGoldens(root, sha);
@@ -475,7 +475,7 @@ async function upgradeMergeBody({ ref, by, permission = '', goldenReason = '', c
   // write). The board snapshot commit goes through the hooks like any other (stamped by them).
   const locked = await boardLocked(root, env);
   if (locked.note) lines.push(locked.note);
-  const res = locked.run(() => mergeSection({ root, ref, sha, by, who, cont, from, to, branch, now, env, goldenReason, betaBefore, inLock: deps.inLock }));
+  const res = locked.run(() => mergeSection({ root, ref, sha, by, who, cont, from, to, branch, now, env, goldenReason, betaBefore, inLock: deps.inLock, settle: leH?.resolveKnownBlobs }));
   lines.push(...res.lines);
   if (res.conflicts) {
     await emit(root, { type: 'upgrade.merge_conflict', agent: String(by).trim().slice(0, 60), msg: `harness update ${ref} (${from} -> ${to}) stopped on ${res.conflicts.length} conflicting file(s): ${short(res.conflicts, 5)}`.slice(0, 600), meta: { ref, sha, from, to, backup: res.backup, files: res.conflicts.slice(0, 50), recordedBy: who.recordedBy } });

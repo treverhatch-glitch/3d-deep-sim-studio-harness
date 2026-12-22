@@ -18,13 +18,12 @@ import { definePipeline } from '../run.mjs';
 import { judge, refusalOf } from './refusals.mjs';
 
 export const KINDS = Object.freeze(['session', 'heavy', 'second-gate']);
-/** Areas of the heavy budget where a job waits behind other jobs: its turn has not come, nothing is refused. */
-const TURN = new Set(['slots', 'kind', 'cpu', 'gpu']);
-
 const fin = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const only = (...kinds) => ({ kind }) => (kinds.includes(kind) ? true : `not asked for a ${kind}`);
 /** A guard's answer ({ ok, why, reason } or null: nothing against it) as a stage's. */
-const stageOf = (g, why, data = {}) => ({ ok: g ? g.ok === true : true, why: g?.ok ? '' : g?.why || why, data: { reason: g?.reason || '', ...data } });
+function stageOf(g, why, data = {}) {
+  return { ok: g ? g.ok === true : true, why: g?.ok ? '' : g?.why || why, data: { reason: g?.reason || '', ...data } };
+}
 /** A guard the caller turned off (null) is not run; one it replaced is a test's stand-in. */
 const unlessOff = (name, applies) => (c) => (c.deps[name] === null ? `${name} is off for this question` : applies(c));
 
@@ -48,7 +47,8 @@ function checkRam({ kind, root, env, headroom, state, deps }) {
   }
   // A heavy job's probe that fails falls back on the scan's figure, which its budget is made from (withLiveMem).
   const free = fin((deps.liveFreeRamGb || liveFreeRamGb)({ env })) ?? (kind === 'heavy' ? fin(state?.freeRamGb) : null);
-  return stageOf({ ok: free !== null, reason: free === null ? 'unknown_ram' : '', why: 'unknown_ram: free RAM is not readable' }, '', { freeRamGb: free });
+  if (free === null) return stageOf({ ok: false, reason: 'unknown_ram' }, 'unknown_ram: free RAM is not readable');
+  return stageOf(null, '', { freeRamGb: free });
 }
 
 function checkReserve({ root, env, role, activeBuilders, deps }) {
@@ -63,7 +63,7 @@ function checkSecondGate({ root, env, newWorktrees, measuredLibraryGb, results }
 
 function checkBudget({ claim, state, room }) {
   const a = admit(claim, state, room);
-  return { ok: a.ok, why: a.ok ? '' : a.line || `no room (${a.area})`, data: { reason: a.area || '', area: a.area, line: a.line, alone: Boolean(a.alone) } };
+  return stageOf({ ok: a.ok, reason: a.area, why: a.line }, `no room (${a.area})`, { area: a.area, line: a.line, alone: Boolean(a.alone) });
 }
 
 const pipeline = definePipeline({ domain: 'lane-hardware', stages: [
@@ -83,7 +83,8 @@ export function admissionDecision({ kind, root = REPO_ROOT, env = process.env, n
   emit, deps = {}, ...facts } = {}) {
   if (!KINDS.includes(kind)) throw new Error(`admissionDecision: kind is one of ${KINDS.join(', ')}, not "${kind}"`);
   const ctx = { ...facts, kind, root, env, task, deps };
-  const waitsItsTurn = (r) => TURN.has(refusalOf(r)?.data.area);
+  // No room in the heavy budget is a wait, not a refusal: the job asks again until it fits, and heavy.mjs says what it waits for.
+  const waitsItsTurn = (r) => refusalOf(r)?.stage === 'budget';
   const r = judge(pipeline, ctx, { key: [kind, key || task].filter(Boolean).join('-'), root, now, emit, silent: silent || waitsItsTurn });
   const no = refusalOf(r);
   const { disk = {}, ram = {}, budget = {} } = ctx.results;

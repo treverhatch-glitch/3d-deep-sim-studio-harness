@@ -349,7 +349,7 @@ export function statusText(f, { alerts = [] } = {}) {
   // 2.90: an engine train that runs or has branches queued, beside the web train (its name from studio/game.json).
   const eng = (f.engines || []).filter((e) => e.running || e.queued || e.batch).map((e) => `${e.label} train: ${e.running ? 'running' : 'not running'}${e.batch ? `, ${e.batch} branch${e.batch === 1 ? '' : 'es'}` : ''}${e.queued ? `, ${e.queued} queued` : ''}`);
   if (eng.length) L[L.length - 1] += `; ${eng.join('; ')}`; for (const l of f.ladders || []) L.push(short(l, 300));
-  if (f.culpritVerdict) L.push(f.culpritVerdict);
+  if (f.culpritVerdict) L.push(f.culpritVerdict); if (f.restartReuse) L.push(f.restartReuse);
   L.push(f.rigLine ? f.rigLine.replace(/^Machine:/, 'Rig:') : 'Rig: no recent machine scan');
   if (f.api) L.push(`API: $${f.api.usd.toFixed(2)} since ${hhmm(f.t0)} (${f.api.sessions} session${f.api.sessions === 1 ? '' : 's'}${f.api.unpriced ? `; ${f.api.unpriced} unpriced` : ''})`);
   if (f.line && (f.line.text || Number.isFinite(f.line.target))) {

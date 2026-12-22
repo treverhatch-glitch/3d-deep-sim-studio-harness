@@ -4,12 +4,15 @@
  * or reverts a lane, whatever the land script does with the list; any other failure in the same stage is still red.
  *   judgeStage(r, o)         one editor stage's parsed results: the quarantined failures taken out
  *   judgePost(a, r, report)  a post-land run's result, before the verify loop sees it
+ *   quarantinedEnd(...)      how a post-land check ends when nobody can tell whether other tests are red too
  *   postQuarantine(...)      the variables that tell a post-land run which tests are quarantined
  *   flakyNames(list)         is a test on this flaky list?
  */
 import { judgeRed, judgeRun, noteLooseMatches, wholeList } from './pipelines/train-verify/core.mjs';
 import { nameRule, testMatcher } from './pipelines/train-verify/names.mjs';
 import { activeQuarantine, quarantineEnv } from './engine-quarantine.mjs';
+import { alert, saveState } from './two-phase-state.mjs';
+import { holdTrains } from './two-phase-revert.mjs';
 
 export { judgeRed, judgeRun, noteLooseMatches, wholeList, nameRule, testMatcher };
 
@@ -45,15 +48,15 @@ const TEST_STAGE = /^(?:play|edit|test|rules|graphics|smoke)/;
 
 /**
  * A red post-land result { status, failures, redStages } as the verify loop may see it. Only quarantined tests red: pass
- * when they are known to be all its failures, else no answer (infra: asked again, never bisected). Others red too: red
+ * when they are known to be all its failures, else no answer (infra with `unproven`: quarantinedEnd). Others red too: red
  * on those alone. a: runPost's arguments; report: verdictOf's reading of the script's own report, whose list of
- * failures counts as all of them.
+ * failures counts as all of them; land: the land run's own result (it says when the run was ended early).
  */
-export function judgePost(a, r, report = null, { emit } = {}) {
+export function judgePost(a, r, report = null, land = null) {
   if (r.status !== 'red' || !r.failures?.length) return r;
   const { root, engine, id, label = 'tip', env, log = () => {} } = a;
-  const v = judgeRun({ root, engine, train: id, stage: `post-land-${label}`, failures: r.failures, run: r,
-    whole: Boolean(report?.failures?.length), names: quarantineNames(root, engine, env), ...(emit ? { emit } : {}) });
+  const v = judgeRun({ root, engine, train: id, stage: `post-land-${label}`, failures: r.failures, run: { ...land, text: r.text },
+    whole: Boolean(report?.failures?.length), names: quarantineNames(root, engine, env) });
   if (!v.quarantined.length) return r;
   const out = new Set(v.quarantined.map((q) => q.test));
   const rest = { ...r, failures: r.failures.filter((n) => !out.has(String(n).trim())), quarantined: v.quarantined };
@@ -64,7 +67,41 @@ export function judgePost(a, r, report = null, { emit } = {}) {
     return rest;
   }
   log(`post-land run of ${label}: red only on quarantined test(s) (${said}): ${v.why}`);
-  return v.pass ? { ...rest, status: 'pass', redStages: [] } : { ...rest, status: 'infra', why: v.why };
+  return v.pass ? { ...rest, status: 'pass', redStages: [] } : { ...rest, status: 'infra', why: v.why, unproven: v.list || 'unknown' };
+}
+
+/** How often one tip may answer "only quarantined tests, but perhaps not all" before the trains hold with an alert. */
+const UNPROVEN_MAX = 2;
+
+/**
+ * The end of a tick whose run (judgePost's, with `unproven`) was red only on quarantined tests that may not be all its
+ * failures; null: no answer yet, the next train asks again. The tip, no sign of another failure, and an open fix task for
+ * every test: the trains go on, the record stays red and the landings unverified. Else, the second time: a named hold.
+ */
+export function quarantinedEnd(c, step, r) {
+  const { root, engine, st, tip, n, cfg, id, log } = c;
+  const tests = r.quarantined.map((q) => q.test);
+  const task = r.quarantined.every((q) => q.fixTask) ? r.quarantined[0].fixTask : null;
+  const settle = step.k === n && r.unproven === 'unknown' && Boolean(task);
+  st.verify.unproven = (st.verify.unproven || 0) + 1;
+  if (!settle && st.verify.unproven < UNPROVEN_MAX) return null;
+  if (step.k === n) {
+    const at = new Date().toISOString();
+    st.verify.results.push({ k: n, commit: tip, status: 'red', failures: tests, redStages: r.redStages || [], at });
+  }
+  Object.assign(st.verify, { terminated: true, open: false, verdict: 'red' });
+  const why = `the post-land check of ${String(tip).slice(0, 8)}: ${r.why} (${tests.slice(0, 3).join(', ')})`;
+  if (!settle) {
+    const said = `${why}, ${st.verify.unproven} times: read the run's log for a failure it does not name`;
+    const hold = { kind: 'quarantine-unproven', tip, why: said, tests: tests.slice(0, 10) };
+    return { go: false, message: holdTrains(root, engine, st, hold, { cfg, check: id }) };
+  }
+  st.verify.quarantined = { task, tests };
+  saveState(root, engine, st);
+  const m = `${why}; fix task ${task} is open, so the trains go on and ${st.entries.length} landing(s) stay unverified`;
+  log(m);
+  alert(root, engine, 'quarantine-unproven', 'warn', m, { tip, tests: tests.slice(0, 10), task }, true);
+  return { go: true, quarantined: true, task, tests };
 }
 
 /** What a post-land run is told of the quarantine; {} when nothing is quarantined. named: the run has a filter of its own. */

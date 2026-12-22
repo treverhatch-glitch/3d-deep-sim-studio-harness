@@ -106,8 +106,9 @@ function editorGate() {
 async function postLand() {
   const say = (reds, count = reds.length) => `${reds.map((r) => `Failed : ${r}`).join('\n')}\nTest Count: 9, Passed: ${9 - count}, Failed: ${count}\n[post-land] red\n`;
   /** One tick over two unverified lanes; land(env, ref) answers each run. */
-  async function tick(name, answer) {
-    const S = studioOf(name, { twoPhase: { on: true } });
+  async function tick(name, answer, { task = null, times = 1 } = {}) {
+    const S = studioOf(name, { twoPhase: { on: true }, quarantine: [{ ...quarantine[0], task }] });
+    write(S, 'studio/NEXT.md', '- [ ] **T-900** [P0] fix the rain test\n');
     const R = path.join(T, `${name}-repo`);
     write(R, 'base.txt', 'base\n');
     git(R, 'init', '-q', '-b', 'main'); git(R, 'add', '-A'); git(R, 'commit', '-qm', 'base');
@@ -125,7 +126,8 @@ async function postLand() {
     const runs = [];
     const land = async (o) => { runs.push(o.env); return { ms: 1, ...answer(runs.length) }; };
     const cfg = { twoPhase: { on: true, maxUnverified: 1, buildOnRed: false, revert: 'propose' } };
-    const r = await tp.twoPhaseTick({ root: S, engine: 'unity', cfg, repo: R, target: 'main', queued: 0, id: 'chk', log: () => {},
+    let r;
+    for (let i = 0; i < times; i += 1) r = await tp.twoPhaseTick({ root: S, engine: 'unity', cfg, repo: R, target: 'main', queued: 0, id: 'chk', log: () => {},
       env: { ...process.env }, deps: { land, afterPostVerdict: async () => null } });
     return { r, runs, st: tp.readState(S, 'unity'), moved: git(R, 'rev-parse', 'main') !== tip };
   }
@@ -140,6 +142,20 @@ async function postLand() {
   const unsure = await tick('post-unsure', () => ({ status: 'red', text: say([Q], 2), failures: [Q] }));
   ok('PB01-POST-4', 'a run that counted more failures than it named is no answer: asked again, never bisected or reverted', unsure.runs.length === 1
     && !unsure.moved && unsure.st.entries.length === 1 && !unsure.st.hold && !unsure.st.pending, unsure);
+  const bare = () => ({ status: 'red', text: '[post-land] red\n', failures: [Q] });
+  const fixing = await tick('post-fixing', bare, { task: 'T-900', times: 2 });
+  ok('PB01-POST-6', 'no count, and the quarantined test has an open fix task: trains go on, one run per tip, the record stays red and unverified',
+    fixing.r.go === true && fixing.runs.length === 1 && !fixing.st.hold && fixing.st.entries.length === 1 && fixing.st.verify.verdict === 'red'
+      && fixing.st.verify.quarantined.task === 'T-900', fixing);
+  const twice = await tick('post-twice', () => ({ status: 'red', text: say([Q], 2), failures: [Q] }), { task: 'T-900', times: 3 });
+  ok('PB01-POST-7', 'a failure the run counted and did not name is asked once more, then held by name, also with a fix task open',
+    twice.r.go === false && twice.runs.length === 2 && twice.st.hold?.kind === 'quarantine-unproven' && !twice.moved, twice);
+  const hung = await tick('post-hung', () => ({ ...bare(), hung: { test: Q } }), { task: 'T-900', times: 3 });
+  ok('PB01-POST-9', 'a run ended early is never taken for a whole list: asked once more, then a named hold',
+    hung.runs.length === 2 && hung.st.hold?.kind === 'quarantine-unproven', hung);
+  const untasked = await tick('post-untasked', bare, { times: 3 });
+  ok('PB01-POST-8', 'no count and no fix task: asked once more, then a named hold, never a silent one',
+    untasked.runs.length === 2 && untasked.st.hold?.kind === 'quarantine-unproven', untasked);
   const build = await tick('post-build', () => ({ status: 'red', text: `${say([Q])}`, failures: [Q],
     report: { postLand: { status: 'red', failures: [Q], redStages: ['play', 'build'] } } }));
   ok('PB01-POST-5', 'a red build beside the quarantined test is still red', build.runs.length > 1 || Boolean(build.st.hold), build);

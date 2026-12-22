@@ -19,6 +19,7 @@ import { queueNotice } from './comm-notice.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 import { wakeOf, wakePass, wakeLine, dir as dirOf } from './wake.mjs';
 import { silentNow, actedBy } from './dispatcher-watch.mjs';
+import { activityAt } from './status-truth.mjs';
 import { cut, hhmm, tsMs, flagValueOf, minutesOf as mins, fileSafe, opsBasicsOn } from './helpers.mjs';
 
 const MIN = 60000;
@@ -40,6 +41,7 @@ export function lastBeat(name, { events = [], root }) {
     if (String(e.type || '').startsWith('studio.heartbeat') || e.meta?.onBehalf) continue;
     if (actedBy(e, me)) at = Math.max(at, tsMs(e));
   }
+  at = activityAt({ root, name, boardEventAt: at });
   const b = readJson(fileOf(root, name), null);
   const bAt = Date.parse(b?.at) || 0;
   if (!at && !bAt) return null;

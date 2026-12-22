@@ -21,7 +21,7 @@ import { hashOrderRule } from './sim-iteration.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { withHeavy } from './heavy.mjs';
 import { JOB_KINDS } from './heavy-budget.mjs';
-import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs';
+import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs'; import { shareLibrary } from './unity-cache-dedup.mjs';
 import { assertSafeUnityArgs, buildUnityBatchArgs } from './unity-warm-cache.mjs';
 export { assertSafeUnityArgs, buildUnityBatchArgs };
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
@@ -30,7 +30,7 @@ import { stripCs } from './cs-strip.mjs';
 export { stripCs };
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './unity-graphics.mjs';
 export { GRAPHICS_CATEGORIES, graphicsCategory, headlessCategory, mergeSplitHalves, graphicsSplitHint, judgeFailures } from './unity-graphics.mjs';
-import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn, wholeMs } from './helpers.mjs';
+import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn, wholeMs } from './helpers.mjs'; import { judgeStage } from './red-verdict.mjs';
 
 const rel = (f) => slash(path.relative(REPO_ROOT, f));
 const fwd = (f) => slash(path.resolve(f));
@@ -241,7 +241,7 @@ export function build(dir, target = 'windows', { out = null, release = false, en
   const speed = buildSpeedArgs(env, { release });
   for (const n of speed.notes) say(`[unity] ${n}`);
   const h = underHeavy(`unity ${t[0]} build (${rel(dir) || '.'})`, () => {
-    const seed = seedLibrary(dir, { mainRoot });
+    const seed = seedLibrary(dir, { mainRoot }); shareLibrary(dir, mainRoot, say);
     if (seed.status !== 'off' && seed.status !== 'skipped') say(cacheLine(seed, 'before the editor'));
     const r = spawnSync(unityBin(), ['-batchmode', '-nographics', '-projectPath', dir, '-executeMethod', `StudioBuild.${t[0]}`, '-out', dest, ...speed.args, '-logFile', '-', ...acc.args], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', timeout: 60 * 60000, maxBuffer: 256 * 1024 * 1024 });
     if (r.status === 0 && /\[build\] PASS/.test(`${r.stdout || ''}${r.stderr || ''}`)) {
@@ -690,11 +690,11 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
   // A one-editor script left by a killed run is removed (it would compile into every later start).
   if (fs.existsSync(path.join(dir, ONE_EDITOR_DIR))) { removeOneEditorFiles(dir); log(`[unity] removed ${ONE_EDITOR_DIR}/ left by an earlier one-editor run`); }
   const oneEditor = isOn(env.STUDIO_UNITY_ONE_EDITOR) && todo.includes('EditMode') && todo.includes('PlayMode');
-  let oneEditorUsed = false;
+  let oneEditorUsed = false; const asJudged = (x) => judgeStage(x, { root: mainRoot, engine: 'unity', env });
   let cache = null;
   const notRuns = []; // platforms an infrastructure abort stopped (NOT RUN, apart from problems)
   const h = underHeavy(`unity gate ${todo.join('+')} (${rel(dir) || '.'})`, () => {
-    const seed = seedLibrary(dir, { mainRoot, env });
+    const seed = seedLibrary(dir, { mainRoot, env }); shareLibrary(dir, mainRoot, log);
     if (seed.status !== 'off' && seed.status !== 'skipped') log(cacheLine(seed, 'before the editor'));
     // STUDIO_UNITY_ONE_EDITOR=on: both modes in one start; anything short of both results: two starts.
     let pre = null;
@@ -705,7 +705,7 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
     }
     for (const platform of todo) {
       const opts = { controlsOut: platform === 'PlayMode' ? controlsOut : null, extraArgs: acc.args, allowEmpty: unityAllowEmpty(platform), ...heavyOpts };
-      let r = runPlatform(dir, platform, opts, { split, headless: pre?.[platform] || null, log });
+      let r = asJudged(runPlatform(dir, platform, opts, { split, headless: pre?.[platform] || null, log }));
       if (r.notRun) {
         // Not run is not red: no retry, no FAIL line, no Edit Mode record; the next platform isn't started.
         notRuns.push({ ...r.notRun, platform, proof: r.proof || [] });
@@ -716,7 +716,7 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
         const first = r;
         const logs = [saveLog(`unity-${platform}-try1.log`, first.log)];
         log(`[gate] FAIL ${platform}: ${first.results.failed}/${first.results.total} failed; retrying once (a Play Mode failure gets one retry)`);
-        r = runPlatform(dir, platform, opts, { split, log });
+        r = asJudged(runPlatform(dir, platform, opts, { split, log }));
         logs.push(saveLog(`unity-${platform}-try2.log`, r.log));
         const tests = first.results.failures.map((f) => f.name);
         if (r.ok) {
@@ -730,7 +730,7 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
       }
       log(`[gate] ${r.ok ? 'PASS' : 'FAIL'} ${platform}${r.results ? `: ${r.results.passed}/${r.results.total} passed` : ''}${r.ok && flakes.some((f) => f.platform === platform) ? ' (on retry)' : ''}`);
       // A passing Edit Mode run on a clean tree is remembered, so the next gate on that tree skips it.
-      if (platform === 'EditMode' && r.ok) recordEditModePass(dir, r.results, { tree });
+      if (platform === 'EditMode' && r.ok && !r.quarantined) recordEditModePass(dir, r.results, { tree });
       problems.push(...r.problems);
       if (!r.ok) proof.push(...(r.proof || []));
       if (r.note) log(`[unity] note: ${r.note}`);

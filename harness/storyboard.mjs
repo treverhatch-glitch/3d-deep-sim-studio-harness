@@ -176,6 +176,8 @@ export function readStyleLock(root) {
 
 /** True when a task/role touches art, visual, scene, or renderer work that waits for the style lock. */
 export function isVisualProductionTask(task, role = '') {
+  // Intake queues the style sheet itself as preproduction: it cannot wait for the lock it leads to.
+  if (task?.preproduction === true) return false;
   const r = String(role || task?.role || '').toLowerCase();
   if (r === 'art' || r === 'artist') return true;
   if (String(task?.part || '').toLowerCase() === 'renderer') return true;

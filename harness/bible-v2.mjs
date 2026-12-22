@@ -74,10 +74,10 @@ export function bibleV2Problems(b, { requireSigned = false } = {}) {
   return missing;
 }
 
-/** True when a task/role is preproduction work (allowed before bible v2 is signed). */
-function isPreproductionTask(task, role) {
+/** True when a task/role is preproduction work (allowed before bible v2 is signed). preproduction: true is what intake queues. */
+export function isPreproductionTask(task, role) {
   const r = String(role || task?.role || '').toLowerCase();
-  if (PREPROD_ROLES.has(r)) return true;
+  if (PREPROD_ROLES.has(r) || task?.preproduction === true) return true;
   const phase = String(task?.phase || '').toLowerCase();
   if (phase === 'preproduction' || phase === '0' || phase === 'preprod') return true;
   const tags = [
@@ -102,6 +102,7 @@ export function bibleGateCheck({ root = REPO_ROOT, task = null, role = '', bible
   if (!enforce) return { ok: true, reason: 'legacy_v1_exempt', exitCode: 0 };
   const v = unreadable ? { ok: false, missing: ['bible.json could not be read'] } : checkBible(b, { requireV2: true, requireSigned: true });
   if (v.ok) return { ok: true, reason: 'signed_v2', exitCode: 0 };
-  const why = `bible_unsigned_or_incomplete: ${v.missing.slice(0, 4).join('; ')}`;
+  const more = v.missing.length > 4 ? `; and ${v.missing.length - 4} more` : '';
+  const why = `bible_unsigned_or_incomplete: ${v.missing.slice(0, 4).join('; ')}${more} (npm run bible -- interview)`;
   return { ok: false, reason: 'bible_unsigned_or_incomplete', exitCode: 1, missing: v.missing, why };
 }

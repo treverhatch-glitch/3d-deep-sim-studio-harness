@@ -8,7 +8,8 @@
  * Then one post (the webhook landing posts use) with the task ids, titles and files. No editor slot is taken.
  * 3.10: also results (a file the step writes), judge (a second command), alert, budgets, historyKeep: harness/land-results.mjs.
  * 3.20: judge may instead be { tool, rubric, ... }: the built-in picture judge (harness/land-judge.mjs).
- * `task preview <ID> --files "<glob>"` posts files from the task's own lane copy. Nothing configured: nothing runs.
+ * `task preview <ID> --files "<glob>"` posts files from the task's own lane copy.
+ * After the steps, with no setting, the child runs harness/pipelines/visual-qa when a landing changed a picture or a sound.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,8 +26,11 @@ import { judgePictures, judgeSpec } from './land-judge.mjs';
 import { retryHung } from './hang.mjs';
 import { runSample } from './run-cost.mjs';
 import { outcomeOf } from './build-marks.mjs';
+import { visualRequest } from './pipelines/visual-qa/request.mjs';
 
 const KEEP_RUNS = 5;
+/** The visual pipeline's folder beside the steps' own; a configured step cannot have this name. */
+const VISUAL_DIR = '+visual-qa';
 const dirOf = engineFileOf('after-land');
 const ev = (engine, type, status, msg, meta = {}) => { try { emitEvent({ type: `engine.afterland.${type}`, agent: `${engine}-after-land`, to: status === 'ok' ? undefined : 'producer', status, track: `engine:${engine}`, msg: msg.slice(0, 500), meta: { engine, ...meta } }); } catch { /* the step stands without its record */ } };
 /** The run folders under base, newest first: [{ name, p, t }]. */
@@ -234,7 +238,13 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
   }
 }
 
-/** The runner: takes the waiting request, runs its steps, again while a newer one waits. */
+/** The results file the picture judge of a step wrote for this train, or null: the visual pipeline reads its verdict. */
+function judgedIn({ root, engine, steps, train }) {
+  const files = steps.filter((s) => s.judge && s.results).map((s) => path.join(dirOf(root, engine), s.name, train, s.results));
+  return files.find((f) => fs.existsSync(f)) || null;
+}
+
+/** The runner: takes the waiting request, runs its steps, then the visual pipeline, again while a newer one waits. */
 export async function runPending({ root, engine, env = process.env, deps = {} }) {
   const dir = dirOf(root, engine);
   const pend = path.join(dir, 'pending.json');
@@ -247,6 +257,14 @@ export async function runPending({ root, engine, env = process.env, deps = {} })
       if (!step) continue;
       write(run, { pid: process.pid, step: name, train: p.train, at: new Date().toISOString() });
       await runStep({ root, engine, step, train: p.train, tasks: p.tasks || [], env, deps });
+    }
+    if (p.visual) {
+      write(run, { pid: process.pid, step: VISUAL_DIR, train: p.train, at: new Date().toISOString() });
+      const base = path.join(dir, VISUAL_DIR);
+      const { runVisual } = await import('./pipelines/visual-qa/core.mjs');
+      const judgeResults = judgedIn({ root, engine, steps: all, train: p.train });
+      await runVisual(p.visual, { root, engine, train: p.train, out: path.join(base, p.train), judgeResults, deps: deps.visual });
+      for (const e of runDirs(base).slice(KEEP_RUNS)) fs.rmSync(e.p, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
     }
     try { fs.rmSync(run, { force: true }); } catch { /* the next look finds a dead pid */ }
   }
@@ -271,22 +289,29 @@ const changedPaths = (repo, from, to) => {
 
 /**
  * Called by the train after a landing. Writes the request (a waiting one is replaced) and starts the runner detached
- * unless one is alive. Never throws. { started, queued, why }. deps (tests): { paths, spawn }.
+ * unless one is alive. Never throws. { started, queued, why }. verdict 'red': the landing's post-land check is red; lanes:
+ * its lane records, for the bless of golden frames. deps (tests): { paths, spawn }.
  */
-export function afterLandStart({ root, engine, train, tasks = [], from = null, to, repo, env = process.env, deps = {} }) {
+export function afterLandStart(a) {
+  const { root, engine, train, tasks = [], lanes = null, verdict = null, from = null, to, repo, env = process.env, deps = {} } = a;
   try {
     const steps = stepsOf(root, engine);
-    if (!steps.length) return { why: 'none configured' };
     const paths = deps.paths || changedPaths(repo, from, to);
     const hit = steps.filter((s) => s.when.some((re) => paths.some((p) => re.test(p))));
-    if (!hit.length) return { why: 'no landed path matches' };
     const dir = dirOf(root, engine);
-    write(path.join(dir, 'pending.json'), { train, tasks, steps: hit.map((s) => s.name), at: new Date().toISOString() });
+    const old = readJson(path.join(dir, 'pending.json'), null) || {};
+    const visual = visualRequest({ root, engine, repo, to, paths, hit: hit.length > 0, tasks, lanes, verdict, waiting: old.visual });
+    if (!hit.length && (!visual || visual === old.visual)) return { why: steps.length ? 'no landed path matches' : 'none configured' };
+    // A landing that hits no step itself keeps the steps of the one it replaces.
+    const due = hit.length ? hit.map((s) => s.name) : old.steps || [];
+    const all = hit.length ? tasks : [...new Set([...(old.tasks || []), ...tasks])];
+    const names = [...due, ...(visual ? [VISUAL_DIR] : [])];
+    write(path.join(dir, 'pending.json'), { train, tasks: all, steps: due, visual: visual || undefined, at: new Date().toISOString() });
     const run = readJson(path.join(dir, 'running.json'), null);
     if (run?.pid && pidAlive(run.pid)) return { queued: true, why: `${run.step} is running; this waits` };
     const child = (deps.spawn || spawn)(process.execPath, [fileURLToPath(import.meta.url), 'run', '--engine', engine, '--root', root], { cwd: root, env: { ...env }, detached: true, stdio: 'ignore', windowsHide: true });
     child.unref?.();
-    write(path.join(dir, 'running.json'), { pid: child.pid, step: hit[0].name, train, at: new Date().toISOString() });
+    write(path.join(dir, 'running.json'), { pid: child.pid, step: names[0], train, at: new Date().toISOString() });
     return { started: true };
   } catch (e) {
     return { why: String(e?.message || e) };

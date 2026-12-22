@@ -60,7 +60,7 @@ import { startReviewAsk } from './review-ask.mjs';
 import { mapStale, writeMap } from './map.mjs';
 import { pitfallsForPrompt } from './pitfalls.mjs';
 import { recordFollow } from './scorecard.mjs';
-import { untrustedBlock, oneLine } from './untrusted.mjs';
+import { untrustedBlock, oneLine } from './untrusted.mjs'; import { confirmTold, tellBlock, tellCli } from './agent-tell.mjs';
 import { latestFacts } from './handback-facts.mjs';
 import { jobDone } from './jobs.mjs';
 import { isNim, providerConcurrency } from './families.mjs';
@@ -1148,7 +1148,7 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
     + (refreshes > 0 && task ? refreshKickoff(task) : '')
     // The --note is written by whoever started the session, so it goes in the marked block with its real sender (--by, or "unknown").
     + (note ? `\n${untrustedBlock([{ label: `Note from ${oneLine(by) || 'unknown'} (sent with --note when this session was started)`, text: note }])}` : '')
-    + clockLine(now); // 3.70 (b): last, after the cached prefix
+    + tellBlock(agent) + clockLine(now); // 3.70 (b): last, after the cached prefix
   return { stable, volatile };
 }
 
@@ -1557,7 +1557,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const session = { agent, role, tool: custom && !viaTool ? 'custom' : tool, ...(viaProxy ? { proxy: 'vertex' } : {}), keys: billKeys, model, profile: profileOf(role, custom || ''), pid: child.pid, supervisor: process.pid, identity, status: 'running', startedAt, lastBeat: startedAt, log: path.relative(REPO_ROOT, logFile), task, ...(task ? { pinned: task } : {}), lane, oneTask, division, hiredBy: by, prefixHash: prefix?.hash || null, logFrom, ...(addDirs.length ? { reach: addDirs.map((d) => d.split(path.sep).join('/')) } : {}), ...(copy ? { copy: { dir: path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/'), branch: copy.branch } } : {}) };
   writeSession(agent, session);
   resetStall(agent); // the last session's stall record never judges this one
-  emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, pid: child.pid, division, hiredBy: by, lane, promptChars: promptCharsOf({ stable, volatile, task, role, agent }), ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
+  confirmTold(agent); emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, effort: effort || undefined, effortWhy: tune.why, pid: child.pid, division, hiredBy: by, lane, promptChars: promptCharsOf({ stable, volatile, task, role, agent }), ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
   let lastBeatEvent = 0;
   const beat = setInterval(() => {
     // Limits changed in .env since this launcher started (STUDIO_STALL_MIN, ...) apply from this beat.
@@ -2758,8 +2758,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     else console.log(`${r.agent}: ${r.why}; its launcher is still running and hands its work back.${after}`);
     process.exit(0);
   }
-  if (cmd === 'stop-all') {
-    // Used by npm run task -- stop: prints the agents it stopped, one per line.
+  if (cmd === 'tell' || cmd === 'tell-status') process.exit(tellCli(argv));
+  if (cmd === 'stop-all') { // used by npm run task -- stop: prints the agents it stopped, one per line
     for (const a of stopAllAgents(flag('by') || 'human', flag('reason') || '')) console.log(a);
     process.exit(0);
   }

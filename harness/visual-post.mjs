@@ -1,6 +1,7 @@
 /**
- * harness/visual-post.mjs — visual QA after a landing (docs/TWO-PHASE-LANDING.md, "Visual QA after landing"), never
- * before: the budgets of a full capture (harness/visual-budgets.mjs), then the auto-bless of golden frames.
+ * harness/visual-post.mjs — the budgets and the auto-bless of golden frames after a landing (docs/TWO-PHASE-LANDING.md,
+ * "Visual QA after landing"), never before. The visual pipeline (harness/pipelines/visual-qa/core.mjs) calls it once the
+ * pictures of the landed build exist; the post-land verdict comes before them and only settles the blesses that wait.
  * A graphics lane (one with a lookRubricId) whose look passed land-judge's judge (the results file it wrote: at least
  * one view scored, every assert passed) blesses the frames of the presets it captured, but only once no other
  * unverified landing touches that preset and its own post-land verdict is green; until then the bless waits in a queue
@@ -172,17 +173,12 @@ export async function postLandVisual({ root, engine = '', commit, lanes = [], st
 }
 
 /**
- * The call the two-phase post-land check makes after each verdict. Reads the capture report visual.report names
- * ({engine} filled in); its tier is the report's own `tier` unless given. Never throws; logs one line per finding.
+ * The call the two-phase post-land check makes after each verdict: green lets the blesses that waited for these lanes
+ * happen, red drops what waits. No capture is read and no budget judged: the tour of this tip has not run yet. Never throws.
  */
-export async function afterPostVerdict({ root, engine, commit, lanes = [], st, tp, verdict, tier = null, log = () => {}, deps = {} }) {
+export async function afterPostVerdict({ root, engine, commit, lanes = [], st, verdict, log = () => {}, deps = {} }) {
   try {
-    const cfg = visualConfig(root);
-    const file = cfg.report.replace(/\{engine\}/g, engine || 'engine');
-    const rep = readJson(path.resolve(root, file), null);
-    const r = await postLandVisual({ root, engine, commit, lanes, st, tp, report: rep, reportDir: path.dirname(path.resolve(root, file)),
-      tier: tier || rep?.tier || '', verdict, deps });
-    for (const p of r.problems) log(`visual budgets: ${p}`);
+    const r = await postLandVisual({ root, engine, commit, lanes, st, verdict, deps });
     for (const x of r.blessed) log(`visual: preset ${x.preset} golden frames blessed from ${x.lane}`);
     for (const x of r.blockedBless) log(`visual: the bless of preset ${x.preset} from ${x.lane} waits: ${x.why}`);
     for (const x of r.dropped) log(`visual: the queued bless of preset ${x.preset} from ${x.lane} is dropped (${x.why})`);

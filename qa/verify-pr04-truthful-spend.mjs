@@ -62,6 +62,7 @@ await check('PR04-01 the default refuses at the weekly cap and the wind-down lin
       }
     }
   }
+  setMode('enforced');
   const why = startGate({ role: 'builder', tool: 'claude', byHand: true, overBudget: true, why: 'demo tonight', now: NOW, root, env: { STUDIO_RAM_FLOOR_GB: '0' },
     rows: [{ tool: 'claude', weekly: 1000, pct: 0.5 }], deps: baseDeps });
   return { ok: DEFAULT_PACING_MODE === 'enforced' && !bad.length && why.allow, detail: JSON.stringify({ bad, why }) };

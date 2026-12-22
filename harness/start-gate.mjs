@@ -10,20 +10,16 @@
  * `npm run agent -- start|hire` or a person's approved ask. pool: an API-key pool builder (harness/api-pool.mjs) bills
  * its own key: the plan's wind-down, week's share and quota mark do not hold it; auto-start off still does.
  */
-import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
+import { REPO_ROOT, emitEvent } from './event.mjs';
 import { autostartOn, AUTOSTART_OFF } from './mode.mjs';
 import { budgetStatus, exhaustedUntil, readBudget } from './budget.mjs';
 import { readWinddown, winddownOver, winddownPct, usageFigure } from './winddown.mjs';
 import { breakerVerdict } from './spend-breaker.mjs';
-import { launchGuardNow } from './stage-reserve.mjs';
-import { builderRamGuard, diskFloorGuard } from './machine-headroom.mjs';
-import { floorGbOf } from './rules-parts.mjs';
-import { sessionRamGb } from './heavy-budget.mjs';
 import { queuedRefusal } from './dispatch-guard.mjs';
 import { preflightMainTip } from './train-invariants.mjs';
 import { configuredPacingMode, logAdvisoryPass, provenanceOf } from './pacing-mode.mjs';
-import { bibleGateCheck } from './bible-v2.mjs';
-import { styleLockGateCheck } from './storyboard.mjs';
+import { kickoffGuard } from './pipelines/config-kickoff/core.mjs';
+import { admissionDecision } from './pipelines/lane-hardware/core.mjs';
 
 /** The share of a tool's week at which nothing new starts on it when STUDIO_USAGE_WINDDOWN_PCT is unset. */
 export const WINDDOWN_DEFAULT_PCT = 90;
@@ -59,46 +55,18 @@ function checkToolBudget({ t, tool, st, root, now, env, byHand, overBudget, why,
   if (out) reasons.push(`${t} is marked out of quota until ${out}`);
 }
 
-/** The task with the facts the preproduction guards judge: callers pass an id, so its task.added meta is read. */
-function taskFacts(task, role, d) {
-  if (!task || typeof task === 'object') return task;
-  const ev = d.events ? d.events() : readRecentEvents(50000);
-  const added = ev.filter((e) => e?.type === 'task.added' && e.task === task).pop();
-  return { ...(added?.meta || {}), id: task, role: role || added?.meta?.role || '' };
-}
-
-/** The preproduction locks (the signed Bible v2, the style lock), then the lane's own failing tests on main's tip. */
-function preproduction({ d, root, task, role, reasons, extra }) {
-  const t = taskFacts(task, role, d);
-  const bg = d.bibleGuard ? d.bibleGuard({ root, task: t, role, bible: d.bible }) : null;
-  if (bg && !bg.ok) { reasons.push(bg.why || 'bible_unsigned_or_incomplete'); extra.exitCode = 1; }
-  const sl = d.styleLockGuard ? d.styleLockGuard({ root, task: t, role, enforce: d.enforceStyleLock }) : null;
-  if (sl && !sl.ok) reasons.push(sl.why || 'style_lock_missing');
-  if (Array.isArray(t?.failingTests) && t.failingTests.length) {
-    const pf = d.preflightMainTip || preflightMainTip;
-    extra.preflight = pf({ root, tests: t.failingTests, cache: t.preflightCache, runTest: t.runMainTipTest });
-  }
-}
-
-/** What the machine has now, measured at every start: free disk, free RAM, and room beside a running land stage. */
-function machineRoom({ d, root, env, role, reasons }) {
-  const disk = d.diskGuard ? d.diskGuard({ root, env, statfs: d.statfs, profile: d.diskProfile }) : null;
-  if (disk && !disk.ok) reasons.push(disk.why || 'disk_below_hard_floor');
-  const ram = d.ramGuard ? d.ramGuard({ env, sessionGb: sessionRamGb({ env, root }), floorGb: floorGbOf(env) }) : null;
-  if (ram && !ram.ok) reasons.push(ram.why);
-  const mem = d.launchGuard({ root, env, role, activeBuilders: d.activeBuilders });
-  if (mem && !mem.ok) reasons.push(mem.why);
+/** The lane's own failing tests on main's tip, where its task names some (null: none named). */
+function lanePreflight({ d, root, task }) {
+  if (!Array.isArray(task?.failingTests) || !task.failingTests.length) return null;
+  const { failingTests: tests, preflightCache: cache, runMainTipTest: runTest } = task;
+  return (d.preflightMainTip || preflightMainTip)({ root, tests, cache, runTest });
 }
 
 export function startGate({
   role = '', tool = '', model = '', caller = '', byHand = false, pool = false, now = Date.now(), env = process.env,
   rows = null, overBudget = false, why = '', task = null, root = REPO_ROOT, deps = {},
 } = {}) {
-  const d = {
-    autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict,
-    launchGuard: launchGuardNow, diskGuard: diskFloorGuard, ramGuard: builderRamGuard, bibleGuard: bibleGateCheck,
-    styleLockGuard: styleLockGateCheck, ...deps,
-  };
+  const d = { autostartOn, readWinddown, budgetStatus, exhaustedUntil, spendBreaker: breakerVerdict, ...deps };
   const reasons = [];
   if (!byHand && !d.autostartOn()) reasons.push(AUTOSTART_OFF);
   let br = null;
@@ -107,11 +75,19 @@ export function startGate({
   }
   if (br?.deny) reasons.push(`the spend breaker is paused (${br.reason}): only critical work starts until the window clears`);
   const extra = { ...(br?.model ? { model: br.model } : {}), ...(br && br.action !== 'normal' ? { breaker: br } : {}) };
-  preproduction({ d, root, task, role, reasons, extra });
   const taskId = task && typeof task === 'object' ? task.id : task;
+  const silent = caller === 'dry-run';
+  // The two pipelines run at every start: the studio's own preparation, then room on this machine.
+  const kick = kickoffGuard({ root, task, role, silent, now, deps: d });
+  if (!kick.ok) reasons.push(kick.why);
+  if (kick.stage === 'bible') extra.exitCode = 1;
+  const preflight = lanePreflight({ d, root, task: kick.task });
+  if (preflight) extra.preflight = preflight;
   const queued = taskId ? (d.queuedRefusal || queuedRefusal)({ task: taskId, agent: caller || null }) : null;
   if (queued) reasons.push(queued.why);
-  machineRoom({ d, root, env, role, reasons });
+  const room = admissionDecision({ kind: 'session', root, env, now, role, task: taskId, key: taskId || role, silent, deps: d,
+    statfs: d.statfs, diskProfile: d.diskProfile, activeBuilders: d.activeBuilders });
+  if (!room.ok) reasons.push(room.why);
   if (pool) return { allow: reasons.length === 0, reasons, ...extra };
   const st = (rows ||= d.budgetStatus(now));
   if (!byHand) {
@@ -143,7 +119,9 @@ export function startGate({
 export function gatedTool(preferred, { picked = preferred, now = Date.now(), env = process.env, rows = null, deps = {} } = {}) {
   const st = rows || (deps.budgetStatus || budgetStatus)(now);
   // Which tool, not whether to start: the start itself passes the preproduction and machine checks.
-  const toolOnly = { bibleGuard: null, styleLockGuard: null, diskGuard: null, ramGuard: null, ...deps };
+  const toolOnly = {
+    registryReport: null, bibleGuard: null, styleLockGuard: null, diskGuard: null, ramGuard: null, launchGuard: null, ...deps,
+  };
   const ok = (t) => t && startGate({ tool: t, byHand: true, overBudget: false, now, env, rows: st, deps: toolOnly }).allow
     && (pctOf(st, t) ?? 0) < (gatePct(env) ?? 100);
   const order = [...new Set([picked, preferred, ...((deps.readBudget || readBudget)().order || [])].filter(Boolean))];

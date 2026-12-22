@@ -2,8 +2,8 @@
  "schema": 1,
  "note": "One canonical pipeline per domain and the calls that take a mandatory gate to it. Checked by qa/verify-pipeline-consolidation.mjs; the rules are in harness/pipelines/registry.mjs. status open: not wired yet, reported and not failed. baseline: the most open rows, declared conditions (guards and passed) and operator tools allowed; whoever closes a row or declares a condition changes it in the same edit, so the change is seen in review.",
  "baseline": {
-  "open": 5,
-  "guards": 24,
+  "open": 0,
+  "guards": 55,
   "operator": 20
  },
  "infra": [
@@ -223,7 +223,7 @@
   },
   {
    "id": "unity-validation",
-   "status": "open",
+   "status": "closed",
    "canonical": "harness/pipelines/unity-validation/core.mjs",
    "gate": {
     "kind": "unity-land",
@@ -268,19 +268,36 @@
    ],
    "stages": [
     {
-     "id": "craft",
+     "id": "static",
      "module": "harness/unity-craft.mjs",
-     "symbol": "checkUnityManifestAndColorSpace"
+     "symbol": "unityStaticStage"
+    },
+    {
+     "id": "play-statics",
+     "module": "scripts/ut1-baseline.mjs",
+     "symbol": "enterPlayModeGate"
+    },
+    {
+     "id": "text-assets",
+     "module": "harness/unity-yaml-lint.mjs",
+     "symbol": "unityPreLint"
+    },
+    {
+     "id": "editor",
+     "module": "harness/unity-validator-batch.mjs",
+     "symbol": "runValidatorBatchSync"
     },
     {
      "id": "ownership",
      "module": "scripts/check-system-ownership.mjs",
-     "symbol": "checkSystemOwnership"
+     "symbol": "checkSystemOwnership",
+     "at": "harness/unity-craft.mjs#unityStaticStage"
     },
     {
      "id": "purity",
      "module": "harness/unity-modularity.mjs",
-     "symbol": "checkPurity"
+     "symbol": "checkPurity",
+     "at": "harness/unity.mjs#simPurity"
     },
     {
      "id": "compile",
@@ -300,21 +317,16 @@
    "retired": [],
    "operator": [
     {
-     "module": "scripts/ut1-baseline.mjs",
-     "why": "records editor timings on the owner's PC"
-    },
-    {
      "module": "scripts/scaffold-unity-systems.mjs",
      "why": "writes a new game's folders once"
     }
    ],
    "shared": [],
-   "rationale": "runLaneChecks already runs for every lane in a checkout of its commit, needs no editor and hands back one lane with a cause; a game's own land script need not call harness/unity.mjs",
-   "gap": "runLaneChecks returns at once when studio/game.json declares no check; craft runs only on the template in CI and ownership is called by nothing"
+   "rationale": "runLaneChecks runs for every lane and hands back one lane with a cause; a game's own land script need not call harness/unity.mjs. The check needs no setting and no editor: it reads the lane's text from git, judges only what the lane changed, and a lane that touches no Unity project is skipped with the reason"
   },
   {
    "id": "visual-qa",
-   "status": "open",
+   "status": "closed",
    "canonical": "harness/pipelines/visual-qa/core.mjs",
    "gate": {
     "kind": "unity-land",
@@ -324,7 +336,6 @@
      "harness/after-land.mjs#afterLandStart",
      "harness/after-land.mjs#cli",
      "harness/after-land.mjs#runPending",
-     "harness/after-land.mjs#runStep",
      "harness/pipelines/visual-qa/core.mjs#runVisual"
     ],
     "guards": [
@@ -335,8 +346,13 @@
      },
      {
       "at": "harness/after-land.mjs#afterLandStart",
-      "text": "return if !hit.length",
-      "why": "no landed path matches a step"
+      "text": "return if !hit.length && (!visual || visual === old.visual)",
+      "why": "no landed file matches a step, and none changes a picture or a sound of an engine project: there is nothing to look at"
+     },
+     {
+      "at": "harness/after-land.mjs#afterLandStart",
+      "text": "return if run?.pid && pidAlive(run.pid)",
+      "why": "a runner is alive: it takes the request that was just written when its own run ends"
      },
      {
       "at": "harness/after-land.mjs#cli",
@@ -344,9 +360,14 @@
       "why": "a person asked for the help text"
      },
      {
+      "at": "harness/after-land.mjs#cli",
+      "text": "return if argv[0] !== 'run' || !engine",
+      "why": "a person called it without the arguments the train always gives: usage text, exit 2"
+     },
+     {
       "at": "harness/after-land.mjs#runPending",
-      "text": "return if !step",
-      "why": "the step was taken out of studio/game.json after the request was written"
+      "text": "p.visual",
+      "why": "the request has no visual part: a configured step matched, but no picture or sound of an engine project changed (or visual.postLand is false)"
      }
     ],
     "passed": []
@@ -361,7 +382,6 @@
       "harness/after-land.mjs#afterLandStart",
       "harness/after-land.mjs#cli",
       "harness/after-land.mjs#runPending",
-      "harness/after-land.mjs#runStep",
       "harness/pipelines/visual-qa/core.mjs#runVisual"
      ],
      "guards": [
@@ -372,8 +392,13 @@
       },
       {
        "at": "harness/after-land.mjs#afterLandStart",
-       "text": "return if !hit.length",
-       "why": "no landed path matches a step"
+       "text": "return if !hit.length && (!visual || visual === old.visual)",
+       "why": "no landed file matches a step, and none changes a picture or a sound of an engine project: there is nothing to look at"
+      },
+      {
+       "at": "harness/after-land.mjs#afterLandStart",
+       "text": "return if run?.pid && pidAlive(run.pid)",
+       "why": "a runner is alive: it takes the request that was just written when its own run ends"
       },
       {
        "at": "harness/after-land.mjs#cli",
@@ -381,9 +406,14 @@
        "why": "a person asked for the help text"
       },
       {
+       "at": "harness/after-land.mjs#cli",
+       "text": "return if argv[0] !== 'run' || !engine",
+       "why": "a person called it without the arguments the train always gives: usage text, exit 2"
+      },
+      {
        "at": "harness/after-land.mjs#runPending",
-       "text": "return if !step",
-       "why": "the step was taken out of studio/game.json after the request was written"
+       "text": "p.visual",
+       "why": "the request has no visual part: a configured step matched, but no picture or sound of an engine project changed (or visual.postLand is false)"
       }
      ],
      "passed": []
@@ -393,6 +423,18 @@
     "harness/pipelines/visual-qa/adapters/unity.mjs"
    ],
    "stages": [
+    {
+     "id": "plan",
+     "module": "harness/pipelines/visual-qa/request.mjs",
+     "symbol": "visualRequest",
+     "at": "harness/after-land.mjs#afterLandStart"
+    },
+    {
+     "id": "hooks",
+     "module": "harness/pipelines/visual-qa/adapters/unity-paths.mjs",
+     "symbol": "hooksOf",
+     "at": "harness/pipelines/visual-qa/adapters/unity.mjs#hooks"
+    },
     {
      "id": "tour",
      "module": "harness/unity-capture.mjs",
@@ -405,21 +447,35 @@
      "at": "harness/unity-capture.mjs#runUnityCapture"
     },
     {
-     "id": "budgets-bless",
-     "module": "harness/visual-post.mjs",
-     "symbol": "postLandVisual"
-    },
-    {
      "id": "budgets",
      "module": "harness/visual-budgets.mjs",
-     "symbol": "checkVisualBudgets",
-     "at": "harness/visual-post.mjs#postLandVisual"
+     "symbol": "checkVisualBudgets"
+    },
+    {
+     "id": "bless",
+     "module": "harness/visual-post.mjs",
+     "symbol": "postLandVisual"
     },
     {
      "id": "goldens",
      "module": "harness/visual-golden.mjs",
      "symbol": "blessFrames",
      "at": "harness/visual-post.mjs#cli"
+    },
+    {
+     "id": "capture",
+     "module": "harness/pipelines/audio/core.mjs",
+     "symbol": "captureAtLanding"
+    },
+    {
+     "id": "smoke",
+     "module": "harness/unity-smoke.mjs",
+     "symbol": "runUnitySmoke"
+    },
+    {
+     "id": "rubric",
+     "module": "harness/visual-rubric.mjs",
+     "symbol": "gradeTour"
     },
     {
      "id": "renderer-proof",
@@ -455,14 +511,17 @@
     {
      "module": "harness/storyboard.mjs",
      "why": "the style lock is the asset domain's; the rubric id is read here"
+    },
+    {
+     "module": "harness/pipelines/audio/core.mjs",
+     "why": "the captured mix is the audio domain's check; a landing asks for it here, where the build has run"
     }
    ],
-   "rationale": "both ways a landing ends reach afterLandStart, and only there do the pictures exist; the post-land verdict comes before the tour",
-   "gap": "no step runs unless engines.<x>.afterLand is configured; budgets and goldens are read at the verdict, before the tour has run"
+   "rationale": "both ways a landing ends reach afterLandStart, and only its detached child has the pictures of the landed build: the tour runs there first, then budgets, golden frames, captured mix, player smoke and rubric; the post-land verdict only settles blesses that wait"
   },
   {
    "id": "config-kickoff",
-   "status": "open",
+   "status": "closed",
    "canonical": "harness/pipelines/config-kickoff/core.mjs",
    "gate": {
     "kind": "start-gate",
@@ -476,6 +535,11 @@
    },
    "adapters": [],
    "stages": [
+    {
+     "id": "task",
+     "module": "harness/event.mjs",
+     "symbol": "readRecentEvents"
+    },
     {
      "id": "schema",
      "module": "harness/config-registry.mjs",
@@ -497,6 +561,10 @@
    "retired": [],
    "operator": [
     {
+     "module": "harness/kickoff-interview.mjs",
+     "why": "the one command that writes and signs the version 2 Bible the bible stage asks for (npm run bible -- interview)"
+    },
+    {
      "module": "harness/intake.mjs",
      "why": "the question sheet a person fills in"
     },
@@ -509,14 +577,21 @@
     {
      "module": "harness/storyboard.mjs",
      "why": "the style lock is the asset domain's; the start gate asks for it before art work starts"
+    },
+    {
+     "module": "harness/event.mjs",
+     "why": "the event log every domain reads; the task's own record is in it"
+    },
+    {
+     "module": "harness/pipelines/lane-hardware/refusals.mjs",
+     "why": "lane-hardware's: both start-gate pipelines report a refusal once"
     }
    ],
-   "rationale": "every session start passes startGate, so one guard there covers agents, supervisor and Line Producer",
-   "gap": "the two guards are called on their own, so nothing records the kickoff as one verdict; the config schema is checked only by preflight, not at a start"
+   "rationale": "every session start passes startGate, which asks the guard before anything else; the core orders the checks that stay where they are. A task id is resolved to its task.added event first; the config report is kept until a file changes, so a start runs no child process; preparation work is never held by the Bible or a wrong setting"
   },
   {
    "id": "lane-hardware",
-   "status": "open",
+   "status": "closed",
    "canonical": "harness/pipelines/lane-hardware/core.mjs",
    "gate": {
     "kind": "start-gate",
@@ -534,7 +609,7 @@
      "caller": "harness/heavy.mjs:acquireHeavy",
      "chain": [
       "harness/heavy.mjs#acquireHeavy",
-      "harness/pipelines/lane-hardware/core.mjs#admit"
+      "harness/pipelines/lane-hardware/core.mjs#admissionDecision"
      ],
      "guards": [
       {
@@ -546,22 +621,59 @@
        "at": "harness/heavy.mjs#acquireHeavy",
        "text": "!(ahead.length)",
        "why": "another job is first in the queue: it waits, nothing is admitted"
+      },
+      {
+       "at": "harness/heavy.mjs#acquireHeavy",
+       "text": "return if !(n > 0)",
+       "why": "the owner turned the lock off (STUDIO_HEAVY_SLOTS=0): there is no slot to admit to"
+      },
+      {
+       "at": "harness/heavy.mjs#acquireHeavy",
+       "text": "return if parent",
+       "why": "a parent process holds the slot, which was admitted when it took it"
+      },
+      {
+       "at": "harness/heavy.mjs#acquireHeavy",
+       "text": "!mine",
+       "why": "the wait loop: it asks again until the job has its slot or the wait limit passes"
       }
      ],
      "passed": []
     }
    ],
-   "adapters": [],
+   "adapters": [
+    "harness/pipelines/lane-hardware/refusals.mjs"
+   ],
    "stages": [
     {
-     "id": "disk-floor",
+     "id": "profile",
+     "module": "harness/hardware-profile.mjs",
+     "symbol": "secondGateHardware"
+    },
+    {
+     "id": "disk",
      "module": "harness/machine-headroom.mjs",
      "symbol": "diskFloorGuard"
+    },
+    {
+     "id": "ram",
+     "module": "harness/machine-headroom.mjs",
+     "symbol": "builderRamGuard"
+    },
+    {
+     "id": "live-ram",
+     "module": "harness/machine-headroom.mjs",
+     "symbol": "liveFreeRamGb"
     },
     {
      "id": "stage-reserve",
      "module": "harness/stage-reserve.mjs",
      "symbol": "launchGuardNow"
+    },
+    {
+     "id": "second-gate",
+     "module": "harness/machine-headroom.mjs",
+     "symbol": "secondGateAdmission"
     },
     {
      "id": "budget",
@@ -587,12 +699,11 @@
      "why": "a planner in shadow mode"
     }
    ],
-   "rationale": "a session start and the machine:heavy lock are the two places work is let onto the machine",
-   "gap": "the disk floor is read at session start only, and each of the two places decides by its own modules"
+   "rationale": "a session start and the machine:heavy lock are the two places work is let onto the machine, and both ask admissionDecision; disk and RAM are read at every call and only the machine's own figures are kept (15 minutes). Waiting behind another job is not a refusal and is not recorded"
   },
   {
    "id": "train-verify",
-   "status": "open",
+   "status": "closed",
    "canonical": "harness/pipelines/train-verify/core.mjs",
    "gate": {
     "kind": "unity-land",
@@ -645,6 +756,138 @@
        "at": "harness/unity-train.mjs#unityTrainBody",
        "text": "return if dryRun",
        "why": "a dry run lands nothing"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.step === 'done'",
+       "why": "the round is over: no run, so no red to judge"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.step === 'owners'",
+       "why": "reads who owns the failing tests of a red already judged; the loop goes on"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.step === 'own'",
+       "why": "holds the owners of a red already judged; the rest is a new round"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.step === 'ties'",
+       "why": "reads the ties of a red already judged; the loop goes on"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.step === 'next-round'",
+       "why": "starts the next round: no run in this step"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.step === 'wait-target'",
+       "why": "the target itself is red: the lanes wait, no run in this step"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.step === 'handback'",
+       "why": "hands lanes back on a red already judged: no run in this step"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if !(st.step === 'retry' && st.timeout) && !(st.step === 'retry') && !(st.step === 'probe' && st.check) && !(st.step === 'probe') && st.step === 'known-red' && st.quarantine && quarantineAck(root, engine) === false",
+       "why": "the land script cannot leave the quarantined tests out: the lanes wait, no run in this step"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.byName && st.step === 'without' && ownNewTests(group, byTask.get(st.suspect), st.tests) && guiltyOn",
+       "why": "a run without the suspect would run none of the tests: it is not made"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.also && st.byName && pr.moved",
+       "why": "a run that must land nothing moved the target: the train stops and blames nobody"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if st.also && st.byName && got",
+       "why": "two by-name runs of tests a judged red already named: their results join the search"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if !st.byName && st.step !== 'probe' && now.size",
+       "why": "a lane was put on hold: it is left out and the round starts again before any run"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if r.status === 'rules-dropped'",
+       "why": "the rules check handed a lane back: no land run gave a result"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if r.cut",
+       "why": "the by-name run was cut at its limit: it is no answer and runs again complete"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if r.moved",
+       "why": "a run that must land nothing moved the target: the train stops and blames nobody"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if !round.length",
+       "why": "no lane of this round is still in the train"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "pending.length && !stop && rounds++ <= 2 * set.length + 4",
+       "why": "the train's loop over its rounds"
+      }
+     ],
+     "passed": []
+    },
+    {
+     "kind": "unity-land",
+     "caller": "harness/two-phase-post.mjs:runPost",
+     "chain": [
+      "harness/two-phase-post.mjs#runPost",
+      "harness/red-verdict.mjs#judgePost",
+      "harness/pipelines/train-verify/core.mjs#judgeRun"
+     ],
+     "guards": [
+      {
+       "at": "harness/two-phase-post.mjs#runPost",
+       "text": "return if git(repo, 'update-ref', `refs/heads/${ref}`, commit, '').status !== 0",
+       "why": "the run's ref could not be made: nothing ran"
+      },
+      {
+       "at": "harness/two-phase-post.mjs#runPost",
+       "text": "return if headOf(repo, target) !== tip",
+       "why": "the target moved during a run that must land nothing: the trains hold, no lane is judged"
+      },
+      {
+       "at": "harness/two-phase-post.mjs#runPost",
+       "text": "return if infraWhy",
+       "why": "an infrastructure failure is no answer: nothing to judge"
+      },
+      {
+       "at": "harness/two-phase-post.mjs#runPost",
+       "text": "return if r.status === 'cancelled'",
+       "why": "a person cancelled the run: nothing to judge"
+      },
+      {
+       "at": "harness/two-phase-post.mjs#runPost",
+       "text": "return if !['pass', 'red'].includes(r.status)",
+       "why": "the run did not finish: no answer"
+      },
+      {
+       "at": "harness/two-phase-post.mjs#runPost",
+       "text": "return if v.status === 'none' || (v.status === 'green') !== (r.status === 'pass')",
+       "why": "the script gave no verdict or contradicted its exit: the trains hold, no lane is judged"
+      },
+      {
+       "at": "harness/red-verdict.mjs#judgePost",
+       "text": "return if r.status !== 'red' || !r.failures?.length",
+       "why": "not red, or no failing test named: there is no test to judge and the result stands"
       }
      ],
      "passed": []
@@ -653,19 +896,25 @@
    "adapters": [],
    "stages": [
     {
+     "id": "names",
+     "module": "harness/pipelines/train-verify/names.mjs",
+     "symbol": "testMatcher"
+    },
+    {
      "id": "quarantine",
      "module": "harness/engine-quarantine.mjs",
      "symbol": "activeQuarantine"
     },
     {
-     "id": "flaky",
-     "module": "harness/engine-flakes.mjs",
-     "symbol": "flakyMatcher"
-    },
-    {
-     "id": "known-red",
+     "id": "lists",
      "module": "harness/rules-red-verdict.mjs",
      "symbol": "redListsOf"
+    },
+    {
+     "id": "rules-parts",
+     "module": "harness/red-verdict.mjs",
+     "symbol": "judgeRun",
+     "at": "harness/truth-qw.mjs#verdictRun"
     }
    ],
    "merged": [],
@@ -686,14 +935,11 @@
      "harness/land-watch.mjs": 1,
      "harness/red-rank.mjs": 1,
      "harness/red-repeat.mjs": 1,
-     "harness/truth-qw.mjs": 3,
-     "harness/two-phase-post.mjs": 1,
-     "harness/unity-graphics.mjs": 1,
+     "harness/truth-qw.mjs": 2,
      "harness/unity-train.mjs": 4
     }
    },
-   "rationale": "the rules check and the land run both ask engine-quarantine.mjs judged, so one judge behind it reaches both without an edit in unity-train.mjs",
-   "gap": "three rules decide whether two test names are the same test, and each consumer picks its own"
+   "rationale": "the rules check and the land run both ask engine-quarantine.mjs judged, so one judge behind it reaches both without an edit in unity-train.mjs; classifyRedRulesPart, judgeFailures and flakyMatcher keep their names and use the same name rule"
   }
  ]
 }

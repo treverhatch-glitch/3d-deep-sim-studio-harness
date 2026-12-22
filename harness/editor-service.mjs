@@ -27,13 +27,13 @@ import { contractHonours } from './land-contract.mjs';
 import { formatError, normalizeErrors } from './editor-errors.mjs';
 export { porterPlayAccess } from './porter-play.mjs';
 const THIS_FILE = fileURLToPath(import.meta.url);
-export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'quit'];
+export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'validate-batch', 'quit'];
 export const INSTANCES = ['check', 'land'];
 /** The protocol's field names, as the C# side spells them too (qa/selftest-284s.mjs compares the two files). */
 export const PROTOCOL_FIELDS = {
-  request: ['id', 'kind', 'at', 'mode', 'filter', 'assemblyNames', 'resultsPath', 'scene', 'camera', 'width', 'height', 'out'],
-  response: ['id', 'ok', 'kind', 'ms', 'errors', 'results', 'images', 'log', 'why'],
-  error: ['file', 'line', 'code', 'message'],
+  request: ['id', 'kind', 'at', 'mode', 'filter', 'assemblyNames', 'resultsPath', 'scene', 'camera', 'width', 'height', 'out',
+    'validators'],
+  response: ['id', 'ok', 'kind', 'ms', 'errors', 'results', 'images', 'log', 'why'], error: ['file', 'line', 'code', 'message'],
   heartbeat: ['pid', 'at', 'busy', 'unityVersion', 'domainReloads'],
   args: ['-studioService', '-studioHeartbeatSec'],
 };

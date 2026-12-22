@@ -32,7 +32,7 @@ import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyLi
 import { writeAtomic, readJson, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { playFocusConfig, writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, rulesFullRed, rulesKey, rulesLanded, ignoredOnly, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
 import { noteUnmatched, playCostLines, proposeGaps, playMap, asmFolderOf, playMapMiss } from './play-gaps.mjs';
-import { playFixtures, recordPlayTimes } from './rules-times.mjs';
+import { playFixtures, recordPlayTimes } from './rules-times.mjs'; import { notePlayGreen, playReused } from './train-restart.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
 import { parallelState, parallelUse, parallelLine, runGateChild } from './engine-gates.mjs';
 import { gate2For } from './gate-admit.mjs';
@@ -1937,7 +1937,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         if (fullWhy && a === 0 && !dryRun) ev('full_land', id, `the daily full run${opts.part ? `, part ${opts.part},` : ','} on ${target} alone with no branch (${fullWhy}), runs now: ${lanes.length ? 'at the start of the train, inside its quiet window' : 'no lane waits'}${fullMin ? `, expect about ${fullMin} min` : ', no usual time on record yet'}; every test runs; its red goes to the target's own full-run failures`, { agent: by, to: 'producer', meta: { why: fullWhy, tasks: [], alone: true, ...(opts.part ? { part: opts.part } : {}), ...(fullMin ? { minutes: fullMin } : {}) } });
         // The Play Mode focus (engines.<x>.play.focus): a hint the land script may use. Never on a full land run; a retry of a red play stage
         // gets the selection of the run it repeats.
-        const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playVia(s.folder || repo, (playSelection) => playSelection({ changed: batchPaths(), cfg: s.cfg, full: Boolean(playHold), fullWhy: playHold, fixtures: playFixtures(root, engine, (({ n, slip } = {}) => ({ speed: n, slip }))(speedOf(root, engine, env) || {})) })));
+        const play = fullWhy ? { mode: 'full', filter: '', why: fullWhy } : nameRun && redSt.length && !namedPlay ? { mode: 'skip', filter: '', why: `a by-name run of the ${redSt.join(' and ') || 'red'} stage's tests` } : opts.play || (alone ? { mode: 'full', filter: '', why: 'the target alone' } : playReused({ root, engine, repo, target: tip, lanes: group, quarantine: qNames(), log }, playVia(s.folder || repo, (playSelection) => playSelection({ changed: batchPaths(), cfg: s.cfg, full: Boolean(playHold), fullWhy: playHold, fixtures: playFixtures(root, engine, (({ n, slip } = {}) => ({ speed: n, slip }))(speedOf(root, engine, env) || {})) }))));
         for (const b of play.ignoreBad || []) log(`[unity-train] ${id}: play.focus.ignore pattern ${JSON.stringify(b).slice(0, 120)} is not a valid regex; skipped`);
         if (play.refused) log(`[unity-train] ${id}: play focus: ${play.why}; the play stage runs in full`);
         else if (play.mode === 'focus') log(`[unity-train] ${id}: play focus: ${play.why} (${play.filter})`);
@@ -2075,7 +2075,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
         // 2.85: never the previous stage while the next runs: the run ended, the train decides what comes next.
         update({ stage: 'deciding', closeDetail: (r.stages || []).filter((x) => x?.name && Number(x.seconds) > 0).map((x) => `${x.name} ${minText(x.seconds)}`).join(', '), now: `${runText} of ${group.map((l) => l.task).join(', ')} ended ${r.status}; deciding what runs next`, full: null });
-        r = { ...r, play, ...(fullWhy ? { full: true } : {}), ...(playMapFillOn(env) && !noLand ? { playPaths: (batchPaths() || []).slice(0, 200) } : {}) }; if (!dryRun && !opts.retry?.tests?.length) notePlayRun(root, engine, r);
+        r = { ...r, play, ...(fullWhy ? { full: true } : {}), ...(playMapFillOn(env) && !noLand ? { playPaths: (batchPaths() || []).slice(0, 200) } : {}) }; if (!dryRun && !opts.retry?.tests?.length) { notePlayRun(root, engine, r); notePlayGreen(root, engine, { train: id, target: tip, lanes: group, run: r, quarantine: qNames() }); }
         res.playMode = play.mode;
         res.playFilter = play.filter;
         if (play.mode === 'skip') res.playSkipped = (res.playSkipped || 0) + 1;
@@ -2624,10 +2624,10 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         // A run that should have landed nothing moved the target: stop, nobody is blamed (landGroup said why).
         if (r.moved) { hold(lanesOf(round.map((l) => l.task).filter((t) => live.has(t) && !res.landed.includes(t))), r); stop = true; break; }
         // The target's own full-run failures are never counted against a lane (2.85), nor narrowed on; 3.20: nor quarantined tests.
-        const jq = judged((Array.isArray(r.failures) ? r.failures : []).filter((x) => !baseNames.has(x)), qNames());
+        const jq = judged(r.failures, qNames(), { root, engine, train: id, stage: `land-${st.step}`, run: r, skip: baseNames });
         if (jq.only && r.status === 'red') {
           const m = `red only on quarantined test(s) (${(r.failures || []).slice(0, 3).join(', ')}): the land script did not leave them out, so nothing landed`;
-          if (s.cfg.quarantineTrustNames === true) { log(`[unity-train] ${id}: ${m}; engines.${engine}.quarantineTrustNames: nobody is blamed, the lanes stay queued`); hold(lanesOf(round.map((l) => l.task).filter((t) => live.has(t) && !res.landed.includes(t))), { status: 'error', why: m }); stop = true; break; }
+          if (jq.whole) { log(`[unity-train] ${id}: ${m}; these are all its failures: nobody is blamed, the lanes stay queued`); hold(lanesOf(round.map((l) => l.task).filter((t) => live.has(t) && !res.landed.includes(t))), { status: 'error', why: m }); stop = true; break; }
           log(`[unity-train] ${id}: ${m}; without engines.${engine}.quarantineTrustNames its red is judged by every name it gave`);
         }
         results.push({ kind: st.step, group: st.group.slice(), status: r.status, failures: jq.only ? (r.failures || []).filter((x) => !baseNames.has(x)) : jq.failures, byName: Boolean(st.byName), compileOnly: Boolean(r.compileOnly), ...(r.lane ? { lane: r.lane.task, laneObj: r.lane } : {}), ...(st.suspect ? { suspect: st.suspect } : {}), ...(st.tied ? { tied: st.tied } : {}), ...(st.prefix ? { n: st.prefix.length } : {}), ...(st.check ? { check: true } : {}), ...(st.timeout ? { timeout: true } : {}), ...(r.hung ? { hung: true } : {}), ...(r.status === 'red' && r.failures?.length && r.failures.every((n) => (r.timeouts || []).includes(n)) ? { timeoutOnly: true } : {}), r });

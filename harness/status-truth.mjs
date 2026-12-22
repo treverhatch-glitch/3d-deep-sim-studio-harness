@@ -4,8 +4,13 @@
  *                   a builder role is `builder` or any engine worker role (`engine-...`);
  *   withAllBuilders the Line Producer's status with its running count raised to the sessions really running;
  *   landedAgeText   when the last landing was, so a number that stands still reads as "no landing", not "stuck".
- * truthFacts bundles the three for harness/communicator.mjs. Pure: it reads nothing.
+ *   restartReuseSaid what the last restarted train kept from the train it came from;
+ *   activityAt      when a named agent last did anything: a board event, a chat reply or a tool call.
+ * truthFacts bundles the facts for harness/communicator.mjs. Only activityAt reads a file.
  */
+import path from 'node:path';
+import { readJson } from './fsafe.mjs';
+import { fileSafe, tsMs } from './helpers.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 
 const BUILDER_ROLE = /^(builder|engine-)/i;
@@ -57,7 +62,25 @@ export function culpritVerdictLine(events = [], explicit = null) {
   return 'Culprit Verdict: none (no active red, n/a)';
 }
 
-/** What commFacts adds, from the line status and its facts f ({ workers, events, now }): { line, builders, landedAge, culpritVerdict }. */
+/** The [restart-reuse] line of the last 6 hours' newest restart (signal restart_reuse), or ''. */
+export function restartReuseSaid(events, now) {
+  const e = (events || []).findLast((x) => x?.type === 'signal.restart_reuse' && x.msg);
+  return e && now - tsMs(e) <= 6 * 3600000 ? e.msg : '';
+}
+
+/**
+ * The newest sign of life of `name` in ms (0: none): its board events, its chat replies, and its tool calls, which the
+ * tool-call hook writes to .studio/heartbeat/activity-<name>.json. A time over a minute ahead of `now` does not count.
+ */
+export function activityAt({ root, name, boardEventAt = 0, discordReplyAt = 0, now = Date.now() }) {
+  const tool = Date.parse(readJson(path.join(root, '.studio', 'heartbeat', `activity-${fileSafe(name)}.json`), null)?.at) || 0;
+  return Math.max(...[boardEventAt, discordReplyAt, tool].map((t) => (Number(t) > 0 && t <= now + 60000 ? Number(t) : 0)));
+}
+
+/**
+ * What commFacts adds, from the line status and its facts f ({ workers, events, now }):
+ * { line, builders, landedAge, culpritVerdict, restartReuse }.
+ */
 export function truthFacts(line, f) {
   const builders = builderCount(f.workers);
   return {
@@ -65,5 +88,6 @@ export function truthFacts(line, f) {
     builders,
     landedAge: landedAgeText(f.events, f.now),
     culpritVerdict: culpritVerdictLine(f.events, f.culprit || null),
+    restartReuse: restartReuseSaid(f.events, f.now),
   };
 }

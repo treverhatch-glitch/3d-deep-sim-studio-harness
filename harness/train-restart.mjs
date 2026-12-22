@@ -7,14 +7,17 @@
  * later train whose lanes share a recorded head with a recent batch is its restart: restart-reuse.mjs decides from the
  * recorded heads whether it only removed lanes, and the parent's green rules parts that read none of the removed lanes'
  * files are kept under the new tree's keys (carried: <parent>). Every such restart says signal restart_reuse, also when
- * reuse is off. Off: engines.<x>.restartReuse false (nothing is carried; the check runs as before).
+ * reuse is off. A land run's green Play Mode filters are recorded too (<x>-play-greens.json; playReused).
+ * Off: engines.<x>.restartReuse false (nothing is carried; the check runs as before).
  */
 import { readJson, writeJson } from './fsafe.mjs';
 import { engineFileOf, git } from './helpers.mjs';
-import { rulesFile, shardKeysAt } from './engine-rules.mjs';
+import { focusFilters, playFocusConfig, rulesFile, shardKeysAt } from './engine-rules.mjs';
+import { engineTarget } from './engine-tracks.mjs';
+import { activeQuarantine } from './engine-quarantine.mjs';
 import { signal as emitSignal } from './signals.mjs';
 import { restartShape, computeReusableParts, partReadsOf, notLooseOf, sameButLoose, restartReuseMeta,
-  modelledSaving } from './restart-reuse.mjs';
+  modelledSaving, playReadsOf, restartReuseLine } from './restart-reuse.mjs';
 
 export const batchesFile = engineFileOf('restart-batches.json');
 const KEEP = 20;
@@ -105,6 +108,78 @@ export function carryGreens(root, engine, { carry = [], parent, now = Date.now()
   return carry.length;
 }
 
+// ---- the Play Mode stage ----
+
+const playGreensFile = engineFileOf('play-greens.json');
+const greensOf = (root, engine) => { const j = readJson(playGreensFile(root, engine), []); return Array.isArray(j) ? j : []; };
+const leftOut = (names) => [...new Set(names)].sort().join(';');
+const inForce = (root, engine) => activeQuarantine(root, engine).map((e) => e.test);
+const focusOf = (root, engine) => playFocusConfig(engineTarget(engine, { root })?.cfg || {});
+
+/**
+ * After a land run: a green Play Mode stage of a focus run is recorded with its filters (those it kept too), the lanes'
+ * heads, the target tip and the quarantined tests the run was told to leave out. run: the land run ({ stages, play }). The
+ * record, or null.
+ */
+export function notePlayGreen(root, engine, { train, target, lanes = [], run = {}, quarantine, now = Date.now() } = {}) {
+  const stage = (run.stages || []).find((x) => /play/i.test(x?.name) && /^pass/i.test(x?.status || ''));
+  const focus = focusOf(root, engine);
+  if (!stage || run.play?.mode !== 'focus' || !run.play.filter || !focus || !train) return null;
+  const ran = run.play.filter.split(focus.join);
+  const rec = { train: String(train), target: String(target || ''), lanes: lanesOf(lanes), at: new Date(now).toISOString(),
+    filters: [...new Set([...ran, ...(run.play.kept || [])])], seconds: (Number(stage.seconds) || 0) / ran.length,
+    quarantine: leftOut(quarantine || inForce(root, engine)) };
+  writeJson(playGreensFile(root, engine), [...greensOf(root, engine), rec].slice(-KEEP));
+  return rec;
+}
+
+/**
+ * A green Play record's parts, with their read sets for the removed lanes' `files`. [] when it left out other tests
+ * than `quarantine`, today's: a test lifted since then did not run in it.
+ */
+function playParts(root, engine, rec, files, quarantine = inForce(root, engine)) {
+  if (!rec || rec.quarantine !== leftOut(quarantine)) return [];
+  const focus = focusOf(root, engine);
+  const filtersOf = (f) => focusFilters({ changed: [f], map: focus?.map }).filters || [];
+  const reads = (filter) => playReadsOf({ focus, filter, files, filtersOf });
+  const part = (id) => ({ id, kind: 'play', status: 'pass', seconds: rec.seconds, reads: reads(id) });
+  return rec.filters.map(part);
+}
+
+/** The newest green Play record of the last 6 hours that these lanes only shrink: { rec, shape }, or null. */
+function playParent(root, engine, { target, lanes, now }) {
+  for (const rec of greensOf(root, engine).reverse()) {
+    if (!(now - Date.parse(rec.at) <= MAX_AGE_H * 3600000)) continue;
+    const shape = restartShape({ parent: rec, current: { target, lanes: lanesOf(lanes) } });
+    if (shape.reuse) return { rec, shape };
+  }
+  return null;
+}
+
+/**
+ * The Play Mode selection without the filters a restart keeps green: { ...selection, filter, kept, why }, mode "skip" when
+ * all are kept. A full selection, a target that moved or an added lane: the selection as given. o: { root, engine, repo,
+ * target, lanes, quarantine, log }. deps: { on, diff, now }.
+ */
+export function playReused(o, selection, deps = {}) {
+  const { root, engine = 'unity', repo, target, lanes = [] } = o;
+  const on = deps.on ?? engineTarget(engine, { root })?.cfg?.restartReuse !== false;
+  const focus = focusOf(root, engine);
+  if (!on || !focus || selection?.mode !== 'focus' || !selection.filter) return selection;
+  const hit = playParent(root, engine, { target, lanes, now: deps.now ? deps.now() : Date.now() });
+  if (!hit) return selection;
+  const rf = removedFilesOf({ repo, target, removed: hit.shape.removed, diff: deps.diff || laneFiles });
+  const parts = playParts(root, engine, hit.rec, rf.files, o.quarantine);
+  const plan = computeReusableParts({ shape: hit.shape, parts, removedFiles: rf.files, filesComplete: rf.complete });
+  const all = selection.filter.split(focus.join);
+  const kept = all.filter((f) => plan.kept.play.includes(f));
+  if (!kept.length) return selection;
+  const left = all.filter((f) => !kept.includes(f));
+  const why = `${kept.length} of ${all.length} Play filter(s) kept green from train ${hit.rec.train}: ${kept.join(', ')}`;
+  (o.log || (() => {}))(`[restart-reuse] ${why}`);
+  return { ...selection, mode: left.length ? 'focus' : 'skip', filter: left.join(focus.join), kept, why: `${selection.why}; ${why}` };
+}
+
 const headKeys = (o) => {
   const c = o.chain ? o.chain(o.tip, o.lanes) : null;
   return c?.head ? shardKeysAt({ repo: o.repo, sha: c.head, cfg: o.cfg, from: o.from || [], extraFrom: o.extraFrom || [] }) : null;
@@ -122,14 +197,20 @@ export function restartReuseAt(o = {}, deps = {}) {
   const parent = parentOf(root, engine, { train, lanes: o.lanes, now });
   if (!parent) return null;
   const shape = restartShape({ parent, current: { target: tip, lanes: lanesOf(o.lanes) }, on: deps.on !== false });
-  const parts = o.cfg?.shards?.keep === 'reads' ? parentRulesParts(root, engine, parent.train) : [];
-  for (const p of parts) p.reads = partReadsOf(o.cfg, p.id);
+  const rules = o.cfg?.shards?.keep === 'reads' ? parentRulesParts(root, engine, parent.train) : [];
+  for (const p of rules) p.reads = partReadsOf(o.cfg, p.id);
   const rf = shape.reuse ? removedFilesOf({ repo, target: tip, removed: shape.removed, diff: deps.diff || laneFiles })
     : { files: [], complete: true };
-  const plan = computeReusableParts({ shape, parts, removedFiles: rf.files, filesComplete: rf.complete, notLoose: notLooseOf(o.cfg) });
+  const green = playParent(root, engine, { target: tip, lanes: o.lanes, now })?.rec;
+  const play = green?.train === parent.train ? playParts(root, engine, green, rf.files) : [];
+  const removed = { removedFiles: rf.files, filesComplete: rf.complete };
+  const split = (parts, notLoose = []) => computeReusableParts({ shape, parts, ...removed, notLoose });
+  const plan = split(rules, notLooseOf(o.cfg));
+  const pp = split(play);
+  for (const k of ['kept', 'rerun']) plan[k].play = pp[k].play;
   let carried = 0;
   if (plan.reuse && plan.kept.rules.length) {
-    const kc = keyCheck(plan, parts, (deps.keysAt || headKeys)(o));
+    const kc = keyCheck(plan, rules, (deps.keysAt || headKeys)(o));
     carried = carryGreens(root, engine, { carry: kc.carry, parent: parent.train, now });
     for (const m of kc.moved) {
       plan.kept.rules.splice(plan.kept.rules.indexOf(m), 1);
@@ -137,9 +218,12 @@ export function restartReuseAt(o = {}, deps = {}) {
       plan.why[m] = 'its key moved beyond the loose files';
     }
   }
-  const secs = Object.fromEntries(parts.map((p) => [p.id, p.seconds]));
+  const secs = Object.fromEntries([...rules, ...play].map((p) => [p.id, p.seconds]));
   const meta = { ...restartReuseMeta({ engine, train, parent: parent.train, plan, removedLanes: shape.removed, carried }),
-    ...(rf.unknown?.length ? { filesUnknown: rf.unknown } : {}), unrecorded: ['land', 'play'], model: modelledSaving(plan, secs) };
-  (deps.signal || emitSignal)('restart_reuse', meta, { agent: 'unity-train' });
+    ...(rf.unknown?.length ? { filesUnknown: rf.unknown } : {}),
+    unrecorded: play.length ? ['land'] : ['land', 'play'], model: modelledSaving(plan, secs) };
+  const line = restartReuseLine(meta);
+  (o.log || ((m) => process.stderr.write(`${m}\n`)))(line);
+  (deps.signal || emitSignal)('restart_reuse', meta, { agent: 'unity-train', msg: line });
   return { plan, meta, carried };
 }

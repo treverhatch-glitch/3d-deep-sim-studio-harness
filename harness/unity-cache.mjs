@@ -42,7 +42,8 @@ export function cacheKey(dir, { root = REPO_ROOT, env = process.env } = {}) {
 }
 
 const hasLibrary = (dir) => { try { return fs.readdirSync(path.join(dir, 'Library')).length > 0; } catch { return false; } };
-const skipLock = (src) => !/(?:-lock|\.lock)$/i.test(path.basename(src));
+const skipLock = (src) => !/(?:-lock|\.lock)$/i.test(path.basename(src))
+  && !(path.basename(src) === 'PackageCache' && fs.lstatSync(src).isSymbolicLink()); // the shared store's (unity-cache-dedup.mjs)
 const serialCopy = (from, to) => fs.cpSync(from, to, { recursive: true, force: true, preserveTimestamps: true, filter: skipLock });
 
 // ---- 2.70.0 (u): a parallel Library copy -------------------------------------------------------------------------

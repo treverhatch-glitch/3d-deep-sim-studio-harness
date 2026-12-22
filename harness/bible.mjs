@@ -18,7 +18,7 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { phaseExitGaps } from './verdict.mjs';
 import { flagValueOf, nowIso as now, positionalOf, relPosix } from './helpers.mjs';
 import { bibleV2Problems } from './bible-v2.mjs';
-import { runInterviewCli } from './kickoff-interview.mjs';
+import { runInterviewCli, signInterview } from './kickoff-interview.mjs';
 
 export const BIBLE_DIR = path.join(REPO_ROOT, 'studio', 'bible');
 export const BIBLE_FILE = path.join(BIBLE_DIR, 'bible.json');
@@ -497,7 +497,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
   if (cmd === 'sign') {
-    const res = signBible(b, flag('by'), { via: flag('via') });
+    const relay = { by: flag('by'), quote: flag('quote') || '', source: flag('source') || '' }; // v2: a person's own words
+    const res = Number(b?.version) === 2 ? signInterview(relay) : signBible(b, flag('by'), { via: flag('via') });
     if (!res.ok) {
       console.error(res.message || `Not ready to sign:\n${res.missing.map((m) => `  [ ] ${m}`).join('\n')}`);
       process.exit(1);

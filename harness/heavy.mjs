@@ -22,7 +22,7 @@ import { emitEvent } from './event.mjs';
 import { ramCheck } from './ram.mjs';
 import { pushSlots } from './engine-ram.mjs';
 import { parseStudioEnv } from './dotenv.mjs';
-import { JOB_KINDS, machineProfile, slotsFor, budgetState, jobClaim, admit, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom, rigLive } from './heavy-budget.mjs';
+import { JOB_KINDS, machineProfile, slotsFor, budgetState, jobClaim, claimOf, describeBudget, oomSignature, maxConcurrent, capGroup, unityMinFreeGb, isUnityKind, scanFreeGb, engineLineRoom, rigLive } from './heavy-budget.mjs'; import { admissionDecision } from './pipelines/lane-hardware/core.mjs';
 import { readJson, sleepMs as sleep } from './fsafe.mjs';
 import { measuredAdmit } from './run-cost.mjs';
 import { studioHold, playHold, landFit, landCap, sampleJob, unknownKind, jobsList, jobsText, startJob, jobEnded, waitJob, stopJob, JOB_ID_RE } from './heavy-jobs.mjs';
@@ -618,7 +618,7 @@ export function acquireHeavy(root, label, { log = () => {}, env = process.env, o
       const lc = claim.engine ? landCap(root, engine, claim.kind, { env }) : null;
       const grp = lc ? holders.filter((h) => capGroup(claimOf(h).kind) === capGroup(claim.kind)) : [];
       const lcLine = lc && (grp.some((h) => !claimOf(h).engine) || grp.length >= lc) ? `waiting: ${grp.length} ${capGroup(claim.kind)} job${grp.length === 1 ? '' : 's'} already running (max ${lc} land runs, one per gate copy, and none beside another editor; STUDIO_RIG_LIVE)` : '';
-      adm = ahead.length ? { ok: false, area: 'queue', line: '' } : lcLine ? { ok: false, area: 'kind', line: lcLine } : admit(md?.decided ? { ...claim, ramGb: 0, cpuThreads: 0 } : claim, state, { slots: n, holders, kindMax: lc ? null : studio ? studio.max : maxConcurrent(claim.kind, { root, env }), groupMax: lc ? null : maxConcurrent(capGroup(claim.kind), { root, env }), engineSlots });
+      adm = ahead.length ? { ok: false, area: 'queue', line: '' } : lcLine ? { ok: false, area: 'kind', line: lcLine } : admissionDecision({ kind: 'heavy', root, env, key: label, claim: md?.decided ? { ...claim, ramGb: 0, cpuThreads: 0 } : claim, state, room: { slots: n, holders, kindMax: lc ? null : studio ? studio.max : maxConcurrent(claim.kind, { root, env }), groupMax: lc ? null : maxConcurrent(capGroup(claim.kind), { root, env }), engineSlots } });
       if (studio && adm.ok) { const sh = studioHold(root, studio, { env, holders, freemem, profile }); if (sh) adm = { ok: false, area: sh.area, line: sh.why }; }
       // 3.41 (c) STUDIO_RIG_LIVE: a running Play Mode land run is kept whole (heavy-jobs.mjs playHold); it waits as a refused claim does.
       if (adm.ok && profile && rigLive(env)) { const ph = playHold(root, md?.decided ? md.needGb : claim.ramGb, { env, profile, reserve: state.reserveGb }); if (ph) adm = { ok: false, area: ph.area, line: ph.why }; }

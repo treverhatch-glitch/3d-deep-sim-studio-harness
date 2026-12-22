@@ -62,19 +62,24 @@ const COUNTS = [/^[ \t]*(?:Failed|Passed)![ \t]+-[ \t]+Failed:[ \t]+(\d+)/gm, /^
   /^[ \t]*Failed:[ \t]+(\d+)[ \t]*$/gm, /<test-run\b[^>]*\bfailed="(\d+)"/g];
 const CUT_SHORT = /\b(?:abort(?:ed|ing)?|crash(?:ed)?|out of memory|unhandled exception|(?:error|fatal error) [A-Z]{2,}\d+)\b/i;
 
-/** Every count of failed tests a run printed is n, and nothing says it was cut short: its n names are all its failures. */
-export function wholeList(text, n) {
+/**
+ * Are a run's n names all its failures? 'whole': every count of failed tests it printed is n. 'short': a count differs, or
+ * it says it was cut short, so a failure is missing from the names. 'unknown': it printed no count.
+ */
+export function listState(text, n) {
   const t = String(text || '').replace(/\r\n?/g, '\n');
-  if (!n || CUT_SHORT.test(t)) return false;
+  if (!n || CUT_SHORT.test(t)) return 'short';
   const sums = COUNTS.map((re) => [...t.matchAll(re)].reduce((sum, m) => sum + Number(m[1]), 0)).filter(Boolean);
-  return sums.length > 0 && sums.every((x) => x === n);
+  return !sums.length ? 'unknown' : sums.every((x) => x === n) ? 'whole' : 'short';
 }
+export const wholeList = (text, n) => listState(text, n) === 'whole';
 
 const LOG_MAX = 8 * 1024 * 1024;
-/** What a run printed: its text, else its log (a path under root), else its last lines. '' for a run that was ended early. */
+/** Was the run ended before its end? Then failures it never reached are missing from its names. */
+const endedEarly = (run) => Boolean(run && (run.early || run.storm || run.hung || run.timedOut));
+/** What a run printed: its text, else its log (a path under root), else its last lines. */
 function textOf({ root, text, run }) {
   if (text || !run) return text;
-  if (run.early || run.storm || run.hung || run.timedOut) return '';
   if (typeof run.text === 'string') return run.text;
   const f = run.log ? path.resolve(root, run.log) : '';
   return f && fs.existsSync(f) && fs.statSync(f).size < LOG_MAX ? fs.readFileSync(f, 'utf8') : String(run.tail || '');
@@ -104,9 +109,12 @@ const pipeline = definePipeline({ domain: 'train-verify', stages: [
       data: { matchedBy, blocking: blocking.slice(0, 50) } };
   } },
   { id: 'whole-list', run: (c) => {
-    const how = c.cfg.quarantineTrustNames === true ? 'quarantineTrustNames is on' : c.whole ? 'the run listed its failures itself'
-      : wholeList(textOf(c), c.verdict.total) ? 'the run counted as many failures as it named' : '';
-    return { ok: Boolean(how), why: how || 'red only on quarantined test(s), but the run does not say these are all its failures' };
+    c.list = endedEarly(c.run) ? 'short' : listState(textOf(c), c.verdict.total);
+    const how = c.cfg.quarantineTrustNames === true ? 'quarantineTrustNames is on' : c.list === 'whole'
+      ? 'the run counted as many failures as it named' : c.whole && c.list === 'unknown' ? 'the run listed its failures itself' : '';
+    const no = c.list === 'short' ? 'the run was cut short or counted failures it did not name'
+      : 'the run does not say these are all its failures';
+    return { ok: Boolean(how), why: how || `red only on quarantined test(s), but ${no}` };
   } },
 ] });
 
@@ -116,7 +124,7 @@ const engineCfg = (root, engine) => readJson(path.join(root, 'studio', 'game.jso
  * One red stage of a run, judged and recorded under <train>-<stage>. names: the quarantined names that count for it
  * (default: the studio's list in force); targetRed: the target's own reds; text: its output, or run: a land run's result
  * (text, log or tail); whole: it handed over its failures as a list; cfg: engines.<x> (default: studio/game.json's);
- * quiet: no record and no event (the same stage judged again). Returns the RedVerdict with { pass, why, record }.
+ * quiet: no record and no event (the same stage judged again). Returns the RedVerdict with { pass, why, record, list }.
  */
 export function judgeRun({ root, engine, train = '', stage = 'run', failures = [], names = null, targetRed = [], text = '',
   run = null, whole = false, cfg = null, task = null, quiet = false, emit = emitEvent } = {}) {
@@ -130,5 +138,5 @@ export function judgeRun({ root, engine, train = '', stage = 'run', failures = [
       msg: `${stage}${train ? ` of ${train}` : ''}: left out of the red as quarantined: ${how.slice(0, 3).join(', ')}`.slice(0, 400),
       meta: { engine, train, stage, quarantined: v.quarantined.slice(0, 50), blocking: v.blocking.map((b) => b.test).slice(0, 50) } });
   }
-  return { ...v, pass: r.ok, why: r.ok ? r.stages.at(-1).why : r.failures[0].why, record: r.file };
+  return { ...v, pass: r.ok, why: r.ok ? r.stages.at(-1).why : r.failures[0].why, record: r.file, list: ctx.list || null };
 }

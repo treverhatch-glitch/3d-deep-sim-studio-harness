@@ -23,7 +23,7 @@ import { sparseState } from './engine-worktree.mjs';
 import { copySize, lightState, totalLine } from './engine-light.mjs';
 import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
 import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real, isOff, slash as fwd } from './helpers.mjs';
-import { claimHolder, copyChanges, isWarmKept, unregisterCopy, WARM_MARKER } from './janitor-copies.mjs';
+import { claimHolder, clearBoardNoise, isWarmKept, unregisterCopy, WARM_MARKER, workChanges } from './janitor-copies.mjs';
 
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true, timeout: 120000 });
 const say = (log, m) => { try { (log || (() => {}))(m); } catch {} };
@@ -124,6 +124,7 @@ export function removeLandedLane({ root = REPO_ROOT, engine = 'unity', task, log
   if (!v.safe) return keep(v.why);
   if (dryRun) return { removed: false, why: `${v.why}: would remove`, dir, would: true };
   fs.rmSync(path.join(dir, WARM_MARKER), { force: true });
+  clearBoardNoise(dir);
   const rm = git(f.repo, 'worktree', 'remove', dir);
   if (rm.status !== 0) return keep(`git refused to remove it: ${String(rm.stderr || rm.stdout).trim().split(/\r?\n/)[0].slice(0, 200)}`);
   git(f.repo, 'worktree', 'prune'); try { unregisterCopy(root, dir); } catch (e) { process.stderr.write(`[engine-clean] ${fwd(dir)} stays in the copies register: ${e.message}\n`); }
@@ -148,7 +149,7 @@ export function laneFacts({ root = REPO_ROOT, engine = 'unity', task, dir, event
   const onTarget = git(repo, 'merge-base', '--is-ancestor', sha, target).status === 0;
   const ahead = onTarget ? 0 : Number(git(repo, 'rev-list', '--count', `${target}..${sha}`).stdout.trim()) || 0;
   const merging = git(dir, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').status === 0;
-  const dirty = copyChanges(dir);
+  const dirty = workChanges(dir);
   if (!dirty) return { error: 'git status failed there' };
   const branch = wt.branch ? wt.branch.replace(/^refs\/heads\//, '') : null;
   // The branch a new launch of the task would add the copy back on (as engineLaunch picks it).

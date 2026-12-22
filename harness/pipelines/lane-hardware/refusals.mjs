@@ -17,7 +17,7 @@ const codeOf = (failures) => failures.map((f) => `${f.stage}|${String(f.why).spl
 const replayOf = (pipeline, stages) => definePipeline({ domain: pipeline.domain, collect: pipeline.collect, stages: stages.map((s) => ({
   id: s.id,
   applies: () => (s.status === 'skip' ? s.why : true),
-  run: () => ({ ok: s.status === 'pass', why: s.why, ...(s.warn ? { warn: s.warn } : {}), ...(s.data === undefined ? {} : { data: s.data }) }),
+  run: () => ({ ok: s.status === 'pass', why: s.why, warn: s.warn, data: s.data }),
 })) });
 
 /**

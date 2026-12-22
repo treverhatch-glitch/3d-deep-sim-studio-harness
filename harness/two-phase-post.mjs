@@ -17,7 +17,7 @@ import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
 import { afterVerdict } from './build-cleanup.mjs';
 import { preemptGate, preemptOutcome, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
 import { bisectBudgetDecision } from './bisect-budget.mjs';
-import { quarantineBisectOverBudget } from './engine-quarantine.mjs';
+import { quarantineBisectOverBudget } from './engine-quarantine.mjs'; import { flakyNames, judgePost, postQuarantine, quarantinedEnd } from './red-verdict.mjs';
 
 const LAND_ENV_DROP = [
   'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT',
@@ -89,7 +89,7 @@ export async function runPost(a) {
     return { status: 'infra', why: `could not make the ref ${ref}` };
   }
   const tip = headOf(repo, target);
-  const e = postEnv({ env, postPlay, deferred, named });
+  const e = { ...postEnv({ env, postPlay, deferred, named }), ...postQuarantine(root, engine, named) };
   let r;
   let cls = null;
   try {
@@ -133,7 +133,7 @@ export async function runPost(a) {
     text: postText(root, r).slice(-4000),
     failureMessages: Array.isArray(r.failureMessages) ? r.failureMessages.slice(0, 20) : [],
   } : {};
-  return { status: r.status, failures, redStages: v.redStages, ms: r.ms || 0, stages: r.stages || [], build, ...extra };
+  return judgePost(a, { status: r.status, failures, redStages: v.redStages, ms: r.ms || 0, stages: r.stages || [], build, ...extra }, v, r);
 }
 
 /** Why the verify loop stops with a hold at this step (outside, capped, or no bisect). */
@@ -153,14 +153,14 @@ function stopWhy({ step, st, tip, n, fails }) {
 }
 
 /**
- * The visual step after a post-land verdict (harness/visual-post.mjs): budgets on a full capture and the golden bless.
- * It runs beside the train, which never waits for it; a budget problem or a failure of the step is an alert.
+ * What a post-land verdict does to the golden frames that wait (harness/visual-post.mjs): green blesses them, red drops them.
+ * The pictures of this tip come later (startTour), and their budgets with them. The train never waits; a failure is an alert.
  */
 function visualAfter({ root, engine, st, lanes: units, tip, log, deps = {} }, verdict) {
   const lanes = units.flatMap(laneRecordsOf);
   const said = (r) => {
     if (!r?.problems?.length) return;
-    const m = `visual budgets after landing on ${short(tip)}: ${r.problems.slice(0, 3).join('; ')}`;
+    const m = `golden frames after landing on ${short(tip)}: ${r.problems.slice(0, 3).join('; ')}`;
     alert(root, engine, 'visual', 'warn', m, { tip, problems: r.problems.slice(0, 10) }, true);
   };
   const a = { root, engine, commit: tip, lanes, st, verdict, log };
@@ -216,7 +216,7 @@ async function verifyRun(c, step, fails) {
   const r = await runPost({ root, engine, repo, target, commit, label, deferred, named, postPlay, env, deps, refPrefix, id, log,
     infraRetry, keepBuild: step.k === n });
   c.runs.push({ label, kind, ms: r.ms || 0, stages: r.stages || [] });
-  if (r.status === 'red' && step.k === n) c.redTip = r;
+  if (r.status === 'red' && step.k === n) c.redTip = r; const end = r.unproven && quarantinedEnd(c, step, r); if (end) return { done: end };
   if (r.status === 'cancelled') {
     c.open = true;
     st.verify.open = true;
@@ -385,7 +385,7 @@ export async function twoPhaseTick(a) {
   if (!st.verify || st.verify.tip !== tip || a.force) st.verify = { tip, results: [], at: new Date().toISOString() };
   const deferred = [...new Set(st.entries.flatMap((e) => e.deferred || []))].filter((x) => x === 'build' || tp.postPlay === 'rest');
   const bisectOk = bisectPlan(st, cfg).bisectOk;
-  const flaky = (await import('./engine-flakes.mjs')).flakyMatcher(cfg.flakyTests);
+  const flaky = flakyNames(cfg.flakyTests);
   const n = lanes.length;
   const redBefore = st.verify.results.find((x) => x.k === n && x.status === 'red') || null;
   const c = { root, engine, repo, target, st, tp, lanes, tip, n, deferred, bisectOk, flaky, runs: [], redBefore };

@@ -25,7 +25,8 @@ const stage = (id, check) => ({ id, run: (c) => {
 } });
 
 const pipeline = definePipeline({ domain: 'unity-validation', collect: true,
-  stages: [stage('static', 'staticStage'), stage('play-statics', 'playStatics'), stage('text-assets', 'textAssets')] });
+  stages: [stage('static', 'staticStage'), stage('play-statics', 'playStatics'), stage('text-assets', 'textAssets'),
+    stage('editor', 'editorValidators')] });
 
 /** o: { by, emit, checkOnly (a run by hand: no record, no event) }. */
 export function validateLane(lane, { by = 'train', emit, checkOnly = false } = {}) {

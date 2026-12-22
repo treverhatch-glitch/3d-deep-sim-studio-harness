@@ -21,7 +21,7 @@ import { recordAlive } from './proc-identity.mjs';
 import { bytesUnder, flagOf, freeDiskGb, git, mtimeMs as mtime, num, isoDay } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { sweepEvent, sweepPlan, sweepRemove, sweepRules } from './disk-sweep.mjs';
-import { readCopiesManifest, reconcileCopies, registerCopy, unregisterCopy } from './janitor-copies.mjs';
+import { clearBoardNoise, copyLines, readCopiesManifest, reconcileCopies, registerCopy, unregisterCopy } from './janitor-copies.mjs';
 
 const H = 3600000;
 export const MARKER = '.studio-temp.json';
@@ -412,7 +412,7 @@ async function judgePaused({ root, engine, task, dir, idleMs, queuedIdleMs = 30 
 async function removePausedCopy({ root, engine, task, idleMs, queuedIdleMs }) {
   const dir = path.join(root, '.lanes', 'engine', String(task));
   const j = await judgePaused({ root, engine, task, dir, idleMs, queuedIdleMs });
-  if (!j.safe) return { removed: false, why: j.why };
+  if (!j.safe) return { removed: false, why: j.why }; clearBoardNoise(dir);
   const rm = git(j.repo, 'worktree', 'remove', dir);
   if (rm.status !== 0) return { removed: false, why: `git refused to remove it: ${String(rm.stderr || rm.stdout).trim().split(/\r?\n/)[0].slice(0, 200)}` };
   git(j.repo, 'worktree', 'prune');
@@ -745,7 +745,7 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   try { floor = await floorCopies({ root, env, statfs, yes, emit, ...(marginGb === undefined ? {} : { marginGb }) }); } catch {}
   let enginePasses = null; let copies = null; const busy = runningTasks();
   if (yes) { try { enginePasses = await pruneEnginePasses({ root, emit, by: auto ? 'janitor' : by || 'janitor' }); } catch {} }
-  try { copies = reconcileCopies({ root, dryRun: !yes, runningTasks: busy }); } catch (e) { console.error(`[janitor] ${e.message}`); }
+  try { copies = reconcileCopies({ root, dryRun: !yes, runningTasks: busy, now }); } catch (e) { console.error(`[janitor] ${e.message}`); }
   let pruned = null;
   if (auto && yes) { try { pruned = await pruneIdleLanes({ root, env, now, emit, by: 'janitor' }); } catch {} }
   // The janitor has time the status line has not: it writes the full size (lane copies and engine worktrees) to the cache.
@@ -763,7 +763,7 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   L.push(yes ? `Deleted ${deleted.length} item(s)${lanesDeleted.length ? ` and ${lanesDeleted.length} stale lane copy(ies)` : ''}, freed ${human(freed)}.` : `Dry run: ${plan.items.length} item(s), ${human(plan.bytes)} could be freed${plan.items.length ? ' (npm run janitor -- --yes deletes them)' : ''}.`);
   for (const it of yes ? deleted : plan.items) L.push(`  ${yes ? 'deleted' : 'would delete'} ${it.path} (${human(it.bytes)}): ${it.why}`);
   for (const f of failed) L.push(`  kept ${f.path}: ${f.why}`);
-  for (const k of plan.kept) L.push(`  kept ${k.path}: ${k.why}`);
+  L.push(...plan.kept.map((k) => `  kept ${k.path}: ${k.why}`), ...copyLines(copies));
   if (floor.low) {
     L.push(`Disk is under its floor (${Math.round(floor.free)} GB free, ${floor.floor} GB wanted): ${floor.picks.length} engine lane copy(ies) ${yes ? 'removed' : 'would go'}, ${human(floor.picks.reduce((n, p) => n + p.bytes, 0))}`);
     for (const p of floor.picks) L.push(`  ${yes ? 'removed' : 'would remove'} ${p.what} (${human(p.bytes)}): ${p.why}`);

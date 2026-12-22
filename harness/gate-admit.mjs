@@ -15,6 +15,8 @@ import { readRamTrace, traceP90 } from './ram-trace.mjs';
 import { machineHeadroom, memoryCovers } from './machine-headroom.mjs';
 import { scanOff } from './machine.mjs';
 import { gateConfig, secondGate } from './engine-gates.mjs';
+import { measureTree } from './lane-disk.mjs';
+import { admissionDecision } from './pipelines/lane-hardware/core.mjs';
 
 export const GATE2 = Object.freeze({ neededGb: 10, safetyFloorGb: 4, smallTrainLanes: 3, minSamples: 5 });
 export const GATE2_ORDER = Object.freeze(['post-land', 'media', 'train']);
@@ -115,14 +117,29 @@ function sayIdle(root, engine, a, deps) {
 }
 
 /**
+ * The machine's own word on a second gate (pipelines/lane-hardware/core.mjs): 10 GB of free RAM, and disk for gate 2's copy when it
+ * has no engine cache yet (gate 1's cache is measured for its size). Null when it admits, else gate2Admit's refusal shape.
+ */
+function machineRefusal(root, engine, { cfg, env, admitted, admission = admissionDecision }) {
+  const [one, two] = [1, 2].map((k) => gateCaches(cfg).find((g) => g.gate === k));
+  const fresh = !two || !fs.existsSync(two.cache);
+  const m = fresh && one && fs.existsSync(one.cache) ? measureTree(one.cache, Date.now() + 5000) : null;
+  const d = admission({ kind: 'second-gate', root, env, key: engine, silent: true, newWorktrees: fresh ? 1 : 0,
+    measuredLibraryGb: m ? m.bytes / 1024 ** 3 : null });
+  return d.ok ? null : { ...admitted, admit: false, reason: d.reason, why: `${d.why}: gate 2 stays idle`, freeRamGb: g1(d.freeRamGb) };
+}
+
+/**
  * Gate 2's admission now for `engine`: the live headroom (fresh: read again, no cached probe), the trace and the
- * engine's config. deps: { headroom, probe, cfg, trace, signal, warn, now, real }. Same shape as gate2Admit.
+ * engine's config, then the machine's own floors (left out when the headroom is given). deps: { headroom, probe, cfg, trace,
+ * signal, warn, now, real, admission }. Same shape as gate2Admit.
  */
 export function gate2Now(root, engine, { env = process.env, fresh = false, deps = {} } = {}) {
   const cfg = deps.cfg || readJson(path.join(root, 'studio', 'game.json'), null)?.engines?.[engine] || {};
   const headroom = deps.headroom || machineHeadroom({ env, fresh, ...(deps.probe ? { probe: deps.probe } : {}) });
   const trace = deps.trace !== undefined ? deps.trace : readRamTrace(root, engine);
-  const a = gate2Admit({ headroom, cfg, trace, real: deps.real, platform: deps.platform });
+  const fits = gate2Admit({ headroom, cfg, trace, real: deps.real, platform: deps.platform });
+  const a = (fits.admit && !deps.headroom && machineRefusal(root, engine, { cfg, env, admitted: fits, admission: deps.admission })) || fits;
   sayIdle(root, engine, a, deps);
   return a;
 }

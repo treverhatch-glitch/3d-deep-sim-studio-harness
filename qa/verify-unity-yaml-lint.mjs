@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { lintUnityFiles, unityPreLint } from '../harness/unity-yaml-lint.mjs';
+import { indexFile, lintUnityFiles, unityPreLint } from '../harness/unity-yaml-lint.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'unity-lint-'));
@@ -21,6 +21,8 @@ function check(id, fn) {
   console.log(r.ok ? `PASS ${id}: ${r.note || 'ok'}` : `FAIL ${id}: ${r.note || ''} -> ${String(r.detail).slice(0, 900)}`);
 }
 
+/** Every index file of the projects made here, removed at the end: they are in the real state folder. */
+const indexed = new Set();
 const git = (dir, ...args) => {
   const r = spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'core.hooksPath=none', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
@@ -52,7 +54,7 @@ function project(name, sub = '') {
   return { root, dir };
 }
 const SCENE = 'Assets/Scenes/Main.unity';
-const lint = (root, files) => lintUnityFiles(root, files);
+const lint = (root, files) => { indexed.add(root); return lintUnityFiles(root, files); };
 const has = (r, re) => ({ ok: !r.ok && r.problems.some((p) => re.test(p)), detail: JSON.stringify(r) });
 
 check('UL-01 a clean tree passes, whole and by changed files', () => {
@@ -171,7 +173,9 @@ check('UL-12 the real stop hook blocks on a broken guid and lets a sound change 
   fs.mkdirSync(path.join(root, '.claude', 'hooks'), { recursive: true });
   fs.mkdirSync(path.join(root, 'harness'), { recursive: true });
   fs.copyFileSync(path.join(REPO, '.claude', 'hooks', 'stop-gate.mjs'), path.join(root, '.claude', 'hooks', 'stop-gate.mjs'));
-  fs.copyFileSync(path.join(REPO, 'harness', 'unity-yaml-lint.mjs'), path.join(root, 'harness', 'unity-yaml-lint.mjs'));
+  for (const n of fs.readdirSync(path.join(REPO, 'harness')).filter((x) => x.endsWith('.mjs'))) {
+    fs.copyFileSync(path.join(REPO, 'harness', n), path.join(root, 'harness', n));
+  }
   write(root, 'studio/gates.json', JSON.stringify({ gates: [{ id: 'ok', command: 'node -v', lite: true }] }));
   write(root, 'scripts/run-gates.mjs', 'process.exit(0);\n');
   write(root, '.gitignore', '.studio/\n');
@@ -229,6 +233,38 @@ check('UL-14 300 files lint in under 200 ms on a warm index', () => {
   return { ok: cold.ok && warm.ok && warm.ms < 200, note: `cold ${cold.ms} ms, warm ${warm.ms} ms`, detail: JSON.stringify([cold.problems, warm.problems]) };
 });
 
+check('UL-15 the indexes go to the state folder, one file per project: the linted project gets no new file', () => {
+  const make = (name) => {
+    const { root } = project(name);
+    write(root, 'Packages/manifest.json', JSON.stringify({ dependencies: { 'com.unity.ugui': '2.0.0' } }));
+    write(root, SCENE, yaml(guid(60)));
+    meta(path.join(root, 'Library/PackageCache/com.unity.ugui@1'), 'Runtime/Image.cs', 60);
+    return root;
+  };
+  const list = (root) => fs.readdirSync(root, { recursive: true }).sort().join('\n');
+  const roots = [make('clean-a'), make('clean-b')];
+  const same = roots.map((root) => {
+    const before = list(root);
+    git(root, 'init', '-q');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'base');
+    const base = String(spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, encoding: 'utf8', windowsHide: true }).stdout).trim();
+    git(root, 'checkout', '-qb', 'lane');
+    fs.appendFileSync(path.join(root, SCENE), '  m_More: 1\n');
+    git(root, 'commit', '-qam', 'scene');
+    git(root, 'checkout', '-q', base);
+    const gate = unityPreLint(root, { branches: ['lane'], target: base });
+    const whole = lint(root);
+    fs.rmSync(path.join(root, '.git'), { recursive: true, force: true });
+    return gate.ok && whole.ok && list(root) === before;
+  });
+  const files = roots.flatMap((r) => ['metas', 'packages'].map((k) => indexFile(r, k)));
+  return { ok: same.every(Boolean) && new Set(files).size === 4 && files.every((f) => fs.existsSync(f)), detail: JSON.stringify({ same, files }) };
+});
+
+for (const dir of [...indexed, ...fs.readdirSync(TMP).map((n) => path.join(TMP, n))]) {
+  for (const kind of ['metas', 'packages']) for (const d of [dir, path.join(dir, 'game')]) fs.rmSync(indexFile(d, kind), { force: true });
+}
 fs.rmSync(TMP, { recursive: true, force: true });
 const passed = results.filter(Boolean).length;
 console.log(`IDEA-04 verify summary: ${passed}/${results.length} PASS`);

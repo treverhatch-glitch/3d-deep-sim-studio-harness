@@ -1,7 +1,7 @@
 {
   "name": "StudioService.Editor",
   "rootNamespace": "",
-  "references": ["UnityEditor.TestRunner", "UnityEngine.TestRunner"],
+  "references": ["UnityEditor.TestRunner", "UnityEngine.TestRunner", "StudioValidators.Editor"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

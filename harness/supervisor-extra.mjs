@@ -6,6 +6,7 @@
 import { startGate, gatedTool } from './start-gate.mjs';
 import { AUTOSTART_OFF } from './mode.mjs';
 import { poolNames, apiTool } from './api-pool.mjs';
+import { admissionDecision } from './pipelines/lane-hardware/core.mjs';
 
 export { gatedTool };
 
@@ -71,10 +72,10 @@ export function launchGate({ role, vx, kind, lr, tool, agent, now, st, task = nu
   return gate.allow ? null : { reason: gate.reasons[0], stop: gate.reasons[0] === AUTOSTART_OFF };
 }
 
-/** Low commit headroom: no new session (the cap is the number already running); nothing running is stopped. */
+/** No room for one more session (disk, RAM, commit headroom): the cap is the number already running; nothing running is stopped. */
 export async function headroomCap(cap) {
-  const mh = await import('./machine-headroom.mjs');
-  const gate = mh.sessionsAllowed({ headroom: mh.machineHeadroom() });
+  const { machineHeadroom } = await import('./machine-headroom.mjs');
+  const gate = admissionDecision({ kind: 'session', key: 'cap', headroom: machineHeadroom(), deps: { launchGuard: null } });
   if (gate.ok) return cap;
   const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;
   return { cap: running, why: `${cap.why ? `${cap.why}; ` : ''}${gate.why}` };

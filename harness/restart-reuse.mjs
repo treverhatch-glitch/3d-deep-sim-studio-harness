@@ -144,6 +144,29 @@ export function partReadsOf(rules = {}, filter = '') {
   for (const s of f.shared || []) inc.push(`^${esc(String(s))}`);
   return { include: inc, exclude, loose: true };
 }
+
+/**
+ * The read set of one Play Mode part, for the files the removed lanes changed. focus: engine-rules.mjs playFocusConfig's
+ * result; filter: one of a selection's filters; filtersOf(path): the filters the map gives a path. The smoke filter reads
+ * everything but the ignored and skipped paths; a mapped one the paths that give it, and the files no part owns. A filter
+ * no map entry can give reads everything.
+ */
+export function playReadsOf({ focus, filter = '', files = [], filtersOf = () => [] }) {
+  if (!focus || !filter) return null;
+  const none = [...(focus.ignore || []), ...(focus.skip || [])];
+  if (filter === focus.smoke) return { include: [], exclude: none, loose: false };
+  const gives = (m) => new RegExp(`^${m.filter.split(/\$[1-9]/).map(esc).join('[A-Za-z0-9._-]*')}$`).test(filter);
+  if (!(focus.map || []).some(gives)) return null;
+  const include = files.filter((f) => filtersOf(f).includes(filter)).map((f) => `^${esc(f)}$`);
+  return { include, exclude: [...none, ...(focus.view || [])], loose: true };
+}
+
+/** The one line a restart says in the train log and the Studio Status. meta: restartReuseAt's; saved is modelled. */
+export function restartReuseLine(meta = {}) {
+  const of = (k) => `${meta.kept?.[k] || 0}/${(meta.kept?.[k] || 0) + (meta.rerun?.[k] || 0)}`;
+  const saved = Math.round((meta.model?.keptSeconds || 0) / 60);
+  return `[restart-reuse] reason=${meta.reason} rules=${of('rules')} play=${of('play')} saved=${saved}m (parent=${meta.parent})`;
+}
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function autoName(auto, filter) {
   const t = typeof auto?.filter === 'string' ? auto.filter : '';

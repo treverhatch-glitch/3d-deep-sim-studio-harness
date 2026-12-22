@@ -14,6 +14,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { unityStaticStage } from '../../../unity-craft.mjs';
 import { unityPreLint } from '../../../unity-yaml-lint.mjs';
+import { runValidatorBatchSync } from '../../../unity-validator-batch.mjs';
 import { enterPlayModeGate } from '../../../../scripts/ut1-baseline.mjs';
 
 const VERSION = 'ProjectSettings/ProjectVersion.txt';
@@ -118,10 +119,22 @@ function textAssets(c, project) {
   return { problems: r.problems, warnings: (r.skipped || []).map((x) => `not linted: ${x}`) };
 }
 
+/** The C# validators, only in a checkout that is at the lane's commit: an editor on other files would judge other work. */
+function editorValidators(c, project) {
+  const dir = path.join(git(c.repo, ['rev-parse', '--show-toplevel']).trim(), project);
+  const at = git(c.repo, ['rev-parse', 'HEAD']).trim();
+  if (at !== git(c.repo, ['rev-parse', `${c.head}^{commit}`]).trim()) {
+    return { problems: [], warnings: [`editor validators not run: ${c.repo} is not at the lane's commit`] };
+  }
+  const r = runValidatorBatchSync({ dir, root: c.root });
+  if (!r.ran) throw new Error(`editor validators: ${r.why}`);
+  return { problems: r.results.flatMap((v) => v.problems.map((x) => `${v.id}: ${x}`)), warnings: [] };
+}
+
 function cleanup({ scratch }) {
   try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }); } catch (err) {
     process.stderr.write(`[lane-check] ${scratch} was left behind: ${err.message}\n`);
   }
 }
 
-export const unity = Object.freeze({ projectsOf, staticStage, playStatics, textAssets, cleanup });
+export const unity = Object.freeze({ projectsOf, staticStage, playStatics, textAssets, editorValidators, cleanup });

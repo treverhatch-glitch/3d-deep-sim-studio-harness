@@ -11,9 +11,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { STUDIO_STATE_DIR } from './event.mjs';
+import { realOrResolved, sha256Hex } from './helpers.mjs';
 
 const UNITY_PATH = /(^|\/)(Assets|Packages|ProjectSettings)(\/|$)/;
-const CACHE_REL = path.join('.studio', 'unity-meta-index.json');
 const YAML_EXT = /\.(unity|prefab|mat|asset|anim|controller|overrideController|mixer|playable|lighting|spriteatlas|physicMaterial)$/i;
 const ASM_EXT = /\.(asmdef|asmref)$/i;
 const TEXT_EXT = /\.(cs|json|shader|hlsl|uss|uxml|inputactions|meta)$/i;
@@ -25,7 +26,11 @@ const readable = (rel) => YAML_EXT.test(rel) || ASM_EXT.test(rel) || TEXT_EXT.te
 const note = (s) => process.stderr.write(`[unity-yaml-lint] ${s}\n`);
 const parseMeta = (text) => [(/^guid:[ \t]*(\S*)/m.exec(text) || [])[1] || '', /^folderAsset:[ \t]*yes/m.test(text)];
 
-/** A JSON cache file under .studio/, {} when absent or unreadable; a failed write only costs the next run. */
+/** An index file of one project, in the studio's state folder: a project or gate checkout must stay clean. */
+export const indexFile = (dir, kind) => path.join(STUDIO_STATE_DIR, 'unity-lint',
+  `${sha256Hex(realOrResolved(dir)).slice(0, 16)}-${kind}.json`);
+
+/** An index file, {} when absent or unreadable; a failed write only costs the next run. */
 function readCache(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
     if (e.code !== 'ENOENT') note(`cache rebuilt: ${e.message}`);
@@ -55,7 +60,7 @@ function walk(dir, rel, out) {
 }
 
 /** The working tree as a source: entries (path -> is a folder), read, and the meta index cached by mtime and size. */
-function fsSource(dir, cacheRoot, key) {
+function fsSource(dir) {
   const entries = walk(dir, 'Packages', walk(dir, 'Assets', new Map()));
   const read = (rel) => {
     try { return fs.readFileSync(path.join(dir, rel), 'utf8'); } catch (e) {
@@ -64,9 +69,8 @@ function fsSource(dir, cacheRoot, key) {
     }
   };
   const metas = () => {
-    const file = path.join(cacheRoot, CACHE_REL);
-    const all = readCache(file);
-    const was = all[key] || {};
+    const file = indexFile(dir, 'metas');
+    const was = readCache(file);
     const now = {};
     let fresh = 0;
     for (const [rel, isDir] of entries) {
@@ -77,7 +81,7 @@ function fsSource(dir, cacheRoot, key) {
       now[rel] = [st.mtimeMs, st.size, ...parseMeta(read(rel) || '')];
       fresh += 1;
     }
-    if (fresh || Object.keys(was).length !== Object.keys(now).length) writeCache(file, { ...all, [key]: now });
+    if (fresh || Object.keys(was).length !== Object.keys(now).length) writeCache(file, now);
     return new Map(Object.entries(now).map(([rel, v]) => [rel, { guid: v[2], folder: v[3] }]));
   };
   return { entries, read, metas, preload: () => {}, git: false };
@@ -132,14 +136,14 @@ function gitSource(dir, tree, prefix) {
 }
 
 /** guids of the downloaded packages (Library/PackageCache), cached per package folder: those never change in place. */
-function packageGuids(dir, cacheRoot) {
+function packageGuids(dir) {
   const base = path.join(dir, 'Library', 'PackageCache');
   let names;
   try { names = fs.readdirSync(base); } catch (e) {
     if (e.code === 'ENOENT') return null;
     throw e;
   }
-  const file = path.join(cacheRoot, '.studio', 'unity-package-index.json');
+  const file = indexFile(dir, 'packages');
   const was = readCache(file);
   const guids = new Set();
   let fresh = false;
@@ -276,7 +280,7 @@ function committedForeign(dir, ref, wanted) {
 }
 
 /** Every guid a file refers to resolves: in the project, its packages, or (no package cache) the committed assets. */
-function checkRefs({ src, dir, cacheRoot, ref, add }, texts, known) {
+function checkRefs({ src, dir, ref, add }, texts, known) {
   const open = [];
   for (const [rel, text] of texts) {
     for (const r of references(rel, text)) {
@@ -285,7 +289,7 @@ function checkRefs({ src, dir, cacheRoot, ref, add }, texts, known) {
     }
   }
   if (!open.length) return;
-  const packages = packageGuids(dir, cacheRoot);
+  const packages = packageGuids(dir);
   let left = open.filter((o) => !packages?.has(o.g));
   if (left.length && packagesUnread(src, packages)) {
     const hard = left.filter((o) => !o.packaged);
@@ -347,7 +351,7 @@ export function lintUnityFiles(root, files = null) {
     for (const [project, changed] of files ? byProject(files) : [['', null]]) {
       const dir = path.join(root, project);
       const add = (where, what) => problems.push(`${project ? `${project}/` : ''}${where}: ${what}`);
-      lintSource({ src: fsSource(dir, root, project), dir, cacheRoot: root, ref: 'HEAD', add }, changed);
+      lintSource({ src: fsSource(dir), dir, ref: 'HEAD', add }, changed);
     }
   } catch (e) {
     problems.push(`unity-yaml-lint crashed: ${e?.message || e}`);
@@ -374,7 +378,7 @@ export function unityPreLint(dir, { branches = [], target = 'HEAD' } = {}) {
       const diff = gitOk(dir, ['diff', '--name-only', '--no-renames', '--relative', '-z', target || 'HEAD', tree]);
       const changed = String(diff).split('\0').filter((f) => /^(Assets|Packages|ProjectSettings)\//.test(f));
       const add = (where, what) => problems.push(`${where}: ${what}`);
-      if (changed.length) lintSource({ src: gitSource(dir, tree, prefix), dir, cacheRoot: dir, ref: target || 'HEAD', add }, changed);
+      if (changed.length) lintSource({ src: gitSource(dir, tree, prefix), dir, ref: target || 'HEAD', add }, changed);
     }
   } catch (e) {
     problems.push(`unity-yaml-lint crashed: ${e?.message || e}`);

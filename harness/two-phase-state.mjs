@@ -247,6 +247,9 @@ async function quarantineCover(root, engine, verify) {
   return { tests: fails, tasks, noTask: fails.filter((t) => !byTest.get(t).task) };
 }
 
+/** The landings a check of its tip did not hold: recorded after it began (a time that cannot be read counts as after). */
+const landedAfter = (st) => st.entries.filter((e) => e.to !== st.verify.tip && !(Date.parse(e.at) <= Date.parse(st.verify.at)));
+
 const some = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
 
 /**
@@ -274,11 +277,11 @@ export async function clearRecord(root, engine, { by, why = '', all = false, acc
     const cleared = { by, at: new Date().toISOString(), ...(why ? { why } : {}), ...(q ? { quarantined: q.tests } : {}) };
     st.verify = { ...st.verify, terminated: true, open: false, cleared };
   }
-  if (q || all) st.entries = [];
+  if (q || all) st.entries = q && !all ? landedAfter(st) : [];
   if (all) st.verify = null;
   remember(st, { kind: 'cleared', by, why, was, ...(q ? { verifiedTo: tip, tasks: q.tasks, riskAccepted: q.noTask } : {}) });
   saveState(root, engine, st);
-  const mark = q ? `; ${was.entries} landing(s) up to ${short(tip)} count as checked (${some(q.tests)} quarantined, `
+  const mark = q ? `; ${was.entries - st.entries.length} landing(s) up to ${short(tip)} count as checked (${some(q.tests)} quarantined, `
     + `${q.tasks.length ? `fix task ${q.tasks.join(', ')}` : 'no fix task: risk accepted'})` : '';
   const dropped = all && !q ? `; ${was.entries} unverified landing(s) dropped` : '';
   const whole = all && !q ? ', with every unverified landing' : '';

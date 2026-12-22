@@ -5,7 +5,11 @@
  * uncommitted edit: kept (the update does not touch it) or collide (a tracked file with an uncommitted change that the
  * update also changes, or an untracked path the update adds). Board files are left out: the upgrade commits them itself.
  * It only reads. The upgrade never stashes or discards a local edit; on a collision the person commits or sets it aside.
+ * A file that is byte for byte a version the update's own history holds at that path is no edit: localEditsGate puts it
+ * back as committed, and resolveKnownBlobs settles its merge conflict with the update's side. Both name each such file.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const NAMES = 20;
@@ -55,6 +59,45 @@ function parseUpdate(text) {
 
 const isBoard = (f, board) => board.some((b) => f === b || f.startsWith(`${b.replace(/\/+$/, '')}/`));
 
+/**
+ * The blobs `file` ever had in the history of `sha`, the update being merged. A remote's other branches do not count: the
+ * studio pushes its own work there, and an edit found on one of them would pass as the update's.
+ */
+function upstreamBlobs({ root, sha, file, git }) {
+  const raw = ['--format=', '--raw', '--no-abbrev', '--no-renames'];
+  const r = git(['log', '-m', '--full-history', ...raw, sha, '--', `:(top,literal)${file}`], root);
+  if (r.status !== 0) return new Set();
+  const blobs = String(r.stdout).split('\n').map((l) => l.match(/^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) /)?.[1]);
+  return new Set(blobs.filter((b) => b && !/^0+$/.test(b)));
+}
+
+/** Is the uncommitted `file` a plain file with nothing staged, whose content the update's history holds at that path? */
+function isUpstreamCopy({ root, sha, file, git }) {
+  if (!fs.lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isFile()) return false;
+  if (git(['diff', '--cached', '--quiet', '--', `:(top,literal)${file}`], root).status !== 0) return false;
+  const h = git(['hash-object', '--', file], root);
+  return h.status === 0 && upstreamBlobs({ root, sha, file, git }).has(String(h.stdout).trim());
+}
+
+/**
+ * Settles the conflicts of a merge of `sha` whose local side is a version the update's history holds at that path: the
+ * update's side is taken (its deletion too). Every other path stays in conflict, a path the studio deleted as well.
+ * { resolved: [path], left: [path], lines }.
+ */
+export function resolveKnownBlobs({ root, sha, files = [], board = [], git = defaultGit } = {}) {
+  const resolved = []; const left = [];
+  for (const file of files) {
+    const spec = `:(top,literal)${file}`;
+    const rows = String(git(['ls-files', '-u', '-z', '--', spec], root).stdout).split('\0').filter(Boolean);
+    const stage = Object.fromEntries(rows.map((l) => l.split('\t')[0].split(' ')).map(([, blob, n]) => [n, blob]));
+    const known = stage[2] && !isBoard(file, board) && upstreamBlobs({ root, sha, file, git }).has(stage[2]);
+    const steps = stage[3] ? [['checkout', '--theirs', '--', spec], ['add', '--', spec]] : [['rm', '-q', '-f', '--', spec]];
+    (known && steps.every((a) => git(a, root).status === 0) ? resolved : left).push(file);
+  }
+  const lines = resolved.map((f) => `[upgrade] ${f}: conflict settled with the update's side (the local file was an upstream version).`);
+  return { resolved, left, lines };
+}
+
 /** Plain sentences for the person: what stays as it is, and on a collision the files and the two ways out. */
 function sentences({ kept, collide, counts }) {
   const lines = [];
@@ -76,7 +119,8 @@ function sentences({ kept, collide, counts }) {
 }
 
 /**
- * -> { kept: { tracked, untracked (first 20) }, counts: { tracked, untracked }, collide: { tracked, untracked }, lines, error? }.
+ * -> { kept: { tracked, untracked (first 20) }, counts: { tracked, untracked }, collide: { tracked, untracked }, copies, lines, error? }.
+ * copies: colliding files that are an upstream version byte for byte, so no edit ({ tracked, untracked }).
  * `git(args, cwd)` returns { status, stdout }; `board` lists the board paths to leave out.
  */
 export function localEdits({ root, sha, git = defaultGit, board = [] } = {}) {
@@ -99,12 +143,28 @@ export function localEdits({ root, sha, git = defaultGit, board = [] } = {}) {
   const up = parseUpdate(df.stdout);
   const tracked = [...new Set(local.tracked)].filter((f) => !isBoard(f, board));
   const untracked = local.untracked.filter((f) => !isBoard(f, board));
-  const collide = { tracked: tracked.filter((f) => up.changed.has(f)), untracked: untracked.filter((f) => up.added.has(f)) };
+  const same = (file) => isUpstreamCopy({ root, sha, file, git });
+  const hit = { tracked: tracked.filter((f) => up.changed.has(f)), untracked: untracked.filter((f) => up.added.has(f)) };
+  const copies = { tracked: hit.tracked.filter(same), untracked: hit.untracked.filter(same) };
+  const collide = Object.fromEntries(Object.entries(hit).map(([k, list]) => [k, list.filter((f) => !copies[k].includes(f))]));
   const keptTracked = tracked.filter((f) => !up.changed.has(f));
   const keptUntracked = untracked.filter((f) => !up.added.has(f));
   const kept = { tracked: keptTracked, untracked: keptUntracked.slice(0, NAMES) };
   const counts = { tracked: keptTracked.length, untracked: keptUntracked.length };
-  return { kept, counts, collide, lines: sentences({ kept, collide, counts }) };
+  return { kept, counts, collide, copies, lines: sentences({ kept, collide, counts }) };
+}
+
+/** Puts each upstream copy out of the merge's way (its content stays in the update's history). {} or { stop: why }. */
+function dropCopies({ root, copies, lines, git = defaultGit }) {
+  for (const f of copies.tracked) {
+    const r = git(['checkout', 'HEAD', '--', `:(top,literal)${f}`], root);
+    if (r.status !== 0) return { stop: `could not put ${f} back as committed (${String(r.stderr).trim().slice(0, 120)})` };
+  }
+  for (const f of copies.untracked) fs.rmSync(path.join(root, f));
+  for (const f of [...copies.tracked, ...copies.untracked]) {
+    lines.push(`[upgrade] ${f}: the uncommitted copy was an unedited upstream version; the update's own takes its place.`);
+  }
+  return {};
 }
 
 /**
@@ -119,7 +179,7 @@ export function localEditsGate({ root, sha, lines, board, git } = {}) {
     return { meta, stop: `could not inspect local edits (${r.error}). Nothing was committed, merged or backed up.` };
   }
   const n = r.collide.tracked.length + r.collide.untracked.length;
-  if (!n) return { meta };
+  if (!n) return { meta, ...dropCopies({ root, copies: r.copies, lines, git }) };
   const names = listOf([...r.collide.tracked, ...r.collide.untracked]);
   return { meta, stop: `${n} local edit(s) collide with the update: ${names}. Nothing was committed, merged or backed up.` };
 }
