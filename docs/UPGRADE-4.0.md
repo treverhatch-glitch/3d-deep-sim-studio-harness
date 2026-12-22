@@ -66,7 +66,7 @@ With no `studio/models.json` entry and no setting, the Claude pools run Claude 5
 | T4 | `claude-opus-5-6`, high | architecture, planning, security |
 | T5 | `claude-opus-5-6`, xhigh | the final judge only |
 
-A failed try moves up a tier, to T4 at most. **Watch the judge's cost**: the after-land picture judge asks T5, once for
+A failed try moves up a tier, to T4 at most. **Watch the judge's cost**: the after-land picture judge asks T4 (T5 only for a release), once for
 each view of each landing, at $4 per million tokens in and $20 out. `"routing": { "claudeGeneration": "5.5" }` puts the
 pools back on 5.5 with no ladder. A model that `studio/models.json` names itself always wins. See
 [MODELS.md](MODELS.md).

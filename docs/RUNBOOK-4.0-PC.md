@@ -10,7 +10,7 @@ Nothing below has been run on Windows or in Unity. What each check refuses is in
 
 ## 1. Update and install
 ```powershell
-$S="C:\Users\HatchTag\studio-hatchfield"; $G="C:\Users\HatchTag\hatchfield-unity-harness"; $L="C:\Users\HatchTag\v4-proof"
+$S="<your studio checkout>"; $G="<your Unity game repo>"; $L="<an empty folder for logs>"
 New-Item -ItemType Directory -Force $L; cd $S
 git switch main; git pull --ff-only
 npm ci 2>&1 | Tee-Object "$L\01-npm-ci.log"

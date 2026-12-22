@@ -102,7 +102,10 @@ const own = inAnyTrain('T-201'); setHold('T-201', { trainHold: { by: 'owner', en
 /** Stale lanes: merged with the target before they board, or handed back with the conflicts. */
 async function stale() {
   // Every host is judged as a bare one: no git identity to borrow, as on a CI runner.
-  Object.assign(kit.env, { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' });
+  // An empty file, not the null device: git on Windows cannot read that as a config file, and it needs its system config.
+  const none = path.join(os.tmpdir(), `pb06-no-identity-${process.pid}.gitconfig`);
+  fs.writeFileSync(none, '');
+  Object.assign(kit.env, { GIT_CONFIG_GLOBAL: none }, process.platform === 'win32' ? {} : { GIT_CONFIG_NOSYSTEM: '1' });
   kit.board(ON_BOARD);
   const w = kit.world({ files: { 'base.txt': 'one\n', 'shared.txt': 'one\n' }, lanes: { 'T-201': { 'shared.txt': 'mine\n' }, 'T-202': { 'b.txt': 'b\n' }, 'T-203': { 'c.txt': 'c\n' } } });
   git(w.R, 'config', 'user.useConfigOnly', 'true');

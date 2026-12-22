@@ -61,6 +61,11 @@ code and `CHANGELOG.md` showed no clear key name either way.
 The game itself never needs a wallet, a token or a chain (so it can ship on Steam and other stores that refuse crypto or NFT
 games); a game dev who clicks no on any of these loses nothing.
 
+## Future deployment (not scheduled)
+
+- Post-launch player-feedback ingestion (FD-01) is recorded in [roadmap/future-deployment.md](roadmap/future-deployment.md). It is a
+  note only: nothing is built or scheduled.
+
 ## Not here
 
 - A game's own loops (for example an airport loop) are built in that game's repo, which uses this harness; this repo stays a

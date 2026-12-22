@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { landOne, landStudio, putPlayer } from './pipeline-probes/visual-qa.mjs';
 
@@ -203,16 +204,32 @@ async function wiring() {
   ok('PB10-STAGE-SHOTS', 'the shots stage is in the registry and a landing reaches it', rows['visual-qa/shots']?.status === 'IN_EFFECT', rows['visual-qa/shots']);
 }
 
-/** The commands a studio runs, on a studio with an engine. */
+/** The compiler the pipelines are read with, installed in the temp studio as npm install does it (a junction to this checkout's). */
+function installCompiler(dir) {
+  const from = path.dirname(createRequire(path.join(ROOT, 'package.json')).resolve('typescript/package.json'));
+  fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true });
+  fs.symlinkSync(from, path.join(dir, 'node_modules', 'typescript'), 'junction');
+}
+
+/** The commands a studio runs, on a studio with an engine. Only its own node_modules count: no NODE_PATH of this machine. */
 async function commands() {
   const l = landStudio(ROOT);
+  const env = { ...l.env, NODE_PATH: '' };
+  const doctor = () => {
+    const r = l.s.node(['harness/features-doctor.mjs', 'doctor', '--json'], env);
+    try { return { text: r.text, built: JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).built }; } catch { return { text: r.text, built: null }; }
+  };
   try {
-    const r = l.s.node(['harness/features-doctor.mjs', 'doctor', '--json'], l.env);
-    const built = (() => { try { return JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).built; } catch { return null; } })();
+    const bare = doctor();
+    const lost = bare.built?.rows.filter((x) => x.status === 'UNKNOWN') || [];
+    ok('PB10-NOT-INSTALLED', 'in a studio whose packages are not installed the pipelines are UNKNOWN, with npm install as the change, and not called in effect', bare.built?.unknown === 1 && lost[0].id === 'pipelines'
+      && /typescript/.test(lost[0].evidence) && /npm install/.test(lost[0].turnOn), lost.length ? lost : bare.text.slice(-900));
+    installCompiler(l.s.dir);
+    const { text, built } = doctor();
     ok('PB10-ZERO', 'npm run features -- doctor on a studio reports 0 unknown, and every row that is not in effect has the change that turns it on', built?.unknown === 0 && built.rows.length > 60
-      && built.rows.filter((x) => x.status !== 'IN_EFFECT').every((x) => x.turnOn && x.evidence), built ? { n: built.rows.length, bad: built.rows.filter((x) => x.status !== 'IN_EFFECT' && !x.turnOn) } : r.text.slice(-900));
+      && built.rows.filter((x) => x.status !== 'IN_EFFECT').every((x) => x.turnOn && x.evidence), built ? { n: built.rows.length, unknown: built.rows.filter((x) => x.status === 'UNKNOWN'), bad: built.rows.filter((x) => x.status !== 'IN_EFFECT' && !x.turnOn) } : text.slice(-900));
     l.s.write('drive-digest.mjs', 'const { buildDigest } = await import(\'./harness/digest.mjs\');\nconst d = await buildDigest({ root: process.cwd() });\nconsole.log(d.text);\nprocess.exit(0);\n');
-    const d = l.s.node(['drive-digest.mjs'], l.env);
+    const d = l.s.node(['drive-digest.mjs'], env);
     ok('PB10-DAILY', 'the daily digest names what is built and not in effect, with no switch to set', /^Built, not in effect: \d+ \(.*npm run features -- doctor\.$/m.test(d.text), d.text.slice(-1200));
   } finally { l.end(); }
 }

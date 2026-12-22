@@ -28,7 +28,10 @@ async function check(id, what, fn) {
   let ok = false; let detail = '';
   try { [ok, detail] = await fn(); } catch (e) { detail = `THREW ${e?.stack || e}`; }
   n += 1; if (!ok) failed += 1;
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${id}: ${what}${ok ? '' : ` -> ${String(typeof detail === 'string' ? detail : J(detail)).slice(0, 1600)}`}`);
+  const said = ok ? '' : String(typeof detail === 'string' ? detail : J(detail));
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${id}: ${what}${ok ? '' : ` -> ${said.slice(0, 1600)}`}`);
+  // scripts/verify-all.mjs shows the first 300 characters of a FAIL line: the whole result again, in lines that short.
+  for (let i = 0; i < Math.min(said.length, 2400); i += 240) console.log(`FAIL ${id} result: ${said.slice(i, i + 240).replace(/\n/g, ' | ')}`);
 }
 
 const put = (S, rel, v) => { const f = path.join(S, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof v === 'string' ? v : J(v)); return f; };
@@ -266,6 +269,17 @@ await check('PB12-WATCH-STOP', 'a stop that was asked for ends the watch and sta
   put(S, '.studio/supervisor.json', { pid: next, status: 'stopped', stopReason: 'stopped by hand', lastLoop: iso(NOW + 9 * HOUR) });
   const stop = await W.watchTick(S, state, { now: NOW + 8 * HOUR + 3 * MIN, deps });
   return [slept.act === 'wait' && aliveAfter && woke.act === 'ok' && died.act === 'restart' && next !== pid && stop.act === 'end' && stop.over && state.child.pid === next, { slept, woke, died, stop, pid, next }];
+});
+if (process.platform === 'darwin') console.log('SKIP PB12-WATCH-UNREAPED: a process nobody collected is read from /proc, which this system has not');
+else await check('PB12-WATCH-UNREAPED', 'a supervisor that ended counts as ended at once, also while its number is still taken because nobody collected it', async () => {
+  const { S, W, deps, state } = await watched();
+  const { pid } = state.child; silent(S, pid, { lastLoop: iso(NOW) });
+  process.kill(pid, 'SIGKILL');
+  // Blocking on purpose: this process is the parent, and collects the child only when its event loop turns.
+  for (const end = Date.now() + 10000; running(pid) && Date.now() < end;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  let taken = true; try { process.kill(pid, 0); } catch { taken = false; }
+  const r = await W.watchTick(S, state, { now: NOW + MIN, deps });
+  return [(taken || process.platform !== 'linux') && r.act === 'restart' && state.child.pid !== pid && state.restarts.length === 1, { taken, r, pid, next: state.child.pid }];
 });
 await check('PB12-WATCH-POLICY', 'where the owner keeps a new start for themselves (game.json "owner"), a silent supervisor is a question: it is neither ended nor started', async () => {
   const { S, W, A, deps, state } = await watched({ game: { autonomy: { decisions: { 'restart-own-process': 'owner' } } } });
