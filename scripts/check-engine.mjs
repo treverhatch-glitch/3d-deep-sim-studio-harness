@@ -13,16 +13,27 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, emitEvent } from '../harness/event.mjs';
 import { readTrack, ENGINES, engineBin, engineCommand, logEngine } from '../harness/engine.mjs';
 import { parseCheck, formatBroken } from '../harness/gdscript-parse.mjs';
+import { readJson } from '../harness/fsafe.mjs';
 import { onPath } from '../harness/helpers.mjs';
 import { liveEditorDrift, unityStaticStage } from '../harness/unity-craft.mjs';
 import { projectVersion } from '../harness/unity.mjs';
+import { runLimitedSync } from '../harness/run-limited.mjs';
+import { GATE_LIMIT_MIN } from '../harness/unity-run.mjs';
 
 const t = readTrack();
 if (!t) {
+  // A Unity game with no track would pass this gate for good, with nothing ever run.
+  const g = readJson(path.join(REPO_ROOT, 'studio', 'game.json'), {}) || {};
+  const landed = Object.keys(g.engines || {}).filter((x) => g.engines[x]?.land);
+  const asked = [g.native, ...landed].find((x) => Object.hasOwn(ENGINES, String(x)));
+  if (asked) {
+    console.error(`[engine] FAIL studio/game.json says this is a ${ENGINES[asked].label} game, and it has no engine/<game>/engine.json: `
+      + `nothing would be checked. New game: npm run new-game <name> -- --engine ${asked}. A project you have: npm run engine -- link ${asked} <its folder>`);
+    process.exit(1);
+  }
   console.log('[engine] no engine track (npm run engine); nothing to check');
   process.exit(0);
 }
@@ -52,7 +63,10 @@ if (!found) {
   process.exit(1);
 }
 const start = Date.now();
-const r = spawnSync(cmd, { windowsHide: true, cwd: REPO_ROOT, shell: true, encoding: 'utf8', timeout: 20 * 60000, maxBuffer: 64 * 1024 * 1024 });
+// Longer than every limit inside the gate, and the whole tree ends with it: a limit that fires first here would call a
+// slow first import a failure and leave its editor holding the project.
+const minutes = t.engine === 'unity' ? GATE_LIMIT_MIN : 20;
+const r = runLimitedSync(cmd, { timeoutMs: minutes * 60000, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 const out = `${r.stdout || ''}${r.stderr || ''}`;
 fs.mkdirSync(path.join(REPO_ROOT, 'qa', 'reports'), { recursive: true });
 const logFile = path.join('qa', 'reports', `engine_${Date.now()}.log`);

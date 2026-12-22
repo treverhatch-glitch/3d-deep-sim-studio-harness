@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+/**
+ * qa/verify-land.mjs — a new Unity game (npm run new-game -- --engine unity) and the land script it gets (harness/land.mjs),
+ * in a studio copied to a temp folder. git, the harness and .NET (when it is installed) are real; the Unity editor is a
+ * stand-in (qa/fixtures/land-editor.mjs), so this proves what the land does with an editor's answers and not the editor.
+ * Every check that a stage guards plants the failure that stage exists for, and asks that the target branch did not move.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { cleanEnv, onPath } from '../harness/helpers.mjs';
+import { declaredValidators } from '../harness/unity-validator-batch.mjs';
+
+const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const T = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'verify-land-')));
+const S = path.join(T, 'studio');
+const G = path.join(S, 'engine', 'moth-run');
+const LOG = path.join(T, 'editor.log');
+const DOTNET = Boolean(onPath(process.env.STUDIO_DOTNET || 'dotnet'));
+let passed = 0; let total = 0;
+const ok = (name, good, seen = '') => {
+  total += 1; if (good) passed += 1;
+  console.log(good ? `PASS ${name}` : `FAIL ${name} -> ${(typeof seen === 'string' ? seen : JSON.stringify(seen)).slice(-1500)}`);
+};
+const write = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
+const ID = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+const base = Object.fromEntries(Object.entries(cleanEnv()).filter(([k]) => !/^(STUDIO_(?!DOTNET)|AGENT_|CLAUDE)/.test(k)));
+const env = { ...base, ...ID, STUDIO_MACHINE_SCAN: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_RAM_FLOOR_GB: '0',
+  STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_TEST_LIVE_MEM: JSON.stringify({ freeGb: 64, commitUsedGb: 10, commitLimitGb: 128 }), STUDIO_HEAVY_POLL_MS: '100',
+  AGENT_EVENTS_FILE: path.join(S, '.studio', 'events.jsonl'), FAKE_EDITOR_LOG: LOG, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' };
+const sh = (cwd, cmd, args, more = {}) => {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 10 * 60000, maxBuffer: 64 * 1024 * 1024, env: { ...env, ...more } });
+  return { code: r.status, text: `${r.stdout || ''}${r.stderr || ''}${r.error?.message || ''}` };
+};
+const git = (...a) => { const r = sh(G, 'git', ['-c', 'commit.gpgsign=false', ...a]); if (r.code) throw new Error(`git ${a[0]}: ${r.text}`); return r.text.trim(); };
+const tip = (b = 'main') => git('rev-parse', b);
+
+/** A lane: a branch off main with these files changed, made without touching the checkout main is open in. */
+function lane(name, files) {
+  const dir = path.join(T, 'lanes', name);
+  git('worktree', 'add', '-q', '-b', name, dir, 'main');
+  for (const [f, text] of Object.entries(files)) write(path.join(dir, f), text);
+  for (const a of [['add', '-A'], ['commit', '-qm', name]]) { const r = sh(dir, 'git', a); if (r.code) throw new Error(r.text); }
+  git('worktree', 'remove', '--force', dir);
+  return name;
+}
+
+/** Runs the land; { code, text, report, starts } with starts the editor starts it made. */
+function land(branches, { editor = {}, ...more } = {}) {
+  fs.rmSync(LOG, { force: true });
+  const file = path.join(T, 'result.json');
+  fs.rmSync(file, { force: true });
+  const r = sh(G, process.execPath, [path.join(S, 'harness', 'land.mjs'), 'unity', ...branches],
+    { STUDIO_LAND_RESULT: file, FAKE_EDITOR: JSON.stringify({ ids: IDS, ...editor }), ...more });
+  return { ...r, report: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null,
+    starts: fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [] };
+}
+
+const note = (n) => ({ [`Assets/Game/${n}.txt`]: n, [`Assets/Game/${n}.txt.meta`]: `fileFormatVersion: 2\nguid: ${Buffer.from(n.padEnd(16, '0')).toString('hex').slice(0, 32)}\n` });
+let IDS = [];
+
+function newGame() {
+  const notNeeded = (f) => !/([\\/]qa[\\/](selftest|verify-)[^\\/]*|[\\/](node_modules|bin|obj))$/.test(f);
+  for (const d of ['harness', 'scripts', '.claude', 'studio', 'cartridges', 'engine', 'qa', 'docs', 'package.json', 'AGENTS.md', 'AGENTS.lite.md', '.gitignore']) {
+    fs.cpSync(path.join(HERE, d), path.join(S, d), { recursive: true, filter: notNeeded });
+  }
+  fs.rmSync(path.join(S, 'studio', 'game.json'), { force: true });
+  const none = sh(S, process.execPath, ['scripts/check-engine.mjs']);
+  const made = sh(S, process.execPath, ['scripts/new-game.mjs', 'moth-run', '--engine', 'unity']);
+  ok('a Unity game is made', made.code === 0 && none.code === 0, made.text);
+  if (made.code !== 0) return false;
+  const game = JSON.parse(fs.readFileSync(path.join(S, 'studio', 'game.json'), 'utf8'));
+  ok('it is C# only: no cartridge, no JavaScript sim, one track', !game.cartridge && game.game === 'moth-run' && game.native === 'unity'
+    && !fs.existsSync(path.join(S, 'cartridges', 'moth-run')) && JSON.parse(fs.readFileSync(path.join(G, 'engine.json'), 'utf8')).engine === 'unity', game);
+  ok('its project is a clean repository of its own that the studio ignores', git('status', '--porcelain') === '' && git('branch', '--show-current') === 'main'
+    && fs.readFileSync(path.join(S, '.gitignore'), 'utf8').includes('/engine/moth-run/'));
+  const id = /productGUID: (\w+)[\s\S]*productName: (.*)/.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectSettings.asset'), 'utf8'));
+  ok('it has a product name and id of its own', id && !/^0+$/.test(id[1]) && id[2].trim() === 'Moth Run', id);
+  const metas = sh(S, process.execPath, ['harness/unity-meta.mjs', 'engine/moth-run', '--check']);
+  ok('every asset has its .meta', metas.code === 0, metas.text);
+  const again = sh(S, process.execPath, ['scripts/new-game.mjs', 'moth-run', '--engine', 'unity']);
+  ok('a second game of that name is refused and the first is left alone', again.code === 1 && /already exists/.test(again.text) && git('status', '--porcelain') === '', again.text);
+  const track = path.join(G, 'engine.json');
+  fs.renameSync(track, `${track}.away`);
+  const lost = sh(S, process.execPath, ['scripts/check-engine.mjs']);
+  fs.renameSync(`${track}.away`, track);
+  ok('a Unity game with no track fails engine:gate, and says how to get one', lost.code === 1 && /has no engine\/<game>\/engine\.json/.test(lost.text), lost.text);
+  if (DOTNET) {
+    const gates = ['golden', 'playtest', 'soak'].map((id) => sh(S, process.execPath, ['harness/sim-gates.mjs', id, 'engine/moth-run']));
+    ok('golden, playtest and soak play its C# sim', gates.every((r) => r.code === 0 && /game\(s\) of the C# sim/.test(r.text)), gates.map((r) => r.text));
+  } else {
+    const r = sh(S, process.execPath, ['harness/sim-gates.mjs', 'golden', 'engine/moth-run']);
+    ok('without .NET its rules checks fail and say what to install', r.code === 1 && /install \.NET 8/.test(r.text), r.text);
+  }
+  return true;
+}
+
+function lands() {
+  const before = tip();
+  const r = land([lane('lane-a', note('a')), lane('lane-b', note('b'))]);
+  const kinds = r.starts.map((s) => s.kind).join();
+  ok('two green lanes land in one run, and the checkout that has main open follows', r.code === 0 && tip() !== before
+    && git('ls-files', 'Assets/Game').includes('a.txt') && fs.existsSync(path.join(G, 'Assets', 'Game', 'b.txt')) && git('status', '--porcelain') === '', r.text);
+  ok('the validators, Edit Mode and Play Mode ran, in that order, on the commit that landed', kinds === 'validators,EditMode,PlayMode'
+    && r.starts.every((s) => s.commit === tip()) && r.report.commit === tip(), r.starts);
+  const st = r.report.stages;
+  ok('each stage is in the report with its seconds and counts', ['static', 'sim', 'validators', 'edit', 'play', 'land'].every((k) => st[k] && Number.isInteger(st[k].seconds))
+    && st.validators.total === IDS.length && st.sim.status === (DOTNET ? 'pass' : 'skip'), st);
+  ok('the land keeps its Library for the next run', fs.existsSync(path.join(S, '.studio', 'land', 'unity', 'Library', 'warm.txt')));
+}
+
+/** Each stage's own failure: [what, the lane's files, the editor's answers, the stage that must be red, words it must say]. */
+/** The .NET stage takes ten seconds and is proven above and by the planted rule: the train's own hint leaves it out. */
+const FAST = { STUDIO_RULES_GREEN: '1' };
+const SYNTAX = 'using System;\npublic static class Broken { public static int X() { return 1; }\n';
+const PLANTED = [
+  ['a C# file that does not parse', { 'Assets/Game/Broken.cs': SYNTAX, 'Assets/Game/Broken.cs.meta': 'fileFormatVersion: 2\nguid: 0123456789abcdef0123456789abcde1\n' }, {}, 'static', /Broken\.cs/],
+  ['an asset with no .meta', { 'Assets/Game/lost.txt': 'x' }, {}, 'static', /lost\.txt/],
+  ['a compile error', note('c'), { compile: "Assets/Game/GameDriver.cs(3,9): error CS0246: The type 'Nope' could not be found" }, 'validators', /CS0246/],
+  ['a scene the C# validators refuse', note('d'), { validators: { 'missing-scripts': ['Main.unity: Player has a missing script'] } }, 'validators', /missing script/],
+  ['a red Edit Mode test', note('e'), { tests: { EditMode: { 'Game.Tests.Pays': false, 'Game.Tests.Works': true } } }, 'edit', /Game\.Tests\.Pays/],
+  ['an Edit Mode run with no test in it', note('f'), { empty: 'EditMode' }, 'edit', /0 tests|no test/i],
+  ['a red Play Mode test', note('g'), { tests: { PlayMode: { 'Game.Tests.Boots': false } } }, 'play', /Game\.Tests\.Boots/],
+];
+
+function planted() {
+  PLANTED.forEach(([what, files, editor, stage, words], i) => {
+    const before = tip();
+    const r = land([lane(`red-${i}`, files)], { editor, ...FAST });
+    ok(`${what}: red at "${stage}", nothing lands`, r.code === 1 && r.report?.stages?.[stage]?.status === 'red' && words.test(r.text) && tip() === before, r.text);
+  });
+  if (!DOTNET) return;
+  const sim = fs.readFileSync(path.join(G, 'Assets', 'Sim', 'Sim.cs'), 'utf8');
+  const before = tip();
+  const r = land([lane('red-rule', { 'Assets/Sim/Sim.cs': sim.replace('state.Credits -= cost;', 'state.Credits -= 0;') })]);
+  ok('a rule change nobody recorded: red at "sim" before any editor starts', sim.includes('state.Credits -= cost;') && r.code === 1
+    && r.report.stages.sim.status === 'red' && !r.starts.length && tip() === before, r.text);
+}
+
+function cannot() {
+  const before = tip();
+  const silent = land([lane('silent', note('h'))], { editor: { silent: true }, ...FAST });
+  ok('validators that gave no answer stop the land: an error, not a pass and not somebody\'s red', silent.code === 4 && /did not run/.test(silent.text)
+    && silent.report.stages.validators.status === 'error' && !silent.starts.some((s) => s.kind === 'EditMode') && tip() === before, silent.text);
+  const clash = land([lane('clash-1', { 'README.md': 'one\n' }), lane('clash-2', { 'README.md': 'two\n' })]);
+  ok('a conflict is exit 2, names the file and starts no editor', clash.code === 2 && /README\.md/.test(clash.text) && !clash.starts.length && tip() === before, clash.text);
+  const moved = land(['silent'], { editor: { move: G }, ...FAST });
+  ok('a target that moved meanwhile is not overwritten', moved.code === 4 && /moved while/.test(moved.text) && git('log', '-1', '--format=%s') === 'somebody else', moved.text);
+  ok('a branch name that is an option or a path trick is refused', land(['--force']).code === 4 && land(['../x']).code === 4);
+}
+
+function hints() {
+  const before = tip();
+  const probe = land([], { STUDIO_LAND_PROBE: '1', ...FAST });
+  ok('a probe runs the stages on the target and lands nothing', probe.code === 0 && probe.starts.length === 3 && tip() === before, probe.text);
+  const compile = land(['silent'], { STUDIO_LAND_ONLY: 'compile' });
+  ok('compile only: one editor start, nothing lands', compile.code === 0 && compile.starts.map((s) => s.kind).join() === 'validators' && tip() === before, compile.text);
+  const focus = land(['silent'], { ...FAST, STUDIO_LAND_PROBE: '1', STUDIO_PLAY_MODE: 'focus', STUDIO_PLAY_FILTER: 'Game.Tests.Boots', STUDIO_UNITY_EDITMODE_ARGS: 'SKIP' });
+  ok('the train\'s choice of tests reaches the editor', focus.starts.map((s) => `${s.kind}:${s.filter}`).join() === 'validators:,PlayMode:Game.Tests.Boots', focus.starts);
+  ok('it says which hints it reads', /\[land-contract\] honours v1: STUDIO_HEAVY_HELD, STUDIO_LAND_ONLY/.test(probe.text), probe.text.slice(0, 400));
+  const wired = sh(S, process.execPath, ['harness/unity-gate.mjs', '--branch', 'silent', '--json'], { FAKE_EDITOR: JSON.stringify({ ids: IDS }) });
+  ok('the land command new-game wrote works as it is, through the harness\'s own gate', wired.code === 0 && tip() !== before && /"status":\s*"pass"/.test(wired.text), wired.text);
+}
+
+/** The lane check of a game whose land script is its own: the validators run on the lane merged onto the target all the same. */
+function ownLandScript() {
+  const file = path.join(S, 'studio', 'game.json');
+  const was = fs.readFileSync(file, 'utf8');
+  const before = tip();
+  const ask = (editor, more = {}) => {
+    fs.rmSync(LOG, { force: true });
+    const code = `import { unity } from './harness/pipelines/unity-validation/adapters/unity.mjs';
+      try { console.log(JSON.stringify(unity.editorValidators({ root: process.cwd(), repo: ${JSON.stringify(G)}, head: 'own', paths: ['Assets/Game/z.txt'] }, '')));
+      } catch (e) { console.log(JSON.stringify({ threw: e.message })); }`;
+    const r = sh(S, process.execPath, ['--input-type=module', '-e', code], { FAKE_EDITOR: JSON.stringify({ ids: IDS, ...editor }), ...more });
+    const starts = fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+    try { return { ...JSON.parse(r.text.trim().split('\n').pop()), starts }; } catch { return { text: r.text, starts }; }
+  };
+  lane('own', note('z'));
+  const here = ask({});
+  ok('with harness/land.mjs the lane check leaves the validators to the land and says so', /land\.mjs/.test(here.judgedBy) && !here.starts.length, here);
+  const game = JSON.parse(was);
+  Object.assign(game.engines.unity, { land: 'pwsh own.ps1 {branch}', landMany: undefined });
+  fs.writeFileSync(file, JSON.stringify(game));
+  const good = ask({});
+  const at = good.starts[0]?.commit;
+  ok('with a land script of the game\'s own they run in the lane check, on the lane merged onto the target', good.problems?.length === 0 && good.starts.length === 1
+    && at !== before && at !== tip('own') && sh(G, 'git', ['merge-base', '--is-ancestor', 'own', at]).code === 0 && tip() === before, good);
+  const bad = ask({ validators: { 'missing-scripts': ['Assets/Game/z.txt: Player has a missing script'] } });
+  ok('and what they refuse holds the lane', /missing script/.test(bad.problems?.join()), bad);
+  ok('no answer from the editor is an error, not a pass', /gave no answer|wrote no report|no validator/.test(ask({ silent: true }).threw), ask({ silent: true }));
+  const none = ask({}, { STUDIO_UNITY: path.join(T, 'nothing-here') });
+  ok('no editor on this machine: said out loud, and no pass is claimed', /NOT RUN/.test(none.warnings?.join()), none);
+  fs.writeFileSync(file, was);
+}
+
+try {
+  if (newGame()) {
+    IDS = declaredValidators(G);
+    const editor = write(path.join(T, 'Hub', /m_EditorVersion: (\S+)/.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectVersion.txt'), 'utf8'))[1], 'Editor', 'unity.mjs'),
+      fs.readFileSync(path.join(HERE, 'qa', 'fixtures', 'land-editor.mjs'), 'utf8'));
+    env.STUDIO_UNITY = editor;
+    lands(); planted(); cannot(); hints(); ownLandScript();
+  }
+} catch (e) { ok('the suite ran to its end', false, e.stack); } finally { fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+console.log(`LAND verify summary: ${passed}/${total} PASS`);
+process.exitCode = passed === total ? 0 : 1;

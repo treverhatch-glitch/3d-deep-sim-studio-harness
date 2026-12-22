@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+/**
+ * harness/land.mjs — the land script every Unity game gets: it merges the lanes in a worktree of its own, proves the merged
+ * commit, and only then moves the target branch. A game writes none of its own; engines.unity.land names this file.
+ *   node harness/land.mjs unity <branch> [<branch> ...]     cwd: the studio
+ * Stages, in order, each on the merged commit: merge, static (text checks), sim (.NET), validators (the scripts compile
+ * and the C# validators run), edit, play, build (engines.unity.landBuild: "windows" or "web"; unset: none), land.
+ * Exit: 0 landed (or a probe is green), 1 red, 2 a merge conflict, 3 the machine is busy, 4 it could not run.
+ * The worktree, .studio/land/<engine>, is kept: its Library makes the next land start warm.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { readJson } from './fsafe.mjs';
+import { git, slash } from './helpers.mjs';
+import { contractLine } from './land-contract.mjs';
+import { STAGES } from './land-stages.mjs';
+import { pidAlive } from './proc-identity.mjs';
+import { runValidatorBatchSync } from './unity-validator-batch.mjs';
+import { mainRoot } from './worktree.mjs';
+
+export const HONOURS = Object.freeze(['STUDIO_HEAVY_HELD', 'STUDIO_LAND_ONLY', 'STUDIO_LAND_PROBE', 'STUDIO_LAND_RESULT',
+  'STUDIO_PLAY_FILTER',
+  'STUDIO_PLAY_MODE', 'STUDIO_QUARANTINE', 'STUDIO_RULES_GREEN', 'STUDIO_UNITY_EDITMODE_ARGS', 'STUDIO_UNITY_PLAYMODE_ARGS',
+  'STUDIO_UNITY_QUARANTINE_FILTER']);
+const WHO = ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local', '-c', 'merge.ff=true', '-c', 'core.longpaths=true'];
+const EXIT = Object.freeze({ landed: 0, red: 1, conflict: 2, refused: 3, error: 4 });
+const SAID = Object.freeze({ red: 'RED', conflict: 'CONFLICT', refused: 'REFUSED', error: 'ERROR' });
+class Stop extends Error { constructor(kind, why) { super(why); this.kind = kind; } }
+
+const out = (r) => String(r.stdout || '').trim();
+const saidBy = (r, lines = 1) => String(r.stderr || r.stdout || '').trim().split('\n').slice(0, lines).join(' ');
+const must = (dir, ...args) => {
+  const r = git(dir, ...args);
+  if (r.status !== 0) throw new Stop('error',
+    `git ${args.filter((a) => !/^-c$|=/.test(a))[0]}: ${saidBy(r)}`);
+  return out(r);
+};
+
+/** Where the project is: { repo, project } (project relative to the repo's top, '' when it is the top). */
+export function projectAt(root, engine, cfg) {
+  const named = readJson(path.join(root, 'studio', 'game.json'), {}) || {};
+  const game = named.game || named.cartridge || '';
+  const folder = [cfg.folder, cfg.cwd, game && `engine/${game}`].filter((d) => typeof d === 'string' && d.trim())
+    .map((d) => path.resolve(root, d)).find((d) => fs.existsSync(path.join(d, 'ProjectSettings', 'ProjectVersion.txt')));
+  if (!folder) throw new Stop('error',
+    `no Unity project: set engines.${engine}.folder in studio/game.json (looked in engine/${game || '<game>'})`);
+  const repo = must(folder, 'rev-parse', '--show-toplevel');
+  return { repo, project: slash(path.relative(fs.realpathSync(repo), fs.realpathSync(folder))) };
+}
+
+/** The land's own worktree, at `commit`, with nothing left of an earlier run but the folders Unity keeps for speed. */
+function gateTree(root, engine, repo, commit) {
+  const dir = path.join(root, '.studio', 'land', engine);
+  if (!fs.existsSync(path.join(dir, '.git'))) {
+    git(repo, 'worktree', 'prune');
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    must(repo, '-c', 'core.longpaths=true', 'worktree', 'add', '--detach', '--force', dir, commit);
+  }
+  git(dir, 'merge', '--abort');
+  must(dir, 'checkout', '-q', '-f', '--detach', commit);
+  must(dir, 'reset', '-q', '--hard', commit);
+  must(dir, 'clean', '-fdq', '-e', 'Library', '-e', 'UserSettings', '-e', 'Build');
+  return dir;
+}
+
+function mergeAll(dir, branches) {
+  for (const b of branches) {
+    const r = git(dir, ...WHO, 'merge', '--no-ff', '--no-edit', '-m', `land ${b}`, /^[0-9a-f]{40}$/.test(b) ? b : `refs/heads/${b}`);
+    if (r.status === 0) continue;
+    const files = out(git(dir, 'diff', '--name-only', '--diff-filter=U')).split('\n').filter(Boolean);
+    git(dir, 'merge', '--abort');
+    if (files.length) throw new Stop('conflict', `${b} conflicts in ${files.slice(0, 8).join(', ')}`);
+    throw new Stop('error', `${b} could not be merged: ${saidBy(r)}`);
+  }
+}
+
+/** Moves the target from `from` to `to`, also in a checkout that has it open. Someone else's move in between is refused. */
+function advance(repo, target, from, to) {
+  if (must(repo, 'rev-parse', `refs/heads/${target}`) !== from) throw new Stop('error', `${target} moved while this land ran: land again`);
+  const trees = out(git(repo, 'worktree', 'list', '--porcelain')).split('\n\n');
+  const open = trees.find((t) => t.split('\n').includes(`branch refs/heads/${target}`));
+  if (!open) { must(repo, 'update-ref', `refs/heads/${target}`, to, from); return; }
+  const dir = open.split('\n')[0].replace(/^worktree /, '');
+  const r = git(dir, ...WHO, 'merge', '--ff-only', '-q', to);
+  if (r.status !== 0) {
+    throw new Stop('error', `${target} is checked out in ${dir} and could not move there: ${saidBy(r, 3)}`);
+  }
+}
+
+/** Does this studio's land command run this file? Then the land runs the C# validators, on the commit that lands. */
+export const landsHere = (cfg) => /harness[/\\]land\.mjs/.test(`${cfg?.land || ''} ${cfg?.landMany || ''}`);
+
+/** One land at a time a studio: two would share the worktree and its editor lock. */
+function locked(root, engine, fn) {
+  const file = path.join(root, '.studio', 'land', `${engine}.lock`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const holder = Number(fs.existsSync(file) && fs.readFileSync(file, 'utf8'));
+  if (holder && holder !== process.pid && pidAlive(holder)) throw new Stop('refused', `another land runs (pid ${holder})`);
+  fs.writeFileSync(file, String(process.pid));
+  try { return fn(); } finally { fs.rmSync(file, { force: true }); }
+}
+
+/** The stages this run is for, from the train's hints. */
+export function stagesFor({ only = '', probe = false, build = '' } = {}) {
+  if (only === 'compile') return ['static', 'validators'];
+  if (only === 'post-land') return build ? ['build'] : ['play'];
+  const all = ['static', 'sim', 'validators', 'edit', 'play'];
+  return build && !probe && only !== 'pre-land' ? [...all, 'build'] : all;
+}
+
+function settingsOf(root, engine) {
+  const cfg = readJson(path.join(root, 'studio', 'game.json'), {})?.engines?.[engine] || {};
+  if (!cfg.target) throw new Stop('error', `engines.${engine}.target is not set in studio/game.json: the branch to land on`);
+  return cfg;
+}
+
+function run({ root, engine, branches, env, log, stages }) {
+  const cfg = settingsOf(root, engine);
+  const only = env.STUDIO_LAND_ONLY || '';
+  const probe = env.STUDIO_LAND_PROBE === '1' || only === 'post-land';
+  const { repo, project } = projectAt(root, engine, cfg);
+  const tip = must(repo, 'rev-parse', '--verify', `refs/heads/${cfg.target}^{commit}`);
+  const dir = gateTree(root, engine, repo, tip);
+  const report = { stages: {}, failures: [], target: cfg.target, base: tip };
+  const stage = (name, fn) => {
+    const t0 = Date.now();
+    let r;
+    try { r = fn(); } catch (e) { if (e instanceof Stop) throw e; r = { ok: false, why: `${name} crashed: ${e.message}` }; }
+    const seconds = Math.round((Date.now() - t0) / 1000);
+    const status = r.skipped ? 'skip' : r.ok ? 'pass' : r.kind || 'red';
+    report.stages[name] = { status, seconds, ...(r.total ? { total: r.total } : {}), ...(r.output ? { output: r.output } : {}),
+      ...(r.why ? { why: r.why } : {}) };
+    log(`[land-stage] ${name} ${status} ${seconds}`);
+    if (r.why) log(`[land] ${name}: ${r.why}`);
+    if (!r.ok && !r.skipped) { report.failures.push(...(r.failures || [])); throw new Stop(r.kind || 'red', `${name}: ${r.why || 'red'}`); }
+  };
+  try {
+    if (!probe) mergeAll(dir, branches);
+    const head = must(dir, 'rev-parse', 'HEAD');
+    report.commit = head;
+    const at = { root, engine, cfg, env, log, dir: path.join(dir, project), quarantine: env.STUDIO_UNITY_QUARANTINE_FILTER || '' };
+    for (const name of stagesFor({ only, probe, build: cfg.landBuild || '' })) stage(name, () => stages[name](at));
+    if (only === 'post-land') log('[post-land] green');
+    if (probe || only === 'compile') return report;
+    const wrote = must(dir, 'status', '--porcelain', '--untracked-files=no');
+    if (wrote) log(`[land] note: the editor changed tracked files; the commit that was tested lands as it is:\n${wrote}`);
+    advance(repo, cfg.target, tip, head);
+    report.stages.land = { status: 'pass', seconds: 0 };
+    log(`[land] ${cfg.target} is ${head.slice(0, 10)}: ${branches.join(', ')}`);
+    if (only === 'pre-land' && cfg.landBuild) log('[post-land] deferred build');
+    return report;
+  } catch (e) {
+    if (only === 'post-land') log('[post-land] red');
+    e.report = report;
+    throw e;
+  }
+}
+
+/**
+ * What the C# validators say of `commits` merged onto the target, in the land's worktree; nothing lands. For the lane checks
+ * of a game with a land script of its own (unity-validation's "editor" stage), whose script nobody can ask to run them.
+ * { ran, results, why, kind }: kind is "conflict", "refused" or "error" when they did not run.
+ */
+export function validateMerged({ root = mainRoot(), engine = 'unity', commits, env = process.env, batch = runValidatorBatchSync }) {
+  try {
+    return locked(root, engine, () => {
+      const cfg = settingsOf(root, engine);
+      const { repo, project } = projectAt(root, engine, cfg);
+      const dir = gateTree(root, engine, repo, must(repo, 'rev-parse', '--verify', `refs/heads/${cfg.target}^{commit}`));
+      mergeAll(dir, commits);
+      const r = batch({ dir: path.join(dir, project), root, engine, env });
+      return r.ran ? r : { ...r, kind: /did not start|busy/.test(r.why) ? 'refused' : 'error' };
+    });
+  } catch (e) {
+    if (!(e instanceof Stop)) throw e;
+    return { ran: false, results: [], why: e.message, kind: e.kind };
+  }
+}
+
+export function land({ root = mainRoot(), engine = 'unity', branches = [], env = process.env, log = console.log, stages = STAGES } = {}) {
+  log(contractLine(HONOURS));
+  let report = { stages: {}, failures: [] };
+  let result;
+  try {
+    const needs = env.STUDIO_LAND_PROBE !== '1' && env.STUDIO_LAND_ONLY !== 'post-land';
+    if (needs && !branches.length) throw new Stop('error', 'no branch to land');
+    const bad = branches.find((b) => !/^[A-Za-z0-9][\w./-]*$/.test(b) || b.includes('..'));
+    if (bad) throw new Stop('error', `"${bad}" is not a branch name`);
+    report = locked(root, engine, () => run({ root, engine, branches, env, log, stages }));
+    result = { code: EXIT.landed, why: '' };
+  } catch (e) {
+    if (!(e instanceof Stop)) throw e;
+    report = e.report || report;
+    result = { code: EXIT[e.kind], why: e.message };
+    log(`[land] ${SAID[e.kind]} ${e.message}`);
+  }
+  if (env.STUDIO_LAND_RESULT) {
+    fs.mkdirSync(path.dirname(path.resolve(env.STUDIO_LAND_RESULT)), { recursive: true });
+    fs.writeFileSync(env.STUDIO_LAND_RESULT, `${JSON.stringify({ ...report, ok: result.code === 0, why: result.why }, null, 1)}\n`);
+  }
+  return { ...result, report };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [engine, ...branches] = process.argv.slice(2);
+  if (engine !== 'unity') { console.error('Usage: node harness/land.mjs unity <branch> [<branch> ...]'); process.exitCode = 4; }
+  else process.exitCode = land({ engine, branches }).code;
+}

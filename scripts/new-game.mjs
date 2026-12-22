@@ -4,6 +4,8 @@
  *
  *   npm run new-game my-airport
  *
+ *   npm run new-game my-airport -- --engine unity     a Unity game: scripts/new-unity-game.mjs (also when the Bible says so)
+ *
  * Copies cartridges/_template to cartridges/<name>, plays it, and writes two real golden files:
  *   qa/golden/<name>-start-to-win.json   (the vertical slice: scenario, outcome, tick, SHA-256 and display hash)
  *   qa/golden/<name>-seed-1.json         (a plain 100-tick replay with no actions)
@@ -21,6 +23,13 @@ const name = process.argv[2];
 if (!name || !/^[a-z][a-z0-9-]{1,40}$/.test(name)) {
   console.error('Usage: npm run new-game <name>   (lowercase letters, digits and dashes, e.g. my-airport)');
   process.exit(1);
+}
+// A Unity game is C# from its first day: its own project, sim, gates and land script, and no cartridge.
+if (engineOf({ root }) === 'unity') {
+  const { newUnityGame } = await import('./new-unity-game.mjs');
+  const r = await newUnityGame({ root, name, keepActive: process.argv.includes('--keep-active') });
+  for (const line of r.lines) console[r.ok ? 'log' : 'error'](line);
+  process.exit(r.ok ? 0 : 1);
 }
 const src = path.join(root, 'cartridges', '_template');
 const dest = path.join(root, 'cartridges', name);

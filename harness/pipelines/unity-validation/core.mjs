@@ -12,7 +12,8 @@ import { definePipeline, runPipelineSync } from '../run.mjs';
 import { groupsStage, withOutputs } from '../outputs.mjs';
 import { unity } from './adapters/unity.mjs';
 
-const ADAPTERS = Object.freeze([unity]);
+/** Asked for when a lane is judged, not when this file loads: an adapter may be loading it. */
+const adapters = () => [unity];
 const SHOWN = 12;
 
 /** One stage: `check` gives { problems, warnings } for each project the lane touches. */
@@ -35,7 +36,7 @@ const pipeline = definePipeline({ domain: 'unity-validation', collect: true,
 
 /** o: { by, emit, checkOnly (a run by hand: no record, no event) }. */
 export function validateLane(lane, { by = 'train', emit, checkOnly = false } = {}) {
-  const found = ADAPTERS.map((adapter) => ({ adapter, ...adapter.projectsOf(lane) }));
+  const found = adapters().map((adapter) => ({ adapter, ...adapter.projectsOf(lane) }));
   const hit = found.find((x) => x.projects?.length);
   if (found.some((x) => x.error)) return { error: found.find((x) => x.error).error };
   if (!hit) return { ok: true, skipped: found.map((x) => x.why).join('; ') };

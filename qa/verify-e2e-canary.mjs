@@ -3,7 +3,7 @@
  * qa/verify-e2e-canary.mjs — one task walked from kickoff to landed through the studio's own commands, and what each of
  * the seven pipelines of studio/pipelines.json left on the way. The other suites each prove a module; this one proves the
  * wiring between them. A game of each kind (2d, 2.5d, 3d) is made in a temp studio with intake, the Bible interview and
- * new-game; its engine project then gets its own repository, as an owner does; an agent session (a script: no model) does
+ * new-game, which gives its engine project a repository of its own; an agent session (a script: no model) does
  * the work; the engine train lands it with a stand-in land script and a stand-in player. No editor, dotnet or network.
  * The start gate is quiet when it lets a session in: its two pipelines are seen refusing the same start first, once each.
  *   node qa/verify-e2e-canary.mjs [--root <checkout>] [--kind 2d|2.5d|3d] [--keep] [--steps]     --root: another checkout
@@ -60,7 +60,7 @@ function machineEnv() {
 /** A temp studio with the code of ROOT and no game yet: { dir, repo, gate, builds, node, git, records, events, at, end }. */
 async function studioOf(kind) {
   const top = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-canary-')));
-  const [dir, repo, gate, builds] = ['studio', 'game', 'gate', 'builds'].map((n) => path.join(top, n));
+  const [dir, repo, gate, builds] = ['studio', 'studio/engine/canary', 'gate', 'builds'].map((n) => path.join(top, n));
   const at = (...rel) => path.join(dir, ...rel);
   const noTests = (f) => !/[\\/](selftest[^\\/]*|verify-[^\\/]*|fixtures|golden)$/.test(f);
   for (const rel of COPIED) if (fs.existsSync(path.join(ROOT, rel))) fs.cpSync(path.join(ROOT, rel), at(rel), { recursive: true });
@@ -109,18 +109,6 @@ async function must(s, args, more) {
   return r.text;
 }
 
-/** What an editor does the first time it opens the project: every folder and file under Assets gets its .meta. */
-function firstImport(dir, seed = { n: 1 }) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const file = path.join(dir, e.name);
-    if (!e.name.endsWith('.meta') && !e.name.startsWith('.') && !fs.existsSync(`${file}.meta`)) {
-      seed.n += 1;
-      fs.writeFileSync(`${file}.meta`, `fileFormatVersion: 2\nguid: ${guid(`ca11${seed.n}`)}\n${e.isDirectory() ? 'folderAsset: yes\n' : ''}`);
-    }
-    if (e.isDirectory()) firstImport(file, seed);
-  }
-}
-
 /** Kickoff: intake, the interview with the kind's dimension, the new game, a person's signature. */
 async function kickoff(s) {
   await must(s, ['harness/intake.mjs', '--answers', 'studio/templates/intake-example.json']);
@@ -130,18 +118,15 @@ async function kickoff(s) {
   await must(s, ['harness/bible.mjs', 'interview', '--sign', '--by', 'Robin']);
 }
 
-/** The owner's part: the engine project in a repository of its own, a land script, a rules command, a quarantined test. */
+/** The owner's part: a land branch, a land script and a rules command of the game's own, and a quarantined test. */
 async function ownRepo(s) {
-  fs.renameSync(s.at('engine', 'canary'), s.repo);
-  firstImport(path.join(s.repo, 'Assets'));
-  await s.git(s.repo, 'init', '-q', '-b', 'game/main');
-  await s.git(s.repo, 'add', '-A');
-  await s.git(s.repo, 'commit', '-qm', 'the scaffold, opened once');
+  await s.git(s.repo, 'branch', '-m', 'main', 'game/main');
   await s.git(s.repo, 'checkout', '-q', '-b', 'desk');
   await s.git(s.repo, 'worktree', 'add', '-q', s.gate, 'game/main');
   putPlayer(ROOT, path.join(s.builds, 'gate-1'));
   const script = (name) => `node "${fwd(s.at('.studio', 'canary', name))}"`;
   const game = readJson(s.at('studio', 'game.json'));
+  delete game.engines.unity.landMany;
   const now = new Date().toISOString();
   Object.assign(game.engines.unity, { land: `${script('land.mjs')} "${fwd(s.gate)}" {branch}`, target: 'game/main', cwd: fwd(s.repo),
     gateWorktree: fwd(s.gate), timeoutMin: 5, builds: { dir: fwd(s.builds) }, rules: { test: script('rules.mjs'), inputs: [], timeoutMin: 2 },

@@ -21,6 +21,7 @@ import { readTrack, engineCommand, logEngine } from '../harness/engine.mjs';
 export async function parity({ seeds = [1, 2, 3, 4, 5] } = {}) {
   const t = readTrack();
   if (!t) return { ok: true, skipped: 'no engine track (npm run engine)' };
+  if (!t.parity?.command) return { ok: true, skipped: `the ${t.label || t.engine} sim is the game's only one: there is no web version to compare it with` };
   // Until a porter changes the template's sim, comparing it with another game only repeats one known
   // failure in every builder's verify (test #3: 13 parity fails, all "still the template").
   const game = activeCartridge().name;

@@ -19,58 +19,11 @@ import { REPO_ROOT, actor, emitEvent } from './event.mjs';
 import { activeCartridge, activeGame, isTemplateCartridge } from './cartridge.mjs';
 import { flagOf, relPosix, doorV2 } from './helpers.mjs';
 import { writeJson } from './fsafe.mjs';
+import { ENGINES } from './engine-table.mjs';
+export { ENGINES };
 
 /** The studio's game (an adopted game, or else the cartridge): the engine track belongs to it. */
 const activeGameName = () => { try { return activeGame().name || activeCartridge().name; } catch { return activeCartridge().name; } };
-
-// Rig-time estimates (Godot is quick; Unreal is slow).
-export const ENGINES = {
-  godot: {
-    label: 'Godot 4',
-    cost: 'lowest (the baseline)',
-    why: 'Text scenes and GDScript that agents can read and diff, a free headless command line for tests and smoke runs, small installs. Agents can do everything without the editor; SendIt went from nothing to a playable game in about 3 hours. Best for stylised and mid-fidelity 3D.',
-    watch: 'Fewer ready-made high-end effects than Unreal.',
-    gate: '{bin} --headless --path {folder} --script res://tools/gate.gd',
-    parity: '{bin} --headless --path {folder} --script res://tools/parity.gd -- {seeds}',
-    // Real frames need a display: xvfb-run is added on a Linux server without one.
-    capture: '{bin} --path {folder} --rendering-driver opengl3 --write-movie {folder}/captures/frame.png --fixed-fps 30 --quit-after {frames}',
-    webExport: '{folder}/export/web',
-    bin: 'godot',
-    env: 'STUDIO_GODOT',
-    template: 'engine/_godot',
-  },
-  unity: {
-    label: 'Unity',
-    cost: 'about 1.5 to 2 times Godot',
-    why: 'C# is easy for agents and batch-mode tests work. 2.46.0: the sim is a pure C# assembly that .NET tests and compares with the web game without the editor or a licence (npm run engine:sim, npm run parity), so most changes never wait for Unity.',
-    watch: 'Scenes and prefabs are YAML with GUIDs that agents break easily (the template builds its scene in code); the editor gate needs an install and an active licence on each machine that runs it; check the licence and seat terms.',
-    // The editor's run: purity, version pin, Edit Mode and Play Mode tests with their NUnit results read (harness/unity.mjs).
-    gate: 'node harness/unity.mjs gate {folder}',
-    // Parity needs no editor: the same sim source, built with .NET (engine/_unity/tools/SimCli).
-    parity: 'dotnet run --project {folder}/tools/SimCli -- parity {seeds}',
-    capture: 'node harness/unity-capture.mjs --folder {folder} --out {folder}/captures',
-    // A Unity track builds a Windows .exe by default, with no browser export (the web version is the
-    // browser game). npm run engine -- link unity <repo> --build web turns the WebGL export back on.
-    webExport: null,
-    buildTarget: 'windows',
-    bin: 'unity',
-    env: 'STUDIO_UNITY',
-    template: 'engine/_unity', scaffold: 'scripts/scaffold-unity-systems.mjs',
-  },
-  unreal: {
-    label: 'Unreal 5',
-    cost: 'about 3 to 5 times Godot',
-    why: 'The best visuals.',
-    watch: 'Blueprints and .uasset files are binary (agents can\'t read or diff them), C++ builds take minutes, installs and projects are huge. SendIt\'s Unreal attempt made slow progress for about 7 hours. Pick it only when the visuals are the product.',
-    gate: '{bin} {folder}/{game}.uproject -ExecCmds="Automation RunTests Project" -unattended -nullrhi -testexit="Automation Test Queue Empty"',
-    parity: '{bin} {folder}/{game}.uproject -run=Parity -seeds={seeds} -unattended -nullrhi',
-    capture: null,
-    webExport: null,
-    bin: 'UnrealEditor-Cmd',
-    env: 'STUDIO_UNREAL',
-    template: null,
-  },
-};
 
 export const trackFile = (game) => path.join(REPO_ROOT, 'engine', game, 'engine.json');
 export function readTrack(game = activeGameName()) {
@@ -212,6 +165,16 @@ export async function linkEngine(engine, repo, { by = actor(), build = null, web
   return { ok: true, track };
 }
 
+/** The engine.json of a new track. compare: what parity checks against the web game; null for a game with no web version. */
+export function trackOf(engine, game, { gameId = null, by = actor(), compare = null } = {}) {
+  const e = ENGINES[engine];
+  const folder = `engine/${game}`;
+  const fill = (s) => (s ? s.replaceAll('{folder}', folder).replaceAll('{game}', game) : s);
+  return { engine, label: e.label, game, gameId, folder, track: `engine:${engine}`, gate: fill(e.gate),
+    ...(compare ? { parity: { command: fill(e.parity), compare } } : {}), capture: fill(e.capture), webExport: fill(e.webExport),
+    ...(e.buildTarget ? { buildTarget: e.buildTarget } : {}), started: new Date().toISOString(), by };
+}
+
 /** A yes: the folder, the track file, the department, the first tasks and the parity board. */
 export async function startEngine(engine, { by = actor() } = {}) {
   const e = ENGINES[engine];
@@ -219,14 +182,13 @@ export async function startEngine(engine, { by = actor() } = {}) {
   if (!e || !game || isTemplateCartridge(game)) return { ok: false, message: 'No engine or no game.' };
   if (readTrack(game)) return { ok: true, already: true, track: readTrack(game) };
   const folder = `engine/${game}`;
-  const fill = (s) => (s ? s.replaceAll('{folder}', folder).replaceAll('{game}', game) : s);
   let gameId = null;
   try {
     gameId = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'cartridges', game, 'cartridge.json'), 'utf8')).id || null;
   } catch { /* no ID yet */ }
   // The template game also compares its credits, which proves the RNG port is exact.
   const compare = game === 'example-sim' ? ['outcome', 'tick', 'resources.credits'] : ['outcome', 'tick'];
-  const track = { engine, label: e.label, game, gameId, folder, track: `engine:${engine}`, gate: fill(e.gate), parity: { command: fill(e.parity), compare }, capture: fill(e.capture), webExport: fill(e.webExport), ...(e.buildTarget ? { buildTarget: e.buildTarget } : {}), started: new Date().toISOString(), by };
+  const track = trackOf(engine, game, { gameId, by, compare });
   fs.mkdirSync(path.join(REPO_ROOT, folder), { recursive: true });
   // Start from the worked template: project, sim port, gate, parity, capture, a scene built in code.
   if (e.template && fs.existsSync(path.join(REPO_ROOT, e.template))) {
@@ -401,5 +363,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
   const t = readTrack();
   console.log(t ? `Engine track: ${t.label} in ${t.folder} since ${t.started.slice(0, 10)} (gate: ${t.gate})` : 'No engine track. The web version stays the design lab until Phase 1 is proven fun; then:');
-  for (const [id, e] of Object.entries(ENGINES)) console.log(`\n${id}${id === 'godot' ? ' (recommended)' : ''}: ${e.label}, usage ${e.cost}\n  ${e.why}\n  Watch: ${e.watch}`);
+  for (const [id, e] of Object.entries(ENGINES)) console.log(`\n${id} (${e.state}): ${e.label}, usage ${e.cost}\n  ${e.why}\n  Watch: ${e.watch}`);
 }

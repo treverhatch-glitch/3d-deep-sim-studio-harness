@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { writeMissingMetas } from '../../harness/unity-meta.mjs';
 
 const IDENT = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
 const write = (dir, rel, text) => {
@@ -58,6 +59,7 @@ function trainOf(root, tmp, task, files) {
   git('init', '-q', '-b', 'port/main'); git('add', '-A'); git('commit', '-qm', 'start');
   git('checkout', '-q', '-b', 'feat/lane');
   for (const [rel, text] of Object.entries(files)) write(repo, rel, text);
+  writeMissingMetas(repo); // as an editor does: only the planted fault is left to refuse
   git('add', '-A'); git('commit', '-qm', 'lane work');
   const head = git('rev-parse', 'HEAD');
   git('checkout', '-q', 'port/main');

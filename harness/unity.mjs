@@ -27,6 +27,7 @@ export { assertSafeUnityArgs, buildUnityBatchArgs };
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs'; import { acceleratorEndpoint } from './unity-accelerator.mjs';
 import { stripCs } from './cs-strip.mjs';
+import { testCases, caseName } from './nunit.mjs'; import { LIMIT_MIN, editorMatch, firstErrors, runEditor } from './unity-run.mjs';
 export { stripCs };
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './unity-graphics.mjs';
 export { GRAPHICS_CATEGORIES, graphicsCategory, headlessCategory, mergeSplitHalves, graphicsSplitHint, judgeFailures } from './unity-graphics.mjs';
@@ -99,12 +100,8 @@ export function parseNUnit(xml) {
   if (!run) return null;
   const attr = (s, k) => (s.match(new RegExp(`\\b${k}="([^"]*)"`)) || [])[1];
   const num = (k) => Number(attr(run[1], k) || 0);
-  const failures = [];
-  for (const m of String(xml).matchAll(/<test-case\b([^>]*)>([\s\S]*?)<\/test-case>/g)) {
-    if (!/\bresult="Failed"/.test(m[1])) continue;
-    const msg = (m[2].match(/<message>\s*<!\[CDATA\[([\s\S]*?)\]\]>/) || [])[1] || '';
-    failures.push({ name: attr(m[1], 'fullname') || attr(m[1], 'name') || '?', message: msg.trim().split('\n')[0].slice(0, 300) });
-  }
+  const failures = testCases(xml).filter((c) => c.result === 'Failed')
+    .map((c) => ({ name: caseName(c) || '?', message: c.message.split('\n')[0].slice(0, 300) }));
   return { total: num('total') || num('testcasecount'), passed: num('passed'), failed: num('failed'), skipped: num('skipped') + num('inconclusive'), result: attr(run[1], 'result') || '', failures };
 }
 
@@ -160,9 +157,10 @@ export function runUnityTests(dir, platform, { controlsOut = null, extraArgs = [
   let startedAt = null;
   const args = (file) => buildUnityBatchArgs({ projectPath: dir, platform, resultsFile: file, graphics, category, extraArgs });
   // STUDIO_HEAVY_HELD (set while held) reaches the editor's own children.
-  const h = underHeavy(`unity ${platform} tests (${rel(dir) || '.'})`, () => { startedAt = Date.now(); return spawnSync(unityBin(), args(resultsFile), { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, ...(controlsOut ? { STUDIO_CONTROLS_OUT: controlsOut } : {}) }, timeout: 30 * 60000, maxBuffer: 256 * 1024 * 1024 }); }, heavyOpts);
+  const h = underHeavy(`unity ${platform} tests (${rel(dir) || '.'})`, () => { startedAt = Date.now(); return runEditor(dir, args(resultsFile), { cwd: REPO_ROOT, env: { ...process.env, ...(controlsOut ? { STUDIO_CONTROLS_OUT: controlsOut } : {}) }, timeoutMin: LIMIT_MIN.tests }); }, heavyOpts);
   if (h.busy) return { ok: false, busy: true, platform, results: null, problems: [`${platform}: did not run: ${h.busy}`], log: '', notRun: { kind: h.floor ? 'ram-floor' : 'busy', text: `${platform}: ${h.busy}` } };
   const r = h.value;
+  if (r.refused) return { ok: false, platform, results: null, problems: [`${platform}: ${r.refused}`], log: r.stderr };
   return { ...judgeRun(platform, resultsFile, `${r.stdout || ''}${r.stderr || ''}`, r.status, { startedAt, allowEmpty, signal: r.signal || (r.error?.code === 'ETIMEDOUT' ? 'timeout' : null), spawnError: r.error || null }), resultsFile: rel(resultsFile) };
 }
 
@@ -185,7 +183,7 @@ export function judgeRun(platform, resultsFile, log, status, { unhandled: countU
   const problems = [];
   const proof = [];
   const add = (kind, text, shown = text) => { proof.push({ kind, text: `${platform}: ${text}` }); if (shown) problems.push(shown); };
-  const sigs = logSignatures(log, 'unity');
+  const sigs = logSignatures(log, 'unity', { results: parseNUnit(read(resultsFile)), status });
   if (sigs.some((x) => x.kind === 'licence')) add('licence', sigs.find((x) => x.kind === 'licence').text, 'the editor has no active licence on this machine (activate one in Unity Hub; CI needs the UNITY_LICENSE secret)');
   let noFile = false;
   const fresh = startedAt ? freshFile(resultsFile, startedAt) : { ok: true };
@@ -243,7 +241,7 @@ export function build(dir, target = 'windows', { out = null, release = false, en
   const h = underHeavy(`unity ${t[0]} build (${rel(dir) || '.'})`, () => {
     const seed = seedLibrary(dir, { mainRoot }); shareLibrary(dir, mainRoot, say);
     if (seed.status !== 'off' && seed.status !== 'skipped') say(cacheLine(seed, 'before the editor'));
-    const r = spawnSync(unityBin(), ['-batchmode', '-nographics', '-projectPath', dir, '-executeMethod', t[2] || `StudioBuild.${t[0]}`, '-out', dest, ...speed.args, '-logFile', '-', ...acc.args], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', timeout: 60 * 60000, maxBuffer: 256 * 1024 * 1024 });
+    const r = runEditor(dir, ['-batchmode', '-nographics', '-projectPath', dir, '-executeMethod', t[2] || `StudioBuild.${t[0]}`, '-out', dest, ...speed.args, '-logFile', '-', ...acc.args], { cwd: REPO_ROOT, timeoutMin: LIMIT_MIN.build });
     if (r.status === 0 && /\[build\] PASS/.test(`${r.stdout || ''}${r.stderr || ''}`)) {
       const saved = saveLibrary(dir, { mainRoot });
       if (saved.status !== 'off' && saved.status !== 'skipped') say(cacheLine(saved, 'after the passing build'));
@@ -252,11 +250,12 @@ export function build(dir, target = 'windows', { out = null, release = false, en
   }, heavyOpts);
   if (h.busy) return { ok: false, busy: true, target: t[0], out: rel(dest), accelerator: acc, problems: [`the ${t[0]} build did not start: ${h.busy}`] };
   const r = h.value;
+  if (r.refused) return { ok: false, target: t[0], out: rel(dest), accelerator: acc, problems: [r.refused] };
   const log = `${r.stdout || ''}${r.stderr || ''}`;
   const line = (log.match(/\[build\] (?:PASS|FAIL)[^\n]*/) || [])[0];
   const problems = [];
   if (/No valid Unity Editor license|License is not active/i.test(log)) problems.push('the editor has no active licence on this machine');
-  if (r.status !== 0 || !/\[build\] PASS/.test(log)) problems.push(`the ${t[0]} build failed (exit ${r.status})${line ? `: ${line}` : ''}${/error CS\d+/.test(log) ? `; compile errors: ${[...new Set(log.match(/[^\s]+\.cs\(\d+,\d+\): error CS\d+:[^\n]*/g) || [])].slice(0, 3).join(' | ')}` : ''}`);
+  if (r.status !== 0 || !/\[build\] PASS/.test(log)) problems.push(`the ${t[0]} build failed (exit ${r.status})${line ? `: ${line}` : ''}${/error CS\d+/.test(log) ? `; compile errors: ${firstErrors(log, 3).join(' | ')}` : ''}`);
   return { ok: problems.length === 0, target: t[0], out: rel(dest), problems, line, accelerator: acc, speed: speed.args };
 }
 
@@ -605,7 +604,7 @@ const removeOneEditorFiles = (dir) => {
 };
 
 /** Edit Mode and Play Mode in one editor start (-executeMethod StudioHarnessRunAll.Run); the script lives in Assets/StudioHarnessTemp (with a .gitignore of *) and is removed after. { ok: both result files written, results, why, log }. */
-export function runOneEditor(dir, { controlsOut = null, extraArgs = [], category = null, timeoutMin = 60, allowEmpty = {} } = {}) {
+export function runOneEditor(dir, { controlsOut = null, extraArgs = [], category = null, timeoutMin = LIMIT_MIN.bothPlatforms, allowEmpty = {} } = {}) {
   // This run's nonce is in both results files' names.
   const nonce = runNonce();
   const files = { EditMode: path.join(dir, `TestResults-EditMode-${nonce}.xml`), PlayMode: path.join(dir, `TestResults-PlayMode-${nonce}.xml`) };
@@ -621,7 +620,7 @@ export function runOneEditor(dir, { controlsOut = null, extraArgs = [], category
     fs.writeFileSync(path.join(sdir, 'StudioHarnessTemp.asmdef'), ONE_EDITOR_ASMDEF);
     const args = ['-batchmode', '-nographics', '-projectPath', dir, '-executeMethod', 'StudioHarnessRunAll.Run', '-studioEditModeResults', files.EditMode, '-studioPlayModeResults', files.PlayMode, ...(category ? ['-studioTestCategory', category] : []), '-logFile', '-', ...extraArgs];
     startedAt = Date.now();
-    r = spawnSync(unityBin(), args, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, ...(controlsOut ? { STUDIO_CONTROLS_OUT: controlsOut } : {}) }, timeout: wholeMs(timeoutMin * 60000), maxBuffer: 256 * 1024 * 1024 });
+    r = runEditor(dir, args, { cwd: REPO_ROOT, env: { ...process.env, ...(controlsOut ? { STUDIO_CONTROLS_OUT: controlsOut } : {}) }, timeoutMin });
   } finally {
     removeOneEditorFiles(dir);
   }
@@ -658,15 +657,15 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
   const problems = [];
   const flakes = [];
   const proof = []; // each failure's kind (harness/engine-proof.mjs), for its plain-words and Fix line
-  const p = simPurity(dir);
-  if (!p.ok) return { ok: false, problems: p.problems };
-  const pin = checkPin(dir);
+  const p = simPurity(dir); if (!p.ok) return { ok: false, problems: p.problems };
+  const pin = checkPin(dir); if (pin.note) log(`[unity] note: ${pin.note}`);
   if (!pin.ok) return { ok: false, problems: [pin.why] };
-  if (pin.note) log(`[unity] note: ${pin.note}`);
   // Code-only first, without the lock; a failure stops here.
   const co = runCodeOnly(dir, { log, env });
   if (!co.ok) return { ok: false, codeOnly: co, problems: co.problems };
   if (!which(unityBin())) return { ok: false, problems: [`the Unity editor isn't found (${unityBin()}): install Unity ${pin.version} with Unity Hub and set STUDIO_UNITY to the editor's full path (Windows: C:\\Program Files\\Unity\\Hub\\Editor\\${pin.version}\\Editor\\Unity.exe). The sim's checks need no editor: npm run engine:sim`] };
+  const match = editorMatch(dir, { bin: unityBin() }); if (match.note) log(`[unity] note: ${match.note}`);
+  if (!match.ok) return { ok: false, codeOnly: co, problems: [match.why] };
   const controlsOut = path.join(REPO_ROOT, 'qa', 'reports', 'controls-unity.json');
   const mainRoot = heavyOpts.heavyRoot || REPO_ROOT;
   const acc = accelerator(dir, { env });

@@ -5,11 +5,11 @@
  * 3 refused (busy, low memory, another landing: not a failure), 4 error; anything else: error. Configured in protected
  * studio/game.json: "engines": { "unity": { "land": "<command>", "cwd", "timeoutMin": 120 } } (also "exits",
  * "landMany", "target", "gateWorktree"); the command may use {branch}, {task}, {folder}, {branches}, {target},
- * {flags}. No land command: skipped. {branch} is --branch, else the task's Unity branch (never the checked-out main).
+ * {flags}, {studio} (this studio's folder). No land command: skipped. {branch} is --branch, else the task's Unity
+ * branch (never the checked-out main).
  * node harness/unity-gate.mjs [--task T-012] [--branch <name>] [--json]  |  branch <T-ID> <branch>
  * `task done` runs it for a Unity-track task. Records: .studio/gates/unity-last.json, engine.land event,
- * studio/engine/LOG.md. Waits for STUDIO_UNITY_MIN_FREE_GB (12); an unmet floor or infrastructure abort is "not-run"
- * (exit 3).
+ * studio/engine/LOG.md. Waits for STUDIO_UNITY_MIN_FREE_GB (12); an unmet floor or an aborted run is "not-run", exit 3.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,9 +27,10 @@ import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePa
 import { readJson } from './fsafe.mjs';
 import { isStalled, stalledOutcome, echoOf, quarantineOf } from './gate-extra.mjs'; import { gateFacts, gateText, landSaid } from './eject-evidence.mjs';
 import { failingTests, failedLine } from './test-names.mjs';
+import { testCases, caseName, decodeEntities } from './nunit.mjs';
 import { gateConfig } from './engine-gates.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
-import { flagOf, gitOut, isOff, isOn, quoteArg as q, devSpeedOn } from './helpers.mjs';
+import { flagOf, gitOut, isOff, isOn, quoteArg as q, devSpeedOn, slash } from './helpers.mjs';
 import { compilerLines } from './engine-compile.mjs';
 import { landKind, landScope, runSample, runNumbers, numbersText, readRun } from './run-cost.mjs';
 import { stageHeadroom } from './machine.mjs';
@@ -131,9 +132,9 @@ const STATUSES = new Set(['pass', 'red', 'conflict', 'refused', 'error', 'not-ru
 const stormSaid = new Set(); // 3.40 (s2): the engines told once that their storm rule is off
 
 // Signs in a land command's output that the work's own tests or compile failed (then a red stays red).
-const WORK_FAILED = /<test-case\b[^>]*\bresult="Failed"|\b[1-9]\d* (?:test\(s\)|tests?) failed\b|\[gate\] FAIL\b|\[engine-gate\] FAIL (?:test-failed|compile-error)\b|\bTest(?:Run)? ?Failed\b/i;
+const WORK_FAILED = /\b[1-9]\d* (?:test\(s\)|tests?) failed\b|\[gate\] FAIL\b|\[engine-gate\] FAIL (?:test-failed|compile-error)\b|\bTest(?:Run)? ?Failed\b/i;
 export { failingTests }; // 3.51 (f5): it lives in test-names.mjs, which the rules part runner reads too
-const unXml = (x) => x.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const workFailed = (text) => WORK_FAILED.test(text) || testCases(text).some((c) => c.result === 'Failed');
 
 /**
  * 3.31: the files each failing test's own words name (its message and stack trace): an NUnit <test-case> body, or the
@@ -149,9 +150,8 @@ export function failurePaths(text) {
     for (const m of String(words).matchAll(/((?:[A-Za-z]:)?[^\s:*?"<>|()[\]]*[\\/][^\s:*?"<>|()[\]\\/]+\.[A-Za-z][A-Za-z0-9]{0,7})(?::line \d|:\d|\(\d)/g)) { const p = m[1].replace(/\\/g, '/'); if (ps.length < 3 && !ps.includes(p)) ps.push(p); }
     if (ps.length) by.set(name, ps);
   };
-  for (const m of t.matchAll(/<test-case\b([^>]*[^/>])?>([\s\S]*?)<\/test-case>/g)) {
-    const n = /\bresult="(?:Failed|Error)"/.test(m[1] || '') && (/\bfullname="([^"]+)"/.exec(m[1]) || /\bname="([^"]+)"/.exec(m[1]))?.[1];
-    if (n) add(unXml(n), unXml(m[2]));
+  for (const c of testCases(t)) {
+    if (c.complete && /^(?:Failed|Error)$/.test(c.result) && caseName(c)) add(caseName(c), decodeEntities(c.body));
   }
   let cur = null; let n = 0;
   for (const l of t.split('\n')) {
@@ -166,11 +166,7 @@ export function failurePaths(text) {
 /** Failing tests of an NUnit 3 results file ("Failed" or "Error"), sorted, unique. */
 export function nunitFailures(text) {
   const names = new Set();
-  for (const m of String(text || '').matchAll(/<test-case\b[^>]*>/g)) {
-    if (!/\bresult="(?:Failed|Error)"/.test(m[0])) continue;
-    const n = (/\bfullname="([^"]+)"/.exec(m[0]) || /\bname="([^"]+)"/.exec(m[0]))?.[1];
-    if (n) names.add(unXml(n));
-  }
+  for (const c of testCases(text)) if (/^(?:Failed|Error)$/.test(c.result) && caseName(c)) names.add(caseName(c));
   return [...names].sort();
 }
 
@@ -248,7 +244,7 @@ export function compileErrorFiles(text) {
 /** Was a red or error land run an infrastructure abort (harness/engine-proof.mjs infraAbort)? { kind, text } or null. A timeout is never one. */
 export function landInfra(text, { status = null, signal = null, timedOut = false } = {}) {
   if (timedOut) return null;
-  const failed = WORK_FAILED.test(String(text || ''));
+  const failed = workFailed(String(text || ''));
   return infraAbort({ log: text, status, signal, results: failed ? { failed: 1 } : null, engine: 'unity', runner: true });
 }
 
@@ -370,7 +366,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // The lane's tuned settings go to the command ({flags}; STUDIO_ENGINE_TUNE*).
   const tune = (() => { try { return readTune(engine).values; } catch { return {}; } })();
   const flags = Array.isArray(tune['batch-flags']) && et.tune.includes('batch-flags') ? tune['batch-flags'].filter((f) => /^-{1,2}[A-Za-z][A-Za-z0-9_-]*(=[A-Za-z0-9_.:,/-]+)?$/.test(f)) : [];
-  const cmd = template.replaceAll('{flags}', flags.join(' ')).replaceAll('{branches}', many ? many.join(' ') : '').replaceAll('{branch}', br ? q(br) : '').replaceAll('{task}', task ? q(task) : '').replaceAll('{target}', cfg.target ? q(cfg.target) : '').replaceAll('{folder}', folder ? q(folder) : '');
+  const cmd = template.replaceAll('{studio}', slash(REPO_ROOT)).replaceAll('{flags}', flags.join(' ')).replaceAll('{branches}', many ? many.join(' ') : '').replaceAll('{branch}', br ? q(br) : '').replaceAll('{task}', task ? q(task) : '').replaceAll('{target}', cfg.target ? q(cfg.target) : '').replaceAll('{folder}', folder ? q(folder) : '');
   // 2.99 (b): an agent's own run (not the train's, not a person's) is refused on an empty lane or while the train goes
   // first, and has a time limit of its own (engines.<x>.agentLandMin): the train is the real verify.
   const { hroot, heavyOpts } = await landHeavyOpts(engine, { env, log });

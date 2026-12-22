@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeAsmGraph, deriveLaneReadSets, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../harness/unity-modularity.mjs';
 import { slash } from '../harness/helpers.mjs';
+import { writeMissingMetas } from '../harness/unity-meta.mjs';
 import { DIMENSIONS, FLAT_PACKAGES, checkDimension } from '../harness/unity-craft.mjs';
 import { budgetsChosen, presetOf } from '../harness/config-schemas/quality.mjs';
 import { DIMENSION_FILE, writeDimension } from '../harness/pipelines/unity-validation/adapters/unity-2d.mjs';
@@ -331,6 +332,8 @@ export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null
     if (!fs.existsSync(plCs)) writeText(plCs, starterPlayTestCs(sys));
     if (sys.dataReads.length) shardConfig[edName] = { dataReads: sys.dataReads };
   }
+  // The metas of what was just written: a meta the editor invents later differs on every machine.
+  writeMissingMetas(dest);
   const csprojs = generateSystemCsprojs(dest);
   const readSets = deriveLaneReadSets({ unityDir: dest, gameConfig: { shards: shardConfig } });
   if (updateGameJson) {
