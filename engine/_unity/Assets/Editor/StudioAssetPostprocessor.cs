@@ -178,20 +178,15 @@ namespace Studio.Editor
             if (imp == null) return;
 
             var rig = RiggedFolderRe.IsMatch(assetPath) ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
-            // The first import of the studio's art gets the presets. Every later one keeps what the .meta says: a person who
-            // chose Humanoid, or a readable mesh for a NavMesh or a mesh collider, chose it for a reason.
-            if (IsStudioArt(assetPath) && imp.importSettingsMissing)
+            if (StudioModelRules.TakesPresets(IsStudioArt(assetPath), imp.importSettingsMissing))
             {
                 imp.globalScale = 1.0f;
                 imp.isReadable = false;
                 imp.animationType = rig;
                 return;
             }
-            if (!IsStudioArt(assetPath)) return;
-            if (Math.Abs(imp.globalScale - 1.0f) > 0.0001f) WarnKept("model-scale", $"its scale is {imp.globalScale}, not 1");
-            if (imp.isReadable) WarnKept("readable-mesh", "the mesh is readable, so it is in memory twice");
-            if (imp.animationType == ModelImporterAnimationType.None && rig != ModelImporterAnimationType.None)
-                WarnKept("rig-type", "it is in a folder for rigged models and has no rig");
+            foreach (var kept in StudioModelRules.Kept(IsStudioArt(assetPath), imp.globalScale, imp.isReadable,
+                imp.animationType != ModelImporterAnimationType.None, rig != ModelImporterAnimationType.None)) WarnKept(kept.Key, kept.Value);
         }
 
         void WarnKept(string rule, string what)

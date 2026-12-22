@@ -322,11 +322,7 @@ public static class StudioEditorService
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(r.resultsPath)));
                 TestRunnerApi.SaveResultToFile(result, r.resultsPath);
                 // LEAST SURE: no real editor has run this service yet, only compiled it.
-                // Only tests that ran and passed are a pass: a filter that matches nothing ends as Passed or Inconclusive with none.
-                int ran = result.PassCount + result.FailCount;
-                string why = result.FailCount > 0 || result.TestStatus == TestStatus.Failed ? result.FailCount + " test(s) failed"
-                    : ran == 0 ? "no test ran (" + result.SkipCount + " skipped): the filter matches nothing"
-                    : result.TestStatus != TestStatus.Passed ? "the run ended " + result.TestStatus : null;
+                string why = StudioTestVerdict.Why(result.PassCount, result.FailCount, result.SkipCount, result.TestStatus.ToString());
                 Finish(why == null, why, null, r.resultsPath);
             }
             catch (Exception e) { Finish(false, "test results: " + e.Message); }

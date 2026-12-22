@@ -12,6 +12,8 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="../../Assets/Editor/StudioTextureNames.cs" />
+    <Compile Include="../../Assets/Editor/StudioModelRules.cs" />
+    <Compile Include="../../Assets/Editor/StudioService/StudioTestVerdict.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
