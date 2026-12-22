@@ -45,7 +45,7 @@ namespace Studio.Editor.Refinery
         {
             var renderer = job.Root.AddComponent<SpriteRenderer>();
             renderer.sprite = sprite;
-#if STUDIO_PHYSICS_2D
+#if REFINERY_2D
             var box = job.Root.AddComponent<BoxCollider2D>();
             box.size = sprite.bounds.size;
             box.offset = sprite.bounds.center;

@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { geometryReport } from '../harness/asset-shape.mjs';
 import { generate } from '../harness/generators.mjs';
 import { cleanEnv } from '../harness/helpers.mjs';
 import { compileSheet } from '../harness/pipelines/asset/sprite-sheet.mjs';
@@ -140,7 +141,10 @@ async function fixtures(write) {
     fs.writeFileSync(path.join(LIVE, 'walk.sprites.json'), book);
   }
   const kept = (n) => { try { return fs.readFileSync(path.join(LIVE, n)); } catch { return Buffer.alloc(0); } };
-  ok('the crate the real editor builds is the one the generator makes', kept('crate.glb').equals(crate.bytes));
+  // By its shape and not its bytes: the last digit of a sine is not the same in every version of Node.
+  const shape = (buf) => { try { return JSON.stringify(geometryReport(buf, '.glb', {})); } catch (e) { return e.message; } };
+  ok('the crate the real editor builds is the one the generator makes', kept('crate.glb').length === crate.bytes.length
+    && shape(kept('crate.glb')) === shape(crate.bytes) && /"lods"/.test(shape(crate.bytes)), [shape(kept('crate.glb')), shape(crate.bytes)]);
   ok('so is the walk sheet, by its pixels, and its book', kept('walk.sprites.json').toString().replace(/\r\n/g, '\n') === book
     && Buffer.from(decodePng(kept('walk.png')).rgba).equals(Buffer.from(decodePng(sheet.png).rgba)));
 }

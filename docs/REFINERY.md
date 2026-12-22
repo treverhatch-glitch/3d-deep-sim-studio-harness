@@ -25,7 +25,7 @@ material or its licence. Building again keeps the prefab's identity, so scenes t
 ## Providers
 
 The free ones need no key and no network, and draw a stand-in to build and play with: `blockout` (mesh), `swatch` (sprite,
-sheet, texture) and `synth` (sound, music). The same name and prompt give the same bytes. Colours come from
+sheet, texture) and `synth` (sound, music). The same name and prompt give the same thing again. Colours come from
 `studio/style-dna.json`. They are not finished art.
 
 The paid ones run only when `--provider` names them and `studio/vault.json` sets them up:
