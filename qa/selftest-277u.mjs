@@ -124,7 +124,7 @@ process.exit(0);
     const add = task(S, 'add "Pass 2: hangar doors open on the stand" --role engine-porter --track engine:unity --branch unity/pass-2 --scope "Assets/Hangar" --size 2');
     const id = idOf(add);
     task(S, `start ${id} --agent porter-277u`);
-    const h2 = E.branch('unity/pass-2', 'Assets/Hangar/Doors.cs', 'doors\n');
+    const h2 = E.branch('unity/pass-2', 'Assets/Hangar/Doors.cs', '// doors\n');
     const done = task(S, `done ${id} --agent porter-277u --train`);
     const q = readJson(path.join(S, '.studio', 'train', 'unity-queue.json')) || [];
     const rec = readJson(path.join(S, '.studio', 'engine', 'tasks.json')) || {};
@@ -180,7 +180,7 @@ console.log(JSON.stringify({ rigCap: lp.supervisorPlan({})?.rigCap ?? null }));`
     const add4 = task(S, 'add "Pass 4: taxiway signs" --role engine-porter --track engine:unity --branch unity/pass-4');
     const id4 = idOf(add4);
     task(S, `start ${id4} --agent porter-277u-4`);
-    E.branch('unity/pass-4', 'Assets/Signs.cs', 'signs\n');
+    E.branch('unity/pass-4', 'Assets/Signs.cs', '// signs\n');
     const d4 = task(S, `done ${id4} --agent porter-277u-4 --train`);
     fs.writeFileSync(`${ctl}-abort`, '1');
     const tr4 = task(S, 'train --engine unity --by producer-277u');
