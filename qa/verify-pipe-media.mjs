@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mediaStudio, png } from './pipeline-probes/asset.mjs';
 import { tone } from './pipeline-probes/audio.mjs';
+import { classifyLicence } from '../harness/asset-gate.mjs';
 
 const at = process.argv.indexOf('--root');
 const ROOT = at > 0 ? path.resolve(process.argv[at + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -186,7 +187,16 @@ function lookChecks() {
   s.end();
 }
 
-for (const run of [assetChecks, lockChecks, audioChecks, forcedChecks, lookChecks]) {
+/** A licence line that names a free licence and then takes selling back is a refusal, in plain words as well as by its code. */
+function licenceChecks() {
+  const no = ['CC BY 4.0, not for commercial use', 'CC0 (no commercial use)', 'Royalty free, personal use only', 'MIT, noncommercial', 'CC BY-NC 4.0'];
+  const yes = ['CC0', 'CC BY 4.0', 'CC BY 4.0. Commercial use allowed, no attribution removal', 'No restrictions, commercial use ok, CC0'];
+  const seen = [...no, ...yes].map((l) => `${l}: ${classifyLicence(l)}`);
+  ok('LICENCE-WORDS', 'terms that forbid selling block, whatever licence the line names first', no.every((l) => classifyLicence(l) === 'block')
+    && yes.every((l) => classifyLicence(l) === 'allow'), seen);
+}
+
+for (const run of [licenceChecks, assetChecks, lockChecks, audioChecks, forcedChecks, lookChecks]) {
   try { run(); } catch (err) { ok(run.name, 'ran to its end', false, err.stack); }
 }
 console.log(`PIPE-MEDIA verify summary: ${passed}/${n} PASS`);

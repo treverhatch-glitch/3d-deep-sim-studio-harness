@@ -217,10 +217,14 @@ export function gltfInfo(buf, ext, { readUri = null } = {}) {
 const tokens = (s) => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const hasSeq = (hay, needle) => needle.length > 0 && hay.some((_, i) => needle.every((t, j) => hay[i + j] === t));
 
+/** Terms in plain words that forbid selling the game, whatever else the line names ("CC BY 4.0, not for commercial use"). */
+const REFUSES = /\b(not?|never|without|cannot|can't|prohibits?|forbids?)\b[^.,;]{0,40}\bcommercial|\bnon-?\s?commercial|\b(personal|editorial|private|educational)\s+(use\s+)?only\b/i;
+
 /** 'block' | 'ask' | 'allow' | 'unknown' for a licence, by whole words (block first, then ask, then allow). */
 export function classifyLicence(licence, lists = ASSET_DEFAULTS.licences) {
   const t = tokens(licence);
   if (!t.length) return 'unknown';
+  if (REFUSES.test(licence)) return 'block';
   for (const kind of ['block', 'ask', 'allow']) if ((lists[kind] || []).some((e) => hasSeq(t, tokens(e)))) return kind;
   return 'unknown';
 }
