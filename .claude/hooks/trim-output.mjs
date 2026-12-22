@@ -7,7 +7,11 @@ import { randomBytes } from 'node:crypto';
 const MAX_LINES = Number(process.env.STUDIO_TRIM_LINES) || 120;
 const MAX_CHARS = 12000;
 const CONTEXT_LINES = 1;
-const KEEP_MATCHING = 40;
+const KEEP_FIRST = 20;
+const KEEP_MATCHING = 25;
+const KEEP_MOST = 80;
+/** A compiler's or Unity's own error line: kept wherever it stands, warnings around it or not. */
+const CAUSE_RE = /\berror (CS|TS|MSB|NU)\d+|^\s*(Uncaught |Unhandled |Fatal )/;
 const KEEP_LAST = 40;
 const MATCH_RE = /error|fail|✗|FAIL|assert|exception|Traceback|warn/i;
 
@@ -15,7 +19,7 @@ async function main() {
   if (process.env.STUDIO_TRIM === "off") process.exit(0);
   try {
     const input = JSON.parse(await readStdin());
-    if (input.tool_name !== 'Bash' || !input.tool_response) process.exit(0);
+    if (!['Bash', 'PowerShell'].includes(input.tool_name) || !input.tool_response) process.exit(0);
 
     const res = input.tool_response;
     const output = (typeof res === 'string') ? res : `${res.stdout || ''}\n${res.stderr || ''}`;
@@ -33,7 +37,10 @@ async function main() {
     }
 
     const finalIndices = new Set();
-    Array.from(matchingIndices).slice(-KEEP_MATCHING).forEach(i => finalIndices.add(i));
+    // The first failure is mostly the cause and the last ones its echoes, so both ends of the matches stay.
+    const matches = Array.from(matchingIndices);
+    [...matches.slice(0, KEEP_FIRST), ...matches.slice(-KEEP_MATCHING)].forEach(i => finalIndices.add(i));
+    lines.forEach((l, i) => { if (finalIndices.size < KEEP_MOST && CAUSE_RE.test(l)) finalIndices.add(i); });
 
     const lastStartIndex = Math.max(0, lines.length - KEEP_LAST);
     for (let i = lastStartIndex; i < lines.length; i++) {
