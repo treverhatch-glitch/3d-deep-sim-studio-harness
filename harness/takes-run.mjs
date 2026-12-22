@@ -1,0 +1,155 @@
+/**
+ * harness/takes-run.mjs — the work of a set of takes (harness/takes.mjs): the sessions side by side, then for each take, one
+ * after the other, the rules' gates (.NET) and the pictures. Every take plays the same seed and the same shot list, so what
+ * differs between two pictures is what the two sessions made.
+ *   runTakes(set, { save, deps })   deps.session, deps.gates and deps.shoot replace a real session, .NET and Unity
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { agentEnv } from './agent-env.mjs';
+import { estimateCost, launchStop, spentToday, streamUsage, tokensFrom, toolCommand } from './agent.mjs';
+import { emitEvent } from './event.mjs';
+import { cut, git, slash, walkFiles } from './helpers.mjs';
+import { spawnAgent } from './launch.mjs';
+import { pidAlive } from './proc-identity.mjs';
+import { JUDGES, simGate } from './sim-gates.mjs';
+import { readStop } from './task.mjs';
+import { build } from './unity.mjs';
+import { runUnityCapture } from './unity-capture.mjs';
+
+const SESSION_MAX_MS = 90 * 60000;
+
+/** What one session is told. Short: the same words are paid for again with every step it takes. */
+export function promptFor(set, v) {
+  const scripts = walkFiles(path.join(v.dir, set.project, 'Assets'), (f) => f.endsWith('.cs')).map((f) => slash(path.relative(v.dir, f)))
+    .filter((f) => !/\/(Tests|Editor)\//.test(f));
+  return ['You are making one take of a change to a game. Others make the same change in other ways, and a person picks one.', '',
+    `The change: ${set.prompt}`, '', `Your direction: ${v.direction}`, '',
+    `Work only in this folder (a Unity project, branch ${v.branch}). Unity does not run here; "dotnet test" in tools/SimTests does.`,
+    'The rules are plain C# in Assets/Sim: no UnityEngine, no clock, no random but the seeded one. Numbers a person may tune are',
+    'fields of Tuning with [Knob]. When the rules change, the recorded games in golden.json are made again for you afterwards.',
+    'Give every new file under Assets no .meta: they are written for you. Finish the change, then commit it with one line that',
+    'says what a player will notice. Ask nothing: decide, and stay in your direction.', '',
+    `Its code: ${scripts.slice(0, 60).join(', ')}`].join('\n');
+}
+
+/** Why no session may start now, or ''. */
+export function startRefusal({ tool, model }) {
+  if (readStop()) return 'the studio is stopped (npm run task -- resume --by <name>)';
+  const spent = spentToday();
+  if (spent.over) return `the daily token cap is spent (${spent.used} of ${spent.cap})`;
+  return launchStop({ role: 'builder', tool, model })?.why || '';
+}
+
+/** One real session in a take's folder: { code, usage }. */
+async function session(set, v) {
+  const promptFile = path.join(set.home, `${v.key}.prompt.md`);
+  const prompt = promptFor(set, v);
+  fs.writeFileSync(promptFile, prompt);
+  const cmd = toolCommand(set.tool, { model: set.model, file: promptFile, prompt, engineDir: v.dir, role: 'builder', agent: v.agent });
+  if (!cmd) return { code: 1, why: `no command is known for the tool ${set.tool}` };
+  const env = agentEnv({ tool: set.tool, role: 'builder', model: set.model, agent: v.agent,
+    extra: { STUDIO_LOCK_OWNER: v.agent, STUDIO_ROLE: 'builder',
+    STUDIO_AGENT_MODEL: set.model } });
+  const logFile = path.join(set.home, `${v.key}.log`);
+  const out = fs.openSync(logFile, 'w');
+  const code = await new Promise((resolve) => {
+    const { child } = spawnAgent(cmd.argv, { cwd: v.dir, env, promptAt: cmd.promptAt, promptFile,
+      stdio: [cmd.stdin ? 'pipe' : 'ignore', out, out] });
+    v.pid = child.pid;
+    const timer = setTimeout(() => child.kill(), SESSION_MAX_MS);
+    child.on('error', () => { clearTimeout(timer); resolve(127); });
+    child.on('exit', (c) => { clearTimeout(timer); resolve(c ?? 1); });
+    if (cmd.stdin) { child.stdin.on('error', () => {}); child.stdin.end(cmd.stdin); }
+  });
+  fs.closeSync(out);
+  const log = fs.readFileSync(logFile, 'utf8');
+  const said = tokensFrom(log);
+  return { code, usage: said?.tokensIn || said?.tokensOut ? said : streamUsage(log) };
+}
+
+/** The usage in the studio's own record, as any session's is: budgets and the console count it. */
+function recordUsage(set, v, r) {
+  const u = r.usage || {};
+  const own = Number.isFinite(u.costUsd) ? u.costUsd : null;
+  const costUsd = own ?? (u.tokensIn || u.tokensOut ? estimateCost(u, { model: set.model, tool: set.tool, role: 'builder' }) : null);
+  Object.assign(v, { tokens: (u.tokensIn || 0) + (u.tokensOut || 0), costUsd });
+  emitEvent({ type: 'agent.session.end', agent: v.agent, model: set.model, status: r.code === 0 ? 'ok' : 'error', tokensIn: u.tokensIn || 0,
+    tokensOut: u.tokensOut || 0, msg: `${v.agent} ended (exit ${r.code})`,
+    meta: { role: 'builder', tool: set.tool, code: r.code, costUsd, take: set.id,
+      ...(own === null && costUsd !== null ? { costEstimated: true } : {}) } });
+}
+
+const WHO = ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local'];
+const commit = (dir, message) => {
+  git(dir, 'add', '-A');
+  return git(dir, 'diff', '--cached', '--quiet').status === 0 ? null : git(dir, ...WHO, 'commit', '-q', '-m', message);
+};
+
+/** What the take changed against the base, in numbers; false when that is nothing. */
+function measure(set, v) {
+  v.commit = String(git(v.dir, 'rev-parse', 'HEAD').stdout).trim();
+  const rows = String(git(v.dir, 'diff', '--numstat', set.base, 'HEAD').stdout).trim().split('\n').filter(Boolean)
+    .map((l) => l.split('\t'));
+  v.changed = { files: rows.length, added: rows.reduce((n, r) => n + (Number(r[0]) || 0), 0),
+    removed: rows.reduce((n, r) => n + (Number(r[1]) || 0), 0) };
+  v.says = cut(String(git(v.dir, 'log', '--format=%s', `${set.base}..HEAD`, '--reverse').stdout).split('\n')[0], 200);
+  return rows.length > 0;
+}
+
+/** The rules: played again, recorded, and judged. A take whose rules are broken stays, marked red. */
+async function gates(set, v) {
+  const { writeMissingMetas } = await import('./unity-meta.mjs');
+  writeMissingMetas(path.join(v.dir, set.project));
+  const project = path.join(v.dir, set.project);
+  const why = [];
+  for (const g of Object.keys(JUDGES)) {
+    const r = simGate(g, project, { update: g === 'golden' });
+    if (!r.ok) why.push(`${g}: ${r.problems[0]}`);
+  }
+  return { ok: !why.length, why };
+}
+
+/** The pictures: a player built from the take, then the shot tour with the set's seed. */
+async function shoot(set, v) {
+  const project = path.join(v.dir, set.project);
+  const b = build(project, 'windows', { heavyRoot: set.root, log: () => {} });
+  if (!b.ok) return { ok: false, why: b.problems.join('; ') };
+  const outDir = path.join(set.home, 'shots', v.key);
+  const r = runUnityCapture({ root: set.root, outDir, exe: path.join(project, 'Build', 'Windows', 'Game.exe'), shotList: set.shotList,
+    commit: v.commit, seed: set.seed });
+  return { ok: r.ok, why: (r.problems || []).join('; '), dir: outDir };
+}
+
+export async function runTakes(set, { save, deps = {} }) {
+  const doing = { session, gates, shoot, ...deps };
+  await Promise.all(set.takes.map(async (v) => {
+    const r = await doing.session(set, v);
+    delete v.pid;
+    recordUsage(set, v, r);
+    commit(v.dir, `Take ${v.key} of ${set.id}`);
+    const has = measure(set, v);
+    v.status = has ? 'made' : 'empty';
+    if (r.code !== 0 || !has) v.why = r.why || (r.code !== 0 ? `the session ended with exit ${r.code}` : 'the session changed nothing');
+    save(set);
+  }));
+  for (const v of set.takes.filter((x) => x.status === 'made')) {
+    v.gates = await doing.gates(set, v);
+    commit(v.dir, `Take ${v.key} of ${set.id}: the recorded games and .meta files`);
+    measure(set, v);
+    const s = await doing.shoot(set, v);
+    v.shots = s.dir && fs.existsSync(s.dir) ? fs.readdirSync(s.dir).filter((f) => f.endsWith('.png')).sort() : [];
+    if (!s.ok) v.shotsWhy = cut(s.why, 300);
+    save(set);
+  }
+  set.status = set.takes.some((v) => v.status === 'made') ? 'ready' : 'failed';
+  save(set);
+  const made = set.takes.filter((v) => v.status === 'made').length;
+  emitEvent({ type: 'takes.ready', agent: 'launcher', to: 'human', status: made ? 'ok' : 'warn',
+    msg: `${set.id}: ${made} of ${set.takes.length} takes of "${cut(set.prompt, 80)}" are ready to compare` });
+}
+
+/** Stops the sessions of a set that still run (this program started them). */
+export function stopSessions(set) {
+  for (const v of set.takes) if (v.pid && pidAlive(v.pid)) { try { process.kill(v.pid); } catch { /* it ended by itself */ } }
+}

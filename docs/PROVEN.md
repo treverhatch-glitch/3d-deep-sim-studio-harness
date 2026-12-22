@@ -28,6 +28,20 @@ it proves what the harness does with an answer, and nothing about the program it
 | A Windows build, the shot tour, the smoke run and the sound capture of a built game | Not run live | A PC with a graphics card and the Windows build module |
 | The shared `PackageCache` (`engines.unity.cache.dedupPackageCache`) | Not run live, off by default | One real import with it on |
 
+## The studio floor
+
+| Part | Label | Still open |
+|---|---|---|
+| The Director Console (`npm run console`): its door, its buttons, what they change in the studio's records | CI, Linux and Windows | The page itself was looked at in Chromium by hand; CI presses its buttons over HTTP |
+| Takes (`npm run takes`): worktrees, sessions side by side, rules, pick and clean-up | CI, Linux and Windows, stand-in sessions; rules in .NET | Three real sessions, and pictures of a built game on a PC |
+| Live tuning: the bridge moves the running game's numbers, in Play Mode | Real editor in CI | Sliders on a built game, on a PC |
+| Live tuning: keeping values as a branch with a diff | CI, Linux and Windows; rules in .NET | |
+| The style DNA in the prompts and the checks | CI, Linux and Windows | What a paid model makes of it |
+| Prompt to prefab: the free generators, the gates and the approval | CI, Linux and Windows, stand-in editor | |
+| Prompt to prefab: Unity builds the prefab of each kind | Real editor in CI | A thumbnail drawn by Unity; ours are drawn by the harness |
+| The paid generators (Meshy, ElevenLabs, Vertex pictures) | Not run live | One call each with a real key |
+| The Steam preflight and the AI disclosure | CI, Linux and Windows | An upload to Steam |
+
 ## The rest
 
 The gates, the merge train, the start gate, the pipelines and the agent hooks run on Linux and Windows in CI. Model and

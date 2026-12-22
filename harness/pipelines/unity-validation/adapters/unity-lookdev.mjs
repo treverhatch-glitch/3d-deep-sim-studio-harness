@@ -2,13 +2,16 @@
  * harness/pipelines/unity-validation/adapters/unity-lookdev.mjs — the look-dev rules, from the project's text: particle
  * systems under the ceilings of the game's quality preset (config-schemas/quality.mjs PRESET_LOOK, lookdev.vfx), and
  * bloom and exposure only as one of the locked looks has them, or as studio/game.json lookdev.approvedOverrides allows.
- *   lookDevRules(dir, game) -> { problems, warnings, note }
+ *   lookDevRules(dir, game, { root }) -> { problems, warnings, note }
+ * Materials and lights are held to studio/style-dna.json too (pipelines/asset/style.mjs).
  * Overdraw is an estimate: the particles alive at once times their area, over the disc they spread to in their life.
  * A figure that cannot be read is a problem. The editor's twin is StudioLookDevValidator.cs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { lookLimits, presetOf } from '../../../config-schemas/quality.mjs';
+import { styleEnforced, styleLookRules } from '../../asset/style.mjs';
+import { readStyleDna } from '../../../style-dna.mjs';
 import { assetText, docsOf, flow, guidOf, isOn, numberAt, projectFiles } from './unity-docs.mjs';
 
 const PARTICLES = 198;
@@ -142,7 +145,17 @@ function graphProblems(dir, limits, preset) {
   });
 }
 
-export function lookDevRules(dir, game = {}) {
+/** What the project has against the studio's style DNA: { problems, warnings }. root: the studio folder; without one it
+ *  is looked for one and two folders above the project (engine/<name>). */
+function styleFindings(dir, game, root) {
+  const at = root || ['..', path.join('..', '..')].map((up) => path.resolve(dir, up))
+    .find((d) => fs.existsSync(path.join(d, 'studio', 'style-dna.json')));
+  const r = at ? readStyleDna(at) : null;
+  const found = !r ? [] : !r.ok ? r.problems : r.dna ? styleLookRules(dir, r.dna) : [];
+  return styleEnforced(game) ? { problems: found, warnings: [] } : { problems: [], warnings: found };
+}
+
+export function lookDevRules(dir, game = {}, { root = null } = {}) {
   const limits = lookLimits(game);
   const preset = presetOf(game);
   const approved = Array.isArray(game?.lookdev?.approvedOverrides) ? game.lookdev.approvedOverrides : [];
@@ -169,5 +182,7 @@ export function lookDevRules(dir, game = {}) {
     .map((f) => fs.readFileSync(f, 'utf8')).join('');
   const warnings = emitters && !/modules\.particlesystem"|unity\.timeline"/.test(pkgs)
     ? ['Packages/manifest.json lacks com.unity.modules.particlesystem: the particle systems in the project are not built'] : [];
-  return { problems, warnings, note: `look-dev: ${emitters} particle systems held to ${preset}` };
+  const style = styleFindings(dir, game, root);
+  return { problems: [...problems, ...style.problems], warnings: [...warnings, ...style.warnings],
+    note: `look-dev: ${emitters} particle systems held to ${preset}` };
 }

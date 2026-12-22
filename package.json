@@ -112,6 +112,8 @@
     "playtest": "node qa/playtest.mjs",
     "playthrough": "node harness/playthrough.mjs",
     "tune": "node harness/live-tuning.mjs",
+    "takes": "node harness/takes.mjs",
+    "console": "node harness/director-console/server.mjs",
     "world": "node harness/world.mjs",
     "playtest:stage1": "node qa/playtest.mjs --stage 1",
     "playtest:build": "node harness/engine.mjs playtest",

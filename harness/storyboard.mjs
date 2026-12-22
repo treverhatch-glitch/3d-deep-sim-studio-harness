@@ -9,6 +9,7 @@ import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { isAgent } from './ask.mjs';
 import { parseProposal, proposalRel } from './config-proposal.mjs';
 import { createImageAdapter, sha256 } from './image-gen-adapter.mjs';
+import { briefFor, briefLines, dnaHash, readStyleDna } from './style-dna.mjs';
 
 export const PREPROD_STORYBOARDS_REL = 'assets/preprod/storyboards';
 export const STYLE_LOCK_REL = 'assets/approved/style-lock';
@@ -35,21 +36,27 @@ export async function storyboardGenerate({
   const artDir = String(b?.answers?.art || b?.checklist?.visual?.summary || 'cohesive stylized 3D desktop game').trim();
   const pipeline = b?.techProfile?.renderPipeline || 'URP';
   const gen = adapter || createImageAdapter({ provider, root, by });
+  const look = readStyleDna(root);
+  if (!look.ok) return { ok: false, message: look.problems.join('; '), frames: [] };
+  const brief = look.dna ? briefFor(look.dna, 'image') : null;
+  const extra = brief ? ['', ...briefLines(brief)].join('\n') : '';
+  const given = brief ? { negative: brief.negative, palette: brief.palette,
+    references: brief.references.map((f) => path.resolve(root, f)) } : {};
   const dir = roundDir(root, round);
   fs.mkdirSync(dir, { recursive: true });
   const frames = [];
   for (let i = 0; i < STORYBOARD_SHOTS.length; i += 1) {
     const shot = STORYBOARD_SHOTS[i];
-    const prompt = `[${pipeline}] ${artDir} | Shot: ${shot.label} (${shot.id})`;
+    const prompt = `[${pipeline}] ${artDir} | Shot: ${shot.label} (${shot.id})${extra}`;
     const outFile = path.join(dir, `${shot.id}.png`);
-    const meta = await gen.generateFrame({ shotId: shot.id, prompt, seed: Number(seed) + i, outFile });
+    const meta = await gen.generateFrame({ shotId: shot.id, prompt, seed: Number(seed) + i, outFile, ...given });
     if (!meta.ok) return { ok: false, message: `${shot.id}: ${meta.why}`, frames };
     const { ok: _ok, ...facts } = meta;
     frames.push({ ...facts, label: shot.label, file: relPosix(root, outFile) });
   }
   const manifest = {
     version: 1, round: String(round), provider: gen.provider, model: frames[0]?.model || null,
-    createdAt: new Date().toISOString(), frames,
+    createdAt: new Date().toISOString(), frames, ...(look.dna ? { dnaHash: dnaHash(look.dna) } : {}),
   };
   writeJson(manifestFile(root, round), manifest);
   return { ok: true, round: String(round), dir, manifestFile: manifestFile(root, round), manifest };

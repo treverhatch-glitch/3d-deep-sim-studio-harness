@@ -82,6 +82,11 @@
      "symbol": "classBudgets"
     },
     {
+     "id": "style",
+     "module": "harness/pipelines/asset/style.mjs",
+     "symbol": "styleRules"
+    },
+    {
      "id": "gate",
      "module": "harness/asset-gate.mjs",
      "symbol": "runAssetGate"

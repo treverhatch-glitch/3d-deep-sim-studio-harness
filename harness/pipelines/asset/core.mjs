@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * harness/pipelines/asset/core.mjs — the asset pipeline: the one order in which a task's changed asset files are judged.
- *   select -> style-lock -> intake -> class-budgets (budgets.mjs: what its class may weigh)
+ *   select -> style-lock -> intake -> class-budgets (budgets.mjs: what its class may weigh) -> style (style.mjs)
  *   -> gate (asset-gate.mjs: sanitize, duplicates, licence, budgets, preview, round trip)
  *   -> evidence (evidence.mjs) -> catalog (catalog.mjs: the engine project's art, stamped, in its lane and bound to tests).
  * Every stage runs and every problem is told. The look review follows in task.mjs.
@@ -10,6 +10,7 @@
  * task done starts it as a child process (its round trip takes the machine:heavy lock); --json prints asset-gate.mjs's
  * result shape plus `pipeline` (the stages). With a task and the round trip it writes .studio/records/asset/<task>.json.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, readRecentEvents } from '../../event.mjs';
@@ -23,6 +24,8 @@ import { withOutputs } from '../outputs.mjs';
 import { classBudgets } from './budgets.mjs';
 import { catalogOfChange } from './catalog.mjs';
 import { evidenceOf } from './evidence.mjs';
+import { styleRules } from './style.mjs';
+import { DNA_REL } from '../../style-dna.mjs';
 
 const STAGING = 'assets/staging/';
 const lastFile = (root) => path.join(root, '.studio', 'gates', 'asset-last.json');
@@ -82,6 +85,13 @@ function checkBudgets(c) {
   return found(c, problems, { warn, data });
 }
 
+/** The colours against the game's style DNA; it refuses only when visual.styleDna is "enforce". */
+function checkStyle(c) {
+  const { problems, warn, data } = styleRules(shipped(c), c);
+  c.notes.push(...warn);
+  return found(c, problems, { warn, data });
+}
+
 async function checkGate(c) {
   const { root, task, base, roundTrip, env, log } = c;
   const g = await runAssetGate({ root, files: c.list, task, base, roundTrip, env, log });
@@ -119,6 +129,7 @@ const pipeline = definePipeline({ domain: 'asset', collect: true, stages: withOu
     } },
   { id: 'intake', applies: some, run: checkIntake },
   { id: 'class-budgets', applies: some, run: checkBudgets },
+  { id: 'style', run: checkStyle, applies: (c) => (fs.existsSync(path.join(c.root, DNA_REL)) ? some(c) : 'no style DNA is set') },
   { id: 'gate', applies: some, run: checkGate },
   { id: 'evidence', applies: some, run: checkEvidence },
   { id: 'catalog', run: checkCatalog,

@@ -22,6 +22,7 @@ import { vaultConfig } from './vault.mjs';
 import { readDesigns } from './art.mjs';
 import { TARGET_PROVIDERS, spendLine } from './asset-target-providers.mjs';
 import { needsPngSentence, settlePicture } from './asset-target-image.mjs';
+import { briefFor, briefLines, dnaHash, readStyleDna } from './style-dna.mjs';
 
 export const TARGET_DEFAULTS = { provider: null, model: null, location: 'us-central1', views: ['front', 'side', 'three-quarter'],
   size: null, maxPerDay: 24, paletteMax: 60, aspectTolerancePct: 25, judge: { models: [], tool: 'vertex' } };
@@ -94,8 +95,9 @@ export function styleOf(root = REPO_ROOT) {
     avoid: list(s.avoid).map(String) };
 }
 
-/** The prompt for one view, built from the spec and the style; the note adds one sentence. */
-export function buildPrompt(name, spec, style, view, note = '') {
+/** The prompt for one view, from the spec and the style (a style DNA's brief takes the place of style.json's palette,
+ *  materials and words to avoid); the note adds one sentence. */
+export function buildPrompt(name, spec, style, view, note = '', brief = null) {
   const d = spec.dimsMeters || {};
   const m = (v) => (Number(v) > 0 ? `${Number(v)} m` : 'open');
   const L = [`A reference picture for a 3D game asset named "${name}", a ${spec.category || 'prop'}.`,
@@ -104,9 +106,12 @@ export function buildPrompt(name, spec, style, view, note = '') {
   const sockets = Object.entries(spec.sockets || {}).map(([n, p]) => `${n} at x ${p?.[0] ?? 0} m, y ${p?.[1] ?? 0} m, z ${p?.[2] ?? 0} m`);
   if (sockets.length) L.push(`It has these named points (bottom centre is 0,0,0; +Y up; +Z forward): ${sockets.join('; ')}.`);
   if (style.design) L.push(`It follows the game's approved style sheet "${style.design.title}".`);
-  if (style.palette.length) L.push(`Palette: ${style.palette.join(', ')}.`);
-  if (style.materials.length) L.push(`Materials: ${style.materials.join(', ')}.`);
-  if (style.avoid.length) L.push(`Avoid: ${style.avoid.join(', ')}.`);
+  if (brief) L.push(...briefLines(brief, style.avoid));
+  else {
+    if (style.palette.length) L.push(`Palette: ${style.palette.join(', ')}.`);
+    if (style.materials.length) L.push(`Materials: ${style.materials.join(', ')}.`);
+    if (style.avoid.length) L.push(`Avoid: ${style.avoid.join(', ')}.`);
+  }
   const one = String(note || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0];
   if (one) L.push(`Note: ${one.slice(0, 240)}`);
   return L.join('\n');
@@ -172,18 +177,23 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
   let provider = c.provider;
   const lines = c.note ? [`[asset-target] ${c.note}`] : [];
   const style = styleOf(root);
+  const look = readStyleDna(root);
+  if (!look.ok) return { ok: false, code: 2, lines: look.problems.map((p) => `[asset-target] ${p}`), pictures: [] };
+  const brief = look.dna ? briefFor(look.dna, 'mesh') : null;
+  const given = brief ? { negative: brief.negative, palette: brief.palette,
+    references: brief.references.map((f) => path.resolve(root, f)) } : {};
   const dir = path.join(refsDirOf(root, name), 'target');
   const led = readTarget(root, name);
   const round = 1 + Math.max(0, ...led.pictures.map((p) => Number(p.round) || 0));
   const made = [];
   const prompts = [];
   for (const view of views) {
-    const prompt = buildPrompt(name, spec, style, view, o.note);
-    let r = await TARGET_PROVIDERS[provider].make({ prompt, view, spec, style, cfg, root, fetchImpl });
+    const prompt = buildPrompt(name, spec, style, view, o.note, brief);
+    let r = await TARGET_PROVIDERS[provider].make({ prompt, view, spec, style, cfg, root, fetchImpl, ...given });
     if (!r.ok && (r.noModel || r.unset) && !made.length) {
       lines.push(`[asset-target] ${r.why}: the stand-in runs instead.`);
       provider = 'stand-in';
-      r = await TARGET_PROVIDERS[provider].make({ prompt, view, spec, style, cfg });
+      r = await TARGET_PROVIDERS[provider].make({ prompt, view, spec, style, cfg, ...given });
     }
     if (!r.ok) {
       lines.push(`[asset-target] FAIL ${view}: ${r.why}`, '[asset-target] Nothing was written to the ledger for this round.');
@@ -204,7 +214,7 @@ export async function makeTarget(o, { root = REPO_ROOT, now = Date.now(), fetchI
     const row = { ...f, file: `target/${f.file}`, ...(f.original ? { original: `target/${f.original}` } : {}),
       view: m.view, provider, model: m.model, ...(m.pngAsked === undefined ? {} : { pngAsked: m.pngAsked }) };
     return { ...row, promptSha256: sha(m.prompt), prompt: `target/prompt-r${round}.txt`, at, by: o.by, round,
-      approved: provider === 'stand-in' ? false : null, design: null };
+      approved: provider === 'stand-in' ? false : null, design: null, ...(look.dna ? { dnaHash: dnaHash(look.dna) } : {}) };
   });
   if (TARGET_PROVIDERS[provider].paid) {
     for (const p of pictures) await spendLine(root, { provider, model: p.model, asset: name, by: o.by });

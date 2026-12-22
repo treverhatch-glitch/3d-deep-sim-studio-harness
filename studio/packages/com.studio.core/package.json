@@ -1,6 +1,6 @@
 {
   "name": "com.studio.core",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Studio Core",
   "unity": "6000.0",
   "description": "Modules every game of this studio starts with. Made by harness/studio-packages.mjs: change the template, then build.",

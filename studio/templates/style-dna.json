@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "words": ["soft low-poly", "rounded shapes", "warm and readable"],
+  "avoid": ["photoreal", "gritty noise", "thin spiky detail", "text in the picture"],
+  "palette": [
+    { "token": "grass", "hex": "#7BAE5A", "use": "ground" },
+    { "token": "bark", "hex": "#8A5A3B", "use": "wood" },
+    { "token": "stone", "hex": "#9AA0A6", "use": "rock and walls" },
+    { "token": "sky", "hex": "#A9D3F0", "use": "sky and water" },
+    { "token": "accent", "hex": "#E8A33D", "use": "things to notice" },
+    { "token": "shadow", "hex": "#3B3A52", "use": "outlines and shade" }
+  ],
+  "materials": [
+    { "id": "painted-wood", "palette": "bark", "metallic": 0, "smoothness": 0.25 },
+    { "id": "matte-stone", "palette": "stone", "metallic": 0, "smoothness": 0.15 }
+  ],
+  "references": [],
+  "scale": { "unit": "metre", "character": 1.8, "door": 2.2, "texelsPerMetre": 512 },
+  "light": { "keyKelvin": 5600, "keyIntensity": [1.0, 1.6], "ambient": "#A9B8C9", "fog": false },
+  "camera": { "projection": "perspective", "fov": 35, "pitch": 45 },
+  "music": { "bpm": [80, 100], "mood": "calm" }
+}

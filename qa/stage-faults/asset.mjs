@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { stampAsset } from '../../harness/asset-catalog.mjs';
 import { runAssetPipeline } from '../../harness/pipelines/asset/core.mjs';
+import { encodePng } from '../../harness/png.mjs';
 import { png } from '../pipeline-probes/asset.mjs';
 
 const WALL = 'assets/tex/wall.png';
@@ -52,6 +53,9 @@ export function faults({ tmp }) {
     files: { 'assets/tex/wall.asset.json': { styleLock: LOCK }, ...frames } });
   const sized = (maxTexturePx) => texture({
     files: { 'assets/tex/wall.asset.json': { assetClass: 'standard-prop', budget: { maxTexturePx } } } });
+  const styled = (hex) => texture({ bytes: encodePng({ width: 8, height: 8, rgba: new Uint8Array(256)
+    .map((_, i) => (i % 4 === 3 ? 255 : 0)) }),
+    game: { visual: { styleDna: 'enforce' } }, files: { 'studio/style-dna.json': { schema: 1, palette: [{ token: 'main', hex }] } } });
 
   return [
     { stage: 'style-lock', what: 'a locked frame that is gone', says: /a frame of the style lock is gone/,
@@ -60,6 +64,8 @@ export function faults({ tmp }) {
       bad: () => texture({ bytes: Buffer.from('not a picture') }), good: () => texture() },
     { stage: 'class-budgets', what: 'a texture over what its class may weigh', says: /over the 64 .*maxTexturePx/,
       bad: () => sized(64), good: () => sized(256) },
+    { stage: 'style', what: 'a picture that is off the style palette', says: /colours are near the style palette/,
+      bad: () => styled('#ff00ff'), good: () => styled('#000000') },
     { stage: 'gate', what: 'a licence that never ships', says: /licence "CC BY-NC 4.0" is blocked/,
       bad: () => texture({ row: { licence: 'CC BY-NC 4.0' } }), good: () => texture() },
     { stage: 'evidence', what: 'a file that does not say where it came from', says: /no source/,

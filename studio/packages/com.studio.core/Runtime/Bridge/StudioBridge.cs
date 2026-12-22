@@ -20,7 +20,7 @@ namespace Studio.Game
     {
         // The two lists below are the wire's (harness/playthrough-wire.json: unity, red); scripts/unity-bridge-check.mjs compares them.
         /// <summary>The wire's commands the template answers in both modes; caps drops what this run cannot do.</summary>
-        public static readonly string[] Commands = { "ping", "ui", "shot", "burst", "press", "click", "key", "wait", "dump", "save", "load", "speed", "resize", "quit", "perf", "nav", "preset" };
+        public static readonly string[] Commands = { "ping", "ui", "shot", "burst", "press", "click", "key", "wait", "dump", "save", "load", "speed", "resize", "quit", "perf", "nav", "preset", "tune" };
 
         /// <summary>Red mode only. Blue answers them { ok: false, error: "blue mode" }.</summary>
         public static readonly string[] RedCommands = { "state", "act" };
@@ -40,6 +40,7 @@ namespace Studio.Game
         static IStudioSaveHooks saves;
         static IStudioActions actions;
         static IStudioPauseSource pauser;
+        static IStudioTunables tunables;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void ResetStatics()
@@ -51,6 +52,7 @@ namespace Studio.Game
             saves = null;
             actions = null;
             pauser = null;
+            tunables = null;
         }
 
         string box;
@@ -82,6 +84,7 @@ namespace Studio.Game
             if (game is IStudioSaveHooks h) saves = h;
             if (game is IStudioActions a) actions = a;
             if (game is IStudioPauseSource p) pauser = p;
+            if (game is IStudioTunables t) tunables = t;
         }
 
         public static void Unregister(object game)
@@ -91,6 +94,7 @@ namespace Studio.Game
             if (ReferenceEquals(saves, game)) saves = null;
             if (ReferenceEquals(actions, game)) actions = null;
             if (ReferenceEquals(pauser, game)) pauser = null;
+            if (ReferenceEquals(tunables, game)) tunables = null;
         }
 
         /// <summary>Reads -studioBridge, -studioBridgeMode, -studioBridgeStart and -studioBridgeSave. False with no -studioBridge or on an error.</summary>
@@ -160,6 +164,7 @@ namespace Studio.Game
             foreach (var c in Commands)
             {
                 if ((c == "save" || c == "load") && saves == null) continue;
+                if (c == "tune" && tunables == null) continue;
                 if (c == "resize" && Application.isEditor) continue; // the editor's game view keeps its own size
                 caps.Add(c);
             }
@@ -322,6 +327,7 @@ namespace Studio.Game
                 case "act": Act(req, r); return null;
                 case "nav": Nav(req, r); return null; // StudioBridge.World.cs
                 case "preset": Preset(req, r); return null;
+                case "tune": Tune(req, r); return null; // StudioBridge.Tune.cs
             }
             r.Fail($"unknown command {cmd}");
             return null;

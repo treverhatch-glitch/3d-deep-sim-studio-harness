@@ -2,6 +2,7 @@
  * harness/config-schemas/visual.mjs — studio/game.json `visual`, the pictures after a landing (docs/TWO-PHASE-LANDING.md):
  * postLand and autoBless (false turns them off), budgets, goldenDir, report and presets (paths), and
  *   rubric { minScore (3.5 of 5), tonedMagentaMaxPct (0.1) }        harness/visual-rubric.mjs
+ *   styleDna "enforce" makes a finding against studio/style-dna.json a failure ("warn": a warning)
  *   smoke { press (buttons from the first screen into the game), keys, bootSec (30), timeoutSec (120) }   unity-smoke.mjs
  * Only a value of the wrong kind is a problem: other features keep keys of their own under `visual`.
  */
@@ -13,7 +14,7 @@ const object = [isObj, 'an object'];
 const texts = [(v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim()), 'a list of names'];
 const between = (lo, hi) => [(v) => typeof v === 'number' && v >= lo && v <= hi, `a number from ${lo} to ${hi}`];
 const RULES = { postLand: bool, autoBless: bool, budgets: object, goldenDir: text, report: text, presets: text, rubric: object,
-  smoke: object };
+  smoke: object, styleDna: [(v) => v === 'warn' || v === 'enforce', '"warn" or "enforce"'] };
 const RUBRIC = { minScore: between(0, 5), tonedMagentaMaxPct: between(0, 100) };
 const SMOKE = { press: texts, keys: texts, bootSec: between(1, 600), timeoutSec: between(10, 1800) };
 

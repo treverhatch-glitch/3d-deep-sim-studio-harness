@@ -11,7 +11,7 @@ Paths are under `harness/` where they name no other folder. 7 pipelines.
 
 | Domain | Canonical pipeline | Started by | Stages | Parts elsewhere |
 |---|---|---|---|---|
-| [`asset`](#asset) | `pipelines/asset/core.mjs` | task done: `task.mjs#completeTask` | 8 | 8 |
+| [`asset`](#asset) | `pipelines/asset/core.mjs` | task done: `task.mjs#completeTask` | 9 | 8 |
 | [`audio`](#audio) | `pipelines/audio/core.mjs` | task done: `task.mjs#completeTask` | 5 | 8 |
 | [`unity-validation`](#unity-validation) | `pipelines/unity-validation/core.mjs` | the engine train: `unity-train.mjs#unityTrainBody` | 14 | 11 |
 | [`visual-qa`](#visual-qa) | `pipelines/visual-qa/core.mjs` | the engine train: `unity-train.mjs#close` | 10 | 5 |
@@ -21,7 +21,7 @@ Paths are under `harness/` where they name no other folder. 7 pipelines.
 
 ### asset
 
-Its stages, in order: `select` (`asset-gate.mjs`), `style-lock` (`storyboard.mjs`), `intake` (`asset-intake.mjs`), `class-budgets` (`pipelines/asset/budgets.mjs`), `gate` (`asset-gate.mjs`), `evidence` (`pipelines/asset/evidence.mjs`), `catalog` (`pipelines/asset/catalog.mjs`), `outputs` (`pipelines/outputs.mjs`).
+Its stages, in order: `select` (`asset-gate.mjs`), `style-lock` (`storyboard.mjs`), `intake` (`asset-intake.mjs`), `class-budgets` (`pipelines/asset/budgets.mjs`), `style` (`pipelines/asset/style.mjs`), `gate` (`asset-gate.mjs`), `evidence` (`pipelines/asset/evidence.mjs`), `catalog` (`pipelines/asset/catalog.mjs`), `outputs` (`pipelines/outputs.mjs`).
 
 Parts that run at another place of the same way: `sanitize-dedup` (`asset-pipeline.mjs`), `budgets` (`asset-budgets.mjs`), `shape` (`asset-shape.mjs`), `sprite-sheet` (`pipelines/asset/sprite-sheet.mjs`), `look-review` (`asset-review.mjs`), `mesh-facts` (`pipelines/asset/mesh-facts.mjs`), `reuse` (`pipelines/asset/library.mjs`), `shared-packages` (`studio-packages.mjs`).
 

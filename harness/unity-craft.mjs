@@ -293,7 +293,7 @@ export function unityStaticStage(unityDir, { root = null, config = null, refs = 
   const settings = root ? importSettings(root) : null;
   const rules = dimensionRules(unityDir, { dimension: cfg.dimension, game: cfg.game,
     testScenes: TEST_SCENES, ruleFor: settings && ((p) => textureRuleFor(settings, p)) });
-  const look = lookDevRules(unityDir, cfg.game);
+  const look = lookDevRules(unityDir, cfg.game, { root });
   const anim = animRules(unityDir, { game: cfg.game, refs });
   const level = levelRules(unityDir, { dimension: cfg.dimension, game: cfg.game, root, refs });
   const tag = (id, list) => (list || []).map((p) => `${id}: ${p}`);

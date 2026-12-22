@@ -180,11 +180,13 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
     out.task = t.id;
     out.next = `The art department has ${t.id} with your words; round ${(d.round || 1) + 1} of #${numberOf(d)} comes back to the Asset studio.`;
   }
-  emitEvent({ type: status === 'approved' ? (provisional ? 'decision.timeout' : 'art.approved') : 'art.changes', agent: by, to: status === 'approved' && provisional ? 'human' : 'art', task: out.task || d.task, msg: status === 'approved' ? `${provisional ? `${by} approved #${numberOf(d)} ${d.title} provisionally (${why})` : `${by} approved #${numberOf(d)} ${d.title}`}` : `${by} asked for changes to #${numberOf(d)} ${d.title}: ${note}` });
+  emitEvent({ type: status === 'approved' ? (provisional ? 'decision.timeout' : 'art.approved') : `art.${status}`, agent: by, to: status === 'approved' && provisional ? 'human' : 'art', task: out.task || d.task, msg: status === 'approved' ? `${provisional ? `${by} approved #${numberOf(d)} ${d.title} provisionally (${why})` : `${by} approved #${numberOf(d)} ${d.title}`}` : `${by} asked for changes to #${numberOf(d)} ${d.title}: ${note}` });
   return out;
 }
 export const approve = (ref, by, note = '') => decide(ref, 'approved', by, note);
 export const changes = (ref, note, by) => decide(ref, 'changes', by, note);
+/** Not this one, and no new round of it: a person's no. */
+export const reject = (ref, note, by) => decide(ref, 'rejected', by, note);
 
 /** Free text from the dev: "#4 is still clunky, #7 is great". Each named asset gets the words; no number, a note to art. */
 export async function feedback(text, by) {
