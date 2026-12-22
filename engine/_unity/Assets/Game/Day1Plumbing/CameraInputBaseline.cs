@@ -94,7 +94,8 @@ namespace Studio.Game.Day1Plumbing
             if (pan.sqrMagnitude > 0.0001f)
             {
                 Quaternion yawRot = Quaternion.Euler(0f, YawDegrees, 0f);
-                Vector3 move = (yawRot * new Vector3(pan.x, 0f, pan.y)) * (PanSpeed * dt);
+                Vector3 step = StudioDimension.Value == "2d" ? new Vector3(pan.x, pan.y, 0f) : yawRot * new Vector3(pan.x, 0f, pan.y);
+                Vector3 move = step * (PanSpeed * dt);
                 Pivot += move;
             }
 
@@ -116,6 +117,12 @@ namespace Studio.Game.Day1Plumbing
 
         public void ApplyTransform()
         {
+            if (StudioDimension.Value == "2d")
+            {
+                transform.SetPositionAndRotation(new Vector3(Pivot.x, Pivot.y, -10f), Quaternion.identity);
+                return;
+            }
+            if (StudioDimension.Value == "2.5d") { YawDegrees = 45f; PitchDegrees = 30f; }
             Quaternion rot = Quaternion.Euler(PitchDegrees, YawDegrees, 0f);
             transform.position = Pivot + rot * new Vector3(0f, 0f, -Distance);
             transform.LookAt(Pivot);

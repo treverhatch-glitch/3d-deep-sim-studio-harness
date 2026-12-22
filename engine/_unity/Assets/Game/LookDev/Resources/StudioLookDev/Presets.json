@@ -1,0 +1,6 @@
+{ "presets": [
+  {"name": "Day", "keyColour": [1, 0.957, 0.84], "keyIntensity": 1.3, "keyPitch": 50, "keyYaw": -30, "ambientSky": [0.53, 0.62, 0.72], "ambientEquator": [0.42, 0.42, 0.4], "ambientGround": [0.2, 0.18, 0.15], "fog": false, "fogColour": [0.7, 0.78, 0.86], "fogDensity": 0, "flatColour": [1, 1, 1], "flatIntensity": 1},
+  {"name": "Night", "keyColour": [0.55, 0.66, 1], "keyIntensity": 0.35, "keyPitch": 38, "keyYaw": 120, "ambientSky": [0.06, 0.08, 0.16], "ambientEquator": [0.05, 0.06, 0.1], "ambientGround": [0.02, 0.02, 0.04], "fog": true, "fogColour": [0.04, 0.06, 0.12], "fogDensity": 0.012, "flatColour": [0.45, 0.55, 0.9], "flatIntensity": 0.45},
+  {"name": "Interior", "keyColour": [1, 0.86, 0.68], "keyIntensity": 0.6, "keyPitch": 62, "keyYaw": 20, "ambientSky": [0.3, 0.27, 0.24], "ambientEquator": [0.26, 0.23, 0.2], "ambientGround": [0.14, 0.12, 0.1], "fog": false, "fogColour": [0.2, 0.18, 0.16], "fogDensity": 0, "flatColour": [1, 0.9, 0.76], "flatIntensity": 0.8},
+  {"name": "Stylized", "keyColour": [1, 0.9, 0.75], "keyIntensity": 1.6, "keyPitch": 35, "keyYaw": -45, "ambientSky": [0.6, 0.55, 0.8], "ambientEquator": [0.7, 0.5, 0.5], "ambientGround": [0.3, 0.25, 0.4], "fog": true, "fogColour": [0.85, 0.7, 0.8], "fogDensity": 0.006, "flatColour": [1, 0.95, 0.9], "flatIntensity": 1.15}
+] }

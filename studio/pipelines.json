@@ -65,6 +65,11 @@
      "symbol": "intakeVerdict"
     },
     {
+     "id": "class-budgets",
+     "module": "harness/pipelines/asset/budgets.mjs",
+     "symbol": "classBudgets"
+    },
+    {
      "id": "gate",
      "module": "harness/asset-gate.mjs",
      "symbol": "runAssetGate"
@@ -97,6 +102,12 @@
      "module": "harness/asset-review.mjs",
      "symbol": "reviewsAtDone",
      "at": "harness/task.mjs#assetReviewAtDone"
+    },
+    {
+     "id": "mesh-facts",
+     "module": "harness/pipelines/asset/mesh-facts.mjs",
+     "symbol": "meshFacts",
+     "at": "harness/pipelines/asset/budgets.mjs#modelFacts"
     }
    ],
    "adapters": [],
@@ -310,6 +321,24 @@
      "module": "harness/unity-gate.mjs",
      "symbol": "runUnityGate",
      "at": "harness/unity-train.mjs#cli"
+    },
+    {
+     "id": "dimension-rules",
+     "module": "harness/pipelines/unity-validation/adapters/unity-2d.mjs",
+     "symbol": "dimensionRules",
+     "at": "harness/unity-craft.mjs#unityStaticStage"
+    },
+    {
+     "id": "look-dev",
+     "module": "harness/pipelines/unity-validation/adapters/unity-lookdev.mjs",
+     "symbol": "lookDevRules",
+     "at": "harness/unity-craft.mjs#unityStaticStage"
+    },
+    {
+     "id": "project-text",
+     "module": "harness/pipelines/unity-validation/adapters/unity-docs.mjs",
+     "symbol": "docsOf",
+     "at": "harness/pipelines/unity-validation/adapters/unity-lookdev.mjs#lookDevRules"
     }
    ],
    "merged": [],

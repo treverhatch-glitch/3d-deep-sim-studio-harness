@@ -43,7 +43,7 @@ public static class StudioBuild
 
     // Scenes that exist for tests and look-dev only: listed in EditorBuildSettings so PlayMode tests can load
     // them by name, never shipped, because GameDriver does not boot there.
-    static readonly string[] TestOnlyScenes = { "StudioTestWorld", "GoldenLookDev" };
+    static readonly string[] TestOnlyScenes = { "StudioTestWorld", "GoldenLookDev", "GoldenLookDev2D" };
 
     static bool IsTestOnly(string path)
     {

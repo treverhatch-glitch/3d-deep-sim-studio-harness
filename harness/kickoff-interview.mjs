@@ -207,7 +207,7 @@ export function roundTemplate(b = {}) {
     layers: Object.fromEntries(LAYERS.filter((l) => !b?.layers?.[l.id]).map((l) => [l.id, ''])),
     checklist: Object.fromEntries(open.map((p) => [p.id, ''])),
     systemMap: b?.systemMap?.length ? b.systemMap : [{ id: '', name: '', scope: '', deps: [] }],
-    techProfile: { engine: '', targetPlatform: '', targetFps: '', minSpecGpu: '', ...(b?.techProfile || {}) },
+    techProfile: { engine: '', targetPlatform: '', targetFps: '', minSpecGpu: '', dimension: '', ...(b?.techProfile || {}) },
     majorDecisions: open.filter((p) => p.requiresTradeoff)
       .map((p) => ({ item: p.id, decision: '', alternatives: [{ option: '', tradeoff: '' }] })),
   };

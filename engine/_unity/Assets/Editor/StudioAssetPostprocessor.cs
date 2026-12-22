@@ -59,6 +59,8 @@ namespace Studio.Editor
         sealed class ImportSettings
         {
             public TextureRule[] textureRules = Array.Empty<TextureRule>();
+            public int spritePixelsPerUnit;
+            public int maxTextureSize;
         }
 
         static string ImportSettingsPath() =>
@@ -73,17 +75,20 @@ namespace Studio.Editor
             AssetDatabase.RegisterCustomDependency(ImportSettingsDependency, Hash128.Compute(text));
         }
 
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         /// <summary>The first texture rule whose pattern matches the path, or null (the 3D settings).</summary>
-        static TextureRule RuleFor(string relPath)
+        static TextureRule RuleFor(string relPath) => RuleFor(relPath, out _);
+
+        static TextureRule RuleFor(string relPath, out ImportSettings settings)
         {
+            settings = new ImportSettings();
             string file = ImportSettingsPath();
             if (!File.Exists(file)) return null;
             try
             {
-                var settings = JsonUtility.FromJson<ImportSettings>(File.ReadAllText(file));
-                if (settings == null || settings.textureRules == null) return null;
+                settings = JsonUtility.FromJson<ImportSettings>(File.ReadAllText(file)) ?? settings;
+                if (settings.textureRules == null) return null;
                 string norm = (relPath ?? "").Replace('\\', '/');
                 foreach (var rule in settings.textureRules)
                     if (!string.IsNullOrEmpty(rule.match) && Regex.IsMatch(norm, rule.match, RegexOptions.IgnoreCase)) return rule;
@@ -225,7 +230,14 @@ namespace Studio.Editor
             bool isLinearData = isNormal || LinearDataMapRe.IsMatch(fileName);
             bool isUi = UiSpriteFolderRe.IsMatch(assetPath);
             context.DependsOnCustomDependency(ImportSettingsDependency);
-            var rule = RuleFor(assetPath);
+            var rule = RuleFor(assetPath, out var settings);
+            if (settings.maxTextureSize > imp.maxTextureSize) imp.maxTextureSize = settings.maxTextureSize;
+            if (rule != null && !isNormal)
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                if (imp.spriteImportMode == SpriteImportMode.None) imp.spriteImportMode = SpriteImportMode.Single;
+                if (settings.spritePixelsPerUnit > 0) imp.spritePixelsPerUnit = settings.spritePixelsPerUnit;
+            }
 
             if (isNormal)
             {

@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assetConfig, imageSize, lodBudget, readGltf } from './asset-gate.mjs';
 import { assetBudgets } from './asset-budgets.mjs';
+import { budgetsChosen, flatCeilings } from './config-schemas/quality.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { slash } from './helpers.mjs';
 
@@ -106,9 +107,9 @@ function validateModel(absFile, ext, { relPath, cfg, waivers, violations, waived
   if (metrics.rigged && bones === 0) {
     recordRule({ rule: 'rig-joints', detail: 'skin declared with 0 joints', relPath, waivers, violations, waived });
   }
-  const bRes = assetBudgets(absFile, relPath, cfg);
-  for (const p of bRes?.problems || []) {
-    recordRule({ rule: 'texture-budget', detail: String(p), relPath, waivers, violations, waived });
+  const bRes = assetBudgets(absFile, ext, cfg, relPath);
+  for (const p of bRes.failures) {
+    recordRule({ rule: 'texture-budget', detail: p.why, relPath, waivers, violations, waived });
   }
 }
 
@@ -225,7 +226,9 @@ export function importSettings(root) {
   const inFolder = folders.map(plain).join('|');
   const match = dimension === '2d' ? '.' : inFolder ? `(^|/)(${inFolder})/` : '';
   const sprite = { name: 'sprite', match, filter: own.filter === 'bilinear' ? 'bilinear' : 'point', mipmaps: false, lossless: true };
-  return { version: 1, dimension, textureRules: match ? [sprite] : [] };
+  const ppu = match && Number(game?.assets?.spritePpu) > 0 ? { spritePixelsPerUnit: Number(game.assets.spritePpu) } : {};
+  const max = budgetsChosen(game?.assets) ? { maxTextureSize: flatCeilings(game.assets).maxTexturePx } : {};
+  return { version: 1, dimension, textureRules: match ? [sprite] : [], ...ppu, ...max };
 }
 
 /** The rule for one asset path, as the postprocessor picks it, or null (the 3D settings). */

@@ -20,7 +20,8 @@ import { enterPlayModeGate } from '../../../../scripts/ut1-baseline.mjs';
 const VERSION = 'ProjectSettings/ProjectVersion.txt';
 const PROJECT_FILE = /^(.*?\/)?(?:Assets|Packages|ProjectSettings)\//;
 /** The files the folder checks open or look for. An .asset over the size is terrain or light data, never settings. */
-const TEXT = /\.(?:cs|asmdef|asmref|mixer|unity|asset)(?:\.meta)?$|^Packages\/manifest\.json$|^ProjectSettings\//;
+const TEXT = new RegExp(String.raw`\.(?:cs|asmdef|asmref|mixer|unity|asset|prefab|mat|shader|vfx|spriteatlas|spriteatlasv2)(?:\.meta)?$`
+  + String.raw`|\.(?:png|jpg|tga|psd)\.meta$|^Packages/(?:manifest|packages-lock)\.json$|^ProjectSettings/`);
 const ASSET_MAX = 4 * 1024 * 1024;
 const CRASHED = /^unity-yaml-lint crashed/;
 

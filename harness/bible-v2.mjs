@@ -38,6 +38,7 @@ function techProfileProblems(tp) {
   if (!String(tp.targetPlatform || '').trim()) missing.push('techProfile.targetPlatform');
   if (!(Number.isFinite(Number(tp.targetFps)) && Number(tp.targetFps) > 0)) missing.push('techProfile.targetFps (> 0)');
   if (!String(tp.minSpecGpu || '').trim()) missing.push('techProfile.minSpecGpu');
+  if (tp.dimension && !['2d', '2.5d', '3d'].includes(tp.dimension)) missing.push('techProfile.dimension (2d, 2.5d or 3d)');
   return facts ? [...missing, ...facts.techProblems(tp)] : missing;
 }
 

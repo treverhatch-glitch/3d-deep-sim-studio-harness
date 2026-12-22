@@ -41,7 +41,8 @@ namespace Studio.Game
         {
             var scene = SceneManager.GetActiveScene().name;
             if (string.Equals(scene, "StudioTestWorld", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(scene, "GoldenLookDev", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(scene, "GoldenLookDev", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(scene, "GoldenLookDev2D", StringComparison.OrdinalIgnoreCase))
                 return false;
             foreach (var arg in Environment.GetCommandLineArgs())
             {

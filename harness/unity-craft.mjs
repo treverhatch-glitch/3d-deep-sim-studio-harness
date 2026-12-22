@@ -1,13 +1,17 @@
 /**
  * harness/unity-craft.mjs — what a Unity project must hold before an editor opens it, read as text (no .NET, no editor):
  * one render pipeline, Linear color, packages that ship with the pinned editor, a 2D or 3D renderer to match the game's
- * dimension, a boot scene at build index 0, and a mixer a built player can load. unityStaticStage runs them all on one
+ * dimension with the rules of that dimension, a boot scene at build index 0, a mixer a built player can load, and the
+ * look-dev ceilings (pipelines/unity-validation/adapters/unity-2d.mjs, unity-lookdev.mjs). unityStaticStage runs all on one
  * folder (the shipped template or a game's own project); scripts/check-engine.mjs and check-unity-template.mjs call it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { auditCaptures } from './audio-gate.mjs';
 import { checkSystemOwnership } from '../scripts/check-system-ownership.mjs';
+import { importSettings, textureRuleFor } from './asset-intake.mjs';
+import { dimensionRules } from './pipelines/unity-validation/adapters/unity-2d.mjs';
+import { lookDevRules } from './pipelines/unity-validation/adapters/unity-lookdev.mjs';
 
 export const URP_PKG = 'com.unity.render-pipelines.universal';
 export const HDRP_PKG = 'com.unity.render-pipelines.high-definition';
@@ -21,7 +25,7 @@ export const RENDERER_SCRIPTS = Object.freeze({
   de640fe3d0db1804a85f9fc8f5cadab6: '3d',
 });
 /** Scenes that exist for tests and look-dev: the game does not boot in them, so a build must not start there. */
-export const TEST_SCENES = Object.freeze(['StudioTestWorld', 'GoldenLookDev']);
+export const TEST_SCENES = Object.freeze(['StudioTestWorld', 'GoldenLookDev', 'GoldenLookDev2D']);
 /** The render pipeline line each editor line ships with (URP, HDRP and their core package share it). */
 export const EDITOR_PACKAGES = Object.freeze({
   '2022.3': '14.0', '6000.0': '17.0', '6000.1': '17.1', '6000.2': '17.2', '6000.3': '17.3', '6000.4': '17.4', '6000.5': '17.5',
@@ -53,6 +57,7 @@ function filesUnder(dir, keep, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
+    if (e.name.endsWith('~')) continue; // Unity does not import it
     if (e.isDirectory()) filesUnder(p, keep, out);
     else if (keep(e.name)) out.push(p);
   }
@@ -71,7 +76,7 @@ export function craftConfig(root) {
   const problems = DIMENSIONS.includes(dimension) ? [] : [
     `studio/game.json dimension "${dimension}" is not one of ${DIMENSIONS.join(', ')}`,
   ];
-  return { dimension: problems.length ? '3d' : dimension, expectedPipeline: cfg?.renderPipeline ?? null, problems };
+  return { dimension: problems.length ? '3d' : dimension, expectedPipeline: cfg?.renderPipeline ?? null, problems, game: cfg };
 }
 
 /** The editor line in ProjectVersion.txt against the render pipeline package in the manifest: { ok, problems, warnings }. */
@@ -132,7 +137,10 @@ export function rendererKind(unityDir) {
   return { kind, why: kind ? '' : `the first renderer's script (guid ${script || 'none'}) is not a known renderer` };
 }
 
-/** What a 2D or 2.5D project needs, and what a 3D one must not have: { ok, dimension, problems }. */
+/**
+ * What a 2D or 2.5D project needs, and what a 3D one must not have: { ok, dimension, problems }. A 2.5D game is flat cards
+ * in a 3D world: the sprite packages and layers of a 2D one, drawn by the 3D renderer with its lights and shadows.
+ */
 export function checkDimension(unityDir, dimension = '3d') {
   const problems = [];
   const r = rendererKind(unityDir);
@@ -145,9 +153,11 @@ export function checkDimension(unityDir, dimension = '3d') {
   for (const [pkg, v] of Object.entries(FLAT_PACKAGES)) {
     if (!deps[pkg]) problems.push(`Packages/manifest.json lacks ${pkg} (${v}), which a ${dimension} game needs: ${fix}`);
   }
-  if (r.kind !== '2d') {
+  const want = dimension === '2d' ? '2d' : '3d';
+  if (r.kind !== want) {
     const found = r.why || `found the ${r.kind} one`;
-    problems.push(`a ${dimension} game needs a 2D Renderer Data asset first in the pipeline's renderer list (${found}): ${fix}`);
+    problems.push(`a ${dimension} game needs a ${want.toUpperCase()} Renderer Data asset first in the pipeline's renderer list`
+      + ` (${found}): ${fix}`);
   }
   const tags = readText(path.join(unityDir, 'ProjectSettings', 'TagManager.asset')) || '';
   const have = [...tags.matchAll(/^\s*- name:[ \t]*(.+?)\s*$/gm)].map((m) => m[1]);
@@ -275,15 +285,21 @@ export function unityStaticStage(unityDir, { root = null, config = null } = {}) 
   const own = checkSystemOwnership(unityDir);
   const caps = root ? auditCaptures(root) : { status: 'skipped', why: 'no studio folder given', problems: [] };
   const flat = craft.pipeline === 'HDRP'
-    ? { problems: is2D(cfg.dimension) ? [`a ${cfg.dimension} game needs URP: HDRP has no 2D renderer`] : [] }
+    ? { problems: is2D(cfg.dimension) ? [`a ${cfg.dimension} game needs URP: HDRP draws no 2D renderer and no card shader`] : [] }
     : checkDimension(unityDir, cfg.dimension);
+  const settings = root ? importSettings(root) : null;
+  const rules = dimensionRules(unityDir, { dimension: cfg.dimension, game: cfg.game,
+    testScenes: TEST_SCENES, ruleFor: settings && ((p) => textureRuleFor(settings, p)) });
+  const look = lookDevRules(unityDir, cfg.game);
   const tag = (id, list) => (list || []).map((p) => `${id}: ${p}`);
   const problems = [...tag('config', cfg.problems), ...tag('craft', craft.problems), ...tag('packages', drift.problems),
-    ...tag('dimension', flat.problems), ...tag('build-scenes', scenes.problems), ...tag('audio', checkUnityAudio(unityDir).problems),
+    ...tag('dimension', [...flat.problems, ...rules]), ...tag('look-dev', look.problems), ...tag('build-scenes', scenes.problems),
+    ...tag('audio', checkUnityAudio(unityDir).problems),
     ...tag('audio-captures', caps.problems), ...tag('ownership', own.problems)];
-  const warnings = [...tag('packages', drift.warnings), ...tag('build-scenes', scenes.warnings), ...tag('ownership', own.warnings)];
+  const warnings = [...tag('packages', drift.warnings), ...tag('build-scenes', scenes.warnings),
+    ...tag('look-dev', look.warnings), ...tag('ownership', own.warnings)];
   const notes = [`pipeline ${craft.pipeline}, color ${craft.colorSpace}, dimension ${cfg.dimension},`
     + ` boot scene ${scenes.boot || 'from the build script'}, ${own.assemblies} assemblies`,
-  `audio captures: ${caps.status}${caps.why ? ` (${caps.why})` : ''}`];
+  `audio captures: ${caps.status}${caps.why ? ` (${caps.why})` : ''}`, look.note];
   return { ok: problems.length === 0, problems: [...new Set(problems)], warnings, notes };
 }

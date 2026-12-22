@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * harness/pipelines/asset/core.mjs — the asset pipeline: the one order in which a task's changed asset files are judged.
- *   select -> style-lock -> intake -> gate (asset-gate.mjs: sanitize, duplicates, licence, budgets, preview, round trip)
+ *   select -> style-lock -> intake -> class-budgets (budgets.mjs: what its class may weigh)
+ *   -> gate (asset-gate.mjs: sanitize, duplicates, licence, budgets, preview, round trip)
  *   -> evidence (evidence.mjs). Every stage runs and every problem is told. The look review follows in task.mjs.
  *   node harness/pipelines/asset/core.mjs [--task T-012] [--files a.glb,b.png] [--base <commit>] [--no-round-trip] [--json]
  *        exit 0 pass or skipped, 1 a check failed, 3 the heavy lock stayed busy (try again later)
@@ -17,6 +18,7 @@ import { readStyleLock } from '../../storyboard.mjs';
 import { readJson, writeJson } from '../../fsafe.mjs';
 import { flagOf } from '../../helpers.mjs';
 import { definePipeline, runPipeline, waivePipelineSync } from '../run.mjs';
+import { classBudgets } from './budgets.mjs';
 import { evidenceOf } from './evidence.mjs';
 
 const STAGING = 'assets/staging/';
@@ -70,6 +72,13 @@ function checkIntake(c) {
   return found(c, problems, { warn, data: { files: shipped(c) } });
 }
 
+/** What each file may weigh as the class of asset it is (budgets.mjs). */
+function checkBudgets(c) {
+  const { problems, warn, data } = classBudgets(shipped(c), c);
+  c.notes.push(...warn);
+  return found(c, problems, { warn, data });
+}
+
 async function checkGate(c) {
   const { root, task, base, roundTrip, env, log } = c;
   const g = await runAssetGate({ root, files: c.list, task, base, roundTrip, env, log });
@@ -99,6 +108,7 @@ const pipeline = definePipeline({ domain: 'asset', collect: true, stages: [
       return c.lock.frames.length ? some(c) : 'no style lock is set';
     } },
   { id: 'intake', applies: some, run: checkIntake },
+  { id: 'class-budgets', applies: some, run: checkBudgets },
   { id: 'gate', applies: some, run: checkGate },
   { id: 'evidence', applies: some, run: checkEvidence },
 ] });

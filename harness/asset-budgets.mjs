@@ -4,10 +4,13 @@
  * of embedded texture data is judged without being loaded. Limits come from studio/game.json "assets":
  * maxEmbeddedTextureMB (64), maxDecodedTextureMB (512), requireCompressedAbove (2048 px), textureBudgets (false = off),
  * dataMaps (false = off, or { nameRe, settingsFile, colourRe, linearRe }). The edge limit is the gate's textureMaxPx.
+ * In a game that chose its budgets (config-schemas/quality.mjs) the flat ceilings rise to its highest class: which class
+ * an asset is, and what that class may weigh, is harness/pipelines/asset/budgets.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { imageSize } from './asset-gate.mjs';
+import { budgetsChosen, flatCeilings } from './config-schemas/quality.mjs';
 
 const HEAD_BYTES = 65536;
 const JSON_CAP = 256 * 1024 * 1024;
@@ -16,6 +19,15 @@ const MB = 1048576;
 const NO_MIPS = new Set([9728, 9729]);
 const IMAGE_FILE = /\.(png|jpe?g|webp|tga|bmp|ktx2|dds|exr|hdr)$/i;
 const DEFAULT_NAME_RE = '(?i)(_|-)(height|mask|normal|nrm|rough|metal|ao|orm|data)\\b';
+
+/** The flat limits of a game that chose its budgets: no lower than its highest class, so none refuses what a class allows. */
+function classCeilings(own) {
+  if (!budgetsChosen(own)) return {};
+  const top = flatCeilings(own);
+  const atLeast = (v, d) => Math.max(Number(v) > 0 ? Number(v) : 0, d);
+  return { triangleBudget: { lod0: top.maxTriangles }, textureMaxPx: atLeast(own.textureMaxPx, top.maxTexturePx),
+    requireCompressedAbove: atLeast(own.requireCompressedAbove, top.maxTexturePx) };
+}
 
 /** The budget keys of the asset config, from the game's "assets" block (or null). */
 export function budgetConfig(own) {
@@ -29,6 +41,7 @@ export function budgetConfig(own) {
     dataMaps: dm === false ? false : dm && typeof dm === 'object' && !Array.isArray(dm) ? dm : {},
     sanitizer: own?.sanitizer === false ? false : { rules: Array.isArray(own?.sanitizer?.rules) ? own.sanitizer.rules : [] },
     dedup: own?.dedup === false ? false : { allowlist: (Array.isArray(own?.dedup?.allowlist) ? own.dedup.allowlist : []).map(String) },
+    ...classCeilings(own),
   };
 }
 
@@ -198,6 +211,23 @@ function modelImages(json, head, abs) {
     out.push({ i, name, format: h.format, w: h.w, h: h.h, stored: loc.len, embedded: loc.embedded, gpu, raw, decoded, file: loc.file });
   }
   return out;
+}
+
+/**
+ * The pictures of a model or a loose image: { images: [{ name, format, w, h, gpu, mips }], unread: [names] }. unread: a
+ * picture whose size nothing here can tell. Throws when the model itself cannot be read.
+ */
+export function assetImages(abs, ext) {
+  if (ext !== '.glb' && ext !== '.gltf') {
+    const h = headerInfo(readBytes(abs, 0, HEAD_BYTES), abs);
+    const name = path.basename(abs);
+    return h ? { images: [{ ...h, name, mips: true }], unread: [] } : { images: [], unread: [name] };
+  }
+  const head = readHead(abs, ext);
+  const images = modelImages(head.json, head, abs).map((x) => ({ ...x, mips: usesMips(head.json, x.i) }));
+  const seen = new Set(images.map((x) => x.i));
+  const nameOf = (im, i) => im.name || im.uri?.slice(0, 80) || `image ${i}`;
+  return { images, unread: (head.json.images || []).map((im, i) => (seen.has(i) ? '' : nameOf(im, i))).filter(Boolean) };
 }
 
 const describe = (x) => {

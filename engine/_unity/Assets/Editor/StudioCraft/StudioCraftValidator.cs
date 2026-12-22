@@ -31,7 +31,7 @@ public static class StudioCraftValidator
 
     /// <summary>studio/game.json "dimension": "2d", "2.5d" or "3d" (the default).</summary>
     public static string Dimension = "3d";
-    public static bool Is2D => Dimension != "3d";
+    public static bool Is2D => Dimension == "2d";
 
     public static void RunBatch()
     {

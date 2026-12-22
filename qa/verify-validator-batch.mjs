@@ -172,7 +172,8 @@ async function main() {
     const flags = headlessArgs({ dir: 'p', ids: ['a'], out: 'o' }).filter((a) => a.startsWith('-studio'));
     const facts = { bad, ids, asm: asm.includePlatforms.join() === 'Editor', ref: svcAsm.references.includes(asm.name), kind: svc.includes('case "validate-batch"'),
       field: /public string\[\] validators;/.test(svc), flags: flags.length === 2 && flags.every((f) => runner.includes(`"${f}"`)), refresh: runner.split('AssetDatabase.Refresh()').length === 2 };
-    return { ok: files.length === 8 && !bad.length && ids.join() === 'build-scene-zero,missing-scripts' && Object.values(facts).every(Boolean), detail: JSON.stringify({ files, facts }) };
+    const base = ['build-scene-zero', 'missing-scripts'].every((id) => ids.includes(id)) && new Set(ids).size === ids.length;
+    return { ok: files.length >= 8 && !bad.length && base && Object.values(facts).every(Boolean), detail: JSON.stringify({ files, facts }) };
   });
   await check('VB-11 the real client refuses the kind until editor-service.mjs lists it, so the batch depends on that wiring', () => ({ ok: refusedUnwired, note: wired ? 'listed' : 'not listed yet' }));
 

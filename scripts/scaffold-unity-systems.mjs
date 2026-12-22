@@ -11,9 +11,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeAsmGraph, deriveLaneReadSets, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../harness/unity-modularity.mjs';
 import { slash } from '../harness/helpers.mjs';
-import { DIMENSIONS, FLAT_PACKAGES, RENDERER_SCRIPTS, checkDimension } from '../harness/unity-craft.mjs';
+import { DIMENSIONS, FLAT_PACKAGES, checkDimension } from '../harness/unity-craft.mjs';
+import { budgetsChosen, presetOf } from '../harness/config-schemas/quality.mjs';
+import { DIMENSION_FILE, writeDimension } from '../harness/pipelines/unity-validation/adapters/unity-2d.mjs';
 
 const SKIP_COPY = new Set(['Library', 'Temp', 'Logs', 'obj', 'bin', 'TestResults', 'UserSettings']);
+/** EditorSettings m_SpritePackerMode: sprite atlas V2, packed in the editor and in a build. */
+const ATLAS_V2 = 5;
 const guidFor = (seed) => crypto.createHash('md5').update(String(seed)).digest('hex');
 const writeText = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 const writeJson = (f, obj) => writeText(f, `${JSON.stringify(obj, null, 2)}\n`);
@@ -238,46 +242,47 @@ const readJsonFile = (f) => {
   }
 };
 
-function flatRendererYaml(dimension) {
-  const script = Object.keys(RENDERER_SCRIPTS).find((g) => RENDERER_SCRIPTS[g] === '2d');
-  return [
-    '%YAML 1.1', '%TAG !u! tag:unity3d.com,2011:', '--- !u!114 &11400000', 'MonoBehaviour:', '  m_ObjectHideFlags: 0',
-    '  m_CorrespondingSourceObject: {fileID: 0}', '  m_PrefabInstance: {fileID: 0}', '  m_PrefabAsset: {fileID: 0}',
-    '  m_GameObject: {fileID: 0}', '  m_Enabled: 1', '  m_EditorHideFlags: 0',
-    `  m_Script: {fileID: 11500000, guid: ${script}, type: 3}`, '  m_Name: StudioURP2DRenderer', '  m_EditorClassIdentifier: ',
-    '  m_RendererFeatures: []', '  m_RendererFeatureMap: ',
-    `  m_TransparencySortMode: ${dimension === '2d' ? 3 : 0}`, '  m_TransparencySortAxis: {x: 0, y: 1, z: 0}',
-    '  m_UseDepthStencilBuffer: 1', '',
-  ].join('\n');
+/** Files a 2d or 2.5d project has and a 3d one has not, as Assets/...; a folder that ends in ~ is not imported by Unity. */
+const OVERLAYS = fileURLToPath(new URL('../engine/_unity/Assets/Game/LookDev/Dimensions~/', import.meta.url));
+
+/** Writes `key: value` into a project settings file; a file or a key that is not there is left to the check to name. */
+function setKeys(file, pairs) {
+  if (!fs.existsSync(file)) return;
+  let text = fs.readFileSync(file, 'utf8');
+  for (const [k, v] of Object.entries(pairs)) text = text.replace(new RegExp(`^([ \\t]*${k}:)[^\\r\\n]*`, 'm'), `$1 ${v}`);
+  fs.writeFileSync(file, text);
+}
+
+/** Puts the renderer of a dimension first in the URP asset's list: the 2D one, or the 3D one the template ships. */
+function useRenderer(unityDir, name) {
+  const [urp, meta] = ['StudioURPAsset.asset', `${name}.asset.meta`].map((f) => path.join(unityDir, 'Assets', 'Rendering', f));
+  if (!fs.existsSync(urp) || !fs.existsSync(meta)) return;
+  const guid = (/^guid:\s*(\w+)/m.exec(fs.readFileSync(meta, 'utf8')) || [])[1];
+  const first = /(m_RendererDataList:\s*\r?\n\s*-\s*)\{[^}]*\}/;
+  fs.writeFileSync(urp, fs.readFileSync(urp, 'utf8').replace(first, `$1{fileID: 11400000, guid: ${guid}, type: 2}`));
 }
 
 /**
- * Makes a copied project match the game's dimension. 3d: the template as it is. 2d and 2.5d: the 2D packages, a 2D
- * Renderer Data asset first in the URP asset's renderer list, and (2d) sprites as the default import. Safe to repeat.
+ * Makes a copied project match the game's dimension . All: the
+ * constants of StudioDimension.cs. 2d and 2.5d: the sprite packages and that dimension's overlay files. 2d: the 2D
+ * Renderer Data asset first, sprites sorted by Y, atlases on, sprites as the default import. Safe to repeat; a file of
+ * the overlay that the game already has is kept.
  */
-export function applyDimension(unityDir, dimension) {
+export function applyDimension(unityDir, dimension, game = {}) {
   if (!DIMENSIONS.includes(dimension)) throw new Error(`dimension "${dimension}" is not one of ${DIMENSIONS.join(', ')}`);
+  const constants = path.join(unityDir, DIMENSION_FILE);
+  if (fs.existsSync(constants)) fs.writeFileSync(constants, writeDimension(fs.readFileSync(constants, 'utf8'), game, dimension));
   if (dimension === '3d') return checkDimension(unityDir, dimension);
   const mf = path.join(unityDir, 'Packages', 'manifest.json');
   const manifest = readJsonFile(mf) || {};
   writeJson(mf, { ...manifest, dependencies: { ...FLAT_PACKAGES, ...(manifest.dependencies || {}) } });
-  const rel = 'Rendering/StudioURP2DRenderer.asset';
-  const asset = path.join(unityDir, 'Assets', rel);
-  const guid = guidFor(rel);
-  writeText(asset, flatRendererYaml(dimension));
-  writeText(`${asset}.meta`, [
-    'fileFormatVersion: 2', `guid: ${guid}`, 'NativeFormatImporter:', '  externalObjects: {}', '  mainObjectFileID: 11400000',
-    '  userData: ', '  assetBundleName: ', '  assetBundleVariant: ', '',
-  ].join('\n'));
-  const urp = path.join(unityDir, 'Assets', 'Rendering', 'StudioURPAsset.asset');
-  if (fs.existsSync(urp)) {
-    const first = /(m_RendererDataList:\s*\r?\n\s*-\s*)\{[^}]*\}/;
-    fs.writeFileSync(urp, fs.readFileSync(urp, 'utf8').replace(first, `$1{fileID: 11400000, guid: ${guid}, type: 2}`));
-  }
-  const es = path.join(unityDir, 'ProjectSettings', 'EditorSettings.asset');
-  if (dimension === '2d' && fs.existsSync(es)) {
-    fs.writeFileSync(es, fs.readFileSync(es, 'utf8').replace(/^(\s*m_DefaultBehaviorMode:)\s*\d+/m, '$1 1'));
-  }
+  fs.cpSync(path.join(OVERLAYS, dimension), unityDir, { recursive: true, force: false });
+  const flat = dimension === '2d';
+  useRenderer(unityDir, flat ? 'StudioURP2DRenderer' : 'StudioURPRenderer');
+  const settings = (f) => path.join(unityDir, 'ProjectSettings', f);
+  setKeys(settings('GraphicsSettings.asset'), { m_TransparencySortMode: flat ? 3 : 0,
+    m_TransparencySortAxis: flat ? '{x: 0, y: 1, z: 0}' : '{x: 0, y: 0, z: 1}' });
+  setKeys(settings('EditorSettings.asset'), { m_SpritePackerMode: ATLAS_V2, m_DefaultBehaviorMode: flat ? 1 : 0 });
   return checkDimension(unityDir, dimension);
 }
 
@@ -288,14 +293,15 @@ export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null
   const gameFile = path.join(root, 'studio', 'game.json');
   const game = readJsonFile(gameFile) || {};
   const bibleObj = bible || readJsonFile(path.join(root, 'studio', 'bible', 'bible.json'));
-  if (!fs.existsSync(dest)) {
+  const fresh = !fs.existsSync(dest);
+  if (fresh) {
     fs.cpSync(tpl, dest, {
       recursive: true,
       filter: (s) => !path.relative(tpl, s).split(path.sep).some((seg) => SKIP_COPY.has(seg)),
     });
   }
   const dimension = game.dimension || bibleObj?.techProfile?.dimension || '3d';
-  const flat = applyDimension(dest, dimension);
+  const flat = applyDimension(dest, dimension, game);
   const sysList = normalizeSystemMap(systems ?? bibleObj?.systemMap ?? []);
   const coreDir = path.join(dest, 'Assets', 'Core');
   writeAsmdef(path.join(coreDir, 'Game.Core.asmdef'), asmdefSpec({ name: 'Game.Core', refs: ['Sim'], noEngine: true }));
@@ -332,7 +338,10 @@ export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null
     for (const [k, v] of Object.entries(readSets.shards || {})) {
       shardsOut[k] = { ...(shardsOut[k] || {}), reads: v.reads, dataReads: v.dataReads };
     }
-    writeJson(gameFile, { ...game, ...(dimension === '3d' ? {} : { dimension }), shards: shardsOut });
+    // A new game starts with its budgets chosen, so the asset pipeline holds every asset to its class.
+    const preset = fresh && !budgetsChosen(game.assets) ? { qualityPreset: presetOf({ ...game, dimension }) } : null;
+    writeJson(gameFile, { ...game, ...(dimension === '3d' ? {} : { dimension }),
+      ...(preset ? { assets: { ...game.assets, ...preset } } : {}), shards: shardsOut });
   }
   return { ok: readSets.ok && flat.ok, dimension, problems: flat.problems,
     unityDir: dest, systems: sysList, csprojs: csprojs.projects, readSets };

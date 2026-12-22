@@ -138,7 +138,7 @@ async function testDimensions({ dir, T, ok }) {
     rows[dimension] = { ok: sc.ok && again.ok && st.ok, problems: st.problems, kind: rendererKind(sc.unityDir).kind, dir: sc.unityDir };
   }
   ok('PR08-10: a scaffolded 2d, 2.5d and 3d project each pass the static stage with the renderer their dimension needs',
-    ['2d', '2.5d', '3d'].every((d) => rows[d].ok) && rows['2d'].kind === '2d' && rows['2.5d'].kind === '2d' && rows['3d'].kind === '3d', J(rows));
+    ['2d', '2.5d', '3d'].every((d) => rows[d].ok) && rows['2d'].kind === '2d' && rows['2.5d'].kind === '3d' && rows['3d'].kind === '3d', J(rows));
   const asFlat = checkDimension(tpl, '2d');
   const asSolid = checkDimension(rows['2d'].dir, '3d');
   const tags = path.join(rows['2d'].dir, 'ProjectSettings', 'TagManager.asset');
