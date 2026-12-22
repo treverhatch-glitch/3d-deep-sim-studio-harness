@@ -35,6 +35,7 @@ const GROUPS = [
     ['dialogue -- check', 'the story files: dead ends, traps, missing targets, long lines (stats, dot)'],
     ['world -- walk', 'can an agent still walk from every spawn to every goal? (and presets check)'],
     ['playthrough -- perf', 'frame time, hitches and memory of the real game over 10 minutes, alone on the machine'],
+    ['tune -- open | list | set <id>=<value> | keep --by <you> | close', 'sliders for the running game; keep makes a branch'],
     ['reach -- <file>…', 'is a code file reachable from the game? (built but not wired)'],
     ['audio -- check <file>…', 'loudness, peaks, silence and loop seams of sound files (fix, make, sheet, list)'],
     ['release', 'everything, before a merge'],

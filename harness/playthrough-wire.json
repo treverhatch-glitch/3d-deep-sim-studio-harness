@@ -22,6 +22,7 @@
     { "name": "act", "red": true, "unity": true },
     { "name": "eval", "red": true },
     { "name": "nav", "unity": true, "harness": true },
-    { "name": "preset", "unity": true }
+    { "name": "preset", "unity": true },
+    { "name": "tune", "unity": true, "harness": true }
   ]
 }

@@ -34,7 +34,7 @@ export const MODULES = Object.freeze([
     references: ['Unity.InputSystem'] },
   { id: 'UiScaleGuard', part: 'Ui', files: [`${DAY1}/UiScaleGuard.cs`], references: ['UnityEngine.UI'] },
   { id: 'StudioBridge', part: 'Bridge', references: ['Unity.InputSystem', 'UnityEngine.UI'],
-    files: [/^StudioBridge\w*(?:\.\w+)?\.cs$/, /^Studio(?:DevSpeed|Find|Goal|NavExport|PlainImage|Presets|Spawn)\.cs$/] },
+    files: [/^StudioBridge\w*(?:\.\w+)?\.cs$/, /^Studio(?:DevSpeed|Find|Goal|Knob|NavExport|PlainImage|Presets|Spawn)\.cs$/] },
   { id: 'DialogueVoiceBank', part: 'Voice', files: ['Assets/Game/Audio/DialogueVoiceBank.cs'], references: [] },
   { id: 'StudioMasterMixer', sample: true, files: ['Assets/Audio/Resources/StudioMasterMixer.mixer'] },
 ]);

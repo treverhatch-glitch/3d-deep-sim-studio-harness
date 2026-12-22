@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using Studio.Sim;
 
-// dotnet run --project tools/SimCli -- play [--seeds 1,2,3] [--ticks 600] [--idle]
+// dotnet run --project tools/SimCli -- play [--seeds 1,2,3] [--ticks 600] [--idle] [--tuning <StudioTuning.json>]
 //   One JSON line a seed: how the game ended, on which tick, its state's hash, what broke a rule of the game, and the worst
 //   tick's cost in bytes and milliseconds. The start-to-win policy plays; --idle: nobody does. harness/sim-gates.mjs judges it.
 public static class PlayVerb
@@ -16,14 +17,16 @@ public static class PlayVerb
         string Opt(string name, string otherwise) { int i = Array.IndexOf(args, "--" + name); return i < 0 || i + 1 >= args.Length ? otherwise : args[i + 1]; }
         int ticks = int.Parse(Opt("ticks", "600"), CultureInfo.InvariantCulture);
         bool idle = Array.IndexOf(args, "--idle") >= 0;
+        var file = Opt("tuning", "");
+        var tuning = file == "" || !File.Exists(file) ? new Tuning() : SimTuning.Read(File.ReadAllText(file));
         foreach (var seed in Opt("seeds", "1,2,3").Split(',').Select(s => uint.Parse(s.Trim(), CultureInfo.InvariantCulture)))
-            Console.WriteLine(Line(seed, ticks, idle));
+            Console.WriteLine(Line(seed, ticks, idle, tuning));
         return 0;
     }
 
-    static string Line(uint seed, int ticks, bool idle)
+    static string Line(uint seed, int ticks, bool idle, Tuning tuning)
     {
-        var state = Sim.CreateInitialState(seed);
+        var state = Sim.CreateInitialState(seed, tuning);
         var found = new List<string>();
         long worstBytes = 0, worstTime = 0;
         int t = 0;

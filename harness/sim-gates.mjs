@@ -18,6 +18,8 @@ import { mainRoot } from './worktree.mjs';
 const SEEDS = Object.freeze({ golden: '1,2,3,1337', playtest: '1,2,3,4,5,6,7,8', soak: '11,12,13' });
 const TICKS = Object.freeze({ golden: 600, playtest: 600, soak: 3000 });
 const GOLDEN = 'golden.json';
+/** The numbers somebody chose (Assets/Sim/SimTuning.cs): the gates play with them, as the build does. */
+export const TUNING = 'Assets/Game/Resources/StudioTuning.json';
 const NO_DOTNET = 'the .NET SDK is not here: install .NET 8 (https://dotnet.microsoft.com/download) or set STUDIO_DOTNET';
 const endOf = (g) => `${g.outcome || 'open'} at tick ${g.tick} (${g.hash.slice(0, 12)})`;
 const same = (a, b) => a.outcome === b.outcome && a.tick === b.tick && a.hash === b.hash;
@@ -31,7 +33,7 @@ export function play(project, { seeds, ticks, idle = false, env = process.env } 
   const verb = path.join(cli, 'Play.cs');
   if (!fs.existsSync(verb)) return { error: `${verb} is missing: copy it from engine/_unity/tools/SimCli` };
   const args = ['run', '--project', cli, '-c', 'Release', '--', 'play', '--seeds', seeds, '--ticks', String(ticks),
-    ...(idle ? ['--idle'] : [])];
+    ...(idle ? ['--idle'] : []), '--tuning', path.join(project, TUNING)];
   const r = spawnSync(env.STUDIO_DOTNET || 'dotnet', args, { encoding: 'utf8', windowsHide: true, env, timeout: 10 * 60000,
     maxBuffer: 64 * 1024 * 1024 });
   if (r.error?.code === 'ENOENT') return { error: NO_DOTNET };

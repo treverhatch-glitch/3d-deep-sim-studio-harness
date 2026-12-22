@@ -67,11 +67,12 @@ namespace Studio.Game
             DontDestroyOnLoad(gameObject);
             Time.fixedDeltaTime = TickSeconds;
             StudioDevSpeed.Apply(); // the harness's dev speed, when a train's batch run is told one
-            State = Sim.CreateInitialState(Seed);
+            State = Sim.CreateInitialState(Seed, ChosenTuning()); // GameDriver.Tuning.cs
             buyKey = new InputAction("buy", InputActionType.Button, "<Keyboard>/b");
             buyKey.performed += _ => Buy();
             buyKey.Enable();
             BuildScene();
+            ApplyViewTuning();
             StudioBridge.Register(this); // the playthrough bridge reads the sim through GameDriver.Bridge.cs
         }
 
@@ -109,9 +110,10 @@ namespace Studio.Game
                     go.name = e.Id;
                     // A built player has no default material for a primitive under URP: without one of its own it is pink.
                     if (surface != null) go.GetComponent<Renderer>().sharedMaterial = surface;
+                    go.transform.position = new Vector3((float)e.X, (float)e.Y + 0.5f, (float)e.Z);
                     views[e.Id] = go;
                 }
-                go.transform.position = new Vector3((float)e.X, (float)e.Y + 0.5f, (float)e.Z);
+                go.transform.position = Eased(go.transform.position, new Vector3((float)e.X, (float)e.Y + 0.5f, (float)e.Z));
             }
             if (hud == null || hudTick == State.Tick) return;
             hudTick = State.Tick;
@@ -126,13 +128,13 @@ namespace Studio.Game
                 var cam = new GameObject("Main Camera").AddComponent<Camera>();
                 cam.tag = "MainCamera";
                 owned.Add(cam.gameObject);
-                cam.transform.position = new Vector3(10, 12, -16);
-                cam.transform.LookAt(new Vector3(10, 0, 0));
             }
-            var light = new GameObject("Sun").AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.transform.rotation = Quaternion.Euler(50, -30, 0);
-            owned.Add(light.gameObject);
+            view = Camera.main;
+            PlaceCamera();
+            sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            PlaceSun();
+            owned.Add(sun.gameObject);
 
             if (FindAnyObjectByType<EventSystem>() == null)
             {

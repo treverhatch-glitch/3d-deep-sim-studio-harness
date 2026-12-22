@@ -20,16 +20,16 @@ namespace Studio.Sim
 {
     public sealed class Tuning
     {
-        public int StartCredits = 1500;
-        public int StartEnergy = 600;
-        public int EnergyPerTick = 1;
-        public int BaseIncome = 20;
-        public int UnitIncome = 12;
-        public int UnitUpkeep = 4;
-        public int SpawnCost = 400;
-        public int SpawnCostGrowth = 60;
-        public int DriftRange = 40;
-        public int WinCredits = 25000;
+        [Knob(0, 20000, 50, AtStart = true)] public int StartCredits = 1500;
+        [Knob(0, 5000, 10, AtStart = true)] public int StartEnergy = 600;
+        [Knob(0, 20, 1)] public int EnergyPerTick = 1;
+        [Knob(0, 500, 1)] public int BaseIncome = 20;
+        [Knob(0, 200, 1)] public int UnitIncome = 12;
+        [Knob(0, 200, 1)] public int UnitUpkeep = 4;
+        [Knob(0, 5000, 10)] public int SpawnCost = 400;
+        [Knob(0, 1000, 5)] public int SpawnCostGrowth = 60;
+        [Knob(0, 500, 1)] public int DriftRange = 40;
+        [Knob(100, 200000, 100)] public int WinCredits = 25000;
 
         public Tuning Clone() => (Tuning)MemberwiseClone();
     }

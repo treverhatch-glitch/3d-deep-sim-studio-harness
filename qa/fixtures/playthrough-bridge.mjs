@@ -14,7 +14,8 @@ import { encodePng } from '../../harness/png.mjs';
 import { loadWire } from '../../harness/playthrough-wire-list.mjs';
 import { perfAnswer } from './playthrough-bridge-perf.mjs';
 
-const arg = (k) => { const i = process.argv.indexOf(k); const v = process.argv[i + 1]; return i >= 0 && v && !v.startsWith('--') ? v : ''; };
+const arg = (k) => { const i = process.argv.indexOf(k); const v = process.argv[i + 1]; return i >= 0 && v && !v.startsWith('--') ? v
+  : ''; };
 const box = path.resolve(arg('--box'));
 const scene = JSON.parse(fs.readFileSync(arg('--scene'), 'utf8'));
 const wire = arg('--wire') ? loadWire(arg('--wire')) : loadWire();
@@ -30,12 +31,14 @@ function fresh() {
     pausedBy: null, popupDone: false,
   };
 }
-const dropLost = (s) => { for (const k of scene.saveLoses || []) { const [a, b] = k.split('.'); if (b) delete s[a]?.[b]; else delete s[k]; } return s; };
+const dropLost = (s) => { for (const k of scene.saveLoses || []) { const [a, b] = k.split('.'); if (b) delete s[a]?.[b];
+  else delete s[k]; } return s; };
 let S = fresh();
 if (arg('--save')) S = dropLost(JSON.parse(fs.readFileSync(arg('--save'), 'utf8')));
 const fromSave = Boolean(arg('--save'));
 
-const reached = (s) => Object.fromEntries(Object.entries(scene.milestones || {}).map(([n, m]) => [n, Number(s.counters?.[m.counter] || 0) >= m.atLeast]));
+const reached = (s) => Object.fromEntries(Object.entries(scene.milestones || {})
+  .map(([n, m]) => [n, Number(s.counters?.[m.counter] || 0) >= m.atLeast]));
 const screenRect = (e) => (e.noRender ? null : [Math.round(e.pos[0] * 4), Math.round(S.h - 8 - e.pos[1] * 4), 6, 6]);
 
 function step(ticks) {
@@ -64,7 +67,8 @@ function act(name) {
 function draw(file) {
   const { w, h } = S;
   const rgba = new Uint8Array(w * h * 4);
-  const put = (x, y, c) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const i = (y * w + x) * 4; rgba[i] = c[0]; rgba[i + 1] = c[1]; rgba[i + 2] = c[2]; rgba[i + 3] = 255; };
+  const put = (x, y, c) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const i = (y * w + x) * 4; rgba[i] = c[0];
+    rgba[i + 1] = c[1]; rgba[i + 2] = c[2]; rgba[i + 3] = 255; };
   const box2 = (r, c) => { for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) put(x, y, c); };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) put(x, y, (x >> 3) % 2 === (y >> 3) % 2 ? [40, 60, 80] : [50, 74, 96]);
   for (const b of scene.buttons || []) if (!b.hidden) box2(b.rect, [200, 200, 190]);
@@ -88,7 +92,10 @@ function dump() {
 
 const ui = () => ({
   screen: { w: S.w, h: S.h },
-  buttons: (scene.buttons || []).filter((b) => !b.hidden).map((b) => ({ name: b.name, text: b.text || b.name, at: `${Math.round(b.rect[0] + b.rect[2] / 2)},${Math.round(b.rect[1] + b.rect[3] / 2)}`, rect: b.rect, enabled: true, image: b.image ?? null })),
+  buttons: (scene.buttons || []).filter((b) => !b.hidden)
+    .map((b) => ({ name: b.name, text: b.text || b.name,
+      at: `${Math.round(b.rect[0] + b.rect[2] / 2)},${Math.round(b.rect[1] + b.rect[3] / 2)}`, rect: b.rect, enabled: true,
+        image: b.image ?? null })),
   labels: [`money ${S.counters.money}`, ...(S.pausedBy ? [S.pausedBy] : [])],
   panels: S.pausedBy ? [{ name: S.pausedBy, rect: [30, 20, 60, 30] }] : [],
 });
@@ -100,29 +107,37 @@ function answer(c) {
   if (scene.mode === 'blue' && wire.redOnly.includes(c.cmd)) return { ok: false, error: 'blue mode' };
   if (!caps.includes(c.cmd)) return { ok: false, error: `not in caps: ${c.cmd}` };
   switch (c.cmd) {
-    case 'ping': return { ok: true, proto: 1, game: scene.game || 'stand-in', build: scene.build || 'b1', mode: scene.mode || 'blue', tick: S.tick, clock: S.tick / 10, speed: S.speed, paused: Boolean(S.pausedBy), caps, ...(fromSave ? { save: arg('--save'), saveLoaded: !scene.saveRefused } : {}) };
+    case 'ping': return { ok: true, proto: 1, game: scene.game || 'stand-in', build: scene.build || 'b1', mode: scene.mode || 'blue',
+      tick: S.tick, clock: S.tick / 10, speed: S.speed, paused: Boolean(S.pausedBy), caps,
+        ...(fromSave ? { save: arg('--save'), saveLoaded: !scene.saveRefused } : {}) };
     case 'ui': return { ok: true, ...ui() };
     case 'shot': return { ok: true, ...draw(c.file) };
-    case 'dump': fs.mkdirSync(path.dirname(c.file), { recursive: true }); fs.writeFileSync(c.file, JSON.stringify(dump())); return { ok: true, file: c.file };
+    case 'dump': fs.mkdirSync(path.dirname(c.file), { recursive: true }); fs.writeFileSync(c.file, JSON.stringify(dump()));
+      return { ok: true, file: c.file };
     case 'press': case 'act': return act(c.name || c.text || c.action);
-    case 'click': { const b = (scene.buttons || []).find((x) => c.x >= x.rect[0] && c.x < x.rect[0] + x.rect[2] && c.y >= x.rect[1] && c.y < x.rect[1] + x.rect[3]); return b ? act(b.name) : { ok: true }; }
+    case 'click': { const b = (scene.buttons || []).find((x) => c.x >= x.rect[0] && c.x < x.rect[0] + x.rect[2] && c.y >= x.rect[1]
+      && c.y < x.rect[1] + x.rect[3]); return b ? act(b.name) : { ok: true }; }
     case 'key': case 'scroll': case 'drag': return { ok: true };
     case 'wait': {
       step(Number(c.ticks ?? Math.round(Number(c.seconds || 0) * 10)));
-      return scene.stall && c.stallSeconds ? { ok: false, error: `the clock did not move for ${c.stallSeconds} s`, tick: S.tick } : { ok: true, tick: S.tick };
+      return scene.stall && c.stallSeconds ? { ok: false, error: `the clock did not move for ${c.stallSeconds} s`, tick: S.tick }
+        : { ok: true, tick: S.tick };
     }
     case 'speed': S.speed = Number(c.x) || 1; return { ok: true, speed: S.speed };
     case 'resize': S.w = Number(c.w); S.h = Number(c.h); return { ok: true };
-    case 'save': fs.mkdirSync(path.join(box, 'saves'), { recursive: true }); fs.writeFileSync(savePath(c.slot), JSON.stringify(S)); return { ok: true, file: savePath(c.slot) };
+    case 'save': fs.mkdirSync(path.join(box, 'saves'), { recursive: true }); fs.writeFileSync(savePath(c.slot), JSON.stringify(S));
+      return { ok: true, file: savePath(c.slot) };
     case 'load': S = dropLost(JSON.parse(fs.readFileSync(savePath(c.slot), 'utf8'))); return { ok: true, tick: S.tick };
     case 'burst': {
       const files = []; const ticks = [];
-      for (let i = 0; i < Number(c.frames || 4); i++) { if (i) step(Number(c.everyTicks || 5)); files.push(draw(path.join(c.dir, `frame-${i}.png`)).file); ticks.push(S.tick); }
+      for (let i = 0; i < Number(c.frames || 4); i++) { if (i) step(Number(c.everyTicks || 5));
+        files.push(draw(path.join(c.dir, `frame-${i}.png`)).file); ticks.push(S.tick); }
       return { ok: true, dir: c.dir, everyTicks: Number(c.everyTicks || 5), files, ticks };
     }
     case 'state': return { ok: true, state: dump() };
     case 'nav': case 'preset': return worldAnswer(c);
     case 'perf': return perfAnswer(scene, c);
+    case 'tune': return tuneAnswer(c);
     case 'quit': return { ok: true };
     default: return { ok: true, idle: true }; // on the wire's list, with no behaviour here
   }
@@ -141,6 +156,18 @@ function worldAnswer(c) {
   if (c.moodData) { S.mood = c.mood; applied.push('sun', 'ambient', 'fog'); if (c.moodData.post) skipped.push('post'); }
   if (c.cameraData) { S.camera = c.camera; applied.push('camera'); }
   return applied.length ? { ok: true, applied, skipped } : { ok: false, error: 'preset needs moodData or cameraData' };
+}
+
+// The sliders (docs/TUNING.md): scene.knobs move inside their range, and what cannot be done is said by name.
+function tuneAnswer(c) {
+  const refused = [];
+  for (const [id, v] of Object.entries(c.set || {})) {
+    const k = (scene.knobs || []).find((x) => x.id === id);
+    if (!k) refused.push(`no knob ${id}`);
+    else if (v < k.min || v > k.max) refused.push(`${id} goes from ${k.min} to ${k.max}, not ${v}`);
+    else k.value = v;
+  }
+  return { ok: true, knobs: scene.knobs || [], refused };
 }
 
 let idle = Date.now();
