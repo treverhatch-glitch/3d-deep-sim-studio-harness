@@ -21,12 +21,15 @@ const stage = (id, check) => ({ id, run: (c) => {
   const warn = found.flatMap((f) => f.warnings);
   const more = problems.length > SHOWN ? `\n  and ${problems.length - SHOWN} more` : '';
   return { ok: !problems.length, why: problems.slice(0, SHOWN).join('\n  ') + more, ...(warn.length ? { warn: warn.slice(0, SHOWN) } : {}),
-    data: { problems: problems.length, warnings: warn.length } };
+    data: { problems: problems.length, warnings: warn.length,
+      judgedBy: found.map((f) => f.judgedBy).filter(Boolean).join() || undefined } };
 } });
 
 const pipeline = definePipeline({ domain: 'unity-validation', collect: true,
-  stages: [stage('static', 'staticStage'), 
-    stage('system-lanes', 'systemLanes'), stage('play-statics', 'playStatics'), stage('text-assets', 'textAssets'),
+  stages: [stage('static', 'staticStage'), stage('csharp', 'csharpText'),
+    stage('system-lanes', 'systemLanes'), stage('art-catalog', 'artCatalog'),
+    stage('play-statics', 'playStatics'), stage('text-assets', 'textAssets'),
+    stage('saves', 'saves'), stage('l10n', 'l10n'), stage('release-text', 'releaseText'), stage('packages', 'packages'),
     stage('editor', 'editorValidators')] });
 
 /** o: { by, emit, checkOnly (a run by hand: no record, no event) }. */

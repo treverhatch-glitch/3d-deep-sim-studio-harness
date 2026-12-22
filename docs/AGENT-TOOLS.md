@@ -104,7 +104,7 @@ with a `[launcher]` line when a Windows tool was started as an npm shim or throu
   The tier is one more input of the existing routes: on a first try the pool route puts the tier's pool at the head of a list
   that starts on a Claude pool (the rest stays the fallback; a list that starts on another tool's pool, and a retry's list, stay
   as listed), and `npm run agent -- start` without `--model` uses it when no cheap-first policy entry matches. Only the roles
-  in `routeRoles` (builder, engine-porter) are tiered; an explicit `--model` always wins; with `routing.dataDriven` on, the
+  in `routeRoles` (builder, engine-porter) are tiered; an explicit `--model` always wins; with `routing.dataDriven` true, the
   data-driven pick may only change the model within the tier's class. Each tiered start says `tier_model_picked`.
   `"routing.tiers": false` gives today's routes.
 
@@ -347,8 +347,8 @@ A budget above is a total a person sets and lifts; the breaker is a rolling cap 
 - Before every session start the start gate (`harness/start-gate.mjs`) asks it. It sums the last hour's and the last 24 hours' spend:
   the stats logbook's `sessions.cost_usd` (and `total_tokens` for the token caps), or this section's own records when they hold more
   (session ends not yet in the logbook, Vertex's live log). A cap of 0 or none leaves that window uncapped.
-- Under `softCapRatio` (0.8): normal. From there to 99%: a routine start moves to the cheapest model proven in its task's
-  `(task_tier, engine)` bucket (`harness/model-score.mjs`, below), else the policy's cheapest tier; a critical start keeps its route.
+- Under `softCapRatio` (0.8): normal. From there to 99%: a routine start moves to the policy's cheapest tier, or, with
+  `routing.dataDriven` true, to the cheapest model proven in its `(task_tier, engine)` bucket (below); a critical start keeps its route.
 - At 100%: new non-critical starts are refused with the reason; running sessions finish. One `budget.breaker` event with
   `meta.alert: "budget_breaker"` (and one Studio Status line) per breach, kept in `.studio/spend-breaker.json`; repeated checks send
   nothing more. When the window falls back under the cap starts resume by themselves (a `budget.breaker` event says so).
@@ -367,7 +367,7 @@ accepted) are successes; a dropped lane counts against its model only with a `la
 that expired while its lane was queued for a train are neutral. A model with no cost row has cost NULL (`MISSING TELEMETRY`) and is
 ranked by land share only. A model qualifies in a bucket at >= 75% landed over 5+ lanes; the cheapest qualified model the policy lists
 starts the task, else the tier default stands. The pick and its reason are in the `model.routed` event's `meta.dataDriven`.
-`npm run autonomy -- routing` prints the table; `"routing": { "dataDriven": false }` in `studio/policy.json` turns it off.
+It is off by default: only `"routing": { "dataDriven": true }` in `studio/policy.json` turns it on. `npm run autonomy -- routing` prints it.
 
 ## How an owner adds a provider: Vertex, DeepSeek, NIM, OpenRouter… (`studio/tools.json`, 2.79.1)
 

@@ -97,6 +97,9 @@ namespace Studio.Game
         public static bool TryParseArgs(string[] args, out string folder, out string mode, out string start, out string save, out string error)
         {
             folder = null; mode = "blue"; start = null; save = null; error = null;
+#if SHIP_BUILD // the store build (StudioReleaseBuild.cs): no flag opens the bridge, and none of its flags is in the assembly
+            return false;
+#else
             for (int i = 0; i < args.Length; i++)
             {
                 string next = i + 1 < args.Length ? args[i + 1] : null;
@@ -110,6 +113,7 @@ namespace Studio.Game
             else if (mode != "blue" && mode != "red") error = $"-studioBridgeMode is blue or red, not {mode ?? "nothing"}";
             else if (save != null && (save.Length == 0 || save.StartsWith("-"))) error = "-studioBridgeSave needs a file";
             return error == null;
+#endif
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

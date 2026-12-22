@@ -6,7 +6,8 @@
  * from another tree. A restart's batch is another tree (the held lane is out): every part ran again.
  * Now a focus check refuses only a green from another tree that is itself older than freshEveryHours while the backstop
  * is due: every reused green is at most that old, as before, and a fresh one answers. The sharded run stays the strict
- * backstop (it still reuses nothing from another tree when due). Each kept part says the train that earned it.
+ * backstop (when due it reuses nothing from another tree but what a restart has just proved: provedNow). Each kept part
+ * says the train that earned it.
  */
 
 /** Does a kept green answer for tree `tree`? Its own tree always; another tree unless the backstop is due and it is old. */
@@ -16,6 +17,17 @@ export function keptAnswers(hit, tree, freshDue, cfg, now = Date.now()) {
   const h = Number(cfg?.shards?.freshEveryHours);
   const at = Date.parse(hit.at || '');
   return h > 0 && Number.isFinite(at) && now - at < h * 3600000;
+}
+
+const PROVED_H = 6;
+/**
+ * Did a restart prove this green for its smaller batch just now (train-restart.mjs carryGreens, within 6 h)? Then it answers
+ * a sharded check whose backstop is due, while it is itself younger than freshEveryHours. The backstop stays due.
+ */
+export function provedNow(hit, cfg, now = Date.now()) {
+  const since = now - Date.parse(hit?.carriedAt || '');
+  const age = now - Date.parse(hit?.at || '');
+  return Boolean(hit?.carried) && since >= 0 && since < PROVED_H * 3600000 && age < Number(cfg?.shards?.freshEveryHours) * 3600000;
 }
 
 /** The train a kept green came from: its rules run's id less a slice, whole-batch, boarding, ahead or full suffix. */

@@ -6,25 +6,36 @@
  *   playStatics(c, p)   enterPlayModeGate (scripts/ut1-baseline.mjs): statics that survive Play with domain reload off
  *   textAssets(c, p)    unityPreLint (harness/unity-yaml-lint.mjs) on the lane as it merges with the target
  * The first two read a folder, so the text they need is written from git into c.scratch: a full checkout of a big project
- * for each lane would cost minutes, and its textures and sounds are not read. The lane's merge base is written too: a
+ * for each lane would cost minutes, and its textures and sounds are not read (its fonts are). The lane's merge base is written too: a
  * problem it already has is not the lane's.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { unityStaticStage } from '../../../unity-craft.mjs';
+import { craftConfig, unityStaticStage } from '../../../unity-craft.mjs';
 import { laneOwnership } from '../../lane-hardware/lifecycle.mjs';
+import { laneCatalog } from '../../asset/catalog.mjs';
+import { csharpSyntax } from './unity-csharp-syntax.mjs';
+import { commitRefs } from './unity-level.mjs';
 import { unityPreLint } from '../../../unity-yaml-lint.mjs';
 import { runValidatorBatchSync } from '../../../unity-validator-batch.mjs';
 import { enterPlayModeGate } from '../../../../scripts/ut1-baseline.mjs';
+import { manifestRules } from '../../../unity-mcp-guard.mjs';
+import { l10nRules } from './unity-l10n.mjs';
+import { releaseRules } from './unity-release.mjs';
+import { saveRules } from './unity-saves.mjs';
 
 const VERSION = 'ProjectSettings/ProjectVersion.txt';
 const PROJECT_FILE = /^(.*?\/)?(?:Assets|Packages|ProjectSettings)\//;
 /** The files the folder checks open or look for. An .asset over the size is terrain or light data, never settings. */
-const TEXT = new RegExp(String.raw`\.(?:cs|asmdef|asmref|mixer|unity|asset|prefab|mat|shader|vfx|spriteatlas|spriteatlasv2)(?:\.meta)?$`
-  + String.raw`|\.(?:png|jpg|tga|psd)\.meta$|^Packages/(?:manifest|packages-lock)\.json$|^ProjectSettings/`);
+const TEXT = new RegExp(String.raw`\.(?:cs|asmdef|asmref|mixer|unity|asset|prefab|mat|shader|vfx)(?:\.meta)?$`
+  + String.raw`|\.(?:anim|controller|spriteatlas|spriteatlasv2)(?:\.meta)?$`
+  + String.raw`|\.(?:png|jpg|tga|psd|fbx|blend|dae)\.meta$|(?:^|/)(?:Localization|Saves)/[^/]+\.json$`
+  + String.raw`|\.(?:ttf|otf|ttc)(?:\.meta)?$|^Packages/(?:manifest|packages-lock)\.json$|^ProjectSettings/`);
 const ASSET_MAX = 4 * 1024 * 1024;
 const CRASHED = /^unity-yaml-lint crashed/;
+/** Validators that read every scene and controller: what they find in a file the lane did not change is a warning. */
+const WHOLE_PROJECT = new Set(['animation', 'level-sanity']);
 
 function git(cwd, args, { env = {}, input } = {}) {
   const r = spawnSync('git', ['-c', 'core.longpaths=true', '-c', 'core.autocrlf=false', ...args], { cwd, input, encoding: 'utf8',
@@ -63,7 +74,7 @@ function writeText({ repo, scratch }, project, commit, name) {
   const wanted = listed.split('\0').filter(Boolean).filter((row) => {
     const [head, full] = row.split('\t');
     const [mode, , , size] = head.split(/ +/);
-    return mode.startsWith('100') && TEXT.test(full.slice(project.length)) && !(full.endsWith('.asset') && Number(size) > ASSET_MAX);
+    return mode.startsWith('100') && TEXT.test(full.slice(project.length)) && !(/\.(?:asset|anim)$/.test(full) && Number(size) > ASSET_MAX);
   }).map((row) => row.split('\t')[1]);
   const env = { GIT_INDEX_FILE: path.join(scratch, `${name}.index`), GIT_WORK_TREE: dir,
     GIT_DIR: git(repo, ['rev-parse', '--absolute-git-dir']).trim() };
@@ -92,19 +103,38 @@ function textDir(c, project, side) {
 
 /** A folder check of the lane: what is in a file it changed, or not in its merge base, is a problem; the rest a warning. */
 function againstBase(c, project, check) {
-  const now = check(textDir(c, project, 'head'));
+  const now = check(textDir(c, project, 'head'), 'head');
   const changed = c.paths.filter((x) => x.startsWith(project)).map((x) => x.slice(project.length));
   const mine = (text) => changed.some((rel) => names(text, rel));
-  const was = now.problems.length ? check(textDir(c, project, 'base')).problems : [];
+  const was = now.problems.length ? check(textDir(c, project, 'base'), 'base').problems : [];
   const blocks = (x) => mine(x) || !was.includes(x);
   return { now, problems: now.problems.filter(blocks),
     warnings: [...now.problems.filter((x) => !blocks(x)).map((x) => `older than this lane: ${x}`), ...(now.warnings || []).filter(mine)] };
 }
 
-const staticStage = (c, project) => againstBase(c, project, (dir) => unityStaticStage(dir, { root: c.root }));
+const staticStage = (c, project) => againstBase(c, project,
+  (dir, side) => unityStaticStage(dir, { root: c.root, refs: commitRefs(c, project, side) }));
+
+/** Old saves still load; every language has its texts and fonts; no dev door in a store build; no agent bridge or idle package. */
+const saves = (c, project) => againstBase(c, project, (dir) => saveRules(dir, { root: c.root }));
+const l10n = (c, project) => againstBase(c, project, (dir) => l10nRules(dir, craftConfig(c.root).game));
+const releaseText = (c, project) => againstBase(c, project, (dir) => releaseRules(dir));
+const packages = (c, project) => againstBase(c, project, (dir) => manifestRules(dir));
 
 /** Test classes no system lane would run (harness/pipelines/lane-hardware). */
 const systemLanes = (c, project) => againstBase(c, project, (dir) => laneOwnership({ root: c.root, dir }));
+
+/** Is the C# the lane changed well-formed? Decided from its text, so a slip is found before Unity starts. */
+function csharpText(c, project) {
+  const files = c.paths.filter((x) => x.startsWith(project) && /\.cs$/i.test(x)).map((x) => x.slice(project.length));
+  if (!files.length) return { problems: [], warnings: [] };
+  const r = csharpSyntax(textDir(c, project, 'head'), { files, before: () => textDir(c, project, 'base') });
+  const say = (x) => (x.file ? `${x.file}:${x.line} ${x.what}` : x.what);
+  return { problems: r.problems.map(say), warnings: r.warnings.map(say), judgedBy: r.judgedBy };
+}
+
+/** The art files the lane changes, against the asset catalog (harness/pipelines/asset). */
+const artCatalog = (c, project) => laneCatalog(c, project);
 
 function playStatics(c, project) {
   const r = againstBase(c, project, (projectDir) => enterPlayModeGate({ root: c.root, projectDir }));
@@ -133,7 +163,11 @@ function editorValidators(c, project) {
   }
   const r = runValidatorBatchSync({ dir, root: c.root });
   if (!r.ran) throw new Error(`editor validators: ${r.why}`);
-  return { problems: r.results.flatMap((v) => v.problems.map((x) => `${v.id}: ${x}`)), warnings: [] };
+  const changed = c.paths.filter((x) => x.startsWith(project)).map((x) => x.slice(project.length));
+  const older = (id, x) => WHOLE_PROJECT.has(id) && !changed.some((rel) => names(x, rel));
+  const said = r.results.flatMap((v) => v.problems.map((x) => ({ old: older(v.id, x), text: `${v.id}: ${x}` })));
+  return { problems: said.filter((x) => !x.old).map((x) => x.text),
+    warnings: said.filter((x) => x.old).map((x) => `in a file this lane does not change: ${x.text}`) };
 }
 
 function cleanup({ scratch }) {
@@ -142,4 +176,6 @@ function cleanup({ scratch }) {
   }
 }
 
-export const unity = Object.freeze({ projectsOf, staticStage, systemLanes, playStatics, textAssets, editorValidators, cleanup });
+export const unity = Object.freeze({ projectsOf, staticStage, csharpText, systemLanes, artCatalog,
+  playStatics, textAssets,
+  saves, l10n, releaseText, packages, editorValidators, cleanup });

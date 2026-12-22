@@ -96,8 +96,9 @@ licence) is [`studio/templates/asset-brief.md`](../studio/templates/asset-brief.
 a make task copies it); the role is [`studio/roles/asset-3d.md`](../studio/roles/asset-3d.md). Blender runs headless only
 (`blender -b --factory-startup -P <script>`).
 
-**The asset gate** (`harness/asset-gate.mjs`) runs at `task done` for a task on `--track asset`, and for any task whose
-change adds or changes files under the game's declared asset paths. Its limits come from `studio/game.json`
+**The asset gate** (`harness/asset-gate.mjs`, one stage of the asset pipeline: [PIPELINES.md](PIPELINES.md)) runs at
+`task done` for every task, and judges the files the task's change adds or changes under the game's declared asset paths.
+A forced done runs it too, and a red is waived only with the owner's force approval. Its limits come from `studio/game.json`
 (protected: the owner's), with defaults:
 
 ```json

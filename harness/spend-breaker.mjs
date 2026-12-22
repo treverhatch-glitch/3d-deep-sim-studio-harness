@@ -3,9 +3,9 @@
  * gate asks it: rolling 1-hour and 24-hour spend (dollars, and tokens for tools that report no cost) from the stats
  * logbook and spend-budget.mjs's own records, against studio/game.json "budget": { hourlyUsdCap, dailyUsdCap,
  * hourlyTokenCap, dailyTokenCap, softCapRatio: 0.8, criticalRoles: [] } ("budget.breaker": false turns it off; a cap of
- * 0 or none leaves that window uncapped). Under the soft cap: normal. Soft cap to 99%: a routine start moves to the
- * cheapest qualified model (model-score.mjs). At 100%: new non-critical starts pause, one `budget_breaker` alert per
- * breach (state in .studio/spend-breaker.json), and they resume by themselves once the window clears. Caps with no cost
+ * 0 or none leaves that window uncapped). Under the soft cap: normal. Soft cap to 99%: a routine start moves to the policy's
+ * cheapest tier, or with data-driven routing on to the cheapest qualified model (model-score.mjs). At 100%: new non-critical
+ * starts pause, one `budget_breaker` alert per breach (.studio/spend-breaker.json), until the window clears. Caps with no cost
  * row: normal, MISSING TELEMETRY, one warning a day. Critical: P0, a fix the train filed, or a listed role; a start by
  * hand is never paused (it is told the state).
  */
@@ -173,12 +173,19 @@ export function recordBreaker(state, verdict, { now = Date.now(), emit = emitEve
   return { state: s, emitted };
 }
 
-/** The model a routine start moves to under the soft cap: the cheapest qualified one, else the policy's cheapest tier. */
+/**
+ * The model a routine start moves to under the soft cap. rp: the policy's routing block (routing.mjs routingPolicy). With
+ * rp.dataDriven the cheapest qualified model, else the policy's cheapest tier; without it the cheapest tier, scores unused.
+ */
 export function cheapestQualified(task, { scores, rp }) {
+  const cheap = rp?.tiers?.cheap || null;
+  if (!rp?.dataDriven) {
+    const how = cheap ? "the policy's cheapest tier" : 'the policy names no cheap tier, so it keeps its route';
+    return { model: cheap, why: `data-driven routing is off: ${how}` };
+  }
   const t = task && typeof task === 'object' ? task : {};
   const p = pickModel({ bucket: bucketKey(t.task_tier || t.tier, t.engine || scores?.engine), scores, policy: rp, routine: true });
   if (p.model) return { model: p.model, why: p.reason };
-  const cheap = rp?.tiers?.cheap || null;
   return cheap ? { model: cheap, why: `${p.reason}; the policy's cheapest tier` } : { model: null, why: p.reason };
 }
 
@@ -213,7 +220,9 @@ export function breakerVerdict({ root = REPO_ROOT, task = null, role = '', byHan
   const critical = isCritical(task, { cfg, role, events });
   if (v.action === 'pause') return { ...base, critical, deny: !critical };
   if (critical) return { ...base, critical };
-  const scores = deps.scores !== undefined ? deps.scores : readModelScores(root, { now, events: events || readRecentEvents(20000) });
-  const pick = cheapestQualified(task, { scores, rp: deps.rp || routingPolicy(readPolicy({ root })) });
+  const rp = deps.rp || routingPolicy(readPolicy({ root }));
+  const scores = !rp.dataDriven ? null : deps.scores !== undefined ? deps.scores
+    : readModelScores(root, { now, events: events || readRecentEvents(20000) });
+  const pick = cheapestQualified(task, { scores, rp });
   return { ...base, critical, model: pick.model, modelWhy: pick.why };
 }

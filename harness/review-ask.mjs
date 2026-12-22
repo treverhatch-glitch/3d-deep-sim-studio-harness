@@ -2,10 +2,10 @@
  * harness/review-ask.mjs — a review the HARNESS asks for, with no agent session.
  *   npm run review -- ask <TASK_ID> --model <id> [--tool <tool>] [--for <review task>] [--no-commit]
  * The harness collects the task's title and spec (harness/review.mjs gather and prompt), the done-check summary and the
- * lane's diff against its base (capped at STUDIO_REVIEW_DIFF_KB (200)), then sends ONE request: Vertex's
- * OpenAI-compatible endpoint with the .env key (harness/vertex.mjs vertexUpstream; usage in
- * .studio/vertex-usage.jsonl), or for claude, codex or agy their CLI (harness/review.mjs reviewArgv, prompt on stdin).
- * The answer must carry VERDICT: APPROVE or VERDICT: CHANGES; it is recorded as `review record` does
+ * lane's diff against its base, split by file into at most review.maxParts requests of STUDIO_REVIEW_DIFF_KB (200) each
+ * (harness/review-parts.mjs). Each goes to Vertex's OpenAI-compatible endpoint with the .env key (harness/vertex.mjs), or
+ * for claude, codex or agy to their CLI (harness/review.mjs reviewArgv, prompt on stdin). The worst part's verdict counts.
+ * An answer must carry VERDICT: APPROVE or VERDICT: CHANGES; it is recorded as `review record` does
  * (studio/reviews/<date>-<ID>-asked-<model>.md, review.recorded event, `via: harness-asked`). No verdict: saved as
  * <date>-<ID>-asked-<model>.rejected.txt, nothing recorded. A network, quota or tool failure: exit 1, a
  * review.ask_failed event, nothing recorded.
@@ -20,6 +20,9 @@ import { modelFamily } from './families.mjs';
 import { scrub } from './secrets.mjs';
 import { vertexConfigured } from './vertex.mjs';
 import { git, relPosix, isoDay } from './helpers.mjs';
+import { readGameJson } from './tester-config.mjs';
+import { reviewMaxParts } from './config-schemas/review.mjs';
+import { coverageLine, harnessFacts, joinAnswers, namesIn, planParts, worstVerdict } from './review-parts.mjs';
 
 const HARNESS = path.dirname(fileURLToPath(import.meta.url));
 export const REVIEW_DIFF_KB_DEFAULT = 200;
@@ -44,14 +47,22 @@ const label = (m) => String(m || 'model').replace(/[^a-z0-9.-]+/gi, '-');
 /** One line, with the given secrets and anything secrets.mjs knows of removed. */
 const clean = (s, secrets = []) => { let t = String(s ?? ''); for (const k of secrets) if (k && k.length >= 6) t = t.split(k).join('<key>'); return scrub(t).text.replace(/\s+/g, ' ').trim(); };
 
-/** Cut a diff at kb KB: { text, cut, note }. */
-export function capDiff(diff, kb = REVIEW_DIFF_KB_DEFAULT) {
-  const buf = Buffer.from(String(diff || ''), 'utf8');
-  const max = Math.round(kb * 1024);
-  if (buf.length <= max) return { text: String(diff || ''), cut: false, note: '' };
-  const text = buf.subarray(0, max).toString('utf8').replace(/�$/, '');
-  const note = `(the diff was cut at ${kb} KB of ${Math.ceil(buf.length / 1024)} KB, STUDIO_REVIEW_DIFF_KB: the rest was not sent; say in WHY if what you saw is not enough to judge)`;
-  return { text: `${text}\n${note}`, cut: true, note };
+// Plain patches whatever the user's git config says: harness/review-parts.mjs reads them.
+const PATCH = ['--no-ext-diff', '--no-color', '--src-prefix=a/', '--dst-prefix=b/'];
+/** One commit's patch, without its message (the builder's words); `files`: only these. '' when git could not read it. */
+export function commitDiff(hash, { root = REPO_ROOT, files = ['.'] } = {}) {
+  const r = git(root, 'show', '--format=', '--patch', ...PATCH, hash, '--', ...files);
+  return r.status === 0 ? r.stdout : '';
+}
+/** A diff as review requests: its secrets removed, under `cap` bytes each, held against the files of the task's commits. */
+export const planDiff = (diff, commits, cap) => planParts(diff, {
+  cap, maxParts: reviewMaxParts(readGameJson()), files: commits.flatMap((c) => c.files || []), clean: (t) => scrub(t).text,
+});
+/** The commits' own patches of the files `diff` lacks (landed before, or changed and changed back). */
+function restOf(diff, commits, root) {
+  const have = new Set(namesIn(diff));
+  return commits.map((c) => ({ c, files: (c.files || []).filter((f) => !have.has(f)).slice(0, 200) })).filter((x) => x.files.length)
+    .map(({ c, files }) => commitDiff(c.hash, { root, files })).join('\n');
 }
 
 /**
@@ -67,7 +78,7 @@ export async function taskDiff(taskId, { root = REPO_ROOT, commits = [] } = {}) 
       const repo = et.engineRepo(rec.engine, { root });
       const target = et.engineTarget(rec.engine, { root })?.cfg?.target;
       if (repo && target) {
-        const d = git(repo, 'diff', `${target}...${rec.branch}`);
+        const d = git(repo, 'diff', ...PATCH, `${target}...${rec.branch}`);
         if (d.status === 0) return { diff: d.stdout, from: `the engine branch ${rec.branch} against ${target}` };
       }
     }
@@ -76,18 +87,22 @@ export async function taskDiff(taskId, { root = REPO_ROOT, commits = [] } = {}) 
   try { const b = JSON.parse(fs.readFileSync(path.join(STUDIO_STATE_DIR, 'lane-branches.json'), 'utf8'))[taskId]; if (typeof b === 'string') branch = b; } catch {}
   if (!branch) { try { branch = (await import('./review.mjs')).taskBranchCommits(taskId, { root })?.branch || null; } catch { branch = null; } }
   if (branch && git(root, 'rev-parse', '--verify', '-q', branch).status === 0) {
-    const d = git(root, 'diff', `HEAD...${branch}`, '--', '.', ':(exclude)studio/reviews', ':(exclude).studio', ':(exclude)package-lock.json');
+    const d = git(root, 'diff', ...PATCH, `HEAD...${branch}`);
     if (d.status === 0 && d.stdout.trim()) return { diff: d.stdout, from: `the lane branch ${branch} against its base` };
   }
-  const parts = commits.map((c) => git(root, 'show', '--format=%s%n', '--patch', c.hash, '--', '.', ':(exclude)studio/reviews', ':(exclude).studio', ':(exclude)package-lock.json')).filter((r) => r.status === 0).map((r) => r.stdout);
+  const parts = commits.map((c) => commitDiff(c.hash, { root }));
   return { diff: parts.join('\n'), from: `${commits.length} commit${commits.length === 1 ? '' : 's'} tagged with ${taskId}` };
 }
 
 /** The done-check's summary of the task, as a reviewer session would read it (`node harness/done-check.mjs <ID>`). */
-export function doneSummary(taskId, { root = REPO_ROOT } = {}) {
-  const r = spawnSync(process.execPath, [path.join(HARNESS, 'done-check.mjs'), taskId], { windowsHide: true, cwd: root, encoding: 'utf8', timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
+export function doneSummary(taskId, { root = REPO_ROOT, type = '' } = {}) {
+  // A bug's done-check replays its regression on the code before the fix, which can take minutes.
+  const timeout = (type === 'bug' ? 10 : 2) * 60000;
+  const argv = [path.join(HARNESS, 'done-check.mjs'), taskId];
+  const r = spawnSync(process.execPath, argv, { windowsHide: true, cwd: root, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024 });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
-  return out ? scrub(out.slice(-4000)).text : '(the done-check printed nothing)';
+  const late = r.error?.code === 'ETIMEDOUT' ? `(the done-check did not finish in ${timeout / 60000} min)` : '';
+  return [scrub(out).text, late].filter(Boolean).join('\n') || '(the done-check printed nothing)';
 }
 
 /**
@@ -144,27 +159,28 @@ function partsFor(content, to) {
 }
 
 /** One request on a review tool's road: Vertex over HTTP (its .env from vertexRoot, else the studio's), else the tool's read-only CLI. */
-export async function askTool({ tool, model, messages, task = null, root = REPO_ROOT, vertexRoot = null, maxTokens = reviewMaxTokens(), fetchImpl = globalThis.fetch, judge = false }) {
-  try { return tool === 'vertex' ? await vertexAsk({ model, messages, task, root: vertexRoot, maxTokens, fetchImpl }) : await cliAsk({ tool, model, messages, root, judge }); }
+export async function askTool({ tool, model, messages, task = null, root = REPO_ROOT, vertexRoot = null, maxTokens = reviewMaxTokens(), fetchImpl = globalThis.fetch, judge = false, tier = null }) {
+  try { return tool === 'vertex' ? await vertexAsk({ model, messages, task, root: vertexRoot, maxTokens, fetchImpl }) : await cliAsk({ tool, model, messages, root, judge, tier }); }
   catch (e) { return { ok: false, why: clean(e?.message || e).slice(0, 200) }; }
 }
 
 /**
- * The claude review command for a model (none named, for a judge: the judge tier's), at the effort policy's level.
+ * The claude review command for a model (none named: the judge tier's for a judge, else the model of `tier`), at the
+ * effort policy's level for that tier. judge: the final judge or a release review, the only work on T5.
  */
-export async function claudeAskArgv({ model = null, text = '', judge = false } = {}) {
+export async function claudeAskArgv({ model = null, text = '', judge = false, tier = null } = {}) {
   const { TIERS, effortFor } = await import('./model-tiers.mjs');
-  const m = model || (judge ? TIERS.T5.model : null);
-  const { effort } = m ? effortFor({ model: m, role: 'reviewer', judge, channel: 'cli' }) : { effort: null };
+  const m = model || (judge ? TIERS.T5.model : TIERS[tier]?.model || null);
+  const { effort } = m ? effortFor({ model: m, role: 'reviewer', judge, tier, channel: 'cli' }) : { effort: null };
   return (await import('./review.mjs')).reviewArgv('claude', m, text, effort);
 }
 
 /** A CLI transport (claude, codex, agy): the read-only review command, the prompt on stdin. */
-export async function cliAsk({ tool, model, messages, root = REPO_ROOT, judge = false } = {}) {
+export async function cliAsk({ tool, model, messages, root = REPO_ROOT, judge = false, tier = null } = {}) {
   const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${partsFor(m.content, 'cli')}`).join('\n\n');
   let argv;
   if (tool === 'agy') { const { agyOptions } = await import('./agent.mjs'); argv = ['agy', ...agyOptions(model, { ...process.env, STUDIO_AGY_PRINT_TIMEOUT: '900s', STUDIO_AGY_MODE: 'off' })]; }
-  else if (tool === 'claude') argv = await claudeAskArgv({ model, text, judge });
+  else if (tool === 'claude') argv = await claudeAskArgv({ model, text, judge, tier });
   else if (tool === 'codex') argv = (await import('./review.mjs')).reviewArgv(tool, model, text);
   else return { ok: false, why: `the harness has no transport to ask ${tool} for a review (vertex, claude, codex, agy)` };
   const { spawnAgentSync } = await import('./launch.mjs');
@@ -172,6 +188,26 @@ export async function cliAsk({ tool, model, messages, root = REPO_ROOT, judge = 
   const out = String(r.stdout || '').trim();
   if (r.status === 0 && out) return { ok: true, text: out };
   return { ok: false, why: `${tool} exited ${r.status ?? 'without a code'}${r.stderr ? `: ${clean(String(r.stderr).trim().split('\n').pop()).slice(0, 160)}` : ''}` };
+}
+
+const VERDICT_FIRST = 'Answer with the text of the review only. Your FIRST line, before any finding, must be exactly one of: VERDICT: approve | VERDICT: changes | VERDICT: unsure. Then WHY and ISSUES, as asked.';
+/**
+ * One request and its verdict: { ok, text, verdict, followUp } or { ok: false, why, status }. The verdict is asked for
+ * FIRST, so an answer cut at the output limit still carries it; one with findings but no verdict line gets one more
+ * request, for that line only.
+ */
+async function askPart(call, messages, note) {
+  messages[1].content += `\n\n${note}\n\n${VERDICT_FIRST}`;
+  const r = await call(messages);
+  if (!r?.ok) return { ok: false, why: r?.why || 'the model gave no answer', status: r?.status };
+  const text = String(r.text || '');
+  const verdict = verdictOf(text);
+  if (verdict || !text.trim()) return { ok: true, text, verdict, followUp: false };
+  const r2 = await call([...messages, { role: 'assistant', content: text }, { role: 'user', content: VERDICT_ONLY_ASK }]);
+  const line = r2?.ok ? String(r2.text).replace(/\r\n/g, '\n').split('\n').find((l) => verdictOf(l)) : null;
+  if (!line) return { ok: true, text, verdict: null, followUp: true };
+  const said = '(The verdict line came from a second, verdict-only request: the first answer had none.)';
+  return { ok: true, text: `${line.trim()}\n${text}\n\n${said}`, verdict: verdictOf(line), followUp: true };
 }
 
 /**
@@ -196,29 +232,24 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   const g = rv.gather(taskId);
   if (g.error) return fail(g.error);
   const d = await taskDiff(taskId, { root, commits: g.commits });
-  const capped = capDiff(scrub(d.diff).text, reviewDiffKb(env));
-  const summary = (deps.doneSummary || doneSummary)(taskId, { root });
-  const messages = rv.prompt({ ...g, diff: capped.text, cut: false });
-  // 2.85 (e): the verdict FIRST, before any finding, so an answer cut at the output limit still carries it.
-  messages[1].content += `\n\nThe diff above is ${d.from}${capped.cut ? `; ${capped.note}` : ''}.\n\nThe done-check's summary (node harness/done-check.mjs ${taskId}):\n${summary}\n\nAnswer with the text of the review only. Your FIRST line, before any finding, must be exactly one of: VERDICT: approve | VERDICT: changes | VERDICT: unsure. Then WHY and ISSUES, as asked.`;
+  const plan = planDiff([d.diff, restOf(d.diff, g.commits, root)].join('\n'), g.commits, Math.round(reviewDiffKb(env) * 1024));
+  const facts = harnessFacts((deps.doneSummary || doneSummary)(taskId, { root, type: g.type }), g.type);
   const maxTokens = reviewMaxTokens(env);
   const call = async (msgs) => {
     if (!deps.transport) return askTool({ tool, model, messages: msgs, task: taskId, maxTokens, fetchImpl: deps.fetchImpl || globalThis.fetch, root });
     try { return await deps.transport({ tool, model, messages: msgs, task: taskId, maxTokens }); } catch (e) { return { ok: false, why: String(e?.message || e) }; }
   };
-  const r = await call(messages);
-  if (!r?.ok) return fail(r?.why || 'the model gave no answer', r?.status ? { status: r.status } : {});
-  let answer = String(r.text || '');
-  // 2.85 (e): findings but no verdict line (cut, or the shape not kept): ask once more for the verdict line only, then record.
-  let followUp = null;
-  if (!verdictOf(answer) && answer.trim()) {
-    const r2 = await call([...messages, { role: 'assistant', content: answer }, { role: 'user', content: VERDICT_ONLY_ASK }]);
-    const v2 = r2?.ok ? verdictOf(r2.text) : null;
-    followUp = { asked: true, verdict: v2 };
-    if (v2) { const line = String(r2.text).replace(/\r\n/g, '\n').split('\n').find((l) => verdictOf(l)) || `VERDICT: ${v2}`; answer = `${line.trim()}\n${answer}\n\n(The verdict line came from a second, verdict-only request: the first answer had none.)`; }
+  const answers = [];
+  for (let i = 0; i < plan.parts.length; i += 1) {
+    const r = await askPart(call, rv.prompt({ ...g, plan }, { i, facts }), `The diff above is ${d.from}.`);
+    if (!r.ok) return fail(`${plan.parts.length > 1 ? `part ${i + 1} of ${plan.parts.length}: ` : ''}${r.why}`, r.status ? { status: r.status } : {});
+    answers.push(r);
   }
+  const verdict = worstVerdict(answers.map((a) => a.verdict));
+  const followUp = answers.some((a) => a.followUp);
+  const answer = joinAnswers(plan, answers);
   // An unsure verdict is no verdict: the answer is kept as a draft and nothing is recorded (a person or another model decides).
-  if (verdictOf(answer) === 'unsure') {
+  if (verdict === 'unsure') {
     const date = isoDay();
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Unsure: ${model} answered VERDICT: unsure. Asked on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
@@ -229,17 +260,17 @@ export async function askReview(taskId, { model, tool = null, forTask = null, no
   // 2.84 (r): the review task `--for` names is started first (as the harness's own "review-ask"), so the review note written
   // below is newer than its start: the done-check for a review task reads "a review note since the task started".
   const closer = forTask ? startForClose(forTask, { root }) : null;
-  const rec = rv.recordOutsideReview(taskId, { by: model, family: modelFamily(model), text: answer, model, implementer: g.builder, noCommit, env, asked: { tool, forTask, by: 'review-ask' } });
+  const rec = rv.recordOutsideReview(taskId, { by: model, family: modelFamily(model), text: answer, model, implementer: g.builder, noCommit, env, asked: { tool, forTask, by: 'review-ask', coverage: coverageLine(plan.coverage) } });
   if (!rec.ok) {
     const date = isoDay();
     const draft = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${taskId}-asked-${label(model)}.rejected.txt`);
     try { fs.mkdirSync(path.dirname(draft), { recursive: true }); fs.writeFileSync(draft, `Rejected draft: ${clean(rec.error)}\nAsked: ${model} on ${tool} for ${taskId}. Nothing was recorded.\n\n${scrub(answer).text}\n`); } catch {}
     const rel = relPosix(REPO_ROOT, draft);
     if (closer?.started) runTask(['pause', forTask, '--note', `the harness-asked review of ${taskId} recorded nothing; ${forTask} is handed back`], { root });
-    const out = fail(`${rec.noVerdict ? `the answer has no VERDICT line${followUp?.asked ? ' (and a second, verdict-only request gave none)' : ''}` : rec.error}; the answer is saved as ${rel}`, { draft: rel });
+    const out = fail(`${rec.noVerdict ? `the answer has no VERDICT line${followUp ? ' (and a second, verdict-only request gave none)' : ''}` : rec.error}; the answer is saved as ${rel}`, { draft: rel });
     return { ...out, draft: rel };
   }
-  const base = `${taskId}: ${rec.verdict} from ${model} (${tool}, asked by the harness). Written to ${rec.file}${rec.committed ? ' and committed' : rec.warn ? `; ${rec.warn}` : ''}`;
+  const base = `${taskId}: ${rec.verdict} from ${model} (${tool}, asked by the harness). ${coverageLine(plan.coverage)}${plan.coverage.partial ? ' (a review in part is no approval)' : ''}. Written to ${rec.file}${rec.committed ? ' and committed' : rec.warn ? `; ${rec.warn}` : ''}`;
   if (!forTask) return { ok: true, code: 0, file: rec.file, verdict: rec.verdict, line: base };
   const closed = closeReviewTask(forTask, closer, { reviewed: taskId, file: rec.file, model, root });
   return { ok: true, code: 0, file: rec.file, verdict: rec.verdict, closed: closed.ok, line: `${base}. ${closed.ok ? `${forTask} was closed by the harness.` : `${forTask} was not closed: ${closed.why}; to close it: ${closed.fix}`}` };

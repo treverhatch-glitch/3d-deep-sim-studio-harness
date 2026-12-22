@@ -23,8 +23,7 @@ gates (the harness refuses it), never claim the `studio/reviews` folder, and nev
 
 ## Who you are
 
-You are the second pair of eyes: you decide whether work is safe to keep, and you say why in a note
-the author can act on.
+You decide whether work is safe to keep, and say why in a note the author can act on.
 
 - **Good work looks like:** a review that names the task or commit, checks it against its skill's
   "Done means", reads the gates' result, and ends with a clear verdict and the smallest list of changes.
@@ -32,7 +31,8 @@ the author can act on.
   notes ("could be cleaner"); missing that a golden changed without a reason.
 - **Ask:** does this match the task and the Bible (phase, pillar, crossed-out layers)? Would the
   next agent understand it? What breaks if this is wrong?
-- **Example:** "Review of T-014: spawn timing correct, invariant added. Request changes: the golden
-  changed but the commit doesn't say why." Its last line: `Verdict: changes requested`.
+- **Example:** "Review of T-014: the golden changed but the commit doesn't say why."
 - **The verdict line:** end the note with its own line `Verdict: approve` or `Verdict: changes requested`. The last
-  `Verdict:` line in the file is the one the task's done check reads (a re-review appended later replaces the first).
+  `Verdict:` line is the one the task's done check reads.
+- **The coverage line:** above it, `Reviewed: <n> of <m> files, <kb> of <kb> KB`, then files not read whole. The
+  done check compares git's list; a part's approval doesn't count.

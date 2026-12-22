@@ -61,7 +61,9 @@ if (box) {
   for (const f of how.mute ? [] : fs.readdirSync(path.join(box, 'in')).sort()) {
     const q = JSON.parse(fs.readFileSync(path.join(box, 'in', f), 'utf8'));
     if (q.cmd === 'wait' && !how.stall) tick += 50;
-    const a = { ping: { tick }, ui: { screen: { w: 1280, h: 720 }, buttons, labels: [] }, wait: { tick }, key: { tick } }[q.cmd] || {};
+    const a = { ping: { tick }, ui: { screen: { w: 1280, h: 720 }, buttons, labels: [] }, wait: { tick }, key: { tick },
+      perf: how.perf || (q.op === 'stop' ? { windows: Array.from({ length: 4 }, () => ({ frames: 60, frameMs: { p95: 8 }, gcAllocKbPerFrame: 2,
+        memory: { textureMb: 100 }, draw: { calls: 90, setPass: 20 } })) } : {}) }[q.cmd] || {};
     const no = q.cmd === 'wait' && how.stall ? { ok: false, error: 'the clock did not move for 5 s' }
       : q.cmd === 'press' && !buttons.some((b) => b.name === q.name) ? { ok: false, error: 'no button ' + q.name + ' on the screen' } : null;
     fs.writeFileSync(path.join(box, 'out', f), JSON.stringify(no || { ok: true, ...a }));
@@ -114,13 +116,13 @@ const PROJECT = {
   'Assets/Game/Tour.cs': '// reads -sliceShotTour and -studioBridge\n',
   'Assets/Game/Tour.cs.meta': `${META}11111111111111111111111111111111\n`,
   'Assets/Game.meta': `${META}33333333333333333333333333333333\nfolderAsset: yes\n`,
-  'Assets/Art.meta': `${META}44444444444444444444444444444444\nfolderAsset: yes\n`,
-  'Assets/Art/readme.txt': 'art\n',
-  'Assets/Art/readme.txt.meta': `${META}55555555555555555555555555555555\n`,
+  'Assets/Look.meta': `${META}44444444444444444444444444444444\nfolderAsset: yes\n`,
+  'Assets/Look/readme.txt': 'art\n',
+  'Assets/Look/readme.txt.meta': `${META}55555555555555555555555555555555\n`,
 };
 /** The lane's change: a material, which can change the picture. */
-export const MATERIAL = { 'Assets/Art/hull.mat': '%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!21 &2100000\nMaterial:\n  m_Name: hull\n',
-  'Assets/Art/hull.mat.meta': `${META}22222222222222222222222222222222\n` };
+export const MATERIAL = { 'Assets/Look/hull.mat': '%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!21 &2100000\nMaterial:\n  m_Name: hull\n',
+  'Assets/Look/hull.mat.meta': `${META}22222222222222222222222222222222\n` };
 
 /**
  * A temp studio and an engine repo with one queued lane that adds `files`:

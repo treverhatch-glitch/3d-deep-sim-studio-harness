@@ -3,7 +3,8 @@
  * harness/pipelines/asset/core.mjs — the asset pipeline: the one order in which a task's changed asset files are judged.
  *   select -> style-lock -> intake -> class-budgets (budgets.mjs: what its class may weigh)
  *   -> gate (asset-gate.mjs: sanitize, duplicates, licence, budgets, preview, round trip)
- *   -> evidence (evidence.mjs). Every stage runs and every problem is told. The look review follows in task.mjs.
+ *   -> evidence (evidence.mjs) -> catalog (catalog.mjs: the engine project's art, stamped, in its lane and bound to tests).
+ * Every stage runs and every problem is told. The look review follows in task.mjs.
  *   node harness/pipelines/asset/core.mjs [--task T-012] [--files a.glb,b.png] [--base <commit>] [--no-round-trip] [--json]
  *        exit 0 pass or skipped, 1 a check failed, 3 the heavy lock stayed busy (try again later)
  * task done starts it as a child process (its round trip takes the machine:heavy lock); --json prints asset-gate.mjs's
@@ -19,6 +20,7 @@ import { readJson, writeJson } from '../../fsafe.mjs';
 import { flagOf } from '../../helpers.mjs';
 import { definePipeline, runPipeline, waivePipelineSync } from '../run.mjs';
 import { classBudgets } from './budgets.mjs';
+import { catalogOfChange } from './catalog.mjs';
 import { evidenceOf } from './evidence.mjs';
 
 const STAGING = 'assets/staging/';
@@ -100,6 +102,13 @@ function checkEvidence(c) {
   return found(c, problems, { warn, data: { assets: kept } });
 }
 
+/** The engine project's art files in the change against the asset catalog. They are found apart from the select stage's. */
+function checkCatalog(c) {
+  const { problems, warn, data } = c.catalog;
+  c.notes.push(...warn);
+  return found(c, problems, { warn, data });
+}
+
 const pipeline = definePipeline({ domain: 'asset', collect: true, stages: [
   { id: 'select', applies: (c) => { c.list = selectFiles(c); return some(c); }, run: (c) => ({ ok: true, data: { files: c.list } }) },
   { id: 'style-lock', run: checkLock,
@@ -111,6 +120,11 @@ const pipeline = definePipeline({ domain: 'asset', collect: true, stages: [
   { id: 'class-budgets', applies: some, run: checkBudgets },
   { id: 'gate', applies: some, run: checkGate },
   { id: 'evidence', applies: some, run: checkEvidence },
+  { id: 'catalog', run: checkCatalog,
+    applies: (c) => {
+      c.catalog = catalogOfChange(c);
+      return c.catalog.skip || true;
+    } },
 ] });
 
 /** The run in the shape asset-gate.mjs prints, with the problems of every stage. */

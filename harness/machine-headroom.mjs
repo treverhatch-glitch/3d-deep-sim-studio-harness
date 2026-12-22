@@ -124,15 +124,15 @@ export function sessionsAllowed({ headroom, floorGb = HEADROOM.sessionCommitGb }
 }
 
 /**
- * The disk check before a session starts, measured now at every call (one statfs, also with the machine scan off).
- * { ok, freeGb, minFreeGb, reason, why }: an unreadable figure refuses unless disk.minFreeGb is 0.
+ * The disk check before a session or a heavy job starts, measured now at every call (one statfs, also with the machine scan off).
+ * { ok, freeGb, minFreeGb, reason, why }: an unreadable figure refuses unless disk.hardFloorGb is 0.
  */
 export function diskFloorGuard({ root, env = process.env, statfs, profile = null, minFreeGb } = {}) {
   const d = diskBudget({ ...(root ? { root } : {}), env, ...(statfs ? { statfs } : {}), profile, minFreeGb });
   const out = { ok: d.ok, freeGb: d.freeGb, minFreeGb: d.minFreeGb, reason: d.reason, why: '' };
   if (d.ok) return out;
   const said = d.freeGb === null ? d.why : `${d.freeGb} GB free is under hard floor ${d.minFreeGb} GB`;
-  return { ...out, why: `${d.reason}: ${said} (disk.minFreeGb; 0 turns the floor off)` };
+  return { ...out, why: `${d.reason}: ${said} (disk.hardFloorGb; 0 turns the floor off)` };
 }
 
 /** Free RAM in GB read now, no cache and no process start where Node's own figure is right; null when unknown. */
@@ -162,7 +162,7 @@ export const SECOND_GATE = Object.freeze({ minFreeRamGb: 10, worktreeGb: 25, lib
 
 /**
  * May a second engine gate start? Every figure is measured by the caller now (liveFreeRamGb, diskBudget), never from a
- * cached profile. Disk: the disk.minFreeGb floor plus, per new work copy, the larger of 25 GB and the measured cache + 10 GB.
+ * cached profile. Disk: the copy budget (disk.minFreeGb) plus, per new work copy, the larger of 25 GB and the measured cache + 10 GB.
  * { admit, reason: ADMITTED|UNKNOWN_RAM|RAM_BELOW_SECOND_GATE_FLOOR|UNKNOWN_DISK|DISK_BELOW_SECOND_GATE_FLOOR, why, diskFloorGb }.
  */
 export function secondGateAdmission({ freeRamGb, freeDiskGb, newWorktrees = 1, measuredLibraryGb = null, cfg = {} } = {}) {

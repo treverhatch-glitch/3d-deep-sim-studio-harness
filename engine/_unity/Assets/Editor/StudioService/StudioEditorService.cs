@@ -4,7 +4,7 @@
 // Read docs/NATIVE-ENGINE.md "The editor service" for what a real run must check; docs/REAL-RUNS.md lists what has not run.
 //
 // Active ONLY when the editor was started with `-studioService <folder>` (the harness does that: `npm run editor --
-// start`). A person's own editor, without that argument, never runs any of this.
+// start`). A person's own editor, without that argument, never runs any of this. CompiledTests also runs in batch mode.
 //
 // The protocol (files, no sockets), in <folder>:
 //   requests/<id>.json   { id, kind, at, mode, filter, assemblyNames, resultsPath, scene, camera, width, height, out, validators }
@@ -250,6 +250,62 @@ public static class StudioEditorService
             errs.items.Add(new Err { file = file, line = m.line, code = code.Success ? code.Groups[1].Value : "", message = tail.Success ? tail.Groups[1].Value : m.message });
         }
         SessionState.SetString(KeyErrors, JsonUtility.ToJson(errs));
+    }
+
+    /// <summary>
+    /// The compiled tests, for the asset catalog (harness/pipelines/asset/catalog.mjs): .studio/compiled-tests.json in the
+    /// studio this project is in, written after every load of a studio or batch-mode editor that lives long enough.
+    /// </summary>
+    static class CompiledTests
+    {
+        [Serializable] class Row { public string mode, name, runState; }
+        [Serializable] class Doc { public int schema = 1; public string source = "TestRunnerApi"; public long at; public Row[] tests; }
+
+        [InitializeOnLoadMethod]
+        static void Later()
+        {
+            if (!Application.isBatchMode && string.IsNullOrEmpty(Arg("-studioService"))) return;
+            EditorApplication.delayCall += Export;
+        }
+
+        static void Export()
+        {
+            var studio = StudioFolder();
+            if (studio == null || EditorApplication.isPlayingOrWillChangePlaymode || EditorUtility.scriptCompilationFailed) return;
+            long at = Now();
+            var rows = new List<Row>();
+            // TestRunnerApi.RetrieveTestList(TestMode, Action<ITestAdaptor>): asynchronous, the callback comes on a later update.
+            Api().RetrieveTestList(TestMode.EditMode, edit =>
+            {
+                Add(edit, "EditMode", RunState.Runnable, rows);
+                Api().RetrieveTestList(TestMode.PlayMode, play =>
+                {
+                    Add(play, "PlayMode", RunState.Runnable, rows);
+                    var dir = Path.Combine(studio, ".studio");
+                    Directory.CreateDirectory(dir);
+                    WriteAtomic(Path.Combine(dir, "compiled-tests.json"), JsonUtility.ToJson(new Doc { at = at, tests = rows.ToArray() }));
+                });
+            });
+        }
+
+        // An ignored class leaves its tests Runnable, so what stops a parent goes down to them.
+        static void Add(ITestAdaptor t, string mode, RunState above, List<Row> rows)
+        {
+            if (t == null) return;
+            var state = above != RunState.Runnable ? above : t.RunState;
+            if (!t.IsSuite) rows.Add(new Row { mode = mode, name = t.FullName, runState = state.ToString() });
+            else if (t.HasChildren) foreach (var child in t.Children) Add(child, mode, state, rows);
+        }
+
+        static string StudioFolder()
+        {
+            foreach (var up in new[] { "..", "../..", "../../.." })
+            {
+                var dir = Path.GetFullPath(Path.Combine(Application.dataPath, up));
+                if (File.Exists(Path.Combine(dir, "studio", "game.json"))) return dir;
+            }
+            return null;
+        }
     }
 
     class TestCallbacks : ICallbacks

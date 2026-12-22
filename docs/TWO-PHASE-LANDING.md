@@ -188,9 +188,21 @@ the oldest entry, taken as green because it was verified or landed under the ful
 
 ## Visual QA after landing
 
-Visual, layout and gameplay QA runs strictly after a landing, in the post-land window, never before it
-(harness/visual-post.mjs; a call with no landed commit is refused). The harness renders nothing: the studio's post-land
-capture step writes a capture report and the harness judges it.
+Visual, layout and gameplay QA runs strictly after a landing, never before it: the visual pipeline
+(harness/pipelines/visual-qa/core.mjs, started by harness/after-land.mjs; the train never waits for it). It runs when a
+landing in an engine project changes a picture or a sound, or when a studio that writes its own capture report has a new
+one. Its stages: plan, tour, pixels, budgets, bless, capture (the landed sound mix), smoke (the player boots, plays and
+quits) and rubric. A red is an alert and fix tasks; it holds no train. The record is
+`.studio/records/visual-qa/<train>.json`.
+
+The pictures come from the studio's own capture report of that commit when there is one; else from the engine adapter's
+tour of the newest passing build. For Unity the tour needs `engines.<x>.builds.dir` and a script in the project that
+reads `-sliceShotTour`; without them the run is red and says so.
+
+**Rubric** (harness/visual-rubric.mjs): six fields, 0 to 5, measured from the frames, at no model cost. A field under
+`visual.rubric.minScore` (3.5) fails, and so does more than `visual.rubric.tonedMagentaMaxPct` (0.1) percent magenta. A
+field nothing measured is never a pass. **Smoke** (harness/unity-smoke.mjs) takes `visual.smoke.press` (buttons, none),
+`keys` (`w`, `a`, `s`, `d`, `space`), `bootSec` (30) and `timeoutSec` (120).
 
 **The capture report** (`visual.report`, default `.studio/gates/{engine}-visual-capture.json`; `{engine}` is filled in):
 
@@ -221,7 +233,7 @@ restores them. Every bless is a `visual.golden.blessed` event (meta: lane, prese
 row on the lane (tag `auto_bless`).
 
 `studio/game.json` `visual`: `postLand` (default on; `false` turns the whole step off), `autoBless` (default on;
-`false` never blesses), `budgets`, `goldenDir`, `report`.
+`false` never blesses), `budgets`, `goldenDir`, `report`, `rubric`, `smoke`.
 
 ## The pre-land gate and its playthrough
 

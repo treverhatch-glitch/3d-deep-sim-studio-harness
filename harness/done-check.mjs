@@ -22,7 +22,7 @@ import { parseReview } from './bible.mjs';
 import { failsBefore, regressionKind } from '../qa/fails-before.mjs';
 import { ownerType, ownerTypeWords } from './reclassify.mjs';
 import { renderDecision, readVerdict } from './verdict-split.mjs';
-import { crossFamilyApprovals, needsCrossFamilyReview } from './core-review.mjs';
+import { crossFamilyApprovals, needsCrossFamilyReview, taskFilesArgs, wholeApprovals } from './core-review.mjs';
 import { sameFamilyRefusal, SAME_FAMILY_RE } from './review-family.mjs';
 import { proofStatus } from './proof.mjs';
 import { listLocks, coveringLock } from './lock.mjs';
@@ -763,10 +763,10 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   const crossFamilyReview = () => {
     const implementer = (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === task.id).pop() || {}).model;
     const notes = newestSince(filesUnder('studio/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => fs.readFileSync(abs(f), 'utf8')).filter((t) => new RegExp(`\\b${task.id}\\b`).test(t));
-    const approving = notes.filter(reviewApproves);
+    const { whole: approving, partial } = wholeApprovals(notes.filter(reviewApproves), git(...taskFilesArgs(task.id)));
     const cross = crossFamilyApprovals(approving, implementer);
     const famNote = (() => { for (const t of approving) { if (!SAME_FAMILY_RE.test(t.replace(/\r\n/g, '\n'))) continue; const w = sameFamilyRefusal((t.match(/implementer-family\s*:\s*(\S+)/i) || [])[1] || implementer); if (w) return ` (${w})`; } return ''; })();
-    check('Approved by a reviewer from another model family', cross.length, approving.length ? `the approving review is from the same model family as the builder (or has no model-family line)${famNote}` : `no review in studio/reviews/ names ${task.id} and approves it (with "model-family:" and "implementer-family:" lines)`);
+    check('Approved by a reviewer from another model family', cross.length, partial ? partial : approving.length ? `the approving review is from the same model family as the builder (or has no model-family line)${famNote}` : `no review in studio/reviews/ names ${task.id} and approves it (with "model-family:" and "implementer-family:" lines)`);
   };
 
   // A chore closes like a change, without the gameplay, reach and screenshot checks below. A chore closed --no-op (with

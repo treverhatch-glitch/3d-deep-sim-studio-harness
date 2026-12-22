@@ -7,7 +7,7 @@
  * reference library (references/ or STUDIO_REFERENCE_DIR) or at the art department's staging folder
  * (assets/staging/, not approved yet). Record files with `npm run asset -- add`. A file whose record says intake read it
  * is held to the content rules (harness/asset-intake.mjs); one it never read is named on stderr and does not fail. A Unity
- * project's import settings must match studio/game.json.
+ * project's import settings must match studio/game.json, and its art the asset catalog (harness/pipelines/asset/catalog.mjs).
  * No assets at all is fine.
  */
 import fs from 'node:fs';
@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { walkFiles } from '../harness/helpers.mjs';
 import { importProjects, importSettingsProblem, intakeVerdict, loadAssetWaivers } from '../harness/asset-intake.mjs';
+import { catalogGate } from '../harness/pipelines/asset/catalog.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => path.relative(root, p).split(path.sep).join('/');
@@ -49,6 +50,9 @@ for (const f of shipped) {
   if (intake.unchecked) unchecked.push(`${r} (${intake.unchecked})`);
 }
 for (const unityDir of importProjects(root)) problems.push(...[importSettingsProblem({ root, unityDir })].filter(Boolean));
+const catalog = catalogGate({ root });
+problems.push(...catalog.problems);
+for (const w of catalog.warnings.slice(0, 10)) console.error(`[assets] WARN ${w}`);
 if (unchecked.length) {
   console.error(`[assets] WARN ${unchecked.length} file(s) not intake-checked: ${unchecked.slice(0, 5).join('; ')}`
     + `${unchecked.length > 5 ? '; ...' : ''} (npm run asset -- update <file> --by <person> checks one)`);

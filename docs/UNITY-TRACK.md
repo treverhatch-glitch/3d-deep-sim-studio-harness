@@ -425,6 +425,25 @@ compiles it and runs `Assets/Tests/PlayMode/StudioBridgeTests.cs` in a real edit
   (null with no renderer or no camera), `moved` (the distance over the last 60 ticks) and `bounds.finite`. The template's
   `Assets/Game/GameDriver.Bridge.cs` is the example: its saves hold the whole sim state, so a load is exact.
 
+## Level and animation rules
+
+The Unity lane check reads levels and animations as text. `studio/game.json`:
+
+- `level.view`: `top-down` (a player walks on floor tiles) or `side` (tiles are ground, the rest is air). Unset: top-down
+  where the project has no 2D gravity; else only walls block, and nothing is said about falling.
+- `animation.sampleRate`: the frame rate of every sprite clip (up to 240). Unset: the clips of one controller share theirs.
+- `animation.combatTags` (`Combat`): the tags of characters whose clips must move a hitbox.
+- `animation.codePlayed`: controller paths whose states the game plays by names it builds, so none counts as unreachable.
+
+A finding in a file the lane did not change is a warning.
+
+## The shared import cache
+
+`engines.<x>.cache` (harness/unity-cache-dedup.mjs): `dedupPackageCache` (`false`) gives work copies with the same
+`Packages/packages-lock.json` one read-only `Library/PackageCache`; `hardlinkShaderCache` (`false`) links shader files
+from the store; `storeMaxAgeDays` (14) is how long an unlinked store entry stays. A real editor has not run either: try
+it on one lane first.
+
 ## Settings and licence
 
 In `.env`:

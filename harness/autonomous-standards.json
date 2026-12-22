@@ -368,7 +368,7 @@
     },
     {
       "id": "AS-37",
-      "name": "routine work goes to the cheapest model that holds the land floor",
+      "name": "with the owner's opt-in (policy routing.dataDriven true), routine work goes to the cheapest model that holds the land floor",
       "triggerEvent": "agent.start",
       "codeLocation": "harness/model-score.mjs#pickModel",
       "contractVersion": 1,

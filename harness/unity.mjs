@@ -25,7 +25,7 @@ import { seedLibrary, saveLibrary, cacheLine } from './unity-cache.mjs'; import 
 import { assertSafeUnityArgs, buildUnityBatchArgs } from './unity-warm-cache.mjs';
 export { assertSafeUnityArgs, buildUnityBatchArgs };
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson } from './fsafe.mjs'; import { acceleratorEndpoint } from './unity-accelerator.mjs';
 import { stripCs } from './cs-strip.mjs';
 export { stripCs };
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './unity-graphics.mjs';
@@ -228,7 +228,7 @@ export function judgeRun(platform, resultsFile, log, status, { unhandled: countU
 
 /** A playable build (Assets/Editor/StudioBuild.cs): web (WebGL) or windows (Build/Windows/Game.exe). { ok, target, out, problems }. */
 export function build(dir, target = 'windows', { out = null, release = false, env = process.env, ...heavyOpts } = {}) {
-  const t = { web: ['WebGL', 'Build/WebGL'], webgl: ['WebGL', 'Build/WebGL'], windows: ['Windows', 'Build/Windows'] }[String(target).toLowerCase()];
+  const t = { web: ['WebGL', 'Build/WebGL'], webgl: ['WebGL', 'Build/WebGL'], windows: ['Windows', 'Build/Windows'], store: ['store', 'Build/Store', 'StudioReleaseBuild.Windows'] }[String(target).toLowerCase()];
   if (!t) return { ok: false, problems: [`unknown build target "${target}" (web or windows)`] };
   if (!fs.existsSync(path.join(dir, 'Assets', 'Editor', 'StudioBuild.cs'))) return { ok: false, problems: [`${rel(dir)}/Assets/Editor/StudioBuild.cs is missing (copy it from engine/_unity)`] };
   if (!which(unityBin())) return { ok: false, problems: [`the Unity editor isn't found (${unityBin()}): set STUDIO_UNITY to the editor's full path. A ${t[0]} build also needs that platform's module installed in Unity Hub.`] };
@@ -243,7 +243,7 @@ export function build(dir, target = 'windows', { out = null, release = false, en
   const h = underHeavy(`unity ${t[0]} build (${rel(dir) || '.'})`, () => {
     const seed = seedLibrary(dir, { mainRoot }); shareLibrary(dir, mainRoot, say);
     if (seed.status !== 'off' && seed.status !== 'skipped') say(cacheLine(seed, 'before the editor'));
-    const r = spawnSync(unityBin(), ['-batchmode', '-nographics', '-projectPath', dir, '-executeMethod', `StudioBuild.${t[0]}`, '-out', dest, ...speed.args, '-logFile', '-', ...acc.args], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', timeout: 60 * 60000, maxBuffer: 256 * 1024 * 1024 });
+    const r = spawnSync(unityBin(), ['-batchmode', '-nographics', '-projectPath', dir, '-executeMethod', t[2] || `StudioBuild.${t[0]}`, '-out', dest, ...speed.args, '-logFile', '-', ...acc.args], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', timeout: 60 * 60000, maxBuffer: 256 * 1024 * 1024 });
     if (r.status === 0 && /\[build\] PASS/.test(`${r.stdout || ''}${r.stderr || ''}`)) {
       const saved = saveLibrary(dir, { mainRoot });
       if (saved.status !== 'off' && saved.status !== 'skipped') say(cacheLine(saved, 'after the passing build'));
@@ -323,7 +323,7 @@ export function recordFlake(mainRoot, rec) {
 
 /** The Unity Accelerator (a local cache server): STUDIO_UNITY_ACCELERATOR=<host:port> (default unset: off). { endpoint, namespace } or null; the namespace is the project's Unity version. */
 export function acceleratorConfig(dir, env = process.env) {
-  const v = String(env.STUDIO_UNITY_ACCELERATOR || '').trim();
+  const v = String(env.STUDIO_UNITY_ACCELERATOR || acceleratorEndpoint()).trim();
   if (!v || isOff(v)) return null;
   const version = projectVersion(dir) || 'unknown';
   return { endpoint: v, namespace: `${version.replace(/[^A-Za-z0-9._-]+/g, '_')}` };
@@ -343,7 +343,7 @@ export function probeEndpoint(endpoint, { timeoutMs = num(process.env.STUDIO_UNI
 /** The Accelerator for this run, probed once: { on, args, line }. Unset or unreachable means off (said once); it never fails a gate or a build. */
 export function accelerator(dir, { env = process.env, probe = probeEndpoint } = {}) {
   const acc = acceleratorConfig(dir, env);
-  if (!acc) return { on: false, args: [], line: 'cache server off (STUDIO_UNITY_ACCELERATOR is not set)' };
+  if (!acc) return { on: false, args: [], line: 'cache server off (STUDIO_UNITY_ACCELERATOR is not set, nor is engines.unity.accelerator.endpoint)' };
   const p = probe(acc.endpoint);
   if (!p.ok) return { on: false, args: [], endpoint: acc.endpoint, line: `cache server off: the Accelerator at ${acc.endpoint} did not answer (${p.why}): running without it` };
   return { on: true, args: acceleratorArgs(acc), endpoint: acc.endpoint, line: `cache server on (Unity Accelerator ${acc.endpoint}, namespace ${acc.namespace}, answered in ${p.ms} ms)` };

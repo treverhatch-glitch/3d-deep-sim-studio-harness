@@ -27,6 +27,8 @@ const ok = (id, good, detail = '') => {
   console.log(good ? `PASS ${id}` : `FAIL ${id} -> ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 1800));
 };
 const read = (f) => fs.readFileSync(f, 'utf8');
+/** A template file with \n line ends: git may check the template out with \r\n. */
+const readLf = (f) => read(f).replace(/\r\n/g, '\n');
 const write = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 
 const curve = (k, v, pad) => `${pad}${k}:\n${pad}  serializedVersion: 2\n${pad}  minMaxState: 0\n${pad}  scalar: ${v}\n${pad}  minScalar: ${v}\n`;
@@ -86,8 +88,12 @@ function particles() {
 }
 
 function looks() {
-  const day = read(path.join(TPL, `${LOOK}/Day.asset`));
-  const change = (k, v) => day.replace(new RegExp(`(\\n  ${k}:\\n    m_OverrideState: 1\\n    m_Value: )[^\\n]*`), `$1${v}`);
+  const day = readLf(path.join(TPL, `${LOOK}/Day.asset`));
+  const swap = (text, re, by) => {
+    if (!re.test(text)) throw new Error(`Day.asset has no ${re}: the fixture would be the shipped look itself`);
+    return text.replace(re, by);
+  };
+  const change = (k, v) => swap(day, new RegExp(`(\\n  ${k}:\\n    m_OverrideState: 1\\n    m_Value: )[^\\n]*`), `$1${v}`);
   const values = Object.keys(LOOKS).map((name) => {
     const by = Object.fromEntries(docsOf(read(path.join(TPL, `${LOOK}/${name}.asset`))).map((d) => [d.body.m_Name, d.body]));
     return { bloomIntensity: numberAt(by.Bloom, 'intensity.m_Value'), bloomThreshold: numberAt(by.Bloom, 'threshold.m_Value'), exposure: numberAt(by.ColorAdjustments, 'postExposure.m_Value') };
@@ -110,7 +116,7 @@ function looks() {
   const later = judge({ [mine]: change('intensity', 3) }, approve(2));
   ok('V408-14: the owner\'s approval in studio/game.json covers the approved values and no later ones', !signed.problems.length && later.problems.length === 1 && !quality.validate(approve(2)).length
     && quality.validate({ lookdev: { approvedOverrides: [{ file: mine }] } }).length === 2, [signed, later]);
-  const off = judge({ [mine]: change('intensity', 2).replace(/(m_Name: Bloom[\s\S]*?\n {2}active: )1/, '$10') });
+  const off = judge({ [mine]: swap(change('intensity', 2), /(m_Name: Bloom[\s\S]*?\n {2}active: )1/, '$10') });
   ok('V408-15: an override that is switched off is not one', !off.problems.length, off);
 }
 

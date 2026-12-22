@@ -24,7 +24,7 @@ export const TABLES = Object.freeze({
     disk_free_gb: R, source: T },
   sessions: { agent: T, role: T, tool: T, model: T, task: T, started_at: T, ended_at: T, minutes: R, exit_code: I,
     first_call_tokens: I, tok_client_base: I, tok_tools: I, tok_role: I, tok_brief: I, tok_task: I, role_chars: I,
-    brief_chars: I, task_chars: I, total_tokens: I, cost_usd: R },
+    brief_chars: I, task_chars: I, total_tokens: I, cost_usd: R, effort: T, rung: T },
   human_actions: { who: T, action: T, target: T, why: T },
   tests: { train_id: T, name: T, outcome: T, seconds: R, stage: T },
   queue_health: { builders_busy: I, slots: I, queued_lanes: I, train_running: I, waiting_on_train: I },

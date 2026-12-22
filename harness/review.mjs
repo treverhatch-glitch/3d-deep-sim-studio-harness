@@ -6,10 +6,10 @@
  *   npm run review -- ask <TASK_ID> --model <id> [--tool <tool>] [--for <review task>] [--no-commit]  (review-ask.mjs)
  *   npm run review -- record <TASK_ID> --by <reviewer name> --family <xai|deepseek|openai|google|anthropic|…>
  *                     --file <review.md> [--model <m>] [--implementer <model>] [--no-commit]
- * Sends the task, its spec and its diff to the
- * reviewer chain (--local: only Ollama), and writes studio/reviews/<date>-<ID>-<model>.md with `model-family:` and
- * `implementer-family:` lines and one verdict. Refuses a reviewer of the builder's family. An approval is a second
- * look, not proof.
+ * Sends the task, its spec, the harness's own checks and its diff (by file, in up to review.maxParts requests:
+ * harness/review-parts.mjs) to the reviewer chain (--local: only Ollama), and writes
+ * studio/reviews/<date>-<ID>-<model>.md with `model-family:`, `implementer-family:` and `Reviewed:` lines and one verdict.
+ * Refuses a reviewer of the builder's family. An approval is a second look, not proof.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,14 +28,11 @@ import { spawnAgentSync } from './launch.mjs';
 import { WORKER_NAME, DECIDER_ROLES, AGENT_SHELL, permittedSetter, mayDecide, actorOf } from './permission.mjs';
 import { flagOf, relPosix, isoDay } from './helpers.mjs';
 import { writeJson } from './fsafe.mjs';
+import { commitDiff, doneSummary, planDiff } from './review-ask.mjs';
+import { coverageLine, dropCoverage, harnessFacts, joinAnswers, partMessages } from './review-parts.mjs';
 
-const DIFF_CAP = 24000;
+const DIFF_CAP = 24000; // bytes of diff a request
 const VERDICT_WORDS = /\b(approve[sd]?|lgtm|request(ed)? changes|changes requested|reject(ed)?|blocking)\b/gi;
-
-function diffOf(hash) {
-  const r = spawnSync('git', ['show', '--format=%s%n', '--patch', hash, '--', '.', ':(exclude)studio/reviews', ':(exclude).studio', ':(exclude)package-lock.json'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : '';
-}
 
 /**
  * Where a task's commits live when the current branch has none (review run from main): the lane branch the
@@ -71,32 +68,23 @@ export function gather(taskId, { implementer = null } = {}) {
   const builder = implementer || started?.model || commits.map((c) => c.model).filter(Boolean).at(-1) || null;
   if (!builder) return { error: `Can't tell which model built ${taskId}. Pass --implementer <model> (for example claude-opus-5-5).` };
   const specs = [...new Set(commits.flatMap((c) => c.files).filter((f) => /^studio\/bible\/systems\/.+\.md$/.test(f)))].filter((f) => fs.existsSync(path.join(REPO_ROOT, f)));
-  let diff = commits.map((c) => diffOf(c.hash)).join('\n');
-  const cut = diff.length > DIFF_CAP;
-  diff = scrub(diff.slice(0, DIFF_CAP)).text;
-  return { task, type: taskType(task), builder, commits, onBranch, specs, diff, cut };
+  const plan = planDiff(commits.map((c) => commitDiff(c.hash)).join('\n'), commits, DIFF_CAP);
+  return { task, type: taskType(task), builder, commits, onBranch, specs, plan };
 }
 
-export function prompt(g) {
+/** The messages of request `i` of g.plan; facts: what the harness's own checks say (harness/review-parts.mjs harnessFacts). */
+export function prompt(g, { i = 0, facts = '' } = {}) {
   const spec = g.specs.map((f) => `### ${f}\n${fs.readFileSync(path.join(REPO_ROOT, f), 'utf8').slice(0, 6000)}`).join('\n\n');
-  return [
-    {
-      role: 'system',
-      content: 'You review work for a small game studio. The game logic must be deterministic: seeded random numbers only, no clock, no browser objects inside the simulation, a fixed tick. Be strict about bugs, determinism, missing tests and unclear hand-offs; don\'t nitpick style. Answer in this exact shape:\nVERDICT: APPROVE or VERDICT: CHANGES\nWHY: two or three sentences.\nISSUES:\n- file and line or area: the problem, and the fix (or "- none")',
-    },
-    {
-      role: 'user',
-      content: `Task ${g.task.id} (${g.type}): ${g.task.title}\nBuilt by: ${g.builder}\n\n${spec ? `Spec:\n${spec}\n\n` : ''}Changes (${g.commits.length} commit${g.commits.length === 1 ? '' : 's'}${g.cut ? `, first ${DIFF_CAP} characters` : ''}):\n${g.diff}`,
-    },
-  ];
+  return partMessages({ task: g.task, type: g.type, builder: g.builder, commits: g.commits.length, plan: g.plan, spec, i, facts });
 }
 
+const firstVerdict = (t) => (String(t || '').match(/VERDICT\s*:\s*(APPROVE|CHANGES)/i) || [])[1]?.toLowerCase() || null;
 export function writeReview(g, { model, content }) {
   const text = String(content || '').trim();
-  const first = (text.match(/VERDICT\s*:\s*(APPROVE|CHANGES)/i) || [])[1]?.toUpperCase() || null;
-  const verdict = first === 'APPROVE' ? 'approve' : 'request changes';
+  const first = firstVerdict(text);
+  const verdict = first === 'approve' ? 'approve' : 'request changes';
   // Only the verdict line carries verdict words, so the done-check reads one answer.
-  const body = text.replace(/VERDICT\s*:\s*(APPROVE|CHANGES)\s*/i, '').replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
+  const body = dropCoverage(text).replace(/VERDICT\s*:\s*(APPROVE|CHANGES)\s*/gi, '').replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
   const date = isoDay();
   const file = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${g.task.id}-${String(model).replace(/[^a-z0-9.-]+/gi, '-')}.md`);
   const out = [
@@ -105,7 +93,8 @@ export function writeReview(g, { model, content }) {
     '',
     `# Review of ${g.task.id}: ${g.task.title}`,
     '',
-    `Reviewer: ${model} (by \`npm run review\`). Builder: ${g.builder}. Commits: ${g.commits.map((c) => c.hash.slice(0, 7)).join(', ')}${g.cut ? ' (long diff, cut)' : ''}.`,
+    `Reviewer: ${model} (by \`npm run review\`). Builder: ${g.builder}. Commits: ${g.commits.map((c) => c.hash.slice(0, 7)).join(', ')}.`,
+    coverageLine(g.plan.coverage),
     '',
     `Verdict: ${verdict}${first ? '' : ' (the reviewer gave no clear verdict, so this counts as changes)'}`,
     '',
@@ -302,7 +291,7 @@ export function recordOutsideReview(id, { by, family, file, text: given = null, 
   if (!verdicts.length) return { ok: false, noVerdict: true, error: `${file || 'the answer'} has no verdict line: end it with "VERDICT: APPROVE" or "VERDICT: CHANGES".` };
   const verdict = /^(approve|lgtm)/.test(verdicts.at(-1)) ? 'approve' : 'request changes';
   // Only the header's verdict line carries verdict words, so the done-check reads one answer.
-  const body = scrub(text.replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '').trim()).text.replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
+  const body = scrub((asked ? dropCoverage(text) : text).replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '').trim()).text.replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
   const date = isoDay();
   const label = String(model || by).replace(/[^a-z0-9.-]+/gi, '-');
   const abs = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${id}-${asked ? 'asked' : 'outside'}-${label}.md`);
@@ -314,7 +303,7 @@ export function recordOutsideReview(id, { by, family, file, text: given = null, 
     `# Review of ${id}: ${g.task.title}`,
     '',
     asked ? `Asked by the harness: ${model} on ${asked.tool} (${fam}), one request with no agent session (npm run review -- ask, run by ${String(env.STUDIO_LOCK_OWNER || asked.by || 'the supervisor').trim()}). Builder: ${g.builder}. Commits: ${g.commits.map((c) => c.hash.slice(0, 7)).join(', ') || '(the lane diff)'}.` : `Outside reviewer: ${by} (${fam}${model ? `, ${model}` : ''}), done outside the harness; recorded by ${String(env.STUDIO_LOCK_OWNER || env.USER || env.USERNAME || 'a person').trim()} with npm run review -- record. Builder: ${g.builder}. Commits: ${g.commits.map((c) => c.hash.slice(0, 7)).join(', ')}.`,
-    ...(asked ? ['via: harness-asked'] : []),
+    ...(asked ? ['via: harness-asked', ...(asked.coverage ? [asked.coverage] : [])] : []),
     '',
     `Verdict: ${verdict}`,
     '',
@@ -394,6 +383,19 @@ export async function setSameFamily(value, { by, why = '', env = process.env, ro
   return { ok: true, value: v, was, by: a.by, via: a.via, line };
 }
 
+/** One request of a review: the router's reviewer chain, then (not for a chain of its own or routerOnly) an agent CLI. */
+async function reviewPart(g, messages, { chain = null, routerOnly = false } = {}) {
+  const id = g.task.id;
+  // With no router keys at all, go straight to an agent CLI (no 503 card); if the router fails, try one too.
+  const routerReady = chain || getRouterMatrix('reviewer').some((p) => (p.channels || []).length);
+  const r = routerReady ? await routeChatCompletion({ role: 'reviewer', customChain: chain, messages, task: id, maxTokens: 1200 }) : { ok: false, error: 'no router keys for the reviewer' };
+  if (r.ok || chain || routerOnly) return r;
+  const c = await cliReview(g, messages);
+  if (!c.ok) return { ...r, error: `${r.error || 'router failed'}; agent CLIs: ${c.error}` };
+  emitEvent({ type: 'review.cli', agent: `reviewer:${c.tool}`, task: id, msg: `${id} reviewed through ${c.tool} (${r.error ? `router: ${String(r.error).slice(0, 80)}` : 'no router'})` });
+  return c;
+}
+
 // The command line runs in a function, not at top level (a module both imported and run must not await at top level):
 // `review ask` imports harness/review-ask.mjs, which imports this file back, and a top-level await here would leave
 // that import waiting forever (exit 13).
@@ -435,32 +437,28 @@ async function cli() {
   }
   const chain = argv.includes('--local') ? ['ollama-local'] : null;
   if (argv.includes('--dry-run')) {
-    console.log(`Would send ${id} (${g.commits.length} commits, ${g.diff.length} characters of diff, ${g.specs.length} spec) to ${chain ? 'your local Ollama model' : 'the reviewer chain'}; builder ${g.builder} (${modelFamily(g.builder)}).`);
+    console.log(`Would send ${id} (${g.commits.length} commits, ${g.plan.coverage.kbSent} KB of diff in ${g.plan.parts.length} request(s), ${g.specs.length} spec) to ${chain ? 'your local Ollama model' : 'the reviewer chain'}; builder ${g.builder} (${modelFamily(g.builder)}).`);
     process.exit(0);
   }
-  // With no router keys at all, go straight to an agent CLI (no 503 card); if the router fails, try one too.
-  const routerReady = chain || getRouterMatrix('reviewer').some((p) => (p.channels || []).length);
-  let r = routerReady ? await routeChatCompletion({ role: 'reviewer', customChain: chain, messages: prompt(g), task: id, maxTokens: 1200 }) : { ok: false, error: 'no router keys for the reviewer' };
-  if (!r.ok && !chain && !argv.includes('--router-only')) {
-    const c = await cliReview(g, prompt(g));
-    if (c.ok) {
-      emitEvent({ type: 'review.cli', agent: `reviewer:${c.tool}`, task: id, msg: `${id} reviewed through ${c.tool} (${r.error ? `router: ${String(r.error).slice(0, 80)}` : 'no router'})` });
-      r = c;
-    } else r = { ...r, error: `${r.error || 'router failed'}; agent CLIs: ${c.error}` };
+  const facts = harnessFacts(doneSummary(id, { type: g.type }), g.type);
+  const got = [];
+  for (let i = 0; i < g.plan.parts.length; i += 1) {
+    const r = await reviewPart(g, prompt(g, { i, facts }), { chain, routerOnly: argv.includes('--router-only') });
+    if (!r.ok) {
+      const why = r.error || r.attempts?.map((a) => `${a.providerId}: ${a.reason || a.status}`).join('; ');
+      const next = chain ? null : await oweReview(id, why, g.builder);
+      console.error(`No reviewer answered: ${why}${chain ? '\nIs Ollama running (ollama serve) with the model in OLLAMA_MODEL pulled?' : `\nThe review is owed (studio/reviews/OWED.json): the watcher tries again at ${next.slice(11, 16)} UTC.`}`);
+      process.exit(1);
+    }
+    if (modelFamily(r.model) === modelFamily(g.builder)) {
+      console.error(`The reviewer (${r.model}) is the same family as the builder (${g.builder}). Nothing written; use --local or another provider.`);
+      process.exit(1);
+    }
+    got.push({ text: r.content, model: r.model, verdict: firstVerdict(r.content) });
   }
-  if (!r.ok) {
-    const why = r.error || r.attempts?.map((a) => `${a.providerId}: ${a.reason || a.status}`).join('; ');
-    const next = chain ? null : await oweReview(id, why, g.builder);
-    console.error(`No reviewer answered: ${why}${chain ? '\nIs Ollama running (ollama serve) with the model in OLLAMA_MODEL pulled?' : `\nThe review is owed (studio/reviews/OWED.json): the watcher tries again at ${next.slice(11, 16)} UTC.`}`);
-    process.exit(1);
-  }
-  if (modelFamily(r.model) === modelFamily(g.builder)) {
-    console.error(`The reviewer (${r.model}) is the same family as the builder (${g.builder}). Nothing written; use --local or another provider.`);
-    process.exit(1);
-  }
-  const w = writeReview(g, r);
+  const w = writeReview(g, { model: got[0].model, content: joinAnswers(g.plan, got) });
   settleOwed(id);
-  console.log(`${id}: ${w.verdict} from ${r.model}. Written to ${w.file}`);
+  console.log(`${id}: ${w.verdict} from ${[...new Set(got.map((x) => x.model))].join(', ')}. ${coverageLine(g.plan.coverage)}. Written to ${w.file}`);
   process.exit(0);
 }
 

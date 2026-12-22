@@ -1365,6 +1365,13 @@ compiled. Everything is off by default, and any failure falls back to today's co
   `.studio/editor-service/out/<lane>/<head8>/result.json` and the PNGs, and emits `editor.check`. Never while that
   engine's train runs. `npm run editor -- result` prints `file(line): code message` and the image paths.
 
+A request kind is `ping`, `refresh`, `compile`, `test`, `capture`, `validate-batch` or `quit`. `validate-batch` runs the
+project's C# validators (`IStudioValidator`, `engine/_unity/Assets/Editor/Validators/`) in one editor.
+`node harness/unity-validator-batch.mjs --dir <project> [--ids a,b]` asks a warm editor that has the project open, else
+starts one batch-mode editor. If the editor gives no verdict (busy, no RAM figure, timed out, compile errors) the run is
+not ok and nobody's project is blamed. The lane check's `editor` stage uses it, only in a checkout at the lane's commit.
+It is not compiled or run on a real editor.
+
 `npm run editor -- start|status|stop|request <kind>|check|result|pass`. The protocol is files in
 `<project>/Temp/StudioService/` (requests, responses, a heartbeat); the editor is started with `-studioService
 <folder>` and does nothing without it. Settings in `studio/game.json` `engines.<x>.service`: `check` (false), `dir`,

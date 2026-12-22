@@ -56,12 +56,9 @@ namespace Studio.Game
         string IStudioSaveHooks.Save(string slot, out string file)
         {
             file = SavePath(slot);
-            var w = new StudioJsonWriter().BeginObject().Field("asked", asked);
+            var w = new StudioJsonWriter().BeginObject().Field("schemaVersion", Sim.CurrentSchemaVersion).Field("asked", asked);
             WriteSim(w, State);
-            Directory.CreateDirectory(Path.GetDirectoryName(file));
-            File.WriteAllText(file + ".tmp", w.EndObject().ToString());
-            if (File.Exists(file)) File.Delete(file);
-            File.Move(file + ".tmp", file);
+            StudioSaveFile.Write(file, w.EndObject().ToString());
             return null;
         }
 
@@ -73,11 +70,18 @@ namespace Studio.Game
 
         string IStudioSaveHooks.LoadFile(string file)
         {
-            if (!File.Exists(file)) return $"no save file {file}";
-            if (!(StudioJson.Parse(File.ReadAllText(file)) is Dictionary<string, object> o)) return $"the save {file} is not an object";
-            var loaded = ReadSim(o);
+            int askedThen = 0;
+            var loaded = StudioSaveFile.Read(file, text =>
+            {
+                var o = (Dictionary<string, object>)StudioJson.Parse(text);
+                var save = new SimSaveEnvelope { SchemaVersion = o.ContainsKey("schemaVersion") ? I(o, "schemaVersion") : 1, State = ReadSim(o) };
+                askedThen = I(o, "asked");
+                return SimMigrations.Migrate(save).State;
+            }, out var why);
+            if (loaded == null) return why;
+            if (why != null) Debug.LogWarning("[save] " + why);
             State = loaded;
-            asked = I(o, "asked");
+            asked = askedThen;
             pending.Clear();
             var keep = new HashSet<string>();
             foreach (var e in State.Entities) keep.Add(e.Id);

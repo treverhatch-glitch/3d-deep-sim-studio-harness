@@ -69,7 +69,7 @@ function assetChecks() {
   ok('ASSET-ROW', 'a PNG with no ledger row is refused, in a game with no assets block and off the asset track, and the record says fail',
     sync(noRow) && noRow.error === 'asset-gate' && /FAIL licence assets\/tex\/wall\.png/.test(noRow.message) && noRow.asset?.verdict === 'fail', J(noRow));
   ok('ASSET-ORDER', 'the record has the stages in the plan\'s order',
-    J(noRow.asset?.stages.map((x) => x.id)) === J(['select', 'style-lock', 'intake', 'class-budgets', 'gate', 'evidence']), J(noRow.asset?.stages));
+    J(noRow.asset?.stages.map((x) => x.id)) === J(['select', 'style-lock', 'intake', 'class-budgets', 'gate', 'evidence', 'catalog']), J(noRow.asset?.stages));
   s.rows(s.row(file, {}));
   const old = s.gate();
   ok('EVIDENCE-LEGACY', 'a row from before intake existed passes with the warning "no evidence recorded"',

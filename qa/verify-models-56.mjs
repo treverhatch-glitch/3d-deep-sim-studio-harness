@@ -208,8 +208,13 @@ async function judgeChecks() {
   const asked = [];
   const step = { name: 'look', files: [], judge: { tool: 'claude', rubric: 'rubric.md', reference: '', views: ['a'], min: 0, maxViews: 3 } };
   const ask = async (o) => { asked.push(o); return { ok: true, text: '{"score":8,"regressions":[]}' }; };
-  await judgePictures({ root, engine: 'x', step, out, prev: null, resFile: path.join(out, 'results.json'), globFiles: () => [], env: {}, deps: { ask } });
-  check('land-judge', 'the after-land picture judge asks for the judge tier', asked.length === 1 && asked[0].judge === true, asked.length);
+  const look = (extra) => judgePictures({ root, engine: 'x', step, out, prev: null, resFile: path.join(out, 'results.json'), globFiles: () => [], env: {}, deps: { ask }, ...extra });
+  await look({});
+  await look({ release: true });
+  const sent = [];
+  for (const o of asked) sent.push((await claudeAskArgv(o)).join(' ').match(/--model (\S+) --effort (\S+)/)?.slice(1).join(' '));
+  check('land-judge', 'a landing\'s picture judge asks Opus 5.6 at high (T4); a release candidate\'s at xhigh (T5)',
+    asked.length === 2 && sent.join() === `${OPUS} high,${OPUS} xhigh`, { sent, asked: asked.map(({ tier, judge }) => ({ tier, judge })) });
 }
 
 async function configChecks() {

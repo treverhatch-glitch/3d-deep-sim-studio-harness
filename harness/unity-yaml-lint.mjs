@@ -136,7 +136,7 @@ function gitSource(dir, tree, prefix) {
 }
 
 /** guids of the downloaded packages (Library/PackageCache), cached per package folder: those never change in place. */
-function packageGuids(dir) {
+export function packageGuids(dir) {
   const base = path.join(dir, 'Library', 'PackageCache');
   let names;
   try { names = fs.readdirSync(base); } catch (e) {

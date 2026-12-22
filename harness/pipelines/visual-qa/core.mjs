@@ -5,7 +5,7 @@
  *   tour     the engine adapter's rendered tour, or the report a studio's own capture step wrote for this commit
  *   pixels   what the tour's validation found, golden frames included, and error-shader, black or frozen frames
  *   budgets  harness/visual-budgets.mjs        bless    harness/visual-post.mjs postLandVisual
- *   capture  the captured mix of a landing that changed sound        smoke    the player boots, plays and quits
+ *   capture  the captured mix of a landing that changed sound        smoke    the player runs; perf: its cost
  *   rubric   six fields, 0 to 5 (harness/visual-rubric.mjs), in .studio/visual-report.json
  * Every stage whose needs hold runs, so one run names every red. A red is an alert and fix tasks; it holds no train.
  * The record is .studio/records/visual-qa/<train>.json. Engine-agnostic: an adapter runs the player.
@@ -22,6 +22,7 @@ import { fileFixTasks, fixesOf, frameProblems, gradeTour, measureFrame, measureS
 import { captureAtLanding } from '../audio/core.mjs';
 import { definePipeline, runPipeline } from '../run.mjs';
 import { unity } from './adapters/unity.mjs';
+import { perfApplies, perfStage } from './perf-budgets.mjs';
 import { isOf, reportFile, verdictAtRun } from './request.mjs';
 
 const ADAPTERS = Object.freeze({ unity });
@@ -131,6 +132,7 @@ const pipeline = definePipeline({ domain: 'visual-qa', collect: true, stages: [
     applies: (c) => (c.verdict === 'red' ? 'the post-land check is red: no golden frame is taken from it' : toured(c)) },
   { id: 'capture', run: capture, applies: (c) => c.sound.length > 0 || 'no landed file is a sound' },
   { id: 'smoke', needs: ['plan'], applies: smokeApplies, run: smoke },
+  { id: 'perf', applies: perfApplies, run: perfStage },
   { id: 'rubric', needs: ['tour'], applies: toured, run: rubric },
 ] });
 

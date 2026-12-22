@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "com.studio.core",
+  "modules": [
+    {
+      "id": "SaveSchema",
+      "assembly": "Studio.Core.Save",
+      "from": [
+        "Assets/Game/Day1Plumbing/SaveSchema.cs"
+      ]
+    },
+    {
+      "id": "CameraInputBaseline",
+      "assembly": "Studio.Core.Camera",
+      "from": [
+        "Assets/Game/Day1Plumbing/CameraInputBaseline.cs"
+      ]
+    },
+    {
+      "id": "UiScaleGuard",
+      "assembly": "Studio.Core.Ui",
+      "from": [
+        "Assets/Game/Day1Plumbing/UiScaleGuard.cs"
+      ]
+    },
+    {
+      "id": "StudioBridge",
+      "assembly": "Studio.Core.Bridge",
+      "from": [
+        "Assets/Game/StudioBridge.Perf.cs",
+        "Assets/Game/StudioBridge.Screen.cs",
+        "Assets/Game/StudioBridge.State.cs",
+        "Assets/Game/StudioBridge.World.cs",
+        "Assets/Game/StudioBridge.cs",
+        "Assets/Game/StudioBridgeHooks.cs",
+        "Assets/Game/StudioBridgeJson.cs",
+        "Assets/Game/StudioDevSpeed.cs",
+        "Assets/Game/StudioGoal.cs",
+        "Assets/Game/StudioNavExport.cs",
+        "Assets/Game/StudioPlainImage.cs",
+        "Assets/Game/StudioPresets.cs",
+        "Assets/Game/StudioSpawn.cs"
+      ]
+    },
+    {
+      "id": "DialogueVoiceBank",
+      "assembly": "Studio.Core.Voice",
+      "from": [
+        "Assets/Game/Audio/DialogueVoiceBank.cs"
+      ]
+    },
+    {
+      "id": "StudioMasterMixer",
+      "assembly": null,
+      "from": [
+        "Assets/Audio/Resources/StudioMasterMixer.mixer"
+      ]
+    }
+  ]
+}

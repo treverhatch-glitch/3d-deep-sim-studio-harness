@@ -53,7 +53,7 @@ namespace Studio.Game
         sealed class Window
         {
             public int I, Frames, Over50, Over100;
-            public double T, Sec, Mean, P50, P95, P99, Max, ManagedMb, TotalMb, GpuMb, GcKbPerFrame, CpuShare, Calls, Batches, Triangles;
+            public double T, Sec, Mean, P50, P95, P99, Max, ManagedMb, TotalMb, GpuMb, TextureMb, GcKbPerFrame, CpuShare, Calls, SetPass, Batches, Triangles;
             public readonly List<double[]> Hitches = new List<double[]>();
         }
 
@@ -62,12 +62,12 @@ namespace Studio.Game
         readonly List<float> run = new List<float>();
         readonly List<double[]> hitches = new List<double[]>();
         int over50, over100, gcFrames;
-        double gcBytes, maxCalls = -1, maxBatches = -1, maxTriangles = -1;
+        double gcBytes, maxCalls = -1, maxSetPass = -1, maxBatches = -1, maxTriangles = -1;
         float startedAt, windowAt;
         bool skipFirst = true;
         double cpuSecAt = double.NaN;
         float cpuWallAt;
-        ProfilerRecorder gcAlloc, totalUsed, gfxUsed, drawCalls, batches, triangles;
+        ProfilerRecorder gcAlloc, totalUsed, gfxUsed, textureUsed, drawCalls, setPasses, batches, triangles;
 
         public void Begin(float windowSec)
         {
@@ -83,7 +83,9 @@ namespace Studio.Game
             gcAlloc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
             totalUsed = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Total Used Memory");
             gfxUsed = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Gfx Used Memory");
+            textureUsed = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Texture Memory");
             drawCalls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
+            setPasses = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
             batches = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Batches Count");
             triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
         }
@@ -91,7 +93,7 @@ namespace Studio.Game
         void OnDisable()
         {
             gcAlloc.Dispose(); totalUsed.Dispose(); gfxUsed.Dispose();
-            drawCalls.Dispose(); batches.Dispose(); triangles.Dispose();
+            textureUsed.Dispose(); drawCalls.Dispose(); setPasses.Dispose(); batches.Dispose(); triangles.Dispose();
         }
 
         void Update()
@@ -108,6 +110,7 @@ namespace Studio.Game
             }
             if (gcAlloc.Valid) { gcBytes += gcAlloc.LastValue; gcFrames += 1; }
             if (drawCalls.Valid) maxCalls = Math.Max(maxCalls, drawCalls.LastValue);
+            if (setPasses.Valid) maxSetPass = Math.Max(maxSetPass, setPasses.LastValue);
             if (batches.Valid) maxBatches = Math.Max(maxBatches, batches.LastValue);
             if (triangles.Valid) maxTriangles = Math.Max(maxTriangles, triangles.LastValue);
             if (Time.realtimeSinceStartup - windowAt >= WindowSec) CloseWindow();
@@ -127,9 +130,11 @@ namespace Studio.Game
             long total = totalUsed.Valid && totalUsed.LastValue > 0 ? totalUsed.LastValue : Profiler.GetTotalAllocatedMemoryLong();
             w.TotalMb = total > 0 ? total / Mb : double.NaN;
             w.GpuMb = gfxUsed.Valid && gfxUsed.LastValue > 0 ? gfxUsed.LastValue / Mb : double.NaN;
+            w.TextureMb = textureUsed.Valid && textureUsed.LastValue > 0 ? textureUsed.LastValue / Mb : double.NaN;
             w.GcKbPerFrame = gcFrames > 0 ? gcBytes / 1024.0 / gcFrames : double.NaN;
             bool draws = Rendered;
             w.Calls = draws && maxCalls >= 0 ? maxCalls : double.NaN;
+            w.SetPass = draws && maxSetPass >= 0 ? maxSetPass : double.NaN;
             w.Batches = draws && maxBatches >= 0 ? maxBatches : double.NaN;
             w.Triangles = draws && maxTriangles >= 0 ? maxTriangles : double.NaN;
             double cpu = CpuSeconds();
@@ -139,7 +144,7 @@ namespace Studio.Game
             windows.Add(w);
             frame.Clear(); hitches.Clear();
             over50 = over100 = gcFrames = 0;
-            gcBytes = 0; maxCalls = maxBatches = maxTriangles = -1;
+            gcBytes = 0; maxCalls = maxSetPass = maxBatches = maxTriangles = -1;
             windowAt = now;
         }
 
@@ -165,11 +170,11 @@ namespace Studio.Game
             w.Name("hitches").BeginObject().Field("over50", x.Over50).Field("over100", x.Over100).Name("list").BeginArray();
             foreach (var h in x.Hitches) w.BeginObject().Field("s", h[0]).Field("ms", h[1]).EndObject();
             w.EndArray().EndObject();
-            w.Name("memory").BeginObject().Field("managedMb", x.ManagedMb).Field("totalMb", x.TotalMb).Field("gpuMb", x.GpuMb).EndObject();
+            w.Name("memory").BeginObject().Field("managedMb", x.ManagedMb).Field("totalMb", x.TotalMb).Field("gpuMb", x.GpuMb).Field("textureMb", x.TextureMb).EndObject();
             w.Field("gcAllocKbPerFrame", x.GcKbPerFrame).Field("cpuShare", x.CpuShare);
             w.Name("draw");
             if (double.IsNaN(x.Calls) && double.IsNaN(x.Batches) && double.IsNaN(x.Triangles)) w.Null();
-            else w.BeginObject().Field("calls", x.Calls).Field("batches", x.Batches).Field("triangles", x.Triangles).EndObject();
+            else w.BeginObject().Field("calls", x.Calls).Field("setPass", x.SetPass).Field("batches", x.Batches).Field("triangles", x.Triangles).EndObject();
             w.EndObject();
         }
 

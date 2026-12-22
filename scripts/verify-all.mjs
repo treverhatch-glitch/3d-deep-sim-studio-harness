@@ -3,7 +3,9 @@
  * scripts/verify-all.mjs — runs every stand-alone feature suite (qa/verify-*.mjs), each as its own process, and
  * says one line per suite: PASS, FAIL (its FAIL lines follow) or the checks it could not run here ("not run": a tool
  * such as dotnet or a Unity editor is absent). Exit 1 when a suite fails or dies; "not run" never counts as a pass
- * and is totalled at the end. The required gate `verify-suites` in studio/gates.json runs this.
+ * and is totalled at the end. The required gate `verify-suites` in studio/gates.json runs this. Each suite starts with
+ * a clean environment (suiteEnv): it says the same thing in a shell, in an agent's session and in the self-test. A
+ * suite that a gate of studio/gates.json names is left to that gate (one line says which); --only runs it all the same.
  *   node scripts/verify-all.mjs [--only <text in the file name>] [--jobs N] [--json]
  */
 import fs from 'node:fs';
@@ -11,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { cleanEnv } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUITE_TIMEOUT_MS = 15 * 60 * 1000;
@@ -19,6 +22,16 @@ const SUITE_TIMEOUT_MS = 15 * 60 * 1000;
 export function suitesOf(root = ROOT, only = '') {
   const dir = path.join(root, 'qa');
   return fs.readdirSync(dir).filter((n) => /^verify-.*\.mjs$/.test(n) && (!only || n.includes(only))).sort();
+}
+
+/** The suites that have a gate of their own: [{ name, gate }], from the commands in studio/gates.json. */
+function gatedSuites(root, names) {
+  let gates = [];
+  try { gates = JSON.parse(fs.readFileSync(path.join(root, 'studio', 'gates.json'), 'utf8')).gates; } catch (err) {
+    console.error(`[verify-all] studio/gates.json can't be read (${err.message}): every suite runs here`);
+  }
+  const gateOf = (name) => gates.find((g) => String(g.command).split(/[\s"']+/).some((w) => w.replace(/^\.\//, '') === `qa/${name}`));
+  return names.map((name) => ({ name, gate: gateOf(name)?.id })).filter((x) => x.gate);
 }
 
 /** What a suite's output says: its FAIL lines and how many checks it did not run. */
@@ -30,11 +43,24 @@ export function readOutput(text) {
   return { fails, notRun, summary: summary.trim().slice(0, 200) };
 }
 
+const TOOLS = 'CLAUDE|CODEX|CURSOR|AIDER|GEMINI|ANTHROPIC|OPENAI|VERTEX|XAI|GROQ|OPENROUTER|OLLAMA|NVIDIA';
+const SWITCHES = new RegExp(`^(STUDIO_|HUB_|AGENT_|AI_AGENT|PLAYTEST_|${TOOLS})`, 'i');
+/** Where a program is, not how the studio behaves: without it a check would silently become "not run". */
+const PROGRAMS = new Set(['STUDIO_DOTNET']);
+/**
+ * What a suite inherits: the machine's own variables, never the runner's studio switches (a disk floor of 0, a machine
+ * scan turned off), its agent name, its keys or git's hook variables. A suite sets the switches it needs itself.
+ */
+function suiteEnv() {
+  const runners = ([k]) => !PROGRAMS.has(k) && (SWITCHES.test(k) || /(_API_KEY|_TOKEN)$/i.test(k));
+  return Object.fromEntries(Object.entries(cleanEnv()).filter((e) => !runners(e)));
+}
+
 function runOne(root, name) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const opts = { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] };
-    const child = spawn(process.execPath, [path.join(root, 'qa', name)], opts);
+    const file = path.join(root, 'qa', name);
+    const child = spawn(process.execPath, [file], { cwd: root, env: suiteEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     const keep = (d) => { out = (out + d).slice(-400000); };
     child.stdout.on('data', keep);
@@ -47,9 +73,9 @@ function runOne(root, name) {
   });
 }
 
-/** Runs the suites `jobs` at a time; returns their results in name order. */
-export async function runSuites({ root = ROOT, only = '', jobs = 1, say = () => {} } = {}) {
-  const names = suitesOf(root, only);
+/** Runs the suites `jobs` at a time, all but `leave`; returns their results in name order. */
+export async function runSuites({ root = ROOT, only = '', leave = [], jobs = 1, say = () => {} } = {}) {
+  const names = suitesOf(root, only).filter((n) => !leave.includes(n));
   const results = [];
   let next = 0;
   const worker = async () => {
@@ -74,10 +100,13 @@ async function main() {
     console.error(`[verify-all] ${ok ? 'PASS' : 'FAIL'} ${r.name} (${Math.round(r.ms / 1000)}s${skipped}) ${tail}`);
     if (!ok) for (const f of r.fails.slice(0, 12)) console.error(`    ${f}`);
   };
-  const results = await runSuites({ only: arg('--only') || '', jobs, say: json ? () => {} : line });
+  const only = arg('--only') || '';
+  const gated = only ? [] : gatedSuites(ROOT, suitesOf());
+  if (gated.length) console.error(`[verify-all] left to their own gate: ${gated.map((x) => `${x.name} (${x.gate})`).join(', ')}`);
+  const results = await runSuites({ only, leave: gated.map((x) => x.name), jobs, say: json ? () => {} : line });
   const bad = results.filter((r) => r.code !== 0 || r.fails.length);
   const notRun = results.reduce((n, r) => n + r.notRun, 0);
-  if (json) console.log(JSON.stringify({ suites: results.length, failed: bad.map((r) => r.name), notRun, results }));
+  if (json) console.log(JSON.stringify({ suites: results.length, failed: bad.map((r) => r.name), notRun, leftToGate: gated, results }));
   const failed = bad.length ? `; FAILED: ${bad.map((r) => r.name).join(', ')}` : '';
   const skipped = notRun ? `; ${notRun} check(s) not run here` : '';
   if (!json) console.log(`[verify-all] ${results.length - bad.length}/${results.length} suites pass${skipped}${failed}`);

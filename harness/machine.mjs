@@ -354,7 +354,7 @@ export function machineLine(p) {
 }
 // ---- the disk budget -----------------------------------------------------------------------------------------------
 
-/** Free space against the one disk floor (disk-floor.mjs). ok: a session may start; low: no new work copy. minFreeGb: tests. */
+/** Free space (disk-floor.mjs). ok, minFreeGb: the hard floor of a session or job; low, minGb: the copy budget. Option minFreeGb: tests. */
 export function diskBudget({ root = MACHINE_ROOT, env = process.env, statfs = (p) => fs.statfsSync(p), profile = null, minFreeGb } = {}) {
   const d = Number.isFinite(profile?.disk?.freeGb) ? profile.disk : readDisk(root, statfs);
   return judgeDisk(d, { root, env, minFreeGb });

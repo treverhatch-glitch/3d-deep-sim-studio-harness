@@ -265,6 +265,8 @@ console.log(JSON.stringify({ landed: r.landed, dropped: r.dropped, message: r.me
 const L = await imp('harness/upgrade-local-edits.mjs');
 /** main and release from one base; the release's history holds each file at v1, v2 and v3. */
 function upgradeRig(dir, files) {
+  // In the repo too, not only on this suite's calls: the harness's git and these must read a file alike on any machine.
+  git(dir, 'config', 'core.autocrlf', 'false');
   const all = (v) => { for (const f of files) put(path.join(dir, f), `${f} ${v}\n`); };
   all('v1'); const base = commit(dir, 'base');
   git(dir, 'checkout', '-q', '-b', 'release');
@@ -272,68 +274,111 @@ function upgradeRig(dir, files) {
   git(dir, 'checkout', '-q', 'main');
   return { base, sha };
 }
-await check('0C-4a', 'a merge conflict whose local file is an upstream version takes the update\'s side; genuine edits, a local deletion and a board file stay', async () => {
+/** Conflict rows for a path as a merge writes them ([base, ours, theirs], a commit whose version of it to take, or null). */
+function conflictRows(dir, file, revs) {
+  const rows = revs.map((rev, i) => rev && `100644 ${git(dir, 'rev-parse', `${rev}:${file}`).out} ${i + 1}\t${file}\n`).filter(Boolean);
+  spawnSync('git', ['update-index', '--index-info'], { cwd: dir, windowsHide: true, input: `0 ${'0'.repeat(40)}\t${file}\n${rows.join('')}` });
+}
+await check('0C-4a', 'a merge conflict takes the update\'s side only where the local file is the merge base\'s version, the update\'s own or a forward copy; genuine edits, a local deletion and a board file stay, and so does everything when git cannot read the history', async () => {
   const dir = path.join(TMP, 'conflict'); fs.mkdirSync(dir); git(dir, 'init', '-q', '-b', 'main');
-  const files = ['same.mjs', 'gone.mjs', 'edit [1].mjs', 'deleted.mjs', 'pushed.mjs', 'studio/NEXT.md'];
-  const { sha } = upgradeRig(dir, files);
+  const kept = ['deleted.mjs', 'edit [1].mjs', 'pushed.mjs', 'studio/NEXT.md'];
+  const { base, sha } = upgradeRig(dir, [...kept, 'base.mjs', 'same.mjs', 'gone.mjs', 'forward.mjs']);
   git(dir, 'checkout', '-q', 'release'); fs.rmSync(path.join(dir, 'gone.mjs')); const rel = commit(dir, 'drop gone');
   git(dir, 'checkout', '-q', 'main');
-  for (const f of ['same.mjs', 'gone.mjs', 'studio/NEXT.md']) put(path.join(dir, f), `${f} v2\n`);
+  for (const f of ['forward.mjs', 'studio/NEXT.md']) put(path.join(dir, f), `${f} v2\n`);
   put(path.join(dir, 'edit [1].mjs'), 'my edit\n'); put(path.join(dir, 'pushed.mjs'), 'my pushed edit\n'); fs.rmSync(path.join(dir, 'deleted.mjs'));
   git(dir, 'update-ref', 'refs/remotes/origin/main', commit(dir, 'studio work')); // the studio's own remote holds its edit
   const m = git(dir, 'merge', '--no-ff', '--no-commit', 'release');
+  // A plain merge settles these three by itself; a criss-cross one can leave them in conflict, so the rows are written here.
+  conflictRows(dir, 'base.mjs', [base, base, rel]); conflictRows(dir, 'same.mjs', [base, rel, rel]); conflictRows(dir, 'gone.mjs', [base, base, null]);
   const unmerged = () => git(dir, 'diff', '--name-only', '--diff-filter=U', '-z').stdout.split('\0').filter(Boolean).sort();
   const before = unmerged();
+  const blind = L.resolveKnownBlobs({ root: dir, sha: rel, files: ['forward.mjs'],
+    git: (a, cwd) => (a[0] === 'log' ? { status: 128, stdout: '', stderr: 'fatal' } : git(cwd, ...a)) });
   const r = L.resolveKnownBlobs({ root: dir, sha: rel, files: before, board: ['studio/NEXT.md'] });
-  const left = ['deleted.mjs', 'edit [1].mjs', 'pushed.mjs', 'studio/NEXT.md'];
-  return [m.status !== 0 && before.length === 6 && r.resolved.sort().join() === 'gone.mjs,same.mjs' && unmerged().join() === left.join() && r.left.sort().join() === left.join()
-    && read(path.join(dir, 'same.mjs')) === 'same.mjs v3\n' && !fs.existsSync(path.join(dir, 'gone.mjs')) && /my edit/.test(read(path.join(dir, 'edit [1].mjs'))) && r.lines.length === 2 && sha !== rel,
-  { before, r, now: unmerged() }];
+  const said = r.lines.join('\n');
+  return [m.status !== 0 && before.length === 8 && r.resolved.sort().join() === 'base.mjs,forward.mjs,gone.mjs,same.mjs' && !blind.resolved.length && unmerged().join() === kept.join() && r.left.sort().join() === kept.join()
+    && ['base.mjs', 'same.mjs', 'forward.mjs'].every((f) => read(path.join(dir, f)) === `${f} v3\n`) && !fs.existsSync(path.join(dir, 'gone.mjs')) && /my edit/.test(read(path.join(dir, 'edit [1].mjs')))
+    && /forward\.mjs: conflict settled.*already an upstream version/.test(said) && r.lines.length === 4 && sha !== rel,
+  { before, blind, r, now: unmerged() }];
 });
-await check('0C-4b', 'an uncommitted file that is an upstream version steps aside; beside one genuine edit nothing is touched and only the edit is named', async () => {
+await check('0C-4b', 'an uncommitted file that is the update\'s own version or a forward copy is saved and steps aside; beside an edit, or a forward copy over a commit of the studio\'s own, nothing is touched and only those are named', async () => {
   const dir = path.join(TMP, 'uncommitted'); fs.mkdirSync(dir); git(dir, 'init', '-q', '-b', 'main');
-  const { sha } = upgradeRig(dir, ['copy.mjs', 'edit.mjs']);
+  const { sha } = upgradeRig(dir, ['copy.mjs', 'edit.mjs', 'old.mjs', 'mixed.mjs']);
   git(dir, 'checkout', '-q', 'release'); put(path.join(dir, 'new.mjs'), 'new v3\n'); const rel = commit(dir, 'new');
-  git(dir, 'checkout', '-q', 'main');
-  put(path.join(dir, 'copy.mjs'), 'copy.mjs v2\n'); put(path.join(dir, 'new.mjs'), 'new v3\n'); put(path.join(dir, 'edit.mjs'), 'my edit\n');
+  git(dir, 'checkout', '-q', 'main'); put(path.join(dir, 'mixed.mjs'), 'my commit\n'); commit(dir, 'mine'); put(path.join(dir, 'mixed.mjs'), 'mixed.mjs v2\n');
+  put(path.join(dir, 'copy.mjs'), 'copy.mjs v3\n'); put(path.join(dir, 'new.mjs'), 'new v3\n'); put(path.join(dir, 'edit.mjs'), 'my edit\n'); put(path.join(dir, 'old.mjs'), 'old.mjs v2\n');
   const lines = [];
+  const refs = () => git(dir, 'for-each-ref', '--format=%(refname)', 'refs/studio/upgrade-saved').out.split('\n').filter(Boolean);
   const stop = L.localEditsGate({ root: dir, sha: rel, lines });
-  const untouched = read(path.join(dir, 'copy.mjs')) === 'copy.mjs v2\n' && fs.existsSync(path.join(dir, 'new.mjs'));
-  git(dir, 'checkout', '--', 'edit.mjs');
+  const untouched = ['copy.mjs v3', 'old.mjs v2'].every((t) => read(path.join(dir, t.split(' ')[0])) === `${t}\n`) && fs.existsSync(path.join(dir, 'new.mjs')) && !refs().length;
+  put(path.join(dir, 'mixed.mjs'), 'mixed.mjs v3\n'); git(dir, 'checkout', '--', 'edit.mjs');
   const go = L.localEditsGate({ root: dir, sha: rel, lines });
-  const m = git(dir, 'merge', '-q', '--no-edit', 'release');
-  return [/^1 local edit\(s\).*: edit\.mjs\./.test(stop.stop) && untouched && !go.stop && m.status === 0 && read(path.join(dir, 'copy.mjs')) === 'copy.mjs v3\n' && sha !== rel, { stop, untouched, go, m: m.stderr, lines }];
+  const saved = refs().map((x) => git(dir, 'cat-file', 'blob', x).out);
+  git(dir, 'merge', '-q', '--no-edit', 'release');
+  const unmerged = git(dir, 'diff', '--name-only', '--diff-filter=U').out; // the studio's own commit, as in any merge
+  return [/^2 local edit\(s\).*: edit\.mjs, mixed\.mjs\./.test(stop.stop) && untouched && !go.stop && saved.sort().join() === 'copy.mjs v3,mixed.mjs v3,new v3,old.mjs v2' && unmerged === 'mixed.mjs'
+    && ['copy.mjs', 'old.mjs'].every((f) => read(path.join(dir, f)) === `${f} v3\n`) && sha !== rel, { stop, untouched, go, saved, unmerged, lines }];
 });
-await check('0C-4c', 'the real upgrade --merge commits over an upstream-version conflict, and stops on a genuine edit with the edit in place', async () => {
-  const S = harnessCopy('upgrade');
+/** A studio whose last update is v2, the release at v3 on top, and the real upgradeMerge in its own process. */
+function realUpgrade(name) {
+  const S = harnessCopy(name);
   const pkg = JSON.parse(read(path.join(S, 'package.json')));
   const files = ['harness/zz-copy.mjs', 'harness/zz-edit.mjs'];
   const all = (v, list = files) => { for (const f of list) put(path.join(S, f), `export const v = '${v}';\n`); };
-  all('v1'); commit(S, 'base');
-  git(S, 'checkout', '-q', '-b', 'release'); all('v2'); commit(S, 'v2'); all('v3');
+  all('v1'); commit(S, 'v1'); all('v2'); commit(S, 'v2, the last update');
+  git(S, 'checkout', '-q', '-b', 'release'); all('v3');
   put(path.join(S, 'package.json'), `${J({ ...pkg, version: '99.0.0' })}\n`); commit(S, 'release 99.0.0');
-  git(S, 'checkout', '-q', 'main'); all('v2', files.slice(0, 1)); commit(S, 'an upstream version by hand');
-  git(S, 'branch', 'genuine'); // the same studio, with an edit of its own on top
+  for (const b of ['revert', 'loose', 'genuine', 'forward']) git(S, 'branch', b, 'main');
+  git(S, 'checkout', '-q', 'main');
   // Dana's own shell: what says "an agent runs this" is left out, as in the upgrade self-tests.
   const agentVar = /^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|AI_AGENT|ANTHROPIC|INVOCATION_ID$|XPC_SERVICE_NAME$)/i;
   const shell = Object.fromEntries(Object.entries(process.env).filter(([k]) => !agentVar.test(k)));
   const env = { ...shell, ...ident, AGENT_EVENTS_FILE: path.join(S, '.studio', 'events.jsonl'), STUDIO_UPGRADE_REFRESH: 'off', STUDIO_UPGRADE_WATCH_MIN: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_REFILL_WAKE: 'off', STUDIO_OWNER_KEY: path.join(TMP, 'no-key.pem') };
-  const probe = path.join(TMP, 'merge.mjs');
+  const probe = path.join(TMP, `${name}-merge.mjs`);
   put(probe, `import { upgradeMerge } from ${J(pathToFileURL(path.join(S, 'harness', 'upgrade-guard.mjs')).href)};
 const r = await upgradeMerge({ ref: 'release', by: 'Dana', root: process.cwd() });
-console.log(JSON.stringify({ ok: r.ok, commit: r.commit, conflicts: r.conflicts, lines: r.lines }));`);
+console.log(JSON.stringify({ ok: r.ok, commit: r.commit, conflicts: r.conflicts, backup: r.backup, lines: r.lines }));`);
   const merge = () => {
     const r = spawnSync(process.execPath, [probe], { cwd: S, env, encoding: 'utf8', windowsHide: true, timeout: 200000 });
     const l = r.stdout.trim().split('\n').findLast((x) => x.startsWith('{'));
     return l ? JSON.parse(l) : { raw: r.stdout + r.stderr };
   };
+  const on = (branch) => { git(S, 'merge', '--abort'); git(S, 'checkout', '-q', '-f', branch); };
+  return { S, files, all, merge, on };
+}
+await check('0C-4c', 'the real upgrade --merge keeps a deliberate revert v2 -> v1 (committed or not) and a genuine edit: it stops and names them; a file that is the update\'s version already does not stop it', async () => {
+  const { S, files, all, merge, on } = realUpgrade('upgrade');
+  all('v3', files.slice(0, 1));
   const ok = merge();
   const taken = read(path.join(S, files[0]));
-  git(S, 'checkout', '-q', '-f', 'genuine'); all('mine', files.slice(1)); commit(S, 'my edit');
+  on('revert'); all('v1', files.slice(0, 1)); commit(S, 'back to v1: v2 breaks our game');
+  const back = merge();
+  const ours = git(S, 'show', `:2:${files[0]}`).out;
+  git(S, 'merge', '--abort');
+  const kept = read(path.join(S, files[0]));
+  on('loose'); all('v1', files.slice(0, 1));
+  const loose = merge();
+  const looseKept = read(path.join(S, files[0]));
+  on('genuine'); all('mine', files.slice(1)); commit(S, 'my edit');
   const stop = merge();
-  return [ok.ok && /v3/.test(taken) && /zz-copy\.mjs: conflict settled/.test(ok.lines.join('\n')) && !stop.ok && stop.conflicts?.join() === files[1] && /'mine'/.test(read(path.join(S, files[1]))),
-    { ok: { ...ok, lines: ok.lines?.slice(-6) }, taken, stop: { ...stop, lines: stop.lines?.slice(-8) } }];
+  const named = (r) => /zz-copy\.mjs.*local revert to an earlier upstream version/.test(r.lines?.join('\n'));
+  return [ok.ok && /v3/.test(taken) && /zz-copy\.mjs: the uncommitted copy is already an upstream version/.test(ok.lines.join('\n'))
+    && !back.ok && back.conflicts?.join() === files[0] && named(back) && /'v1'/.test(ours) && /'v1'/.test(kept)
+    && !loose.ok && named(loose) && /'v1'/.test(looseKept)
+    && !stop.ok && stop.conflicts?.join() === files[1] && /'mine'/.test(read(path.join(S, files[1]))),
+  { ok: { ...ok, lines: ok.lines?.slice(-6) }, taken, back: { ...back, lines: back.lines?.slice(-8) }, ours, kept, loose: loose.lines?.slice(-8), looseKept, stop: { ...stop, lines: stop.lines?.slice(-8) } }];
+});
+
+await check('0C-4d', 'a forward copy (merge base v2, the studio committed upstream\'s v3, the update brings v4) is settled to v4 by the real upgrade, said, and the backup branch holds v3', async () => {
+  const { S, files, all, merge } = realUpgrade('forward');
+  git(S, 'checkout', '-q', 'release'); all('v4'); commit(S, 'v4');
+  git(S, 'checkout', '-q', 'forward'); all('v3', files.slice(0, 1)); commit(S, 'the next upstream version, by hand');
+  const r = merge();
+  const [now, before] = [`HEAD:${files[0]}`, `${r.backup}:${files[0]}`].map((x) => git(S, 'show', x).out);
+  return [r.ok && /'v4'/.test(now) && /'v4'/.test(read(path.join(S, files[0]))) && /'v3'/.test(before) && /zz-copy\.mjs: conflict settled.*already an upstream version/.test(r.lines.join('\n')),
+    { now, before, r: { ...r, lines: r.lines?.slice(-9) } }];
 });
 
 // ---- 5. tool calls are signs of life ----

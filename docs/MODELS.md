@@ -65,7 +65,7 @@ Per million tokens: Opus 5.6 $4 in, $20 out, $0.20 cached input; Sonnet 5.6 $2 i
 | GPT-5 | minimal, low, medium, high | medium | `reasoning_effort` | the same (OpenAI lists this model as shut down: set `OPENAI_MODEL`) |
 | Grok 3 mini, Nemotron, Llama, OpenRouter's free router, local Qwen | not verified | | nothing | nothing |
 
-- `max` is never automatic, and only a judge gets `xhigh`. The after-land picture judge asks for the judge tier.
+- `max` is never automatic, and only a judge gets `xhigh`. A landing's picture judge asks at T4 (high); only a release candidate's (`release: true`, no caller yet) at T5.
 - Fable 5.2 is never picked by a tier, pool or chain. The third-party index puts Opus 5.6 at xhigh level with Fable's top
   score at about a tenth of the cost per task; that comparison came with the owner's brief and was not checked here.
 - The task's own effort, or the studio's `studio/task-tune.json`, wins over the tier, up to Sonnet's medium.
@@ -90,6 +90,10 @@ The benchmark costs above are other people's. The studio's own log (`.studio/eve
 - `agent.session.end`: the task, the model, tokens in and out, and the cost when the tool reports one (`meta.costUsd`).
 - `task.paused` (a failed hand-back) and the landing events: the outcome.
 
-Join them by task: cost per landed task, by model and effort. `npm run autonomy -- routing` already gives the success rate
-and tokens per landed change by type and tier, though not yet by effort. When the numbers disagree with the table, change
-`TIERS`.
+`npm run autonomy -- routing` joins them by task. Per task size and engine it prints, for each rung a task *started* on: how
+many tasks, how many landed on the first try, and the dollars and hours per landed task. A task that fails at T2 and lands at
+T3 counts whole under T2. Under 20 tasks it says "not enough"; a task without a cost row has its cost missing, never 0.
+When one rung beats another on dollars and hours, it prints a proposal and changes nothing: a person changes `TIERS`.
+
+The studio's own figures move a route only with `"routing": { "dataDriven": true }` in `studio/policy.json`; it is off by
+default.

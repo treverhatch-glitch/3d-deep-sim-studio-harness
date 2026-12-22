@@ -41,7 +41,7 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-34 | slot 2 is admitted on commit headroom and suspended below the floor | train.land.start | harness/machine-headroom.mjs#canAdmitSlot2 | autonomous | selftest:w6-slot2 |
 | AS-35 | a red one lane alone is tied to opens no overseer window | train.red | harness/culprit.mjs#instantCulprit | autonomous | selftest:w6-culprit |
 | AS-36 | batches are shaped by cost and no lane waits past the starvation cap | train.start | harness/batch-shape.mjs#shapeBatch | autonomous | selftest:w6-batching |
-| AS-37 | routine work goes to the cheapest model that holds the land floor | agent.start | harness/model-score.mjs#pickModel | autonomous | selftest:w4-routing |
+| AS-37 | with the owner's opt-in (policy routing.dataDriven true), routine work goes to the cheapest model that holds the land floor | agent.start | harness/model-score.mjs#pickModel | autonomous | selftest:w4-routing |
 | AS-38 | spend past the hourly or daily cap pauses non-critical starts with one alert | agent.start | harness/spend-breaker.mjs#evalSpendBreaker | autonomous | selftest:w4-routing |
 | AS-39 | legacy role names resolve to five roles and their packs | agent.start | harness/role-packs.mjs#roleFor | autonomous | selftest:w2-roles |
 | AS-40 | the dispatcher closes proven no-ops and requeues a timed-out ask once | supervisor.pass | harness/dispatcher-authority.mjs#authorityPass | autonomous | selftest:w2-roles |

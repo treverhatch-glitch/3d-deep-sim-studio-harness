@@ -5,8 +5,8 @@
  * uncommitted edit: kept (the update does not touch it) or collide (a tracked file with an uncommitted change that the
  * update also changes, or an untracked path the update adds). Board files are left out: the upgrade commits them itself.
  * It only reads. The upgrade never stashes or discards a local edit; on a collision the person commits or sets it aside.
- * A file that is byte for byte a version the update's own history holds at that path is no edit: localEditsGate puts it
- * back as committed, and resolveKnownBlobs settles its merge conflict with the update's side. Both name each such file.
+ * No edit: a local side that is the merge base's version, the update's own, or one the update's history holds only after the
+ * merge base (a forward copy). An upstream version from before the base is the studio's choice (a revert): kept and named.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,50 +61,90 @@ const isBoard = (f, board) => board.some((b) => f === b || f.startsWith(`${b.rep
 
 /**
  * The blobs `file` ever had in the history of `sha`, the update being merged. A remote's other branches do not count: the
- * studio pushes its own work there, and an edit found on one of them would pass as the update's.
+ * studio pushes its own work there, and an edit found on one of them would pass as the update's. null: git could not say.
  */
 function upstreamBlobs({ root, sha, file, git }) {
   const raw = ['--format=', '--raw', '--no-abbrev', '--no-renames'];
   const r = git(['log', '-m', '--full-history', ...raw, sha, '--', `:(top,literal)${file}`], root);
-  if (r.status !== 0) return new Set();
+  if (r.status !== 0) return null;
   const blobs = String(r.stdout).split('\n').map((l) => l.match(/^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) /)?.[1]);
   return new Set(blobs.filter((b) => b && !/^0+$/.test(b)));
 }
 
-/** Is the uncommitted `file` a plain file with nothing staged, whose content the update's history holds at that path? */
-function isUpstreamCopy({ root, sha, file, git }) {
-  if (!fs.lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isFile()) return false;
-  if (git(['diff', '--cached', '--quiet', '--', `:(top,literal)${file}`], root).status !== 0) return false;
+const blobAt = ({ root, rev, file, git }) => {
+  const r = rev ? git(['rev-parse', '--verify', '--quiet', `${rev}:${file}`], root) : { status: 1 };
+  return r.status === 0 ? String(r.stdout).trim() : '';
+};
+const mergeBase = ({ root, sha, git }) => {
+  const r = git(['merge-base', 'HEAD', sha], root);
+  return r.status === 0 ? String(r.stdout).trim() : '';
+};
+
+const REVERT = 'local revert to an earlier upstream version';
+/**
+ * Where the update's history holds `blob` at `file`: 'forward' (only after the merge base), 'revert' (at the base or before
+ * it, also when it came back later), or '' (nowhere, no merge base, or git could not say: then it counts as an edit).
+ */
+function upstreamKind({ root, sha, base, file, blob, git }) {
+  if (!blob || !base) return '';
+  const [old, all] = [base, sha].map((rev) => upstreamBlobs({ root, sha: rev, file, git }));
+  if (!old || !all) return '';
+  return old.has(blob) ? 'revert' : all.has(blob) ? 'forward' : '';
+}
+
+/** The blob git would store for the uncommitted `file` (line ends as the checkout converts them), '' for no plain file. */
+function workBlob({ root, file, git }) {
+  if (!fs.lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isFile()) return '';
   const h = git(['hash-object', '--', file], root);
-  return h.status === 0 && upstreamBlobs({ root, sha, file, git }).has(String(h.stdout).trim());
+  return h.status === 0 ? String(h.stdout).trim() : '';
 }
 
 /**
- * Settles the conflicts of a merge of `sha` whose local side is a version the update's history holds at that path: the
- * update's side is taken (its deletion too). Every other path stays in conflict, a path the studio deleted as well.
- * { resolved: [path], left: [path], lines }.
+ * May the uncommitted `file` step aside? With nothing staged: when it is the update's own version, or a forward copy over a
+ * file the studio has no commit of its own on (else the checkout would bring that commit's edit back in its place).
+ */
+function isCopy({ root, sha, base, file, blob, git }) {
+  if (!blob || git(['diff', '--cached', '--quiet', '--', `:(top,literal)${file}`], root).status !== 0) return false;
+  const at = (rev) => blobAt({ root, rev, file, git });
+  return blob === at(sha) || (at('HEAD') === at(base) && upstreamKind({ root, sha, base, file, blob, git }) === 'forward');
+}
+
+/**
+ * Settles the conflicts of a merge of `sha` whose local side is no edit (the merge base's version, the update's own, a
+ * forward copy): the update's side is taken (its deletion too). Every other path stays in conflict; a revert is named.
+ * The local side of a settled one is on the upgrade's backup branch. { resolved: [path], left: [path], lines }.
  */
 export function resolveKnownBlobs({ root, sha, files = [], board = [], git = defaultGit } = {}) {
-  const resolved = []; const left = [];
+  const resolved = []; const left = []; const lines = [];
+  const base = files.length ? mergeBase({ root, sha, git }) : '';
   for (const file of files) {
     const spec = `:(top,literal)${file}`;
     const rows = String(git(['ls-files', '-u', '-z', '--', spec], root).stdout).split('\0').filter(Boolean);
     const stage = Object.fromEntries(rows.map((l) => l.split('\t')[0].split(' ')).map(([, blob, n]) => [n, blob]));
-    const known = stage[2] && !isBoard(file, board) && upstreamBlobs({ root, sha, file, git }).has(stage[2]);
+    const blob = isBoard(file, board) ? '' : stage[2];
+    const unchanged = Boolean(blob) && blob === blobAt({ root, rev: base, file, git });
+    const kind = unchanged || !blob ? '' : blob === stage[3] ? 'forward' : upstreamKind({ root, sha, base, file, blob, git });
     const steps = stage[3] ? [['checkout', '--theirs', '--', spec], ['add', '--', spec]] : [['rm', '-q', '-f', '--', spec]];
-    (known && steps.every((a) => git(a, root).status === 0) ? resolved : left).push(file);
+    if ((unchanged || kind === 'forward') && steps.every((a) => git(a, root).status === 0)) {
+      resolved.push(file);
+      const why = unchanged ? 'not changed here' : 'already an upstream version';
+      lines.push(`[upgrade] ${file}: conflict settled with the update's side (${why}; the local one is on the backup branch).`);
+      continue;
+    }
+    left.push(file);
+    if (kind === 'revert') lines.push(`[upgrade] ${file}: kept as a local edit (${REVERT}).`);
   }
-  const lines = resolved.map((f) => `[upgrade] ${f}: conflict settled with the update's side (the local file was an upstream version).`);
   return { resolved, left, lines };
 }
 
 /** Plain sentences for the person: what stays as it is, and on a collision the files and the two ways out. */
-function sentences({ kept, collide, counts }) {
+function sentences({ kept, collide, counts, notes }) {
   const lines = [];
   if (collide.tracked.length || collide.untracked.length) {
     lines.push('[upgrade] Local edits collide with this update, so nothing was changed (no board commit, no backup branch, no merge):');
-    for (const f of collide.tracked) lines.push(`  ${f}  (uncommitted change here, and the update changes this file too)`);
-    for (const f of collide.untracked) lines.push(`  ${f}  (untracked here, and the update adds a file at this path)`);
+    const as = (f) => (notes[f] ? `; ${notes[f]}` : '');
+    for (const f of collide.tracked) lines.push(`  ${f}  (uncommitted change here, and the update changes this file too${as(f)})`);
+    for (const f of collide.untracked) lines.push(`  ${f}  (untracked here, and the update adds a file at this path${as(f)})`);
     lines.push('[upgrade] Two ways out: commit these files first (then the merge combines them with the update),');
     lines.push('[upgrade] or put them aside by hand (move or copy them out of the checkout).');
     lines.push('[upgrade] The upgrade never stashes or discards a local edit. Run the same command again once they are dealt with.');
@@ -120,7 +160,7 @@ function sentences({ kept, collide, counts }) {
 
 /**
  * -> { kept: { tracked, untracked (first 20) }, counts: { tracked, untracked }, collide: { tracked, untracked }, copies, lines, error? }.
- * copies: colliding files that are an upstream version byte for byte, so no edit ({ tracked, untracked }).
+ * copies: colliding files that are no edit (isCopy) ({ tracked, untracked }).
  * `git(args, cwd)` returns { status, stdout }; `board` lists the board paths to leave out.
  */
 export function localEdits({ root, sha, git = defaultGit, board = [] } = {}) {
@@ -132,9 +172,8 @@ export function localEdits({ root, sha, git = defaultGit, board = [] } = {}) {
     return { ...empty, error, lines };
   }
   const local = parseStatus(st.stdout);
-  const mb = git(['merge-base', 'HEAD', sha], root);
-  const base = mb.status === 0 && String(mb.stdout).trim() ? String(mb.stdout).trim() : 'HEAD';
-  const df = git(['diff', '--name-status', '-z', '-M', base, sha], root);
+  const base = mergeBase({ root, sha, git });
+  const df = git(['diff', '--name-status', '-z', '-M', base || 'HEAD', sha], root);
   if (df.status !== 0) {
     const error = `git diff failed (${String(df.stderr || df.status).trim().slice(0, 120)})`;
     const lines = [`[upgrade] Could not read what the update changes (${error}); git itself refuses a merge that overwrites one.`];
@@ -143,26 +182,44 @@ export function localEdits({ root, sha, git = defaultGit, board = [] } = {}) {
   const up = parseUpdate(df.stdout);
   const tracked = [...new Set(local.tracked)].filter((f) => !isBoard(f, board));
   const untracked = local.untracked.filter((f) => !isBoard(f, board));
-  const same = (file) => isUpstreamCopy({ root, sha, file, git });
   const hit = { tracked: tracked.filter((f) => up.changed.has(f)), untracked: untracked.filter((f) => up.added.has(f)) };
+  const blobs = Object.fromEntries([...hit.tracked, ...hit.untracked].map((file) => [file, workBlob({ root, file, git })]));
+  const same = (file) => isCopy({ root, sha, base, file, blob: blobs[file], git });
   const copies = { tracked: hit.tracked.filter(same), untracked: hit.untracked.filter(same) };
   const collide = Object.fromEntries(Object.entries(hit).map(([k, list]) => [k, list.filter((f) => !copies[k].includes(f))]));
+  const notes = Object.fromEntries([...collide.tracked, ...collide.untracked]
+    .filter((file) => upstreamKind({ root, sha, base, file, blob: blobs[file], git }) === 'revert')
+    .map((file) => [file, REVERT]));
   const keptTracked = tracked.filter((f) => !up.changed.has(f));
   const keptUntracked = untracked.filter((f) => !up.added.has(f));
   const kept = { tracked: keptTracked, untracked: keptUntracked.slice(0, NAMES) };
   const counts = { tracked: keptTracked.length, untracked: keptUntracked.length };
-  return { kept, counts, collide, copies, lines: sentences({ kept, collide, counts }) };
+  return { kept, counts, collide, copies, lines: sentences({ kept, collide, counts, notes }) };
 }
 
-/** Puts each upstream copy out of the merge's way (its content stays in the update's history). {} or { stop: why }. */
+/** Keeps an uncommitted file's content as refs/studio/upgrade-saved/<name>-<blob>: the backup branch holds only commits. */
+function saveCopy({ root, file, git }) {
+  const w = git(['hash-object', '-w', '--', file], root);
+  const blob = String(w.stdout).trim();
+  const ref = `refs/studio/upgrade-saved/${file.replace(/[^\w-]/g, '-')}-${blob.slice(0, 8)}`;
+  return w.status === 0 && blob && git(['update-ref', ref, blob], root).status === 0 ? ref : '';
+}
+
+/** Puts each copy of an upstream version out of the merge's way, saved first. {} or { stop: why }. */
 function dropCopies({ root, copies, lines, git = defaultGit }) {
+  const saved = {};
+  for (const f of [...copies.tracked, ...copies.untracked]) {
+    saved[f] = saveCopy({ root, file: f, git });
+    if (!saved[f]) return { stop: `could not save ${f} before the merge, so it was left as it is` };
+  }
   for (const f of copies.tracked) {
     const r = git(['checkout', 'HEAD', '--', `:(top,literal)${f}`], root);
     if (r.status !== 0) return { stop: `could not put ${f} back as committed (${String(r.stderr).trim().slice(0, 120)})` };
   }
   for (const f of copies.untracked) fs.rmSync(path.join(root, f));
   for (const f of [...copies.tracked, ...copies.untracked]) {
-    lines.push(`[upgrade] ${f}: the uncommitted copy was an unedited upstream version; the update's own takes its place.`);
+    lines.push(`[upgrade] ${f}: the uncommitted copy is already an upstream version; the update's own takes its place`
+      + ` (saved as ${saved[f]}).`);
   }
   return {};
 }

@@ -152,7 +152,7 @@ namespace Studio.Game
             var rt = (RectTransform)buttonGo.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0, 1);
             rt.anchoredPosition = new Vector2(16, -56);
-            rt.sizeDelta = new Vector2(160, 40);
+            rt.sizeDelta = new Vector2(200, 40);
             BuyButton = buttonGo.GetComponent<Button>();
             BuyButton.onClick.AddListener(Buy);
             var label = NewText(buttonGo.transform, font, Vector2.zero, rt.sizeDelta);

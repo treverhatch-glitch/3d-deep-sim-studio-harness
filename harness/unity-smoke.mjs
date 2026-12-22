@@ -75,7 +75,9 @@ export function smokeScript(cfg) {
     ...cfg.press.map((name, i) => [`press-${i}`, { cmd: 'press', name, waitFrames: 120 }]),
     ['playable', { cmd: 'wait', seconds: 1 }],
     ...cfg.keys.map((key, i) => [`key-${i}`, { cmd: 'key', key }]),
-    ['after', { cmd: 'wait', seconds: 1 }], ['quit', { cmd: 'quit' }],
+    ['after', { cmd: 'wait', seconds: 1 }],
+    ['perf-start', { cmd: 'perf', op: 'start', windowSec: 1 }], ['perf-run', { cmd: 'wait', seconds: 4 }],
+    ['perf', { cmd: 'perf', op: 'stop', since: 0 }], ['quit', { cmd: 'quit' }],
   ];
   return steps.map(([id, req], i) => [`${String(i).padStart(3, '0')}-${id}`, req]);
 }
@@ -109,7 +111,7 @@ function bridgeChecks({ box, script, startedAt, cfg }) {
   const { screen, buttons, labels } = answers.menu || {};
   const ui = answers.menu?.ok === true ? { screen, buttons, labels } : null;
   const boot = bootSec === null ? 'it never answered' : `it answered after ${bootSec} s (limit ${cfg.bootSec} s)`;
-  return { ui, bootSec, checks: [
+  return { ui, bootSec, perf: answers.perf || null, checks: [
     check('boot', inTime, answers.boot?.ok === false ? `${boot}: ${said('boot')}` : boot),
     check('menu', Boolean(ui), ui ? `${buttons?.length || 0} button(s) on the first screen`
       : `the first screen was not listed: ${said('menu')}`),
@@ -180,7 +182,8 @@ export function runUnitySmoke({ root, player, outDir, cfg = {}, bridge = true, s
     check('exit', run.ok, run.ok ? 'it quit by itself with code 0' : run.problems[0]), ...doorCheck({ info, playerDir, ship })];
   const warnings = checks.filter((x) => x.ok === null).map((x) => `${x.id}: ${x.why}`);
   const out = { ok: checks.every((x) => x.ok !== false), kind: run.kind || 'ended', contract, checks, warnings,
-    ui: got.ui, logPath, metrics: { bootSec: got.bootSec, exitCode: run.ok ? 0 : run.exitCode ?? null, logProblems: bad.length } };
+    ui: got.ui, perf: got.perf || null, logPath,
+    metrics: { bootSec: got.bootSec, exitCode: run.ok ? 0 : run.exitCode ?? null, logProblems: bad.length } };
   writeJson(path.join(dir, 'smoke.json'), out);
   return out;
 }

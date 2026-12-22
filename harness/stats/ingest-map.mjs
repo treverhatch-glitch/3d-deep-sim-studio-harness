@@ -107,10 +107,14 @@ export function sessionEndRow(ev) {
     total_tokens: measured ? tin + tout : null, cost_usd: m.costEstimated ? null : num(m.costUsd) };
 }
 
-/** The session row an agent.session.start gives: when, and the exact prompt sizes when the launcher measured them. */
+/**
+ * The session row an agent.session.start gives: when, the exact prompt sizes when the launcher measured them, and the effort
+ * and rung (T1 to T5) it says it started at. A start that names no rung keeps it NULL.
+ */
 export function sessionStartRow(ev) {
   const m = ev.meta || {};
   const pc = m.promptChars || {};
   return { ts: ev.ts, agent: ev.agent || null, role: m.role || null, tool: m.tool || null, model: ev.model || null,
-    task: ev.task || null, started_at: ev.ts, role_chars: num(pc.role), brief_chars: num(pc.brief), task_chars: num(pc.task) };
+    task: ev.task || null, started_at: ev.ts, role_chars: num(pc.role), brief_chars: num(pc.brief), task_chars: num(pc.task),
+    effort: m.effort || null, rung: /^T[1-5]$/.test(m.tier || '') ? m.tier : null };
 }

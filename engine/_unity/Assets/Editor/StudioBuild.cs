@@ -53,7 +53,8 @@ public static class StudioBuild
         return false;
     }
 
-    static string[] Scenes()
+    /// <summary>The scenes of a player: the boot scene, then the enabled ones that are not test-only.</summary>
+    internal static string[] Scenes()
     {
         if (!File.Exists(ScenePath))
         {

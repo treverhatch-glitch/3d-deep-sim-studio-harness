@@ -11,15 +11,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson, withFileLock, pidAlive } from './fsafe.mjs';
-import { foldCase, git, inside, readTextOrEmpty, realOrResolved, slash, stdoutOf } from './helpers.mjs';
+import { git, inside, readTextOrEmpty, realOrResolved, slash, stdoutOf } from './helpers.mjs';
 import { measureTree } from './lane-disk.mjs';
 import { diskBudget } from './machine.mjs';
+import { insidePath, pathKey as normKey, samePath as sameDir } from './path-same.mjs';
 
 export const WARM_MARKER = '.studio-warm-worktree';
 export const WARM_DEFAULTS = Object.freeze({ maxWarmWorktrees: 2, maxWarmAgeHours: 72 });
 export const copiesFile = (root) => path.join(root, '.studio', 'janitor-copies.json');
-const normKey = (p) => foldCase(realOrResolved(p)).replace(/[\\/]+$/, '');
-const sameDir = (a, b) => Boolean(a && b) && normKey(a) === normKey(b);
 const isLink = (p) => Boolean(fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink());
 const warn = (m) => process.stderr.write(`[janitor-copies] ${m}\n`);
 
@@ -289,13 +288,13 @@ function removeLocked(repo, dir) {
 
 /** Reaps the stale locked worktrees in the temp folders. { reaped, kept, locked: Set of path keys still locked }. */
 function reapLocked({ root, repos, protectedDirs, tasks, dryRun, now, ...facts }) {
-  const temps = [os.tmpdir(), path.join(root, '.studio', 'tmp')].flatMap((d) => [path.resolve(d), realOrResolved(d)]);
+  const temps = [os.tmpdir(), path.join(root, '.studio', 'tmp')];
   const out = { reaped: [], kept: [], locked: new Set() };
   for (const repo of repos) {
     for (const w of lockedWorktrees(repo)) {
       const key = normKey(w.dir);
       out.locked.add(key);
-      if (!temps.some((t) => inside(foldCase(w.dir), foldCase(t))) || protectedDirs.some((d) => sameDir(d, w.dir))) continue;
+      if (!temps.some((t) => insidePath(w.dir, t)) || protectedDirs.some((d) => sameDir(d, w.dir))) continue;
       const why = lockKept(w, { ...facts, now, task: tasks.get(key) });
       const hit = { path: slash(w.dir), kind: 'locked-temp', outsideLanes: true, why: why || `locked by pid ${w.pid}, which is gone` };
       if (why) out.kept.push(hit);
@@ -351,7 +350,8 @@ export function reconcileCopies({
 } = {}) {
   if (!root) return { tracked: [], reaped: [], kept: [], prunedManifest: 0, outsideLibraries: [] };
   const lanesRoot = path.join(root, '.lanes');
-  const isOutside = (p) => { const r = path.relative(lanesRoot, p); return r.startsWith('..') || path.isAbsolute(r); };
+  // git names a lane by its long real path, the root may be a Windows short one: inside by either reading is inside.
+  const isOutside = (p) => !inside(p, lanesRoot) && !insidePath(p, lanesRoot);
   const engines = configuredEngines(root);
   const protectedDirs = engines.flatMap((e) => e.keep);
   const byKey = new Map();

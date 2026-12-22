@@ -11,6 +11,8 @@ import { auditCaptures } from './audio-gate.mjs';
 import { checkSystemOwnership } from '../scripts/check-system-ownership.mjs';
 import { importSettings, textureRuleFor } from './asset-intake.mjs';
 import { dimensionRules } from './pipelines/unity-validation/adapters/unity-2d.mjs';
+import { animRules } from './pipelines/unity-validation/adapters/unity-anim.mjs';
+import { levelRules } from './pipelines/unity-validation/adapters/unity-level.mjs';
 import { lookDevRules } from './pipelines/unity-validation/adapters/unity-lookdev.mjs';
 
 export const URP_PKG = 'com.unity.render-pipelines.universal';
@@ -275,9 +277,10 @@ export function checkUnityManifestAndColorSpace(unityDir, { expectedPipeline = n
 
 /**
  * Every static check on one Unity project: { ok, problems, warnings, notes }. root is the studio whose game.json and
- * captured sounds count; the shipped template passes config itself. Text only, so it runs with neither .NET nor an editor.
+ * captured sounds count; the shipped template passes config itself. refs: unity-level.mjs commitRefs, when the folder has
+ * only a commit's text. Text only, so it runs with neither .NET nor an editor.
  */
-export function unityStaticStage(unityDir, { root = null, config = null } = {}) {
+export function unityStaticStage(unityDir, { root = null, config = null, refs = null } = {}) {
   const cfg = config || (root ? craftConfig(root) : { dimension: '3d', expectedPipeline: null, problems: [] });
   const craft = checkUnityManifestAndColorSpace(unityDir, { expectedPipeline: cfg.expectedPipeline });
   const drift = editorPackageDrift(unityDir);
@@ -291,15 +294,19 @@ export function unityStaticStage(unityDir, { root = null, config = null } = {}) 
   const rules = dimensionRules(unityDir, { dimension: cfg.dimension, game: cfg.game,
     testScenes: TEST_SCENES, ruleFor: settings && ((p) => textureRuleFor(settings, p)) });
   const look = lookDevRules(unityDir, cfg.game);
+  const anim = animRules(unityDir, { game: cfg.game, refs });
+  const level = levelRules(unityDir, { dimension: cfg.dimension, game: cfg.game, root, refs });
   const tag = (id, list) => (list || []).map((p) => `${id}: ${p}`);
   const problems = [...tag('config', cfg.problems), ...tag('craft', craft.problems), ...tag('packages', drift.problems),
-    ...tag('dimension', [...flat.problems, ...rules]), ...tag('look-dev', look.problems), ...tag('build-scenes', scenes.problems),
+    ...tag('dimension', [...flat.problems, ...rules]), ...tag('look-dev', look.problems),
+    ...tag('animation', anim.problems), ...tag('level', level.problems), ...tag('build-scenes', scenes.problems),
     ...tag('audio', checkUnityAudio(unityDir).problems),
     ...tag('audio-captures', caps.problems), ...tag('ownership', own.problems)];
   const warnings = [...tag('packages', drift.warnings), ...tag('build-scenes', scenes.warnings),
-    ...tag('look-dev', look.warnings), ...tag('ownership', own.warnings)];
+    ...tag('look-dev', look.warnings), ...tag('animation', anim.warnings),
+    ...tag('level', level.warnings), ...tag('ownership', own.warnings)];
   const notes = [`pipeline ${craft.pipeline}, color ${craft.colorSpace}, dimension ${cfg.dimension},`
     + ` boot scene ${scenes.boot || 'from the build script'}, ${own.assemblies} assemblies`,
-  `audio captures: ${caps.status}${caps.why ? ` (${caps.why})` : ''}`, look.note];
+  `audio captures: ${caps.status}${caps.why ? ` (${caps.why})` : ''}`, look.note, anim.note, level.note];
   return { ok: problems.length === 0, problems: [...new Set(problems)], warnings, notes };
 }

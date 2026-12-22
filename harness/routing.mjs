@@ -17,6 +17,7 @@ import { readPolicy } from './policy-rules.mjs';
 import { tsMs as ts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { refineRoute, readModelScores, scoreLines, pickModel, bucketKey, dataDrivenOn } from './model-score.mjs';
+import { readRungs, rungLines } from './model-score.mjs';
 import path from 'node:path';
 import { STUDIO_STATE_DIR } from './event.mjs';
 import { readJson } from './fsafe.mjs';
@@ -31,15 +32,16 @@ export const HOLDOUT_NOTE = 'off (0): the owner deferred it until API credit is 
 export const DEFAULT_HOLDOUT = 0;
 const DAY = 86400000;
 
-/** The routing block in force: { on, cheapFirst, tiers, models, holdout, why } from a readPolicy() result. */
+/** The routing block in force: { on, cheapFirst, tiers, models, holdout, dataDriven, why } from a readPolicy() result. */
 export function routingPolicy(policy) {
   const r = policy?.counts ? policy.effective?.routing : null;
-  if (!policy?.counts) return { on: false, cheapFirst: [], tiers: {}, models: [], holdout: 0, why: policy?.why || 'no studio policy counts' };
-  if (!r || !r.cheapFirst.length) return { on: false, cheapFirst: [], tiers: r?.tiers || {}, models: r?.models || [], holdout: 0, why: 'the policy lists no "routing.cheapFirst"' };
+  const dataDriven = dataDrivenOn(policy);
+  if (!policy?.counts) return { on: false, cheapFirst: [], tiers: {}, models: [], holdout: 0, dataDriven, why: policy?.why || 'no studio policy counts' };
+  if (!r || !r.cheapFirst.length) return { on: false, cheapFirst: [], tiers: r?.tiers || {}, models: r?.models || [], holdout: 0, dataDriven, why: 'the policy lists no "routing.cheapFirst"' };
   // 2.78.0 (PU-62): with routing on, an unset holdout is DEFAULT_HOLDOUT (0 while the owner defers it); an explicit value wins.
   const raw = policy.doc ? policy.doc.routing?.holdout : r.holdout;
   const unset = raw === undefined || raw === null || String(raw).trim() === '' || !Number.isFinite(Number(raw));
-  return { on: true, ...r, holdout: unset ? DEFAULT_HOLDOUT : r.holdout, holdoutDefault: unset, why: '' };
+  return { on: true, ...r, holdout: unset ? DEFAULT_HOLDOUT : r.holdout, holdoutDefault: unset, dataDriven, why: '' };
 }
 
 /** The model for each tier: the policy's tiers, else STUDIO_TIER_<TIER>_MODEL when the policy lists that model. */
@@ -91,7 +93,7 @@ export function routeFor(task, { policy, events = readRecentEvents(20000), env =
   const idx = Math.min(avail.length - 1, failed);
   const tier = avail[idx];
   const route = { ...base, arm: 'cheap-first', tier, model: models[tier], failed, why: failed ? `${failed} red round(s): one tier up each, from ${avail[0]} to ${tier}` : `cheap-first (${matched}): the cheapest listed tier` };
-  // W4: a routine first round moves to the cheapest model proven in the task's (task_tier, engine) bucket (model-score.mjs).
+  // W4: with "routing.dataDriven": true a routine first round moves to the cheapest model proven in its bucket (model-score.mjs).
   return refineRoute(route, { policy, rp, task, scores });
 }
 
@@ -105,7 +107,10 @@ export function launchRoute(task, { events = null, env = process.env, root = und
     const policy = deps.policy || readPolicy(root ? { root } : {});
     const evs = events || readRecentEvents(20000);
     let scores = null;
-    try { scores = deps.scores !== undefined ? deps.scores : readModelScores(root || REPO_ROOT, { events: evs }); } catch (err) {
+    // D5: the logbook's scores are read, and move a route, only when the studio's policy turns data-driven routing on.
+    try {
+      if (dataDrivenOn(policy)) scores = deps.scores !== undefined ? deps.scores : readModelScores(root || REPO_ROOT, { events: evs });
+    } catch (err) {
       console.error(`[routing] model scores unreadable (${err.message}): the route stays unrefined`);
     }
     const listed = policy.counts && policy.effective?.routing?.cheapFirst?.length;
@@ -188,15 +193,25 @@ export function routingStats(events, { now = Date.now(), days = 14, typeOfTask =
   return { days, holdout, note: holdout > 0 ? `${Math.round(holdout * 100)}% of matching tasks go to the default tier (seeded by the task id)` : HOLDOUT_NOTE, rows: out };
 }
 
+/** The figures by starting rung (model-score.mjs byStartRung), or null: no logbook, or an unreadable one, which is said. */
+function rungsOrNull() {
+  try {
+    return readRungs(REPO_ROOT, { events: readRecentEvents(20000), buildRoles: readModels({ root: REPO_ROOT }).routeRoles });
+  } catch (err) {
+    console.error(`[routing] no figures by rung (${err.message})`);
+    return null;
+  }
+}
+
 const scoresOrNull = () => { try { return readModelScores(REPO_ROOT, { events: readRecentEvents(20000) }); } catch { return null; } };
 
-/** The CLI text for `npm run autonomy -- routing`, with the per-bucket model scores (W4). */
-export function routingText(stats, rp, scores = scoresOrNull()) {
+/** The CLI text for `npm run autonomy -- routing`: with the per-bucket model scores (W4) and the figures by starting rung. */
+export function routingText(stats, rp, scores = scoresOrNull(), rungs = rungsOrNull()) {
   const L = [rp.on ? `Cheap-first routing: on for ${rp.cheapFirst.join(', ')} (studio/policy.json "routing"); tiers ${TIER_ORDER.filter((t) => rp.tiers?.[t]).map((t) => `${t} ${rp.tiers[t]}`).join(', ') || 'none listed'}; only models the policy lists.` : `Cheap-first routing: off (${rp.why}).`];
   L.push(`Holdout: ${stats.note}.`);
   L.push(`Per task type and tier, ${stats.days} days of session ends that name their task:`);
   if (!stats.rows.length) L.push('  no session end names a task yet.');
   for (const r of stats.rows) L.push(`  ${r.type} · ${r.tier}: ${r.sessions} session(s) on ${r.tasks} task(s), ${r.landed} landed (success ${r.successRate === null ? '-' : `${Math.round(r.successRate * 100)}%`}), ${r.tokensPerLanded === null ? 'no landing yet' : `${r.tokensPerLanded.toLocaleString()} tokens per landed change`}.`);
-  L.push(...scoreLines(scores));
+  L.push(...scoreLines(scores), ...rungLines(rungs));
   return L.join('\n');
 }

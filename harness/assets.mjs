@@ -6,6 +6,7 @@
  * npm run asset -- add <file or url> --use reference --game "…" --feature "…" [--by <name>]
  * npm run asset -- add <file> --use game --generated "<tool>:<model>" --prompt <file> --terms "<terms>" --by <p>
  * npm run asset -- update <file> | import-manifest <pack>/MANIFEST.json | list | review <asset> --pass|--fail "why"
+ * npm run asset -- plan | stamp | reuse | find | catalog | verify | retire     the asset catalog (harness/asset-catalog.mjs)
  * --use game: the person states they own it or hold a licence; recorded in studio/assets/manifest.json with a checksum
  * (not checked). --use reference: never shipped. The `assets` gate (scripts/check-assets.mjs) fails on an unrecorded
  * or changed file in assets/, or game code pointing at the reference library.
@@ -27,8 +28,10 @@ export const writeManifest = (m) => writeJson(MANIFEST, m);
 
 // Files already where the game loads them are recorded where they are; anything else is copied into
 // assets/<pack>/ (namespaced, so two packs can both have a button_panel.glb).
-const IN_PLACE = /^(assets|public|web)\/|^cartridges\/[^/]+\/assets\//;
+const IN_PLACE = /^(assets|public|web)\/|^cartridges\/[^/]+\/assets\/|^engine\/[^/]+\/Assets\/Art\//;
 const relOf = (abs) => relPosix(REPO_ROOT, abs);
+/** The asset catalog's own commands (harness/asset-catalog.mjs). */
+const CATALOG = ['plan', 'stamp', 'reuse', 'find', 'catalog', 'verify', 'retire'];
 
 /**
  * One ledger entry. Fields kept apart, because a CC0 author doesn't own the copy the game uses: author, source,
@@ -192,10 +195,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const dirs = a1 ? [path.resolve(REPO_ROOT, a1)] : importProjects(REPO_ROOT);
     const wrote = dirs.map((unityDir) => relOf(writeImportSettings({ root: REPO_ROOT, unityDir })));
     console.log(wrote.join('\n') || 'No Unity project under engine/.');
-  } else if (['review', 'reviews', 'make', 'look', 'spec', 'target'].includes(cmd)) {
+  } else if (['review', 'reviews', 'make', 'look', 'spec', 'target', ...CATALOG].includes(cmd)) {
     // The review (2.70.0 v), the factory (3.60 b) and the target (3.60 d) in their own process (they import task.mjs).
     const { spawnSync } = await import('node:child_process');
-    const mod = { review: './asset-review.mjs', reviews: './asset-review.mjs', target: './asset-target.mjs' }[cmd] || './asset-factory.mjs';
+    const own = { review: './asset-review.mjs', reviews: './asset-review.mjs', target: './asset-target.mjs' };
+    const mod = CATALOG.includes(cmd) ? './asset-catalog.mjs' : own[cmd] || './asset-factory.mjs';
     const r = spawnSync(process.execPath, [fileURLToPath(new URL(mod, import.meta.url)), ...argv], { windowsHide: true, stdio: 'inherit' });
     process.exit(r.status ?? 1);
   } else {

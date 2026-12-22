@@ -191,7 +191,7 @@ await check('0B-3', 'a Library over 1 GB in a worktree outside .lanes/ is one st
   const { runJanitor } = await imp('harness/janitor.mjs');
   const text = (await runJanitor({ root: s.root })).text;
   return [r.outsideLibraries.length === 1 && once === 1 && said.length === 2 && e.type === 'janitor.outside_library' && e.status === 'warn'
-    && path.resolve(e.meta.path) === path.join(big, 'Library') && e.meta.gb === 1.5 && fs.existsSync(path.join(big, 'Library', 'cache.bin'))
+    && fs.realpathSync.native(e.meta.path) === fs.realpathSync.native(path.join(big, 'Library')) && e.meta.gb === 1.5 && fs.existsSync(path.join(big, 'Library', 'cache.bin'))
     && /WARN .*side-copy\/Library holds 1\.5 GB/.test(text), J({ r: r.outsideLibraries, said, text })];
 });
 

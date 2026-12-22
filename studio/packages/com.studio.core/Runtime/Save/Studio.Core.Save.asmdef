@@ -1,0 +1,16 @@
+{
+  "name": "Studio.Core.Save",
+  "rootNamespace": "Studio.Game",
+  "references": [
+    "Sim"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

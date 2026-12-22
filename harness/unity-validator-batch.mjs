@@ -85,8 +85,9 @@ function startHeadless({ root, dir, args, timeoutMs, env, freeRam }) {
   const free = freeRam({ env });
   if (!Number.isFinite(free)) return { busy: 'free RAM is unknown: no editor is started' };
   const [cmd, pre] = editorCommand();
-  const opts = { windowsHide: true, cwd: dir, encoding: 'utf8', env, timeout: Math.round(timeoutMs), maxBuffer: 256 * 1024 * 1024 };
-  const start = () => spawnSync(cmd, [...pre, ...args], opts);
+  const timeout = Math.round(timeoutMs);
+  const start = () => spawnSync(cmd, [...pre, ...args], { windowsHide: true, cwd: dir, encoding: 'utf8', env, timeout,
+    maxBuffer: 2 ** 28 });
   const h = underHeavy(`unity validators (${path.basename(dir)})`, start, { heavyRoot: root, log: say });
   return h.busy ? { busy: h.busy } : h.value;
 }

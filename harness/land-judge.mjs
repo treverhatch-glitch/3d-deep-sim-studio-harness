@@ -6,6 +6,7 @@
  * { score 0-10, regressions: [names], note }. It is written as the results file harness/land-results.mjs reads: a score
  * per view (its regressions as artefacts), a failed assert per named regression and per view under `min`. A tool failure,
  * a budget stop or an answer that is not that JSON is "not judged": no score. It reports; it never blocks a landing.
+ * A landing's judge asks at the design tier (T4); T5 is a release candidate's (release: true).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -71,7 +72,9 @@ function messagesFor({ rubric, view, now, ref, last }) {
  * Judge the step's pictures in `out` (the last landing's in `prev`) and write `resFile` when at least one view was judged.
  * { judged, calls, notJudged: [{ view, why }] }. Never throws. deps (tests): { ask(args) -> { ok, text } }.
  */
-export async function judgePictures({ root, engine, step, out, prev = null, resFile, globFiles, env = process.env, deps = {} }) {
+export async function judgePictures({
+  root, engine, step, out, prev = null, resFile, globFiles, release = false, env = process.env, deps = {},
+}) {
   const spec = step.judge;
   const notJudged = [];
   let calls = 0;
@@ -96,7 +99,7 @@ export async function judgePictures({ root, engine, step, out, prev = null, resF
       if (stop.stopped) { notJudged.push({ view, why: `budget: ${cut(stop.why, 120)}` }); continue; }
       calls += 1;
       const ref = referenceOf(root, spec, view, styleLock);
-      const r = await ask({ tool: who.tool, model: who.model, messages: messagesFor({ rubric, view, now, ref, last: pictureIn(prev, view) }), task: `afterland:${engine}:${step.name}`, root, vertexRoot: root, judge: true });
+      const r = await ask({ tool: who.tool, model: who.model, messages: messagesFor({ rubric, view, now, ref, last: pictureIn(prev, view) }), task: `afterland:${engine}:${step.name}`, root, vertexRoot: root, tier: 'T4', judge: release === true });
       const v = r?.ok ? parseVerdict(r.text) : null;
       if (!v) { notJudged.push({ view, why: r?.ok ? 'the answer was not the JSON asked for' : `the tool failed: ${cut(scrub(String(r?.why || 'no answer')).text, 160)}` }); continue; }
       data.scores[view] = { score: v.score, artefacts: v.regressions };

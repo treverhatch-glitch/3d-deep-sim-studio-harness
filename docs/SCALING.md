@@ -106,6 +106,28 @@ Re-tune when one of these moves, and not before:
 - **The overseer** sizes the settings for this machine and watches the numbers. This is machine work, not game work.
 - **The owner** signs changes to the protected config, and decides when buying memory is cheaper than tuning.
 
+## Machine ceilings, disk floors and system lanes
+
+**Ceilings.** The harness derives them from the machine scan, and `studio/game.json` `hardware.<key>` replaces a figure:
+`maxConcurrentSubagents` (builders at once, 1 to 32), `maxParallelUnityGates` (1 or 2), `maxDotnetWorkers` (1 to 64) and
+`recommendedQualityPreset`. Two engine gates are derived from about 24 GB of RAM and 4 physical cores.
+
+**Disk floors** (GB; `0` turns one off). `disk.hardFloorGb` (10): under it no session and no heavy job starts.
+`disk.minFreeGb` (else `STUDIO_DISK_MIN_FREE_GB`, else the larger of 20 GB and 5% of the disk): under it no engine
+worktree, lane copy or second gate starts.
+
+**System lanes** (`studio/system-lanes.json`) say which assemblies, asset folders and test buckets each system owns. The
+kickoff interview adds a lane for each planned system, and a session start adds what is new; neither removes what a
+person wrote. A test class that no lane would run is reported by the Unity lane check. The plan, which reads only:
+
+```
+node harness/pipelines/lane-hardware/lifecycle.mjs [--engine <x>] [--changed a,b] [--json]
+```
+
+Test shards use the time each class takes (`.studio/test-timings.json`) and `studio/game.json` `tests`:
+`targetShardMaxMin` (10), `splitThresholdRatio` (0.85), `playModeIncluded` (true), `defaultEditModeSec` (30) and
+`defaultPlayModeSec` (120) for a class with no recorded time, and `unityBootOverheadSec` (120).
+
 ## What the harness does not do yet
 
 - One memory budget across trains, builders and side jobs. Today each has its own rule.

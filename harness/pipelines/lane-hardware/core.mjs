@@ -4,7 +4,7 @@
  *     kind 'session'      a new agent (harness/start-gate.mjs) or one more session (headroom: the supervisor's cap)
  *     kind 'heavy'        a job at the machine:heavy lock (harness/heavy.mjs acquireHeavy): claim, state, room
  *     kind 'second-gate'  a second engine gate: newWorktrees, measuredLibraryGb
- * Order: the machine's profile (kept 15 minutes) -> disk floor -> free RAM -> stage reserve -> builders at once -> the
+ * Order: the machine's profile (kept 15 minutes) -> hard disk floor -> free RAM -> stage reserve -> builders at once -> the
  * system lanes (kept up to date, never a refusal) -> the second gate's floors -> heavy budget. Disk and RAM are read at
  * every call. A figure that cannot be read refuses, with that as its reason.
  */
@@ -13,7 +13,7 @@ import { builderRamGuard, diskFloorGuard, liveFreeRamGb, secondGateAdmission, se
 import { launchGuardNow } from '../../stage-reserve.mjs';
 import { admit, sessionRamGb } from '../../heavy-budget.mjs';
 import { agentRoom, secondGateHardware } from '../../hardware-profile.mjs';
-import { startFloorGb } from '../../disk-floor.mjs';
+import { secondGateBaseGb } from '../../disk-floor.mjs';
 import { floorGbOf } from '../../rules-parts.mjs';
 import { definePipeline } from '../run.mjs';
 import { lanesAtStart } from './lifecycle.mjs';
@@ -70,7 +70,7 @@ function checkLanes({ root, env, now, key, silent, deps }) {
 
 function checkSecondGate({ root, env, newWorktrees, measuredLibraryGb, results }) {
   const a = secondGateAdmission({ freeRamGb: results.ram?.freeRamGb, freeDiskGb: results.disk?.freeDiskGb, newWorktrees, measuredLibraryGb,
-    cfg: { disk: { minFreeGb: startFloorGb(root, env) } } });
+    cfg: { disk: { minFreeGb: secondGateBaseGb(root, env) } } });
   return { ok: a.admit, why: a.admit ? '' : `${a.reason}: ${a.why}`, data: { reason: a.reason, diskFloorGb: a.diskFloorGb } };
 }
 

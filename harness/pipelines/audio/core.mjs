@@ -1,6 +1,7 @@
 /**
  * harness/pipelines/audio/core.mjs — the audio pipeline: the one order in which a task's changed sound files are judged.
- *   select (the lane's diff, else since the task's start commit) -> gate (audio-gate.mjs checkFiles: each file measured,
+ *   select (the lane's diff, else since the task's start commit) -> voice (voice/stage.mjs: the lines the change touched are
+ *   what the script says) -> gate (audio-gate.mjs checkFiles: each file measured,
  *   judged, and its warnings made failures where studio/audio.json is strict) -> capture (the mix WAVs a build left)
  * audioAtDone is task done's call (harness/done-gates.mjs), synchronous. Nothing at task done makes a capture: with no WAV
  * that stage is a skip that says so. captureAtLanding is the same check for the landing that made them.
@@ -12,6 +13,7 @@ import { inLaneCopy, laneDiff } from '../../worktree.mjs';
 import { recordGateRefusal } from '../../handback-facts.mjs';
 import { auditCaptures, audioGateText, changedSoundFiles, checkFiles, isSoundFile } from '../../audio-gate.mjs';
 import { definePipeline, runPipelineSync, waivePipelineSync } from '../run.mjs';
+import { checkVoice, voiceText } from './voice/stage.mjs';
 
 const said = (f, list) => list.map((x) => `${x.check} ${f.file}: ${x.why}`);
 const heard = (c) => (c.list?.length ? true : 'no sound file in the change');
@@ -19,8 +21,8 @@ const heard = (c) => (c.list?.length ? true : 'no sound file in the change');
 /** Which files changed: { files } from the lane's diff, else { base } for git. */
 function changeOf(taskId) {
   try {
-    const files = inLaneCopy() ? laneDiff()?.changed : null;
-    if (files) return { files };
+    const lane = inLaneCopy() ? laneDiff() : null;
+    if (lane?.changed) return { files: lane.changed, base: lane.base };
   } catch (err) { console.error(`[audio] the lane's diff can't be read (${err.message}): using the task's start commit`); }
   return { base: taskBase(taskId) };
 }
@@ -38,9 +40,17 @@ function captured(c) {
   return c.res.captures.status === 'skipped' ? c.res.captures.why : true;
 }
 
+/** The voice lines the change touched. One that nobody could speak here is a skip with its reason, never a pass. */
+function voiced(c) {
+  c.voice = checkVoice(c.root, c.change);
+  return ['none', 'skip'].includes(c.voice.status) ? c.voice.why : true;
+}
+
 const pipeline = definePipeline({ domain: 'audio', collect: true, stages: [
   { id: 'select', run: (c) => ({ ok: true, data: { files: c.list } }),
     applies: (c) => { c.list = changedSoundFiles(c.root, c.change); return heard(c); } },
+  { id: 'voice', applies: voiced,
+    run: ({ voice: v }) => ({ ok: v.status === 'pass', why: v.why, warn: v.warnings, data: v.lines }) },
   { id: 'gate', applies: heard, run: gate },
   { id: 'capture', applies: captured,
     run: ({ res: { captures: k } }) => ({ ok: k.status === 'pass', why: k.problems.join('; ') || k.why, data: k }) },
@@ -55,8 +65,11 @@ export function audioAtDone(target, { agent = null, checkOnly = false, waive = n
   const c = { task: target.id, root, change: changeOf(target.id) };
   const o = { key: target.id, by: who, checkOnly, root: root === REPO_ROOT ? null : root, ...waive };
   const r = waive ? waivePipelineSync(pipeline, c, o) : runPipelineSync(pipeline, c, o);
-  if (r.verdict === 'skipped') return null;
-  const lines = [...(c.res ? [audioGateText(c.res)] : []),
+  if (r.verdict === 'skipped') {
+    if (c.voice?.status === 'skip') console.log(voiceText(c.voice).join('\n'));
+    return null;
+  }
+  const lines = [...(c.res ? [audioGateText(c.res)] : []), ...voiceText(c.voice),
     ...r.stages.filter((s) => s.status === 'error').map((s) => `[audio] FAIL ${s.why}`),
     ...(r.recordError ? [`[audio] note: the record was not written: ${r.recordError}`] : [])];
   const text = lines.join('\n');

@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { putPlayer } from './pipeline-probes/visual-qa.mjs';
 
@@ -108,12 +109,26 @@ async function rubric() {
   });
 }
 
+/**
+ * The stand-in is started as `node player.mjs` on every system. putPlayer's Windows launcher (Game.exe) starts node as its
+ * child: a player stopped at its time limit would leave that child running in the temp folder, which then cannot go.
+ */
+const direct = { spawnSync: (exe, args, opts) => spawnSync(process.execPath, [path.join(path.dirname(exe), 'player.mjs'), ...args], opts) };
+/** putPlayer's build. Its launcher is not used here, so a Windows without the compiler for it is no reason to stop. */
+function build(dir, how, info) {
+  try { return putPlayer(ROOT, dir, how, info); } catch (err) {
+    if (process.platform !== 'win32' || !fs.existsSync(path.join(dir, 'player.mjs'))) throw err;
+    console.error(`[v4-04] no launcher (${err.message}): the stand-in runs as node player.mjs`);
+    return path.join(dir, 'Game.exe');
+  }
+}
+
 let made = 0;
 async function smoke(how = {}, { info = null, ...more } = {}) {
   const { runUnitySmoke } = await imp('unity-smoke.mjs');
   const dir = path.join(TMP, `b${made += 1}`);
-  const player = putPlayer(ROOT, dir, how, info);
-  const r = runUnitySmoke({ root: TMP, player, outDir: path.join(dir, 'runs'), ...more });
+  const player = build(dir, how, info);
+  const r = runUnitySmoke({ root: TMP, player, deps: direct, outDir: path.join(dir, 'runs'), ...more });
   const args = fs.readFileSync(path.join(dir, 'starts.jsonl'), 'utf8').trim().split('\n').map((x) => JSON.parse(x)).at(-1);
   return { ...r, dir, player, args, of: (id) => r.checks.find((c) => c.id === id) };
 }
@@ -128,7 +143,7 @@ async function player() {
     const a = await smoke({ log: ['NullReferenceException: old'] });
     fs.writeFileSync(path.join(a.dir, 'how.json'), '{}');
     await new Promise((r) => { setTimeout(r, 5); });
-    const b = runUnitySmoke({ root: TMP, player: a.player, outDir: path.join(a.dir, 'runs') });
+    const b = runUnitySmoke({ root: TMP, player: a.player, deps: direct, outDir: path.join(a.dir, 'runs') });
     return [!a.ok && b.ok && a.logPath !== b.logPath && a.args[a.args.indexOf('-logFile') + 1] === a.logPath
       && path.dirname(b.logPath).startsWith(path.join(a.dir, 'runs')), { a: a.logPath, b: b.logPath, checks: b.checks }];
   });
@@ -153,7 +168,7 @@ async function player() {
     const door = (r, text) => { fs.mkdirSync(path.join(r.dir, 'Game_Data', 'Managed'), { recursive: true }); fs.writeFileSync(path.join(r.dir, 'Game_Data', 'Managed', 'Game.dll'), Buffer.from(text, 'utf16le')); };
     const { runUnitySmoke } = await imp('unity-smoke.mjs');
     const a = await smoke({}, { info });
-    const again = (ship) => runUnitySmoke({ root: TMP, player: a.player, outDir: path.join(a.dir, `r-${ship}-${made += 1}`), ship });
+    const again = (ship) => runUnitySmoke({ root: TMP, player: a.player, deps: direct, outDir: path.join(a.dir, `r-${ship}-${made += 1}`), ship });
     const blind = again(true);
     door(a, 'xx-studioBridge needs a folder');
     const [open, ship] = [again(false), again(true)];
@@ -189,10 +204,10 @@ async function text() {
   });
 }
 
-try {
-  for (const part of [rubric, player, text]) await part();
-} finally {
+for (const part of [rubric, player, text]) await part();
+await check('END-1', 'every stand-in player has ended: the temp folder they ran in can be removed', () => {
   fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-}
+  return [!fs.existsSync(TMP), TMP];
+});
 console.log(`V4-04 verify summary: ${passed}/${n} PASS`);
 process.exitCode = passed === n ? 0 : 1;

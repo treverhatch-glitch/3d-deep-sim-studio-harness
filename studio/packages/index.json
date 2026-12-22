@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "packages": {
+    "com.studio.core": {
+      "latest": "1.0.0",
+      "versions": {
+        "1.0.0": "2ce6125012becedb55b0ead000858acd556dd0e59162431f23eb7f3038594881"
+      }
+    }
+  }
+}

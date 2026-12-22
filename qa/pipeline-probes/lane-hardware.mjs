@@ -1,6 +1,6 @@
 /**
  * qa/pipeline-probes/lane-hardware.mjs — R9 of the admission row, through both of its gates in a temp studio whose
- * game.json sets nothing but the disk floor. Bad: a floor this volume cannot meet: the start gate refuses the session and
+ * game.json sets nothing but disk.hardFloorGb. Bad: a floor this volume cannot meet: the start gate refuses the session and
  * machine:heavy gives no slot, each with a record that says fail. Good: a floor of 0.1 GB: both let it in, and write nothing.
  */
 import { kickoffStudio } from './config-kickoff.mjs';
@@ -11,9 +11,9 @@ try { const l = acquireHeavy(process.cwd(), 'probe-job', { kind: 'heavy', waitMi
 catch (e) { out = { code: e.code, area: e.area, msg: e.message }; }
 console.log('HEAVY' + JSON.stringify(out));`;
 
-/** One studio with this disk floor: { gate, heavy, records }. */
-function runWith(root, minFreeGb) {
-  const s = kickoffStudio(root, { disk: { minFreeGb } });
+/** One studio with this hard disk floor: { gate, heavy, records }. */
+function runWith(root, hardFloorGb) {
+  const s = kickoffStudio(root, { disk: { hardFloorGb } });
   try {
     const env = { STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_POLL_MS: '50', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off',
       STUDIO_DISK_MIN_FREE_GB: '' };

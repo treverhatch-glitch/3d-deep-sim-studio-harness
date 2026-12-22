@@ -27,9 +27,9 @@ them; `TOOL_CAPABILITIES` in `harness/model-tool.mjs`) cannot be a reviewer sess
 
     npm run review -- ask <ID> --model <id> [--tool <tool>] [--for <review task>] [--no-commit]
 
-It sends ONE request with what a reviewer session reads: the task's title and spec, the done-check's summary
-(`node harness/done-check.mjs <ID>`), and the diff of the task's lane against its base (an engine task: its engine branch against
-the engine target; else its tagged commits), cut at `STUDIO_REVIEW_DIFF_KB` (200) with a note saying so. Vertex goes straight to
+It sends what a reviewer session reads: the task's title and spec, every changed file's name, the done-check's summary (for a bug, whether its regression fails on the old code)
+and the diff of the task's lane against its base (an engine task: its engine branch against the engine target; else its tagged commits), split by file into at most `review.maxParts` (4, `studio/game.json`)
+requests of `STUDIO_REVIEW_DIFF_KB` (200) each, code first; the worst part's verdict counts. The note's `Reviewed: <n> of <m> files, <kb> of <kb> KB` line says what was sent: the done check refuses an approval of part of the diff. Vertex goes straight to
 its endpoint with the key from the main checkout's `.env` as `x-goog-api-key` (never printed, logged or put in an event); claude,
 codex and agy run their CLI read-only with the prompt on stdin. The tool is the model's (`toolForModel`) unless `--tool` names it;
 a mismatch is refused. The answer must start with `VERDICT: APPROVE` or `VERDICT: CHANGES`. 2.85: the prompt asks for

@@ -208,7 +208,7 @@ await check('EF-F2', 'the start gate and the supervisor\'s cap ask the same deci
     && tool === 'claude' && r.records().length === n, { reserve, commit, tool }];
 });
 
-await check('EF-F3', 'a heavy job: a full disk or no RAM figure refuses before the budget is asked; waiting for room in the budget (a slot, RAM) is no refusal and is not recorded', async () => {
+await check('EF-F3', 'a heavy job: a full disk or no RAM figure refuses before the budget is asked, the budget for new copies never does; waiting for room in the budget (a slot, RAM) is no refusal and is not recorded', async () => {
   const r = rig('heavy');
   const claim = { kind: 'heavy', ramGb: 4, cpuThreads: 1 };
   const state = { known: true, freeRamGb: 20, usableRamGb: 28, cpuCap: 12, cpuUsed: 0, cores: 8 };
@@ -219,11 +219,12 @@ await check('EF-F3', 'a heavy job: a full disk or no RAM figure refuses before t
   const short = ask({ state: { ...state, freeRamGb: 1, ramHolders: 1 } });
   const silent = [r.said.length, r.records().length];
   const full = ask({ statfs: disk(2) });
+  const copyBudget = ask({ env: { ...mem(20), STUDIO_DISK_MIN_FREE_GB: '999999' } });
   const scan20 = ask({ env: mem(null) });
   const blind = ask({ env: mem(null), state: { known: false } });
   return [fits.ok && fits.area === null && alone.ok && alone.alone && /runs alone/.test(alone.line) && !turn.ok && turn.area === 'slots' && silent.join() === '0,0'
-    && short.area === 'ram' && /waiting for RAM/.test(short.line) && full.area === 'disk' && scan20.ok && blind.area === 'ram' && blind.reason === 'unknown_ram' && r.said.length === 2,
-  { fits, alone, turn, silent, short, full, scan20, blind }];
+    && short.area === 'ram' && /waiting for RAM/.test(short.line) && full.area === 'disk' && copyBudget.ok && scan20.ok && blind.area === 'ram' && blind.reason === 'unknown_ram' && r.said.length === 2,
+  { fits, alone, turn, silent, short, full, copyBudget, scan20, blind }];
 });
 
 await check('EF-F4', 'a second engine gate: 10 GB of RAM and the disk floor plus 25 GB a copy, both read now beside a kept profile; a one-gate machine has none', async () => {

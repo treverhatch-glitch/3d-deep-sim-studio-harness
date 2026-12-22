@@ -153,6 +153,18 @@ Where the defaults come from:
 under its true-peak ceiling. It prints the numbers before and after. A loop keeps its ends: no trim, no fades.
 `fix --loop` cross-fades a loop's last 50 ms into its start so the seam joins.
 
+### Voice lines
+
+The script is `studio/voice-manifest.json`: `characters` (`characterId`, `localVoiceId`, `localTerms`, and for the paid
+provider `elevenLabsVoiceId`, `elevenLabsTerms`; `pitchScale` and `speakingRate` from 0.5 to 2) and `lines` (`lineId`,
+`characterId`, `emotion`, `locale`, `text`, `systemLane`). The terms say under what licence a voice may be used in a game.
+
+`node harness/voice-pipeline.mjs make` speaks each line that has no voice or an old one with a program on this machine
+(Piper, or Kokoro), sets it to 48 kHz 16-bit mono at the voice level, judges it, and writes the WAVs, their subtitles and
+`bank.json` under `voice.outDir`. With no such program it says SKIP and exits 3. Task done checks the lines a change
+touched by itself. `studio/game.json` `voice`: `provider` (`local-piper`), `command`, `manifest`, `outDir` (`assets/voice`;
+a Unity game: `<project>/Assets/Game/Resources/voice`, where `DialogueVoiceBank` loads them).
+
 ### The maker
 
 A recipe (`studio/audio/recipes/<name>.sfx.json`) is the sound's source and its provenance:

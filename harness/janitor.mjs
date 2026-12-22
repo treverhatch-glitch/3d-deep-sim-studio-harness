@@ -19,6 +19,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, getEventPaths } from './event.m
 import { pidAlive, readJson } from './fsafe.mjs';
 import { recordAlive } from './proc-identity.mjs';
 import { bytesUnder, flagOf, freeDiskGb, git, mtimeMs as mtime, num, isoDay } from './helpers.mjs';
+import { samePath } from './path-same.mjs';
 import { tasksOf } from './landings.mjs';
 import { sweepEvent, sweepPlan, sweepRemove, sweepRules } from './disk-sweep.mjs';
 import { clearBoardNoise, copyLines, readCopiesManifest, reconcileCopies, registerCopy, unregisterCopy } from './janitor-copies.mjs';
@@ -75,8 +76,6 @@ export function newestMtime(dir, depth = 2) {
   }
   return t;
 }
-/** Same folder? Real paths (a temp folder reached through a link, as on macOS), else resolved paths. */
-const samePath = (a, b) => { try { return fs.realpathSync(a) === fs.realpathSync(b); } catch { return path.resolve(String(a)) === path.resolve(String(b)); } };
 
 /** Mark a temp folder the harness made (for tests), so the janitor may remove it once it is old and its process gone. */
 export function markTemp(dir, { root = studioRoot(), by = 'harness' } = {}) {

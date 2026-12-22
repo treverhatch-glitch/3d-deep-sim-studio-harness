@@ -4,7 +4,7 @@
     "strictStopGate": false
   },
   "disk": {
-    "minFreeGb": 10
+    "hardFloorGb": 10
   },
   "budget": {
     "pacingMode": "enforced"

@@ -32,6 +32,7 @@
     "director": "node harness/director.mjs",
     "ref": "node harness/refs.mjs",
     "asset": "node harness/assets.mjs",
+    "assets": "node harness/assets.mjs",
     "audio": "node harness/audio.mjs",
     "vault": "node harness/vault.mjs",
     "dialogue": "node harness/dialogue.mjs",
@@ -160,6 +161,7 @@
     "gdscript:parse": "node harness/gdscript-parse.mjs"
   },
   "devDependencies": {
+    "@vscode/tree-sitter-wasm": "0.3.1",
     "playwright": "^1.64.1",
     "typescript": "^5.9.3",
     "vite": "^8.3.4"

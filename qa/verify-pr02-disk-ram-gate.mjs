@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * qa/verify-pr02-disk-ram-gate.mjs — Wave 4 PR-02 (NGS-9 disk & RAM budget hard gate) regression suite.
- * INV-9.1 no builder starts under disk.minFreeGb (default 10 GB) or with an unreadable disk or RAM figure; INV-9.2 landed
+ * INV-9.1 no builder starts under disk.hardFloorGb (default 10 GB) or with an unreadable disk or RAM figure; INV-9.2 landed
  * lane worktree gone immediately; INV-9.3 orphans outside .lanes/ reaped, lane copies left to the lane rules, warm copies limited.
  * Run: node qa/verify-pr02-disk-ram-gate.mjs
  */
@@ -32,6 +32,8 @@ const baseDeps = {
   exhaustedUntil: () => null, spendBreaker: () => ({ action: 'normal', deny: false }),
   queuedRefusal: () => null, launchGuard: () => ({ ok: true }),
 };
+// PR02-02 and -03 test the disk and the land stage: this machine's own free RAM (PR02-07 tests that) must not refuse them.
+const roomyDeps = { ...baseDeps, ramGuard: () => ({ ok: true }) };
 
 await check('PR02-01 diskBudget returns hard admission { ok, freeGb, minFreeGb } (9.5 GB fails, 12 GB passes)', async () => {
   const { diskBudget } = await imp('harness/machine.mjs');
@@ -39,7 +41,7 @@ await check('PR02-01 diskBudget returns hard admission { ok, freeGb, minFreeGb }
   fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
   const low = diskBudget({ root, env: {}, statfs: mockStatfs(9.5) });
   const ok = diskBudget({ root, env: {}, statfs: mockStatfs(12) });
-  fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ disk: { minFreeGb: 15 } }));
+  fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ disk: { hardFloorGb: 15 } }));
   const customLow = diskBudget({ root, env: {}, statfs: mockStatfs(12) });
   const customOk = diskBudget({ root, env: {}, statfs: mockStatfs(16) });
   return {
@@ -54,9 +56,9 @@ await check('PR02-02 startGate refuses builder launch at 9.5 GB with disk_below_
   const { startGate } = await imp('harness/start-gate.mjs');
   const root = path.join(TMP, 'gate-root');
   fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
-  const deny = startGate({ role: 'builder', tool: 'claude', root, env: {}, deps: { ...baseDeps, statfs: mockStatfs(9.5) } });
-  const denyPool = startGate({ role: 'builder', tool: 'claude', pool: true, root, env: {}, deps: { ...baseDeps, statfs: mockStatfs(9.5) } });
-  const allow = startGate({ role: 'builder', tool: 'claude', root, env: {}, deps: { ...baseDeps, statfs: mockStatfs(12) } });
+  const deny = startGate({ role: 'builder', tool: 'claude', root, env: {}, deps: { ...roomyDeps, statfs: mockStatfs(9.5) } });
+  const denyPool = startGate({ role: 'builder', tool: 'claude', pool: true, root, env: {}, deps: { ...roomyDeps, statfs: mockStatfs(9.5) } });
+  const allow = startGate({ role: 'builder', tool: 'claude', root, env: {}, deps: { ...roomyDeps, statfs: mockStatfs(12) } });
   return {
     ok: deny.allow === false && deny.reasons.some((r) => /disk_below_hard_floor/.test(r))
       && denyPool.allow === false && denyPool.reasons.some((r) => /disk_below_hard_floor/.test(r))
@@ -73,7 +75,7 @@ await check('PR02-03 startGate wires stage-reserve guardLaunch as a hard RAM adm
   const lowRam = startGate({
     role: 'builder', tool: 'claude', root, env: {},
     deps: {
-      ...baseDeps, statfs: mockStatfs(20),
+      ...roomyDeps, statfs: mockStatfs(20),
       launchGuard: () => guardLaunch({
         headroom: { availRamGb: 3, commitHeadroomGb: 3, commitApplies: true },
         stage: { stage: 'play', reserveGb: 8 }, sessionGb: 0.6, deps: { signal: () => {} },
@@ -83,7 +85,7 @@ await check('PR02-03 startGate wires stage-reserve guardLaunch as a hard RAM adm
   const okRam = startGate({
     role: 'builder', tool: 'claude', root, env: {},
     deps: {
-      ...baseDeps, statfs: mockStatfs(20),
+      ...roomyDeps, statfs: mockStatfs(20),
       launchGuard: () => guardLaunch({
         headroom: { availRamGb: 20, commitHeadroomGb: 20, commitApplies: true },
         stage: { stage: 'play', reserveGb: 8 }, sessionGb: 0.6, deps: { signal: () => {} },
@@ -177,27 +179,34 @@ await check('PR02-05 janitor tracks copies in .studio/janitor-copies.json and re
   };
 });
 
-await check('PR02-06 an unreadable disk refuses, with the scan off too; a floor of 0 is off; one key feeds the start and the copy floor', async () => {
+await check('PR02-06 an unreadable disk refuses, with the scan off too; a floor of 0 is off; the hard floor and the copy budget are two keys', async () => {
   const { diskFloorGuard } = await imp('harness/machine-headroom.mjs');
   const { diskBudget, diskStop } = await imp('harness/machine.mjs');
   const root = path.join(TMP, 'unknown');
   fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
   const broken = () => { throw new Error('EIO'); };
-  const set = (minFreeGb) => fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ disk: { minFreeGb } }));
+  const set = (disk) => fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ disk }));
+  const both = (freeGb, env = {}) => [diskBudget({ root, env, statfs: mockStatfs(freeGb) }), diskStop({ root, env, statfs: mockStatfs(freeGb) })];
+  const env = { STUDIO_DISK_MIN_FREE_GB: '999999' };
+  const byEnv = both(83, env);
+  const envUnread = diskFloorGuard({ root, env: { STUDIO_DISK_MIN_FREE_GB: '0' }, statfs: broken });
   const unread = diskFloorGuard({ root, env: {}, statfs: broken });
   const unreadOff = diskFloorGuard({ root, env: { STUDIO_MACHINE_SCAN: 'off' }, statfs: broken });
   const lowOff = diskFloorGuard({ root, env: { STUDIO_MACHINE_SCAN: 'off' }, statfs: mockStatfs(2) });
   const stopUnread = diskStop({ root, env: {}, statfs: broken });
-  set(0);
+  set({ hardFloorGb: 0 });
   const zero = diskFloorGuard({ root, env: {}, statfs: broken });
-  set(30);
-  const same = [diskBudget({ root, env: {}, statfs: mockStatfs(29) }), diskStop({ root, env: {}, statfs: mockStatfs(29) })];
-  set(5);
-  const lower = [diskBudget({ root, env: {}, statfs: mockStatfs(6) }), diskStop({ root, env: {}, statfs: mockStatfs(6) })];
+  set({ minFreeGb: 30 });
+  const copies = both(29); // the copy budget stops a new copy, never a session or a job
+  set({ hardFloorGb: 5, minFreeGb: 5 });
+  const lower = both(6);
+  set({ hardFloorGb: 30, minFreeGb: 5 });
+  const hard = both(29);
   return {
     ok: !unread.ok && unread.reason === 'unknown_disk' && /EIO/.test(unread.why) && !unreadOff.ok && !lowOff.ok && stopUnread.stop && zero.ok
-      && !same[0].ok && same[0].low && same[1].stop && lower[0].ok && !lower[0].low && !lower[1].stop,
-    detail: JSON.stringify({ unread, unreadOff, lowOff, stopUnread, zero, same, lower }),
+      && copies[0].ok && copies[0].low && copies[1].stop && byEnv[0].ok && byEnv[0].low && byEnv[1].stop && envUnread.reason === 'unknown_disk'
+      && lower[0].ok && !lower[0].low && !lower[1].stop && !hard[0].ok && hard[0].reason === 'disk_below_hard_floor' && !hard[0].low && !hard[1].stop,
+    detail: JSON.stringify({ unread, unreadOff, lowOff, stopUnread, zero, copies, byEnv, envUnread, lower, hard }),
   };
 });
 

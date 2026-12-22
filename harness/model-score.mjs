@@ -5,18 +5,23 @@
  * lane and a claim that expired while its lane was queued for a train are neutral. Score: dollars per landed size point
  * (per landed lane when size points are missing, said in `unit`); no cost row means cost NULL, MISSING TELEMETRY, ranked
  * by land share only. A model is eligible in a bucket at a land share >= 75% over at least minLanes (5) judged lanes.
- * pickModel / refineRoute: harness/routing.mjs routeFor asks it for routine tasks; "routing.dataDriven": false in
- * studio/policy.json turns it off. No model call, no estimate.
+ * pickModel / refineRoute: harness/routing.mjs asks for routine tasks, only with "routing.dataDriven": true in a policy
+ * that counts. byStartRung: what each rung (model and effort) costs per landed task. No model call, no estimate.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { tierOf } from './model-tiers.mjs';
+import { tierOf, TIERS } from './model-tiers.mjs';
+import { modelRow } from './models.config.mjs';
 import { openStatsReader } from './stats/read-sync.mjs';
 import { statsStateDir } from './stats/store.mjs';
 
 export const LAND_FLOOR = 0.75;
 export const DEFAULT_MIN_LANES = 5;
 export const SCORE_DAYS = 14;
+/** Tasks a rung needs in a bucket before its figures count. */
+export const RUNG_MIN = 20;
+/** Days read before the window, so a chain that lands early in it still has its first session. */
+const CHAIN_DAYS = 14;
 export const MISSING = 'MISSING TELEMETRY';
 const DAY = 86400000;
 const FAIL_LABELS = new Set(['claim-expired', 'hand-back']);
@@ -26,8 +31,8 @@ const low = (s) => String(s || '').toLowerCase();
 /** The bucket key of a (task_tier, engine) pair; an unknown part is 'any'. */
 export const bucketKey = (tier, engine) => `${tier || 'any'}|${engine || 'any'}`;
 
-/** Is the data-driven refinement on? Off only with "routing.dataDriven": false in the policy doc. */
-export const dataDrivenOn = (policy) => policy?.doc?.routing?.dataDriven !== false;
+/** Is the data-driven refinement on? Only with an explicit "routing.dataDriven": true in a studio policy that counts. */
+export const dataDrivenOn = (policy) => Boolean(policy?.counts) && policy.doc?.routing?.dataDriven === true;
 
 /** task -> its sessions sorted by start; modelOf(task, t) is the model of the last one started at or before t. */
 function sessionIndex(sessions) {
@@ -161,7 +166,7 @@ export function pickModel({ bucket, scores, policy, routine = true }) {
 
 /**
  * routeFor's refinement: a routine cheap-first route (first round, not sticky, not critical) moves to pickModel's model;
- * anything else, or the kill-switch, returns `route` unchanged. The choice and reason go in route.dataDriven.
+ * anything else, or a policy that does not turn it on, returns `route` unchanged. The choice and reason go in route.dataDriven.
  */
 export function refineRoute(route, { policy, rp, task, scores }) {
   if (!route || !scores || !dataDrivenOn(policy)) return route;
@@ -243,6 +248,147 @@ export function scoreLines(scores) {
       const cost = r.costPer === null ? MISSING : `$${r.costPer} per ${r.unit}`;
       L.push(`  ${k} · ${r.model}: ${r.landed}/${r.lanes} landed (${r.neutral} neutral), ${cost}, ${r.status}.`);
     }
+  }
+  return L;
+}
+
+/** The ladder rung (T1 to T5) of a Claude model at an effort, or null when the pair is on none. */
+export function rungOf(model, effort) {
+  const row = modelRow(model);
+  if (!row?.effort || !effort) return null;
+  return Object.values(TIERS).find((t) => modelRow(t.model).family === row.family && t.effort === effort)?.id || null;
+}
+
+const known = (x) => x !== null && x !== undefined;
+const r4 = (x) => Math.round(x * 10000) / 10000;
+const perLanded = (sum, landed) => (landed ? r4(sum / landed) : null);
+
+/** A task's chains: each is what came after its last landing, up to its next one, or up to now with none. */
+function chainsOf(lanes, now) {
+  const out = [];
+  let cur = { from: -Infinity, drops: [] };
+  for (const l of [...lanes].sort((a, b) => ms(a.ts) - ms(b.ts))) {
+    if (l.outcome === 'dropped') { cur.drops.push(l); continue; }
+    out.push({ ...cur, to: ms(l.ts), end: ms(l.ts), lane: l, landed: true });
+    cur = { from: ms(l.ts), drops: [] };
+  }
+  if (cur.drops.length) out.push({ ...cur, to: now, end: ms(cur.drops.at(-1).ts), lane: cur.drops.at(-1), landed: false });
+  return out;
+}
+
+/** The sum of a session column over a chain: null when a build session has none, so a part is never read as the whole. */
+const chainSum = (list, builds, col) => (builds.some((s) => !known(s[col])) ? null
+  : list.reduce((n, s) => n + (Number(s[col]) || 0), 0));
+
+/** One chain's figures under the rung of its first build session, or { skip } with why it is not counted. */
+function chainFacts(c, { sessions, reds, fails, buildRoles }) {
+  const inside = (t) => t > c.from && t <= c.to;
+  const list = sessions.filter((s) => inside(s.start));
+  const builds = list.filter((s) => buildRoles.includes(low(s.role)));
+  const own = new Set([...reds.filter((r) => r.fail_category === 'lane_own' && inside(ms(r.ts))),
+    ...c.drops.filter((d) => d.cause === 'lane_own')].map((r) => r.train_id ?? r.ts));
+  if (!c.landed && !own.size) return { skip: 'neutral' };
+  if (!builds[0]?.rung) return { skip: 'noRung' };
+  const end = c.landed ? c.end : Math.max(c.end, ...list.map((s) => ms(s.ended_at)));
+  return { bucket: bucketKey(c.lane.task_tier, c.lane.engine), rung: builds[0].rung, model: builds[0].model, landed: c.landed,
+    firstTry: c.landed && !own.size && !fails.some((a) => inside(ms(a.at))), redRounds: own.size, sessions: list.length,
+    cost: chainSum(list, builds, 'cost_usd'), tokens: chainSum(list, builds, 'total_tokens'),
+    uncosted: list.filter((s) => !builds.includes(s) && !known(s.cost_usd)).length, hours: (end - builds[0].start) / 3600000 };
+}
+
+/** One rung's row in a bucket. Dollars and tokens come only from the tasks that have them; `costed` says how many. */
+function rungRow(rung, bucket, facts, min) {
+  const [tier, engine] = bucket.split('|');
+  const sum = (list, k) => list.reduce((n, f) => n + f[k], 0);
+  const landedOf = (list) => list.filter((f) => f.landed).length;
+  const costed = facts.filter((f) => f.cost !== null);
+  const counted = facts.filter((f) => f.tokens !== null);
+  return { rung, bucket, task_tier: tier, engine, models: [...new Set(facts.map((f) => f.model).filter(Boolean))].sort(),
+    n: facts.length, landed: landedOf(facts), firstTry: facts.filter((f) => f.firstTry).length, redRounds: sum(facts, 'redRounds'),
+    sessions: sum(facts, 'sessions'), costed: costed.length, cost: costed.length ? r4(sum(costed, 'cost')) : null,
+    tokens: counted.length ? sum(counted, 'tokens') : null, hours: r4(sum(facts, 'hours')), uncosted: sum(facts, 'uncosted'),
+    costPerLanded: perLanded(sum(costed, 'cost'), landedOf(costed)), hoursPerLanded: perLanded(sum(facts, 'hours'), landedOf(facts)),
+    tokensPerLanded: perLanded(sum(counted, 'tokens'), landedOf(counted)), enough: facts.length >= min };
+}
+
+/**
+ * What a task costs by the rung it started on: { days, min, rows, leftOut: { neutral, noRung } }. A task counts when it
+ * landed, or was dropped by its own red, in the window; its whole chain up to the landing (every session, red round and
+ * hour, higher rungs included) goes to the rung of its first build session. A task whose build session has no cost row
+ * has cost null (missing), never 0. Rows: logbook rows, and attempts as scoreModels takes them.
+ */
+export function byStartRung({ lanes = [], reds = [], sessions = [], attempts = [], now = Date.now(), days = SCORE_DAYS,
+  min = RUNG_MIN, buildRoles = ['builder', 'engine-porter'] } = {}) {
+  const { by } = sessionIndex(sessions);
+  const of = (list, task) => list.filter((x) => x.task === task);
+  const judged = lanes.filter((l) => l.task && ['landed', 'dropped'].includes(l.outcome) && ms(l.ts) <= now);
+  const fails = attempts.filter((a) => FAIL_LABELS.has(a.endLabel) && !(a.endLabel === 'claim-expired' && a.queued));
+  const groups = new Map();
+  const leftOut = { neutral: 0, noRung: 0 };
+  for (const task of new Set(judged.map((l) => l.task))) {
+    const mine = { sessions: by.get(task) || [], reds: of(reds, task), fails: of(fails, task), buildRoles };
+    for (const c of chainsOf(of(judged, task), now)) {
+      if (c.end < now - days * DAY) continue;
+      const f = chainFacts(c, mine);
+      if (f.skip) { leftOut[f.skip] += 1; continue; }
+      const k = `${f.bucket}\t${f.rung}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(f);
+    }
+  }
+  const rows = [...groups.keys()].sort().map((k) => rungRow(k.split('\t')[1], k.split('\t')[0], groups.get(k), min));
+  return { days, min, rows, leftOut };
+}
+
+/**
+ * Where one rung beat another on dollars and on hours per landed task, both with enough tasks and costs, in one bucket of
+ * known size and engine: [{ bucket, from, to, why }]. Figures for a person to read; nothing acts on them.
+ */
+export function rungProposals({ rows = [], min = RUNG_MIN } = {}) {
+  const fit = rows.filter((r) => r.enough && r.costed >= min && r.costPerLanded !== null && r.hoursPerLanded !== null
+    && r.task_tier !== 'any' && r.engine !== 'any');
+  const figures = (r) => `${r.rung} $${r.costPerLanded} and ${r.hoursPerLanded} h per landed task over ${r.n}`;
+  const out = [];
+  for (const b of fit) {
+    const better = fit.filter((a) => a.bucket === b.bucket && a.costPerLanded < b.costPerLanded && a.hoursPerLanded < b.hoursPerLanded)
+      .sort((x, y) => x.costPerLanded - y.costPerLanded)[0];
+    if (better) out.push({ bucket: b.bucket, from: b.rung, to: better.rung, why: `${figures(better)}; ${figures(b)}` });
+  }
+  return out;
+}
+
+/** byStartRung from the logbook of `root` (sync, reads only), or null when there is no logbook. */
+export function readRungs(root, { now = Date.now(), days = SCORE_DAYS, events = [], store = null, ...o } = {}) {
+  const st = store || openStatsReader(root);
+  if (!st) return null;
+  try {
+    const from = now - (days + CHAIN_DAYS) * DAY;
+    const rows = (t) => st.rows(t, { since: new Date(from).toISOString() });
+    return byStartRung({ lanes: rows('lane_results'), reds: rows('reds'), sessions: rows('sessions'),
+      attempts: readAttemptRows(root, events, from), now, days, ...o });
+  } finally { if (!store) st.close(); }
+}
+
+/** One rung's line. */
+function rungLine(r, min) {
+  const usd = !r.costed ? 'cost missing' : r.costPerLanded === null ? 'no landing with a cost' : `$${r.costPerLanded}`;
+  const part = (r.costed && r.costed < r.n ? ` (cost known for ${r.costed} of ${r.n})` : '')
+    + (r.uncosted ? ` (${r.uncosted} other session(s) gave no cost)` : '');
+  const hours = r.hoursPerLanded === null ? 'no landing' : `${r.hoursPerLanded} h`;
+  return `  ${r.bucket} · ${r.rung} (${r.models.join(', ') || 'model unknown'}): n ${r.n}, ${r.landed} landed, `
+    + `${r.firstTry} on the first try, ${usd}${part} and ${hours} per landed task${r.enough ? '' : `: not enough (under ${min})`}.`;
+}
+
+/** The per-rung lines `npm run autonomy -- routing` adds, with its proposals. */
+export function rungLines(rungs) {
+  if (!rungs) return ['Per starting rung: no stats logbook yet.'];
+  const L = [`Per starting rung (model and effort of a task's first build session; its whole chain to the landing), ${rungs.days} days:`];
+  if (!rungs.rows.length) L.push('  no landed or dropped task started on a known rung yet.');
+  for (const r of rungs.rows) L.push(rungLine(r, rungs.min));
+  const { neutral, noRung } = rungs.leftOut;
+  if (neutral || noRung) L.push(`  Left out: ${noRung} with no rung on a first build session, ${neutral} dropped by no red of their own.`);
+  for (const p of rungProposals(rungs)) {
+    L.push(`  Proposal for ${p.bucket}, nothing is changed: start on ${p.to}, not ${p.from} (${p.why}).`);
   }
   return L;
 }

@@ -4,7 +4,7 @@
  "baseline": {
   "open": 0,
   "guards": 55,
-  "operator": 20
+  "operator": 22
  },
  "infra": [
   {
@@ -98,6 +98,11 @@
      "symbol": "evidenceOf"
     },
     {
+     "id": "catalog",
+     "module": "harness/pipelines/asset/catalog.mjs",
+     "symbol": "catalogOfChange"
+    },
+    {
      "id": "look-review",
      "module": "harness/asset-review.mjs",
      "symbol": "reviewsAtDone",
@@ -108,6 +113,18 @@
      "module": "harness/pipelines/asset/mesh-facts.mjs",
      "symbol": "meshFacts",
      "at": "harness/pipelines/asset/budgets.mjs#modelFacts"
+    },
+    {
+     "id": "reuse",
+     "module": "harness/pipelines/asset/library.mjs",
+     "symbol": "findShared",
+     "at": "harness/pipelines/asset/catalog.mjs#catalogOfChange"
+    },
+    {
+     "id": "shared-packages",
+     "module": "harness/studio-packages.mjs",
+     "symbol": "packageProblems",
+     "at": "harness/pipelines/asset/catalog.mjs#catalogGate"
     }
    ],
    "adapters": [],
@@ -153,7 +170,7 @@
     }
    ],
    "shared": [],
-   "rationale": "task done starts the core as a child process (its round trip takes the machine:heavy lock) for every task, and the core orders the checks that stay where they are; evidence is what the ledger row, the sidecar and the review say, so an asset made by hand and one from the factory are held to the same; the required gate assets (scripts/check-assets.mjs) also runs the intake rules"
+   "rationale": "task done starts the core as a child process (its round trip takes the machine:heavy lock) for every task, and the core orders the checks that stay where they are; evidence is what the ledger row, the sidecar and the review say, so an asset made by hand and one from the factory are held to the same; the required gate assets (scripts/check-assets.mjs) also runs the intake rules ; the catalog stage holds the engine project's art to the ledger's catalog, the required gate assets asks the same of the whole tree and of the shared packages (catalogGate), and a lane of a project in its own repository is asked by unity-validation's art-catalog stage"
   },
   {
    "id": "audio",
@@ -183,6 +200,11 @@
      "symbol": "changedSoundFiles"
     },
     {
+     "id": "voice",
+     "module": "harness/pipelines/audio/voice/stage.mjs",
+     "symbol": "checkVoice"
+    },
+    {
      "id": "gate",
      "module": "harness/audio-gate.mjs",
      "symbol": "checkFiles"
@@ -198,6 +220,42 @@
      "module": "harness/audio-capture.mjs",
      "symbol": "verifySnapshotDucking",
      "at": "harness/audio-gate.mjs#auditCaptures"
+    },
+    {
+     "id": "voice-script",
+     "module": "harness/pipelines/audio/voice/script.mjs",
+     "symbol": "scriptProblems",
+     "at": "harness/pipelines/audio/voice/stage.mjs#checkVoice"
+    },
+    {
+     "id": "voice-provider",
+     "module": "harness/pipelines/audio/voice/providers.mjs",
+     "symbol": "providerOf",
+     "at": "harness/pipelines/audio/voice/stage.mjs#checkVoice"
+    },
+    {
+     "id": "voice-local",
+     "module": "harness/pipelines/audio/voice/local-tts.mjs",
+     "symbol": "localVoices",
+     "at": "harness/pipelines/audio/voice/providers.mjs#providerOf"
+    },
+    {
+     "id": "voice-paid",
+     "module": "harness/pipelines/audio/voice/elevenlabs.mjs",
+     "symbol": "paidVoices",
+     "at": "harness/pipelines/audio/voice/providers.mjs#providerOf"
+    },
+    {
+     "id": "voice-sound",
+     "module": "harness/pipelines/audio/voice/make.mjs",
+     "symbol": "judgeVoice",
+     "at": "harness/pipelines/audio/voice/stage.mjs#lineProblem"
+    },
+    {
+     "id": "voice-ledger",
+     "module": "harness/pipelines/audio/voice/ledger.mjs",
+     "symbol": "recordVoice",
+     "at": "harness/voice-pipeline.mjs#make"
     }
    ],
    "adapters": [],
@@ -227,6 +285,10 @@
     {
      "module": "harness/audio-sheet.mjs",
      "why": "a listening sheet for a person"
+    },
+    {
+     "module": "harness/voice-pipeline.mjs",
+     "why": "speaks the voice lines by hand; the voice stage judges the files"
     }
    ],
    "shared": [],
@@ -284,6 +346,11 @@
      "symbol": "unityStaticStage"
     },
     {
+     "id": "csharp",
+     "module": "harness/pipelines/unity-validation/adapters/unity-csharp-syntax.mjs",
+     "symbol": "csharpSyntax"
+    },
+    {
      "id": "play-statics",
      "module": "scripts/ut1-baseline.mjs",
      "symbol": "enterPlayModeGate"
@@ -339,6 +406,56 @@
      "module": "harness/pipelines/unity-validation/adapters/unity-docs.mjs",
      "symbol": "docsOf",
      "at": "harness/pipelines/unity-validation/adapters/unity-lookdev.mjs#lookDevRules"
+    },
+    {
+     "id": "animation",
+     "module": "harness/pipelines/unity-validation/adapters/unity-anim.mjs",
+     "symbol": "animRules",
+     "at": "harness/unity-craft.mjs#unityStaticStage"
+    },
+    {
+     "id": "levels",
+     "module": "harness/pipelines/unity-validation/adapters/unity-level.mjs",
+     "symbol": "levelRules",
+     "at": "harness/unity-craft.mjs#unityStaticStage"
+    },
+    {
+     "id": "saves",
+     "module": "harness/pipelines/unity-validation/adapters/unity-saves.mjs",
+     "symbol": "saveRules"
+    },
+    {
+     "id": "l10n",
+     "module": "harness/pipelines/unity-validation/adapters/unity-l10n.mjs",
+     "symbol": "l10nRules"
+    },
+    {
+     "id": "fonts",
+     "module": "harness/pipelines/unity-validation/adapters/unity-fonts.mjs",
+     "symbol": "readFont",
+     "at": "harness/pipelines/unity-validation/adapters/unity-l10n.mjs#shippedFonts"
+    },
+    {
+     "id": "release-text",
+     "module": "harness/pipelines/unity-validation/adapters/unity-release.mjs",
+     "symbol": "releaseRules"
+    },
+    {
+     "id": "packages",
+     "module": "harness/unity-mcp-guard.mjs",
+     "symbol": "manifestRules"
+    },
+    {
+     "id": "import-cache",
+     "module": "harness/unity-accelerator.mjs",
+     "symbol": "acceleratorEndpoint",
+     "at": "harness/unity.mjs#acceleratorConfig"
+    },
+    {
+     "id": "art-catalog",
+     "module": "harness/pipelines/asset/catalog.mjs",
+     "symbol": "laneCatalog",
+     "at": "harness/pipelines/unity-validation/adapters/unity.mjs#artCatalog"
     }
    ],
    "merged": [],
@@ -354,6 +471,10 @@
     {
      "module": "harness/pipelines/lane-hardware/lifecycle.mjs",
      "why": "lane-hardware's: the system-lanes stage asks it which test classes no lane would run"
+    },
+    {
+     "module": "harness/pipelines/asset/catalog.mjs",
+     "why": "asset's: the art-catalog stage asks it about the art files of a lane's commit"
     }
    ],
    "rationale": "runLaneChecks runs for every lane and hands back one lane with a cause; a game's own land script need not call harness/unity.mjs. The check needs no setting and no editor: it reads the lane's text from git, judges only what the lane changed, and a lane that touches no Unity project is skipped with the reason"
@@ -507,6 +628,11 @@
      "symbol": "runUnitySmoke"
     },
     {
+     "id": "perf",
+     "module": "harness/pipelines/visual-qa/perf-budgets.mjs",
+     "symbol": "perfStage"
+    },
+    {
      "id": "rubric",
      "module": "harness/visual-rubric.mjs",
      "symbol": "gradeTour"
@@ -539,6 +665,10 @@
     {
      "module": "harness/playthrough-film.mjs",
      "why": "films a playthrough"
+    },
+    {
+     "module": "harness/release-package.mjs",
+     "why": "packs a store release when a person ships one; its text rules run for every lane (unity-validation release-text) and the smoke it runs is this row's"
     }
    ],
    "shared": [
@@ -996,5 +1126,12 @@
    },
    "rationale": "the rules check and the land run both ask engine-quarantine.mjs judged, so one judge behind it reaches both without an edit in unity-train.mjs; classifyRedRulesPart, judgeFailures and flakyMatcher keep their names and use the same name rule"
   }
+ ],
+ "baselineWhy": [
+  "open 7 -> 0: every row closed between 22 Dec checkpoints 1 and 2",
+  "guards 24 -> 48: train-verify's land-run chain declares each step condition with its why (PIPE-CG)",
+  "guards 48 -> 51: config-kickoff and lane-hardware rows closed (PIPE-EF)",
+  "guards 51 -> 55: visual-qa row closed, 4 declared conditions (PIPE-D)",
+  "operator 19 -> 20 -> 21 -> 22: lane-hardware planners; harness/voice-pipeline.mjs (speaks voice lines by hand, V4-05); harness/release-package.mjs (makes the store build by hand, V4-12)"
  ]
 }
