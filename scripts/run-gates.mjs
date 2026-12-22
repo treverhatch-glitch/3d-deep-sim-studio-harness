@@ -110,7 +110,7 @@ const tier = argv.includes('--tier') ? argv[argv.indexOf('--tier') + 1] : null;
 const isMergeTier = tier === 'merge';
 const isFastTier = tier === 'fast';
 const deep = argv.includes('--deep') || isMergeTier;
-const useCache = !(argv.includes('--no-cache') || process.env.STUDIO_GATE_CACHE === '0');
+const useCache = !argv.includes('--no-cache');
 
 const all = cfg.gates || [];
 const runStarted = Date.now();

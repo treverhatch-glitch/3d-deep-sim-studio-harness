@@ -1552,7 +1552,7 @@ if (inShard()) {
     return run(dir, `node ${name}`, e);
   };
   const opts = run(dir, 'node harness/engine.mjs', env).stdout;
-  report('npm run engine shows the engines with their cost and trade-offs, Godot first', /No engine track/.test(opts) && /godot \(recommended\): Godot 4/.test(opts) && /unreal: Unreal 5, usage about 3 to 5 times Godot/.test(opts), opts);
+  report('npm run engine shows the engines with their cost and trade-offs, Unity first', /No engine track/.test(opts) && opts.indexOf('unity (what this harness is built for): Unity') > 0 && opts.indexOf('godot (frozen') > opts.indexOf('unity (') && /unreal \(not supported[^)]*\): Unreal 5, usage about 3 to 5 times Godot/.test(opts), opts);
   report('with no engine track, the engine gate and parity pass with a note', /no engine track/.test(run(dir, 'node scripts/check-engine.mjs', env).stdout) && /SKIP no engine track/.test(run(dir, 'node qa/parity.mjs', env).stdout));
   run(dir, 'node scripts/new-game.mjs tin-moon', env);
   const early = run(dir, 'node harness/engine.mjs propose godot --by prod-1', env);
