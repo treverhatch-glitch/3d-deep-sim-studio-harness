@@ -13,6 +13,8 @@ const { REPO, checker, git, imp, worldKit, write } = await import('./verify-pb-0
 const { ok, end } = checker();
 const kit = worldKit('pb08');
 const { S } = kit;
+// Every commit has one time, so equal worlds have equal hashes: what one check settled must never decide the next.
+process.env.GIT_AUTHOR_DATE = process.env.GIT_COMMITTER_DATE = new Date().toISOString();
 const url = (rel) => JSON.stringify(pathToFileURL(path.join(S, rel)).href);
 const said = (r) => `${r.stdout}${r.stderr}`.trim();
 const boardText = (f) => { try { return fs.readFileSync(path.join(S, 'studio', f), 'utf8'); } catch { return ''; } };
@@ -26,6 +28,9 @@ function inStudio(body) {
   return line ? JSON.parse(line.slice(6)) : { raw: said(r).slice(-1500) };
 }
 const reasonOf = (t) => inStudio(`return (await import(${url('harness/auto-close.mjs')})).landedProof({ root: ${JSON.stringify(S)}, task: '${t}' });`).why || '';
+/** What the pass knows of a task, for a failed check: its proof, what it settled earlier, its hold and its branches. */
+const candidate = (t) => ({ proof: inStudio(`return (await import(${url('harness/auto-close.mjs')})).landedProof({ root: ${JSON.stringify(S)}, task: '${t}' });`),
+  settled: kit.read('.studio/auto-close.json'), hold: kit.read('studio/task-holds.json')?.tasks?.[t], engine: kit.read('.studio/engine/tasks.json')?.[t], onBoard: boardText('NEXT.md').includes(t) });
 const board = (tasks) => { fs.rmSync(path.join(S, 'studio', 'DONE.md'), { force: true }); kit.board(tasks); };
 const pass = () => {
   fs.rmSync(path.join(S, '.studio', 'dep-cleanup.json'), { force: true });
@@ -103,8 +108,41 @@ function doubts() {
     const w = world(lane, lane['T-321']);
     make(w);
     const r = pass();
-    ok(`PB08-DOUBT-${id}`, `landed, but ${what}: it stays open, with the reason`, !isDone('T-321') && why.test(r.kept?.find((x) => x.task === 'T-321')?.why || reasonOf('T-321')), { r, why: reasonOf('T-321') });
+    ok(`PB08-DOUBT-${id}`, `landed, but ${what}: it stays open, with the reason`, !isDone('T-321') && why.test(r.kept?.find((x) => x.task === 'T-321')?.why || reasonOf('T-321')), { r, ...candidate('T-321') });
   }
+}
+
+/** A doubt that goes away without a commit: the very next pass closes the task, whatever the pass before it answered. */
+function doubtsEnd() {
+  const lane = { 'T-325': { 'a.txt': 'a\n' } };
+  const start = () => { board([{ id: 'T-325' }]); return world(lane, lane['T-325']); };
+  const check = (id, what, first, again) => ok(`PB08-AGAIN-${id}`, what, !first && Boolean(isDone('T-325')), { first, again, ...candidate('T-325') });
+  const w = start();
+  const copy = path.join(kit.T, `wt-again-${kit.m}`);
+  git(w.R, 'worktree', 'add', '-q', copy, 'feat/t-325');
+  write(copy, 'new.txt', 'x');
+  pass();
+  const dirty = isDone('T-325');
+  fs.rmSync(path.join(copy, 'new.txt'));
+  check('UNSAVED', 'the stray file of a landed lane is gone, no commit moved: the next pass closes the task', dirty, pass());
+  start();
+  const when = (cmd) => write(S, 'studio/task-holds.json', JSON.stringify({ tasks: { 'T-325': { doneWhen: { cmd } } } }));
+  when('node -e "process.exit(3)"');
+  pass();
+  const failing = isDone('T-325');
+  when('node -e "process.exit(0)"');
+  check('CONDITION', 'a corrected done-condition is asked again, no commit moved', failing, pass());
+  board([{ id: 'T-325' }]);
+  const o = kit.world({ files: { 'base.txt': 'b\n' }, lanes: lane, queue: [] });
+  engineTasks(['T-325']);
+  git(o.R, 'checkout', '-q', 'feat/t-325');
+  git(o.R, 'commit', '-q', '--allow-empty', '-m', 'last step\n\nStudio-Task: T-325');
+  git(o.R, 'update-ref', 'refs/heads/port/main', 'HEAD');
+  git(o.R, 'checkout', '-q', 'dev');
+  pass();
+  const early = isDone('T-325');
+  fs.appendFileSync(path.join(S, '.studio', 'events.jsonl'), `${JSON.stringify({ ts: new Date(Date.now() + 5000).toISOString(), type: 'task.train.unity.landed', agent: 'unity-train', meta: { train: 'tr-9', engine: 'unity', lanes: ['T-325'] } })}\n`);
+  check('EVENT', 'a pass that ran between the landing and the train\'s word for it does not lose the task', early, pass());
 }
 
 /** The lane itself is in the target (its own commits): a train's word and no revert are asked for. */
@@ -259,7 +297,7 @@ async function config() {
 }
 
 try {
-  for (const part of [landedCloses, doneCloses, doubts, ownCommits, studioLane, command, order, asks, config]) {
+  for (const part of [landedCloses, doneCloses, doubts, doubtsEnd, ownCommits, studioLane, command, order, asks, config]) {
     try { await part(); } catch (err) { ok(`PB08-${part.name.toUpperCase()}`, `${part.name} ran to its end`, false, err.stack); }
   }
 } finally { kit.end(); }
