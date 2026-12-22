@@ -9,6 +9,7 @@
  * -> { ok, why, warnings, record }, or { ok: true, skipped: why }, or { error } (a check could not run: nobody's red).
  */
 import { definePipeline, runPipelineSync } from '../run.mjs';
+import { groupsStage, outputsStage } from '../outputs.mjs';
 import { unity } from './adapters/unity.mjs';
 
 const ADAPTERS = Object.freeze([unity]);
@@ -27,10 +28,11 @@ const stage = (id, check) => ({ id, run: (c) => {
 
 const pipeline = definePipeline({ domain: 'unity-validation', collect: true,
   stages: [stage('static', 'staticStage'), stage('csharp', 'csharpText'),
-    stage('system-lanes', 'systemLanes'), stage('art-catalog', 'artCatalog'),
+    stage('system-lanes', 'systemLanes'), groupsStage(), stage('art-catalog', 'artCatalog'),
     stage('play-statics', 'playStatics'), stage('text-assets', 'textAssets'),
     stage('saves', 'saves'), stage('l10n', 'l10n'), stage('release-text', 'releaseText'), stage('packages', 'packages'),
-    stage('editor', 'editorValidators')] });
+    stage('editor', 'editorValidators'),
+    outputsStage('unity-validation', { needs: ['static', 'system-lanes', 'groups', 'text-assets', 'editor'], pathsOf: (c) => c.paths })] });
 
 /** o: { by, emit, checkOnly (a run by hand: no record, no event) }. */
 export function validateLane(lane, { by = 'train', emit, checkOnly = false } = {}) {

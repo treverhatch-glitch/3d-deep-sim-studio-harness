@@ -5,6 +5,8 @@
  * The 2.86 shape ({ runs, reds, lastRed }, counted for ever) is read as a window that starts at lastRed when that is
  * inside 7 days, else empty. noteFlakes counts one run; flakeLines is the `train status` text. 3.20: noteTimeoutFlake counts
  * a test that failed only by its time limit and passed on its by-name retry (any test, listed or not).
+ * noteRedBatch puts a test on the automatic list (autoFlaky, .studio/train/<x>-auto-flaky.json) when it was red in two
+ * batches with no lane in common; flakyIn reads both lists. A by-name run settles it: green keeps it, red takes it off.
  */
 import path from 'node:path';
 import { withLandLock } from './merge-lane.mjs';
@@ -25,6 +27,107 @@ const flakesFile = engineFileOf('flakes.json', 'train');
 export function flakyMatcher(list) {
   const match = testMatcher(list);
   return (name) => Boolean(match(name));
+}
+
+const autoFile = engineFileOf('auto-flaky.json', 'train');
+const readAuto = (root, engine) => {
+  const j = readJson(autoFile(root, engine));
+  return { batches: Array.isArray(j?.batches) ? j.batches : [], auto: j?.auto && typeof j.auto === 'object' ? j.auto : {} };
+};
+/** At most this many tests are put on the list by one pair of batches: more red in both is no flake, it is the target. */
+const AUTO_AT_ONCE = 3;
+const AUTO_BATCHES = 30;
+
+/** The automatic list in force: { <test>: { kind, at, train, trains, lanes, confirmed? } }, an entry FLAKE_DAYS long at most. */
+export function autoFlaky(root, engine = 'unity', now = Date.now()) {
+  const live = ([, e]) => !e?.off && now - Date.parse(e?.confirmed || e?.at) <= FLAKE_DAYS * DAY;
+  return Object.fromEntries(Object.entries(readAuto(root, engine).auto).filter(live));
+}
+export const autoFlakyNames = (root, engine) => Object.keys(autoFlaky(root, engine));
+
+/** Is a test flaky for this engine: on engines.<x>.flakyTests, or on the automatic list as it is at each call? */
+export function flakyIn(root, engine, cfg = {}) {
+  const listed = flakyMatcher(cfg?.flakyTests);
+  if (!root) return listed;
+  return (name) => listed(name) || flakyMatcher(autoFlakyNames(root, engine))(name);
+}
+
+const editAuto = (root, engine, fn) => {
+  const j = readAuto(root, engine);
+  const r = fn(j);
+  try { writeJson(autoFile(root, engine), { batches: j.batches.slice(-AUTO_BATCHES), auto: j.auto }); } catch (e) {
+    process.stderr.write(`[engine-flakes] ${autoFile(root, engine)} was not written: ${e.message}\n`);
+    return null;
+  }
+  return r;
+};
+
+/** Is the test known red on the target alone (a probe, or the reds record's last word on it)? */
+function redOnTarget(root, engine, test) {
+  const p = readFlakes(root, engine).tests[test];
+  if (p?.probeRed && !(Date.parse(p.probeGreen?.at) > Date.parse(p.probeRed.at))) return true;
+  return readJson(path.join(root, '.studio', 'train', `${engine}-reds.json`))?.target?.[test]?.status === 'red';
+}
+
+/** Did a lane of that batch turn out to break the test (handed back or held for it by the batch's own train)? */
+function explained(root, engine, row, test) {
+  const back = readJson(path.join(root, '.studio', 'train', `${engine}-handbacks.json`)) || {};
+  const holds = readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
+  return row.lanes.some((l) => [back[l], holds[l]?.trainHold?.ownRed].some((x) => x?.train === row.train && x.tests?.includes(test)));
+}
+
+/**
+ * One complete land run that was red on `tests` with `lanes`. A test that was red before in a batch with no lane in
+ * common, is not red on the target alone, and whose earlier red no lane explains, joins the automatic list. The new names.
+ */
+export function noteRedBatch(root, engine, { train = '', lanes = [], tests = [], now = Date.now() } = {}) {
+  if (!lanes.length || !tests.length) return [];
+  const at = new Date(now).toISOString();
+  const fresh = editAuto(root, engine, (j) => {
+    const before = j.batches.filter((b) => now - Date.parse(b.at) <= FLAKE_DAYS * DAY && !b.lanes.some((l) => lanes.includes(l)));
+    j.batches.push({ at, train, lanes: [...lanes], tests: tests.slice(0, 200) });
+    const hits = tests.map((t) => [t, before.filter((b) => b.tests.includes(t) && !explained(root, engine, b, t))])
+      .filter(([t, bs]) => bs.length && !(now - Date.parse(j.auto[t]?.off) <= DAY) && !redOnTarget(root, engine, t));
+    if (hits.length > AUTO_AT_ONCE) return [];
+    const add = hits.filter(([t]) => !j.auto[t] || j.auto[t].off);
+    for (const [t, bs] of add) {
+      j.auto[t] = { kind: 'flaky', at, train, trains: [bs.at(-1).train, train], lanes: [bs.at(-1).lanes, [...lanes]] };
+    }
+    return add.map(([t]) => t);
+  }) || [];
+  for (const t of fresh) {
+    const e = readAuto(root, engine).auto[t];
+    const msg = `${t} was red in two batches with no lane in common (${e.lanes.map((l) => l.join(' + ')).join('; ')}): it counts as flaky, `
+      + 'runs again by name and is no lane\'s fault unless that run is red too';
+    emitEvent({ type: 'test.auto_flaky', agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`,
+      msg: msg.slice(0, 600), meta: { engine, test: t, train, trains: e.trains, lanes: e.lanes } });
+  }
+  return fresh;
+}
+
+/** A test red in a whole run right after `after` and green by name on the same tree: order-dependent, on the automatic list. */
+export function noteOrder(root, engine, { train = '', lanes = [], found = [], now = Date.now() } = {}) {
+  const at = new Date(now).toISOString();
+  return editAuto(root, engine, (j) => {
+    const e = { kind: 'order', at, train, trains: [train], lanes: [[...lanes]], confirmed: at };
+    for (const { test, after } of found) j.auto[test] = { ...e, after };
+    return found.map((x) => x.test);
+  }) || [];
+}
+
+/** A by-name run settles automatic entries: green keeps one (confirmed), red takes it off for a day (it fails every time). */
+function settleAuto(root, engine, { named, failed, train }) {
+  const live = autoFlaky(root, engine);
+  const mine = named.filter((n) => live[n]);
+  if (!mine.length) return;
+  const at = new Date().toISOString();
+  editAuto(root, engine, (j) => {
+    for (const n of mine) j.auto[n] = failed.has(n) ? { off: at, train } : { ...j.auto[n], confirmed: at };
+  });
+  for (const n of mine.filter((x) => failed.has(x))) {
+    emitEvent({ type: 'test.auto_flaky_off', agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`,
+      msg: `${n} is red again by name: not flaky, the search for what breaks it goes on`, meta: { engine, test: n, train } });
+  }
 }
 
 /** The window of one record: the old shape becomes at most one red; runs older than 7 days or beyond the last 20 go. */
@@ -62,8 +165,9 @@ export const editFlakes = (root, engine, fn) => {
  */
 export function noteFlakes(root, engine, { cfg = {}, r, named = null, train = null, target = null, probe = false } = {}) {
   if (!r || !['pass', 'red'].includes(r.status) || r.compileOnly) return;
-  const isFlaky = flakyMatcher(cfg.flakyTests);
+  const isFlaky = flakyIn(root, engine, cfg);
   const failed = new Set(r.status === 'red' && Array.isArray(r.failures) ? r.failures : []);
+  if (named && !probe) settleAuto(root, engine, { named, failed, train });
   const listed = (Array.isArray(cfg.flakyTests) ? cfg.flakyTests : []).filter((x) => typeof x === 'string' && x.trim() && !x.trim().endsWith('*')).map((x) => x.trim());
   const names = [...new Set([...listed, ...[...failed].filter(isFlaky)])];
   const ran = (n) => failed.has(n) || (r.status === 'pass' && ((named && named.includes(n)) || (!named && (r.full || r.play?.mode === 'full'))));

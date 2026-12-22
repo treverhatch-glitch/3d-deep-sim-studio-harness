@@ -16,7 +16,7 @@ const TEXT_MAX = 256 * 1024 * 1024;
 export function assetText(dir, rel) {
   const file = path.join(dir, rel);
   if (fs.statSync(file).size > TEXT_MAX) return { why: `it is over ${TEXT_MAX / 1048576} MB` };
-  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   const isYaml = /^%YAML|^--- !u!|^fileFormatVersion/.test(text);
   return isYaml ? { text } : { why: 'it is not text (Edit > Project Settings > Editor: Force Text)' };
 }

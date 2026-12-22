@@ -45,7 +45,8 @@ export function culpritVerdictLine(events = [], explicit = null) {
     const conf = explicit.confidence || (lane === 'none' ? 'n/a' : 'high');
     return `Culprit Verdict: ${lane} (${proof}, ${conf})`;
   }
-  const list = Array.isArray(events) ? events : [];
+  const all = Array.isArray(events) ? events : [];
+  const list = all.some((e) => e?.type === 'culprit.verdict') ? all.filter((e) => e?.type === 'culprit.verdict') : all;
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const e = list[i];
     if (!e || typeof e.type !== 'string') continue;

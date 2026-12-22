@@ -73,13 +73,13 @@ The harness derives ceilings from the machine scan, and the session start holds 
 
 | Key | Derived from | Your value |
 |---|---|---|
-| `hardware.maxConcurrentSubagents` | cores and RAM (1 to 8) | 1 to 32 |
+| `hardware.maxConcurrentSubagents` | cores and RAM (1 to 8); binds only with an engine configured | 1 to 32 |
 | `hardware.maxParallelUnityGates` | 2 with about 24 GB of RAM and 4 cores, else 1 | 1 or 2 |
 | `hardware.maxDotnetWorkers` | cores and RAM | 1 to 64 |
 | `hardware.recommendedQualityPreset` | video memory | a preset name |
 
 A key you set replaces the derived figure. Planning roles, reviewers and QA take no builder's place. With the machine
-scan off, only a figure you set is a ceiling. A second engine gate also has to pass the live RAM and disk floors.
+scan off, or with no engine configured, only a figure you set is a ceiling for builders. A second engine gate also has to pass the live RAM and disk floors.
 Heavy jobs wait while the disk is under its floor.
 
 ## 6. Kickoff

@@ -59,6 +59,8 @@ const game = (...locales) => ({ l10n: { locales } });
 const judge = (files, g) => l10nRules(project(files), g);
 const refused = (r, re) => r.problems.some((p) => re.test(p));
 const META = 'fileFormatVersion: 2\nguid: ';
+/** The same files as a Windows checkout has them: each text with CRLF line ends, font bytes untouched. */
+const windows = (files) => Object.fromEntries(Object.entries(files).map(([f, x]) => [f, typeof x === 'string' ? x.replace(/\r?\n/g, '\r\n') : x]));
 
 function fonts() {
   const [a, b] = [readFont(THAI), readFont(KANJI)];
@@ -98,6 +100,13 @@ function tables() {
   const key = `${'e'.repeat(8)}:7`;
   ok('V411-06: Unity\'s own string tables are read too, with escaped characters and a wrapped line', t.get('en').texts.get(key) === 'Buy a thing now'
     && t.get('th').texts.get(key) === 'ซื้อ' && !l10nRules(dir, game('en', 'th')).problems.length, [...t.values()].map((x) => [...x.texts]));
+  const lf = { 'Assets/UI_en.asset': asset('en', '"Buy a thing\n      now"'), 'Assets/UI_th.asset': asset('th', '"\\u0E0B\\u0E37\n      \\u0E49\\u0E2D"'), ...base };
+  const [unix, win] = [lf, windows(lf)].map((files) => {
+    const at = project(files);
+    return { texts: [...readTables(at).tables].map(([l, x]) => [l, [...x.texts]]), ...l10nRules(at, game('en', 'th')) };
+  });
+  ok('V411-14: a string table saved with CRLF line ends, its quoted text wrapped over two lines, has its text, the same as with LF',
+    win.texts[0][1][0][1] === 'Buy a thing now' && JSON.stringify(win) === JSON.stringify(unix) && !win.problems.length, { unix, win });
 }
 
 function glyphs() {
@@ -123,6 +132,10 @@ function glyphs() {
   ok('V411-08: with TextMeshPro only the default font and its fallback chain count: fonts that are shipped and not linked are refused',
     loose.problems.length === 2 && refused(loose, /fallback fonts do not have 3|fallback fonts do not have/) && !linked.problems.length
     && !gone.problems.length && /could not be read here/.test(gone.warnings.join()), { loose, linked, gone });
+  const listed = { ...kit([]), 'Assets/TMP Settings.asset': settings.replace('m_fallbackFontAssets: []', `m_fallbackFontAssets:\n  - {fileID: 11400000, guid: ${id('2')}, type: 2}`) };
+  const [unix, win] = [judge(listed, g), judge(windows(listed), g)];
+  ok('V411-15: a font asset saved with CRLF line ends has the fallback fonts its multi-line m_fallbackFontAssets list names, the same as with LF',
+    !win.problems.length && JSON.stringify(win) === JSON.stringify(unix), { unix, win });
 }
 
 function widths() {

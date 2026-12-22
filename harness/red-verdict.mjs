@@ -4,17 +4,21 @@
  * or reverts a lane, whatever the land script does with the list; any other failure in the same stage is still red.
  *   judgeStage(r, o)         one editor stage's parsed results: the quarantined failures taken out
  *   judgePost(a, r, report)  a post-land run's result, before the verify loop sees it
- *   quarantinedEnd(...)      how a post-land check ends when nobody can tell whether other tests are red too
+ *   postEnd(c, step, r)      how a post-land check ends when no lane can be told guilty: quarantinedEnd (nobody can tell
+ *                            whether other tests are red too), flakyEnd (red twice on listed flaky tests alone)
  *   postQuarantine(...)      the variables that tell a post-land run which tests are quarantined
  *   flakyNames(list)         is a test on this flaky list?
  */
 import { judgeRed, judgeRun, noteLooseMatches, wholeList } from './pipelines/train-verify/core.mjs';
 import { nameRule, testMatcher } from './pipelines/train-verify/names.mjs';
+import { noteTimes } from './pipelines/train-verify/post-land.mjs';
 import { activeQuarantine, quarantineEnv } from './engine-quarantine.mjs';
 import { alert, saveState } from './two-phase-state.mjs';
 import { holdTrains } from './two-phase-revert.mjs';
 
 export { judgeRed, judgeRun, noteLooseMatches, wholeList, nameRule, testMatcher };
+export { redSaid } from './pipelines/train-verify/facts.mjs';
+export { conflictEnd, inheritVerdict, postNames, rankedStep, stepLimit, stepMinutes } from './pipelines/train-verify/post-land.mjs';
 
 export const flakyNames = (list) => { const match = testMatcher(list); return (test) => Boolean(match(test)); };
 
@@ -47,21 +51,28 @@ export function judgeStage(r, { root, engine, train = '', env = process.env, emi
 const TEST_STAGE = /^(?:play|edit|test|rules|graphics|smoke)/;
 
 /**
- * A red post-land result { status, failures, redStages } as the verify loop may see it. Only quarantined tests red: pass
- * when they are known to be all its failures, else no answer (infra with `unproven`: quarantinedEnd). Others red too: red
- * on those alone. a: runPost's arguments; report: verdictOf's reading of the script's own report, whose list of
- * failures counts as all of them; land: the land run's own result (it says when the run was ended early).
+ * A red post-land result as the verify loop may see it. Only quarantined tests red: pass when they are known to be all its
+ * failures, else no answer (`unproven`: quarantinedEnd). Others red too: red on those alone, listed flaky ones left out (a
+ * bisect of a flaky test blames a lane at random). Red on flaky tests alone: flakyOnly. facts: what the run says of each
+ * test. report: verdictOf's reading of the script's report, whose failures count as all of them; land: the land run's result.
  */
 export function judgePost(a, r, report = null, land = null) {
   if (r.status !== 'red' || !r.failures?.length) return r;
   const { root, engine, id, label = 'tip', env, log = () => {} } = a;
   const v = judgeRun({ root, engine, train: id, stage: `post-land-${label}`, failures: r.failures, run: { ...land, text: r.text },
     whole: Boolean(report?.failures?.length), names: quarantineNames(root, engine, env) });
-  if (!v.quarantined.length) return r;
-  const out = new Set(v.quarantined.map((q) => q.test));
-  const rest = { ...r, failures: r.failures.filter((n) => !out.has(String(n).trim())), quarantined: v.quarantined };
-  const said = v.quarantined.map((q) => q.test).slice(0, 3).join(', ');
+  const red = land?.failureFacts ? { ...r, facts: land.failureFacts } : r;
   const alsoRed = (r.redStages || []).filter((s) => !TEST_STAGE.test(s));
+  const others = v.blocking.length + v.knownRed.length > 0 || alsoRed.length > 0;
+  const flaky = v.flaky.map((x) => x.test);
+  if (others && flaky.length) log(`post-land run of ${label}: flaky test(s) left out of the search: ${flaky.slice(0, 3).join(', ')}`);
+  const out = new Set([...v.quarantined.map((q) => q.test), ...(others ? flaky : [])]);
+  const only = !others && flaky.length ? { flakyOnly: true } : {};
+  if (!out.size) return { ...red, ...only };
+  const rest = { ...red, ...only, failures: r.failures.filter((n) => !out.has(String(n).trim())) };
+  if (!v.quarantined.length) return rest;
+  rest.quarantined = v.quarantined;
+  const said = v.quarantined.map((q) => q.test).slice(0, 3).join(', ');
   if (!v.quarantinedOnly || alsoRed.length) {
     log(`post-land run of ${label}: quarantined test(s) left out of the red: ${said}`);
     return rest;
@@ -102,6 +113,36 @@ export function quarantinedEnd(c, step, r) {
   log(m);
   alert(root, engine, 'quarantine-unproven', 'warn', m, { tip, tests: tests.slice(0, 10), task }, true);
   return { go: true, quarantined: true, task, tests };
+}
+
+/**
+ * The end of a check whose tip was red twice on listed flaky tests and on nothing else; null before that. No bisect: the
+ * record stays red and acknowledged, the landings stay unverified, the trains go on and one alert names the tests.
+ */
+function flakyEnd(c, step, r) {
+  const { root, engine, st, tip, n, log } = c;
+  if (step.k !== n || !r.flakyOnly || !st.verify.results.some((x) => x.k === n && x.status === 'red')) return null;
+  const tests = r.failures.slice(0, 10);
+  const at = new Date().toISOString();
+  st.verify.results.push({ k: n, commit: tip, status: 'red', failures: r.failures.slice(0, 50), redStages: r.redStages || [], at });
+  const why = `red twice on listed flaky test(s) alone (${tests.slice(0, 3).join(', ')})`;
+  Object.assign(st.verify, { terminated: true, open: false, verdict: 'red', acknowledged: { by: `${engine}-train`, at, why, tests } });
+  saveState(root, engine, st);
+  const m = `the post-land check of ${String(tip).slice(0, 8)} is ${why}: no bisect, no lane is blamed; the trains go on and `
+    + `${st.entries.length} landing(s) stay unverified. Fix the test(s) or quarantine them with a fix task`;
+  log(m);
+  alert(root, engine, 'flaky-red', 'warn', m, { tip, tests }, true);
+  return { go: true, flaky: true, tests };
+}
+
+/** After each run of the check: what it measured is kept, a cut by-name step turns names off, and the end when there is one. */
+export function postEnd(c, step, r) {
+  noteTimes(c.st.verify, r);
+  if (r.status === 'infra' && step.k !== c.n && !c.st.verify.nameCut && /timed out after/.test(String(r.why))) {
+    c.st.verify.nameCut = true;
+    c.log('a by-name bisect step ran past its limit: the land script runs more than the named tests, so the next steps run whole');
+  }
+  return r.unproven ? quarantinedEnd(c, step, r) : flakyEnd(c, step, r);
 }
 
 /** What a post-land run is told of the quarantine; {} when nothing is quarantined. named: the run has a filter of its own. */

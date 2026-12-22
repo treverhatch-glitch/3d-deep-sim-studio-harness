@@ -23,7 +23,7 @@ import { entryPath, hasRegion, listsClash } from './lane-regions.mjs';
 import { sameBlocker, attemptsRefuse } from './attempts.mjs';
 import { hhmm, gitInDirOf, short8 } from './helpers.mjs';
 import { mainRoot } from './worktree.mjs';
-import { clock as utcHm, holdWhy } from './train-hold.mjs';
+import { clock as utcHm, holdWhy } from './train-hold.mjs'; import { backWithBuilder } from './held-lanes.mjs';
 import { engineTask, engineTarget, engineRepo } from './engine-tracks.mjs';
 import { listLocks, release } from './lock.mjs';
 import { pinnedTask } from './task-pin.mjs';
@@ -244,7 +244,7 @@ export function inAnyTrain(taskId, { stateDir = STUDIO_STATE_DIR } = {}) {
     if (!m) continue;
     const q = readJson(path.join(stateDir, 'train', n));
     const e = Array.isArray(q) ? q.find((x) => x?.task === taskId) : null;
-    if (e) return { via: 'train', engine: m[1], branch: e.branch || null, head: e.head || null, by: e.agent || `the ${m[1]} train`, why: `queued for the ${m[1]} train${e.branch ? ` (branch ${e.branch})` : ''}${e.at ? ` since ${String(e.at).slice(0, 16)}` : ''}`, at: e.at || null };
+    if (e && !backWithBuilder(readHolds()[taskId], m[1])) return { via: 'train', engine: m[1], branch: e.branch || null, head: e.head || null, by: e.agent || `the ${m[1]} train`, why: `queued for the ${m[1]} train${e.branch ? ` (branch ${e.branch})` : ''}${e.at ? ` since ${String(e.at).slice(0, 16)}` : ''}`, at: e.at || null };
   }
   let locks = [];
   try { locks = fs.readdirSync(path.join(stateDir, 'locks')); } catch {}

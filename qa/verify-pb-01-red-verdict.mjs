@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * qa/verify-pb-01-red-verdict.mjs — a quarantined test cannot stop a train, start a bisect or revert a lane, in any stage
- * (Edit Mode, Play Mode, graphics, smoke, the land run, the post-land check), and any other failure is still red. The
+ * (Edit Mode, Play Mode, graphics, smoke, the land run, the post-land check), and any other failure is still red; a test
+ * red in two batches with no lane in common counts as flaky, and the fix of a red target rides first and alone. The
  * editor, the land command and the tests are stand-ins; the gate, the train and the post-land tick are the real ones.
  *   node qa/verify-pb-01-red-verdict.mjs [--root <checkout>]      Exit 0 when every check passes.
  */
@@ -19,7 +20,7 @@ process.env.AGENT_EVENTS_FILE = EVENTS;
 // The harness files a fix task through its own checkout's task.mjs: never from a test.
 process.env.STUDIO_ENGINE_TARGET_RED_TASK = 'off';
 const url = (rel) => pathToFileURL(path.join(REPO, rel)).href;
-const imp = (rel) => import(url(rel));
+const imp = (rel, root = REPO) => import(pathToFileURL(path.join(root, rel)).href);
 const { judgeStage } = await imp('harness/red-verdict.mjs');
 const unity = await imp('harness/unity.mjs');
 const tp = await imp('harness/two-phase.mjs');
@@ -199,11 +200,95 @@ function landRun() {
   ok('PB01-LAND-2', 'the same run with one more failure hands the lane back', mixed.out.dropped?.[0]?.task === 'T-1' && mixed.records.includes('fail'), mixed);
 }
 
+// ---------- flaky after two disjoint batches, the fix first, what the land script says ----------
+async function flakyAndFirst() {
+  const { worldKit } = await imp('qa/verify-pb-02-eject.mjs');
+  const kit = worldKit('pb01-train');
+  try {
+    const { judged } = await imp('harness/engine-quarantine.mjs', kit.S);
+    const T1 = 'Game.Tests.Grass.Run';
+    const earlier = (lanes) => judged([T1], [], { root: kit.S, engine: 'unity', train: 'tr-earlier', stage: 'land-land', st: { step: 'land', group: lanes }, run: { text: '' } });
+    const brief = (a, w) => ({ runs: w.said(), landed: a.landed, held: a.held, dropped: a.dropped, raw: a.raw, logs: a.logs?.slice(-10), ev: kit.events(/flaky|blame|retry/).map((e) => `${e.type}: ${e.msg}`.slice(0, 200)) });
+    const grass = (rule) => ({ 'base.txt': 'b\n', 'tests/Grass.cs': `class Grass {} // ${rule}\n` });
+    let w = kit.world({ files: grass('red-whole'), lanes: { 'T-301': { 'a.txt': 'a\n' }, 'T-302': { 'b.txt': 'b\n' } }, cfg: { retryStages: [] } });
+    earlier(['T-291', 'T-292']);
+    let a = kit.train();
+    ok('PB01-FLAKY', 'a test red in two batches with no lane in common is flagged flaky, run once more by name, and nobody is ejected: the batch lands', a.landed?.length === 2 && !a.dropped?.length && !a.held?.length
+      && w.runs().length === 2 && w.runs()[1].named?.join() === T1 && !w.runs()[1].probe && kit.events(/^test\.auto_flaky$/)[0]?.meta.test === T1, brief(a, w));
+    const { rankRed } = await imp('harness/red-rank.mjs', kit.S);
+    const rank = await rankRed({ engine: 'unity', cfg: { redRank: 'on' }, root: kit.S, lanes: [{ task: 'A' }, { task: 'B' }], tests: [T1], ask: () => { throw new Error('asked'); } });
+    ok('PB01-FLAKY-RANK', 'the red ranker is not asked about it, and a common-lane hold for it is due for release', rank.asked === false
+      && (await imp('harness/red-repeat.mjs', kit.S)).holdsToRelease({ holds: [{ task: 'A', test: T1 }], flaky: (await imp('harness/engine-flakes.mjs', kit.S)).flakyIn(kit.S, 'unity', {}) }).length === 1, rank);
+    w = kit.world({ files: grass('red-if: a.on'), lanes: { 'T-301': { 'a.on': 'x\n' }, 'T-302': { 'b.txt': 'b\n' } }, cfg: { retryStages: [] } });
+    earlier(['T-291', 'T-292']);
+    a = kit.train();
+    ok('PB01-FLAKY-OFF', 'the same flag on a test a lane really breaks: red again by name, so the flag goes and that lane is found by runs', a.dropped?.concat(a.held).join() === 'T-301' && a.landed?.join() === 'T-302'
+      && kit.events(/^test\.auto_flaky_off$/).length === 1, brief(a, w));
+    w = kit.world({ files: grass('red-whole'), lanes: { 'T-301': { 'a.txt': 'a\n' }, 'T-302': { 'b.txt': 'b\n' } } });
+    earlier(['T-291', 'T-301']);
+    kit.train();
+    ok('PB01-FLAKY-COMMON', 'a lane in both batches: not flagged', !kit.events(/^test\.auto_flaky$/).length, kit.events(/flaky/));
+
+    kit.board([{ id: 'T-311', doing: true }, { id: 'T-312', doing: true }, { id: 'T-313', doing: true, p: 'P0' }]);
+    const first = { files: { 'base.txt': 'b\n' }, lanes: { 'T-311': { 'a.txt': 'a\n' }, 'T-312': { 'b.txt': 'b\n' }, 'T-313': { 'c.txt': 'c\n' } } };
+    const red = () => write(kit.S, '.studio/engine/unity-target-red.json', JSON.stringify({ reds: [{ key: T1, task: 'T-313', tests: [T1], at: new Date().toISOString(), source: 'blame' }] }));
+    w = kit.world(first);
+    red();
+    a = kit.train();
+    const b = kit.train();
+    ok('PB01-FIRST', 'the target red by itself and its fix queued last: the next batch is the fix alone, the older lanes ride the train after', a.landed?.join() === 'T-313' && w.runs()[0].srcs.join() === 'feat/t-313'
+      && b.landed?.join() === 'T-311,T-312' && kit.events(/\.fix_first$/).length === 1, { a: brief(a, w), b: b.landed });
+    kit.world(first);
+    red();
+    const { mainFix } = await imp('harness/pipelines/train-verify/main-red.mjs', kit.S);
+    const q = kit.read('.studio/train/unity-queue.json');
+    const at = (n) => write(kit.S, '.studio/train/unity-fix-first.json', JSON.stringify({ 'T-313': { head: q[2].head, n, at: 0 } }));
+    at(1);
+    const one = mainFix(kit.S, 'unity', q);
+    at(2);
+    ok('PB01-FIRST-BOUND', 'a fix that did not land twice at one head takes its turn like any lane', one?.task === 'T-313' && mainFix(kit.S, 'unity', q) === null && mainFix(kit.S, 'unity', q, new Map([['T-313', 'held']])) === null, one);
+    await contract(kit);
+  } finally { kit.end(); }
+}
+
+async function contract(kit) {
+  const eq = await imp('harness/engine-quarantine.mjs', kit.S);
+  const { quarantineHonours } = await imp('harness/pipelines/train-verify/contract.mjs');
+  const said = quarantineHonours('[land-contract] honours v1: STUDIO_QUARANTINE\n[land-contract] honours: quarantine=yes stage=edit\r\n[land-contract] v1 honours: quarantine=no stage=play\n');
+  ok('PB01-CONTRACT', 'the script\'s answer is read stage by stage, and a run without one gives none', said?.edit === true && said.play === false && quarantineHonours('[land-contract] honours v1: A, B') === null
+    && quarantineHonours('[land-contract] honours: quarantine=yes').all === true, said);
+  const { quarantineOf } = await imp('harness/gate-extra.mjs');
+  const gate = quarantineOf({ STUDIO_QUARANTINE: Q }, '[quarantine] honoured\n[land-contract] honours: quarantine=no stage=play\n', 'none');
+  ok('PB01-CONTRACT-GATE', 'one stage that says no is not honoured, whatever the run said before', gate.quarantineAck === false && gate.quarantineStages?.play === false, gate);
+  write(kit.S, 'studio/game.json', JSON.stringify({ engines: { unity: { quarantine } } }));
+  fs.rmSync(path.join(kit.S, '.studio/engine/unity-quarantine-ack.json'), { force: true });
+  eq.noteAck(kit.S, 'unity', { status: 'red', quarantineAck: false, quarantineStages: { play: false } }, true);
+  const line = eq.quarantineLines(kit.S, 'unity').join('\n');
+  ok('PB01-CONTRACT-FAIL', 'train status says the contract FAIL with the stage', /Land contract FAIL: .*\(stage play\)/.test(line), line);
+  const env = { PATH: process.env.PATH, HOME: T };
+  const r = await eq.addQuarantine(kit.S, 'unity', { test: NEW, why: 'x', by: 'owner', until: '2h', env });
+  ok('PB01-WARN', 'quarantine add warns when the land script did not honour the last one', r.ok && /WARNING: Land contract FAIL/.test(r.message), r);
+  eq.noteAck(kit.S, 'unity', { status: 'pass', quarantineAck: true }, true);
+  const r2 = await eq.addQuarantine(kit.S, 'unity', { test: `${NEW}2`, why: 'x', by: 'owner', until: '2h', env });
+  ok('PB01-WARN-OFF', 'and does not once it did', r2.ok && !/WARNING/.test(r2.message), r2);
+}
+
+async function janitor() {
+  const { judgeRun } = await imp('harness/red-verdict.mjs');
+  const S = studioOf('records');
+  for (let i = 0; i < 26; i += 1) judgeRun({ root: S, engine: 'unity', train: 'tr-1', stage: `s${i}`, failures: [NEW], emit: () => {} });
+  judgeRun({ root: S, engine: 'unity', train: 'tr-2', stage: 's', failures: [NEW], emit: () => {} });
+  const names = fs.readdirSync(path.join(S, '.studio/records/train-verify'));
+  ok('PB01-RECORDS', 'the newest 20 records of a train are kept, another train\'s stay', names.filter((x) => x.startsWith('tr-1-')).length === 20 && names.includes('tr-2-s.json') && names.includes('tr-1-s25.json'), names);
+}
+
 try {
   stages();
   editorGate();
   await postLand();
   landRun();
+  await janitor();
+  await flakyAndFirst();
   const events = fs.readFileSync(EVENTS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   ok('PB01-EVENT', 'each subtraction is an event quarantine.subtracted with the names and the rule', events.some((e) => e.type === 'quarantine.subtracted'
     && e.meta.quarantined[0].test === Q && e.meta.quarantined[0].rule === 'exact'), events.length);

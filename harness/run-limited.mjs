@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import os from 'node:os';
-import { wholeMs } from './whole-ms.mjs';
+import { wholeMs } from './whole-ms.mjs'; import { startWaits } from './land-waits.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,7 +26,7 @@ const WATCHED = 123;
 const WATCH_MARK = '[land-watch] ended a hung test:';
 
 /** The wrapper's arguments: <ms> [--sample <json>] -- <command>. */
-export const limitedArgs = (ms, command, sample = null, cancel = '', watch = null) => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), ...(cancel ? ['--cancel', cancel] : []), ...(watch ? ['--watch', JSON.stringify(watch)] : []), '--', command];
+export const limitedArgs = (ms, command, sample = null, cancel = '', watch = null, waits = null) => [RUN_LIMITED, String(Math.max(0, Number(ms) || 0)), ...(sample?.file ? ['--sample', JSON.stringify(sample)] : []), ...(cancel ? ['--cancel', cancel] : []), ...(watch ? ['--watch', JSON.stringify(watch)] : []), ...(waits ? ['--waits', JSON.stringify(waits)] : []), '--', command];
 
 /** 3.70 (f): the pid record of train `id`, beside its cancel file (<engine>-cancel.json -> <engine>-pids-<id>.jsonl). */
 export const pidRecordFile = (cancelFile, id) => path.join(path.dirname(cancelFile),
@@ -48,11 +48,11 @@ function notePids(cancelAt, child, at, win) {
   } catch { /* the cancel still has the train's own tree */ }
 }
 
-export function runLimitedSync(command, { timeoutMs, sample = null, watch = null, ...options } = {}) {
+export function runLimitedSync(command, { timeoutMs, sample = null, watch = null, waits = null, ...options } = {}) {
   const cancel = process.env.STUDIO_TRAIN_CANCEL || '';
-  if (!(Number(timeoutMs) > 0) && !sample?.file && !cancel && !watch) return spawnSync(command, { shell: true, ...options, windowsHide: true });
+  if (!(Number(timeoutMs) > 0) && !sample?.file && !cancel && !watch && !waits) return spawnSync(command, { shell: true, ...options, windowsHide: true });
   const { shell, timeout, ...rest } = options;
-  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel, watch), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: wholeMs(timeoutMs + 60000) } : {}), windowsHide: true });
+  const r = spawnSync(process.execPath, limitedArgs(timeoutMs, command, sample, cancel, watch, waits), { ...rest, ...(Number(timeoutMs) > 0 ? { timeout: wholeMs((waits?.hardMs || timeoutMs) + 60000) } : {}), windowsHide: true });
   const hit = (r.status === 124 && (r.stderr == null || String(r.stderr).includes(MARK))) || r.error?.code === 'ETIMEDOUT';
   if (hit) Object.assign(r, { error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }), signal: 'SIGTERM', status: null });
   if (r.status === CANCELLED && cancel) r.cancelled = true;
@@ -82,18 +82,18 @@ function run(argv) {
   try { const i = argv.indexOf('--cancel'); if (i > 0 && i < sep) cancelAt = String(argv[i + 1]).split('|'); } catch { cancelAt = null; }
   let lw = null;
   try { const i = argv.indexOf('--watch'); if (i > 0 && i < sep) lw = JSON.parse(argv[i + 1]); } catch { lw = null; }
-  const t0 = Date.now();
-  const watched = Boolean(sample?.file && Number(sample?.hang?.min) > 0);
+  const wi = argv.indexOf('--waits'); const wt = wi > 0 && wi < sep ? JSON.parse(argv[wi + 1]) : null; // land-waits.mjs landWaitsFor
+  const t0 = Date.now(); const watched = Boolean(wt || (sample?.file && Number(sample?.hang?.min) > 0));
   const spawnedAt = Date.now();
   const child = spawn(command, { shell: true, stdio: watched ? ['inherit', 'pipe', 'pipe'] : 'inherit', detached: !win, windowsHide: true });
   if (cancelAt?.length === 2 && child.pid) notePids(cancelAt, child, spawnedAt, win);
-  let outB = 0; let tail = '';
+  let outB = 0; let tail = ''; const waiter = wt ? startWaits(wt, { t0, pid: child.pid }) : null;
   if (watched) for (const o of [process.stdout, process.stderr]) o.on('error', () => {});
-  if (watched) for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) from.on('data', (d) => { outB += d.length; tail = (tail + d.toString('utf8')).slice(-65536); to.write(d); });
-  const leave = (code) => { try { unwatch(); } catch { /* the daemon drops a gone run's record */ } if (!watched) process.exit(code); setTimeout(() => process.exit(code), 3000); process.stdout.write('', () => process.stderr.write('', () => process.exit(code))); };
+  if (watched) for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) from.on('data', (d) => { outB += d.length; waiter?.onText(d, to === process.stderr ? 'err' : 'out'); tail = (tail + d.toString('utf8')).slice(-65536); to.write(d); });
+  const leave = (code) => { try { waiter?.end(); unwatch(); } catch { /* the daemon drops a gone run's record */ } if (!watched) process.exit(code); setTimeout(() => process.exit(code), 3000); process.stdout.write('', () => process.stderr.write('', () => process.exit(code))); };
   // 2.96 (a): a sampler that cannot load or start leaves the run as it was; one that loads after the run ended never starts.
-  let sampler = null;
-  let ended = false;
+  let sampler = null; let ended = false;
+  const due = (end) => () => { const w = waiter?.more() || 0; if (w) timer = setTimeout(due(end), w); else end(); };
   const endSample = (code, signal, more = {}) => { ended = true; try { sampler?.stop({ code, signal, ...more }); } catch { /* the run's result stands */ } sampler = null; };
   // Ends the command's whole tree, then calls `then`. POSIX: the process group, SIGTERM then SIGKILL after 3 s.
   let ending = false;
@@ -105,7 +105,7 @@ function run(argv) {
     try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
     setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } then(); }, 3000);
   };
-  const timer = ms > 0 ? setTimeout(() => stop(() => { console.error(`${MARK} ${Math.round(ms / 600) / 100} min: the time limit`); leave(124); }), ms) : null;
+  let timer = ms > 0 ? setTimeout(due(() => stop(() => { console.error(`${MARK} ${Math.round(ms / 600) / 100} min: the time limit`); leave(124); })), ms) : null;
   // 3.10 (k): the hang watch rides on the sampler's rows; a hung run is ended by the same stop as a time-out.
   const hungStop = (h) => { if (ending) return; clearTimeout(timer); stop(() => { console.error(`[run-limited] ended a hung run: ${h.why}; dump ${h.dump || 'none'}`); leave(HUNG); }, { signal: 'hung', more: h }); };
   // 3.31 (c): the train's cancel file names the train: end this run's tree (taskkill /T /F of its own child on Windows: no list).
@@ -117,7 +117,7 @@ function run(argv) {
   // W5: the run is also recorded for the daemon (harness/daemon-watchers.mjs), which ends it if this wrapper dies.
   if (lw && child.pid) {
     import('./daemon-watchers.mjs').then((m) => {
-      if (!ending && !fin) unwatch = m.watchLandRun({ lw, pid: child.pid, ms, t0, cancel: cancelAt });
+      if (!ending && !fin) unwatch = m.watchLandRun({ lw, pid: child.pid, ms: wt?.hardMs || ms, t0, cancel: cancelAt });
     }).catch(() => {});
   }
   if (cancelAt?.length === 2 || lw) {

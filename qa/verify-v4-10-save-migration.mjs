@@ -3,7 +3,7 @@
  * qa/verify-v4-10-save-migration.mjs — old saves stay loadable: the golden saves against the sim's C# save classes, read as
  * text, on copies of the shipped template and through the real lane check of the engine train. The migration itself and the
  * recovery from a damaged save are C# (SaveMigrationTests.cs, StudioSaveFileTests.cs): only their text is looked at here.
- * laneKit is also used by the verify scripts of V4-11, V4-12 and V4-13.
+ * laneKit is also used by the verify scripts of V4-11, V4-12 and V4-13, onLf by those of V4-12 and V4-14.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -19,6 +19,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TPL = path.join(ROOT, 'engine', '_unity');
 const read = (f) => fs.readFileSync(f, 'utf8');
 const write = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+
+/** change(text) with LF ends, given back with the ends the file has: a Windows checkout of the template is CRLF. */
+export const onLf = (text, change) => {
+  const out = change(text.replace(/\r\n/g, '\n'));
+  return text.includes('\r\n') ? out.replace(/\r?\n/g, '\r\n') : out;
+};
 
 /** Counts checks and prints one line for each: { ok(id, good, detail), end(name) }. */
 export function checker() {
@@ -38,11 +44,11 @@ export function laneKit(temp, { base = {}, saves = true } = {}) {
   const git = (...a) => {
     const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a],
       { cwd: repo, encoding: 'utf8', windowsHide: true });
-    if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr}`);
+    if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr || r.stdout}`);
     return r.stdout.trim();
   };
   const commit = (files) => {
-    for (const [f, x] of Object.entries(files)) write(path.join(repo, f), typeof x === 'function' ? x(read(path.join(repo, f))) : x);
+    for (const [f, x] of Object.entries(files)) write(path.join(repo, f), typeof x === 'function' ? onLf(read(path.join(repo, f)), x) : x);
     git('add', '-A');
     git('commit', '-qm', 'work');
     return git('rev-parse', 'HEAD');
@@ -79,7 +85,7 @@ function rules(T, ok) {
     n += 1;
     const dir = path.join(T, `p${n}`);
     fs.cpSync(path.join(TPL, 'Assets/Sim'), path.join(dir, 'Assets/Sim'), { recursive: true });
-    for (const [f, x] of Object.entries(change)) write(path.join(dir, f), typeof x === 'function' ? x(read(path.join(dir, f))) : x);
+    for (const [f, x] of Object.entries(change)) write(path.join(dir, f), typeof x === 'function' ? onLf(read(path.join(dir, f)), x) : x);
     return saveRules(dir, { root: ROOT });
   };
   const refused = (r, re) => r.problems.some((p) => re.test(p));

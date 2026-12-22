@@ -121,11 +121,11 @@ export function modelledSaving(plan, seconds = {}) {
 
 /**
  * The read set of one rules part from the rules settings (studio/game.json engines.<x>.rules, or rulesConfig's result):
- * a whole-tree part (the smoke filter, rules.shards.filters, rules.shards.rest) reads its rules.shards.reads patterns, else
- * everything; a mapped part reads its focus.map patterns, its focus.auto paths, focus.shared and the loose files. Paths
- * under rules.focus.ignore are read by no part when rules.shards.ignore is set. An unknown filter reads everything.
+ * a whole-tree part (the smoke filter, rules.shards.filters or .rest) its rules.shards.reads patterns, else everything; a
+ * mapped part its focus.map patterns (a filter with groups, "Cat=$1": those of `files`, the removed ones, that give it), its
+ * focus.auto paths, focus.shared and the loose files; an unknown filter everything (less focus.ignore: shards.ignore).
  */
-export function partReadsOf(rules = {}, filter = '') {
+export function partReadsOf(rules = {}, filter = '', files = []) {
   const f = rules?.focus || {};
   const sh = rules?.shards || {};
   const exclude = sh.ignore ? [...(f.ignore || [])] : [];
@@ -135,7 +135,7 @@ export function partReadsOf(rules = {}, filter = '') {
     const own = sr[filter] || (filter === f.smoke && sr.smoke) || (filter === sh.rest && sr.rest) || null;
     return own ? { include: [].concat(own), exclude, loose: false } : (exclude.length ? { include: [], exclude, loose: false } : null);
   }
-  const inc = (f.map || []).filter((m) => m?.filter === filter).map((m) => m.match);
+  const inc = (f.map || []).flatMap((m) => mapReads(m, filter, files));
   for (const a of [].concat(f.auto || [])) {
     const name = autoName(a, filter);
     if (name) for (const p of a.paths || []) inc.push(`^${esc(String(p).split('{name}').join(name))}`);
@@ -144,6 +144,27 @@ export function partReadsOf(rules = {}, filter = '') {
   for (const s of f.shared || []) inc.push(`^${esc(String(s))}`);
   return { include: inc, exclude, loose: true };
 }
+
+const GROUPS = /\$([1-9])/g;
+const NO_FILE = '(?!)';
+/** The filter a map entry gives a file, '' for none (engine-rules.mjs mapFilterOf's rule: a group it names is a plain name). */
+function filterOf(m, file) {
+  const g = typeof m?.filter === 'string' ? patternOf(m.match)?.exec(file) : null;
+  if (!g || [...m.filter.matchAll(GROUPS)].some(([, k]) => !/^[A-Za-z0-9._-]*$/.test(g[Number(k)] ?? ''))) return '';
+  return m.filter.replace(GROUPS, (_, k) => g[Number(k)] ?? '');
+}
+/** Of `files`, those a map entry gives to some part, as patterns: they are no loose files. */
+export const mappedOf = (map, files = []) => files.filter((f) => (map || []).some((m) => filterOf(m, f))).map((f) => `^${esc(f)}$`);
+
+/** The patterns of one map entry for a part's filter: [] when the entry never gives it. */
+function mapReads(m, filter, files) {
+  if (typeof m?.filter !== 'string') return [];
+  if (!/\$[1-9]/.test(m.filter)) return m.filter === filter ? [m.match] : [];
+  if (!givesFilter(m, filter)) return [];
+  const own = patternOf(m.match) ? files.filter((f) => filterOf(m, f) === filter) : files;
+  return own.length ? own.map((f) => `^${esc(f)}$`) : [NO_FILE];
+}
+const givesFilter = (m, filter) => new RegExp(`^${m.filter.split(/\$[1-9]/).map(esc).join('[A-Za-z0-9._-]*')}$`).test(filter);
 
 /**
  * The read set of one Play Mode part, for the files the removed lanes changed. focus: engine-rules.mjs playFocusConfig's
@@ -155,8 +176,7 @@ export function playReadsOf({ focus, filter = '', files = [], filtersOf = () => 
   if (!focus || !filter) return null;
   const none = [...(focus.ignore || []), ...(focus.skip || [])];
   if (filter === focus.smoke) return { include: [], exclude: none, loose: false };
-  const gives = (m) => new RegExp(`^${m.filter.split(/\$[1-9]/).map(esc).join('[A-Za-z0-9._-]*')}$`).test(filter);
-  if (!(focus.map || []).some(gives)) return null;
+  if (!(focus.map || []).some((m) => givesFilter(m, filter))) return null;
   const include = files.filter((f) => filtersOf(f).includes(filter)).map((f) => `^${esc(f)}$`);
   return { include, exclude: [...none, ...(focus.view || [])], loose: true };
 }

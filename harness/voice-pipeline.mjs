@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
 import { flagValueOf, positionalOf } from './helpers.mjs';
-import { recordVoice } from './pipelines/audio/voice/ledger.mjs';
+import { recordVoice } from './pipelines/audio/voice/manifest-row.mjs';
 import { makeVoice } from './pipelines/audio/voice/make.mjs';
 import { voicePlaces } from './pipelines/audio/voice/script.mjs';
 import { checkVoice, voiceText } from './pipelines/audio/voice/stage.mjs';

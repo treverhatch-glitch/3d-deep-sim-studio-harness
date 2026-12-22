@@ -110,7 +110,8 @@ Re-tune when one of these moves, and not before:
 
 **Ceilings.** The harness derives them from the machine scan, and `studio/game.json` `hardware.<key>` replaces a figure:
 `maxConcurrentSubagents` (builders at once, 1 to 32), `maxParallelUnityGates` (1 or 2), `maxDotnetWorkers` (1 to 64) and
-`recommendedQualityPreset`. Two engine gates are derived from about 24 GB of RAM and 4 physical cores.
+`recommendedQualityPreset`. The derived number of builders binds only when the studio configures an engine; without one,
+live RAM and disk limit them, and a figure you set always binds. Two engine gates are derived from about 24 GB of RAM and 4 physical cores.
 
 **Disk floors** (GB; `0` turns one off). `disk.hardFloorGb` (10): under it no session and no heavy job starts.
 `disk.minFreeGb` (else `STUDIO_DISK_MIN_FREE_GB`, else the larger of 20 GB and 5% of the disk): under it no engine

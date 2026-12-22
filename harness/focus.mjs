@@ -38,10 +38,11 @@ import { regressionHowTo } from './regression-howto.mjs';
 import { visionCard, visionSection } from './vision-card.mjs';
 import { taskType } from './done-check.mjs';
 import { readHolds, laneList } from './task-hold.mjs';
-import { itemsOf, openItems, progress, briefItems } from './task-checklist.mjs';
+import { itemsOf, openItems, progress, briefItems, splitBrief } from './task-checklist.mjs';
 import { toFollow, followLines, followQuoted } from './ask.mjs';
 import { readTextLf } from './helpers.mjs';
 import { identityFor, firstSteps } from './role-assembly.mjs';
+import { evidenceFor, recordEvidenceArm } from './focus-evidence.mjs';
 
 const read = (rel) => readTextLf(path.join(REPO_ROOT, rel));
 const part = (text, label) => (text?.match(new RegExp(`\\*\\*${label}\\.?\\*\\*\\s*([\\s\\S]*?)(?=\\n\\*\\*[A-Z][^*]*\\*\\*|$)`)) || [, ''])[1].trim();
@@ -183,7 +184,9 @@ export function buildFocus(taskId, agent = null, opts = {}) {
   const follow = safe(() => toFollow({ role: task.role, task: taskId })) || [];
   const ranges = namedRanges([task.title, added?.meta?.scope, (added?.meta?.paths || []).join(','), added?.meta?.lane, lane]);
   const compact = who.arm === 'compact';
-  return { arm: who.arm, identityLabel: who.label, items: safe(() => itemsOf(taskId)) || [], follow, ranges, vision, task, check, skill, size, causedBy, anchors, handoff: readTaskHandoff(taskId), tricks: readAttached(taskId)?.tricks || [], tricksBy: readAttached(taskId)?.preapproved?.approvedBy || null, mine, others, offLimits, lessons: compact ? lessons.filter((l) => l.hits >= 2).slice(0, 1) : lessons, gates, red, meetingNotes, agent, prepared, historyWords, identity, roleRefusals, roleLessons, voice, verdictNotes: safe(() => notesForBrief({ id: task.id, title: task.title, role: task.role })), godotFailures: safe(() => godotFailuresForBrief()), inbox: safe(() => inboxForBrief(task.id)) || null, conductor: safe(() => conductorForBrief(task.id)) || null };
+  const about = { ...added?.meta, id: taskId, title: task.title, lane: lane || added?.meta?.lane };
+  const evidence = evidenceFor({ task: about, handoff: readTaskHandoff(taskId), namedFiles });
+  return { arm: who.arm, evidence, identityLabel: who.label, items: safe(() => itemsOf(taskId)) || [], follow, ranges, vision, task, check, skill, size, causedBy, anchors, handoff: readTaskHandoff(taskId), tricks: readAttached(taskId)?.tricks || [], tricksBy: readAttached(taskId)?.preapproved?.approvedBy || null, mine, others, offLimits, lessons: compact ? lessons.filter((l) => l.hits >= 2).slice(0, 1) : lessons, gates, red, meetingNotes, agent, prepared, historyWords, identity, roleRefusals, roleLessons, voice, verdictNotes: safe(() => notesForBrief({ id: task.id, title: task.title, role: task.role })), godotFailures: safe(() => godotFailuresForBrief()), inbox: safe(() => inboxForBrief(task.id)) || null, conductor: safe(() => conductorForBrief(task.id)) || null };
 }
 
 export function renderVoice(v) {
@@ -201,7 +204,7 @@ export function renderFocus(f) {
   const handoff = f.handoff ? withoutFacts(f.handoff).replace(/^# .*\n+/, '').replace(/^Newest last.*\n/m, '').trim() : '';
   const told = untrustedBlock([
     { label: `Hand-back facts from the newest hand-back${facts?.heading ? ` (${facts.heading})` : ''}, written by the harness from git and the gate logs`, text: facts ? facts.block.split('\n').slice(1, -1).join('\n') : '' },
-    { label: `Task title (${f.task.id})`, text: f.task.title },
+    { label: `Task title (${f.task.id})`, text: f.task.title }, safe(() => splitBrief(f.task.id)),
     { label: `Checklist (${progress(f.items || [])}): the first open items`, text: briefItems(f.task.id, f.items || []).join('\n') },
     { label: 'Answered asks whose follow-up is not filed yet (studio/asks/)', text: f.follow?.length ? followQuoted(f.follow) : '' },
     // 2.29.2: the carry-forward is the newest notes, at most 3k characters (test #4: hand-offs had a median of 21k).
@@ -223,6 +226,7 @@ export function renderFocus(f) {
   if (f.follow?.length) L.push('', '## Must do first: answered asks', 'Their questions and answers are in the marked block below.', ...followLines(f.follow));
   if (f.ranges?.length) L.push('', '## Read only these lines', 'This task names the parts of the files it needs. Read only these lines (your Read tool\'s offset and limit, or `sed -n \'<from>,<to>p\' <file>`); never read a whole file to find them.', ...f.ranges.map((r) => `- \`${r.file}\` lines ${r.from}-${r.to}: offset ${r.from}, limit ${r.to - r.from + 1}`));
   if (told) L.push('', '## What this task is, and what others left on it', told.trimEnd());
+  if (f.evidence) L.push('', f.evidence); // the code and the red this task starts from (harness/focus-evidence.mjs)
   // 2.85 (f): the designer's vision for this task (the signed Bible's pillar, never list, feel and phase goal), between
   // what the task is and what done means, so the builder sees it before working (harness/vision-card.mjs).
   if (f.vision?.card) L.push('', ...visionSection(f.vision.card, f.task.id, { reviewed: f.vision.reviewed }));
@@ -273,6 +277,7 @@ export function writeFocus(taskId, agent = null) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${taskId}.md`);
   fs.writeFileSync(file, md);
+  recordEvidenceArm({ task: taskId, role: f.task.role, agent, md });
   return { file: path.relative(REPO_ROOT, file).split(path.sep).join('/'), md };
 }
 

@@ -98,6 +98,9 @@ export const CONTRACT = Object.freeze([
     'result is kept and the run resumes at the next group.'),
   row('run.playParallel', 8,
     'is true when the machine has the room for the two halves of Play (headless and with a graphics device) at once.'),
+  row('run.playParts', 8,
+    'lists the parts of a Play Mode run that is longer than outputs.playPartMin (20 minutes): start the test process once a ' +
+    'part, in order. { run: [class] } runs those classes; the last, { without: [class] }, runs the rest of the selection.'),
   row('run.lockstep', 5,
     'gives the fixed tick (tickHz), the seed and the dev speed of a lockstep run: tests wait in game time, never real time.'),
   row('run.playTier', null,

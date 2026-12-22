@@ -20,7 +20,7 @@ import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { postAsk } from './ask-post.mjs'; import { wholeGameWatch, readyBuilders } from './track-guess.mjs'; import { unansweredAsks, blockingAsksLine } from './ask-escalate.mjs';
 import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
 import { landings } from './landings.mjs';
-import { trialPause } from './upgrade-trial.mjs';
+import { trialPause } from './upgrade-trial.mjs'; import { builderWindow } from './pipelines/lane-hardware/land-builder.mjs';
 import { depCleanStatus } from './dep-cleanup.mjs';
 import { askRankedSlice, planGuard, guardSignals } from './line-producer-extra.mjs';
 
@@ -704,7 +704,7 @@ export async function lineProducerPass({ now = Date.now(), dryRun = false, env =
     const acting = !dryRun && mode === 'on';
     // Engine trains, then the room an engine land needs (before the plan: its builder-target step-down is part of it).
     let engines = [];
-    try { engines = await enginePass({ now, env, dryRun: !acting, rig: f.rig, deps }); } catch (e) { engines = [{ error: e.message }]; }
+    try { engines = await enginePass({ now, env, dryRun: !acting, line: f, deps }); } catch (e) { engines = [{ error: e.message }]; }
     // An engine push (npm run mode -- engine-push): that engine's porters first, the machine's priority for its lands.
     let enginePush = null;
     try { const pm = await import('./mode.mjs'); const ep = pm.enginePushOf(pm.readMode(), now); enginePush = ep ? { engine: ep.engine, until: ep.until || null, by: ep.by || null } : null; } catch { enginePush = null; }
@@ -1087,7 +1087,7 @@ export function engineBatchWait(f) {
 }
 
 /** One look at every engine train: [{ engine, queued, running, expectedMin, floorGb, start, why, started? }]. Starts those whose window is open (unless dryRun or report mode). deps: rig, rigBudget, machine, root, startTrain(engine, { tag }) -> { pid }. */
-export async function enginePass({ now = Date.now(), env = process.env, dryRun = false, rig = null, deps = {} } = {}) {
+export async function enginePass({ now = Date.now(), env = process.env, dryRun = false, line = null, rig = line?.rig, deps = {} } = {}) {
   const et = await import('./engine-tracks.mjs');
   const ut = await import('./unity-train.mjs');
   const { mainRoot } = await import('./worktree.mjs');
@@ -1196,7 +1196,7 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
     const cg = autoOn && t.trainAuto && w.start ? th.cancelGap(root, t.name, t.cfg, now) : null;
     if (cg) { w.start = false; w.wait = true; w.why = th.cancelGapWhy(cg); }
     // The batch window applies only to this automatic start (a person's `task train --engine <x>` starts at once).
-    const br = engineBatchRules(t.cfg, env);
+    const br = engineBatchRules(t.cfg, env); builderWindow(w, { root, engine: t.name, f: line, now });
     let batchWaiting = false;
     if (w.start && br.min > 1 && br.waitMin > 0) {
       const queuedTasks = new Set(q.map((e) => e.task));

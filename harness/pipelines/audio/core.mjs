@@ -13,6 +13,7 @@ import { inLaneCopy, laneDiff } from '../../worktree.mjs';
 import { recordGateRefusal } from '../../handback-facts.mjs';
 import { auditCaptures, audioGateText, changedSoundFiles, checkFiles, isSoundFile } from '../../audio-gate.mjs';
 import { definePipeline, runPipelineSync, waivePipelineSync } from '../run.mjs';
+import { outputsStage } from '../outputs.mjs';
 import { checkVoice, voiceText } from './voice/stage.mjs';
 
 const said = (f, list) => list.map((x) => `${x.check} ${f.file}: ${x.why}`);
@@ -54,6 +55,7 @@ const pipeline = definePipeline({ domain: 'audio', collect: true, stages: [
   { id: 'gate', applies: heard, run: gate },
   { id: 'capture', applies: captured,
     run: ({ res: { captures: k } }) => ({ ok: k.status === 'pass', why: k.problems.join('; ') || k.why, data: k }) },
+  outputsStage('audio', { needs: ['gate', 'capture'], pathsOf: (c) => (heard(c) === true ? c.list : []) }),
 ] });
 
 /**

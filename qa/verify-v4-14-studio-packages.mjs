@@ -17,6 +17,7 @@ import { findShared } from '../harness/pipelines/asset/library.mjs';
 import { MODULES, buildPackage, installPackage, packageProblems, renderPackage } from '../harness/studio-packages.mjs';
 import { analyzeAsmGraph } from '../harness/unity-modularity.mjs';
 import { mediaStudio, png } from './pipeline-probes/asset.mjs';
+import { onLf } from './verify-v4-10-save-migration.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-v414-'));
@@ -94,9 +95,9 @@ function closure() {
   const s = studio('closure');
   const f = 'engine/_unity/Assets/Game/Day1Plumbing/UiScaleGuard.cs';
   const text = fs.readFileSync(s.at(f), 'utf8');
-  s.write(f, text.replace('void Awake()\n        {', 'void Awake()\n        {\n            GameDriver driver = null;'));
+  s.write(f, onLf(text, (t) => t.replace('void Awake()\n        {', 'void Awake()\n        {\n            GameDriver driver = null;')));
   const r = buildPackage({ root: s.root });
-  s.write(f, text.replace('void Awake()\n        {', 'void Awake()\n        {\n            // GameDriver\n'));
+  s.write(f, onLf(text, (t) => t.replace('void Awake()\n        {', 'void Awake()\n        {\n            // GameDriver\n')));
   const said = buildPackage({ root: s.root });
   ok('V414-12: a module that uses a type of the game is not packaged (it could not compile); the name in a comment is nothing', !r.ok && /UiScaleGuard uses GameDriver/.test(r.why) && said.ok, { r, said });
   const own = studio('named', { studioPackages: { id: 'com.acme-games.base', modules: ['UiScaleGuard', 'StudioMasterMixer'] } });

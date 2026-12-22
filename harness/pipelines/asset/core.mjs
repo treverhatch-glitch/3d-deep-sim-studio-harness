@@ -19,6 +19,7 @@ import { readStyleLock } from '../../storyboard.mjs';
 import { readJson, writeJson } from '../../fsafe.mjs';
 import { flagOf } from '../../helpers.mjs';
 import { definePipeline, runPipeline, waivePipelineSync } from '../run.mjs';
+import { outputsStage } from '../outputs.mjs';
 import { classBudgets } from './budgets.mjs';
 import { catalogOfChange } from './catalog.mjs';
 import { evidenceOf } from './evidence.mjs';
@@ -120,6 +121,7 @@ const pipeline = definePipeline({ domain: 'asset', collect: true, stages: [
   { id: 'class-budgets', applies: some, run: checkBudgets },
   { id: 'gate', applies: some, run: checkGate },
   { id: 'evidence', applies: some, run: checkEvidence },
+  outputsStage('asset', { needs: ['intake', 'class-budgets', 'gate', 'evidence'], pathsOf: (c) => (some(c) === true ? shipped(c) : []) }),
   { id: 'catalog', run: checkCatalog,
     applies: (c) => {
       c.catalog = catalogOfChange(c);

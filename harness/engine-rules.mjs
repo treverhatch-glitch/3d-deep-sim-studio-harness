@@ -25,17 +25,17 @@ import { PLAY_FILTER_SAFE } from './engine-steps.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { quarantineFilterOf, withQuarantine, namesInForce, staleGreen, judged as qJudged } from './engine-quarantine.mjs';
 import { gateRunners, redBeforeTimeout, cancelledEnv } from './truth-qw.mjs';
-import { keptAnswers, keptFromSay, keptLine } from './rules-kept.mjs';
+import { keptAnswers, keptFromSay, keptLine, provedNow } from './rules-kept.mjs';
 import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET, partEndLine, withInfraRetry } from './rules-parts.mjs';
-import { laneConfig } from './pipelines/lane-hardware/lifecycle.mjs';
+import { afterRun, laneConfig, partCommand } from './test-split.mjs'; import { engineKey } from './pipelines/result-cache.mjs';
 import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf, doorV2, wholeMs } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isTestFile } from './train-tail.mjs';
 import { acquireHeavy, quietHolding } from './heavy.mjs';
-import { recordTimes, partLines, filterMinutes, relOk } from './rules-times.mjs';
+import { recordTimes, partLines, filterMinutes, relOk, timesConfig } from './rules-times.mjs';
 import { slowStart, slowLines } from './rules-slow.mjs';
 import { runLimit, timedOutActive, partsJob, finishRun, timeoutAlert } from './rules-finish.mjs';
 import { retryHung, hangLines } from './hang.mjs';
@@ -409,7 +409,7 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   const inf = withInfraRetry(infraConfig(o.infra, [raw, f?.test]), cfg.infraRetry);
   const qfx = quarantineFilterOf(o.quarantineFilter);
   focusBad.push(...bu.errors, ...inf.errors, ...qfx.errors);
-  const extra = { limits: o.limits, timedOutTtlMin: o.timedOutTtlMin !== undefined && Number(o.timedOutTtlMin) >= 0 ? Number(o.timedOutTtlMin) : 60, landGate, env: vars, keyEnv, quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
+  const extra = { limits: o.limits, timedOutTtlMin: o.timedOutTtlMin !== undefined && Number(o.timedOutTtlMin) >= 0 ? Number(o.timedOutTtlMin) : 60, landGate, env: vars, keyEnv: { ...keyEnv, ...engineKey({ root, engine, repo, ref, cfg }) }, timesFile: timesConfig(root, engine), quarantineFilter: qfx.qf, quarantineTrustNames: cfg.quarantineTrustNames === true, inputsIgnore: relList(o.inputsIgnore).filter((x) => !/[*?[\]{}!]/.test(x)), written: { root, engine, keep: o.inputsWritten === 'keep' }, build: bu.build, infra: inf.infra, lfs: o.lfs === true, paths: relList(o.paths), ignore, focus: focus?.map.length || focus?.auto ? focus : null, ...(focusBad.length ? { focusBad } : {}), share: (Array.isArray(o.share) ? o.share : []).map((x) => String(x ?? '').trim()).filter(Boolean), maxLanes, first, blame: bl.blame, timeoutPatterns: cfg.timeoutPatterns, timeoutRetry: cfg.timeoutRetry !== false, timeoutSet, timeoutFrom, ahead: o.ahead === true, ...(o.peak !== undefined ? { peakIgnored: true } : {}), ...(sd.shards ? { shards: sd.shards } : {}), ...(pn.pins ? { pins: pn.pins } : {}), ...(bn.byName ? { byName: bn.byName } : {}), ...(rt.ratchets.length ? { ratchets: rt.ratchets } : {}) };
   const test = typeof r === 'string' ? r.trim() : typeof o.test === 'string' ? o.test.trim() : '';
   if (test) return { command: withSdk(test), inputs, timeoutMin, source: `studio/game.json engines.${engine}.rules`, ...extra };
   const d = DEFAULTS[engine];
@@ -1393,7 +1393,7 @@ export function shardsRun({ engine = 'unity', repo, sha, cfg, from = [], extraFr
   for (const p of list) {
     const key = shardKey(ctx, sha, p, print);
     const hit = useCache ? keptPart(root, engine, key, log) : null;
-    if (hit && !(fresh && hit.tree !== tree)) {
+    if (hit && (provedNow(hit, cfg) || !(fresh && hit.tree !== tree))) {
       info.kept += 1; keptHits.push(hit);
       if (hit.tree !== tree) info.keptOther += 1;
       log(`[engine-rules] ${engine}: rules shard ${p.filter} pass kept for ${short(sha)} (${hit.tree !== tree ? 'a green of what it reads, from another tree' : 'this tree'}): not run again`);
@@ -1810,7 +1810,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
       tc = (c) => afterBuild(cfg.build, c);
     }
     const tcB = tc;
-    tc = (c, f = '') => withQuarantine(tcB(c), f, cfg.quarantineFilter, qx);
+    tc = (c, f = '') => withQuarantine(partCommand(tcB(c), f, cfg.timesFile), f, cfg.quarantineFilter, qx);
     if (qx.length) log(`[engine-rules] ${engine}: ${qx.length} quarantined test(s) left out of the rules check (rules.quarantineFilter): ${qx.slice(0, 3).join(', ')}`);
     // rules.focus.split: one command per group. 2.85: how many run at once is decided by free RAM (harness/rules-parts.mjs): at least
     // one, more only while free RAM - the floor holds another splitGb, never over rules.focus.splitMax (unset: sized to the machine).
@@ -1918,7 +1918,7 @@ export function runRulesAt({ engine = 'unity', repo, sha, cfg, from = [], extraF
     return { ...r9, timedOut: true, timeoutMin: tmo.min, timeoutSet: tmo.set };
   }
   if (r9.status === 'pass' && !r9.cached && readCache(root, engine).raise?.[s.mode]) writeCache(root, engine, (j) => { delete j.raise[s.mode]; });
-  return r9;
+  return afterRun(root, engine, r9);
 }
 
 /**
@@ -2224,7 +2224,7 @@ function gateRun({ engine = 'unity', repo, tip, lanes, chain, cfg, from = [], ex
     batchSha = whole.head;
     let r = at(whole.head);
     // 3.30: ownership first (onRed, the train's): lanes that own every failing test leave before any retry or narrowing.
-    const own = r.status === 'red' && !r.build && !batchOnly && set.length > 1 && r.failures?.length && onRed ? onRed({ tests: r.failures, lanes: set }) : null;
+    const own = r.status === 'red' && !r.build && !batchOnly && set.length > 1 && r.failures?.length && onRed ? onRed({ tests: r.failures, lanes: set, text: r.tail }) : null;
     if (own?.hold?.length) {
       res.owned.push(...set.filter((l) => own.hold.includes(l.task)).map((lane) => ({ lane, tests: r.failures.slice(0, 40) })));
       set = set.filter((l) => !own.hold.includes(l.task));

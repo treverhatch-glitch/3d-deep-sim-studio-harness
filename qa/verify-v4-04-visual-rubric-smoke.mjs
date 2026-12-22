@@ -113,7 +113,7 @@ async function rubric() {
  * The stand-in is started as `node player.mjs` on every system. putPlayer's Windows launcher (Game.exe) starts node as its
  * child: a player stopped at its time limit would leave that child running in the temp folder, which then cannot go.
  */
-const direct = { spawnSync: (exe, args, opts) => spawnSync(process.execPath, [path.join(path.dirname(exe), 'player.mjs'), ...args], opts) };
+const direct = { spawnSync: (exe, args, opts) => spawnSync(process.execPath, [path.join(path.dirname(exe), 'player.mjs'), ...args], { ...opts, windowsHide: true }) };
 /** putPlayer's build. Its launcher is not used here, so a Windows without the compiler for it is no reason to stop. */
 function build(dir, how, info) {
   try { return putPlayer(ROOT, dir, how, info); } catch (err) {

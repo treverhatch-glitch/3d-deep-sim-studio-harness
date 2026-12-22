@@ -127,10 +127,10 @@ const FAMILY = [['audio-vo', /^(?:audio|voice|music|sfx|sound)/i],
   ['art-vfx', /^(?:art|material|model|texture|vfx|rendering|shader|sprite|animation)/i], [JOIN, /^(?:scenes|prefabs)/i]];
 /** A new asset folder joins the system it is named after, else its asset family. */
 function growFolders(next, project) {
-  const list = (rel) => {
+  const list = project.folders || ((rel) => {
     const d = path.join(project.dir, rel);
     return fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
-  };
+  });
   const owned = (f) => next.lanes.some((l) => l.assetFolders.includes(f));
   for (const top of list('Assets')) {
     const family = FAMILY.find(([, re]) => re.test(top))?.[0];
@@ -151,7 +151,7 @@ export function growLanes(doc, project) {
   if (!next.lanes.some((l) => l.laneId === JOIN) || !next.lanes.some((l) => l.laneId === CORE)) return { doc: next,
     notes: [`${LANES_REL} has no ${CORE} or ${JOIN} lane: it is not grown`] };
   growEdges(next, growAssemblies(next, project, notes), notes);
-  if (project.dir) growFolders(next, project);
+  if (project.dir || project.folders) growFolders(next, project);
   return { doc: next, notes };
 }
 

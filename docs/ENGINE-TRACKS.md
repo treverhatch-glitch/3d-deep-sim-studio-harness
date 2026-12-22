@@ -168,7 +168,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
     task on the same engine track with its own lane and branch, its items as its own checklist. Use it when a second
     porter should work while the unit's slice waits for a train. The parent starts no new session, its queued slice still
     lands, and it closes by itself when its last part closes (event `task.split`; the parent's done line says "its parts
-    landed"). Parts that change the same files clash at the queue door like any two lanes.
+    landed"). Parts that change the same files clash at the queue door like any two lanes. `split <ID> --plan <file.json> --by <name>` makes parts that cannot: each with its own folders, an interface they share, and an integrator that starts last (harness/split-plan.mjs; `studio/game.json` `split.maxParts` 6, `split.requireIntegrator` true). Before a part exists one T4 request holds the plan against the code (harness/plan-check.mjs; `split.check` `auto`, or `off`): a blocker on a real line stops it, the changed plan is checked once more and then made with what is still open on the integrator's checklist. No model to ask never stops a split.
   - 3.00: every part (from `task split`, or a planner's `task add --split-of <parent>`) takes the parent's priority,
     track and lane unless its command sets them (the lane narrowed to the parent's entries the part's title names). A
     `--split-of` part is listed on its parent, so the parent starts no session; when its last part and its planner task
@@ -666,7 +666,8 @@ the lane lands. A command that cannot start or times out defers the lane. `preLa
 check's result is kept per check, command and lane commit (`.studio/engine/lane-checks.json`), so a lane that waits for a
 second train is not checked twice. A bad regex or a check without `run` is named in the train log and left out; the rest
 still run. Run them by hand on a task's committed work: `npm run engine -- lane-check [--engine <x>] --task <ID>` (exit 1 on a
-required red). With no `laneChecks`, nothing changes.
+required red). With no `laneChecks` the harness's own lane checks still run at the same place (for Unity: the
+`unity-validation` pipeline, `harness/pipelines/unity-validation/core.mjs`); they need no key.
 
 ```json
 "laneChecks": [
@@ -1006,10 +1007,16 @@ npm run engine -- quarantine lift --test <name> --by <who> [--engine x]
   script copies the snippets in [docs/examples/land-quarantine.md](examples/land-quarantine.md).
 - **How a red is judged.** A quarantined test's failure is never counted against a lane: it is left out of the failing
   tests that blame narrows on. A run red **only** on quarantined tests did not land (the land script's exit decides
-  landing; the harness never lands a tree the script refused). It counts as no lane's fault only when the studio sets
-  `engines.<x>.quarantineTrustNames: true` (it trusts that the names a red run printed are all its failures): then the
-  lanes stay queued and nobody is blamed. Without it such a red is judged by every name it gave, as before 3.20, because
-  a failure the harness could not read may hide behind them. The honest fix is a land script that honours the list.
+  landing; the harness never lands a tree the script refused). It is no lane's fault when the names are known to be all
+  its failures: the run printed as many failed tests as it named (`dotnet test`, NUnit). Then the lanes stay queued and
+  nobody is blamed. A run that printed no count is judged by every name it gave, because a failure the harness could not
+  read may hide behind them; `engines.<x>.quarantineTrustNames: true` trusts its names all the same. The honest fix is a
+  land script that honours the list.
+- **Stage by stage.** A land script says for each stage whether it leaves the names out:
+  `[land-contract] honours: quarantine=yes stage=edit`, `[land-contract] honours: quarantine=no stage=play` (no `stage`:
+  every stage of the run). A `no` is a land-contract FAIL: `train status` names the stage, one
+  `engine.quarantine.not_honoured` event goes to the Producer, and `quarantine add` warns until a run honours the list.
+  The names of that stage are judged by the harness as above.
 - **Lifting.** An entry is lifted at the start of a train when `until` passes, when it is older than
   `engines.<x>.quarantineMaxDays` (default 7; `until` is capped there when added), or when its `task` is done; one
   `engine.quarantine.lifted` event each, and `train status` says "Out of quarantine" for a day. At most
@@ -1034,8 +1041,8 @@ no filter (the whole run, a shard without one) gets `whole` appended with `{term
 records the names it left out (`excluded`): it stays valid when a name is added later, and is stale once one of its names
 is lifted (that tree, part or shard runs again; the log says "its kept green was earned with <test> left out by the
 quarantine, now lifted"). The rules check judges a red as the land run does: a quarantined name is never counted against
-a lane, and a red only on quarantined names counts green only with `quarantineTrustNames`. `STUDIO_QUARANTINE*` still
-goes to the land script.
+a lane, and a red only on quarantined names counts green when the run counted no other failure (or with
+`quarantineTrustNames`). `STUDIO_QUARANTINE*` still goes to the land script.
 
 ## Dispatch, restarts, post-land and memory (the 2026-12 quick wins)
 

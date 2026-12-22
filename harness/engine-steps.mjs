@@ -54,13 +54,27 @@ const LANDS = new Set(['land', 'retry', 'known-red', 'without', 'apart', 'bisect
 /** The by-name run of the target alone on the tests no lane is tied to (3.20 targetCheck). */
 const checkProbe = (F) => ({ step: 'probe', group: [], tests: F, run: 'name', lands: false, check: true });
 
+/** One by-name run of the whole batch on its own tree, before a lane is ejected: green, the red was the tests' order. */
+const batchAlone = (group, F) => ({ step: 'retry', group, tests: F, known: false, alone: true, n: 1, run: 'name', lands: true });
+const neverAlone = (main, results) => !main.hung && !results.some((x) => x.alone || x.named);
+/** Can the red be the tests' order? A failing test had another before it in the red run, and the run is no storm. */
+const orderMatters = (main) => !main?.r?.storm && Object.values(main?.r?.failureFacts || {}).some((f) => f.prev);
+const orderRed = (results) => results.some((x) => x.alone && x.byName && x.status === 'pass');
+/** The owner to run alone next (ran: the runs so far): each in turn until one is red, then only one that owns a test no red owner owns. */
+function nextOwner({ F, owners, lanes, cap, ran }) {
+  const red = ran.filter((x) => x.status === 'red').map((x) => x.group[0]);
+  const of = (f) => owners[f] || [];
+  const left = ownVerdict({ tests: F, owners, lanes, cap }).leave.filter((t) => !ran.some((x) => x.group[0] === t));
+  return { red, next: left.find((t) => !red.length || F.some((f) => of(f).includes(t) && !red.some((x) => of(f).includes(x)))) };
+}
+
 /**
  * The next step of a round: { step, group?, run, lands, ... }. Order: 3.30 owners ('hold': ownVerdict's leave, or a person's
  * `hold`, leave: 'own'), retries (timeout-only first; 3.31: no whole-batch one past retryMaxFailures tests not runnable by
  * name), the target alone, the suspect, the prefix search, a culprit alone. byNameOk: narrowing by name. 3.20 targetCheck:
  * tests no branch is tied to run by name on the target first; red there: 'stop' waits, 'past' (pastOk) quarantines them.
  */
-export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP, guilty = false, targetFirst = false } = {}) {
+export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsRed = undefined, owners = undefined, hold = null, flaky = () => false, flakyRetries = 2, stageRetry = false, targetRed = [], knownRed = false, bisectMax = 3, namesOk = (n) => Boolean(retryNames(n)), byNameOk = false, pair = false, targetCheck = false, targetRedMode = 'stop', pastOk = false, timeoutRetry = () => false, retryMaxFailures = 5, ownCap = OWN_CAP, guilty = false, targetFirst = false, aloneCheck = false } = {}) {
   const C = { run: 'complete', lands: true };
   if (!results.length) return { step: 'land', group: lanes.slice(), ...C };
   const landed = new Set(results.filter((x) => x.status === 'pass' && LANDS.has(x.kind) && !x.byName).flatMap((x) => x.group || []));
@@ -114,8 +128,8 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   // The narrowing steps: by name (land nothing) when the red names its tests and the land script honours STUDIO_LAND_PROBE.
   const byName = byNameOk && main.status === 'red' && !main.compileOnly && F.length > 0 && namesOk(F);
   const N = byName ? { run: 'name', lands: false, tests: F, byName: true } : C;
-  const w = of('without')[0];
-  const a = of('apart')[0];
+  if (orderRed(results)) return { step: 'next-round', rule: 'order', tests: F, rounds: [left] }; const w = of('without')[0];
+  const a = of('apart')[0]; const unproved = aloneCheck && byName && neverAlone(main, results);
   const suspectHolds = ties?.suspect && ties.sp?.rule !== 'ranker' && left.includes(ties.suspect) && !(w && w.status !== 'pass');
   if (targetCheck && !of('probe').length && !of('bisect').length && main.status === 'red' && !main.compileOnly && F.length && namesOk(F)) {
     if (!targetFirst && left.length > 1 && ties === undefined) return { step: 'ties', red: main };
@@ -124,15 +138,14 @@ export function nextStep({ lanes = [], results = [], ties = undefined, ownTestsR
   // 3.41 (b) guilty: each owner (at most bisectMax) runs the failing tests by name alone on the target; the first red one is held.
   const al = of('owner-alone');
   if (guilty && byName && owners && !hold?.length && ownTestsRed === 'hold') {
-    const hit = al.find((x) => x.status === 'red');
-    if (hit) return { step: 'own', lanes: hit.group.slice(), tests: F, decided: false, proof: 'alone', rounds: [left.filter((t) => !hit.group.includes(t))] };
-    const c = ownVerdict({ tests: F, owners, lanes: left, cap: ownCap }).leave.find((t) => !al.some((x) => x.group[0] === t));
-    if (c && al.length < bisectMax) return { step: 'owner-alone', group: [c], ...N };
+    const { red, next } = nextOwner({ F, owners, lanes: left, cap: ownCap, ran: al });
+    if (next && al.length < bisectMax) return { step: 'owner-alone', group: [next], ...N };
+    if (red.length) return { step: 'own', lanes: red, tests: F, decided: false, proof: 'alone', rounds: [left.filter((t) => !red.includes(t))] };
   }
-  if (w?.status === 'pass') return ties?.sp?.rule === 'ranker' ? rankedStep({ w, of, left, F, N, byName, guilty }) : { step: 'handback', lanes: [w.suspect], cause: 'evidence', red: main, rounds: byName ? [left.filter((t) => t !== w.suspect)] : [] };
+  if (unproved && w?.status === 'pass' && w.byName) return batchAlone(left, F); if (w?.status === 'pass') return ties?.sp?.rule === 'ranker' ? rankedStep({ w, of, left, F, N, byName, guilty }) : { step: 'handback', lanes: [w.suspect], cause: 'evidence', red: main, rounds: byName ? [left.filter((t) => t !== w.suspect)] : [] };
   if (a?.status === 'pass' && !byName) return { step: 'next-round', rounds: [a.tied || []] };
   const bis = of('bisect');
-  if (left.length === 1 && !bis.length && !of('confirm').length) return { step: 'handback', lanes: left, cause: 'red', red: main, rounds: [], proof: 'alone' };
+  if (unproved && left.length === 1 && !bis.length && !of('confirm').length) return batchAlone(left, F); if (left.length === 1 && !bis.length && !of('confirm').length) return { step: 'handback', lanes: left, cause: 'red', red: main, rounds: [], proof: 'alone' };
   const apartGreen = byName && a?.status === 'pass';
   if (!bis.length && !apartGreen) {
     if (ties === undefined) return { step: 'ties', red: main };
@@ -225,7 +238,7 @@ export function stepInput({
       && !(past && results.some((x) => x.kind === 'probe' && x.check && x.status === 'red')),
     targetRed: live.targetRed || state.targetRed || [], knownRed: live.knownRed ?? Number(cfg.knownRedHours) > 0,
     ...(live.bisectMax !== undefined ? { bisectMax: live.bisectMax } : {}), byNameOk, pair: Boolean(live.pair),
-    targetCheck: (live.targetCheck ?? !targetChecked) && !ownerProof, targetFirst,
+    targetCheck: (live.targetCheck ?? !targetChecked) && !ownerProof, targetFirst, aloneCheck: byNameOk && orderMatters(main),
     targetRedMode: past ? 'past' : 'stop', pastOk: live.pastOk ?? past,
     ...(live.timeoutRetry ? { timeoutRetry: live.timeoutRetry } : {}),
     ...(cfg.retryMaxFailures !== undefined ? { retryMaxFailures: cfg.retryMaxFailures } : {}),

@@ -511,7 +511,7 @@ export async function supervise(opts, state, now = Date.now()) {
   // A short planning session (producer, director, line-producer) doesn't take a builder slot: it is left out of the count the pace's
   // cap is held against. It still obeys its own per-role cap and the RAM limit, which counts every session.
   let room = builderRoom(ramCap.cap, live);
-  const ramAll = (await sessionCapNow(configured + 16)).cap;
+  const ramAll = (await sessionCapNow(configured + 16, true)).cap;
   let ramRoom = ramAll - live.length;
   room = Math.min(room, ramRoom);
   // The plan's budget is high: only the API pool's builders start (their names, up to the pool's size).
@@ -893,7 +893,7 @@ export async function linePlanNow(now, { plan: planIn = null, models = null } = 
 }
 
 /** The session cap by RAM, { cap, why }; the configured cap when anything fails. */
-async function sessionCapNow(configured) {
+async function sessionCapNow(configured, all = false) {
   try {
     const hb = await import('./heavy-budget.mjs');
     const h = await import('./heavy.mjs');
@@ -901,7 +901,7 @@ async function sessionCapNow(configured) {
     // 3.41 (c) STUDIO_RIG_LIVE: what a running Play Mode land run still grows by counts too (heavy-jobs.mjs playGrowGb).
     const landGrowGb = hb.rigLive() ? (await import('./heavy-jobs.mjs')).playGrowGb(root) : 0;
     const cap = hb.sessionCap({ configured, profile: hb.machineProfile(root), holders: h.heavyHolders(root), root: REPO_ROOT, heavyRoot: root, landGrowGb });
-    return await headroomCap(cap);
+    return await headroomCap(await besideLand(cap, configured, root), all);
   } catch { return { cap: configured, why: '' }; }
 }
 
@@ -911,7 +911,7 @@ export { ramCheck } from './ram.mjs';
 import { ramCheck } from './ram.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { flagOf, num, parseUntil as parseWhen } from './helpers.mjs';
-import { gatedTool, launchGate, headroomCap, housekeepingPasses } from './supervisor-extra.mjs';
+import { besideLand, gatedTool, launchGate, headroomCap, housekeepingPasses } from './supervisor-extra.mjs';
 
 /** Says so once per pass, as an event at most every 15 minutes while it stays low. */
 function ramNote(ram, now) {

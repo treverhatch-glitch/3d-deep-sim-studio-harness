@@ -14,15 +14,17 @@ rules: [AGENTS.md, studio/bible/BIBLE.md, studio/PLAN.md]
 You plan where work lands in the player's progression (phase, layer, unlock point) and in the
 development schedule (which milestone, what it pushes back), and you split large features into parts.
 
-## Splitting a large feature for an engine track
+## Splitting a large feature
 
-A parts split already inherits track, lane and priority from the parent (`task add --split-of <parent>`); do not restate them. Make the
-parts good:
+Write a plan file, then `npm run task -- split <ID> --plan <file.json> --by <you>`. It refuses, and makes nothing, when parts that can run together share a path.
 
-1. Order the parts. Each lands something a person can see in the game, or a test can show.
-2. Each part names its track, its lane (real engine folders, not "all") and `after` (the part it needs).
-3. No part is larger than one session. If you cannot say what it changes in two sentences, split it again.
-4. The first part proves the riskiest piece (the thing most likely to not work), before the safe parts.
-5. Each part says what "done" shows on screen, in plain words ("a plane taxis to the gate"), not "code added".
-6. Parts that touch the same folders go one after the other, never side by side.
+```json
+{ "interface": "names, shapes, files the parts agree on",
+  "parts": [{ "title": "", "scope": ["Real/Folder"], "after": [1], "done": "", "wiring": ["shared/file: change"] }],
+  "integrator": { "scope": ["shared"] } }
+```
 
+1. Shared files go to the integrator: it starts last and proves the whole.
+2. Part 1 proves the riskiest piece. Each part fits one session.
+3. `done` says what is seen or tested ("a plane taxis to the gate"), not "code added".
+4. `scope` stays inside the parent's lane; same folders means `after`.

@@ -4,14 +4,17 @@
  *    npm run map              write .studio/MAP.md and .studio/MAP.json (a script: no model, no tokens)
  *    npm run map -- --check   exit 1 when the map is older than the code it describes
  *    npm run map -- find <name> [--harness]   where a function, constant or key is, its arguments and line range
- * The game's code by default; --harness adds the harness. For each code file: the first line of its header comment,
- * size, exports, and which lane and agent hold it. The launcher refreshes the map before an agent starts, when code
- * changed; it is studio state (.studio/), never committed.
+ * The game's code by default, with the engine project studio/game.json names (read only); --harness adds the harness.
+ * For each code file: the first line of its header comment, size, exports, and which lane and agent hold it. The
+ * launcher refreshes the map before an agent starts, when code changed; it is studio state (.studio/), never committed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
+import { REPO_ROOT, STUDIO_STATE_DIR, boardRoot } from './event.mjs';
+import { readJson } from './fsafe.mjs';
+import { slash } from './helpers.mjs';
+import { codeFiles, indexFile } from './codeindex.mjs';
 
 export const MAP_MD = path.join(STUDIO_STATE_DIR, 'MAP.md');
 export const MAP_JSON = path.join(STUDIO_STATE_DIR, 'MAP.json');
@@ -100,26 +103,65 @@ export function mapStale() {
   return files.some((f) => fs.statSync(path.join(REPO_ROOT, f)).mtimeMs > at + 1000);
 }
 
+/** The engine projects studio/game.json names (engines.<name>.cwd or .folder) that are there: absolute folders. */
+export function engineProjects(root = boardRoot()) {
+  const engines = Object.values(readJson(path.join(root, 'studio', 'game.json'), {})?.engines || {});
+  const dirs = engines.flatMap((e) => [e?.cwd, e?.folder]).filter((d) => typeof d === 'string' && d.trim());
+  return [...new Set(dirs.map((d) => path.resolve(root, d)))].filter((d) => fs.existsSync(d));
+}
+
+/** The code files a lookup reads: [{ file (as shown), full }]. The harness's own templates come last. */
+export function lookupFiles({ harness = false } = {}) {
+  const roots = harness ? ROOTS : ROOTS.filter((r) => !['harness', 'qa', 'scripts', 'tools'].includes(r));
+  const seen = new Map();
+  const add = (full) => { if (!seen.has(full)) seen.set(full, slash(path.relative(REPO_ROOT, full))); };
+  for (const f of codeFiles(REPO_ROOT, roots)) add(path.join(REPO_ROOT, f));
+  for (const d of engineProjects()) {
+    const holdsUs = !path.relative(d, REPO_ROOT).startsWith('..') && !path.isAbsolute(path.relative(d, REPO_ROOT));
+    if (!holdsUs) for (const f of codeFiles(d, [''])) add(path.join(d, f));
+  }
+  return [...seen].map(([full, file]) => ({ file, full, template: /^(?:cartridges|engine)\/_/.test(file) }))
+    .sort((a, b) => Number(a.template) - Number(b.template));
+}
+
 /**
- * Where a name is: functions (with arguments and line range), top-level constants, and keys of top-level
- * object literals (TUNING.ghostLungeRange). Case-insensitive; an exact name sorts first.
+ * Where a name is: functions (with arguments and line range), types and top-level constants, and keys of top-level
+ * object literals (TUNING.ghostLungeRange). Case-insensitive; an exact name sorts first; a query with a dot also
+ * matches Type.Member. A file that has the word but can't be followed is a last row of kind 'unread', with why.
  */
 export async function findName(query, { harness = false } = {}) {
-  const { indexFile, codeFiles } = await import('./codeindex.mjs');
   const q = String(query || '').toLowerCase();
-  const roots = harness ? ROOTS : ROOTS.filter((r) => !['harness', 'qa', 'scripts', 'tools'].includes(r));
+  const word = q.split('.').pop();
+  const dotted = word !== q;
+  const is = (name, owner) => (dotted && owner ? `${owner}.${name}` : name).toLowerCase().includes(q);
+  const exact = (name, owner) => name.toLowerCase() === q || (dotted && Boolean(owner) && `.${owner}.${name}`.toLowerCase().endsWith(`.${q}`));
   const hits = [];
-  for (const f of codeFiles(REPO_ROOT, roots)) {
-    const text = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
-    if (!text.toLowerCase().includes(q)) continue;
-    const ix = indexFile(f, text);
-    for (const fn of ix.functions) if (fn.name.toLowerCase().includes(q)) hits.push({ file: f, ...fn, exact: fn.name.toLowerCase() === q });
+  const unread = [];
+  for (const { file, full, template } of lookupFiles({ harness })) {
+    const text = fs.readFileSync(full, 'utf8');
+    if (!text.toLowerCase().includes(word)) continue;
+    const ix = indexFile(file, text);
+    if (ix.problem) unread.push({ file, kind: 'unread', name: q, start: ix.problem.line, end: ix.problem.line, why: ix.problem.what });
+    const hit = (row, name, owner) => { if (is(name, owner)) hits.push({ file, template, ...row, exact: exact(name, owner) }); };
+    for (const fn of ix.functions) hit(fn, fn.name, fn.in);
     for (const n of ix.names) {
-      if (n.name.toLowerCase().includes(q)) hits.push({ file: f, ...n, keys: n.keys ? n.keys.length : undefined, exact: n.name.toLowerCase() === q });
-      for (const k of n.keys || []) if (k.name.toLowerCase().includes(q)) hits.push({ file: f, kind: 'key', name: `${n.name}.${k.name}`, start: k.line, end: k.line, exact: k.name.toLowerCase() === q });
+      hit({ ...n, keys: n.keys ? n.keys.length : undefined }, n.name, n.in);
+      for (const k of n.keys || []) hit({ kind: 'key', name: `${n.name}.${k.name}`, start: k.line, end: k.line }, k.name, n.name);
     }
   }
-  return hits.sort((a, b) => Number(b.exact) - Number(a.exact) || a.file.localeCompare(b.file) || a.start - b.start).slice(0, 40);
+  const order = (a, b) => Number(b.exact) - Number(a.exact) || Number(a.template) - Number(b.template)
+    || a.file.localeCompare(b.file) || a.start - b.start;
+  return [...hits.sort(order).slice(0, 40), ...unread.slice(0, 10)];
+}
+
+/** One hit as `map -- find` prints it. */
+function hitLine(h) {
+  const at = `${h.file}:${h.start}${h.end !== h.start ? `-${h.end}` : ''}  `;
+  const name = h.in ? `${h.in}.${h.name}` : h.name;
+  if (h.kind === 'unread') return `${at}NOT LISTED: this file has the word, and it can't be followed here (${h.why}): search it`;
+  if (h.kind === 'function') return `${at}${name}(${h.params})  ${h.lines} lines`;
+  if (h.kind === 'key') return `${at}${name}  (a key)`;
+  return `${at}${h.kind} ${name}${h.keys ? `  {${h.keys} keys}` : ''}${h.sig && !h.keys && /field|property|event|const/.test(h.kind) ? `  ${h.sig}` : ''}`;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
@@ -138,7 +180,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(1);
     }
     if (!hits.length) console.log(`Nothing named like "${q}" in the game's code${process.argv.includes('--harness') ? ' or the harness' : ' (--harness looks in the harness too)'}.`);
-    for (const h of hits) console.log(`${h.file}:${h.start}${h.end !== h.start ? `-${h.end}` : ''}  ${h.kind === 'function' ? `${h.name}(${h.params})  ${h.lines} lines` : h.kind === 'key' ? `${h.name}  (a key)` : `${h.kind} ${h.name}${h.keys ? `  {${h.keys} keys}` : ''}`}`);
+    for (const h of hits) console.log(hitLine(h));
     process.exit(0);
   }
   if (process.argv.includes('--check')) {

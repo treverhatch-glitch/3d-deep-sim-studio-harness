@@ -182,7 +182,7 @@ export async function commFacts({ root = REPO_ROOT, env = process.env, now = Dat
   try { f.stuck = deps.stuck !== undefined ? deps.stuck : await (await import('./producer-refill.mjs')).stuckCounts(); } catch { f.stuck = null; }
   Object.assign(f, (await import('./status-truth.mjs')).truthFacts(readLineStatus(root, now), f));
   // 3.30 (z): the builders-held line (supervisor.json ramHeld) and the running named jobs, each only when there is one.
-  try { const h = await import('./heavy.mjs'); const hr = await h.heavyRoot(); f.heldLines = deps.heldLines || [(await import('./heavy-jobs.mjs')).namedJobsLine(hr, h.heavyHolders(hr), now), sup?.ramHeld?.line].filter(Boolean); } catch { f.heldLines = []; }
+  try { const h = await import('./heavy.mjs'); const hr = await h.heavyRoot(); f.heldLines = deps.heldLines || [(await import('./heavy-jobs.mjs')).namedJobsLine(hr, h.heavyHolders(hr), now), sup?.ramHeld?.line, ...(await import('./land-waits.mjs')).landWaitSaid(root, now)].filter(Boolean); } catch { f.heldLines = []; }
   f.stopFiles = [];
   const stopJson = readJson(path.join(root, '.studio', 'STOP.json'), null) || (fs.existsSync(path.join(root, '.studio', 'STOP.json')) ? { by: 'unknown' } : null);
   if (stopJson) f.stopFiles.push({ key: 'studio', text: `the studio is stopped${stopJson.by ? ` by ${short(stopJson.by, 40)}` : ''}${stopJson.reason ? `: ${short(stopJson.reason, 100)}` : ''} (no new tasks start)` });

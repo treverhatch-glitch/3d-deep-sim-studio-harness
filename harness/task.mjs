@@ -26,7 +26,7 @@ import { writeFocus, visionFor } from './focus.mjs';
 import { visionFixIds, visionFirst, mayFileVisionFix, parentIsVisionFix } from './vision-fix.mjs';
 import { PLAYER_TYPES } from './vision-card.mjs';
 import { inferLaneAtAdd, laneOf, trackOf, laneRequired, holdReason, queuedHeldWhy, setHold, readHolds, laneList, gameFolders, updateHolds, holdRefusal, parkRank, unparkRefusal, laneRefusal, laneEntries, proposalState, inAnyTrain, stackLine, plannerSplits } from './task-hold.mjs';
-import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine } from './task-checklist.mjs';
+import { itemsOf, openItems, progress, itemLines, readItemsFile, changeChecklist, landingKeepsOpen, finalNote, splitGroups, adviseSplit, splitLine, idleLine, splitPlanCli } from './task-checklist.mjs';
 import { stopIfOverBudget, overBudget as overBudgetOf } from './task-budget.mjs';
 import { applyRescue, rescueOf, closeRescuesFor } from './rescue.mjs';
 import { savePatch } from './wip.mjs';
@@ -40,7 +40,7 @@ import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers
 import { inferLaneFromText, engineLaneFromText, checkLane } from './lane-infer.mjs';
 import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
 import { laneConfigBefore } from './config-proposal.mjs';
-import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-lane.mjs';
+import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-lane.mjs'; import { holdIds, queueOf, startedAgain } from './held-lanes.mjs';
 import { recordTrust } from './gate-trust.mjs';
 import { isEngineChurn, engineGates, relatedTestsOn } from './game-gates.mjs';
 import { isMechanic, originOf, devSays } from './intent.mjs';
@@ -547,7 +547,7 @@ export function startTask(taskId, agent = null, { model = null, force = false, d
         q.inProgress.unshift(target);
       }
       writeNextQueue(q);
-      moved = true;
+      moved = true; startedAgain(mainRoot(), taskId, agent);
     });
   } catch (err) {
     if (!lockRes.reused) { try { release(`task:${taskId}`, agent); } catch { /* the watcher frees it (claim on a waiting task) */ } }
@@ -2506,7 +2506,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       const tid = flags._[2];
       const by = typeof flags.by === 'string' ? flags.by : whoAmI(flags) || process.env.STUDIO_LOCK_OWNER || 'human';
       if (!tid) { console.error('Usage: npm run task -- train dequeue <TASK_ID> [--engine <name>] [--by <name>]'); process.exit(1); }
-      const eng = typeof flags.engine === 'string' ? flags.engine : flags.unity ? 'unity' : null;
+      const eng = typeof flags.engine === 'string' ? flags.engine : flags.unity ? 'unity' : queueOf(mainRoot(), tid);
       const ut = eng ? await import('./unity-train.mjs') : null;
       const queue = eng ? ut.readUnityQueue(mainRoot(), eng) : tr.readQueue(mainRoot());
       const entry = queue.find((e) => e.task === tid);
@@ -2602,7 +2602,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     }
     if (arg1 === 'ladder') process.exit(await (await import('./post-land-ladder.mjs')).ladderCli(mainRoot(), flags));
     if (arg1 === 'decide') {
-      const r = await (await import('./train-hold.mjs')).decideTrain(mainRoot(), { train: flags._[2], hold: String(typeof flags.hold === 'string' ? flags.hold : '').split(','), restart: Boolean(flags.restart), by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
+      const r = await (await import('./train-hold.mjs')).decideTrain(mainRoot(), { train: flags._[2], hold: holdIds(process.argv), handBack: (t, a, note) => pauseTask(t, a, note, { force: true, handBackCause: 'own-tests' }), restart: Boolean(flags.restart), by: typeof flags.by === 'string' ? flags.by : '', why: typeof flags.why === 'string' ? flags.why : '', engine: typeof flags.engine === 'string' ? flags.engine : 'unity' });
       (r.ok ? console.log : console.error)(r.message); process.exit(r.ok ? 0 : 1);
     }
     if (arg1 === 'cancel' && (typeof flags.engine === 'string' || flags.unity)) {
@@ -2720,11 +2720,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log(r.message);
     process.exit(0);
   }
-  if (cmd === 'split') {
-    const by = typeof flags.by === 'string' ? flags.by.trim() : '';
+  if (cmd === 'split') { const by = typeof flags.by === 'string' ? flags.by.trim() : '';
+    if (flags.plan) process.exit(await splitPlanCli(arg1, flags, { addTask, dropTask, splitChild, withBoard, parseNextQueue }));
     const every = Number(flags.every);
     const t = [...q.inProgress, ...q.backlog].find((x) => x.id === arg1);
-    if (!t || !by || !Number.isInteger(every) || every < 1) { console.error(`${arg1 && !t ? `${arg1} is not an open task. ` : ''}Usage: npm run task -- split <TASK_ID> --every <n> --by <name>   (a child task for every n open checklist items)`); process.exit(2); }
+    if (!t || !by || !Number.isInteger(every) || every < 1) { console.error(`${arg1 && !t ? `${arg1} is not an open task. ` : ''}Usage: npm run task -- split <TASK_ID> --every <n> | --plan <file.json> --by <name>   (a child task for every n open checklist items, or the parts of a plan)`); process.exit(2); }
     const groups = splitGroups(itemsOf(arg1), every);
     if (!groups.length) { console.error(`${arg1} has no open checklist items to split (npm run task -- checklist ${arg1} add "<item>" first). Nothing was changed.`); process.exit(1); }
     const made = [];

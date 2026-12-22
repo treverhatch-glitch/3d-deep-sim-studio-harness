@@ -9,6 +9,7 @@ import { settleRulesOwed } from './rules-skip.mjs';
 import { fullRulesRun } from './engine-rules.mjs';
 import { compileKeyFor, compileReuse, compileReuseOf, noteCompileKey, skipCompileHint } from './compile-reuse.mjs';
 import { signal as emitSignal } from './signals.mjs';
+import { playPartsHint } from './test-split.mjs';
 import { culpritFacts } from './culprit-facts.mjs';
 import { preVerifyLane } from './pre-verify.mjs';
 import { autoPlaySelection } from './play-auto.mjs';
@@ -55,7 +56,7 @@ export const playVia = (dir, call) => call((o) => playPick({ ...o, dir }));
 export function costHints(px, play = null, built = null) {
   const { s } = px;
   const h = {};
-  try { Object.assign(h, tierRunHint(play, s.cfg)); } catch (e) {
+  try { Object.assign(h, tierRunHint(play, s.cfg), playPartsHint({ root: px.root, engine: px.engine, play, cfg: s.cfg })); } catch (e) {
     process.stderr.write(`[train-extra] no tier hint: ${e?.message || e}\n`);
   }
   if (built?.tree && compileReuseOf(s.cfg).on) Object.assign(h, skipHintOf(px, built));

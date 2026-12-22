@@ -4,12 +4,13 @@
  * (harness/pipelines/lane-hardware/core.mjs).
  *   hardwareProfile({ root, env })  ->  { probedAt, host, derivedEnvelope, coreAllocations, missing, set }
  *   saveHardwareProfile({ root })   the same with the disk's kind, in .studio/hardware-profile.json
- *   agentCap, agentRoom, dotnetCap  the ceilings as the schedulers ask for them: { max, why }, max null = not known
+ *   agentCap, agentRoom, dotnetCap  the ceilings as the schedulers ask for them: { max, why }, max null = no ceiling
  * derivedEnvelope has exactly the keys of ENVELOPE_KEYS. studio/game.json hardware.<key> replaces a derived figure
  * (harness/config-schemas/hardware.mjs). A figure the scan does not have counts as the smallest machine.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { configuredEngines } from './engine-tracks.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { machineProfile, mainGpu } from './heavy-budget.mjs';
@@ -89,12 +90,26 @@ export function hardwareProfile({ root = REPO_ROOT, env = process.env, machine }
   return { probedAt: p?.at || null, host, derivedEnvelope, coreAllocations: coreAllocations(host, derivedEnvelope), missing, set };
 }
 
-/** One ceiling: { max, why }. With the machine scan off a derived figure says nothing, so max is null unless the owner set it. */
+/** No engine configured. An unreadable studio/game.json counts as one: it does not lift a ceiling. */
+function engineless(root) {
+  const file = path.join(root, 'studio', 'game.json');
+  return configuredEngines({ root }).length === 0 && (!fs.existsSync(file) || readJson(file, null) !== null);
+}
+
+/**
+ * One ceiling: { max, why }. The owner's figure always binds. With the machine scan off a derived figure says nothing: null.
+ * The derived number of builders is for lanes that carry an engine editor (RULE.osGb, RULE.subagentGb), so with no engine
+ * configured it is null as well: the live RAM and disk guards hold the builders.
+ */
 function capOf(key, { root = REPO_ROOT, env = process.env, machine } = {}) {
   const p = hardwareProfile({ root, env, machine });
   const max = p.derivedEnvelope[key];
   if (p.set.includes(key)) return { max, why: `studio/game.json hardware.${key} is ${max}` };
   if (machine === undefined && scanOff(env)) return { max: null, why: 'the machine scan is off' };
+  if (key === 'maxConcurrentSubagents' && engineless(root)) {
+    const why = `no engine is configured, so only live RAM and disk limit the builders; studio/game.json hardware.${key} sets a ceiling`;
+    return { max: null, why };
+  }
   const unknown = p.missing.filter((k) => k !== 'gpu');
   const not = unknown.length ? ` (not known: ${unknown.join(', ')})` : '';
   return { max, why: `${max} for this machine${not}; studio/game.json hardware.${key} sets it` };

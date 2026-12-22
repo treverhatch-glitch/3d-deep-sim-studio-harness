@@ -9,7 +9,7 @@ import { saveState, remember, alert } from './two-phase-state.mjs';
 import { headOf, revertCommit, landBusy, moveTarget } from './two-phase-git.mjs';
 import { pinsOf, revertTarget, tasksOf, unitLabel, laneRecordsOf } from './bisect-units.mjs';
 import { ladderStep, verdictOfHold } from './post-land-ladder.mjs';
-import { signal as realSignal } from './signals.mjs';
+import { signal as realSignal } from './signals.mjs'; import { conflictEnd } from './red-verdict.mjs';
 
 const red3 = (tests) => tests.slice(0, 3).join(', ') || 'deferred stages';
 // The revert's own holds: the check's verdict (a pinned red) is already counted where the red was pinned.
@@ -246,7 +246,7 @@ async function revertUnit({ root, engine, repo, target, st, tp, lanes, k, tests,
   const { rc, withIt } = planRevert({ repo, tip, lanes, k, lane, tests });
   const after = withIt.length ? [] : lanes.slice(k + 1);
   const c = { root, engine, repo, target, st, tp, lanes, k, tests, id, log, deps, refPrefix, env, cfg, lane, tip, withIt, after };
-  if (rc.conflict || rc.error) {
+  if (rc.conflict || rc.error) { const end = await conflictEnd(c, rc); if (end) return end;
     const why = `${lane.task} is the first red lane after the landing (red: ${tests.slice(0, 3).join(', ') || 'the deferred stages'}), `
       + `but ${rc.why || rc.error}; a person reverts it by hand`;
     return { go: false, message: holdTrains(root, engine, st, { kind: 'revert-failed', task: lane.task, tip, why }, NO_LADDER) };

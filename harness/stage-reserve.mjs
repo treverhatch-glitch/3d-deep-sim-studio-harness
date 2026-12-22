@@ -5,7 +5,8 @@
  * the full land figure the caller holds today; a narrowing step reserves its measured part size. Only a lock marked
  * with reserveStage lowers the reserve (a stage name alone keeps the full figure). The stage_reserve_gb
  * signal is written once per train and stage change. engines.<x>.reserve.perStage false: the full figure for the whole
- * train. guardLaunch: the launch gate's check that a new agent fits beside the running stage (machine-headroom.mjs).
+ * train. guardLaunch: the launch gate's check that a new agent fits beside the running stage (machine-headroom.mjs); what the
+ * stage has to keep free for it: pipelines/lane-hardware/land-builder.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,9 @@ import { scanOff } from './machine.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { JOB_KINDS, sessionRamGb } from './heavy-budget.mjs';
 import { trainRam } from './train-ram.mjs';
+import { pidAlive, recordAlive } from './proc-identity.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
+import { landReserve } from './pipelines/lane-hardware/land-builder.mjs';
 
 export const RESERVE = Object.freeze({
   factor: 1.15, minSamples: 5, narrowGb: 4, rulesGb: null,
@@ -157,10 +160,14 @@ export function landStageNow(root, { fullGb = defaultFullGb, env = process.env, 
 }
 
 const NOT_BUILDER = /^(qa|qa-.*|.*playtester|.*reviewer)$/i;
+/** A session recorded as running whose launcher and agent process are both gone. */
+const gone = (who) => who?.status === 'running' && Boolean(who.supervisor || who.pid) && !recordAlive(who)
+  && !(who.pid && pidAlive(who.pid, who.identity?.pid));
 
 /**
  * Task locks held by builders now: task:* locks in force, less those whose owner's session record names a planning, QA
- * or review role, or says the session ended. An owner with no record counts. Null (unknown): the locks could not be read.
+ * or review role, says the session ended, or names processes that are gone. An owner with no record, or a record with no
+ * pid, counts. Null (unknown): the locks could not be read.
  */
 export function activeBuildersCount(root, now = Date.now()) {
   const dir = path.join(root, '.studio', 'locks');
@@ -182,7 +189,7 @@ export function activeBuildersCount(root, now = Date.now()) {
     const who = readJson(path.join(root, '.studio', 'agents', `${lock.owner}.json`), null);
     const role = String(who?.role || '');
     const over = who?.status && who.status !== 'running' && !(Date.parse(lock.claimedAt || '') > Date.parse(who.endedAt || ''));
-    if (over || PLANNING_ROLES.has(role) || NOT_BUILDER.test(role)) continue;
+    if (over || gone(who) || PLANNING_ROLES.has(role) || NOT_BUILDER.test(role)) continue;
     count += 1;
   }
   return count;
@@ -222,16 +229,18 @@ export function guardLaunch(opts = {}) {
 const launchState = {};
 /**
  * The start gate's form of guardLaunch: null (no guard) when no land run is live, with no live memory read
- * (STUDIO_MACHINE_SCAN=off or a stand-in machine) or with studio/game.json dispatch.headroomGuard false.
+ * (STUDIO_MACHINE_SCAN=off or a stand-in machine) or with studio/game.json dispatch.headroomGuard false. The stage's
+ * reserve is what land-builder.mjs says a session of this size has to leave free, not the land's whole figure.
  */
 export function launchGuardNow({ root = REPO_ROOT, env = process.env, deps = {}, activeBuilders = null } = {}) {
   if (scanOff(env) || (env.STUDIO_TEST_MACHINE && !env.STUDIO_TEST_LIVE_MEM)) return null;
   if (readJson(path.join(root, 'studio', 'game.json'), null)?.dispatch?.headroomGuard === false) return null;
   const stage = (deps.stageNow || landStageNow)(root, { env });
   if (!stage) return null;
-  const headroom = (deps.headroom || machineHeadroom)({ fresh: true });
+  const headroom = (deps.headroom || machineHeadroom)({ env, fresh: true });
   const cfg = deps.cfg || engineCfg(root, stage.engine || 'unity');
   const active = Number.isInteger(activeBuilders) ? activeBuilders : stage.fullRun ? activeBuildersCount(root) : null;
   const sessionGb = sessionRamGb({ env, root });
-  return guardLaunch({ headroom, stage, sessionGb, state: launchState, deps, activeBuilders: active, cfg });
+  const at = landReserve({ root, stage, sessionGb, ...(deps.need ? { needNow: deps.need } : {}) });
+  return guardLaunch({ headroom, stage: at, sessionGb, state: launchState, deps, activeBuilders: active, cfg });
 }

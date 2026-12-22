@@ -1,5 +1,5 @@
 /**
- * harness/pipelines/audio/voice/ledger.mjs — a made voice file in the asset ledger (studio/assets/manifest.json), so the
+ * harness/pipelines/audio/voice/manifest-row.mjs — a made voice file in the asset ledger (studio/assets/manifest.json), so the
  * asset record and its stamps know it: its sha256, the provider and voice that made it, and the terms the script gives.
  */
 import { emitEvent } from '../../../event.mjs';

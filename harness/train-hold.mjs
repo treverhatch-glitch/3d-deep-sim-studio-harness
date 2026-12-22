@@ -16,7 +16,7 @@ import { emitEvent } from './event.mjs';
 import { readJson, writeJson, sleepMs, withFileLock } from './fsafe.mjs';
 import { hhmmUtc, parseUntil as parseWhen, stormGuardOn } from './helpers.mjs';
 import { signal as emitSignal } from './signals.mjs';
-import { cancelFact } from './train-cancel-note.mjs';
+import { cancelFact } from './train-cancel-note.mjs'; import { handBackHeld } from './held-lanes.mjs';
 
 const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
 export const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
@@ -267,7 +267,7 @@ export function waitDecision(root, engine, train, minutes, tests = [], lanes = [
 }
 
 /** `train decide`: { ok, message }. In the window the train takes it; after it, this does the work (hold, and with --restart the cancel and a new train). */
-export async function decideTrain(root, { train, hold = [], restart = false, by = '', why = '', engine = 'unity', env = process.env } = {}) {
+export async function decideTrain(root, { train, hold = [], restart = false, by = '', why = '', engine = 'unity', env = process.env, handBack = null } = {}) {
   const who = String(by || '').trim().slice(0, 60);
   const reason = String(why || '').trim().slice(0, 300);
   const ids = [...new Set(hold.map((x) => String(x).trim()).filter(Boolean))];
@@ -302,7 +302,7 @@ export async function decideTrain(root, { train, hold = [], restart = false, by 
     if (!may.ok) return { ok: false, message: `Not decided: --restart ends the train, and ${may.why}` };
   }
   const heads = new Map((ut.readUnityQueue(root, engine) || []).map((e) => [e.task, e.head]));
-  for (const t of ids) ut.holdOwnLane(root, engine, t, { why: `held by ${who}'s decision (train decide): ${reason}`, head: heads.get(t) || null, train, decided: who });
+  for (const t of ids) ut.holdOwnLane(root, engine, t, { why: `held by ${who}'s decision (train decide): ${reason}`, head: heads.get(t) || null, train, decided: who }); await handBackHeld(root, engine, ids.filter((t) => restart || !inRun.includes(t)), { train, by: who, why: reason, handBack });
   await log(`hold ${ids.join(', ')}${restart ? '; restart' : ''}; applied at once (window closed)`);
   const held = `${ids.join(', ')} held off trains and marked to land alone${ids.some((t) => !inRun.includes(t)) && run ? ` (${ids.filter((t) => !inRun.includes(t)).join(', ')} queued, not in train ${train})` : ''}`;
   const after = 'the window had closed, so nothing waited for the answer';

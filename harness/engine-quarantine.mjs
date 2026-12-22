@@ -17,21 +17,22 @@ import { emitEvent } from './event.mjs';
 import { readJson, writeJson, withFileLock } from './fsafe.mjs';
 import { taskOpen } from './engine-target-red.mjs';
 import { mainRoot } from './worktree.mjs';
-import { BISECT_QUARANTINE_HOURS, BISECT_OVER_BUDGET_RULE, openBisectFixTask, taskOnBoard } from './bisect-budget.mjs';
 import { quarantineFilterEnv } from './unity-quarantine-filter.mjs';
 import { judgeRed, judgeRun, noteLooseMatches } from './pipelines/train-verify/core.mjs';
+import { noteRedBatch } from './engine-flakes.mjs';
 
 const DAY = 86400000;
 const ackFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-quarantine-ack.json`);
 const liftFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-quarantine-lifted.json`);
 const gameFile = (root) => path.join(root, 'studio', 'game.json');
-const cfgOf = (root, engine) => readJson(gameFile(root), {})?.engines?.[engine] || {};
+export const cfgOf = (root, engine) => readJson(gameFile(root), {})?.engines?.[engine] || {};
 export const quarantineLimits = (cfg = {}) => ({ max: Number(cfg.quarantineMax) > 0 ? Math.floor(Number(cfg.quarantineMax)) : 10, days: Number(cfg.quarantineMaxDays) > 0 ? Number(cfg.quarantineMaxDays) : 7 });
 const listOf = (cfg) => (Array.isArray(cfg.quarantine) ? cfg.quarantine.filter((e) => e && typeof e.test === 'string' && e.test.trim()) : []);
 const ageOf = (iso, now) => { const h = Math.max(0, Math.round((now - Date.parse(iso)) / 3600000)); return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`; };
 
 export { unityQuarantineFilter, unsafeQuarantineNames } from './unity-quarantine-filter.mjs';
 export { unityPositiveFilterArg, editModeQuarantineArgs } from './unity-quarantine-filter.mjs';
+export { quarantineBisectOverBudget } from './pipelines/train-verify/own-quarantine.mjs';
 
 /** The variables a run is told; {} when no name is quarantined. `positive`: the run has a filter of its own (no engine filter then). */
 export function quarantineEnv(root, engine, names = [], positive = false, filterEnv = quarantineFilterEnv) {
@@ -46,7 +47,22 @@ export function quarantineEnv(root, engine, names = [], positive = false, filter
 
 export function noteAck(root, engine, r, told) {
   if (!told || !r || !['pass', 'red'].includes(r.status)) return;
-  try { writeJson(ackFile(root, engine), { honoured: Boolean(r.quarantineAck), ...(r.quarantineWhy ? { why: r.quarantineWhy } : {}), at: new Date().toISOString() }); } catch { /* a record only */ }
+  const honoured = Boolean(r.quarantineAck);
+  const stages = r.quarantineStages && Object.keys(r.quarantineStages).length ? r.quarantineStages : null;
+  const was = readJson(ackFile(root, engine), {});
+  const rec = { honoured, ...(r.quarantineWhy ? { why: r.quarantineWhy } : {}), ...(stages ? { stages } : {}), at: new Date().toISOString() };
+  try { writeJson(ackFile(root, engine), rec); } catch (e) { process.stderr.write(`[quarantine] the script's answer was not kept: ${e.message}\n`); }
+  if (honoured || was.honoured === false) return;
+  emitEvent({ type: 'engine.quarantine.not_honoured', agent: `${engine}-train`, to: 'producer', status: 'warn', track: `engine:${engine}`,
+    msg: contractFail(rec).slice(0, 600), meta: { engine, stages, why: rec.why || null } });
+}
+
+/** The land-contract FAIL of a script's last answer, in words ('' when it honours the quarantine or never was asked). */
+function contractFail(ack) {
+  if (ack?.honoured !== false) return '';
+  const no = Object.entries(ack.stages || {}).filter(([, v]) => !v).map(([k]) => k);
+  return `Land contract FAIL: the land script did not honour the quarantine${ack.why ? `: ${ack.why}` : ''}`
+    + `${no.length ? ` (stage ${no.join(', ')})` : ''}. The harness judges by names, but a script that ends red lands nothing`;
 }
 
 export const quarantineAck = (root, engine) => { const j = readJson(ackFile(root, engine), {}); return typeof j.honoured === 'boolean' ? j.honoured : null; };
@@ -72,7 +88,8 @@ const writeList = (root, engine, list) => lockGame(root, () => {
   j.engines[engine] = { ...(j.engines[engine] || {}), quarantine: list };
   writeJson(gameFile(root), j);
 });
-const updateList = (root, engine, mutate) => lockGame(root, () => {
+/** Changes engines.<x>.quarantine under the game.json lock: mutate(entries) gives the new list, or null for no change. */
+export const updateList = (root, engine, mutate) => lockGame(root, () => {
   const j = readJson(gameFile(root), {});
   j.engines = j.engines || {};
   const cur = listOf(j.engines[engine] || {});
@@ -107,16 +124,18 @@ export function liftDue(root, engine, now = Date.now(), by = `${engine}-train`) 
 }
 
 /**
- * A run's failing tests less the quarantined; `only`: it was red on quarantined tests and nothing else. The judge is
- * judgeRed (harness/pipelines/train-verify/core.mjs). at: { root, engine, train, stage, run (the land run's result),
- * skip (the target's own reds, left out too) } also records the verdict, and `whole` then says that these names are
- * known to be all the run's failures.
+ * A run's failing tests less the quarantined; `only`: it was red on quarantined tests and nothing else (judgeRed). at:
+ * { root, engine, train, stage, run (the land run's result), skip (the target's own reds, left out too) } also records the
+ * verdict, and `whole` then says that these names are known to be all the run's failures. at.st: the train's step
+ * ({ step, group }); a round's first run feeds the automatic flaky list.
  */
 export function judged(failures = [], names = [], at = null) {
   const all = Array.isArray(failures) ? failures : [];
   const lists = { targetRed: [...(at?.skip || [])], quarantine: [...names] };
   const v = judgeRed({ failures: all, ...lists });
   noteLooseMatches(v);
+  const unlisted = v.blocking.map((b) => b.test);
+  if (at?.root && at.st?.step === 'land') noteRedBatch(at.root, at.engine, { train: at.train, lanes: at.st.group, tests: unlisted });
   const whole = at?.root && v.total ? judgeRun({ ...at, failures: all, targetRed: lists.targetRed, names: lists.quarantine }).pass : false;
   return { failures: all.filter((n) => !v.matchedBy[String(n).trim()]), only: v.quarantinedOnly, whole };
 }
@@ -231,86 +250,6 @@ export async function quarantineTargetRed({ root, engine, tests = [], train = ''
   return { ok: true, until, task };
 }
 
-/**
- * Why the train may not quarantine these tests for a bisect over budget, or null. The permission is the train's own
- * record, never the caller's word: the post-land state holds a red of this tip that names every test. At most the
- * stand-in cap of tests per train: more is a whole-suite red, not a few broken tests.
- */
-async function overBudgetRefusal({ root, engine, names, tip, train, live, estimatedBisectMin, maxMin }) {
-  const { STAND_IN_QUARANTINE: cap } = await import('./owner-acts.mjs');
-  const no = (kind, why) => ({ kind, why });
-  if (!names.length) return no('quarantine-refused', 'the red names no test');
-  if (names.length > cap.max) {
-    return no('whole-suite-red', `${names.length} tests are red, more than the ${cap.max} one train may quarantine: a whole-suite red`);
-  }
-  if (!train || !(Number(estimatedBisectMin) > Number(maxMin))) return no('quarantine-refused', 'no train ran over its bisect budget');
-  const { readState } = await import('./two-phase-state.mjs');
-  const v = readState(root, engine).verify;
-  const red = v?.tip === tip && v.results?.find((x) => x.status === 'red' && x.commit === tip);
-  if (!red || !names.every((n) => red.failures?.includes(n))) {
-    return no('quarantine-refused', `the post-land record of ${String(tip).slice(0, 8)} has no red that names these tests`);
-  }
-  const mine = live.filter((e) => e.rule === BISECT_OVER_BUDGET_RULE && e.train === train && !names.includes(e.test));
-  if (mine.length + names.length > cap.max) {
-    return no('quarantine-refused', `train ${train} quarantined ${mine.length} test(s) already (at most ${cap.max} per train)`);
-  }
-  const { max } = quarantineLimits(cfgOf(root, engine));
-  const others = live.filter((e) => !names.includes(e.test)).length;
-  if (others + names.length > max) {
-    return no('quarantine-refused', `${others} test(s) are quarantined already (engines.${engine}.quarantineMax ${max})`);
-  }
-  return null;
-}
-
-/**
- * The train's own step when a post-land bisect is estimated over twoPhase.maxBlockingBisectMin: the red tests are
- * quarantined for 48 h with one P0 fix task that is on the board. { ok, tests, until, task, rule } or { ok: false, kind,
- * why } with nothing stored; either way one event carries the counts. Tests a quarantine with a fix task covers already
- * are { ok, already }: no second task.
- */
-export async function quarantineBisectOverBudget(a = {}) {
-  const { root, engine = 'unity', tests = [], from = '', tip = '', failureMessages = [], logExcerpt = '' } = a;
-  const { estimatedBisectMin = 0, maxMin = 90, train = '', now = Date.now(), createTask = null, emit = emitEvent } = a;
-  const names = [...new Set((tests || []).map(String).filter(Boolean))].sort();
-  const by = `${engine}-train`;
-  const say = (type, msg, meta) => emit({
-    type, agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: msg.slice(0, 600),
-    meta: { engine, tests: names.slice(0, 20), failing: names.length, train, tip, estimatedBisectMin, maxMin,
-      rule: BISECT_OVER_BUDGET_RULE, ...meta },
-  });
-  const refuse = (x) => {
-    say(`task.train.${engine}.bisect_over_budget`,
-      `no bisect (estimated ${estimatedBisectMin} min, budget ${maxMin}) and nothing quarantined: ${x.why}`,
-      { quarantined: 0, kind: x.kind });
-    return { ok: false, ...x };
-  };
-  const live = activeQuarantine(root, engine, now);
-  const covered = names.map((n) => live.find((e) => e.test === n && e.task));
-  if (names.length && covered.every(Boolean)) {
-    const { task, until, rule = null } = covered[0];
-    return { ok: true, already: true, tests: names, task, until, rule };
-  }
-  const refused = await overBudgetRefusal({ root, engine, names, tip, train, live, estimatedBisectMin, maxMin });
-  if (refused) return refuse(refused);
-  const opened = openBisectFixTask(root, {
-    engine, tests: names, failureMessages, logExcerpt, from, tip, estimatedBisectMin, maxMin, train, createTask,
-  });
-  const { task } = opened;
-  if (!task || !taskOnBoard(root, task)) {
-    return refuse({ kind: 'quarantine-refused', why: opened.why || `the fix task ${task} is not open on the board` });
-  }
-  const at = new Date(now).toISOString();
-  const until = new Date(now + BISECT_QUARANTINE_HOURS * 3600000).toISOString();
-  const span = `${String(from).slice(0, 8)}..${String(tip).slice(0, 8)}`;
-  const why = `${BISECT_OVER_BUDGET_RULE}: estimated ${estimatedBisectMin}m > ${maxMin}m (${span})`;
-  const added = names.map((test) => ({ test, by, why, at, until, task, train, autoLiftOnTaskDone: true, rule: BISECT_OVER_BUDGET_RULE }));
-  updateList(root, engine, (cur) => [...cur.filter((e) => !names.includes(e.test)), ...added]);
-  say('engine.quarantine.added',
-    `${by} quarantined ${names.length} test(s) until ${until.slice(0, 16)} (fix task ${task}): bisect skipped, ${why}`,
-    { quarantined: names.length, until, task, autoLiftOnTaskDone: true });
-  return { ok: true, tests: names, until, task, rule: BISECT_OVER_BUDGET_RULE, autoLiftOnTaskDone: true, handoffFile: opened.handoffFile };
-}
-
 export async function addQuarantine(root, engine, opts = {}) {
   const { test, why, until, task, by, env = process.env, now = Date.now() } = opts;
   if (!test || !why) return { ok: false, message: 'quarantine add needs --test <name> and --why <text>' };
@@ -335,8 +274,14 @@ export async function addQuarantine(root, engine, opts = {}) {
   };
   updateList(root, engine, (cur) => [...cur.filter((x) => x.test !== test), e]);
   emitEvent({ type: 'engine.quarantine.added', agent: by, to: 'producer', status: 'warn', track: `engine:${engine}`, msg: `${by} quarantined ${test} until ${e.until.slice(0, 16)}${task ? ` (until ${task} lands)` : ''}: ${e.why}. Its red judges no lane meanwhile.`.slice(0, 600), meta: { engine, entry: e } });
-  return { ok: true, message: `Quarantined ${test} until ${e.until.slice(0, 16)} UTC${task ? ` or until ${task} is done` : ''}: the engine runs are told (STUDIO_QUARANTINE) and its red judges no lane.` };
+  return { ok: true, message: `Quarantined ${test} until ${e.until.slice(0, 16)} UTC${task ? ` or until ${task} is done` : ''}: the engine runs are told (STUDIO_QUARANTINE) and its red judges no lane.${unheard(root, engine)}` };
 }
+
+/** The warning a new quarantine carries when the land script did not honour the last one. */
+const unheard = (root, engine) => {
+  const no = contractFail(readJson(ackFile(root, engine), {}));
+  return no ? `\nWARNING: ${no}. Fix the script's part before you count on this quarantine.` : '';
+};
 
 export function liftQuarantine(root, engine, { test, by } = {}) {
   if (!test || !by) return { ok: false, message: 'quarantine lift needs --test <name> and --by <who>' };
@@ -353,7 +298,7 @@ export function liftQuarantine(root, engine, { test, by } = {}) {
 export function quarantineLines(root, engine, now = Date.now()) {
   const L = activeQuarantine(root, engine, now).map((e) => `Quarantined: ${e.test} (${ageOf(e.at, now)} ago by ${e.by}: ${e.why}; until ${String(e.until).slice(0, 16)}${e.task ? ` or ${e.task} done` : ''})`);
   const ack = readJson(ackFile(root, engine), {});
-  if (L.length && ack.honoured === false && ack.why) L.push(`The land script did not honour the quarantine: ${ack.why}`);
+  if (L.length && contractFail(ack)) L.push(contractFail(ack));
   for (const x of readJson(liftFile(root, engine), [])) if (now - Date.parse(x.at) < DAY) L.push(`Out of quarantine ${ageOf(x.at, now)} ago: ${x.test} (${x.why})`);
   return L;
 }

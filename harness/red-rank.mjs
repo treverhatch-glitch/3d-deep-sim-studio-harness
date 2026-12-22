@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, isOff } from './helpers.mjs';
 import { untrustedBlock } from './untrusted.mjs';
-import { flakyMatcher } from './engine-flakes.mjs';
+import { flakyIn } from './engine-flakes.mjs';
 
 /** A clear pick: its score at least RANK_MIN and RANK_LEAD over the next one. */
 export const RANK_MIN = 0.6;
@@ -115,7 +115,7 @@ export async function rankRed({ engine = 'unity', cfg = {}, repo, tip, lanes = [
   decided = false, ask = routeAsk, log = () => {}, ev = () => {} } = {}) {
   const mode = redRankMode(cfg);
   // 5.1.4: a listed flaky test is no reason to rank a lane; if only flaky tests failed, nothing is asked.
-  const isFlaky = flakyMatcher(cfg.flakyTests);
+  const isFlaky = flakyIn(root, engine, cfg);
   tests = tests.filter((t) => !isFlaky(t));
   if (mode === 'off' || decided || !tests.length || lanes.length < 2) return { mode, sp: null, asked: false };
   const t0 = Date.now();

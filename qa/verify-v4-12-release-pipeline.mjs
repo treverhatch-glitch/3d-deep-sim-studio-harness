@@ -14,7 +14,7 @@ import { build as unityBuild } from '../harness/unity.mjs';
 import { packageRelease, verifyPackage } from '../harness/release-package.mjs';
 import { releaseRules, visibleCode } from '../harness/pipelines/unity-validation/adapters/unity-release.mjs';
 import { putPlayer } from './pipeline-probes/visual-qa.mjs';
-import { checker, laneKit } from './verify-v4-10-save-migration.mjs';
+import { checker, laneKit, onLf } from './verify-v4-10-save-migration.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-v412-'));
@@ -124,9 +124,9 @@ function door() {
   const dir = path.join(T, 'project');
   for (const f of [BRIDGE, SETTINGS]) write(path.join(dir, f), read(path.join(ROOT, 'engine/_unity', f)));
   const clean = releaseRules(dir);
-  write(path.join(dir, BRIDGE), open(cs));
+  write(path.join(dir, BRIDGE), onLf(cs, open));
   const left = releaseRules(dir);
-  ok('V412-10: a bridge without its store-build door is refused, and the shipped one passes', open(cs) !== cs && !clean.problems.length && /still answers -studioBridge/.test(left.problems.join()), { clean, left });
+  ok('V412-10: a bridge without its store-build door is refused, and the shipped one passes', onLf(cs, open) !== cs && !clean.problems.length && /still answers -studioBridge/.test(left.problems.join()), { clean, left });
 }
 
 function lanes() {

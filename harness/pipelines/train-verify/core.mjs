@@ -16,7 +16,9 @@ import { emitEvent } from '../../event.mjs';
 import { readJson } from '../../fsafe.mjs';
 import { activeQuarantine } from '../../engine-quarantine.mjs';
 import { redListsOf } from '../../rules-red-verdict.mjs';
+import { autoFlakyNames } from '../../engine-flakes.mjs';
 import { testMatcher } from './names.mjs';
+import { pruneRecords } from './records.mjs';
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const nameOf = (x) => String((typeof x === 'string' ? x : x?.test ?? x?.name) ?? '').trim();
@@ -96,7 +98,7 @@ const pipeline = definePipeline({ domain: 'train-verify', stages: [
   } },
   { id: 'lists', run: (c) => {
     const lists = redListsOf(c.root, c.engine);
-    c.flaky = [...list(c.cfg.flakyTests), ...lists.flaky];
+    c.flaky = [...list(c.cfg.flakyTests), ...lists.flaky, ...autoFlakyNames(c.root, c.engine)];
     c.knownRed = lists.knownRed;
     return { ok: true, why: `${c.flaky.length} flaky and ${c.knownRed.length} known red name(s)` };
   } },
@@ -132,6 +134,7 @@ export function judgeRun({ root, engine, train = '', stage = 'run', failures = [
     cfg: cfg || engineCfg(root, engine), task };
   const r = runPipelineSync(pipeline, ctx, { key: `${train || engine}-${stage}`, root, emit, checkOnly: quiet });
   const v = ctx.verdict || judgeRed({});
+  if (r.file) pruneRecords(path.dirname(r.file), `${train || engine}-`);
   if (v.quarantined.length && !quiet) {
     const how = v.quarantined.map((q) => `${q.test} (${q.rule} match with ${v.matchedBy[q.test].name})`);
     emit({ type: 'quarantine.subtracted', agent: 'harness', to: 'overseer', status: r.ok ? 'ok' : 'warn', track: `engine:${engine}`,

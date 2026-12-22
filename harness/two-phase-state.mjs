@@ -241,10 +241,10 @@ async function quarantineCover(root, engine, verify) {
   const fails = row?.status === 'red' ? row.failures || [] : [];
   if (!fails.length || row.redStages?.includes('build')) return null;
   const { activeQuarantine } = await import('./engine-quarantine.mjs');
-  const byTest = new Map(activeQuarantine(root, engine).map((e) => [e.test, e]));
-  if (!fails.every((t) => byTest.has(t))) return null;
-  const tasks = [...new Set(fails.map((t) => byTest.get(t).task).filter(Boolean))];
-  return { tests: fails, tasks, noTask: fails.filter((t) => !byTest.get(t).task) };
+  const v = (await import('./red-verdict.mjs')).judgeRed({ failures: fails, quarantine: activeQuarantine(root, engine) });
+  if (!v.quarantinedOnly) return null;
+  const tasks = [...new Set(v.quarantined.map((x) => x.fixTask).filter(Boolean))];
+  return { tests: fails, tasks, noTask: v.quarantined.filter((x) => !x.fixTask).map((x) => x.test) };
 }
 
 /** The landings a check of its tip did not hold: recorded after it began (a time that cannot be read counts as after). */

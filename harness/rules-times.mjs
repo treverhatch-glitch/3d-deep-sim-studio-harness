@@ -53,7 +53,8 @@ export function parseTimes(text) {
 }
 
 function filesOf(dir, glob) {
-  if (!/[*?]/.test(glob)) return [path.join(dir, ...glob.split('/'))];
+  // One plain file: the parts of a split run each write their own beside it (harness/test-split.mjs partCommand).
+  if (!/[*?]/.test(glob)) return [path.join(dir, ...glob.split('/')), ...filesOf(dir, glob.replace(/(\.[^./]*)?$/, '.part-*$1'))];
   const re = globRe(glob);
   const fixed = glob.split('/').slice(0, glob.split('/').findIndex((x) => /[*?]/.test(x))).join('/');
   const found = [];

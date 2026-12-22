@@ -12,7 +12,7 @@ import path from 'node:path';
 import { git } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { rankInput, redRankMode } from './red-rank.mjs';
-import { flakyMatcher } from './engine-flakes.mjs';
+import { flakyIn } from './engine-flakes.mjs';
 import { focusFilters, filterTakes, playFocusConfig } from './engine-rules.mjs';
 import { retryNames } from './engine-steps.mjs';
 
@@ -144,7 +144,7 @@ export function commonStep({ root, engine, train, repo, tip, lanes = [], tests =
     const touches = touchesOf({ repo, tip, lanes, tests, cfg, paths });
     const tRed = (t) => targetRed(t) || readRec(root, engine).target?.[t]?.status === 'red';
     c = commonSuspects({
-      reds, live: lanes.map((l) => l.task), targetRed: tRed, touches, mode: redRankMode(cfg), flaky: flakyMatcher(cfg.flakyTests),
+      reds, live: lanes.map((l) => l.task), targetRed: tRed, touches, mode: redRankMode(cfg), flaky: flakyIn(root, engine, cfg),
     });
   } catch (e) { log(`[unity-train] ${train}: the common suspects could not be worked out (${String(e?.message || e).slice(0, 160)})`); }
   if (!c) return { hold: null, c: null };

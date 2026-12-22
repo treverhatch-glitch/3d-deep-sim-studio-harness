@@ -17,7 +17,7 @@ import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
 import { afterVerdict } from './build-cleanup.mjs';
 import { preemptGate, preemptOutcome, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
 import { bisectBudgetDecision } from './bisect-budget.mjs';
-import { quarantineBisectOverBudget } from './engine-quarantine.mjs'; import { flakyNames, judgePost, postQuarantine, quarantinedEnd } from './red-verdict.mjs';
+import { quarantineBisectOverBudget } from './engine-quarantine.mjs'; import { postLand, postLanded } from './pipelines/result-cache.mjs'; import { inheritVerdict, judgePost, postEnd, postNames, postQuarantine, rankedStep, redSaid, stepLimit, stepMinutes } from './red-verdict.mjs'; import { flakyIn } from './engine-flakes.mjs';
 
 const LAND_ENV_DROP = [
   'STUDIO_LAND_RETRY', 'STUDIO_LAND_RETRY_STAGE', 'STUDIO_LAND_RETRY_TESTS', 'STUDIO_LAND_RETRY_TESTS_EDIT',
@@ -89,13 +89,13 @@ export async function runPost(a) {
     return { status: 'infra', why: `could not make the ref ${ref}` };
   }
   const tip = headOf(repo, target);
-  const e = { ...postEnv({ env, postPlay, deferred, named }), ...postQuarantine(root, engine, named) };
+  const e = await postLand(a, { ...postEnv({ env, postPlay, deferred, named }), ...postQuarantine(root, engine, named) });
   let r;
   let cls = null;
   try {
     const land = deps.land || (await import('./unity-gate.mjs')).runUnityGate;
     for (let n = 0; ; n += 1) {
-      try { r = await land({ engine, branch: ref, env: e, label: `${engine} post-land ${label}`, log }); } catch (err) {
+      try { r = await land({ engine, branch: ref, env: e, label: `${engine} post-land ${label}`, log, ...a.limit }); } catch (err) {
         r = { status: 'error', why: err.message };
       }
       cls = postRed(root, engine, r);
@@ -128,7 +128,7 @@ export async function runPost(a) {
       : `the land script said "[post-land] ${v.status}" but exited ${r.status}`;
     return { status: 'unhonoured', why };
   }
-  const failures = v.failures.length ? v.failures : (r.failures || []);
+  const failures = v.failures.length ? v.failures : (r.failures || []); postLanded(a, e, { ...r, failures });
   const extra = r.status === 'red' ? {
     text: postText(root, r).slice(-4000),
     failureMessages: Array.isArray(r.failureMessages) ? r.failureMessages.slice(0, 20) : [],
@@ -187,15 +187,6 @@ function verifiedGreen({ root, engine, repo, st, lanes, tip, deferred, step, log
   alert(root, engine, 'verified', 'ok', m, { tip, lanes: lanes.flatMap(tasksOf), flaky: step.flaky });
 }
 
-/** The names of the tests a bisect step re-runs: the red tip's, when they all came from Play and are safe on a command line. */
-async function bisectNames(st, step, n) {
-  const { retryNames } = await import('./engine-steps.mjs');
-  const firstRed = st.verify.results.find((x) => x.status === 'red');
-  const stages = firstRed?.redStages || [];
-  const playOnly = step.k !== n && firstRed && !stages.includes('build') && stages.every((x) => x.startsWith('play')) && stages.length;
-  return playOnly ? (retryNames(firstRed.failures) || []) : [];
-}
-
 /**
  * One post-land run of the verify loop (the tip or a lane's prefix) and its result. { done: result } ends the tick with
  * that result; {} goes on to the next step of the loop.
@@ -203,7 +194,7 @@ async function bisectNames(st, step, n) {
 async function verifyRun(c, step, fails) {
   const { root, engine, repo, target, st, tp, lanes, tip, n, deferred, id, log, deps, refPrefix, env, update, cfg } = c;
   const commit = step.k === n ? tip : lanes[step.k].prefix;
-  const named = await bisectNames(st, step, n);
+  const named = postNames(c, step);
   const what = step.k === n ? `the tip ${short(tip)}` : `${lanes[step.k].task}'s prefix ${short(commit)} (${step.why})`;
   update({ stage: 'post-land', postLandTip: tip, now: `post-land check of ${what}` });
   const byName = named.length ? `, ${named.length} test(s) by name` : '';
@@ -214,9 +205,9 @@ async function verifyRun(c, step, fails) {
   const postPlay = tp.postPlay;
   const infraRetry = infraRetryOn(cfg);
   const r = await runPost({ root, engine, repo, target, commit, label, deferred, named, postPlay, env, deps, refPrefix, id, log,
-    infraRetry, keepBuild: step.k === n });
+    infraRetry, keepBuild: step.k === n, limit: stepLimit(c, named) });
   c.runs.push({ label, kind, ms: r.ms || 0, stages: r.stages || [] });
-  if (r.status === 'red' && step.k === n) c.redTip = r; const end = r.unproven && quarantinedEnd(c, step, r); if (end) return { done: end };
+  if (r.status === 'red' && step.k === n) c.redTip = r; const end = postEnd(c, step, r); if (end) return { done: end };
   if (r.status === 'cancelled') {
     c.open = true;
     st.verify.open = true;
@@ -247,7 +238,8 @@ async function verifyRun(c, step, fails) {
   st.verify.results.push(r.build ? { ...row, build: r.build } : row);
   saveState(root, engine, st);
   if (r.status === 'red' && step.k === n && st.verify.results.length === 1) {
-    const m = `the tip ${short(tip)} is red after landing ${lanes.flatMap(tasksOf).join(', ')} (${red3(r.failures || [])}): bisecting`;
+    const said = redSaid(r.failures || [], r.facts);
+    const m = `the tip ${short(tip)} is red after landing ${lanes.flatMap(tasksOf).join(', ')} (${said}): bisecting`;
     alert(root, engine, 'red', 'warn', m, { tip, tests: (r.failures || []).slice(0, 10) }, true);
     visualAfter({ root, engine, st, lanes, tip, log, deps }, 'red');
   }
@@ -274,7 +266,7 @@ async function afterRedEnd(c) {
  */
 async function overBudget(c, first, fails) {
   const { root, engine, st, tip, lanes, cfg, deps, log, id } = c;
-  const { medianStepMin = null, secondGateFree = false, runs } = c;
+  const { medianStepMin = stepMinutes(c), secondGateFree = false, runs } = c;
   const bd = bisectBudgetDecision({ unitsCount: lanes.length, cfg, medianStepMin, secondGateFree, runs });
   if (!bd.overBudget) return null;
   const { estimatedBisectMin, maxMin } = bd;
@@ -310,7 +302,7 @@ async function verifyLoop(c) {
   for (let guard = 0; guard < 24; guard += 1) {
     const first = st.verify.results.find((x) => x.k === n && x.status === 'red');
     const fails = first?.failures || [];
-    const step = verifyStep({ n, results: st.verify.results, flakyOnly: fails.length > 0 && fails.every(flaky), bisectOk });
+    const step = rankedStep(c, verifyStep({ n, results: st.verify.results, flakyOnly: fails.length > 0 && fails.every(flaky), bisectOk }));
     if (step.step === 'green') { c.green = true; verifiedGreen({ ...c, step }); return { go: true }; }
     if (step.step === 'guilty') {
       saveState(root, engine, st);
@@ -362,6 +354,7 @@ export async function twoPhaseTick(a) {
     } else { st.pending = null; saveState(root, engine, st); }
   }
   const tip = headOf(repo, target);
+  inheritVerdict({ root, engine, repo, st, tip, cfg, log });
   if (!a.force && st.verify?.tip === tip && !st.verify.open) {
     if (st.verify.cleared) {
       log(`the red post-land record of ${short(tip)} was cleared by ${st.verify.cleared.by}: not checked again until the tip moves`);
@@ -385,7 +378,7 @@ export async function twoPhaseTick(a) {
   if (!st.verify || st.verify.tip !== tip || a.force) st.verify = { tip, results: [], at: new Date().toISOString() };
   const deferred = [...new Set(st.entries.flatMap((e) => e.deferred || []))].filter((x) => x === 'build' || tp.postPlay === 'rest');
   const bisectOk = bisectPlan(st, cfg).bisectOk;
-  const flaky = flakyNames(cfg.flakyTests);
+  const flaky = flakyIn(root, engine, cfg);
   const n = lanes.length;
   const redBefore = st.verify.results.find((x) => x.k === n && x.status === 'red') || null;
   const c = { root, engine, repo, target, st, tp, lanes, tip, n, deferred, bisectOk, flaky, runs: [], redBefore };

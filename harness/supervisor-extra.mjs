@@ -73,11 +73,22 @@ export function launchGate({ role, vx, kind, lr, tool, agent, now, st, task = nu
   return gate.allow ? null : { reason: gate.reasons[0], stop: gate.reasons[0] === AUTOSTART_OFF };
 }
 
-/** No room for one more session (disk, RAM, commit headroom): the cap is the number already running; nothing running is stopped. */
-export async function headroomCap(cap) {
+/** The session cap while an engine land runs (pipelines/lane-hardware/land-builder.mjs besideLandCap), or the cap as given. */
+export async function besideLand(cap, configured, root) {
+  const { landStageNow } = await import('./stage-reserve.mjs');
+  const stage = landStageNow(root);
+  if (!stage) return cap;
+  const { besideLandCap } = await import('./pipelines/lane-hardware/land-builder.mjs');
+  const { sessionRamGb } = await import('./heavy-budget.mjs');
+  const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;
+  return besideLandCap(cap, { root, configured, stage, running, sessionGb: sessionRamGb({ root }) });
+}
+
+/** No room for one more session (disk, RAM, commit headroom): the cap is the number running; none is stopped. all: no builder ceiling. */
+export async function headroomCap(cap, all = false) {
   const { machineHeadroom } = await import('./machine-headroom.mjs');
   const gate = admissionDecision({ kind: 'session', key: 'cap', headroom: machineHeadroom(), deps: { launchGuard: null } });
-  const most = agentCap({});
+  const most = all ? { max: null, why: '' } : agentCap({});
   if (gate.ok && (most.max === null || cap.cap <= most.max)) return cap;
   if (gate.ok) return { cap: most.max, why: `${cap.why ? `${cap.why}; ` : ''}${most.why}` };
   const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;

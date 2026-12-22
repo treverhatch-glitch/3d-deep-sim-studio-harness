@@ -18,6 +18,18 @@
   {
    "module": "harness/pipelines/registry.mjs",
    "why": "the verifier's rules"
+  },
+  {
+   "module": "harness/pipelines/outputs.mjs",
+   "why": "the last stage of the asset, audio and lane pipelines: what they let through, hashed and grouped"
+  },
+  {
+   "module": "harness/pipelines/selector.mjs",
+   "why": "which test groups a change reaches and what each reads; result-cache.mjs, outputs.mjs and test-split.mjs ask it"
+  },
+  {
+   "module": "harness/pipelines/result-cache.mjs",
+   "why": "the one result cache; the train's Play selection, the check after a landing and the rules parts' keys read it"
   }
  ],
  "domains": [
@@ -253,7 +265,7 @@
     },
     {
      "id": "voice-ledger",
-     "module": "harness/pipelines/audio/voice/ledger.mjs",
+     "module": "harness/pipelines/audio/voice/manifest-row.mjs",
      "symbol": "recordVoice",
      "at": "harness/voice-pipeline.mjs#make"
     }
@@ -864,6 +876,18 @@
      "id": "lane-owner",
      "module": "harness/pipelines/lane-hardware/classifier.mjs",
      "symbol": "laneIndex"
+    },
+    {
+     "id": "land-builder",
+     "module": "harness/pipelines/lane-hardware/land-builder.mjs",
+     "symbol": "landReserve",
+     "at": "harness/stage-reserve.mjs#launchGuardNow"
+    },
+    {
+     "id": "land-peaks",
+     "module": "harness/land-peaks.mjs",
+     "symbol": "landNeedNow",
+     "at": "harness/pipelines/lane-hardware/land-builder.mjs#landReserve"
     }
    ],
    "merged": [],
@@ -1100,6 +1124,47 @@
      "module": "harness/red-verdict.mjs",
      "symbol": "judgeRun",
      "at": "harness/truth-qw.mjs#verdictRun"
+    },
+    {
+     "id": "facts",
+     "module": "harness/pipelines/train-verify/facts.mjs",
+     "symbol": "redFacts",
+     "at": "harness/eject-evidence.mjs#gateFacts"
+    },
+    {
+     "id": "contract",
+     "module": "harness/pipelines/train-verify/contract.mjs",
+     "symbol": "quarantineHonours",
+     "at": "harness/gate-extra.mjs#quarantineOf"
+    },
+    {
+     "id": "flaky",
+     "module": "harness/engine-flakes.mjs",
+     "symbol": "noteRedBatch",
+     "at": "harness/engine-quarantine.mjs#judged"
+    },
+    {
+     "id": "order-dependent",
+     "module": "harness/pipelines/train-verify/own-quarantine.mjs",
+     "symbol": "quarantineOnRecord",
+     "at": "harness/eject-evidence.mjs#orderFound"
+    },
+    {
+     "id": "main-red-first",
+     "module": "harness/pipelines/train-verify/main-red.mjs",
+     "symbol": "mainFixPick",
+     "at": "harness/unity-train.mjs#pickBatch"
+    },
+    {
+     "id": "post-land",
+     "module": "harness/pipelines/train-verify/post-land.mjs",
+     "symbol": "inheritVerdict",
+     "at": "harness/two-phase-post.mjs#twoPhaseTick"
+    },
+    {
+     "id": "records",
+     "module": "harness/pipelines/train-verify/records.mjs",
+     "symbol": "pruneRecords"
     }
    ],
    "merged": [],
@@ -1113,14 +1178,17 @@
      "harness/engine-quarantine.mjs#namesInForce",
      "harness/engine-quarantine.mjs#judged",
      "harness/unity-graphics.mjs#judgeFailures",
-     "harness/rules-red-verdict.mjs#classifyRedRulesPart"
+     "harness/rules-red-verdict.mjs#classifyRedRulesPart",
+     "harness/engine-flakes.mjs#flakyIn"
     ],
     "callers": {
+     "harness/eject-evidence.mjs": 1,
      "harness/engine-rules.mjs": 2,
      "harness/land-watch.mjs": 1,
      "harness/red-rank.mjs": 1,
      "harness/red-repeat.mjs": 1,
      "harness/truth-qw.mjs": 2,
+     "harness/two-phase-post.mjs": 1,
      "harness/unity-train.mjs": 4
     }
    },

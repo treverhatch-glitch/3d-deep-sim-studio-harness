@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs';
 import { emitEvent } from './event.mjs';
-import { recordEcho } from './land-contract.mjs';
+import { recordEcho } from './land-contract.mjs'; import { quarantineHonours } from './pipelines/train-verify/contract.mjs';
 
 export const isStalled = (hung) => Boolean(hung) && (hung.rule === 'stalled' || hung.rule === 'no-progress');
 
@@ -32,8 +32,10 @@ export function quarantineOf(env, text, stageFile) {
   const rep = () => {
     try { return JSON.parse(fs.readFileSync(stageFile, 'utf8').replace(/^\uFEFF/, ''))?.quarantine === true; } catch { return false; }
   };
-  const quarantineAck = on && (/^\[quarantine\]\s+honoured\b/m.test(text) || rep());
+  const quarantineStages = on ? quarantineHonours(text) : null;
+  const every = quarantineStages ? Object.values(quarantineStages).every(Boolean) : /^\[quarantine\]\s+honoured\b/m.test(text) || rep();
+  const quarantineAck = on && every;
   const said = /^\[quarantine\]\s+not honoured:?[ \t]*(.*)$/m.exec(text)?.[1] || '';
   const quarantineWhy = on && !quarantineAck ? said.trim().slice(0, 300) : '';
-  return { quarantineAck, quarantineWhy };
+  return { quarantineAck, quarantineWhy, quarantineStages };
 }

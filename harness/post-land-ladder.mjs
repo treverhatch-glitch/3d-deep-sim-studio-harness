@@ -124,7 +124,8 @@ export function ladderStep(a) {
     log(`post-land ladder: could not write ${ladderFile(root, engine)}: ${e.message}`);
     return { ok: false, why: e.message };
   }
-  const m = `post-land ladder (${engine}): ${verdict} ${signed(delta)}: ${cur.size} -> ${next}${check ? ` (check ${check})` : ''}`;
+  const of = [...(check ? [`check ${check}`] : []), ...(s.trains.length ? [`trains ${s.trains.join(', ')}`] : [])].join('; ');
+  const m = `post-land ladder (${engine}): ${verdict} ${signed(delta)}: ${cur.size} -> ${next}${of ? ` (${of})` : ''}`;
   log(m);
   const meta = { engine, from: cur.size, to: next, delta, verdict, check, trains: s.trains, by };
   signal('ladder_step', meta, { agent: by, msg: m, track: `engine:${engine}` });
