@@ -49,7 +49,7 @@ function roleRe(key, rt) {
 }
 
 /** Every name the tiers file lists outside the panel (hatch, tuning, internal). */
-const listedNames = (tiers) => [...Object.keys(tiers.hatch || {}), ...(tiers.tuning || []), ...(tiers.internal || [])];
+export const listedNames = (tiers) => [...Object.keys(tiers.hatch || {}), ...(tiers.tuning || []), ...(tiers.internal || [])];
 
 /** { tierOf(name, { anyFamily }) → { tier, row } | null, twice: [names in two tiers], roles: [{ name, re }] }. */
 export function tierIndex(tiers, root = ROOT) {
