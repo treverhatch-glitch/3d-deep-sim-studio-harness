@@ -398,6 +398,36 @@ const SABOTAGE = {
     j.goal = { path: 'tick', op: 'gte', value: 1 };
     fs.writeFileSync(f, JSON.stringify(j, null, 2));
   },
+  // owner-approved 22 Dec 2026: sabotage for the v4.0 gate verify-suites (one more suite, and it fails)
+  'verify-suites': (d) => {
+    SMALL_COPY['verify-suites'](d);
+    fs.writeFileSync(path.join(d, 'qa', 'verify-zz-planted.mjs'), "console.log('FAIL ZZ-01: planted failure');\nprocess.exitCode = 1;\n");
+  },
+  // owner-approved 22 Dec 2026: sabotage for the v4.0 gate pipelines (task done no longer calls the audio pipeline)
+  pipelines: (d) => {
+    SMALL_COPY.pipelines(d);
+    edit(d, 'harness/done-gates.mjs', (s) => s.replace(/\baudioAtDone\(target,[^;]*\);/, 'null;'));
+  },
+};
+// owner-approved 22 Dec 2026: sabotage for the v4.0 gate verify-suites, and for the v4.0 gate pipelines: both gates run
+// for minutes on a whole tree (CI and `verify --deep` do that), so their control and sabotage run on a smaller copy.
+const SMALL_COPY = {
+  // Two quick suites, and one that fails if it inherits a switch of this file's CLEAN_ENV (disk floor 0), so the control
+  // also proves that verify-all starts a suite with a clean environment. The consolidation suite is a stand-in that only
+  // fails, so the control also proves that verify-all leaves a suite with a gate of its own to that gate.
+  'verify-suites': (d) => {
+    const keep = new Set(['verify-pipeline-run.mjs', 'verify-unity-cache-dedup.mjs']);
+    for (const f of fs.readdirSync(path.join(d, 'qa'))) if (/^verify-.*\.mjs$/.test(f) && !keep.has(f)) fs.rmSync(path.join(d, 'qa', f));
+    fs.writeFileSync(path.join(d, 'qa', 'verify-zz-env.mjs'), "const got = Object.keys(process.env).filter((k) => k.startsWith('STUDIO_') && k !== 'STUDIO_DOTNET');\nconsole.log(got.length ? `FAIL ZZ-ENV: inherited ${got.join(', ')}` : 'PASS ZZ-ENV: nothing inherited');\nprocess.exitCode = got.length ? 1 : 0;\n");
+    fs.writeFileSync(path.join(d, 'qa', 'verify-pipeline-consolidation.mjs'), "console.log('FAIL ZZ-GATED: this suite has a gate of its own');\nprocess.exitCode = 1;\n");
+  },
+  // The parser (typescript) comes from this checkout's install: the copies carry no node_modules. Every rule runs on
+  // every row; of the slow probes one runs for real and the others answer at once.
+  pipelines: (d) => {
+    if (fs.existsSync(path.join(root, 'node_modules', 'typescript'))) fs.symlinkSync(path.join(root, 'node_modules'), path.join(d, 'node_modules'), 'junction');
+    const probes = path.join(d, 'qa', 'pipeline-probes');
+    for (const f of fs.readdirSync(probes)) if (!['_example.mjs', 'train-verify.mjs'].includes(f)) fs.writeFileSync(path.join(probes, f), 'export const probe = () => ({ bad: { ok: true }, good: { ok: true } });\n');
+  },
 };
 // What the failure must mention, so a gate that fails for an unrelated reason does not count.
 const EXPECT = {
@@ -425,6 +455,10 @@ const EXPECT = {
   protected: /protected file\(s\) changed since main with no owner approval/,
   hooks: /skipped the git hooks[\s\S]*sab skipped the hooks/,
   'weakened-tests': /tests\/sab\.test\.mjs:1 {2}skip-added/,
+  // owner-approved 22 Dec 2026: sabotage for the v4.0 gate verify-suites (it names the planted suite, and only that one)
+  'verify-suites': /(?=[\s\S]*FAIL ZZ-01: planted failure)[\s\S]*3\/4 suites pass.*; FAILED: verify-zz-planted\.mjs$/m,
+  // owner-approved 22 Dec 2026: sabotage for the v4.0 gate pipelines
+  pipelines: /FAIL R3-audio: .*gatesAtDone does not call/,
 };
 const CANNOT = { selftest: 'this file' };
 
@@ -432,6 +466,14 @@ const CANNOT = { selftest: 'this file' };
 if (inShard('control')) {
   const dir = copyRepo();
   for (const gate of gates.filter((g) => g.required !== false && !CANNOT[g.id])) {
+    // owner-approved 22 Dec 2026: sabotage for the v4.0 gate verify-suites, and for the v4.0 gate pipelines (their control)
+    if (SMALL_COPY[gate.id]) {
+      const own = copyRepo();
+      SMALL_COPY[gate.id](own);
+      const r = run(own, gate.command);
+      report(`control: gate ${gate.id} passes on a clean copy`, r.status === 0, `${r.stdout}${r.stderr}`);
+      continue;
+    }
     const res = run(dir, gate.command);
     report(`control: gate ${gate.id} passes on a clean copy`, res.status === 0, `${res.stdout}${res.stderr}`);
   }
