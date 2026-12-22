@@ -144,6 +144,7 @@ export function formatTiers(doc) {
   "note": ${q(doc.note)},
   "panelMax": ${q(doc.panelMax)},
   "maxNames": ${q(doc.maxNames)},
+  "needs": ${q(doc.needs || {})},
   "panel": [
 ${panel}
   ],
@@ -169,7 +170,7 @@ export function pruneTiers(root, names) {
   if (!tiers) return null;
   const was = tiers.maxNames;
   const gone = listedNames(tiers).filter((n) => !names.has(n));
-  for (const n of gone) delete tiers.hatch[n];
+  for (const n of gone) { delete tiers.hatch[n]; if (tiers.needs) delete tiers.needs[n]; }
   tiers.tuning = tiers.tuning.filter((n) => names.has(n));
   tiers.internal = tiers.internal.filter((n) => names.has(n));
   tiers.maxNames = Math.min(was, names.size);

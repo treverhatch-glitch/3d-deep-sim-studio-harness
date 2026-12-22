@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { RETIRED, retiredIn } from '../harness/retired-settings.mjs';
 import { walkFiles } from '../harness/helpers.mjs';
+import { formatTiers, listedNames, pruneTiers, readTiers } from '../scripts/settings-tiers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const full = (k) => ['STUDIO', k].join('_');
@@ -46,6 +47,18 @@ const preflight = (envText, env = {}) => {
 const warned = (out) => out.split('\n').filter((l) => l.includes('is no longer read'));
 
 try {
+  check('taking a name out of the tiers list loses nothing else of it', () => {
+    const tiers = readTiers(ROOT);
+    assert.deepEqual(JSON.parse(formatTiers(tiers)), tiers);
+    const names = new Set([...listedNames(tiers), ...Object.keys(tiers.needs)]);
+    const one = Object.keys(tiers.hatch)[0];
+    names.delete(one);
+    const r = pruneTiers(tmp, names);
+    const { hatch, maxNames: _m, ...rest } = readTiers(tmp);
+    const { hatch: was, maxNames: _w, ...restWas } = tiers;
+    assert.deepEqual(rest, restWas);
+    assert.deepEqual([r.gone, hatch[one], Object.keys(hatch).length], [[one], undefined, Object.keys(was).length - 1]);
+  });
   check('a planted environment value and a planted .env line are each warned about once', () => {
     const lines = warned(preflight(`export ${PLANTED_FILE}="secret-in-file"\r\n`, { [PLANTED_ENV]: 'secret-in-env' }));
     assert.equal(lines.length, 2, lines.join(' | '));
