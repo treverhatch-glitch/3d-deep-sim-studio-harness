@@ -471,6 +471,30 @@ Each row is `IN_EFFECT`, `PARTIAL` (some of it, or wired and not run yet), `NOT_
 - **Sounds in the game's own repository.** The train's lane check now judges the sounds a lane adds or changes there, with the studio's
   `studio/audio.json`, before it lands. Git LFS files are read as their content.
 
+## Packing a store release
+
+`node harness/release-package.mjs --project <folder>` makes the store build and packs it in `dist/storefront/<version>/`.
+It uploads nothing. Besides the smoke run and the store pictures, it refuses the package, with the file and the reason, when:
+
+- **A licence does not let something ship.** Every picture, model, sound, film, font and compiled library under `Assets/`
+  (not in `Editor` or `Tests` folders), every voice line of the bank and every package needs a recorded licence that the
+  asset gate's lists allow. Blocked (NC, ND), unknown and unrecorded ones are refused. Share-alike art needs a person's
+  recorded yes, and CC-BY its credit line. Files are matched to the asset ledger by their bytes.
+- **A package does not say its licence.** Read it, then name it in `studio/game.json`:
+  `"release": { "packageLicences": { "com.someone.kit": "MIT" } }`. Unity's own registry packages are listed under Unity's terms.
+- **A development file is in the build:** `steam_appid.txt`. Symbol files (`.pdb`) and logs are left out of the package.
+- **A text file holds a path of a user's folder,** such as `/home/<name>/`. The refusal names the file and the line. Binary
+  files are not read for paths, and `manifest.json` says how many were skipped.
+- **The build is IL2CPP and no `link.xml` keeps the save classes.** The refusal holds the line to add, such as
+  `<assembly fullname="Sim" preserve="all"/>`.
+
+`game/THIRD-PARTY-NOTICES.txt` lists all that ships, with its licence and credit. It covers every file that may ship: which
+of them the engine leaves out of the build is not in the project's text. Third-party C# source copied into `Assets/` is not
+recognised; record it by hand.
+
+The link.xml check reads text only. Making a real IL2CPP build, and saving and loading in it, is a step on the PC. So is a
+run from a read-only install folder. Store capsule pictures are a designer's work.
+
 ## Settings and licence
 
 In `.env`:

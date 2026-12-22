@@ -137,6 +137,7 @@ try {
     fs.mkdirSync(path.join(root, '.studio', 'locks'), { recursive: true });
     fs.copyFileSync(path.join(REPO, 'harness', 'fsafe.mjs'), path.join(root, 'harness', 'fsafe.mjs'));
     fs.copyFileSync(path.join(REPO, 'harness', 'helpers.mjs'), path.join(root, 'harness', 'helpers.mjs'));
+    fs.copyFileSync(path.join(REPO, 'harness', 'proc-identity.mjs'), path.join(root, 'harness', 'proc-identity.mjs'));
     fs.copyFileSync(path.join(REPO, 'harness', 'permission.mjs'), path.join(root, 'harness', 'permission.mjs'));
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 't', version: '1.0.0' }));
     git(root, 'init', '-q', '-b', 'main');

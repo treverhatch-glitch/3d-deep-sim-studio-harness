@@ -208,8 +208,8 @@ async function keepJudgement(root, name, rec, { rel, offs }) {
   }
   let bundle = b.latestBundle(root, name);
   if (offs.length >= 2) {
-    const { specPath } = await import('./asset-factory.mjs');
-    const spec = readJson(specPath(root, name));
+    // Read by its path: asset-factory.mjs, the command that runs this, can't be imported while it waits for it.
+    const spec = readJson(path.join(root, 'studio', 'art', 'specs', `${name}.asset-spec.json`));
     bundle = await b.writeBundle(root, name, { spec, modelAbs: rel ? path.join(root, rel) : null, step: 'second look', failures: offs });
   }
   if (bundle) writeJson(path.join(root, bundle, 'target-judge.json'), rec);

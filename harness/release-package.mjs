@@ -6,8 +6,10 @@
  * --project makes the store build first (StudioReleaseBuild.cs). A build is packed only when it is a release build with
  * SHIP_BUILD and no cheat define, is under release.maxSizeMb, starts, ends and logs cleanly from the packed copy with no
  * dev door in its code (harness/unity-smoke.mjs --ship), and draws its store pictures (the tour, harness/unity-capture.mjs).
- * dist/storefront/<version>/: game/ (the files players get, .itch.toml in it), screenshots/, steam/ (build script, with
- * release.steam), manifest.json and SHA256SUMS. A package that fails leaves nothing there.
+ * Every asset, voice line and package that ships has a recorded licence that lets it (release-licences.mjs), and no text
+ * file of the packed copy names a folder of the machine it was made on.
+ * dist/storefront/<version>/: game/ (what players get, with THIRD-PARTY-NOTICES.txt and .itch.toml), screenshots/, steam/
+ * (with release.steam), manifest.json and SHA256SUMS. A package that fails leaves nothing there.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +21,9 @@ import { evalDiskFloor, startFloorGb } from './disk-floor.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagValueOf, freeDiskGb, r1, relPosix, sha256File, walkFiles } from './helpers.mjs';
 import { craftConfig } from './unity-craft.mjs';
+import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
+import { strippingRules } from './pipelines/unity-validation/adapters/unity-release.mjs';
+import { NOTICES, pathLeaks, shippedLicences } from './release-licences.mjs';
 import { loadShotList, runUnityCapture } from './unity-capture.mjs';
 import { BUILD_INFO, runUnitySmoke } from './unity-smoke.mjs';
 
@@ -26,6 +31,8 @@ const SHIP_INFO = 'studio-release.json';
 const DEV_DEFINES = ['DEV_CHEATS', 'DEVELOPMENT_BUILD'];
 /** What a build leaves beside the player for its developers, by any part of the path. */
 const NOT_FOR_PLAYERS = /DoNotShip|DontShipItWithYourGame|\.pdb$|(^|\/)(player|output_log)\.(log|txt)$/i;
+/** Files of a developer that the player itself would act on: a build that holds one is made again without it. */
+const DEV_FILE = /(^|\/)steam_appid\.txt$/i;
 /** For a 2D or 2.5D game with no shot list of its own: the default list has 3D cameras. */
 const OWN_CAMERA = [{ preset: 'play-view', ui: false, settleFrames: 30 }];
 const MB = 1024 * 1024;
@@ -46,10 +53,16 @@ export function inspectBuild(dir, cfg = RELEASE_DEFAULTS) {
     problems.push(`${SHIP_INFO} does not say SHIP_BUILD: make the build with StudioReleaseBuild.Windows`);
   }
   for (const d of DEV_DEFINES.filter((x) => defines.includes(x))) problems.push(`the build defines ${d}`);
+  for (const f of files.filter((x) => DEV_FILE.test(x))) {
+    problems.push(`${f} is a development file: with it the game starts outside Steam. Take it out of the build`);
+  }
+  if (files.some((f) => f.toLowerCase() === NOTICES.toLowerCase())) {
+    problems.push(`${NOTICES} is in the build: the packager writes that file`);
+  }
   const named = /^[0-9A-Za-z][\w.-]{0,40}$/.test(info?.version || '');
   if (!named) problems.push(`the version ${JSON.stringify(info?.version)} is no folder name`);
   if (bytes > cfg.maxSizeMb * MB) problems.push(`the game is ${r1(bytes / MB)} MB, over the ${cfg.maxSizeMb} MB of release.maxSizeMb`);
-  return { problems, exe: exe ? path.basename(exe) : null, files, bytes, info };
+  return { problems, exe: exe ? path.basename(exe) : null, files, bytes, info, il2cpp: /^IL2CPP$/i.test(ship?.backend || '') };
 }
 
 const vdf = (name, o, pad = '') => `${pad}"${name}"\n${pad}{\n${Object.entries(o).map(([k, v]) => (v && typeof v === 'object'
@@ -108,12 +121,14 @@ export function verifyPackage(dir) {
   return { ok: !problems.length, problems };
 }
 
-function fill(stage, { root, build, cfg, look, work, deps }) {
+function fill(stage, { root, build, cfg, look, work, deps, legal, stripping }) {
   for (const f of look.files) {
     fs.mkdirSync(path.dirname(path.join(stage, 'game', f)), { recursive: true });
     fs.copyFileSync(path.join(build, f), path.join(stage, 'game', f));
   }
   const game = path.join(stage, 'game');
+  const leaks = pathLeaks(game, look.files);
+  if (leaks.problems.length) return { problems: leaks.problems };
   const player = path.join(game, look.exe);
   const smoke = runUnitySmoke({ root, player, outDir: work, ship: true, deps,
     cfg: readJson(path.join(root, 'studio', 'game.json'), null)?.visual?.smoke });
@@ -125,17 +140,26 @@ function fill(stage, { root, build, cfg, look, work, deps }) {
   if (left.length) return { problems: [`the player wrote into its own folder: ${left.slice(0, 5).join(', ')}`] };
   const { version, productName } = look.info;
   const next = writeStoreFiles(stage, { cfg, exe: look.exe, version });
+  fs.writeFileSync(path.join(game, NOTICES), legal.notices(`${productName || 'This game'} ${version}`));
+  const added = pathLeaks(stage, listed(stage).filter((f) => !look.files.includes(f.replace(/^game\//, ''))));
+  if (added.problems.length) return { problems: added.problems };
   const files = listed(stage).map((f) => ({ f, at: path.join(stage, f) }))
     .map(({ f, at }) => ({ path: f, size: fs.statSync(at).size, sha256: sha256File(at) }));
+  const checks = [...smoke.checks, { id: 'licences', ok: true, why: legal.why }, { id: 'path-leaks', ok: true, why: leaks.why },
+    { id: 'il2cpp', ok: null, why: stripping.il2cpp ? 'link.xml keeps the save classes; saving and loading in this player is not tested'
+      : 'not an IL2CPP build' }];
   writeJson(path.join(stage, 'manifest.json'), { schemaVersion: 1, product: productName || '', version, exe: `game/${look.exe}`,
     unity: look.info.unityVersion || null, gameBytes: look.bytes, pictures: shots.pictures,
-    checks: smoke.checks.map(({ id, ok, why }) => ({ id, ok, why })), upload: next, files });
+    checks: checks.map(({ id, ok, why }) => ({ id, ok, why })), upload: next, files });
   fs.writeFileSync(path.join(stage, 'SHA256SUMS'), files.map((f) => `${f.sha256}  ${f.path}\n`).join(''));
   return { problems: [], next };
 }
 
-/** Packs one build: { ok, dir, problems, next }. next: the upload commands a person runs. deps: stand-ins for tests. */
-export function packageRelease({ root, build, deps = {} }) {
+/**
+ * Packs one build: { ok, dir, problems, next }. next: the upload commands a person runs. project: what the build was made
+ * from (else the studio's own). deps: stand-ins for tests.
+ */
+export function packageRelease({ root, build, project = projectDirOf(root), deps = {} }) {
   const no = (problems) => ({ ok: false, dir: null, problems, next: [] });
   const game = readJson(path.join(root, 'studio', 'game.json'), null);
   const cfg = { ...RELEASE_DEFAULTS, ...game?.release };
@@ -144,8 +168,12 @@ export function packageRelease({ root, build, deps = {} }) {
   if (!fs.existsSync(build)) return no([`${build} does not exist`]);
   const look = inspectBuild(build, cfg);
   if (look.problems.length) return no(look.problems);
-  const art = verifyCatalog({ root, release: true });
+  const art = verifyCatalog({ root, dir: project, release: true });
   if (!art.ok) return no(art.problems.map((p) => `asset catalog: ${p.file}: ${p.why}`));
+  if (!project) return no(['there is no engine project, so what is in the build, and under what licences, is unknown']);
+  const legal = shippedLicences({ root, dir: project, declared: cfg.packageLicences });
+  const stripping = strippingRules(project, { il2cpp: look.il2cpp });
+  if (legal.problems.length + stripping.problems.length) return no([...legal.problems, ...stripping.problems]);
   const shelf = path.join(root, 'dist', 'storefront');
   const dir = path.join(shelf, look.info.version);
   const there = `version ${look.info.version} is already packed in ${dir}: raise the version, or move that folder away`;
@@ -159,7 +187,7 @@ export function packageRelease({ root, build, deps = {} }) {
   const work = path.join(root, '.studio', 'storefront', name);
   fs.mkdirSync(path.join(stage, 'game'), { recursive: true });
   try {
-    const r = fill(stage, { root, build, cfg, look, work, deps });
+    const r = fill(stage, { root, build, cfg, look, work, deps, legal, stripping });
     if (r.problems.length) return no(r.problems);
     fs.renameSync(stage, dir);
     return { ok: true, dir, problems: [], next: r.next };
@@ -190,7 +218,7 @@ async function main(argv) {
     const made = (await import('./unity.mjs')).build(at('project'), 'store', { out: build, release: true });
     if (!made.ok) return say(made, '');
   }
-  const r = packageRelease({ root, build });
+  const r = packageRelease({ root, build, ...(flag('project') ? { project: at('project') } : {}) });
   return say(r, `[release-package] PASS ${r.dir}\n  to publish, a person runs:\n  ${r.next.join('\n  ')}`);
 }
 

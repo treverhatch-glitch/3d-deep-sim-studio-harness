@@ -112,6 +112,31 @@ try {
     const [w, e, o] = seen;
     return [w.cap === 5 && w.why === '' && e.cap === 1 && /1 for this machine/.test(e.why) && o.cap === 2 && /hardware\.maxConcurrentSubagents is 2/.test(o.why), seen];
   });
+  // Who counts as a running builder (harness/stage-reserve.mjs activeBuildersCount): one task lock, one session record.
+  const { activeBuildersCount } = await import(url('harness/stage-reserve.mjs'));
+  const { spawnedIdentity } = await import(url('harness/proc-identity.mjs'));
+  const ended = () => spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+  const [deadA, deadB] = [ended(), ended()];
+  const builders = (name, record) => {
+    const root = studio(`builders-${name}`);
+    put(root, '.studio/locks/task_T-1.lock', { key: 'task:T-1', owner: 'b1', claimedAt: '2026-01-01T00:00:00Z', expiresAt: '2999-01-01T00:00:00Z' });
+    if (record) put(root, '.studio/agents/b1.json', { agent: 'b1', role: 'builder', status: 'running', ...record });
+    return activeBuildersCount(root);
+  };
+  await check('CAP-11', 'a session record whose launcher and agent processes are both gone is no running builder; nor is one with only an agent, gone', () => {
+    const seen = [builders('dead-dead', { supervisor: deadA, pid: deadB }), builders('dead-agent', { pid: deadB })];
+    return [seen.every((n) => n === 0), { seen, deadA, deadB }];
+  });
+  await check('CAP-12', 'an agent still running after its launcher ended counts, and so does a launcher whose agent has ended', () => {
+    const own = spawnedIdentity(process.pid);
+    const seen = [builders('orphan', { supervisor: deadA, pid: process.pid, identity: { pid: own } }),
+      builders('launcher', { supervisor: process.pid, pid: deadB, identity: { supervisor: own } })];
+    return [seen.every((n) => n === 1), seen];
+  });
+  await check('CAP-13', 'a record with no pid and an owner with no record count: unknown is a running builder', () => {
+    const seen = [builders('no-pid', {}), builders('no-record', null)];
+    return [seen.every((n) => n === 1), seen];
+  });
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

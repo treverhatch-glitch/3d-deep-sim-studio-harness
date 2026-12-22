@@ -73,14 +73,17 @@ export function launchGate({ role, vx, kind, lr, tool, agent, now, st, task = nu
   return gate.allow ? null : { reason: gate.reasons[0], stop: gate.reasons[0] === AUTOSTART_OFF };
 }
 
-/** The session cap while an engine land runs (pipelines/lane-hardware/land-builder.mjs besideLandCap), or the cap as given. */
+/**
+ * The session cap while an engine land runs (pipelines/lane-hardware/land-builder.mjs besideLandCap), or the cap as given.
+ * Here and in headroomCap the running sessions come from janitor.mjs: `agent fill` waits for both, so agent.mjs can't load.
+ */
 export async function besideLand(cap, configured, root) {
   const { landStageNow } = await import('./stage-reserve.mjs');
   const stage = landStageNow(root);
   if (!stage) return cap;
   const { besideLandCap } = await import('./pipelines/lane-hardware/land-builder.mjs');
   const { sessionRamGb } = await import('./heavy-budget.mjs');
-  const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;
+  const running = (await import('./janitor.mjs')).runningSessions().length;
   return besideLandCap(cap, { root, configured, stage, running, sessionGb: sessionRamGb({ root }) });
 }
 
@@ -91,7 +94,7 @@ export async function headroomCap(cap, all = false) {
   const most = all ? { max: null, why: '' } : agentCap({});
   if (gate.ok && (most.max === null || cap.cap <= most.max)) return cap;
   if (gate.ok) return { cap: most.max, why: `${cap.why ? `${cap.why}; ` : ''}${most.why}` };
-  const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;
+  const running = (await import('./janitor.mjs')).runningSessions().length;
   return { cap: running, why: `${cap.why ? `${cap.why}; ` : ''}${gate.why}` };
 }
 

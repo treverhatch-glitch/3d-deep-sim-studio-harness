@@ -22,6 +22,7 @@ import { packageProblems } from '../../studio-packages.mjs';
 import { LANES_REL, projectDirOf } from '../lane-hardware/lifecycle.mjs';
 import { judgeAsset, resolveBudget } from './budgets.mjs';
 import { findShared, sharedProblems } from './library.mjs';
+import { sheetProblems, touchesFrames } from './sprite-sheet.mjs';
 
 export const ART = 'Assets/Art';
 export const LIBRARY_REL = 'studio/asset-library.json';
@@ -185,6 +186,7 @@ const FIX = {
   meta: () => 'commit the .meta the engine wrote beside it',
   library: () => `${RUN} catalog writes it again`,
   stamp: (e) => `${RUN} stamp ${e.canonicalPath}`,
+  sheet: (e) => `${RUN} stamp <its frames' folder> --id ${e.assetId} makes the sheet again`,
 };
 
 /** What is wrong with one entry: [{ kind, path, why }]. */
@@ -203,6 +205,7 @@ function entryFindings(e, v) {
   if (!stamp) bad('stamp', `it has no stamp (${STAMPS_REL}/${e.assetId}.stamp.json)`);
   else if (facts(stamp) !== facts(e)) bad('stamp', 'its stamp and its ledger entry are not about the same files');
   for (const why of sharedProblems(e)) bad('stamp', why);
+  if (v.frames && e.status !== 'deprecated') for (const why of sheetProblems(v.root, stamp?.sprites)) bad('sheet', why);
   for (const f of filesOf(e)) {
     if (!v.reader.has(f.file)) { if (e.status !== 'deprecated') bad('missing', 'the file is gone', f.file); continue; }
     if (!v.reader.same(f.file, f.sha256)) bad('drift', 'its SHA-256 is not its stamp\'s: it changed after it was stamped', f.file);
@@ -261,7 +264,7 @@ const lanesOf = (root) => {
 };
 function viewOf(root, dir, more = {}) {
   return { root, dir, cat: readCatalog(root), lanes: lanesOf(root), tests: compiledTests(root, dir), reader: diskReader(dir),
-    prefix: `${relPosix(root, dir)}/`.replace(/^\/$/, ''), release: false, ...more };
+    prefix: `${relPosix(root, dir)}/`.replace(/^\/$/, ''), release: false, frames: true, ...more };
 }
 
 /** Every rule on the whole project: { ok, problems, warnings, entries }. */
@@ -307,7 +310,7 @@ export function catalogGate({ root }) {
   const lane = realOrResolved(root) !== mainOf(root);
   const { entries } = readCatalog(root);
   const soft = (p) => (p.kind === 'orphan' && (!strict || lane))
-    || (['missing', 'drift', 'meta'].includes(p.kind) && (lane || inFlight(root, p, entries)));
+    || (['missing', 'drift', 'meta', 'sheet'].includes(p.kind) && (lane || inFlight(root, p, entries)));
   return { problems: [...r.problems.filter((p) => !soft(p)).map(text), ...pack.problems],
     warnings: [...r.problems.filter(soft).map(text), ...r.warnings, ...pack.warnings] };
 }
@@ -367,6 +370,8 @@ export function catalogOfChange(c) {
   if (!inside(dir, c.root)) return { skip: 'the engine project is a repository of its own: its lane check asks the catalog' };
   const prefix = `${relPosix(c.root, dir)}/`;
   const changed = changedArt(c, prefix);
+  const madeOf = (e) => readJson(stampFile(c.root, e.assetId), null)?.sprites;
+  for (const e of readCatalog(c.root).entries) if (touchesFrames(madeOf(e), c.list)) changed.add(e.canonicalPath);
   if (!changed.size) return { skip: `no file under ${ART} in the change` };
   const v = viewOf(c.root, dir);
   const r = judge(v);
@@ -385,7 +390,8 @@ export function laneCatalog({ root, repo, head, paths }, project) {
   const changed = artOf(paths || [], project);
   if (!changed.size) return { problems: [], warnings: [] };
   const dir = path.join(repo, project);
-  const v = viewOf(root, dir, { prefix: project, reader: gitReader({ repo, head, prefix: project, mine: (f) => changed.has(f) }) });
+  const v = viewOf(root, dir, { prefix: project, frames: !project,
+    reader: gitReader({ repo, head, prefix: project, mine: (f) => changed.has(f) }) });
   const r = judge(v);
   const mine = r.problems.filter(touched(changed, v.cat.entries));
   return { problems: mine.map((p) => `asset catalog: ${text(p)}`), warnings: [] };

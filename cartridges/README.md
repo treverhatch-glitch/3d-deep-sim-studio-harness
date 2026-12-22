@@ -27,6 +27,7 @@ gate run prints which game it tested. Folders starting with `_` are templates, n
 | `outcome(state)` | no | `'won'`, `'lost'` or `null`. Defaults to `state.won` / `state.lost`. |
 | `TUNING` | no | Every balance number in one frozen table. `scripts/balance-sweep.mjs` sweeps it. |
 | `actions(state, rand)` | no | 2.66.0: one random player action (or an array, or `null`) for `npm run fuzz`, from the seeded `rand` passed in (`rand()`, `rand.int(n)`, `rand.pick(list)`). May live in `qa.mjs` instead (that one wins). |
+| `balance` | no | What the balance sweep may ask about this game: `strategies`, `progress(state)`, `resources(state)` ("Balance sweep" below). May live in `qa.mjs` instead (that one wins). |
 | `actionTypes` | no | Without `actions()`: `['hire', { type: 'spawn', kind: ['a', 'b'], x: { min: 0, max: 9 } }]`; arrays are choices (`null` leaves the field out), `{ min, max }` an integer range. |
 | `hashState(state)` | no | The display hash; defaults to FNV-1a 64 in `harness/hash.mjs`. Goldens and regressions are verified with the harness's own SHA-256 of the state, whatever this returns (`docs/HASH.md`). |
 
@@ -65,6 +66,43 @@ Not a gate yet. To join the soak tier later, the owner adds to `studio/gates.jso
 `{ "id": "fuzz", "cartridge": true, "command": "node qa/fuzz.mjs --check --seeds 5 --ticks 300", "required": false }`
 (`--check` writes nothing and exits 1 on any finding not ignored), then makes it required once a few weeks of runs
 stay clean.
+
+## Balance sweep (`npm run balance`, scripts/balance-sweep.mjs, advisory)
+
+Plays the `start-to-win` scenario over a fixed list of seeds, once per value of a `TUNING` knob, or as the game ships
+when no knob is given. It reports the win rate and pace, and holds every run to these rules
+(harness/balance-invariants.mjs):
+
+| Rule | Fails when |
+| --- | --- |
+| `nonfinite` | a NaN or an Infinity is anywhere in the state |
+| `invariant` | `invariants()` found something, or `step()` threw |
+| `no-progress` | nothing but the clock changed for `noProgressTicks` ticks and the game is not over (a deadlock) |
+| `resource` | a resource went over `maxResource` |
+| `never-ends` | a run has no outcome after `maxTicks` |
+| `choice-share` | one strategy takes more than `maxChoiceShare` of all wins (an exploit) |
+
+A failure names every failing seed and the first tick, and the sweep exits 1. The report is
+`.studio/balance/report.json`: the same sweep writes the same bytes. The first failure is saved beside it, and
+`node harness/replay.mjs --trace .studio/balance/report.first-failure.json` plays it.
+
+`choice-share` needs the ways to play the game, so a cartridge that declares fewer than two is reported as not judged:
+
+```js
+export const balance = {
+  strategies: { rush: (state, tick) => action, trade: (state, tick) => action }, // each played over every seed
+  progress: (state) => state.level,        // optional: what counts as progress (default: any change but the clock's)
+  resources: (state) => ({ gold: state.gold }), // optional: what to watch (default: state.resources, else its numbers)
+};
+```
+
+The limits and the seeds are `balance` in `studio/game.json` (harness/config-schemas/balance.mjs); a new game starts with
+50 seeds. A game with that block has its own cartridge swept by the `balance` check of `studio/gates.json`; without it
+the check sweeps `studio/balance/sweep.json`. The check reports and never blocks. To make it block, the owner sets
+`"required": true` on that row.
+
+The Unity template has the same sweep for the C# sim, on a computer with .NET. It writes the same report:
+`dotnet run --project <project>/tools/SimCli -- sweep --out report.json`, then `npm run balance -- --from report.json`.
 
 ## Rules the gates enforce
 

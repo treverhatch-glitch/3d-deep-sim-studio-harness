@@ -115,6 +115,12 @@
      "symbol": "catalogOfChange"
     },
     {
+     "id": "sprite-sheet",
+     "module": "harness/pipelines/asset/sprite-sheet.mjs",
+     "symbol": "sheetProblems",
+     "at": "harness/pipelines/asset/catalog.mjs#entryFindings"
+    },
+    {
      "id": "look-review",
      "module": "harness/asset-review.mjs",
      "symbol": "reviewsAtDone",
@@ -182,7 +188,7 @@
     }
    ],
    "shared": [],
-   "rationale": "task done starts the core as a child process (its round trip takes the machine:heavy lock) for every task, and the core orders the checks that stay where they are; evidence is what the ledger row, the sidecar and the review say, so an asset made by hand and one from the factory are held to the same; the required gate assets (scripts/check-assets.mjs) also runs the intake rules ; the catalog stage holds the engine project's art to the ledger's catalog, the required gate assets asks the same of the whole tree and of the shared packages (catalogGate), and a lane of a project in its own repository is asked by unity-validation's art-catalog stage"
+   "rationale": "task done starts the core as a child process (its round trip takes the machine:heavy lock) for every task, and the core orders the checks that stay where they are; evidence is what the ledger row, the sidecar and the review say, so an asset made by hand and one from the factory are held to the same; the required gate assets (scripts/check-assets.mjs) also runs the intake rules ; the catalog stage holds the engine project's art to the ledger's catalog, the required gate assets asks the same of the whole tree and of the shared packages (catalogGate), and a lane of a project in its own repository is asked by unity-validation's art-catalog stage; a sheet made of sprite frames is compiled by the stamp (sprite-sheet), and the catalog refuses it once its frames changed"
   },
   {
    "id": "audio",

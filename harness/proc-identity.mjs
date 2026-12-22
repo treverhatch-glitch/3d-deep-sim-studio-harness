@@ -4,9 +4,10 @@
  * could hit another program (on Windows with its tree). The launcher records when each process started; a kill checks it.
  * Only the kill pays for an OS query. launch: in-process, no child process (launcher and agent start times, program name;
  * Linux also /proc ticks). listing: no child process; a number in use counts as alive; on Linux a differing /proc start
- * means dead. kill: readStarts() asks the OS once (Linux /proc; macOS ps; Windows PowerShell Get-CimInstance, with a timeout),
- * sameProcess() compares within 3 s: same: kill; clearly different: don't; unreadable:
- * the caller's old rule. Test hooks: STUDIO_PROC_IDENTITY_STUB=<file.json> ({ "<pid>": <start ms> | "error" | "gone" }),
+ * means dead, and so does a process that ended and was not collected yet. kill: readStarts() asks the OS once (Linux
+ * /proc; macOS ps; Windows PowerShell Get-CimInstance, with a timeout), sameProcess() compares within 3 s: same: kill;
+ * clearly different: don't; unreadable: the caller's old rule. Test hooks:
+ * STUDIO_PROC_IDENTITY_STUB=<file.json> ({ "<pid>": <start ms> | "error" | "gone" }),
  * STUDIO_PROC_IDENTITY_DELAY_MS=<ms>, STUDIO_PROC_IDENTITY_LOG=<file> (each readStarts appends a JSON line).
  */
 import fs from 'node:fs';
@@ -87,9 +88,9 @@ export function spawnedIdentity(pid, program = null, at = Date.now()) {
 // ---- listing: no child process ----
 
 /**
- * Listing check: is `pid` alive as far as a cheap look can tell? A number in use counts as alive (the rule before
- * PU-17, kept on Windows and macOS); on Linux a /proc start that differs from the recorded one means it is another
- * program now. eperm: whether a process we may not signal counts (it does for sessions, not for the supervisor).
+ * Listing check: is `pid` alive as far as a cheap look can tell? A number in use counts as alive on Windows and macOS. On
+ * Linux one that ended and waits for its parent to collect it (/proc state Z or X) does not, nor one whose /proc start
+ * differs from the recorded one. eperm: whether a process we may not signal counts (for sessions, not for the supervisor).
  */
 export function pidAlive(pid, recorded, { eperm = true } = {}) {
   if (!pid) return false;
@@ -98,11 +99,9 @@ export function pidAlive(pid, recorded, { eperm = true } = {}) {
   } catch (err) {
     if (!(eperm && err.code === 'EPERM')) return false;
   }
-  if (LINUX && recorded?.proc) {
-    const t = linuxTicks(pid);
-    if (t !== null && procTag(t) !== recorded.proc) return false;
-  }
-  return true;
+  const now = process.platform === 'linux' ? linuxStat(pid) : null;
+  if (now && /^[ZX]$/.test(now.state)) return false;
+  return !(LINUX && recorded?.proc && Number.isFinite(now?.ticks) && procTag(now.ticks) !== recorded.proc);
 }
 
 /**

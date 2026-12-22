@@ -5,7 +5,7 @@
  *   plan --id <id> --lane <lane> --class <class> [--domain characters] [--tags a,b] [--ext .prefab]     a slot, before it is made
  *   stamp <file> [--id --lane --class --domain --tags --generator --seed --prompt --headless --playthrough] [--main] [--fork]
  *        puts it in Assets/Art/<Domain>/<id>/ (a file of the project moves with its .meta, any other is copied), checks its
- *        ledger row and budget, writes the stamp, and gives its folder to the lane. A refusal changes nothing
+ *        ledger row and budget, writes the stamp, gives its folder to the lane. Of a folder: one sheet of its frames
  *   reuse <sha256|id> --lane <lane>     another game's stamped asset, by reference: the same bytes, the same guids
  *   find [--id --sha --tag --lane --class --status] [--shared]     catalog     verify [--release]     retire <id>
  * catalog marks an asset verified when both its tests are compiled and run, and writes studio/asset-library.json.
@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyLicence, assetConfig, IMAGE_EXT, MODEL_EXT } from './asset-gate.mjs';
+import { assetConfig } from './asset-gate.mjs';
 import { importSettings } from './asset-intake.mjs';
 import { ASSET_ID } from './config-schemas/asset-catalog.mjs';
 import { systemLanesProblems } from './config-schemas/lanes.mjs';
@@ -24,12 +24,11 @@ import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import * as H from './helpers.mjs';
 import { judgeAsset } from './pipelines/asset/budgets.mjs';
 import * as C from './pipelines/asset/catalog.mjs';
+import { rightsTo } from './pipelines/asset/evidence.mjs';
 import { findShared } from './pipelines/asset/library.mjs';
+import { BOOK_EXT, sheetRights, withSheet } from './pipelines/asset/sprite-sheet.mjs';
 import { LANES_REL, projectDirOf, seedLanes } from './pipelines/lane-hardware/lifecycle.mjs';
 
-/** Files somebody made: each needs a ledger row that says who may ship it. The engine's own text files are the studio's. */
-const CONTENT = new Set([...MODEL_EXT, ...IMAGE_EXT, '.wav', '.ogg', '.mp3', '.aif', '.aiff', '.flac', '.mp4', '.webm', '.mov',
-  '.ttf', '.otf']);
 const DOMAIN = { hero: 'characters', 'main-character': 'characters', boss: 'characters', 'environment-focal': 'environment',
   'ui-element': 'ui', 'vfx-particle': 'vfx' };
 const pascal = (s) => String(s).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
@@ -123,20 +122,10 @@ export function planAsset(root, o, { now = H.nowIso } = {}) {
 
 // ---------- stamp ----------
 
-/** Who may ship a file: { row } of the ledger with the same bytes, or { why }. shared: a file of another game's entry. */
-function rightsTo(abs, rel, { rows, cfg, shared }) {
-  if (!CONTENT.has(path.extname(rel).toLowerCase())) return {};
-  const sha = C.hashFile(abs);
-  const row = rows.find((r) => r.sha256 === sha && r.use === 'game' && !r.pending);
-  const own = shared && /^(?:studio-owned|own work|own)\b/i.test(shared.entry.provenance.license);
-  if (!row && own && shared.files.some((f) => f.sha256 === sha)) return {};
-  if (!row) {
-    return { why: `${rel} has no approved row in the asset ledger for these bytes: npm run asset -- add ${rel} --use game --owner "<who>"`
-      + ' --licence "<terms>" --by <person>' };
-  }
-  const kind = row.generated?.terms ? 'allow' : classifyLicence(row.licence, cfg.licences);
-  if (kind === 'block' || kind === 'unknown') return { why: `${rel}: its licence "${row.licence || ''}" does not let it ship` };
-  return { row };
+/** A file and the .meta it has, when none is at the other end yet: [[from, to]]. */
+const withMeta = (a, b) => [[a, b], ...(fs.existsSync(`${a}.meta`) && !fs.existsSync(`${b}.meta`) ? [[`${a}.meta`, `${b}.meta`]] : [])];
+function copyAll(pairs) {
+  for (const [a, b] of pairs) { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(a, b); }
 }
 
 /** Puts the file (and a .meta it has) where the asset lives: { rel, undo } or { why }. */
@@ -151,12 +140,12 @@ function place({ dir, src, entry, was, ext }) {
     return { why: `${rel} is there with other bytes than its stamp: stamp or remove that one first` };
   }
   const moves = H.inside(src, dir);
-  const meta = fs.existsSync(`${src}.meta`) && !fs.existsSync(`${dest}.meta`);
-  const pairs = [[src, dest], ...(meta ? [[`${src}.meta`, `${dest}.meta`]] : [])];
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  for (const [a, b] of pairs) fs.copyFileSync(a, b);
+  const book = (f) => f.slice(0, -ext.length) + BOOK_EXT;
+  const pairs = [[src, dest], ...withMeta(src, dest).slice(1), ...(fs.existsSync(book(src)) ? [[book(src), book(dest)]] : [])];
+  const olds = pairs.map(([, b]) => [b, fs.existsSync(b) ? fs.readFileSync(b) : null]);
+  copyAll(pairs);
   const undo = () => {
-    for (const [, b] of pairs) if (b === dest && old) fs.writeFileSync(b, old); else fs.rmSync(b, { force: true });
+    for (const [b, bytes] of olds) if (bytes) fs.writeFileSync(b, bytes); else fs.rmSync(b, { force: true });
     if (!fs.readdirSync(path.dirname(dest)).length) fs.rmdirSync(path.dirname(dest));
   };
   const settle = () => { if (moves) for (const [a] of [...pairs, [`${src}.meta`]]) fs.rmSync(a, { force: true }); };
@@ -182,7 +171,7 @@ function provenanceOf(root, o, row, was, license) {
 }
 
 /** What the files in the asset's folder give: { sha, parts, row, figures } or { why }. */
-function judgeFolder({ root, dir, entry, shared }) {
+function judgeFolder({ root, dir, entry, shared, sprites }) {
   const cfg = assetConfig(root);
   const game = readJson(path.join(root, 'studio', 'game.json'), null) || {};
   const rows = (C.readCatalog(root).ledger.assets || []).filter((r) => r?.sha256);
@@ -192,7 +181,8 @@ function judgeFolder({ root, dir, entry, shared }) {
   let row = null;
   for (const f of files) {
     const rel = `${H.relPosix(root, dir)}/${f}`;
-    const r = rightsTo(path.join(dir, f), rel, { rows, cfg, shared });
+    const may = (abs, name) => rightsTo(abs, name, { rows, cfg, shared });
+    const r = sheetRights(root, sprites, C.hashFile(path.join(dir, f)), may) || may(path.join(dir, f), rel);
     if (r.why) said.push(r.why);
     if (r.row && (!row || f === entry.canonicalPath)) row = r.row;
     if (!C.measured(f)) continue;
@@ -218,7 +208,7 @@ const idFor = (dir, src) => (new RegExp(`^${C.ART}/[^/]+/([^/]+)/`).exec(H.relPo
   || path.basename(src, path.extname(src)).toLowerCase();
 
 /** The stamp on files that are in place and pass: writes lanes, stamp, ledger and library. */
-function record({ root, dir, cat, entry, was, found, o, shared }) {
+function record({ root, dir, cat, entry, was, found, o, shared, sprites }) {
   const bound = JSON.stringify(entry.boundTests) === JSON.stringify(was?.boundTests);
   const same = was?.sha256 === found.sha && JSON.stringify(was?.parts || []) === JSON.stringify(found.parts);
   const ref = shared ? { from: shared.from, assetId: shared.assetId, sha256: shared.sha256 } : o.fork ? null : was?.shared;
@@ -235,7 +225,8 @@ function record({ root, dir, cat, entry, was, found, o, shared }) {
   writeMetas(dir, found.files);
   const budget = { preset: entry.qualityPreset, assetClass: entry.assetClass, figures: found.figures };
   writeJson(C.stampFile(root, entry.assetId), { schema: 1, assetId: entry.assetId, canonicalPath: entry.canonicalPath,
-    sha256: found.sha, parts: found.parts, budget, ...(at ? { at } : {}) });
+    sha256: found.sha, parts: found.parts, budget, ...(at ? { at } : {}),
+    ...([found.sha, ...found.parts.map((p) => p.sha256)].includes(sprites?.sha256) ? { sprites } : {}) });
   save(root, cat, entry);
   return '';
 }
@@ -251,8 +242,14 @@ function projectFor(root, o, file = '') {
   return repoOf(around) && repoOf(around) === repoOf(home) ? around : home;
 }
 
-export function stampAsset(root, file, o = {}, { now = H.nowIso, shared = null } = {}) {
+export function stampAsset(root, file, o = {}, more = {}) {
+  const { now = H.nowIso, shared = null } = more;
   const given = path.resolve(root, String(file || ''));
+  if (file && fs.existsSync(given) && fs.statSync(given).isDirectory()) {
+    const id = o.id || path.basename(given).toLowerCase();
+    const assetClass = o.assetClass || C.readCatalog(root).entries.find((e) => e.assetId === id)?.assetClass;
+    return withSheet(root, given, { id, assetClass }, (sheet, sprites) => stampAsset(root, sheet, { ...o, id }, { ...more, sprites }));
+  }
   const dir = projectFor(root, o, given);
   if (!dir || !fs.existsSync(path.join(dir, 'Assets'))) return no('there is no engine project to put it in');
   const src = !fs.existsSync(given) && String(file).startsWith('Assets/') ? path.join(dir, file) : given;
@@ -266,8 +263,9 @@ export function stampAsset(root, file, o = {}, { now = H.nowIso, shared = null }
     const at = place({ dir, src, entry, was, ext: path.extname(src) });
     if (at.why) return no(at.why);
     entry.canonicalPath = mainFile({ dir, was, rel: at.rel, main: o.main });
-    const found = judgeFolder({ root, dir, entry, shared });
-    const why = found.why || record({ root, dir, cat, entry, was, found, o, shared });
+    const sprites = more.sprites || readJson(C.stampFile(root, id), null)?.sprites;
+    const found = judgeFolder({ root, dir, entry, shared, sprites });
+    const why = found.why || record({ root, dir, cat, entry, was, found, o, shared, sprites });
     if (why) { at.undo(); return no(why); }
     at.settle?.();
     return { ok: true, entry };
@@ -287,12 +285,7 @@ export function reuseAsset(root, what, o = {}, more = {}) {
   if (!same) return no(`more than one asset is called ${what}: give its SHA-256`);
   const folder = C.folderOf(hit.entry.canonicalPath);
   if (fs.existsSync(path.join(dir, folder))) return no(`${folder} is there already`);
-  for (const f of hit.files) {
-    const to = path.join(dir, f.file);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(f.abs, to);
-    if (fs.existsSync(`${f.abs}.meta`)) fs.copyFileSync(`${f.abs}.meta`, `${to}.meta`);
-  }
+  copyAll(hit.files.flatMap((f) => withMeta(f.abs, path.join(dir, f.file))));
   const { domain, assetClass, tags, assetId: id } = hit.entry;
   const said = { domain, assetClass, tags, ...o, project: dir, id, main: true, generator: hit.entry.provenance.generator };
   const r = stampAsset(root, hit.entry.canonicalPath, said, { ...more, shared: hit });

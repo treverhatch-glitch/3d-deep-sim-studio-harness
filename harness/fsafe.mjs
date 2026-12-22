@@ -16,6 +16,7 @@ import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 import { num, relPosix } from './helpers.mjs';
+import { pidAlive as numberRuns } from './proc-identity.mjs';
 
 const DEFAULT_LOCK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.studio', 'locks');
 const HOST = os.hostname();
@@ -245,17 +246,11 @@ export function readJson(f, d = null) {
 
 /**
  * Is a process with this number running? The harness's one cheap check: a number or a numeric string; a process we may not
- * signal (EPERM) counts as running. Who the process is: proc-identity.mjs.
+ * signal (EPERM) counts as running, one that ended and was not collected (Linux) does not: proc-identity.mjs.
  */
 export function pidAlive(pid) {
   const n = typeof pid === 'string' && pid.trim() !== '' ? Number(pid) : pid;
-  if (!Number.isInteger(n) || n <= 0) return false;
-  try {
-    process.kill(n, 0);
-    return true;
-  } catch (err) {
-    return err.code === 'EPERM';
-  }
+  return Number.isInteger(n) && n > 0 && numberRuns(n);
 }
 
 const held = new Map(), inside = new AsyncLocalStorage();

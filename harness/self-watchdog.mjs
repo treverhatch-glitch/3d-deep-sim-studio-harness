@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { emitEvent, boardRoot } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
-import { agoText, mtimeMs, readTextOrNull, waitSync } from './helpers.mjs';
+import { agoText, mtimeMs, waitSync } from './helpers.mjs';
 import { liveAs, pidAlive, selfIdentity, spawnedIdentity } from './proc-identity.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { askOwner, decide } from './decision-policy.mjs';
@@ -30,15 +30,6 @@ const studio = (root, ...p) => path.join(root, '.studio', ...p);
 const watchStateFile = (root) => studio(root, 'self-watch.json');
 const watchConf = (root) => autonomyOf(readJson(path.join(root, 'studio', 'game.json'), {})).selfWatch;
 
-/**
- * Does the process on record still run? On Linux one that ended keeps its number until its parent collects it (for good,
- * in a container whose first process never does): pidAlive counts that as alive, this does not.
- */
-function runs(pid, identity) {
-  if (!pidAlive(pid, identity)) return false;
-  const stat = process.platform === 'linux' ? readTextOrNull(`/proc/${pid}/stat`) : null;
-  return !stat || !/^ [ZX]/.test(stat.slice(stat.lastIndexOf(')') + 1));
-}
 const iso = (ms) => new Date(ms).toISOString();
 
 /** Did this supervisor end because it was asked to (its own record says so)? A record boot.mjs closed for a dead one does not. */
@@ -88,7 +79,7 @@ function keepLastWords(root, { now, why, status }) {
  */
 export async function endChild(child, { alive = liveAs, kill = process.kill.bind(process), waitMs = 15000, sleep = null } = {}) {
   const note = {};
-  if (!child?.pid || !runs(child.pid, child.identity)) return { ok: true, why: 'it was gone already' };
+  if (!child?.pid || !pidAlive(child.pid, child.identity)) return { ok: true, why: 'it was gone already' };
   if (!alive(child.pid, child.identity)) return { ok: true, why: `it is gone; pid ${child.pid} is another program's now` };
   if (!alive(child.pid, child.identity, { strict: true, note })) {
     return { ok: false, why: `pid ${child.pid} is not confirmed to be it (${note.why || 'its start time could not be compared'})` };
@@ -98,7 +89,7 @@ export async function endChild(child, { alive = liveAs, kill = process.kill.bind
   }
   const nap = sleep || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
   for (let left = waitMs; left > 0; left -= 100) {
-    if (!runs(child.pid, child.identity)) return { ok: true, why: `pid ${child.pid} was ended` };
+    if (!pidAlive(child.pid, child.identity)) return { ok: true, why: `pid ${child.pid} was ended` };
     await nap(100);
   }
   return { ok: false, why: `pid ${child.pid} is still there after ${waitMs / 1000} s` };
@@ -163,7 +154,7 @@ async function restartStep(root, st, look, status, args, { now, deps }) {
 /** One look and what follows from it. st is the state on file, changed and saved. Returns { act, why, over }. */
 export async function watchTick(root, st, { args = ['--foreground'], now = Date.now(), deps = {}, cf = watchConf(root) } = {}) {
   const status = readJson(studio(root, 'supervisor.json'));
-  const alive = deps.alive || runs;
+  const alive = deps.alive || pidAlive;
   let look = lookOnce({ now, status, cf, lastLook: st.lastLook, child: st.child, restarts: st.restarts, quietFrom: st.quietFrom,
     stopAsked: stopAsked(root, st.child), childAlive: st.child ? alive(st.child.pid, st.child.identity) : null,
     statusAlive: Boolean(status?.pid) && status.status !== 'stopped' && alive(status.pid, status.identity) });
@@ -178,7 +169,7 @@ export async function watchTick(root, st, { args = ['--foreground'], now = Date.
 }
 
 /** The state to go on from: the restarts on file still count; another live watch keeps the studio. */
-export function takeWatch(root, { now = Date.now(), alive = runs } = {}) {
+export function takeWatch(root, { now = Date.now(), alive = pidAlive } = {}) {
   const was = readJson(watchStateFile(root), {}) || {};
   const w = was.watch;
   if (w?.pid && w.pid !== process.pid && !was.over && alive(w.pid, w.identity)) return { busy: w.pid };
@@ -227,7 +218,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     run(rest).then((c) => process.exit(c)).catch((e) => { console.error(`[${BY}] ${e.stack || e}`); process.exit(1); });
   } else {
     const s = readJson(watchStateFile(boardRoot()));
-    const on = s?.watch?.pid && !s.over && runs(s.watch.pid, s.watch.identity);
+    const on = s?.watch?.pid && !s.over && pidAlive(s.watch.pid, s.watch.identity);
     const none = `No watch runs${s?.over ? ` (${s.over})` : ''}: npm run studio:boot starts one.`;
     console.log(on ? `Watching the supervisor (pid ${s.child?.pid}), ${s.restarts.length} new start(s) on record.` : none);
   }

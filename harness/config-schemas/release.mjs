@@ -4,6 +4,7 @@
  *   steam        { appId, depotId }: the numbers Steam gave the game; without them no Steam build script is written
  *   itch         { target }: "user/game" for the itch.io page
  *   shotSize     [width, height] of the store pictures ([1920, 1080])
+ *   packageLicences   { "<package id>": "<licence>" } for a code package whose own files do not say its licence
  */
 export const RELEASE_DEFAULTS = Object.freeze({ maxSizeMb: 4096, shotSize: Object.freeze([1920, 1080]) });
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -16,6 +17,8 @@ const RULES = {
   itch: [(v) => isObj(v) && /^[\w-]+\/[\w-]+$/.test(v.target || '') && Object.keys(v).length === 1, '{ "target": "user/game" }'],
   shotSize: [(v) => Array.isArray(v) && v.length === 2 && v.every((x) => whole(x) && x >= 640 && x <= 7680),
     '[width, height] from 640 to 7680'],
+  packageLicences: [(v) => isObj(v) && Object.values(v).every((x) => typeof x === 'string' && x.trim() !== ''),
+    '{ "<package id>": "<licence>" }'],
 };
 
 export default {

@@ -15,7 +15,7 @@ licence**; the editor is needed for the game itself and its Play Mode tests.
 | `Assets/Editor/StudioBuild.cs` | `npm run engine:build`: the playable Windows `.exe` (the default), or a WebGL build with `--target web`. |
 | `Assets/Editor/Parity.cs` | Parity from inside the editor (`-executeMethod Parity.Run -seeds 1,2,3`). |
 | `tools/SimTests/` | `npm run engine:sim`: the purity check, then `dotnet test` on the sim and its Edit Mode tests (C# 9, Unity 6's language version). |
-| `tools/SimCli/` | `npm run parity`'s command: `dotnet run --project tools/SimCli -- parity 1,2,3,4,5`. |
+| `tools/SimCli/` | `npm run parity`'s command: `dotnet run --project tools/SimCli -- parity 1,2,3,4,5`. `-- sweep --out report.json` plays many seeds and writes the balance sweep's report (cartridges/README.md "Balance sweep"); not built or run yet. |
 
 Checked so far: the .NET side (purity, 7 sim tests, parity on seeds 1 to 5 and 1337, planted engine code and a
 planted rule break both caught). The editor side (`GameDriver`, the controls test, `Parity.cs`) is checked by

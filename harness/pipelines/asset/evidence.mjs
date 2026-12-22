@@ -4,12 +4,14 @@
  *   styleLock    the id of the style lock it was made to, when the studio has one: "styleLock" in <name>.asset.json or the row
  *   lookReview   for a model, whether somebody looked at it (harness/asset-review.mjs): the state must be known here;
  *                task done itself waits for a look that is still due
+ * rightsTo says who may ship a file that is stamped.
  * A row that intake never stamped was recorded before evidence existed: what it lacks is a warning, not a failure.
  */
 import path from 'node:path';
-import { isModel, underPaths } from '../../asset-gate.mjs';
+import { classifyLicence, IMAGE_EXT, isModel, MODEL_EXT, underPaths } from '../../asset-gate.mjs';
 import { readJson } from '../../fsafe.mjs';
 import { PREPROD_STORYBOARDS_REL, STYLE_LOCK_REL } from '../../storyboard.mjs';
+import { hashFile } from './catalog.mjs';
 
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 const sidecarOf = (rel) => `${rel.slice(0, -path.extname(rel).length)}.asset.json`;
@@ -56,4 +58,23 @@ export function evidenceOf(rel, { root, row, lock, gate, cfg }) {
       'read the other failures: the review is asked for once the gate runs to its end');
   }
   return out;
+}
+
+/** Files somebody made: each needs a ledger row that says who may ship it. The engine's own text files are the studio's. */
+const CONTENT = new Set([...MODEL_EXT, ...IMAGE_EXT, '.wav', '.ogg', '.mp3', '.aif', '.aiff', '.flac', '.mp4', '.webm', '.mov',
+  '.ttf', '.otf']);
+/** Who may ship a file: { row } of the ledger with the same bytes, or { why }. shared: a file of another game's entry. */
+export function rightsTo(abs, rel, { rows, cfg, shared }) {
+  if (!CONTENT.has(path.extname(rel).toLowerCase())) return {};
+  const sha = hashFile(abs);
+  const row = rows.find((r) => r.sha256 === sha && r.use === 'game' && !r.pending);
+  const own = shared && /^(?:studio-owned|own work|own)\b/i.test(shared.entry.provenance.license);
+  if (!row && own && shared.files.some((f) => f.sha256 === sha)) return {};
+  if (!row) {
+    return { why: `${rel} has no approved row in the asset ledger for these bytes: npm run asset -- add ${rel} --use game --owner "<who>"`
+      + ' --licence "<terms>" --by <person>' };
+  }
+  const kind = row.generated?.terms ? 'allow' : classifyLicence(row.licence, cfg.licences);
+  if (kind === 'block' || kind === 'unknown') return { why: `${rel}: its licence "${row.licence || ''}" does not let it ship` };
+  return { row };
 }

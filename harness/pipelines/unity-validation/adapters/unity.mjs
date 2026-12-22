@@ -32,7 +32,7 @@ const PROJECT_FILE = /^(.*?\/)?(?:Assets|Packages|ProjectSettings)\//;
 const TEXT = new RegExp(String.raw`\.(?:cs|asmdef|asmref|mixer|unity|asset|prefab|mat|shader|vfx)(?:\.meta)?$`
   + String.raw`|\.(?:anim|controller|spriteatlas|spriteatlasv2)(?:\.meta)?$`
   + String.raw`|\.(?:png|jpg|tga|psd|fbx|blend|dae)\.meta$|(?:^|/)(?:Localization|Saves)/[^/]+\.json$`
-  + String.raw`|\.(?:ttf|otf|ttc)(?:\.meta)?$|^Packages/(?:manifest|packages-lock)\.json$|^ProjectSettings/`);
+  + String.raw`|\.(?:ttf|otf|ttc)(?:\.meta)?$|^Packages/(?:manifest|packages-lock)\.json$|^ProjectSettings/|(?:^|/)link\.xml$`);
 const ASSET_MAX = 4 * 1024 * 1024;
 const CRASHED = /^unity-yaml-lint crashed/;
 /** Validators that read every scene and controller: what they find in a file the lane did not change is a warning. */

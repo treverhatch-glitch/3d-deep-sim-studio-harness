@@ -35,7 +35,7 @@ export const human = (b) => (b >= 1024 ** 3 ? `${gb(b)} GB` : b >= 1024 ** 2 ? `
  * The running agent sessions' tasks and names, read from the records (agent.mjs sessions() is the same read, but importing
  * agent.mjs from here waits on task.mjs when `task start` runs the disk warning: a top-level await that never settles).
  */
-function runningSessions() {
+export function runningSessions() {
   const dir = path.join(STUDIO_STATE_DIR, 'agents');
   let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return []; }
   return names.map((f) => ({ agent: f.slice(0, -5), s: readJson(path.join(dir, f)) })).filter((x) => !x.s || (x.s.status === 'running' && recordAlive(x.s))).map((x) => ({ agent: x.agent, task: x.s?.task || null }));

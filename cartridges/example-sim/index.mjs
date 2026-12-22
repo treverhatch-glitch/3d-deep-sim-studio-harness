@@ -190,6 +190,14 @@ export function actions(state, rand) {
   return { type: 'spawn', kind: rand.pick(['vehicle', 'sensor', 'crate']), ...(id ? { id } : {}), x: rand.int(10), z: rand.int(10) };
 }
 
+/** The balance sweep plays each of these over every seed: a kind of unit that takes most of the wins fails it. */
+const buyOnly = (kind) => (state) => {
+  const cost = nextUnitCost(state);
+  const net = state.tuning.unitIncome - state.tuning.unitUpkeep;
+  return net > 0 && cost / net < state.resources.energy / 2 && state.resources.credits >= cost + 200 ? { type: 'spawn', kind } : null;
+};
+export const balance = { strategies: { vehicles: buyOnly('vehicle'), sensors: buyOnly('sensor') } };
+
 export function outcome(state) {
   return state.won ? 'won' : state.lost ? 'lost' : null;
 }
