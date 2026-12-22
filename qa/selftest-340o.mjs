@@ -12,7 +12,8 @@ import { pathToFileURL } from 'node:url';
 import { eventsOf, guardCap3000Of } from './kit.mjs';
 
 // The sha-256 of the fixture's brief body made by the code before this change (recorded from claude/340-build).
-const OFF_BODY_SHA = 'f8d9225208b2b4608e4df4cf0586c856688e8c6f9e1bb298acbb7128130d8aab';
+// owner-approved 22 Dec 2026: the pitfalls section now names its lines as agent-written data (harness/role-brief.mjs).
+const OFF_BODY_SHA = '95fa2ebb9cc3c5e232499ca0c77d299044858dfc5a65156ef72cf549d62d9390';
 
 export async function selftest340O({ dir, report, tmpRoot }) {
   const guard = guardCap3000Of(report);
