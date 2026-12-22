@@ -30,16 +30,16 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 | ID | Was it so? | What changed | Commit | Proof | Label |
 |---|---|---|---|---|---|
 | B1 | Yes | `SaveSchema` is gone. `StudioSimSave` keeps the whole state through `StudioSaveFile`, which replaces a file in one step | `37a8e7f` | `SaveRoundTripTests`, `StudioSaveFileTests`; `verify-v4-10-save-migration.mjs` 12/12 | Editor, .NET |
-| B2 | Yes | Texture names are read word by word (`StudioTextureNames.cs`) | `37a8e7f` | `verify-unity-editor-rules.mjs`: the audit's names among 20 | .NET, CI L+W |
+| B2 | Yes | Texture names are read word by word (`StudioTextureNames.cs`) | `37a8e7f`, its test `204a2b6` | `verify-unity-editor-rules.mjs`: the audit's names among 20 | .NET, CI L+W |
 | B3 | Yes | The rules hold for `Assets/Art` only; a rig or a readable mesh somebody chose is kept, with a warning | `37a8e7f`, and the rule in a file of its own (`StudioModelImport.cs`, `204a2b6`) | `verify-unity-editor-rules.mjs`: a later import and a bought pack keep what they have | .NET, CI L+W; a real FBX with a Humanoid rig **Deferred** |
 | B4 | Yes | glTFast is in the manifest | `37a8e7f` | A generated GLB becomes a prefab in `RefineryLiveTests` | Editor |
-| B5 | Likely | The template's shapes get a material of their own | `37a8e7f` | `TemplateLookTests`: every shape wears a material that ships | Editor; the look in a built player **Deferred** |
+| B5 | Likely | The template's shapes get a material of their own | `37a8e7f`, its test `9d1af64` | `TemplateLookTests`: every shape wears a material that ships | Editor; the look in a built player **Deferred** |
 
 ## C. Checks that proved little
 
 | ID | Was it so? | What changed | Commit | Proof | Label |
 |---|---|---|---|---|---|
-| C1 | Yes | Unknown keys under `engines.unity` are refused | `c006eda` | `verify-engine-config-keys.mjs` 7/7: the audit's typos, a misspelled engine, and every key the code reads must be known | CI L+W |
+| C1 | Yes | Unknown keys under `engines.unity` are refused, and an engine's name nearly spelled right | `c006eda`, `9d1af64` | `verify-engine-config-keys.mjs` 8/8: the audit's typos, a misspelled engine, and every key the code reads must be known | CI L+W |
 | C2 | Yes | The sim changes its state in place; the worst tick in which nobody asks for anything is held to no garbage at all (a purchase writes a line in the log) | `37a8e7f` | `SimAllocationTests`, and the soak gate counts bytes on each idle tick | .NET. Unity's own runtime cannot count them, so 2 Edit Mode tests are ignored there and say so |
 | C3 | Yes | Each stage of all seven pipelines gets a planted fault it must refuse and a sound case it must pass | `92bb9b4` | `verify-stage-faults.mjs` 106/106. It found one: a missing editor counted as a pass, and is a skip with a reason now | CI L+W |
 | C4 | Yes | No test ran is no pass | `37a8e7f`, and the verdict in a file of its own (`StudioTestVerdict.cs`, `204a2b6`) | `verify-unity-editor-rules.mjs`: none ran, all skipped, one failed; `verify-land.mjs`: an Edit Mode run with no test stops the land | .NET, CI L+W |
@@ -53,8 +53,8 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 | D: `PIPELINES.md` and missing stages | The page is written from the code, and all stages are registered | `9c43273` | `verify-pipelines-doc.mjs` 5/5 |
 | D: "godot (recommended)" | Unity comes first | `9c43273`, `869e4d1` | The self-test's engine list |
 | D: version 3.8.0 | `package.json` and the changelog say 4.0.0 | `6fedcbe` | |
-| D: canvas scaling | The template scales with the screen, as its own guard asks | `37a8e7f` | `TemplateLookTests` |
-| E: no `.meta`, no lock file | Both are shipped | `37a8e7f` | The workflow fails when an editor changes a shipped `.meta`; the lock file is only shown there, as the test runner adds a package of its own |
+| D: canvas scaling | The template scales with the screen, as its own guard asks | `37a8e7f`, its test `9d1af64` | `TemplateLookTests` |
+| E: no `.meta`, no lock file | Both are shipped | `37a8e7f`, the check `c1fb7c4` | The workflow fails when an editor changes a shipped `.meta`; the lock file is only shown there, as the test runner adds a package of its own |
 | E: trimmed logs | The first C# error is the one shown | `404d92e`, `86d4047` | `verify-unity-run.mjs`, `verify-agent-hooks.mjs` |
 
 ## The studio floor
@@ -88,4 +88,10 @@ works as before and gets no new work.
 1. No land has run with a real editor on a PC, and no built player has been photographed or timed on a graphics card.
 2. Takes have never run with three real sessions.
 3. The harness is still large. The settings count fell by 21, not by hundreds.
-4. Protected files were changed, each in a commit that says so: `20b59c9`, `869e4d1`, `9c1f17c`.
+4. Protected files were changed. In a commit of their own that says so: `20b59c9` and `c1fb7c4` (the `unity-versions`
+   workflow), `869e4d1` (`qa/selftest.mjs`, `scripts/run-gates.mjs`), `9c1f17c` (`qa/selftest-350a.mjs`), and before the audit
+   `6ffd08f`, `dae7971`, `f2bde4d`, `2333b7b`, `cb8c294`, `6bc1bca`, `e38f37b` (self-tests and `studio/gates.json`).
+5. Three more were changed inside an ordinary commit, `92bb9b4`, against the brief's own rule: `harness/game-gates.mjs`,
+   `harness/hook-stamp.mjs` and `harness/merge-lane.mjs` each lost a setting. The layout gate cannot be switched off any more,
+   the wait for a remote is the old default of 20 seconds, and the switch that made every land run its gates again is gone.
+   Read those seven lines before you merge.
