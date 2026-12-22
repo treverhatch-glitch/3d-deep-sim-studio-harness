@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeAsmGraph, deriveLaneReadSets, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../harness/unity-modularity.mjs';
 import { slash } from '../harness/helpers.mjs';
+import { DIMENSIONS, FLAT_PACKAGES, RENDERER_SCRIPTS, checkDimension } from '../harness/unity-craft.mjs';
 
 const SKIP_COPY = new Set(['Library', 'Temp', 'Logs', 'obj', 'bin', 'TestResults', 'UserSettings']);
 const guidFor = (seed) => crypto.createHash('md5').update(String(seed)).digest('hex');
@@ -230,21 +231,71 @@ export function generateSystemCsprojs(unityDir) {
   return { ok: true, projects };
 }
 
+const readJsonFile = (f) => {
+  try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw new Error(`${slash(f)} cannot be read: ${err.message}`, { cause: err });
+  }
+};
+
+function flatRendererYaml(dimension) {
+  const script = Object.keys(RENDERER_SCRIPTS).find((g) => RENDERER_SCRIPTS[g] === '2d');
+  return [
+    '%YAML 1.1', '%TAG !u! tag:unity3d.com,2011:', '--- !u!114 &11400000', 'MonoBehaviour:', '  m_ObjectHideFlags: 0',
+    '  m_CorrespondingSourceObject: {fileID: 0}', '  m_PrefabInstance: {fileID: 0}', '  m_PrefabAsset: {fileID: 0}',
+    '  m_GameObject: {fileID: 0}', '  m_Enabled: 1', '  m_EditorHideFlags: 0',
+    `  m_Script: {fileID: 11500000, guid: ${script}, type: 3}`, '  m_Name: StudioURP2DRenderer', '  m_EditorClassIdentifier: ',
+    '  m_RendererFeatures: []', '  m_RendererFeatureMap: ',
+    `  m_TransparencySortMode: ${dimension === '2d' ? 3 : 0}`, '  m_TransparencySortAxis: {x: 0, y: 1, z: 0}',
+    '  m_UseDepthStencilBuffer: 1', '',
+  ].join('\n');
+}
+
+/**
+ * Makes a copied project match the game's dimension. 3d: the template as it is. 2d and 2.5d: the 2D packages, a 2D
+ * Renderer Data asset first in the URP asset's renderer list, and (2d) sprites as the default import. Safe to repeat.
+ */
+export function applyDimension(unityDir, dimension) {
+  if (!DIMENSIONS.includes(dimension)) throw new Error(`dimension "${dimension}" is not one of ${DIMENSIONS.join(', ')}`);
+  if (dimension === '3d') return checkDimension(unityDir, dimension);
+  const mf = path.join(unityDir, 'Packages', 'manifest.json');
+  const manifest = readJsonFile(mf) || {};
+  writeJson(mf, { ...manifest, dependencies: { ...FLAT_PACKAGES, ...(manifest.dependencies || {}) } });
+  const rel = 'Rendering/StudioURP2DRenderer.asset';
+  const asset = path.join(unityDir, 'Assets', rel);
+  const guid = guidFor(rel);
+  writeText(asset, flatRendererYaml(dimension));
+  writeText(`${asset}.meta`, [
+    'fileFormatVersion: 2', `guid: ${guid}`, 'NativeFormatImporter:', '  externalObjects: {}', '  mainObjectFileID: 11400000',
+    '  userData: ', '  assetBundleName: ', '  assetBundleVariant: ', '',
+  ].join('\n'));
+  const urp = path.join(unityDir, 'Assets', 'Rendering', 'StudioURPAsset.asset');
+  if (fs.existsSync(urp)) {
+    const first = /(m_RendererDataList:\s*\r?\n\s*-\s*)\{[^}]*\}/;
+    fs.writeFileSync(urp, fs.readFileSync(urp, 'utf8').replace(first, `$1{fileID: 11400000, guid: ${guid}, type: 2}`));
+  }
+  const es = path.join(unityDir, 'ProjectSettings', 'EditorSettings.asset');
+  if (dimension === '2d' && fs.existsSync(es)) {
+    fs.writeFileSync(es, fs.readFileSync(es, 'utf8').replace(/^(\s*m_DefaultBehaviorMode:)\s*\d+/m, '$1 1'));
+  }
+  return checkDimension(unityDir, dimension);
+}
+
 /** Scaffold Unity project + Game.Core + per-system assemblies + mirrored .csproj files from bible.json#systemMap. */
 export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null, systems = null, updateGameJson = false } = {}) {
   const tpl = path.join(root, 'engine', '_unity');
   const dest = unityDir || path.join(root, 'engine', name);
+  const gameFile = path.join(root, 'studio', 'game.json');
+  const game = readJsonFile(gameFile) || {};
+  const bibleObj = bible || readJsonFile(path.join(root, 'studio', 'bible', 'bible.json'));
   if (!fs.existsSync(dest)) {
     fs.cpSync(tpl, dest, {
       recursive: true,
       filter: (s) => !path.relative(tpl, s).split(path.sep).some((seg) => SKIP_COPY.has(seg)),
     });
   }
-  let bibleObj = bible;
-  if (!bibleObj) {
-    const bf = path.join(root, 'studio', 'bible', 'bible.json');
-    if (fs.existsSync(bf)) { try { bibleObj = JSON.parse(fs.readFileSync(bf, 'utf8')); } catch { bibleObj = null; } }
-  }
+  const dimension = game.dimension || bibleObj?.techProfile?.dimension || '3d';
+  const flat = applyDimension(dest, dimension);
   const sysList = normalizeSystemMap(systems ?? bibleObj?.systemMap ?? []);
   const coreDir = path.join(dest, 'Assets', 'Core');
   writeAsmdef(path.join(coreDir, 'Game.Core.asmdef'), asmdefSpec({ name: 'Game.Core', refs: ['Sim'], noEngine: true }));
@@ -277,16 +328,14 @@ export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null
   const csprojs = generateSystemCsprojs(dest);
   const readSets = deriveLaneReadSets({ unityDir: dest, gameConfig: { shards: shardConfig } });
   if (updateGameJson) {
-    const gf = path.join(root, 'studio', 'game.json');
-    let cur = {};
-    if (fs.existsSync(gf)) { try { cur = JSON.parse(fs.readFileSync(gf, 'utf8')); } catch { cur = {}; } }
-    const shardsOut = { ...(cur.shards || {}), ...shardConfig };
+    const shardsOut = { ...(game.shards || {}), ...shardConfig };
     for (const [k, v] of Object.entries(readSets.shards || {})) {
       shardsOut[k] = { ...(shardsOut[k] || {}), reads: v.reads, dataReads: v.dataReads };
     }
-    writeJson(gf, { ...cur, shards: shardsOut });
+    writeJson(gameFile, { ...game, ...(dimension === '3d' ? {} : { dimension }), shards: shardsOut });
   }
-  return { ok: readSets.ok, unityDir: dest, systems: sysList, csprojs: csprojs.projects, readSets };
+  return { ok: readSets.ok && flat.ok, dimension, problems: flat.problems,
+    unityDir: dest, systems: sysList, csprojs: csprojs.projects, readSets };
 }
 
 function main() {
@@ -304,7 +353,9 @@ function main() {
     root, name, unityDir: val('--dir') ? path.resolve(val('--dir')) : null,
     bible, updateGameJson: args.includes('--update-game-json'),
   });
-  console.log(JSON.stringify({ ok: r.ok, unityDir: r.unityDir, systems: r.systems.map((s) => s.asmName), csprojs: r.csprojs.length }));
+  for (const p of r.problems) console.error(`[scaffold] ${p}`);
+  console.log(JSON.stringify({ ok: r.ok, dimension: r.dimension, unityDir: r.unityDir,
+    systems: r.systems.map((s) => s.asmName), csprojs: r.csprojs.length }));
   process.exit(r.ok ? 0 : 1);
 }
 

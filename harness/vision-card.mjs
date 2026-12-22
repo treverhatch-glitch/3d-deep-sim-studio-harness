@@ -71,7 +71,7 @@ export function visionKind({ task = {}, meta = {}, type = null } = {}) {
   return null;
 }
 
-/** NGS-1 (PR-05): surface locked techProfile and system boundary rules from bible.json v2 on every vision card. */
+/** The locked tech profile and the system boundaries of a version 2 Bible, for every vision card. */
 function techAndBoundaryLines(b) {
   const out = [];
   const tp = b?.techProfile;
@@ -80,7 +80,7 @@ function techAndBoundaryLines(b) {
       tp.renderPipeline ? `pipeline=${tp.renderPipeline}` : '',
       tp.targetFps ? `targetFps=${tp.targetFps}` : '',
       tp.colorSpace ? `colorSpace=${tp.colorSpace}` : '',
-      tp.unityVersion ? `unity=${tp.unityVersion}` : '',
+      tp[`${tp.engine}Version`] ? `${tp.engine}=${tp[`${tp.engine}Version`]}` : '',
     ].filter(Boolean);
     if (bits.length) out.push(`- Tech profile (locked): ${bits.join(', ')}`);
   }
@@ -165,7 +165,8 @@ export function visionCard({ task = {}, meta = {}, type = null, bible, root = pr
     for (const line of techAndBoundaryLines(b)) L.push({ text: line, prio: 0 });
     const lines = L.map((l) => l.text);
     return { lines, words: countWords(lines), kind, ...(pillar ? { pillar } : {}), ...(layer ? { layer } : {}) };
-  } catch {
+  } catch (e) {
+    process.stderr.write(`[vision-card] no card for ${task?.id || '?'}: ${e.message}\n`);
     return null;
   }
 }

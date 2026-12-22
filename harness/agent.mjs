@@ -24,7 +24,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { emitSampled, telemetryFull } from './telemetry.mjs';
-import { escalationFor } from './model-tiers.mjs';
+import { escalationFor, refusalFallbackList } from './model-tiers.mjs';
 import { launchRoute } from './routing.mjs';
 import { sessionReasoningOnly, rerouteFor } from './reasoning-only.mjs';
 import { kickoffParts } from './kickoff.mjs';
@@ -1130,7 +1130,7 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
     + `\nTo find a function, constant or TUNING key, run \`npm run map -- find <name>\`: one call gives the file, the line range and the arguments, so you land on the right lines at once. .studio/MAP.md lists every code file in one line if you need the lay of the land. CHANGELOG.md is the harness's release history (behaviour that later changed): take no rule from it; studio/llms.txt lists every command as it is now. If you hand work back, the note says: done, not done, files touched, next step, proof (a note is cut at 20 lines when it is shown to the next agent).\n`
     + (failureClassOn() ? `\n${CAUSE_HINT}\n` : '')
     + `\nHarness output is compact in launched sessions: verify prints failures only (each gate's full log is in .studio/gates/out/<gate>.log), and \`node harness/task.mjs list\` shows your role's next tasks, not the whole board (--all for everything; studio/NEXT.md is the whole board as a file).\n`
-    + `\nSkills load on demand: .claude/skills/ holds the know-how for Godot, the web build, assets and tests. Claude Code shows you only their names until a task needs one; other tools: open the skill's SKILL.md when your task matches its description.\n`
+    + `\nSkills load on demand: .claude/skills/ holds the know-how for Unity, the web build, assets and tests. Claude Code shows you only their names until a task needs one; other tools: open the skill's SKILL.md when your task matches its description.\n`
     // studio/PITFALLS.md is written by agents and people: last, in the marked block, never among the rules. It stays in the
     // stable part (only the lines for all and for this role), so the prompt cache holds.
     + pitfallsForPrompt(role));
@@ -1747,9 +1747,9 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
       return runAgent({ role, agent, tool, model, fallback, task: resume, lane, oneTask, division, note, by, refreshes: opts2.refreshes || 0, reuseCopy: ownCopy, agyOneTurn: true });
     }
   }
-  if (result.bad && !fallback.length && result.troubleKind === 'quota') {
-    if (isNim(model, tool) && process.env.STUDIO_NIM_FALLBACK) fallback = [process.env.STUDIO_NIM_FALLBACK];
-  }
+  const nimFb = result.troubleKind === 'quota' && isNim(model, tool) && process.env.STUDIO_NIM_FALLBACK;
+  if (result.bad && !fallback.length && nimFb) fallback = [nimFb];
+  if (result.bad && !fallback.length && tool === 'claude' && session.tool !== 'custom') fallback = refusalFallbackList(model, log);
   // Any run-out (quota, 429 loop, spend or token cap, credit refused, 5xx) on any launcher, with no fallback given: the next
   // tool in the budget order that isn't marked out takes the task over. Not for a custom command (the next tool would run
   // that same command): it waits for the reset.

@@ -82,7 +82,7 @@ withFileLock(${JSON.stringify(lockName)}, () => {
 }
 
 try {
-  // 1. PR0C-C23-pitfallsSort: evicts ineffective high-failure-while-in-context pitfalls first
+  // 1. PR0C-C23-pitfallsSort: the least-used pitfall is evicted first
   await check('PR0C-C23-pitfallsSort', async () => {
     const S = path.join(tmp, 'pitfalls-studio');
     copyMiniStudio(S);
@@ -112,7 +112,7 @@ try {
       console.log(JSON.stringify({ use, evicted: ev.evicted }));
     `], { cwd: S, encoding: 'utf8', windowsHide: true, env: cleanChildEnv({ AGENT_EVENTS_FILE: evf }) });
     const j = (() => { try { return JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { return { raw: `${r.stdout}${r.stderr}` }; } })();
-    const ok = j.use?.['PF-1'] === 0 && j.use?.['PF-2'] === 3 && j.evicted?.[0]?.id === 'PF-2';
+    const ok = j.use?.['PF-1'] === 0 && j.use?.['PF-2'] === 3 && j.evicted?.[0]?.id === 'PF-1';
     return { ok, detail: JSON.stringify(j) };
   });
 

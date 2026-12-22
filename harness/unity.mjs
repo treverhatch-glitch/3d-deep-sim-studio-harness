@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runCompiled } from './compile-residue.mjs';
 import { checkPurity } from './unity-modularity.mjs';
+import { hashOrderRule } from './sim-iteration.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { withHeavy } from './heavy.mjs';
 import { JOB_KINDS } from './heavy-budget.mjs';
@@ -72,10 +73,6 @@ export const SIM_BANNED = [
     re: /\busing\s+(?:Jint|Jurassic|Microsoft\.ClearScript)\b|\bJint\s*\.|\bV8ScriptEngine\b/,
     why: 'shadow JS/Jint engine inside C# Sim (one pure-C# rules engine only)',
   },
-  {
-    re: /\bforeach\s*\([^)]*\bin\s+[^)]*(?:Dictionary|\.(?:Keys|Values)\b)(?!\s*\.\s*OrderBy)/,
-    why: 'Dictionary iteration order reliance (sort keys before iterating)',
-  },
 ];
 
 function csFiles(dir) {
@@ -90,8 +87,10 @@ function csFiles(dir) {
 }
 
 /** The sim stays pure: Assets/Sim's asmdefs (and Assets/Core + pure Assets/Systems) stay pure C#. { ok, problems, files }. */
-export function simPurity(dir, simRel = 'Assets/Sim') {
-  return checkPurity(dir, simRel, { stripCs, banned: SIM_BANNED, relFn: rel });
+export function simPurity(dir, simRel = 'Assets/Sim', { relFn = rel } = {}) {
+  const sources = [simRel, 'Assets/Core', 'Assets/Systems'].flatMap((d) => csFiles(path.join(dir, d))).map((f) => read(f) || '');
+  const order = hashOrderRule(stripCs, sources);
+  return checkPurity(dir, simRel, { stripCs: order.stripCs, banned: [...SIM_BANNED, order.rule], relFn });
 }
 
 /** Unity's NUnit XML: { total, passed, failed, skipped, result, failures: [{ name, message }] } or null. */

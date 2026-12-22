@@ -7,10 +7,10 @@
     "minFreeGb": 10
   },
   "budget": {
-    "pacingMode": "advisory"
+    "pacingMode": "enforced"
   },
   "kickoff": {
-    "requireSignedV2": true
+    "requireSignedV2": false
   },
   "roles": {
     "shadow": false

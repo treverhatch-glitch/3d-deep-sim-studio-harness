@@ -16,7 +16,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withUpgradeLock } from './train-invariants.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 export const BOARD_FILES = ['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/handoffs'];
@@ -108,16 +107,13 @@ const AGENT_SHELL = ['CLAUDECODE', 'AI_AGENT', 'CODEX_SANDBOX', 'GEMINI_CLI'];
 const AGENTISH = /^(prod|producer|director|builder|rnd|qa|qa-playtester|playtester|reviewer|planner|art|artist|scout|designer|balancer|agent|watch|supervisor|launcher|unknown|codex|claude|gemini|agy|gpt|grok|opus|sonnet|haiku|cursor|aider|hermes|nim|sound|composer|writer)\b/i;
 
 const importFile = (f) => import(pathToFileURL(f).href);
-const tryImp = async (f) => { try { return fs.existsSync(f) ? await importFile(f) : null; } catch { return null; } };
-const PROC = await tryImp(path.join(path.dirname(SELF), 'proc-identity.mjs'));
+const notLoaded = (f) => (e) => { console.error(`[upgrade] ${f} could not be loaded: ${e.message}`); return null; };
+const tryImp = async (f) => (fs.existsSync(f) ? importFile(f).catch(notLoaded(f)) : null); // null: a copy may run alone
+const WINDOW = await tryImp(path.join(path.dirname(SELF), 'train-invariants.mjs'));
 const FSAFE = await tryImp(path.join(path.dirname(SELF), 'fsafe.mjs'));
 const upLockOpts = (r) => ({ dir: path.join(r, '.studio', 'locks'), timeoutMs: 120000, what: 'Harness upgrade' });
-const trainAlive = (h) => {
-  const id = h.identity || (h.start || h.proc ? h : null);
-  const fn = PROC?.liveAs || PROC?.pidAlive;
-  if (fn) return fn(Number(h.pid), id, { eperm: true });
-  try { process.kill(Number(h.pid), 0); return true; } catch (e) { return e.code === 'EPERM'; }
-};
+const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const trainAlive = (h) => (WINDOW ? WINDOW.holderAlive(h) : running(Number(h.pid)));
 /** harness/permission.mjs: beside this file, in the studio, or from the ref being merged. */
 async function loadPermission(root, ref = null) {
   for (const f of [path.join(path.dirname(SELF), 'permission.mjs'), path.join(root, 'harness', 'permission.mjs')]) {
@@ -413,12 +409,15 @@ export async function upgradeMerge(opts = {}) {
     return { ok: false, code: 1, lines: ['[upgrade] Not merged: this isn\'t a git checkout; run it in the studio\'s main checkout'] };
   }
   const fsafe = FSAFE || await tryImp(path.join(root, 'harness', 'fsafe.mjs'));
+  const win = WINDOW || await tryImp(path.join(root, 'harness', 'train-invariants.mjs'));
   const run = (fn) => (fsafe?.withFileLock ? fsafe.withFileLock('upgrade', fn, upLockOpts(root)) : fn());
-  let r; try { r = await run(() => withUpgradeLock(root, { ref: opts.ref || null }, () => upgradeMergeBody({ ...opts, root }))); }
+  const inWindow = (fn) => (win?.withUpgradeLock ? win.withUpgradeLock(root, { ref: opts.ref || null }, fn) : fn());
+  const merge = () => run(() => upgradeMergeBody({ ...opts, root }));
+  const both = async () => { const m = await merge(); return [m, m._post && runAfterMerge(m._post)]; };
+  let r; let post; try { [r, post] = await inWindow(both); }
   catch (e) { if (e?.code === 'ELOCKBUSY') return { ok: false, code: 1, lines: [`[upgrade] Not merged: ${e.message}`] }; throw e; }
   if (!r._post) return r;
   const { _post: p, lines, commit, backup, g, who, ref, sha, from, to, branch, boardCommits } = r;
-  const post = runAfterMerge(p);
   if (!post.ok) return { ok: false, code: 1, commit, backup, lanes: null, oldCode: [], boardCommits, lines: [...lines, ...post.lines] };
   const { pre, lanes, old, trap } = post;
   return {
@@ -796,20 +795,22 @@ export function runRefreshBackground(root, args, env = process.env) {
   const go = () => {
     const dir = path.join(root, '.studio', 'upgrades'); fs.mkdirSync(dir, { recursive: true });
     const logFile = path.join(dir, `lanes-refresh-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
-    const exitFile = `${logFile}.exit`; const rel = path.relative(root, logFile).split(path.sep).join('/');
+    const record = WINDOW ? WINDOW.refreshRecordFile(root) : `${logFile}.pid`; const exitFile = `${logFile}.exit`;
+    const rel = path.relative(root, logFile).split(path.sep).join('/');
     const wrapper = `const { spawnSync } = require('node:child_process'); const fs = require('node:fs');
 const r = spawnSync(process.execPath, ${JSON.stringify(args)}, { cwd: ${JSON.stringify(root)}, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+fs.rmSync(${JSON.stringify(record)}, { force: true });
 fs.writeFileSync(${JSON.stringify(exitFile)}, String(r.status === null ? 'signal ' + (r.signal || '') : r.status));`;
     const fd = fs.openSync(logFile, 'a'); let child;
     try {
       child = spawn(process.execPath, ['-e', wrapper], { cwd: root, env, detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
-      child.unref();
+      child.unref(); if (child.pid) WINDOW?.recordRefresh(root, child.pid);
     } finally { fs.closeSync(fd); }
     const waitS = Number(env.STUDIO_UPGRADE_REFRESH_WAIT_S ?? 120);
     const limit = Number.isFinite(waitS) && waitS >= 0 ? waitS * 1000 : 120000;
     const t0 = Date.now(); const nap = new Int32Array(new SharedArrayBuffer(4));
     while (!fs.existsSync(exitFile) && Date.now() - t0 < limit) Atomics.wait(nap, 0, 0, 200);
-    const done = fs.existsSync(exitFile);
+    const done = fs.existsSync(exitFile); if (done) fs.rmSync(record, { force: true });
     let stdout = ''; try { stdout = fs.readFileSync(logFile, 'utf8'); } catch {}
     let status = null; try { const t = fs.readFileSync(exitFile, 'utf8').trim(); status = /^\d+$/.test(t) ? Number(t) : t; } catch {}
     return { stdout, status, running: !done, pid: child?.pid ?? null, log: rel, waitedS: Math.round((Date.now() - t0) / 1000) };

@@ -16,6 +16,7 @@ import { emitEvent } from './event.mjs';
 import { readJson, writeJson, sleepMs, withFileLock } from './fsafe.mjs';
 import { hhmmUtc, parseUntil as parseWhen, stormGuardOn } from './helpers.mjs';
 import { signal as emitSignal } from './signals.mjs';
+import { cancelFact } from './train-cancel-note.mjs';
 
 const holdsAt = (root) => readJson(path.join(root, 'studio', 'task-holds.json'))?.tasks || {};
 export const clock = (iso) => `${hhmmUtc(Date.parse(iso))} UTC`;
@@ -181,7 +182,6 @@ export const cancelGapWhy = (g) => `auto-start waits until ${clock(g.until)} aft
 const decideFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-decide.json`);
 
 const windowFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-window.json`);
-const cancelFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-cancel.json`);
 export const ackFile = (root, engine) => path.join(root, '.studio', 'train', `${engine}-ack.json`);
 
 /** Post an overseer heartbeat `ack` extending an open decision window by `extendMin` minutes (LIB-008). */
@@ -191,10 +191,6 @@ export function ackOverseerWindow(root, { engine = 'unity', train, by = 'oversee
   return rec;
 }
 const decideLock = (root, fn) => withFileLock('train-decide', fn, { dir: path.join(root, '.studio', 'locks') });
-const cancelledFor = (root, engine, train) => {
-  const c = readJson(cancelFile(root, engine));
-  return c && (!c.train || c.train === train) ? c : null;
-};
 
 /** 3.31: the open window of `train`: { train, until, tests } while its `until` has not passed, else null (no file, or one a dead train left). */
 export function windowOpen(root, engine, train, now = Date.now()) {
@@ -233,8 +229,8 @@ export function waitDecision(root, engine, train, minutes, tests = [], lanes = [
   });
   try {
     for (;;) {
-      const c = cancelledFor(root, engine, train);
-      if (c) return { cancelled: true, by: c.by || 'a person', why: c.why || '', train: c.train || train };
+      const c = cancelFact(root, engine, train);
+      if (c.cancelled) return { cancelled: true, by: c.by || 'a person', why: c.why || '', train };
       const hit = decideLock(root, () => {
         const ack = readJson(ackFile(root, engine));
         if (ack && ack.train === train && !ack.consumed) {

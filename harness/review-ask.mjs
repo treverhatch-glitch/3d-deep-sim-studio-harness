@@ -144,17 +144,28 @@ function partsFor(content, to) {
 }
 
 /** One request on a review tool's road: Vertex over HTTP (its .env from vertexRoot, else the studio's), else the tool's read-only CLI. */
-export async function askTool({ tool, model, messages, task = null, root = REPO_ROOT, vertexRoot = null, maxTokens = reviewMaxTokens(), fetchImpl = globalThis.fetch }) {
-  try { return tool === 'vertex' ? await vertexAsk({ model, messages, task, root: vertexRoot, maxTokens, fetchImpl }) : await cliAsk({ tool, model, messages, root }); }
+export async function askTool({ tool, model, messages, task = null, root = REPO_ROOT, vertexRoot = null, maxTokens = reviewMaxTokens(), fetchImpl = globalThis.fetch, judge = false }) {
+  try { return tool === 'vertex' ? await vertexAsk({ model, messages, task, root: vertexRoot, maxTokens, fetchImpl }) : await cliAsk({ tool, model, messages, root, judge }); }
   catch (e) { return { ok: false, why: clean(e?.message || e).slice(0, 200) }; }
 }
 
+/**
+ * The claude review command for a model (none named, for a judge: the judge tier's), at the effort policy's level.
+ */
+export async function claudeAskArgv({ model = null, text = '', judge = false } = {}) {
+  const { TIERS, effortFor } = await import('./model-tiers.mjs');
+  const m = model || (judge ? TIERS.T5.model : null);
+  const { effort } = m ? effortFor({ model: m, role: 'reviewer', judge, channel: 'cli' }) : { effort: null };
+  return (await import('./review.mjs')).reviewArgv('claude', m, text, effort);
+}
+
 /** A CLI transport (claude, codex, agy): the read-only review command, the prompt on stdin. */
-export async function cliAsk({ tool, model, messages, root = REPO_ROOT } = {}) {
+export async function cliAsk({ tool, model, messages, root = REPO_ROOT, judge = false } = {}) {
   const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${partsFor(m.content, 'cli')}`).join('\n\n');
   let argv;
   if (tool === 'agy') { const { agyOptions } = await import('./agent.mjs'); argv = ['agy', ...agyOptions(model, { ...process.env, STUDIO_AGY_PRINT_TIMEOUT: '900s', STUDIO_AGY_MODE: 'off' })]; }
-  else if (tool === 'claude' || tool === 'codex') argv = (await import('./review.mjs')).reviewArgv(tool, model, text);
+  else if (tool === 'claude') argv = await claudeAskArgv({ model, text, judge });
+  else if (tool === 'codex') argv = (await import('./review.mjs')).reviewArgv(tool, model, text);
   else return { ok: false, why: `the harness has no transport to ask ${tool} for a review (vertex, claude, codex, agy)` };
   const { spawnAgentSync } = await import('./launch.mjs');
   const r = spawnAgentSync(argv, { cwd: root, encoding: 'utf8', input: text, timeout: 15 * 60000, maxBuffer: 32 * 1024 * 1024 });

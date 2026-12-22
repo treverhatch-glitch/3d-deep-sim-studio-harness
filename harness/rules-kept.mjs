@@ -36,12 +36,3 @@ export function keptLine(kept, total, freshDue, cfg) {
     + ` ${cfg?.shards?.freshEveryHours} h does not answer` : '';
   return [keptFromSay(kept, total), due].filter(Boolean).join('; ');
 }
-
-/** Human-readable train summary line for content-addressed result cache telemetry. */
-export function keptCacheLine(stats = {}) {
-  const hits = Number(stats?.hits) || 0;
-  const misses = Number(stats?.misses) || 0;
-  const pct = Math.round((Number(stats?.hitRate) || 0) * 100);
-  const min = Number(stats?.minutesSaved) || 0;
-  return `result-cache (${stats?.stage || 'rules'}): ${hits} hit(s), ${misses} miss(es) (${pct}% hit rate, ${min} min saved)`;
-}

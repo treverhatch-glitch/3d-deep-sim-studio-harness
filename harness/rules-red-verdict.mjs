@@ -3,21 +3,19 @@
  *   stop       (default) the train stops on this red. Also when the red names no test (reason red_without_test_names);
  *   known-red  every failing test is already red on the target branch (the target-red record);
  *   flaky      every failing test is on the studio's flaky list (the active quarantine entries).
- * A test on both lists counts for known-red first. The result also says which list each test matched, so a reader
- * sees why the train went on. redListsOf reads the two lists from a studio root; verdictLine and noteRedVerdict
- * print the one log line and write the signal rules_red_verdict.
+ * A test on both lists counts for known-red first; the names are matched by judgeRed (pipelines/train-verify/core.mjs).
+ * The result also says which list each test matched, so a reader sees why the train went on. redListsOf reads the two
+ * lists from a studio root; verdictLine and noteRedVerdict print the one log line and write the signal rules_red_verdict.
  */
 import path from 'node:path';
 import { readJson } from './fsafe.mjs';
 import { signal as defaultSignal } from './signals.mjs';
+import { judgeRed } from './pipelines/train-verify/core.mjs';
 
 /** At most this many failing test names go into the line and the signal. */
 export const MAX_NAMES = 20;
 
 const norm = (t) => String(t || '').trim();
-/** Same test: equal, or one is the other with a dotted prefix (Namespace.Class.Method against Class.Method). */
-const sameTest = (a, b) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
-const listed = (name, list) => list.some((x) => sameTest(name, x));
 
 /**
  * failingTests: names of the failed tests; knownRed, flaky: lists (arrays or sets) of names. Returns
@@ -25,13 +23,12 @@ const listed = (name, list) => list.some((x) => sameTest(name, x));
  */
 export function classifyRedRulesPart({ failingTests = [], knownRedSet = [], flakySet = [] } = {}) {
   const names = [...new Set((Array.isArray(failingTests) ? failingTests : []).map(norm).filter(Boolean))];
-  const known = [...knownRedSet].map(norm).filter(Boolean);
-  const flaky = [...flakySet].map(norm).filter(Boolean);
+  const { matchedBy } = judgeRed({ failures: names, targetRed: [...knownRedSet], flaky: [...flakySet] });
   const out = { total: names.length, failingTests: names.slice(0, MAX_NAMES), matched: { 'known-red': [], flaky: [] }, lists: {} };
   if (!names.length) return { ...out, verdict: 'stop', reason: 'red_without_test_names', why: 'the red names no failing test' };
   for (const n of names) {
-    if (listed(n, known)) { out.matched['known-red'].push(n); out.lists[n] = 'known-red'; }
-    else if (listed(n, flaky)) { out.matched.flaky.push(n); out.lists[n] = 'flaky'; }
+    const on = matchedBy[n] && (matchedBy[n].list === 'flaky' ? 'flaky' : 'known-red');
+    if (on) { out.matched[on].push(n); out.lists[n] = on; }
   }
   const [k, f] = [out.matched['known-red'].length, out.matched.flaky.length];
   if (k === names.length) {

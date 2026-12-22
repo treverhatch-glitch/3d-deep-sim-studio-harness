@@ -22,6 +22,7 @@ import { endNotAFailure } from './busy.mjs';
 import { isOff, num, tsMs as ts } from './helpers.mjs';
 import { tasksOf } from './landings.mjs';
 import { sizeClass, tierSettings, pickTieredModel } from './task-tier.mjs';
+import { applyGeneration, ladderRetry, markedModel } from './model-tiers.mjs';
 
 export { sizeClass };
 
@@ -38,8 +39,8 @@ export const DEFAULT_MODELS = {
   pools: {
     'gemini-flash': { tool: 'agy', model: 'gemini-3.8-flash-high', match: '^gemini-[0-9.]+-flash', sessions5h: 60, sessionsDay: 300, note: 'the big pool, less capable: small and mechanical tasks' },
     'gemini-argon': { tool: 'agy', model: 'gemini-4-argon-high', match: '^gemini-[0-9.]+-argon', sessions5h: 20, sessionsDay: 100, note: 'a solid model: normal features' },
-    'claude-sonnet': { tool: 'claude', model: 'claude-sonnet-5-5', match: 'sonnet', sessions5h: 15, sessionsDay: 60, note: 'escalation after a Gemini failure' },
-    'claude-opus': { tool: 'claude', model: 'claude-opus-5-5', match: 'opus', sessions5h: 8, sessionsDay: 30, note: 'hard work and chain-breakers' },
+    'claude-sonnet': { tool: 'claude', model: 'claude-sonnet-5-6', match: 'sonnet', sessions5h: 15, sessionsDay: 60, note: 'escalation after a Gemini failure' },
+    'claude-opus': { tool: 'claude', model: 'claude-opus-5-6', match: 'opus', sessions5h: 8, sessionsDay: 30, note: 'hard work and chain-breakers' },
   },
   routes: {
     small: ['gemini-flash', 'gemini-argon', 'claude-sonnet', 'claude-opus'],
@@ -63,7 +64,8 @@ export const DEFAULT_MODELS = {
 export function readModels({ root = REPO_ROOT } = {}) {
   const file = path.join(root, MODELS_REL);
   const own = fs.existsSync(file) ? readJson(file, null) : null;
-  const d = JSON.parse(JSON.stringify(DEFAULT_MODELS));
+  const game = readJson(path.join(root, 'studio', 'game.json'), {}) || {};
+  const d = applyGeneration(JSON.parse(JSON.stringify(DEFAULT_MODELS)), game);
   const errors = [];
   if (fs.existsSync(file) && !own) errors.push(`${MODELS_REL} isn't valid JSON: the defaults apply`);
   if (own && typeof own === 'object') {
@@ -79,7 +81,7 @@ export function readModels({ root = REPO_ROOT } = {}) {
     if (own.protectedHours !== undefined) d.protectedHours = num(own.protectedHours, d.protectedHours);
   }
   for (const list of [...Object.values(d.routes), ...Object.values(d.escalate)]) for (const p of list) if (!d.pools[p]) errors.push(`a route names pool "${p}", which isn't in pools`);
-  const tiers = tierSettings(readJson(path.join(root, 'studio', 'game.json'), {}) || {}, d.pools);
+  const tiers = tierSettings(game, d.pools);
   return { ...d, tiers, file: own ? MODELS_REL : null, errors: [...new Set(errors)] };
 }
 
@@ -193,9 +195,10 @@ export function poolState(cfg, { use = {}, quota = { models: {} }, marks = () =>
     const qk = Object.keys(quota.models || {}).find((m) => m.toLowerCase() === String(p.model).toLowerCase() || poolOf(m, { pools: { [k]: p } }) === k);
     const qp = qk ? quota.models[qk] : null;
     if (qp !== null && qp >= near) reasons.push(`agy's quota says ${qp}% used`);
-    const until = p.tool ? marks(`${p.tool}:${p.model}`) || marks(p.tool) : null;
+    const { model, until, why: moved } = markedModel(p, marks);
+    if (moved) reasons.push(moved);
     const isOut = Boolean(until) || p.off === true;
-    out[k] = { tool: p.tool, model: p.model, limits: { sessions5h: p.sessions5h ?? null, sessionsDay: p.sessionsDay ?? null, tokens5h: p.tokens5h ?? null, tokensDay: p.tokensDay ?? null }, use: u, usedPct: worst ? Math.round(worst.pct) : 0, quotaPct: qp, near: !isOut && reasons.length > 0, out: isOut, why: p.off === true ? 'off in studio/models.json' : until ? `marked out of quota until ${String(until).slice(0, 16)}` : reasons.join('; ') || `${worst ? `${worst.used}/${worst.lim} ${worst.label}` : 'no limits set'}` };
+    out[k] = { tool: p.tool, model, limits: { sessions5h: p.sessions5h ?? null, sessionsDay: p.sessionsDay ?? null, tokens5h: p.tokens5h ?? null, tokensDay: p.tokensDay ?? null }, use: u, usedPct: worst ? Math.round(worst.pct) : 0, quotaPct: qp, near: !isOut && reasons.length > (moved ? 1 : 0), out: isOut, why: p.off === true ? 'off in studio/models.json' : until ? `marked out of quota until ${String(until).slice(0, 16)}` : reasons.join('; ') || `${worst ? `${worst.used}/${worst.lim} ${worst.label}` : 'no limits set'}` };
   }
   void now;
   return out;
@@ -296,9 +299,11 @@ export function pickPool(ctx, { cfg, state = {}, rates = {}, recentProt = {} }) 
   const tiered = cfg.tiers?.on && !listName && cfg.pools?.[listed[0]]?.tool === 'claude';
   const tp = tiered ? pickTieredModel({ tier: size, attempt: failed + 1, map: cfg.tiers.map }) : null;
   const tierPool = tp?.model ? poolOf(tp.model, cfg) : null;
-  const chain = tierPool ? [tierPool, ...listed.filter((p) => p !== tierPool)] : listed;
+  const retry = listName && !geminiFailed ? ladderRetry(cfg, { size, failed }) : null;
+  const first = tierPool || retry?.pool;
+  const chain = first ? [first, ...listed.filter((p) => p !== first)] : listed;
   const tierPick = tierPool ? { tier: size, attempt: failed + 1, model: tp.model, reason: tp.reason, pool: tierPool } : undefined;
-  const head = listName ? (failed >= 2 ? `${failed} red rounds: Claude, strongest first` : geminiFailed ? `a Gemini failure (${ctx.lastFailedPool}): escalated to Claude` : `a red round on ${ctx.lastFailedPool || 'its last model'}: the strongest model`) : `${ctx.chainBreaker ? 'a chain-breaker' : `${size} task`}`;
+  const head = retry ? retry.why : listName ? (failed >= 2 ? `${failed} red rounds: Claude, strongest first` : geminiFailed ? `a Gemini failure (${ctx.lastFailedPool}): escalated to Claude` : `a red round on ${ctx.lastFailedPool || 'its last model'}: the strongest model`) : `${ctx.chainBreaker ? 'a chain-breaker' : `${size} task`}`;
   const skipped = [];
   const near = [];
   const dropped = [];

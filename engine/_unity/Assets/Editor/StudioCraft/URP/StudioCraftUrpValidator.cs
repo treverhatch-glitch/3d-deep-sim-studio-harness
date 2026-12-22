@@ -1,4 +1,4 @@
-// URP 17.6.0 pipeline, SSAO (ScriptableRendererFeature via SerializedObject), and Volume validator adapter (PR-08).
+// URP 17.x pipeline, SSAO (ScriptableRendererFeature via SerializedObject), and Volume validator adapter (PR-08).
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -25,6 +25,7 @@ public static class StudioCraftUrpValidator
         rep.AssignedPipeline = "URP:" + urp.name;
         if (!urp.supportsHDR) rep.Problems.Add("urp: supportsHDR must be true");
         if (urp.renderScale < 0.85f || urp.renderScale > 1.0f) rep.Problems.Add($"urp: renderScale {urp.renderScale:0.00} outside [0.85, 1.0]");
+        if (StudioCraftValidator.Is2D) { Inspect2DRenderer(rep, urp); return; }
         if (urp.shadowCascadeCount < 2) rep.Problems.Add($"urp: shadowCascadeCount {urp.shadowCascadeCount} < 2");
         if (urp.shadowDistance < 60f) rep.Problems.Add($"urp: shadowDistance {urp.shadowDistance:0.0} < 60");
         if (urp.mainLightShadowmapResolution < 2048) rep.Problems.Add($"urp: mainLightShadowmapResolution {urp.mainLightShadowmapResolution} < 2048");
@@ -70,8 +71,20 @@ public static class StudioCraftUrpValidator
         if (!foundSsao) rep.Problems.Add("urp: active ScreenSpaceAmbientOcclusion renderer feature missing on UniversalRendererData");
     }
 
+    // A 2D or 2.5D game draws with the 2D renderer; the shadow and SSAO rules above belong to the 3D one.
+    static void Inspect2DRenderer(StudioCraftValidator.Report rep, UniversalRenderPipelineAsset urp)
+    {
+        var list = new SerializedObject(urp).FindProperty("m_RendererDataList");
+        var first = list != null && list.arraySize > 0 ? list.GetArrayElementAtIndex(0).objectReferenceValue : null;
+        string type = first != null ? first.GetType().Name : "none";
+        rep.Notes.Add("renderer=" + type);
+        if (type != "Renderer2DData")
+            rep.Problems.Add($"urp: a {StudioCraftValidator.Dimension} game needs a 2D Renderer Data asset first in the renderer list, found {type}");
+    }
+
     static void InspectScene(StudioCraftValidator.Report rep, string scenePath)
     {
+        if (StudioCraftValidator.Is2D) return;
         if (RenderSettings.skybox == null) rep.Problems.Add($"{scenePath}: RenderSettings.skybox is null");
         if (RenderSettings.ambientMode == AmbientMode.Flat) rep.Problems.Add($"{scenePath}: RenderSettings.ambientMode must not be Flat");
         if (RenderSettings.defaultReflectionMode != DefaultReflectionMode.Skybox)

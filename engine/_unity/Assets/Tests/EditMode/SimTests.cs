@@ -78,7 +78,6 @@ namespace Studio.Sim.Tests
             var b = Sim.Step(1, null, 30, Sim.ExpandPolicy);
             Assert.AreEqual(64, a.StateHash.Length);
             Assert.AreEqual(a.StateHash, b.StateHash);
-            Assert.AreEqual(0, a.State.UnknownActionCount);
         }
 
         [Test]
@@ -94,22 +93,12 @@ namespace Studio.Sim.Tests
             Assert.AreNotEqual(drifted.HashA, drifted.HashB);
         }
 
-        [Test]
-        public void UnknownActionThrowsAndIncrementsCounter()
-        {
-            Sim.ResetTelemetry();
-            var s0 = Sim.CreateInitialState(1);
-            Assert.Throws<UnknownActionException>(() => Sim.Step(s0, new[] { new SimAction { Type = "BOGUS_ACTION" } }));
-            Assert.GreaterOrEqual(Sim.UnknownActionCount, 1);
-            Sim.ResetTelemetry();
-        }
 
         [Test]
         public void SaveSchemaMigrationRoundTripAndMissingMigrationFails()
         {
             var env = Sim.CreateCheckpoint(1, 7, "test-rules");
             env.SchemaVersion = 1;
-            env.State.SchemaVersion = 1;
             var migrated = SimMigrations.Migrate(env, Sim.CurrentSchemaVersion);
             Assert.AreEqual(Sim.CurrentSchemaVersion, migrated.SchemaVersion);
             Assert.AreEqual(Sim.ComputeStateHash(migrated.State), migrated.StateHash);
@@ -127,7 +116,6 @@ namespace Studio.Sim.Tests
             var cold = Sim.RunTick0ColdStart(1, cp.Tick + 25);
             Assert.AreEqual(cold.StateHash, mid.StateHash);
             Assert.AreEqual(cold.State.Credits, mid.State.Credits);
-            Assert.AreEqual(0, mid.State.UnknownActionCount);
         }
     }
 }

@@ -1,19 +1,23 @@
 /**
- * harness/janitor-copies.mjs — NGS-9 (PR-02, INV-9.3): total janitor ownership of engine worktrees and scratch copies.
- * Maintains `.studio/janitor-copies.json` and reconciles/reaps orphaned copies both inside and outside `.lanes/`.
- * Never deletes a main checkout, engine repo root, configured gateWorktree, warm persistent worktree, dirty worktree,
- * or a copy with a live owner process/session, and never follows symlinks/junctions into shared caches.
+ * harness/janitor-copies.mjs: the janitor's register of engine worktrees and scratch copies (.studio/janitor-copies.json).
+ * reconcileCopies reaps orphans outside .lanes/ (a stray worktree, a copy whose owner died). A task's copy inside .lanes/
+ * belongs to the lane rules (engine-clean.mjs laneRemoval, the disk-floor and idle passes): it is only listed here.
+ * Never deleted: a checkout or gate folder, a dirty or unlanded worktree, a copy with a live owner, or a warm worktree
+ * within warmKept's limits (engines.<x>.trim.maxWarmWorktrees, maxWarmAgeHours, and the disk floor). Links are never followed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, writeJson, withFileLock, pidAlive } from './fsafe.mjs';
 import { foldCase, git, realOrResolved, slash } from './helpers.mjs';
+import { diskBudget } from './machine.mjs';
 
-export const COPIES_MANIFEST = '.studio/janitor-copies.json';
+export const WARM_MARKER = '.studio-warm-worktree';
+export const WARM_DEFAULTS = Object.freeze({ maxWarmWorktrees: 2, maxWarmAgeHours: 72 });
 export const copiesFile = (root) => path.join(root, '.studio', 'janitor-copies.json');
 const normKey = (p) => foldCase(realOrResolved(p)).replace(/[\\/]+$/, '');
 const sameDir = (a, b) => Boolean(a && b) && normKey(a) === normKey(b);
-const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
+const isLink = (p) => Boolean(fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink());
+const warn = (m) => process.stderr.write(`[janitor-copies] ${m}\n`);
 
 const lockManifest = (root, fn) => withFileLock('janitor-copies', fn, { dir: path.join(root, '.studio', 'locks') });
 
@@ -101,50 +105,115 @@ function discoverRepoWorktrees(repo) {
   return out.filter((w) => w.dir && !sameDir(w.dir, repo));
 }
 
-/** True when a worktree has a warm-reuse marker (.studio-warm-worktree) and should not be deleted. */
-function isWarmProtected(dir, entry) {
-  if (entry?.warm) return true;
-  return fs.existsSync(path.join(dir, '.studio-warm-worktree'));
+/** The live holder of task:<id>'s claim in <root>/.studio/locks, or null. Throws when the locks cannot be read. */
+export function claimHolder(task, root, now = Date.now()) {
+  const dir = path.join(root, '.studio', 'locks');
+  if (!task || !fs.existsSync(dir)) return null;
+  for (const n of fs.readdirSync(dir).filter((x) => x.endsWith('.lock'))) {
+    const j = readJson(path.join(dir, n));
+    if (j?.key === `task:${task}` && (!j.expiresAt || Date.parse(j.expiresAt) > now)) return j.owner || 'someone';
+  }
+  return null;
 }
 
-/** Remove one orphan copy safely without following links into shared caches. */
+/** `git status --porcelain` lines of a copy without the warm marker's own, or null when git cannot say. */
+export function copyChanges(dir) {
+  const st = git(dir, 'status', '--porcelain');
+  if (st.status !== 0) return null;
+  return String(st.stdout || '').split(/\r?\n/).filter((l) => l.trim() && l.slice(3).trim() !== WARM_MARKER);
+}
+
+/** When a copy was last marked warm (ms: its marker's time, else the marker file's), or null when it is not marked. */
+function warmAt(dir) {
+  const f = path.join(dir, WARM_MARKER);
+  const st = fs.statSync(f, { throwIfNoEntry: false });
+  if (!st) return null;
+  const at = Date.parse(readJson(f, null)?.at || '');
+  return Number.isFinite(at) ? at : st.mtimeMs;
+}
+
+/** engines.<engine>.trim's warm limits, a bad value read as its default. */
+export function warmLimits(root, engine) {
+  const t = readJson(path.join(root, 'studio', 'game.json'), null)?.engines?.[engine]?.trim;
+  const ok = (v, test) => typeof v === 'number' && Number.isFinite(v) && test(v);
+  return {
+    max: ok(t?.maxWarmWorktrees, (v) => Number.isInteger(v) && v >= 0) ? t.maxWarmWorktrees : WARM_DEFAULTS.maxWarmWorktrees,
+    ageMs: (ok(t?.maxWarmAgeHours, (v) => v >= 0) ? t.maxWarmAgeHours : WARM_DEFAULTS.maxWarmAgeHours) * 3600000,
+  };
+}
+
+/**
+ * The warm copies the marker still protects: Set of path keys. Per engine the newest maxWarmWorktrees, each younger than
+ * maxWarmAgeHours, and none while free disk is under its floor. copies: [{ dir, engine }]. disk: diskBudget's answer.
+ */
+export function warmKept({ root, copies = [], now = Date.now(), disk = diskBudget({ root }) }) {
+  const kept = new Set();
+  if (disk.reason === 'disk_below_hard_floor') return kept;
+  const byEngine = new Map();
+  for (const c of copies) {
+    const at = warmAt(c.dir);
+    if (at !== null) byEngine.set(c.engine || '', [...(byEngine.get(c.engine || '') || []), { dir: c.dir, at }]);
+  }
+  for (const [engine, list] of byEngine) {
+    const lim = warmLimits(root, engine);
+    for (const w of list.sort((a, b) => b.at - a.at).slice(0, lim.max)) if (now - w.at < lim.ageMs) kept.add(normKey(w.dir));
+  }
+  return kept;
+}
+
+/** Is this one copy protected by its warm marker, counted among every registered copy and every engine lane copy? */
+export function isWarmKept({ root, dir, engine }) {
+  if (warmAt(dir) === null) return false;
+  const lanes = path.join(root, '.lanes', 'engine');
+  const there = fs.existsSync(lanes) ? fs.readdirSync(lanes).map((n) => ({ dir: path.join(lanes, n), engine })) : [];
+  const listed = readCopiesManifest(root).copies.map((c) => ({ dir: path.resolve(root, c.path), engine: c.engine || engine }));
+  const copies = [{ dir, engine }, ...there, ...listed];
+  const one = [...new Map(copies.map((c) => [normKey(c.dir), c])).values()];
+  return warmKept({ root, copies: one }).has(normKey(dir));
+}
+
+/** The untracked links in a copy's first two levels (a shared cache is linked there), as paths. */
+function untrackedLinks(abs) {
+  const inGit = fs.existsSync(path.join(abs, '.git'));
+  const names = (d) => fs.readdirSync(d).filter((n) => n !== '.git').map((n) => path.join(d, n));
+  const isDir = (p) => !isLink(p) && fs.lstatSync(p).isDirectory();
+  const top = names(abs);
+  return [...top, ...top.filter(isDir).flatMap(names)].filter(isLink)
+    .filter((p) => !inGit || git(abs, 'ls-files', '--error-unmatch', '--', slash(path.relative(abs, p))).status !== 0);
+}
+
+/** Remove one orphan copy. Its untracked links and the warm marker go first, so nothing walks into a shared cache. */
 function removeCopyDir(entry, abs) {
   if (isLink(abs)) { fs.unlinkSync(abs); return true; }
-  if (entry.repo && fs.existsSync(path.join(entry.repo, '.git'))) {
+  for (const l of untrackedLinks(abs)) fs.unlinkSync(l);
+  fs.rmSync(path.join(abs, WARM_MARKER), { force: true });
+  const inRepo = entry.repo && fs.existsSync(path.join(entry.repo, '.git'));
+  if (inRepo && fs.existsSync(path.join(abs, '.git'))) {
     const rm = git(entry.repo, 'worktree', 'remove', abs);
-    if (rm.status === 0) { git(entry.repo, 'worktree', 'prune'); return !fs.existsSync(abs); }
-  }
-  // Remove any top-level Library/ subdir symlinks/junctions first so rmSync never walks into shared caches.
-  const lib = path.join(abs, 'Library');
-  if (fs.existsSync(lib) && !isLink(lib)) {
-    try {
-      for (const n of fs.readdirSync(lib)) {
-        const sub = path.join(lib, n);
-        if (isLink(sub)) fs.unlinkSync(sub);
-      }
-    } catch {}
-  }
-  fs.rmSync(abs, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
-  if (entry.repo && fs.existsSync(path.join(entry.repo, '.git'))) git(entry.repo, 'worktree', 'prune');
+    if (rm.status !== 0) { warn(`git kept ${slash(abs)}: ${String(rm.stderr || rm.stdout).trim().slice(0, 200)}`); return false; }
+  } else fs.rmSync(abs, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  if (inRepo) git(entry.repo, 'worktree', 'prune');
   return !fs.existsSync(abs);
 }
 
 /** Judge whether a tracked/discovered copy is an orphan safe to reap: { reap, why }. */
-function judgeCopy(entry, { root, protectedDirs, runningTasks, alive }) {
+function judgeCopy(entry, { root, protectedDirs, runningTasks, alive, warm }) {
   const abs = path.resolve(root, entry.path);
   if (sameDir(abs, root) || protectedDirs.some((d) => sameDir(abs, d))) return { reap: false, why: 'protected root' };
-  if (isWarmProtected(abs, entry)) return { reap: false, why: 'warm persistent worktree' };
+  if (warm().has(normKey(abs))) return { reap: false, why: 'warm worktree within its limits' };
+  if (!entry.outsideLanes && !['scratch', 'orphan'].includes(entry.kind)) return { reap: false, why: 'a lane copy: the lane rules decide' };
   if (entry.task && runningTasks.has(entry.task)) return { reap: false, why: 'session active on task' };
   if (Number.isInteger(entry.pid) && alive(entry.pid)) return { reap: false, why: `owner pid ${entry.pid} alive` };
   if (fs.existsSync(path.join(abs, '.git'))) {
-    const st = git(abs, 'status', '--porcelain');
-    if (st.status !== 0 || String(st.stdout || '').trim()) return { reap: false, why: 'uncommitted changes' };
+    const dirty = copyChanges(abs);
+    if (!dirty) return { reap: false, why: 'git cannot read its state' };
+    if (dirty.length) return { reap: false, why: 'uncommitted changes' };
     if (entry.repo && entry.target) {
       const head = String(git(abs, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}').stdout || '').trim();
       const onTarget = head && git(entry.repo, 'merge-base', '--is-ancestor', head, entry.target).status === 0;
       if (!onTarget && entry.kind !== 'scratch') return { reap: false, why: `unlanded commits not on ${entry.target}` };
     }
-    return { reap: true, why: entry.outsideLanes ? 'orphaned worktree outside .lanes/' : 'orphaned clean worktree' };
+    return { reap: true, why: entry.outsideLanes ? 'orphaned worktree outside .lanes/' : 'orphaned clean copy' };
   }
   if (entry.kind === 'scratch' || entry.kind === 'orphan' || entry.outsideLanes) {
     return { reap: true, why: entry.outsideLanes ? 'orphaned copy outside .lanes/' : 'orphaned scratch copy' };
@@ -153,10 +222,13 @@ function judgeCopy(entry, { root, protectedDirs, runningTasks, alive }) {
 }
 
 /**
- * Reconcile `.studio/janitor-copies.json` against disk and engine repos; reap orphaned copies inside and outside `.lanes/`.
+ * Reconcile `.studio/janitor-copies.json` against disk and the engine repos, and reap the orphans judgeCopy names; warm
+ * copies past their limits go oldest first, and free disk is measured again before each one.
  * Returns { tracked, reaped, kept, prunedManifest }.
  */
-export function reconcileCopies({ root, dryRun = false, runningTasks = new Set(), alive = pidAlive } = {}) {
+export function reconcileCopies({
+  root, dryRun = false, runningTasks = new Set(), alive = pidAlive, disk = () => diskBudget({ root }),
+} = {}) {
   if (!root) return { tracked: [], reaped: [], kept: [], prunedManifest: 0 };
   const lanesRoot = path.join(root, '.lanes');
   const isOutside = (p) => { const r = path.relative(lanesRoot, p); return r.startsWith('..') || path.isAbsolute(r); };
@@ -185,11 +257,14 @@ export function reconcileCopies({ root, dryRun = false, runningTasks = new Set()
   const kept = [];
   const nextCopies = [];
   let prunedManifest = 0;
-  for (const raw of byKey.values()) {
+  const marked = (c) => warmAt(path.resolve(root, c.path)) ?? 0;
+  const queue = [...byKey.values()].sort((a, b) => marked(a) - marked(b));
+  const warm = () => warmKept({ root, disk: disk(), copies: queue.map((c) => ({ dir: path.resolve(root, c.path), engine: c.engine })) });
+  for (const raw of queue) {
     const abs = path.resolve(root, raw.path);
     if (!fs.existsSync(abs)) { prunedManifest += 1; continue; }
     const entry = { ...raw, outsideLanes: isOutside(abs) };
-    const v = judgeCopy(entry, { root, protectedDirs, runningTasks, alive });
+    const v = judgeCopy(entry, { root, protectedDirs, runningTasks, alive, warm });
     if (v.reap) {
       const hit = { path: entry.path, kind: entry.kind, outsideLanes: entry.outsideLanes, why: v.why };
       if (dryRun) { reaped.push({ ...hit, dryRun: true }); nextCopies.push(raw); }
@@ -201,7 +276,9 @@ export function reconcileCopies({ root, dryRun = false, runningTasks = new Set()
     }
   }
   if (!dryRun || byKey.size !== manifest.copies.length || prunedManifest > 0) {
-    try { lockManifest(root, () => saveManifest(root, nextCopies)); } catch {}
+    try { lockManifest(root, () => saveManifest(root, nextCopies)); } catch (e) {
+      warn(`${slash(copiesFile(root))} was not written: ${e.message}`);
+    }
   }
   return { tracked: nextCopies, reaped, kept, prunedManifest };
 }

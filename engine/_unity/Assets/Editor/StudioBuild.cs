@@ -5,7 +5,8 @@
 //   -studioDevelopment                  gate/dev build (BuildOptions.Development + frame timing stats for ProfilerRecorder)
 //   -studioBuildSpeed fast              faster turnaround (LZ4 compression; IL2CPP OptimizeSize when on IL2CPP)
 //   -studioCodeOptimization release     sets CompilationPipeline.codeOptimization = CodeOptimization.Release for this build
-// Honors enabled existing scenes in EditorBuildSettings.scenes; falls back to Assets/Scenes/Main.unity when empty.
+// Scene 0 is always the boot scene Assets/Scenes/Main.unity (GameDriver boots there); other enabled scenes in
+// EditorBuildSettings follow, minus the test-only scenes (StudioTestWorld, GoldenLookDev).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,26 +41,38 @@ public static class StudioBuild
         return fallback;
     }
 
+    // Scenes that exist for tests and look-dev only: listed in EditorBuildSettings so PlayMode tests can load
+    // them by name, never shipped, because GameDriver does not boot there.
+    static readonly string[] TestOnlyScenes = { "StudioTestWorld", "GoldenLookDev" };
+
+    static bool IsTestOnly(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        foreach (var t in TestOnlyScenes)
+            if (string.Equals(name, t, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     static string[] Scenes()
     {
-        var enabled = new List<string>();
-        var configured = EditorBuildSettings.scenes;
-        if (configured != null)
-        {
-            foreach (var s in configured)
-            {
-                if (s != null && s.enabled && !string.IsNullOrEmpty(s.path) && File.Exists(s.path))
-                    enabled.Add(s.path);
-            }
-        }
-        if (enabled.Count > 0) return enabled.ToArray();
         if (!File.Exists(ScenePath))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
-        return new[] { ScenePath };
+        var shipped = new List<string> { ScenePath };
+        var configured = EditorBuildSettings.scenes;
+        if (configured != null)
+        {
+            foreach (var s in configured)
+            {
+                if (s == null || !s.enabled || string.IsNullOrEmpty(s.path) || !File.Exists(s.path)) continue;
+                if (IsTestOnly(s.path) || string.Equals(s.path, ScenePath, StringComparison.OrdinalIgnoreCase)) continue;
+                shipped.Add(s.path);
+            }
+        }
+        return shipped.ToArray();
     }
 
     static NamedBuildTarget NamedTargetOf(BuildTarget target) =>

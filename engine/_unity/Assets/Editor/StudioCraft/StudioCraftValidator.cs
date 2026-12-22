@@ -29,6 +29,10 @@ public static class StudioCraftValidator
     static readonly string[] MirrorTokens = { "mirror", "chrome", "glass", "water" };
     static readonly string[] PlaceholderPrefixes = { "Placeholder", "Blockout", "Greybox" };
 
+    /// <summary>studio/game.json "dimension": "2d", "2.5d" or "3d" (the default).</summary>
+    public static string Dimension = "3d";
+    public static bool Is2D => Dimension != "3d";
+
     public static void RunBatch()
     {
         int phase = IntArg("-studioPhase", ReadBiblePhase());
@@ -47,6 +51,8 @@ public static class StudioCraftValidator
     public static Report Validate(int phaseOpen = 1)
     {
         var rep = new Report();
+        Dimension = ReadGameDimension();
+        rep.Notes.Add("dimension=" + Dimension);
         CheckColorSpaceAndManifest(rep);
         if (PipelineInspector != null) PipelineInspector(rep);
         else CheckDefaultPipelineFallback(rep);
@@ -114,7 +120,7 @@ public static class StudioCraftValidator
             if (s.enabled && !string.IsNullOrEmpty(s.path) && File.Exists(s.path) && !paths.Contains(s.path))
                 paths.Add(s.path);
         const string lookDev = "Assets/Scenes/GoldenLookDev.unity";
-        if (File.Exists(lookDev) && !paths.Contains(lookDev)) paths.Add(lookDev);
+        if (!Is2D && File.Exists(lookDev) && !paths.Contains(lookDev)) paths.Add(lookDev);
 
         foreach (var scenePath in paths)
         {
@@ -122,9 +128,12 @@ public static class StudioCraftValidator
             var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
             if (!scene.IsValid()) { rep.Problems.Add($"scene: could not open {scenePath}"); continue; }
 
+            // A scene with no objects is built in code when the game boots (Main.unity): there is no kit to check in it.
+            if (scene.rootCount == 0) { rep.Notes.Add($"{scenePath}: empty, built in code"); continue; }
+
             if (!isTestWorld)
             {
-                CheckSceneLightingAndCamera(rep, scenePath);
+                if (!Is2D) CheckSceneLightingAndCamera(rep, scenePath);
                 if (ScenePipelineInspector != null) ScenePipelineInspector(rep, scenePath);
             }
             if (phaseOpen >= 2 && !isTestWorld)
@@ -323,11 +332,21 @@ public static class StudioCraftValidator
         return m.Success ? m.Groups[1].Value : null;
     }
 
-    static string ReadBibleText()
+    static string ReadGameDimension()
     {
-        foreach (var rel in new[] { "studio/bible/bible.json", "../studio/bible/bible.json", "../../studio/bible/bible.json" })
+        string text = ReadStudioText("studio/game.json");
+        if (string.IsNullOrEmpty(text)) return "3d";
+        var m = System.Text.RegularExpressions.Regex.Match(text, "\"dimension\"\\s*:\\s*\"(2d|2\\.5d|3d)\"");
+        return m.Success ? m.Groups[1].Value : "3d";
+    }
+
+    static string ReadBibleText() => ReadStudioText("studio/bible/bible.json");
+
+    static string ReadStudioText(string file)
+    {
+        foreach (var up in new[] { "", "../", "../../" })
         {
-            string p = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), rel));
+            string p = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), up + file));
             if (File.Exists(p)) return File.ReadAllText(p);
         }
         return null;

@@ -4,6 +4,7 @@
  * over seamRatio x the file's usual step). Everything else (loudness off target, true peak over the ceiling, long
  * silence, DC, mono trouble, sample rate, channels, length, a loop's ends at different levels) is a WARNING until
  * studio/audio.json says "strict": true. A file in another format with no ffmpeg is "not judged" (a warning).
+ * A build's captured mix (default/duck/paused.wav) is judged against studio/audio/bus-targets.json; none is a stated skip.
  * Config: studio/audio.json over DEFAULTS; categories by folder glob, loops by name glob. docs/AUDIO-AND-NARRATIVE.md.
  */
 import fs from 'node:fs';
@@ -15,6 +16,7 @@ import { slashRel as slash, walkFiles, relPosix } from './helpers.mjs';
 import { globRe } from './merge-lane.mjs';
 import { AUDIO_EXT, readSound } from './audio-wav.mjs';
 import { measureSound } from './audio-measure.mjs';
+import { verifySnapshotDucking } from './audio-capture.mjs';
 
 const AUDIO_CONFIG_REL = 'studio/audio.json';
 const RATES = [44100, 48000];
@@ -121,11 +123,43 @@ export function checkFile(root, rel, cfg, { env = process.env, category = null }
   return { ...base, decodedBy: r.decodedBy, numbers, ...judge(rel, numbers, cfg, cat), sound: r.sound };
 }
 
-/** Check files: { ok, status: pass|fail|skipped, files: [...] } (each file without its samples). */
+const BUS_TARGETS_REL = 'studio/audio/bus-targets.json';
+export const CAPTURE_DIR = '.studio/audio-captures';
+
+/**
+ * The captured mix snapshots (audio.captureDir in studio/game.json, default CAPTURE_DIR) against bus-targets.json:
+ * { status: pass|fail|skipped, why, problems, duckDeltaDb, pausedDeltaDb }. No captured WAV is skipped, never a pass.
+ */
+export function auditCaptures(root) {
+  const rel = readJson(path.join(root, 'studio', 'game.json'), null)?.audio?.captureDir || CAPTURE_DIR;
+  const file = (n) => path.join(root, rel, `${n}.wav`);
+  const have = ['default', 'duck', 'paused'].filter((n) => fs.existsSync(file(n)));
+  if (!have.length) return { status: 'skipped', problems: [],
+    why: `no captured WAV in ${rel}: the mix snapshots were not measured` };
+  const fail = (problems, more = {}) => ({ status: 'fail', why: problems[0], problems, ...more });
+  const t = readJson(path.join(root, BUS_TARGETS_REL), null);
+  const duckDb = t?.snapshots?.Duck?.musicDropMinDb;
+  const pausedDb = t?.snapshots?.Paused?.gameplayDropMinDb;
+  if (![duckDb, pausedDb, t?.truePeakMaxDb].every(Number.isFinite)) {
+    return fail([`${BUS_TARGETS_REL} is missing or lacks truePeakMaxDb, Duck.musicDropMinDb or Paused.gameplayDropMinDb`]);
+  }
+  if (!have.includes('default') || have.length < 2) return fail([
+    `${rel} holds only ${have.join(', ')}.wav: a snapshot is judged against default.wav`,
+  ]);
+  const r = verifySnapshotDucking({ defaultWav: file('default'), duckWav: have.includes('duck') ? file('duck') : null,
+    pausedWav: have.includes('paused') ? file('paused') : null, minDuckDb: duckDb, minPausedDb: pausedDb, truePeakMaxDb: t.truePeakMaxDb });
+  const deltas = { duckDeltaDb: r.duckDeltaDb, pausedDeltaDb: r.pausedDeltaDb };
+  return r.ok ? { status: 'pass', why: `duck ${r.duckDeltaDb ?? 'n/a'} dB, paused ${r.pausedDeltaDb ?? 'n/a'} dB`, problems: [], ...deltas }
+    : fail(r.problems, deltas);
+}
+
+/** Check files and the captured mix: { ok, status: pass|fail|skipped, files: [...], captures } (no samples kept). */
 export function checkFiles(root, files, { env = process.env, cfg = audioConfig(root) } = {}) {
   const out = files.map((f) => { const { sound, ...rest } = checkFile(root, f, cfg, { env }); return rest; });
-  const ok = !out.some((f) => f.verdict === 'fail');
-  return { ok, status: !out.length ? 'skipped' : ok ? 'pass' : 'fail', strict: cfg.strict, files: out };
+  const captures = auditCaptures(root);
+  const ok = !out.some((f) => f.verdict === 'fail') && captures.status !== 'fail';
+  const nothing = !out.length && captures.status === 'skipped';
+  return { ok, captures, status: nothing ? 'skipped' : ok ? 'pass' : 'fail', strict: cfg.strict, files: out };
 }
 
 const SKIP = (n) => ['node_modules', '.git', '.studio', '.lanes', 'dist', 'build'].includes(n);
@@ -170,6 +204,10 @@ export function audioGateText(res) {
   const n = (res.files || []).length;
   const bad = (res.files || []).filter((f) => f.verdict === 'fail').length;
   const warned = (res.files || []).filter((f) => f.verdict === 'warn' || f.verdict === 'not judged').length;
+  const cap = res.captures;
+  if (cap?.status === 'skipped') L.push(`[audio] SKIP captured mix: ${cap.why}`);
+  else if (cap?.status === 'pass') L.push(`[audio] captured mix: PASS ${cap.why}`);
+  for (const p of cap?.problems || []) L.push(`[audio] FAIL captured mix: ${p}`);
   if (!n) L.push('[audio] SKIP no sound file to check');
   else if (bad) L.push(`[audio] FAIL ${bad} of ${n} sound file(s)${res.strict ? ' (strict)' : ''}`);
   else L.push(`[audio] PASS ${n} sound file(s)${warned ? ` (${warned} with warnings; "strict": true fails them)` : ''}`);

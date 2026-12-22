@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * harness/lane-checks.mjs — the engine's per-lane checks that run before the land run.
+ * harness/lane-checks.mjs — the per-lane checks that run before the land run: first the built-in ones, for every lane and
+ * with no setting (harness/pipelines/unity-validation/core.mjs), then the engine's own from studio/game.json.
  *   npm run engine -- lane-check [--engine <x>] --task <ID>   run them by hand on the lane's committed work
  * engines.<x>.preLand is one command for every lane. engines.<x>.laneChecks is a list of
  * { name, when: [regex], run, timeoutMin, required }: a check runs when a path the lane changed against the target
@@ -18,6 +19,7 @@ import { readJson, writeAtomic } from './fsafe.mjs';
 import { engineTask } from './engine-tracks.mjs';
 import { unityTrainSettings } from './unity-train.mjs';
 import { taskBranch } from './unity-gate.mjs';
+import { validateLane } from './pipelines/unity-validation/core.mjs';
 import { flagOf, git, num, short8 as short, stdoutOf as out, sha1Hex } from './helpers.mjs';
 
 const safe = (x) => String(x).replace(/[^A-Za-z0-9._-]/g, '_');
@@ -44,28 +46,36 @@ export function laneChecksOf(cfg = {}) {
 const keptFile = (root) => path.join(root, '.studio', 'engine', 'lane-checks.json');
 const keyOf = (c, head) => `${c.name}|${sha1Hex(c.run, 8)}|${head}`;
 
-/** The paths the lane changed against the target (since the two diverged), or null when git cannot say. */
-function lanePaths(repo, target, head) {
-  const mb = out(git(repo, 'merge-base', `refs/heads/${target}`, head));
-  if (!mb) return null;
-  const r = git(repo, '-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', mb, head, '--');
-  return r.status === 0 ? String(r.stdout || '').split('\0').filter(Boolean) : null;
+/** The paths the lane changed against the target since the two diverged at base: { base, paths }; paths null when git cannot say. */
+function laneDiff(repo, target, head) {
+  const base = out(git(repo, 'merge-base', `refs/heads/${target}`, head));
+  if (!base) return { base: '', paths: null };
+  const r = git(repo, '-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', base, head, '--');
+  return { base, paths: r.status === 0 ? String(r.stdout || '').split('\0').filter(Boolean) : null };
 }
 
 const tail8 = (r) => `${r.stdout || ''}${r.stderr || ''}`.replace(/\r\n?/g, '\n').trimEnd().split('\n').slice(-8).join('\n');
 const indent = (t) => (t ? `:\n${t.split('\n').map((x) => `  ${x}`).join('\n')}` : '');
 
 /**
- * Run the engine's preLand and laneChecks for one lane. s: { cfg, repo, target, engine }.
+ * Run the built-in checks (validateLane), then the engine's preLand and laneChecks, for one lane. s: { cfg, repo, target,
+ * engine }; checkOnly: by hand, so the built-in checks leave no record.
  * { ok: true } | { ok: false, why, check, rerun } (a required red) | { error } (could not run: nobody is blamed).
  * report(message, meta) is told of a red that is not required.
  */
-export function runLaneChecks(s, lane, { root, id, env = process.env, log = () => {}, report = () => {}, rerun = null } = {}) {
+export function runLaneChecks(s, lane, o = {}) {
+  const { root, id, env = process.env, log = () => {}, report = () => {}, rerun = null, checkOnly = false } = o;
   const pre = typeof s.cfg?.preLand === 'string' ? s.cfg.preLand.trim() : '';
   const { checks, bad } = laneChecksOf(s.cfg);
   for (const b of bad) if (!told.has(`${id}|${b}`)) { told.add(`${id}|${b}`); log(`[unity-train] ${id}: left out of engines.${s.engine || 'unity'}.laneChecks: ${b}`); }
-  if (!pre && !checks.length) return { ok: true, skipped: true };
-  const paths = checks.length ? lanePaths(s.repo, s.target, lane.head) : [];
+  const { base, paths } = laneDiff(s.repo, s.target, lane.head);
+  const scratch = path.join(root, '.studio', 'tmp', `lane-text-${safe(id)}-${safe(lane.task)}`);
+  const v = validateLane({ repo: s.repo, target: s.target, head: lane.head, base, paths, task: lane.task, root, scratch },
+    { by: `${s.engine || 'unity'}-train`, checkOnly });
+  if (v.error) return { error: v.error };
+  for (const w of v.warnings || []) log(`[unity-train] ${id}: built-in lane check of ${lane.task}: warning: ${w}`);
+  if (!v.ok) return { ok: false, why: `the built-in lane check: ${v.why}`, check: 'built-in', rerun };
+  if (!pre && !checks.length) return { ok: true, skipped: Boolean(v.skipped), ...(v.skipped ? { why: v.skipped } : {}) };
   const todo = checks.map((c) => ({ c, hit: c.when.length && paths ? paths.filter((p) => c.when.some((w) => w.test(p))) : paths || [] })).filter((x) => !x.c.when.length || !paths || x.hit.length);
   const list = [...(pre ? [{ c: { name: '', run: pre, timeoutMin: num(s.cfg.preLandTimeoutMin, 10), required: true }, hit: null }] : []), ...todo];
   if (!list.length) return { ok: true };
@@ -127,12 +137,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   let head = branch ? out(git(laneDir, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}')) : '';
   if (!head) { try { branch = taskBranch(task) || ''; } catch {} head = branch ? out(git(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`)) : ''; }
   if (!head) { console.error(`[lane-check] ${task} has no committed ${engine} work to check (no lane folder and no recorded branch).`); process.exit(2); }
-  const { checks } = laneChecksOf(s.cfg);
-  if (!checks.length && !(typeof s.cfg.preLand === 'string' && s.cfg.preLand.trim())) { console.log(`[lane-check] SKIP ${engine}: no laneChecks or preLand in studio/game.json engines.${engine}.`); process.exit(0); }
   const notes = [];
-  const r = runLaneChecks(s, { task, branch: branch || head, head }, { root, id: `by-hand-${task}`, log: (m) => console.log(m.replace(/^\[unity-train\] [^:]*: /, '[lane-check] ')), report: (m) => notes.push(m) });
+  const r = runLaneChecks(s, { task, branch: branch || head, head }, { root, id: `by-hand-${task}`, checkOnly: true, log: (m) => console.log(m.replace(/^\[unity-train\] [^:]*: /, '[lane-check] ')), report: (m) => notes.push(m) });
   for (const n of notes) console.log(`[lane-check] RED (not required) ${n}`);
   if (r.error) { console.log(`[lane-check] DEFER ${r.error}`); process.exit(1); }
+  if (r.skipped) { console.log(`[lane-check] SKIP ${engine}: ${r.why}; no laneChecks or preLand in studio/game.json engines.${engine}.`); process.exit(0); }
   console.log(r.ok ? `[lane-check] PASS ${task} at ${short(head)}` : `[lane-check] RED ${task}: ${r.why}`);
   process.exit(r.ok ? 0 : 1);
 }

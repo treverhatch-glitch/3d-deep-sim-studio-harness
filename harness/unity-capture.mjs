@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * harness/unity-capture.mjs — PR-10 standalone visual tour runner, PNG pixel/golden validator, and
+ * harness/unity-capture.mjs — standalone visual tour runner, PNG pixel/golden validator, and
  * .studio/gates/{engine}-visual-capture.json producer for harness/visual-post.mjs & harness/visual-budgets.mjs.
  * Launches the built Unity player WITHOUT -nographics (real rendered frames at Time.timeScale == 1.0).
  */
@@ -14,6 +14,8 @@ import { decodePng } from './png.mjs';
 import { presetDir } from './visual-golden.mjs';
 import { latestBuild } from './after-land.mjs';
 import { findExe } from './build-marks.mjs';
+import { withHeavy } from './heavy.mjs';
+import { machineHeadroom, memoryCovers } from './machine-headroom.mjs';
 
 export const MANDATORY_PRESETS = Object.freeze([
   'hero-closeup-day',
@@ -224,6 +226,57 @@ export function resolvePlayerExe({ root, folder = '', exe = '', engine = 'unity'
   return null;
 }
 
+/** Free RAM the player run needs before it may start (GB). */
+export const PLAYER_RAM_GB = 4;
+const newRunId = () => `run-${new Date().toISOString().replace(/[-:.]/g, '')}-${process.pid}`;
+
+function tailOf(file, lines = 15) {
+  try { return fs.readFileSync(file, 'utf8').trimEnd().split(/\r?\n/).slice(-lines).join('\n'); } catch (err) {
+    return `(no player log: ${err.code || err.message})`;
+  }
+}
+
+/** How a player run ended: null for a clean exit, else { kind: 'timeout'|'not-started'|'crash'|'exit', why }. */
+export function playerEnd(r, logText = '', timeoutMs = 0) {
+  if (r.error?.code === 'ETIMEDOUT') return { kind: 'timeout', why: `the player was stopped after ${Math.round(timeoutMs / 1000)} s` };
+  if (r.error) return { kind: 'not-started', why: `the player did not start: ${r.error.message}` };
+  if (r.status === 0) return null;
+  // Windows gives a crash as an NTSTATUS exit code (0xC0000005 and its kin); elsewhere it is a signal.
+  const native = Number(r.status) < 0 || Number(r.status) >= 0xC0000000;
+  const code = native ? `0x${(Number(r.status) >>> 0).toString(16).toUpperCase()}` : r.status;
+  const how = r.signal ? `signal ${r.signal}` : `exit code ${code}`;
+  if (r.signal || native || /^Crash!!!|Obtained \d+ stack frames/m.test(logText)) return {
+    kind: 'crash', why: `the player crashed (${how})`,
+  };
+  return { kind: 'exit', why: `the player ended with ${how}` };
+}
+
+/**
+ * Start the player once measured free RAM covers PLAYER_RAM_GB (unknown is no) and the machine:heavy slot is taken, and
+ * say how it ended. { ok: true } | { ok: false, kind, problems: [why, log tail], exitCode, logPath }.
+ */
+export function launchPlayer({ root, player, args, logPath, timeoutMs = 480000, deps = {} }) {
+  const refuse = (why) => ({ ok: false, kind: 'refused', problems: [`the player was not started: ${why}`], logPath: null });
+  const job = () => {
+    const mem = memoryCovers({ headroom: (deps.headroom || machineHeadroom)({ fresh: true }), needGb: PLAYER_RAM_GB });
+    if (!mem.ok) return refuse(mem.why);
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    const r = (deps.spawnSync || spawnSync)(player, args, { cwd: root, windowsHide: true, encoding: 'utf8', timeout: timeoutMs });
+    const tail = tailOf(logPath);
+    const end = playerEnd(r, tail, timeoutMs);
+    if (!end) return { ok: true };
+    return { ok: false, kind: end.kind, exitCode: r.status, logPath, problems: [
+      `${end.why}; log ${slash(logPath)}`,
+      `last lines of the log:\n${tail}`,
+    ] };
+  };
+  const opts = { kind: 'heavy', ramGb: PLAYER_RAM_GB, log: (m) => console.error(m) };
+  try { return (deps.withHeavy || withHeavy)(root, 'visual tour player', job, opts); } catch (err) {
+    if (err.code === 'HEAVY_BUSY') return refuse(err.message);
+    throw err;
+  }
+}
+
 /** Launch the built Unity player for a rendered visual tour (NEVER -nographics) and emit the capture report JSON. */
 export function runUnityCapture({ root, folder = '', outDir = '', shotList = null, exe = '', engine = 'unity',
   weather = 'clear', night = true, commit = '', tier = 'full', batchMode = true, width = 1280, height = 720,
@@ -233,13 +286,14 @@ export function runUnityCapture({ root, folder = '', outDir = '', shotList = nul
   if (!list.ok) return { ok: false, problems: [list.why], reportPath: null };
   const outAbs = path.resolve(root, outDir || path.join(folder || '.', 'captures'));
   fs.mkdirSync(outAbs, { recursive: true });
+  let logPath = null;
   if (!validateOnly) {
     const player = resolvePlayerExe({ root, folder, exe, engine });
     if (!player) {
       const msg = 'no built Unity player found (pass --exe <Game.exe> or run StudioBuild.Windows first)';
       return { ok: false, problems: [msg], reportPath: null };
     }
-    const logPath = path.join(outAbs, 'run.log');
+    logPath = path.join(outAbs, newRunId(), 'player.log');
     const args = [
       '-sliceShotTour', outAbs,
       '-studioShotList', list.path,
@@ -250,61 +304,12 @@ export function runUnityCapture({ root, folder = '', outDir = '', shotList = nul
       ...(batchMode ? ['-batchmode'] : ['-popupwindow', '-screen-width', String(width), '-screen-height', String(height)]),
       '-logFile', logPath,
     ];
-    const run = deps.spawnSync || spawnSync;
-    const r = run(player, args, { cwd: root, windowsHide: batchMode, encoding: 'utf8', timeout: timeoutMs });
-    if (r.error || r.status !== 0) {
-      const why = r.error ? r.error.message : `player exited ${r.status} (see ${slash(logPath)})`;
-      return { ok: false, problems: [why], exitCode: r.status, logPath, reportPath: null };
-    }
+    fs.rmSync(path.join(outAbs, 'shots.json'), { force: true });
+    const run = launchPlayer({ root, player, args, logPath, timeoutMs, deps });
+    if (!run.ok) return { ...run, reportPath: null };
   }
-  return validateTourOutput({ outDir: outAbs, root, engine, commit, tier, expectedPresets: list.presets, goldenDir, checkGoldens });
-}
-
-/** Handler for `npm run engine -- capture [<shot-list>] [--exe ...] [--out ...] [--frames ...]`. Returns exit code. */
-export function runEngineCapture({ argv = [], flag = () => null, readTrack, engineCommand, logEngine, root }) {
-  const t = readTrack();
-  const gameCfg = readJson(path.join(root, 'studio', 'game.json'), null);
-  const cfgCapture = gameCfg?.engines?.unity?.capture || gameCfg?.visual?.capture || null;
-  const positional = argv[1] && !argv[1].startsWith('--') ? argv[1] : null;
-  const isUnity = t?.engine === 'unity' || (!t && Boolean(cfgCapture || flag('exe') || positional));
-  if (isUnity) {
-    const folder = flag('folder') || t?.folder || gameCfg?.engines?.unity?.folder || 'engine/_unity';
-    const outDir = flag('out') || path.join(folder, 'captures');
-    const r = runUnityCapture({
-      root, folder, outDir,
-      shotList: flag('shot-list') || positional || null,
-      exe: flag('exe') || '',
-      weather: flag('weather') || 'clear',
-      commit: flag('commit') || '',
-      tier: flag('tier') || 'full',
-      batchMode: !argv.includes('--windowed'),
-      checkGoldens: argv.includes('--check-goldens'),
-      validateOnly: argv.includes('--validate-only'),
-    });
-    if (!r.ok) {
-      console.error(`Unity capture failed: ${(r.problems || []).join('; ')}`);
-      return 1;
-    }
-    logEngine(`capture: ${r.shotsCount} presets -> ${slash(path.relative(root, r.reportPath))}`);
-    console.log(`${r.shotsCount} shot(s) captured in ${slash(outDir)} (report: ${slash(path.relative(root, r.reportPath))}).`);
-    return 0;
-  }
-  if (!t?.capture) {
-    console.error(t ? `${t.label} has no capture command in engine.json.` : 'No engine track.');
-    return 1;
-  }
-  fs.mkdirSync(path.join(root, t.folder, 'captures'), { recursive: true });
-  const cmd = engineCommand(t, 'capture', { frames: Number(flag('frames')) || 120 });
-  const r = spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', timeout: 10 * 60000 });
-  const shots = fs.readdirSync(path.join(root, t.folder, 'captures')).filter((f) => /\.png$/.test(f)).sort();
-  if (r.status !== 0 || !shots.length) {
-    const tail = String(r.stderr || r.stdout).trim().split('\n').slice(-2).join(' ');
-    console.error(`No frames (exit ${r.status}): ${tail}. Frames need a display: on a Linux server install xvfb (xvfb-run).`);
-    return 1;
-  }
-  logEngine(`capture: ${shots.length} frames`);
-  console.log(`${shots.length} frames in ${t.folder}/captures/ (last: ${shots[shots.length - 1]}).`);
-  return 0;
+  const out = validateTourOutput({ outDir: outAbs, root, engine, commit, tier, expectedPresets: list.presets, goldenDir, checkGoldens });
+  return logPath ? { ...out, logPath } : out;
 }
 
 function main(argv) {

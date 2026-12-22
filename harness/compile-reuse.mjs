@@ -13,7 +13,6 @@ import { engineFileOf, git, stdoutOf } from './helpers.mjs';
 import { contractHonours } from './land-contract.mjs';
 import { readTune } from './engine-tracks.mjs';
 import { buildCompileKey } from './restart-reuse.mjs';
-import { recordCompileCacheStage } from './result-cache.mjs';
 
 export const compiledFile = engineFileOf('compiled.json');
 export const SKIP_HINT = 'run.skipCompile';
@@ -80,7 +79,6 @@ export function noteCompileKey(root, engine, o = {}) {
     process.stderr.write(`[compile-reuse] ${engine}: the compile key of ${t} was not written: ${e?.message || e}\n`);
     return null;
   }
-  recordCompileCacheStage(root, engine, { tree, version: k.version, defines, command, status, at: rec.at });
   return rec;
 }
 

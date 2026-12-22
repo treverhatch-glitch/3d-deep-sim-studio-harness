@@ -47,14 +47,18 @@ async function main() {
     const input = JSON.parse(await readStdin());
     if (input.stop_hook_active) process.exit(0);
 
-    const gitStatus = await runCommand('git', ['status', '--porcelain'], 1500);
+    const gitStatus = await runCommand('git', ['-c', 'core.quotepath=off', 'status', '--porcelain'], 1500);
     if (gitStatus.code !== 0) skip(`git status failed (code ${gitStatus.code})`);
 
-    const changedFiles = gitStatus.stdout.replace(/\r\n/g, '\n').trimEnd().split('\n').filter(Boolean)
-      .map(line => line.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')).filter(Boolean);
+    // Both sides of a rename: the old path's .meta may be left behind.
+    const statusPaths = gitStatus.stdout.replace(/\r\n/g, '\n').trimEnd().split('\n').filter(Boolean)
+      .map(line => line.slice(3).split(' -> ').map(p => p.replace(/^"|"$/g, '')).filter(Boolean));
+    const changedFiles = statusPaths.map(p => p.at(-1)).filter(Boolean);
     const hasUnsafeChanges = changedFiles.some(file => !ALLOWED_CHANGE_PREFIXES.some(prefix => file.startsWith(prefix)));
 
     if (!hasUnsafeChanges) process.exit(0);
+
+    await unityLint(statusPaths.flat().filter(file => !ALLOWED_CHANGE_PREFIXES.some(prefix => file.startsWith(prefix))));
 
     const liteGates = getLiteGates();
     if (!liteGates.length) process.exit(0);
@@ -73,6 +77,17 @@ async function main() {
   } catch (e) {
     skip(`runtime error: ${e?.message || e}`);
   }
+}
+
+/** Changed Unity files are linted first (no editor, well under a second): a problem blocks the stop. */
+async function unityLint(files) {
+  if (!files.some(file => /(^|\/)(Assets|Packages|ProjectSettings)(\/|$)/.test(file))) return;
+  const { lintUnityFiles } = await import(new URL('../../harness/unity-yaml-lint.mjs', import.meta.url).href);
+  const res = lintUnityFiles(ROOT(), files);
+  if (res.ok) return;
+  const how = 'Fix them (or hand the task back with `node harness/task.mjs pause …`) before you stop.';
+  console.log(JSON.stringify({ decision: 'block', reason: `Unity pre-lint failed. ${how}\n${res.problems.join('\n')}` }));
+  process.exit(0);
 }
 
 function getLiteGates() {

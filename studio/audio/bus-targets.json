@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "mixer": "Assets/Audio/StudioMasterMixer.mixer",
+  "mixer": "Assets/Audio/Resources/StudioMasterMixer.mixer",
   "voiceBudget": 32,
   "truePeakMaxDb": -1.0,
   "modelJudge": "final-only",

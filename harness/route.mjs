@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { isReasoningOnly } from './reasoning-only.mjs';
 import { modelFamily } from './families.mjs';
 import { PROVIDERS, COOLDOWN_DEFAULTS, getChainForRole } from './models.config.mjs';
+import { effortFor, chatBody } from './model-tiers.mjs';
 import { emitEvent, readRecentEvents, STUDIO_STATE_DIR, REPO_ROOT } from './event.mjs';
 import { dailyCap } from './budget.mjs';
 import { loadDotEnv as loadEnvFile } from './dotenv.mjs';
@@ -168,18 +169,13 @@ async function readReply(res, provider) {
   return JSON.parse(bodyText);
 }
 
-async function callChannel(channel, { messages, temperature = 0.2, maxTokens = 2048 }) {
+async function callChannel(channel, { messages, temperature = 0.2, maxTokens = 2048, effort = null }) {
   const { provider, apiKey } = channel;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), COOLDOWN_DEFAULTS.requestTimeoutMs);
 
   try {
     if (provider.protocol === 'anthropic') {
-      const systemMsgs = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
-      const chatMsgs = messages
-        .filter((m) => m.role !== 'system')
-        .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content) }));
-
       const res = await fetch(`${provider.baseUrl.replace(/\/$/, '')}/messages`, {
         method: 'POST',
         signal: controller.signal,
@@ -188,13 +184,7 @@ async function callChannel(channel, { messages, temperature = 0.2, maxTokens = 2
           'x-api-key': apiKey,
           'anthropic-version': '2023-06-01',
         },
-        body: JSON.stringify({
-          model: provider.model,
-          max_tokens: maxTokens,
-          temperature,
-          ...(systemMsgs ? { system: systemMsgs } : {}),
-          messages: chatMsgs.length ? chatMsgs : [{ role: 'user', content: 'Hello' }],
-        }),
+        body: JSON.stringify(chatBody(provider, { messages, maxTokens, effort })),
       });
 
       const data = await readReply(res, provider);
@@ -226,12 +216,7 @@ async function callChannel(channel, { messages, temperature = 0.2, maxTokens = 2
       method: 'POST',
       signal: controller.signal,
       headers,
-      body: JSON.stringify({
-        model: provider.model,
-        messages,
-        temperature,
-        max_tokens: maxTokens,
-      }),
+      body: JSON.stringify(chatBody(provider, { messages, temperature, maxTokens, effort })),
     });
 
     const data = await readReply(res, provider);
@@ -290,7 +275,7 @@ export async function routeChatCompletion({
   temperature = 0.2,
   maxTokens = 2048,
   task = null,
-  dryRun = false,
+  dryRun = false, work = {}, // work { tier, taskSize, attempt, judge }: what effortFor (model-tiers.mjs) reads
 } = {}) {
   loadDotEnv();
   const runId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -390,7 +375,7 @@ export async function routeChatCompletion({
         return result;
       }
 
-      const startMs = Date.now();
+      const [startMs, eff] = [Date.now(), effortFor({ ...work, model: def.model, role })];
       try {
         emitEvent({
           type: 'route.attempt',
@@ -398,10 +383,10 @@ export async function routeChatCompletion({
           provider: def.id,
           model: def.model,
           task,
-          msg: `Routing ${role} -> ${channel.channelKey} (${def.model})`,
+          msg: `Routing ${role} -> ${channel.channelKey} (${def.model})`, meta: { effort: eff.effort, effortWhy: eff.why },
         });
 
-        const response = await callChannel(channel, { messages, temperature, maxTokens });
+        const response = await callChannel(channel, { messages, temperature, maxTokens, effort: eff.effort });
         const latencyMs = Date.now() - startMs;
         if (isReasoningOnly(response)) {
           // A failed hand-off, not a success: no cooldown (the model works), but this call moves to another family.
@@ -423,7 +408,7 @@ export async function routeChatCompletion({
           tokensOut: response.tokensOut,
           latencyMs,
           // 2.30e: the token ledger estimates a free model's tokens from this when it reported none.
-          meta: { free: def.tier === 'free' || undefined, charsIn: messages.reduce((n, m) => n + String(m.content || '').length, 0), charsOut: String(response.content || '').length },
+          meta: { effort: eff.effort || undefined, free: def.tier === 'free' || undefined, charsIn: messages.reduce((n, m) => n + String(m.content || '').length, 0), charsOut: String(response.content || '').length },
           msg: `Completed via ${channel.channelKey} in ${latencyMs}ms`,
         });
 

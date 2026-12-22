@@ -96,7 +96,7 @@ export async function judgePictures({ root, engine, step, out, prev = null, resF
       if (stop.stopped) { notJudged.push({ view, why: `budget: ${cut(stop.why, 120)}` }); continue; }
       calls += 1;
       const ref = referenceOf(root, spec, view, styleLock);
-      const r = await ask({ tool: who.tool, model: who.model, messages: messagesFor({ rubric, view, now, ref, last: pictureIn(prev, view) }), task: `afterland:${engine}:${step.name}`, root, vertexRoot: root });
+      const r = await ask({ tool: who.tool, model: who.model, messages: messagesFor({ rubric, view, now, ref, last: pictureIn(prev, view) }), task: `afterland:${engine}:${step.name}`, root, vertexRoot: root, judge: true });
       const v = r?.ok ? parseVerdict(r.text) : null;
       if (!v) { notJudged.push({ view, why: r?.ok ? 'the answer was not the JSON asked for' : `the tool failed: ${cut(scrub(String(r?.why || 'no answer')).text, 160)}` }); continue; }
       data.scores[view] = { score: v.score, artefacts: v.regressions };

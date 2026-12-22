@@ -1,13 +1,16 @@
 /**
- * harness/asset-intake.mjs — PR-11 (NGS-6) mesh/rig/polycount/texture/WAV intake validation & Day-1 plumbing copy.
- * Reuses harness/asset-gate.mjs (readGltf, imageSize, assetConfig, lodBudget) and harness/asset-budgets.mjs
- * (assetBudgets) without duplicating existing checks. Honors explicit waivers in studio/assets/waivers.json.
+ * harness/asset-intake.mjs — the content checks a file gets when it is recorded for the game (harness/assets.mjs entryFor
+ * and updateAsset): mesh, rig, triangle count, texture size and WAV header, with budgets from assetConfig (asset-gate.mjs)
+ * and waivers from studio/assets/waivers.json (the only asset waiver list). The record keeps the result as `intake`
+ * (intakeStamp); scripts/check-assets.mjs holds a file to these rules when its record says it was read (intakeVerdict).
+ * Also what a Unity project takes from the studio: the day-1 files, and ProjectSettings/StudioImport.json, the texture
+ * rules StudioAssetPostprocessor.cs applies, made from game.json `dimension` and `assets.sprites` (importSettings).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { assetConfig, imageSize, lodBudget, readGltf } from './asset-gate.mjs';
 import { assetBudgets } from './asset-budgets.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { slash } from './helpers.mjs';
 
 export const WAIVERS_REL = 'studio/assets/waivers.json';
@@ -21,6 +24,9 @@ export const DAY1_PLUMBING_FILES = Object.freeze([
 
 const MESH_EXTS = new Set(['.glb', '.gltf', '.fbx']);
 const TEX_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.tga', '.ktx2', '.exr', '.hdr']);
+// The reader could not make sense of the bytes: nothing about the content is known.
+const UNREADABLE = new Set(['mesh-header', 'mesh-parse', 'texture-header', 'wav-header', 'read']);
+const checked = (file) => { const e = path.extname(file).toLowerCase(); return MESH_EXTS.has(e) || TEX_EXTS.has(e) || e === '.wav'; };
 
 /** Load waiver entries from studio/assets/waivers.json under root. */
 export function loadAssetWaivers(root) {
@@ -166,7 +172,91 @@ export function validateAssetIntake(absFile, { root = null, relPath = null, waiv
   return { ok: violations.length === 0, file: rel, metrics, violations, waived };
 }
 
-/** Copy Day-1 plumbing templates + StudioAssetPostprocessor.cs from engine/_unity into a scaffolded Unity project. */
+/**
+ * What the asset record keeps of the check, or null for a kind of file it has no rule for:
+ * { status: passed | failed (read, and over a rule) | unreadable, at, rules: [the rules it broke] }.
+ */
+export function intakeStamp(absFile, opts = {}) {
+  if (!checked(absFile)) return null;
+  let rules;
+  try { rules = validateAssetIntake(absFile, opts).violations.map((v) => v.rule); } catch (err) {
+    process.stderr.write(`[asset-intake] ${absFile} could not be read: ${err.message}\n`);
+    rules = ['read'];
+  }
+  const status = !rules.length ? 'passed' : rules.some((r) => UNREADABLE.has(r)) ? 'unreadable' : 'failed';
+  return { status, at: new Date().toISOString(), rules };
+}
+
+/**
+ * The gate's question about one recorded file: { problems, unchecked }. A file that was read at intake is held to the
+ * rules as it is now; one recorded before intake existed, or that intake could not read, is only named as unchecked.
+ */
+export function intakeVerdict(entry, absFile, opts = {}) {
+  if (!checked(absFile)) return { problems: [], unchecked: '' };
+  const was = entry?.intake?.status;
+  if (was !== 'passed' && was !== 'failed') {
+    const why = was ? `intake could not read it: ${(entry.intake.rules || []).join(', ')}` : 'recorded before intake';
+    return { problems: [], unchecked: why };
+  }
+  try {
+    return { problems: validateAssetIntake(absFile, opts).violations.map((v) => `failed intake (${v.rule}): ${v.detail}`), unchecked: '' };
+  } catch (err) {
+    return { problems: [`failed intake (read): ${err.message}`], unchecked: '' };
+  }
+}
+
+export const IMPORT_SETTINGS_REL = 'ProjectSettings/StudioImport.json';
+const POSTPROCESSOR_REL = 'Assets/Editor/StudioAssetPostprocessor.cs';
+export const SPRITE_FOLDERS = Object.freeze(['Sprites', 'PixelArt', 'Tiles', 'Tilemaps']);
+
+/**
+ * The texture rules for the game's dimension: { version, dimension, textureRules: [{ name, match, filter, mipmaps,
+ * lossless }] }. The first rule whose pattern matches the asset's path applies; no match keeps the 3D settings. 2d: every
+ * texture is a sprite; 2.5d: those in the sprite folders; 3d: only in folders the game names (assets.sprites.folders).
+ */
+export function importSettings(root) {
+  // Read here, not through unity-craft.mjs craftConfig: its imports reach engine.mjs, and the done gates import this file.
+  const game = readJson(path.join(root, 'studio', 'game.json'), null);
+  const dimension = ['2d', '2.5d'].includes(game?.dimension) ? game.dimension : '3d';
+  const own = game?.assets?.sprites || {};
+  const named = Array.isArray(own.folders) ? own.folders.map(String).filter(Boolean) : null;
+  const folders = named || (dimension === '2.5d' ? [...SPRITE_FOLDERS] : []);
+  const plain = (f) => slash(f).replace(/^\/+|\/+$/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const inFolder = folders.map(plain).join('|');
+  const match = dimension === '2d' ? '.' : inFolder ? `(^|/)(${inFolder})/` : '';
+  const sprite = { name: 'sprite', match, filter: own.filter === 'bilinear' ? 'bilinear' : 'point', mipmaps: false, lossless: true };
+  return { version: 1, dimension, textureRules: match ? [sprite] : [] };
+}
+
+/** The rule for one asset path, as the postprocessor picks it, or null (the 3D settings). */
+export const textureRuleFor = (settings, assetPath) => (settings?.textureRules || [])
+  .find((r) => new RegExp(r.match, 'i').test(slash(assetPath))) || null;
+
+/** The Unity projects in this studio that carry the postprocessor (engine/<name>, not the _ template). */
+export function importProjects(root) {
+  const dir = path.join(root, 'engine');
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((n) => !/^[._]/.test(n)).map((n) => path.join(dir, n))
+    .filter((p) => fs.existsSync(path.join(p, POSTPROCESSOR_REL)));
+}
+
+export function writeImportSettings({ root, unityDir }) {
+  const file = path.join(unityDir, IMPORT_SETTINGS_REL);
+  writeJson(file, importSettings(root));
+  return file;
+}
+
+/** What is wrong with a project's import settings against game.json, or ''. No file at all means the 3D settings. */
+export function importSettingsProblem({ root, unityDir }) {
+  const want = importSettings(root);
+  const has = readJson(path.join(unityDir, IMPORT_SETTINGS_REL), null);
+  if (has ? JSON.stringify(has) === JSON.stringify(want) : !want.textureRules.length) return '';
+  const rel = slash(path.relative(root, unityDir));
+  return `${rel}/${IMPORT_SETTINGS_REL} ${has ? 'does not match' : 'is missing for'} studio/game.json (dimension ${want.dimension}):`
+    + ` npm run asset -- import-settings ${rel}`;
+}
+
+/** Copy the day-1 files from engine/_unity into a scaffolded Unity project and write its import settings. */
 export function copyDay1Plumbing({ root, unityDir }) {
   const tpl = path.join(root, 'engine', '_unity');
   const copied = [];
@@ -178,5 +268,6 @@ export function copyDay1Plumbing({ root, unityDir }) {
     fs.copyFileSync(src, dst);
     copied.push(rel);
   }
+  writeImportSettings({ root, unityDir });
   return { ok: copied.length === DAY1_PLUMBING_FILES.length, files: copied };
 }

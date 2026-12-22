@@ -4,10 +4,12 @@
  * Windows). A sensor that cannot be read is missing, never "plenty": a second stage then waits, while a session is
  * still allowed (a session is not a heavy job). Tests pass a probe, or set the harness's own
  * STUDIO_TEST_LIVE_MEM (machine.mjs: a JSON of freeGb, commitUsedGb, commitLimitGb), and never touch the real
- * machine. Imports only machine.mjs (memNow) and node built-ins.
+ * machine. Imports only machine.mjs, disk-floor.mjs and node built-ins.
  * canAdmitSlot2: the admission rule of pipeline slot 2 (harness/slot2.mjs), pure, with its hysteresis state passed in.
  */
+import os from 'node:os';
 import { diskBudget, memNow, scanOff } from './machine.mjs';
+import { DEFAULT_MIN_FREE_GB } from './disk-floor.mjs';
 
 export const HEADROOM = Object.freeze({
   availGb: 12, commitGb: 16, unmeasuredPeakGb: 28, reserveGb: 4, stopAvailGb: 6, stopCommitGb: 8, sessionCommitGb: 8,
@@ -122,20 +124,65 @@ export function sessionsAllowed({ headroom, floorGb = HEADROOM.sessionCommitGb }
 }
 
 /**
- * NGS-9 (PR-02, INV-9.1): hard free-disk admission check before launching a builder session.
- * Skips real statfs when STUDIO_MACHINE_SCAN=off unless a custom statfs/profile was supplied (for tests).
- * Returns { ok, freeGb, minFreeGb, reason, why }.
+ * The disk check before a session starts, measured now at every call (one statfs, also with the machine scan off).
+ * { ok, freeGb, minFreeGb, reason, why }: an unreadable figure refuses unless disk.minFreeGb is 0.
  */
 export function diskFloorGuard({ root, env = process.env, statfs, profile = null, minFreeGb } = {}) {
-  if (scanOff(env) && !statfs && !profile) {
-    return { ok: true, freeGb: null, minFreeGb: minFreeGb ?? 10, reason: 'scan_off', why: '' };
-  }
   const d = diskBudget({ ...(root ? { root } : {}), env, ...(statfs ? { statfs } : {}), profile, minFreeGb });
-  if (!d.ok) {
-    const why = `disk_below_hard_floor: ${d.freeGb} GB free is under hard floor ${d.minFreeGb} GB (disk.minFreeGb)`;
-    return { ok: false, freeGb: d.freeGb, minFreeGb: d.minFreeGb, reason: 'disk_below_hard_floor', why };
+  const out = { ok: d.ok, freeGb: d.freeGb, minFreeGb: d.minFreeGb, reason: d.reason, why: '' };
+  if (d.ok) return out;
+  const said = d.freeGb === null ? d.why : `${d.freeGb} GB free is under hard floor ${d.minFreeGb} GB`;
+  return { ...out, why: `${d.reason}: ${said} (disk.minFreeGb; 0 turns the floor off)` };
+}
+
+/** Free RAM in GB read now, no cache and no process start where Node's own figure is right; null when unknown. */
+export function liveFreeRamGb({ env = process.env, platform = process.platform, freemem = os.freemem } = {}) {
+  if (env.STUDIO_TEST_LIVE_MEM || platform === 'darwin') return fin(memNow({ env })?.ram?.freeGb);
+  const gb = freemem() / 1024 ** 3;
+  return Number.isFinite(gb) && gb > 0 ? gb : null;
+}
+
+/** May a session of sessionGb start with floorGb of RAM kept free? Read live at every call; an unknown figure refuses. */
+export function builderRamGuard({ env = process.env, sessionGb = 0.6, floorGb = 3, probe = liveFreeRamGb } = {}) {
+  let free = null; let err = '';
+  try { free = fin(probe({ env })); } catch (e) { err = `: ${e.message}`; }
+  const need = gb1(sessionGb + floorGb);
+  if (free === null) {
+    return { ok: false, reason: 'unknown_ram', freeRamGb: null, needGb: need, why: `unknown_ram: free RAM is not readable${err}` };
   }
-  return { ok: true, freeGb: d.freeGb, minFreeGb: d.minFreeGb, reason: d.reason || 'ok', why: '' };
+  if (free < need) {
+    const why = `low_ram: ${gb1(free)} GB of RAM free is under ${need} GB (the session ${sessionGb} GB + the ${floorGb} GB floor)`;
+    return { ok: false, reason: 'low_ram', freeRamGb: gb1(free), needGb: need, why };
+  }
+  return { ok: true, reason: 'fits', freeRamGb: gb1(free), needGb: need, why: '' };
+}
+
+/** The second engine gate's own floors: free RAM, and disk for each new work copy with its engine cache. */
+export const SECOND_GATE = Object.freeze({ minFreeRamGb: 10, worktreeGb: 25, libraryMarginGb: 10 });
+
+/**
+ * May a second engine gate start? Every figure is measured by the caller now (liveFreeRamGb, diskBudget), never from a
+ * cached profile. Disk: the disk.minFreeGb floor plus, per new work copy, the larger of 25 GB and the measured cache + 10 GB.
+ * { admit, reason: ADMITTED|UNKNOWN_RAM|RAM_BELOW_SECOND_GATE_FLOOR|UNKNOWN_DISK|DISK_BELOW_SECOND_GATE_FLOOR, why, diskFloorGb }.
+ */
+export function secondGateAdmission({ freeRamGb, freeDiskGb, newWorktrees = 1, measuredLibraryGb = null, cfg = {} } = {}) {
+  const copies = Number.isInteger(newWorktrees) && newWorktrees >= 0 ? newWorktrees : 1;
+  const lib = fin(measuredLibraryGb);
+  const each = Math.max(SECOND_GATE.worktreeGb, lib === null ? 0 : lib + SECOND_GATE.libraryMarginGb);
+  const base = fin(cfg?.disk?.minFreeGb) !== null && cfg.disk.minFreeGb >= 0 ? cfg.disk.minFreeGb : DEFAULT_MIN_FREE_GB;
+  const diskFloorGb = gb1(base + copies * each);
+  const out = (admit, reason, why) => ({ admit, reason, why, diskFloorGb, minFreeRamGb: SECOND_GATE.minFreeRamGb });
+  const ram = fin(freeRamGb); const disk = fin(freeDiskGb);
+  if (ram === null) return out(false, 'UNKNOWN_RAM', 'free RAM is not known: no second gate');
+  if (ram < SECOND_GATE.minFreeRamGb) {
+    return out(false, 'RAM_BELOW_SECOND_GATE_FLOOR', `free RAM ${gb1(ram)} GB is under ${SECOND_GATE.minFreeRamGb} GB: no second gate`);
+  }
+  if (disk === null) return out(false, 'UNKNOWN_DISK', 'free disk is not known: no second gate');
+  if (disk < diskFloorGb) {
+    const why = `free disk ${gb1(disk)} GB is under ${diskFloorGb} GB (${base} GB + ${copies} new work copies of ${gb1(each)} GB)`;
+    return out(false, 'DISK_BELOW_SECOND_GATE_FLOOR', why);
+  }
+  return out(true, 'ADMITTED', `free RAM ${gb1(ram)} GB and free disk ${gb1(disk)} GB clear the second gate's floors`);
 }
 
 /**

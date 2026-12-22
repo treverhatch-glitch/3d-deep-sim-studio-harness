@@ -17,24 +17,23 @@ import { scanOff } from './machine.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { JOB_KINDS, sessionRamGb } from './heavy-budget.mjs';
 import { trainRam } from './train-ram.mjs';
+import { PLANNING_ROLES } from './planning-roles.mjs';
 
 export const RESERVE = Object.freeze({
   factor: 1.15, minSamples: 5, narrowGb: 4, rulesGb: null,
-  builderReserveGb: 1.0, allowBuildersMinFreeGb: 8, maxBuildersDuringFullRun: 3,
+  builderReserveGb: 1.0, maxBuildersDuringFullRun: 3,
 });
 export const EDITOR_STAGES = Object.freeze(['compile', 'edit', 'play', 'build']);
 const stateFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-stage-reserve.json`);
 const engineCfg = (root, engine) => readJson(path.join(root, 'studio', 'game.json'), null)?.engines?.[engine] || {};
 
-/** engines.<x>.reserve over defaults (including U-1218f builder carve-out fields and fullRunWindow). */
+/** engines.<x>.reserve over defaults (the builder figures beside a full run and fullRunWindow included). */
 export function reserveCfg(cfg = {}) {
   const r = cfg?.reserve && typeof cfg.reserve === 'object' ? cfg.reserve : {};
   const fb = r.fallbackGb && typeof r.fallbackGb === 'object' ? r.fallbackGb : {};
   const fallbackGb = Object.fromEntries(Object.entries(fb).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
   const editorStages = Array.isArray(r.editorStages) ? r.editorStages.map(String) : [...EDITOR_STAGES];
   const builderReserveGb = Number(r.builderReserveGb) > 0 ? Number(r.builderReserveGb) : RESERVE.builderReserveGb;
-  const allowBuildersMinFreeGb = Number(r.allowBuildersMinFreeGb) > 0
-    ? Number(r.allowBuildersMinFreeGb) : RESERVE.allowBuildersMinFreeGb;
   const rawMax = r.maxBuildersDuringFullRun ?? cfg?.maxBuildersDuringFullRun;
   const maxBuildersDuringFullRun = Number.isInteger(Number(rawMax)) && Number(rawMax) >= 0
     ? Number(rawMax) : RESERVE.maxBuildersDuringFullRun;
@@ -42,7 +41,7 @@ export function reserveCfg(cfg = {}) {
     : (typeof r.fullRunWindow === 'string' ? r.fullRunWindow.trim() : null);
   return {
     perStage: r.perStage !== false, fallbackGb, editorStages,
-    builderReserveGb, allowBuildersMinFreeGb, maxBuildersDuringFullRun, fullRunWindow: win || null,
+    builderReserveGb, maxBuildersDuringFullRun, fullRunWindow: win || null,
   };
 }
 
@@ -150,76 +149,68 @@ export function landStageNow(root, { fullGb = defaultFullGb, env = process.env, 
     const r = marked ? stageReserve({ stage: marked, trace: readRamTrace(root, engine), cfg, fullGb: full, part: h.part, partGb: h.partGb })
       : { reserveGb: full, source: 'fallback' };
     const named = h.stage && typeof h.stage === 'object' ? h.stage.name : h.stage;
-    const envFull = String(env.STUDIO_LAND_FULL || '').trim() === '1';
-    const fullRun = Boolean(h.fullRun || h.fullLand || envFull || /full/i.test(String(named || '')));
+    // The train writes full: { why, ... } on its lock while a full land run is on, and null for any other run.
+    const fullRun = Boolean(h.full?.why) || String(env.STUDIO_LAND_FULL || '').trim() === '1';
     out.push({ engine, train: h.id || null, stage: marked || String(named || 'land'), reserveGb: r.reserveGb, source: r.source, fullRun });
   }
   return out.sort((a, b) => b.reserveGb - a.reserveGb)[0] || null;
 }
 
-/** Count currently active non-editor builder locks under <root>/.studio/locks (best-effort, 0 on error). */
-function activeBuildersCount(root) {
-  try {
-    const names = fs.readdirSync(path.join(root, '.studio', 'locks')).filter((n) => n.endsWith('.lock'));
-    return names.filter((n) => {
-      const j = readJson(path.join(root, '.studio', 'locks', n), null);
-      return j && typeof j.key === 'string' && j.key.startsWith('task:') && (!j.expiresAt || Date.parse(j.expiresAt) > Date.now());
-    }).length;
-  } catch { return 0; }
-}
+const NOT_BUILDER = /^(qa|qa-.*|.*playtester|.*reviewer)$/i;
 
 /**
- * U-1218f: admit low-RAM non-editor builder sessions up to `maxBuildersDuringFullRun` while a daily full run holds
- * the fallback reserve and measured free RAM >= `allowBuildersMinFreeGb` (default 8 GB).
+ * Task locks held by builders now: task:* locks in force, less those whose owner's session record names a planning, QA
+ * or review role, or says the session ended. An owner with no record counts. Null (unknown): the locks could not be read.
  */
-function fullRunBuilderCarveout({ headroom, stage, sessionGb, role = '', activeBuilders = 0, env = process.env, cfg = {} }) {
-  const isFullRun = Boolean(stage?.fullRun || String(env?.STUDIO_LAND_FULL || '').trim() === '1');
-  if (!isFullRun || stage?.source !== 'fallback') return null;
-  if (/unity-editor|editor-service/i.test(String(role || ''))) return null;
-  const rc = reserveCfg(cfg);
-  const avail = headroom?.availRamGb;
-  if (typeof avail !== 'number' || !Number.isFinite(avail)) return null;
-  if (avail < rc.allowBuildersMinFreeGb) return null;
-  const reqGb = Math.max(Number(sessionGb) || 0, rc.builderReserveGb);
-  if (avail < reqGb) return null;
-  if (headroom?.commitApplies !== false && Number.isFinite(headroom?.commitHeadroomGb) && headroom.commitHeadroomGb < reqGb) {
+export function activeBuildersCount(root, now = Date.now()) {
+  const dir = path.join(root, '.studio', 'locks');
+  let names;
+  try { names = fs.readdirSync(dir).filter((n) => /^task[^a-z]/i.test(n) && n.endsWith('.lock')); } catch (e) {
+    if (e.code === 'ENOENT') return 0;
+    process.stderr.write(`[stage-reserve] the task locks could not be listed: ${e.message}\n`);
     return null;
   }
-  const active = Math.max(0, Math.floor(Number(activeBuilders) || 0));
-  if (active >= rc.maxBuildersDuringFullRun) {
-    return {
-      ok: false, reason: 'full_run_builder_cap', activeBuilders: active, maxBuilders: rc.maxBuildersDuringFullRun,
-      why: `full-run builder cap reached (${active}/${rc.maxBuildersDuringFullRun} builders active during full run)`,
-    };
+  let count = 0;
+  for (const n of names) {
+    const lock = readJson(path.join(dir, n), null);
+    if (!lock) {
+      if (!fs.existsSync(path.join(dir, n))) continue;
+      process.stderr.write(`[stage-reserve] ${n} could not be read: the builder count is unknown\n`);
+      return null;
+    }
+    if (!String(lock.key || '').startsWith('task:') || Date.parse(lock.expiresAt || '') <= now) continue;
+    const who = readJson(path.join(root, '.studio', 'agents', `${lock.owner}.json`), null);
+    const role = String(who?.role || '');
+    const over = who?.status && who.status !== 'running' && !(Date.parse(lock.claimedAt || '') > Date.parse(who.endedAt || ''));
+    if (over || PLANNING_ROLES.has(role) || NOT_BUILDER.test(role)) continue;
+    count += 1;
   }
-  return {
-    ok: true, carvedOut: true, reason: 'full_run_builder_carveout',
-    activeBuilders: active, maxBuilders: rc.maxBuildersDuringFullRun, builderReserveGb: rc.builderReserveGb,
-    why: `low-RAM builder admitted during full run (free RAM ${avail} GB >= ${rc.allowBuildersMinFreeGb} GB; `
-      + `${active + 1}/${rc.maxBuildersDuringFullRun} builders, reserve ${rc.builderReserveGb} GB)`,
-  };
+  return count;
+}
+
+/** What a full run asks of a new session beyond the RAM: a known reserve, a known builder count, a place under the cap. */
+function fullRunRefusal({ stage, activeBuilders, max }) {
+  const unknown = (reason, what) => ({ reason, why: `${what} is unknown: no new session beside a full run` });
+  if (!(Number(stage.reserveGb) > 0)) return unknown('unknown_reserve', 'the full run\'s reserve');
+  if (!Number.isInteger(activeBuilders)) return unknown('unknown_builders', 'the number of active builders');
+  if (activeBuilders < max) return null;
+  const why = `full-run builder cap reached (${activeBuilders}/${max} builders active during full run)`;
+  return { reason: 'full_run_builder_cap', why, activeBuilders, maxBuilders: max };
 }
 
 /**
- * The launch gate's call: may a NEW agent start? headroomGuard against the running land stage, with U-1218f low-RAM
- * builder carve-out during daily full runs. Returns { ok, why, reason, carvedOut? }.
+ * The launch gate's call: may a NEW agent start? headroomGuard (the one RAM evaluator) against the running land stage.
+ * Beside a full run (stage.fullRun) the session is sized at reserve.builderReserveGb or its own figure, the larger, so
+ * measured free RAM - the run's reserve - the builder's must be >= 0, and at most maxBuildersDuringFullRun builders run.
  */
 export function guardLaunch(opts = {}) {
-  const { headroom, stage, sessionGb, state = {}, deps = {}, role = '', activeBuilders = 0, env = process.env, cfg = null } = opts;
-  const g = headroomGuard({ headroom, stage, sessionGb });
+  const { headroom, stage, sessionGb, state = {}, deps = {}, activeBuilders = null, cfg = null } = opts;
+  const rc = reserveCfg(cfg || {});
+  const full = Boolean(stage?.fullRun);
+  let g = headroomGuard({ headroom, stage, sessionGb: full ? Math.max(Number(sessionGb) || 0, rc.builderReserveGb) : sessionGb });
+  const refused = full ? fullRunRefusal({ stage, activeBuilders, max: rc.maxBuildersDuringFullRun }) : null;
+  if (refused && (g.ok || refused.reason === 'unknown_reserve')) g = { ok: false, ...refused };
   if (g.ok) { state.reason = null; return g; }
-  const carve = fullRunBuilderCarveout({ headroom, stage, sessionGb, role, activeBuilders, env, cfg: cfg || {} });
-  if (carve) {
-    if (carve.ok) { state.reason = null; return carve; }
-    if (state.reason !== carve.reason) {
-      state.reason = carve.reason;
-      (deps.signal || realSignal)('headroom_guard', {
-        ok: false, why: carve.reason, availGb: headroom?.availRamGb ?? null,
-        commitGb: headroom?.commitHeadroomGb ?? null, stage: stage?.stage || null,
-      }, { msg: carve.why });
-    }
-    return carve;
-  }
   if (state.reason !== g.reason) {
     state.reason = g.reason;
     (deps.signal || realSignal)('headroom_guard', { ok: false, why: g.reason, availGb: headroom?.availRamGb ?? null,
@@ -233,14 +224,14 @@ const launchState = {};
  * The start gate's form of guardLaunch: null (no guard) when no land run is live, with no live memory read
  * (STUDIO_MACHINE_SCAN=off or a stand-in machine) or with studio/game.json dispatch.headroomGuard false.
  */
-export function launchGuardNow({ root = REPO_ROOT, env = process.env, deps = {}, role = '', activeBuilders = null } = {}) {
+export function launchGuardNow({ root = REPO_ROOT, env = process.env, deps = {}, activeBuilders = null } = {}) {
   if (scanOff(env) || (env.STUDIO_TEST_MACHINE && !env.STUDIO_TEST_LIVE_MEM)) return null;
   if (readJson(path.join(root, 'studio', 'game.json'), null)?.dispatch?.headroomGuard === false) return null;
   const stage = (deps.stageNow || landStageNow)(root, { env });
   if (!stage) return null;
   const headroom = (deps.headroom || machineHeadroom)({ fresh: true });
   const cfg = deps.cfg || engineCfg(root, stage.engine || 'unity');
-  const active = Number.isInteger(activeBuilders) ? activeBuilders : activeBuildersCount(root);
+  const active = Number.isInteger(activeBuilders) ? activeBuilders : stage.fullRun ? activeBuildersCount(root) : null;
   const sessionGb = sessionRamGb({ env, root });
-  return guardLaunch({ headroom, stage, sessionGb, state: launchState, deps, role, activeBuilders: active, env, cfg });
+  return guardLaunch({ headroom, stage, sessionGb, state: launchState, deps, activeBuilders: active, cfg });
 }

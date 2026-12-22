@@ -39,12 +39,61 @@ await check('PR14-01 ut1-baseline.mjs schema validates complete baseline and rej
   };
 });
 
-await check('PR14-02 static-reset audit passes on stacked engine/_unity (StudioBridge, GameDriver, StudioDevSpeed, ControlsTests)', async () => {
+/** A made-up Unity project: { 'Assets/X.cs': text }. */
+function project(name, files) {
+  const dir = path.join(TMP, name);
+  for (const [f, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), text);
+  }
+  return dir;
+}
+const HOOK = '[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]';
+
+await check('PR14-02 the static-reset audit reads every play-time .cs: it finds each unreset mutable static and accepts each real reset', async () => {
+  const { auditStaticResets } = await imp('scripts/ut1-baseline.mjs');
+  const bad = auditStaticResets(project('bad', {
+    'Assets/Game/New/Shop.cs': 'class Shop {\n  static int gold = 3;\n  public static Shop Now { get; private set; }\n  public static event System.Action Sold;\n'
+      + '  static readonly List<int> Log = new List<int>();\n  void A() { Log.Add(1); }\n  static int a, b;\n}\n',
+    'Assets/Game/Half.cs': `class Half {\n  static int kept;\n  static int lost;\n  ${HOOK}\n  static void R() { kept = 0; }\n}\n`,
+  }));
+  const good = auditStaticResets(project('good', {
+    'Assets/Game/Ok.cs': 'partial class Ok {\n  const int K = 1;\n  static readonly string[] Names = { "a" };\n  static int Twice(int x) => x * 2;\n'
+      + '  public static int Len => Names.Length;\n  static int hits; // the count\n  // static int commented;\n  static string note = "static int inText;";\n'
+      + '  static int once; // static-ok: set once from the command line\n}\n',
+    'Assets/Game/Ok.Reset.cs': `partial class Ok {\n  ${HOOK}\n  static void R() { hits = 0; Clear(); Sim2.Seen = 0; }\n  static void Clear() => note = null;\n}\n`,
+    'Assets/Sim/Sim2.cs': 'class Sim2 {\n  public static int Seen;\n}\n',
+    'Assets/Editor/Tool.cs': 'class Tool {\n  static int open;\n}\n',
+  }));
+  const names = bad.problems.map((x) => x.match(/static (\S+)/)[1]).sort().join();
+  const empty = auditStaticResets(project('empty', { 'Assets/readme.txt': '' }));
+  return {
+    ok: names === 'Half.lost,Shop.Log,Shop.Now,Shop.Sold,Shop.a,Shop.b,Shop.gold' && good.ok && good.checked === 3 && !empty.ok,
+    detail: JSON.stringify({ names, good, empty }),
+  };
+});
+
+await check('PR14-05 the audit reads the whole template and finds no static that survives Play unreset', async () => {
   const { auditStaticResets } = await imp('scripts/ut1-baseline.mjs');
   const r = auditStaticResets(path.join(REPO, 'engine', '_unity'));
+  return { ok: r.checked > 20 && r.statics >= 5 && r.problems.length === 0, detail: JSON.stringify(r) };
+});
+
+await check('PR14-06 enterPlayModeGate reads the rollback key: false puts the domain reload back; on, an unreset static refuses', async () => {
+  const { enterPlayModeGate, readEnterPlayModeOptions } = await imp('scripts/ut1-baseline.mjs');
+  const asset = fs.readFileSync(path.join(REPO, 'engine', '_unity', 'ProjectSettings', 'EditorSettings.asset'), 'utf8');
+  const files = { 'ProjectSettings/EditorSettings.asset': asset, 'Assets/A.cs': 'class A {\n  static int n;\n}\n' };
+  const root = project('gate-studio', { 'studio/game.json': '{}' });
+  const dir = project('gate-proj', files);
+  const on = enterPlayModeGate({ root, projectDir: dir });
+  fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ engines: { unity: { trim: { enterPlayModeFast: false } } } }));
+  const off = enterPlayModeGate({ root, projectDir: dir });
+  const now = readEnterPlayModeOptions(dir);
+  const same = fs.readFileSync(path.join(dir, 'ProjectSettings', 'EditorSettings.asset'), 'utf8').split('\n').filter((l, i) => l !== asset.split('\n')[i]);
+  const again = enterPlayModeGate({ root, projectDir: dir });
   return {
-    ok: r.ok === true && r.checked.length === 4 && r.problems.length === 0,
-    detail: JSON.stringify(r),
+    ok: !on.ok && /A\.n/.test(on.problems.join()) && off.ok && off.applied && now.enabled === 0 && now.options === 0 && same.length === 2 && again.ok && !again.applied,
+    detail: JSON.stringify({ on, off, now, same, again }),
   };
 });
 
@@ -86,6 +135,6 @@ await check('PR14-04 DevSpeedTests includes repeat-apply static reset test and S
 
 fs.rmSync(TMP, { recursive: true, force: true });
 let fail = 0;
-for (const r of results) { console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id}${r.detail ? ` — ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
-console.log(`\nPR-14 verify summary: ${results.length - fail}/${results.length} PASS, ${fail} FAIL`);
+for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id.replace(' ', ': ')}${r.detail ? ` -> ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
+console.log(`\nPR-14 verify summary: ${results.length - fail}/${results.length} PASS`);
 process.exit(fail ? 1 : 0);

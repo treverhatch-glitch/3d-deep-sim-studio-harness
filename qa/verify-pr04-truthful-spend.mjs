@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
- * qa/verify-pr04-truthful-spend.mjs — Wave 4 PR-04 (NGS-11 truthful spend reader & advisory pacing) regression suite.
- * INV-11.1 unverified heuristic estimates never block/throttle builders;
- * INV-11.2 enforced mode degrades to advisory with an alert when verified_api is missing or stale (> 30 min).
+ * qa/verify-pr04-truthful-spend.mjs: usage figures carry a provenance tag, budget enforcement is the default whatever the
+ * tag, and advisory pacing is an owner opt-in that is logged at every launch it lets through.
  * Run: node qa/verify-pr04-truthful-spend.mjs
  */
 import fs from 'node:fs';
@@ -26,107 +25,109 @@ const baseDeps = {
   launchGuard: () => ({ ok: true }), diskGuard: () => ({ ok: true }),
 };
 
-await check('PR04-01 unverified heuristic at 85% (and 105%) in advisory mode allows builder launch with warning', async () => {
+const root = path.join(TMP, 'studio-root');
+const NOW = Date.parse('2026-12-20T12:00:00Z');
+const setMode = (pacingMode) => {
+  fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify(pacingMode === undefined ? {} : { budget: { pacingMode } }));
+};
+/** Run a function of the copied harness in a child, so its state files and events are the copy's own. */
+const copy = path.join(TMP, 'copy');
+for (const d of ['harness', 'scripts', 'qa']) fs.cpSync(path.join(REPO, d), path.join(copy, d), { recursive: true });
+fs.copyFileSync(path.join(REPO, 'package.json'), path.join(copy, 'package.json'));
+fs.mkdirSync(path.join(copy, 'studio'), { recursive: true });
+function inCopy(body) {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', body], {
+    cwd: copy, encoding: 'utf8', windowsHide: true, timeout: 60000, env: { ...process.env, STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0' },
+  });
+  if (r.status !== 0) throw new Error(`${r.stderr || r.stdout}`.slice(-900));
+  return JSON.parse(r.stdout.trim().split('\n').at(-1));
+}
+const events = () => {
+  const f = path.join(copy, '.studio', 'events.jsonl');
+  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+};
+
+await check('PR04-01 the default refuses at the weekly cap and the wind-down line, whatever the figure\'s tag', async () => {
   const { startGate } = await imp('harness/start-gate.mjs');
-  const { resolvePacing, DEFAULT_PACING_MODE } = await imp('harness/pacing-mode.mjs');
-  const now = Date.parse('2026-12-20T12:00:00Z');
-  const p = resolvePacing({ source: 'heuristic', lastSyncedAt: new Date(now - 60000).toISOString(), now });
-  const rows85 = [{ tool: 'claude', weekly: 1000, pct: 0.85, source: 'heuristic', lastSyncedAt: null, mode: 'advisory' }];
-  const rows105 = [{ tool: 'claude', weekly: 1000, pct: 1.05, source: 'heuristic', lastSyncedAt: null, mode: 'advisory' }];
-  const g85 = startGate({
-    role: 'builder', tool: 'claude', now, env: { STUDIO_USAGE_WINDDOWN_PCT: '80', STUDIO_MACHINE_SCAN: 'off' },
-    rows: rows85, deps: baseDeps,
-  });
-  const g105 = startGate({
-    role: 'builder', tool: 'claude', now, env: { STUDIO_MACHINE_SCAN: 'off' },
-    rows: rows105, deps: baseDeps,
-  });
+  const { DEFAULT_PACING_MODE } = await imp('harness/pacing-mode.mjs');
+  const bad = [];
+  for (const mode of [undefined, 'enforced', 'ADVISED']) {
+    setMode(mode);
+    for (const source of [undefined, 'estimated', 'verified_api']) {
+      for (const [pct, byHand] of [[1, false], [1.05, false], [1.05, true], [0.92, false]]) {
+        const g = startGate({ role: 'builder', tool: 'claude', byHand, now: NOW, root, env: { STUDIO_RAM_FLOOR_GB: '0' },
+          rows: [{ tool: 'claude', weekly: 1000, pct, source }], deps: baseDeps });
+        if (g.allow) bad.push({ mode, source, pct, byHand });
+      }
+    }
+  }
+  const why = startGate({ role: 'builder', tool: 'claude', byHand: true, overBudget: true, why: 'demo tonight', now: NOW, root, env: { STUDIO_RAM_FLOOR_GB: '0' },
+    rows: [{ tool: 'claude', weekly: 1000, pct: 0.5 }], deps: baseDeps });
+  return { ok: DEFAULT_PACING_MODE === 'enforced' && !bad.length && why.allow, detail: JSON.stringify({ bad, why }) };
+});
+
+await check('PR04-02 advisory, the owner\'s opt-in, lets the launch through and logs it; a provider quota mark still refuses', async () => {
+  fs.writeFileSync(path.join(copy, 'studio', 'game.json'), JSON.stringify({ budget: { pacingMode: 'advisory' } }));
+  const n = events().length;
+  const deps = `{ autostartOn: () => true, readWinddown: () => null, spendBreaker: () => ({ action: 'normal' }), queuedRefusal: () => null,
+    launchGuard: () => null, diskGuard: () => ({ ok: true }), exhaustedUntil: () => OUT }`;
+  const ask = (out) => inCopy(`import { startGate } from './harness/start-gate.mjs';
+    const g = startGate({ role: 'builder', tool: 'claude', rows: [{ tool: 'claude', weekly: 1000, pct: 1.05 }], deps: ${deps.replace('OUT', out)} });
+    console.log(JSON.stringify(g));`);
+  const on = ask('null');
+  const logged = events().slice(n).filter((e) => e.type === 'budget.pacing.advisory');
+  const marked = ask("'2026-12-21'");
   return {
-    ok: DEFAULT_PACING_MODE === 'advisory' && p.mode === 'advisory' && p.degraded === false
-      && g85.allow === true && (g85.pacingWarnings?.length || 0) === 1
-      && g105.allow === true && (g105.pacingWarnings?.length || 0) === 1,
-    detail: JSON.stringify({ p, g85, g105 }),
+    ok: on.allow && on.pacingWarnings?.length === 1 && logged.length === 1 && /105%/.test(logged[0].msg) && logged[0].meta.where === 'start-gate' && !marked.allow,
+    detail: JSON.stringify({ on, logged, marked }),
   };
 });
 
-await check('PR04-02 enforced mode with stale (>30m) or unverified feed degrades to advisory with alert (never holds at 0/6)', async () => {
-  const { resolvePacing } = await imp('harness/pacing-mode.mjs');
-  const { startGate } = await imp('harness/start-gate.mjs');
-  const { evalSpendBreaker } = await imp('harness/spend-breaker.mjs');
-  const now = Date.parse('2026-12-20T12:00:00Z');
-  const staleIso = new Date(now - 35 * 60000).toISOString();
-  const freshIso = new Date(now - 5 * 60000).toISOString();
-  const stale = resolvePacing({ configuredMode: 'enforced', source: 'verified_api', lastSyncedAt: staleIso, now });
-  const unverified = resolvePacing({ configuredMode: 'enforced', source: 'heuristic', lastSyncedAt: freshIso, now });
-  const valid = resolvePacing({ configuredMode: 'enforced', source: 'verified_api', lastSyncedAt: freshIso, now });
-
-  const gateStale = startGate({
-    role: 'builder', tool: 'claude', now, env: { STUDIO_MACHINE_SCAN: 'off' },
-    rows: [{ tool: 'claude', weekly: 1000, pct: 1.05, source: 'verified_api', lastSyncedAt: staleIso, configuredMode: 'enforced' }],
-    deps: baseDeps,
-  });
-  const gateValid = startGate({
-    role: 'builder', tool: 'claude', now, env: { STUDIO_MACHINE_SCAN: 'off' },
-    rows: [{ tool: 'claude', weekly: 1000, pct: 1.05, source: 'verified_api', lastSyncedAt: freshIso, configuredMode: 'enforced' }],
-    deps: baseDeps,
-  });
-  const brStale = evalSpendBreaker({
-    spend1hUsd: 50, cfg: { hourlyUsdCap: 20, pacingMode: 'enforced' },
-    source: 'verified_api', lastSyncedAt: staleIso, now,
-  });
-  const brValid = evalSpendBreaker({
-    spend1hUsd: 50, cfg: { hourlyUsdCap: 20, pacingMode: 'enforced' },
-    source: 'verified_api', lastSyncedAt: freshIso, now,
-  });
+await check('PR04-03 the spend guard marks a tool out at its guard by default; advisory logs and makes no mark', async () => {
+  fs.mkdirSync(path.join(copy, '.studio'), { recursive: true });
+  fs.writeFileSync(path.join(copy, '.studio', 'credit.json'), JSON.stringify({ claude: { used: 96, guard: 100 } }));
+  const quota = path.join(copy, '.studio', 'tool-quota.json');
+  const pass = () => inCopy("import { spendGuardPass } from './harness/spend-guard.mjs'; console.log(JSON.stringify(spendGuardPass({ events: [] })));");
+  fs.writeFileSync(path.join(copy, 'studio', 'game.json'), JSON.stringify({ budget: { pacingMode: 'advisory' } }));
+  const n = events().length;
+  const adv = pass();
+  const noMark = !fs.existsSync(quota);
+  const logged = events().slice(n).filter((e) => e.type === 'budget.pacing.advisory').length;
+  fs.writeFileSync(path.join(copy, 'studio', 'game.json'), '{}');
+  const enf = pass();
+  const mark = fs.existsSync(quota) ? JSON.parse(fs.readFileSync(quota, 'utf8')).claude : null;
   return {
-    ok: stale.mode === 'advisory' && stale.degraded === true && Boolean(stale.alert)
-      && unverified.mode === 'advisory' && unverified.degraded === true && Boolean(unverified.alert)
-      && valid.mode === 'enforced' && valid.degraded === false
-      && gateStale.allow === true && gateValid.allow === false
-      && brStale.action === 'advisory' && brStale.emitAlert === true && brValid.action === 'pause',
-    detail: JSON.stringify({ stale, unverified, valid, gateStale, gateValid, brStale, brValid }),
+    ok: adv[0]?.advisory === true && noMark && logged === 1 && enf[0]?.advisory === false && enf[0]?.source === 'estimated' && mark?.guard === true,
+    detail: JSON.stringify({ adv, noMark, logged, enf, mark }),
   };
 });
 
-await check('PR04-03 spend-guard advisory mode logs warning without emitting quota mark', async () => {
-  const { spendGuardPass } = await imp('harness/spend-guard.mjs');
-  const dir = path.join(TMP, 'sg');
-  const stDir = path.join(dir, '.studio');
-  fs.mkdirSync(stDir, { recursive: true });
-  fs.writeFileSync(path.join(stDir, 'credit.json'), JSON.stringify({ claude: { used: 96, guard: 100 } }));
-  const now = Date.parse('2026-12-20T12:00:00Z');
-  const adv = spendGuardPass({ root: dir, stateDir: stDir, now, events: [], pacingMode: 'advisory' });
-  const deg = spendGuardPass({ root: dir, stateDir: stDir, now, events: [], pacingMode: 'enforced' });
-  return {
-    ok: adv.length >= 1 && adv[0].advisory === true && adv[0].mode === 'advisory'
-      && deg.length >= 1 && deg[0].advisory === true && deg[0].degraded === true && Boolean(deg[0].alert),
-    detail: JSON.stringify({ adv, deg }),
-  };
+await check('PR04-04 the spend breaker pauses at its hard cap unless the mode is advisory', async () => {
+  const { evalSpendBreaker, breakerConfig } = await imp('harness/spend-breaker.mjs');
+  const at = (pacingMode) => evalSpendBreaker({ spend1hUsd: 50, cfg: breakerConfig({ budget: { hourlyUsdCap: 20, pacingMode } }), now: NOW }).action;
+  const got = [undefined, 'enforced', 'advisory'].map(at);
+  return { ok: got.join() === 'pause,pause,advisory', detail: got.join() };
 });
 
-await check('PR04-04 npm run budget prints source, lastSyncedAt, and mode beside percentages; policy.json untouched', async () => {
+await check('PR04-05 rows carry the tag; a verified figure can raise the share used, never lower it; npm run budget prints the tag', async () => {
   const { decorateBudgetRow } = await imp('harness/pacing-mode.mjs');
-  const now = Date.parse('2026-12-20T12:00:00Z');
-  const row = decorateBudgetRow(
-    { tool: 'claude', pct: 0.85, text: 'claude: 85% of 1,000' },
-    { root: TMP, stateDir: path.join(TMP, 'empty'), now, events: [] },
-  );
-  const cli = spawnSync(process.execPath, [path.join(REPO, 'harness', 'budget.mjs')], {
-    cwd: REPO, encoding: 'utf8', windowsHide: true, timeout: 30000,
-    env: { ...process.env, STUDIO_MAIN_ROOT: TMP, AGENT_EVENTS_FILE: path.join(TMP, 'events.jsonl') },
-  });
-  const polPath = path.join(REPO, 'studio', 'policy.json');
-  const polCheck = !fs.existsSync(polPath) || JSON.parse(fs.readFileSync(polPath, 'utf8'))?.routing?.dataDriven !== true;
+  const stateDir = path.join(TMP, 'feed');
+  fs.mkdirSync(stateDir, { recursive: true });
+  const feed = (pct, minAgo = 5) => fs.writeFileSync(path.join(stateDir, 'verified-usage.json'), JSON.stringify({
+    tools: { claude: { source: 'verified_api', lastSyncedAt: new Date(NOW - minAgo * 60000).toISOString(), pct } } }));
+  const row = () => decorateBudgetRow({ tool: 'claude', pct: 0.85, text: 'claude: 85%' }, { root, stateDir, now: NOW, events: [] });
+  const none = row(); feed(0.97); const up = row(); feed(0.2); const down = row(); feed(0.97, 40); const stale = row();
+  const cli = spawnSync(process.execPath, [path.join(copy, 'harness', 'budget.mjs')], { cwd: copy, encoding: 'utf8', windowsHide: true, timeout: 30000 });
   return {
-    ok: row.source === 'heuristic' && row.mode === 'advisory'
-      && /source=heuristic/.test(row.text) && /lastSyncedAt=/.test(row.text) && /mode=advisory/.test(row.text)
-      && cli.status === 0 && polCheck,
-    detail: JSON.stringify({ text: row.text, cliStatus: cli.status, cliOut: (cli.stdout || '').slice(0, 300) }),
+    ok: none.source === 'estimated' && /source=estimated, lastSyncedAt=never, mode=enforced/.test(none.text) && up.pct === 0.97 && up.source === 'verified_api'
+      && down.pct === 0.85 && stale.pct === 0.85 && stale.source === 'estimated' && cli.status === 0 && /source=estimated/.test(cli.stdout),
+    detail: JSON.stringify({ none, up, down, stale, cli: cli.stdout?.slice(0, 400), err: cli.stderr?.slice(0, 300) }),
   };
 });
 
 fs.rmSync(TMP, { recursive: true, force: true });
 let fail = 0;
-for (const r of results) { console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id}${r.detail ? ` — ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
-console.log(`\nPR-04 verify summary: ${results.length - fail}/${results.length} PASS, ${fail} FAIL`);
+for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id.replace(' ', ': ')}${r.detail ? ` -> ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
+console.log(`\nPR-04 verify summary: ${results.length - fail}/${results.length} PASS`);
 process.exit(fail ? 1 : 0);

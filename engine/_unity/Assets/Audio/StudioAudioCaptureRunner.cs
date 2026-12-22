@@ -35,7 +35,7 @@ namespace Studio.Audio
             var res = Resources.Load<AudioMixer>("StudioMasterMixer");
             if (res != null) return res;
 #if UNITY_EDITOR
-            return UnityEditor.AssetDatabase.LoadAssetAtPath<AudioMixer>("Assets/Audio/StudioMasterMixer.mixer");
+            return UnityEditor.AssetDatabase.LoadAssetAtPath<AudioMixer>("Assets/Audio/Resources/StudioMasterMixer.mixer");
 #else
             return null;
 #endif

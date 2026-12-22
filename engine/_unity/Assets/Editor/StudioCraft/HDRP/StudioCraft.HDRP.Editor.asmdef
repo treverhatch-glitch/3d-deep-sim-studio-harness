@@ -12,12 +12,12 @@
   "overrideReferences": false,
   "precompiledReferences": [],
   "autoReferenced": false,
-  "defineConstraints": ["STUDIO_HDRP"],
+  "defineConstraints": ["CRAFT_HDRP"],
   "versionDefines": [
     {
       "name": "com.unity.render-pipelines.high-definition",
       "expression": "14.0.0",
-      "define": "STUDIO_HDRP"
+      "define": "CRAFT_HDRP"
     }
   ],
   "noEngineReferences": false

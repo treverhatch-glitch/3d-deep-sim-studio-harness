@@ -1,12 +1,14 @@
 /**
- * harness/storyboard.mjs — NGS-3 (PR-06, INV-3.1..3.2): preproduction storyboard round workflow, human approval,
- * style-lock promotion (`assets/approved/style-lock/`, `visual.lookRubricId`), and pre-lock art/visual start gate.
+ * harness/storyboard.mjs: the preproduction storyboard rounds, a person's approval of each shot, the style lock
+ * (assets/approved/style-lock/ and visual.lookRubricId), and the start gate's check that art waits for that lock.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJson, writeJson } from './fsafe.mjs';
+import { boardRoot } from './event.mjs';
+import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { isAgent } from './ask.mjs';
-import { createImageAdapter, DEFAULT_MODEL, sha256 } from './image-gen-adapter.mjs';
+import { parseProposal, proposalRel } from './config-proposal.mjs';
+import { createImageAdapter, sha256 } from './image-gen-adapter.mjs';
 
 export const PREPROD_STORYBOARDS_REL = 'assets/preprod/storyboards';
 export const STYLE_LOCK_REL = 'assets/approved/style-lock';
@@ -27,12 +29,12 @@ const relPosix = (root, abs) => path.relative(root, abs).split(path.sep).join('/
 
 /** Generate a 5-shot storyboard pack under assets/preprod/storyboards/<round>/ with deterministic manifest entries. */
 export async function storyboardGenerate({
-  root, round = 'round-1', bible = null, provider = 'mock', model = DEFAULT_MODEL, seed = 101, adapter = null,
+  root, round = 'round-1', bible = null, provider = 'mock', seed = 101, by = '', adapter = null,
 } = {}) {
   const b = bible || readJson(path.join(root, 'studio', 'bible', 'bible.json'), null) || {};
   const artDir = String(b?.answers?.art || b?.checklist?.visual?.summary || 'cohesive stylized 3D desktop game').trim();
   const pipeline = b?.techProfile?.renderPipeline || 'URP';
-  const gen = adapter || createImageAdapter({ provider, model });
+  const gen = adapter || createImageAdapter({ provider, root, by });
   const dir = roundDir(root, round);
   fs.mkdirSync(dir, { recursive: true });
   const frames = [];
@@ -41,10 +43,12 @@ export async function storyboardGenerate({
     const prompt = `[${pipeline}] ${artDir} | Shot: ${shot.label} (${shot.id})`;
     const outFile = path.join(dir, `${shot.id}.png`);
     const meta = await gen.generateFrame({ shotId: shot.id, prompt, seed: Number(seed) + i, outFile });
-    frames.push({ ...meta, label: shot.label, file: relPosix(root, outFile) });
+    if (!meta.ok) return { ok: false, message: `${shot.id}: ${meta.why}`, frames };
+    const { ok: _ok, ...facts } = meta;
+    frames.push({ ...facts, label: shot.label, file: relPosix(root, outFile) });
   }
   const manifest = {
-    version: 1, round: String(round), provider: gen.provider, model: gen.model,
+    version: 1, round: String(round), provider: gen.provider, model: frames[0]?.model || null,
     createdAt: new Date().toISOString(), frames,
   };
   writeJson(manifestFile(root, round), manifest);
@@ -77,10 +81,38 @@ export function storyboardDecide({ root, round = 'round-1', shot = 'all', status
 }
 
 /**
- * Lock approved storyboard frames into assets/approved/style-lock/ and write deterministic visual.lookRubricId +
- * frame manifest into studio/game.json (or gameConfigPath).
+ * Set `visual` keys in studio/game.json: in the main checkout under the game-json lock every config writer takes; in a
+ * lane copy as studio-proposals/<task>.json, which main applies when the lane lands. { ok, configPath, proposed } | { ok: false, message }.
  */
-export function storyboardLock({ root, round = 'round-1', by = '', gameConfigPath = null } = {}) {
+function setVisual(root, set, { task, dryRun = false }) {
+  const keyed = Object.fromEntries(Object.entries(set).map(([k, v]) => [`visual.${k}`, v]));
+  if (boardRoot(root) !== root) {
+    if (!/^[A-Z]+-\d+$/.test(String(task || ''))) {
+      return { ok: false, message: 'In a lane copy the lock is a config proposal: name the task, --task <ID>.' };
+    }
+    const file = path.join(root, proposalRel(task));
+    const had = fs.existsSync(file) ? parseProposal(fs.readFileSync(file, 'utf8')) : null;
+    if (had && !had.ok) return { ok: false, message: `${proposalRel(task)} is not a valid proposal: ${had.errors.join('; ')}` };
+    if (dryRun) return { ok: true };
+    const changes = (had?.changes || []).map((c) => ({ file: c.file, set: { ...c.set } }));
+    let game = changes.find((c) => c.file === 'studio/game.json');
+    if (!game) { game = { file: 'studio/game.json', set: {} }; changes.push(game); }
+    Object.assign(game.set, keyed);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeJson(file, { changes, why: had?.why || 'Lock the approved storyboard frames as the style reference.' });
+    return { ok: true, configPath: file, proposed: true };
+  }
+  const file = path.join(root, 'studio', 'game.json');
+  return withFileLock('game-json', () => {
+    const cfg = fs.existsSync(file) ? readJson(file, null) : {};
+    if (!cfg || typeof cfg !== 'object') return { ok: false, message: 'studio/game.json could not be read: nothing was locked.' };
+    if (!dryRun) writeJson(file, { ...cfg, visual: { ...(cfg.visual && typeof cfg.visual === 'object' ? cfg.visual : {}), ...set } });
+    return { ok: true, configPath: file, proposed: false };
+  }, { dir: path.join(root, '.studio', 'locks') });
+}
+
+/** Lock the approved frames into assets/approved/style-lock/ and set visual.lookRubricId and visual.styleLock (setVisual). */
+export function storyboardLock({ root, round = 'round-1', by = '', task = null } = {}) {
   if (!by || isAgent(by)) return { ok: false, message: 'A person must lock the style frames: --by <your name>.' };
   const m = readJson(manifestFile(root, round), null);
   if (!m || !Array.isArray(m.frames) || !m.frames.length) {
@@ -90,6 +122,8 @@ export function storyboardLock({ root, round = 'round-1', by = '', gameConfigPat
   if (notApproved.length) {
     return { ok: false, message: `Cannot lock: unapproved shot(s): ${notApproved.map((f) => f.shotId).join(', ')}` };
   }
+  const can = setVisual(root, {}, { task, dryRun: true });
+  if (!can.ok) return can;
   const destDir = styleLockDir(root);
   fs.mkdirSync(destDir, { recursive: true });
   const lockedFrames = [];
@@ -115,19 +149,13 @@ export function storyboardLock({ root, round = 'round-1', by = '', gameConfigPat
   };
   const lockManifestPath = path.join(destDir, 'manifest.json');
   writeJson(lockManifestPath, lockManifest);
-  const cfgPath = gameConfigPath ? path.resolve(root, gameConfigPath) : path.join(root, 'studio', 'game.json');
-  const cfg = readJson(cfgPath, {}) || {};
-  const nextVisual = {
-    ...(cfg.visual && typeof cfg.visual === 'object' ? cfg.visual : {}),
-    lookRubricId,
-    styleLock: {
-      lookRubricId, round: m.round, lockedBy: String(by).trim(), lockedAt: at,
-      manifestPath: relPosix(root, lockManifestPath),
-      frames: lockedFrames.map((f) => ({ shotId: f.shotId, file: f.file, outputHash: f.outputHash })),
-    },
+  const styleLock = {
+    lookRubricId, round: m.round, lockedBy: String(by).trim(), lockedAt: at, manifestPath: relPosix(root, lockManifestPath),
+    frames: lockedFrames.map((f) => ({ shotId: f.shotId, file: f.file, outputHash: f.outputHash })),
   };
-  writeJson(cfgPath, { ...cfg, visual: nextVisual });
-  return { ok: true, lookRubricId, manifestPath: lockManifestPath, lockManifest, configPath: cfgPath };
+  const set = setVisual(root, { lookRubricId, styleLock }, { task });
+  if (!set.ok) return set;
+  return { ok: true, lookRubricId, manifestPath: lockManifestPath, lockManifest, configPath: set.configPath, proposed: set.proposed };
 }
 
 /** Read active locked style-lock frames from studio/game.json (and verify files exist on disk). */
@@ -146,7 +174,7 @@ export function readStyleLock(root) {
   return { lookRubricId, frames, missingFiles, valid: Boolean(lookRubricId && frames.length && !missingFiles.length) };
 }
 
-/** True when a task/role touches art, visual, scene, or renderer work subject to INV-3.1. */
+/** True when a task/role touches art, visual, scene, or renderer work that waits for the style lock. */
 export function isVisualProductionTask(task, role = '') {
   const r = String(role || task?.role || '').toLowerCase();
   if (r === 'art' || r === 'artist') return true;
@@ -160,7 +188,7 @@ export function isVisualProductionTask(task, role = '') {
 }
 
 /**
- * Start-gate check for NGS-3 (INV-3.1): denies art/visual/scene/renderer tasks when visual.lookRubricId is null
+ * The start gate's style lock: denies art/visual/scene/renderer tasks when visual.lookRubricId is null
  * or points to missing files. Backward compatible: enforces when visual.lookRubricId key is configured, kickoff v2
  * is active, preprod storyboards exist, or `enforce: true` is passed.
  */
@@ -187,12 +215,11 @@ export async function runStoryboardCli({ sub, args = [], flag = () => null, root
   const shot = args[0] || flag('shot') || 'all';
   if (sub === 'generate') {
     const provider = flag('provider') || 'mock';
-    const model = flag('model') || DEFAULT_MODEL;
-    return storyboardGenerate({ root, round, provider, model, seed: Number(flag('seed')) || 101 });
+    return storyboardGenerate({ root, round, provider, by, seed: Number(flag('seed')) || 101 });
   }
   if (sub === 'review') return storyboardReview({ root, round });
   if (sub === 'approve') return storyboardDecide({ root, round, shot, status: 'approved', by, note });
   if (sub === 'reject') return storyboardDecide({ root, round, shot, status: 'rejected', by, note });
-  if (sub === 'lock') return storyboardLock({ root, round, by });
+  if (sub === 'lock') return storyboardLock({ root, round, by, task: flag('task') });
   return { ok: false, message: 'Usage: npm run art -- storyboard generate|review|approve|reject|lock [--round round-1]' };
 }

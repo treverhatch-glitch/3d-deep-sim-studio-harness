@@ -3,7 +3,8 @@
  * The tier is the task's own (`task add --tier <t>`, kept as meta.taskTier on its task.added event) or derived from what
  * the board knows: a chain-breaker is hard; else the size class (size 1-2 small, 3 normal, 4-5 hard; no size: chore,
  * docs and test small, else normal). Every task has one. pickTieredModel: small -> the cheap model; normal -> the cheap
- * model on the first try, the strong one on a retry; hard -> the strong one. Names: studio/game.json "routing.tiers"
+ * model on the first try, the strong one on a retry; hard -> the strong one (as a small one's
+ * third try). Names: studio/game.json "routing.tiers"
  * { small, normal, normalRetry, hard } over the model-pools.mjs pools' Claude models (claude-sonnet cheap, claude-opus
  * strong). "routing.tiers": false turns tiers off: every route is today's. An explicit --model always wins. The tier is
  * one more input of the two existing routers: pickPool (model-pools.mjs) heads a Claude-first list with it, and launchRoute
@@ -58,7 +59,8 @@ export function tierSettings(game = {}, pools = {}) {
 export function pickTieredModel({ tier = 'normal', attempt = 1, explicitModel = null, map = {} } = {}) {
   if (str(explicitModel)) return { model: str(explicitModel), reason: 'explicit_flag' };
   const t = validTier(tier) || 'normal';
-  const [key, reason] = t === 'small' ? ['small', 'tier_small'] : t === 'hard' ? ['hard', 'tier_hard']
+  const [key, reason] = t === 'small' && Number(attempt) > 2 ? ['normalRetry', 'tier_small_third_try_escalate']
+    : t === 'small' ? ['small', 'tier_small'] : t === 'hard' ? ['hard', 'tier_hard']
     : Number(attempt) > 1 ? ['normalRetry', 'tier_normal_retry_escalate'] : ['normal', 'tier_normal_first_try'];
   const model = str(map?.[key]);
   return model ? { model, reason } : { model: null, reason: `tier_no_model:${key}` };

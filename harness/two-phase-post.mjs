@@ -15,7 +15,7 @@ import { holdTrains, revertLane } from './two-phase-revert.mjs';
 import { classifyRed, retryPlan, KIND_CAT } from './infra-red.mjs';
 import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
 import { afterVerdict } from './build-cleanup.mjs';
-import { preemptGate, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
+import { preemptGate, preemptOutcome, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
 import { bisectBudgetDecision } from './bisect-budget.mjs';
 import { quarantineBisectOverBudget } from './engine-quarantine.mjs';
 
@@ -154,7 +154,7 @@ function stopWhy({ step, st, tip, n, fails }) {
 
 /**
  * The visual step after a post-land verdict (harness/visual-post.mjs): budgets on a full capture and the golden bless.
- * It never holds the train; a budget problem is an alert.
+ * It runs beside the train, which never waits for it; a budget problem or a failure of the step is an alert.
  */
 function visualAfter({ root, engine, st, lanes: units, tip, log, deps = {} }, verdict) {
   const lanes = units.flatMap(laneRecordsOf);
@@ -163,14 +163,14 @@ function visualAfter({ root, engine, st, lanes: units, tip, log, deps = {} }, ve
     const m = `visual budgets after landing on ${short(tip)}: ${r.problems.slice(0, 3).join('; ')}`;
     alert(root, engine, 'visual', 'warn', m, { tip, problems: r.problems.slice(0, 10) }, true);
   };
-  const run = deps.afterPostVerdict
-    ? Promise.resolve(deps.afterPostVerdict({ root, engine, commit: tip, lanes, st, verdict, log }))
-    : import('./visual-post.mjs').then((m) => m.afterPostVerdict({ root, engine, commit: tip, lanes, st, verdict, log }));
-  return run.then(said).catch(() => {});
+  const a = { root, engine, commit: tip, lanes, st, verdict, log };
+  const step = async () => (deps.afterPostVerdict || (await import('./visual-post.mjs')).afterPostVerdict)(a);
+  const failed = (e) => `the visual step after landing on ${short(tip)} failed: ${firstLine(e?.message || e)}`;
+  step().then(said).catch((e) => alert(root, engine, 'visual-failed', 'warn', failed(e), { tip, verdict }, true));
 }
 
 /** The verify loop's tip is green: the landings are verified. */
-async function verifiedGreen({ root, engine, repo, st, lanes, tip, deferred, step, log, id, env, deps, cfg }) {
+function verifiedGreen({ root, engine, repo, st, lanes, tip, deferred, step, log, id, env, deps, cfg }) {
   const landed = { entries: st.entries };
   remember(st, { kind: 'verified', tip, lanes: lanes.flatMap(tasksOf), flaky: step.flaky, runs: st.verify.results.length });
   const who = lanes.length ? lanes.flatMap(tasksOf).join(', ') : 'the revert';
@@ -179,11 +179,10 @@ async function verifiedGreen({ root, engine, repo, st, lanes, tip, deferred, ste
   ladderStep({ root, engine, cfg, verdict: 'green', check: id, trains: st.entries.map((e) => e.train), deps: { log } });
   st.entries = []; st.verify = null;
   saveState(root, engine, st);
-  const vis = visualAfter({ root, engine, st: landed, lanes, tip, log, deps }, 'green');
+  visualAfter({ root, engine, st: landed, lanes, tip, log, deps }, 'green');
   if (deferred.includes('build')) {
     startTour({ root, engine, repo, st: landed, tip, id, env, log, deps }).catch((e) => log(`no tour after the green check: ${e.message}`));
   }
-  await vis;
   log(m);
   alert(root, engine, 'verified', 'ok', m, { tip, lanes: lanes.flatMap(tasksOf), flaky: step.flaky });
 }
@@ -206,7 +205,7 @@ async function verifyRun(c, step, fails) {
   const commit = step.k === n ? tip : lanes[step.k].prefix;
   const named = await bisectNames(st, step, n);
   const what = step.k === n ? `the tip ${short(tip)}` : `${lanes[step.k].task}'s prefix ${short(commit)} (${step.why})`;
-  update({ stage: 'post-land', now: `post-land check of ${what}` });
+  update({ stage: 'post-land', postLandTip: tip, now: `post-land check of ${what}` });
   const byName = named.length ? `, ${named.length} test(s) by name` : '';
   log(`post-land run of ${what}${byName}: ${deferred.join(' and ') || 'the deferred stages'}`);
   const unit = lanes[step.k];
@@ -250,7 +249,7 @@ async function verifyRun(c, step, fails) {
   if (r.status === 'red' && step.k === n && st.verify.results.length === 1) {
     const m = `the tip ${short(tip)} is red after landing ${lanes.flatMap(tasksOf).join(', ')} (${red3(r.failures || [])}): bisecting`;
     alert(root, engine, 'red', 'warn', m, { tip, tests: (r.failures || []).slice(0, 10) }, true);
-    await visualAfter({ root, engine, st, lanes, tip, log, deps }, 'red');
+    visualAfter({ root, engine, st, lanes, tip, log, deps }, 'red');
   }
   return {};
 }
@@ -268,6 +267,43 @@ async function afterRedEnd(c) {
   await redBuildAndTour({ ...c, runPost, first: red, infraRetry: infraRetryOn(c.cfg) }).catch(said);
 }
 
+/**
+ * Before the first bisect run of a red tip: null (bisect it), or the end of the tick when the bisect would run past its
+ * budget (bisect-budget.mjs): its tests are quarantined with a fix task on the board and the trains go on, else the trains
+ * hold. A red build, or a red that names no test, has nothing to quarantine and is bisected.
+ */
+async function overBudget(c, first, fails) {
+  const { root, engine, st, tip, lanes, cfg, deps, log, id } = c;
+  const { medianStepMin = null, secondGateFree = false, runs } = c;
+  const bd = bisectBudgetDecision({ unitsCount: lanes.length, cfg, medianStepMin, secondGateFree, runs });
+  if (!bd.overBudget) return null;
+  const { estimatedBisectMin, maxMin } = bd;
+  const est = `the bisect of ${short(tip)} is estimated at ${estimatedBisectMin} min, over its budget of ${maxMin}`;
+  const say = (kind, m, x) => {
+    log(m);
+    alert(root, engine, kind, 'warn', m, { tip, estimatedBisectMin, maxMin, lanes: lanes.length, failing: fails.length, ...x });
+  };
+  if (bd.action === 'bisect' || !fails.length || first?.redStages?.includes('build')) {
+    const why = bd.action === 'bisect' ? 'a second gate is free' : 'the red has no test to quarantine';
+    say('bisect-over-budget', `${est}; ${why}: it is bisected`);
+    return null;
+  }
+  const q = await quarantineBisectOverBudget({
+    root, engine, tests: fails, from: st.entries[0]?.from || tip, tip, failureMessages: first?.failureMessages || [],
+    logExcerpt: first?.excerpt || '', estimatedBisectMin, maxMin, train: id, createTask: deps.createTask || null,
+  });
+  Object.assign(st.verify, { terminated: true, open: false, verdict: 'red' });
+  if (!q.ok) {
+    const hold = { kind: q.kind, tip, why: `${est}, and it was not quarantined: ${q.why}`, tests: fails.slice(0, 10) };
+    return { go: false, message: holdTrains(root, engine, st, hold, { cfg, check: id }) };
+  }
+  st.verify.quarantined = { task: q.task, tests: q.tests, until: q.until, rule: q.rule };
+  saveState(root, engine, st);
+  say('bisect-skipped', `${est}: ${q.tests.join(', ')} quarantined (fix task ${q.task}); trains go on`,
+    { quarantined: q.tests.length, task: q.task, already: Boolean(q.already) });
+  return { go: true, quarantined: true, task: q.task, tests: q.tests, until: q.until, estimatedBisectMin };
+}
+
 /** A due verify: run the tip and the bisect steps until green, a guilty lane, or a hold. */
 async function verifyLoop(c) {
   const { root, engine, repo, target, st, tp, lanes, tip, n, bisectOk, flaky, id, log, deps, refPrefix, env, cfg } = c;
@@ -275,9 +311,8 @@ async function verifyLoop(c) {
     const first = st.verify.results.find((x) => x.k === n && x.status === 'red');
     const fails = first?.failures || [];
     const step = verifyStep({ n, results: st.verify.results, flakyOnly: fails.length > 0 && fails.every(flaky), bisectOk });
-    if (step.step === 'green') { c.green = true; await verifiedGreen({ ...c, step }); return { go: true }; }
+    if (step.step === 'green') { c.green = true; verifiedGreen({ ...c, step }); return { go: true }; }
     if (step.step === 'guilty') {
-      st.verify.terminated = true; st.verify.open = false; st.verify.verdict = 'red';
       saveState(root, engine, st);
       const tests = st.verify.results.find((x) => x.k === step.k)?.failures || fails;
       return revertLane({ root, engine, repo, target, st, tp, lanes, k: step.k, tests, id, log, deps, refPrefix, env, cfg });
@@ -288,36 +323,10 @@ async function verifyLoop(c) {
       const hold = { kind, tip, why: stopWhy({ step, st, tip, n, fails }), tests: fails.slice(0, 10) };
       return { go: false, message: holdTrains(root, engine, st, hold, { cfg, check: id }) };
     }
-    if (step.step === 'run' && step.k !== n && !c.budgetChecked) {
+    if (step.k !== n && !c.budgetChecked) {
       c.budgetChecked = true;
-      const bd = bisectBudgetDecision({
-        unitsCount: lanes.length, cfg, medianStepMin: c.medianStepMin ?? null,
-        secondGateFree: Boolean(c.secondGateFree), runs: c.runs,
-      });
-      if (bd.action === 'gate2_background') {
-        log(`post-land bisect estimate ${bd.estimatedBisectMin}m > ${bd.maxMin}m: offloading to Gate 2 background`);
-        if (typeof deps.startGate2Bisect === 'function') {
-          await deps.startGate2Bisect({ root, engine, repo, target, tip, lanes, fails, id, bd });
-        }
-        st.verify.terminated = true; st.verify.open = false; st.verify.gate2Bisect = true;
-        saveState(root, engine, st);
-        return { go: true, gate2Bisect: true, estimatedBisectMin: bd.estimatedBisectMin };
-      }
-      if (bd.action === 'quarantine_and_fix') {
-        const from = st.entries[0]?.from || tip;
-        const q = await quarantineBisectOverBudget({
-          root, engine, tests: fails, from, tip,
-          failureMessages: first?.failureMessages || [], logExcerpt: first?.excerpt || '',
-          estimatedBisectMin: bd.estimatedBisectMin, maxMin: bd.maxMin, train: id,
-          createTask: deps.createTask || null,
-        });
-        st.verify.terminated = true; st.verify.open = false; st.verify.verdict = 'red';
-        st.verify.quarantined = { task: q.task, tests: q.tests, until: q.until, rule: q.rule };
-        saveState(root, engine, st);
-        const qNames = q.tests.join(', ');
-        log(`post-land bisect (${bd.estimatedBisectMin}m > ${bd.maxMin}m): quarantined ${qNames} (${q.task}); trains keep running`);
-        return { go: true, quarantined: true, task: q.task, tests: q.tests, until: q.until, estimatedBisectMin: bd.estimatedBisectMin };
-      }
+      const over = await overBudget(c, first, fails);
+      if (over) return over;
     }
     const v = await verifyRun(c, step, fails);
     if (v.done) return v.done;
@@ -359,8 +368,8 @@ export async function twoPhaseTick(a) {
       return { go: true, reused: true, status: finishedTipVerdict(st.verify, tip)?.status || 'cleared' };
     }
     const fv = finishedTipVerdict(st.verify, tip);
-    if (fv) {
-      const ok = fv.status === 'green' || Boolean(st.verify.acknowledged || st.verify.quarantined);
+    if (fv?.terminated) {
+      const ok = fv.status === 'green' || Boolean(st.verify.acknowledged || st.verify.quarantined?.task);
       log(`reusing finished ${fv.status} post-land verdict on ${short(tip)} (no Unity re-run)`);
       return {
         go: ok, reused: true, status: fv.status, failures: fv.row.failures || [],
@@ -371,7 +380,7 @@ export async function twoPhaseTick(a) {
   const due = verifyDue({ st, tp, queued, tip });
   if (!due.due) { if (due.why) log(due.why); return { go: true, ...(due.reused ? { reused: true, status: due.status } : {}) }; }
   const pre = await preemptGate({ root, engine, cfg, tp, st, due, tip, secondGateFree: a.secondGateFree, log, deps: deps.schedule || {} });
-  if (pre.preempt) return { go: true, preempted: pre.decision };
+  const early = preemptOutcome(pre); if (early) return early;
   log(`post-land check: ${due.why}`);
   if (!st.verify || st.verify.tip !== tip || a.force) st.verify = { tip, results: [], at: new Date().toISOString() };
   const deferred = [...new Set(st.entries.flatMap((e) => e.deferred || []))].filter((x) => x === 'build' || tp.postPlay === 'rest');

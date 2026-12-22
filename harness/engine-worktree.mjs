@@ -142,7 +142,9 @@ export function addEngineWorktree({ repo, dir, branch, base = null, create = fal
   const fill = run(dir, [...(lt?.on ? SPARSE_ON : []), 'read-tree', '-mu', 'HEAD']);
   if (fill.status !== 0) return fail('git read-tree (checking the files out)', fill);
   const copy = light && !paths ? finishCopy({ dir, light, lt, run }) : null;
-  if (light?.root) { try { registerCopy(light.root, { path: dir, kind: 'engine-worktree', repo, branch, task: light.task }); } catch {} }
+  if (light?.root) try {
+    registerCopy(light.root, { path: dir, kind: 'engine-worktree', repo, branch, task: light.task });
+  } catch (e) { process.stderr.write(`[engine-worktree] ${fwd(dir)} is not in the copies register: ${e.message}\n`); }
   return { ok: true, sparse: paths, ...(copy ? { copy } : {}), ...(fallback ? { fallback } : {}) };
 }
 

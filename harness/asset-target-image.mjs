@@ -84,6 +84,32 @@ export function rememberNoPng(cfg, root) {
   }, { dir: path.join(root, '.studio', 'locks') });
 }
 
+const WIN_EXTS = ['.exe', '.cmd', '.bat'];
+/** On Windows, the file a bare converter name runs: PATH is searched for .exe, .cmd, .bat (a scoop or choco shim is a .cmd). */
+function winProgram(cmd, env = process.env) {
+  if (path.extname(cmd) || /[\\/]/.test(cmd)) return cmd;
+  for (const d of String(env.PATH || env.Path || '').split(path.delimiter).filter(Boolean)) {
+    for (const e of WIN_EXTS) if (fs.existsSync(path.join(d, cmd + e))) return path.join(d, cmd + e);
+  }
+  return cmd;
+}
+
+/**
+ * Run a converter without a shell, except a .cmd/.bat on Windows: that goes through ComSpec /d /s /c with every part
+ * double-quoted ("" inside); a part with a % or a line break is refused (cmd would expand or split it).
+ */
+function runConverter(cmd, args, opts) {
+  const base = { shell: false, stdio: 'ignore', timeout: 120000, ...opts };
+  const prog = process.platform === 'win32' ? winProgram(cmd) : cmd;
+  const batch = process.platform === 'win32' && /\.(cmd|bat)$/i.test(prog);
+  if (!batch) return spawnSync(prog, args, { ...base, windowsHide: true });
+  const parts = [prog, ...args];
+  if (parts.some((x) => /[%\r\n]/.test(x))) return { status: null, error: new Error('converter argument not safe for cmd.exe') };
+  const line = `"${parts.map((x) => `"${x.replace(/"/g, '""')}"`).join(' ')}"`;
+  return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', line],
+    { ...base, windowsHide: true, windowsVerbatimArguments: true });
+}
+
 const readable = (f) => {
   try { decodePng(fs.readFileSync(f)); return true; } catch { return false; }
 };
@@ -94,16 +120,14 @@ function viaBlender(from, to, root) {
   fs.writeFileSync(py, ['import bpy, sys', 'a = sys.argv[sys.argv.index("--") + 1:]',
     'i = bpy.data.images.load(a[0]); i.file_format = "PNG"; i.filepath_raw = a[1]; i.save()'].join('\n'));
   const cmd = String(readJson(path.join(root, 'studio', 'asset-review.json'))?.blender || 'blender').trim();
-  const r = spawnSync(cmd, ['-b', '--factory-startup', '-P', py, '--', from, to],
-    { shell: false, windowsHide: true, stdio: 'ignore', timeout: 120000 });
+  const r = runConverter(cmd, ['-b', '--factory-startup', '-P', py, '--', from, to]);
   fs.rmSync(path.dirname(py), { recursive: true, force: true });
   return r.status === 0;
 }
 
 /** PNG at `to` from the picture at `from`, with the first converter that works: 'ffmpeg' | 'blender' | null. */
 export function convertToPng(from, to, root) {
-  const f = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', from, to],
-    { shell: false, windowsHide: true, stdio: 'ignore', timeout: 120000 });
+  const f = runConverter('ffmpeg', ['-y', '-loglevel', 'error', '-i', from, to]);
   if (f.status === 0 && readable(to)) return 'ffmpeg';
   if (viaBlender(from, to, root) && readable(to)) return 'blender';
   fs.rmSync(to, { force: true });

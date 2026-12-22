@@ -13,36 +13,24 @@ import { activeGame } from './cartridge.mjs';
 // A task's visual proof folder (before/ and after/). Here so visual-check and visual-proof share it without an import cycle.
 export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
 
-/** 2.59.0+: the studio game's root and its visual capture command (null when none). */
+const commandOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/**
+ * The studio game's root and its visual capture command: its manifest's ("visual": { "capture" }), else its engine
+ * track's (engine/<game>/engine.json "capture"). null when none. declared: the manifest names one, which is what turns
+ * the task-done visual gate on; a track's own command only says how to capture.
+ */
 export function gameCapture() {
   let g = null;
   try { g = activeGame(); } catch { g = null; }
   const name = g?.name;
-  const gameJson = readJson(path.join(REPO_ROOT, 'studio', 'game.json'), null);
-  const cfgCapture = gameJson?.engines?.unity?.capture || gameJson?.visual?.capture || null;
-  const cfgStr = typeof cfgCapture === 'string' && cfgCapture.trim() ? cfgCapture.trim() : null;
-  if (!name) {
-    if (!cfgStr) return { root: null, capture: null, manifest: null };
-    const r = gameJson?.engines?.unity?.folder || 'engine/_unity';
-    return { root: r, capture: cfgStr, manifest: 'studio/game.json', godot: false };
-  }
+  if (!name) return { root: null, capture: null, manifest: null, declared: false };
+  const track = commandOf(readJson(path.join(REPO_ROOT, 'engine', name, 'engine.json'), null)?.capture);
   const root = [`game/${name}`, `web/${name}`].find((r) => fs.existsSync(path.join(REPO_ROOT, r))) || null;
-  const engFile = `engine/${name}/engine.json`;
-  const engCapture = readJson(path.join(REPO_ROOT, engFile), null)?.capture || null;
-  const engStr = typeof engCapture === 'string' && engCapture.trim() ? engCapture.trim() : null;
-  if (!root) {
-    if (engStr) return { root: `engine/${name}`, capture: engStr, manifest: engFile, godot: false };
-    if (cfgStr) {
-      const r = gameJson?.engines?.unity?.folder || `engine/${name}`;
-      return { root: r, capture: cfgStr, manifest: 'studio/game.json', godot: false };
-    }
-    return { root: null, capture: null, manifest: null };
-  }
+  if (!root) return { root: null, capture: track, manifest: null, declared: false };
   const manifest = `${root}/studio.gates.json`;
-  const raw = readJson(path.join(REPO_ROOT, manifest))?.visual?.capture || null;
-  const cap = typeof raw === 'string' && raw.trim() ? raw.trim() : (engStr || cfgStr || null);
-  const srcManifest = raw ? manifest : engStr ? engFile : cfgStr ? 'studio/game.json' : manifest;
-  return { root, capture: cap, manifest: srcManifest, godot: fs.existsSync(path.join(REPO_ROOT, root, 'project.godot')) };
+  const own = commandOf(readJson(path.join(REPO_ROOT, manifest))?.visual?.capture);
+  return { root, capture: own || track, manifest, declared: Boolean(own), godot: fs.existsSync(path.join(REPO_ROOT, root, 'project.godot')) };
 }
 
 /** 2.59.0: what a render task without a visual result is told to run, for this studio's game (not always Godot). */
@@ -67,6 +55,6 @@ export function visualGate(t = {}, env = process.env) {
   if (v === 'off') return { on: false, auto: false, note: '' };
   if (v === 'on') return { on: true, auto: false, note: '' };
   const g = gameCapture();
-  if (/engine:godot/i.test(String(t.track || '')) || g.capture || g.godot || !g.root) return { on: true, auto: true, note: '' };
+  if (/engine:godot/i.test(String(t.track || '')) || g.declared || g.godot || !g.root) return { on: true, auto: true, note: '' };
   return { on: false, auto: true, note: `visual gate off: ${g.root} has no capture command (add "visual": { "capture": "..." } to ${g.manifest}, or set STUDIO_VISUAL_GATE=on to require one)` };
 }

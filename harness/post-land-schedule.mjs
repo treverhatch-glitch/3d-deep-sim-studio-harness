@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, writeJson } from './fsafe.mjs';
 import { liveTwoPhase } from './post-land-ladder.mjs';
-import { checkTrainInvariants } from './train-invariants.mjs';
+import { checkTrainInvariants, readUpgradeLock } from './train-invariants.mjs';
+import { liveAs } from './proc-identity.mjs';
 export { estimateBisectMin, bisectBudgetDecision, maxBlockingBisectMinOf } from './bisect-budget.mjs';
 
 const PRIORITY_MAX = 1;
@@ -57,10 +58,10 @@ export function priorityLanes(queue = [], { tags = [], priorityOf = () => null, 
 }
 
 /**
- * The decision for a train that meets a post-land check. due: verifyDue's answer; started: the check already ran a
- * run on this tip (never cut); stack: unverified landings; limit: the live stack limit; preempts: times in a row this
- * check gave way; lanes: priorityLanes; secondGateFree: a second engine gate can take the check beside the train.
- * { action: train|check|preempt|side-by-side, why, by, hardLimit }.
+ * The decision for a train that meets a post-land check: { action: train|check|preempt|side-by-side|skip, why, by, hardLimit,
+ * code? }. due: verifyDue's answer; started: the check ran here already (never cut); stack, limit: unverified landings and
+ * their limit; preempts: times in a row it gave way; lanes: priorityLanes; secondGateFree: a second gate can take it. skip:
+ * an upgrade runs, or another process checks this same tip: no check and no train now.
  */
 export function decidePostLand({
   due, started = false, stack = 0, limit = 1, preempts = 0, lanes = [], sched, secondGateFree = false,
@@ -118,6 +119,18 @@ export function readPreempt(root, engine) {
   return { count: Number.isInteger(j?.count) && j.count > 0 ? j.count : 0, tip: j?.tip || null, by: Array.isArray(j?.by) ? j.by : [] };
 }
 
+/**
+ * The post-land checks other live trains run now: [{ stage, tip }], from the train locks (postLandTip, written by the
+ * check). A lock with no tip on record names no stage. Throws when the lock folder cannot be read.
+ */
+export function runningPostLand(root, { alive = liveAs, self = process.pid } = {}) {
+  const dir = path.join(root, '.studio', 'locks');
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((n) => /^[a-z][a-z0-9-]{1,30}-train\.lock$/.test(n)).map((n) => readJson(path.join(dir, n), null))
+    .filter((h) => h?.postLandTip && Number(h.pid) !== self && alive(Number(h.pid), h.identity || null))
+    .map((h) => ({ stage: 'post-land', tip: String(h.postLandTip) }));
+}
+
 /** The default lookups of the gate: the engine's queue file, the board's priorities, the task holds. */
 async function liveLookups(root, engine) {
   const queue = readJson(path.join(root, '.studio', 'train', `${engine}-queue.json`), []);
@@ -126,6 +139,13 @@ async function liveLookups(root, engine) {
   for (const t of [...q.inProgress, ...q.backlog]) pri[t.id] = t.priority;
   const holds = (await import('./task-hold.mjs')).readHolds();
   return { queue: Array.isArray(queue) ? queue : [], priorityOf: (id) => pri[id], isHeld: (id) => Boolean(holds[id]?.trainHold) };
+}
+
+/** What the post-land check returns at once after preemptGate: preempted (go), skipped (hold with the reason), or null. */
+export function preemptOutcome(pre) {
+  if (pre?.preempt) return { go: true, preempted: pre.decision };
+  if (pre?.decision?.action === 'skip') return { go: false, message: pre.decision.why };
+  return null;
 }
 
 /**
@@ -156,7 +176,12 @@ async function gateOnce({ root, engine, cfg, tp, st, due, tip, secondGateFree = 
   }
   const lanes = priorityLanes(look.queue || [], { tags: sched.preemptTags, priorityOf: look.priorityOf, isHeld: look.isHeld });
   const prev = readPreempt(root, engine);
-  const decision = decidePostLand({ due, started, stack, limit, preempts: prev.count, lanes, sched, secondGateFree });
+  const decision = decidePostLand({
+    due, started, stack, limit, preempts: prev.count, lanes, sched, secondGateFree, tip,
+    runningStages: deps.runningStages || runningPostLand(root),
+    upgradeLockActive: deps.upgradeLockActive ?? Boolean(readUpgradeLock(root)),
+  });
+  if (decision.action === 'skip') log(`post-land check: not now (${decision.code}): ${decision.why}`);
   const at = new Date(deps.now ? deps.now() : Date.now()).toISOString();
   if (decision.action === 'preempt') {
     const count = prev.count + 1;

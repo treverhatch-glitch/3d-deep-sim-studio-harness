@@ -21,18 +21,6 @@ namespace Studio.Game
         const int MaxFramesForCapture = 60;
         const int DefaultPressRetryFrames = 15;
         const int MaxPressRetryFrames = 180;
-        public const string CaptureSourceInEngine = "in-engine-render-texture";
-
-        /// <summary>True only when Time.timeScale is locked at 1.0 (INV-12.1).</summary>
-        public static bool IsTimeScaleLocked1x() => Mathf.Abs(Time.timeScale - 1.0f) <= 0.001f;
-
-        /// <summary>In-engine camera/render-texture keyframe capture enforcing 1x speed (never OS desktop capture).</summary>
-        public static string CaptureInEngineKeyframe(string targetPath, int w = 1280, int h = 720)
-        {
-            if (!IsTimeScaleLocked1x())
-                return $"timeScale must be 1.0 for in-engine playtest capture (was {Time.timeScale:F3})";
-            return CaptureCameraToPng(Camera.main, w, h, targetPath);
-        }
 
         static bool Shown(Component c)
         {
@@ -426,23 +414,11 @@ namespace Studio.Game
 
         IEnumerator Shot(Dictionary<string, object> req, Reply r)
         {
-            string target = InBox(Str(req, "file") ?? $"shot-{Tick}.png");
-            if (Flag(req, "inEngineOnly", false))
-            {
-                int w = Math.Max(64, (int)Num(req, "w", Math.Max(1280, Screen.width)));
-                int h = Math.Max(64, (int)Num(req, "h", Math.Max(720, Screen.height)));
-                string err = CaptureInEngineKeyframe(target, w, h);
-                if (err != null) { r.Fail("in-engine capture failed: " + err); yield break; }
-                r.W.Field("file", target).Field("w", w).Field("h", h).Field("tick", Tick)
-                    .Field("captureSource", CaptureSourceInEngine).Field("timeScale", Time.timeScale);
-                yield break;
-            }
-            var job = StartCapture(target, Flag(req, "ui", true));
+            var job = StartCapture(InBox(Str(req, "file") ?? $"shot-{Tick}.png"), Flag(req, "ui", true));
             for (int i = 0; i < MaxFramesForCapture && !job.Done; i++) yield return null;
             if (!job.Done) { job.Cancelled = true; job.Restore(); r.Fail("no frame end came to capture (a run with no graphics?)"); yield break; }
             if (job.Error != null) { r.Fail("the capture failed: " + job.Error); yield break; }
-            r.W.Field("file", job.Target).Field("w", job.W).Field("h", job.H).Field("tick", job.Tick)
-                .Field("captureSource", CaptureSourceInEngine).Field("timeScale", Time.timeScale);
+            r.W.Field("file", job.Target).Field("w", job.W).Field("h", job.H).Field("tick", job.Tick);
         }
 
         /// <summary>frames shots, everyTicks sim ticks apart (never wall-clock time); each frame is the first at or after its tick.</summary>

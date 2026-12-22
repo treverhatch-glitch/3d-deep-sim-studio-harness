@@ -11,6 +11,7 @@ import { withLandLock } from './merge-lane.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { engineFileOf } from './helpers.mjs';
+import { testMatcher } from './pipelines/train-verify/names.mjs';
 
 export const FLAKE_RUNS = 20;
 export const FLAKE_DAYS = 7;
@@ -20,10 +21,10 @@ export const shortDate = (iso) => { const d = new Date(iso); return Number.isNaN
 
 const flakesFile = engineFileOf('flakes.json', 'train');
 
-/** Does a test's full name match engines.<x>.flakyTests (a full name, or a prefix ending in *)? */
+/** Is a test on engines.<x>.flakyTests (a name, or a prefix ending in *)? By the one name rule (train-verify/names.mjs). */
 export function flakyMatcher(list) {
-  const pats = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim());
-  return (name) => pats.some((p) => (p.endsWith('*') ? String(name).startsWith(p.slice(0, -1)) : String(name) === p));
+  const match = testMatcher(list);
+  return (name) => Boolean(match(name));
 }
 
 /** The window of one record: the old shape becomes at most one red; runs older than 7 days or beyond the last 20 go. */

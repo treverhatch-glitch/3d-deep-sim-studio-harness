@@ -41,6 +41,52 @@ export const COOLDOWN_DEFAULTS = {
   requestTimeoutMs: 60_000, // Per-channel timeout before failing over
 };
 
+/**
+ * How a model takes an effort level: levels it documents, its API default (cliDefault: Claude Code's, when it differs),
+ * and param, how the level is sent: an API body path and the CLI flag of its tool (null: that road has none here).
+ * sampling false: the model refuses temperature, top_p and top_k. Sources and dates: docs/MODELS.md.
+ */
+const effort = (levels, dflt, param, cliDefault = dflt) => Object.freeze({
+  levels: Object.freeze(levels), default: dflt, cliDefault, param });
+const CLAUDE_PARAM = Object.freeze({ api: 'output_config.effort', cli: '--effort' });
+const COMPAT_PARAM = Object.freeze({ api: 'reasoning_effort', cli: null });
+const FIVE = ['low', 'medium', 'high', 'xhigh', 'max'];
+const claude = (family, generation, usd, prev, eff) => Object.freeze({ family, generation, ...usd, context: 1_000_000, prev,
+  sampling: false, effort: eff });
+const OPUS_USD = { in: 4, out: 20, cacheRead: 0.2 };
+const SONNET_USD = { in: 2, out: 10, cacheRead: 0.1 };
+/**
+ * The Claude models: USD per million tokens (cacheRead: cached input). prev: the same family's model of the generation
+ * before, which runs when this one is refused or unavailable. Fable is optIn: no tier, pool or chain ever picks it.
+ */
+export const CLAUDE_MODELS = Object.freeze({
+  'claude-opus-5-6': claude('opus', '5.6', OPUS_USD, 'claude-opus-5-5', effort(FIVE, 'medium', CLAUDE_PARAM)),
+  'claude-sonnet-5-6': claude('sonnet', '5.6', SONNET_USD, 'claude-sonnet-5-5', effort(FIVE, 'medium', CLAUDE_PARAM)),
+  'claude-opus-5-5': claude('opus', '5.5', OPUS_USD, null, effort(FIVE, 'medium', CLAUDE_PARAM)),
+  'claude-sonnet-5-5': claude('sonnet', '5.5', SONNET_USD, null, effort(FIVE, 'high', CLAUDE_PARAM, 'medium')),
+  'claude-fable-5-2': Object.freeze({ ...claude('fable', '5.2', { in: 8, out: 40 }, null, effort(FIVE, 'high', CLAUDE_PARAM, 'medium')),
+    optIn: true }),
+});
+/** The other providers' models of PROVIDERS. effort null: no level could be read in the provider's docs, so none is sent. */
+export const OTHER_MODELS = Object.freeze({
+  'gemini-3.1-pro-preview': { family: 'gemini', effort: effort(['low', 'medium', 'high'], 'high', COMPAT_PARAM) },
+  'gemini-3-flash-preview': { family: 'gemini', effort: effort(['minimal', 'low', 'medium', 'high'], 'high', COMPAT_PARAM) },
+  'gemini-2.5-pro': { family: 'gemini', effort: effort(['low', 'medium', 'high'], null, COMPAT_PARAM) },
+  'gemini-2.5-flash': { family: 'gemini', effort: effort(['low', 'medium', 'high'], null, COMPAT_PARAM) },
+  'gpt-5': { family: 'gpt', effort: effort(['minimal', 'low', 'medium', 'high'], 'medium', COMPAT_PARAM) },
+  'grok-3-mini': { family: 'grok', effort: null },
+  'nvidia/llama-3.3-nemotron-super-49b-v1.5': { family: 'nemotron', effort: null },
+  'nvidia/llama-3.1-nemotron-ultra-253b-v1': { family: 'nemotron', effort: null },
+  'llama-3.3-70b-versatile': { family: 'llama', effort: null },
+  'openrouter/free': { family: 'openrouter', effort: null },
+  'qwen2.5-coder:14b': { family: 'qwen', effort: null },
+});
+/** A model's catalogue row by its exact id (google/ and anthropic/ prefixes dropped), or null. */
+export const modelRow = (model) => {
+  const id = String(model || '').trim().replace(/^(google|anthropic|models)\//, '');
+  return (Object.hasOwn(CLAUDE_MODELS, id) && CLAUDE_MODELS[id]) || (Object.hasOwn(OTHER_MODELS, id) && OTHER_MODELS[id]) || null;
+};
+
 /** 2.79.1 (a): the Vertex OpenAI-compatible base for the router (the same rule as harness/vertex.mjs vertexUpstream). */
 function vertexBase(env = process.env) {
   const set = String(env.STUDIO_VERTEX_BASE_URL || '').trim().replace(/\/+$/, '');
@@ -148,7 +194,7 @@ export const PROVIDERS = {
     label: 'Anthropic Claude',
     tier: 'byok',
     protocol: 'anthropic',
-    model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
+    model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6',
     envKeys: ['ANTHROPIC_API_KEY'],
     baseUrl: 'https://api.anthropic.com/v1',
   },

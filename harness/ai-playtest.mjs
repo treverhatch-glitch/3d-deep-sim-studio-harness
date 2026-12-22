@@ -1,354 +1,261 @@
 #!/usr/bin/env node
 /**
- * harness/ai-playtest.mjs — PR-13 (NGS-12) Daily AI Playtest Product.
- * CLI: npm run engine -- ai-playtest [--duration-min 20] [--seed 1] [--upload] [--exe <path>] [--out <dir>] [--json]
- * Launches promoted standalone build at Time.timeScale == 1.0 locked, captures in-engine frames ONLY
- * (never OS desktop screenshots), enforces <= 15% wall-clock duration deviation, writes timestamped
- * <date>-<commit>-playtest-report.md + .json + keyframe PNGs, and invokes the configured upload hook.
+ * harness/ai-playtest.mjs — the daily AI playtest: a caller of the playthrough lane (docs/PLAYTHROUGH.md) that plays the
+ * promoted build (harness/playtest.mjs) for a set time and writes a dated report. The session, the steps, the shots, the
+ * checks, the findings and their tasks are playthrough-run.mjs, -record.mjs and -work.mjs; the frame times and memory are
+ * the speed probe's (-perf-judge.mjs). Inputs come from the game's own script (engines.<x>.playtest.aiPlaytest.script).
+ *   npm run engine -- ai-playtest [--engine <x>] [--promote] [--duration-min 20] [--seed 1] [--exe <path>] [--json]
+ * It launches only when free RAM and disk, measured now, cover it. A game that ends or stops answering fails the run and
+ * is a P0 finding with the end of its own log. Settings: harness/config-schemas/playtest.mjs. Exit 0 pass, 1 not.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
-import { readJson, writeJson } from './fsafe.mjs';
-import { flagOf, gitOut } from './helpers.mjs';
-import { newestPlayable, playtestConfig, playtestFile } from './playtest.mjs';
+import { readJson, sleepMs, writeJson } from './fsafe.mjs';
+import { flagValueOf, isoDay, quoteArg, relPosix } from './helpers.mjs';
+import { enginesConfig } from './engine-tracks.mjs';
+import { playtest, playtestFile } from './playtest.mjs';
+import { aiPlaytestProblems } from './config-schemas/playtest.mjs';
+import { heavyRoot } from './heavy.mjs';
+import { readJob } from './heavy-jobs.mjs';
+import { JOB_KINDS } from './heavy-budget.mjs';
+import { kindNeed } from './heavy-kinds.mjs';
+import { pidAlive } from './proc-identity.mjs';
+import { HEADROOM, diskFloorGuard, machineHeadroom, memoryCovers } from './machine-headroom.mjs';
+import { launchGuardNow } from './stage-reserve.mjs';
+import { CONFIG_REL, gateFolderRefusal, playthroughConfig, send } from './playthrough-wire.mjs';
+import { addFinding, closeSession, doStep, endRun, openSession } from './playthrough-run.mjs';
+import { bundle } from './playthrough-film.mjs';
+import { doneReport, fileWork } from './playthrough-work.mjs';
+import { checkLine, judge, normWindow, perfSettings, summarize } from './playthrough-perf-judge.mjs';
+import * as R from './playthrough-record.mjs';
 
 export const MAX_DURATION_DEVIATION = 0.15;
-export const ALLOWED_CAPTURE_SOURCES = Object.freeze(['in-engine-render-texture', 'in-engine-camera']);
-const DESKTOP_RE = /desktop|screen[-_]?grab|gdi|bitblt|mss|os[-_]?capture/i;
+const MAX_STEPS = 240; // each step keeps a shot and a dump: a longer run looks less often, it does not fill the disk
+const LOG_TAIL = 4000;
+const refuse = (why) => ({ ok: false, refused: why });
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** May the game start now? The launch gate beside a land run, then free RAM for its heavy kind and the disk floor. */
+export function admitLaunch({ root = REPO_ROOT, kind, guard = launchGuardNow, headroom = machineHeadroom, disk = diskFloorGuard } = {}) {
+  const g = guard({ root });
+  if (g && !g.ok) return { ok: false, why: g.why };
+  const needGb = kindNeed(root, kind)?.ramGb || JOB_KINDS[kind]?.ramGb;
+  if (!(needGb > 0)) return { ok: false, why: `the memory need of the heavy kind "${kind}" is not known` };
+  const m = memoryCovers({ headroom: headroom({ fresh: true }), needGb: needGb + HEADROOM.reserveGb });
+  if (!m.ok) return { ok: false, why: `${m.why} (the game ${needGb} GB + ${HEADROOM.reserveGb} GB kept free)` };
+  const d = disk({ root });
+  return d.ok ? { ok: true, why: m.why } : { ok: false, why: d.why };
+}
 
-/** Validate every captured frame is in-engine (never OS desktop) and locked at Time.timeScale == 1.0. */
-export function validateCaptureManifest(frames = []) {
-  const errors = [];
-  if (!Array.isArray(frames) || frames.length === 0) {
-    errors.push('capture_manifest_empty: at least one in-engine keyframe is required');
-    return { ok: false, errors, count: 0 };
-  }
-  for (let i = 0; i < frames.length; i += 1) {
-    const f = frames[i] || {};
-    const src = String(f.captureSource || '');
-    if (!src || DESKTOP_RE.test(src) || !ALLOWED_CAPTURE_SOURCES.includes(src)) {
-      errors.push(`frame[${i}]: capture_source_desktop_prohibited (got "${src || 'missing'}")`);
+/** The script's steps: { steps: [{ cmd, args } | { waitSec }] } or { error }. No script: the run only looks. */
+export function readScript(file) {
+  if (!file) return { steps: [{ cmd: 'dump', args: {} }] };
+  const raw = readJson(file, null);
+  const list = Array.isArray(raw) ? raw : raw?.steps;
+  if (!Array.isArray(list) || !list.length) return { error: `${file} is not a JSON list of steps ({ "cmd": ... } or { "waitSec": n })` };
+  const steps = [];
+  for (const [i, s] of list.entries()) {
+    if (Number(s?.waitSec) > 0) { steps.push({ waitSec: Number(s.waitSec) }); continue; }
+    if (typeof s?.cmd !== 'string') return { error: `${file}: step ${i + 1} has no "cmd" and no "waitSec"` };
+    const { cmd, ...args } = s;
+    if (cmd === 'quit' || (cmd === 'speed' && Number(args.x) !== 1)) {
+      return { error: `${file}: step ${i + 1}: a daily playtest runs to its end at 1x (no ${cmd})` };
     }
-    const ts = Number(f.timeScale);
-    if (!Number.isFinite(ts) || Math.abs(ts - 1.0) > 1e-3) {
-      errors.push(`frame[${i}]: timescale_not_1x (timeScale=${f.timeScale}, required 1.0)`);
+    steps.push({ cmd, args });
+  }
+  return steps.some((s) => s.cmd) ? { steps } : { error: `${file} has no command` };
+}
+
+/** The settings of a run from game.json, studio/playthrough.json and the command line, or { error }. */
+function settingsOf({ root, engine, exe, durationMin, seed }) {
+  const ai = enginesConfig(root)[engine]?.playtest?.aiPlaytest || {};
+  const bad = aiPlaytestProblems(ai);
+  if (bad.length) return { error: `engines.${engine}.playtest.${bad.join('; ')}` };
+  const cfg = playthroughConfig(root);
+  if (!cfg.exists) return { error: `No ${CONFIG_REL}: the playthrough lane needs the game's settings (docs/PLAYTHROUGH.md).` };
+  const launch = ai.launch || cfg.launch;
+  const miss = ['{exe}', '{box}', '{log}'].filter((k) => !launch.includes(k));
+  if (miss.length) return { error: `The launch command has no ${miss.join(', ')}: set engines.${engine}.playtest.aiPlaytest.launch` };
+  const last = readJson(playtestFile(root, engine), null)?.last;
+  const file = exe ? path.resolve(exe) : last?.exe;
+  if (!file || !fs.existsSync(file)) return { error: `No promoted build to play (${file || 'none recorded'}): npm run engine -- playtest` };
+  const script = readScript(ai.script ? path.resolve(root, ai.script) : '');
+  if (script.error) return { error: script.error };
+  const minutes = Number(durationMin ?? ai.durationMin ?? 20);
+  if (!(minutes > 0)) return { error: `--duration-min ${durationMin} is not a number over 0` };
+  const refused = gateFolderRefusal(cfg, root);
+  if (refused) return { error: refused };
+  return { ai, cfg: { ...cfg, launch }, exe: file, commit: exe ? null : last.commit, steps: script.steps, minutes,
+    seed: Number(seed ?? ai.seed ?? 1), persona: ai.persona || 'red', start: ai.start || cfg.startModes[0] || 'new' };
+}
+
+/** How the launched job stands: '' while it runs, else how it ended. */
+function endedHow(jobsRoot, job) {
+  const j = readJob(jobsRoot, job);
+  if (!j) return 'its heavy job has no record';
+  if (j.end) return `exit code ${j.end.code ?? 'unknown'}`;
+  return j.pid && !pidAlive(j.pid, j.identity) ? 'its process was ended from outside' : '';
+}
+
+function logTail(file) {
+  try { return fs.readFileSync(file, 'utf8').slice(-LOG_TAIL); } catch (err) {
+    return `(the game's log could not be read: ${err.message})`;
+  }
+}
+
+/** Play the script round and round until the time is up. { actualMin, lost: '' | why }. */
+function play(m, s, { answerWaitSec, look }) {
+  const t0 = Date.now(); const until = t0 + s.minutes * 60000;
+  const gapMs = (s.minutes * 60000) / MAX_STEPS;
+  let lost = '';
+  const rest = (ms) => {
+    const end = Math.min(until, Date.now() + ms);
+    while (!lost && Date.now() < end) { sleepMs(Math.min(500, end - Date.now())); lost = look(); }
+  };
+  for (let i = 0; !lost && Date.now() < until; i += 1) {
+    const x = s.steps[i % s.steps.length];
+    if (x.waitSec) { rest(x.waitSec * 1000); continue; }
+    const at = Date.now();
+    doStep(m.id, x.cmd, x.args);
+    lost = look();
+    if (!lost && /^no answer to /.test(R.readSteps(m.id).at(-1)?.error || '') && !send(m.box, 'ping', {}, { waitSec: answerWaitSec }).ok) {
+      lost = look() || `it stopped answering (${x.cmd}, then a ping)`;
     }
+    rest(gapMs - (Date.now() - at));
   }
-  return { ok: errors.length === 0, errors, count: frames.length };
+  return { actualMin: (Date.now() - t0) / 60000, lost };
 }
 
-/** Fail closed when real wall-clock duration deviates by > 15% from requested duration. */
-export function validateDurationGuard({ requestedMin, actualMin, maxDeviation = MAX_DURATION_DEVIATION } = {}) {
-  const req = Number(requestedMin);
-  const act = Number(actualMin);
-  if (!Number.isFinite(req) || req <= 0 || !Number.isFinite(act) || act < 0) {
-    return { ok: false, reason: 'invalid_duration', requestedMin: req, actualMin: act, deviation: 1 };
-  }
-  const deviation = Number((Math.abs(act - req) / req).toFixed(4));
-  const ok = deviation <= maxDeviation;
-  return {
-    ok,
-    reason: ok ? '' : 'duration_mismatch',
-    requestedMin: req,
-    actualMin: Number(act.toFixed(3)),
-    deviation,
-    maxDeviation,
-  };
+/** The game's frame times and memory over the run, judged as the speed probe does. null: its bridge has no `perf`. */
+function perfOf(m, cfg, root, startupSec, lost) {
+  if (!m.caps.includes('perf') || lost) return null;
+  const ask = (op, since) => send(m.box, 'perf', { op, since }, { waitSec: cfg.answerWaitSec });
+  const a = ask('read', 0);
+  if (a.ok === false) return { verdict: 'fail', checks: [], error: a.error };
+  ask('stop', 0);
+  const summary = summarize((Array.isArray(a.windows) ? a.windows : []).map((w) => normWindow(w)), a.total);
+  const settings = perfSettings(readJson(path.join(root, CONFIG_REL), {})?.perf);
+  return { summary, rendered: a.rendered ?? null, ...judge({ summary, rendered: a.rendered === true, startupSec, settings }) };
 }
 
-function percentile(values, p) {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1));
-  return Number(sorted[idx].toFixed(2));
+/** The report's data as Markdown. */
+export function reportText(r) {
+  const curve = r.curve.map((c) => `| ${c.step} | ${c.tick ?? '?'} | ${c.money ?? '-'} | ${c.entities ?? '-'} |`);
+  const found = r.findings.map((f) => `- [${f.sev}] ${f.kind}: ${f.title}${f.task ? ` (${f.task})` : ''}`);
+  const speed = r.perf ? [r.perf.error || '', ...r.perf.checks.map((c) => `-${checkLine(c).slice(1)}`)].filter(Boolean) : [];
+  return [`# AI playtest ${r.date}, build ${r.commit}: ${r.ok ? 'PASS' : 'FAIL'}`, '',
+    ...r.why.map((w) => `- FAILS: ${w}`),
+    `- Playthrough \`${r.run}\` (${r.persona}, seed ${r.seed}, start ${r.start}): \`npm run playthrough -- show ${r.run}\``,
+    `- Played ${r.actualMin} of ${r.requestedMin} min at 1x, ${r.steps} steps, ${r.shots} shots`, `- Record: \`${r.record}\``, '',
+    '## Findings', '', ...(found.length ? found : ['None.']), '', '## Speed and memory', '', ...(speed.length ? speed : ['Not measured.']),
+    '', '## Over the run', '', '| Step | Tick | Money | Entities |', '|---|---|---|---|', ...curve,
+    ...(r.logTail ? ['', '## The end of the game\'s log', '', '```', r.logTail, '```'] : []), ''].join('\n');
 }
 
-/** Aggregate per-minute gameplay metrics samples from StudioBridge.State.cs. */
-export function collectMetricsSummary(samples = []) {
-  const list = Array.isArray(samples) ? samples : [];
-  if (!list.length) {
-    return {
-      sampleCount: 0,
-      throughput: 0,
-      holdsOrStalls: 0,
-      frameTimeP95Ms: 0,
-      exceptionCount: 0,
-      resourceCurve: [],
-    };
-  }
-  const last = list[list.length - 1];
-  const p95s = list.map((s) => Number(s?.frameTimeP95Ms) || 0).filter((v) => v > 0);
-  return {
-    sampleCount: list.length,
-    throughput: Number(last?.throughput) || 0,
-    holdsOrStalls: list.reduce((sum, s) => sum + (Number(s?.holdsOrStalls) || 0), 0),
-    frameTimeP95Ms: p95s.length ? percentile(p95s, 0.95) : 0,
-    exceptionCount: list.reduce((max, s) => Math.max(max, Number(s?.exceptionCount) || 0), 0),
-    resourceCurve: list.map((s, idx) => ({
-      minute: Number(s?.minute ?? idx + 1),
-      tick: Number(s?.tick) || 0,
-      money: Number(s?.money) || 0,
-      energy: Number(s?.energy) || 0,
-      units: Number(s?.units) || 0,
-    })),
-  };
+/** Up to 20 dumps spread over the run. */
+function curveOf(id, steps) {
+  const every = Math.max(1, Math.ceil(steps.length / 20));
+  return steps.filter((_, i) => i % every === 0).map((s) => {
+    const d = R.readDump(id, s.n);
+    const money = d?.money ?? d?.counters?.money ?? null;
+    return { step: s.n, tick: d?.tick ?? s.tick ?? null, money, entities: d?.entities?.length ?? null };
+  });
 }
 
-/** Render timestamped Markdown report and structured JSON payload ready for upload. */
-export function renderPlaytestReport({
-  date,
-  commit,
-  seed,
-  requestedMin,
-  actualMin,
-  durationGuard,
-  captureValidation,
-  metrics,
-  keyframes = [],
-  upload = null,
-} = {}) {
-  const shortSha = String(commit || 'unknown').slice(0, 7);
-  const payload = {
-    date,
-    commit: shortSha,
-    seed: Number(seed) || 1,
-    requestedMin: Number(requestedMin),
-    actualMin: Number(Number(actualMin).toFixed(3)),
-    timeScaleLocked: 1.0,
-    captureSource: 'in-engine-render-texture',
-    durationGuard,
-    captureValidation,
-    metrics,
-    keyframes: keyframes.map((f) => ({
-      file: path.basename(String(f.file || '')),
-      tick: Number(f.tick) || 0,
-      timeScale: Number(f.timeScale) || 1.0,
-      captureSource: String(f.captureSource || ''),
-    })),
-    upload,
-  };
-  const mdLines = [
-    `# Daily AI Playtest Report — ${date} (${shortSha})`,
-    '',
-    `- **Commit:** \`${shortSha}\``,
-    `- **Seed:** \`${payload.seed}\``,
-    `- **Requested duration:** ${payload.requestedMin} min`,
-    `- **Actual wall-clock duration:** ${payload.actualMin} min `
-      + `(deviation ${(durationGuard.deviation * 100).toFixed(1)}%, guard: ${durationGuard.ok ? 'PASS' : 'FAIL'})`,
-    `- **Capture policy:** in-engine render-texture only, \`Time.timeScale == 1.0\` `
-      + `(${captureValidation.ok ? 'PASS' : 'FAIL'}, ${captureValidation.count} keyframe(s))`,
-    '',
-    '## Gameplay Metrics',
-    '',
-    `| Metric | Value |`,
-    `|---|---|`,
-    `| Throughput | ${metrics.throughput} |`,
-    `| Holds / Stalls | ${metrics.holdsOrStalls} |`,
-    `| Frame-time p95 (ms) | ${metrics.frameTimeP95Ms} |`,
-    `| Exception count | ${metrics.exceptionCount} |`,
-    `| Samples collected | ${metrics.sampleCount} |`,
-    '',
-    '## Resource Curve',
-    '',
-    '| Minute | Tick | Money | Energy | Units |',
-    '|---|---|---|---|---|',
-    ...metrics.resourceCurve.map((r) => `| ${r.minute} | ${r.tick} | ${r.money} | ${r.energy} | ${r.units} |`),
-    '',
-    '## Keyframes',
-    '',
-    ...payload.keyframes.map((k) => `- \`${k.file}\` (tick=${k.tick}, timeScale=${k.timeScale}, source=${k.captureSource})`),
-    '',
-  ];
-  return { markdown: mdLines.join('\n'), json: payload };
+/** Judge an ended run, write <date>-<commit>-playtest-report.md and .json, and copy them with the shots to uploadDir. */
+function report({ root, m, s, played, perf, log }) {
+  const steps = R.readSteps(m.id); const shots = steps.filter((x) => x.shot);
+  const findings = R.readFindings(m.id).map((f) => ({ fid: f.fid, sev: f.sev, kind: f.kind, title: f.title, task: f.task || null }));
+  const off = Math.abs(played.actualMin - s.minutes) / s.minutes;
+  const why = [played.lost ? `the game was lost: ${played.lost}` : '',
+    !played.lost && off > MAX_DURATION_DEVIATION ? `it ran ${played.actualMin.toFixed(1)} min, not ${s.minutes} (over 15% off)` : '',
+    shots.length ? '' : 'no frame was captured', m.chainOk === false ? 'the record\'s chain is broken' : '',
+    perf?.verdict === 'fail' ? 'the speed and memory budget failed' : '',
+    !played.lost && findings.some((f) => f.sev === 'P0') ? 'a P0 finding' : ''].filter(Boolean);
+  const date = isoDay(); const commit = String(s.commit || m.build || 'unknown').slice(0, 7).replace(/[^\w.-]/g, '-');
+  const r = { ok: !why.length, why, date, commit, build: m.build, run: m.id, persona: m.persona, seed: m.seed, start: m.start,
+    requestedMin: s.minutes, actualMin: Math.round(played.actualMin * 100) / 100, steps: steps.length, shots: shots.length,
+    record: relPosix(root, R.runDir(m.id)), findings, perf, curve: curveOf(m.id, steps),
+    ...(played.lost ? { logTail: logTail(log) } : {}) };
+  const dir = path.join(root, '.studio', 'ai-playtest', `${date}-${commit}`);
+  const stem = path.join(dir, `${date}-${commit}-playtest-report`);
+  writeJson(`${stem}.json`, r);
+  fs.writeFileSync(`${stem}.md`, reportText(r), 'utf8');
+  const out = { ...r, reportMd: `${stem}.md`, reportJson: `${stem}.json` };
+  if (!s.ai.uploadDir) return out;
+  const to = path.join(path.resolve(root, s.ai.uploadDir), `${date}-${commit}-${m.id}`);
+  fs.mkdirSync(to, { recursive: true });
+  const files = [out.reportMd, out.reportJson, ...shots.map((x) => path.join(R.runDir(m.id), x.shot))];
+  for (const f of files) fs.copyFileSync(f, path.join(to, path.basename(f)));
+  return { ...out, uploaded: to };
 }
 
-async function sendBridgeCmd(boxDir, id, payload, timeoutMs = 15000) {
-  const inFile = path.join(boxDir, 'in', `${id}.json`);
-  const outFile = path.join(boxDir, 'out', `${id}.json`);
-  fs.mkdirSync(path.dirname(inFile), { recursive: true });
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  fs.writeFileSync(inFile, JSON.stringify({ id, ...payload }));
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (fs.existsSync(outFile)) {
-      const txt = fs.readFileSync(outFile, 'utf8');
-      fs.rmSync(outFile, { force: true });
-      return JSON.parse(txt);
-    }
-    await sleep(100);
-  }
-  return { ok: false, error: `bridge timeout on ${payload.cmd || id}` };
-}
-
-async function defaultStandaloneRunner({ exe, outDir, durationMin, seed }) {
-  if (!exe || !fs.existsSync(exe)) {
-    return { ok: false, error: `promoted standalone exe not found: ${exe || '(none)'}`, actualMin: 0, frames: [], samples: [] };
-  }
-  const boxDir = path.join(outDir, '.bridge');
-  fs.rmSync(boxDir, { recursive: true, force: true });
-  fs.mkdirSync(boxDir, { recursive: true });
+/** Launch through the playthrough lane and open its record: { m, startupSec, log } or { error }. */
+function open(s, { root, by }) {
+  const id = R.newId(); const box = path.resolve(root, s.cfg.box, id);
+  const log = path.join(R.runDir(id), 'game.log');
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const launch = s.cfg.launch.replaceAll('{exe}', quoteArg(s.exe)).replaceAll('{log}', quoteArg(log));
   const t0 = Date.now();
-  const child = spawn(exe, ['-batchmode', '-studioBridge', boxDir, '-studioBridgeMode', 'blue'], {
-    windowsHide: true, stdio: 'ignore',
-  });
-  const frames = [];
-  const samples = [];
+  const o = openSession({ ...s.cfg, launch }, { box, seed: s.seed, start: s.start, label: `ai-playtest ${id}`, by });
+  if (o.error) return { error: `${o.error}\n${logTail(log)}` };
+  const { build = null, game = null, mode = null, caps = [] } = o.ping;
+  const m = R.openRecord({ id, persona: s.persona, by, soak: true, build, game, mode, caps, seed: s.seed, start: s.start, fromSave: null,
+    box, job: o.job, started: new Date().toISOString(), ended: null, hash: null, saves: [] });
+  return { m, log, startupSec: Math.round((Date.now() - t0) / 100) / 10 };
+}
+
+/** One run from admission to report: the report, or { ok: false, refused: why } when no game was played. */
+export async function runAiPlaytest({ engine = 'unity', exe = null, durationMin = null, seed = null, by = 'ai-playtest' } = {}) {
+  const root = REPO_ROOT; // the playthrough lane records here
+  const s = settingsOf({ root, engine, exe, durationMin, seed });
+  if (s.error) return refuse(s.error);
+  const a = admitLaunch({ root, kind: s.cfg.kind });
+  if (!a.ok) return refuse(`The game was not started: ${a.why}`);
+  const jobsRoot = await heavyRoot();
+  const o = open(s, { root, by });
+  if (o.error) return refuse(o.error);
+  let m = o.m; let e = null; let played; let perf;
   try {
-    const ping = await sendBridgeCmd(boxDir, '000-ping', { cmd: 'ping' }, 30000);
-    if (!ping.ok) return { ok: false, error: ping.error || 'bridge ping failed', actualMin: 0, frames, samples };
-    const targetMs = Math.max(1000, Number(durationMin) * 60000);
-    const intervalMs = Math.min(60000, Math.max(1000, Math.floor(targetMs / 4)));
-    let step = 0;
-    while (Date.now() - t0 < targetMs) {
-      step += 1;
-      const dump = await sendBridgeCmd(boxDir, `step-${step}-dump`, { cmd: 'dump' });
-      if (dump.ok) {
-        const pm = dump.playtestMetrics || {};
-        samples.push({
-          minute: Number(((Date.now() - t0) / 60000).toFixed(2)),
-          tick: Number(dump.tick) || 0,
-          throughput: Number(pm.throughput ?? dump.counters?.units ?? 0),
-          holdsOrStalls: Number(pm.holdsOrStalls ?? 0),
-          money: Number(dump.money ?? dump.counters?.money ?? 0),
-          energy: Number(dump.counters?.energy ?? 0),
-          units: Number(dump.counters?.units ?? 0),
-          frameTimeP95Ms: Number(pm.frameTimeP95Ms ?? (dump.fps > 0 ? 1000 / dump.fps : 0)),
-          exceptionCount: Number(pm.exceptionCount ?? 0),
-        });
-      }
-      const kf = path.join(outDir, `keyframe-${String(step).padStart(3, '0')}.png`);
-      const shot = await sendBridgeCmd(boxDir, `step-${step}-shot`, { cmd: 'shot', file: kf, inEngineOnly: true });
-      if (shot.ok) {
-        frames.push({
-          file: shot.file || kf,
-          captureSource: shot.captureSource || 'in-engine-render-texture',
-          timeScale: Number(shot.timeScale ?? 1.0),
-          tick: Number(shot.tick ?? dump.tick ?? 0),
-        });
-      }
-      await sendBridgeCmd(boxDir, `step-${step}-press`, { cmd: 'press', name: 'Buy', waitFrames: 2 });
-      const rem = targetMs - (Date.now() - t0);
-      if (rem > 0) await sleep(Math.min(intervalMs, rem));
+    if (m.caps.includes('perf')) send(m.box, 'perf', { op: 'start' }, { waitSec: s.cfg.answerWaitSec });
+    played = play(m, s, { answerWaitSec: s.cfg.answerWaitSec, look: () => endedHow(jobsRoot, m.job) });
+    perf = perfOf(m, s.cfg, root, o.startupSec, played.lost);
+    if (played.lost) {
+      const title = `the game was lost after ${played.actualMin.toFixed(1)} min: ${played.lost}`;
+      addFinding(m, { kind: 'blocker', check: 'game-lost', object: 'game', sev: 'P0', by: 'harness', next: 'investigate', title,
+        detail: logTail(o.log) }, R.readSteps(m.id).at(-1));
+      const manifest = R.readManifest(m.id); // nothing is there to save or to quit
+      R.writeManifest({ ...manifest, caps: m.caps.filter((c) => c !== 'save' && c !== 'quit'), capsAtStart: m.caps });
     }
-    await sendBridgeCmd(boxDir, '999-quit', { cmd: 'quit' }, 5000);
-  } finally {
-    try { child.kill(); } catch {}
-    fs.rmSync(boxDir, { recursive: true, force: true });
+    e = endRun(m.id);
+    m = e.m;
+  } finally { if (!e) closeSession({ box: m.box, job: m.job }, [], by); }
+  for (const f of R.readFindings(m.id)) bundle(m, f);
+  const lines = doneReport(m, fileWork(m));
+  const r = report({ root, m, s, played, perf, log: o.log });
+  const verdict = r.ok ? 'PASS' : `FAIL (${r.why.join('; ')})`;
+  emitEvent({ type: 'engine.ai_playtest', agent: by, track: `engine:${engine}`, status: r.ok ? 'ok' : 'warn',
+    msg: `AI playtest of ${r.commit}, ${r.actualMin} of ${r.requestedMin} min: ${verdict}`.slice(0, 400),
+    meta: { run: r.run, commit: r.commit, ok: r.ok, report: relPosix(root, r.reportMd) } });
+  return { ...r, lines };
+}
+
+async function main() {
+  const argv = process.argv.slice(2); const flag = flagValueOf(argv);
+  const engine = flag('engine') || 'unity';
+  if (argv.includes('--promote')) {
+    const p = await playtest({ engine, ifMoved: true, log: (t) => console.error(t) });
+    for (const l of p.lines) console.error(l);
   }
-  return { ok: true, seed, actualMin: (Date.now() - t0) / 60000, frames, samples };
+  const by = flag('by') || 'ai-playtest';
+  const r = await runAiPlaytest({ engine, exe: flag('exe'), durationMin: flag('duration-min'), seed: flag('seed'), by });
+  if (r.refused) emitEvent({ type: 'engine.ai_playtest', agent: by, track: `engine:${engine}`, status: 'warn',
+    msg: `AI playtest did not run: ${r.refused}`.slice(0, 400), meta: { ok: false, refused: true } });
+  const say = r.refused ? `[ai-playtest] NOT RUN: ${r.refused}`
+    : `[ai-playtest] ${r.ok ? 'PASS' : `FAIL (${r.why.join('; ')})`} ${r.reportMd}\n${r.lines.join('\n')}`;
+  (r.ok ? console.log : console.error)(argv.includes('--json') ? JSON.stringify(r) : say);
+  process.exit(r.ok ? 0 : 1);
 }
 
-async function defaultLocalUploadHook(bundle, { root, engine }) {
-  const cfg = playtestConfig(engine, { root });
-  const uploadDir = cfg?.aiPlaytest?.uploadDir
-    ? path.resolve(root, cfg.aiPlaytest.uploadDir)
-    : path.join(root, '.studio', 'uploads', 'ai-playtest');
-  fs.mkdirSync(uploadDir, { recursive: true });
-  const copied = [];
-  for (const f of bundle.files) {
-    if (!fs.existsSync(f)) continue;
-    const dst = path.join(uploadDir, path.basename(f));
-    fs.copyFileSync(f, dst);
-    copied.push(dst);
-  }
-  return { ok: true, destination: uploadDir, files: copied.length };
-}
-
-function writeReportFiles(reportMd, reportJson, data) {
-  const rendered = renderPlaytestReport(data);
-  fs.writeFileSync(reportMd, rendered.markdown, 'utf8');
-  writeJson(reportJson, rendered.json);
-}
-
-/** Run the daily AI playtest loop, enforce 1x in-engine capture + duration guard, write reports, and optionally upload. */
-export async function runAiPlaytest({
-  root = REPO_ROOT,
-  engine = 'unity',
-  exe = null,
-  commit = null,
-  seed = 1,
-  durationMin = 20,
-  outDir = null,
-  upload = false,
-  uploadHook = null,
-  runner = defaultStandaloneRunner,
-  now = new Date(),
-} = {}) {
-  const rec = readJson(playtestFile(root, engine), null);
-  const newest = newestPlayable(root, engine);
-  const targetExe = exe || rec?.last?.exe || newest?.output || '';
-  const rawSha = commit || rec?.last?.commit || newest?.commit
-    || gitOut(root, 'rev-parse', '--short', 'HEAD') || 'unknown';
-  const sha = String(rawSha).slice(0, 7);
-  const date = (now instanceof Date ? now : new Date(now)).toISOString().slice(0, 10);
-  const dir = outDir || path.join(root, '.studio', 'ai-playtest', `${date}-${sha}`);
-  fs.mkdirSync(dir, { recursive: true });
-
-  const runRes = await runner({ exe: targetExe, outDir: dir, durationMin, seed, root, engine });
-  const captureValidation = validateCaptureManifest(runRes.frames || []);
-  const durationGuard = validateDurationGuard({ requestedMin: durationMin, actualMin: runRes.actualMin });
-  const metrics = collectMetricsSummary(runRes.samples || []);
-
-  const stem = `${date}-${sha}-playtest-report`;
-  const reportMd = path.join(dir, `${stem}.md`);
-  const reportJson = path.join(dir, `${stem}.json`);
-  const ok = Boolean(runRes.ok && captureValidation.ok && durationGuard.ok);
-  const baseData = {
-    date, commit: sha, seed, requestedMin: durationMin, actualMin: runRes.actualMin,
-    durationGuard, captureValidation, metrics, keyframes: runRes.frames || [],
-  };
-  writeReportFiles(reportMd, reportJson, { ...baseData, upload: null });
-
-  let uploadRes = null;
-  if (upload && ok) {
-    const bundle = {
-      date, commit: sha, seed, reportMd, reportJson,
-      files: [reportMd, reportJson, ...(runRes.frames || []).map((f) => f.file).filter(Boolean)],
-    };
-    const hook = uploadHook || ((b) => defaultLocalUploadHook(b, { root, engine }));
-    uploadRes = await hook(bundle);
-    writeReportFiles(reportMd, reportJson, { ...baseData, upload: uploadRes });
-  }
-
-  try {
-    emitEvent({
-      type: 'engine.ai_playtest', agent: 'playtester', track: `engine:${engine}`, status: ok ? 'ok' : 'warn',
-      msg: `AI playtest ${sha} (seed ${seed}): ${ok ? 'PASS' : 'FAIL'} `
-        + `(${durationGuard.actualMin}/${durationMin} min, ${captureValidation.count} keyframes)`,
-      meta: { commit: sha, seed, ok, actualMin: durationGuard.actualMin, reportMd, reportJson },
-    });
-  } catch { /* report stands without event */ }
-
-  return {
-    ok, commit: sha, date, seed, reportMd, reportJson, durationGuard, captureValidation, metrics, upload: uploadRes,
-    error: runRes.error || (!captureValidation.ok ? captureValidation.errors[0] : !durationGuard.ok ? durationGuard.reason : ''),
-  };
-}
-
-async function cli(argv) {
-  const flag = flagOf(argv);
-  const res = await runAiPlaytest({
-    root: REPO_ROOT,
-    engine: flag('engine') || 'unity',
-    exe: flag('exe') || null,
-    commit: flag('commit') || null,
-    seed: Number(flag('seed') || 1),
-    durationMin: Number(flag('duration-min') || 20),
-    outDir: flag('out') || null,
-    upload: argv.includes('--upload'),
-  });
-  const text = argv.includes('--json')
-    ? JSON.stringify(res, null, 2)
-    : `[ai-playtest] ${res.ok ? 'PASS' : 'FAIL'} ${res.reportMd}${res.error ? ` (${res.error})` : ''}`;
-  console[res.ok ? 'log' : 'error'](text);
-  return res.ok ? 0 : 1;
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  cli(process.argv.slice(2)).then((code) => process.exit(code), (err) => { console.error(err?.stack || err); process.exit(1); });
-}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -12,12 +12,12 @@
   "overrideReferences": false,
   "precompiledReferences": [],
   "autoReferenced": false,
-  "defineConstraints": ["STUDIO_URP"],
+  "defineConstraints": ["CRAFT_URP"],
   "versionDefines": [
     {
       "name": "com.unity.render-pipelines.universal",
       "expression": "14.0.0",
-      "define": "STUDIO_URP"
+      "define": "CRAFT_URP"
     }
   ],
   "noEngineReferences": false

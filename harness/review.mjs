@@ -231,8 +231,8 @@ export async function cliReview(g, messages, { run = spawnSync } = {}) {
 }
 
 /** The read-only command line a review runs a CLI tool with (the text goes on stdin for claude, codex and agy). Shared with review ask. */
-export function reviewArgv(tool, model, text) {
-  return tool === 'claude' ? ['claude', '-p', '--output-format', 'text', '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit', ...(model ? ['--model', model] : [])]
+export function reviewArgv(tool, model, text, effort = null) {
+  return tool === 'claude' ? ['claude', '-p', '--output-format', 'text', '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit', ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])]
     : tool === 'codex' ? ['codex', 'exec', '--sandbox', 'read-only', ...(model ? ['-m', model] : []), '-']
     : tool === 'gemini' ? [tool, '-p', text, '--print-timeout', '900s']
     : ['grok', '-p', text, ...(model ? ['-m', model] : [])];

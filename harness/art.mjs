@@ -273,7 +273,7 @@ export async function addArtReference({ file, label, kind = 'look', by }) {
   return { ok: true, reference: entry, next: kind === 'look' ? `"${entry.label}" is in the art references (never shipped). The art department reads studio/art/references.json.` : `"${entry.label}" is recorded as your own asset (${entry.file}) and listed for the art department.` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const pos = positionalOf(argv);
@@ -298,4 +298,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
   const list = latestRounds();
   console.log(list.length ? list.map((d) => `#${numberOf(d)} ${d.title} · round ${d.round || 1} · ${d.status}${d.provisional ? ' (provisional)' : ''} · ${d.file}${d.feedback?.length ? ` · last word: ${d.feedback[d.feedback.length - 1].text}` : ''}`).join('\n') : 'No designs yet. The art department proposes them: npm run art -- propose <file> --title "…" --kind style|asset');
-}
+})().catch((err) => { console.error(`[art] ${err.stack || err.message}`); process.exitCode = 1; });

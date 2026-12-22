@@ -43,7 +43,7 @@ import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs'
 import { studioZone } from './autonomy.mjs'; import { classMeta } from './breaker.mjs';
 import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn, devSpeedOn } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
-import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines, quarantineTargetRed, unityPositiveFilterArg, editModeQuarantineArgs } from './engine-quarantine.mjs';
+import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines, quarantineTargetRed } from './engine-quarantine.mjs'; import { unityPositiveFilterArg, editModeQuarantineArgs } from './unity-quarantine-filter.mjs';
 import { commonStep, retryNote, retrySkip, byNameCheck, runKind, targetSay, noteTarget, targetKind, notePlayRun, playFullAt, overdueAdds } from './red-repeat.mjs';
 import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
 import { speedNotes } from './speed-say.mjs';
@@ -65,7 +65,6 @@ import { ladderLine } from './post-land-ladder.mjs';
 import { engineShadow, shadowFlush } from './train-shadow.mjs';
 import { retryNames, nextStep, bisectPlan, ownVerdict, stackOwners, OWN_CAP, sameTree, stepInput, redWaitMin } from './engine-steps.mjs';
 import { queueCompileOn, doorCombined, compileCached, compiledGreen, recheckStart, queueCompileLine, doorTests, proveDoor, doorMissed, crowdedFiles, queueTestsLines, queueTestsMode, queueGuardStep } from './queue-compile.mjs';
-import { onTrainLandCompleted } from './train-pause.mjs';
 
 const labelOf = (engine) => engineTarget(engine)?.label || engine;
 const evTop = (type, id, msg, extra = {}) => { const e = extra.engine || 'unity'; try { emitEvent({ type: `task.train.${e}.${type}`, agent: extra.agent || `${e}-train`, task: extra.task, to: extra.to, status: extra.status, track: `engine:${e}`, msg: `${labelOf(e)} train ${id}: ${msg}`.slice(0, 600), meta: { train: id, engine: e, ...(extra.meta || {}), ...classMeta(`task.train.${e}.${type}`, extra.meta, extra.klass) } }); } catch {} };
@@ -2721,7 +2720,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   }
 
   function finish() {
-    if (!dryRun) { staleDecision(root, engine, id, 'the train ended without it'); if (res.landed.length) onTrainLandCompleted(root, engine, { trainId: id }); }
+    if (!dryRun) { staleDecision(root, engine, id, 'the train ended without it'); }
     res.message = res.message || summary(res);
     const minutes = minutesOf(spent, t0, px, res);
     try { writeJson(lastFile(root, engine), { ...res, minutes, landRuns, by, at: new Date().toISOString() }); } catch {}

@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeAsmGraph, checkPurity, owningAsmdefOf, scanAsmdefs } from '../harness/unity-modularity.mjs';
-import { SIM_BANNED, stripCs } from '../harness/unity.mjs';
+import { analyzeAsmGraph, owningAsmdefOf, scanAsmdefs } from '../harness/unity-modularity.mjs';
+import { simPurity } from '../harness/unity.mjs';
 import { slash } from '../harness/helpers.mjs';
 
 const OWNED_ROOTS = ['Assets/Core', 'Assets/Sim', 'Assets/Systems'];
@@ -60,9 +60,7 @@ export function checkSystemOwnership(unityDir) {
   for (const [cls, count] of partials.entries()) {
     if (count > 4) warnings.push(`excessive partial files for ${cls}: ${count} files`);
   }
-  const purity = checkPurity(unityDir, 'Assets/Sim', {
-    stripCs, banned: SIM_BANNED, relFn: (f) => slash(path.relative(unityDir, f)),
-  });
+  const purity = simPurity(unityDir, 'Assets/Sim', { relFn: (f) => slash(path.relative(unityDir, f)) });
   if (!purity.ok) problems.push(...purity.problems);
   return { ok: problems.length === 0, problems, warnings, assemblies: nodes.length };
 }

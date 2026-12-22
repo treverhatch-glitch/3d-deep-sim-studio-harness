@@ -97,7 +97,7 @@ await check('PR01-07 core-review: change/bug on Assets/Core, Assets/Sim or harne
   const m = await import(pathToFileURL(path.join(REPO, 'harness', 'core-review.mjs')).href);
   const n = m.needsCrossFamilyReview;
   const cases = [
-    n('change', ['engine/_unity/Assets/Core/Economy.cs']), n('bug', ['game/x/Assets/Sim/Tick.cs']), n('change', ['harness\\start-gate.mjs']),
+    n('change', ['engine/_unity/Assets/Core/Economy.cs']), n('bug', ['game/x/Assets/Sim/Tick.cs']), !n('change', ['harness\\start-gate.mjs']), // tier C: the owner releases it
     !n('change', ['docs/README.md']), !n('playtest', ['harness/x.mjs']), n('system', []),
   ];
   const note = (fam) => `T-901 approve\nmodel-family: ${fam}\nimplementer-family: claude\n`;

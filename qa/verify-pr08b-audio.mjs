@@ -32,22 +32,37 @@ function walkCs(dir, out = []) {
   return out;
 }
 
-async function testUnityAudioScaffold({ dir, ok }) {
+async function testUnityAudioScaffold({ dir, T, ok }) {
   const tpl = path.join(dir, 'engine', '_unity');
   const mf = JSON.parse(rd(path.join(tpl, 'Packages/manifest.json')) || '{}');
   const am = rd(path.join(tpl, 'ProjectSettings/AudioManager.asset')) || '';
-  const chkTpl = rd(path.join(dir, 'scripts/check-unity-template.mjs')) || '';
-  ok('PR08B-01: manifest pins com.unity.modules.audio 1.0.0, AudioManager sets m_EnableOutputSuspension: 0, check-unity-template checks it',
+  const { checkUnityAudio } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const T2 = path.join(T, 'audio-proj');
+  for (const d of ['Packages', 'Assets/Audio']) fs.cpSync(path.join(tpl, d), path.join(T2, d), { recursive: true });
+  const shipped = checkUnityAudio(T2);
+  fs.renameSync(path.join(T2, 'Assets/Audio/Resources/StudioMasterMixer.mixer'), path.join(T2, 'Assets/Audio/StudioMasterMixer.mixer'));
+  const outside = checkUnityAudio(T2);
+  wf(path.join(T2, 'Packages/manifest.json'), J({ dependencies: {} }));
+  const noModule = checkUnityAudio(T2);
+  ok('PR08B-01: manifest pins com.unity.modules.audio 1.0.0, AudioManager sets m_EnableOutputSuspension: 0, the static check fails without the module',
     mf.dependencies?.['com.unity.modules.audio'] === '1.0.0'
     && /^\s*m_EnableOutputSuspension:\s*0\b/m.test(am)
-    && chkTpl.includes('com.unity.modules.audio'),
-    J({ mod: mf.dependencies?.['com.unity.modules.audio'], hasSusp0: /m_EnableOutputSuspension:\s*0/.test(am) }));
+    && shipped.ok && noModule.problems.length === 2,
+    J({ shipped, noModule, mod: mf.dependencies?.['com.unity.modules.audio'], hasSusp0: /m_EnableOutputSuspension:\s*0/.test(am) }));
 
-  const mixer = rd(path.join(tpl, 'Assets/Audio/StudioMasterMixer.mixer')) || '';
-  const mixerMeta = rd(path.join(tpl, 'Assets/Audio/StudioMasterMixer.mixer.meta')) || '';
+  ok('PR08B-01b: the mixer loads in a built player: it is in a Resources folder, and one outside fails',
+    shipped.ok && outside.problems.length === 1 && /null in a built player/.test(outside.problems[0]), J({ shipped, outside }));
+
+  const mixer = rd(path.join(tpl, 'Assets/Audio/Resources/StudioMasterMixer.mixer')) || '';
+  const mixerMeta = rd(path.join(tpl, 'Assets/Audio/Resources/StudioMasterMixer.mixer.meta')) || '';
   const bus = rd(path.join(dir, 'studio/audio/bus-targets.json')) || '';
+  const own = (await import(url(dir, 'harness/config-schemas/audio.mjs'))).default;
   const { checkGameConfig } = await import(url(dir, 'harness/game-config-check.mjs'));
-  const cfgOk = checkGameConfig({ config: { strict: true }, audio: { voiceBudget: 32 } }).errors.length === 0;
+  const known = { topKeys: own.keys };
+  const badAudio = [{ audio: 1 }, { audio: { voiceBudget: 0 } }, { audio: { captureDir: '../x' } }, { audio: { loud: true } }];
+  const cfgOk = checkGameConfig({ config: { strict: true }, audio: { voiceBudget: 32 } }, known).errors.length === 0
+    && own.validate({ audio: { voiceBudget: 32, captureDir: 'qa/mix' } }).length === 0
+    && badAudio.every((c) => own.validate(c).length === 1);
   const hasAll = (s, toks) => toks.every((t) => s.includes(t));
   ok('PR08B-02: StudioMasterMixer.mixer (+ .meta) ships 6 groups, exposed volume params, 4 snapshots, bus-targets.json, and game.json#audio',
     Boolean(mixer && mixerMeta && bus)
@@ -162,10 +177,45 @@ async function testC31AudioBugs({ dir, T, ok }) {
     J({ goodDuck, badDuck }));
 }
 
+async function testCaptureGate({ dir, T, ok }) {
+  const ag = await import(url(dir, 'harness/audio-gate.mjs'));
+  const aw = await import(url(dir, 'harness/audio-wav.mjs'));
+  const cap = await import(url(dir, 'harness/audio-capture.mjs'));
+  const root = path.join(T, 'gate');
+  const bus = path.join(root, 'studio/audio/bus-targets.json');
+  wf(bus, rd(path.join(dir, 'studio/audio/bus-targets.json')));
+  const wav = (n, db) => {
+    const s = sine(48000, 0.8, 440, db);
+    wf(path.join(root, ag.CAPTURE_DIR, `${n}.wav`), aw.writeWav({ sampleRate: 48000, channels: 2, frames: s.length, data: [s, s] }, { bits: 16 }));
+  };
+  const none = ag.checkFiles(root, []);
+  wav('default', -6); wav('duck', -12); wav('paused', -30);
+  const good = ag.checkFiles(root, []);
+  wav('duck', -7);
+  const flat = ag.checkFiles(root, []);
+  wf(bus, rd(bus).replace('"musicDropMinDb": 4.0', '"musicDropMinDb": 0.5'));
+  const eased = ag.checkFiles(root, []);
+  fs.rmSync(bus);
+  const noTargets = ag.checkFiles(root, []);
+  ok('PR08B-09: the audio gate judges the captured mix against bus-targets.json; no WAV is a stated skip, never a pass',
+    none.status === 'skipped' && none.captures.status === 'skipped' && /SKIP captured mix/.test(ag.audioGateText(none))
+    && good.ok && good.captures.status === 'pass' && !flat.ok && /attenuation/.test(ag.audioGateText(flat))
+    && eased.ok && !noTargets.ok && /bus-targets/.test(noTargets.captures.why),
+    J({ none: none.captures, good: good.captures, flat: flat.captures, eased: eased.captures, noTargets: noTargets.captures }));
+  const only = cap.verifySnapshotDucking({ defaultWav: path.join(root, ag.CAPTURE_DIR, 'default.wav') });
+  const lost = cap.verifySnapshotDucking({ defaultWav: path.join(root, 'no.wav'), duckWav: path.join(root, 'no2.wav') });
+  wf(path.join(root, 'junk.wav'), 'not a wav');
+  const junk = cap.verifySnapshotDucking({ defaultWav: path.join(root, 'junk.wav') });
+  ok('PR08B-10: an absent, missing or unreadable snapshot gives a null delta and a named problem, never NaN',
+    only.ok && only.duckDeltaDb === null && only.pausedDeltaDb === null && !lost.ok && lost.duckDeltaDb === null
+    && !junk.ok && /unreadable/.test(junk.problems[0]), J({ only, lost, junk }));
+}
+
 export async function verify({ dir, report, tmpRoot }) {
   const T = mk(path.join(tmpRoot, `pr08b-${process.pid}`));
   const ok = (name, cond, detail) => report(name, Boolean(cond), cond ? '' : String(detail).slice(0, 1200));
-  await testUnityAudioScaffold({ dir, ok });
+  await testUnityAudioScaffold({ dir, T, ok });
+  await testCaptureGate({ dir, T, ok });
   await testC31AudioBugs({ dir, T, ok });
 }
 
@@ -175,14 +225,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   let bad = 0; let total = 0;
   const report = (label, pass, detail = '') => {
     total += 1;
-    console.log(`[pr08b] ${pass ? 'PASS' : 'FAIL'} ${label}${pass ? '' : ` :: ${detail}`}`);
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${label}${pass ? '' : ` -> ${detail}`}`);
     if (!pass) bad += 1;
   };
   verify({ dir, report, tmpRoot })
     .catch((e) => { bad += 1; console.error(`[pr08b] ERROR ${e.stack || e}`); })
     .finally(() => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
-      console.log(`[pr08b] SUMMARY ${total - bad}/${total} PASS, ${bad}/${total} FAIL`);
+      console.log(`PR-08B verify summary: ${total - bad}/${total} PASS`);
       process.exit(bad ? 1 : 0);
     });
 }

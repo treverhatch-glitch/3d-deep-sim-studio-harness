@@ -23,7 +23,7 @@ import { sparseState } from './engine-worktree.mjs';
 import { copySize, lightState, totalLine } from './engine-light.mjs';
 import { ago, copySizes, laneCopiesSize } from './lane-disk.mjs';
 import { argAfterOf, bytesUnder, foldCase as fold, nameGlobRe as globRe, realOrResolved as real, isOff, slash as fwd } from './helpers.mjs';
-import { unregisterCopy } from './janitor-copies.mjs';
+import { claimHolder, copyChanges, isWarmKept, unregisterCopy, WARM_MARKER } from './janitor-copies.mjs';
 
 const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', windowsHide: true, timeout: 120000 });
 const say = (log, m) => { try { (log || (() => {}))(m); } catch {} };
@@ -103,18 +103,6 @@ export function boardStatus(task, { root = REPO_ROOT, events = null } = {}) {
   return (ev || []).some((e) => e?.type === 'task.dropped' && e.task === task) ? 'dropped' : null;
 }
 
-/** Who holds task:<id>'s claim now (a live lock file in <root>/.studio/locks), or null. Read only. */
-function claimHolder(task, root, now = Date.now()) {
-  const dir = path.join(root, '.studio', 'locks');
-  let names = [];
-  try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.lock')); } catch { return null; }
-  for (const n of names) {
-    const j = readJson(path.join(dir, n));
-    if (j?.key === `task:${task}` && (!j.expiresAt || Date.parse(j.expiresAt) > now)) return j.owner || 'someone';
-  }
-  return null;
-}
-
 /** The task's entry in the engine's train queue (.studio/train/<engine>-queue.json), or null. */
 function queuedFor(task, root, engine) {
   const q = readJson(path.join(root, '.studio', 'train', `${engine}-queue.json`));
@@ -135,9 +123,10 @@ export function removeLandedLane({ root = REPO_ROOT, engine = 'unity', task, log
   const v = laneRemoval({ ...f, landed });
   if (!v.safe) return keep(v.why);
   if (dryRun) return { removed: false, why: `${v.why}: would remove`, dir, would: true };
+  fs.rmSync(path.join(dir, WARM_MARKER), { force: true });
   const rm = git(f.repo, 'worktree', 'remove', dir);
   if (rm.status !== 0) return keep(`git refused to remove it: ${String(rm.stderr || rm.stdout).trim().split(/\r?\n/)[0].slice(0, 200)}`);
-  git(f.repo, 'worktree', 'prune'); try { unregisterCopy(root, dir); } catch {}
+  git(f.repo, 'worktree', 'prune'); try { unregisterCopy(root, dir); } catch (e) { process.stderr.write(`[engine-clean] ${fwd(dir)} stays in the copies register: ${e.message}\n`); }
   try { emitEvent({ type: 'engine.lane.removed', agent: 'engine-clean', task, msg: `${task}: its engine lane folder was removed (${v.why}, nothing unsaved): ${fwd(dir)}`.slice(0, 400), meta: { engine, folder: fwd(dir), target: f.target, status: f.status, onTarget: f.onTarget } }); } catch {}
   say(log, `removed ${fwd(dir)}`);
   return { removed: true, why: v.why, dir };
@@ -159,9 +148,8 @@ export function laneFacts({ root = REPO_ROOT, engine = 'unity', task, dir, event
   const onTarget = git(repo, 'merge-base', '--is-ancestor', sha, target).status === 0;
   const ahead = onTarget ? 0 : Number(git(repo, 'rev-list', '--count', `${target}..${sha}`).stdout.trim()) || 0;
   const merging = git(dir, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').status === 0;
-  const st = git(dir, 'status', '--porcelain');
-  if (st.status !== 0) return { error: 'git status failed there' };
-  const dirty = String(st.stdout || '').split(/\r?\n/).filter(Boolean);
+  const dirty = copyChanges(dir);
+  if (!dirty) return { error: 'git status failed there' };
   const branch = wt.branch ? wt.branch.replace(/^refs\/heads\//, '') : null;
   // The branch a new launch of the task would add the copy back on (as engineLaunch picks it).
   const taskBranch = String(readEngineTasks(root)[task]?.branch || `${engine}/${String(task).toLowerCase()}`).replace(/^refs\/heads\//, '');
@@ -169,7 +157,7 @@ export function laneFacts({ root = REPO_ROOT, engine = 'unity', task, dir, event
   // The queued commit counts only when the repo can read it: the train reads the lane by that sha.
   const queuedHead = q?.head && git(repo, 'cat-file', '-e', `${q.head}^{commit}`).status === 0 ? q.head : null;
   const branchTip = branch ? git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`).stdout.trim() : '';
-  return { repo, target, onTarget, atTip: sha === tip, ahead, merging, dirty, claimed: claimHolder(task, root, now), queued: Boolean(q), queuedHead, status: boardStatus(task, { root, events }), branch, taskBranch, onBranchTip: Boolean(branch) && branch === taskBranch && sha === branchTip, warm: fs.existsSync(path.join(dir, '.studio-warm-worktree')) };
+  return { repo, target, onTarget, atTip: sha === tip, ahead, merging, dirty, claimed: claimHolder(task, root, now), queued: Boolean(q), queuedHead, status: boardStatus(task, { root, events }), branch, taskBranch, onBranchTip: Boolean(branch) && branch === taskBranch && sha === branchTip, warm: isWarmKept({ root, dir, engine }) };
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
- * harness/bisect-budget.mjs — U-1219a (Owner Decision D8): bisect duration budget, auto-quarantine with 48 h TTL
- * and auto-lift on P0 fix task completion, sandbox-readable failure log excerpts, and Gate 2 background bisect routing.
+ * harness/bisect-budget.mjs — the time budget of a post-land bisect (engines.<x>.twoPhase.maxBlockingBisectMin) and the P0
+ * fix task, with its failure text on the board, that a bisect over budget opens. The quarantine that goes with the task
+ * is engine-quarantine.mjs quarantineBisectOverBudget; the train's step is two-phase-post.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,20 +39,16 @@ export function estimateBisectMin({ unitsCount = 0, medianStepMin = DEFAULT_MEDI
 }
 
 /**
- * Decide whether a post-land bisect fits within the blocking budget or must offload / quarantine-and-fix (D8).
- * Returns { overBudget, action: 'bisect'|'gate2_background'|'quarantine_and_fix', estimatedBisectMin, maxMin, steps }.
+ * Does a post-land bisect fit the blocking budget? Over it the red is quarantined with a fix task, unless a second gate is
+ * free: then the check does not keep the landing gate and the bisect runs all the same.
+ * { overBudget, action: 'bisect' | 'quarantine_and_fix', estimatedBisectMin, maxMin, steps }.
  */
 export function bisectBudgetDecision({ unitsCount = 0, cfg = {}, medianStepMin = null, secondGateFree = false, runs = [] } = {}) {
   const maxMin = maxBlockingBisectMinOf(cfg);
   const stepMin = medianStepMin !== null && Number(medianStepMin) > 0 ? Number(medianStepMin) : medianStepMinOf(cfg, runs);
   const est = estimateBisectMin({ unitsCount, medianStepMin: stepMin });
-  if (est.estimatedBisectMin <= maxMin) {
-    return { overBudget: false, action: 'bisect', ...est, maxMin };
-  }
-  if (secondGateFree) {
-    return { overBudget: true, action: 'gate2_background', ...est, maxMin };
-  }
-  return { overBudget: true, action: 'quarantine_and_fix', ...est, maxMin };
+  const overBudget = est.estimatedBisectMin > maxMin;
+  return { overBudget, action: overBudget && !secondGateFree ? 'quarantine_and_fix' : 'bisect', ...est, maxMin };
 }
 
 /** Build the sandbox-readable failure dossier text for a P0 bisect-over-budget fix task. */
@@ -74,19 +71,32 @@ function buildFixDossier({ engine, tests, messages, excerpt, from, tip, estimate
   return `${lines.join('\n')}\n`;
 }
 
-/** Append a P0 task to studio/NEXT.md directly when task.mjs is unavailable in a minimal fixture. */
-function fallbackAddP0Task(root, title) {
-  const nextFile = path.join(root, 'studio', 'NEXT.md');
-  fs.mkdirSync(path.dirname(nextFile), { recursive: true });
-  const text = fs.existsSync(nextFile) ? fs.readFileSync(nextFile, 'utf8') : '# Next\n\n';
-  const nums = [...text.matchAll(/\*\*T-(\d+)\*\*/g)].map((m) => Number(m[1]));
-  const id = `T-${(nums.length ? Math.max(...nums) : 0) + 1}`;
-  const line = `- [ ] **${id}** [P0] ${title}\n`;
-  fs.writeFileSync(nextFile, `${text.endsWith('\n') ? text : `${text}\n`}${line}`);
-  return id;
+/** Is the task open on the board? A board that cannot be read is no (engine-target-red.mjs taskOpen answers yes). */
+export function taskOnBoard(root, id) {
+  let text;
+  try { text = fs.readFileSync(path.join(root, 'studio', 'NEXT.md'), 'utf8'); } catch (e) {
+    process.stderr.write(`[bisect-budget] the board could not be read: ${e.message}\n`);
+    return false;
+  }
+  return text.split(/\r?\n/).some((l) => /^[-*]\s+\[[^xX]\]\s/.test(l) && l.includes(`**${id}**`));
 }
 
-/** Create the P0 fix task and write its sandbox-readable handoff dossier with full failure text and excerpts. */
+/** The board command's new task: { task } or { why }. Only the studio this module runs in has that command. */
+function addFixTask(root, engine, title) {
+  if (path.resolve(root) !== path.resolve(REPO_ROOT)) {
+    return { why: `${root} is not this harness's studio: no board command to file the fix task` };
+  }
+  const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), 'task.mjs');
+  const args = [cli, 'add', title, '--role', 'engine-porter', '--priority', 'P0', '--track', `engine:${engine}`,
+    '--agent', process.env.STUDIO_PRODUCER_NAME || 'producer'];
+  const r = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  const task = /"id":\s*"([A-Z]+-\d+)"/.exec(String(r.stdout || ''))?.[1];
+  const lines = String(r.error?.message || r.stderr || r.stdout || `exit ${r.status}`).trim().split('\n');
+  const said = lines.find((l) => /error/i.test(l)) || lines[0];
+  return task ? { task } : { why: `the fix task was not filed: ${said.slice(0, 200)}` };
+}
+
+/** Creates the P0 fix task and its handoff with the failure text and the log excerpt. { task, handoffFile } or { task: null, why }. */
 export function openBisectFixTask(root, opts = {}) {
   const { engine = 'unity', tests = [], failureMessages = [], logExcerpt = '', from = '', tip = '' } = opts;
   const { estimatedBisectMin = 0, maxMin = DEFAULT_MAX_BLOCKING_BISECT_MIN, train = '', createTask = null } = opts;
@@ -105,15 +115,9 @@ export function openBisectFixTask(root, opts = {}) {
     taskId = typeof r === 'string' ? r : (r?.id || r?.task || null);
   }
   if (!taskId) {
-    const taskCli = path.join(path.dirname(fileURLToPath(import.meta.url)), 'task.mjs');
-    const sameRepo = path.resolve(root) === path.resolve(REPO_ROOT);
-    if (sameRepo && fs.existsSync(taskCli) && fs.existsSync(path.join(root, 'studio', 'NEXT.md'))) {
-      const r = spawnSync(process.execPath, [
-        taskCli, 'add', title, '--role', 'engine-porter', '--priority', 'P0', '--track', `engine:${engine}`, '--agent', `${engine}-train`,
-      ], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 30000 });
-      taskId = /"id":\s*"([A-Z]+-\d+)"/.exec(String(r.stdout || ''))?.[1] || null;
-    }
-    if (!taskId) taskId = fallbackAddP0Task(root, title);
+    const r = addFixTask(root, engine, title);
+    if (!r.task) return { task: null, why: r.why };
+    taskId = r.task;
   }
   const handoffRel = path.posix.join('studio', 'handoffs', `${taskId}.md`);
   const handoffAbs = path.join(root, 'studio', 'handoffs', `${taskId}.md`);
@@ -127,9 +131,9 @@ export function openBisectFixTask(root, opts = {}) {
     emitEvent({
       type: `task.train.${engine}.bisect_over_budget`, agent: `${engine}-train`, to: 'producer', task: taskId, status: 'warn',
       track: `engine:${engine}`,
-      msg: `${taskId} (P0) opened and ${cleanTests.length} test(s) quarantined for ${BISECT_QUARANTINE_HOURS}h (${range})`.slice(0, 600),
+      msg: `${taskId} (P0) filed for ${cleanTests.length} red test(s): the bisect is over budget (${range})`.slice(0, 600),
       meta: { engine, task: taskId, tests: cleanTests.slice(0, 20), from, tip, estimatedBisectMin, maxMin, rule: BISECT_OVER_BUDGET_RULE },
     });
-  } catch { /* dossier and quarantine record stand */ }
+  } catch (e) { process.stderr.write(`[bisect-budget] no event for ${taskId}: ${e.message}\n`); }
   return { task: taskId, title, handoffFile: handoffRel, logFile: logExcerpt ? logRel : null, dossier };
 }

@@ -58,8 +58,8 @@ import { readBaseline, recordBaseline, setTrunk, trunkState, judgeRed } from './
 import { recordAlive } from './proc-identity.mjs';
 import { withFileLock, writeAtomic, readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { factsFor, splitFacts, recordGateRefusal } from './handback-facts.mjs';
-import { assetGateApplies, assetGateText, fileAssetHandoff } from './asset-gate.mjs';
-import { reviewsAtDone } from './asset-review.mjs'; import { fileGatesAtDone } from './done-gates.mjs';
+import { assetGateText, fileAssetHandoff } from './asset-gate.mjs';
+import { reviewsAtDone } from './asset-review.mjs'; import { gatesAtDone } from './done-gates.mjs';
 import { checkStamped, stampWrite, watchCommand } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { shrinkAtDone } from './ratchet.mjs';
@@ -837,7 +837,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     if (dirty.length) return { error: 'uncommitted', dirty, message: `Commit your work first: ${dirty.length} uncommitted file(s) in your copy (${dirty.slice(0, 3).map((l) => l.slice(3)).join(', ')}). Only committed work reaches the studio. Then run task done again.` };
   }
 
-  if (!force) { const ag = assetGateAtDone(target, { agent, checkOnly }) || fileGatesAtDone(target, agent, checkOnly); if (ag) return ag; }
+  { const ag = gatesAtDone(target, { agent, checkOnly, force, reason, asset: assetGateAtDone }); if (ag) return ag; }
 
   if (checkOnly) {
     const verifyNeeded = Boolean(check.checks?.some((c) => !c.ok && c.label === VERIFY_LABEL));
@@ -1093,18 +1093,16 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
 }
 
 /**
- * The asset gate at task done (harness/asset-gate.mjs, run as its own process: its round trip takes the machine:heavy
- * lock). Runs for a task on the asset track, or for any task when the game declares asset paths (studio/game.json
- * "assets"); a change with no asset file is a skip. --check runs every check but the round trip.
+ * The asset pipeline at task done (harness/pipelines/asset/core.mjs, run as its own process: its round trip takes the
+ * machine:heavy lock). Runs for every task; a change with no asset file is a skip. --check runs every check but the
+ * round trip.
  * null = nothing blocks; else task done's refusal.
  */
 function assetGateAtDone(target, { agent = null, checkOnly = false } = {}) {
-  const track = readRecentEvents(20000).filter((e) => e.type === 'task.added' && e.task === target.id).pop()?.meta?.track || null;
-  if (!assetGateApplies(track, REPO_ROOT)) return null;
   let files = null;
   try { if (inLaneCopy()) files = laneDiff()?.changed || null; } catch { /* git below */ }
   const base = files ? null : taskBase(target.id);
-  const args = [path.join(REPO_ROOT, 'harness', 'asset-gate.mjs'), '--json', '--task', target.id, ...(files ? ['--files', files.join(',')] : []), ...(base ? ['--base', base] : []), ...(checkOnly ? ['--no-round-trip'] : [])];
+  const args = [path.join(REPO_ROOT, 'harness', 'pipelines', 'asset', 'core.mjs'), '--json', '--task', target.id, ...(files ? ['--files', files.join(',')] : []), ...(base ? ['--base', base] : []), ...(checkOnly ? ['--no-round-trip'] : [])];
   const r = spawnSync(process.execPath, args, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, STUDIO_GATE_PRIORITY: 'landing' }, maxBuffer: 32 * 1024 * 1024 });
   let res = null;
   try { res = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch { /* reported below */ }

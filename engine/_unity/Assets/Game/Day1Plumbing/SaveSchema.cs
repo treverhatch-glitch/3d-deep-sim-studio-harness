@@ -53,7 +53,6 @@ namespace Studio.Game.Day1Plumbing
         {
             if (env == null) throw new ArgumentNullException(nameof(env));
             var state = SimCore.CreateInitialState(env.seed);
-            state.SchemaVersion = env.schemaVersion;
             state.RngState = env.rngState;
             state.Tick = env.tick;
             state.Paused = env.paused;

@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,14 +58,13 @@ await check('PR06-01 art/visual/scene/renderer task start fails closed before st
 
 await check('PR06-02 mock image-gen adapter generates deterministic 5-shot pack with full provenance', async () => {
   const { storyboardGenerate, STORYBOARD_SHOTS } = await imp('harness/storyboard.mjs');
-  const { DEFAULT_MODEL } = await imp('harness/image-gen-adapter.mjs');
   const rootA = path.join(TMP, 'det-a');
   const rootB = path.join(TMP, 'det-b');
   const rA = await storyboardGenerate({ root: rootA, round: 'round-1', provider: 'mock', seed: 42 });
   const rB = await storyboardGenerate({ root: rootB, round: 'round-1', provider: 'mock', seed: 42 });
   const fA = rA.manifest.frames;
   const fB = rB.manifest.frames;
-  const fieldsOk = fA.every((f) => f.provider === 'mock' && f.model === DEFAULT_MODEL
+  const fieldsOk = fA.every((f) => f.provider === 'mock' && f.model === 'mock-hash'
     && /^[0-9a-f]{64}$/.test(f.promptHash) && /^[0-9a-f]{64}$/.test(f.outputHash)
     && Number.isInteger(f.seed) && f.approvalStatus === 'pending' && fs.existsSync(path.join(rootA, f.file)));
   const sameHashes = fA.every((f, i) => f.promptHash === fB[i].promptHash && f.outputHash === fB[i].outputHash);
@@ -150,8 +150,94 @@ await check('PR06-04 visual-post and land-judge consume locked lookRubricId and 
   };
 });
 
+/** A temp studio with its own copy of the harness: startGate runs there as harness/agent.mjs calls it (an id, no root, no deps). */
+function studioCopy(name, { game, bible, added = {} }) {
+  const root = path.join(TMP, name);
+  for (const d of ['harness', 'scripts', 'qa']) fs.cpSync(path.join(REPO, d), path.join(root, d), { recursive: true });
+  fs.copyFileSync(path.join(REPO, 'package.json'), path.join(root, 'package.json'));
+  fs.mkdirSync(path.join(root, 'studio', 'bible'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.studio'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify(game));
+  if (bible) fs.writeFileSync(path.join(root, 'studio', 'bible', 'bible.json'), JSON.stringify(bible));
+  fs.writeFileSync(path.join(root, '.studio', 'events.jsonl'), Object.entries(added).map(([task, meta]) => `${JSON.stringify({
+    ts: new Date().toISOString(), type: 'task.added', task, meta })}\n`).join(''));
+  return root;
+}
+function gateIn(root, calls) {
+  const body = `import { startGate } from './harness/start-gate.mjs';
+    const calls = ${JSON.stringify(calls)};
+    console.log(JSON.stringify(calls.map((c) => startGate({ tool: 'claude', model: 'm', caller: 'launcher', byHand: true, pool: false,
+      overBudget: false, why: '', ...c }))));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', body], {
+    cwd: root, encoding: 'utf8', windowsHide: true, timeout: 60000,
+    env: { ...process.env, STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_DISK_MIN_FREE_GB: '0' },
+  });
+  if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).slice(-900));
+  return JSON.parse(r.stdout.trim().split('\n').at(-1));
+}
+
+await check('PR06-05 the real callers\' form (a task id, no root) holds an art task until the style lock, and lets a sim task go', async () => {
+  const root = studioCopy('callers', { game: { visual: { lookRubricId: null } }, added: { 'T-1': { type: 'change', tags: ['art'] }, 'T-2': { type: 'change', part: 'renderer' }, 'T-3': { type: 'change' } } });
+  const g = gateIn(root, ['T-1', 'T-2', 'T-3'].map((task) => ({ role: 'builder', task })));
+  const held = (x) => !x.allow && x.reasons.some((r) => /style_lock_missing/.test(r));
+  return { ok: held(g[0]) && held(g[1]) && g[2].allow, detail: JSON.stringify(g) };
+});
+
+const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@x.invalid', ...a], { cwd, encoding: 'utf8', windowsHide: true });
+await check('PR06-06 the lock keeps the other settings, never replaces an unreadable game.json, and in a lane copy writes a valid proposal', async () => {
+  const { storyboardGenerate, storyboardDecide, storyboardLock } = await imp('harness/storyboard.mjs');
+  const { parseProposal } = await imp('harness/config-proposal.mjs');
+  const main = path.join(TMP, 'main');
+  const file = path.join(main, 'studio', 'game.json');
+  fs.mkdirSync(path.join(main, 'studio'), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ engines: { unity: { cwd: '../x' } }, visual: { keep: 1 } }));
+  git(main, 'init', '-q', '-b', 'main'); git(main, 'add', '-A'); git(main, 'commit', '-qm', 'init');
+  const lane = path.join(main, '.lanes', 'claude-a');
+  git(main, 'worktree', 'add', '-q', '-b', 'lane', lane);
+  const ready = async (root) => { await storyboardGenerate({ root, seed: 5 }); storyboardDecide({ root, by: 'Dana' }); };
+  await ready(main); await ready(lane);
+  const before = fs.readFileSync(file, 'utf8');
+  const noTask = storyboardLock({ root: lane, by: 'Dana' });
+  const inLane = storyboardLock({ root: lane, by: 'Dana', task: 'T-4' });
+  const prop = parseProposal(fs.readFileSync(path.join(lane, 'studio-proposals', 'T-4.json'), 'utf8'));
+  const laneClean = fs.readFileSync(file, 'utf8') === before && fs.readFileSync(path.join(lane, 'studio', 'game.json'), 'utf8') === before;
+  const inMain = storyboardLock({ root: main, by: 'Dana' });
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, '{ torn');
+  const torn = storyboardLock({ root: main, by: 'Dana' });
+  return {
+    ok: !noTask.ok && inLane.proposed === true && prop.ok && prop.changes[0].set['visual.lookRubricId'] === inLane.lookRubricId && laneClean
+      && inMain.ok && cfg.visual.keep === 1 && cfg.engines.unity.cwd === '../x' && cfg.visual.lookRubricId === inMain.lookRubricId
+      && !torn.ok && fs.readFileSync(file, 'utf8') === '{ torn',
+    detail: JSON.stringify({ noTask, inLane, prop, laneClean, inMain: inMain.ok, cfg, torn }),
+  };
+});
+
+await check('PR06-07 a real provider is asset-target\'s own: its service, its daily cap and a spend line per frame (stand-in fetch, no network)', async () => {
+  const { createImageAdapter } = await imp('harness/image-gen-adapter.mjs');
+  const { encodePng } = await imp('harness/png.mjs');
+  const { readUsage } = await imp('harness/vertex.mjs');
+  const root = path.join(TMP, 'paid');
+  fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'studio', 'vault.json'), JSON.stringify({ target: { model: 'gemini-image-x', maxPerDay: 1 } }));
+  fs.writeFileSync(path.join(root, '.env'), 'VERTEX_API_KEY=stand-in-key-1\nVERTEX_PROJECT_ID=stand-in\n');
+  let calls = 0;
+  const png = encodePng({ width: 2, height: 2, rgba: Buffer.alloc(16, 9) }).toString('base64');
+  const fetchImpl = async () => { calls += 1; return { ok: true, status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: png, mimeType: 'image/png' } }] } }] }) }; };
+  const a = createImageAdapter({ provider: 'vertex', root, by: 'Dana', fetchImpl });
+  const one = await a.generateFrame({ shotId: 'x', prompt: 'p', outFile: path.join(root, 'out', 'x.png') });
+  const two = await a.generateFrame({ shotId: 'y', prompt: 'p', outFile: path.join(root, 'out', 'y.png') });
+  const unknown = await createImageAdapter({ provider: 'nope', root }).generateFrame({ prompt: 'p', outFile: path.join(root, 'out', 'z.png') });
+  const spend = readUsage({ root });
+  return {
+    ok: one.ok && one.model === 'gemini-image-x' && fs.existsSync(path.join(root, 'out', 'x.png')) && !two.ok && /maxPerDay/.test(two.why)
+      && calls === 1 && spend.length === 1 && spend[0].asset === 'storyboard' && !unknown.ok,
+    detail: JSON.stringify({ one, two, unknown, calls, spend }),
+  };
+});
+
 fs.rmSync(TMP, { recursive: true, force: true });
 let fail = 0;
-for (const r of results) { console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id}${r.detail ? ` — ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
-console.log(`\nPR-06 verify summary: ${results.length - fail}/${results.length} PASS, ${fail} FAIL`);
+for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id.replace(' ', ': ')}${r.detail ? ` -> ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
+console.log(`\nPR-06 verify summary: ${results.length - fail}/${results.length} PASS`);
 process.exit(fail ? 1 : 0);

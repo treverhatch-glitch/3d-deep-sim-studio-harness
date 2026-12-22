@@ -743,9 +743,9 @@ export async function runJanitor({ yes = false, lanes = false, by = '', permissi
   // Under the disk floor the engine lane copies that are provably safe go without --lanes (floorCopies).
   let floor = { picks: [], kept: [] };
   try { floor = await floorCopies({ root, env, statfs, yes, emit, ...(marginGb === undefined ? {} : { marginGb }) }); } catch {}
-  let enginePasses = null; let copies = null;
+  let enginePasses = null; let copies = null; const busy = runningTasks();
   if (yes) { try { enginePasses = await pruneEnginePasses({ root, emit, by: auto ? 'janitor' : by || 'janitor' }); } catch {} }
-  try { copies = reconcileCopies({ root, dryRun: !yes, runningTasks: runningTasks() }); } catch {}
+  try { copies = reconcileCopies({ root, dryRun: !yes, runningTasks: busy }); } catch (e) { console.error(`[janitor] ${e.message}`); }
   let pruned = null;
   if (auto && yes) { try { pruned = await pruneIdleLanes({ root, env, now, emit, by: 'janitor' }); } catch {} }
   // The janitor has time the status line has not: it writes the full size (lane copies and engine worktrees) to the cache.

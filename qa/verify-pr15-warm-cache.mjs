@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * qa/verify-pr15-warm-cache.mjs — Wave 4 PR-15 (UT-1 Steps 2, 4-7 winners: warm persistent worktree reuse,
- * Library/ subdir linking, -noUpm rejection, Step 5 noise flags omitted, STUDIO_UNITY_ONE_EDITOR off, rollback switches).
+ * no shared Library/, -noUpm rejection, Step 5 noise flags omitted, STUDIO_UNITY_ONE_EDITOR off, rollback switches).
  * Run: node qa/verify-pr15-warm-cache.mjs
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,43 +34,80 @@ await check('PR15-01 flag builder rejects -noUpm (INV-UT1.2) and never emits Ste
   };
 });
 
-await check('PR15-02 Library subdir link mode links PackageCache/ShaderCache without copying, rejects bare Library, never deletes source', async () => {
-  const { linkUnityLibrarySubdirs, safeRemoveWorktreeLinks } = await imp('harness/unity-warm-cache.mjs');
-  const src = path.join(TMP, 'src-proj');
-  const dst = path.join(TMP, 'dst-proj');
-  fs.mkdirSync(path.join(src, 'Library', 'PackageCache', 'pkg-a'), { recursive: true });
-  fs.mkdirSync(path.join(src, 'Library', 'ShaderCache'), { recursive: true });
-  fs.writeFileSync(path.join(src, 'Library', 'PackageCache', 'pkg-a', 'package.json'), '{"name":"pkg-a"}');
-  fs.writeFileSync(path.join(src, 'Library', 'ShaderCache', 'shader.bin'), 'abc');
-  fs.mkdirSync(dst, { recursive: true });
+const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@x.invalid', ...a], { cwd, encoding: 'utf8', windowsHide: true });
+/** A studio with an engine repo of two commits and one work copy at the first, with a warm Library/ (ignored by git). */
+function studio(name) {
+  const root = path.join(TMP, name);
+  const repo = path.join(TMP, `${name}-engine`);
+  fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ engines: { unity: { cwd: repo, target: 'main' } } }));
+  git(repo, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'Library/\nLibrary\n');
+  git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'one');
+  const dir = path.join(root, '.lanes', 'engine', 'T-5');
+  git(repo, 'worktree', 'add', '-q', '--detach', dir, 'main');
+  fs.writeFileSync(path.join(repo, 'b.txt'), 'two\n');
+  git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'two');
+  fs.mkdirSync(path.join(dir, 'Library'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Library', 'x.bin'), 'warm');
+  return { root, repo, dir, tip: git(repo, 'rev-parse', 'main').stdout.trim(), head: () => git(dir, 'rev-parse', 'HEAD').stdout.trim() };
+}
 
-  // Attempt linking bare writable Library root alongside valid subdirs
-  const r = linkUnityLibrarySubdirs({
-    sourceProject: src, targetProject: dst,
-    subdirs: ['Library', 'Library/PackageCache', 'Library/ShaderCache'],
-  });
-  const pkgLink = path.join(dst, 'Library', 'PackageCache');
-  const shdLink = path.join(dst, 'Library', 'ShaderCache');
-  const pkgIsLink = fs.lstatSync(pkgLink).isSymbolicLink();
-  const shdIsLink = fs.lstatSync(shdLink).isSymbolicLink();
-
-  // Existing non-empty folder must be skipped safely
-  const dst2 = path.join(TMP, 'dst-nonempty');
-  fs.mkdirSync(path.join(dst2, 'Library', 'ShaderCache'), { recursive: true });
-  fs.writeFileSync(path.join(dst2, 'Library', 'ShaderCache', 'local.bin'), 'keep');
-  const r2 = linkUnityLibrarySubdirs({ sourceProject: src, targetProject: dst2 });
-
-  // Unlinking target links must NEVER delete files in the shared source
-  const unlinked = safeRemoveWorktreeLinks(dst);
-  const srcIntact = fs.existsSync(path.join(src, 'Library', 'PackageCache', 'pkg-a', 'package.json'))
-    && fs.existsSync(path.join(src, 'Library', 'ShaderCache', 'shader.bin'));
+await check('PR15-02 no function shares a Library folder between copies; removing a copy never follows a link into the shared cache', async () => {
+  const m = await imp('harness/unity-warm-cache.mjs');
+  const { reconcileCopies } = await imp('harness/janitor-copies.mjs');
+  const s = studio('links');
+  const cache = path.join(TMP, 'shared-cache');
+  fs.mkdirSync(cache, { recursive: true });
+  fs.writeFileSync(path.join(cache, 'keep.bin'), 'k');
+  const stray = path.join(TMP, 'stray');
+  git(s.repo, 'worktree', 'add', '-q', '--detach', stray, 'main');
+  fs.mkdirSync(path.join(stray, 'Library'));
+  fs.symlinkSync(cache, path.join(stray, 'Library', 'PackageCache'), 'junction');
+  const r = reconcileCopies({ root: s.root, alive: () => false });
   return {
-    ok: r.linked.length === 2 && r.copied.length === 0
-      && r.skipped.some((s) => s.path === 'Library')
-      && pkgIsLink && shdIsLink
-      && r2.skipped.some((s) => s.path === 'Library/ShaderCache' && /non-empty/.test(s.why))
-      && unlinked.length === 2 && !fs.existsSync(pkgLink) && srcIntact,
-    detail: JSON.stringify({ r, pkgIsLink, shdIsLink, r2, unlinked, srcIntact }),
+    ok: !Object.keys(m).some((k) => /link/i.test(k)) && !fs.existsSync(stray) && fs.existsSync(path.join(cache, 'keep.bin')),
+    detail: JSON.stringify({ names: Object.keys(m), r }),
+  };
+});
+
+await check('PR15-05 a warm copy moves to another commit only when it is clean and nobody holds it, and a git failure is said', async () => {
+  const { prepareWarmWorktree: prep } = await imp('harness/unity-warm-cache.mjs');
+  const s = studio('move');
+  const go = (o = {}) => prep({ root: s.root, dir: s.dir, targetRef: s.tip, ...o });
+  const first = s.head();
+  fs.writeFileSync(path.join(s.dir, 'unsaved.txt'), 'x');
+  const dirty = go();
+  fs.rmSync(path.join(s.dir, 'unsaved.txt'));
+  const locks = path.join(s.root, '.studio', 'locks');
+  fs.mkdirSync(locks, { recursive: true });
+  fs.writeFileSync(path.join(locks, 'task_T-5.lock'), JSON.stringify({ key: 'task:T-5', owner: 'claude-a' }));
+  const claimed = go();
+  fs.rmSync(path.join(locks, 'task_T-5.lock'));
+  const noRoot = go({ root: null });
+  const badRef = go({ targetRef: 'no-such-ref' });
+  const still = s.head() === first;
+  const ok = go();
+  return {
+    ok: !dirty.ok && !claimed.ok && /claude-a/.test(claimed.why) && !noRoot.ok && !badRef.ok && still && ok.reused === true && s.head() === s.tip
+      && fs.existsSync(path.join(s.dir, 'Library', 'x.bin')) && go().ok,
+    detail: JSON.stringify({ dirty, claimed, noRoot, badRef, still, ok }),
+  };
+});
+
+await check('PR15-06 the lane rules ask the same limits: maxWarmWorktrees 0 lets a landed warm lane go', async () => {
+  const { laneFacts, laneRemoval } = await imp('harness/engine-clean.mjs');
+  const { markWarmWorktree } = await imp('harness/unity-warm-cache.mjs');
+  const s = studio('limits');
+  markWarmWorktree(s.dir, { root: s.root });
+  const ask = () => laneFacts({ root: s.root, engine: 'unity', task: 'T-5', dir: s.dir, events: [] });
+  const on = ask();
+  fs.writeFileSync(path.join(s.root, 'studio', 'game.json'), JSON.stringify({ engines: { unity: { cwd: s.repo, target: 'main', trim: { maxWarmWorktrees: 0 } } } }));
+  const off = ask();
+  return {
+    ok: on.warm === true && !on.dirty.length && !laneRemoval({ ...on, landed: true }).safe && off.warm === false && laneRemoval({ ...off, landed: true }).safe,
+    detail: JSON.stringify({ on, off }),
   };
 });
 
@@ -98,7 +136,7 @@ await check('PR15-04 STUDIO_UNITY_ONE_EDITOR stays off by default, unity-mcp dis
   fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
   const def = unityTrimConfig(root);
   fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({
-    engines: { unity: { trim: { warmWorktree: false, enterPlayModeFast: false, linkLibrarySubdirs: false } } },
+    engines: { unity: { trim: { warmWorktree: false, enterPlayModeFast: false } } },
   }));
   const off = unityTrimConfig(root);
   const plugins = JSON.parse(fs.readFileSync(path.join(REPO, 'studio', 'plugins.json'), 'utf8')).plugins || [];
@@ -106,8 +144,8 @@ await check('PR15-04 STUDIO_UNITY_ONE_EDITOR stays off by default, unity-mcp dis
   const unitySrc = fs.readFileSync(path.join(REPO, 'harness', 'unity.mjs'), 'utf8');
   const oneEditorOptInOnly = /const oneEditor = isOn\(env\.STUDIO_UNITY_ONE_EDITOR\)/.test(unitySrc);
   return {
-    ok: def.warmWorktree === true && def.linkLibrarySubdirs.length === 2 && def.oneEditorDefault === false
-      && off.warmWorktree === false && off.enterPlayModeFast === false && off.linkLibrarySubdirs.length === 0
+    ok: def.warmWorktree === true
+      && off.warmWorktree === false && off.enterPlayModeFast === false
       && mcp?.enabled === false && oneEditorOptInOnly,
     detail: JSON.stringify({ def, off, mcpEnabled: mcp?.enabled, oneEditorOptInOnly }),
   };
@@ -115,6 +153,6 @@ await check('PR15-04 STUDIO_UNITY_ONE_EDITOR stays off by default, unity-mcp dis
 
 fs.rmSync(TMP, { recursive: true, force: true });
 let fail = 0;
-for (const r of results) { console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id}${r.detail ? ` — ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
-console.log(`\nPR-15 verify summary: ${results.length - fail}/${results.length} PASS, ${fail} FAIL`);
+for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id.replace(' ', ': ')}${r.detail ? ` -> ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
+console.log(`\nPR-15 verify summary: ${results.length - fail}/${results.length} PASS`);
 process.exit(fail ? 1 : 0);

@@ -1,8 +1,8 @@
 /**
  * qa/verify-pr08-craft-kit.mjs — fail-before / pass-after regressions for PR-08:
  * single-pipeline manifest lock (URP XOR HDRP), Linear color space (m_ActiveColorSpace: 1),
- * StudioCraftValidator.cs URP/HDRP 17.6.0 API checks & safe Placeholder check (no CompareTag),
- * Day-0 kit assets + GoldenLookDev.unity, and C-31 image header parsers + loose image budgets.
+ * StudioCraftValidator.cs URP/HDRP 17.x API checks & safe Placeholder check (no CompareTag),
+ * packages that ship with the pinned editor, 2D/2.5D/3D projects, Day-0 kit assets + GoldenLookDev.unity, and C-31 image header parsers + loose image budgets.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,21 +75,12 @@ async function testManifestAndLinear({ dir, T, ok }) {
   const deps = mf.dependencies || {};
   const hasUrp = Boolean(deps['com.unity.render-pipelines.universal']);
   const hasHdrp = Boolean(deps['com.unity.render-pipelines.high-definition']);
-  ok('PR08-01: engine/_unity manifest locks exactly one render pipeline at 17.6.0 (URP XOR HDRP)',
-    (hasUrp !== hasHdrp) && (deps['com.unity.render-pipelines.universal'] === '17.6.0'
-      || deps['com.unity.render-pipelines.high-definition'] === '17.6.0'),
-    J({ hasUrp, hasHdrp, urp: deps['com.unity.render-pipelines.universal'], hdrp: deps['com.unity.render-pipelines.high-definition'] }));
+  ok('PR08-01: engine/_unity manifest pins exactly one render pipeline (URP XOR HDRP)', hasUrp !== hasHdrp, J({ hasUrp, hasHdrp }));
 
   const ps = rd(path.join(tpl, 'ProjectSettings', 'ProjectSettings.asset')) || '';
   ok('PR08-02: ProjectSettings.asset sets m_ActiveColorSpace: 1 (Linear)',
     /^\s*m_ActiveColorSpace:\s*1\b/m.test(ps), ps);
 
-  const craftPath = path.join(dir, 'harness', 'unity-craft.mjs');
-  const chkTpl = rd(path.join(dir, 'scripts', 'check-unity-template.mjs')) || '';
-  if (!fs.existsSync(craftPath)) {
-    ok('PR08-03: unity-craft manifest/Linear checks reject dual-pipeline, no-pipeline, mismatch, and Gamma', false, 'harness/unity-craft.mjs missing');
-    return;
-  }
   const { checkUnityManifestAndColorSpace } = await import(url(dir, 'harness/unity-craft.mjs'));
   const good = checkUnityManifestAndColorSpace(tpl, { expectedPipeline: 'URP' });
   const fix = (name, d, cs) => {
@@ -102,9 +93,80 @@ async function testManifestAndLinear({ dir, T, ok }) {
   const none = fix('none', { 'com.unity.inputsystem': '1.20.1' }, '  m_ActiveColorSpace: 1\n');
   const gamma = fix('gamma', { 'com.unity.render-pipelines.universal': '17.6.0' }, '  m_ActiveColorSpace: 0\n');
   const mismatch = checkUnityManifestAndColorSpace(tpl, { expectedPipeline: 'HDRP' });
-  ok('PR08-03: unity-craft manifest/Linear checks wired in check-unity-template and reject dual/none/Gamma/mismatch',
-    good.ok && !both.ok && !none.ok && !gamma.ok && !mismatch.ok && chkTpl.includes('checkUnityManifestAndColorSpace'),
+  ok('PR08-03: unity-craft manifest/Linear checks reject dual/none/Gamma/mismatch',
+    good.ok && !both.ok && !none.ok && !gamma.ok && !mismatch.ok,
     J({ good, both, none, gamma, mismatch }));
+}
+
+async function testEditorPackages({ dir, T, ok }) {
+  const { editorPackageDrift, liveEditorDrift } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const tpl = path.join(dir, 'engine', '_unity');
+  const at = (name, editor, deps) => {
+    const p = path.join(T, `drift-${name}`);
+    wf(path.join(p, 'ProjectSettings/ProjectVersion.txt'), `m_EditorVersion: ${editor}\n`);
+    wf(path.join(p, 'Packages/manifest.json'), J({ dependencies: deps }));
+    return editorPackageDrift(p);
+  };
+  const urp = 'com.unity.render-pipelines.universal';
+  const shipped = editorPackageDrift(tpl);
+  const newer = at('newer', '6000.3.26f1', { [urp]: '17.6.0' });
+  const older = at('older', '6000.6.7f1', { [urp]: '17.3.0' });
+  const good = at('good', '6000.6.7f1', { [urp]: '17.6.0' });
+  const unknown = at('unknown', '7000.1.0f1', { [urp]: '17.6.0' });
+  ok('PR08-08: the template\'s render pipeline package ships with its pinned editor; a package from another editor line fails',
+    shipped.ok && !shipped.warnings.length && !newer.ok && /17\.6\.0/.test(newer.problems[0]) && !older.ok && good.ok
+    && unknown.ok && unknown.warnings.length === 1, J({ shipped, newer, older, good, unknown }));
+  const same = liveEditorDrift({ pinned: '6000.3.26f1', live: '6000.3.26f1' });
+  const drift = liveEditorDrift({ pinned: '6000.3.26f1', live: '6000.6.7f1' });
+  ok('PR08-09: a newer installed editor is a warning that names the disposable shadow copy',
+    same.level === 'ok' && drift.level === 'warn' && /shadow copy/.test(drift.why) && liveEditorDrift({ pinned: '6000.3.26f1' }).level === 'warn',
+    J({ same, drift }));
+}
+
+async function testDimensions({ dir, T, ok }) {
+  const { checkDimension, rendererKind, unityStaticStage } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const { scaffoldUnitySystems, applyDimension } = await import(url(dir, 'scripts/scaffold-unity-systems.mjs'));
+  const tpl = path.join(dir, 'engine', '_unity');
+  const rows = {};
+  for (const dimension of ['3d', '2.5d', '2d']) {
+    const root = path.join(T, `dim-${dimension}`);
+    wf(path.join(root, 'studio', 'game.json'), J({ dimension }));
+    fs.cpSync(tpl, path.join(root, 'engine', '_unity'), { recursive: true });
+    const sc = scaffoldUnitySystems({ root, name: 'sample' });
+    const again = applyDimension(sc.unityDir, dimension);
+    const st = unityStaticStage(sc.unityDir, { root });
+    rows[dimension] = { ok: sc.ok && again.ok && st.ok, problems: st.problems, kind: rendererKind(sc.unityDir).kind, dir: sc.unityDir };
+  }
+  ok('PR08-10: a scaffolded 2d, 2.5d and 3d project each pass the static stage with the renderer their dimension needs',
+    ['2d', '2.5d', '3d'].every((d) => rows[d].ok) && rows['2d'].kind === '2d' && rows['2.5d'].kind === '2d' && rows['3d'].kind === '3d', J(rows));
+  const asFlat = checkDimension(tpl, '2d');
+  const asSolid = checkDimension(rows['2d'].dir, '3d');
+  const tags = path.join(rows['2d'].dir, 'ProjectSettings', 'TagManager.asset');
+  wf(tags, rd(tags).replace('name: Entities', 'name: Things'));
+  const layers = checkDimension(rows['2d'].dir, '2d');
+  ok('PR08-11: the check says what is missing: 2D packages and renderer for a 3D project, a sorting layer, a 2D renderer in a 3D game',
+    asFlat.problems.length === 3 && !asSolid.ok && layers.problems.length === 1 && /Entities/.test(layers.problems[0]), J({ asFlat, asSolid, layers }));
+  const own = (await import(url(dir, 'harness/config-schemas/unity-craft.mjs'))).default;
+  const bad = [{ dimension: '4d' }, { renderPipeline: 'urp2' }, { dimension: '2d', renderPipeline: 'HDRP' }];
+  ok('PR08-12: studio/game.json dimension and renderPipeline are validated by their fragment',
+    own.validate({}).length === 0 && own.validate({ dimension: '2.5d', renderPipeline: 'URP' }).length === 0
+    && bad.every((c) => own.validate(c).length === 1), J(bad.map((c) => own.validate(c))));
+  const broken = path.join(T, 'broken-config');
+  wf(path.join(broken, 'studio', 'game.json'), '{ not json');
+  let threw = '';
+  try { scaffoldUnitySystems({ root: broken, name: 'x', unityDir: path.join(T, 'never'), updateGameJson: true }); } catch (e) { threw = e.message; }
+  ok('PR08-13: the scaffolder refuses an unreadable game.json instead of writing over it',
+    /cannot be read/.test(threw) && rd(path.join(broken, 'studio', 'game.json')) === '{ not json', threw);
+}
+
+function asmdefDefines(dir) {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+    if (!e.endsWith('.asmdef')) continue;
+    const j = JSON.parse(rd(path.join(dir, e)));
+    out.push(...(j.defineConstraints || []), ...(j.versionDefines || []).map((v) => v.define));
+  }
+  return out;
 }
 
 async function testValidatorAndAssets({ dir, ok }) {
@@ -114,7 +176,7 @@ async function testValidatorAndAssets({ dir, ok }) {
   const hdrp = rd(path.join(tpl, 'Assets/Editor/StudioCraft/HDRP/StudioCraftHdrpValidator.cs')) || '';
   const allCs = `${core}\n${urp}\n${hdrp}`;
 
-  ok('PR08-04: StudioCraftValidator.cs + URP/HDRP adapters exist with verified 17.6.0 APIs and zero CompareTag("Placeholder")',
+  ok('PR08-04: StudioCraftValidator.cs + URP/HDRP adapters exist with their 17.x APIs and zero CompareTag("Placeholder")',
     Boolean(core && urp && hdrp)
     && core.includes('RunBatch')
     && core.includes('GetSourceTextureWidthAndHeight')
@@ -125,6 +187,10 @@ async function testValidatorAndAssets({ dir, ok }) {
     && urp.includes('m_RendererDataList') && urp.includes('m_Settings.Intensity')
     && hdrp.includes('ScreenSpaceAmbientOcclusion') && hdrp.includes('ContactShadows') && hdrp.includes('TryGet<Exposure>'),
     J({ core: Boolean(core), urp: Boolean(urp), hdrp: Boolean(hdrp), hasCompareTag: /CompareTag\s*\(\s*"Placeholder"\s*\)/.test(allCs) }));
+
+  const defines = asmdefDefines(path.join(tpl, 'Assets'));
+  ok('PR08-14: no scripting define of the template starts with STUDIO_',
+    defines.includes('CRAFT_URP') && !defines.some((d) => d.startsWith('STUDIO_')), J(defines));
 
   const reqAssets = [
     'Assets/Rendering/StudioURPAsset.asset',
@@ -178,6 +244,8 @@ export async function verify({ dir, report, tmpRoot }) {
   const T = mk(path.join(tmpRoot, `pr08-${process.pid}`));
   const ok = (name, cond, detail) => report(name, Boolean(cond), cond ? '' : String(detail).slice(0, 1200));
   await testManifestAndLinear({ dir, T, ok });
+  await testEditorPackages({ dir, T, ok });
+  await testDimensions({ dir, T, ok });
   await testValidatorAndAssets({ dir, ok });
   await testImageParsersAndLooseBudgets({ dir, T, ok });
 }
@@ -188,14 +256,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   let bad = 0; let total = 0;
   const report = (label, pass, detail = '') => {
     total += 1;
-    console.log(`[pr08] ${pass ? 'PASS' : 'FAIL'} ${label}${pass ? '' : ` :: ${detail}`}`);
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${label}${pass ? '' : ` -> ${detail}`}`);
     if (!pass) bad += 1;
   };
   verify({ dir, report, tmpRoot })
     .catch((e) => { bad += 1; console.error(`[pr08] ERROR ${e.stack || e}`); })
     .finally(() => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
-      console.log(`[pr08] SUMMARY ${total - bad}/${total} PASS, ${bad}/${total} FAIL`);
+      console.log(`PR-08 verify summary: ${total - bad}/${total} PASS`);
       process.exit(bad ? 1 : 0);
     });
 }

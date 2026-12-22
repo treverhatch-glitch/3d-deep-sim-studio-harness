@@ -14,7 +14,8 @@ import { notePoolTierStart } from './task-tier.mjs';
 import { classifyRedRulesPart, redListsOf, noteRedVerdict } from './rules-red-verdict.mjs';
 import { cancelFactFromEnv } from './train-cancel-note.mjs';
 import { failingTests } from './test-names.mjs';
-import { judged as qJudged, namesInForce } from './engine-quarantine.mjs';
+import { activeQuarantine, namesInForce } from './engine-quarantine.mjs';
+import { judgeRun } from './red-verdict.mjs';
 import { mainRoot } from './worktree.mjs';
 import { readJson } from './fsafe.mjs';
 
@@ -41,40 +42,57 @@ export async function statsTickOrThrow(root, now, deps = {}) {
 
 /**
  * The verdict today's check gives a red: the classifier's known-red or flaky only where the check lets the red pass
- * here (every failing test quarantined and engines.<x>.quarantineTrustNames on); otherwise stop (the red is narrowed
- * and judged), with the classifier's reason kept. qn: the engine's quarantined names in force.
+ * (passes: red-verdict.mjs judgeRun); otherwise stop (the red is narrowed and judged), with the classifier's reason kept.
  */
-export function effectiveVerdict(c, { qn = [], failures = [], trust = false } = {}) {
-  const passes = Boolean(trust) && qn.length > 0 && failures.length > 0 && qJudged(failures, qn).only;
+export function effectiveVerdict(c, { passes = false } = {}) {
   if (passes || c.verdict === 'stop') return c;
   return { ...c, verdict: 'stop', reason: `${c.reason}_not_passed`,
-    why: `${c.why}, but the check still narrows this red (it lets only a red on quarantined tests pass, with quarantineTrustNames)` };
+    why: `${c.why}, but the check still narrows this red (it lets only a red on quarantined tests pass, when they are all its failures)` };
 }
 
+/** The quarantined names a rules run is judged with: the studio's list in force and the train's own (its STUDIO_QUARANTINE). */
+const judgedNames = (o, qn) => {
+  const own = String((o.env || process.env).STUDIO_QUARANTINE || '').split(';').map((x) => x.trim());
+  const live = o.cfg ? activeQuarantine(o.root || mainRoot(), o.engine || 'unity').map((e) => e.test) : [];
+  return [...new Set([...qn, ...live, ...(o.cfg ? own : [])])].filter(Boolean);
+};
+
 /**
- * The rules gate's run with a verdict on each red part: one line and one rules_red_verdict per part filter per gate.
- * Runs on the target itself (sha === o.tip) are the target's red, not a lane's: no verdict. run: the gate's runner.
+ * The rules gate's run with a verdict on each red part (red-verdict.mjs judgeRun): red only on quarantined tests, and
+ * those are all its failures: it passes; red on others too: the quarantined names are left out. One line, one record
+ * and one rules_red_verdict per part filter per gate; none for a run on the target itself (sha === o.tip), whose red is
+ * the target's, not a lane's. run: the gate's runner.
  */
 export function verdictRun(o, qn, run) {
   const seen = new Set();
   const engine = o.engine || 'unity';
+  const root = o.root || process.cwd();
+  const train = String(o.id || '');
   return (a) => {
     const r = run(a);
-    if (r?.status !== 'red' || (o.tip && a?.sha === o.tip)) return r;
+    if (r?.status !== 'red') return r;
     const part = String(r.part?.filter || a?.sel?.filter || 'whole');
-    if (seen.has(part)) return r;
-    seen.add(part);
+    const quiet = Boolean(o.tip && a?.sha === o.tip) || seen.has(part);
     try {
-      const lists = redListsOf(o.root || process.cwd(), engine);
       const failures = Array.isArray(r.failures) ? r.failures : [];
-      const c = classifyRedRulesPart({ failingTests: failures, knownRedSet: lists.knownRed, flakySet: [...lists.flaky, ...qn] });
-      const v = effectiveVerdict(c, { qn, failures, trust: o.cfg?.quarantineTrustNames });
-      const deps = { log: o.log || say, ...(o.signal ? { signal: o.signal } : {}) };
-      noteRedVerdict({ engine, train: String(o.id || ''), part, result: v }, deps);
+      const names = judgedNames(o, qn);
+      const v = judgeRun({ root, engine, train, stage: `rules-${part}`, failures, names, quiet,
+        text: r.tail, cfg: o.cfg || {} });
+      if (!quiet) {
+        seen.add(part);
+        const lists = redListsOf(root, engine);
+        const flakySet = [...lists.flaky, ...names];
+        const c = classifyRedRulesPart({ failingTests: failures, knownRedSet: lists.knownRed, flakySet });
+        const deps = { log: o.log || say, ...(o.signal ? { signal: o.signal } : {}) };
+        noteRedVerdict({ engine, train, part, result: effectiveVerdict(c, { passes: v.pass }) }, deps);
+      }
+      if (v.pass) return { ...r, status: 'pass', quarantinedOnly: true, failures: [], why: v.why };
+      const out = new Set(v.quarantined.map((q) => q.test));
+      return out.size && !v.quarantinedOnly ? { ...r, failures: failures.filter((n) => !out.has(n)) } : r;
     } catch (err) {
       (o.log || say)(`[engine-rules] ${engine}: no verdict for the red part ${part} (${err.message})`);
+      return r;
     }
-    return r;
   };
 }
 

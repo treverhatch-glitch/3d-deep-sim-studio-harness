@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { phaseExitGaps } from './verdict.mjs';
 import { flagValueOf, nowIso as now, positionalOf, relPosix } from './helpers.mjs';
-import { runInterviewCli, validateBibleV2 } from './kickoff-interview.mjs';
+import { bibleV2Problems } from './bible-v2.mjs';
+import { runInterviewCli } from './kickoff-interview.mjs';
 
 export const BIBLE_DIR = path.join(REPO_ROOT, 'studio', 'bible');
 export const BIBLE_FILE = path.join(BIBLE_DIR, 'bible.json');
@@ -250,7 +251,9 @@ export function setLayer(b, id, { answer, phase = null, why = '', by = 'intake' 
 }
 
 /** What the Bible still needs before a person can sign it, and soft warnings. */
-export function checkBible(b) {
+/** The Bible's one schema: { ok, missing, warnings }. requireV2 (the start gate) refuses version 1; requireSigned: a person signed. */
+export function checkBible(b, { requireV2 = false, requireSigned = false } = {}) {
+  if (!b || typeof b !== 'object') return { ok: false, missing: ['bible.json missing'], warnings: [], kept: [], crossed: [] };
   const missing = [];
   const warnings = [];
   const a = b.answers || {};
@@ -269,7 +272,8 @@ export function checkBible(b) {
   const explore = LAYERS.filter((l) => b.layers?.[l.id]?.answer === 'explore');
   if (explore.length) warnings.push(`${explore.length} layer(s) marked explore: R&D prototypes them, then they become yes or no (${explore.map((l) => l.id).join(', ')})`);
   if (budget && explore.length > budget) warnings.push(`${explore.length} explore layers is a lot for this play length; decide yes or no for most now (npm run bible -- layer <id> yes|no) so R&D can focus.`);
-  if (Number(b.version) === 2) missing.push(...validateBibleV2(b).missing);
+  if (Number(b.version) === 2) missing.push(...bibleV2Problems(b, { requireSigned }));
+  else if (requireV2) missing.push('bible.json version must be 2');
   return { ok: missing.length === 0, missing, warnings, kept: kept.map((l) => l.id), crossed: LAYERS.filter((l) => b.layers?.[l.id]?.answer === 'no').map((l) => l.id) };
 }
 

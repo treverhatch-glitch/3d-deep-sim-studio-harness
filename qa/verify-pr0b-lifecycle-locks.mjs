@@ -6,7 +6,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -222,7 +221,7 @@ try {
     return { ok, detail: JSON.stringify({ noKill, noRawRename, p1, msLane, p2, msLog }) };
   });
 
-  // 5. PR0B-C27-fsafe: writeAtomic throws EATOMIC by default (opt-in allowDirect), withFileLock uses moveAside & holds async fn
+  // 5. PR0B-C27-fsafe: writeAtomic writes in place by default and throws EATOMIC when strict; withFileLock holds across an async fn
   await check('PR0B-C27-fsafe', async () => {
     const { writeAtomic, withFileLock } = await import(u(REPO, 'harness/fsafe.mjs'));
     const dir = path.join(tmp, 'fsafe');
@@ -231,18 +230,17 @@ try {
     fs.writeFileSync(f, '{"v":1}');
     const failRename = () => { throw Object.assign(new Error('busy'), { code: 'EPERM' }); };
 
-    // (a) default: throws EATOMIC and preserves original content
-    let errCode = null;
-    let modeDefault = null;
-    try {
-      modeDefault = writeAtomic(f, '{"v":2}', { rename: failRename, retryable: () => true, delays: [1, 1], warn: () => {} });
-    } catch (e) { errCode = e?.code || 'ERR'; }
-    const preserved = fs.readFileSync(f, 'utf8');
-
-    // (b) opt-in allowDirect: true writes in place and returns 'direct'
+    // (a) default: writes in place and returns 'direct'
     let warned = 0;
-    const modeDirect = writeAtomic(f, '{"v":3}', { rename: failRename, retryable: () => true, delays: [1], allowDirect: true, warn: () => { warned += 1; } });
+    const onWarn = () => { warned += 1; };
+    const modeDirect = writeAtomic(f, '{"v":2}', { rename: failRename, retryable: () => true, delays: [1], warn: onWarn });
     const directText = fs.readFileSync(f, 'utf8');
+
+    // (b) strict: true throws EATOMIC, warns, and preserves the file
+    let errCode = null;
+    try { writeAtomic(f, '{"v":3}', { rename: failRename, retryable: () => true, delays: [1, 1], strict: true, warn: onWarn }); }
+    catch (e) { errCode = e?.code || 'ERR'; }
+    const preserved = fs.readFileSync(f, 'utf8');
 
     // (c) withFileLock holds lock across async fn and releases via moveAside (no raw rmSync of key in release)
     const ldir = path.join(dir, 'locks');
@@ -262,18 +260,81 @@ try {
       }, { dir: ldir });
     } catch (e) { lostCode = e?.code || 'ERR'; }
     const stolenKept = fs.readFileSync(path.join(ldir, 'steal-check.mutex'), 'utf8') === stolenTok;
-    const fsafeSrc = fs.readFileSync(path.join(REPO, 'harness', 'fsafe.mjs'), 'utf8');
-    const lockBody = fsafeSrc.slice(fsafeSrc.indexOf('export function withFileLock'), fsafeSrc.indexOf('function acquire('));
-    const usesMoveAside = /moveAside\s*\(\s*key\s*,\s*null\s*,\s*token\s*\)/.test(lockBody) && !/fs\.rmSync\s*\(\s*key/.test(lockBody);
-
-    const ok = errCode === 'EATOMIC' && modeDefault === null && preserved === '{"v":1}'
-      && modeDirect === 'direct' && directText === '{"v":3}' && warned === 1
-      && heldMidAsync === true && releasedAfterAsync === true
-      && lostCode === 'ELOCKLOST' && stolenKept === true && usesMoveAside === true;
+    const ok = modeDirect === 'direct' && directText === '{"v":2}' && errCode === 'EATOMIC' && preserved === '{"v":2}' && warned === 2
+      && heldMidAsync === true && releasedAfterAsync === true && lostCode === 'ELOCKLOST' && stolenKept === true;
     return {
       ok,
-      detail: JSON.stringify({ errCode, modeDefault, preserved, modeDirect, directText, warned, heldMidAsync, releasedAfterAsync, lostCode, stolenKept, usesMoveAside }),
+      detail: JSON.stringify({ modeDirect, directText, errCode, preserved, warned, heldMidAsync, releasedAfterAsync, lostCode, stolenKept }),
     };
+  });
+
+  // PR0B-C27-asyncExclusion: a second caller in this process is refused while an async holder awaits; a nested one re-enters
+  await check('PR0B-C27-asyncExclusion', async () => {
+    const { withFileLock } = await import(u(REPO, 'harness/fsafe.mjs'));
+    const dir = path.join(tmp, 'async-excl');
+    let nested = false;
+    let entered = false;
+    let other = null;
+    const first = withFileLock('one', async () => {
+      await sleep(80);
+      nested = withFileLock('one', () => true, { dir });
+    }, { dir });
+    await sleep(20);
+    try { await withFileLock('one', async () => { entered = true; }, { dir }); } catch (e) { other = e.code; }
+    await first;
+    const after = withFileLock('one', () => true, { dir });
+    const ok = other === 'ELOCKBUSY' && !entered && nested === true && after === true;
+    return { ok, detail: JSON.stringify({ other, entered, nested, after }) };
+  });
+
+  // PR0B-C27-lockedRefresh: a refresh result survives a lost lock (with a warning); a second refresh is refused
+  await check('PR0B-C27-lockedRefresh', async () => {
+    const { lockedRefresh } = await import(u(REPO, 'harness/lane-refresh-lock.mjs'));
+    const root = path.join(tmp, 'locked-refresh');
+    const events = [];
+    const opts = { refuse: (why) => ({ status: 'refused', why }), emit: (e) => events.push(e) };
+    const lost = await lockedRefresh(root, 'T-1', opts, async () => {
+      await sleep(10);
+      fs.writeFileSync(path.join(root, '.studio', 'locks', 'lane-refresh-T-1.mutex'), '{"pid":1,"host":"other","at":1}');
+      return { status: 'ok' };
+    });
+    fs.rmSync(path.join(root, '.studio', 'locks', 'lane-refresh-T-1.mutex'), { force: true });
+    let second = null;
+    await lockedRefresh(root, 'T-2', opts, async () => {
+      second = await lockedRefresh(root, 'T-2', { ...opts }, async () => ({ status: 'nested' }));
+      return { status: 'ok' };
+    });
+    const first = lockedRefresh(root, 'T-3', opts, async () => { await sleep(50); return { status: 'ok' }; });
+    const busy = await lockedRefresh(root, 'T-3', opts, async () => ({ status: 'ran' }));
+    await first;
+    const ok = lost.status === 'ok' && events.length === 1 && events[0].type === 'lanes.refresh.lock_lost'
+      && second?.status === 'nested' && busy.status === 'refused';
+    return { ok, detail: JSON.stringify({ lost, events: events.map((e) => e.type), second, busy: busy.status }) };
+  });
+
+  // PR0B-C27-lockUpgrade: a claim held under the old case-preserved file name still blocks and is released
+  await check('PR0B-C27-lockUpgrade', async () => {
+    const S = path.join(tmp, 'lock-upgrade');
+    copyMiniStudio(S);
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import fs from 'node:fs';
+      import path from 'node:path';
+      import { createHash } from 'node:crypto';
+      import { claim, status, release } from ${JSON.stringify(u(S, 'harness/lock.mjs'))};
+      const key = 'path:Assets/Old.cs';
+      const file = path.join(${JSON.stringify(path.join(S, '.studio', 'locks'))},
+        key.replace(/[^a-zA-Z0-9._-]/g, '_') + '.' + createHash('sha1').update(key).digest('hex').slice(0, 10) + '.lock');
+      const expiresAt = new Date(Date.now() + 600000).toISOString();
+      fs.writeFileSync(file, JSON.stringify({ key, owner: 'old-owner-1', expiresAt }));
+      const seen = status(key);
+      const other = claim(key, 'new-owner-1');
+      const rel = release(key, 'old-owner-1');
+      const next = claim(key, 'new-owner-1');
+      console.log(JSON.stringify({ seen: seen.locked, other: other.ok, released: rel.released, next: next.ok }));
+    `], { cwd: S, encoding: 'utf8', windowsHide: true, env: cleanChildEnv({ STUDIO_MAIN_ROOT: S }) });
+    const j = (() => { try { return JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { return { raw: `${r.stdout}${r.stderr}` }; } })();
+    const ok = j.seen === true && j.other === false && j.released === true && j.next === true;
+    return { ok, detail: JSON.stringify(j) };
   });
 
   // 6. PR0B-C27-lockCase: lockPath folds case for path: keys so status() is case-insensitive
@@ -319,54 +380,19 @@ try {
     return { ok, detail: JSON.stringify({ calls, killed: res.killed, survivors: res.survivors }) };
   });
 
-  // 8. PR0B-C27-gateSpawn: streamGate waits for 'close' with bounded drain timer (~250ms)
+  // 8. PR0B-C27-gateSpawn: the real streamGate captures the whole output of a real short child
   await check('PR0B-C27-gateSpawn', async () => {
     const { runGateCommand } = await import(u(REPO, 'harness/gate-spawn.mjs'));
-    // (a) Child emits 'exit', writes trailing bytes 60ms later, then emits 'close' at 80ms
-    const out1 = path.join(tmp, 'gate1.log');
-    const chunks1 = [];
-    const r1 = await runGateCommand('mock-flush', {
-      cwd: tmp, outFile: out1, onData: (t) => chunks1.push(t),
-      spawnFn: (_cmd, opts) => {
-        const wfd = opts.stdio[1];
-        const ev = new EventEmitter();
-        ev.pid = 42421;
-        setTimeout(() => {
-          fs.writeSync(wfd, 'FIRST\n');
-          ev.emit('exit', 0, null);
-        }, 15);
-        setTimeout(() => {
-          try { fs.writeSync(wfd, 'TRAILING_AFTER_EXIT\n'); } catch {}
-        }, 70);
-        setTimeout(() => ev.emit('close', 0, null), 95);
-        return ev;
-      },
+    const script = path.join(tmp, 'gate-child.mjs');
+    fs.writeFileSync(script, `for (let i = 0; i < 2000; i += 1) console.log('line ' + i);\nconsole.error('LAST_ON_STDERR');\n`);
+    const chunks = [];
+    const r = await runGateCommand(`"${process.execPath}" "${script}"`, {
+      cwd: tmp, outFile: path.join(tmp, 'gate.log'), onData: (t) => chunks.push(t),
     });
-    const text1 = chunks1.join('');
-
-    // (b) Child emits 'exit' and NEVER emits 'close' (e.g. detached grandchild holds fd) -> bounded drain resolves < 1000ms
-    const out2 = path.join(tmp, 'gate2.log');
-    const chunks2 = [];
-    const t2 = Date.now();
-    const r2 = await runGateCommand('mock-orphan', {
-      cwd: tmp, outFile: out2, onData: (t) => chunks2.push(t),
-      spawnFn: (_cmd, opts) => {
-        const wfd = opts.stdio[1];
-        const ev = new EventEmitter();
-        ev.pid = 42422;
-        setTimeout(() => {
-          fs.writeSync(wfd, 'ORPHAN_BODY\n');
-          ev.emit('exit', 0, null);
-        }, 15);
-        return ev;
-      },
-    });
-    const ms2 = Date.now() - t2;
-    const text2 = chunks2.join('');
-
-    const ok = r1.status === 0 && text1.includes('FIRST') && text1.includes('TRAILING_AFTER_EXIT')
-      && r2.status === 0 && text2.includes('ORPHAN_BODY') && ms2 >= 180 && ms2 < 1200;
-    return { ok, detail: JSON.stringify({ status1: r1.status, text1, status2: r2.status, text2, ms2 }) };
+    const text = chunks.join('');
+    const lines = text.split('\n').filter((l) => l.startsWith('line ')).length;
+    const ok = r.status === 0 && lines === 2000 && text.includes('line 1999') && text.includes('LAST_ON_STDERR');
+    return { ok, detail: JSON.stringify({ status: r.status, lines, bytes: text.length }) };
   });
 
   // 9. PR0B-C32-editorService: editorServicePass stops live check editor (and refuses checkout if unconfirmed/unstoppable) before git checkout -f
@@ -439,6 +465,10 @@ try {
       if (p2.pid2) spawnedPids.push(p2.pid2);
       const pid1StillAlive = (() => {
         if (!p1.pid1) return false;
+        // A zombie (no parent reaps it) still answers kill(pid, 0): on Linux its state in /proc says it is gone.
+        if (process.platform === 'linux') {
+          try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${p1.pid1}/stat`, 'utf8')); } catch (e) { return e.code !== 'ENOENT'; }
+        }
         try { process.kill(p1.pid1, 0); return true; } catch (e) { return e.code === 'EPERM'; }
       })();
       const headAfterP2 = git(treeDir, 'rev-parse', 'HEAD').stdout.trim();

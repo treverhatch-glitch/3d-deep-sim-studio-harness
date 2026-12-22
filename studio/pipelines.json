@@ -1,0 +1,699 @@
+{
+ "schema": 1,
+ "note": "One canonical pipeline per domain and the calls that take a mandatory gate to it. Checked by qa/verify-pipeline-consolidation.mjs; the rules are in harness/pipelines/registry.mjs. status open: not wired yet, reported and not failed. baseline: the most open rows, declared conditions (guards and passed) and operator tools allowed; whoever closes a row or declares a condition changes it in the same edit, so the change is seen in review.",
+ "baseline": {
+  "open": 5,
+  "guards": 24,
+  "operator": 20
+ },
+ "infra": [
+  {
+   "module": "harness/pipelines/run.mjs",
+   "why": "runs every pipeline"
+  },
+  {
+   "module": "harness/pipelines/graph.mjs",
+   "why": "reads who calls what for the verifier"
+  },
+  {
+   "module": "harness/pipelines/registry.mjs",
+   "why": "the verifier's rules"
+  }
+ ],
+ "domains": [
+  {
+   "id": "asset",
+   "status": "closed",
+   "canonical": "harness/pipelines/asset/core.mjs",
+   "gate": {
+    "kind": "task-done",
+    "caller": "harness/task.mjs:completeTask",
+    "chain": [
+     "harness/task.mjs#completeTask",
+     "harness/task.mjs#assetGateAtDone",
+     "harness/pipelines/asset/core.mjs#cli",
+     "harness/pipelines/asset/core.mjs#runAssetPipeline"
+    ],
+    "guards": [
+     {
+      "at": "harness/task.mjs#completeTask",
+      "text": "return if !target",
+      "why": "the id names no queued task, so nothing closes"
+     }
+    ],
+    "passed": [
+     {
+      "ref": "harness/task.mjs#assetGateAtDone",
+      "why": "done-gates.mjs gatesAtDone is handed the gate and always calls it (done-gates.mjs cannot import task.mjs without a cycle)"
+     }
+    ]
+   },
+   "stages": [
+    {
+     "id": "select",
+     "module": "harness/asset-gate.mjs",
+     "symbol": "changedAssetFiles"
+    },
+    {
+     "id": "style-lock",
+     "module": "harness/storyboard.mjs",
+     "symbol": "readStyleLock"
+    },
+    {
+     "id": "intake",
+     "module": "harness/asset-intake.mjs",
+     "symbol": "intakeVerdict"
+    },
+    {
+     "id": "gate",
+     "module": "harness/asset-gate.mjs",
+     "symbol": "runAssetGate"
+    },
+    {
+     "id": "sanitize-dedup",
+     "module": "harness/asset-pipeline.mjs",
+     "symbol": "assetPipeline",
+     "at": "harness/asset-gate.mjs#runAssetGate"
+    },
+    {
+     "id": "budgets",
+     "module": "harness/asset-budgets.mjs",
+     "symbol": "assetBudgets",
+     "at": "harness/asset-gate.mjs#runAssetGate"
+    },
+    {
+     "id": "shape",
+     "module": "harness/asset-shape.mjs",
+     "symbol": "assetKills",
+     "at": "harness/asset-gate.mjs#runAssetGate"
+    },
+    {
+     "id": "evidence",
+     "module": "harness/pipelines/asset/evidence.mjs",
+     "symbol": "evidenceOf"
+    },
+    {
+     "id": "look-review",
+     "module": "harness/asset-review.mjs",
+     "symbol": "reviewsAtDone",
+     "at": "harness/task.mjs#assetReviewAtDone"
+    }
+   ],
+   "adapters": [],
+   "merged": [],
+   "shims": [],
+   "retired": [],
+   "operator": [
+    {
+     "module": "harness/asset-factory.mjs",
+     "why": "makes an asset; the gate asks for its evidence (ledger row, spec, look), not for this tool"
+    },
+    {
+     "module": "harness/art.mjs",
+     "why": "approval rounds a person runs"
+    },
+    {
+     "module": "harness/assets.mjs",
+     "why": "the ledger's own command"
+    },
+    {
+     "module": "harness/asset-target.mjs",
+     "why": "makes the target pictures a look is compared with"
+    },
+    {
+     "module": "harness/asset-target-image.mjs",
+     "why": "part of asset-target"
+    },
+    {
+     "module": "harness/asset-target-providers.mjs",
+     "why": "part of asset-target"
+    },
+    {
+     "module": "harness/asset-target-refile.mjs",
+     "why": "part of asset-target"
+    },
+    {
+     "module": "harness/asset-look.mjs",
+     "why": "asks for a look at an asset"
+    },
+    {
+     "module": "harness/image-gen-adapter.mjs",
+     "why": "draws storyboards"
+    }
+   ],
+   "shared": [],
+   "rationale": "task done starts the core as a child process (its round trip takes the machine:heavy lock) for every task, and the core orders the checks that stay where they are; evidence is what the ledger row, the sidecar and the review say, so an asset made by hand and one from the factory are held to the same; the required gate assets (scripts/check-assets.mjs) also runs the intake rules"
+  },
+  {
+   "id": "audio",
+   "status": "closed",
+   "canonical": "harness/pipelines/audio/core.mjs",
+   "gate": {
+    "kind": "task-done",
+    "caller": "harness/task.mjs:completeTask",
+    "chain": [
+     "harness/task.mjs#completeTask",
+     "harness/done-gates.mjs#gatesAtDone",
+     "harness/pipelines/audio/core.mjs#audioAtDone"
+    ],
+    "guards": [
+     {
+      "at": "harness/task.mjs#completeTask",
+      "text": "return if !target",
+      "why": "the id names no queued task, so nothing closes"
+     }
+    ],
+    "passed": []
+   },
+   "stages": [
+    {
+     "id": "select",
+     "module": "harness/audio-gate.mjs",
+     "symbol": "changedSoundFiles"
+    },
+    {
+     "id": "gate",
+     "module": "harness/audio-gate.mjs",
+     "symbol": "checkFiles"
+    },
+    {
+     "id": "measure",
+     "module": "harness/audio-measure.mjs",
+     "symbol": "measureSound",
+     "at": "harness/audio-gate.mjs#checkFile"
+    },
+    {
+     "id": "capture",
+     "module": "harness/audio-capture.mjs",
+     "symbol": "verifySnapshotDucking",
+     "at": "harness/audio-gate.mjs#auditCaptures"
+    }
+   ],
+   "adapters": [],
+   "merged": [
+    "harness/audio-done.mjs"
+   ],
+   "shims": [
+    {
+     "path": "harness/audio-done.mjs",
+     "forwardsTo": "harness/pipelines/audio/core.mjs"
+    }
+   ],
+   "retired": [],
+   "operator": [
+    {
+     "module": "harness/audio.mjs",
+     "why": "the audio command"
+    },
+    {
+     "module": "harness/audio-make.mjs",
+     "why": "makes a sound; the gate judges the file"
+    },
+    {
+     "module": "harness/audio-fix.mjs",
+     "why": "trims and sets the level of a file"
+    },
+    {
+     "module": "harness/audio-sheet.mjs",
+     "why": "a listening sheet for a person"
+    }
+   ],
+   "shared": [],
+   "rationale": "done-gates.mjs calls the core for every close, forced or not; audio-done.mjs held only that call and is now a shim; measuring and the strict setting are inside checkFiles, and the captured mix is judged there when a build left its WAVs (captureAtLanding is the same check for the visual-qa job)"
+  },
+  {
+   "id": "unity-validation",
+   "status": "open",
+   "canonical": "harness/pipelines/unity-validation/core.mjs",
+   "gate": {
+    "kind": "unity-land",
+    "caller": "harness/unity-train.mjs:unityTrainBody",
+    "chain": [
+     "harness/unity-train.mjs#unityTrainBody",
+     "harness/unity-train.mjs#preChecks",
+     "harness/lane-checks.mjs#runLaneChecks",
+     "harness/pipelines/unity-validation/core.mjs#validateLane"
+    ],
+    "guards": [
+     {
+      "at": "harness/unity-train.mjs#unityTrainBody",
+      "text": "return if held2",
+      "why": "two-phase landing holds the train: nothing lands in this run"
+     },
+     {
+      "at": "harness/unity-train.mjs#unityTrainBody",
+      "text": "return if sel.error",
+      "why": "--only named a task that is not queued: nothing lands"
+     },
+     {
+      "at": "harness/unity-train.mjs#unityTrainBody",
+      "text": "return if !lanes.length && !fullFirst && !rulesFirst",
+      "why": "no lane is queued"
+     },
+     {
+      "at": "harness/unity-train.mjs#unityTrainBody",
+      "text": "return if formed.error",
+      "why": "the batch could not be formed: nothing runs and the queue is kept"
+     },
+     {
+      "at": "harness/unity-train.mjs#unityTrainBody",
+      "text": "return if dryRun",
+      "why": "a dry run lands nothing"
+     }
+    ],
+    "passed": []
+   },
+   "adapters": [
+    "harness/pipelines/unity-validation/adapters/unity.mjs"
+   ],
+   "stages": [
+    {
+     "id": "craft",
+     "module": "harness/unity-craft.mjs",
+     "symbol": "checkUnityManifestAndColorSpace"
+    },
+    {
+     "id": "ownership",
+     "module": "scripts/check-system-ownership.mjs",
+     "symbol": "checkSystemOwnership"
+    },
+    {
+     "id": "purity",
+     "module": "harness/unity-modularity.mjs",
+     "symbol": "checkPurity"
+    },
+    {
+     "id": "compile",
+     "module": "harness/engine-compile.mjs",
+     "symbol": "compileSearch",
+     "at": "harness/unity-train.mjs#unityTrainBody"
+    },
+    {
+     "id": "tests-and-build",
+     "module": "harness/unity-gate.mjs",
+     "symbol": "runUnityGate",
+     "at": "harness/unity-train.mjs#cli"
+    }
+   ],
+   "merged": [],
+   "shims": [],
+   "retired": [],
+   "operator": [
+    {
+     "module": "scripts/ut1-baseline.mjs",
+     "why": "records editor timings on the owner's PC"
+    },
+    {
+     "module": "scripts/scaffold-unity-systems.mjs",
+     "why": "writes a new game's folders once"
+    }
+   ],
+   "shared": [],
+   "rationale": "runLaneChecks already runs for every lane in a checkout of its commit, needs no editor and hands back one lane with a cause; a game's own land script need not call harness/unity.mjs",
+   "gap": "runLaneChecks returns at once when studio/game.json declares no check; craft runs only on the template in CI and ownership is called by nothing"
+  },
+  {
+   "id": "visual-qa",
+   "status": "open",
+   "canonical": "harness/pipelines/visual-qa/core.mjs",
+   "gate": {
+    "kind": "unity-land",
+    "caller": "harness/unity-train.mjs:close",
+    "chain": [
+     "harness/unity-train.mjs#close",
+     "harness/after-land.mjs#afterLandStart",
+     "harness/after-land.mjs#cli",
+     "harness/after-land.mjs#runPending",
+     "harness/after-land.mjs#runStep",
+     "harness/pipelines/visual-qa/core.mjs#runVisual"
+    ],
+    "guards": [
+     {
+      "at": "harness/unity-train.mjs#close",
+      "text": "!dryRun && !tpRec?.deferred?.includes('build')",
+      "why": "a dry run lands nothing; a deferred build starts the tour from the post-land check (the second chain)"
+     },
+     {
+      "at": "harness/after-land.mjs#afterLandStart",
+      "text": "return if !hit.length",
+      "why": "no landed path matches a step"
+     },
+     {
+      "at": "harness/after-land.mjs#cli",
+      "text": "return if argv.includes('--help')",
+      "why": "a person asked for the help text"
+     },
+     {
+      "at": "harness/after-land.mjs#runPending",
+      "text": "return if !step",
+      "why": "the step was taken out of studio/game.json after the request was written"
+     }
+    ],
+    "passed": []
+   },
+   "more": [
+    {
+     "kind": "unity-land",
+     "caller": "harness/two-phase-post.mjs:verifiedGreen",
+     "chain": [
+      "harness/two-phase-post.mjs#verifiedGreen",
+      "harness/post-land-schedule.mjs#startTour",
+      "harness/after-land.mjs#afterLandStart",
+      "harness/after-land.mjs#cli",
+      "harness/after-land.mjs#runPending",
+      "harness/after-land.mjs#runStep",
+      "harness/pipelines/visual-qa/core.mjs#runVisual"
+     ],
+     "guards": [
+      {
+       "at": "harness/two-phase-post.mjs#verifiedGreen",
+       "text": "deferred.includes('build')",
+       "why": "a build that was not deferred started the tour when the train closed (the first chain)"
+      },
+      {
+       "at": "harness/after-land.mjs#afterLandStart",
+       "text": "return if !hit.length",
+       "why": "no landed path matches a step"
+      },
+      {
+       "at": "harness/after-land.mjs#cli",
+       "text": "return if argv.includes('--help')",
+       "why": "a person asked for the help text"
+      },
+      {
+       "at": "harness/after-land.mjs#runPending",
+       "text": "return if !step",
+       "why": "the step was taken out of studio/game.json after the request was written"
+      }
+     ],
+     "passed": []
+    }
+   ],
+   "adapters": [
+    "harness/pipelines/visual-qa/adapters/unity.mjs"
+   ],
+   "stages": [
+    {
+     "id": "tour",
+     "module": "harness/unity-capture.mjs",
+     "symbol": "runUnityCapture"
+    },
+    {
+     "id": "pixels-goldens",
+     "module": "harness/unity-capture.mjs",
+     "symbol": "validateTourOutput",
+     "at": "harness/unity-capture.mjs#runUnityCapture"
+    },
+    {
+     "id": "budgets-bless",
+     "module": "harness/visual-post.mjs",
+     "symbol": "postLandVisual"
+    },
+    {
+     "id": "budgets",
+     "module": "harness/visual-budgets.mjs",
+     "symbol": "checkVisualBudgets",
+     "at": "harness/visual-post.mjs#postLandVisual"
+    },
+    {
+     "id": "goldens",
+     "module": "harness/visual-golden.mjs",
+     "symbol": "blessFrames",
+     "at": "harness/visual-post.mjs#cli"
+    },
+    {
+     "id": "renderer-proof",
+     "module": "harness/proof.mjs",
+     "symbol": "proofStatus",
+     "at": "harness/done-check.mjs#cli"
+    },
+    {
+     "id": "visual-check",
+     "module": "harness/visual-check.mjs",
+     "symbol": "visualCheckRows",
+     "at": "harness/done-check.mjs#cli"
+    }
+   ],
+   "merged": [],
+   "shims": [],
+   "retired": [],
+   "operator": [
+    {
+     "module": "harness/visual-proof.mjs",
+     "why": "takes and compares renderer pictures for the proof"
+    },
+    {
+     "module": "harness/vfx.mjs",
+     "why": "contact sheets for an effect"
+    },
+    {
+     "module": "harness/playthrough-film.mjs",
+     "why": "films a playthrough"
+    }
+   ],
+   "shared": [
+    {
+     "module": "harness/storyboard.mjs",
+     "why": "the style lock is the asset domain's; the rubric id is read here"
+    }
+   ],
+   "rationale": "both ways a landing ends reach afterLandStart, and only there do the pictures exist; the post-land verdict comes before the tour",
+   "gap": "no step runs unless engines.<x>.afterLand is configured; budgets and goldens are read at the verdict, before the tour has run"
+  },
+  {
+   "id": "config-kickoff",
+   "status": "open",
+   "canonical": "harness/pipelines/config-kickoff/core.mjs",
+   "gate": {
+    "kind": "start-gate",
+    "caller": "harness/start-gate.mjs:startGate",
+    "chain": [
+     "harness/start-gate.mjs#startGate",
+     "harness/pipelines/config-kickoff/core.mjs#kickoffGuard"
+    ],
+    "guards": [],
+    "passed": []
+   },
+   "adapters": [],
+   "stages": [
+    {
+     "id": "schema",
+     "module": "harness/config-registry.mjs",
+     "symbol": "registryReportSync"
+    },
+    {
+     "id": "bible",
+     "module": "harness/bible-v2.mjs",
+     "symbol": "bibleGateCheck"
+    },
+    {
+     "id": "style-lock",
+     "module": "harness/storyboard.mjs",
+     "symbol": "styleLockGateCheck"
+    }
+   ],
+   "merged": [],
+   "shims": [],
+   "retired": [],
+   "operator": [
+    {
+     "module": "harness/intake.mjs",
+     "why": "the question sheet a person fills in"
+    },
+    {
+     "module": "harness/config-proposal.mjs",
+     "why": "carries a studio config change to the owner"
+    }
+   ],
+   "shared": [
+    {
+     "module": "harness/storyboard.mjs",
+     "why": "the style lock is the asset domain's; the start gate asks for it before art work starts"
+    }
+   ],
+   "rationale": "every session start passes startGate, so one guard there covers agents, supervisor and Line Producer",
+   "gap": "the two guards are called on their own, so nothing records the kickoff as one verdict; the config schema is checked only by preflight, not at a start"
+  },
+  {
+   "id": "lane-hardware",
+   "status": "open",
+   "canonical": "harness/pipelines/lane-hardware/core.mjs",
+   "gate": {
+    "kind": "start-gate",
+    "caller": "harness/start-gate.mjs:startGate",
+    "chain": [
+     "harness/start-gate.mjs#startGate",
+     "harness/pipelines/lane-hardware/core.mjs#admissionDecision"
+    ],
+    "guards": [],
+    "passed": []
+   },
+   "more": [
+    {
+     "kind": "unity-land",
+     "caller": "harness/heavy.mjs:acquireHeavy",
+     "chain": [
+      "harness/heavy.mjs#acquireHeavy",
+      "harness/pipelines/lane-hardware/core.mjs#admit"
+     ],
+     "guards": [
+      {
+       "at": "harness/heavy.mjs#acquireHeavy",
+       "text": "!(lcLine)",
+       "why": "a lane check of the same kind already holds the slot: it waits, nothing is admitted"
+      },
+      {
+       "at": "harness/heavy.mjs#acquireHeavy",
+       "text": "!(ahead.length)",
+       "why": "another job is first in the queue: it waits, nothing is admitted"
+      }
+     ],
+     "passed": []
+    }
+   ],
+   "adapters": [],
+   "stages": [
+    {
+     "id": "disk-floor",
+     "module": "harness/machine-headroom.mjs",
+     "symbol": "diskFloorGuard"
+    },
+    {
+     "id": "stage-reserve",
+     "module": "harness/stage-reserve.mjs",
+     "symbol": "launchGuardNow"
+    },
+    {
+     "id": "budget",
+     "module": "harness/heavy-budget.mjs",
+     "symbol": "admit"
+    }
+   ],
+   "merged": [],
+   "shims": [],
+   "retired": [],
+   "operator": [],
+   "shared": [
+    {
+     "module": "harness/lane-plan.mjs",
+     "why": "a planner: it orders work and admits nothing"
+    },
+    {
+     "module": "harness/auto-lane.mjs",
+     "why": "a planner: it names a lane and admits nothing"
+    },
+    {
+     "module": "harness/plan-waves.mjs",
+     "why": "a planner in shadow mode"
+    }
+   ],
+   "rationale": "a session start and the machine:heavy lock are the two places work is let onto the machine",
+   "gap": "the disk floor is read at session start only, and each of the two places decides by its own modules"
+  },
+  {
+   "id": "train-verify",
+   "status": "open",
+   "canonical": "harness/pipelines/train-verify/core.mjs",
+   "gate": {
+    "kind": "unity-land",
+    "caller": "harness/engine-rules.mjs:rulesGate",
+    "chain": [
+     "harness/engine-rules.mjs#rulesGate",
+     "harness/engine-quarantine.mjs#judged",
+     "harness/pipelines/train-verify/core.mjs#judgeRed"
+    ],
+    "guards": [
+     {
+      "at": "harness/engine-rules.mjs#rulesGate",
+      "text": "return if r?.status !== 'red' || !qn.length || !r.failures?.length",
+      "why": "nothing to judge: no red, no failing test named, or no quarantine in force"
+     }
+    ],
+    "passed": []
+   },
+   "more": [
+    {
+     "kind": "unity-land",
+     "caller": "harness/unity-train.mjs:unityTrainBody",
+     "chain": [
+      "harness/unity-train.mjs#unityTrainBody",
+      "harness/engine-quarantine.mjs#judged",
+      "harness/pipelines/train-verify/core.mjs#judgeRed"
+     ],
+     "guards": [
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if held2",
+       "why": "two-phase landing holds the train: nothing lands in this run"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if sel.error",
+       "why": "--only named a task that is not queued: nothing lands"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if !lanes.length && !fullFirst && !rulesFirst",
+       "why": "no lane is queued"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if formed.error",
+       "why": "the batch could not be formed: nothing runs and the queue is kept"
+      },
+      {
+       "at": "harness/unity-train.mjs#unityTrainBody",
+       "text": "return if dryRun",
+       "why": "a dry run lands nothing"
+      }
+     ],
+     "passed": []
+    }
+   ],
+   "adapters": [],
+   "stages": [
+    {
+     "id": "quarantine",
+     "module": "harness/engine-quarantine.mjs",
+     "symbol": "activeQuarantine"
+    },
+    {
+     "id": "flaky",
+     "module": "harness/engine-flakes.mjs",
+     "symbol": "flakyMatcher"
+    },
+    {
+     "id": "known-red",
+     "module": "harness/rules-red-verdict.mjs",
+     "symbol": "redListsOf"
+    }
+   ],
+   "merged": [],
+   "shims": [],
+   "retired": [],
+   "operator": [],
+   "shared": [],
+   "judges": {
+    "symbols": [
+     "harness/engine-flakes.mjs#flakyMatcher",
+     "harness/engine-quarantine.mjs#namesInForce",
+     "harness/engine-quarantine.mjs#judged",
+     "harness/unity-graphics.mjs#judgeFailures",
+     "harness/rules-red-verdict.mjs#classifyRedRulesPart"
+    ],
+    "callers": {
+     "harness/engine-rules.mjs": 2,
+     "harness/land-watch.mjs": 1,
+     "harness/red-rank.mjs": 1,
+     "harness/red-repeat.mjs": 1,
+     "harness/truth-qw.mjs": 3,
+     "harness/two-phase-post.mjs": 1,
+     "harness/unity-graphics.mjs": 1,
+     "harness/unity-train.mjs": 4
+    }
+   },
+   "rationale": "the rules check and the land run both ask engine-quarantine.mjs judged, so one judge behind it reaches both without an edit in unity-train.mjs",
+   "gap": "three rules decide whether two test names are the same test, and each consumer picks its own"
+  }
+ ]
+}

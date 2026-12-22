@@ -1,28 +1,21 @@
 #!/usr/bin/env node
 /**
- * scripts/ut1-baseline.mjs — UT-1 Step 0 & Step 3 (PR-14): records and validates `.studio/ut1-baseline.json`,
- * audits `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]` static resets,
- * and manages the `EnterPlayModeOptions` (`1/3` fast vs `0/0` rollback) toggle in `ProjectSettings/EditorSettings.asset`.
- *   node scripts/ut1-baseline.mjs --validate [file]
- *   node scripts/ut1-baseline.mjs --audit <unityProjectDir>
- *   node scripts/ut1-baseline.mjs --rollback <unityProjectDir>
+ * scripts/ut1-baseline.mjs: the Unity speed baseline (.studio/ut1-baseline.json) and fast Enter Play Mode's two safety parts:
+ * auditStaticResets (every mutable static a play session could leave behind is reset at SubsystemRegistration) and the
+ * EditorSettings switch. enterPlayModeGate is the Unity gate's one call for both; engines.unity.trim.enterPlayModeFast
+ * false puts the domain reload back.
+ *   node scripts/ut1-baseline.mjs --validate [file] | --audit <unityProjectDir> | --rollback <unityProjectDir>
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeJson } from '../harness/fsafe.mjs';
+import { readJson, writeAtomic, writeJson } from '../harness/fsafe.mjs';
+import { scanStatics } from './unity-statics.mjs';
 
 export const BASELINE_REL = '.studio/ut1-baseline.json';
 export const REQUIRED_METRICS = Object.freeze([
   'peakRamGb', 'coldStartSec', 'importSec', 'testWallClockSec', 'buildersBusyPct',
 ]);
-export const STATIC_RESET_TARGETS = Object.freeze([
-  { rel: 'Assets/Game/StudioBridge.cs', fields: ['Current', 'StartMode', 'clock', 'source', 'saves', 'actions', 'pauser'] },
-  { rel: 'Assets/Game/GameDriver.cs', fields: ['Instance'] },
-  { rel: 'Assets/Game/StudioDevSpeed.cs', fields: ['applied'] },
-  { rel: 'Assets/Tests/PlayMode/ControlsTests.cs', fields: ['Results'] },
-]);
-
 /** Validate a UT-1 Step 0 baseline JSON object. Returns { ok, problems }. */
 export function validateBaseline(data) {
   const problems = [];
@@ -91,9 +84,12 @@ export function applyEnterPlayModeOptions(projectDir, { fast = true } = {}) {
   let text = fs.readFileSync(file, 'utf8');
   const en = fast ? 1 : 0;
   const opt = fast ? 3 : 0;
-  text = text.replace(/^(\s*m_EnterPlayModeOptionsEnabled:\s*)\d+/m, `$1${en}`);
-  text = text.replace(/^(\s*m_EnterPlayModeOptions:\s*)\d+/m, `$1${opt}`);
-  fs.writeFileSync(file, text);
+  for (const [key, v] of [['m_EnterPlayModeOptionsEnabled', en], ['m_EnterPlayModeOptions', opt]]) {
+    const re = new RegExp(`^(\\s*${key}:[ \\t]*)\\d+`, 'm');
+    if (!re.test(text)) return { ok: false, why: `${file} has no ${key} line` };
+    text = text.replace(re, `$1${v}`);
+  }
+  try { writeAtomic(file, text, { strict: true }); } catch (e) { return { ok: false, why: `${file} was not written: ${e.message}` }; }
   return { ok: true, file, enabled: en, options: opt, fast };
 }
 
@@ -105,24 +101,34 @@ export function enterPlayModeConfig(root) {
 }
 
 /**
- * Audit runtime C# static-reset prerequisites before enabling DisableDomainReload.
- * Returns { ok, checked, problems }.
+ * Every mutable static of the project's play-time C# (Assets/ and embedded Packages/, not Editor or EditMode code) that no
+ * SubsystemRegistration reset puts back. { ok, checked: files read, statics, problems }. A project with no C# is a problem:
+ * nothing was checked. A static kept on purpose carries `// static-ok: <why>` on its line.
  */
 export function auditStaticResets(projectDir) {
-  const problems = [];
-  const checked = [];
-  const attrRe = /\[RuntimeInitializeOnLoadMethod\s*\(\s*RuntimeInitializeLoadType\.SubsystemRegistration\s*\)\]/;
-  for (const target of STATIC_RESET_TARGETS) {
-    const abs = path.join(projectDir, target.rel);
-    if (!fs.existsSync(abs)) { problems.push(`${target.rel}: file missing`); continue; }
-    const text = fs.readFileSync(abs, 'utf8');
-    const hasAttr = attrRe.test(text);
-    const missingFields = target.fields.filter((f) => !new RegExp(`\\b${f}\\b\\s*=|\\b${f}\\.Clear\\s*\\(`).test(text));
-    checked.push({ file: target.rel, hasAttr, missingFields });
-    if (!hasAttr) problems.push(`${target.rel}: missing [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]`);
-    else if (missingFields.length) problems.push(`${target.rel}: static reset does not clear ${missingFields.join(', ')}`);
+  let r;
+  try { r = scanStatics(projectDir); } catch (e) {
+    return { ok: false, checked: 0, statics: 0, problems: [`the C# could not be read: ${e.message}`] };
   }
-  return { ok: problems.length === 0, checked, problems };
+  const how = 'a [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] method must set it';
+  const problems = r.statics.filter((x) => !x.reset).map((x) => `${x.file}:${x.line}: static ${x.type}.${x.name} is never reset (${how})`);
+  if (!r.files) problems.push(`no play-time C# found under ${projectDir}`);
+  return { ok: problems.length === 0, checked: r.files, statics: r.statics.length, problems };
+}
+
+/**
+ * The Unity gate's call, before an editor starts. Fast mode on: the audit must pass. Off (engines.unity.trim
+ * .enterPlayModeFast false): the two EditorSettings values go back to a full reload when they are not. A project without
+ * fast mode in its settings has nothing to check. { ok, fast, applied, problems }.
+ */
+export function enterPlayModeGate({ root, projectDir }) {
+  const want = enterPlayModeConfig(root).fast;
+  const now = readEnterPlayModeOptions(projectDir);
+  const out = (problems, applied = false) => ({ ok: problems.length === 0, fast: want && now.enabled === 1, applied, problems });
+  if (!now.exists || now.enabled !== 1) return out([]);
+  if (want) return out(auditStaticResets(projectDir).problems);
+  const r = applyEnterPlayModeOptions(projectDir, { fast: false });
+  return out(r.ok ? [] : [r.why], r.ok);
 }
 
 function main() {

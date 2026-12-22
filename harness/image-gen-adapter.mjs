@@ -1,131 +1,71 @@
 /**
- * harness/image-gen-adapter.mjs — NGS-3 (PR-06, INV-3.2): provider-agnostic image generation adapter for preproduction
- * storyboards. Supports `gemini-nano-banana-3` (default model ID), configured fallback providers, and a deterministic
- * offline `mock` provider for tests (zero paid or network calls). Every generated frame carries provider, model,
- * promptHash, seed, outputHash, and approvalStatus.
+ * harness/image-gen-adapter.mjs: storyboard frames over the studio's one image path. A real provider is an entry of
+ * harness/asset-target-providers.mjs (the model, key, daily cap and spend line are asset-target's own); "mock" makes a
+ * small picture from the prompt's hash, offline. Each frame carries provider, model, promptHash, seed and outputHash.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
+import { cutFor } from './spend-budget.mjs';
+import { paidToday, targetConfig } from './asset-target.mjs';
+import { TARGET_PROVIDERS, spendLine } from './asset-target-providers.mjs';
+import { settlePicture } from './asset-target-image.mjs';
+import { encodePng } from './png.mjs';
+import { readUsage } from './vertex.mjs';
 
-export const DEFAULT_MODEL = 'gemini-nano-banana-3';
-export const DEFAULT_PROVIDER = 'gemini';
+const ASSET = 'storyboard';
+/** The lowercase hex SHA-256 of a string or Buffer. */
+export const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
-/** Compute lowercase hex SHA-256 of a string or Buffer. */
-export function sha256(data) {
-  return crypto.createHash('sha256').update(data).digest('hex');
+/** The mock provider's 16x16 picture: the same prompt and seed always give the same bytes. */
+function mockPng({ prompt, seed }) {
+  const c = Buffer.from(sha256(`${seed}:${sha256(prompt)}`).slice(0, 6), 'hex');
+  const rgba = Buffer.alloc(16 * 16 * 4, 255);
+  for (let i = 0; i < 256; i += 1) for (let k = 0; k < 3; k += 1) rgba[i * 4 + k] = (c[k] + (i % 16) * (5 + k * 4) + (i >> 4) * 7) & 255;
+  return encodePng({ width: 16, height: 16, rgba });
 }
 
-/** Build a valid deterministic 16x16 RGBA PNG from a SHA-256 digest (pure Node, no deps, no network). */
-export function deterministicPng(seedHex) {
-  const w = 16;
-  const h = 16;
-  const bytes = Buffer.from(seedHex.slice(0, 16), 'hex');
-  const raw = Buffer.alloc(h * (1 + w * 4));
-  for (let y = 0; y < h; y += 1) {
-    const row = y * (1 + w * 4);
-    raw[row] = 0;
-    for (let x = 0; x < w; x += 1) {
-      const off = row + 1 + x * 4;
-      raw[off] = (bytes[0] + x * 9 + y * 5) & 255;
-      raw[off + 1] = (bytes[1] + x * 5 + y * 11) & 255;
-      raw[off + 2] = (bytes[2] + (x ^ y) * 13) & 255;
-      raw[off + 3] = 255;
-    }
+/** Paid storyboard frames made today (UTC), from their spend lines (a round made again overwrites its manifest). */
+function paidFramesToday(root, now) {
+  const since = Date.parse(`${new Date(now).toISOString().slice(0, 10)}T00:00:00Z`);
+  return readUsage({ root, since }).filter((l) => l.kind === 'image' && l.asset === ASSET).length;
+}
+
+/** Why a paid picture may not be made now (the day's cap, the spend budget), or ''. */
+function paidRefusal(root, cfg, now) {
+  const n = paidToday(root, now) + paidFramesToday(root, now);
+  if (n + 1 > cfg.maxPerDay) {
+    return `${n} paid pictures today: one more would pass maxPerDay ${cfg.maxPerDay} (studio/vault.json target.maxPerDay)`;
   }
-  const crcTable = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-    crcTable[n] = c >>> 0;
-  }
-  const chunk = (type, data) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length, 0);
-    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-    let c = 0xffffffff;
-    for (const b of body) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
-    const crc = Buffer.alloc(4);
-    crc.writeUInt32BE((c ^ 0xffffffff) >>> 0, 0);
-    return Buffer.concat([len, body, crc]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  return cutFor(['vertex', 'VERTEX_API_KEY']) || '';
 }
 
-/** Built-in deterministic mock provider (used in tests and offline dry runs; makes zero network calls). */
-export function mockImageProvider({ model = DEFAULT_MODEL } = {}) {
-  return {
-    provider: 'mock',
-    model,
-    async generate({ prompt, seed = 1, outFile }) {
-      const promptHash = sha256(String(prompt || ''));
-      const digest = sha256(`${model}:${seed}:${promptHash}`);
-      const buf = deterministicPng(digest);
-      if (outFile) {
-        fs.mkdirSync(path.dirname(outFile), { recursive: true });
-        fs.writeFileSync(outFile, buf);
-      }
-      return { bytes: buf, mimeType: 'image/png' };
-    },
-  };
-}
-
-/**
- * Create a provider-agnostic image generator.
- * `provider`: 'mock' | 'gemini' | custom object `{ provider, model, generate({ prompt, seed, outFile }) }`.
- * Live remote providers require an explicit `transport` function so unattended tests never incur network/API spend.
- */
+/** A frame maker for one provider: { provider, generateFrame }; generateFrame gives { ok: true, ...facts } | { ok: false, why }. */
 export function createImageAdapter({
-  provider = 'mock', model = DEFAULT_MODEL, fallback = null, transport = null,
+  provider = 'mock', root = process.cwd(), by = '', fetchImpl = globalThis.fetch, now = Date.now,
 } = {}) {
-  const impl = (provider && typeof provider === 'object' && typeof provider.generate === 'function')
-    ? provider
-    : provider === 'mock'
-      ? mockImageProvider({ model })
-      : {
-        provider: String(provider || DEFAULT_PROVIDER),
-        model,
-        async generate(req) {
-          if (typeof transport === 'function') return transport({ ...req, provider, model });
-          throw new Error(`image-gen provider "${provider}" (${model}) has no live transport configured`);
-        },
-      };
+  const paid = Object.keys(TARGET_PROVIDERS).filter((k) => TARGET_PROVIDERS[k].paid);
+  const make = async ({ prompt, seed }) => {
+    if (provider === 'mock') return { ok: true, png: mockPng({ prompt, seed }), model: 'mock-hash' };
+    if (!paid.includes(provider)) return { ok: false, why: `no image provider "${provider}": use mock, ${paid.join(', ')}` };
+    if (!by) return { ok: false, why: 'a paid picture needs --by <who>' };
+    const cfg = targetConfig(root);
+    const no = paidRefusal(root, cfg, now());
+    if (no) return { ok: false, why: no };
+    const r = await TARGET_PROVIDERS[provider].make({ prompt, cfg, root, fetchImpl });
+    if (r.ok) await spendLine(root, { provider, model: r.model, asset: ASSET, by });
+    return r;
+  };
   return {
-    provider: impl.provider || String(provider),
-    model: impl.model || model,
+    provider,
     async generateFrame({ shotId, prompt, seed = 1, outFile }) {
-      const promptHash = sha256(String(prompt || ''));
-      let used = impl;
-      let res;
-      try {
-        res = await impl.generate({ shotId, prompt, seed, outFile });
-      } catch (err) {
-        if (!fallback) throw err;
-        used = typeof fallback === 'function' ? fallback() : fallback;
-        res = await used.generate({ shotId, prompt, seed, outFile });
-      }
-      const bytes = res?.bytes || (outFile && fs.existsSync(outFile) ? fs.readFileSync(outFile) : Buffer.alloc(0));
-      if (outFile && bytes.length && !fs.existsSync(outFile)) {
-        fs.mkdirSync(path.dirname(outFile), { recursive: true });
-        fs.writeFileSync(outFile, bytes);
-      }
-      return {
-        shotId,
-        provider: used.provider || impl.provider,
-        model: used.model || impl.model || model,
-        promptHash,
-        seed: Number(seed),
-        outputHash: sha256(bytes),
-        approvalStatus: 'pending',
-        at: new Date().toISOString(),
-      };
+      const r = await make({ prompt: String(prompt || ''), seed: Number(seed) });
+      if (!r.ok) return { ok: false, why: r.why };
+      fs.mkdirSync(path.dirname(outFile), { recursive: true });
+      const f = settlePicture({ dir: path.dirname(outFile), stem: path.basename(outFile, '.png'), bytes: r.png, root });
+      if (f.needsPng) return { ok: false, why: 'the picture is not a PNG and no converter was found (ffmpeg or Blender)' };
+      return { ok: true, shotId, provider, model: r.model, promptHash: sha256(String(prompt || '')), seed: Number(seed),
+        outputHash: sha256(fs.readFileSync(outFile)), approvalStatus: 'pending', at: new Date(now()).toISOString() };
     },
   };
 }

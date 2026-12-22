@@ -2,11 +2,11 @@
 /**
  * qa/verify-pr-0a-p0.mjs — Regression suite for PR-0A-p0 (v3.2 Section 4 Phase-0 PR-0A gaps).
  * Verifies: (a) H-1218c/U-1217o same-tip verdict reuse, verifyDue, clearHold with st.hold===null, HF-10 cancel;
- * (b) U-1218f low-RAM builder carve-out during STUDIO_LAND_FULL + PR-02 disk floor authority;
- * (c) U-1219a (D8) >90m bisect quarantine + P0 fix task + auto-lift + Gate 2 offload + maxUnverifiedLandings;
+ * (b) PR-02 disk floor authority beside an admitting RAM guard;
+ * (c) U-1219a (D8) >90m bisect quarantine + P0 fix task + auto-lift + maxUnverifiedLandings;
  * (d) U-1219d-1/2 rules.guard queue gate + train.alone glob solo boarding;
- * (e) U-1219d-3 one-shot train pause --after-land, event, expiry, resume;
- * (f) U-1219d-8 active child test-process stall immunity + stall.testMaxMin + game-config-check.
+ * (f) U-1219d-8 the stall.testMaxMin bound + game-config-check.
+ * The gate, quarantine, clear, full-run, ladder, pause and live-process checks are in qa/verify-pr0a-p0-refine.mjs.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,6 +44,9 @@ function makeRepo(name) {
   const tip = git(dir, 'rev-parse', 'main').stdout.trim();
   return { dir, tip };
 }
+
+// Every event of this run goes to a scratch log.
+process.env.AGENT_EVENTS_FILE = path.join(tmp, 'events.jsonl');
 
 try {
   // ---- (a) H-1218c / U-1217o: same-tip verdict reuse + clearHold with st.hold === null ----
@@ -126,35 +129,11 @@ try {
       `rc1=${JSON.stringify(rc1)} fv=${JSON.stringify(fvCan)} open=${stCan.verify?.open}`);
   }
 
-  // ---- (b) U-1218f: Low-RAM builders during daily full runs ----
+  // ---- (b) the disk floor beside the RAM guard ----
   {
-    const sr = await imp('harness/stage-reserve.mjs');
     const sg = await imp('harness/start-gate.mjs');
-    const fullStage = { engine: 'unity', stage: 'land', reserveGb: 27.8, source: 'fallback', fullRun: true };
-    const cfg = { reserve: { builderReserveGb: 1.0, allowBuildersMinFreeGb: 8, maxBuildersDuringFullRun: 3 } };
-
-    const admit = sr.guardLaunch({
-      headroom: { availRamGb: 12, commitHeadroomGb: 14, commitApplies: true },
-      stage: fullStage, sessionGb: 0.6, role: 'builder', activeBuilders: 0,
-      env: { STUDIO_LAND_FULL: '1' }, cfg, deps: { signal: () => {} },
-    });
-    const capped = sr.guardLaunch({
-      headroom: { availRamGb: 12, commitHeadroomGb: 14, commitApplies: true },
-      stage: fullStage, sessionGb: 0.6, role: 'builder', activeBuilders: 3,
-      env: { STUDIO_LAND_FULL: '1' }, cfg, deps: { signal: () => {} },
-    });
-    const lowRam = sr.guardLaunch({
-      headroom: { availRamGb: 6, commitHeadroomGb: 10, commitApplies: true },
-      stage: fullStage, sessionGb: 0.6, role: 'builder', activeBuilders: 0,
-      env: { STUDIO_LAND_FULL: '1' }, cfg, deps: { signal: () => {} },
-    });
-    check('PR0A-P0-2a: low-RAM builder admitted during STUDIO_LAND_FULL when free >= 8GB, capped at 3, refused < 8GB',
-      admit.ok === true && admit.carvedOut === true
-        && capped.ok === false && capped.reason === 'full_run_builder_cap'
-        && lowRam.ok === false,
-      JSON.stringify({ admit, capped, lowRam }));
-
-    // Disk floor (PR-02) stays authoritative even when RAM carve-out admits
+    const admit = { ok: true, reason: 'fits', why: 'fits' };
+    // Disk floor (PR-02) stays authoritative even when the RAM guard admits
     const diskRefuse = sg.startGate({
       role: 'builder', tool: 'codex', byHand: true,
       deps: {
@@ -165,7 +144,7 @@ try {
         launchGuard: () => admit,
       },
     });
-    check('PR0A-P0-2b: PR-02 disk floor remains authoritative when RAM carve-out admits',
+    check('PR0A-P0-2b: PR-02 disk floor remains authoritative when the RAM guard admits',
       diskRefuse.allow === false && diskRefuse.reasons.some((r) => r.includes('disk_below_hard_floor')),
       JSON.stringify(diskRefuse));
   }
@@ -204,9 +183,11 @@ try {
     }, null, 2));
 
     const est = typeof bu.estimateBisectMin === 'function' ? bu.estimateBisectMin({ unitsCount: 28, medianStepMin: 20 }) : null;
-    const g2Dec = typeof bu.bisectBudgetDecision === 'function'
-      ? bu.bisectBudgetDecision({ unitsCount: 28, medianStepMin: 20, secondGateFree: true }) : null;
-
+    // This fixture is not the studio the harness runs in, so the board command is a stand-in that writes its board.
+    const fileTask = ({ root, title }) => {
+      fs.appendFileSync(path.join(root, 'studio', 'NEXT.md'), `- [ ] **T-101** [P0] ${title}\n`);
+      return { id: 'T-101' };
+    };
     let landCalls = 0;
     const redLand = async () => {
       landCalls += 1;
@@ -221,7 +202,7 @@ try {
       root: studio, engine: 'unity',
       cfg: { twoPhase: { on: true, maxUnverified: 1, maxBlockingBisectMin: 90, medianStepMin: 20, buildOnRed: false } },
       repo, target: 'main', queued: 0, id: 'chk-big', log: () => {}, env: process.env,
-      deps: { land: redLand },
+      deps: { land: redLand, createTask: fileTask },
     });
     const activeQ = eq.activeQuarantine(studio, 'unity');
     const qEntry = activeQ.find((e) => e.test === 'SliceTurnaroundTests.VehicleAtServicePoint');
@@ -249,15 +230,12 @@ try {
       lifted.length === 1 && lifted[0].e.test === 'SliceTurnaroundTests.VehicleAtServicePoint' && afterLift.length === 0,
       JSON.stringify({ lifted: lifted.length, afterLift }));
 
-    check('PR0A-P0-3c: Gate 2 free offloads over-budget bisect to Gate 2 background instead of blocking Gate 1',
-      g2Dec?.action === 'gate2_background', JSON.stringify(g2Dec));
-
-    // maxUnverifiedLandings ceiling (default 10) on top of HF-09 floor rule
+    // The ceiling of 20 (D12) on top of the HF-09 floor rule: the size stays under it, and a red never raises size 1.
     const lCfg = lad.ladderOf({ twoPhase: { on: true, maxUnverifiedLandings: true } });
-    const sUp = lad.nextSize(10, 'green', { step: 2, cap: 20, min: 2, maxUnverifiedLandings: 10 });
-    const sDown = lad.nextSize(1, 'red_unpinned', { step: 2, cap: 20, min: 2, maxUnverifiedLandings: 10 });
-    check('PR0A-P0-3d: maxUnverifiedLandings ceiling caps ladder at 10 while preserving HF-09 floor',
-      lCfg.cap === 10 && sUp.next === 10 && sDown.next === 1,
+    const sUp = lad.nextSize(20, 'green', lCfg);
+    const sDown = lad.nextSize(1, 'red_unpinned', lCfg);
+    check('PR0A-P0-3d: maxUnverifiedLandings caps the ladder at 20 while preserving the HF-09 floor',
+      lCfg.cap === 20 && sUp.next === 20 && sDown.next === 1,
       JSON.stringify({ lCfg, sUp, sDown }));
   }
 
@@ -310,40 +288,7 @@ try {
       JSON.stringify({ aloneHit, batch }));
   }
 
-  // ---- (e) U-1219d-3: one-shot train pause --after-land ----
-  {
-    const tp = await imp('harness/train-pause.mjs');
-    const ctl = await imp('harness/engine-train-control.mjs');
-    const studio = path.join(tmp, 'studio-e');
-    fs.mkdirSync(path.join(studio, '.studio', 'engine'), { recursive: true });
-    const t0 = Date.parse('2026-12-20T10:00:00Z');
-    const events = [];
-    const emit = (e) => events.push(e);
-
-    const armed = await tp.setPauseAfterLand(studio, {
-      engine: 'unity', by: 'fable', why: 'upgrade window', maxHours: 4, now: t0, emit,
-    });
-    const autoWhileArmed = ctl.engineAutoState(studio, 'unity', { now: t0 + 60000 });
-    const onLand = tp.onTrainLandCompleted(studio, 'unity', { trainId: 'tr-99', landed: ['T-1'], now: t0 + 120000, emit });
-    const autoWhilePaused = ctl.engineAutoState(studio, 'unity', { now: t0 + 180000 });
-    const autoAfterExpiry = ctl.engineAutoState(studio, 'unity', { now: t0 + 120000 + 4 * 3600000 + 1000 });
-
-    const resumed = await tp.resumePauseAfterLand(studio, { engine: 'unity', by: 'fable', now: t0 + 240000, emit });
-    const autoAfterResume = ctl.engineAutoState(studio, 'unity', { now: t0 + 250000 });
-
-    const pausedEv = events.find((e) => e.type === 'train.paused_after_land');
-    check('PR0A-P0-5: train pause --after-land arms, lets active train land, pauses auto-start on land, expires & resumes (INV-0A.4)',
-      armed.ok === true
-        && autoWhileArmed.on === true
-        && onLand.paused === true && Boolean(pausedEv)
-        && autoWhilePaused.on === false && autoWhilePaused.source === 'pause-after-land'
-        && autoAfterExpiry.on === true
-        && resumed.ok === true && resumed.cleared === true && autoAfterResume.on === true
-        && !fs.existsSync(tp.pauseAfterLandFile(studio, 'unity')),
-      JSON.stringify({ armed: armed.ok, autoWhileArmed, onLand: onLand.paused, pausedEv: Boolean(pausedEv), autoWhilePaused, autoAfterExpiry, resumed: resumed.ok, autoAfterResume }));
-  }
-
-  // ---- (f) U-1219d-8: active child test-process stall immunity + stall.testMaxMin ----
+  // ---- (f) U-1219d-8: the bound of the test-child immunity (the clock and the process list are stand-ins) ----
   {
     const stall = await imp('harness/stall.mjs');
     const gcc = await imp('harness/game-config-check.mjs');

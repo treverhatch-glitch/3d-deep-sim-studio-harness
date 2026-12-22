@@ -12,7 +12,10 @@ const r2 = (x) => (x === null || x === undefined ? null : Math.round(x * 100) / 
 export function measureCaptureWav(file, { truePeakMaxDb = -1.0, requireNonSilent = true } = {}) {
   const problems = [];
   if (!fs.existsSync(file)) return { ok: false, file, problems: [`missing capture WAV: ${file}`] };
-  const sound = readWav(fs.readFileSync(file));
+  let sound;
+  try { sound = readWav(fs.readFileSync(file)); } catch (err) {
+    return { ok: false, file, problems: [`${file}: unreadable capture WAV (${err.message})`] };
+  }
   const m = measureSound(sound);
   if (requireNonSilent && (m.silent || m.lufs === null)) problems.push(`${file}: captured audio is silent`);
   if (m.truePeakDb !== null && m.truePeakDb > truePeakMaxDb) {
@@ -33,12 +36,13 @@ export function verifySnapshotDucking({ defaultWav, duckWav, pausedWav, minDuckD
   const duck = duckWav ? measureCaptureWav(duckWav, { truePeakMaxDb }) : null;
   const paused = pausedWav ? measureCaptureWav(pausedWav, { truePeakMaxDb, requireNonSilent: false }) : null;
   const problems = [...def.problems, ...(duck?.problems || []), ...(paused?.problems || [])];
-  const duckDeltaDb = def.lufs !== null && duck?.lufs !== null ? r2(def.lufs - duck.lufs) : null;
-  const pausedDeltaDb = def.lufs !== null && paused?.lufs !== null ? r2(def.lufs - paused.lufs) : null;
+  const deltaTo = (x) => (Number.isFinite(def.lufs) && Number.isFinite(x?.lufs) ? r2(def.lufs - x.lufs) : null);
+  const duckDeltaDb = deltaTo(duck);
+  const pausedDeltaDb = deltaTo(paused);
   if (duck && (duckDeltaDb === null || duckDeltaDb < minDuckDb)) {
     problems.push(`Duck snapshot attenuation ${duckDeltaDb ?? 'n/a'} dB < required ${minDuckDb} dB`);
   }
-  if (paused && paused.lufs !== null && (pausedDeltaDb === null || pausedDeltaDb < minPausedDb)) {
+  if (paused && Number.isFinite(paused.lufs) && (pausedDeltaDb === null || pausedDeltaDb < minPausedDb)) {
     problems.push(`Paused snapshot attenuation ${pausedDeltaDb ?? 'n/a'} dB < required ${minPausedDb} dB`);
   }
   return { ok: problems.length === 0, default: def, duck, paused, duckDeltaDb, pausedDeltaDb, problems };

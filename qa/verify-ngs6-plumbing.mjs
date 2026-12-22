@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 /**
- * qa/verify-ngs6-plumbing.mjs — PR-11 (NGS-6) regression suite.
- * Verifies:
- *   PR11-01: StudioAssetPostprocessor.cs enforces FBX/GLB/PNG/WAV presets + waivers.json + CI VIOLATION logging
- *   PR11-02: harness/asset-intake.mjs + harness/assets.mjs + scripts/check-assets.mjs mesh/rig/polycount/texture/WAV hook + waivers
- *   PR11-03: Day-1 plumbing templates under engine/_unity/Assets/Game/Day1Plumbing/ (SaveSchema, CameraInputBaseline, UiScaleGuard, GraphicsAudioSettings)
- *   PR11-04: scripts/new-game.mjs copies Day-1 plumbing into scaffolded Unity projects while preserving roles: { shadow: false }
+ * qa/verify-ngs6-plumbing.mjs — PR-11: asset intake (stamp, gate, waivers), the texture import rules by game dimension,
+ * and the day-1 files of a new Unity project. The C# is text here (no editor): its rule choice is run by applying the
+ * settings file's own patterns, and its structure is read. Not compiled.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -95,37 +93,45 @@ function makeMinimalWav() {
   return buf;
 }
 
-await check('PR11-01', 'StudioAssetPostprocessor.cs enforces FBX/GLB/PNG/WAV presets + waivers.json + CI violations', async () => {
-  const postPath = path.join(UNITY_TPL, 'Assets', 'Editor', 'StudioAssetPostprocessor.cs');
-  assert(fs.existsSync(postPath), 'engine/_unity/Assets/Editor/StudioAssetPostprocessor.cs missing');
-  const src = fs.readFileSync(postPath, 'utf8');
-  for (const token of [
-    'AssetPostprocessor',
-    'OnPreprocessModel',
-    'OnPreprocessTexture',
-    'OnPreprocessAudio',
-    'globalScale',
-    'isReadable',
-    'sRGBTexture',
-    'BC7',
-    'mipmapEnabled',
-    'animationType',
-    'waivers.json',
-    'VIOLATION',
-  ]) {
-    assert(src.includes(token), `StudioAssetPostprocessor.cs missing required token: ${token}`);
-  }
+const load = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
+const putJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2)); };
+const temp = async (tag, fn) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), tag));
+  try { await fn(tmp); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+};
+
+await check('PR11-01', 'texture rules follow the dimension: 2D sprites point, no mipmaps, lossless; 3D keeps its settings', () => temp('pr11-rules-', async (tmp) => {
+  const { importSettings, textureRuleFor } = await load('harness/asset-intake.mjs');
+  const pick = (cfg, file) => { putJson(path.join(tmp, 'studio', 'game.json'), cfg); return textureRuleFor(importSettings(tmp), file); };
+  const isSprite = (r, filter = 'point') => r?.filter === filter && r.mipmaps === false && r.lossless === true;
+  assert(isSprite(pick({ dimension: '2d' }, 'Assets/Art/hero.png')), 'a 2D game: every texture is a sprite');
+  assert(isSprite(pick({ dimension: '2.5d' }, 'Assets/Art/sprites/hero.png')), 'a 2.5D game: the sprite folders');
+  assert(pick({ dimension: '2.5d' }, 'Assets/Art/rock_albedo.png') === null, 'a 2.5D game: other textures keep the 3D settings');
+  assert(pick({}, 'Assets/Sprites/hero.png') === null, 'a 3D game keeps its settings');
+  const named = { assets: { sprites: { folders: ['Hud+Icons'], filter: 'bilinear' } } };
+  assert(isSprite(pick(named, 'Assets/Hud+Icons/a.png'), 'bilinear') && pick(named, 'Assets/HudIcons/a.png') === null, 'a named folder is matched as written');
+  const { default: fragment } = await load('harness/config-schemas/assets.mjs');
+  assert(!fragment.validate(named).length && fragment.validate({ assets: { sprites: { filter: 'soft', folders: [], x: 1 } } }).length === 3, 'the fragment names bad values');
+}));
+
+await check('PR11-01b', 'StudioAssetPostprocessor.cs reads StudioImport.json, not game.json, and applies each field of a rule (text only)', async () => {
+  const src = fs.readFileSync(path.join(UNITY_TPL, 'Assets', 'Editor', 'StudioAssetPostprocessor.cs'), 'utf8');
+  const code = src.replace(/\/\/[^\n]*/g, '');
+  const { importSettings, IMPORT_SETTINGS_REL } = await load('harness/asset-intake.mjs');
+  assert(IMPORT_SETTINGS_REL.split('/').every((p) => code.includes(`"${p}"`)) && !/game\.json/.test(code), 'the settings file it opens');
+  const tex = code.slice(code.indexOf('void OnPreprocessTexture'), code.indexOf('void OnPreprocessAudio'));
+  assert(/rule != null \? rule\.mipmaps : !isUi/.test(tex) && /filterMode = FilterOf\(rule\)/.test(tex), 'mipmaps and filter come from the rule');
+  assert(tex.indexOf('rule.lossless') < tex.indexOf('TextureImporterCompression.Uncompressed') && tex.indexOf('.Uncompressed') < tex.indexOf('TextureImporterFormat.BC7'), 'a lossless rule comes before the BC7 branch');
+  await temp('pr11-cs-', async (tmp) => {
+    putJson(path.join(tmp, 'studio', 'game.json'), { dimension: '2d' });
+    const cls = code.slice(code.indexOf('class TextureRule'), code.indexOf('class ImportSettings'));
+    for (const k of Object.keys(importSettings(tmp).textureRules[0])) assert(new RegExp(`public (string|bool) ${k}\\b`).test(cls), `TextureRule has no field ${k}`);
+  });
+  assert((code.match(/\{/g) || []).length === (code.match(/\}/g) || []).length, 'unbalanced braces');
 });
 
-await check('PR11-02', 'Mesh/rig/polycount/texture/WAV intake validation hook + waivers in assets.mjs & check-assets.mjs', async () => {
-  const intakePath = path.join(ROOT, 'harness', 'asset-intake.mjs');
-  assert(fs.existsSync(intakePath), 'harness/asset-intake.mjs missing');
-  const intake = await import(pathToFileURL(intakePath).href);
-  const assetsSrc = fs.readFileSync(path.join(ROOT, 'harness', 'assets.mjs'), 'utf8');
-  const checkSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'check-assets.mjs'), 'utf8');
-  assert(assetsSrc.includes('asset-intake.mjs'), 'harness/assets.mjs must wire harness/asset-intake.mjs');
-  assert(checkSrc.includes('asset-intake.mjs'), 'scripts/check-assets.mjs must wire harness/asset-intake.mjs');
-
+await check('PR11-02', 'Mesh/rig/polycount/texture/WAV intake validation and waivers', async () => {
+  const intake = await load('harness/asset-intake.mjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pr11-intake-'));
   try {
     const texOk = path.join(tmp, 'assets', 'prop_albedo.png');
@@ -189,6 +195,37 @@ await check('PR11-02', 'Mesh/rig/polycount/texture/WAV intake validation hook + 
   }
 });
 
+await check('PR11-02b', 'the assets gate: a file intake read is held to the rules; one it could not read, or recorded before, is a warning', () => temp('pr11-gate-', async (tmp) => {
+  const SKIP = /^(\.git|node_modules|\.studio|\.lanes|engine|web|bench|assets)(\/|$)/;
+  fs.cpSync(ROOT, tmp, { recursive: true, filter: (f) => !SKIP.test(path.relative(ROOT, f).split(path.sep).join('/')) });
+  const node = (...args) => { const r = spawnSync(process.execPath, args, { cwd: tmp, encoding: 'utf8', windowsHide: true }); return { code: r.status, out: r.stdout, err: r.stderr }; };
+  const put = (rel, buf) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), buf); };
+  const add = (rel) => node('harness/assets.mjs', 'add', rel, '--use', 'game', '--owner', 'qa', '--licence', 'own work', '--by', 'hatch');
+  const gate = () => node('scripts/check-assets.mjs');
+  const man = path.join(tmp, 'studio', 'assets', 'manifest.json');
+  const row = (rel) => JSON.parse(fs.readFileSync(man, 'utf8')).assets.find((a) => a.file === rel);
+  put('assets/own/standin.glb', 'model');
+  put('assets/own/crate.glb', makeMinimalGlb({ triangles: 500 }));
+  const a = [add('assets/own/standin.glb'), add('assets/own/crate.glb')];
+  assert(a.every((r) => r.code === 0) && /intake unreadable \(mesh-parse\)/.test(a[0].err) && row('assets/own/crate.glb').intake.status === 'passed', JSON.stringify(a));
+  const g1 = gate();
+  assert(g1.code === 0 && /1 file\(s\) not intake-checked: assets\/own\/standin\.glb/.test(g1.err) && !/WARN/.test(g1.out), JSON.stringify(g1));
+  put('assets/own/heavy.glb', makeMinimalGlb({ triangles: 9000 }));
+  const h = add('assets/own/heavy.glb');
+  const g2 = gate();
+  assert(h.code === 0 && g2.code === 1 && /heavy\.glb failed intake \(polycount-budget\)/.test(g2.out), JSON.stringify({ h, g2 }));
+  putJson(path.join(tmp, 'studio', 'assets', 'waivers.json'), { waivers: [{ path: 'assets/own/heavy.glb', rules: ['polycount-budget'], reason: 'landmark', approvedBy: 'owner' }] });
+  assert(gate().code === 0, 'a waiver clears it');
+  fs.rmSync(path.join(tmp, 'studio', 'assets', 'waivers.json'));
+  const m = JSON.parse(fs.readFileSync(man, 'utf8')); // as a record from before intake
+  for (const x of m.assets) delete x.intake;
+  putJson(man, m);
+  const g3 = gate();
+  assert(g3.code === 0 && /3 file\(s\) not intake-checked/.test(g3.err) && /recorded before intake/.test(g3.err), JSON.stringify(g3));
+  const u = node('harness/assets.mjs', 'update', 'assets/own/heavy.glb', '--by', 'hatch');
+  assert(u.code === 0 && row('assets/own/heavy.glb').intake.status === 'failed' && gate().code === 1, 'update runs the check again');
+}));
+
 await check('PR11-03', 'All 4 Day-1 plumbing templates exist under engine/_unity/Assets/Game/Day1Plumbing/', async () => {
   const dir = path.join(UNITY_TPL, 'Assets', 'Game', 'Day1Plumbing');
   const expected = {
@@ -207,41 +244,27 @@ await check('PR11-03', 'All 4 Day-1 plumbing templates exist under engine/_unity
   }
 });
 
-await check('PR11-04', 'Fresh new-game.mjs Unity scaffold copies Day-1 plumbing & preserves roles: { shadow: false }', async () => {
-  const ngSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'new-game.mjs'), 'utf8');
-  assert(ngSrc.includes('roles: { shadow: false }'), 'scripts/new-game.mjs must preserve HF-03 roles: { shadow: false }');
-  assert(ngSrc.includes('Day1Plumbing') || ngSrc.includes('copyDay1Plumbing'),
-    'scripts/new-game.mjs must copy Day-1 plumbing templates into scaffolded Unity projects');
-
-  const { scaffoldUnitySystems } = await import(pathToFileURL(path.join(ROOT, 'scripts', 'scaffold-unity-systems.mjs')).href);
-  const { copyDay1Plumbing } = await import(pathToFileURL(path.join(ROOT, 'harness', 'asset-intake.mjs')).href);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pr11-newgame-'));
-  try {
-    const proj = path.join(tmp, 'engine', 'sample-day1');
-    const sc = scaffoldUnitySystems({
-      root: ROOT,
-      name: 'sample-day1',
-      unityDir: proj,
-      bible: { techProfile: { engine: 'unity', renderPipeline: 'URP' }, systemMap: [{ name: 'Economy' }] },
-      updateGameJson: false,
-    });
-    assert(sc.ok, `scaffoldUnitySystems failed: ${JSON.stringify(sc)}`);
-    const copied = copyDay1Plumbing({ root: ROOT, unityDir: proj });
-    assert(copied.ok && copied.files.length >= 5, `copyDay1Plumbing failed: ${JSON.stringify(copied)}`);
-    for (const rel of [
-      'Assets/Game/Day1Plumbing/SaveSchema.cs',
-      'Assets/Game/Day1Plumbing/CameraInputBaseline.cs',
-      'Assets/Game/Day1Plumbing/UiScaleGuard.cs',
-      'Assets/Game/Day1Plumbing/GraphicsAudioSettings.cs',
-      'Assets/Editor/StudioAssetPostprocessor.cs',
-    ]) {
-      assert(fs.existsSync(path.join(proj, rel)), `scaffolded Unity project missing ${rel}`);
-    }
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
+await check('PR11-04', 'a new Unity game gets the day-1 files, import settings for its dimension and roles.shadow false; the gate sees them drift', () => temp('pr11-newgame-', async (tmp) => {
+  const { newGameConfig, scaffoldEngine } = await load('scripts/new-game-config.mjs');
+  const { config, error } = newGameConfig({ root: ROOT, name: 'sample-day1', engine: 'unity' });
+  assert(!error && config.roles.shadow === false, error || JSON.stringify(config.roles));
+  fs.cpSync(UNITY_TPL, path.join(tmp, 'engine', '_unity'), { recursive: true });
+  const game = path.join(tmp, 'studio', 'game.json');
+  putJson(game, { ...config, dimension: '2d' });
+  putJson(path.join(tmp, 'studio', 'bible', 'bible.json'), { techProfile: { engine: 'unity', renderPipeline: 'URP' }, systemMap: [{ name: 'Economy' }] });
+  await scaffoldEngine({ root: tmp, name: 'sample-day1', engine: 'unity', keepActive: true });
+  const { DAY1_PLUMBING_FILES, IMPORT_SETTINGS_REL, importProjects, importSettingsProblem, writeImportSettings } = await load('harness/asset-intake.mjs');
+  const proj = path.join(tmp, 'engine', 'sample-day1');
+  for (const rel of DAY1_PLUMBING_FILES) assert(fs.existsSync(path.join(proj, rel)), `scaffolded Unity project missing ${rel}`);
+  const at = { root: tmp, unityDir: proj };
+  assert(JSON.parse(fs.readFileSync(path.join(proj, IMPORT_SETTINGS_REL), 'utf8')).textureRules[0].filter === 'point', 'the 2D rule');
+  assert(JSON.stringify(importProjects(tmp)) === JSON.stringify([proj]) && importSettingsProblem(at) === '', importSettingsProblem(at));
+  putJson(game, { ...config, dimension: '3d' });
+  assert(/does not match studio\/game\.json/.test(importSettingsProblem(at)), 'a changed dimension must be named');
+  writeImportSettings(at);
+  assert(importSettingsProblem(at) === '', 'written again');
+}));
 
 const failed = results.filter((r) => !r.ok);
-console.log(`\nPR-11 verify summary: ${results.length - failed.length}/${results.length} passed`);
+console.log(`\nPR-11 verify summary: ${results.length - failed.length}/${results.length} PASS`);
 process.exit(failed.length ? 1 : 0);

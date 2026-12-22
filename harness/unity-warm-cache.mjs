@@ -1,153 +1,82 @@
 /**
- * harness/unity-warm-cache.mjs — UT-1 Steps 2, 4-7 winners (PR-15): warm persistent worktree reuse, read-mostly
- * Library/ subdir linking (Library/PackageCache, Library/ShaderCache via mode: 'link'), safe unlink without touching
- * shared cache sources, and strict batchmode CLI flag guard (INV-UT1.2: rejects -noUpm; omits Step 5 noise flags).
+ * harness/unity-warm-cache.mjs: a Unity work copy kept warm for reuse (its own Library/ stays; the marker
+ * .studio-warm-worktree protects it within the limits of janitor-copies.mjs warmKept), and the guard on Unity's
+ * batch-mode flags (-noUpm is refused; the flags UT-1 step 5 dropped are never added). Nothing here shares or links a
+ * Library folder between copies: two editors must never write one cache.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJson } from './fsafe.mjs';
-import { git, slash } from './helpers.mjs';
-import { seedWorktreeCache } from './worktree-cache.mjs';
-import { registerCopy } from './janitor-copies.mjs';
+import { pidAlive, readJson } from './fsafe.mjs';
+import { git } from './helpers.mjs';
+import { claimHolder, copyChanges, readCopiesManifest, registerCopy, WARM_MARKER } from './janitor-copies.mjs';
 
-export const WARM_MARKER = '.studio-warm-worktree';
-export const DEFAULT_LINKED_LIBRARY_SUBDIRS = Object.freeze(['Library/PackageCache', 'Library/ShaderCache']);
-export const FORBIDDEN_LINK_ROOTS = new Set(['library', 'temp', 'assets', 'projectsettings', 'usersettings']);
-export const FORBIDDEN_BATCH_FLAGS = Object.freeze(['-noUpm', '--noUpm', '-noupdate']);
+export { WARM_MARKER };
 export const DROPPED_STEP5_FLAGS = Object.freeze([
   '-disable-assembly-updater', '-disableManagedDebugger', '-job-worker-count',
 ]);
 
-const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
-const normSub = (p) => String(p || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-
-/**
- * Resolve UT-1 trim toggles and rollback switches from studio/game.json (`engines.unity.trim`).
- * Every enabled trim toggle has a clean rollback switch in studio/game.json.
- */
+/** engines.unity.trim's switches (false turns each one off) and the keys that roll them back. */
 export function unityTrimConfig(root) {
   const raw = root ? readJson(path.join(root, 'studio', 'game.json'), null)?.engines?.unity?.trim : null;
   const o = raw && typeof raw === 'object' ? raw : {};
-  const subdirs = Array.isArray(o.linkLibrarySubdirs)
-    ? o.linkLibrarySubdirs.map(normSub).filter(Boolean)
-    : [...DEFAULT_LINKED_LIBRARY_SUBDIRS];
   return {
     warmWorktree: o.warmWorktree !== false,
     enterPlayModeFast: o.enterPlayModeFast !== false,
-    linkLibrarySubdirs: o.linkLibrarySubdirs === false ? [] : subdirs,
-    oneEditorDefault: false,
-    unityMcpDefault: false,
-    rollbackKeys: [
-      'engines.unity.trim.warmWorktree',
-      'engines.unity.trim.enterPlayModeFast',
-      'engines.unity.trim.linkLibrarySubdirs',
-    ],
+    rollbackKeys: ['engines.unity.trim.warmWorktree', 'engines.unity.trim.enterPlayModeFast'],
   };
 }
 
-/** True when `relPath` is a forbidden writable Unity root (e.g. bare `Library`) rather than a safe subdir. */
-export function isForbiddenLinkPath(relPath) {
-  const n = normSub(relPath).toLowerCase();
-  if (!n || n.split('/').includes('..') || path.isAbsolute(relPath)) return true;
-  return FORBIDDEN_LINK_ROOTS.has(n);
-}
-
-/**
- * Mark a Unity worktree as a warm persistent worktree (`.studio-warm-worktree`) so post-land cleanup and janitor
- * preserve its warm `Library/` for reuse (`-93.0%` cold-import savings).
- */
+/** Mark a work copy warm and list it in the copies register. { ok, marker } | { ok: false, why }. */
 export function markWarmWorktree(dir, { root = null, engine = 'unity', repo = null, reason = 'warm-reuse' } = {}) {
-  fs.mkdirSync(dir, { recursive: true });
   const marker = path.join(dir, WARM_MARKER);
-  fs.writeFileSync(marker, `${JSON.stringify({ warm: true, engine, reason, at: new Date().toISOString() }, null, 2)}\n`);
-  if (root) {
-    try { registerCopy(root, { path: dir, kind: 'engine-worktree', engine, repo, warm: true }); } catch {}
-  }
+  try {
+    if (root) registerCopy(root, { path: dir, kind: 'engine-worktree', engine, repo, warm: true });
+    fs.writeFileSync(marker, `${JSON.stringify({ warm: true, engine, reason, at: new Date().toISOString() }, null, 2)}\n`);
+  } catch (e) { return { ok: false, why: `${dir} was not marked warm: ${e.message}` }; }
   return { ok: true, marker };
 }
 
-/** Remove the warm marker (rollback switch so janitor/cleanup may reclaim the worktree). */
+/** Remove the warm marker, so the ordinary cleanup may take the copy. True when it is gone; a failure throws. */
 export function unmarkWarmWorktree(dir) {
   const marker = path.join(dir, WARM_MARKER);
-  try { fs.rmSync(marker, { force: true }); } catch {}
+  fs.rmSync(marker, { force: true });
   return !fs.existsSync(marker);
 }
 
-/**
- * Link read-mostly Library subdirs (Library/PackageCache, Library/ShaderCache) from `sourceProject` into
- * `targetProject` using `worktree-cache.mjs` `mode: 'link'` (symlink / NTFS junction, < 0.01 s, 0 copy).
- * Rejects bare writable roots (`Library`), skips existing non-empty folders, never deletes through links.
- */
-export function linkUnityLibrarySubdirs({
-  sourceProject, targetProject, subdirs = DEFAULT_LINKED_LIBRARY_SUBDIRS, log = null, deps = {},
-} = {}) {
-  const skipped = [];
-  const valid = [];
-  for (const raw of subdirs || []) {
-    const sub = normSub(raw);
-    if (isForbiddenLinkPath(sub)) {
-      skipped.push({ path: raw, why: 'refused: writable root must never be linked (link Library/* subdirs only)' });
-      continue;
-    }
-    valid.push({ path: sub, from: sub, mode: 'link' });
-  }
-  if (!valid.length) return { linked: [], copied: [], skipped };
-  const res = seedWorktreeCache({
-    root: sourceProject,
-    worktree: targetProject,
-    cfg: { sharedPaths: valid, pruneGlobs: [] },
-    log,
-    deps: { gates: [], ...deps },
-  });
-  return { linked: res.linked, copied: res.copied, skipped: [...skipped, ...res.skipped] };
+/** Why this copy may not be moved to another commit now (its task is claimed, its owner runs, it has changes), or ''. */
+function inUse(root, dir) {
+  if (!root) return 'the studio is not given, so who holds the copy is unknown';
+  const same = (p) => path.resolve(root, p) === path.resolve(dir);
+  const entry = readCopiesManifest(root).copies.find((c) => same(c.path));
+  const inLanes = path.dirname(path.resolve(dir)) === path.resolve(root, '.lanes', 'engine');
+  const task = entry?.task || (inLanes ? path.basename(dir) : null);
+  const by = claimHolder(task, root);
+  if (by) return `its task ${task} is claimed by ${by}`;
+  if (Number.isInteger(entry?.pid) && entry.pid !== process.pid && pidAlive(entry.pid)) return `its owner (pid ${entry.pid}) runs`;
+  const changes = copyChanges(dir);
+  if (!changes) return 'git cannot read its state';
+  return changes.length ? `it has ${changes.length} uncommitted change(s)` : '';
 }
 
 /**
- * Safely remove ONLY symlink/junction entries inside `<targetProject>/Library/*` without ever touching
- * files in the shared source cache. Returns the list of unlinked relative paths.
+ * Reuse a work copy with a warm Library/: move it to targetRef (detached) when it is clean and nobody holds it, and mark
+ * it warm. { ok, reused } | { ok: false, reused: false, why }. A copy without a Library is left as it is (reused: false).
  */
-export function safeRemoveWorktreeLinks(targetProject) {
-  const lib = path.join(targetProject, 'Library');
-  const unlinked = [];
-  if (!fs.existsSync(lib)) return unlinked;
-  if (isLink(lib)) { fs.unlinkSync(lib); unlinked.push('Library'); return unlinked; }
-  for (const name of fs.readdirSync(lib)) {
-    const p = path.join(lib, name);
-    if (isLink(p)) {
-      fs.unlinkSync(p);
-      unlinked.push(slash(path.join('Library', name)));
-    }
-  }
-  return unlinked;
-}
-
-/**
- * Prepare a Unity worktree for fast warm reuse:
- * - If `dir` already has a warm `Library/` and `warmWorktree` is enabled: reuses `Library/` in place (optionally
- *   switching git HEAD to `targetRef` without deleting `Library/`).
- * - Otherwise seeds read-mostly `Library/*` subdirs via `linkUnityLibrarySubdirs` (never full-tree copy).
- */
-export function prepareWarmWorktree({
-  root = null, dir, targetRef = null, sourceProject = null, trimCfg = null,
-} = {}) {
+export function prepareWarmWorktree({ root = null, dir, targetRef = null, trimCfg = null } = {}) {
   const cfg = trimCfg || unityTrimConfig(root);
   const libDir = path.join(dir, 'Library');
-  const hasWarmLib = fs.existsSync(libDir) && fs.readdirSync(libDir).length > 0;
-  if (cfg.warmWorktree && hasWarmLib) {
-    if (targetRef && fs.existsSync(path.join(dir, '.git'))) {
-      git(dir, 'checkout', '--detach', targetRef);
-    }
-    markWarmWorktree(dir, { root, reason: 'warm-in-place-reuse' });
-    return { ok: true, reused: true, linked: [], copied: [], skipped: [] };
+  if (!cfg.warmWorktree || !fs.existsSync(libDir) || !fs.readdirSync(libDir).length) return { ok: true, reused: false };
+  const no = (why) => ({ ok: false, reused: false, why });
+  if (targetRef) {
+    if (!fs.existsSync(path.join(dir, '.git'))) return no(`${dir} is not a git work copy`);
+    const held = inUse(root, dir);
+    if (held) return no(`${dir} is not moved to ${targetRef}: ${held}`);
+    const r = git(dir, 'checkout', '--detach', targetRef);
+    const said = String(r.stderr || r.error?.message).slice(0, 200).trim();
+    if (r.status !== 0) return no(`git could not move ${dir} to ${targetRef}: ${said}`);
   }
-  if (sourceProject && cfg.linkLibrarySubdirs.length) {
-    const r = linkUnityLibrarySubdirs({
-      sourceProject, targetProject: dir, subdirs: cfg.linkLibrarySubdirs,
-    });
-    if (cfg.warmWorktree) markWarmWorktree(dir, { root, reason: 'warm-subdir-linked' });
-    return { ok: true, reused: false, ...r };
-  }
-  return { ok: true, reused: false, linked: [], copied: [], skipped: [] };
+  const m = markWarmWorktree(dir, { root, reason: 'warm-in-place-reuse' });
+  return m.ok ? { ok: true, reused: true } : no(m.why);
 }
 
 /**

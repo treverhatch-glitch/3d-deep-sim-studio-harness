@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * qa/verify-pr02-disk-ram-gate.mjs — Wave 4 PR-02 (NGS-9 disk & RAM budget hard gate) regression suite.
- * INV-9.1 no builder starts under disk.minFreeGb (default 10 GB); INV-9.2 landed lane worktree gone immediately;
- * INV-9.3 every engine copy tracked in .studio/janitor-copies.json and orphans outside .lanes/ reaped.
+ * INV-9.1 no builder starts under disk.minFreeGb (default 10 GB) or with an unreadable disk or RAM figure; INV-9.2 landed
+ * lane worktree gone immediately; INV-9.3 orphans outside .lanes/ reaped, lane copies left to the lane rules, warm copies limited.
  * Run: node qa/verify-pr02-disk-ram-gate.mjs
  */
 import fs from 'node:fs';
@@ -125,6 +125,14 @@ await check('PR02-04 post-land removes landed engine lane immediately (including
   };
 });
 
+/** A clean landed copy inside .lanes/ is not the copies pass's to remove (the lane rules decide). */
+function reconcileCopiesKeepsLanes(repo, root, reconcileCopies) {
+  const lane = path.join(root, '.lanes', 'engine', 'T-9');
+  git(repo, 'worktree', 'add', '--detach', lane, 'main');
+  reconcileCopies({ root, alive: () => false });
+  return fs.existsSync(lane);
+}
+
 await check('PR02-05 janitor tracks copies in .studio/janitor-copies.json and reaps orphans outside .lanes/ safely', async () => {
   const { registerCopy, readCopiesManifest, reconcileCopies } = await imp('harness/janitor-copies.mjs');
   const root = path.join(TMP, 'janitor-studio');
@@ -154,22 +162,113 @@ await check('PR02-05 janitor tracks copies in .studio/janitor-copies.json and re
   fs.writeFileSync(path.join(warmWt, '.studio-warm-worktree'), 'warm\n');
 
   const res = reconcileCopies({ root, dryRun: false, alive: () => false });
+  const laneKept = reconcileCopiesKeepsLanes(repo, root, reconcileCopies);
   const manifest = readCopiesManifest(root);
   return {
     ok: !fs.existsSync(outsideWt) && !fs.existsSync(scratchDir)
       && fs.existsSync(dirtyWt) && fs.existsSync(warmWt) && fs.existsSync(repo)
       && res.reaped.length === 2 && res.reaped.every((x) => x.outsideLanes === true)
-      && manifest.copies.length === 2,
+      && manifest.copies.length === 2 + 1 && laneKept,
     detail: JSON.stringify({
       outsideGone: !fs.existsSync(outsideWt), scratchGone: !fs.existsSync(scratchDir),
       dirtyKept: fs.existsSync(dirtyWt), warmKept: fs.existsSync(warmWt),
-      reaped: res.reaped, kept: res.kept, manifestCount: manifest.copies.length,
+      laneKept, reaped: res.reaped, kept: res.kept, manifestCount: manifest.copies.length,
     }),
+  };
+});
+
+await check('PR02-06 an unreadable disk refuses, with the scan off too; a floor of 0 is off; one key feeds the start and the copy floor', async () => {
+  const { diskFloorGuard } = await imp('harness/machine-headroom.mjs');
+  const { diskBudget, diskStop } = await imp('harness/machine.mjs');
+  const root = path.join(TMP, 'unknown');
+  fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
+  const broken = () => { throw new Error('EIO'); };
+  const set = (minFreeGb) => fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ disk: { minFreeGb } }));
+  const unread = diskFloorGuard({ root, env: {}, statfs: broken });
+  const unreadOff = diskFloorGuard({ root, env: { STUDIO_MACHINE_SCAN: 'off' }, statfs: broken });
+  const lowOff = diskFloorGuard({ root, env: { STUDIO_MACHINE_SCAN: 'off' }, statfs: mockStatfs(2) });
+  const stopUnread = diskStop({ root, env: {}, statfs: broken });
+  set(0);
+  const zero = diskFloorGuard({ root, env: {}, statfs: broken });
+  set(30);
+  const same = [diskBudget({ root, env: {}, statfs: mockStatfs(29) }), diskStop({ root, env: {}, statfs: mockStatfs(29) })];
+  set(5);
+  const lower = [diskBudget({ root, env: {}, statfs: mockStatfs(6) }), diskStop({ root, env: {}, statfs: mockStatfs(6) })];
+  return {
+    ok: !unread.ok && unread.reason === 'unknown_disk' && /EIO/.test(unread.why) && !unreadOff.ok && !lowOff.ok && stopUnread.stop && zero.ok
+      && !same[0].ok && same[0].low && same[1].stop && lower[0].ok && !lower[0].low && !lower[1].stop,
+    detail: JSON.stringify({ unread, unreadOff, lowOff, stopUnread, zero, same, lower }),
+  };
+});
+
+await check('PR02-07 startGate reads free RAM live at every start with no land run: low or unknown refuses, the next read counts at once', async () => {
+  const { startGate } = await imp('harness/start-gate.mjs');
+  const { builderRamGuard } = await imp('harness/machine-headroom.mjs');
+  const root = path.join(TMP, 'gate-root');
+  const deps = { ...baseDeps, statfs: mockStatfs(50) };
+  const at = (mem) => startGate({ role: 'builder', tool: 'claude', root, env: { STUDIO_TEST_LIVE_MEM: mem }, deps });
+  const seq = [16, 2, 16].map((freeGb) => at(JSON.stringify({ freeGb })));
+  const unknown = at('fail');
+  const threw = builderRamGuard({ env: {}, probe: () => { throw new Error('no probe'); } });
+  return {
+    ok: seq[0].allow && !seq[1].allow && /low_ram/.test(seq[1].reasons.join()) && seq[2].allow && !unknown.allow
+      && /unknown_ram/.test(unknown.reasons.join()) && !threw.ok && /no probe/.test(threw.why),
+    detail: JSON.stringify({ seq, unknown, threw }),
+  };
+});
+
+await check('PR02-08 secondGateAdmission: 10 GB of RAM; disk.minFreeGb + 25 GB a copy, or the measured cache + 10; unknown is no', async () => {
+  const { secondGateAdmission: g } = await imp('harness/machine-headroom.mjs');
+  const cfg = { disk: { minFreeGb: 10 } };
+  const r = {
+    fits: g({ freeRamGb: 10, freeDiskGb: 35, newWorktrees: 1, cfg }),
+    disk15: g({ freeRamGb: 18, freeDiskGb: 15, newWorktrees: 1, cfg }),
+    measured: g({ freeRamGb: 18, freeDiskGb: 44, newWorktrees: 1, measuredLibraryGb: 25, cfg }),
+    two: g({ freeRamGb: 18, freeDiskGb: 59, newWorktrees: 2, cfg }),
+    warm: g({ freeRamGb: 18, freeDiskGb: 12, newWorktrees: 0, cfg }),
+    ram: g({ freeRamGb: 9.9, freeDiskGb: 500, cfg }),
+    noRam: g({ freeDiskGb: 500, cfg }), noDisk: g({ freeRamGb: 18, cfg }),
+  };
+  return {
+    ok: r.fits.admit && r.disk15.reason === 'DISK_BELOW_SECOND_GATE_FLOOR' && r.measured.diskFloorGb === 45 && !r.measured.admit
+      && r.two.diskFloorGb === 60 && !r.two.admit && r.warm.admit && r.ram.reason === 'RAM_BELOW_SECOND_GATE_FLOOR'
+      && r.noRam.reason === 'UNKNOWN_RAM' && r.noDisk.reason === 'UNKNOWN_DISK',
+    detail: JSON.stringify(r),
+  };
+});
+
+await check('PR02-09 the warm marker keeps the newest N young copies while the disk floor holds; past that the oldest go first', async () => {
+  const { reconcileCopies, WARM_MARKER } = await imp('harness/janitor-copies.mjs');
+  const run = (name, trim, disk) => {
+    const root = path.join(TMP, `warm-${name}`);
+    const repo = path.join(TMP, `warm-${name}-engine`);
+    fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
+    fs.mkdirSync(repo, { recursive: true });
+    git(repo, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'x\n');
+    git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'init');
+    fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify({ engines: { unity: { cwd: repo, target: 'main', trim } } }));
+    const ages = [1, 100, 3, 2]; // hours since each was marked warm
+    ages.forEach((h, i) => {
+      const w = path.join(TMP, `warm-${name}-${i}`);
+      git(repo, 'worktree', 'add', '--detach', w, 'main');
+      fs.writeFileSync(path.join(w, WARM_MARKER), JSON.stringify({ at: new Date(Date.now() - h * 3600000).toISOString() }));
+    });
+    const r = reconcileCopies({ root, alive: () => false, ...(disk ? { disk } : {}) });
+    return r.reaped.map((x) => Number(x.path.slice(-1)));
+  };
+  let reads = 0;
+  const byCount = run('n', {});
+  const byAge = run('age', { maxWarmWorktrees: 9 });
+  const byDisk = run('disk', { maxWarmWorktrees: 9, maxWarmAgeHours: 900 }, () => { reads += 1; return { reason: reads <= 2 ? 'disk_below_hard_floor' : 'ok' }; });
+  return {
+    ok: JSON.stringify([byCount, byAge, byDisk]) === JSON.stringify([[1, 2], [1], [1, 2]]),
+    detail: JSON.stringify({ byCount, byAge, byDisk, reads }),
   };
 });
 
 fs.rmSync(TMP, { recursive: true, force: true });
 let fail = 0;
-for (const r of results) { console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id}${r.detail ? ` — ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
-console.log(`\nPR-02 verify summary: ${results.length - fail}/${results.length} PASS, ${fail} FAIL`);
+for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id.replace(' ', ': ')}${r.detail ? ` -> ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
+console.log(`\nPR-02 verify summary: ${results.length - fail}/${results.length} PASS`);
 process.exit(fail ? 1 : 0);

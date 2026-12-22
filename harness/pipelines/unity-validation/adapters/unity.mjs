@@ -1,0 +1,127 @@
+/**
+ * harness/pipelines/unity-validation/adapters/unity.mjs — the Unity side of the lane check (../core.mjs).
+ *   projectsOf(lane)    the Unity projects in the lane's commit whose files it changed: { projects, why } or { error }
+ *   staticStage(c, p)   unityStaticStage (harness/unity-craft.mjs: render pipeline and colour space, package drift,
+ *                       dimension, build scenes, audio, assembly ownership and sim purity) on the project's text
+ *   playStatics(c, p)   enterPlayModeGate (scripts/ut1-baseline.mjs): statics that survive Play with domain reload off
+ *   textAssets(c, p)    unityPreLint (harness/unity-yaml-lint.mjs) on the lane as it merges with the target
+ * The first two read a folder, so the text they need is written from git into c.scratch: a full checkout of a big project
+ * for each lane would cost minutes, and its textures and sounds are not read. The lane's merge base is written too: a
+ * problem it already has is not the lane's.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { unityStaticStage } from '../../../unity-craft.mjs';
+import { unityPreLint } from '../../../unity-yaml-lint.mjs';
+import { enterPlayModeGate } from '../../../../scripts/ut1-baseline.mjs';
+
+const VERSION = 'ProjectSettings/ProjectVersion.txt';
+const PROJECT_FILE = /^(.*?\/)?(?:Assets|Packages|ProjectSettings)\//;
+/** The files the folder checks open or look for. An .asset over the size is terrain or light data, never settings. */
+const TEXT = /\.(?:cs|asmdef|asmref|mixer|unity|asset)(?:\.meta)?$|^Packages\/manifest\.json$|^ProjectSettings\//;
+const ASSET_MAX = 4 * 1024 * 1024;
+const CRASHED = /^unity-yaml-lint crashed/;
+
+function git(cwd, args, { env = {}, input } = {}) {
+  const r = spawnSync('git', ['-c', 'core.longpaths=true', '-c', 'core.autocrlf=false', ...args], { cwd, input, encoding: 'utf8',
+    windowsHide: true, timeout: 120000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env } });
+  if (r.error) throw new Error(`git ${args[0]} could not run: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`git ${args[0]} failed (${r.status}): ${String(r.stderr).trim().slice(0, 200)}`);
+  return r.stdout;
+}
+
+const has = (repo, commit, file) => git(repo, ['ls-tree', '--full-tree', '--name-only', commit, '--', file]).trim() !== '';
+/** Is this folder of the commit a Unity project? A lane that deletes the version file of a project it keeps is checked too. */
+const isProject = ({ repo, head, base }, p) => has(repo, head, p + VERSION)
+  || (has(repo, base, p + VERSION) && has(repo, head, `${p}Assets`));
+
+function projectsOf(lane) {
+  const { repo, head, base, paths } = lane;
+  try {
+    if (!paths || !base) {
+      if (!has(repo, head, VERSION)) return { projects: [], why: `no ${VERSION} in the lane's commit` };
+      return { error: 'the built-in lane check could not run: git does not say what the lane changed against the target' };
+    }
+    const touched = [...new Set(paths.map((x) => PROJECT_FILE.exec(x)).filter(Boolean).map((m) => m[1] || ''))];
+    const why = touched.length ? `no ${VERSION} beside the files the lane changed` : 'the lane changes no file of a Unity project';
+    return { projects: touched.filter((p) => isProject(lane, p)), why };
+  } catch (err) {
+    return { error: `the built-in lane check could not run: ${err.message}` };
+  }
+}
+
+/** Writes one commit's project text under the scratch folder, by an index of its own (no worktree). The project's folder. */
+function writeText({ repo, scratch }, project, commit, name) {
+  const dir = path.join(scratch, name);
+  fs.mkdirSync(dir, { recursive: true });
+  const listed = git(repo, ['ls-tree', '-r', '-l', '-z', '--full-tree', commit, '--',
+    `${project}Assets`, `${project}Packages`, `${project}ProjectSettings`]);
+  const wanted = listed.split('\0').filter(Boolean).filter((row) => {
+    const [head, full] = row.split('\t');
+    const [mode, , , size] = head.split(/ +/);
+    return mode.startsWith('100') && TEXT.test(full.slice(project.length)) && !(full.endsWith('.asset') && Number(size) > ASSET_MAX);
+  }).map((row) => row.split('\t')[1]);
+  const env = { GIT_INDEX_FILE: path.join(scratch, `${name}.index`), GIT_WORK_TREE: dir,
+    GIT_DIR: git(repo, ['rev-parse', '--absolute-git-dir']).trim() };
+  git(dir, ['read-tree', commit], { env });
+  if (wanted.length) git(dir, ['checkout-index', '-f', '-z', '--stdin'], { env, input: `${wanted.join('\0')}\0` });
+  return path.join(dir, project);
+}
+
+/** Does a problem's text name this changed file (by its path, its name, or a settings file's bare name)? */
+function names(problem, rel) {
+  const base = path.posix.basename(rel);
+  const bare = rel.startsWith('ProjectSettings/') ? [base.replace(/\.\w+$/, '')] : [];
+  return [rel, base, ...bare].some((n) => {
+    const i = problem.indexOf(n);
+    return i >= 0 && !/[\w./-]/.test(problem[i - 1] || ' ') && !/^(?:[\w/-]|\.\w)/.test(problem.slice(i + n.length));
+  });
+}
+
+/** The folder with one side's text ('head' or 'base'), written once per check of a lane. */
+function textDir(c, project, side) {
+  c.dirs = c.dirs || new Map();
+  const key = `${side}-${c.projects.indexOf(project)}`;
+  if (!c.dirs.has(key)) c.dirs.set(key, writeText(c, project, c[side], key));
+  return c.dirs.get(key);
+}
+
+/** A folder check of the lane: what is in a file it changed, or not in its merge base, is a problem; the rest a warning. */
+function againstBase(c, project, check) {
+  const now = check(textDir(c, project, 'head'));
+  const changed = c.paths.filter((x) => x.startsWith(project)).map((x) => x.slice(project.length));
+  const mine = (text) => changed.some((rel) => names(text, rel));
+  const was = now.problems.length ? check(textDir(c, project, 'base')).problems : [];
+  const blocks = (x) => mine(x) || !was.includes(x);
+  return { now, problems: now.problems.filter(blocks),
+    warnings: [...now.problems.filter((x) => !blocks(x)).map((x) => `older than this lane: ${x}`), ...(now.warnings || []).filter(mine)] };
+}
+
+const staticStage = (c, project) => againstBase(c, project, (dir) => unityStaticStage(dir, { root: c.root }));
+
+function playStatics(c, project) {
+  const r = againstBase(c, project, (projectDir) => enterPlayModeGate({ root: c.root, projectDir }));
+  // The rollback writes the settings of the folder it is given: here a scratch copy, so the lane's own are unchanged.
+  const off = 'engines.unity.trim.enterPlayModeFast is false, but ProjectSettings/EditorSettings.asset still skips the domain reload';
+  return r.now.applied ? { ...r, warnings: [...r.warnings, off] } : r;
+}
+
+function textAssets(c, project) {
+  const dir = path.join(git(c.repo, ['rev-parse', '--show-toplevel']).trim(), project);
+  if (!fs.existsSync(dir)) {
+    return { problems: [], warnings: [`${project} is new and not in ${c.repo} yet: its metas and guids are not linted`] };
+  }
+  const r = unityPreLint(dir, { branches: [c.head], target: `refs/heads/${c.target}` });
+  const crashed = r.problems.find((x) => CRASHED.test(x));
+  if (crashed) throw new Error(crashed);
+  return { problems: r.problems, warnings: (r.skipped || []).map((x) => `not linted: ${x}`) };
+}
+
+function cleanup({ scratch }) {
+  try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }); } catch (err) {
+    process.stderr.write(`[lane-check] ${scratch} was left behind: ${err.message}\n`);
+  }
+}
+
+export const unity = Object.freeze({ projectsOf, staticStage, playStatics, textAssets, cleanup });

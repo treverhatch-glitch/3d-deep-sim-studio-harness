@@ -17,8 +17,7 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { addRef } from './refs.mjs';
 import { failExit as fail, flagValueOf, positionalOf, relPosix, sha256File, isoDay } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
-import { validateAssetIntake } from './asset-intake.mjs';
-export { validateAssetIntake };
+import { importProjects, intakeStamp, validateAssetIntake, writeImportSettings } from './asset-intake.mjs';
 
 export const MANIFEST = path.join(REPO_ROOT, 'studio', 'assets', 'manifest.json');
 const AGENTISH = /^(producer|director|builder|rnd|planner|reviewer|watch|agent|claude|codex|cursor|grok|gemini)(-|$)/i;
@@ -46,6 +45,7 @@ const inferKind = (file) => {
 
 export function entryFor(rel, { id, owner, licence, origin, by, author = '', credit = '', madeBy = '', generated = null, design = null, pack = null, kind = null }) {
   const holder = owner || by;
+  const intake = intakeStamp(path.join(REPO_ROOT, rel), { root: REPO_ROOT, relPath: rel });
   return {
     id,
     file: rel,
@@ -65,6 +65,7 @@ export function entryFor(rel, { id, owner, licence, origin, by, author = '', cre
     design,
     declaredBy: by,
     declaredAt: new Date().toISOString(),
+    ...(intake ? { intake } : {}),
     statement: generated
       ? `${by} stated that ${holder} may use this ${generated.tool}-generated file in this game${generated.terms ? ` under ${generated.terms}` : ''}.`
       : `${by} stated that ${holder} owns this file or holds a licence (${licence}) to use it in this game.`,
@@ -109,7 +110,9 @@ export function updateAsset(file, by) {
   if (!a) return { ok: false, message: `${rel} has no record yet: npm run asset -- add ${rel} …` };
   if (!fs.existsSync(path.join(REPO_ROOT, rel))) return { ok: false, message: `${rel} is gone.` };
   const was = a.sha256;
-  Object.assign(a, { sha256: sha256File(path.join(REPO_ROOT, rel)), updatedBy: by, updatedAt: new Date().toISOString() });
+  const intake = intakeStamp(path.join(REPO_ROOT, rel), { root: REPO_ROOT, relPath: rel });
+  Object.assign(a, { sha256: sha256File(path.join(REPO_ROOT, rel)), updatedBy: by, updatedAt: new Date().toISOString() },
+    intake ? { intake } : {});
   writeManifest(m);
   emitEvent({ type: 'asset.updated', agent: by, msg: `${a.id} ${rel} re-recorded by ${by}${was === a.sha256 ? ' (unchanged)' : ''}` });
   return { ok: true, asset: a };
@@ -161,14 +164,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const flag = flagValueOf(argv);
   const pos = positionalOf(argv);
   const [cmd = 'list', a1] = pos;
+  const sayIntake = ({ file, intake }) => {
+    if (!intake || intake.status === 'passed') return;
+    console.error(`[assets] ${file}: intake ${intake.status} (${intake.rules.join(', ')}); npm run asset -- intake ${file} says why`);
+  };
   const gen = flag('generated') ? { tool: flag('generated').split(':')[0], model: flag('generated').split(':').slice(1).join(':') || null, prompt: flag('prompt') || null, terms: flag('terms') || null, at: isoDay() } : null;
   if (cmd === 'add') {
     const r = await addAsset({ source: a1, use: flag('use'), owner: flag('owner') || '', licence: flag('licence') || flag('license') || '', origin: flag('source') || '', by: flag('by') || '', game: flag('game') || '', feature: flag('feature') || '', author: flag('author') || '', credit: flag('credit') || '', madeBy: flag('made-by') || '', generated: gen, pack: flag('pack') || 'own' });
     if (!r.ok) fail(r.message);
+    if (r.asset) sayIntake(r.asset);
     console.log(r.asset ? `${r.asset.id} ${r.asset.file} recorded for the game. ${r.asset.statement}` : `Kept as reference ${r.reference} (never shipped). ${r.note}`);
   } else if (cmd === 'update') {
     const r = updateAsset(a1, flag('by'));
     if (!r.ok) fail(r.message);
+    sayIntake(r.asset);
     console.log(`${r.asset.id} ${r.asset.file} re-recorded.`);
   } else if (cmd === 'import-manifest') {
     const r = await importManifest(a1, { by: flag('by') || '', owner: flag('owner') || '', pack: flag('pack') || '' });
@@ -179,6 +188,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const r = validateAssetIntake(abs, { root: REPO_ROOT });
     console.log(JSON.stringify(r, null, 2));
     if (!r.ok) fail(`intake failed for ${r.file}: ${r.violations.map((v) => `${v.rule}: ${v.detail}`).join('; ')}`);
+  } else if (cmd === 'import-settings') {
+    const dirs = a1 ? [path.resolve(REPO_ROOT, a1)] : importProjects(REPO_ROOT);
+    const wrote = dirs.map((unityDir) => relOf(writeImportSettings({ root: REPO_ROOT, unityDir })));
+    console.log(wrote.join('\n') || 'No Unity project under engine/.');
   } else if (['review', 'reviews', 'make', 'look', 'spec', 'target'].includes(cmd)) {
     // The review (2.70.0 v), the factory (3.60 b) and the target (3.60 d) in their own process (they import task.mjs).
     const { spawnSync } = await import('node:child_process');

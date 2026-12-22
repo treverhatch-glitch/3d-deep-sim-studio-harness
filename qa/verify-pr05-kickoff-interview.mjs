@@ -26,6 +26,8 @@ const baseDeps = {
   queuedRefusal: () => null, launchGuard: () => ({ ok: true }), diskGuard: () => ({ ok: true }),
 };
 
+const { LAYERS } = await imp('harness/bible.mjs');
+
 function makeCompleteV2({ signed = true, pipeline = 'URP', openKey = null } = {}) {
   const keys = ['direction', 'audience', 'success', 'visual', 'feel', 'coreLoop', 'playtime', 'progression', 'systemMap', 'constraints'];
   const checklist = Object.fromEntries(keys.map((k) => [
@@ -36,6 +38,7 @@ function makeCompleteV2({ signed = true, pipeline = 'URP', openKey = null } = {}
   ]));
   return {
     version: 2,
+    layers: Object.fromEntries(LAYERS.map((l) => [l.id, { answer: 'no' }])),
     answers: {
       title: 'Skyline Foundry', fantasy: 'Run an orbital shipyard', verb: 'route and build',
       playLength: 'short', win: 'launch 3 ships', slice: '1 dock + 1 ship', never: 'Never add pay-to-win.',
@@ -62,7 +65,7 @@ function makeCompleteV2({ signed = true, pipeline = 'URP', openKey = null } = {}
 
 await check('PR05-01 unsigned or incomplete bible v2 blocks startGate with bible_unsigned_or_incomplete', async () => {
   const { startGate } = await imp('harness/start-gate.mjs');
-  const { validateBibleV2 } = await imp('harness/kickoff-interview.mjs');
+  const { checkBible } = await imp('harness/bible.mjs');
   const unsigned = makeCompleteV2({ signed: false });
   const withOpen = makeCompleteV2({ signed: true, openKey: 'coreLoop' });
   const bothPipelines = makeCompleteV2({ signed: true, pipeline: 'URP+HDRP' });
@@ -75,13 +78,13 @@ await check('PR05-01 unsigned or incomplete bible v2 blocks startGate with bible
     role: 'builder', tool: 'claude', task: { id: 'T-1', tags: ['preproduction'] },
     env: { STUDIO_MACHINE_SCAN: 'off' }, deps: { ...baseDeps, bible: unsigned },
   });
-  const vPipe = validateBibleV2(bothPipelines, { requireSigned: true });
-  const vDefer = validateBibleV2(badDefer, { requireSigned: true });
+  const vPipe = checkBible(bothPipelines, { requireSigned: true });
+  const vDefer = checkBible(badDefer, { requireSigned: true });
   return {
     ok: gUnsigned.allow === false && gUnsigned.exitCode === 1 && gUnsigned.reasons.some((r) => /bible_unsigned_or_incomplete/.test(r))
       && gOpen.allow === false && gOpen.reasons.some((r) => /coreLoop/.test(r))
       && gPreprod.allow === true
-      && vPipe.ok === false && vDefer.ok === false,
+      && vPipe.missing.some((m) => /renderPipeline/.test(m)) && vDefer.missing.some((m) => /constraints/.test(m)),
     detail: JSON.stringify({ gUnsigned, gOpen, gPreprod, vPipe: vPipe.missing, vDefer: vDefer.missing }),
   };
 });
@@ -156,8 +159,51 @@ await check('PR05-04 starter studio/templates/game.unity-starter.json carries 8/
   };
 });
 
+/** A temp studio with its own copy of the harness: startGate runs there as harness/agent.mjs calls it (an id, no root, no deps). */
+function studioCopy(name, { game, bible, added = {} }) {
+  const root = path.join(TMP, name);
+  for (const d of ['harness', 'scripts', 'qa']) fs.cpSync(path.join(REPO, d), path.join(root, d), { recursive: true });
+  fs.copyFileSync(path.join(REPO, 'package.json'), path.join(root, 'package.json'));
+  fs.mkdirSync(path.join(root, 'studio', 'bible'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.studio'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'studio', 'game.json'), JSON.stringify(game));
+  if (bible) fs.writeFileSync(path.join(root, 'studio', 'bible', 'bible.json'), JSON.stringify(bible));
+  fs.writeFileSync(path.join(root, '.studio', 'events.jsonl'), Object.entries(added).map(([task, meta]) => `${JSON.stringify({
+    ts: new Date().toISOString(), type: 'task.added', task, meta })}\n`).join(''));
+  return root;
+}
+function gateIn(root, calls) {
+  const body = `import { startGate } from './harness/start-gate.mjs';
+    const calls = ${JSON.stringify(calls)};
+    console.log(JSON.stringify(calls.map((c) => startGate({ tool: 'claude', model: 'm', caller: 'launcher', byHand: true, pool: false,
+      overBudget: false, why: '', ...c }))));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', body], {
+    cwd: root, encoding: 'utf8', windowsHide: true, timeout: 60000,
+    env: { ...process.env, STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_DISK_MIN_FREE_GB: '0' },
+  });
+  if (r.status !== 0) throw new Error(String(r.stderr || r.stdout).slice(-900));
+  return JSON.parse(r.stdout.trim().split('\n').at(-1));
+}
+
+await check('PR05-05 the real callers\' form (a task id, no root, no deps) is held until the studio\'s own Bible v2 is complete and signed', async () => {
+  const task = { id: 'T-7', role: 'builder' };
+  const added = { 'T-7': { type: 'change' }, 'T-8': { type: 'docs' } };
+  const calls = [{ role: task.role, task: 'T-7' }, { role: 'builder', task: 'T-8' }, { role: 'director', task: null }];
+  const held = (g) => !g.allow && g.reasons.some((r) => /bible_unsigned_or_incomplete/.test(r));
+  const v2 = { game: {}, added };
+  const unsigned = gateIn(studioCopy('unsigned', { ...v2, bible: makeCompleteV2({ signed: false }) }), calls);
+  const none = gateIn(studioCopy('none', { game: { kickoff: { requireSignedV2: true } }, added }), calls);
+  const noLayers = gateIn(studioCopy('nolayers', { ...v2, bible: { ...makeCompleteV2(), layers: {} } }), calls);
+  const signed = gateIn(studioCopy('signed', { game: { kickoff: { requireSignedV2: true } }, added, bible: makeCompleteV2() }), calls);
+  const legacy = gateIn(studioCopy('legacy', { ...v2, bible: { version: 1 } }), calls);
+  return {
+    ok: held(unsigned[0]) && unsigned[1].allow && unsigned[2].allow && held(none[0]) && held(noLayers[0]) && signed.every((g) => g.allow) && legacy[0].allow,
+    detail: JSON.stringify({ unsigned, none, noLayers, signed, legacy }),
+  };
+});
+
 fs.rmSync(TMP, { recursive: true, force: true });
 let fail = 0;
-for (const r of results) { console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id}${r.detail ? ` — ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
-console.log(`\nPR-05 verify summary: ${results.length - fail}/${results.length} PASS, ${fail} FAIL`);
+for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id.replace(' ', ': ')}${r.detail ? ` -> ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
+console.log(`\nPR-05 verify summary: ${results.length - fail}/${results.length} PASS`);
 process.exit(fail ? 1 : 0);

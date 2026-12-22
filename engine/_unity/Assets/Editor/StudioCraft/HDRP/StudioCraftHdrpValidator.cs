@@ -1,4 +1,4 @@
-// HDRP 17.6.0 pipeline, ScreenSpaceAmbientOcclusion, ContactShadows, and Exposure validator adapter (PR-08).
+// HDRP 17.x pipeline, ScreenSpaceAmbientOcclusion, ContactShadows, and Exposure validator adapter (PR-08).
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;

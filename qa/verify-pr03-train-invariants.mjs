@@ -197,8 +197,88 @@ await check('PR03-07 porterPlayAccess routes through shared editor-service check
   };
 });
 
+await check('PR03-08 the upgrade lock is exclusive, is stale only when its process is gone (start time too), and is removed only by its owner', async () => {
+  const { withUpgradeLock, readUpgradeLock, upgradeLockFile } = await imp('harness/train-invariants.mjs');
+  const root = path.join(TMP, 'excl');
+  const file = upgradeLockFile(root);
+  let second = null;
+  withUpgradeLock(root, {}, () => { try { withUpgradeLock(root, {}, () => {}); } catch (e) { second = e.code; } });
+  const freed = !fs.existsSync(file);
+  // This process's number with another start: the number was reused, so the lock is stale and taken over.
+  fs.writeFileSync(file, JSON.stringify({ pid: process.pid, identity: { start: 1000, proc: 'linux:1@other' } }));
+  const reused = readUpgradeLock(root);
+  let took = false;
+  withUpgradeLock(root, {}, () => { took = readUpgradeLock(root)?.pid === process.pid; });
+  fs.writeFileSync(file, '{ torn');
+  const torn = readUpgradeLock(root);
+  fs.rmSync(file);
+  withUpgradeLock(root, {}, () => fs.writeFileSync(file, '{"pid":1}'));
+  return {
+    ok: second === 'ELOCKBUSY' && freed && reused === null && took && torn?.raw === true && fs.existsSync(file),
+    detail: JSON.stringify({ second, freed, reused, took, torn, otherKept: fs.existsSync(file) }),
+  };
+});
+
+await check('PR03-09 the detached lanes refresh holds the window by its own pid until it ends: trainAuto and runUnityTrain refuse', async () => {
+  const { runRefreshBackground } = await imp('harness/upgrade-guard.mjs');
+  const { readUpgradeLock, refreshRecordFile } = await imp('harness/train-invariants.mjs');
+  const { trainAuto } = await imp('harness/train-auto.mjs');
+  const { runUnityTrain } = await imp('harness/unity-train.mjs');
+  const root = path.join(TMP, 'refresh');
+  const flag = path.join(root, 'go');
+  fs.mkdirSync(root, { recursive: true });
+  const work = path.join(root, 'work.mjs');
+  fs.writeFileSync(work, `import fs from 'node:fs'; const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(flag)})) clearInterval(t); }, 50);`);
+  const r = runRefreshBackground(root, [work], { ...process.env, STUDIO_UPGRADE_REFRESH_WAIT_S: '0' });
+  const held = readUpgradeLock(root);
+  const auto = trainAuto(root, {});
+  const train = await runUnityTrain({ root, engine: 'unity' });
+  fs.writeFileSync(flag, '1');
+  const until = Date.now() + 15000;
+  while (fs.existsSync(refreshRecordFile(root)) && Date.now() < until) await new Promise((ok) => { setTimeout(ok, 50); });
+  const after = trainAuto(root, {});
+  fs.writeFileSync(refreshRecordFile(root), JSON.stringify({ pid: 99999999 }));
+  const dead = trainAuto(root, {});
+  return {
+    ok: r.running && held?.refresh === true && held.pid === r.pid && auto.on === false && train.code === 'NO_TRAIN_DURING_UPGRADE'
+      && after.on === true && dead.on === true,
+    detail: JSON.stringify({ r, held, auto, train, after, dead }),
+  };
+});
+
+await check('PR03-10 the pre-flight with no runner, or a runner with no verdict, says "not run", never PASS', async () => {
+  const { preflightMainTip } = await imp('harness/train-invariants.mjs');
+  const none = preflightMainTip({ tests: ['Sim.A'] });
+  const silent = preflightMainTip({ tests: ['Sim.A'], runTest: () => ({}) });
+  return {
+    ok: none.status === 'NOT_RUN' && none.line === 'Main-Tip Pre-Flight: not run: no test project configured' && silent.status === 'NOT_RUN',
+    detail: JSON.stringify({ none, silent }),
+  };
+});
+
+await check('PR03-11 preemptGate feeds the guard from the studio itself: a live upgrade, and a live check of the same tip', async () => {
+  const { preemptGate } = await imp('harness/post-land-schedule.mjs');
+  const { withUpgradeLock } = await imp('harness/train-invariants.mjs');
+  const root = path.join(TMP, 'gate');
+  fs.mkdirSync(path.join(root, '.studio', 'locks'), { recursive: true });
+  const ask = () => preemptGate({ root, engine: 'unity', cfg: { twoPhase: {} }, tp: { maxUnverified: 1 }, st: { entries: [{}] }, due: { due: true },
+    tip: 'cafe1234', deps: { queue: [], priorityOf: () => null, isHeld: () => false } });
+  const free = await ask();
+  const upgrade = await withUpgradeLock(root, {}, ask);
+  const lock = path.join(root, '.studio', 'locks', 'other-train.lock');
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.ppid, postLandTip: 'cafe1234' }));
+  const same = await ask();
+  fs.writeFileSync(lock, JSON.stringify({ pid: process.ppid, postLandTip: 'beef' }));
+  const other = await ask();
+  return {
+    ok: free.decision.action === 'check' && upgrade.decision.code === 'NO_TRAIN_DURING_UPGRADE'
+      && same.decision.code === 'NO_DUPLICATE_STAGE_ON_TIP' && other.decision.action === 'check',
+    detail: JSON.stringify({ free, upgrade, same, other }),
+  };
+});
+
 fs.rmSync(TMP, { recursive: true, force: true });
 let fail = 0;
-for (const r of results) { console.log(`[${r.ok ? 'PASS' : 'FAIL'}] ${r.id}${r.detail ? ` — ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
-console.log(`\nPR-03 verify summary: ${results.length - fail}/${results.length} PASS, ${fail} FAIL`);
+for (const r of results) { console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.id.replace(' ', ': ')}${r.detail ? ` -> ${r.detail}` : ''}`); if (!r.ok) fail += 1; }
+console.log(`\nPR-03 verify summary: ${results.length - fail}/${results.length} PASS`);
 process.exit(fail ? 1 : 0);

@@ -58,8 +58,8 @@ export const foldPath = (p) => String(p || '').toLowerCase();
 function lockPath(key) {
   const n = normalizeKey(key);
   const k = n.startsWith('path:') ? `path:${foldPath(n.slice(5))}` : n;
-  const slug = k.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60);
-  return path.join(LOCK_DIR, `${slug}.${sha1Hex(k, 10)}.lock`);
+  const name = (x) => path.join(LOCK_DIR, `${x.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60)}.${sha1Hex(x, 10)}.lock`);
+  return k !== n && !fs.existsSync(name(k)) && fs.existsSync(name(n)) ? name(n) : name(k);
 }
 
 function assertOwner(owner) {

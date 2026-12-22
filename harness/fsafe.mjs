@@ -8,11 +8,12 @@
  * moveAside(file, dest, raw)   rename a file away only if it still holds `raw`
  * sweepTempsDeep(roots)        remove temp files killed writers left;  onFsafeWarning(fn): send warnings to `fn`
  * Agents are killed at any moment, so no state file may be seen half-written. Windows: a rename over a file held open
- * can fail (EPERM/EBUSY/EACCES); writeAtomic retries, then fails with EATOMIC (allowDirect: true opts into in-place).
+ * can fail (EPERM/EBUSY/EACCES); writeAtomic retries (8 times), then writes in place; { strict: true } throws EATOMIC instead.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 import { num, relPosix } from './helpers.mjs';
 
@@ -117,25 +118,24 @@ function lostError(file, token) {
 }
 
 /**
- * Replace `file` with `text` so no reader ever sees it half-written, and a writer killed mid-way leaves the old
- * file whole. Returns 'renamed', or 'direct' when Windows kept refusing the rename and the file was written in place.
+ * Replace `file` with `text` so no reader ever sees it half-written, and a writer killed mid-way leaves the old file
+ * whole. Returns 'renamed', or 'direct' when Windows kept refusing the rename (strict: true throws EATOMIC instead).
  */
-export function writeAtomic(file, text, { fsync, rename, retryable, delays, warn = fsafeWarn, allowDirect = false } = {}) {
+export function writeAtomic(file, text, { fsync, rename, retryable, delays, warn = fsafeWarn, strict = false } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = tempPath(file);
-  const ro = { ...(rename ? { rename } : {}), ...(retryable ? { retryable } : {}), delays: delays ?? retryDelays(12) };
   try {
     writeTemp(tmp, text, fsync === undefined ? {} : { fsync });
     assertLocksHeld();
-    if (renameWithRetry(tmp, file, ro)) return 'renamed';
-    const base = path.basename(file);
-    if (allowDirect) {
-      warn(`[fsafe] couldn't replace ${base} atomically (another program has it open); wrote it in place`, { file, kind: 'in-place' });
-      fs.writeFileSync(file, text); return 'direct';
-    }
-    const msg = `[fsafe] couldn't replace ${base} atomically (another program has it open)`;
-    warn(msg, { file, kind: 'eatomic' }); throw Object.assign(new Error(msg), { code: 'EATOMIC', file });
-  } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* removed on the next sweep */ } }
+    if (renameWithRetry(tmp, file, { ...(rename ? { rename } : {}), ...(retryable ? { retryable } : {}), ...(delays ? { delays } : {}) })) return 'renamed';
+    const msg = `[fsafe] couldn't replace ${path.basename(file)} atomically (another program has it open)`;
+    if (strict) { warn(msg, { file, kind: 'eatomic' }); throw Object.assign(new Error(msg), { code: 'EATOMIC', file }); }
+    // Still locked by another program after about a second: write in place rather than lose the update.
+    warn(`${msg}; wrote it in place`, { file, kind: 'in-place' });
+    fs.writeFileSync(file, text); return 'direct';
+  } finally {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* removed on the next sweep */ }
+  }
 }
 
 // Hard links: NTFS, ext4, APFS have them; FAT/exFAT and some network or synced folders don't. These codes mean "no
@@ -258,17 +258,17 @@ export function pidAlive(pid) {
   }
 }
 
-const held = new Map();
-
+const held = new Map(), inside = new AsyncLocalStorage();
 /**
- * Run `fn` holding the lock `<dir>/<name>.mutex`. Others wait up to timeoutMs (15 s), then
- * get ELOCKBUSY. A lock is broken: at once if its holder is on this machine and gone; never on age if alive, only past
- * liveMaxMs (10 min); on another machine, past staleMs (STUDIO_STATE_LOCK_STALE_MS, 10
- * s); if unreadable, after 2 s. A holder whose lock was broken throws ELOCKLOST.
+ * Run `fn` holding the lock `<dir>/<name>.mutex`. Others wait up to timeoutMs (15 s), then get ELOCKBUSY. A lock is
+ * broken: at once if its holder is on this machine and gone; never on age if alive, only past liveMaxMs (10 min); on
+ * another machine, past staleMs (STUDIO_STATE_LOCK_STALE_MS, 10 s); if unreadable, after 2 s. A holder whose lock was
+ * broken throws ELOCKLOST. A call inside `fn` (after an await too) re-enters; a concurrent one in this process is refused.
  */
 export function withFileLock(name, fn, { dir = DEFAULT_LOCK_DIR, timeoutMs = 15000, staleMs = num(process.env.STUDIO_STATE_LOCK_STALE_MS, 10000), liveMaxMs = 600000, what = name } = {}) {
   const key = path.resolve(path.join(dir, `${name}.mutex`));
-  if (held.has(key)) return fn();
+  if (held.has(key) && inside.getStore()?.has(key)) return fn();
+  if (held.has(key)) throw Object.assign(new Error(`${what} is being changed by another task in this process: nothing was changed, run it again.`), { code: 'ELOCKBUSY', holder: null });
   const token = acquire(key, { timeoutMs, staleMs, liveMaxMs, what });
   held.set(key, token);
   const release = () => {
@@ -280,7 +280,7 @@ export function withFileLock(name, fn, { dir = DEFAULT_LOCK_DIR, timeoutMs = 150
     }
     return false;
   };
-  let out; try { out = fn(); } catch (e) { release(); throw e; }
+  let out; try { out = inside.run(new Set([...(inside.getStore() || []), key]), fn); } catch (e) { release(); throw e; }
   if (out && typeof out.then === 'function') {
     return out.then((v) => { if (release()) throw lostError(key, token); return v; }, (e) => { release(); throw e; });
   }

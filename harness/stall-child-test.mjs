@@ -54,7 +54,9 @@ export function listOsProcesses(now = Date.now()) {
       return out;
     } catch { return []; }
   }
-  const r = spawnSync('ps', ['-eo', 'pid=,ppid=,times=,comm=,args='], { encoding: 'utf8', timeout: 3000, maxBuffer: 8 * 1024 * 1024 });
+  const r = spawnSync('ps', ['-eo', 'pid=,ppid=,times=,comm=,args='], {
+    encoding: 'utf8', windowsHide: true, timeout: 3000, maxBuffer: 8 * 1024 * 1024,
+  });
   if (r.status !== 0 || !r.stdout) return [];
   const out = [];
   for (const line of r.stdout.split('\n')) {

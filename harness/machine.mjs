@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { readJson, sleepMs } from './fsafe.mjs';
 import { laneCopiesSize, laneSizeText } from './lane-disk.mjs';
 import { isOff, num } from './helpers.mjs';
-import { evalDiskFloor } from './disk-floor.mjs';
+import { copyFloorGb, judgeDisk, readDisk } from './disk-floor.mjs';
 
 export const MACHINE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const machineFile = (root = MACHINE_ROOT) => path.join(root, '.studio', 'machine.json');
@@ -354,13 +354,10 @@ export function machineLine(p) {
 }
 // ---- the disk budget -----------------------------------------------------------------------------------------------
 
-/** Free space on the studio's disk against disk.minFreeGb (hard floor, default 10) and STUDIO_DISK_MIN_FREE_GB. */
+/** Free space against the one disk floor (disk-floor.mjs). ok: a session may start; low: no new work copy. minFreeGb: tests. */
 export function diskBudget({ root = MACHINE_ROOT, env = process.env, statfs = (p) => fs.statfsSync(p), profile = null, minFreeGb } = {}) {
-  let freeGb = profile?.disk?.freeGb ?? null; let totalGb = profile?.disk?.totalGb ?? null;
-  if (freeGb === null) { try { const s = statfs(root); freeGb = r1((Number(s.bavail) * Number(s.bsize)) / GB); totalGb = r1((Number(s.blocks) * Number(s.bsize)) / GB); } catch { return { ...evalDiskFloor(root, null, minFreeGb), low: false, freeGb: null, totalGb: null, minGb: null }; } }
-  const minGb = num(env.STUDIO_DISK_MIN_FREE_GB, Math.max(20, Number.isFinite(totalGb) ? r1(totalGb * 0.05) : 20));
-  const low = minGb > 0 && Number.isFinite(freeGb) && freeGb < minGb;
-  return { ...evalDiskFloor(root, freeGb, minFreeGb), low, freeGb, totalGb, minGb, why: low ? `disk low: ${fmt(freeGb)} GB free (under ${fmt(minGb)} GB, STUDIO_DISK_MIN_FREE_GB)` : '' };
+  const d = Number.isFinite(profile?.disk?.freeGb) ? profile.disk : readDisk(root, statfs);
+  return judgeDisk(d, { root, env, minFreeGb });
 }
 
 // 2.86 (f): the volumes the studio writes to, a warning level and a stop level. A crew's disk fell from 133 to 78 GB in a
@@ -368,7 +365,7 @@ export function diskBudget({ root = MACHINE_ROOT, env = process.env, statfs = (p
 // users; under the disk budget (STUDIO_DISK_MIN_FREE_GB) the supervisor starts no new engine worktree and no new lane copy.
 export const diskWarnGb = (env = process.env) => (isOff(env.STUDIO_DISK_WARN_GB) ? 0 : num(env.STUDIO_DISK_WARN_GB, 60));
 // The stop level is the disk budget itself (STUDIO_DISK_MIN_FREE_GB, default max(20, 5% of the volume)): one setting, two uses.
-export const diskMinGb = (env = process.env, totalGb = null) => (isOff(env.STUDIO_DISK_MIN_FREE_GB) ? 0 : num(env.STUDIO_DISK_MIN_FREE_GB, Math.max(20, Number.isFinite(totalGb) ? r1(totalGb * 0.05) : 20)));
+export const diskMinGb = (env = process.env, totalGb = null, root = null) => copyFloorGb(root, env, totalGb);
 const nearestDir = (p) => { let d = path.resolve(p); while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d); return d; };
 const devOf = (p) => { try { return fs.statSync(p).dev; } catch { return null; } };
 
@@ -394,10 +391,12 @@ export function diskVolumes({ root = MACHINE_ROOT, statfs = (p) => fs.statfsSync
  * STUDIO_MACHINE_SCAN=off or STUDIO_DISK_MIN_FREE_GB=0/off: never stops.
  */
 export function diskStop({ root = MACHINE_ROOT, env = process.env, statfs, dirs = null, needGb = 0, needFrom = '', copies, eachGb } = {}) {
-  if (scanOff(env) || !(diskMinGb(env) > 0)) return { stop: false, minGb: diskMinGb(env) };
-  let minGb = diskMinGb(env);
-  for (const v of diskVolumes({ root, dirs, ...(statfs ? { statfs } : {}) })) {
-    minGb = diskMinGb(env, v.totalGb);
+  let minGb = diskMinGb(env, null, root);
+  if (scanOff(env) || !(minGb > 0)) return { stop: false, minGb };
+  const vols = diskVolumes({ root, dirs, ...(statfs ? { statfs } : {}) });
+  if (!vols.length) return { stop: true, freeGb: null, minGb, why: 'free disk is not readable: no new work copy is started' };
+  for (const v of vols) {
+    minGb = diskMinGb(env, v.totalGb, root);
     if (Number.isFinite(v.freeGb) && v.freeGb < minGb) return { stop: true, freeGb: v.freeGb, path: v.path, minGb, why: `disk low: ${fmt(v.freeGb)} GB free on ${v.path.split(path.sep).join('/')} (under ${fmt(minGb)} GB, STUDIO_DISK_MIN_FREE_GB): no new engine worktree or lane copy is started (a harness reason, not the task's; npm run engine -- lanes, npm run janitor)` };
     // 3.10 (j): the same floor for a copy about to be made: free disk minus what it needs (needGb) must stay over it.
     if (needGb > 0 && Number.isFinite(v.freeGb) && v.freeGb - needGb < minGb) return { stop: true, freeGb: v.freeGb, path: v.path, minGb, needGb, why: `disk low: ${copies > 1 ? `${copies} new engine work copies this pass need ${fmt(needGb)} GB in all (each about ${fmt(eachGb || needGb / copies)} GB${needFrom ? `, ${needFrom}` : ''})` : `a new engine work copy needs about ${fmt(needGb)} GB${needFrom ? ` (${needFrom})` : ''}`}; ${fmt(v.freeGb)} GB free on ${v.path.split(path.sep).join('/')} would leave ${fmt(v.freeGb - needGb)} GB, under ${fmt(minGb)} GB (STUDIO_DISK_MIN_FREE_GB): it is not started (a harness reason, not the task's)` };

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * qa/verify-pr10-tour.mjs — PR-10 verification (fail-before on bb0a07f, pass-after on PR-10):
- * StudioBuild development/scenes/speed flags, StudioShotTour 6-preset 1x runner, ENGINES.unity.capture &
+ * StudioBuild development/scenes/speed flags, StudioShotTour 6-preset 1x runner, the task-done visual gate's scope &
  * unity-capture.mjs (.studio/gates/unity-visual-capture.json + png.mjs decode/golden diff), StudioPresets
  * IBL preservation & Volume support, two-phase-post snapshot/await, after-land latestBuild & double-fire fix,
  * and StudioBridge.Screen Press() bounded-retry coroutine + UI Toolkit UIDocument fallback.
@@ -26,10 +26,10 @@ async function check(name, fn) {
     const ok = Array.isArray(r) ? Boolean(r[0]) : Boolean(r);
     const detail = Array.isArray(r) ? String(r[1] || '') : '';
     results.push({ name, ok, detail });
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` :: ${detail}`}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'} PR10-${name.replace('. ', ': ')}${ok ? '' : ` -> ${detail}`}`);
   } catch (e) {
     results.push({ name, ok: false, detail: e?.stack || String(e) });
-    console.log(`FAIL ${name} :: ${e?.message || e}`);
+    console.log(`FAIL PR10-${name.replace('. ', ': ')} -> ${e?.message || e}`);
   }
 }
 
@@ -87,7 +87,74 @@ await check('2. StudioShotTour.cs and studio/world/visual-presets.json define 6 
   return [ok, JSON.stringify({ names, hasAll })];
 });
 
-await check('3. ENGINES.unity.capture wired, unity-capture validates 1x/PNGs/goldens & emits visual-capture.json', async () => {
+await check('3a. the player launch: measured RAM first, its own log folder, hidden, and a crash is told from an exit', async () => {
+  const uc = await imp('harness/unity-capture.mjs');
+  const { spawnSync: real } = await import('node:child_process');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pr10-run-'));
+  try {
+    const exe = path.join(tmp, 'player.mjs');
+    fs.writeFileSync(exe, [
+      "import fs from 'node:fs';", "const a = process.argv; const log = a[a.indexOf('-logFile') + 1];",
+      "fs.writeFileSync(log, 'first line\\nlast words\\n');", "const how = process.env.PLAYER_END;",
+      "if (how === 'crash') process.kill(process.pid, 'SIGKILL');", "if (how === 'hang') setTimeout(() => {}, 60000); else process.exit(Number(how) || 0);",
+    ].join('\n'));
+    let hide = null; let started = 0;
+    const plenty = () => ({ availRamGb: 64, commitHeadroomGb: 64 });
+    const go = (how, { headroom = plenty, timeoutMs = 20000, batchMode = false } = {}) => uc.runUnityCapture({
+      root: tmp, outDir: path.join(tmp, 'out'), exe, batchMode, timeoutMs, shotList: path.join(ROOT, 'studio/world/visual-presets.json'),
+      deps: { headroom, withHeavy: (_r, _l, fn) => fn(), spawnSync: (player, args, o) => {
+        started += 1; hide = o.windowsHide;
+        return real(process.execPath, [player, ...args], { ...o, windowsHide: true, env: { ...process.env, PLAYER_END: how } });
+      } },
+    });
+    const noRoom = go('0', { headroom: () => ({ availRamGb: 1, commitHeadroomGb: 1 }) });
+    const unknown = go('0', { headroom: () => ({ availRamGb: null, commitHeadroomGb: null }) });
+    const before = started;
+    const crash = go('crash'); const exit = go('7'); const hang = go('hang', { timeoutMs: 1500 });
+    await new Promise((res) => setTimeout(res, 5));
+    const clean = go('0');
+    const win = uc.playerEnd({ status: 3221225477, signal: null });
+    const ok = noRoom.kind === 'refused' && unknown.kind === 'refused' && /unknown/.test(unknown.problems[0]) && before === 0 && hide === true
+      && (process.platform === 'win32' || crash.kind === 'crash') && /last words/.test(crash.problems.join())
+      && exit.kind === 'exit' && exit.exitCode === 7 && hang.kind === 'timeout' && win.kind === 'crash' && /0xC0000005/.test(win.why)
+      && path.basename(crash.logPath) === 'player.log' && path.dirname(crash.logPath) !== path.dirname(exit.logPath)
+      && path.dirname(path.dirname(exit.logPath)) === path.join(tmp, 'out') && !clean.ok && /shots\.json/.test(clean.problems[0]);
+    return [ok, JSON.stringify({ noRoom, unknown, before, hide, crash, exit, hang, clean, win })];
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await check('3b. the visual gate at task done is on only for a declared capture; a track\'s engine.json command does not turn it on', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pr10-gate-'));
+  try {
+    const skipped = /(^|[\\/])(\.git|\.lanes|\.studio|node_modules|hub|qa|docs|engine)([\\/]|$)/;
+    fs.cpSync(ROOT, tmp, { recursive: true, filter: (f) => !skipped.test(path.relative(ROOT, f)) });
+    const put = (rel, o) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), JSON.stringify(o)); };
+    put('studio/game.json', { game: 'sample-game', engines: { unity: { capture: 'never read' } } });
+    put('web/sample-game/studio.gates.json', {});
+    put('engine/sample-game/engine.json', { engine: 'any', folder: 'engine/sample-game', capture: 'node cap.mjs' });
+    const env = { ...process.env, STUDIO_GAME: '', STUDIO_VISUAL_GATE: '', STUDIO_MAIN_ROOT: '' };
+    const code = "const m = await import('./harness/visual-capture.mjs'); console.log(JSON.stringify({ g: m.gameCapture(), on: m.visualGate({ track: 'engine:any' }).on }));";
+    const ask = () => {
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: tmp, env, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+      try { return JSON.parse(r.stdout.trim().split('\n').pop()); } catch (e) { return { error: `${e.message} ${r.stderr.slice(-300)}` }; }
+    };
+    const track = ask();
+    put('web/sample-game/studio.gates.json', { visual: { capture: 'node own.mjs {out}' } });
+    const own = ask();
+    fs.rmSync(path.join(tmp, 'engine'), { recursive: true });
+    put('web/sample-game/studio.gates.json', {});
+    const none = ask();
+    const ok = track.on === false && track.g?.capture === 'node cap.mjs' && own.on === true && own.g?.capture === 'node own.mjs {out}'
+      && none.on === false && none.g?.capture === null && !/unity/i.test(read('harness/visual-capture.mjs'));
+    return [ok, JSON.stringify({ track, own, none })];
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+await check('3. the Unity track has a capture command, unity-capture validates 1x/PNGs/goldens & emits visual-capture.json', async () => {
   const { ENGINES } = await imp('harness/engine.mjs');
   if (!ENGINES.unity?.capture || ENGINES.unreal?.capture !== null) {
     return [false, `ENGINES.unity.capture=${ENGINES.unity?.capture}, unreal=${ENGINES.unreal?.capture}`];
@@ -161,10 +228,7 @@ await check('4. StudioPresets.cs removes AmbientMode.Flat clobber, drives Volume
   return [noFlat && hasVol && hasRigs && hasPresets, JSON.stringify({ noFlat, hasVol, hasRigs, hasPresets })];
 });
 
-await check('5. two-phase-post.mjs passes landed snapshot before clearing st.entries and awaits visualAfter', async () => {
-  const src = read('harness/two-phase-post.mjs');
-  const hasAsync = /async function verifiedGreen/.test(src) && /await verifiedGreen/.test(src);
-  const passesLanded = /visualAfter\(\{[^}]*st:\s*landed/.test(src);
+await check('5. two-phase-post.mjs gives the visual step the landed snapshot and does not hold the train for it', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pr10-tp-'));
   try {
     const repo = path.join(tmp, 'repo');
@@ -193,7 +257,7 @@ await check('5. two-phase-post.mjs passes landed snapshot before clearing st.ent
       afterLandStart: () => ({ started: true }),
       afterPostVerdict: async (arg) => {
         seenEntries = arg?.st?.entries?.length ?? -1;
-        await new Promise((r) => setTimeout(r, 40));
+        await new Promise((r) => setTimeout(r, 400));
         visCompleted = true;
         return { ok: true, problems: [] };
       },
@@ -202,8 +266,10 @@ await check('5. two-phase-post.mjs passes landed snapshot before clearing st.ent
       root: tmp, engine: 'unity', cfg: { twoPhase: { on: true, maxUnverified: 1 } },
       repo, target: 'main', queued: 0, id: 'tr-check', deps, refPrefix: 'unity-train/',
     });
-    const ok = hasAsync && passesLanded && out.go === true && seenEntries === 1 && visCompleted === true;
-    return [ok, JSON.stringify({ hasAsync, passesLanded, go: out.go, seenEntries, visCompleted })];
+    const heldTrain = visCompleted;
+    for (let i = 0; i < 40 && !visCompleted; i += 1) await new Promise((r) => setTimeout(r, 50));
+    const ok = out.go === true && seenEntries === 1 && !heldTrain && visCompleted;
+    return [ok, JSON.stringify({ go: out.go, seenEntries, heldTrain, visCompleted })];
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -289,5 +355,5 @@ await check('8. StudioBridge Press() is bounded-retry coroutine with UIDocument 
 });
 
 const passed = results.filter((r) => r.ok).length;
-console.log(`\nPR-10 summary: ${passed}/${results.length} passed`);
+console.log(`PR-10 verify summary: ${passed}/${results.length} PASS`);
 process.exit(passed === results.length ? 0 : 1);

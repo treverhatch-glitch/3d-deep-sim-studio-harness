@@ -156,6 +156,12 @@ export function preLandEnv(tp, { playRestAck = false } = {}) {
 }
 
 /**
+ * Is a red record finished? A person cleared or acknowledged it, its tests are quarantined with a fix task, or its bisect
+ * ran to an end (a hold). gate2Bisect marks a record an older version closed with no bisect: never finished.
+ */
+export const redSettled = (v) => Boolean(v && (v.cleared || v.acknowledged || v.quarantined?.task || (v.terminated && !v.gate2Bisect)));
+
+/**
  * Finished tip-level verdict recorded in `verify.results` for `tip` (green or red only; never cancelled or infra).
  * Returns { status: 'green'|'red', row, cleared, terminated } or null.
  */
@@ -177,7 +183,7 @@ export function finishedTipVerdict(verify, tip = null) {
     status: row.status === 'pass' ? 'green' : row.status,
     row,
     cleared: Boolean(verify.cleared),
-    terminated: Boolean(verify.terminated || verify.cleared || verify.acknowledged || verify.quarantined),
+    terminated: row.status === 'red' ? redSettled(verify) : true,
   };
 }
 
@@ -188,7 +194,7 @@ export function verifyDue({ st, tp, queued = 0, tip = null }) {
   const sameTip = !tip || !st.verify?.tip || st.verify.tip === tip;
   if (st.verify && sameTip) {
     const fv = finishedTipVerdict(st.verify, tip || st.verify.tip);
-    if (fv && !st.verify.open && (fv.status === 'green' || st.verify.cleared || st.verify.acknowledged || st.verify.terminated)) {
+    if (fv && !st.verify.open && fv.terminated) {
       const label = st.verify.cleared ? 'cleared' : 'finished';
       return {
         due: false, reused: true, status: fv.status,
@@ -222,4 +228,73 @@ export function verifyStep({ n, results = [], flakyOnly = false, bisectOk = true
   if (flakyOnly && tips.length < 2) return { step: 'run', k: n, why: 'every failing test is a listed flaky test: the tip runs once more' };
   if (!bisectOk || n < 1) return { step: 'nobisect' };
   return unitStep({ n, results, max, base: bisectOk?.base === true, tips: tips.length });
+}
+
+// ---- a person clears a red ----
+
+/**
+ * Do quarantine entries in force cover every failing test of the red tip? Null: no (nothing quarantined, a red build, or
+ * a test nobody quarantined). Else { tests, tasks, noTask }: the fix tasks, and the tests whose entry names none.
+ */
+async function quarantineCover(root, engine, verify) {
+  const row = finishedTipVerdict(verify, verify?.tip)?.row;
+  const fails = row?.status === 'red' ? row.failures || [] : [];
+  if (!fails.length || row.redStages?.includes('build')) return null;
+  const { activeQuarantine } = await import('./engine-quarantine.mjs');
+  const byTest = new Map(activeQuarantine(root, engine).map((e) => [e.test, e]));
+  if (!fails.every((t) => byTest.has(t))) return null;
+  const tasks = [...new Set(fails.map((t) => byTest.get(t).task).filter(Boolean))];
+  return { tests: fails, tasks, noTask: fails.filter((t) => !byTest.get(t).task) };
+}
+
+const some = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
+
+/**
+ * `two-phase clear --by <name> [--why "..."] [--all] [--accept-quarantined-risk]`: lifts the hold and marks a red record
+ * cleared, so its tip is not checked again. When quarantine covers the whole red, --why also moves the verified mark to
+ * the tip (its landings stop waiting); a quarantined test with no fix task needs --accept-quarantined-risk for that.
+ * { ok, advanced, message }; not ok: nothing changed.
+ */
+export async function clearRecord(root, engine, { by, why = '', all = false, acceptRisk = false } = {}) {
+  const st = readState(root, engine);
+  const was = { hold: st.hold, entries: st.entries.length };
+  const tip = st.verify?.tip || null;
+  const red = Boolean(st.verify?.results?.some((x) => x.status === 'red'));
+  const q = red ? await quarantineCover(root, engine, st.verify) : null;
+  const no = (message) => ({ ok: false, advanced: false, message: `Not cleared: ${message}. Nothing changed.` });
+  if (q && !why) {
+    return no(`the red of ${short(tip)} is quarantined (${some(q.tests)}): say why its landings count as checked with --why "<text>"`);
+  }
+  if (q?.noTask.length && !acceptRisk) {
+    return no(`${some(q.noTask)} is quarantined with no fix task: nobody is set to repair it. `
+      + 'Quarantine it with --task <ID>, or add --accept-quarantined-risk');
+  }
+  st.hold = null; st.pending = null;
+  if (st.verify && (was.hold || red)) {
+    const cleared = { by, at: new Date().toISOString(), ...(why ? { why } : {}), ...(q ? { quarantined: q.tests } : {}) };
+    st.verify = { ...st.verify, terminated: true, open: false, cleared };
+  }
+  if (q || all) st.entries = [];
+  if (all) st.verify = null;
+  remember(st, { kind: 'cleared', by, why, was, ...(q ? { verifiedTo: tip, tasks: q.tasks, riskAccepted: q.noTask } : {}) });
+  saveState(root, engine, st);
+  const mark = q ? `; ${was.entries} landing(s) up to ${short(tip)} count as checked (${some(q.tests)} quarantined, `
+    + `${q.tasks.length ? `fix task ${q.tasks.join(', ')}` : 'no fix task: risk accepted'})` : '';
+  const dropped = all && !q ? `; ${was.entries} unverified landing(s) dropped` : '';
+  const whole = all && !q ? ', with every unverified landing' : '';
+  alert(root, engine, 'cleared', q?.noTask.length ? 'warn' : 'ok', `cleared by ${by}${mark}${whole}`,
+    { by, ...(q ? { tip, tests: q.tests, tasks: q.tasks, noTask: q.noTask } : {}) });
+  const held = was.hold ? `the hold (${was.hold.why}) is cleared`
+    : red ? `cleared red verdict on ${short(tip || '?')} (no active hold)` : 'nothing was held';
+  return { ok: true, advanced: Boolean(q), message: `Two-phase landing (${engine}): ${held}${mark}${dropped}.` };
+}
+
+/** The command's form of clearRecord (flag: the CLI's flag reader): prints the answer, returns the exit code. */
+export async function clearHold(root, engine, by, flag) {
+  const r = await clearRecord(root, engine, {
+    by, why: typeof flag('why') === 'string' ? flag('why') : '', all: Boolean(flag('all')),
+    acceptRisk: Boolean(flag('accept-quarantined-risk')),
+  });
+  (r.ok ? console.log : console.error)(r.message);
+  return r.ok ? 0 : 1;
 }

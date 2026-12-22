@@ -21,58 +21,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const argv = process.argv.slice(2);
 const detOnly = argv.includes('--det-math-only');
 const hitsJson = argv.includes('--hits-json');
-const csharpIdx = argv.indexOf('--csharp');
-const csharpDir = csharpIdx >= 0 ? path.resolve(argv[csharpIdx + 1] || path.join(REPO_ROOT, 'engine', '_unity')) : null;
 const WARN_LINES = argv.includes('--all') ? Infinity : 25;
-
-/** Scan C# Assets/Sim for Dictionary variable iteration order reliance (not caught by single-line regex). */
-function scanCsharpDictIteration(unityDir, stripCs) {
-  const simDir = path.join(unityDir, 'Assets', 'Sim');
-  const found = [];
-  if (!fs.existsSync(simDir)) return found;
-  const walk = (d) => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const full = path.join(d, e.name);
-      if (e.isDirectory()) walk(full);
-      else if (e.name.endsWith('.cs')) {
-        const clean = stripCs(fs.readFileSync(full, 'utf8'));
-        const vars = new Set();
-        for (const m of clean.matchAll(/\b(?:var|Dictionary\s*<[^>]+>|IDictionary\s*<[^>]+>)\s+([A-Za-z_]\w*)\s*=\s*new\s+Dictionary\b/g)) {
-          vars.add(m[1]);
-        }
-        for (const m of clean.matchAll(/\b(?:Dictionary|IDictionary)\s*<[^>]+>\s+([A-Za-z_]\w*)\b/g)) {
-          vars.add(m[1]);
-        }
-        if (!vars.size) continue;
-        clean.split('\n').forEach((line, i) => {
-          for (const v of vars) {
-            const re = new RegExp(`\\bforeach\\s*\\([^)]*\\bin\\s+${v}(?:\\.(?:Keys|Values))?\\b(?!\\s*\\.\\s*OrderBy)`);
-            if (re.test(line)) {
-              const rel = path.relative(unityDir, full).split(path.sep).join('/');
-              found.push(`${rel}:${i + 1} uses Dictionary iteration order on '${v}' (sort keys explicitly)`);
-            }
-          }
-        });
-      }
-    }
-  };
-  walk(simDir);
-  return found;
-}
-
-if (csharpDir) {
-  const { simPurity, stripCs } = await import('../harness/unity.mjs');
-  const res = simPurity(csharpDir);
-  const dictHits = scanCsharpDictIteration(csharpDir, stripCs);
-  const all = [...(res.problems || []), ...dictHits];
-  if (all.length) {
-    console.error('[sim-purity] FAIL C# sim purity:');
-    for (const p of all) console.error(`  x ${p}`);
-    process.exit(1);
-  }
-  console.log(`[sim-purity] C# PASS — ${res.files} file(s) in ${csharpDir}`);
-  process.exit(0);
-}
 
 const RULES = [
   { id: 'NO_PRESENTATION_IMPORT', re: /(from\s+|import\s*\(\s*|require\s*\(\s*)['"`](three|react|react-dom|@react-three\/[^'"`]*|pixi\.js|phaser|babylonjs|@babylonjs\/[^'"`]*)(\/[^'"`]*)?['"`]/, reason: 'rendering/UI library inside the sim' },

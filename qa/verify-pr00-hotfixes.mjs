@@ -91,9 +91,10 @@ async function testDiskAndRestart({ dir, imp, T, ok }) {
     carry: [{ id: 'F~A', key: kNew, rec: { status: 'pass', filter: 'F~A', at: oldIso, train: 'P1' } }],
   });
   const got = JSON.parse(fs.readFileSync(er.rulesFile(r3, 'unity'), 'utf8')).parts[kNew];
-  const ngSrc = fs.readFileSync(path.join(dir, 'scripts', 'new-game.mjs'), 'utf8');
+  const { newGameConfig } = await imp('scripts/new-game-config.mjs');
+  const made = newGameConfig({ root: dir, name: 'hf03-game', registry: { error: null, defaults: {} } });
   ok('PR00-HF03: carryGreens preserves original at and new-game disables roles.shadow',
-    got?.at === oldIso && /roles:\s*\{\s*shadow:\s*false\s*\}/.test(ngSrc), J({ at: got?.at }));
+    got?.at === oldIso && made.config?.roles?.shadow === false, J({ at: got?.at, roles: made.config?.roles }));
 }
 
 async function testRolesAndSchedule({ dir, imp, T, ok }) {

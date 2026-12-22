@@ -1,4 +1,6 @@
-// PR-11 (NGS-6): Deterministic Unity import presets for FBX/GLB/PNG/WAV with studio/assets/waivers.json support.
+// Deterministic Unity import presets for FBX/GLB/PNG/WAV, with waivers from studio/assets/waivers.json. Texture filter,
+// mipmaps and compression follow ProjectSettings/StudioImport.json, which the harness writes from studio/game.json
+// (npm run asset -- import-settings): a path no rule matches, or no file, gets the 3D settings.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,6 +42,61 @@ namespace Studio.Editor
         {
             public WaiverEntry[] waivers = Array.Empty<WaiverEntry>();
         }
+
+        const string ImportSettingsDependency = "Studio/ImportSettings";
+
+        [Serializable]
+        sealed class TextureRule
+        {
+            public string name = "";
+            public string match = "";
+            public string filter = "point";
+            public bool mipmaps;
+            public bool lossless = true;
+        }
+
+        [Serializable]
+        sealed class ImportSettings
+        {
+            public TextureRule[] textureRules = Array.Empty<TextureRule>();
+        }
+
+        static string ImportSettingsPath() =>
+            Path.GetFullPath(Path.Combine(Application.dataPath, "..", "ProjectSettings", "StudioImport.json"));
+
+        // Textures depend on the settings file: when it changes, the next refresh imports them again.
+        [InitializeOnLoadMethod]
+        static void RegisterImportSettings()
+        {
+            string file = ImportSettingsPath();
+            string text = File.Exists(file) ? File.ReadAllText(file) : "";
+            AssetDatabase.RegisterCustomDependency(ImportSettingsDependency, Hash128.Compute(text));
+        }
+
+        public override uint GetVersion() => 2;
+
+        /// <summary>The first texture rule whose pattern matches the path, or null (the 3D settings).</summary>
+        static TextureRule RuleFor(string relPath)
+        {
+            string file = ImportSettingsPath();
+            if (!File.Exists(file)) return null;
+            try
+            {
+                var settings = JsonUtility.FromJson<ImportSettings>(File.ReadAllText(file));
+                if (settings == null || settings.textureRules == null) return null;
+                string norm = (relPath ?? "").Replace('\\', '/');
+                foreach (var rule in settings.textureRules)
+                    if (!string.IsNullOrEmpty(rule.match) && Regex.IsMatch(norm, rule.match, RegexOptions.IgnoreCase)) return rule;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[StudioAssetPostprocessor] Could not read ProjectSettings/StudioImport.json: {ex.Message}");
+            }
+            return null;
+        }
+
+        static FilterMode FilterOf(TextureRule rule) =>
+            string.Equals(rule.filter, "bilinear", StringComparison.OrdinalIgnoreCase) ? FilterMode.Bilinear : FilterMode.Point;
 
         static string FindWaiversPath()
         {
@@ -167,6 +224,8 @@ namespace Studio.Editor
             bool isNormal = NormalMapRe.IsMatch(fileName);
             bool isLinearData = isNormal || LinearDataMapRe.IsMatch(fileName);
             bool isUi = UiSpriteFolderRe.IsMatch(assetPath);
+            context.DependsOnCustomDependency(ImportSettingsDependency);
+            var rule = RuleFor(assetPath);
 
             if (isNormal)
             {
@@ -182,7 +241,7 @@ namespace Studio.Editor
                 }
             }
 
-            bool expectedMip = !isUi;
+            bool expectedMip = rule != null ? rule.mipmaps : !isUi;
             if (imp.mipmapEnabled != expectedMip && !IsWaived(assetPath, "texture-mipmaps", out _))
             {
                 imp.mipmapEnabled = expectedMip;
@@ -194,7 +253,21 @@ namespace Studio.Editor
                 imp.isReadable = false;
             }
 
-            if (!IsWaived(assetPath, "texture-compression", out _))
+            if (rule != null)
+            {
+                if (!IsWaived(assetPath, "texture-filter", out _)) imp.filterMode = FilterOf(rule);
+                imp.npotScale = TextureImporterNPOTScale.None;
+            }
+
+            if (rule != null && rule.lossless)
+            {
+                if (!IsWaived(assetPath, "texture-compression", out _))
+                {
+                    imp.textureCompression = TextureImporterCompression.Uncompressed;
+                    imp.ClearPlatformTextureSettings("Standalone");
+                }
+            }
+            else if (!IsWaived(assetPath, "texture-compression", out _))
             {
                 imp.textureCompression = TextureImporterCompression.CompressedHQ;
                 var pc = imp.GetPlatformTextureSettings("Standalone");
@@ -253,6 +326,12 @@ namespace Studio.Editor
                     if (t.isReadable && !IsWaived(p, "readable-texture", out _))
                     {
                         LogOverrideCheck(p, "readable-texture", "isReadable=true");
+                        violations++;
+                    }
+                    var rule = RuleFor(p);
+                    if (rule != null && t.filterMode != FilterOf(rule) && !IsWaived(p, "texture-filter", out _))
+                    {
+                        LogOverrideCheck(p, "texture-filter", $"filterMode={t.filterMode}");
                         violations++;
                     }
                 }

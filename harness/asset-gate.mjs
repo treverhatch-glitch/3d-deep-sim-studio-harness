@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * harness/asset-gate.mjs — the asset track's gate, checked at `task done`, and its hand-off to the engine track.
- * Runs for an asset task (task add --track asset, or a change under the game's asset paths). Limits come from
- * studio/game.json "assets" (protected): paths, manifest, triangleBudget, textureMaxPx, previewRequired, sizeTolerance
- * (0.15), sizeRequired, brandNames, licences { allow, ask, block }, roundTrip. Checks: licence, triangles, texture,
- * preview, preview-* (asset-review.mjs), roundtrip (machine:heavy, exit 0), scale (glTF Y-up: w = x, h = y, d = z),
- * brand, name. A failure names a Fix line (gate-fix.mjs ASSET_FIXES).
+ * harness/asset-gate.mjs — the asset gate's own checks and an asset task's hand-off to the engine track. The order they
+ * run in with the style lock, intake and evidence, for any task that changes a file under the game's asset paths, is
+ * harness/pipelines/asset/core.mjs; the command below runs that pipeline. Limits come from studio/game.json "assets"
+ * (protected): paths, manifest, triangleBudget, textureMaxPx, previewRequired, sizeTolerance (0.15), sizeRequired,
+ * brandNames, licences { allow, ask, block }, roundTrip. Checks: licence, triangles, texture, preview, preview-*
+ * (asset-review.mjs), roundtrip (machine:heavy, exit 0), scale (glTF Y-up: w = x, h = y, d = z), brand, name.
  *   node harness/asset-gate.mjs [--task T-012] [--files a.glb,b.png] [--no-round-trip] [--json]
  *        exit 0 pass or skipped, 1 a check failed, 3 the heavy lock stayed busy (try again later)
  *   node harness/asset-gate.mjs allow <file> --by <person> --permission "<their words or a link>"   (share-alike)
@@ -484,11 +484,6 @@ export function assetGateText(res) {
   return lines.join('\n');
 }
 
-/** Is this task on the asset track, or does the game declare asset paths (so any task touching them is checked)? */
-export function assetGateApplies(track, root = REPO_ROOT) {
-  return track === 'asset' || assetConfig(root).declared;
-}
-
 // ---------- the hand-off ----------
 
 /** Does the studio have the Unity engine configured (studio/game.json engines.unity, or a Unity engine track)? */
@@ -514,6 +509,8 @@ export function fileAssetHandoff({ task, files = null, addTask, root = REPO_ROOT
   const list = (files || gate?.meta?.files || []).filter((f) => !isPreview(f));
   if (!list.length) return null;
   const added = evs.filter((e) => e.type === 'task.added' && e.task === task).pop()?.meta || {};
+  // The gate asks every task; only an asset task, or a game that declares its asset paths, leaves the wiring to another.
+  if (added.track !== 'asset' && !assetConfig(root).declared) return null;
   const unity = unityConfigured(root);
   const named = list.filter(isModel).length ? list.filter(isModel) : list;
   const short = named.map((f) => path.basename(f));
@@ -551,9 +548,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log('Usage: node harness/asset-gate.mjs [--task T-012] [--files a.glb,b.png] [--base <commit>] [--no-round-trip] [--json]\n       node harness/asset-gate.mjs allow <file> --by <person> --permission "<their words or a link>"');
     process.exit(0);
   }
-  const files = flag('files') ? flag('files').split(',').filter(Boolean) : null;
-  const res = await runAssetGate({ files, task: flag('task'), base: flag('base'), roundTrip: !argv.includes('--no-round-trip'), log: (m) => console.error(m) });
-  if (argv.includes('--json')) console.log(JSON.stringify(res));
-  else console.log(assetGateText(res));
-  process.exit(res.status === 'pass' || res.status === 'skipped' ? 0 : res.status === 'busy' ? 3 : 1);
+  // Not awaited: the pipeline imports this file, and a top-level await here would wait for itself.
+  import('./pipelines/asset/core.mjs').then((m) => m.main(argv)).then((code) => { process.exitCode = code; },
+    (err) => { console.error(err); process.exitCode = 1; });
 }

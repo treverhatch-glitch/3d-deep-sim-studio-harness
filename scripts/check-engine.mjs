@@ -18,11 +18,30 @@ import { REPO_ROOT, emitEvent } from '../harness/event.mjs';
 import { readTrack, ENGINES, engineBin, engineCommand, logEngine } from '../harness/engine.mjs';
 import { parseCheck, formatBroken } from '../harness/gdscript-parse.mjs';
 import { onPath } from '../harness/helpers.mjs';
+import { liveEditorDrift, unityStaticStage } from '../harness/unity-craft.mjs';
+import { projectVersion } from '../harness/unity.mjs';
 
 const t = readTrack();
 if (!t) {
   console.log('[engine] no engine track (npm run engine); nothing to check');
   process.exit(0);
+}
+// A Unity project's own files first, as text: this needs neither the editor nor .NET, and a failure stops here.
+const unityDir = t.engine === 'unity' && t.folder ? path.resolve(REPO_ROOT, t.folder) : null;
+if (unityDir && fs.existsSync(path.join(unityDir, 'ProjectSettings'))) {
+  const st = unityStaticStage(unityDir, { root: REPO_ROOT });
+  for (const n of st.notes) console.log(`[engine] static: ${n}`);
+  for (const w of st.warnings) console.error(`[engine] static WARN ${w}`);
+  const live = (engineBin('unity').match(/\d+\.\d+\.\d+[abfp]\d+/) || [])[0];
+  const drift = live ? liveEditorDrift({ pinned: projectVersion(unityDir), live }) : null;
+  if (drift?.level === 'warn') console.error(`[engine] static WARN ${drift.why}`);
+  for (const p of st.problems) console.error(`[engine] static FAIL ${p}`);
+  if (!st.ok) {
+    const agent = process.env.STUDIO_LOCK_OWNER || 'qa';
+    emitEvent({ type: 'qa.engine.fail', agent, track: t.track, msg: `${t.label} static checks failed: ${st.problems[0]}`.slice(0, 400) });
+    console.error(`[engine] FAIL ${t.label}: ${st.problems.length} static problem(s) in ${t.folder}; the editor was not started`);
+    process.exit(1);
+  }
 }
 const cmd = engineCommand(t, 'gate');
 // The program the gate runs: the engine (STUDIO_GODOT / godot on the PATH), or whatever engine.json names.

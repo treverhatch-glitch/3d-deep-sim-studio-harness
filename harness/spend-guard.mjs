@@ -17,7 +17,7 @@ import { readBudget, markExhausted, quotaMark, pickTool, usedSince, weekStart } 
 import { registeredTool } from './tool-registry.mjs';
 import { roleKey as key } from './helpers.mjs';
 import { readJson as read } from './fsafe.mjs';
-import { provenanceTag, readVerifiedFeed, resolvePacing } from './pacing-mode.mjs';
+import { logAdvisoryPass, provenanceTag, readVerifiedFeed, resolvePacing } from './pacing-mode.mjs';
 
 /**
  * A tool's own launch command: STUDIO_TOOL_<TOOL>_CMD (as before), else 2.79.1 (a) an owner-defined tool's command
@@ -44,8 +44,10 @@ export function guardShare(tool, { env = process.env, now = Date.now(), events, 
   return shares.sort((a, b) => b.share - a.share)[0] || null;
 }
 
-/** Mark every guarded tool at its guard (enforced + verified_api only; advisory logs warnings without blocking). */
-export function spendGuardPass({ env = process.env, now = Date.now(), events, root = REPO_ROOT, stateDir = STUDIO_STATE_DIR, pacingMode } = {}) {
+/** Mark every guarded tool at its guard, whatever the figure's tag; only budget.pacingMode advisory logs instead. */
+export function spendGuardPass({
+  env = process.env, now = Date.now(), events, root = REPO_ROOT, stateDir = STUDIO_STATE_DIR, pacingMode,
+} = {}) {
   const at = 0.95;
   const order = [...new Set(readBudget().order || [])];
   const extra = Object.keys(read(path.join(stateDir, 'credit.json'), {}));
@@ -54,18 +56,12 @@ export function spendGuardPass({ env = process.env, now = Date.now(), events, ro
     const g = guardShare(tool, { env, now, events, stateDir });
     if (!g || g.share < at) continue;
     const feed = readVerifiedFeed(stateDir, tool);
-    const p = resolvePacing({
-      root, configuredMode: pacingMode, source: feed?.source || 'heuristic',
-      lastSyncedAt: feed?.lastSyncedAt || null, now,
-    });
+    const p = resolvePacing({ root, configuredMode: pacingMode, source: feed?.source, lastSyncedAt: feed?.lastSyncedAt || null, now });
     const pctText = `${Math.round(g.share * 100)}% ${provenanceTag(p)}`;
-    if (p.mode !== 'enforced') {
-      const msg = `Advisory pacing warning: ${tool} at ${pctText} of its ${g.by}${p.alert ? ` (${p.alert})` : ''}; no quota block emitted`;
-      emitEvent({
-        type: 'budget.pacing.advisory', agent: 'watchdog', to: 'producer', status: 'warn', msg,
-        meta: { tool, by: g.by, ...p },
-      });
-      out.push({ from: tool, to: null, advisory: true, degraded: p.degraded, mode: p.mode, alert: p.alert, msg });
+    if (p.mode === 'advisory') {
+      const what = `${tool} at ${pctText} of its ${g.by}; no quota mark`;
+      const msg = logAdvisoryPass({ where: 'spend-guard', tool, source: p.source, what });
+      out.push({ from: tool, to: null, advisory: true, mode: p.mode, source: p.source, msg });
       continue;
     }
     const mark = quotaMark(tool);
@@ -75,7 +71,7 @@ export function spendGuardPass({ env = process.env, now = Date.now(), events, ro
     const next = pickTool(tool, now);
     const msg = `${tool} reached ${pctText} of its ${g.by}: ${next ? `${next} takes over new sessions` : 'no tool left in the order (npm run budget -- order ...)'}`;
     emitEvent({ type: 'tool.takeover', agent: 'watchdog', to: 'human', status: next ? 'warn' : 'blocked', msg, meta: { from: tool, to: next, by: g.by, ...p } });
-    out.push({ from: tool, to: next, advisory: false, mode: p.mode, msg });
+    out.push({ from: tool, to: next, advisory: false, mode: p.mode, source: p.source, msg });
   }
   return out;
 }

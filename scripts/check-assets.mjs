@@ -5,7 +5,9 @@
  * Fails when a file in assets/, public/assets/ or cartridges/<name>/assets/ has no record in
  * studio/assets/manifest.json, changed since it was recorded, or when game code points at the
  * reference library (references/ or STUDIO_REFERENCE_DIR) or at the art department's staging folder
- * (assets/staging/, not approved yet). Record files with `npm run asset -- add`.
+ * (assets/staging/, not approved yet). Record files with `npm run asset -- add`. A file whose record says intake read it
+ * is held to the content rules (harness/asset-intake.mjs); one it never read is named on stderr and does not fail. A Unity
+ * project's import settings must match studio/game.json.
  * No assets at all is fine.
  */
 import fs from 'node:fs';
@@ -13,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { walkFiles } from '../harness/helpers.mjs';
-import { loadAssetWaivers, validateAssetIntake } from '../harness/asset-intake.mjs';
+import { importProjects, importSettingsProblem, intakeVerdict, loadAssetWaivers } from '../harness/asset-intake.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => path.relative(root, p).split(path.sep).join('/');
@@ -34,14 +36,22 @@ if (fs.existsSync(carts)) for (const c of fs.readdirSync(carts)) shipped.push(..
 
 const waivers = loadAssetWaivers(root);
 const problems = [];
+const unchecked = [];
 for (const f of shipped) {
   const r = rel(f);
   const entry = byFile.get(r);
   if (!entry) problems.push(`${r} has no record: npm run asset -- add ${r} --use game --owner "…" --licence "…" --by <person> (or move it to the reference library)`);
   else if (entry.use !== 'game') problems.push(`${r} is recorded as a reference, not for the game`);
   else if (entry.sha256 !== crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')) problems.push(`${r} changed since ${entry.declaredBy} recorded it; record the new version: npm run asset -- update ${r} --by <person>`);
-  const intake = validateAssetIntake(f, { root, relPath: r, waivers });
-  for (const v of intake.violations) problems.push(`${r} failed intake (${v.rule}): ${v.detail}`);
+  if (!entry) continue;
+  const intake = intakeVerdict(entry, f, { root, relPath: r, waivers });
+  problems.push(...intake.problems.map((p) => `${r} ${p}`));
+  if (intake.unchecked) unchecked.push(`${r} (${intake.unchecked})`);
+}
+for (const unityDir of importProjects(root)) problems.push(...[importSettingsProblem({ root, unityDir })].filter(Boolean));
+if (unchecked.length) {
+  console.error(`[assets] WARN ${unchecked.length} file(s) not intake-checked: ${unchecked.slice(0, 5).join('; ')}`
+    + `${unchecked.length > 5 ? '; ...' : ''} (npm run asset -- update <file> --by <person> checks one)`);
 }
 
 const refDir = process.env.STUDIO_REFERENCE_DIR ? rel(path.resolve(root, process.env.STUDIO_REFERENCE_DIR)) : 'references';

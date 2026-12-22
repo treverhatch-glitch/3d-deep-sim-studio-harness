@@ -55,7 +55,7 @@ export const ENGINES = {
     buildTarget: 'windows',
     bin: 'unity',
     env: 'STUDIO_UNITY',
-    template: 'engine/_unity',
+    template: 'engine/_unity', scaffold: 'scripts/scaffold-unity-systems.mjs',
   },
   unreal: {
     label: 'Unreal 5',
@@ -74,11 +74,7 @@ export const ENGINES = {
 
 export const trackFile = (game) => path.join(REPO_ROOT, 'engine', game, 'engine.json');
 export function readTrack(game = activeGameName()) {
-  try {
-    return JSON.parse(fs.readFileSync(trackFile(game), 'utf8'));
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(fs.readFileSync(trackFile(game), 'utf8')); } catch { return null; }
 }
 
 /** The engine program for a track: its STUDIO_<ENGINE> path, else the name on the PATH. */
@@ -227,9 +223,7 @@ export async function startEngine(engine, { by = actor() } = {}) {
   let gameId = null;
   try {
     gameId = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'cartridges', game, 'cartridge.json'), 'utf8')).id || null;
-  } catch {
-    // no ID yet
-  }
+  } catch { /* no ID yet */ }
   // The template game also compares its credits, which proves the RNG port is exact.
   const compare = game === 'example-sim' ? ['outcome', 'tick', 'resources.credits'] : ['outcome', 'tick'];
   const track = { engine, label: e.label, game, gameId, folder, track: `engine:${engine}`, gate: fill(e.gate), parity: { command: fill(e.parity), compare }, capture: fill(e.capture), webExport: fill(e.webExport), ...(e.buildTarget ? { buildTarget: e.buildTarget } : {}), started: new Date().toISOString(), by };
@@ -241,6 +235,9 @@ export async function startEngine(engine, { by = actor() } = {}) {
     fs.cpSync(tplRoot, path.join(REPO_ROOT, folder), { recursive: true, filter: (src) => !/(^|[\\/])\.godot([\\/]|$)|(^|[\\/])(captures|export|Library|Temp|Logs|UserSettings|bin|obj|TestResults)([\\/]|$)/.test(path.relative(tplRoot, src)) });
     fs.rmSync(path.join(REPO_ROOT, folder, 'README.md'), { force: true });
   }
+  const step = e.scaffold ? [path.join(REPO_ROOT, e.scaffold), '--name', game, '--update-game-json'] : null;
+  const sc = step ? spawnSync(process.execPath, step, { windowsHide: true, encoding: 'utf8', timeout: 5 * 60000 }) : { status: 0 };
+  if (sc.status !== 0) return { ok: false, message: `The ${e.label} scaffold failed: ${sc.stderr || sc.error?.message || sc.status}` };
   writeJson(trackFile(game), track);
   fs.writeFileSync(path.join(REPO_ROOT, folder, 'README.md'), `# ${game}: the ${e.label} version\n\nThe engine track (docs/ENGINE-TRACK.md). Its own folder, team and gate; linked to the web version only by \`npm run parity\`.\n\n- Gate: \`npm run engine:gate\` runs \`${track.gate}\`. It must import the project, run the tests, and play a headless smoke run that fails on any script error.\n- Parity: \`npm run parity\` runs \`${track.parity.command}\` and compares ${track.parity.compare.join(' and ')} with the web cartridge for the same seeds. The command prints one JSON line per seed: {"seed":1,"outcome":"won","tick":300}.\n${track.capture ? `- Frames: \`npm run engine -- capture\` writes engine/${game}/captures/frame*.png (a display is needed; xvfb-run on a Linux server).\n` : ''}${e.template && engine === 'unity' ? `- Started from ${e.template}/, a worked port of the template game: replace Assets/Sim/Sim.cs with ${game}'s rules (cartridges/${game}/index.mjs), keep uint maths for 32-bit values and JsRound for Math.round, and port qa.mjs's start-to-win policy into RunScenario. \`npm run engine:sim\` runs the sim's purity check and tests with .NET (no editor); \`npm run engine:gate\` runs the editor's Edit Mode and Play Mode tests.\n` : e.template ? `- Started from ${e.template}/, a worked port of the template game: replace sim/sim.gd with ${game}'s rules (cartridges/${game}/index.mjs), keep the u32/i32/imul helpers for 32-bit maths, and port qa.mjs's start-to-win policy into run_scenario.\n` : ''}${track.webExport ? `- Web export for the Arcade's engine tab: \`${track.webExport}/index.html\`.\n` : '- Native builds only: the Arcade lists them; there is no web export.\n'}- Scenes built in code where the engine allows it, so every change is a readable diff.\n`);
   const parity = path.join(REPO_ROOT, 'studio', 'engine', 'PARITY.md');
@@ -382,8 +379,22 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
   if (argv[0] === 'capture') {
-    const { runEngineCapture } = await import('./unity-capture.mjs');
-    process.exit(runEngineCapture({ argv, flag, readTrack, engineCommand, logEngine, root: REPO_ROOT }));
+    const t = readTrack();
+    if (!t?.capture) {
+      console.error(t ? `${t.label} has no capture command in engine.json.` : 'No engine track.');
+      process.exit(1);
+    }
+    fs.mkdirSync(path.join(REPO_ROOT, t.folder, 'captures'), { recursive: true });
+    const cmd = engineCommand(t, 'capture', { frames: Number(flag('frames')) || 120 });
+    const r = spawnSync(cmd, { cwd: REPO_ROOT, shell: true, encoding: 'utf8', timeout: 10 * 60000 });
+    const shots = fs.readdirSync(path.join(REPO_ROOT, t.folder, 'captures')).filter((f) => /\.png$/.test(f)).sort();
+    if (r.status !== 0 || !shots.length) {
+      console.error(`No frames (exit ${r.status}): ${String(r.stderr || r.stdout).trim().split('\n').slice(-2).join(' ')}. Frames need a display: on a Linux server install xvfb (xvfb-run).`);
+      process.exit(1);
+    }
+    logEngine(`capture: ${shots.length} frames`);
+    console.log(`${shots.length} frames in ${t.folder}/captures/ (last: ${shots[shots.length - 1]}). Keep one with a task: npm run proof -- add <task> ${t.folder}/captures/${shots[shots.length - 1]} "<what it shows>"`);
+    process.exit(0);
   }
   const t = readTrack();
   console.log(t ? `Engine track: ${t.label} in ${t.folder} since ${t.started.slice(0, 10)} (gate: ${t.gate})` : 'No engine track. The web version stays the design lab until Phase 1 is proven fun; then:');

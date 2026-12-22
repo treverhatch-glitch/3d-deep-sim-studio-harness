@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 3
+  tags: []
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  m_SortingLayers:
+  - name: Background
+    uniqueID: 1100000001
+    locked: 0
+  - name: Terrain
+    uniqueID: 1100000002
+    locked: 0
+  - name: Props
+    uniqueID: 1100000003
+    locked: 0
+  - name: Default
+    uniqueID: 0
+    locked: 0
+  - name: Entities
+    uniqueID: 1100000004
+    locked: 0
+  - name: VFX
+    uniqueID: 1100000005
+    locked: 0
+  - name: UI
+    uniqueID: 1100000006
+    locked: 0
+  m_RenderingLayers:
+  - Default
