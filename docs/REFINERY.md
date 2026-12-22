@@ -32,13 +32,14 @@ The paid ones run only when `--provider` names them and `studio/vault.json` sets
 
 ```json
 "generators": {
-  "meshy": { "key": "<the name of its line in .env>", "terms": "<your plan's terms>", "maxPerDay": 10 },
-  "elevenlabs": { "key": "<the name of its line in .env>", "terms": "<your plan's terms>", "maxPerDay": 20 }
+  "meshy": { "key": "<the name of its line in .env>", "terms": "<your plan's terms>", "usdPerCall": 0.60, "maxPerDay": 10 },
+  "elevenlabs": { "key": "<the name of its line in .env>", "terms": "<your plan's terms>", "usdPerCall": 0.10, "maxPerDay": 20 }
 }
 ```
 
-`meshy` makes meshes, `elevenlabs` sounds and music, `vertex` sprites and textures. Each call writes a line to the spend record,
-and the day's limit and the studio's budget stop the next one. The prompt gets the style DNA added. What a paid provider makes
+`meshy` makes meshes, `elevenlabs` sounds and music, `vertex` sprites and textures. `usdPerCall` is what one
+call costs on your plan: look it up, the figures here are only an example. Each call the service accepts is a line in the spend
+record at that price, and the day's limit and the studio's budgets stop the next one. The prompt gets the style DNA added. What a paid provider makes
 is recorded with its tool, model, prompt and terms, and the store's AI disclosure is written from that record.
 
 A mesh that does not come with levels of detail and a hull goes through the asset factory, which runs Blender on it.

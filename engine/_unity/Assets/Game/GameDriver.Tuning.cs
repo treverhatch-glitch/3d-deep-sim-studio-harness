@@ -51,7 +51,7 @@ namespace Studio.Game
             list.Add(View("camera.distance", "Camera distance", 4, 80, 0.5, 16, () => cameraDistance, v => { cameraDistance = v; PlaceCamera(); }));
             list.Add(View("light.intensity", "Sun strength", 0, 4, 0.05, 1, () => sun != null ? sun.intensity : 1f, v => { if (sun != null) sun.intensity = v; }));
             list.Add(View("light.pitch", "Sun height", 5, 90, 1, 50, () => lightPitch, v => { lightPitch = v; PlaceSun(); }));
-            list.Add(View("light.kelvin", "Sun warmth", 1500, 12000, 100, 6500, () => sun != null ? sun.colorTemperature : 6500f, v =>
+            list.Add(View("light.kelvin", "Sun warmth", 1500, 12000, 10, 6570, () => sun != null ? sun.colorTemperature : 6570f, v =>
             {
                 if (sun == null) return;
                 sun.useColorTemperature = true;

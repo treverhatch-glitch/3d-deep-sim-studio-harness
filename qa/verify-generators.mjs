@@ -181,7 +181,7 @@ function service(...answers) {
 
 const KEY = 'plantedKEY0123456789abcdefXYZ';
 const LINE = 'MY_SERVICE_LINE';
-const meshyRow = { key: LINE, terms: 'Pro plan: owned by us', maxPerDay: 50 };
+const meshyRow = { key: LINE, terms: 'Pro plan: owned by us', usdPerCall: 0.6, maxPerDay: 50 };
 const SIGNED = 'https://assets.example.invalid/m.glb?sig=abc';
 const glb = () => writeGlb({ meshes: [] });
 const succeeded = [200, { status: 'SUCCEEDED', output: { model_urls: { glb: SIGNED } } }];
@@ -289,8 +289,31 @@ async function budgetCut() {
   ok('a spend budget that cut the provider stops the request', !r.ok && /spend budget/.test(r.why) && !s.calls.length, r);
 }
 
+/** What a crowd and a crash may not do: pass the day's count together, or leave paid work out of the record. */
+async function countedFirst() {
+  const { spendFor } = await import('../harness/spend-budget.mjs');
+  const root = studio('crowd', { generators: { elevenlabs: { key: LINE, terms: 'Creator plan', usdPerCall: 0.1, maxPerDay: 2 } }, env: { [LINE]: KEY } });
+  const calls = [];
+  const slow = async (url) => { calls.push(url); await new Promise((r) => setTimeout(r, 40)); return new Response(Buffer.alloc(4800, 1), { status: 200 }); };
+  const go = (fetchImpl) => generate({ root, kind: 'sound', name: 'coin', prompt: 'a coin', provider: 'elevenlabs', by: 'x', fetchImpl });
+  const five = await Promise.all([1, 2, 3, 4, 5].map(() => go(slow)));
+  ok('five requests at once cannot pass a count of two', calls.length === 2 && five.filter((r) => r.ok).length === 2, [calls.length, five.map((r) => r.why)]);
+  const usage = usageOf(root);
+  ok('a budget on the key\'s name, or on the provider, counts them at the price that was set', [LINE, 'elevenlabs'].every((n) => spendFor(n, { events: [], usage }).usd === 0.2)
+    && !JSON.stringify(usage).includes(KEY), usage);
+  const again = studio('refused', { generators: { elevenlabs: { key: LINE, terms: 't', usdPerCall: 0.1, maxPerDay: 1 } }, env: { [LINE]: KEY } });
+  const ask1 = (f) => generate({ root: again, kind: 'sound', name: 'coin', prompt: 'p', provider: 'elevenlabs', by: 'x', fetchImpl: f });
+  await ask1(async () => new Response('busy', { status: 500 }));
+  ok('a request the service refused gives its place back', (await ask1(slow)).ok);
+  const root3 = studio('killed', { generators: { meshy: meshyRow }, env: { [LINE]: KEY } });
+  let seen = null;
+  const s = service([202, { id: 't1' }], [200, { status: 'FAILED', task_error: { message: 'x' } }]);
+  await ask(root3, s, { sleep: async () => { seen = usageOf(root3).length; } });
+  ok('work the service accepted is in the record before the wait for it, so a crash cannot hide it', seen === 1 && usageOf(root3).length === 1, seen);
+}
+
 async function elevenlabs() {
-  const root = studio('eleven', { generators: { elevenlabs: { key: LINE, terms: 'Creator plan' } }, env: { [LINE]: KEY }, dna: true });
+  const root = studio('eleven', { generators: { elevenlabs: { key: LINE, terms: 'Creator plan', usdPerCall: 0.1 } }, env: { [LINE]: KEY }, dna: true });
   const pcm = Buffer.alloc(4800);
   for (let i = 0; i < 2400; i += 1) pcm.writeInt16LE((i % 48) * 200 - 4800, i * 2);
   const make = (kind, s, more = {}) => generate({ root, kind, name: 'coin', prompt: 'a coin', provider: 'elevenlabs', by: 'x',
@@ -366,6 +389,7 @@ try {
   await setup();
   await dayCap();
   await budgetCut();
+  await countedFirst();
   await elevenlabs();
   await vertex();
 } finally {

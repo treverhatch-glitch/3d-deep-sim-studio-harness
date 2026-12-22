@@ -116,6 +116,8 @@ function faults() {
   const was = starts();
   ok('then it is built', prefab('lamp').code === 0 && starts() === was + 1);
   ok('asking again does not start Unity again: the answer is there', prefab('lamp').code === 0 && starts() === was + 1);
+  fs.rmSync(path.join(G, library().find((a) => a.assetId === 'lamp').canonicalPath));
+  ok('a prefab somebody deleted is built again', prefab('lamp').code === 0 && starts() === was + 2);
   const at = path.join(S, designs().find((d) => d.title === 'lamp').file);
   fs.appendFileSync(at, Buffer.from([0]));
   ok('bytes that changed after the approval have no approved row', /no approved row/.test(prefab('lamp').text), prefab('lamp').text);

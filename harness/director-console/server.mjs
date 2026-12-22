@@ -62,33 +62,35 @@ export function createConsole({ root = boardRoot(), by, deps = {} }) {
   const state = deps.state || (() => consoleState({ root, files }));
   const act = deps.act || ((want) => runAction(want, { by, root }));
   let doing = Promise.resolve();
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => {
+    answer(req, res).catch((e) => { if (!res.headersSent) send(res, 400, { ok: false, message: String(e.message || e).slice(0, 300) });
+      else res.destroy(); });
+  });
+  const answer = async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const page = req.method === 'GET' && Object.hasOwn(PAGE, url.pathname) ? PAGE[url.pathname] : null;
     if (page && ownHosts(server.address()?.port).includes(String(req.headers.host))) return send(res, 200,
       fs.readFileSync(path.join(PUBLIC, page[0])), page[1]);
     const why = refused(req, { port: server.address()?.port, token });
     if (why) return send(res, why[0], { ok: false, message: why[1] });
-    try {
-      if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...(await state()), by });
-      if (req.method === 'GET' && url.pathname.startsWith('/api/file/')) {
-        const f = files.byId.get(url.pathname.slice(10));
-        if (!f || !fs.existsSync(f.abs)) return send(res, 404, { ok: false, message: 'That file is gone.' });
-        res.writeHead(200, { ...HEADERS, 'content-type': f.type });
-        return fs.createReadStream(f.abs).pipe(res);
-      }
-      if (req.method === 'POST' && url.pathname === '/api/act') {
-        if (!/^application\/json\b/.test(String(req.headers['content-type']))) return send(res, 415, { ok: false, message: 'JSON only.' });
-        const want = await bodyOf(req);
-        // One decision at a time, in the order they were made: two at once would write the same board.
-        const mine = doing.then(() => act(want));
-        doing = mine.catch(() => {});
-        const r = await mine;
-        return send(res, r.ok ? 200 : 409, r);
-      }
-      return send(res, 404, { ok: false, message: 'There is nothing here.' });
-    } catch (e) { return send(res, 400, { ok: false, message: String(e.message || e).slice(0, 300) }); }
-  });
+    if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { ...(await state()), by });
+    if (req.method === 'GET' && url.pathname.startsWith('/api/file/')) {
+      const f = files.byId.get(url.pathname.slice(10));
+      if (!f || !fs.existsSync(f.abs)) return send(res, 404, { ok: false, message: 'That file is gone.' });
+      res.writeHead(200, { ...HEADERS, 'content-type': f.type });
+      return fs.createReadStream(f.abs).on('error', () => res.destroy()).pipe(res);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/act') {
+      if (!/^application\/json\b/.test(String(req.headers['content-type']))) return send(res, 415, { ok: false, message: 'JSON only.' });
+      const want = await bodyOf(req);
+      // One decision at a time, in the order they were made: two at once would write the same board.
+      const mine = doing.then(() => act(want));
+      doing = mine.catch(() => {});
+      const r = await mine;
+      return send(res, r.ok ? 200 : 409, r);
+    }
+    return send(res, 404, { ok: false, message: 'There is nothing here.' });
+  };
   return { server, token };
 }
 

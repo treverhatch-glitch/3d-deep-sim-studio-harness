@@ -14,7 +14,9 @@ crew's work checked, repeatable and safe to leave running. No game ships here ex
 ```bash
 npm run setup                          # .env, git hooks, .studio/ state
 npm run verify                         # every required gate in studio/gates.json
-npm run new-game my-game               # your own cartridge, with real goldens, passing on day one
+npm run new-game my-game -- --engine unity     # a Unity 6 game with its rules in C#, its tests and its land script
+npm run new-game my-game               # or a game in the browser, with real goldens, passing on day one
+npm run console -- --by <your name>    # the Director Console: decisions, takes, sliders and cost on one page
 npm run playtest -- --cartridge my-game
 npm run studio:status                  # is the studio running, and what needs you
 npm run page                           # the owner's page: what landed, what waits for you, what is wrong (60 lines)
@@ -29,6 +31,18 @@ Keys go in `.env` only (gitignored). `node scripts/secret-scan.mjs` checks exact
 On Windows, PowerShell may refuse `npm run ...` ("running scripts is disabled on this system"; it blocks `npm.ps1`). Use
 `npm.cmd run setup` (and `npm.cmd` for every other command), run `.\setup.cmd`, or use cmd.exe. Git Bash is not needed.
 
+## The studio floor
+
+| You want to | Use |
+| --- | --- |
+| decide what waits for you, and see the look and the cost | `npm run console` ([docs/CONSOLE.md](docs/CONSOLE.md)) |
+| see one change made three ways and pick one | `npm run takes -- start "<the change>" --by <you>` ([docs/TAKES.md](docs/TAKES.md)) |
+| move the running game's numbers and keep the good ones | `npm run tune` ([docs/TUNING.md](docs/TUNING.md)) |
+| go from a sentence to a Unity prefab | `npm run asset -- generate` and `prefab` ([docs/REFINERY.md](docs/REFINERY.md)) |
+| hold everything to one look | `studio/style-dna.json` ([docs/STYLE-DNA.md](docs/STYLE-DNA.md)) |
+
+What of this ran in a real Unity editor, and what has only met a stand-in, is in [docs/PROVEN.md](docs/PROVEN.md).
+
 ## How a studio is laid out
 
 | Path | What is in it |
@@ -38,7 +52,7 @@ On Windows, PowerShell may refuse `npm run ...` ("running scripts is disabled on
 | `qa/` | Playtest, goldens, regressions, soak, the self-test |
 | `docs/` | Longer guides, one per area (the settings map is `docs/SETTINGS.md`) |
 | `cartridges/` | Game sims and the contract they meet (`cartridges/README.md`) |
-| `engine/` | Starter projects for the Godot and Unity engine tracks |
+| `engine/` | The Unity starter project (Godot's is kept as it is, and gets no new work) |
 
 Also: `scripts/` (gates, setup, release, hooks), `game/` or `web/` (an adopted game), `.studio/` (local state, not committed).
 

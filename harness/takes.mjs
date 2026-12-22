@@ -16,15 +16,17 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
+import { killHolderTree } from './heavy.mjs';
 import { cut, git } from './helpers.mjs';
 import { projectAt } from './land.mjs';
 import { personRefusal } from './person.mjs';
-import { pidAlive } from './proc-identity.mjs';
-import { runTakes, startRefusal, stopSessions } from './takes-run.mjs';
+import { liveAs, selfIdentity } from './proc-identity.mjs';
+import { runTakes, startRefusal } from './takes-run.mjs';
 import { mainRoot } from './worktree.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const MAX = 5;
+const STARTING_MS = 2 * 60000;
 /** What makes the takes differ when nobody says how: without it three sessions make the same thing three times. */
 export const DIRECTIONS = Object.freeze([
   'the plainest version that does what was asked, in as few changes as you can',
@@ -38,7 +40,21 @@ const homeOf = (root) => path.join(root, '.studio', 'takes');
 const fileOf = (root, id) => path.join(homeOf(root), id, 'take.json');
 const save = (set) => writeJson(fileOf(set.root, set.id), set);
 
-export function readSet(root, id) { return /^TK-\d+$/.test(String(id)) ? readJson(fileOf(root, id)) : null; }
+/** Is the process that works on a set still there? One that was just started has not written its number yet. */
+function atWork(set, now = Date.now()) {
+  return set.pid ? liveAs(set.pid, set.identity) : now - Date.parse(set.askedAt || set.at) < STARTING_MS;
+}
+/** This process does the work from here on, and is the only one that writes the record until it ends. */
+const mine = (set) => Object.assign(set, { pid: process.pid, identity: selfIdentity() });
+
+/** A set as its record has it; work whose process is gone is over, whatever the record still says. */
+export function readSet(root, id) {
+  const set = /^TK-\d+$/.test(String(id)) ? readJson(fileOf(root, id)) : null;
+  if (!set || !['running', 'landing'].includes(set.status) || atWork(set)) return set;
+  if (set.status === 'landing') return { ...set, status: 'red', landWhy: 'the land was cut off: pick the same take again' };
+  const takes = set.takes.map((v) => (v.status === 'working' ? { ...v, status: 'empty', why: 'its session was cut off' } : v));
+  return { ...set, takes, status: takes.some((v) => v.status === 'made') ? 'ready' : 'failed' };
+}
 export function allSets(root = mainRoot()) {
   let names = [];
   try { names = fs.readdirSync(homeOf(root)); } catch { return []; }
@@ -85,8 +101,7 @@ export function startTakes(o, { root = mainRoot(), env = process.env, deps = {} 
     }
   } catch (e) { clean(set); return no(e.message); }
   save(set);
-  set.pid = (deps.launch || launch)(['--run', id], path.join(home, 'run.log'), env);
-  save(set);
+  (deps.launch || launch)(['--run', id], path.join(home, 'run.log'), env);
   emitEvent({ type: 'takes.start', agent: o.by, msg: `${id}: ${count} takes of "${cut(prompt, 120)}" on ${tool} ${model}` });
   return { ok: true, set };
 }
@@ -97,7 +112,6 @@ function launch(args, logFile, env) {
   const child = spawn(process.execPath, [SELF, ...args], { detached: true, windowsHide: true, stdio: ['ignore', out, out], env });
   child.unref();
   fs.closeSync(out);
-  return child.pid;
 }
 
 /** Takes the worktrees and branches away, but for the branch of `keep`. What would not go is said. */
@@ -119,16 +133,17 @@ export function pickTake(id, key, { by, land = true, root = mainRoot(), env = pr
   if (who) return no(who);
   const set = readSet(root, id);
   if (!set) return no(`there is no ${id}`);
-  if (set.status !== 'ready') return no(`${id} is ${set.status}: only takes that are ready can be picked`);
+  const again = set.status === 'red' && set.picked === key;
+  if (set.status !== 'ready' && !again) return no(`${id} is ${set.status}: only takes that are ready can be picked`);
   const v = set.takes.find((x) => x.key === key);
   if (!v) return no(`${id} has no take ${key}: ${set.takes.map((x) => x.key).join(', ')}`);
   if (v.status !== 'made') return no(`take ${key} has nothing in it: ${v.why || v.status}`);
-  const left = clean(set, key);
+  const left = again ? set.left || [] : clean(set, key);
   Object.assign(set, { status: land ? 'landing' : 'picked', picked: key, pickedBy: by, pickedAt: new Date().toISOString(),
-    ...(left.length ? { left } : {}) });
+    askedAt: new Date().toISOString(), pid: null, landWhy: '', ...(left.length ? { left } : {}) });
   save(set);
   emitEvent({ type: 'takes.picked', agent: by, msg: `${id}: ${by} picked take ${key} (${cut(v.direction, 80)})` });
-  if (land) { set.pid = (deps.launch || launch)(['--land', id], path.join(set.home, 'land.log'), env); save(set); }
+  if (land) (deps.launch || launch)(['--land', id], path.join(set.home, 'land.log'), env);
   return { ok: true, set, branch: v.branch, left };
 }
 
@@ -138,8 +153,7 @@ export function dropTakes(id, { by, root = mainRoot(), env = process.env } = {})
   const set = readSet(root, id);
   if (!set) return no(`there is no ${id}`);
   if (['landing', 'landed', 'dropped'].includes(set.status)) return no(`${id} is ${set.status}`);
-  if (set.pid && pidAlive(set.pid)) { try { process.kill(set.pid); } catch { /* it ended by itself */ } }
-  stopSessions(set);
+  if (set.pid && atWork(set)) killHolderTree({ pid: set.pid, identity: set.identity }); // the sessions are its children
   const left = clean(set);
   Object.assign(set, { status: 'dropped', droppedBy: by, ...(left.length ? { left } : {}) });
   save(set);
@@ -153,6 +167,7 @@ async function landPicked(id) {
   const set = readSet(root, id);
   const v = set?.takes.find((x) => x.key === set.picked);
   if (!v || set.status !== 'landing') throw new Error(`${id} is not waiting to land`);
+  save(mine(set));
   const { land } = await import('./land.mjs');
   const r = land({ root, branches: [v.branch] });
   Object.assign(set, { status: r.code === 0 ? 'landed' : 'red', ...(r.code === 0 ? {} : { landWhy: cut(r.why, 400) }) });
@@ -180,7 +195,7 @@ export function setText(set) {
 }
 
 async function main(argv) {
-  if (argv[0] === '--run') { const set = readSet(mainRoot(), argv[1]); await runTakes(set, { save }); return ''; }
+  if (argv[0] === '--run') { const set = mine(readSet(mainRoot(), argv[1])); save(set); await runTakes(set, { save }); return ''; }
   if (argv[0] === '--land') { process.exitCode = await landPicked(argv[1]); return ''; }
   const text = { type: 'string' };
   const { values: v, positionals: [verb, a, b] } = parseArgs({ args: argv, allowPositionals: true, strict: false,

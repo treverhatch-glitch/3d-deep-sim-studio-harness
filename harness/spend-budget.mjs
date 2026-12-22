@@ -66,7 +66,7 @@ export function spendFor(name, { since = 0, events = null, usage = null } = {}) 
   const all = n === 'VERTEX_API_KEY' || sameName(n, 'vertex');
   for (const u of usage || []) {
     if (since && (Date.parse(u.ts) || 0) < since) continue;
-    if (!(all || sameName(String(u.tool || ''), n))) continue;
+    if (!(all || sameName(String(u.tool || ''), n) || (u.key && keyOf(u.key) === n))) continue;
     r.requests += 1; r.usd += Number(u.usd) || 0; r.tokensIn += Number(u.in) || 0; r.tokensOut += Number(u.out) || 0;
   }
   r.usd = Math.round(r.usd * 10000) / 10000;

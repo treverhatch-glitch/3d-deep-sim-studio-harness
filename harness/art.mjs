@@ -180,7 +180,8 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
     out.task = t.id;
     out.next = `The art department has ${t.id} with your words; round ${(d.round || 1) + 1} of #${numberOf(d)} comes back to the Asset studio.`;
   }
-  emitEvent({ type: status === 'approved' ? (provisional ? 'decision.timeout' : 'art.approved') : `art.${status}`, agent: by, to: status === 'approved' && provisional ? 'human' : 'art', task: out.task || d.task, msg: status === 'approved' ? `${provisional ? `${by} approved #${numberOf(d)} ${d.title} provisionally (${why})` : `${by} approved #${numberOf(d)} ${d.title}`}` : `${by} asked for changes to #${numberOf(d)} ${d.title}: ${note}` });
+  emitEvent({ type: status === 'approved' ? (provisional ? 'decision.timeout' : 'art.approved') : `art.${status}`, agent: by, to: status === 'approved' && provisional ? 'human' : 'art', task: out.task || d.task, msg: status === 'approved' ? `${provisional ? `${by} approved #${numberOf(d)} ${d.title} provisionally (${why})` : `${by} approved #${numberOf(d)} ${d.title}`}`
+    : `${by} ${status === 'rejected' ? 'rejected' : 'asked for changes to'} #${numberOf(d)} ${d.title}${note ? `: ${note}` : ''}` });
   return out;
 }
 export const approve = (ref, by, note = '') => decide(ref, 'approved', by, note);

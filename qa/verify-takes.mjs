@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,6 +20,7 @@ const { allSets, DIRECTIONS, dropTakes, pickTake, readSet, setText, startTakes }
 const { promptFor, runTakes } = await import('../harness/takes-run.mjs');
 const { runUnityCapture } = await import('../harness/unity-capture.mjs');
 const { TUNING } = await import('../harness/sim-gates.mjs');
+const { pidAlive, spawnedIdentity } = await import('../harness/proc-identity.mjs');
 const { writeJson } = await import('../harness/fsafe.mjs');
 
 const DOTNET = Boolean(onPath(process.env.STUDIO_DOTNET || 'dotnet'));
@@ -133,6 +134,60 @@ function picking() {
   ok('it cannot be picked twice', !pick('b', 'Hatch').ok);
 }
 
+/** Work that was cut off, by a crash or a reboot, leaves nothing that a person cannot get out of. */
+function cutOff() {
+  const gone = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+  const landing = readSet(T, 'TK-1');
+  save({ ...landing, pid: gone, identity: { start: 1000 } });
+  ok('a land that was cut off is red, and says how to go on', readSet(T, 'TK-1').status === 'red' && /pick the same take again/.test(readSet(T, 'TK-1').landWhy));
+  ok('the same take can be picked again, another cannot', !pickTake('TK-1', 'b', { by: 'Hatch', root: T, env: {}, deps }).ok
+    && pickTake('TK-1', 'a', { by: 'Hatch', root: T, env: {}, deps }).ok && branches().includes('take/tk-1/a') && readSet(T, 'TK-1').status === 'landing');
+  save({ ...landing, askedAt: new Date(Date.now() - 600000).toISOString(), pid: null });
+  ok('so is one whose process never came up', readSet(T, 'TK-1').status === 'red');
+  save({ ...landing, status: 'running', pid: gone, identity: { start: 1000 }, takes: landing.takes.map((v, i) => ({ ...v, status: i ? 'working' : 'made' })) });
+  const half = readSet(T, 'TK-1');
+  ok('a set whose sessions were cut off keeps the takes that were made', half.status === 'ready' && half.takes[0].status === 'made' && half.takes[1].status === 'empty', half);
+  save(landing);
+}
+
+/** Dropping while a session works ends that session: a real process, started by the set's own. */
+async function atWork() {
+  const r = start({ count: 2 });
+  const file = path.join(T, 'child.pid');
+  const inner = `require('fs').writeFileSync(${JSON.stringify(file)}, String(process.pid)); setTimeout(() => {}, 60000)`;
+  const boss = spawn(process.execPath, ['-e', `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(inner)}], { stdio: 'ignore' }); setTimeout(() => {}, 60000)`],
+    { stdio: 'ignore', windowsHide: true });
+  for (let i = 0; i < 100 && !fs.existsSync(file); i++) await new Promise((x) => setTimeout(x, 100));
+  save({ ...r.set, pid: boss.pid, identity: spawnedIdentity(boss.pid) });
+  const child = Number(fs.readFileSync(file, 'utf8'));
+  const d = dropTakes(r.set.id, { by: 'Hatch', root: T, env: {} });
+  for (let i = 0; i < 50 && (pidAlive(child) || pidAlive(boss.pid)); i++) await new Promise((x) => setTimeout(x, 100));
+  ok('dropping a set at work ends its sessions too', d.ok && !pidAlive(child) && !pidAlive(boss.pid), [d, child, boss.pid]);
+}
+
+/** A real session of the set's own code, with a program on the path in place of the model: STOP ends it. */
+async function realSession() {
+  const bin = path.join(T, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const script = path.join(bin, 'claude.js');
+  fs.writeFileSync(script, `if (process.argv.includes('--help')) { console.log(''); process.exit(0); }
+process.stdin.resume(); let s = ''; process.stdin.on('data', (d) => { s += d; });
+process.stdin.on('end', () => { require('fs').writeFileSync('Assets/Game/Made.cs', '// ' + s.length + '\\n');
+  console.log(JSON.stringify({ type: 'result', total_cost_usd: 0.5, usage: { input_tokens: 10, output_tokens: 5 } })); });`);
+  fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'claude.cmd'), `@"${process.execPath}" "${script}" %*\r\n`);
+  const name = Object.keys(process.env).find((k) => k.toLowerCase() === 'path');
+  const was = process.env[name];
+  process.env[name] = `${bin}${path.delimiter}${was}`;
+  try {
+    const r = start({ count: 2 });
+    await runTakes(r.set, { save, deps: { shoot, gates: async () => ({ ok: true, why: [] }) } });
+    const [a] = readSet(T, r.set.id).takes;
+    ok('the real launcher runs a session in the take\'s own folder and reads what it cost', a.status === 'made' && a.changed.files >= 1 && a.costUsd === 0.5, a);
+    dropTakes(r.set.id, { by: 'Hatch', root: T, env: {} });
+  } finally { process.env[name] = was; }
+}
+
 function dropping() {
   const r = start({ count: 2 });
   ok('the next set has the next number', r.set.id === 'TK-2' && allSets(T).map((s) => s.id).join() === 'TK-2,TK-1');
@@ -154,7 +209,7 @@ function seeded() {
   ok('the player is told the seed', args?.[args.indexOf('-studioSeed') + 1] === '7', args || 'it was not started');
 }
 
-try { studio(); refusals(); await aSet(); picking(); dropping(); seeded(); } catch (e) { ok('the suite ran to its end', false, e.stack); }
+try { studio(); refusals(); await aSet(); picking(); cutOff(); dropping(); await atWork(); await realSession(); seeded(); } catch (e) { ok('the suite ran to its end', false, e.stack); }
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`TAKES verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

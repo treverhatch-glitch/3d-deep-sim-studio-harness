@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, onPath } from '../harness/helpers.mjs';
-import { keep, parseValues, tune, tuningText } from '../harness/live-tuning.mjs';
+import { keep, openGame, parseValues, tune, tuningText } from '../harness/live-tuning.mjs';
 import { refusal } from '../harness/playthrough-wire.mjs';
 import { simGate, TUNING } from '../harness/sim-gates.mjs';
 
@@ -43,6 +43,19 @@ function makeGame() {
   fs.cpSync(from, REPO, { recursive: true, filter: (f) => !skip.test(path.relative(from, f)) });
   fs.writeFileSync(path.join(REPO, '.gitignore'), 'obj/\nbin/\nLibrary/\n');
   git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'the game');
+}
+
+/** Two clicks on Open must not start two games. The launch command is one that ends at once: no game is started here. */
+function opening() {
+  const root = path.join(T, 'opening');
+  const session = path.join(root, '.studio', 'tuning', 'session.json');
+  fs.mkdirSync(path.dirname(session), { recursive: true });
+  const none = openGame({ root });
+  ok('a studio that says no launch command is told so, and is not left "starting"', /launch/.test(none.error) && !fs.existsSync(session), none);
+  fs.writeFileSync(session, JSON.stringify({ startingAt: Date.now() }));
+  ok('a second open while a game starts is refused', /already starting/.test(openGame({ root }).error));
+  fs.writeFileSync(session, JSON.stringify({ startingAt: Date.now() - 3600000 }));
+  ok('a start that never came up does not block the next', /launch/.test(openGame({ root }).error));
 }
 
 async function sliders() {
@@ -109,7 +122,7 @@ function realRules() {
   ok('numbers that make the game unwinnable are said', /start-to-win policy ended/.test(broke.notes?.join()), broke.notes || broke);
 }
 
-try { makeGame(); await sliders(); values(); keeping(); realRules(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
+try { makeGame(); opening(); await sliders(); values(); keeping(); realRules(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`LIVE-TUNING verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

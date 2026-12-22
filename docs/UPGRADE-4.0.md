@@ -118,7 +118,17 @@ C# validators run there. A land with a real editor on a PC, a built player and f
 
 A second engine gate: two engine shards are planned for two gates, but the land script owns its editor, so they are not sent to two editors.
 
-## 9. Turning a behaviour off
+## 9. The studio floor
+
+New commands, none of which runs until you call it: `npm run console`, `npm run takes`, `npm run tune`, `npm run asset -- generate`
+and `prefab` (see [CONSOLE](CONSOLE.md), [TAKES](TAKES.md), [TUNING](TUNING.md), [REFINERY](REFINERY.md)).
+
+An older Unity game needs three things from `engine/_unity` for them: `Assets/Sim/SimTuning.cs` with `[Knob]` on the fields of its own
+`Tuning`; `Assets/Game/StudioKnob.cs` and `StudioBridge.Tune.cs` with `IStudioTunables` on its driver; and `Assets/Editor/Refinery` with
+`Assets/Game/StudioAssetStamp.cs`. Without them the game works as before, `tune` says that the build has no knobs, and `prefab` stops
+when Unity finds no refinery.
+
+## 10. Turning a behaviour off
 
 | Behaviour | How |
 |---|---|

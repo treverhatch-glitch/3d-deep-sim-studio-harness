@@ -201,7 +201,8 @@ export function prefabAsset(o, { root = REPO_ROOT, env = process.env, deps = {} 
   const order = orderOf(rec, { source, sha256, row: a.row, colour: readStyleDna(root).dna?.palette?.[0]?.hex || '' });
   const dir = path.join(project, 'Library', 'StudioRefinery');
   let report = reportOf(dir, order);
-  if (!report?.ok) {
+  const whole = report?.ok && [report.prefab, ...report.parts].every((f) => fs.existsSync(path.join(project, f)));
+  if (!whole) {
     fs.rmSync(path.join(dir, `${rec.name}.report.json`), { force: true }); // an older refusal is no answer to this run
     writeJson(path.join(dir, `${rec.name}.order.json`), { ...order, order: sha256Hex(JSON.stringify(order)) });
     const ran = startUnity(project, { env, editor: deps.editor });

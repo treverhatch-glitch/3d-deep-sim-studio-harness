@@ -80,6 +80,8 @@ async function door() {
     ok(`${name} gets ${status} and nothing else`, r.status === status && !r.raw.includes('the board') && !did.length,
       [r.status, r.raw.toString().slice(0, 200)]);
   }
+  const odd = await call(port, { url: '//[', headers: { origin: 'https://evil.example' } }).catch((e) => ({ status: e.code }));
+  ok('an address that is none is answered, and the console lives on', odd.status === 400 && (await call(port, { headers: key })).status === 200, odd.status);
   const good = await call(port, { headers: key });
   ok('the page\'s own request gets the state', good.status === 200 && good.json.secret === 'the board' && good.json.by === 'Hatch',
     good.json);

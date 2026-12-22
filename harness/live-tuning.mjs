@@ -24,6 +24,7 @@ import { simGate, TUNING } from './sim-gates.mjs';
 import { mainRoot } from './worktree.mjs';
 
 const ID = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
+const STARTING_MS = 5 * 60000;
 const sessionFile = (root) => path.join(root, '.studio', 'tuning', 'session.json');
 const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
@@ -53,7 +54,16 @@ export function tune(box, set = null, { waitSec = 15 } = {}) {
 
 /** Starts the game for tuning. Its bridge box is remembered, so the other commands and the console find it. */
 export function openGame({ root = mainRoot(), start = '', seed = null, by = 'tuning' } = {}) {
-  if (openBox(root)) return { error: `a game is already open for tuning (${openBox(root)}): close it first` };
+  const busy = readJson(sessionFile(root));
+  if (busy?.box) return { error: `a game is already open for tuning (${busy.box}): close it first` };
+  if (busy && Date.now() - busy.startingAt < STARTING_MS) return { error: 'a game is already starting: give it a minute' };
+  writeJson(sessionFile(root), { startingAt: Date.now() });
+  const r = startGame({ root, start, seed, by });
+  if (r.error) fs.rmSync(sessionFile(root), { force: true });
+  return r;
+}
+
+function startGame({ root, start, seed, by }) {
   const cfg = playthroughConfig(root);
   const box = path.join(root, '.studio', 'tuning', 'box');
   const s = openSession(cfg, { box, seed: seed ?? cfg.seed, start: start || cfg.startModes[0], label: 'live tuning', by });

@@ -4,6 +4,26 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [4.0.0] — 2026-12-23
+"Unity first, and a floor to stand on." Read [docs/UPGRADE-4.0.md](docs/UPGRADE-4.0.md) before you take it; [docs/PROVEN.md](docs/PROVEN.md)
+says what ran in a real editor.
+- **Unity is the first engine.** `npm run new-game <name> -- --engine unity` makes a game with its rules in plain C#, its tests, its
+  recorded games and a land script that proves the merged commit before it moves the branch. The template opens in three Unity
+  versions in CI, with no compile warning. Godot keeps working and gets no new work; Unreal can no longer be started.
+- **The Director Console.** `npm run console`: what waits for you with Approve, Request change and Reject, takes side by side, before
+  and after pictures, sliders, sessions at work, and cost by model and task. This machine only, and never an agent's session.
+- **Takes.** `npm run takes`: one wish, two to five sessions with different directions, the same seed and shots, one pick.
+- **Live tuning.** `npm run tune`: the running game's rules, camera, light and movement as sliders. Keep makes a branch with a short
+  diff and the recorded games made again.
+- **From a sentence to a prefab.** `npm run asset -- generate | prefab`: free block-outs, or Meshy, ElevenLabs and Vertex when you set
+  them up; a person approves; Unity builds the prefab with collider, levels of detail, material and a stamp of its source and licence.
+- **Style DNA, Steam preflight, AI disclosure.** One file for the look, given to every generator and checked; the store package comes
+  with a checklist and the text for the content survey.
+- **Seven pipelines** take the place of separate gates, and every stage has a planted fault that proves it can refuse
+  ([docs/PIPELINES.md](docs/PIPELINES.md)).
+- **Fewer tokens.** A crew session loads only its role's tools: the fixed part of each request is about half as long.
+- **21 settings retired**, none added. 18 files are gone, old release notes and the audio shim among them.
+
 ## [3.8.0] — 2026-12-10
 "Sound and world." Checks and a maker for sound, dialogue and levels, a speed probe for the real game, and one bundle of settings.
 Every craft pipeline has one shape: maker -> normaliser -> gate (code, no model) -> second look -> record.

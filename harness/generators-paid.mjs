@@ -1,20 +1,21 @@
 /**
  * harness/generators-paid.mjs — the paid providers of harness/generators.mjs: meshy (mesh), elevenlabs (sound, music)
  * and vertex (sprite, texture). Each runs only when named and set up in studio/vault.json "generators":
- *   "<id>": { "key": "<name of the line in the studio's .env>", "terms": "<the plan's terms>", "model", "maxPerDay" }
+ *   "<id>": { "key": "<name of the line in the studio's .env>", "terms": "<the plan's terms>", "usdPerCall", "model", "maxPerDay" }
  * vertex reads its own .env lines (harness/asset-target-providers.mjs), so it takes no "key". Before a request: maxPerDay
- * (today, UTC) and the spend budgets. A request the service accepted is one line in .studio/vertex-usage.jsonl.
+ * (today, UTC; a request takes its place in the count before it is sent) and the spend budgets. The moment the service
+ * accepts a request it is one line in .studio/vertex-usage.jsonl, whatever becomes of it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJson } from './fsafe.mjs';
+import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { scrub } from './secrets.mjs';
 import { mainEnv, readUsage, usageFile, VERTEX_KEY_ENV } from './vertex.mjs';
 import { writeWav } from './audio-wav.mjs';
 import { starterSpec } from './asset-factory.mjs';
 import { TARGET_PROVIDERS } from './asset-target-providers.mjs';
 import { targetConfig } from './asset-target.mjs';
-import { cutFor } from './spend-budget.mjs';
+import { cutFor, spendPass } from './spend-budget.mjs';
 
 const MAX_PER_DAY = 24;
 const MESHY = 'https://api.meshy.ai/openapi/v2';
@@ -45,25 +46,53 @@ function configOf(root, id, by) {
     return { why: `set "key" in ${where} to the NAME of the line in the studio's .env (capitals, digits and _), never the key itself` };
   }
   if (!String(conf.terms || '').trim()) return { why: `set "terms" (the plan's terms for what it makes) in ${where}` };
+  if (needsKey && !(Number.isFinite(conf.usdPerCall) && conf.usdPerCall >= 0)) {
+    return { why: `set "usdPerCall" (what one request costs on your plan, in dollars: the spend budgets count it) in ${where}` };
+  }
   if (!String(by || '').trim()) return { why: `say who is spending: by (${id} is paid)` };
   const key = needsKey ? String(mainEnv(root)[name] || '').trim() : '';
   if (needsKey && !key) return { why: `set ${name}=<your ${id} key> in the studio's .env (${where} names that line)` };
   return { conf, key };
 }
 
-/** Why no request may be made now (the day's count or a spend budget), or ''. */
-function overLimit(root, id, conf, at) {
+const countFile = (root) => path.join(root, '.studio', 'generators-today.json');
+const counted = (root, fn) => withFileLock('generators-today', fn, { dir: path.join(root, '.studio', 'locks') });
+
+/**
+ * Takes a place in the day's count for one request: '' or why there is none (the count, or a spend budget). Requests that are
+ * on their way are in the count, so several at once cannot pass it together.
+ */
+function takePlace(root, id, conf, at) {
   const cap = Number.isInteger(conf.maxPerDay) && conf.maxPerDay >= 0 ? conf.maxPerDay : MAX_PER_DAY;
   const day = new Date(at).toISOString().slice(0, 10);
-  const today = readUsage({ root }).filter((u) => u.provider === id && String(u.ts || '').slice(0, 10) === day).length;
-  if (today >= cap) {
+  const names = id === 'vertex' ? ['vertex', VERTEX_KEY_ENV] : [id, conf.key];
+  try { spendPass({ names }); } catch { /* it measures the budgets; what is cut is asked next */ }
+  const cut = cutFor(names);
+  if (cut) return cut;
+  return counted(root, () => {
+    const spent = readUsage({ root }).filter((u) => u.provider === id && String(u.ts || '').slice(0, 10) === day).length;
+    const kept = readJson(countFile(root), {}) || {};
+    const today = Math.max(spent, kept.day === day ? kept.counts?.[id] || 0 : 0);
+    if (today < cap) {
+      writeJson(countFile(root), { day, counts: { ...(kept.day === day ? kept.counts : {}), [id]: today + 1 } });
+      return '';
+    }
     return `${id}: ${today} paid request(s) today and maxPerDay is ${cap} (studio/vault.json generators.${id}.maxPerDay; days are UTC)`;
-  }
-  return cutFor(id === 'vertex' ? ['vertex', VERTEX_KEY_ENV] : [id, conf.key]);
+  });
 }
 
-async function spend(ctx, id, model, at) {
-  let usd = null;
+/** Gives the place back: the service did not accept the request. */
+function givePlace(root, id, at) {
+  const day = new Date(at).toISOString().slice(0, 10);
+  counted(root, () => {
+    const kept = readJson(countFile(root), {}) || {};
+    if (kept.day === day && kept.counts?.[id] > 0) writeJson(countFile(root),
+      { day, counts: { ...kept.counts, [id]: kept.counts[id] - 1 } });
+  });
+}
+
+async function spend(ctx, id, { model, conf }, at) {
+  let usd = id === 'vertex' ? null : conf.usdPerCall;
   if (id === 'vertex') {
     try {
       const { readPrices, priceFor } = await import('./autonomy.mjs');
@@ -72,29 +101,31 @@ async function spend(ctx, id, model, at) {
     } catch { /* no price: the line says null */ }
   }
   const images = ['sprite', 'texture'].includes(ctx.kind) ? 1 : 0;
-  const line = { ts: new Date(at).toISOString(), session: 'generators', task: null, tool: id, provider: id, model, kind: ctx.kind,
+  const line = { ts: new Date(at).toISOString(), session: 'generators', task: null, tool: id, provider: id,
+    ...(conf.key ? { key: conf.key } : {}), model, kind: ctx.kind,
     images, asset: ctx.name, by: ctx.by, in: 0, out: 0, total: 0, usd };
   const file = usageFile(ctx.root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${JSON.stringify(line)}\n`);
 }
 
-/** The make() of a paid provider: set up, inside the limits, the call, the spend line. call sets run.charged. */
+/** The make() of a paid provider: set up, inside the limits, then the call, which awaits run.charge() once it was accepted. */
 function paid(id, call) {
   return async (ctx) => {
     const set = configOf(ctx.root, id, ctx.by);
     if (set.why) return { ok: false, why: set.why };
     const start = typeof ctx.now === 'function' ? ctx.now() : ctx.now ?? Date.now();
-    const over = overLimit(ctx.root, id, set.conf, start);
+    const over = takePlace(ctx.root, id, set.conf, start);
     if (over) return { ok: false, why: over };
     const run = { ...set, charged: false, model: null };
+    run.charge = async () => { if (!run.charged) { run.charged = true; await spend(ctx, id, run, start); } };
     try {
       const made = await call(ctx, run);
       return made.ok ? { model: run.model, terms: String(set.conf.terms).trim(), ...made } : { ok: false, why: clean(made.why, set.key) };
     } catch (err) {
       return { ok: false, why: clean(`the request to ${id} failed: ${err?.message || err}`, set.key) };
     } finally {
-      if (run.charged) await spend(ctx, id, run.model, start);
+      if (!run.charged) givePlace(ctx.root, id, start);
     }
   };
 }
@@ -177,7 +208,7 @@ async function meshy(ctx, run) {
   const headers = { 'content-type': 'application/json', Authorization: `Bearer ${run.key}` };
   const res = await ctx.fetchImpl(`${MESHY}/text-to-3d`, timed({ method: 'POST', headers, body: JSON.stringify(body) }));
   if (!res.ok) return refused('Meshy', res);
-  run.charged = true;
+  await run.charge();
   const id = String((await res.json())?.id || '');
   if (!/^[\w-]+$/.test(id)) return no('Meshy accepted the request but gave no task id');
   const done = await meshyTask(ctx, run, id, retryMs(res));
@@ -198,7 +229,7 @@ async function elevenlabs(ctx, run) {
   const headers = { 'content-type': 'application/json', 'xi-api-key': run.key };
   const res = await ctx.fetchImpl(url, timed({ method: 'POST', headers, body: JSON.stringify(body) }));
   if (!res.ok) return refused('ElevenLabs', res);
-  run.charged = true;
+  await run.charge();
   const pcm = Buffer.from(await res.arrayBuffer());
   if (!pcm.length || pcm.length % 2) return no(`ElevenLabs answered ${pcm.length} bytes, which is not 16-bit audio`);
   const data = Float32Array.from({ length: pcm.length / 2 }, (_, i) => pcm.readInt16LE(i * 2) / 32768);
@@ -211,7 +242,7 @@ async function vertex(ctx, run) {
   run.model = cfg.model;
   const fetchImpl = async (url, init) => {
     const res = await ctx.fetchImpl(url, init);
-    if (res.ok) run.charged = true;
+    if (res.ok) await run.charge();
     return res;
   };
   const made = await TARGET_PROVIDERS.vertex.make({ prompt: ctx.sent, cfg, root: ctx.root, fetchImpl });

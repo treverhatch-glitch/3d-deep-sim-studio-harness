@@ -19,5 +19,5 @@ npm run takes -- pick TK-1 b --by Hatch
   person can pick or drop. `--no-land` keeps the winner's branch and lands nothing.
 - A winner that a gate refuses is not lost: its branch stays, and `show` says what refused it.
 
-Three takes cost three sessions. The stop switch, the daily token cap and the spend budgets hold for them as for any session,
-and each one's cost is in the studio's record.
+Three takes cost three sessions. The daily token cap and the spend budgets are asked before they start, and stopping the
+studio ends them within ten seconds. A session ends after 90 minutes. What each cost is in the studio's record.

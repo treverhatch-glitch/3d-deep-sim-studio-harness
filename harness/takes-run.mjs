@@ -10,14 +10,16 @@ import { agentEnv } from './agent-env.mjs';
 import { estimateCost, launchStop, spentToday, streamUsage, tokensFrom, toolCommand } from './agent.mjs';
 import { emitEvent } from './event.mjs';
 import { cut, git, slash, walkFiles } from './helpers.mjs';
+import { killHolderTree } from './heavy.mjs';
 import { spawnAgent } from './launch.mjs';
-import { pidAlive } from './proc-identity.mjs';
+import { spawnedIdentity } from './proc-identity.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
 import { readStop } from './task.mjs';
 import { build } from './unity.mjs';
 import { runUnityCapture } from './unity-capture.mjs';
 
 const SESSION_MAX_MS = 90 * 60000;
+const STOP_LOOK_MS = 10000;
 
 /** What one session is told. Short: the same words are paid for again with every step it takes. */
 export function promptFor(set, v) {
@@ -56,10 +58,13 @@ async function session(set, v) {
   const code = await new Promise((resolve) => {
     const { child } = spawnAgent(cmd.argv, { cwd: v.dir, env, promptAt: cmd.promptAt, promptFile,
       stdio: [cmd.stdin ? 'pipe' : 'ignore', out, out] });
-    v.pid = child.pid;
-    const timer = setTimeout(() => child.kill(), SESSION_MAX_MS);
-    child.on('error', () => { clearTimeout(timer); resolve(127); });
-    child.on('exit', (c) => { clearTimeout(timer); resolve(c ?? 1); });
+    const identity = spawnedIdentity(child.pid, cmd.argv[0]);
+    const end = () => killHolderTree({ pid: child.pid, identity });
+    const from = Date.now();
+    const timer = setInterval(() => { if (readStop() || Date.now() - from > SESSION_MAX_MS) { clearInterval(timer); end(); } },
+      STOP_LOOK_MS);
+    child.on('error', () => { clearInterval(timer); resolve(127); });
+    child.on('exit', (c) => { clearInterval(timer); resolve(c ?? 1); });
     if (cmd.stdin) { child.stdin.on('error', () => {}); child.stdin.end(cmd.stdin); }
   });
   fs.closeSync(out);
@@ -125,7 +130,6 @@ export async function runTakes(set, { save, deps = {} }) {
   const doing = { session, gates, shoot, ...deps };
   await Promise.all(set.takes.map(async (v) => {
     const r = await doing.session(set, v);
-    delete v.pid;
     recordUsage(set, v, r);
     commit(v.dir, `Take ${v.key} of ${set.id}`);
     const has = measure(set, v);
@@ -147,9 +151,4 @@ export async function runTakes(set, { save, deps = {} }) {
   const made = set.takes.filter((v) => v.status === 'made').length;
   emitEvent({ type: 'takes.ready', agent: 'launcher', to: 'human', status: made ? 'ok' : 'warn',
     msg: `${set.id}: ${made} of ${set.takes.length} takes of "${cut(set.prompt, 80)}" are ready to compare` });
-}
-
-/** Stops the sessions of a set that still run (this program started them). */
-export function stopSessions(set) {
-  for (const v of set.takes) if (v.pid && pidAlive(v.pid)) { try { process.kill(v.pid); } catch { /* it ended by itself */ } }
 }

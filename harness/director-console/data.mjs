@@ -91,10 +91,13 @@ async function takesOf({ root, files }) {
       shots: (v.shots || []).map((n) => ({ name: n.replace(/\.png$/, ''), id: files.add(path.join(s.home, 'shots', v.key, n)) })) })) }));
 }
 
-async function agentsOf() {
-  const { sessions } = await import('../agent.mjs');
-  return sessions().filter((s) => s.running)
+async function agentsOf({ root }) {
+  const [{ sessions }, { allSets }] = [await import('../agent.mjs'), await import('../takes.mjs')];
+  const takes = allSets(root).filter((s) => s.status === 'running').flatMap((s) => s.takes.filter((v) => v.status === 'working')
+    .map((v) => ({ name: v.agent, role: 'builder', model: s.model, tool: s.tool, task: `${s.id}, take ${v.key}`, since: s.at })));
+  const crew = sessions().filter((s) => s.running)
     .map((s) => ({ name: s.agent, role: s.role, model: s.model, tool: s.tool, task: s.task || null, since: s.startedAt }));
+  return [...crew, ...takes];
 }
 
 async function buildsOf({ root }) {
