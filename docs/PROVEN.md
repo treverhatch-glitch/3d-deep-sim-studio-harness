@@ -1,0 +1,35 @@
+# What is proven, and where
+
+Each part of the harness carries one of these labels. A stand-in is a small program that answers as the real one would:
+it proves what the harness does with an answer, and nothing about the program it stands in for.
+
+| Label | It means |
+|---|---|
+| **Real editor in CI** | It ran inside a real Unity editor on GitHub's Linux machines |
+| **CI, Linux and Windows** | It ran on both systems on GitHub, with a stand-in where Unity would be |
+| **.NET** | The game's C# ran, compiled by .NET 8, with no editor |
+| **Not run live** | Only a stand-in or a reading of the code; the last column says what is missing |
+
+## Unity
+
+`.github/workflows/unity-versions.yml` opens a throwaway copy of the template in Unity 6000.3.26f1, 6000.6.7f1 and
+6000.7.1f1 whenever the template changes. `ci.yml` runs the pinned version, 6000.3.26f1, on every push.
+
+| Part | Label | Still open |
+|---|---|---|
+| The template compiles, with no warning, on the three versions | Real editor in CI | |
+| Its Edit Mode and Play Mode tests, the save round trip and the budgets test among them | Real editor in CI | Frame times on a PC with a graphics card |
+| The C# validators accept the template and refuse a missing script, an animator state with no clip and a build with no scene | Real editor in CI | |
+| The `.meta` files and project settings the template ships are the ones the editor keeps | Real editor in CI | |
+| The sim: its tests, the recorded games, playtest, soak, and no garbage on a tick (`harness/sim-gates.mjs`) | .NET | The no-garbage test cannot count inside Unity's own runtime |
+| `new-game --engine unity` and the land script (`harness/land.mjs`): every stage, each with a planted failure | CI, Linux and Windows, stand-in editor | One land with a real editor on a PC |
+| Starting, stopping and refusing an editor (`harness/unity-run.mjs`) | CI, Linux and Windows, stand-in editor | A real `Unity.exe` that hangs |
+| The editor service (`npm run editor`): requests, a warm editor over a checkout, compile errors | CI, Linux and Windows, stand-in editor | A real editor kept open for a day |
+| A Windows build, the shot tour, the smoke run and the sound capture of a built game | Not run live | A PC with a graphics card and the Windows build module |
+| The shared `PackageCache` (`engines.unity.cache.dedupPackageCache`) | Not run live, off by default | One real import with it on |
+
+## The rest
+
+The gates, the merge train, the start gate, the pipelines and the agent hooks run on Linux and Windows in CI. Model and
+image providers are called through stand-ins there. [REAL-RUNS.md](REAL-RUNS.md) lists every other bridge that has only
+met a stand-in, and what a real run of it would show.

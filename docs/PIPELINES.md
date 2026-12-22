@@ -6,20 +6,59 @@ Each studio domain has one canonical pipeline, wired into a gate that a task or 
 
 ## The domains
 
-All paths in the table are under `harness/`.
+<!-- pipelines:begin, written by node scripts/pipelines-doc.mjs from studio/pipelines.json and the code: do not edit -->
+Paths are under `harness/` where they name no other folder. 7 pipelines.
 
-| Domain | Canonical pipeline | Gate that calls it | Stages | Record key |
+| Domain | Canonical pipeline | Started by | Stages | Parts elsewhere |
 |---|---|---|---|---|
-| `asset` | `pipelines/asset/core.mjs` | task done: `task.mjs` `completeTask` | select, style-lock, intake, class-budgets, gate, sanitize-dedup, budgets, shape, evidence, look-review, mesh-facts | task |
-| `audio` | `pipelines/audio/core.mjs` | task done: `done-gates.mjs` `gatesAtDone` | select, voice, gate, measure, capture, and the voice steps | task |
-| `unity-validation` | `pipelines/unity-validation/core.mjs` | each lane in the Unity train: `lane-checks.mjs` `runLaneChecks` | static, play-statics, text-assets, editor, ownership, purity, compile, tests-and-build, dimension-rules, look-dev, project-text, animation, levels | task, else `lane` |
-| `visual-qa` | `pipelines/visual-qa/core.mjs` | after a landing: `after-land.mjs` | plan, tour, pixels, budgets, bless, capture, smoke, rubric | train |
-| `config-kickoff` | `pipelines/config-kickoff/core.mjs` | session start: `start-gate.mjs` | task, schema, bible, style-lock | task, else `role-<role>` |
-| `lane-hardware` | `pipelines/lane-hardware/core.mjs` | session start: `start-gate.mjs` (heavy jobs and a second gate ask it too) | profile, disk, ram, live-ram, stage-reserve, second-gate, budget, agents, lanes, shards, lane-owner | kind and task |
-| `train-verify` | `pipelines/train-verify/core.mjs` | a red run in the engine train: `engine-rules.mjs` | names, quarantine, lists, rules-parts | train (else engine) and stage |
+| [`asset`](#asset) | `pipelines/asset/core.mjs` | task done: `task.mjs#completeTask` | 8 | 8 |
+| [`audio`](#audio) | `pipelines/audio/core.mjs` | task done: `task.mjs#completeTask` | 5 | 8 |
+| [`unity-validation`](#unity-validation) | `pipelines/unity-validation/core.mjs` | the engine train: `unity-train.mjs#unityTrainBody` | 14 | 11 |
+| [`visual-qa`](#visual-qa) | `pipelines/visual-qa/core.mjs` | the engine train: `unity-train.mjs#close` | 10 | 5 |
+| [`config-kickoff`](#config-kickoff) | `pipelines/config-kickoff/core.mjs` | session start: `start-gate.mjs#startGate` | 4 | 0 |
+| [`lane-hardware`](#lane-hardware) | `pipelines/lane-hardware/core.mjs` | session start: `start-gate.mjs#startGate` | 8 | 5 |
+| [`train-verify`](#train-verify) | `pipelines/train-verify/core.mjs` | the engine train: `engine-rules.mjs#rulesGate` | 5 | 8 |
 
-The `stages` list of a row names each part of the domain and its module. Some parts, such as `compile` or `shards`, run
-where the train or the planner calls them, not inside the runner's chain. The row's `at` field says where.
+### asset
+
+Its stages, in order: `select` (`asset-gate.mjs`), `style-lock` (`storyboard.mjs`), `intake` (`asset-intake.mjs`), `class-budgets` (`pipelines/asset/budgets.mjs`), `gate` (`asset-gate.mjs`), `evidence` (`pipelines/asset/evidence.mjs`), `catalog` (`pipelines/asset/catalog.mjs`), `outputs` (`pipelines/outputs.mjs`).
+
+Parts that run at another place of the same way: `sanitize-dedup` (`asset-pipeline.mjs`), `budgets` (`asset-budgets.mjs`), `shape` (`asset-shape.mjs`), `sprite-sheet` (`pipelines/asset/sprite-sheet.mjs`), `look-review` (`asset-review.mjs`), `mesh-facts` (`pipelines/asset/mesh-facts.mjs`), `reuse` (`pipelines/asset/library.mjs`), `shared-packages` (`studio-packages.mjs`).
+
+### audio
+
+Its stages, in order: `select` (`audio-gate.mjs`), `voice` (`pipelines/audio/voice/stage.mjs`), `gate` (`audio-gate.mjs`), `capture` (`audio-capture.mjs`), `outputs` (`pipelines/outputs.mjs`).
+
+Parts that run at another place of the same way: `measure` (`audio-measure.mjs`), `voice-script` (`pipelines/audio/voice/script.mjs`), `voice-provider` (`pipelines/audio/voice/providers.mjs`), `voice-local` (`pipelines/audio/voice/local-tts.mjs`), `voice-paid` (`pipelines/audio/voice/elevenlabs.mjs`), `voice-sound` (`pipelines/audio/voice/make.mjs`), `voice-ledger` (`pipelines/audio/voice/manifest-row.mjs`), `lane` (`pipelines/audio/lane.mjs`).
+
+### unity-validation
+
+Its stages, in order: `static` (`unity-craft.mjs`), `csharp` (`pipelines/unity-validation/adapters/unity-csharp-syntax.mjs`), `system-lanes` (`pipelines/lane-hardware/lifecycle.mjs`), `groups` (`pipelines/outputs.mjs`), `art-catalog` (`pipelines/asset/catalog.mjs`), `sound` (`pipelines/audio/lane.mjs`), `play-statics` (`scripts/ut1-baseline.mjs`), `text-assets` (`unity-yaml-lint.mjs`), `saves` (`pipelines/unity-validation/adapters/unity-saves.mjs`), `l10n` (`pipelines/unity-validation/adapters/unity-l10n.mjs`), `release-text` (`pipelines/unity-validation/adapters/unity-release.mjs`), `packages` (`unity-mcp-guard.mjs`), `editor` (`unity-validator-batch.mjs`), `outputs` (`pipelines/outputs.mjs`).
+
+Parts that run at another place of the same way: `ownership` (`scripts/check-system-ownership.mjs`), `purity` (`unity-modularity.mjs`), `compile` (`engine-compile.mjs`), `tests-and-build` (`unity-gate.mjs`), `dimension-rules` (`pipelines/unity-validation/adapters/unity-2d.mjs`), `look-dev` (`pipelines/unity-validation/adapters/unity-lookdev.mjs`), `project-text` (`pipelines/unity-validation/adapters/unity-docs.mjs`), `animation` (`pipelines/unity-validation/adapters/unity-anim.mjs`), `levels` (`pipelines/unity-validation/adapters/unity-level.mjs`), `fonts` (`pipelines/unity-validation/adapters/unity-fonts.mjs`), `import-cache` (`unity-accelerator.mjs`).
+
+### visual-qa
+
+Its stages, in order: `plan` (`pipelines/visual-qa/request.mjs`), `tour` (`unity-capture.mjs`), `shots` (`pipelines/visual-qa/auto-shots.mjs`), `pixels` (`visual-rubric.mjs`), `budgets` (`visual-budgets.mjs`), `bless` (`visual-post.mjs`), `capture` (`pipelines/audio/core.mjs`), `smoke` (`unity-smoke.mjs`), `perf` (`pipelines/visual-qa/perf-budgets.mjs`), `rubric` (`visual-rubric.mjs`).
+
+Parts that run at another place of the same way: `hooks` (`pipelines/visual-qa/adapters/unity-paths.mjs`), `pixels-goldens` (`unity-capture.mjs`), `goldens` (`visual-golden.mjs`), `renderer-proof` (`proof.mjs`), `visual-check` (`visual-check.mjs`).
+
+### config-kickoff
+
+Its stages, in order: `task` (`event.mjs`), `schema` (`config-registry.mjs`), `bible` (`bible-v2.mjs`), `style-lock` (`storyboard.mjs`).
+
+### lane-hardware
+
+Its stages, in order: `profile` (`hardware-profile.mjs`), `disk` (`machine-headroom.mjs`), `ram` (`machine-headroom.mjs`), `stage-reserve` (`stage-reserve.mjs`), `agents` (`hardware-profile.mjs`), `lanes` (`pipelines/lane-hardware/lifecycle.mjs`), `second-gate` (`machine-headroom.mjs`), `budget` (`heavy-budget.mjs`).
+
+Parts that run at another place of the same way: `live-ram` (`machine-headroom.mjs`), `shards` (`pipelines/lane-hardware/sharding.mjs`), `lane-owner` (`pipelines/lane-hardware/classifier.mjs`), `land-builder` (`pipelines/lane-hardware/land-builder.mjs`), `land-peaks` (`land-peaks.mjs`).
+
+### train-verify
+
+Its stages, in order: `names` (`pipelines/train-verify/names.mjs`), `quarantine` (`engine-quarantine.mjs`), `lists` (`rules-red-verdict.mjs`), `judge` (`pipelines/train-verify/core.mjs`), `whole-list` (`pipelines/train-verify/core.mjs`).
+
+Parts that run at another place of the same way: `rules-parts` (`red-verdict.mjs`), `facts` (`pipelines/train-verify/facts.mjs`), `contract` (`pipelines/train-verify/contract.mjs`), `flaky` (`engine-flakes.mjs`), `order-dependent` (`pipelines/train-verify/own-quarantine.mjs`), `main-red-first` (`pipelines/train-verify/main-red.mjs`), `post-land` (`pipelines/train-verify/post-land.mjs`), `records` (`pipelines/train-verify/records.mjs`).
+<!-- pipelines:end -->
 
 ## Records
 
@@ -50,7 +89,7 @@ red stands.
 2. Add it to the pipeline's stage list in the domain's `core.mjs`: `{ id, run, applies, needs }`. `run` returns
    `{ ok, why, warn, data, outputs }`. `applies` returns `true`, or the reason it is skipped. `needs` lists earlier
    stages.
-3. Add the stage to the domain's row in `studio/pipelines.json`: `{ "id", "module", "symbol" }`, plus `"at"` when the
+3. Add the stage to the domain's row in `studio/pipelines.json` and run `node scripts/pipelines-doc.mjs` (it writes the list above): `{ "id", "module", "symbol" }`, plus `"at"` when the
    caller is not the canonical file. Every new file under `harness/pipelines/` has to be named in its row. A declared
    condition on the way (`guards`, `passed`) or an operator tool that changes the `baseline` counts is changed in the
    same edit.

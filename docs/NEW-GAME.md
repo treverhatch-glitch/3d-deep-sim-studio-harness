@@ -9,6 +9,8 @@ npm run new-studio -- --name "Tin Moon" --setup ../my-setup   # ...with a setup 
 npm run new-studio -- --save-setup ../my-setup                # save this studio's setup to reuse later
 ```
 
+A Unity game: `npm run new-game <name> -- --engine unity` in its studio ([UNITY-TRACK.md](UNITY-TRACK.md), "A new Unity game").
+
 What the command does:
 1. Clones the harness into `../tin-moon`, or the folder you give with `--dir`.
 2. Copies this studio's `.env`, so the keys stay on this machine.

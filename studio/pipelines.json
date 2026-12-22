@@ -143,6 +143,11 @@
      "module": "harness/studio-packages.mjs",
      "symbol": "packageProblems",
      "at": "harness/pipelines/asset/catalog.mjs#catalogGate"
+    },
+    {
+     "id": "outputs",
+     "module": "harness/pipelines/outputs.mjs",
+     "symbol": "withOutputs"
     }
    ],
    "adapters": [],
@@ -280,6 +285,11 @@
      "module": "harness/pipelines/audio/lane.mjs",
      "symbol": "laneSounds",
      "at": "harness/pipelines/unity-validation/adapters/unity.mjs#sounds"
+    },
+    {
+     "id": "outputs",
+     "module": "harness/pipelines/outputs.mjs",
+     "symbol": "withOutputs"
     }
    ],
    "adapters": [],
@@ -373,6 +383,17 @@
      "id": "csharp",
      "module": "harness/pipelines/unity-validation/adapters/unity-csharp-syntax.mjs",
      "symbol": "csharpSyntax"
+    },
+    {
+     "id": "system-lanes",
+     "module": "harness/pipelines/lane-hardware/lifecycle.mjs",
+     "symbol": "laneOwnership",
+     "at": "harness/pipelines/unity-validation/adapters/unity.mjs#systemLanes"
+    },
+    {
+     "id": "groups",
+     "module": "harness/pipelines/outputs.mjs",
+     "symbol": "groupsStage"
     },
     {
      "id": "play-statics",
@@ -486,6 +507,11 @@
      "module": "harness/pipelines/audio/lane.mjs",
      "symbol": "laneSounds",
      "at": "harness/pipelines/unity-validation/adapters/unity.mjs#sounds"
+    },
+    {
+     "id": "outputs",
+     "module": "harness/pipelines/outputs.mjs",
+     "symbol": "withOutputs"
     }
    ],
    "merged": [],
@@ -628,6 +654,12 @@
      "id": "tour",
      "module": "harness/unity-capture.mjs",
      "symbol": "runUnityCapture"
+    },
+    {
+     "id": "pixels",
+     "module": "harness/visual-rubric.mjs",
+     "symbol": "frameProblems",
+     "at": "harness/pipelines/visual-qa/core.mjs#pixels"
     },
     {
      "id": "pixels-goldens",
@@ -1145,6 +1177,16 @@
      "id": "lists",
      "module": "harness/rules-red-verdict.mjs",
      "symbol": "redListsOf"
+    },
+    {
+     "id": "judge",
+     "module": "harness/pipelines/train-verify/core.mjs",
+     "symbol": "judgeRed"
+    },
+    {
+     "id": "whole-list",
+     "module": "harness/pipelines/train-verify/core.mjs",
+     "symbol": "listState"
     },
     {
      "id": "rules-parts",

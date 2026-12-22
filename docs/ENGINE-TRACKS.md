@@ -641,8 +641,8 @@ shard's key.
   tools do.
 - `npm run comm -- preview` doesn't list queued notices yet (the pass posts them).
 - Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the train's schedule.
-- Nothing has been run against a real Unity editor: the selftest uses a made-up engine repo and a stand-in editor
-  command. Godot is run for real in the online checks ("Proved on a real engine", below).
+- The train has not run a land with a real Unity editor: its checks use a made-up engine repo and a stand-in. What runs in
+  a real editor is in [PROVEN.md](PROVEN.md).
 
 ## Engine config keys added in 2.79
 

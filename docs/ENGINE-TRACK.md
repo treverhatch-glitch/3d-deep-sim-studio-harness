@@ -28,11 +28,12 @@ Jed's run: keep it in web until playtests show it plays the way the dev imagined
 
 | Engine | Usage (vs Godot) | Why | Watch |
 | --- | --- | --- | --- |
-| Godot 4 (recommended) | the baseline | Text scenes and GDScript agents can read and diff; a free headless command line for tests, smoke runs and parity. SendIt went from nothing to a playable game in about 3 hours. | Fewer high-end effects than Unreal. |
-| Unity | about 1.5 to 2 times | C#, batch-mode tests; 2.46.0: the sim is a pure C# assembly tested and compared with the web game by .NET, no editor needed (docs/UNITY-TRACK.md). | YAML scenes with GUIDs agents break easily (the template builds its scene in code); the editor gate needs an install and a licence; licence terms. |
-| Unreal 5 | about 3 to 5 times | The best visuals. | Binary Blueprints and assets agents can't read or diff, slow C++ builds, huge installs. SendIt's attempt was slow for about 7 hours. |
+| Unity (what this harness is built for) | about 1.5 to 2 times | C#, batch-mode tests; 2.46.0: the sim is a pure C# assembly tested and compared with the web game by .NET, no editor needed (docs/UNITY-TRACK.md). | YAML scenes with GUIDs agents break easily (the template builds its scene in code); the editor gate needs an install and a licence; licence terms. |
+| Godot 4 (frozen) | the baseline | Text scenes and GDScript agents can read and diff; a free headless command line for tests, smoke runs and parity. SendIt went from nothing to a playable game in about 3 hours. | Fewer high-end effects than Unreal. |
+| Unreal 5 (not supported) | about 3 to 5 times | The best visuals. | Binary Blueprints and assets agents can't read or diff, slow C++ builds, huge installs. SendIt's attempt was slow for about 7 hours. |
 
-The numbers are estimates from one experiment, not measurements. Point the harness at the program with
+**Frozen** means that what works keeps working and gets no new features. **Not supported** means there is no template and no
+check of it here. The numbers are estimates from one experiment, not measurements. Point the harness at the program with
 `STUDIO_GODOT`, `STUDIO_UNITY` or `STUDIO_UNREAL` in `.env`; otherwise `godot`, `unity` or
 `UnrealEditor-Cmd` must be on the PATH.
 
@@ -40,7 +41,8 @@ The numbers are estimates from one experiment, not measurements. Point the harne
 
 - `npm run engine:gate`: the engine's own headless run (for Godot, `tools/gate.gd`: the tests in
   `tests/`, then a 300-frame smoke run of the main scene). It fails on a non-zero exit or any script
-  error, and keeps the log in `qa/reports/engine_*.log`. With no track it passes with a note.
+  error, and keeps the log in `qa/reports/engine_*.log`. With no track it passes with a note, unless
+  `studio/game.json` says the game is an engine's: then it fails, because nothing would be checked.
 - `npm run parity [-- --seeds 1,2,3,4,5]`: the web cartridge's start-to-win and the engine's parity
   command play the same seeds; the outcome and tick (and any other field in `engine.json`'s
   `parity.compare`, such as `resources.credits`) must agree. The engine prints one JSON line per seed.

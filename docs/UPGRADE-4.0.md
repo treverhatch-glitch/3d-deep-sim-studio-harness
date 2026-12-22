@@ -111,16 +111,12 @@ and set `true` only when that lane imports, compiles and tests cleanly. `engines
 **Briefs and done reports.** Half of the briefs carry an evidence section by default (`brief.evidenceShare`). Build tasks of size 3 and up
 close with a done report (`done.reportFromSize`).
 
-## 8. What only a real Unity editor or your PC can prove
+## 8. What has run in a real Unity editor, and what has not
 
-No Unity editor was available while this release was built, so treat each of these as untested:
+[PROVEN.md](PROVEN.md) is the list. In short: the template compiles and passes its tests in three real Unity 6 editors in CI, and the
+C# validators run there. A land with a real editor on a PC, a built player and frame times on a graphics card have not run yet.
 
-- The C# under `engine/_unity/` is not compiled, including the validators, the editor service and the new tests.
-- The editor service and its `validate-batch` request.
-- The shared PackageCache with a real import.
-- A live land run with real Unity gates, a release build and the performance-budget tests.
-- Windows-only behaviour: the `.cmd` shim, and anything the pull request's Windows runs have not covered.
-- Two engine shards are planned for two gates, but the land script owns its editor, so they are not sent to two editors.
+A second engine gate: two engine shards are planned for two gates, but the land script owns its editor, so they are not sent to two editors.
 
 ## 9. Turning a behaviour off
 

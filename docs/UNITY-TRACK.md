@@ -22,7 +22,44 @@ this page is the Unity specifics. A tag such as (2.67.1) says which release adde
   template has none: `GameDriver` builds the camera, light, HUD and Buy button at start. Use prefabs for art an artist
   makes in the editor; keep the wiring in code.
 
+## A new Unity game
+
+```bash
+npm run new-game <name> -- --engine unity     # or without --engine, when the Game Bible's engine is Unity
+npm run verify                                # its rules, with .NET
+npm run engine:gate                           # all of it, in the editor
+```
+
+There is no web version, no cartridge and no JavaScript sim: `Assets/Sim` is the only one. The command makes:
+
+- `engine/<name>/`, the whole template project with the Bible's systems and dimension, every `.meta`, a product name and id
+  of its own and its track file. It is a git repository of its own, with the first commit on `main`; the studio's git
+  ignores it. Give it a remote when you have one;
+- `game/<name>/studio.gates.json`: `golden`, `playtest` and `soak`, required, on the C# sim (`harness/sim-gates.mjs`). A rule
+  change that was meant is recorded with `node harness/sim-gates.mjs golden engine/<name> --update`;
+- `studio/game.json` with `"native": "unity"` and a land command that needs no editing.
+
+### The land script (`harness/land.mjs`)
+
+It merges the lanes in a worktree of its own, `.studio/land/unity`, proves the merged commit, and only then moves the
+target branch, also in a checkout that has it open. The stages stop at the first red:
+
+| Stage | What it runs |
+| --- | --- |
+| `static` | C# syntax, sim purity, YAML and guids, `.meta` files, pipeline and assembly rules |
+| `sim` | the sim's tests and the recorded games, with .NET |
+| `validators` | the first editor start: the project compiles and every C# validator answers. No answer is not a pass |
+| `edit`, `play` | the tests; the train may name the ones that matter, or say that a part is proven already |
+| `build` | with `engines.unity.landBuild` (`"windows"` or `"web"`) |
+| `land` | the target moves, if nobody else moved it meanwhile |
+
+The worktree and its `Library` stay, so the next land starts warm. It honours the train's hints (`harness/land-contract.mjs`),
+so two-phase lands, focused Play Mode and quarantine work without more settings. A game may keep a land script of its own;
+the lane check then runs the C# validators on the lane merged onto the target.
+
 ## Start a Unity track
+
+For a game that began as a web cartridge.
 
 ```bash
 npm run engine -- propose unity --by <producer> --why "…"   # a question for the game dev
@@ -33,9 +70,9 @@ npm run engine:gate       # the editor: Edit Mode and Play Mode tests, the contr
 npm run engine:build      # the playable Windows .exe (--target web for WebGL)
 ```
 
-The template is a worked port of the template game: purity clean, 7 tests pass, parity matches seeds 1 to 5 and 1337, and a
+The template is a worked port of the template game: purity clean, its tests pass, parity matches seeds 1 to 5 and 1337, and a
 planted `UnityEngine.Random` or a free purchase is caught (`scripts/check-unity-template.mjs`, CI job engine-unity-sim).
-The editor side is proven by CI's engine-unity-editor job once the licence secrets exist (see Licence and CI).
+The editor side runs in CI in three real editors ([PROVEN.md](PROVEN.md)).
 
 ## A port in its own repo (2.47.0)
 
@@ -380,7 +417,7 @@ before the land run and hands back the lane that breaks it ([NATIVE-ENGINE.md](N
 took). Keep the rules' maths in plain C# with no engine types: compiled tests take seconds, rules run through an interpreter
 inside .NET take minutes, and every land run pays twice.
 
-## A warm editor and an editor service (2.84, untested on a real editor)
+## A warm editor and an editor service (2.84)
 
 Off by default: a land run may reuse one open editor, and agents may queue a compile and capture of their branch
 (`npm run editor -- check`). See docs/NATIVE-ENGINE.md "The editor service".

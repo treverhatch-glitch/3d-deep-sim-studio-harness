@@ -90,11 +90,12 @@ function ownModules(row) {
 }
 
 /** R2 across the rows: a module claimed by two domains, or as two things that exclude each other in one. */
-export function ownerProblems({ domains }) {
+export function ownerProblems({ domains, infra }) {
   const out = [];
+  const shared = new Set(list(infra).map((x) => x.module)); // a stage every pipeline may end with belongs to none of them
   const owner = new Map();
   for (const d of domains) {
-    for (const m of ownModules(d)) {
+    for (const m of ownModules(d).filter((x) => !shared.has(x))) {
       if (owner.has(m)) out.push(`${m} is in ${owner.get(m)} and in ${d.id}`);
       owner.set(m, d.id);
     }

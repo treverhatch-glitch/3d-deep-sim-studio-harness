@@ -35,11 +35,16 @@ function checkStage(s, seen, domain) {
   return Object.freeze({ applies: () => true, ...s, needs: Object.freeze([...needs]) });
 }
 
+const defined = new Map();
+/** The stage ids of every pipeline this process has defined for a domain, in order: what the code runs, for the registry's check. */
+export const definedStages = (domain) => [...new Set(defined.get(domain) || [])];
+
 /** The pipeline object of a domain. Throws on an unknown domain, a bad or repeated stage, or a need no earlier stage meets. */
 export function definePipeline({ domain, stages, collect = false } = {}) {
   if (!DOMAINS.includes(domain)) throw new Error(`pipeline: unknown domain "${domain}" (one of ${DOMAINS.join(', ')})`);
   if (!Array.isArray(stages) || !stages.length) throw new Error(`pipeline ${domain}: no stages`);
   const seen = new Set();
+  defined.set(domain, [...(defined.get(domain) || []), ...stages.map((s) => s?.id)]);
   return Object.freeze({ domain, collect: collect === true, stages: Object.freeze(stages.map((s) => checkStage(s, seen, domain))) });
 }
 
