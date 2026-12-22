@@ -104,8 +104,6 @@ export function mergedDefaults(fragments) {
   return out;
 }
 
-/** A new game's config: the fragments' defaults with the given starter laid over them (the starter wins). */
-export const starterConfig = (starter, fragments) => deepMerge(mergedDefaults(fragments), starter || {});
 
 /** The report the CLI prints: { fragments: [{ id, keys }], topKeys, problems, defaults, error }. */
 export async function registryReport({ dir = FRAGMENT_DIR, file = null } = {}) {

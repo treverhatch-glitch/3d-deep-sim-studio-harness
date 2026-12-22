@@ -102,7 +102,10 @@ function unsaved(repo, branch) {
   return files.length ? `its lane copy has ${files.length} uncommitted file(s)` : '';
 }
 
-/** One half: { state: 'landed' | 'open' | 'untouched' (no work of the task there), commit, how, why }. */
+/**
+ * One half: { state: 'landed' | 'open' | 'untouched' (no work of the task there), commit, how, why, settled }. settled: git
+ * alone says so, so the answer stays the same until the branch or the target moves.
+ */
 function halfProof(half, { root, task }) {
   const { repo, target, branch } = half;
   const tip = target ? stdoutOf(git(repo, 'rev-parse', '--verify', '--quiet', `${target}^{commit}`)) : '';
@@ -119,7 +122,7 @@ function halfProof(half, { root, task }) {
   const b = bringsNothing(repo, { base: tip, head });
   const why = late ? 'what landed is older than its last reopen'
     : b.how === 'patch' ? 'the same change was on the target once, and its files are not the same now' : b.why;
-  if (!b.nothing || b.how === 'patch') return { state: 'open', why: `${branch}: ${why}` };
+  if (!b.nothing || b.how === 'patch') return { state: 'open', settled: true, why: `${branch}: ${why}` };
   const own = ownCommit({ root, repo, tip, task });
   if (own) return { state: 'landed', commit: own, how: 'its own commits' };
   return { state: 'untouched', why: `no train landed work of ${task} from ${branch}` };
@@ -127,14 +130,14 @@ function halfProof(half, { root, task }) {
 
 /** Is all of a task's work on the target? { landed, commit, how, repo, engine, why }. Never throws. */
 export function landedProof({ root, task }) {
-  const no = (why) => ({ landed: false, commit: null, why });
+  const no = (why, settled = false) => ({ landed: false, commit: null, why, settled });
   try {
     if (!/^[A-Z]+-\d+$/.test(String(task))) return no('no task id');
     const halves = halvesOf(task, root);
     if (!halves.length) return no('no branch of it is on record');
     const rows = halves.map((h) => ({ ...h, ...halfProof(h, { root, task }) }));
     const left = rows.find((r) => r.state === 'open');
-    if (left) return no(left.why);
+    if (left) return no(left.why, rows.some((r) => r.settled));
     const hit = rows.findLast((r) => r.state === 'landed');
     return hit ? { landed: true, commit: hit.commit, how: hit.how, repo: hit.repo, engine: hit.engine, why: '' } : no(rows[0].why);
   } catch (e) { return no(`it could not be checked: ${e.message}`); }
@@ -169,10 +172,11 @@ export async function closeLanded({ root, task, by, act = true }) {
   const q = T.parseNextQueue();
   if (![...q.inProgress, ...q.backlog].some((t) => t.id === task)) return no(false, 'it is not open on the board');
   const p = landedProof({ root, task });
-  if (!p.landed) return no(false, p.why);
+  if (!p.landed) return { ...no(false, p.why), settled: p.settled };
   const keeps = await boardKeeps(task, { by, done: new Set(q.done.map((t) => t.id)) });
-  const why = keeps || await conditionFails(task, p);
-  if (why) return { ...no(true, why), byBoard: Boolean(keeps) };
+  if (keeps) return no(true, keeps);
+  const failing = await conditionFails(task, p);
+  if (failing) return { ...no(true, failing), settled: true, retry: failing.includes('could not run') };
   const where = `on ${p.engine ? `the ${p.engine} target` : 'main'} already, by ${short8(p.commit)}`;
   if (act) {
     T.closeOutsideTask(task, `${where} (${p.how})`, by);
@@ -199,23 +203,26 @@ export function atDone(task, by, flags = {}) {
 
 /**
  * Every open task once: { closed: [{ task, commit, how, why }], kept: the landed ones that stay open, with the reason }.
- * What is not landed, or fails its done-condition, is looked at again when its branch or target moved (.studio/auto-close.json).
+ * What git alone settles, and a done-condition that fails, wait until the branch, the target or the condition changes
+ * (.studio/auto-close.json); a condition that could not run waits an hour. Every other doubt is looked at in each pass.
  */
-export async function landedPass({ root, by = 'line-producer', act = true }) {
+export async function landedPass({ root, by = 'line-producer', act = true, now = Date.now() }) {
   const out = { closed: [], kept: [] };
   const seen = readJson(cacheFile(root), {}) || {};
   const q = (await import('./task.mjs')).parseNextQueue();
   const next = {};
+  const holds = readHolds();
+  const hour = `|retry ${Math.floor(now / 3600000)}`;
   for (const { id } of [...q.inProgress, ...q.backlog]) {
     const tips = halvesOf(id, root).map((h) => gitOut(h.repo, 'rev-parse', h.target, `refs/heads/${h.branch}`).replace(/\s+/g, ' '));
     if (!tips.some(Boolean)) continue;
-    const key = tips.join('|');
-    if (seen[id] === key) { next[id] = key; continue; }
+    const key = [...tips, holds[id]?.doneWhen?.cmd || ''].join('|');
+    if ([key, key + hour].includes(seen[id])) { next[id] = seen[id]; continue; }
     const r = await closeLanded({ root, task: id, by, act });
     if (r.closed) out.closed.push(r);
     else {
       if (r.landed) out.kept.push({ task: id, why: r.why });
-      if (!r.byBoard) next[id] = key;
+      if (r.settled) next[id] = r.retry ? key + hour : key;
     }
   }
   if (act) writeJsonQuiet(cacheFile(root), next);

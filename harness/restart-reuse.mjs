@@ -229,13 +229,3 @@ export function buildCompileKey({ treeSha, engineVersion, defines } = {}) {
   return { ok: true, key: `${tree}|${version}|${d}`, tree, version, defines: d };
 }
 
-/** Normalized read-set glob list for content-addressed caching; missing/empty defaults to full-tree. */
-export function readSetGlobsOf(reads = null) {
-  if (!reads) return ['**/*'];
-  if (Array.isArray(reads)) {
-    const list = reads.map((x) => String(x || '').trim()).filter(Boolean);
-    return list.length ? [...new Set(list)].sort() : ['**/*'];
-  }
-  const inc = Array.isArray(reads.include) ? reads.include.map((x) => String(x || '').trim()).filter(Boolean) : [];
-  return inc.length && !reads.loose ? [...new Set(inc)].sort() : ['**/*'];
-}

@@ -48,17 +48,6 @@ export function reserveCfg(cfg = {}) {
   };
 }
 
-/** True when `now` falls inside an HH:MM-HH:MM window (UTC or local when `local: true`). */
-export function inFullRunWindow(win, now = Date.now(), { local = true } = {}) {
-  const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(String(win || '').trim());
-  if (!m) return false;
-  const d = new Date(now);
-  const cur = (local ? d.getHours() : d.getUTCHours()) * 60 + (local ? d.getMinutes() : d.getUTCMinutes());
-  const start = Number(m[1]) * 60 + Number(m[2]);
-  const end = Number(m[3]) * 60 + Number(m[4]);
-  return start <= end ? (cur >= start && cur < end) : (cur >= start || cur < end);
-}
-
 /**
  * The reserve stage a train lock is marked with (reserveStage, set by the train around a by-name rules narrowing), or
  * null. A stage name alone never lowers the reserve: an editor may start right after any stage.
