@@ -75,7 +75,7 @@ public sealed class StudioAnimationValidator : IStudioValidator
         var motion = state.FindProperty("m_Motion");
         if (motion == null || motion.objectReferenceValue != null) return;
         var scripts = state.FindProperty("m_StateMachineBehaviours");
-        bool lost = motion.objectReferenceInstanceIDValue != 0;
+        bool lost = PointsSomewhere(motion);
         bool idle = name == "Empty" || name == "None" || (scripts != null && scripts.arraySize > 0);
         if (lost || !idle) problems.Add(path + ": state " + name + (lost ? " has a clip that is gone" : " has no clip"));
     }
@@ -119,6 +119,16 @@ public sealed class StudioAnimationValidator : IStudioValidator
         return p != null && (bool)p.GetValue(avatar, null);
     }
 
+    /// <summary>The field names an object, found or not. Unity 6.4 replaced the instance id with an entity id; 6.6 refuses the old name.</summary>
+    static bool PointsSomewhere(SerializedProperty p)
+    {
+#if UNITY_6000_4_OR_NEWER
+        return p.objectReferenceEntityIdValue != EntityId.None;
+#else
+        return p.objectReferenceInstanceIDValue != 0;
+#endif
+    }
+
     static void CheckAnimators(string path, GameObject prefab, List<string> problems)
     {
         foreach (var part in prefab.GetComponentsInChildren<Component>(true))
@@ -128,7 +138,7 @@ public sealed class StudioAnimationValidator : IStudioValidator
             foreach (var field in new[] { "m_Avatar", "m_Controller" })
             {
                 var p = so.FindProperty(field);
-                if (p != null && p.objectReferenceValue == null && p.objectReferenceInstanceIDValue != 0)
+                if (p != null && p.objectReferenceValue == null && PointsSomewhere(p))
                     problems.Add(path + ": " + part.name + " has an Animator whose " + field + " is gone");
             }
         }

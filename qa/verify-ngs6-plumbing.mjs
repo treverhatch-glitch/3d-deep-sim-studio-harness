@@ -229,7 +229,7 @@ await check('PR11-02b', 'the assets gate: a file intake read is held to the rule
 await check('PR11-03', 'All 4 Day-1 plumbing templates exist under engine/_unity/Assets/Game/Day1Plumbing/', async () => {
   const dir = path.join(UNITY_TPL, 'Assets', 'Game', 'Day1Plumbing');
   const expected = {
-    'SaveSchema.cs': ['SaveSchemaEnvelope', 'SimMigrations.Migrate', 'CurrentSchemaVersion', 'ComputeStateHash'],
+    '../StudioSaveFile.cs': ['File.Replace', 'BackupOf', 'InvalidOperationException'],
     'CameraInputBaseline.cs': ['StudioCameraRig', 'InputAction', 'RebindAction', 'Orbit', 'Pan', 'Zoom'],
     'UiScaleGuard.cs': ['StudioUiScaleGuard', 'CanvasScaler', 'ScaleWithScreenSize', 'safeArea'],
     'GraphicsAudioSettings.cs': ['GameSettingsProfile', 'AudioMixer', 'MasterVolume', 'MusicVolume', 'SFXVolume', 'AmbienceVolume', 'VoicePAVolume', 'UIVolume'],

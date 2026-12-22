@@ -2,9 +2,11 @@
   "schema": 1,
   "packages": {
     "com.studio.core": {
-      "latest": "1.0.0",
+      "latest": "1.0.2",
       "versions": {
-        "1.0.0": "2ce6125012becedb55b0ead000858acd556dd0e59162431f23eb7f3038594881"
+        "1.0.0": "2ce6125012becedb55b0ead000858acd556dd0e59162431f23eb7f3038594881",
+        "1.0.1": "97c0e068ae765658206db1736c2a2ed11ef79729d31973775e9e61de8ce95762",
+        "1.0.2": "510549f0114a135be746a99232ba9b8653202c8e99ae2c9e04794544073681a7"
       }
     }
   }

@@ -32,9 +32,9 @@ namespace Studio.Game
         /// <summary>The scene's spawns and goals, by their game objects' names.</summary>
         public static void Markers(List<Point> spawns, List<Point> goals)
         {
-            foreach (var s in UnityEngine.Object.FindObjectsByType<StudioSpawn>(FindObjectsSortMode.None))
+            foreach (var s in StudioFind.All<StudioSpawn>())
                 spawns.Add(new Point { Name = s.gameObject.name, Pos = s.transform.position, Must = true });
-            foreach (var g in UnityEngine.Object.FindObjectsByType<StudioGoal>(FindObjectsSortMode.None))
+            foreach (var g in StudioFind.All<StudioGoal>())
                 goals.Add(new Point { Name = g.gameObject.name, Pos = g.transform.position, Must = g.must });
             spawns.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
             goals.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));

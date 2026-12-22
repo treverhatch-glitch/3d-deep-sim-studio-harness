@@ -12,6 +12,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createInitialState, nextUnitCost, step } from '../cartridges/example-sim/index.mjs';
+import { writeMissingMetas } from '../harness/unity-meta.mjs';
 import { validateLane } from '../harness/pipelines/unity-validation/core.mjs';
 import { classesOf, saveRules } from '../harness/pipelines/unity-validation/adapters/unity-saves.mjs';
 
@@ -49,6 +50,7 @@ export function laneKit(temp, { base = {}, saves = true } = {}) {
   };
   const commit = (files) => {
     for (const [f, x] of Object.entries(files)) write(path.join(repo, f), typeof x === 'function' ? onLf(read(path.join(repo, f)), x) : x);
+    writeMissingMetas(repo); // as the editor would
     git('add', '-A');
     git('commit', '-qm', 'work');
     return git('rev-parse', 'HEAD');

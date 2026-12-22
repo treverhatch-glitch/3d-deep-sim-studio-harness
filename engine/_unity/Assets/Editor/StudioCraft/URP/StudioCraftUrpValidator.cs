@@ -90,7 +90,7 @@ public static class StudioCraftUrpValidator
         if (RenderSettings.defaultReflectionMode != DefaultReflectionMode.Skybox)
             rep.Problems.Add($"{scenePath}: defaultReflectionMode must be Skybox");
 
-        var vols = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
+        var vols = StudioCraftFind.All<Volume>();
         Volume globalVol = null;
         foreach (var v in vols) if (v.isActiveAndEnabled && v.isGlobal && v.sharedProfile != null) { globalVol = v; break; }
         if (globalVol == null)

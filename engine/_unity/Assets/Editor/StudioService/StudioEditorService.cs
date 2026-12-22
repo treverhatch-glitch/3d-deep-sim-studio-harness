@@ -320,11 +320,14 @@ public static class StudioEditorService
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(r.resultsPath)));
-                // TestRunnerApi.SaveResultToFile(ITestResultAdaptor, string): writes the NUnit 3 XML. LEAST SURE: present in
-                // the test framework since 1.1 as far as known; if the template's version lacks it this file does not compile.
                 TestRunnerApi.SaveResultToFile(result, r.resultsPath);
-                // TestStatus: Passed / Failed / Skipped / Inconclusive.
-                Finish(result.TestStatus != TestStatus.Failed, result.TestStatus == TestStatus.Failed ? result.FailCount + " test(s) failed" : null, null, r.resultsPath);
+                // LEAST SURE: no real editor has run this service yet, only compiled it.
+                // Only tests that ran and passed are a pass: a filter that matches nothing ends as Passed or Inconclusive with none.
+                int ran = result.PassCount + result.FailCount;
+                string why = result.FailCount > 0 || result.TestStatus == TestStatus.Failed ? result.FailCount + " test(s) failed"
+                    : ran == 0 ? "no test ran (" + result.SkipCount + " skipped): the filter matches nothing"
+                    : result.TestStatus != TestStatus.Passed ? "the run ended " + result.TestStatus : null;
+                Finish(why == null, why, null, r.resultsPath);
             }
             catch (Exception e) { Finish(false, "test results: " + e.Message); }
         }
@@ -337,7 +340,7 @@ public static class StudioEditorService
         Camera cam = null;
         if (!string.IsNullOrEmpty(r.camera)) { var go = GameObject.Find(r.camera); if (go != null) cam = go.GetComponent<Camera>(); }
         if (cam == null) cam = Camera.main; // the camera tagged MainCamera
-        if (cam == null) { var all = UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsSortMode.None); if (all.Length > 0) cam = all[0]; } // Unity 2023.1+/6 API
+        if (cam == null && Camera.allCamerasCount > 0) cam = Camera.allCameras[0];
         if (cam == null) { Finish(false, "no camera in the scene"); return; }
         var rt = new RenderTexture(w, h, 24);
         var prevTarget = cam.targetTexture; var prevActive = RenderTexture.active;

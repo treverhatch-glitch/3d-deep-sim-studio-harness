@@ -21,7 +21,7 @@ namespace Studio.Game.Tests
 
         public ActionTargets Targets => ActionTargets.Test;
 
-        static GameObject[] All() => UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        static GameObject[] All() => StudioFind.AllWithInactive<GameObject>();
 
         public void BeforeTest(ITest test)
         {

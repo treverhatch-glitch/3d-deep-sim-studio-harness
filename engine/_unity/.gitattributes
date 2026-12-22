@@ -1,0 +1,15 @@
+# One line ending on every machine: a .meta or a scene that differs only there would look changed to git and to the train.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.tga binary
+*.psd binary
+*.exr binary
+*.hdr binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.fbx binary
+*.glb binary
+*.ttf binary
+*.otf binary

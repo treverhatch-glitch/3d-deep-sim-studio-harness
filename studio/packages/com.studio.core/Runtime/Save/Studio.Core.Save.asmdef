@@ -1,9 +1,7 @@
 {
   "name": "Studio.Core.Save",
   "rootNamespace": "Studio.Game",
-  "references": [
-    "Sim"
-  ],
+  "references": [],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

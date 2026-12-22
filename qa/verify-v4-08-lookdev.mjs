@@ -14,6 +14,7 @@ import quality from '../harness/config-schemas/quality.mjs';
 import { unityStaticStage } from '../harness/unity-craft.mjs';
 import { docsOf, numberAt } from '../harness/pipelines/unity-validation/adapters/unity-docs.mjs';
 import { LOOKS, emitterCost, lookDevRules } from '../harness/pipelines/unity-validation/adapters/unity-lookdev.mjs';
+import { writeMissingMetas } from '../harness/unity-meta.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-v408-'));
@@ -140,7 +141,7 @@ function lane() {
     if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  const add = (files) => { for (const [f, x] of Object.entries(files)) write(path.join(repo, f), x); git('add', '-A'); git('commit', '-qm', 'work'); return git('rev-parse', 'HEAD'); };
+  const add = (files) => { for (const [f, x] of Object.entries(files)) write(path.join(repo, f), x); writeMissingMetas(repo); git('add', '-A'); git('commit', '-qm', 'work'); return git('rev-parse', 'HEAD'); };
   git('init', '-q', '-b', 'main');
   const base = add({ 'Assets/Fx/Old.prefab': YAML + emitter({ max: 4000, name: 'Old' }), 'Assets/Fx/Old.prefab.meta': meta('b'.repeat(32)) });
   const run = (files) => {

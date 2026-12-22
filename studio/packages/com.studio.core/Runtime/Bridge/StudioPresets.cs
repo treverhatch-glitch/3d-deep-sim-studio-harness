@@ -71,7 +71,7 @@ namespace Studio.Game
         public static Light MainLight()
         {
             if (RenderSettings.sun != null) return RenderSettings.sun;
-            foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            foreach (var l in StudioFind.All<Light>())
                 if (l.type == LightType.Directional) return l;
             return null;
         }
@@ -80,7 +80,7 @@ namespace Studio.Game
         {
             var volType = Type.GetType("UnityEngine.Rendering.Volume, Unity.RenderPipelines.Core.Runtime");
             if (volType == null) return null;
-            var all = UnityEngine.Object.FindObjectsByType(volType, FindObjectsSortMode.None);
+            var all = StudioFind.All(volType);
             if (all == null) return null;
             var isGlobalProp = volType.GetProperty("isGlobal", BindingFlags.Public | BindingFlags.Instance);
             var profileProp = volType.GetProperty("profile", BindingFlags.Public | BindingFlags.Instance);

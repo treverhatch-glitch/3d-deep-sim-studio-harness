@@ -5,7 +5,7 @@
 //   - This assembly has no engine references (Sim.asmdef: noEngineReferences). No UnityEngine, no Time,
 //     no UnityEngine.Random, no DateTime.Now, no unseeded System.Random: the only randomness is the
 //     seeded Mulberry32 below, and the only clock is the tick.
-//   - One Step per tick. Unity's FixedUpdate (Assets/Game/GameDriver.cs) calls it; the sim never asks
+//   - One Advance per tick. Unity's FixedUpdate (Assets/Game/GameDriver.cs) calls it; the sim never asks
 //     how much time passed.
 //   - 32-bit maths stays 32-bit: uint arithmetic wraps exactly like JavaScript's Math.imul and >>> 0.
 //   - JavaScript's Math.round(x) is Math.Floor(x + 0.5), not C#'s Math.Round (banker's rounding).
@@ -135,19 +135,29 @@ namespace Studio.Sim
 
         public static int NextUnitCost(SimState s) => s.Tuning.SpawnCost + s.Tuning.SpawnCostGrowth * (UnitCount(s) - 1);
 
-        /// <summary>One tick. Returns a new state; the previous one is never changed.</summary>
+        /// <summary>One tick on a copy: the state given is never changed. For tests, replays and saves; a running game calls Advance.</summary>
         public static SimState Step(SimState prev, IReadOnlyList<SimAction> actions = null)
         {
-            actions ??= Array.Empty<SimAction>();
-            bool resume = false;
-            foreach (var a in actions) if (a != null && a.Type == "RESUME") resume = true;
-            if (prev.Paused && !resume) return prev;
             var state = prev.Clone();
+            return Advance(state, actions) ? state : prev;
+        }
+
+        /// <summary>
+        /// One tick, in place. A tick in which nobody acts allocates nothing, however many entities there are
+        /// (SimAllocationTests). False when the game is paused and nothing resumes it: the state is then unchanged.
+        /// </summary>
+        public static bool Advance(SimState state, IReadOnlyList<SimAction> actions = null)
+        {
+            int count = actions?.Count ?? 0;
+            bool resume = false;
+            for (int i = 0; i < count; i++) if (actions[i] != null && actions[i].Type == "RESUME") resume = true;
+            if (state.Paused && !resume) return false;
             var t = state.Tuning;
             state.Tick += 1;
 
-            foreach (var act in actions)
+            for (int i = 0; i < count; i++)
             {
+                var act = actions[i];
                 if (act == null || string.IsNullOrEmpty(act.Type)) continue;
                 if (act.Type == "PAUSE") state.Paused = true;
                 if (act.Type == "RESUME") state.Paused = false;
@@ -187,7 +197,7 @@ namespace Studio.Sim
                 if (state.Credits >= t.WinCredits) state.Won = true;
                 else if (state.Credits < 0 || state.Energy <= 0) state.Lost = true;
             }
-            return state;
+            return true;
         }
 
         public static List<string> Invariants(SimState s)
@@ -227,7 +237,7 @@ namespace Studio.Sim
             int ticks = 0;
             for (int t = 1; t <= maxTicks; t++)
             {
-                state = Step(state, ExpandPolicy(state, t));
+                Advance(state, ExpandPolicy(state, t));
                 ticks = t;
                 var bad = Invariants(state);
                 if (bad.Count > 0) return new ScenarioResult { Tick = t, Findings = bad, State = state };

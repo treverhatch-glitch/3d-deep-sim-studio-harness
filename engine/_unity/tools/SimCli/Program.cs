@@ -15,7 +15,7 @@ using Studio.Sim;
 //   --no-progress-ticks 200 (0 turns a rule off); --sim <name> names the game. Exit 1 when a rule fails.
 public static class Program
 {
-    const string Usage = "usage: SimCli parity <seed,seed,...> | sweep [--seeds 1,2,3] [--knob <Tuning field> --values a,b] [--out <file>]";
+    const string Usage = "usage: SimCli parity <seed,seed,...> | play [--seeds 1,2,3] [--ticks 600] [--idle] | sweep [--seeds 1,2,3] [--knob <Tuning field> --values a,b] [--out <file>]";
 
     /// <summary>The start-to-win policy a sweep plays. A port whose Sim names it otherwise changes this line.</summary>
     static IReadOnlyList<SimAction> Policy(SimState s, int tick) => Sim.ExpandPolicy(s, tick);
@@ -28,6 +28,7 @@ public static class Program
     {
         var verb = args.Length > 0 ? args[0] : "";
         if (verb == "parity") return Parity(args);
+        if (verb == "play") return PlayVerb.Run(args);
         if (verb != "sweep") return Refuse(Usage);
         try { return Sweep(args); }
         catch (Exception e) when (e is ArgumentException || e is FormatException || e is OverflowException) { return Refuse($"{e.Message}\n{Usage}"); }

@@ -134,7 +134,7 @@ namespace Studio.Game
         static List<Canvas> SetUiVisible(bool visible)
         {
             var changed = new List<Canvas>();
-            foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            foreach (var c in StudioFind.All<Canvas>())
             {
                 if (!c.isRootCanvas) continue;
                 if (c.enabled != visible) { c.enabled = visible; changed.Add(c); }
@@ -217,7 +217,7 @@ namespace Studio.Game
             var uiSwitched = new List<(Canvas c, RenderMode mode, Camera cam, float dist)>();
             if (includeUi)
             {
-                foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                foreach (var c in StudioFind.All<Canvas>())
                 {
                     if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay)
                     {

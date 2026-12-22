@@ -22,8 +22,8 @@ const DOORS = Object.freeze(['-studioBridge']);
 const NOT_SHIPPED = /(^|\/)(Editor|Tests?)\//;
 const NO_CONTENT = /(^|\/)(Editor Default Resources|Gizmos)\//;
 const SETTINGS = 'ProjectSettings/ProjectSettings.asset';
-/** The classes a save file is read into: the sim's (unity-saves.mjs) and the player save around it. */
-const SAVE_CLASS = /\bclass\s+(?:SimSaveEnvelope|SaveSchemaEnvelope)\b/;
+/** The class a save file is read into (unity-saves.mjs). */
+const SAVE_CLASS = /\bclass\s+SimSaveEnvelope\b/;
 /** Pictures the editor bakes from a scene into the folder of its name. */
 const BAKED = /^(?:Lightmap|ReflectionProbe)-\d[\w-]*\.(?:exr|png)$/;
 

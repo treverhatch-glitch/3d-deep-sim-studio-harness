@@ -55,7 +55,7 @@ namespace Studio.Game.LookDev
         {
             var sun = RenderSettings.sun;
             if (sun == null)
-                foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                foreach (var l in StudioFind.All<Light>())
                     if (l.type == LightType.Directional) { sun = l; break; }
             if (sun == null)
             {
@@ -80,7 +80,7 @@ namespace Studio.Game.LookDev
         static void LightFlat(Preset p)
         {
             Light2D global = null;
-            foreach (var l in UnityEngine.Object.FindObjectsByType<Light2D>(FindObjectsSortMode.None))
+            foreach (var l in StudioFind.All<Light2D>())
                 if (l.lightType == Light2D.LightType.Global) { global = l; break; }
             if (global == null)
             {
@@ -93,7 +93,7 @@ namespace Studio.Game.LookDev
 
         static Volume GlobalVolume()
         {
-            foreach (var v in UnityEngine.Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+            foreach (var v in StudioFind.All<Volume>())
                 if (v.isGlobal && v.isActiveAndEnabled) return v;
             var made = new GameObject("Global Volume").AddComponent<Volume>();
             made.isGlobal = true;

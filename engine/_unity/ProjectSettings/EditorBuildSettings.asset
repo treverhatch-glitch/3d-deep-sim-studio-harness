@@ -12,3 +12,4 @@ EditorBuildSettings:
     path: Assets/Scenes/StudioTestWorld.unity
     guid: 61ab87d647a5b274481bc502dae89839
   m_configObjects: {}
+  m_UseUCBPForAssetBundles: 0

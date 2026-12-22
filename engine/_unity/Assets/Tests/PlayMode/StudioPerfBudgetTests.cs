@@ -89,14 +89,17 @@ namespace Studio.Game.Tests
             using (var gc = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame"))
             {
                 yield return null;
+                int tick = GameDriver.Instance.State.Tick;
                 for (int i = 0; i < Frames; i++)
                 {
                     yield return null;
+                    bool ticked = GameDriver.Instance.State.Tick != tick;
+                    tick = GameDriver.Instance.State.Tick;
                     samples[0].Add(Time.unscaledDeltaTime * 1000.0);
                     if (draws.Valid) samples[1].Add(draws.LastValue);
                     if (passes.Valid) samples[2].Add(passes.LastValue);
                     if (textures.Valid) samples[3].Add(textures.LastValue / (1024.0 * 1024.0));
-                    if (gc.Valid) samples[4].Add(gc.LastValue / 1024.0);
+                    if (gc.Valid && ticked) samples[4].Add(gc.LastValue / 1024.0);
                 }
             }
 
@@ -105,8 +108,10 @@ namespace Studio.Game.Tests
             for (int i = first; i < Metrics.Length; i++)
             {
                 if (samples[i].Count == 0) { found.Add($"{Metrics[i]} could not be measured (budget {budget[i]})"); continue; }
-                // The median of the allocation: the editor and a folder poll add a spike to some frames, never to most.
-                double value = i == 0 ? At(samples[i], 0.95) : i == 4 ? At(samples[i], 0.5) : Worst(samples[i]);
+                // The allocation is judged on the frames the sim ticked in: the sim runs 20 times a second, so most frames have
+                // no tick and their median says nothing of it. 95%: the editor itself adds a spike now and then. The sim's own
+                // worst tick is held to zero in SimAllocationTests.
+                double value = i == 0 || i == 4 ? At(samples[i], 0.95) : Worst(samples[i]);
                 Debug.Log($"[perf-budget] {preset} {Metrics[i]} {value:0.##} of {budget[i]}");
                 if (value > budget[i]) found.Add($"{Metrics[i]} {value:0.##} is over the {budget[i]} of {preset}");
             }

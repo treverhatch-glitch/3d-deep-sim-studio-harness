@@ -12,14 +12,6 @@ namespace Studio.Editor
 {
     public sealed class StudioAssetPostprocessor : AssetPostprocessor
     {
-        static readonly Regex LinearDataMapRe = new Regex(
-            @"(_|-)(height|mask|normal|nrm|rough|metal|ao|orm|data)\b",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        static readonly Regex NormalMapRe = new Regex(
-            @"(_|-)(normal|nrm)\b",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
         static readonly Regex RiggedFolderRe = new Regex(
             @"(^|/)(Characters|Rigged|Animated)/",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -42,6 +34,12 @@ namespace Studio.Editor
         {
             public WaiverEntry[] waivers = Array.Empty<WaiverEntry>();
         }
+
+        /// <summary>The studio's own art. A bought pack elsewhere under Assets keeps the settings it came with.</summary>
+        const string ArtFolder = "Assets/Art/";
+
+        static bool IsStudioArt(string relPath) =>
+            (relPath ?? "").Replace('\\', '/').StartsWith(ArtFolder, StringComparison.OrdinalIgnoreCase);
 
         const string ImportSettingsDependency = "Studio/ImportSettings";
 
@@ -75,7 +73,7 @@ namespace Studio.Editor
             AssetDatabase.RegisterCustomDependency(ImportSettingsDependency, Hash128.Compute(text));
         }
 
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
 
         /// <summary>The first texture rule whose pattern matches the path, or null (the 3D settings).</summary>
         static TextureRule RuleFor(string relPath) => RuleFor(relPath, out _);
@@ -179,36 +177,27 @@ namespace Studio.Editor
             var imp = assetImporter as ModelImporter;
             if (imp == null) return;
 
-            if (Math.Abs(imp.globalScale - 1.0f) > 0.0001f)
-            {
-                if (!IsWaived(assetPath, "model-scale", out _))
-                {
-                    LogOverrideCheck(assetPath, "model-scale", $"globalScale={imp.globalScale} forced to 1.0");
-                    imp.globalScale = 1.0f;
-                }
-            }
-            else
+            var rig = RiggedFolderRe.IsMatch(assetPath) ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+            // The first import of the studio's art gets the presets. Every later one keeps what the .meta says: a person who
+            // chose Humanoid, or a readable mesh for a NavMesh or a mesh collider, chose it for a reason.
+            if (IsStudioArt(assetPath) && imp.importSettingsMissing)
             {
                 imp.globalScale = 1.0f;
-            }
-
-            if (imp.isReadable && !IsWaived(assetPath, "readable-mesh", out _))
-            {
-                LogOverrideCheck(assetPath, "readable-mesh", "isReadable=true overridden to false");
                 imp.isReadable = false;
+                imp.animationType = rig;
+                return;
             }
-            else if (!imp.isReadable)
-            {
-                imp.isReadable = false;
-            }
+            if (!IsStudioArt(assetPath)) return;
+            if (Math.Abs(imp.globalScale - 1.0f) > 0.0001f) WarnKept("model-scale", $"its scale is {imp.globalScale}, not 1");
+            if (imp.isReadable) WarnKept("readable-mesh", "the mesh is readable, so it is in memory twice");
+            if (imp.animationType == ModelImporterAnimationType.None && rig != ModelImporterAnimationType.None)
+                WarnKept("rig-type", "it is in a folder for rigged models and has no rig");
+        }
 
-            var expectedRig = RiggedFolderRe.IsMatch(assetPath)
-                ? ModelImporterAnimationType.Generic
-                : ModelImporterAnimationType.None;
-            if (imp.animationType != expectedRig && !IsWaived(assetPath, "rig-type", out _))
-            {
-                imp.animationType = expectedRig;
-            }
+        void WarnKept(string rule, string what)
+        {
+            if (!IsWaived(assetPath, rule, out _))
+                Debug.LogWarning($"[StudioAssetPostprocessor] {rule} on {assetPath}: {what}; kept (a waiver in studio/assets/waivers.json ends this warning)");
         }
 
         void OnPreprocessTexture()
@@ -225,12 +214,13 @@ namespace Studio.Editor
             var imp = assetImporter as TextureImporter;
             if (imp == null) return;
 
-            string fileName = Path.GetFileNameWithoutExtension(assetPath) ?? "";
-            bool isNormal = NormalMapRe.IsMatch(fileName);
-            bool isLinearData = isNormal || LinearDataMapRe.IsMatch(fileName);
-            bool isUi = UiSpriteFolderRe.IsMatch(assetPath);
             context.DependsOnCustomDependency(ImportSettingsDependency);
             var rule = RuleFor(assetPath, out var settings);
+            if (rule == null && !IsStudioArt(assetPath)) return;
+            var content = StudioTextureNames.Read(Path.GetFileNameWithoutExtension(assetPath));
+            bool isNormal = content == TextureContent.Normal;
+            bool isLinearData = content != TextureContent.Color;
+            bool isUi = UiSpriteFolderRe.IsMatch(assetPath);
             if (settings.maxTextureSize > imp.maxTextureSize) imp.maxTextureSize = settings.maxTextureSize;
             if (rule != null && !isNormal)
             {
@@ -295,6 +285,7 @@ namespace Studio.Editor
         {
             string ext = Path.GetExtension(assetPath) ?? "";
             if (!ext.Equals(".wav", StringComparison.OrdinalIgnoreCase)) return;
+            if (!IsStudioArt(assetPath) && !assetPath.StartsWith("Assets/Audio/", StringComparison.OrdinalIgnoreCase)) return;
             var imp = assetImporter as AudioImporter;
             if (imp == null) return;
 
@@ -312,11 +303,12 @@ namespace Studio.Editor
             }
         }
 
-        /// <summary>CI audit entry point: validates all models/textures under Assets/ against deterministic presets.</summary>
+        /// <summary>CI audit entry point: validates the models and textures of Assets/Art against deterministic presets.</summary>
         public static int ValidateProjectAssets()
         {
             int violations = 0;
-            foreach (string guid in AssetDatabase.FindAssets("t:Model t:Texture2D", new[] { "Assets" }))
+            if (!AssetDatabase.IsValidFolder("Assets/Art")) return 0;
+            foreach (string guid in AssetDatabase.FindAssets("t:Model t:Texture2D", new[] { "Assets/Art" }))
             {
                 string p = AssetDatabase.GUIDToAssetPath(guid);
                 var imp = AssetImporter.GetAtPath(p);

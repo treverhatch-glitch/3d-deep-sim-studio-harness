@@ -3,10 +3,10 @@
   "id": "com.studio.core",
   "modules": [
     {
-      "id": "SaveSchema",
+      "id": "StudioSaveFile",
       "assembly": "Studio.Core.Save",
       "from": [
-        "Assets/Game/Day1Plumbing/SaveSchema.cs"
+        "Assets/Game/StudioSaveFile.cs"
       ]
     },
     {
@@ -35,6 +35,7 @@
         "Assets/Game/StudioBridgeHooks.cs",
         "Assets/Game/StudioBridgeJson.cs",
         "Assets/Game/StudioDevSpeed.cs",
+        "Assets/Game/StudioFind.cs",
         "Assets/Game/StudioGoal.cs",
         "Assets/Game/StudioNavExport.cs",
         "Assets/Game/StudioPlainImage.cs",

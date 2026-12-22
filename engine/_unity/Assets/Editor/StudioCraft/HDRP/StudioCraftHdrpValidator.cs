@@ -31,7 +31,7 @@ public static class StudioCraftHdrpValidator
 
     static void InspectScene(StudioCraftValidator.Report rep, string scenePath)
     {
-        var vols = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
+        var vols = StudioCraftFind.All<Volume>();
         Volume globalVol = null;
         foreach (var v in vols) if (v.isActiveAndEnabled && v.isGlobal && v.sharedProfile != null) { globalVol = v; break; }
         if (globalVol == null)

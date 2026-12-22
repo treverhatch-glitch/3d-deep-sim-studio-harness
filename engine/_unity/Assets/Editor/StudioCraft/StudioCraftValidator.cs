@@ -147,7 +147,7 @@ public static class StudioCraftValidator
     static void CheckSceneLightingAndCamera(Report rep, string scenePath)
     {
         bool hasKeyLight = false;
-        foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+        foreach (var l in StudioCraftFind.All<Light>())
         {
             if (l.type != LightType.Directional) continue;
             hasKeyLight = true;
@@ -164,7 +164,7 @@ public static class StudioCraftValidator
         }
         if (!hasKeyLight) rep.Problems.Add($"{scenePath}: missing key Directional Light");
 
-        var probes = UnityEngine.Object.FindObjectsByType<ReflectionProbe>(FindObjectsSortMode.None);
+        var probes = StudioCraftFind.All<ReflectionProbe>();
         bool hasGoodProbe = false;
         foreach (var p in probes)
             if (p.hdr && p.resolution >= 256) hasGoodProbe = true;
@@ -374,4 +374,14 @@ public static class StudioCraftValidator
         for (int i = 0; i < xs.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Esc(xs[i])); }
         return sb.Append(']').ToString();
     }
+}
+
+/// <summary>Every loaded object of a type. Unity 6000.6 replaced the call that 6000.3 has.</summary>
+public static class StudioCraftFind
+{
+#if UNITY_6000_6_OR_NEWER
+    public static T[] All<T>() where T : UnityEngine.Object => UnityEngine.Object.FindObjectsByType<T>();
+#else
+    public static T[] All<T>() where T : UnityEngine.Object => UnityEngine.Object.FindObjectsByType<T>(FindObjectsSortMode.None);
+#endif
 }

@@ -169,7 +169,7 @@ function pairing(src, metas, scope, add) {
     seen.add(asset);
     const meta = metas.get(`${asset}.meta`);
     if (src.entries.has(asset)) {
-      if (!meta && tracked) add(asset, `has no .meta (${asset}.meta): add one with a new 32-hex guid, or let Unity import it`);
+      if (!meta && tracked) add(asset, `has no .meta (${asset}.meta): node harness/unity-meta.mjs <project> writes it`);
     } else if (meta && !(src.git && meta.folder)) add(`${asset}.meta`, 'its asset is gone: delete the .meta or restore the asset');
   };
   for (const rel of scope) {

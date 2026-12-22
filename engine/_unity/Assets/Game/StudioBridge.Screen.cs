@@ -108,7 +108,7 @@ namespace Studio.Game
             }
             w.EndArray();
             w.Name("labels").BeginArray();
-            foreach (var g in FindObjectsByType<Graphic>(FindObjectsSortMode.None))
+            foreach (var g in StudioFind.All<Graphic>())
             {
                 if (!g.isActiveAndEnabled || g.color.a <= 0f || !Shown(g)) continue;
                 var t = GraphicText(g);
@@ -116,8 +116,8 @@ namespace Studio.Game
             }
             w.EndArray();
             w.Name("panels").BeginArray(); // nested canvases and canvas groups: the usual shapes of a panel in uGUI
-            foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (!c.isRootCanvas && Shown(c)) WritePanel(w, c.gameObject);
-            foreach (var g in FindObjectsByType<CanvasGroup>(FindObjectsSortMode.None)) if (g.alpha > 0f && Shown(g)) WritePanel(w, g.gameObject);
+            foreach (var c in StudioFind.All<Canvas>()) if (!c.isRootCanvas && Shown(c)) WritePanel(w, c.gameObject);
+            foreach (var g in StudioFind.All<CanvasGroup>()) if (g.alpha > 0f && Shown(g)) WritePanel(w, g.gameObject);
             w.EndArray();
         }
 
@@ -177,7 +177,7 @@ namespace Studio.Game
             err = null;
             var docType = Type.GetType("UnityEngine.UIElements.UIDocument, UnityEngine.UIElementsModule");
             if (docType == null) return false;
-            var docs = FindObjectsByType(docType, FindObjectsSortMode.None);
+            var docs = StudioFind.All(docType);
             if (docs == null || docs.Length == 0) return false;
             var rootProp = docType.GetProperty("rootVisualElement", BindingFlags.Public | BindingFlags.Instance);
             foreach (var doc in docs)
@@ -346,7 +346,7 @@ namespace Studio.Game
         FrameJob StartCapture(string file, bool ui)
         {
             var job = new FrameJob { Target = file };
-            if (!ui) foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (c.isRootCanvas && c.enabled) { c.enabled = false; job.Hidden.Add(c); }
+            if (!ui) foreach (var c in StudioFind.All<Canvas>()) if (c.isRootCanvas && c.enabled) { c.enabled = false; job.Hidden.Add(c); }
             StartCoroutine(CaptureAtEndOfFrame(job));
             return job;
         }

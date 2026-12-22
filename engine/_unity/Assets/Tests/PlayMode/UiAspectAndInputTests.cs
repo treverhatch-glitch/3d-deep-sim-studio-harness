@@ -63,7 +63,7 @@ namespace Studio.Game.Tests
             cam.targetTexture = picture;
             made.Add(cam.gameObject);
             made.Add(picture);
-            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            foreach (var c in StudioFind.All<Canvas>())
             {
                 if (!c.isRootCanvas || c.renderMode == RenderMode.WorldSpace) continue;
                 c.renderMode = RenderMode.ScreenSpaceCamera;
@@ -81,7 +81,7 @@ namespace Studio.Game.Tests
 
         static void CheckScreen(string size, List<string> found)
         {
-            foreach (var g in Object.FindObjectsByType<Graphic>(FindObjectsSortMode.None))
+            foreach (var g in StudioFind.All<Graphic>())
             {
                 var canvas = g.canvas != null ? g.canvas.rootCanvas : null;
                 if (canvas == null || !g.isActiveAndEnabled || canvas.renderMode == RenderMode.WorldSpace) continue;
@@ -133,7 +133,7 @@ namespace Studio.Game.Tests
         {
             yield return Begin();
             var all = new List<Selectable>();
-            foreach (var s in Object.FindObjectsByType<Selectable>(FindObjectsSortMode.None))
+            foreach (var s in StudioFind.All<Selectable>())
                 if (s.IsActive() && s.IsInteractable()) all.Add(s);
             Assert.Greater(all.Count, 0, "the first screen has a button");
             Assert.IsNotNull(EventSystem.current, "an event system reads the gamepad");

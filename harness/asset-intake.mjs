@@ -16,11 +16,12 @@ import { slash } from './helpers.mjs';
 
 export const WAIVERS_REL = 'studio/assets/waivers.json';
 export const DAY1_PLUMBING_FILES = Object.freeze([
-  'Assets/Game/Day1Plumbing/SaveSchema.cs',
+  'Assets/Game/StudioSaveFile.cs',
   'Assets/Game/Day1Plumbing/CameraInputBaseline.cs',
   'Assets/Game/Day1Plumbing/UiScaleGuard.cs',
   'Assets/Game/Day1Plumbing/GraphicsAudioSettings.cs',
   'Assets/Editor/StudioAssetPostprocessor.cs',
+  'Assets/Editor/StudioTextureNames.cs',
 ]);
 
 const MESH_EXTS = new Set(['.glb', '.gltf', '.fbx']);

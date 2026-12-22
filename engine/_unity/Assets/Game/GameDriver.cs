@@ -1,7 +1,7 @@
 // The playable build: the sim on a fixed tick, the scene built in code so every change is a readable diff
 // (no scene or prefab YAML for agents to break). It starts itself in any scene (RuntimeInitializeOnLoadMethod).
 //
-// The sim owns the rules: FixedUpdate calls Sim.Step once per tick with what the player asked for since the
+// The sim owns the rules: FixedUpdate calls Sim.Advance once per tick with what the player asked for since the
 // last tick. This file only turns input into SimActions and draws the state. Nothing here changes the state.
 using System;
 using System.Collections.Generic;
@@ -32,6 +32,8 @@ namespace Studio.Game
         readonly List<GameObject> owned = new List<GameObject>();
         InputAction buyKey;
         Text hud;
+        Material surface;
+        int hudTick = -1;
         int asked;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -93,7 +95,7 @@ namespace Studio.Game
         void FixedUpdate()
         {
             if (Sim.Outcome(State) != "") return;
-            State = Sim.Step(State, pending.ToArray());
+            Sim.Advance(State, pending);
             pending.Clear();
         }
 
@@ -105,15 +107,20 @@ namespace Studio.Game
                 {
                     go = GameObject.CreatePrimitive(e.Kind == "crate" ? PrimitiveType.Cube : PrimitiveType.Capsule);
                     go.name = e.Id;
+                    // A built player has no default material for a primitive under URP: without one of its own it is pink.
+                    if (surface != null) go.GetComponent<Renderer>().sharedMaterial = surface;
                     views[e.Id] = go;
                 }
                 go.transform.position = new Vector3((float)e.X, (float)e.Y + 0.5f, (float)e.Z);
             }
-            if (hud != null) hud.text = $"Credits {State.Credits}   Energy {State.Energy}   Units {Sim.UnitCount(State)}   Next unit {Sim.NextUnitCost(State)}   {Sim.Outcome(State)}";
+            if (hud == null || hudTick == State.Tick) return;
+            hudTick = State.Tick;
+            hud.text = $"Credits {State.Credits}   Energy {State.Energy}   Units {Sim.UnitCount(State)}   Next unit {Sim.NextUnitCost(State)}   {Sim.Outcome(State)}";
         }
 
         void BuildScene()
         {
+            surface = Resources.Load<Material>("StudioLookDev/EntitySurface");
             if (Camera.main == null)
             {
                 var cam = new GameObject("Main Camera").AddComponent<Camera>();
@@ -141,7 +148,10 @@ namespace Studio.Game
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            // The same figures StudioUiScaleGuard asks of every canvas.
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
