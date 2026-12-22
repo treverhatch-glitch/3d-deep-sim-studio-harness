@@ -105,7 +105,7 @@ function searchFirst(root, name, tags, why) {
 }
 
 /** The pending ledger row for a made file (the manifest is created when missing); approval replaces it. */
-async function ledgerRow(rel, { by, licence, source, provider, geo, san }) {
+async function ledgerRow(rel, { by, licence, source, provider, geo, san, generated = null }) {
   const { readManifest, writeManifest, entryFor } = await import('./assets.mjs');
   const m = readManifest();
   const old = m.assets.find((a) => a.file === rel);
@@ -116,6 +116,7 @@ async function ledgerRow(rel, { by, licence, source, provider, geo, san }) {
     triangles: geo?.lods?.[0] ?? null, sizeM: geo?.dims ? { w: geo.dims.width, d: geo.dims.length, h: geo.dims.height } : null,
     statement: `${by} made this file with the asset factory${provider ? ` (${provider})` : ''}; it waits for the dev's approval.`,
   });
+  if (generated) row.generated = generated;
   m.assets = old ? m.assets.map((a) => (a.file === rel ? row : a)) : [...m.assets, row];
   writeManifest(m);
   return row;
@@ -217,7 +218,8 @@ async function line(root, env, { name, from, provider, licence, pack, spec, o, f
   const { geometryReport } = await import('./asset-shape.mjs');
   let geo = null;
   try { geo = geometryReport(fs.readFileSync(out), '.glb', { spec }); } catch { /* the gate says why */ }
-  await ledgerRow(rel, { by: o.by, licence, source: o.source, provider, geo, san: readJson(out.replace(/\.glb$/, '.sanitize.json')) });
+  await ledgerRow(rel, { by: o.by, licence, source: o.source, provider, geo, generated: o.generated,
+    san: readJson(out.replace(/\.glb$/, '.sanitize.json')) });
   return checkAndPropose(root, env, { name, rel, out, spec, o, step, fail, search });
 }
 
@@ -236,7 +238,8 @@ async function checkAndPropose(root, env, { name, rel, out, spec, o, step, fail,
   const thumb = fs.existsSync(front) ? relPosix(root, front) : null;
   const pack = path.dirname(rel).split('/').slice(2).join('/');
   const roundOf = prev ? prev.id : null;
-  const p = propose({ file: rel, title: o.title || name, kind: 'asset', task: o.task || null, pack, thumb, roundOf, by: o.by, search });
+  const p = propose({ file: rel, title: o.title || name, kind: 'asset', task: o.task || null, pack, thumb, roundOf, by: o.by, search,
+    generated: o.generated || null });
   step('propose', p.ok, p.message || '');
   if (!p.ok) return fail('propose', p.message, 'read the message above; the files are made and checked');
   const review = await fileReview(root, { res, o, spec, name, out });

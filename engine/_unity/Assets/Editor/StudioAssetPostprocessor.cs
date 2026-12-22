@@ -73,7 +73,7 @@ namespace Studio.Editor
             AssetDatabase.RegisterCustomDependency(ImportSettingsDependency, Hash128.Compute(text));
         }
 
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         /// <summary>The first texture rule whose pattern matches the path, or null (the 3D settings).</summary>
         static TextureRule RuleFor(string relPath) => RuleFor(relPath, out _);
@@ -294,7 +294,9 @@ namespace Studio.Editor
                 imp.forceToMono = false;
                 imp.loadInBackground = true;
                 var settings = imp.defaultSampleSettings;
-                settings.loadType = AudioClipLoadType.CompressedInMemory;
+                // A piece of music is read from disk as it plays: held in memory it is the largest thing there.
+                bool music = assetPath.IndexOf("/Music/", StringComparison.OrdinalIgnoreCase) >= 0;
+                settings.loadType = music ? AudioClipLoadType.Streaming : AudioClipLoadType.CompressedInMemory;
                 settings.compressionFormat = AudioCompressionFormat.Vorbis;
                 settings.quality = 0.7f;
                 settings.sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate;

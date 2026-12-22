@@ -67,6 +67,7 @@ namespace Studio.Game
             DontDestroyOnLoad(gameObject);
             Time.fixedDeltaTime = TickSeconds;
             StudioDevSpeed.Apply(); // the harness's dev speed, when a train's batch run is told one
+            ReadSeed();
             State = Sim.CreateInitialState(Seed, ChosenTuning()); // GameDriver.Tuning.cs
             buyKey = new InputAction("buy", InputActionType.Button, "<Keyboard>/b");
             buyKey.performed += _ => Buy();
@@ -74,6 +75,16 @@ namespace Studio.Game
             BuildScene();
             ApplyViewTuning();
             StudioBridge.Register(this); // the playthrough bridge reads the sim through GameDriver.Bridge.cs
+        }
+
+        /// <summary>-studioSeed on the command line: two builds can be shown playing the same game. Not in the store build.</summary>
+        void ReadSeed()
+        {
+#if !SHIP_BUILD
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-studioSeed");
+            if (i >= 0 && i + 1 < args.Length && uint.TryParse(args[i + 1], out var seed)) Seed = seed;
+#endif
         }
 
         void OnDestroy()

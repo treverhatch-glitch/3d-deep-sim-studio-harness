@@ -55,7 +55,7 @@ export function editorMatch(project, { bin = process.env.STUDIO_UNITY || 'unity'
 }
 
 /** On Windows an open editor holds its lock file; one that can be opened for writing was left by an editor that is gone. */
-function heldLock(project) {
+export function heldLock(project) {
   if (process.platform !== 'win32' || !fs.existsSync(lockFile(project))) return false;
   try { fs.closeSync(fs.openSync(lockFile(project), 'r+')); return false; } catch { return true; }
 }

@@ -280,7 +280,7 @@ export function launchPlayer({ root, player, args, logPath, timeoutMs = 480000, 
 /** Launch the built Unity player for a rendered visual tour (NEVER -nographics) and emit the capture report JSON. */
 export function runUnityCapture({ root, folder = '', outDir = '', shotList = null, exe = '', engine = 'unity',
   weather = 'clear', night = true, commit = '', tier = 'full', batchMode = true, width = 1280, height = 720,
-  goldenDir = '', checkGoldens = false, validateOnly = false, nographics = false, timeoutMs = 480000, deps = {} } = {}) {
+  goldenDir = '', checkGoldens = false, validateOnly = false, nographics = false, seed = null, timeoutMs = 480000, deps = {} } = {}) {
   if (nographics) return { ok: false, problems: ['real visual captures must run without -nographics'], reportPath: null };
   const list = loadShotList(root, shotList);
   if (!list.ok) return { ok: false, problems: [list.why], reportPath: null };
@@ -299,6 +299,7 @@ export function runUnityCapture({ root, folder = '', outDir = '', shotList = nul
       '-studioShotList', list.path,
       '-sliceShotWeather', weather,
       ...(night ? ['-sliceShotNight'] : []),
+      ...(seed === null ? [] : ['-studioSeed', String(seed)]),
       '-studioTourWidth', String(width),
       '-studioTourHeight', String(height),
       ...(batchMode ? ['-batchmode'] : ['-popupwindow', '-screen-width', String(width), '-screen-height', String(height)]),

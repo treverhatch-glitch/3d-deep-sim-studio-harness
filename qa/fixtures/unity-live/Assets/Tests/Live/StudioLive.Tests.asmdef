@@ -1,6 +1,6 @@
 {
   "name": "StudioLive.Tests",
-  "references": ["StudioValidators.Editor", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "references": ["StudioRefinery.Editor", "Game", "StudioValidators.Editor", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
   "includePlatforms": ["Editor"],
   "overrideReferences": true,
   "precompiledReferences": ["nunit.framework.dll"],

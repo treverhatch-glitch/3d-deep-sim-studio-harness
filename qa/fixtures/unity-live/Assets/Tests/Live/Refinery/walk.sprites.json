@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "sheet": {
+    "file": "walk.png",
+    "width": 140,
+    "height": 224,
+    "pixelsSha256": "573dac8136a508a10255659c3b57d1706c09798a9817310e1a72a2cc31e916e5"
+  },
+  "kind": "animation",
+  "pixelsPerUnit": 100,
+  "extrudePx": 2,
+  "paddingPx": 2,
+  "powerOfTwo": false,
+  "inputs": {
+    "hash": "b1ecc93ec165bacbefb2cb955c010b0baca656e7774e5e6ae48479edcad7ed9f",
+    "source": "walk",
+    "how": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "pixelsPerUnit": 100,
+    "files": {
+      "walk_1.png": "fafa1fd83939b626839b5bab1567fc2c38926cf3c5e288289415f08a382b9bd0",
+      "walk_2.png": "ca885562b17b92d71715d93aa8d90b18b933dd2e1f5125374a6e250199a96882",
+      "walk_3.png": "fafa1fd83939b626839b5bab1567fc2c38926cf3c5e288289415f08a382b9bd0",
+      "walk_4.png": "3c0febfe953cc9f777c6bea96b30e4dc940fdb7f71f93a3f0ba55790e6af8750"
+    }
+  },
+  "frames": [
+    {
+      "name": "walk_1",
+      "rect": {
+        "x": 2,
+        "y": 2,
+        "w": 64,
+        "h": 106
+      },
+      "pivot": {
+        "x": 32,
+        "y": 115
+      },
+      "pivotUnit": {
+        "x": 0.5,
+        "y": -0.084906
+      },
+      "trim": {
+        "x": 32,
+        "y": 13
+      },
+      "source": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    {
+      "name": "walk_2",
+      "rect": {
+        "x": 72,
+        "y": 2,
+        "w": 64,
+        "h": 106
+      },
+      "pivot": {
+        "x": 32,
+        "y": 115
+      },
+      "pivotUnit": {
+        "x": 0.5,
+        "y": -0.084906
+      },
+      "trim": {
+        "x": 32,
+        "y": 13
+      },
+      "source": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    {
+      "name": "walk_3",
+      "rect": {
+        "x": 2,
+        "y": 114,
+        "w": 64,
+        "h": 106
+      },
+      "pivot": {
+        "x": 32,
+        "y": 115
+      },
+      "pivotUnit": {
+        "x": 0.5,
+        "y": -0.084906
+      },
+      "trim": {
+        "x": 32,
+        "y": 13
+      },
+      "source": {
+        "w": 128,
+        "h": 128
+      }
+    },
+    {
+      "name": "walk_4",
+      "rect": {
+        "x": 72,
+        "y": 114,
+        "w": 64,
+        "h": 106
+      },
+      "pivot": {
+        "x": 32,
+        "y": 115
+      },
+      "pivotUnit": {
+        "x": 0.5,
+        "y": -0.084906
+      },
+      "trim": {
+        "x": 32,
+        "y": 13
+      },
+      "source": {
+        "w": 128,
+        "h": 128
+      }
+    }
+  ]
+}

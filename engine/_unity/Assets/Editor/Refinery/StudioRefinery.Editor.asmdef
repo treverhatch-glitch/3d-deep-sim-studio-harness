@@ -1,0 +1,16 @@
+{
+  "name": "StudioRefinery.Editor",
+  "rootNamespace": "",
+  "references": ["Game", "StudioValidators.Editor"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [
+    { "name": "com.unity.modules.physics2d", "expression": "1.0.0", "define": "STUDIO_PHYSICS_2D" }
+  ],
+  "noEngineReferences": false
+}
