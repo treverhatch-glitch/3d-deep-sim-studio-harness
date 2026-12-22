@@ -195,8 +195,9 @@ console.log(JSON.stringify({ routes: s.routes, models: s.models, starts: starts.
     const rt = r.routes || {};
     const row = (r.oc || []).find((o) => o.task === 'T-004');
     const first = (r.starts || [])[0];
-    const ok = rt['T-001']?.model === 'gemini-3.8-flash-high' && rt['T-001']?.tool === 'agy' && rt['T-002']?.model === 'gemini-4-argon-high' && rt['T-003']?.model === 'claude-opus-5-5' && rt['T-003']?.tool === 'claude'
-      && rt['T-004']?.model === 'claude-sonnet-5-5' && /Gemini failure/.test(rt['T-004']?.why || '') && row?.result === 'handed' && row?.pool === 'gemini-argon' && row?.size === 'normal' && r.models?.on === true
+    // owner-approved 22 Dec 2026: harness-wide default moved to Claude 5.6
+    const ok = rt['T-001']?.model === 'gemini-3.8-flash-high' && rt['T-001']?.tool === 'agy' && rt['T-002']?.model === 'gemini-4-argon-high' && rt['T-003']?.model === 'claude-opus-5-6' && rt['T-003']?.tool === 'claude'
+      && rt['T-004']?.model === 'claude-sonnet-5-6' && /Gemini failure/.test(rt['T-004']?.why || '') && row?.result === 'handed' && row?.pool === 'gemini-argon' && row?.size === 'normal' && r.models?.on === true
       && first?.task === 'T-001' && first?.tool === 'agy' && first?.model === 'gemini-3.8-flash-high';
     return [ok, JSON.stringify({ routes: rt, row, starts: r.starts, models: r.models, err: ok ? '' : r._err }).slice(0, 3000)];
   });
@@ -243,7 +244,8 @@ console.log(JSON.stringify({ steps: s.protectedSteps }));`);
     const qscript = path.join(tmpRoot, `quota-277n-${process.pid}.mjs`);
     fs.writeFileSync(qscript, "console.log(JSON.stringify({ models: [{ model: 'gemini-3.8-flash-high', used: 95, limit: 100 }, { model: 'gemini-4-argon-high', remainingPct: 80 }] }));\n");
     const q = json(node(S, { ...env, STUDIO_AGY_QUOTA_CMD: `${process.execPath.replace(/\\/g, '/')} ${fwd(qscript)}` }, ['harness/model-pools.mjs', 'status', '--json']));
-    const ok = pkg === 'node harness/model-pools.mjs' && off?.on === false && on?.on === true && /agy is enrolled/.test(on.why) && on.preview?.small?.model === 'gemini-3.8-flash-high' && on.preview?.hard?.model === 'claude-opus-5-5'
+    // owner-approved 22 Dec 2026: harness-wide default moved to Claude 5.6
+    const ok = pkg === 'node harness/model-pools.mjs' && off?.on === false && on?.on === true && /agy is enrolled/.test(on.why) && on.preview?.small?.model === 'gemini-3.8-flash-high' && on.preview?.hard?.model === 'claude-opus-5-6'
       && /What routing would pick now/.test(text.stdout) && /gemini-flash: gemini-3\.8-flash-high on agy/.test(text.stdout) && /agy's own quota/.test(text.stdout)
       && q?.state?.['gemini-flash']?.near === true && q?.state?.['gemini-argon']?.quotaPct === 20 && q?.preview?.small?.model === 'gemini-4-argon-high';
     return [ok, JSON.stringify({ pkg, off: off && { on: off.on, why: off.why }, on: on && { on: on.on, why: on.why, preview: on.preview && Object.fromEntries(Object.entries(on.preview).map(([k, v]) => [k, v.model])) }, q: q && { flash: q.state?.['gemini-flash'], argon: q.state?.['gemini-argon']?.quotaPct, small: q.preview?.small?.model, quota: q.quota } }).slice(0, 2500) + `\n${out(text).slice(0, 600)}`];
