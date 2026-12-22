@@ -27,7 +27,8 @@ export async function selftest({ dir, report, tmpRoot }) {
   const iso = (hAgo) => new Date(now - hAgo * 3600000).toISOString();
   const routingDoc = { cheapFirst: ['chore'], tiers: { cheap: 'model-c', top: 'model-b' }, models: ['model-a'] };
   const policyOf = (extra = {}) => {
-    const doc = { routing: { ...routingDoc, ...extra } };
+    // owner decision D5 (22 Dec 2026): data-driven routing is off unless the policy says so; this unit tests it switched on.
+    const doc = { routing: { ...routingDoc, dataDriven: true, ...extra } };
     return { counts: true, doc, effective: { routing: pr.routingOf(doc.routing) } };
   };
   const policy = policyOf();
