@@ -532,6 +532,35 @@ recognised; record it by hand.
 The link.xml check reads text only. Making a real IL2CPP build, and saving and loading in it, is a step on the PC. So is a
 run from a read-only install folder. Store capsule pictures are a designer's work.
 
+### The Steam preflight
+
+With `release.steam` set, the package also holds `steam/PREFLIGHT.md` and `steam/AI-DISCLOSURE.md`. The preflight is this
+studio's checklist, not Steam's rules. A row is `ok`, `todo` (only a person can do it: it never refuses a package) or `fail`.
+
+```json
+"release": { "steam": { "appId": 480, "depotId": 481,
+  "cloud": { "quotaMb": 16, "paths": ["studio-saves/*.json", "studio-saves/*.json.bak"] },
+  "achievements": ["FIRST_WIN"],
+  "gameplayCapture": { "file": "captures/play.mp4", "date": "2026-12-01" },
+  "liveAi": "Only for a game that calls a model while it runs: say what guards what it makes" } }
+```
+
+A `fail` row refuses the package once `release.steam` has `cloud`, `achievements`, `gameplayCapture` or `liveAi`. With
+`appId` and `depotId` alone the rows are only listed, except `ai-disclosure`, which always refuses.
+
+| Row | `ok` when |
+|---|---|
+| `cloud-save` | the quota is set and the paths cover what the code hands `StudioSaveFile`, backup included |
+| `save-round-trip` | a test under `Tests/` saves and loads (read as text, not run) |
+| `achievements` | each listed id is there once and the shipped code unlocks it |
+| `screenshots` | 5 or more different pictures, 16:9, 1920x1080 or larger, none of a shot with `ui: true` |
+| `gameplay-capture` | a person's recording through Steam, under 90 days old; else `todo` |
+| `store-art`, `build-review` | always `todo`: a person's work |
+| `ai-disclosure` | every made file has recorded terms, and a game that calls a model says its guardrails |
+
+`node harness/ai-disclosure.mjs` prints the text for the content survey on AI. It comes from the asset ledger and the voice
+bank, so it does not list what neither records, such as words an agent wrote into the code. Add those by hand.
+
 ## Settings and licence
 
 In `.env`:

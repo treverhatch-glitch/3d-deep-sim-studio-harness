@@ -24,6 +24,7 @@ import { craftConfig } from './unity-craft.mjs';
 import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
 import { strippingRules } from './pipelines/unity-validation/adapters/unity-release.mjs';
 import { NOTICES, pathLeaks, shippedLicences } from './release-licences.mjs';
+import { storeCheck } from './steam-preflight.mjs';
 import { loadShotList, runUnityCapture } from './unity-capture.mjs';
 import { BUILD_INFO, runUnitySmoke } from './unity-smoke.mjs';
 
@@ -121,7 +122,7 @@ export function verifyPackage(dir) {
   return { ok: !problems.length, problems };
 }
 
-function fill(stage, { root, build, cfg, look, work, deps, legal, stripping }) {
+function fill(stage, { root, project, build, cfg, look, work, deps, legal, stripping }) {
   for (const f of look.files) {
     fs.mkdirSync(path.dirname(path.join(stage, 'game', f)), { recursive: true });
     fs.copyFileSync(path.join(build, f), path.join(stage, 'game', f));
@@ -141,6 +142,8 @@ function fill(stage, { root, build, cfg, look, work, deps, legal, stripping }) {
   const { version, productName } = look.info;
   const next = writeStoreFiles(stage, { cfg, exe: look.exe, version });
   fs.writeFileSync(path.join(game, NOTICES), legal.notices(`${productName || 'This game'} ${version}`));
+  const store = cfg.steam ? storeCheck({ root, project, stage, deps }) : [];
+  if (store.length) return { problems: store };
   const added = pathLeaks(stage, listed(stage).filter((f) => !look.files.includes(f.replace(/^game\//, ''))));
   if (added.problems.length) return { problems: added.problems };
   const files = listed(stage).map((f) => ({ f, at: path.join(stage, f) }))
@@ -187,7 +190,7 @@ export function packageRelease({ root, build, project = projectDirOf(root), deps
   const work = path.join(root, '.studio', 'storefront', name);
   fs.mkdirSync(path.join(stage, 'game'), { recursive: true });
   try {
-    const r = fill(stage, { root, build, cfg, look, work, deps, legal, stripping });
+    const r = fill(stage, { root, project, build, cfg, look, work, deps, legal, stripping });
     if (r.problems.length) return no(r.problems);
     fs.renameSync(stage, dir);
     return { ok: true, dir, problems: [], next: r.next };
