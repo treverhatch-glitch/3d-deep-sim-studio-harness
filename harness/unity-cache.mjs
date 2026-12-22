@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
 import { pidAlive, selfIdentity } from './proc-identity.mjs';
 import { readJson } from './fsafe.mjs';
-import { num, readTextOrNull as read, sha256Hex, slash } from './helpers.mjs';
+import { num, readTextOrNull as read, sha256Hex, slash, isOff } from './helpers.mjs';
 
 const slug = (s) => String(s || '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'project';
 const span = (ms) => (ms < 120000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60000)} min`);
@@ -27,7 +27,7 @@ const span = (ms) => (ms < 120000 ? `${Math.round(ms / 1000)} s` : `${Math.round
 /** The cache folder, or null when STUDIO_UNITY_LIBRARY_CACHE=off. mainRoot: the main checkout (lane copies share it). */
 export function cacheRoot(mainRoot = REPO_ROOT, env = process.env) {
   const v = String(env.STUDIO_UNITY_LIBRARY_CACHE ?? '').trim();
-  if (/^(off|0|false|no)$/i.test(v)) return null;
+  if (isOff(v)) return null;
   return v ? path.resolve(mainRoot, v) : path.join(mainRoot, '.studio', 'unity-cache');
 }
 

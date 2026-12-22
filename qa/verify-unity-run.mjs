@@ -35,6 +35,10 @@ try {
   ok('the right version runs: its output, exit code and arguments come through', good.status === 0 && /hello from the editor/.test(good.stdout)
     && fs.readFileSync(path.join(P, 'opened.txt'), 'utf8') === '-batchmode -x a b', good);
   ok('a failing editor\'s exit code comes through', runEditor(P, [], { bin: same, env: { ...process.env, EXIT: '2' } }).status === 2);
+  if (process.platform !== 'win32') {
+    const killed = runEditor(P, [], { bin: editor('6000.3.26f1/k', "process.kill(process.pid, 'SIGKILL');") });
+    ok('an editor killed from outside is told as killed, not as an exit code', killed.signal === 'SIGKILL' && killed.status === null, killed);
+  }
   const m = editorMatch(P, { bin: 'unity' });
   ok('an editor whose version cannot be read is let through and that is said', m.ok && /not in its path/.test(m.note), m);
 

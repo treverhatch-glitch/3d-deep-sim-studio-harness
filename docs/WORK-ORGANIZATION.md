@@ -57,9 +57,8 @@ Read `studio/CURRENT_TASK.md`; a clear next step in `IN_PROGRESS` is yours. If i
   rescue; a branch adding nothing to main). `STUDIO_DEP_LANDED_EVIDENCE=off`: only the window's own record counts.
 - **Non-code tasks** (direction, review, docs, research, study; changes all Markdown or under `studio/`, `docs/`, `.studio/`) skip
   the game suite at `task done` (2.78.2).
-- **Relaunch** (2.78.2): a new lane copy starts from the task's remembered lane branch when it has commits the studio's branch lacks
-  (`STUDIO_LANE_START_FROM_PREV=off`: from the studio's branch). `npm run lanes -- carry` skips commits the target already has
-  (`STUDIO_CARRY_SKIP_APPLIED=off`: stop on them).
+- **Relaunch** (2.78.2): a new lane copy starts from the task's remembered lane branch when it has commits the studio's branch lacks.
+  `npm run lanes -- carry` skips commits the target already has.
 
 ## One board, many agents (crash-safe state)
 
@@ -179,7 +178,7 @@ A lane copy's work reaches the studio's branch through a train, so landing does 
   dropped one hands it back.
 - A lane conflicting with main is handed back; with earlier lanes it waits. A queued lane with uncommitted work waits; one whose claim
   moved leaves; one that gained commits after its check lands as checked and stays queued, unless they are only merges of main
-  (`onlyMainMerges`): then it closes as landed (`STUDIO_TRAIN_CLOSE_MAIN_MERGES=off` keeps it queued). A queued lane's copy is kept
+  (`onlyMainMerges`): then it closes as landed. A queued lane's copy is kept
   when its session ends; a gone copy is made again from its branch.
 - **Empty-diff lane** (2.78.1): a tier-A lane changing no file against main lands without a verify (`STUDIO_TRAIN_EMPTY_DIFF=off`: it
   rides the verify).
@@ -272,8 +271,8 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
     agent under the owner's delegation, or an outside agent or Producer/Director session with `--permission` confirms it: `npm run
     flakes -- confirm <test> --by <name>` (never a worker); then the game's runner skips it (`STUDIO_TEST_QUARANTINE`).
     `"autoQuarantine": true` (in `{ "autoQuarantine": true, "tests": [...] }` or the game's `studio.gates.json`) activates the harness's
-    entries at once. A real failure is never quarantined. A lane changing the list is tier C (`STUDIO_TRAIN_QUARANTINE_MOVE=off`: any
-    change, not only one that skips more tests, verifies again). `npm run flakes -- release <test> --by <name>` releases one.
+    entries at once. A real failure is never quarantined. A lane changing the list is tier C (only a change that
+    skips more tests keeps an earlier verify). `npm run flakes -- release <test> --by <name>` releases one.
 
 ### When main moves, and train variants
 

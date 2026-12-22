@@ -18,7 +18,7 @@ import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson, readJsonObj } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { postAsk } from './ask-post.mjs'; import { wholeGameWatch, readyBuilders } from './track-guess.mjs'; import { unansweredAsks, blockingAsksLine } from './ask-escalate.mjs';
-import { flagOf, git, gitOut, num, switchOf } from './helpers.mjs';
+import { flagOf, git, gitOut, num, switchOf, isOff } from './helpers.mjs';
 import { landings } from './landings.mjs';
 import { trialPause } from './upgrade-trial.mjs'; import { builderWindow } from './pipelines/lane-hardware/land-builder.mjs';
 import { depCleanStatus } from './dep-cleanup.mjs';
@@ -951,10 +951,9 @@ export function landedFiles(root, taskId, { max = 200 } = {}) {
  * A landed game task whose changed files (landedFiles) match an engine's twin paths gets ONE twin task for that engine
  * (role engine-porter or the config's, track engine:<name>, stacked --after the engine's open twins and the landed task).
  * Each task is looked at once (.studio/line/twins.json; the first pass only starts the record). act false: dry.
- * STUDIO_LINE_TWINS=off: nothing. { on, checked: [{ task, engine, need, added?, files?, why }], why }.
+ * { on, checked: [{ task, engine, need, added?, files?, why }], why }.
  */
 export async function twinPass({ now = Date.now(), env = process.env, act = true, deps = {} } = {}) {
-  if (/^(off|0|false|no)$/i.test(String(env.STUDIO_LINE_TWINS ?? ''))) return { on: false, checked: [], why: 'STUDIO_LINE_TWINS=off' };
   let root = deps.root || null;
   if (!root) { try { root = (await import('./worktree.mjs')).mainRoot(); } catch { return { on: false, checked: [], why: 'no studio root' }; } }
   let cfgs = [];
@@ -1117,7 +1116,7 @@ export async function enginePass({ now = Date.now(), env = process.env, dryRun =
   };
   const batchState = readJson(ENGINE_BATCH(), {}) || {};
   let batchChanged = false;
-  const autoOn = !/^(off|0|false|no)$/i.test(String(env.STUDIO_ENGINE_TRAIN_AUTO ?? ''));
+  const autoOn = !isOff(env.STUDIO_ENGINE_TRAIN_AUTO);
   const acting = !dryRun && lineMode(env) === 'on';
   const ctl = await import('./engine-train-control.mjs');
   const th = await import('./train-hold.mjs');

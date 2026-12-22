@@ -409,7 +409,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   // 2.85 (B-137): nor on the compile check, which runs no test.
   if (engine === 'unity' && (env.STUDIO_LAND_FULL === '1' || only === 'compile')) { /* no plan on a full run or a compile check */ }
   else if (engine === 'unity' && typeof cfg.editModeArgs === 'string' && cfg.editModeArgs.trim()) tuneEnv.STUDIO_UNITY_EDITMODE_ARGS = cfg.editModeArgs.trim();
-  else if (engine === 'unity' && !/^(off|0|false|no)$/i.test(String(env.STUDIO_UNITY_EDITMODE_PLAN || ''))) {
+  else if (engine === 'unity' && !isOff(env.STUDIO_UNITY_EDITMODE_PLAN)) {
     try {
       const proj = [cfg.gateWorktree ? path.resolve(REPO_ROOT, cfg.gateWorktree) : null, folder, cwd].find((d) => d && fs.existsSync(path.join(d, 'Assets')));
       if (proj) {
@@ -455,7 +455,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   }
   const measured = runNumbers(sample);
   // A run killed for memory (heavy-budget.mjs oomSignature) queues once more.
-  const oom = !/^(off|0|false|no)$/i.test(String(env.STUDIO_HEAVY_OOM_RETRY || '')) ? oomSignature(r) : '';
+  const oom = !isOff(env.STUDIO_HEAVY_OOM_RETRY) ? oomSignature(r) : '';
   if (oom) {
     log(`[unity-gate] the Unity land command died out of memory (${oom}): queued once more for the machine:heavy budget`);
     // 2.94: the train ends its check ahead first (harness/rules-ahead.mjs), so the retry has the memory.

@@ -5,7 +5,7 @@
  *   npm run engine -- targets [--json] | config-diff <task|file>   every engine target; a proposal's effect on test selection
  *   npm run engine -- merge <ID> [--continue|--abort] merge the engine's target into the task's engine worktree
  *   npm run engine -- tune <engine> [<key> <value>] --by <you> --why "…"   lane settings
- *   npm run engine -- propose godot|unity|unreal --by <producer> [--why "…"]   a "Needs you" question
+ *   npm run engine -- propose unity|godot --by <producer> [--why "…"]   a "Needs you" question
  *   npm run engine -- start godot --by <person>      |  capture [--frames 120]  (frames to engine/<game>/captures/)
  *   npm run engine -- port --from <sha> [--by <name>] pin the web rules to a commit (engine/<game>/port-src/)
  *   lane-check --task <ID> (lane-checks.mjs); runs, kill-hung --run <id> | --shard <name> --by <name> (hang.mjs); switches, playtest, test-cost (switches.mjs, playtest.mjs, rules-times.mjs); speed (unity-train.mjs)
@@ -75,7 +75,7 @@ export async function phaseOneProven() {
 
 export async function proposeEngine(engine, { by = actor(), why = '' } = {}) {
   const e = ENGINES[engine];
-  if (!e) return { ok: false, message: `Pick godot, unity or unreal (npm run engine shows the trade-offs).` };
+  if (!e?.template) return { ok: false, message: e ? `${e.label} is not supported here: there is no template and no check for it.` : 'Pick unity, or godot (frozen): npm run engine shows why.' };
   const game = activeCartridge().name;
   if (!game || isTemplateCartridge(game)) return { ok: false, message: 'There is no game yet to port (npm run new-game).' };
   if (readTrack(game)) return { ok: false, message: `${game} already has an engine track (${readTrack(game).engine}).` };
@@ -132,7 +132,7 @@ export async function queueDrift({ by = actor() } = {}) {
  */
 export async function linkEngine(engine, repo, { by = actor(), build = null, web = null, source = null } = {}) {
   const e = ENGINES[engine];
-  if (!e) return { ok: false, message: 'Pick godot, unity or unreal.' };
+  if (!e) return { ok: false, message: 'Pick unity or godot (a linked Unreal project keeps the commands it names).' };
   if (!repo) return { ok: false, message: 'Name the port\'s folder: npm run engine -- link unity <path to its repo>' };
   const game = activeGameName();
   if (!game || isTemplateCartridge(game)) return { ok: false, message: 'There is no game yet to port (npm run new-game, or adopt one with npm run onboard -- --adopt).' };

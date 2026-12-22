@@ -80,6 +80,8 @@ function newGame() {
   ok('it has a product name and id of its own', id && !/^0+$/.test(id[1]) && id[2].trim() === 'Moth Run', id);
   const metas = sh(S, process.execPath, ['harness/unity-meta.mjs', 'engine/moth-run', '--check']);
   ok('every asset has its .meta', metas.code === 0, metas.text);
+  const settings = sh(S, process.execPath, ['harness/game-config-check.mjs']);
+  ok('every setting it starts with is one the harness knows', settings.code === 0, settings.text);
   const again = sh(S, process.execPath, ['scripts/new-game.mjs', 'moth-run', '--engine', 'unity']);
   ok('a second game of that name is refused and the first is left alone', again.code === 1 && /already exists/.test(again.text) && git('status', '--porcelain') === '', again.text);
   const track = path.join(G, 'engine.json');
@@ -172,15 +174,16 @@ function ownLandScript() {
   const ask = (editor, more = {}) => {
     fs.rmSync(LOG, { force: true });
     const code = `import { unity } from './harness/pipelines/unity-validation/adapters/unity.mjs';
-      try { console.log(JSON.stringify(unity.editorValidators({ root: process.cwd(), repo: ${JSON.stringify(G)}, head: 'own', paths: ['Assets/Game/z.txt'] }, '')));
-      } catch (e) { console.log(JSON.stringify({ threw: e.message })); }`;
+      const c = { root: process.cwd(), repo: ${JSON.stringify(G)}, head: 'own', paths: ['Assets/Game/z.txt'] };
+      const applies = unity.editorApplies(c, '');
+      try { console.log(JSON.stringify(applies === true ? unity.editorValidators(c, '') : { skipped: applies })); } catch (e) { console.log(JSON.stringify({ threw: e.message })); }`;
     const r = sh(S, process.execPath, ['--input-type=module', '-e', code], { FAKE_EDITOR: JSON.stringify({ ids: IDS, ...editor }), ...more });
     const starts = fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
     try { return { ...JSON.parse(r.text.trim().split('\n').pop()), starts }; } catch { return { text: r.text, starts }; }
   };
   lane('own', note('z'));
   const here = ask({});
-  ok('with harness/land.mjs the lane check leaves the validators to the land and says so', /land\.mjs/.test(here.judgedBy) && !here.starts.length, here);
+  ok('with harness/land.mjs the lane check leaves the validators to the land and says so', /land\.mjs runs them/.test(here.skipped) && !here.starts.length, here);
   const game = JSON.parse(was);
   Object.assign(game.engines.unity, { land: 'pwsh own.ps1 {branch}', landMany: undefined });
   fs.writeFileSync(file, JSON.stringify(game));
@@ -192,7 +195,7 @@ function ownLandScript() {
   ok('and what they refuse holds the lane', /missing script/.test(bad.problems?.join()), bad);
   ok('no answer from the editor is an error, not a pass', /gave no answer|wrote no report|no validator/.test(ask({ silent: true }).threw), ask({ silent: true }));
   const none = ask({}, { STUDIO_UNITY: path.join(T, 'nothing-here') });
-  ok('no editor on this machine: said out loud, and no pass is claimed', /NOT RUN/.test(none.warnings?.join()), none);
+  ok('no editor on this machine: a skip that says so, never a pass', /NOT RUN: no Unity editor/.test(none.skipped), none);
   fs.writeFileSync(file, was);
 }
 

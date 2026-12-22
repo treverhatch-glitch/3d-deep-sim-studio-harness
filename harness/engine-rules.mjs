@@ -344,12 +344,12 @@ export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo
   const o = r && typeof r === 'object' && !Array.isArray(r) ? r : {};
   const dotnet = String(env.STUDIO_DOTNET || '').trim();
   const withSdk = (cmd) => (dotnet && /^dotnet\s/.test(cmd) ? `${/\s/.test(dotnet) ? `"${dotnet}"` : dotnet}${cmd.slice(6)}` : cmd);
-  // 2.90: a timeout the studio set (STUDIO_ENGINE_RULES_TIMEOUT_MIN, rules.timeoutMin) is used as it is; unset, the default
+  // 2.90: a timeout the studio set (rules.timeoutMin) is used as it is; unset, the default
   // (STUDIO_ENGINE_RULES_DEFAULT_MIN, 30) follows the suite (rulesTimeout).
-  const setRaw = String(env.STUDIO_ENGINE_RULES_TIMEOUT_MIN ?? '').trim() !== '' ? env.STUDIO_ENGINE_RULES_TIMEOUT_MIN : o.timeoutMin;
+  const setRaw = o.timeoutMin;
   const timeoutSet = setRaw !== undefined && setRaw !== null && String(setRaw).trim() !== '' && Number(setRaw) > 0;
   const timeoutMin = timeoutSet ? Math.max(0.05, Number(setRaw)) : Math.max(0.05, num(env.STUDIO_ENGINE_RULES_DEFAULT_MIN, 30));
-  const timeoutFrom = timeoutSet ? (String(env.STUDIO_ENGINE_RULES_TIMEOUT_MIN ?? '').trim() !== '' ? 'STUDIO_ENGINE_RULES_TIMEOUT_MIN' : `engines.${engine}.rules.timeoutMin`) : null;
+  const timeoutFrom = timeoutSet ? `engines.${engine}.rules.timeoutMin` : null;
   const inputs = relList(o.inputs);
   const vars = o.env && typeof o.env === 'object' && !Array.isArray(o.env)
     ? Object.fromEntries(Object.entries(o.env).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === 'string')) : {};

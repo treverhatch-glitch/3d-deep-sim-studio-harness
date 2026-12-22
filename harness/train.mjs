@@ -69,7 +69,7 @@ import { holdWhy } from './train-hold.mjs';
 import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
 import { shadowFlush, studioBatch, studioPick, studioTap } from './train-shadow.mjs';
 import { classMeta } from './breaker.mjs';
-import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp } from './helpers.mjs';
+import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp, isOff } from './helpers.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
@@ -946,7 +946,7 @@ function pinReport(sc, pins, { id, k, tree, cache, log }) {
   fs.mkdirSync(path.dirname(f), { recursive: true });
   try { fs.rmSync(f, { force: true }); } catch {}
   const cmd = pins.report.split('{out}').join(`"${f}"`);
-  const env = /^(off|0|false|no)$/i.test(process.env.STUDIO_GAME_GATE_CI || '') ? process.env : { ...process.env, CI: 'true' };
+  const env = isOff(process.env.STUDIO_GAME_GATE_CI) ? process.env : { ...process.env, CI: 'true' };
   const r = withGateSlot(sc.root, `train-${id}-pins`, () => spawnSync(cmd, { windowsHide: true, cwd: sc.dir, shell: true, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024, timeout: Number(process.env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000) }), { log });
   let rep = null;
   try { rep = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
@@ -1157,9 +1157,6 @@ function recheckWords(ctx, n) {
 /** STUDIO_TRAIN_LAND_PREFIX (default on): once a culprit is named, verify and land the green prefix before it. */
 export const landPrefixOn = switchOf('STUDIO_TRAIN_LAND_PREFIX');
 
-/** A lane that gained only merges of main after its check closes as landed (STUDIO_TRAIN_CLOSE_MAIN_MERGES, default on). */
-export const closeMainMergesOn = switchOf('STUDIO_TRAIN_CLOSE_MAIN_MERGES');
-
 /** A tier-A lane whose tip changes no file against main lands without a verify (STUDIO_TRAIN_EMPTY_DIFF, default on). */
 export const emptyDiffOn = switchOf('STUDIO_TRAIN_EMPTY_DIFF');
 
@@ -1249,7 +1246,7 @@ function pinPlan(ctx, { prefix, label, pinsOnly }) {
   if (!b) return { kind: 'none', why: 'the train no longer builds' };
   const cmd = pins.refresh.split('{in}').join(`"${reports[set.length].file}"`);
   const env = mergeEnv();
-  const rr = spawnSync(cmd, { windowsHide: true, cwd: sc.dir, shell: true, encoding: 'utf8', env: /^(off|0|false|no)$/i.test(process.env.STUDIO_GAME_GATE_CI || '') ? env : { ...env, CI: 'true' }, maxBuffer: 64 * 1024 * 1024, timeout: Number(process.env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000) });
+  const rr = spawnSync(cmd, { windowsHide: true, cwd: sc.dir, shell: true, encoding: 'utf8', env: isOff(process.env.STUDIO_GAME_GATE_CI) ? env : { ...env, CI: 'true' }, maxBuffer: 64 * 1024 * 1024, timeout: Number(process.env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000) });
   if (rr.status !== 0) { save(); return { kind: 'none', why: `the pins' refresh exited ${rr.status}: ${`${rr.stdout || ''}${rr.stderr || ''}`.trim().split('\n').slice(-2).join(' ').slice(0, 200)}` }; }
   git(sc.dir, 'add', '-A');
   if (!out(git(sc.dir, 'diff', '--cached', '--name-only'))) { save(); return { kind: 'none', why: 'the pins\' refresh changed no file' }; }
@@ -1885,7 +1882,7 @@ function buildInOrder(sc, tip, set, opts, dep) {
  */
 export function relatedFirstOn(gates = [], env = process.env) {
   const v = String(env.STUDIO_TRAIN_RELATED_FIRST || '');
-  if (/^(off|0|false|no)$/i.test(v)) return false;
+  if (isOff(v)) return false;
   if (/^(on|1|true|yes)$/i.test(v)) return true;
   return gates.some((g) => typeof g.related === 'string' && g.related.includes('{files}'));
 }
@@ -2058,7 +2055,7 @@ async function chainTailCheck({ root, id, tip, set, settings, depInfo, log, res,
       if (settings.pins && rep && !rep.error && moved.length && failing.tests.length && failing.tests.every((t) => isPinTest(t, settings.pins.tests)) && moved.every((m) => m.declaredBy.length && !m.invariant)) {
         const cmd = settings.pins.refresh.split('{in}').join(`"${rep.file}"`);
         const env = mergeEnv();
-        const rr = spawnSync(cmd, { windowsHide: true, cwd: sc2.dir, shell: true, encoding: 'utf8', env: /^(off|0|false|no)$/i.test(process.env.STUDIO_GAME_GATE_CI || '') ? env : { ...env, CI: 'true' }, maxBuffer: 64 * 1024 * 1024, timeout: Number(process.env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000) });
+        const rr = spawnSync(cmd, { windowsHide: true, cwd: sc2.dir, shell: true, encoding: 'utf8', env: isOff(process.env.STUDIO_GAME_GATE_CI) ? env : { ...env, CI: 'true' }, maxBuffer: 64 * 1024 * 1024, timeout: Number(process.env.STUDIO_GAME_GATE_TIMEOUT_MS || 600000) });
         if (rr.status === 0) {
           const again = tailRun(sc2, { id, n: `${n}-refreshed`, focus: fx.focus, changed, log });
           if (again.ok) {
@@ -2307,7 +2304,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     if (lane.branch && now.branch && now.branch !== lane.branch) { drop(lane, `its copy is on ${now.branch} now, not ${lane.branch}; queue it again`, { handBack: false }); continue; }
     // A lane carrying another open task's commits (Studio-Task trailers) is refused before anything
     // is spent on it, naming them (harness/train-lanes.mjs mixedLane). Not counted toward the hand-back cap.
-    if (!/^(off|0|false|no)$/i.test(process.env.STUDIO_TRAIN_MIXED || '')) {
+    if (!isOff(process.env.STUDIO_TRAIN_MIXED)) {
       const dc = depContext(root, deps);
       const openNow = dc.states?.open;
       const allowed = mayCarry(root, lane.task, dc.map);
@@ -2795,10 +2792,8 @@ export function recheckPaths(file = path.join(path.dirname(fileURLToPath(import.
 /**
  * Did studio/quarantine.json change only by skipping MORE tests? A quarantine that only grows can't make a verified
  * tree wrong; a release (or a status back to "proposed") lets an unverified test run, so that verifies again.
- * STUDIO_TRAIN_QUARANTINE_MOVE=off: every change verifies again.
  */
-export function quarantineOnlyGrows(root, tip, now, rel = 'studio/quarantine.json', env = process.env) {
-  if (/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_QUARANTINE_MOVE ?? '').trim())) return false;
+export function quarantineOnlyGrows(root, tip, now, rel = 'studio/quarantine.json') {
   const active = (rev) => {
     const r = git(root, 'show', `${rev}:${rel}`);
     if (r.status !== 0) return new Set();
@@ -3081,8 +3076,8 @@ function landTrain(root, sc, main, tip, { built: verified, v }, { id, by, deps, 
         forgetLanded(lane.task, lane.branch, root);
         emitEvent({ type: 'lane.merged', agent: lane.agent, task: lane.task, msg: `${lane.task}: ${lane.branch || lane.head.slice(0, 8)} added to ${main} by train ${id}` });
         // The commits it gained are only merges of main that bring nothing beyond main: what was
-        // checked is all its work, so the task closes as landed (STUDIO_TRAIN_CLOSE_MAIN_MERGES=off: stays open).
-        const mm = now.head && now.head !== lane.head && closeMainMergesOn() ? onlyMainMerges(root, { main: `refs/heads/${main}`, checked: lane.head, head: now.head }) : null;
+        // checked is all its work, so the task closes as landed.
+        const mm = now.head && now.head !== lane.head ? onlyMainMerges(root, { main: `refs/heads/${main}`, checked: lane.head, head: now.head }) : null;
         if (mm?.ok) {
           log(`[train] ${id}: ${lane.task}'s copy gained commits after its check, but ${mm.why}: it closes as landed`);
           ev('main_merges_only', id, `${lane.task}'s copy gained ${mm.commits.length} commit(s) after its check, only merges of ${main} that bring nothing beyond it: what was checked landed, and the task closes as landed`, { task: lane.task, agent: by, to: lane.agent, status: 'ok', meta: { checked: lane.head, head: now.head, commits: mm.commits } });
@@ -3218,7 +3213,7 @@ async function nextBody({ root, log, deps, id, by, after, a0, lock, life }) {
       else {
         row.head = now.head;
         row.branch = now.branch || l.branch;
-        if (!/^(off|0|false|no)$/i.test(process.env.STUDIO_TRAIN_MIXED || '')) {
+        if (!isOff(process.env.STUDIO_TRAIN_MIXED)) {
           const dc = depContext(root, deps);
           const allowed = mayCarry(root, l.task, dc.map);
           const m = mixedLane(root, { task: l.task, tip: tip0, head: now.head, open: (t) => (dc.states?.open ? dc.states.open.has(t) : true) && !allowed.has(t) });

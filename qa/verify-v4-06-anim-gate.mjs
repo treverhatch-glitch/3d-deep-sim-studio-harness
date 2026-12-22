@@ -13,6 +13,7 @@ import { loadFragments, validateConfig } from '../harness/config-registry.mjs';
 import { unityStaticStage } from '../harness/unity-craft.mjs';
 import { declaredValidators } from '../harness/unity-validator-batch.mjs';
 import { animRules } from '../harness/pipelines/unity-validation/adapters/unity-anim.mjs';
+import { writeMissingMetas } from '../harness/unity-meta.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TPL = path.join(ROOT, 'engine', '_unity');
@@ -169,6 +170,7 @@ function lane() {
   };
   const put = (files) => {
     for (const [f, x] of Object.entries(files)) if (x === null) fs.rmSync(path.join(repo, f)); else write(path.join(repo, f), x);
+    writeMissingMetas(repo); // as an editor does
     git('add', '-A'); git('commit', '-qm', 'work');
     return git('rev-parse', 'HEAD');
   };
@@ -213,9 +215,9 @@ async function whole() {
   const told = validateConfig({ animation: { sampleRate: 0, combatTags: 'x', other: 1 } }, fragments).filter((p) => p.startsWith('[level]'));
   ok('V406-21: the settings are checked', told.length === 3 && !validateConfig({ animation: { sampleRate: 12, combatTags: ['Enemy'], codePlayed: [] } }, fragments).some((p) => p.startsWith('[level]')), told);
   const cs = read(path.join(TPL, 'Assets/Editor/Validators/StudioAnimationValidator.cs'));
-  ok('V406-22-structure: StudioAnimationValidator is found by the validator batch, names no type of the animation module, and has no .meta (text only: not compiled)', declaredValidators(TPL).includes('animation')
+  ok('V406-22-structure: StudioAnimationValidator is found by the validator batch, names no type of the animation module, and has its .meta (as text)', declaredValidators(TPL).includes('animation')
     && /sealed class StudioAnimationValidator : IStudioValidator/.test(cs) && !/UnityEditor\.Animations|\bAnimatorController\s+\w+\s*=|GetComponent<Animator>/.test(cs) && cs.startsWith('#if UNITY_EDITOR')
-    && (cs.match(/\{/g) || []).length === (cs.match(/\}/g) || []).length && !fs.existsSync(path.join(TPL, 'Assets/Editor/Validators/StudioAnimationValidator.cs.meta')));
+    && (cs.match(/\{/g) || []).length === (cs.match(/\}/g) || []).length && fs.existsSync(path.join(TPL, 'Assets/Editor/Validators/StudioAnimationValidator.cs.meta')));
 }
 
 try {

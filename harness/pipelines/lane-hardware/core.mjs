@@ -106,5 +106,5 @@ export function admissionDecision({ kind, root = REPO_ROOT, env = process.env, n
   const area = no ? no.data.area || (no.stage === 'budget' ? 'budget' : no.stage) : null;
   return { ok: !no, reason: no ? no.data.reason || no.stage : '', why: no?.why || '', stage: no?.stage || null, area,
     line: no ? no.why : budget.line || '', alone: Boolean(budget.alone), freeRamGb: fin(ram.freeRamGb), freeDiskGb: fin(disk.freeDiskGb),
-    record: r.file };
+    record: r.file, stages: r.stages.map(({ id, status, why = '' }) => ({ id, status, why })) };
 }

@@ -46,8 +46,8 @@ export const tempPath = (file) => path.join(path.dirname(file), `.${path.basenam
 export const isTempName = (name) => /^\..+\.\d+-[0-9a-z]+-[0-9a-z]+\.tmp$/.test(name);
 
 // fsync is cheap on Linux and macOS; on Windows FlushFileBuffers costs tens of ms, and the danger here is a killed
-// process (which fsync doesn't help with), not a power cut. STUDIO_FSYNC=on|off overrides.
-const fsyncOn = () => (process.env.STUDIO_FSYNC ? !/^(off|0|false|no)$/i.test(process.env.STUDIO_FSYNC) : process.platform !== 'win32');
+// process (which fsync doesn't help with), not a power cut, so Windows skips it.
+const fsyncOn = () => process.platform !== 'win32';
 
 function writeAll(fd, text) {
   const buf = Buffer.isBuffer(text) ? text : Buffer.from(String(text), 'utf8');

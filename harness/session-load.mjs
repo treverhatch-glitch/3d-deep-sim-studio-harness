@@ -139,11 +139,13 @@ function plan({ root, stateDir, role, env }) {
  * "userSettings" is false, or after two leaking starts unless it is true. Never --disable-slash-commands (it would
  * drop the project's skills too). Account skills are hidden by their full name: the documentation does not promise it.
  */
-export function roleSettingsArgs({ root = REPO_ROOT, stateDir = STUDIO_STATE_DIR, role = null, env = process.env } = {}) {
+export function roleSettingsArgs({ root = REPO_ROOT, stateDir = STUDIO_STATE_DIR, role = null, env = process.env, bundled = [] } = {}) {
   const p = plan({ root, stateDir, role, env });
   const doc = {
     enabledPlugins: Object.fromEntries(p.disable.map((id) => [id, false])),
-    skillOverrides: Object.fromEntries(p.hide.map((s) => [s, 'off'])),
+    // bundled: the program's own skills the crew has no use for (session-tools.mjs); a project's skill of that name stays on.
+    skillOverrides: Object.fromEntries([...p.hide, ...bundled.filter((s) => !p.projectSkills.has(s) && !allows(p.cfg.skills, s))]
+      .map((s) => [s, 'off'])),
   };
   const file = path.join(stateDir, 'settings', `${roleKey(role).replace(/[^\w.-]/g, '_')}.json`);
   try { writeJson(file, doc); } catch { return []; }

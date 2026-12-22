@@ -64,7 +64,7 @@ Every craft pipeline has one shape: maker -> normaliser -> gate (code, no model)
   concept design. A stand-in provider runs until a model is named; paid pictures count in `maxPerDay` and Vertex spend.
   The second look gives numbers always, and a judge that is off until configured and never approves.
 - **Settings taken out.** 93 settings that nothing set are gone (796 names to 703). Each default stays. The list is in
-  docs/RELEASE-3.6.0.md.
+  the release notes of 3.6.0, in git.
 - **Faults fixed:** P-493 to P-497.
 
 ## [3.5.1] — 2026-12-09
@@ -203,7 +203,7 @@ exceptions below.
 - **From the throughput audit of 4 December.** A studio's overseer asked for 17 changes to make engine trains faster
   and keep the disk from filling. Each was checked against that studio's log before anything was built; six things
   came out of it, one of them a pass that had never run, and the
-  larger costs turned out to be settings and the machine (docs/RELEASE-3.4.0.md, "The throughput audit").
+  larger costs turned out to be settings and the machine (the release notes of 3.4.0, in git, "The throughput audit").
   - **The parts of a split rules check start longest first** (by each part's usual time; a part with none on record
     first). Same commands, same number at once. Replayed on 38 full checks: 7.4 minutes less per check (median),
     14 to 15 on 69-part checks.
@@ -262,7 +262,7 @@ exceptions below.
     sessions it blocked 18 that went on to work); a check before launch (the launcher has asked `startRefusal` since
     2.84); a block on `--force` closes (a reason and the owner's approval are already required); an automatic retry
     of machine failures (labels first).
-- Checks: units `340a` to `340h`, `340j` to `340y`, `340r2`, `340s2`, `340t2`, `340u2`, `340v2`. Problems: P-443 to P-479. Details: docs/RELEASE-3.4.0.md.
+- Checks: units `340a` to `340h`, `340j` to `340y`, `340r2`, `340s2`, `340t2`, `340u2`, `340v2`. Problems: P-443 to P-479. Details: the release notes of 3.4.0, in git.
 
 ## [3.3.1] — 2026-12-01
 The first day of a real studio on 3.3.0: seven hours, six engine trains, nothing landed. Two of the causes were faults
@@ -290,7 +290,7 @@ in 3.3.0 itself. Every fix here was first reproduced in a stand-in.
 ## [3.3.0] — 2026-12-01
 A red on a lane's own tests ends in minutes. The overseer's twelve requests after fourteen hours on 3.2 (five engine
 trains, one landed), each checked against the studio's own event log first, and the measures the baseline of the
-overhaul plan lacked. Details: docs/RELEASE-3.3.0.md.
+overhaul plan lacked. Details: the release notes of 3.3.0, in git.
 - **A red whose failing tests all belong to lanes of the batch holds those lanes and lands the rest in the same
   train** (`engines.<x>.ownTestsRed`, default `"hold"`): no retry, no hunt; the held lane lands alone next time and a
   new head lifts the hold. One `red` event names the tests and their owners. When ownership is not unique the overseer

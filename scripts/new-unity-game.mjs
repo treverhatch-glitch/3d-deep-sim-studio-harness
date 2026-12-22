@@ -56,6 +56,10 @@ function ownIdentity(dir, name) {
     .replace(/^( {2}productName: ).*$/m, `$1${title}`));
 }
 
+/** The tool servers a Unity crew uses: Blender for the makers of models, none for anybody else (each one is a program to start). */
+const SERVERS = Object.freeze({ '*': { mcp: [] },
+  ...Object.fromEntries(['asset-3d', 'artist', 'art'].map((r) => [r, { mcp: ['blender-orchestrator'] }])) });
+
 /** The project's own repository, with the scaffold as its first commit on the branch lands go to. */
 function ownRepository(dir) {
   const steps = [['init', '-q', '-b', TARGET], ['add', '-A'], [...WHO, 'commit', '-q', '--no-gpg-sign', '-m', 'The new project']];
@@ -102,6 +106,8 @@ export async function newUnityGame({ root, name, keepActive = false, env = proce
     ownIdentity(dir, name);
     writeMissingMetas(dir);
     json(path.join(own, 'studio.gates.json'), ruleGates(name));
+    const servers = path.join(root, 'studio', 'mcp-roles.json');
+    if (!fs.existsSync(servers)) json(servers, SERVERS);
     if (onPath(env.STUDIO_DOTNET || 'dotnet')) {
       const r = simGate('golden', dir, { env });
       if (!r.ok) throw new Error(`the new game's sim does not play as recorded: ${r.problems[0]}`);

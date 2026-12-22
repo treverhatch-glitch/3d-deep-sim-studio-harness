@@ -40,8 +40,8 @@ web build but an engine web export, the export plays instead of "Nothing to play
 ## Watchdog (G1)
 Off by default. `npm run watchdog -- on --by <you>` (or the switch in Your call) for runs nobody watches. Each watch
 pass then hands off a session whose refresh check went unanswered for 15 min, parks a task handed back 3 times in
-2 h, and stops the studio when no task finished in 2 h while sessions ran. `STUDIO_WATCHDOG_CHECK_MIN`,
-`STUDIO_WATCHDOG_HANDBACKS`, `STUDIO_WATCHDOG_IDLE_HOURS` change them. Everything it does is an event by "watchdog".
+2 h, and stops the studio when no task finished in 2 h while sessions ran.
+`STUDIO_WATCHDOG_IDLE_HOURS` changes the last of these. Everything it does is an event by "watchdog".
 
 ## HUD noise (J13) and optional plugins
 - Serena starts with `--open-web-dashboard false`, so its dashboard never opens a browser tab (it still runs on localhost:24282).

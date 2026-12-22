@@ -261,7 +261,7 @@ export function build(dir, target = 'windows', { out = null, release = false, en
 
 /** The editor-free steps: studio/game.json engines.unity "codeOnly" (a command or list; {folder} is the project; [] or false: none), else `dotnet test tools/SimTests`. [{ kind: 'command', cmd } | { kind: 'dotnet' }]. */
 export function codeOnlySteps(dir, { root = REPO_ROOT, env = process.env } = {}) {
-  if (/^(off|0|false|no)$/i.test(String(env.STUDIO_UNITY_CODE_ONLY || ''))) return [];
+  if (isOff(env.STUDIO_UNITY_CODE_ONLY)) return [];
   let cfg = {};
   cfg = readJson(path.join(root, 'studio', 'game.json'))?.engines?.unity || {};
   const c = cfg.codeOnly;

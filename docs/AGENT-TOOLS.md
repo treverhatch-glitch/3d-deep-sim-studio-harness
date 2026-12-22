@@ -270,6 +270,9 @@ plan: `STUDIO_API_POOL=<names>` with their key mappings, `STUDIO_BUILDER_ORDER=a
 `STUDIO_ENGINE_PORTER_TOOL=agy` and `npm run budget -- order agy,claude`. A free pool name starts first (on claude: an API key does not pay for agy),
 then agy, and claude (the plan) once agy is out of quota. `npm run agent -- smoke --role engine-porter` proves each step.
 
+`STUDIO_SHARED_PROFILES` (a comma-separated list) names the profiles that several sessions share: a Producer, Director or
+planner never starts on one of them (`harness/profile-guard.mjs`).
+
 ## Vertex AI as a builder (`--tool vertex`, 2.79.1)
 
 Vertex carries builder work on the owner's Google Cloud credit. In `.env`: `VERTEX_API_KEY=<the key>` (works on
@@ -408,6 +411,17 @@ Claude Code reads three agent definitions from `.claude/agents/`, so a session c
 **scout** (Haiku, read-only: Read, Grep, Glob, Bash; finds code and answers with `path:line` references, never edits), **fixer**
 (Sonnet: a change someone already designed, with its tests and their PASS/FAIL lines) and **architect** (Opus: new subsystems,
 cross-cutting changes, permission rules and other work that needs judgement; hands mechanical follow-ups to the fixer).
+
+## What a crew session loads (`harness/session-tools.mjs`)
+
+Every tool, skill and server that loads is sent again with each step of a session. A crew session of the `claude` program
+starts with the tools its role uses: files, search and the shell for everybody, the web for the roles that look things up,
+no planner, no helpers of its own. The program's bundled skills are off; the project's stay on. Measured on Claude Code
+2.1.354, the fixed part of a request falls from about 50,000 characters to 24,000 (`qa/verify-session-tools.mjs` measures it
+again with the program that is installed, against a local stand-in for the model service).
+
+`studio/mcp-roles.json` gives a role more: `{ "builder": { "tools": ["Agent"], "skills": ["code-review"], "mcp": ["docs"] } }`,
+`"*"` for every role. A program too old to know `--tools` is started as before. `STUDIO_AGENT_CLEAN=off` loads everything.
 
 ## Best practices for a run
 

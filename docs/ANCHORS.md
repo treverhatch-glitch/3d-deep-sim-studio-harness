@@ -47,8 +47,7 @@ node harness/said-vs-did.mjs <ID> --claim "…" --note "…"      # the same jud
   `node harness/anchors.mjs list|show|validate|check`, `node scripts/check-docs.mjs`, `check-sim-purity`,
   `check-function-size`) and the claimed line must appear in the last lines it prints. A command outside the allowlist,
   or one that would write (`--update`, `--write`, `--fix`, `--prune…`, `--init…`), is reported as unverifiable, never
-  as green. `STUDIO_CLAIM_TIMEOUT_S` (900) bounds a re-run; `STUDIO_CLAIMS=off` skips the re-run (claims then count
-  for nothing).
+  as green. `STUDIO_CLAIM_TIMEOUT_S` (900) bounds a re-run.
 - With a claim, the file paths the `--note` names must be in the task's diff (commits tagged `Studio-Task: <ID>`, the
   lane's commits, uncommitted edits).
 - A mismatch emits `review.verdict` `{verdict: 'claim-mismatch', mismatches, results}` and `task done` refuses with the

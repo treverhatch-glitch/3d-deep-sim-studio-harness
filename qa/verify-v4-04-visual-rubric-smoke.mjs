@@ -182,13 +182,13 @@ async function player() {
 
 async function text() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  await check('CS-1', 'the editor scripts write the build info the smoke reads and refuse a release build with the cheat define (as text: NOT compiled)', async () => {
+  await check('CS-1', 'the editor scripts write the build info the smoke reads and refuse a release build with the cheat define, and ship with their .meta (as text)', async () => {
     const { BUILD_INFO } = await imp('unity-smoke.mjs');
     const dir = 'engine/_unity/Assets/Editor';
     const [info, guard] = [read(`${dir}/StudioSmokeBuildInfo.cs`), read(`${dir}/StudioSmokeReleaseGuard.cs`)];
     return [info.includes(`"${BUILD_INFO}"`) && /public bool development;/.test(info) && /IPostprocessBuildWithReport/.test(info)
       && /IPreprocessBuildWithReport/.test(guard) && /throw new BuildFailedException/.test(guard) && /BuildOptions\.Development\) != 0\) return;/.test(guard)
-      && !/STUDIO_\w+/.test(guard) && !fs.readdirSync(path.join(ROOT, dir)).some((f) => /^StudioSmoke.*\.meta$/.test(f)), 'see the two files'];
+      && !/STUDIO_\w+/.test(guard) && fs.readdirSync(path.join(ROOT, dir)).filter((f) => /^StudioSmoke.*\.cs\.meta$/.test(f)).length === 2, 'see the two files'];
   });
   await check('CS-2', 'the smoke script sends only commands of the bridge\'s wire, and the template knows both flags', async () => {
     const { DEV_DOORS, smokeConfig, smokeScript } = await imp('unity-smoke.mjs');

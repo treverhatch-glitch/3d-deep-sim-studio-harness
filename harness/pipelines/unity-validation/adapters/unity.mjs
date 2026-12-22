@@ -161,23 +161,31 @@ function textAssets(c, project) {
   return { problems: r.problems, warnings: (r.skipped || []).map((x) => `not linted: ${x}`) };
 }
 
+const folderOf = (c, project) => path.join(git(c.repo, ['rev-parse', '--show-toplevel']).trim(), project);
+const commitOf = (c, ref) => git(c.repo, ['rev-parse', `${ref}^{commit}`]).trim();
+
 /**
- * The C# validators, on the lane's own work and never on other files. A studio that lands with harness/land.mjs has them run
- * there, on the merged commit. For a land script of the game's own they run here: in a checkout that is at the lane's
- * commit, else on the lane merged onto the target in the land's worktree (validateMerged).
+ * Do the C# validators run in this lane check? true, or why not: then the stage is a skip with that reason in the record,
+ * never a pass. A studio that lands with harness/land.mjs has them run there, on the merged commit.
+ */
+function editorApplies(c, project) {
+  const cfg = readJson(path.join(c.root, 'studio', 'game.json'), {})?.engines?.unity || {};
+  if (landsHere(cfg)) return 'harness/land.mjs runs them, on the merged commit';
+  if (commitOf(c, 'HEAD') === commitOf(c, c.head)) return true;
+  if (!declaredValidators(folderOf(c, project)).length) return 'the project has no C# validator (engine/_unity/Assets/Editor/Validators)';
+  return fs.existsSync(unityBin()) || onPath(unityBin()) || 'NOT RUN: no Unity editor here (STUDIO_UNITY)';
+}
+
+/**
+ * The C# validators, on the lane's own work and never on other files: in a checkout that is at the lane's commit, else on
+ * the lane merged onto the target in the land's worktree (validateMerged). An editor that gives no answer is an error.
  */
 function editorValidators(c, project) {
-  const cfg = readJson(path.join(c.root, 'studio', 'game.json'), {})?.engines?.unity || {};
-  if (landsHere(cfg)) return { problems: [], warnings: [], judgedBy: 'harness/land.mjs, on the merged commit' };
-  const dir = path.join(git(c.repo, ['rev-parse', '--show-toplevel']).trim(), project);
-  const head = git(c.repo, ['rev-parse', `${c.head}^{commit}`]).trim();
-  const there = git(c.repo, ['rev-parse', 'HEAD']).trim() === head;
-  if (!there && !declaredValidators(dir).length) return { problems: [],
-    warnings: ['the project has no C# validator to run (engine/_unity/Assets/Editor/Validators)'] };
-  if (!there && !fs.existsSync(unityBin()) && !onPath(unityBin())) return { problems: [],
-    warnings: ['editor validators NOT RUN: no Unity editor here (STUDIO_UNITY)'] };
-  const r = there ? runValidatorBatchSync({ dir, root: c.root }) : validateMerged({ root: c.root, commits: [head] });
-  if (!r.ran && ['conflict', 'refused'].includes(r.kind)) return { problems: [], warnings: [`editor validators NOT RUN: ${r.why}`] };
+  const head = commitOf(c, c.head);
+  const r = commitOf(c, 'HEAD') === head ? runValidatorBatchSync({ dir: folderOf(c, project), root: c.root })
+    : validateMerged({ root: c.root, commits: [head] });
+  // A lane that conflicts with the target is the merge's to refuse, by name, right after these checks.
+  if (!r.ran && r.kind === 'conflict') return { problems: [], warnings: [`editor validators NOT RUN: ${r.why}`] };
   if (!r.ran) throw new Error(`editor validators: ${r.why}`);
   const changed = c.paths.filter((x) => x.startsWith(project)).map((x) => x.slice(project.length));
   const older = (id, x) => WHOLE_PROJECT.has(id) && !changed.some((rel) => names(x, rel));
@@ -194,4 +202,4 @@ function cleanup({ scratch }) {
 
 export const unity = Object.freeze({ projectsOf, staticStage, csharpText, systemLanes, artCatalog, sounds,
   playStatics, textAssets,
-  saves, l10n, releaseText, packages, editorValidators, cleanup });
+  saves, l10n, releaseText, packages, editorApplies, editorValidators, cleanup });

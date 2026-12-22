@@ -7,7 +7,7 @@
  *   thin    a bible missing a core loop, feel, progression or late game gets a Director task to write it
  *   brief   from the reference game's mechanics, marked "Status: ASSUMPTION (dev to approve)"; no waiting
  *   ladder  a ladder's last milestone half met (or none open): the Director gets a task to propose the next one
- * Tasks go through fileTask (deduplicated). STUDIO_DEV_CYCLE=off turns it off. A cycle wakes a role only when the board
+ * Tasks go through fileTask (deduplicated). A cycle wakes a role only when the board
  * changed since its last cycle session (harness/wake-gate.mjs, STUDIO_CYCLE_QUIET_MAX_H).
  *   node harness/dev-cycle.mjs [--force] [--json]
  */
@@ -65,7 +65,6 @@ export async function ladderEnds() {
 }
 
 export async function cyclePass({ now = Date.now(), force = false, events = readRecentEvents(5000), wake = true, wakeFn = null } = {}) {
-  if (/^off$/i.test(process.env.STUDIO_DEV_CYCLE || '')) return { ran: false, why: 'STUDIO_DEV_CYCLE=off' };
   const st = read(FILE(), {});
   const last = st.last || 0;
   const every = Number(process.env.STUDIO_DEV_CYCLE_MIN ?? 45) * 60000;

@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 2.30g: a session the launcher started already has its task in the kickoff. Anything this hook prints is
 // added to the context before that kickoff, so changing text here (the current task, the queue) broke the
 // prompt cache on every launch. Launched sessions get one fixed line; the checks still run, silently.
-const LAUNCHED = Boolean(process.env.STUDIO_ROLE && process.env.STUDIO_LOCK_OWNER) && process.env.STUDIO_SESSION_START_QUIET !== 'off';
+const LAUNCHED = Boolean(process.env.STUDIO_ROLE && process.env.STUDIO_LOCK_OWNER);
 const run = (...args) => spawnSync(process.execPath, args, { windowsHide: true, cwd: ROOT, stdio: LAUNCHED ? 'ignore' : 'inherit' }).status ?? 1;
 if (LAUNCHED) {
   console.log('Session start: launched by the studio; your kickoff has your task.');

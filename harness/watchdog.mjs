@@ -4,8 +4,8 @@
  * costs no tokens. Every action is an event with "watchdog" as the agent.
  *   npm run watchdog -- on --by <dev> | off --by <dev> | status      (or the switch in the War Room's Ops view)
  * While on, every watch pass also:
- *   1. answers a refresh check nobody answered in STUDIO_WATCHDOG_CHECK_MIN (15) minutes: hand off;
- *   2. parks a task handed back STUDIO_WATCHDOG_HANDBACKS (3) times in 2 hours, with the reason;
+ *   1. answers a refresh check nobody answered in 15 minutes: hand off;
+ *   2. parks a task handed back 3 times in 2 hours, with the reason;
  *   3. stops the studio if no task finished (done, landed or queued for a train) in STUDIO_WATCHDOG_IDLE_HOURS (2) while
  *      task sessions ran (0: off);
  *   4. raises drift Checks (harness/stall.mjs driftCheck; `npm run watchdog -- drift` lists them), stopping nothing;
@@ -29,7 +29,7 @@ export function readWatchdog() {
 }
 export function watchdogLimits(env = process.env) {
   const n = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== '' ? Number(v) : d);
-  return { checkMin: n(env.STUDIO_WATCHDOG_CHECK_MIN, 15), handBacks: n(env.STUDIO_WATCHDOG_HANDBACKS, 3), idleHours: n(env.STUDIO_WATCHDOG_IDLE_HOURS, 2) };
+  return { checkMin: 15, handBacks: 3, idleHours: n(env.STUDIO_WATCHDOG_IDLE_HOURS, 2) };
 }
 export function setWatchdog(on, by) {
   if (!by) return { ok: false, message: 'Say who: --by <name>.' };

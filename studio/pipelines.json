@@ -293,16 +293,11 @@
     }
    ],
    "adapters": [],
-   "merged": [
+   "merged": [],
+   "shims": [],
+   "retired": [
     "harness/audio-done.mjs"
    ],
-   "shims": [
-    {
-     "path": "harness/audio-done.mjs",
-     "forwardsTo": "harness/pipelines/audio/core.mjs"
-    }
-   ],
-   "retired": [],
    "operator": [
     {
      "module": "harness/audio.mjs",

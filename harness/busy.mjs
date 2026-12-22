@@ -21,7 +21,7 @@ import { LIMIT_STOP } from './budget.mjs';
 import { claim as claimLock, status as lockStatus } from './lock.mjs';
 import { selfIdentity, liveAs, recordAlive } from './proc-identity.mjs';
 import { harnessCaused, handBackKind } from './handback-kind.mjs';
-import { git, gitInDirOf, fileSafe } from './helpers.mjs';
+import { git, gitInDirOf, fileSafe, isOff } from './helpers.mjs';
 import { readJson as read, sleepMs as sleep } from './fsafe.mjs';
 
 // 2.79 (b): a record that carries the writer's start identity is judged by it (proc-identity.mjs liveAs): a reused pid is not alive.
@@ -116,7 +116,7 @@ function laneChangedAt(dir) {
  */
 export function deadClaimOwner(owner, { dir = null, now = Date.now(), env = process.env } = {}) {
   const raw = String(env.STUDIO_DEAD_CLAIM_MIN ?? '').trim();
-  const min = /^(off|0|false|no)$/i.test(raw) ? 0 : (Number.isFinite(Number(raw)) && raw !== '' ? Math.max(0, Number(raw)) : 30);
+  const min = isOff(raw) ? 0 : (Number.isFinite(Number(raw)) && raw !== '' ? Math.max(0, Number(raw)) : 30);
   if (!(min > 0) || !owner) return null;
   const rec = read(path.join(dir || STUDIO_STATE_DIR, 'agents', `${owner}.json`), null);
   if (!rec || rec.agent !== owner) return null;

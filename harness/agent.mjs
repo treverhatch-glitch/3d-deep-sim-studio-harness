@@ -30,7 +30,7 @@ import { sessionReasoningOnly, rerouteFor } from './reasoning-only.mjs';
 import { kickoffParts } from './kickoff.mjs';
 import { sweepThreads } from './threads.mjs';
 import { layoutPrompt, recordPrefix, cacheStats, firstCall, sessionMetaProblems, LONG_CACHE_ROLES, volatileLeaks, clockLine } from './prompt-layout.mjs';
-import { roleSettingsArgs, sessionLoad } from './session-load.mjs';
+import { roleSettingsArgs, sessionLoad } from './session-load.mjs'; import { BUNDLED_SKILLS, leanArgs } from './session-tools.mjs';
 import { parseNextQueue, pauseTask, readStop, nextFor } from './task.mjs';
 import { recordDenials } from './denials.mjs';
 import { taskType } from './done-check.mjs';
@@ -83,7 +83,7 @@ import { vertexModel, vertexConfigured, ensureProxy, proxyBase, sessionKey, sess
 import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
 import { spinRefusal } from './winddown.mjs';
-import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex, sessionSchemaOn, failureClassOn } from './helpers.mjs';
+import { flagOf, jsonFileOf, roleKey, fileSafe, isoDay, sha1Hex, sessionSchemaOn, failureClassOn, isOff } from './helpers.mjs';
 import { startGate } from './start-gate.mjs';
 import { poolNames } from './api-pool.mjs';
 import { CAUSE_HINT, classMeta } from './breaker.mjs';
@@ -294,9 +294,9 @@ export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], a
       const allowed = allowedToolsList({ engineDir, role }); // an engine pass may git add / commit in its own worktree; 2.99 (D): role-limited studio entries
       const denied = deniedToolsList({ engineDir });
       const ceiling = sessionLimits().ceilingTurns;
-      // 3.40 (r2) K4: STUDIO_AGENT_CLEAN: only the project's MCP servers. 3.70 (b): --settings, no user plugin (session-load.mjs).
-      const mcp = agentClean() ? ['--strict-mcp-config', '--mcp-config', cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file] : [];
-      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []), ...mcp, ...roleSettingsArgs({ role })], stdin: prompt };
+      const lean = agentClean() ? leanArgs({ role }) : []; // only the role's tools, the project's servers, no user plugin
+      const mcp = agentClean() ? ['--strict-mcp-config', '--mcp-config', cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file, ...lean] : [];
+      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []), ...mcp, ...roleSettingsArgs({ role, bundled: lean.length ? BUNDLED_SKILLS : [] })], stdin: prompt };
     }
     case 'codex': {
       // In a frozen test clone, Codex's sandbox can't write .git or bind 127.0.0.1 on macOS; the clone itself is the boundary.
@@ -785,7 +785,7 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   // usage is watched outside the harness, so never skip a tool. Marked before the hand-back so the note can say until when.
   let limitMark = null;
   const quota = (other ? found : t)?.kind === 'quota' ? (other ? found : t) : null;
-  if (quota && !/^(off|0|false|no)$/i.test(process.env.STUDIO_QUOTA_SKIP || '')) {
+  if (quota && !isOff(process.env.STUDIO_QUOTA_SKIP)) {
     const order = (() => { try { return readBudget().order || []; } catch { return []; } })();
     // A custom command's limit is saved per program (custom:<program>), the key the launch check (budgetStopFor) matches.
     const ck = tool === 'custom' ? customKey(cmd ?? (process.env[`STUDIO_${roleKey(role)}_CMD`] || process.env.STUDIO_AGENT_CMD || '')) || 'custom' : null;
@@ -971,7 +971,7 @@ export function browserCheckAfter(id, cwd, env = process.env) {
  * checkout, only when the agent left nothing uncommitted under its claims. STUDIO_AUTO_FINISH=off turns it off.
  */
 export function autoFinish(agent, id, copyDir, mine, code) {
-  if (/^(off|0|false|no)$/i.test(process.env.STUDIO_AUTO_FINISH || '')) return { ok: false, output: 'disabled' };
+  if (isOff(process.env.STUDIO_AUTO_FINISH)) return { ok: false, output: 'disabled' };
   const t = parseNextQueue().inProgress.find((x) => x.id === id);
   if (!t || taskType(t) === 'none') return { ok: false, output: 'not checkable' };
   const cwd = copyDir && fs.existsSync(copyDir) ? copyDir : REPO_ROOT;
@@ -996,7 +996,7 @@ export function autoFinish(agent, id, copyDir, mine, code) {
     const out = `${done.stderr || ''}${done.stdout || ''}`.trim().split('\n').slice(-15).join('\n');
     return { ok: false, output: out || 'task done failed' };
   }
-  if (!/^(off|0|false|no)$/i.test(process.env.STUDIO_POST_BROWSER_PLAY || '')) {
+  if (!isOff(process.env.STUDIO_POST_BROWSER_PLAY)) {
     browserCheckAfter(id, cwd, env);
   }
   emitEvent({ type: 'agent.finished_for', agent: 'launcher', task: id, to: 'producer', msg: `${agent} ended without task done; its check passed, so the launcher closed ${id}` });
@@ -1305,7 +1305,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task, status: 'warn', msg: message.slice(0, 600), meta: { role, kind: 'merge-conflict', ...classMeta('agent.start.refused', { kind: 'merge-conflict' }) } });
     return { ok: false, skipped: true, refused: 'merge-conflict', message };
   }
-  if (engineLane?.refuse && !/^(off|0|false|no)$/i.test(process.env.STUDIO_ENGINE_LANE_REQUIRED || '')) {
+  if (engineLane?.refuse && !isOff(process.env.STUDIO_ENGINE_LANE_REQUIRED)) {
     for (const q of held) release(`path:${q}`, agent);
     if (copy) removeLaneCopy(agent, { keepBranch: unmerged(copy.branch) > 0 });
     dropStarting(agent);
@@ -1672,7 +1672,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   let keptCopy = false;
   if ((session.tool === 'nim' || session.tool === 'aider') && code !== 0) {
     const ev = failedSessionEvidence({ agent, logFile, from: logStart, code, tool: session.tool, model, secs: Math.round((Date.now() - t0) / 1000), cwd, secrets: [env.OPENAI_API_KEY, env.AIDER_OPENAI_API_KEY] });
-    keptCopy = Boolean(copy) && !/^(off|0|false|no)$/i.test(process.env.STUDIO_KEEP_FAILED_LANE || '');
+    keptCopy = Boolean(copy) && !isOff(process.env.STUDIO_KEEP_FAILED_LANE);
     const rel = copy ? path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/') : null;
     const kept = keptCopy ? ` Its lane copy is kept for a look: ${rel} (branch ${copy.branch}); a session named ${agent} replaces it, or remove it: git worktree remove --force ${rel}.` : '';
     try { fs.appendFileSync(logFile, `\n[launcher] ${ev.line}${kept}\n`); } catch {}
@@ -2289,7 +2289,7 @@ export function agentLog(agent, tail = 60, { raw = false } = {}) {
 /** The engine worktree of a launched engine pass ({ dir, branch, note }), or null. An error becomes the prompt's note and an
  * engine.lane event: the session still starts (its brief says what to fix), never a crash. */
 export function launchEngineLane({ task, agent, role = null }) {
-  if (!task || /^(off|0|false|no)$/i.test(String(process.env.STUDIO_ENGINE_LANES || ''))) return null;
+  if (!task || isOff(process.env.STUDIO_ENGINE_LANES)) return null;
   try {
     // 3.00 (k): a task whose folders a lane frozen in the engine queue holds is built on that lane (stacked) and waits for it.
     let plan = null;

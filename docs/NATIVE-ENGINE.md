@@ -173,9 +173,9 @@ seconds once the rules are compiled code. So the engine train runs them first, o
   rules key is the next target, so its kept result is the next train's answer for the target. The
   `inputs` are not in the tree, so their content is part of what a kept result is valid for; the train also looks at
   them again right before the land run and leaves `STUDIO_RULES_GREEN` out when they changed since the check.
-  `STUDIO_ENGINE_RULES_TIMEOUT_MIN` overrides the time limit.
-- **The time limit follows the suite (2.90).** A limit the studio set (`rules.timeoutMin`, or
-  `STUDIO_ENGINE_RULES_TIMEOUT_MIN`; fractions of a minute are taken as they are) is used as it is. Unset, a run's
+  `engines.<name>.rules.timeoutMin` in `studio/game.json` sets the time limit.
+- **The time limit follows the suite (2.90).** A limit the studio set (`rules.timeoutMin`;
+  fractions of a minute are taken as they are) is used as it is. Unset, a run's
   limit is the largest of the default (`STUDIO_ENGINE_RULES_DEFAULT_MIN`, 30), 1.5 times the longest passing run of the
   same mode on record (`full`, `focus`, `first`), and, after a run timed out (the batch or the target), twice the limit it timed
   out with; never over 120 min. The raise stays until a run of that mode passes. Every run's log line says which limit

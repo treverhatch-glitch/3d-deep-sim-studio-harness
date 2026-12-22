@@ -196,7 +196,7 @@ export async function laneTable(root = mainRoot(), { stamps = true, conflicts = 
       if (!check || !r.ahead) { if (r.ahead === 0) r.stamps = { ok: true, open: 0, why: 'no commits of its own' }; continue; }
       if (Date.now() - t0 > budgetMs) { r.stamps = { skipped: true }; skipped += 1; continue; }
       try {
-        const c = await check({ env: { ...process.env, STUDIO_HARNESS_REF_TIMEOUT_MS: process.env.STUDIO_HARNESS_REF_TIMEOUT_MS || '3000' }, range: { base: tip, head: r.head } });
+        const c = await check({ env: process.env, range: { base: tip, head: r.head }, refTimeoutMs: 3000 });
         r.stamps = { ok: c.ok, open: (c.open || []).length, enforced: c.enforced !== false, off: Boolean(c.off), first: c.open?.[0] ? `${c.open[0].sha.slice(0, 8)} ${c.open[0].why}`.slice(0, 160) : null };
       } catch (e) { r.stamps = { error: String(e.message || e).slice(0, 160) }; }
     }
@@ -373,7 +373,7 @@ export async function refreshLane(root, lane, { by, busyOk = false, tests = true
   let restamped = 0;
   if (Number(out(git(lane.dir, 'rev-list', '--count', `${tip}..HEAD`))) > 0) {
     let c = null;
-    try { c = await hs.checkHookStamps({ env: { ...laneEnv, STUDIO_HARNESS_REF_TIMEOUT_MS: env.STUDIO_HARNESS_REF_TIMEOUT_MS || '3000' }, range: { base: tip, head: before } }); } catch (e) { c = { ok: false, open: [{ why: e.message }] }; }
+    try { c = await hs.checkHookStamps({ env: laneEnv, range: { base: tip, head: before }, refTimeoutMs: 3000 }); } catch (e) { c = { ok: false, open: [{ why: e.message }] }; }
     if (c.open?.length && c.enforced !== false) {
       log(`[lanes] ${name}: ${c.open.length} commit(s) whose stamp no longer matches; re-stamping through the hooks (base ${main} ${tip.slice(0, 8)})`);
       let r;
@@ -404,7 +404,7 @@ export async function refreshLane(root, lane, { by, busyOk = false, tests = true
     head = out(git(lane.dir, 'rev-parse', 'HEAD'));
     // The merge commit's stamp (commit-msg writes a merge stamp), judged as the hooks gate will.
     let c = null;
-    try { c = await hs.checkHookStamps({ env: { ...laneEnv, STUDIO_HARNESS_REF_TIMEOUT_MS: env.STUDIO_HARNESS_REF_TIMEOUT_MS || '3000' }, range: { base: tip, head } }); } catch (e) { c = { ok: false, open: [{ why: e.message }] }; }
+    try { c = await hs.checkHookStamps({ env: laneEnv, range: { base: tip, head }, refTimeoutMs: 3000 }); } catch (e) { c = { ok: false, open: [{ why: e.message }] }; }
     if (c && !c.ok) return done('red', `merged ${main}, but the hooks gate would refuse the lane: ${c.open?.[0]?.why || c.why}`, { stage: 'stamps', head, merged, restamped });
   }
   // 3. The lane's targeted tests: the game's checks scoped to the lane's own files, related tests only.

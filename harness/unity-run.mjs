@@ -129,7 +129,14 @@ function runChild({ cmd, args, ms }) {
   const timer = setTimeout(() => stop(124, `${MARK} ${Math.round(ms / 600) / 100} min: the time limit`), ms);
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => stop(143));
   child.on('error', (e) => { console.error(`[unity-run] could not start the editor: ${e.code || e.message}`); process.exit(127); });
-  child.on('exit', (code, signal) => { if (!ending) { clearTimeout(timer); process.exit(code ?? (signal ? 134 : 1)); } });
+  child.on('exit', (code, signal) => {
+    if (ending) return;
+    clearTimeout(timer);
+    if (!signal) process.exit(code ?? 1);
+    // Ended from outside: this process ends the same way, so the caller sees the signal and not a made-up exit code.
+    for (const s of ['SIGTERM', 'SIGINT']) process.removeAllListeners(s);
+    process.kill(process.pid, signal);
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {

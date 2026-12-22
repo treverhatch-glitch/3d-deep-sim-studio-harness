@@ -9,7 +9,7 @@
  * The page joins lessons from fixed bugs (studio/memory/failures.md), repeated failures, retro suggestions,
  * evaluations and harness notes. It also grades due change records and adds a "Make the lesson a check" line to studio/HARNESS-TASKS.md per
  * repeated failure signature (studio/changes/ladder.json). Backups go to --to or STUDIO_BACKUP_DIR, deduplicated;
- * STUDIO_BACKUP_MEDIA keeps the newest 50 playtest reports and 20 screenshots.
+ * A backup keeps the newest 50 playtest reports and 20 screenshots.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -206,7 +206,7 @@ function learningFiles() {
 }
 
 const MEDIA = /\.(png|jpe?g|webp|gif)$/i;
-const MEDIA_KEEP = Number(process.env.STUDIO_BACKUP_MEDIA || 20);
+const MEDIA_KEEP = 20;
 const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 const REPORTS_KEEP = 50;
 

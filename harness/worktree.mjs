@@ -23,7 +23,7 @@ import { boardStates, readDeps } from './train-deps.mjs';
 import { lanePlan, writeRecord as writeSparseRecord, removeRecord as removeSparseRecord, widenStrays } from './lane-sparse.mjs';
 import { approvedBranchFor } from './lane-approvals.mjs';
 import { writeLaneBaseline } from './drift-baseline.mjs';
-import { foldCase, git, realOrResolved } from './helpers.mjs';
+import { foldCase, git, realOrResolved, isOff } from './helpers.mjs';
 import { readJson, sleepMs, writeJson } from './fsafe.mjs';
 
 const norm = (p) => foldCase(realOrResolved(path.resolve(p)));
@@ -49,7 +49,7 @@ export function gitVersion() {
 
 /** Whether lane copies are on, and if not, why. */
 export function worktreeSupport(root = mainRoot()) {
-  if (/^(off|0|false|no)$/i.test(process.env.STUDIO_WORKTREES || '')) return { ok: false, why: 'STUDIO_WORKTREES=off' };
+  if (isOff(process.env.STUDIO_WORKTREES)) return { ok: false, why: 'STUDIO_WORKTREES=off' };
   if (git(root, 'rev-parse', '--is-inside-work-tree').stdout?.trim() !== 'true') return { ok: false, why: 'not a git checkout' };
   const v = gitVersion();
   if (!v || v[0] < 2 || (v[0] === 2 && v[1] < 42)) return { ok: false, why: `git ${v ? v.join('.') : '?'} is older than 2.42 (macOS: brew install git; Windows: update Git for Windows)` };
@@ -73,7 +73,7 @@ export const MAIN_CHECKOUT_ROLES = new Set([...PLANNING_ROLES, 'human']);
 export function lanelessWantsCopy({ role, lane = null, task = null, env = process.env } = {}) {
   void task;
   if (lane || !role) return false;
-  if (/^shared$/i.test(env.STUDIO_LANELESS || '') || /^(off|0|false|no)$/i.test(env.STUDIO_WORKTREES || '')) return false;
+  if (/^shared$/i.test(env.STUDIO_LANELESS || '') || isOff(env.STUDIO_WORKTREES)) return false;
   return !MAIN_CHECKOUT_ROLES.has(String(role).toLowerCase());
 }
 
@@ -156,7 +156,7 @@ export function createLaneCopy(agent, { task = null, lane = null, carry = true }
   fs.mkdirSync(path.join(root, LANES_DIR), { recursive: true });
   ignoreLanes(root);
   // A builder relaunched on a task (under any name) starts from the task's remembered lane branch when it holds work the
-  // studio's branch lacks (merging it in afterwards could lose the commits on a conflict). STUDIO_LANE_START_FROM_PREV=off: start from the studio's branch.
+  // studio's branch lacks (merging it in afterwards could lose the commits on a conflict).
   const startFrom = task && carry ? previousLaneStart(root, task) : null;
   const add = git(root, 'worktree', 'add', '--no-checkout', '-b', branch, dir, startFrom || 'HEAD');
   if (add.status !== 0) return { error: `git worktree add failed: ${(add.stderr || '').trim().split('\n').pop()}` };
@@ -223,7 +223,6 @@ export function createLaneCopy(agent, { task = null, lane = null, carry = true }
  */
 function previousLaneStart(root, task) {
   try {
-    if (/^(off|0|false|no)$/i.test(String(process.env.STUDIO_LANE_START_FROM_PREV || '').trim())) return null;
     const prev = readBranches()[task];
     if (!prev || git(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${prev}`).status !== 0 || unmerged(prev, root) <= 0) return null;
     if (launcherMixed(root, task, prev)) return null;
@@ -331,7 +330,7 @@ export function carryTaskBranchEx(task, dir = REPO_ROOT) {
 /** The launcher's mixed-lane judgement of `branch` for `task` (null: fine, or the check is off). Never throws. */
 function launcherMixed(root, task, branch) {
   try {
-    if (/^(off|0|false|no)$/i.test(process.env.STUDIO_TRAIN_MIXED || '')) return null;
+    if (isOff(process.env.STUDIO_TRAIN_MIXED)) return null;
     const st = boardStates(root) || { open: new Set(), done: new Set() };
     const allowed = mayCarry(root, task, readDeps(root));
     const tip = git(root, 'rev-parse', `refs/heads/${mainBranch(root)}`).stdout?.trim();
@@ -591,7 +590,7 @@ export function deliver(taskId, { runChecks = true, onLanded = null } = {}) {
  * Returns { ok, message, replayed }.
  */
 export function restampAfterRebase(taskId, { tip, before, preHead }) {
-  if (/^(off|0|false|no)$/i.test(process.env.STUDIO_HOOKS_RESTAMP || '')) return { ok: true, replayed: 0 };
+  if (isOff(process.env.STUDIO_HOOKS_RESTAMP)) return { ok: true, replayed: 0 };
   const script = path.join(REPO_ROOT, 'harness', 'hook-stamp.mjs');
   if (!fs.existsSync(script)) return { ok: true, replayed: 0 };
   const r = spawnSync(process.execPath, [script, 'restamp', '--auto', '--json', '--base', tip, '--was', preHead, '--was-base', before], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: process.env, maxBuffer: 64 * 1024 * 1024 });
@@ -648,7 +647,7 @@ export function landFastForward(root, main, branch, { taskId = '' } = {}) {
     const dirty = (git(root, 'status', '--porcelain', '--untracked-files=all').stdout || '').split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
     const overlap = dirty.filter((f) => incoming.has(f));
     if (overlap.length) {
-      if (/^(off|0|false|no)$/i.test(process.env.STUDIO_LAND_STASH || '')) return { ok: false, message: `The main checkout has uncommitted edits to ${overlap.length} file(s) this landing changes (${overlap.slice(0, 3).join(', ')}). Commit or stash them there, then run task done again.` };
+      if (isOff(process.env.STUDIO_LAND_STASH)) return { ok: false, message: `The main checkout has uncommitted edits to ${overlap.length} file(s) this landing changes (${overlap.slice(0, 3).join(', ')}). Commit or stash them there, then run task done again.` };
       const msg = `studio land ${taskId || branch}: main checkout's own edits to ${overlap.slice(0, 3).join(', ')}${overlap.length > 3 ? ` +${overlap.length - 3}` : ''}`;
       let st = null;
       for (let i = 0; i < 20; i += 1) {

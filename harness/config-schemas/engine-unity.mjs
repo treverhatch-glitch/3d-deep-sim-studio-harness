@@ -10,7 +10,7 @@ const READ = `
   batchShape batchSkipFirst batchWaitMin bisect blame board boardMaxMin boardRounds builds byNameMin cacheDir cancelGapMin children
   codeOnly codeOnlyTimeoutMin compileFirst compileReuse compileSearch compileTimeoutMin cwd dropQueued editModeArgs exits
   flakyRetries flakyTests folder fullLand fullLandHours fullLandMaxHours fullLandWhen gate2 gateWorktree gates hang
-  heavyKind infraRetry instantCulprit killedExits knownRedDays knownRedHours label land landAhead landMany landParts
+  heavyKind infraRetry instantCulprit killedExits knownRedDays knownRedHours label land landAhead landBuild landMany landParts
   landProbe laneChecks leftOutHold logs loneOverlapHold media merge minFreeGb onLanded overseer overseerWindowMin
   ownTestsRed ownerPaths play playTiers preLand preLandTimeoutMin preQueue preVerify progress quarantine quarantineMax
   quarantineMaxDays quarantineTrustNames queueCompile queueCompileMaxMin queueRetestHours queueTests quickCheck

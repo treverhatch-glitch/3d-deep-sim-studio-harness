@@ -35,7 +35,8 @@ Jed's run: keep it in web until playtests show it plays the way the dev imagined
 **Frozen** means that what works keeps working and gets no new features. **Not supported** means there is no template and no
 check of it here. The numbers are estimates from one experiment, not measurements. Point the harness at the program with
 `STUDIO_GODOT`, `STUDIO_UNITY` or `STUDIO_UNREAL` in `.env`; otherwise `godot`, `unity` or
-`UnrealEditor-Cmd` must be on the PATH.
+`UnrealEditor-Cmd` must be on the PATH. `STUDIO_GODOT_PIN=fail` makes a Godot version that is not the pinned one a red
+engine gate; `STUDIO_UNITY_PIN` (such as `6000.3`) does the same for a project whose own version file has left it.
 
 ## The three commands
 

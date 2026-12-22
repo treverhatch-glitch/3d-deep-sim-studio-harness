@@ -8,7 +8,7 @@
  * --claim, file paths in the --note that are not in the task's diff (commits tagged Studio-Task: <ID>, the lane's unlanded
  * commits, uncommitted edits) are reported as claimed-but-unchanged. Any mismatch emits review.verdict {verdict:
  * 'claim-mismatch'} and task done refuses with the label `claim`. The builder's prose is never evidence.
- * Settings: STUDIO_CLAIM_TIMEOUT_S (default 900) per re-run; STUDIO_CLAIMS=off skips the re-run (file claims are still diffed).
+ * Settings: STUDIO_CLAIM_TIMEOUT_S (default 900) per re-run.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -117,9 +117,9 @@ export function taskFiles(taskId, { cwd = REPO_ROOT, base = null } = {}) {
  * `files` claims only count when the path exists in the tree or in the diff (a path the note names as "see X" that
  * never existed is reported too: a made-up file is the claim the check is for).
  */
-export function judgeClaims(taskId, { claims = [], note = '', cwd = REPO_ROOT, base = null, env = process.env, rerun = !/^(off|0|false|no)$/i.test(String(env.STUDIO_CLAIMS || '')) } = {}) {
+export function judgeClaims(taskId, { claims = [], note = '', cwd = REPO_ROOT, base = null, env = process.env, rerun = true } = {}) {
   const parsed = parseClaims(claims);
-  const results = parsed.map((c) => (rerun ? rerunClaim(c, { cwd, env }) : c.error ? { ...c, ok: false, verdict: 'malformed' } : { ...c, ok: false, verdict: 'not-rerun', why: 'STUDIO_CLAIMS=off: not re-run, not counted as green' }));
+  const results = parsed.map((c) => (rerun ? rerunClaim(c, { cwd, env }) : c.error ? { ...c, ok: false, verdict: 'malformed' } : { ...c, ok: false, verdict: 'not-rerun', why: 'not re-run here, not counted as green' }));
   const touched = taskFiles(taskId, { cwd, base });
   const claimed = notedFiles(note).filter((p) => !/^(https?:|www\.)/.test(p));
   const unchanged = claimed.filter((p) => !touched.has(p) && ![...touched].some((t) => t.endsWith(`/${p}`) || p.endsWith(`/${t}`)));

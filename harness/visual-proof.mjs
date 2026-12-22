@@ -19,7 +19,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 const fileURLToPathOf = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 import { decodePng } from './png.mjs';
 import { readJson } from './fsafe.mjs';
-import { num, onPath as has } from './helpers.mjs';
+import { num, onPath as has, isOff } from './helpers.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { gameCapture, proofDir } from './visual-capture.mjs';
 
@@ -167,7 +167,7 @@ export function captureBeforeTwice(capture, dir) {
   const first = capture(path.join(dir, 'before'));
   const nd = path.join(dir, NOISE_SIDE);
   try { fs.rmSync(nd, { recursive: true, force: true }); } catch {}
-  if (!first.ok || /^(off|0|false|no)$/i.test(String(process.env.STUDIO_VISUAL_NOISE || ''))) return { ...first, noise: false };
+  if (!first.ok || isOff(process.env.STUDIO_VISUAL_NOISE)) return { ...first, noise: false };
   const second = capture(nd);
   if (!second.ok) { try { fs.rmSync(nd, { recursive: true, force: true }); } catch {} }
   return { ...first, noise: second.ok, noiseWhy: second.ok ? '' : second.why };

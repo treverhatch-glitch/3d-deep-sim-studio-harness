@@ -42,7 +42,7 @@ import { landCap, engineHold } from './heavy-jobs.mjs';
 import { maxConcurrent, capGroup, rigLive, machineProfile } from './heavy-budget.mjs';
 import { removeLandedLane, pruneBuilds, buildsConfig } from './engine-clean.mjs';
 import { studioZone } from './autonomy.mjs'; import { classMeta } from './breaker.mjs';
-import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn, devSpeedOn } from './helpers.mjs';
+import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn, devSpeedOn, isOff } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { causeCap, causeOwners, gateFacts, noteCulprit, noteRed, orderFound, redLines, redSaid } from './eject-evidence.mjs'; import { clearOwes, ownCodeBack, owedDoor, owedLines } from './owed-tests.mjs'; import { mainFixPick } from './pipelines/train-verify/main-red.mjs';
 import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines, quarantineTargetRed } from './engine-quarantine.mjs'; import { unityPositiveFilterArg, editModeQuarantineArgs } from './unity-quarantine-filter.mjs'; import { commonStep, retryNote, retrySkip, byNameCheck, runKind, targetSay, noteTarget, targetKind, notePlayRun, playFullAt, overdueAdds } from './red-repeat.mjs';
@@ -2204,7 +2204,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
       res.landed.push(lane.task);
       live.delete(lane.task);
       // A landed lane's engine worktree is removed (kept, with the reason, when anything unlanded is in it).
-      if (!dryRun && !/^(off|0|false|no)$/i.test(String(env.STUDIO_ENGINE_LANE_CLEAN || ''))) { try { const rm = removeLandedLane({ root, engine, task: lane.task, log, landed: true }); if (rm && !rm.removed && rm.why && rm.dir && rm.why !== 'no such folder') log(`[unity-train] ${id}: kept ${lane.task}'s engine worktree: ${rm.why}`); } catch (e) { log(`[unity-train] ${id}: could not clean ${lane.task}'s engine worktree: ${e.message}`); } }
+      if (!dryRun && !isOff(env.STUDIO_ENGINE_LANE_CLEAN)) { try { const rm = removeLandedLane({ root, engine, task: lane.task, log, landed: true }); if (rm && !rm.removed && rm.why && rm.dir && rm.why !== 'no such folder') log(`[unity-train] ${id}: kept ${lane.task}'s engine worktree: ${rm.why}`); } catch (e) { log(`[unity-train] ${id}: could not clean ${lane.task}'s engine worktree: ${e.message}`); } }
     }
     liveNow();
     // 2.93: the landed tree's rules answer (rules.landGate's pass, or the checked full green landed unchanged) for the next train.
@@ -2251,7 +2251,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     const namedTests = namedAll.filter((n) => !baseNames.has(n));
     if (namedTests.length < namedAll.length) log(`[unity-train] ${id}: ${namedAll.length - namedTests.length} failing test(s) are known red on the target in the full run and are not counted against anyone: ${namedAll.filter((n) => baseNames.has(n)).slice(0, 5).join(', ')}`);
     const namedFiles = Array.isArray(r.errorFiles) ? r.errorFiles : [];
-    if (!(r.status === 'red' && left.length > 1 && (namedTests.length || namedFiles.length) && !/^(off|0|false|no)$/i.test(String(env.STUDIO_ENGINE_BLAME_EVIDENCE || '')))) return null;
+    if (!(r.status === 'red' && left.length > 1 && (namedTests.length || namedFiles.length) && !isOff(env.STUDIO_ENGINE_BLAME_EVIDENCE))) return null;
     let sp = null; let what = ''; let rule = '';
     let apart = null;
     const redStage = firstRedStage(r);

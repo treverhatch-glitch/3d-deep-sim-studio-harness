@@ -131,9 +131,8 @@ function audioChecks() {
   const facts = JSON.parse(fs.readFileSync(path.join(s.dir, '.studio', 'handback-facts', `${s.id}.json`), 'utf8'));
   ok('MEDIA-BOTH', 'a bad asset and a clipped sound are told in one refusal, and the hand-back names both gates',
     both.blocked && /FAIL licence/.test(both.message) && /FAIL clipped/.test(both.message) && J(facts.gates.map((g) => g.id)) === J(['asset', 'audio']), J({ both, facts }));
-  const shim = s.node(['--input-type=module', '-e', `const { audioGateAtDone } = await import('./harness/audio-done.mjs');
-    console.log('ERR ' + audioGateAtDone({ id: '${s.id}' }, 'maker', true)?.error);`]);
-  ok('AUDIO-SHIM', 'the old name audioGateAtDone answers the same and says it is deprecated', /ERR audio-gate/.test(shim.text) && /deprecated/.test(shim.text), shim.text);
+  ok('AUDIO-ONE-GATE', 'the old module of the gate is gone: one way to judge a sound at task done',
+    !fs.existsSync(path.join(s.dir, 'harness', 'audio-done.mjs')) && both.message.match(/FAIL clipped/g).length === 1, both.message);
   const cap = s.node(['--input-type=module', '-e', `const { captureAtLanding } = await import('./harness/pipelines/audio/core.mjs');
     const a = captureAtLanding({ files: ['game/sfx/hit.wav'] }), b = captureAtLanding({ files: ['src/x.mjs'] });
     console.log(JSON.stringify([a.ok, a.alert, b.ok, b.alert]));`]);

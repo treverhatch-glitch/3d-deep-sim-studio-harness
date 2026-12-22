@@ -697,7 +697,7 @@ export async function supervise(opts, state, now = Date.now()) {
     // Before believing a quota mark older than 10 minutes, ask the tool once (one tiny call, at most every 10 minutes per tool): a wrong
     // mark once idled the studio.
     const mark = !custom && !opts.watcher ? quotaMark(preferred) : null;
-    if (mark && Date.parse(mark.until) > now && now - Date.parse(mark.at) > 10 * 60000 && !/^(off|0|false|no)$/i.test(process.env.STUDIO_QUOTA_PROBE || '') && now - ((state.probed || {})[preferred] || 0) > 10 * 60000) {
+    if (mark && Date.parse(mark.until) > now && now - Date.parse(mark.at) > 10 * 60000 && !isOff(process.env.STUDIO_QUOTA_PROBE) && now - ((state.probed || {})[preferred] || 0) > 10 * 60000) {
       state.probed = { ...(state.probed || {}), [preferred]: now };
       why.push(`asked ${preferred} whether it is really out: ${probeTool(preferred).why}`);
     }
@@ -910,7 +910,7 @@ async function sessionCapNow(configured, all = false) {
 export { ramCheck } from './ram.mjs';
 import { ramCheck } from './ram.mjs';
 import { queueNotice } from './comm-notice.mjs';
-import { flagOf, num, parseUntil as parseWhen } from './helpers.mjs';
+import { flagOf, num, parseUntil as parseWhen, isOff } from './helpers.mjs';
 import { besideLand, gatedTool, launchGate, headroomCap, housekeepingPasses } from './supervisor-extra.mjs';
 
 /** Says so once per pass, as an event at most every 15 minutes while it stays low. */

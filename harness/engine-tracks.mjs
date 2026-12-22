@@ -104,16 +104,15 @@ export function configuredEngines({ root = REPO_ROOT } = {}) {
  * Read a track value. "engine:<name>" is that engine (configured: whether the studio names it); a bare name the studio
  * configures ("unity") reads as "engine:<name>" (normalized: true); anything else is unknown.
  * { track, engine, configured, normalized } | { track: null, engine: null, unknown: <value>, why } | { track: null } (empty).
- * STUDIO_ENGINE_TRACK_NORMALIZE=off: a bare name is unknown.
  */
-export function readTrack(value, { root = REPO_ROOT, env = process.env } = {}) {
+export function readTrack(value, { root = REPO_ROOT } = {}) {
   const v = String(value ?? '').trim();
   if (!v) return { track: null, engine: null };
   const known = configuredEngines({ root });
   const e = engineOfTrack(v);
   if (e) return { track: v, engine: e, configured: known.includes(e), normalized: false };
   const bare = v.toLowerCase();
-  if (!off(env.STUDIO_ENGINE_TRACK_NORMALIZE) && ENGINE_NAME_RE.test(bare) && known.includes(bare)) return { track: `engine:${bare}`, engine: bare, configured: true, normalized: true, from: v };
+  if (ENGINE_NAME_RE.test(bare) && known.includes(bare)) return { track: `engine:${bare}`, engine: bare, configured: true, normalized: true, from: v };
   return { track: null, engine: null, unknown: v, why: `"${v}" is not a track: an engine pass's track is engine:<name>, and ${known.length ? `this studio configures ${known.map((n) => `engine:${n}`).join(', ')}` : 'this studio configures no engine (studio/game.json "engines")'}` };
 }
 

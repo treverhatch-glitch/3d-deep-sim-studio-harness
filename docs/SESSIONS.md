@@ -102,7 +102,7 @@ The studio's files are the memory, not the chat.
   the same way in a row with no work, or the tool is missing.
 - `npm run session` lists every launched session's turns and context, with the model named.
 - Limits: `STUDIO_SESSION_TURNS` (40), `STUDIO_SESSION_CONTEXT` (120000), `STUDIO_SESSION_CEILING_TURNS`
-  (80), `STUDIO_CHECK_TURNS` (20), `STUDIO_CHECK_TOKENS` (40000); 0 turns one off.
+  (80); 0 turns one off. Past a limit, a continue-or-hand-off check is owed every 20 turns or 40000 tokens.
 - **Refresh points per role (2.78.1).** Reviewers re-read big diffs and drift, so they refresh earlier:
   `STUDIO_SESSION_CONTEXT_EARLY` (70000) for the roles in `STUDIO_SESSION_EARLY_ROLES` (`reviewer`; engine-porters
   left in 3.51: they average 35 turns and do the hardest work). `STUDIO_SESSION_CONTEXT_<ROLE>` sets one role's point (`STUDIO_SESSION_CONTEXT_REVIEWER=60000`).

@@ -68,7 +68,7 @@ import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWor
 import { pinRefusal, pinnedTask } from './task-pin.mjs';
 import { actorOf, WORKER_NAME } from './permission.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { actId, gitInRootOf, readTextOrNull as read, isOn, stormGuardOn } from './helpers.mjs';
+import { actId, gitInRootOf, readTextOrNull as read, isOn, stormGuardOn, isOff } from './helpers.mjs';
 
 // The board is the main checkout's (boardRoot): a hand-made lane copy has no link to main's studio/ and would read its own git snapshot.
 export const NEXT_FILE = path.join(boardRoot(), 'studio', 'NEXT.md');
@@ -738,7 +738,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
   // only (--check and the train's lane check skip it). A mismatch is review.verdict {claim-mismatch}, label `claim`.
   if (!force && claims.length) {
     let judged = null;
-    try { judged = judgeClaims(target.id, { claims, note, base: taskBase(target.id) || null, rerun: !checkOnly && !trainCheck && !unityTrainCheck && !/^(off|0|false|no)$/i.test(String(process.env.STUDIO_CLAIMS || '')) }); } catch { judged = null; }
+    try { judged = judgeClaims(target.id, { claims, note, base: taskBase(target.id) || null, rerun: !checkOnly && !trainCheck && !unityTrainCheck }); } catch { judged = null; }
     if (judged && !judged.ok) {
       if (!checkOnly) recordClaimVerdict(target.id, judged, { agent: agent || target.role });
       emitEvent({ type: 'task.not_done', agent: agent || target.role, task: target.id, status: 'blocked', msg: `${target.id} not done yet: claim: ${judged.mismatches[0]}`.slice(0, 600) });
@@ -866,7 +866,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       if (r.status !== 0) failed.push({ id, rel, why: `${r.stderr || ''}${r.stdout || ''}`.trim().split('\n').slice(-12).join('\n') || `exit ${r.status}`, out: `${r.stderr || ''}${r.stdout || ''}` });
     }
     for (const [id, name] of [['hooks', 'STUDIO_HOOKS_CHECK'], ['weakened-tests', 'STUDIO_WEAKENED_TESTS']]) {
-      if (/^(off|0|false|no)$/i.test(String(process.env[name] || ''))) emitEvent({ type: 'safety.off', agent: agent || target.role, task: target.id, msg: `${target.id} closed with the ${id} check off (${name}=off)` });
+      if (isOff(process.env[name])) emitEvent({ type: 'safety.off', agent: agent || target.role, task: target.id, msg: `${target.id} closed with the ${id} check off (${name}=off)` });
     }
     if (failed.length) {
       // The refusal's own code (meta.ownerStep) routes a later hand-back, never the words of its note.
@@ -921,7 +921,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     // STUDIO_DONE_REUSE_VERIFY=off always runs them; =on also lets an older record count by its commit.
     const reuseEnv = String(process.env.STUDIO_DONE_REUSE_VERIFY || '');
     const reuse = (() => {
-      if (/^(off|0|false|no)$/i.test(reuseEnv)) return null;
+      if (isOff(reuseEnv)) return null;
       const rec = lastFullRecord();
       if (!rec) return null;
       const gitOut = (...a) => { const r = spawnSync('git', a, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
@@ -2416,7 +2416,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
           // It rides along with lanes already queued for the next train; only this lane's result is the caller's.
           // Wait for a running train: STUDIO_TRAIN_LOCK_WAIT_MIN (older name STUDIO_TRAIN_WAIT_MIN), 120.
           const lockWait = Number([process.env.STUDIO_TRAIN_LOCK_WAIT_MIN, process.env.STUDIO_TRAIN_WAIT_MIN].map((v) => String(v ?? '').trim()).find((v) => v !== '' && Number.isFinite(Number(v))) ?? 120);
-          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, prechecked: true, note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !/^(off|0|false|no)$/i.test(String(process.env.STUDIO_TRAIN_RIDE_ALONG || '')), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
+          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, prechecked: true, note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !isOff(process.env.STUDIO_TRAIN_RIDE_ALONG), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
           const others = r.landed.filter((t) => t !== pre.id);
           if (others.length) console.error(`[task done] ${others.join(', ')} rode along in the same train (queued lanes) and landed too.`);
           const mine = (list) => (list || []).find((x) => x.task === pre.id);

@@ -233,7 +233,7 @@ export async function planGameGates({ paths = [], changed = null, incoming = nul
   let scope = game && all.length ? scopeOf(gates, shared) : null;
   // The game's layout rules (studio.layout.json), when it declares them; unscoped unless the manifest names its
   // inputs ("layoutPaths").
-  const layout = Boolean(game?.root && fs.existsSync(path.join(REPO_ROOT, game.root, 'studio.layout.json')) && process.env.STUDIO_LAYOUT_GATE !== 'off');
+  const layout = Boolean(game?.root && fs.existsSync(path.join(REPO_ROOT, game.root, 'studio.layout.json')));
   let layoutPaths = null;
   if (layout) {
     try { const lp = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, game.root, 'studio.gates.json'), 'utf8')).layoutPaths; layoutPaths = Array.isArray(lp) && lp.length ? lp.map(String) : null; } catch {}

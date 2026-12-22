@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { writeMissingMetas } from '../harness/unity-meta.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'pipe-lane-'));
@@ -43,10 +44,12 @@ function repoOf(name, sub = '', prepare = () => {}) {
   const R = path.join(T, name);
   fs.cpSync(path.join(REPO, 'engine', '_unity'), path.join(R, sub), { recursive: true });
   prepare(path.join(R, sub));
+  writeMissingMetas(path.join(R, sub));
   git(R, 'init', '-q', '-b', 'main'); git(R, 'add', '-A'); git(R, 'commit', '-qm', 'start');
   const lane = (branch, change) => {
     git(R, 'checkout', '-q', '-b', branch, 'main');
     change((rel, text) => write(path.join(R, sub), rel, text), path.join(R, sub));
+    writeMissingMetas(path.join(R, sub)); // as an editor does
     git(R, 'add', '-A'); git(R, 'commit', '-qm', branch);
     const head = git(R, 'rev-parse', 'HEAD');
     git(R, 'checkout', '-q', 'main');

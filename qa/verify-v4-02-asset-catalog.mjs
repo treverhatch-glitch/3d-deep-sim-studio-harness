@@ -382,9 +382,9 @@ async function rest() {
   const cs = fs.readFileSync(path.join(ROOT, 'engine/_unity/Assets/Editor/Validators/StudioAssetCatalogValidator.cs'), 'utf8');
   const service = fs.readFileSync(path.join(ROOT, 'engine/_unity/Assets/Editor/StudioService/StudioEditorService.cs'), 'utf8');
   const even = (t) => (t.match(/\{/g) || []).length === (t.match(/\}/g) || []).length;
-  ok('V402-structure-49: the C# twin implements IStudioValidator, has one public type, no .meta and balanced braces (NOT compiled)',
+  ok('V402-structure-49: the C# twin implements IStudioValidator, has one public type, its .meta and balanced braces',
     /^#if UNITY_EDITOR/.test(cs) && /class StudioAssetCatalogValidator : IStudioValidator/.test(cs) && (cs.match(/^public /gm) || []).length === 1
-      && even(cs) && !fs.existsSync(path.join(ROOT, 'engine/_unity/Assets/Editor/Validators/StudioAssetCatalogValidator.cs.meta')));
+      && even(cs) && fs.existsSync(path.join(ROOT, 'engine/_unity/Assets/Editor/Validators/StudioAssetCatalogValidator.cs.meta')));
   const s = studio('release');
   s.write(`${PROJECT}/Assets/Art/loose.txt`, 'x');
   const build = path.join(T, 'build');

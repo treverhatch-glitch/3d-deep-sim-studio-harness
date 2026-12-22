@@ -106,8 +106,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   the studio configures (`studio/game.json` `"engines"`, or an `engine/<game>/engine.json` track) reads as
   `engine:<name>` (`harness/engine-tracks.mjs readTrack`): `task add` and `task track` say so; a record or event is
   fixed once with an `engine.track_normalized` event. `task track` refuses an engine the studio doesn't configure and
-  anything that is no track. Other tracks (`asset`, `web`) are untouched. `STUDIO_ENGINE_TRACK_NORMALIZE=off`: a bare
-  name is no track (2.78.1).
+  anything that is no track. Other tracks (`asset`, `web`) are untouched.
   Backfill on upgrade: `npm run upgrade -- --merge …` (its post-merge step) gives every open engine-porter task with no
   track the studio's only engine (the record says `inferred: upgrade backfill`, an `engine.track_backfilled` event) and
   prints each one; with several engines configured it lists them for a person with the `task track` command, and an

@@ -423,7 +423,7 @@ export function declaredHarnessRef(env = process.env, root = ROOT) {
   }
   return '';
 }
-export function harnessRefCommits(base, env = process.env, root = ROOT) {
+export function harnessRefCommits(base, env = process.env, root = ROOT, timeoutMs = 20000) {
   const ref = declaredHarnessRef(env, root);
   if (!ref) return { declared: false, ok: false, shas: new Set() };
   const no = (why) => ({ declared: true, ref, ok: false, why: `STUDIO_HARNESS_REF=${ref} not used: ${why}`, shas: new Set() });
@@ -434,7 +434,7 @@ export function harnessRefCommits(base, env = process.env, root = ROOT) {
   if (!remotes.includes(remote)) return no(`"${remote}" is not a configured remote (git remote -v)`);
   const tracking = git(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}^{commit}`], { cwd: root }).stdout.trim();
   if (!isSha(tracking)) return no(`there is no remote-tracking branch ${remote}/${branch} (git fetch ${remote} ${branch}); a local branch of that name doesn't count`);
-  const ls = spawnSync('git', ['ls-remote', '--heads', remote, `refs/heads/${branch}`], { windowsHide: true, cwd: root, encoding: 'utf8', timeout: Number(env.STUDIO_HARNESS_REF_TIMEOUT_MS) > 0 ? Number(env.STUDIO_HARNESS_REF_TIMEOUT_MS) : 20000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const ls = spawnSync('git', ['ls-remote', '--heads', remote, `refs/heads/${branch}`], { windowsHide: true, cwd: root, encoding: 'utf8', timeout: timeoutMs, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   if (ls.status !== 0) return no(`couldn't reach ${remote} to confirm it has ${branch} (${String(ls.stderr || ls.error?.code || 'timed out').trim().split('\n')[0].slice(0, 120)})`);
   const line = ls.stdout.split('\n').find((l) => l.endsWith(`\trefs/heads/${branch}`));
   const sha = line ? line.split('\t')[0].trim() : '';
@@ -449,7 +449,7 @@ export function harnessRefCommits(base, env = process.env, root = ROOT) {
  * { ok, enforced, off, base, checked, open: [{ sha, subject, why, pid }], exempt, approved, patchIds (commits patch-id'd), why }
  * Throws when the commit list is too big to read (never judges a list cut short).
  */
-export async function checkHookStamps({ env = process.env, ignoreApprovals = false, range: given = null } = {}) {
+export async function checkHookStamps({ env = process.env, ignoreApprovals = false, range: given = null, refTimeoutMs } = {}) {
   if (isOff(env.STUDIO_HOOKS_CHECK)) return { ok: true, off: true, enforced: false, open: [], why: 'off (STUDIO_HOOKS_CHECK=off): commits are not checked for skipped hooks' };
   // Restamp judges an explicit range (the lane before and after task done's rebase): { base, head } shas.
   const b = given ? { ref: given.base.slice(0, 8), base: given.base } : await changeBase(env);
@@ -504,7 +504,7 @@ export async function checkHookStamps({ env = process.env, ignoreApprovals = fal
   // The declared harness ref's own commits, as its remote has them, are the harness's (asked only now).
   let harnessRef = null;
   if (open.length) {
-    harnessRef = harnessRefCommits(b.base, env, ROOT);
+    harnessRef = harnessRefCommits(b.base, env, ROOT, refTimeoutMs);
     if (harnessRef.ok) {
       const before = open.length;
       for (let i = open.length - 1; i >= 0; i--) if (harnessRef.shas.has(open[i].sha)) open.splice(i, 1);

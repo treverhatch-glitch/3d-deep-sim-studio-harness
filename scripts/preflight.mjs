@@ -28,6 +28,7 @@ import { sessions } from '../harness/agent.mjs';
 import { savePatch } from '../harness/wip.mjs';
 import { identityLines } from '../harness/dotenv.mjs';
 import { gameConfigRows } from '../harness/game-config-check.mjs';
+import { retiredRows } from '../harness/retired-settings.mjs';
 
 const argv = process.argv.slice(2);
 const FIX = argv.includes('--fix');
@@ -296,7 +297,7 @@ export function preflight() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   // W2: studio/game.json's unknown keys warn (an error with config.strict); `_` keys are comments.
-  const r = [...preflight(), ...gameConfigRows(REPO_ROOT)];
+  const r = [...preflight(), ...retiredRows(REPO_ROOT), ...gameConfigRows(REPO_ROOT)];
   const mark = { ok: 'PASS', warn: 'WARN', fail: 'FAIL' };
   for (const x of r) console.log(`[preflight] ${mark[x.level]} ${x.label}${x.detail ? ` — ${x.detail}` : ''}`);
   const fails = r.filter((x) => x.level === 'fail').length;

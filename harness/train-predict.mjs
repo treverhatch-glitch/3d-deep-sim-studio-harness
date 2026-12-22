@@ -12,7 +12,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import * as mt from './merge-tree.mjs';
-import { isSha40 as isSha } from './helpers.mjs';
+import { isSha40 as isSha, isOff } from './helpers.mjs';
 
 const { gitVersion, mergeTree } = mt;
 
@@ -21,7 +21,7 @@ const { gitVersion, mergeTree } = mt;
 export { gitVersion, mergeTree };
 /** Does this git have `merge-tree --write-tree` (2.38+)? { ok, version, why }; STUDIO_TRAIN_PREDICT=off: no prediction. */
 export function mergeTreeSupport(cwd = process.cwd(), text = null, env = process.env) {
-  if (/^(off|0|false|no)$/i.test(String(env.STUDIO_TRAIN_PREDICT || ''))) return { ok: false, version: null, why: 'STUDIO_TRAIN_PREDICT=off' };
+  if (isOff(env.STUDIO_TRAIN_PREDICT)) return { ok: false, version: null, why: 'STUDIO_TRAIN_PREDICT=off' };
   return mt.mergeTreeSupport(cwd, text, env);
 }
 

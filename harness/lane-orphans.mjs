@@ -18,7 +18,7 @@ import { mainRoot, mainBranch, boardIds, createLaneCopy, removeLaneCopy, remembe
 import { listLocks } from './lock.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
-import { cleanEnv, escapeRe as esc, gitClean as git, isOff, stdoutOf as out } from './helpers.mjs';
+import { cleanEnv, escapeRe as esc, gitClean as git, stdoutOf as out } from './helpers.mjs';
 
 /** Does a commit message name this task id (as a word: T-10 is not T-105)? */
 export const namesTask = (msg, id) => new RegExp(`(^|[^A-Za-z0-9-])${esc(id)}(?![0-9])`).test(String(msg || ''));
@@ -156,12 +156,12 @@ export async function carryTask({ id, from = null, by = null, root = mainRoot(),
   const skipped = []; // 2.78.2 (c): commits whose patch is already on the target (git cherry '-'): listed, not an error
   const already = (sha) => /^-\s/m.test(String(git(dir, 'cherry', 'HEAD', sha, `${sha}^`).stdout || ''));
   for (const c of mine) {
-    if (!isOff(env.STUDIO_CARRY_SKIP_APPLIED) && already(c.sha)) { skipped.push({ sha: c.sha, subject: c.subject }); continue; }
+    if (already(c.sha)) { skipped.push({ sha: c.sha, subject: c.subject }); continue; }
     const p = spawnSync('git', [...ident, 'cherry-pick', '--allow-empty', c.sha], { cwd: dir, encoding: 'utf8', env: cleanEnv({ STUDIO_MAIN_ROOT: root }), maxBuffer: 64 * 1024 * 1024, windowsHide: true });
     if (p.status === 0) { carried.push({ sha: c.sha, new: out(git(dir, 'rev-parse', 'HEAD')), subject: c.subject }); continue; }
     const files = out(git(dir, 'diff', '--name-only', '--diff-filter=U')).split('\n').filter(Boolean);
     // 2.78.2 (c): a pick that changes nothing (the same change is on the target some other way) is skipped, not a conflict.
-    if (!files.length && gd && fs.existsSync(path.join(gd, 'CHERRY_PICK_HEAD')) && git(dir, 'diff', '--cached', '--quiet').status === 0 && !isOff(env.STUDIO_CARRY_SKIP_APPLIED)) {
+    if (!files.length && gd && fs.existsSync(path.join(gd, 'CHERRY_PICK_HEAD')) && git(dir, 'diff', '--cached', '--quiet').status === 0) {
       git(dir, 'cherry-pick', '--abort');
       skipped.push({ sha: c.sha, subject: c.subject });
       continue;
@@ -179,7 +179,7 @@ export async function carryTask({ id, from = null, by = null, root = mainRoot(),
   try {
     const hs = await import('./hook-stamp.mjs');
     const head = out(git(dir, 'rev-parse', 'HEAD'));
-    const c = await hs.checkHookStamps({ env: cleanEnv({ STUDIO_MAIN_ROOT: root, STUDIO_HARNESS_REF_TIMEOUT_MS: env.STUDIO_HARNESS_REF_TIMEOUT_MS || '3000' }), range: { base: start, head } });
+    const c = await hs.checkHookStamps({ env: cleanEnv({ STUDIO_MAIN_ROOT: root }), range: { base: start, head }, refTimeoutMs: 3000 });
     // A worker never re-stamps (as `lanes refresh`, a decider's job): it is told, and its own commits go through the hooks.
     if (c.open?.length && c.enforced !== false && who.mode === 'copy') stampNote = `; ${c.open.length} carried commit(s) don't match their hooks stamp: ask the Producer (npm run lanes -- refresh ${id} --by <producer>) before task done`;
     else if (c.open?.length && c.enforced !== false) {

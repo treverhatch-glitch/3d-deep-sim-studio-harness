@@ -19,7 +19,7 @@ checks, and the strong model never re-reads the full history.
 
 ```bash
 npm run brief -- T-012 --model       # cheap or local model drafts, the script checks
-npm run brief -- T-012               # script only (the default unless STUDIO_PREPARE=model)
+npm run brief -- T-012               # script only (the default)
 ```
 
 What `harness/prepare-brief.mjs` does:
@@ -29,7 +29,7 @@ What `harness/prepare-brief.mjs` does:
    the task touched. Never the whole log.
 2. **Skip when short.** Under 500 words of history, no model
    is called; the strong agent reads the window as is. `--force` overrides.
-3. **Cheap draft.** With `--model` (or `STUDIO_PREPARE=model`) it asks only local and free providers,
+3. **Cheap draft.** With `--model` it asks only local and free providers,
    local first (`STUDIO_PREPARE_CHAIN` to choose), for at most 300 words in five sections: Goal,
    Relevant history, Known pitfalls, Files to touch, Verify. The daily spend cap applies.
 4. **Check.** The script rejects a draft that misses a section, runs over 300 words, doesn't name

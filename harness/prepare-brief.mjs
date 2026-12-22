@@ -159,7 +159,7 @@ export async function prepareBrief({ taskId = null, mode = 'auto', force = false
   if (!task) return { ok: false, error: taskId ? `No task ${taskId}` : 'No task in progress or queued' };
   const w = gatherWindow(task);
   const minWords = 500;
-  const useModel = mode === 'model' || (mode === 'auto' && process.env.STUDIO_PREPARE === 'model');
+  const useModel = mode === 'model';
   let body = templateBrief(w);
   let by = 'a script (no model)';
   let note = '';
@@ -169,7 +169,7 @@ export async function prepareBrief({ taskId = null, mode = 'auto', force = false
 
   if (mode === 'template') note = 'Template asked for.';
   else if (!force && w.sourceWords < minWords) note = `History is short (${w.sourceWords} words), so no model was called.`;
-  else if (!useModel) note = 'Model drafting is off (pass --model or set STUDIO_PREPARE=model).';
+  else if (!useModel) note = 'Model drafting is off (pass --model).';
   else {
     const chain = cheapChain();
     const res = await routeChatCompletion({

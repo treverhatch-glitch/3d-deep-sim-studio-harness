@@ -113,7 +113,6 @@ export function clearPass(root, taskId) {
  * commit, it had a scope, and none of the incoming main-branch files touch that scope.
  */
 export function canReuse(rec, { head, incoming }) {
-  if (process.env.STUDIO_GATE_REUSE === 'off') return { ok: false, why: 'STUDIO_GATE_REUSE=off' };
   if (!rec) return { ok: false, why: 'no recorded pass' };
   if (rec.head !== head) return { ok: false, why: `the pass was for ${String(rec.head).slice(0, 8)}, the lane is at ${String(head).slice(0, 8)}` };
   if (!rec.scope) return { ok: false, why: 'the pass ran an unscoped gate (it covers everything)' };
@@ -167,7 +166,6 @@ export function judgeVerifyReuse(rec, { tree, recTree = null, clean, changed = n
  */
 export function landingRecheckEnv(root, taskId, rec, { preHead, incoming }) {
   if (!rec || !preHead || rec.head !== preHead || !Array.isArray(incoming)) return {};
-  if (process.env.STUDIO_GATE_REUSE === 'off') return {};
   try {
     const f = passFile(root, taskId).replace(/\.json$/, '.incoming.json');
     fs.mkdirSync(path.dirname(f), { recursive: true });

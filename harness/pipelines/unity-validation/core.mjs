@@ -16,8 +16,11 @@ import { unity } from './adapters/unity.mjs';
 const adapters = () => [unity];
 const SHOWN = 12;
 
-/** One stage: `check` gives { problems, warnings } for each project the lane touches. */
-const stage = (id, check) => ({ id, run: (c) => {
+/** One stage: `check` gives { problems, warnings } for each project the lane touches; `applies` says true, or why not. */
+const stage = (id, check, applies = null) => ({ id, ...(applies ? { applies: (c) => {
+  const not = c.projects.map((p) => c.adapter[applies](c, p)).filter((x) => x !== true);
+  return not.length < c.projects.length || not.join('; ');
+} } : {}), run: (c) => {
   const found = c.projects.map((p) => c.adapter[check](c, p));
   const problems = found.flatMap((f) => f.problems);
   const warn = found.flatMap((f) => f.warnings);
@@ -32,7 +35,7 @@ const pipeline = definePipeline({ domain: 'unity-validation', collect: true,
     stage('system-lanes', 'systemLanes'), groupsStage(), stage('art-catalog', 'artCatalog'), stage('sound', 'sounds'),
     stage('play-statics', 'playStatics'), stage('text-assets', 'textAssets'),
     stage('saves', 'saves'), stage('l10n', 'l10n'), stage('release-text', 'releaseText'), stage('packages', 'packages'),
-    stage('editor', 'editorValidators')], (c) => c.paths) });
+    stage('editor', 'editorValidators', 'editorApplies')], (c) => c.paths) });
 
 /** o: { by, emit, checkOnly (a run by hand: no record, no event) }. */
 export function validateLane(lane, { by = 'train', emit, checkOnly = false } = {}) {

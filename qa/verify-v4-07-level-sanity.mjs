@@ -211,9 +211,9 @@ async function whole() {
   ok('V407-22: the settings are checked', told.length === 2 && !validateConfig({ level: { view: 'side' } }, fragments).some((p) => p.startsWith('[level]')), told);
   const cs = read(path.join(TPL, 'Assets/Editor/Validators/StudioLevelSanityValidator.cs'));
   const markers = ['StudioSpawn', 'StudioGoal'].every((m) => cs.includes(`"Studio.Game.${m}"`) && /namespace Studio\.Game/.test(read(path.join(TPL, `Assets/Game/${m}.cs`))));
-  ok('V407-23-structure: StudioLevelSanityValidator is found by the validator batch, names the game\'s two markers as they are, closes what it opens, and has no .meta (text only: not compiled)', declaredValidators(TPL).includes('level-sanity')
+  ok('V407-23-structure: StudioLevelSanityValidator is found by the validator batch, names the game\'s two markers as they are, closes what it opens, and has its .meta (as text)', declaredValidators(TPL).includes('level-sanity')
     && /sealed class StudioLevelSanityValidator : IStudioValidator/.test(cs) && markers && /finally \{ if \(mine\) EditorSceneManager\.CloseScene/.test(cs) && cs.startsWith('#if UNITY_EDITOR')
-    && (cs.match(/\{/g) || []).length === (cs.match(/\}/g) || []).length && !fs.existsSync(path.join(TPL, 'Assets/Editor/Validators/StudioLevelSanityValidator.cs.meta')));
+    && (cs.match(/\{/g) || []).length === (cs.match(/\}/g) || []).length && fs.existsSync(path.join(TPL, 'Assets/Editor/Validators/StudioLevelSanityValidator.cs.meta')));
 }
 
 try {

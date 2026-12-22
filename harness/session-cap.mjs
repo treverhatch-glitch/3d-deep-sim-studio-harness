@@ -7,7 +7,7 @@
  * A session refreshes at the task boundary or past ~120k tokens or 40 turns: it writes a hand-back (under 3k
  * characters), commits, ends. Limits (0 turns one off): STUDIO_SESSION_TURNS (40), STUDIO_SESSION_CONTEXT (120000;
  * _<ROLE>; STUDIO_SESSION_CONTEXT_EARLY 70000 for STUDIO_SESSION_EARLY_ROLES; STUDIO_SESSION_CONTEXT_FACTOR_<WORD>),
- * STUDIO_SESSION_CEILING_TURNS (80), STUDIO_CHECK_TURNS (20), STUDIO_CHECK_TOKENS (40000).
+ * STUDIO_SESSION_CEILING_TURNS (80). Past a limit, a check is owed every 20 turns or 40000 tokens.
  * STUDIO_REFRESH_DECIDE=rule (default; =ask: cards): STUDIO_REFRESH_HANDOFF_PCT (60), STUDIO_REFRESH_IDLE_TURNS (40).
  */
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { verifyCause } from './handback-facts.mjs';
 import { limitsFor } from './model-limits.mjs';
-import { flagOf, jsonFileOf, num } from './helpers.mjs';
+import { flagOf, jsonFileOf, num, isOff } from './helpers.mjs';
 import { readJson } from './fsafe.mjs';
 
 export const REFRESH_DIR = path.join(STUDIO_STATE_DIR, 'refresh');
@@ -63,8 +63,8 @@ export function sessionLimits(env = process.env, { role = null, model = null } =
     context: cp.context,
     contextFrom: cp.from,
     ceilingTurns: num(env.STUDIO_SESSION_CEILING_TURNS, 80),
-    checkTurns: num(env.STUDIO_CHECK_TURNS, 20),
-    checkTokens: num(env.STUDIO_CHECK_TOKENS, 40000),
+    checkTurns: 20,
+    checkTokens: 40000,
   };
 }
 
@@ -191,8 +191,8 @@ export function refreshState({ turns = 0, context = 0 }, flag = null, lim = sess
   const exception = Boolean(flag?.exception);
   const state = !past ? 'ok' : exception ? 'exception' : 'due';
   // Checks owed: steps of checkTurns past the turn limit or checkTokens past the context limit.
-  const stepT = lim.checkTurns > 0 && overTurns ? Math.floor((turns - lim.turns) / lim.checkTurns) + 1 : 0;
-  const stepK = lim.checkTokens > 0 && overContext ? Math.floor((context - lim.context) / lim.checkTokens) + 1 : 0;
+  const stepT = overTurns ? Math.floor((turns - lim.turns) / lim.checkTurns) + 1 : 0;
+  const stepK = overContext ? Math.floor((context - lim.context) / lim.checkTokens) + 1 : 0;
   const owed = Math.max(stepT, stepK);
   // The first check for a flagged agent is at the refresh point itself; for an unflagged one, one step past it.
   const checksOwed = exception ? owed : Math.max(0, owed - 1);
@@ -265,7 +265,7 @@ export function heartbeatCheck(agent, { log, model = 'unknown', task = null, rol
  * flagged mid-debug (npm run session -- exception) keeps going. Returns { handoff, why }.
  */
 export function newRedDecision({ reds = [], red = null, context = 0, point = 0, exception = false, env = process.env } = {}) {
-  if (/^(off|0|false|no)$/i.test(String(env.STUDIO_REFRESH_ON_NEW_RED || ''))) return { handoff: false, why: 'STUDIO_REFRESH_ON_NEW_RED=off' };
+  if (isOff(env.STUDIO_REFRESH_ON_NEW_RED)) return { handoff: false, why: 'STUDIO_REFRESH_ON_NEW_RED=off' };
   if (!red || red.ok) return { handoff: false, why: 'not red' };
   const prev = reds.filter((r) => r.key && (Number(r.at) || 0) < (Number(red.at) || 0)).pop();
   if (!prev) return { handoff: false, why: 'its first red in this session' };
