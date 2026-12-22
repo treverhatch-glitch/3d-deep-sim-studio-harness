@@ -350,7 +350,12 @@
      "why": "writes a new game's folders once"
     }
    ],
-   "shared": [],
+   "shared": [
+    {
+     "module": "harness/pipelines/lane-hardware/lifecycle.mjs",
+     "why": "lane-hardware's: the system-lanes stage asks it which test classes no lane would run"
+    }
+   ],
    "rationale": "runLaneChecks runs for every lane and hands back one lane with a cause; a game's own land script need not call harness/unity.mjs. The check needs no setting and no editor: it reads the lane's text from git, judges only what the lane changed, and a lane that touches no Unity project is skipped with the reason"
   },
   {
@@ -671,7 +676,8 @@
     }
    ],
    "adapters": [
-    "harness/pipelines/lane-hardware/refusals.mjs"
+    "harness/pipelines/lane-hardware/refusals.mjs",
+    "harness/pipelines/lane-hardware/lifecycle.mjs"
    ],
    "stages": [
     {
@@ -708,6 +714,26 @@
      "id": "budget",
      "module": "harness/heavy-budget.mjs",
      "symbol": "admit"
+    },
+    {
+     "id": "agents",
+     "module": "harness/hardware-profile.mjs",
+     "symbol": "agentRoom"
+    },
+    {
+     "id": "lanes",
+     "module": "harness/pipelines/lane-hardware/lifecycle.mjs",
+     "symbol": "lanesAtStart"
+    },
+    {
+     "id": "shards",
+     "module": "harness/pipelines/lane-hardware/sharding.mjs",
+     "symbol": "planShards"
+    },
+    {
+     "id": "lane-owner",
+     "module": "harness/pipelines/lane-hardware/classifier.mjs",
+     "symbol": "laneIndex"
     }
    ],
    "merged": [],

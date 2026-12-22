@@ -30,6 +30,7 @@ import { compilerLines, compileSearch } from './engine-compile.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { targetRedTask, targetRedSeen } from './engine-target-red.mjs';
 import { splitPlan, judged, INFRA_DOTNET, partEndLine, withInfraRetry } from './rules-parts.mjs';
+import { laneConfig } from './pipelines/lane-hardware/lifecycle.mjs';
 import { flagOf, git, isOff as off, num, pushToOf, slash, stdoutOf as out, sha1Hex, engineFileOf, doorV2, wholeMs } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isTestFile } from './train-tail.mjs';
@@ -338,9 +339,8 @@ export function filterTakes(filter, test) {
 /** The rules check of engine <x>: { command, inputs, timeoutMin, source, env, lfs, paths, focus, share, maxLanes } or null. repo/ref: the engine repo and branch that decide the default. */
 export function rulesConfig(engine, { root = mainRoot(), env = process.env, repo = null, ref = null, engineCfg = null } = {}) {
   if (!ENGINE_NAME_RE.test(String(engine || '')) || off(env.STUDIO_ENGINE_RULES)) return null;
-  const cfg = engineCfg || engineTarget(engine, { root })?.cfg || {};
-  const r = cfg.rules;
-  if (r === false) return null;
+  const cfg = laneConfig(engineCfg || engineTarget(engine, { root })?.cfg || {}, { root, engine, repo, ref });
+  const r = cfg.rules; if (r === false) return null;
   const o = r && typeof r === 'object' && !Array.isArray(r) ? r : {};
   const dotnet = String(env.STUDIO_DOTNET || '').trim();
   const withSdk = (cmd) => (dotnet && /^dotnet\s/.test(cmd) ? `${/\s/.test(dotnet) ? `"${dotnet}"` : dotnet}${cmd.slice(6)}` : cmd);

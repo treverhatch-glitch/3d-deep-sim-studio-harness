@@ -120,7 +120,8 @@ export function gatedTool(preferred, { picked = preferred, now = Date.now(), env
   const st = rows || (deps.budgetStatus || budgetStatus)(now);
   // Which tool, not whether to start: the start itself passes the preproduction and machine checks.
   const toolOnly = {
-    registryReport: null, bibleGuard: null, styleLockGuard: null, diskGuard: null, ramGuard: null, launchGuard: null, ...deps,
+    registryReport: null, bibleGuard: null, styleLockGuard: null, diskGuard: null, ramGuard: null, launchGuard: null,
+    agentGuard: null, lanesAtStart: null, ...deps,
   };
   const ok = (t) => t && startGate({ tool: t, byHand: true, overBudget: false, now, env, rows: st, deps: toolOnly }).allow
     && (pctOf(st, t) ?? 0) < (gatePct(env) ?? 100);

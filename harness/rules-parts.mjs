@@ -18,6 +18,7 @@ import { autoSplitMax, poleReport } from './rules-size.mjs';
 const CANCEL_MARK = '[run-limited] ended: the train was cancelled';
 import { ramCheck } from './ram.mjs';
 import { r1, num } from './helpers.mjs';
+import { dotnetCap } from './hardware-profile.mjs';
 import { failingTests } from './test-names.mjs';
 import { classifyRed, partCategory } from './infra-red.mjs';
 import { cancelFactFromEnv } from './train-cancel-note.mjs';
@@ -46,9 +47,12 @@ export function splitPlan(focus = {}, { env = process.env, memory = null, machin
   const hand = Number(focus.splitGb) > 0 ? Number(focus.splitGb) : 0;
   const gb = hand || memory?.gb || 4;
   const auto = set ? null : autoSplitMax({ env, gb, floorGb, machine });
-  const max = set ? Math.floor(Number(focus.splitMax)) : auto.max;
+  const cap = machine === undefined ? dotnetCap({ env }) : { max: null };
+  const asked = set ? Math.floor(Number(focus.splitMax)) : auto.max;
+  const max = cap.max === null ? asked : Math.min(asked, cap.max);
   const per = hand ? `${gb} GB per part (rules.focus.splitGb)` : memory ? `memory per part ${memory.line}` : `${gb} GB per part (the default)`;
-  const why = `up to ${max} at once (${set ? 'rules.focus.splitMax' : auto.why}), ${per}, floor ${floorGb} GB`;
+  const by = max < asked ? `hardware.maxDotnetWorkers: ${cap.why}` : set ? 'rules.focus.splitMax' : auto.why;
+  const why = `up to ${max} at once (${by}), ${per}, floor ${floorGb} GB`;
   return { max, gb, floorGb, parts: hand ? null : memory?.list || null, why };
 }
 

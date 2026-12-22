@@ -31,6 +31,7 @@ import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
 import { writeAtomic, readJson, writeJson, sleepMs as sleep } from './fsafe.mjs';
 import { playFocusConfig, writtenLines, rulesConfig, rulesGate, testOwners, ownPaths, inputIndex, inputsChanged, shareInputs, changedPaths, playSelection, blameList, blameSuspect, rulesCheckout, removeCheckout, rulesNoJudge, fullRulesOwed, rulesFullRed, rulesKey, rulesLanded, ignoredOnly, allRatchets, perPartOn, rulesPlan, partStats } from './engine-rules.mjs';
+import { laneConfig } from './pipelines/lane-hardware/lifecycle.mjs';
 import { noteUnmatched, playCostLines, proposeGaps, playMap, asmFolderOf, playMapMiss } from './play-gaps.mjs';
 import { playFixtures, recordPlayTimes } from './rules-times.mjs'; import { notePlayGreen, playReused } from './train-restart.mjs';
 import { compileSearchOf, compileSearch, compileAt, compilerLines } from './engine-compile.mjs';
@@ -103,7 +104,7 @@ export function unityTrainSettings(root = REPO_ROOT, engine = 'unity') {
   if (git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${cfg.target}`).status !== 0) return { error: 'no-target', message: `The ${L} repo (${repo}) has no branch ${cfg.target} (engines.${engine}.target).` };
   const track = unityTrack(engine);
   const folder = track?.folder && isRepo(path.resolve(root, track.folder)) ? path.resolve(root, track.folder) : cfg.cwd && isRepo(path.resolve(root, cfg.cwd)) ? path.resolve(root, cfg.cwd) : repo;
-  return { cfg, many, target: cfg.target, repo, folder, engine };
+  return { cfg: laneConfig(cfg, { root, engine, repo, ref: cfg.target }), many, target: cfg.target, repo, folder, engine };
 }
 
 const headOf = (repo, branch) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`));

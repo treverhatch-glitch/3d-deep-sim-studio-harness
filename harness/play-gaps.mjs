@@ -15,6 +15,7 @@ import { emitEvent, readRecentEvents } from './event.mjs';
 import { focusFilters, playFocusConfig, rulesConfig, PLAY_FILTER_SAFE } from './engine-rules.mjs';
 import { PROPOSALS_DIR, parseProposal, proposalRel } from './config-proposal.mjs';
 import { filterMinutes, playFixtures, timesConfig } from './rules-times.mjs';
+import { asmdefsAt, asmGraph } from './unity-modularity.mjs';
 
 const DAY = 86400000;
 const KEEP_LINES = 200;
@@ -72,25 +73,10 @@ function costOf(kind, folder, fixtures) {
   return hit.length ? `fixtures with "${seg}" in the name take ${Math.round(hit.reduce((n, f) => n + f.minutes, 0) * 10) / 10} min (${hit.length})` : `no kept fixture has "${seg}" in its name`;
 }
 
-/** 2.85: the .asmdef files at `ref` ([{ file, dir }]), listed once per ref in `cache`. */
-export const asmdefsAt = (repo, ref, cache) => {
-  if (!cache.has(ref)) cache.set(ref, out(git(repo, 'ls-tree', '-r', '--name-only', ref)).split('\n').filter((x) => /\.asmdef$/i.test(x)).map((file) => ({ file, dir: path.posix.dirname(file) })));
-  return cache.get(ref);
-};
 /** 2.85: a file's assembly folder: the nearest folder above it holding an .asmdef at `ref`, else its own folder. */
 export function asmFolderOf(repo, ref, file, cache) {
   const dirs = asmdefsAt(repo, ref, cache).map((a) => a.dir).filter((d) => d !== '.' && file.startsWith(`${d}/`)).sort((a, b) => b.length - a.length);
   return dirs[0] || path.posix.dirname(file);
-}
-
-/** 3.41 (d): the assemblies at `ref`: { dir, name, guid, refs, test, play } (play: not an Edit Mode only test assembly). */
-export function asmGraph(repo, ref, cache) {
-  return asmdefsAt(repo, ref, cache).map((a) => {
-    let j = {}; try { j = JSON.parse(out(git(repo, 'show', `${ref}:${a.file}`))) || {}; } catch { /* an unreadable .asmdef has no name and no references */ }
-    const arr = (k) => (Array.isArray(j[k]) ? j[k].map(String) : []);
-    const test = arr('defineConstraints').includes('UNITY_INCLUDE_TESTS') || arr('optionalUnityReferences').includes('TestAssemblies') || arr('precompiledReferences').includes('nunit.framework.dll');
-    return { dir: a.dir, name: String(j.name || ''), guid: /guid:\s*([0-9a-f]+)/i.exec(out(git(repo, 'show', `${ref}:${a.file}.meta`)))?.[1] || '', refs: arr('references'), test, play: arr('includePlatforms').join() !== 'Editor' };
-  });
 }
 
 /** 3.41 (d): the test classes at `ref` by file (C# files with a [Test]-like attribute): Map file -> ['Namespace.Class']. */

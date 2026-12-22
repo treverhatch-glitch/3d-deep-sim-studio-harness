@@ -4,17 +4,19 @@
  *     kind 'session'      a new agent (harness/start-gate.mjs) or one more session (headroom: the supervisor's cap)
  *     kind 'heavy'        a job at the machine:heavy lock (harness/heavy.mjs acquireHeavy): claim, state, room
  *     kind 'second-gate'  a second engine gate: newWorktrees, measuredLibraryGb
- * Order: the machine's profile (kept 15 minutes) -> disk floor -> free RAM -> stage reserve -> the second gate's floors
- * -> heavy budget. Disk and RAM are read at every call. A figure that cannot be read refuses, with that as its reason.
+ * Order: the machine's profile (kept 15 minutes) -> disk floor -> free RAM -> stage reserve -> builders at once -> the
+ * system lanes (kept up to date, never a refusal) -> the second gate's floors -> heavy budget. Disk and RAM are read at
+ * every call. A figure that cannot be read refuses, with that as its reason.
  */
 import { REPO_ROOT } from '../../event.mjs';
 import { builderRamGuard, diskFloorGuard, liveFreeRamGb, secondGateAdmission, sessionsAllowed } from '../../machine-headroom.mjs';
 import { launchGuardNow } from '../../stage-reserve.mjs';
 import { admit, sessionRamGb } from '../../heavy-budget.mjs';
-import { secondGateHardware } from '../../hardware-profile.mjs';
+import { agentRoom, secondGateHardware } from '../../hardware-profile.mjs';
 import { startFloorGb } from '../../disk-floor.mjs';
 import { floorGbOf } from '../../rules-parts.mjs';
 import { definePipeline } from '../run.mjs';
+import { lanesAtStart } from './lifecycle.mjs';
 import { judge, refusalOf } from './refusals.mjs';
 
 export const KINDS = Object.freeze(['session', 'heavy', 'second-gate']);
@@ -55,6 +57,17 @@ function checkReserve({ root, env, role, activeBuilders, deps }) {
   return stageOf((deps.launchGuard || launchGuardNow)({ root, env, role, activeBuilders }), 'no room beside the running land stage');
 }
 
+/** hardware.maxConcurrentSubagents: the builders running now against the most this machine holds. */
+function checkAgents({ root, env, role, activeBuilders, deps }) {
+  return stageOf((deps.agentGuard || agentRoom)({ root, env, role, active: activeBuilders }), 'agent_cap');
+}
+
+/** The studio's system lanes follow its Bible and its project. A dry run, or the supervisor's cap question, changes nothing. */
+function checkLanes({ root, env, now, key, silent, deps }) {
+  if (silent || key === 'cap') return { ok: true, data: { dryRun: true } };
+  return (deps.lanesAtStart || lanesAtStart)({ root, env, now });
+}
+
 function checkSecondGate({ root, env, newWorktrees, measuredLibraryGb, results }) {
   const a = secondGateAdmission({ freeRamGb: results.ram?.freeRamGb, freeDiskGb: results.disk?.freeDiskGb, newWorktrees, measuredLibraryGb,
     cfg: { disk: { minFreeGb: startFloorGb(root, env) } } });
@@ -71,6 +84,8 @@ const pipeline = definePipeline({ domain: 'lane-hardware', stages: [
   { id: 'disk', applies: unlessOff('diskGuard', () => true), run: checkDisk },
   { id: 'ram', applies: unlessOff('ramGuard', () => true), run: checkRam },
   { id: 'stage-reserve', applies: unlessOff('launchGuard', only('session')), run: checkReserve },
+  { id: 'agents', applies: unlessOff('agentGuard', only('session')), run: checkAgents },
+  { id: 'lanes', applies: unlessOff('lanesAtStart', only('session')), run: checkLanes },
   { id: 'second-gate', applies: only('second-gate'), needs: ['disk', 'ram'], run: checkSecondGate },
   { id: 'budget', applies: only('heavy'), run: checkBudget },
 ] });
@@ -82,7 +97,7 @@ const pipeline = definePipeline({ domain: 'lane-hardware', stages: [
 export function admissionDecision({ kind, root = REPO_ROOT, env = process.env, now = Date.now(), key = '', task = null, silent = false,
   emit, deps = {}, ...facts } = {}) {
   if (!KINDS.includes(kind)) throw new Error(`admissionDecision: kind is one of ${KINDS.join(', ')}, not "${kind}"`);
-  const ctx = { ...facts, kind, root, env, task, deps };
+  const ctx = { ...facts, kind, root, env, now, key, silent, task, deps };
   // No room in the heavy budget is a wait, not a refusal: the job asks again until it fits, and heavy.mjs says what it waits for.
   const waitsItsTurn = (r) => refusalOf(r)?.stage === 'budget';
   const r = judge(pipeline, ctx, { key: [kind, key || task].filter(Boolean).join('-'), root, now, emit, silent: silent || waitsItsTurn });

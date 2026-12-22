@@ -7,6 +7,7 @@ import { startGate, gatedTool } from './start-gate.mjs';
 import { AUTOSTART_OFF } from './mode.mjs';
 import { poolNames, apiTool } from './api-pool.mjs';
 import { admissionDecision } from './pipelines/lane-hardware/core.mjs';
+import { agentCap } from './hardware-profile.mjs';
 
 export { gatedTool };
 
@@ -76,7 +77,9 @@ export function launchGate({ role, vx, kind, lr, tool, agent, now, st, task = nu
 export async function headroomCap(cap) {
   const { machineHeadroom } = await import('./machine-headroom.mjs');
   const gate = admissionDecision({ kind: 'session', key: 'cap', headroom: machineHeadroom(), deps: { launchGuard: null } });
-  if (gate.ok) return cap;
+  const most = agentCap({});
+  if (gate.ok && (most.max === null || cap.cap <= most.max)) return cap;
+  if (gate.ok) return { cap: most.max, why: `${cap.why ? `${cap.why}; ` : ''}${most.why}` };
   const running = (await import('./agent.mjs')).sessions().filter((s) => s.running).length;
   return { cap: running, why: `${cap.why ? `${cap.why}; ` : ''}${gate.why}` };
 }

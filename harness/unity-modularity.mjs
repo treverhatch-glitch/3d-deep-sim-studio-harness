@@ -1,16 +1,37 @@
 /**
  * harness/unity-modularity.mjs — Unity .asmdef graph, recursive sim purity, and lane read-set derivation (PR-07).
- * Reuses harness/play-gaps.mjs (asmdefsAt, asmGraph) for git-ref inspection and mirrors the same resolution on
+ * Reads a git ref (asmdefsAt, asmGraph; harness/play-gaps.mjs uses them too) and mirrors the same resolution on
  * working trees: parses .asmdef + .asmdef.meta GUIDs, rejects cycles, computes transitive closure per test assembly,
  * maps owning-folder globs with nested-asmdef exclusions, unions studio/game.json#shards dataReads[], and fails closed
  * to a full-tree glob with a warning when unresolved.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { asmdefsAt, asmGraph } from './play-gaps.mjs';
-import { slash } from './helpers.mjs';
+import { git, slash, stdoutOf } from './helpers.mjs';
 
 const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+/** The .asmdef files at `ref` ([{ file, dir }]), listed once per ref in `cache`. */
+export const asmdefsAt = (repo, ref, cache) => {
+  if (!cache.has(ref)) {
+    const files = stdoutOf(git(repo, 'ls-tree', '-r', '--name-only', ref)).split('\n').filter((x) => /\.asmdef$/i.test(x));
+    cache.set(ref, files.map((file) => ({ file, dir: path.posix.dirname(file) })));
+  }
+  return cache.get(ref);
+};
+/** The assemblies at `ref`: { dir, name, guid, refs, test, play } (play: not an Edit Mode only test assembly). */
+export function asmGraph(repo, ref, cache) {
+  return asmdefsAt(repo, ref, cache).map((a) => {
+    let j = {};
+    try { j = JSON.parse(stdoutOf(git(repo, 'show', `${ref}:${a.file}`))) || {}; } catch { /* unreadable: no name, no references */ }
+    const arr = (k) => (Array.isArray(j[k]) ? j[k].map(String) : []);
+    const test = arr('defineConstraints').includes('UNITY_INCLUDE_TESTS') || arr('optionalUnityReferences').includes('TestAssemblies')
+      || arr('precompiledReferences').includes('nunit.framework.dll');
+    const guid = /guid:\s*([0-9a-f]+)/i.exec(stdoutOf(git(repo, 'show', `${ref}:${a.file}.meta`)))?.[1] || '';
+    const play = arr('includePlatforms').join() !== 'Editor';
+    return { dir: a.dir, name: String(j.name || ''), guid, refs: arr('references'), test, play };
+  });
+}
+
 const UNITY_REF = /^(?:Unity|UnityEngine|UnityEditor)\b/i;
 const HARNESS_ASM = new Set(['StudioService.Editor', 'StudioEditor']);
 

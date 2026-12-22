@@ -20,6 +20,7 @@ import { ramFile } from './engine-ram.mjs';
 import { kindCost, shortText } from './run-cost.mjs';
 import { flagOf, median, engineFileOf, speedScaled } from './helpers.mjs';
 import { overLimit, shardPlan, splitTaskEntries } from './shard-times.mjs';
+import { recordFixtures } from './pipelines/lane-hardware/sharding.mjs';
 
 const DAY = 86400000;
 const KEEP_TESTS = 200;
@@ -114,6 +115,7 @@ export function recordTimes(root, engine, { dir, train = '', command = '', since
     const mc = memoryConfig(root, engine);
     const tests = glob ? timesRead(dir, glob, { since: since - 2000 }) : [];
     const mem = mc ? memoryRead(dir, mc, { since: since - 2000 }) : [];
+    if (tests.length) recordFixtures(root, { engine, platform: 'headless', tests, now });
     if (!tests.length && !mem.length) return null;
     const f = timesFile(root, engine);
     const j = readJson(f, null);
@@ -136,7 +138,9 @@ export function recordPlayTimes(root, engine, { dir, since = 0, now = Date.now()
     const glob = timesConfig(root, engine, 'play');
     if (!glob) return null;
     const mins = new Map();
-    for (const x of timesRead(dir, glob, { since: since - 2000 })) mins.set(fixtureOf(x), (mins.get(fixtureOf(x)) || 0) + x.seconds / 60);
+    const tests = timesRead(dir, glob, { since: since - 2000 });
+    recordFixtures(root, { engine, platform: 'PlayMode', tests, speed, now });
+    for (const x of tests) mins.set(fixtureOf(x), (mins.get(fixtureOf(x)) || 0) + x.seconds / 60);
     if (!mins.size) return null;
     const f = timesFile(root, engine);
     const j = readJson(f, null) || {};

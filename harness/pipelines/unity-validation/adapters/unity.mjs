@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { unityStaticStage } from '../../../unity-craft.mjs';
+import { laneOwnership } from '../../lane-hardware/lifecycle.mjs';
 import { unityPreLint } from '../../../unity-yaml-lint.mjs';
 import { runValidatorBatchSync } from '../../../unity-validator-batch.mjs';
 import { enterPlayModeGate } from '../../../../scripts/ut1-baseline.mjs';
@@ -102,6 +103,9 @@ function againstBase(c, project, check) {
 
 const staticStage = (c, project) => againstBase(c, project, (dir) => unityStaticStage(dir, { root: c.root }));
 
+/** Test classes no system lane would run (harness/pipelines/lane-hardware). */
+const systemLanes = (c, project) => againstBase(c, project, (dir) => laneOwnership({ root: c.root, dir }));
+
 function playStatics(c, project) {
   const r = againstBase(c, project, (projectDir) => enterPlayModeGate({ root: c.root, projectDir }));
   // The rollback writes the settings of the folder it is given: here a scratch copy, so the lane's own are unchanged.
@@ -138,4 +142,4 @@ function cleanup({ scratch }) {
   }
 }
 
-export const unity = Object.freeze({ projectsOf, staticStage, playStatics, textAssets, editorValidators, cleanup });
+export const unity = Object.freeze({ projectsOf, staticStage, systemLanes, playStatics, textAssets, editorValidators, cleanup });

@@ -19,10 +19,11 @@ import { BIBLE_REL, CHECKLIST_ITEMS } from './bible-v2.mjs';
 import { LAYERS, QUESTIONS, applyAnswers, checkBible, emptyBible, readBible, signBible, writeBible } from './bible.mjs';
 import { devSays } from './intent.mjs';
 import { interviewStep as hardwareStep } from './hardware-profile.mjs';
+import { interviewStep as laneStep, syncLanes } from './pipelines/lane-hardware/lifecycle.mjs';
 
 export const INTERVIEW_LOG_REL = 'studio/bible/interview-log.json';
 /** What other modules add beside the questions: { id, items: [checklist ids], notes({ root, env }) -> [lines] }. */
-const steps = () => [hardwareStep];
+const steps = () => [hardwareStep, laneStep];
 /** The parts of a round, and those of them that version 2 added (changing one of a signed Bible needs a new signature). */
 const PARTS = ['answers', 'layers', 'checklist', 'systemMap', 'techProfile', 'majorDecisions'];
 const V2_PARTS = ['checklist', 'systemMap', 'techProfile'];
@@ -173,6 +174,8 @@ export function writeInterviewRound(round, { by = '' } = {}) {
     answers: { ...round.answers, ...round.checklist } });
   if (!log.ok) return { ...r, ok: false, errors: log.errors };
   writeBible(r.bible);
+  const lanes = syncLanes({ root: REPO_ROOT, bible: r.bible });
+  r.notes.push(...lanes.problems.map((p) => `system lanes: ${p}`));
   emitEvent({ type: 'bible.interview', agent: by, to: 'producer',
     msg: `Kickoff interview round ${log.round.round}: ${10 - openIds(r.bible).length}/10 checklist items covered` });
   return { ...r, check: checkBible(r.bible, { requireV2: true }) };
