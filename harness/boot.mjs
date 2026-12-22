@@ -8,7 +8,7 @@
  *     the systemd user unit and crontab line (Linux/macOS); person only, never a worker
  * Steps: preflight (node engines, npm on PATH, no session identity in .env); sweep stale locks whose process is gone
  * (train.lock, land.lock, verify-running/full.json, train/daemon.json, engine train locks); start the supervisor if not
- * running (detached, windowsHide, .studio/logs/supervisor.log; env minus STUDIO_LOCK_OWNER, STUDIO_ROLE, STUDIO_AGENT,
+ * running (detached, windowsHide, under harness/self-watchdog.mjs; env minus STUDIO_LOCK_OWNER, STUDIO_ROLE, STUDIO_AGENT,
  * STUDIO_MAIN_ROOT); print a status card. Lane copies, claims and work are never touched.
  */
 import fs from 'node:fs';
@@ -22,6 +22,8 @@ import { pidAlive, readStarts, sameProcess } from './proc-identity.mjs';
 import { which, versionAtLeast } from './upgrade-preflight.mjs';
 import { checkItem as item, relPosix as rel } from './helpers.mjs';
 import { readJson } from './fsafe.mjs';
+import { beginRecovery, recoveryLines } from './boot-recovery.mjs';
+import { watchedStart } from './self-watchdog.mjs';
 
 const BY = 'studio-boot';
 
@@ -140,7 +142,7 @@ export function supervisorArgs(argv) {
 }
 
 /** Step 3: { supervisor: { state, pid?, why? }, hubGone? }. check: report only. */
-export async function startDaemons({ root = REPO_ROOT, env = process.env, argv = [], check = false, start = startDetached, alive = pidAlive, starts = readStarts, emit = emitEvent } = {}) {
+export async function startDaemons({ root = REPO_ROOT, env = process.env, argv = [], check = false, start = watchedStart(startDetached), alive = pidAlive, starts = readStarts, emit = emitEvent } = {}) {
   const res = {};
   const denv = daemonEnv(env);
   // The hub is gone; a start script that still passes --hub/--no-hub keeps working (one note on the card).
@@ -251,12 +253,15 @@ export function writeShortcut({ root = REPO_ROOT, env = process.env, platform = 
 export async function boot({ root = REPO_ROOT, env = process.env, argv = [], now = Date.now() } = {}) {
   const check = argv.includes('--check');
   const pre = preflightLite({ root, env });
+  const rec = check ? null : beginRecovery({ root, now, up: Boolean(runningSupervisor(root)) });
   const swept = staleSweep({ root, dry: check });
+  const recovery = recoveryLines(root, rec); // read before anything starts: what the sweep left, against what was there
   const daemons = await startDaemons({ root, env, argv, check });
   const facts = await cardFacts({ root, env, now });
   const shortcut = argv.includes('--shortcut') ? writeShortcut({ root, env }) : null;
   const pkg = readJson(path.join(root, 'package.json')) || {};
   const lines = cardLines({ name: path.basename(root), version: pkg.version || '?', pre, swept, daemons, facts, check });
+  lines.push(...recovery);
   if (shortcut) lines.push(shortcut.ok ? `  shortcut    ${shortcut.file}` : `  shortcut    not written: ${shortcut.why}`);
   const failed = [daemons.supervisor].some((x) => x?.state === 'failed') || pre.some((i) => i.status === 'FAIL');
   return { ok: !failed, check, pre, swept, daemons, facts, shortcut, lines };

@@ -7,6 +7,7 @@
  *   node qa/verify-pb-06-held.mjs [--root <checkout>]     Exit 0 when every check passes.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -100,8 +101,11 @@ const own = inAnyTrain('T-201'); setHold('T-201', { trainHold: { by: 'owner', en
 
 /** Stale lanes: merged with the target before they board, or handed back with the conflicts. */
 async function stale() {
+  // Every host is judged as a bare one: no git identity to borrow, as on a CI runner.
+  Object.assign(kit.env, { GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' });
   kit.board(ON_BOARD);
   const w = kit.world({ files: { 'base.txt': 'one\n', 'shared.txt': 'one\n' }, lanes: { 'T-201': { 'shared.txt': 'mine\n' }, 'T-202': { 'b.txt': 'b\n' }, 'T-203': { 'c.txt': 'c\n' } } });
+  git(w.R, 'config', 'user.useConfigOnly', 'true');
   git(w.R, 'checkout', '-q', '--detach', 'port/main'); write(w.R, 'shared.txt', 'theirs\n'); git(w.R, 'add', '-A'); git(w.R, 'commit', '-qm', 'the target moved');
   git(w.R, 'branch', '-f', 'port/main', 'HEAD'); git(w.R, 'checkout', '-q', 'dev');
   const q = kit.read('.studio/train/unity-queue.json').map((e) => (e.task === 'T-203' ? e : { ...e, at: new Date(Date.now() - 30 * 3600000).toISOString() }));

@@ -8,7 +8,7 @@
  * lines, else PARTIAL; (b) no log line and no in-effect line: NOT_IN_EFFECT; (c) a not-in-effect line and no in-effect line:
  * NOT_IN_EFFECT; (d) an in-effect line: IN_EFFECT, or PARTIAL when a not-in-effect line also shows; (e) PARTIAL.
  * The land script's reads and echo come from harness/land-contract.mjs; hints that no echo honours are "ignored".
- *   node harness/features-doctor.mjs doctor [--engine <x>] [--json]
+ *   node harness/features-doctor.mjs doctor [--engine <x>] [--quick] [--json]   (then harness/dormant-doctor.mjs; --quick: no stages)
  * One feature.dormant event and one land.contract.hint_ignored event a day at most (state: .studio/features-doctor.json).
  */
 import fs from 'node:fs';
@@ -196,6 +196,17 @@ function onceADay(state, key, emit) {
   state[key] = today();
 }
 
+/** The 14 features' scan of a studio, for harness/dormant-doctor.mjs: { scan, echo, hintOf, logs }. */
+export async function featuresScan({ root = REPO_ROOT, engine }) {
+  const { engineTarget } = await import('./engine-tracks.mjs');
+  const ev = gatherEvidence({ root, engine });
+  const echo = echoOf(root);
+  const land = engine ? engineTarget(engine, { root })?.land : null;
+  const scan = doctorScan({ engine, features: ev.features, scriptReads: scriptReadsOf(root, land), contractEcho: echo });
+  const hints = new Map(FEATURES.map((f) => [f.name, f.hint]));
+  return { scan, echo, hintOf: (r) => hints.get(r.name) || null, logs: ev.logs };
+}
+
 async function main(argv) {
   const cmd = argv[0] && !argv[0].startsWith('--') ? argv[0] : 'doctor';
   if (cmd !== 'doctor') {
@@ -203,17 +214,13 @@ async function main(argv) {
     return 64;
   }
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
-  const { engineNames, engineTarget } = await import('./engine-tracks.mjs');
+  const { engineNames } = await import('./engine-tracks.mjs');
   const engine = opt('--engine') || engineNames()[0] || null;
-  const target = engine ? engineTarget(engine) : null;
-  const ev = gatherEvidence({ root: REPO_ROOT, engine });
-  if (!ev.logs) console.log('MISSING TELEMETRY: no train run logs');
-  const scan = doctorScan({
-    engine,
-    features: ev.features,
-    scriptReads: scriptReadsOf(REPO_ROOT, target?.land),
-    contractEcho: echoOf(REPO_ROOT),
-  });
+  const found = await featuresScan({ root: REPO_ROOT, engine });
+  const { scan } = found;
+  if (!found.logs) console.log('MISSING TELEMETRY: no train run logs');
+  const { dormantScan, dormantText } = await import('./dormant-doctor.mjs');
+  const built = await dormantScan({ root: REPO_ROOT, engine, ...found, wiring: !argv.includes('--quick') });
   // The autonomous standards (harness/autonomous-standards.json) against the event types of the same recent events.
   let audit = null;
   let auditErr = null;
@@ -228,11 +235,12 @@ async function main(argv) {
     ? `standards: ${audit.auto} autonomous, ${audit.gaps.length} gaps; no event of the last runs for: ${audit.silent.join(', ') || 'none'}`
     : `standards: registry unreadable (${auditErr?.message || 'unknown error'})`;
   if (argv.includes('--json')) {
-    console.log(JSON.stringify(scan, null, 2));
+    console.log(JSON.stringify({ ...scan, built }, null, 2));
   } else {
     for (const r of scan.rows) console.log(`#${r.n} ${r.name}: ${r.status}: ${r.evidence}`);
     console.log(`hints ignored: ${scan.ignored.join(', ') || 'none'}`);
     console.log(standardsLine);
+    console.log(dormantText(built));
   }
   const state = readJson(STATE_FILE, {}) || {};
   if (audit && (audit.gaps.length || audit.silent.length)) {

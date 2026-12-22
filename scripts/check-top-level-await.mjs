@@ -166,7 +166,7 @@ function listModules(root) {
   for (const d of ['harness', 'scripts']) {
     const abs = path.join(root, d);
     let names = [];
-    try { names = fs.readdirSync(abs); } catch { continue; }
+    try { names = fs.readdirSync(abs, { recursive: true }).map((f) => String(f).replace(/\\/g, '/')); } catch { continue; }
     for (const f of names.sort()) if (f.endsWith('.mjs')) out.push(`${d}/${f}`);
   }
   return out;

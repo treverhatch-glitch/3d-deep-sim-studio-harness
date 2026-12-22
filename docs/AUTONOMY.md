@@ -312,6 +312,28 @@ npm run decisions -- stats [--days 14]
 - **Time saved** per action is the median owner wait over the last 14 days less the autonomous decision's own wait; under
   `STUDIO_DECISION_MIN_N` (10) waits: "not enough data".
 
+## Decision classes and the watch over the supervisor
+
+Each thing the harness may decide has a class (`harness/decision-policy.mjs`). `auto` is done and logged. `notify` also gets one Studio Status
+line. `owner` becomes a question. An unknown class, or a policy file that cannot be read or does not count, is the owner's.
+`studio/game.json` can only make a class stricter; only the owner opens more, in `studio/policy.json`.
+
+| key (`studio/game.json`) | default | meaning |
+| --- | --- | --- |
+| `autonomy.decisions` | none | `{ "<class>": "auto"\|"notify"\|"owner" }`, stricter only |
+| `autonomy.ownerOnly` | `[]` | task ids nothing automatic decides about: always a question to the owner |
+| `autonomy.ownerTimeoutMin` | 30 | minutes before an unanswered `timeout`-class question goes to the overseer the owner's policy names |
+| `autonomy.blockingTimeoutMin` | 10 | the same, when its task is queued on a train |
+| `autonomy.selfWatch` | `on` true, `everySec` 60, `silentMin` 30, `maxRestarts` 3, `windowMin` 60 | the watch over the supervisor |
+
+Undo a decision with `npm run decisions -- revert <id> --by <you>`.
+
+- **Self-watch.** `npm run studio:boot` starts it, and it starts the supervisor as its child. It restarts a child that ended without being asked
+  to, or whose loop was silent for `silentMin`. Past `maxRestarts` in `windowMin` it asks a person once and stops. A supervisor it did not start
+  is only watched, never ended. Agent sessions and trains are not touched. `node harness/self-watchdog.mjs status` shows it.
+- **Boot recovery.** After a restart, a sleep or a supervisor that ended by itself, the harness reads and reports what it finds. Lanes, queues
+  and records stay where they are. A queue or holds file cut short by the crash is first copied to `.studio/recovered/<time>/`.
+
 ## The self-repair loop: workarounds and harness tasks (2.71.0)
 
 Every workaround of the harness is recorded, and repeats open one task for the harness maintainer (`harness/workaround.mjs`).

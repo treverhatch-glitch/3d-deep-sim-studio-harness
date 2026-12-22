@@ -14,7 +14,7 @@ import { actor, emitEvent as emitEventRaw, REPO_ROOT, STUDIO_STATE_DIR, readRece
 const emitEvent = process.env.STUDIO_DONE_PROBE === '1' ? (e) => (e?.type === 'task.not_done' ? null : emitEventRaw(e)) : emitEventRaw;
 import { claim, release, status as lockStatus, listLocks, SHARED_OWNERS } from './lock.mjs';
 import { ensureResearchTemplate, researchRel } from './research.mjs';
-import { checkDone, taskType, joinWaveIfGameplay, taskBase, lastFullRecord, taskChanges, startedAt, typeOf, titleType, skipGameChecks, rulesTestEvidence, doneGateOn, runDoneCondition } from './done-check.mjs';
+import { checkDone, doneMeans, taskType, joinWaveIfGameplay, taskBase, lastFullRecord, taskChanges, startedAt, typeOf, titleType, skipGameChecks, rulesTestEvidence, doneGateOn, runDoneCondition } from './done-check.mjs';
 import { judgeClaims, recordClaimVerdict, claimLines, noteMissingPaths, noteMissingLine, recordNoteUnverified } from './said-vs-did.mjs';
 import { validateAnchorIds, readAnchors } from './anchors.mjs';
 import { splitEolOnly, eolNote, splitPhantom, phantomNote } from './eol-only.mjs';
@@ -59,7 +59,7 @@ import { recordAlive } from './proc-identity.mjs';
 import { withFileLock, writeAtomic, readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { factsFor, splitFacts, recordGateRefusal } from './handback-facts.mjs';
 import { assetGateText, fileAssetHandoff } from './asset-gate.mjs';
-import { reviewsAtDone } from './asset-review.mjs'; import { gatesAtDone } from './done-gates.mjs';
+import { reviewsAtDone } from './asset-review.mjs'; import { gatesAtDone, reportClosed } from './done-gates.mjs';
 import { checkStamped, stampWrite, watchCommand } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { shrinkAtDone } from './ratchet.mjs';
@@ -837,8 +837,8 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     if (dirty.length) return { error: 'uncommitted', dirty, message: `Commit your work first: ${dirty.length} uncommitted file(s) in your copy (${dirty.slice(0, 3).map((l) => l.slice(3)).join(', ')}). Only committed work reaches the studio. Then run task done again.` };
   }
 
-  { const ag = gatesAtDone(target, { agent, checkOnly, force, reason, asset: assetGateAtDone }); if (ag) return ag; }
-
+  { const build = { type: check.type, files: () => taskChanges(target.id, startedAt(target.id)).files };
+    const ag = gatesAtDone(target, { agent, checkOnly, force, reason, asset: assetGateAtDone, build }); if (ag) return ag; }
   if (checkOnly) {
     const verifyNeeded = Boolean(check.checks?.some((c) => !c.ok && c.label === VERIFY_LABEL));
     return { checkOnly: true, ok: true, id: target.id, verifyNeeded, type: check.type, typeSource: check.typeSource, message: `${target.id} (a "${check.type}" task, ${check.typeSource}): every quick check passes.${verifyNeeded ? ' Next: npm run verify (it is scoped to your lane), then task done.' : ' Next: task done (it runs the game checks and lands the work).'}` };
@@ -1205,7 +1205,7 @@ export function closeTrainTask(taskId, agent, { train, head, laneHead, record = 
   clearPass(root, taskId);
   if (lock.locked) release(`task:${taskId}`, lock.lock.owner);
   syncCurrentTaskCheckpoint(q.inProgress[0] || null, `Completed ${target.id}${note ? `: ${note}` : ''}`);
-  afterClose(target, agent, { msg: `Completed ${target.id}: ${target.title} (merge train ${train})`, meta: { train, ...(trainNoTestReason(target) || {}) } });
+  afterClose(target, agent, { msg: `Completed ${target.id}: ${target.title} (merge train ${train})`, record, meta: { train, ...(trainNoTestReason(target) || {}) } });
   return target;
 }
 
@@ -1260,8 +1260,8 @@ export function closeOutsideTask(taskId, note, agent) {
 }
 
 /** What every close does after the board move: the task.done event, records, rescues, the wave, a split parent. */
-function afterClose(target, agent, { msg, meta }) {
-  clearAttempts(target.id); // 2.81 (b1): a finished task has nothing to hold back (harness/attempts.mjs)
+function afterClose(target, agent, { msg, meta, record = null }) {
+  reportClosed(target, agent, { type: taskType(target), record }); clearAttempts(target.id); // a finished task holds nothing back
   if (['slice', 'final', 'split', 'doneFailing'].some((k) => readHolds()[target.id]?.[k])) setHold(target.id, { slice: null, final: null, split: null, doneFailing: null });
   emitEvent({ type: 'task.done', agent: agent || target.role, task: target.id, status: 'done', to: 'producer', msg, ...(Object.keys(meta).length ? { meta } : {}) });
   try { canaryEnd(target.id, 'cheated', { agent: agent || target.role }); } catch { /* a record, never a blocker */ }
@@ -2304,7 +2304,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (flags.usage !== undefined) { const u = reportUsage(targetId, whoAmI(flags), flags.usage); if (u.error) { console.error(u.error); process.exit(1); } }
     // --claim "<command> => <last line>" (repeatable): re-run and compared at done (harness/said-vs-did.mjs).
     const claimFlags = Array.isArray(flags.claim) ? flags.claim : typeof flags.claim === 'string' ? [flags.claim] : [];
-    // While done runs (often 10+ min) the task counts as busy for the flow pass, stall check and watchdog (harness/busy.mjs).
+    if ((await import('./auto-close.mjs')).atDone(targetId, whoAmI(flags), flags)) process.exit(0); // its work is on the target already
     if (flags.check) {
       const pre = completeTask(targetId, typeof flags.note === 'string' ? flags.note : '', whoAmI(flags), { checkOnly: true, noop: typeof flags['no-op'] === 'string' ? flags['no-op'] : '', claims: claimFlags });
       if (!pre) { console.error(`Task "${targetId}" not found.`); process.exit(1); }
@@ -2721,7 +2721,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(0);
   }
   if (cmd === 'split') { const by = typeof flags.by === 'string' ? flags.by.trim() : '';
-    if (flags.plan) process.exit(await splitPlanCli(arg1, flags, { addTask, dropTask, splitChild, withBoard, parseNextQueue }));
+    if (flags.plan) process.exit(await splitPlanCli(arg1, flags, { addTask, dropTask, splitChild, withBoard, parseNextQueue, doneMeans }));
     const every = Number(flags.every);
     const t = [...q.inProgress, ...q.backlog].find((x) => x.id === arg1);
     if (!t || !by || !Number.isInteger(every) || every < 1) { console.error(`${arg1 && !t ? `${arg1} is not an open task. ` : ''}Usage: npm run task -- split <TASK_ID> --every <n> | --plan <file.json> --by <name>   (a child task for every n open checklist items, or the parts of a plan)`); process.exit(2); }

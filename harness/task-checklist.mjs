@@ -13,7 +13,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { boardRoot, emitEvent, readRecentEvents } from './event.mjs';
 import { splitSettings } from './config-schemas/split.mjs';
-import { TYPES, taskType } from './done-check.mjs';
 import { readJson } from './fsafe.mjs';
 import { laneEntries, laneRefusal, plannerSplits, readHolds, setHold, updateHolds } from './task-hold.mjs';
 
@@ -245,9 +244,9 @@ function refuseSplit(id, by, reasons, end = 'Nothing was created.') {
 }
 
 /** What the parent's own "done" asks, in words: its done-condition and what its type of task needs. */
-function proofOf(id, task) {
+function proofOf(id, task, board) {
   const cmd = readHolds()[id]?.doneWhen?.cmd;
-  return `${cmd ? `\`${cmd}\` exits 0; ` : ''}${TYPES[taskType(task)]?.means || 'its own done check passes'}`;
+  return `${cmd ? `\`${cmd}\` exits 0; ` : ''}${board.doneMeans?.(task) || 'its own done check passes'}`;
 }
 
 /** Says what was made: notes on stderr, the event, and one line. The exit code 0. */
@@ -263,8 +262,9 @@ function splitMade(id, by, { ids, integrator, notes }, check) {
 
 /**
  * `task split <ID> --plan <file.json> --by <name>`: the exit code. board: { parseNextQueue, addTask, dropTask, splitChild,
- * withBoard, checkPlan? } (harness/task.mjs; checkPlan: harness/split-plan.mjs runPlanCheck). The parts are made under
- * the board lock, so no session starts one before all of them exist.
+ * withBoard, doneMeans, checkPlan? } (harness/task.mjs; checkPlan: harness/split-plan.mjs runPlanCheck). doneMeans(task) is
+ * handed in: done-check.mjs imports task.mjs, and `train slice --off` loads this file while task.mjs waits. The parts are
+ * made under the board lock, so no session starts one before all of them exist.
  */
 export async function splitPlanCli(id, flags, board) {
   const by = typeof flags.by === 'string' ? flags.by.trim() : '';
@@ -292,7 +292,7 @@ export async function splitPlanCli(id, flags, board) {
     setHold(id, { planCheck: P.planCheckRecord(check, { by, at: new Date().toISOString() }) });
     return refuseSplit(id, by, [`plan check: ${check.status}${check.why ? ` (${check.why})` : ''}`, ...check.blockers]);
   }
-  const proof = proofOf(id, parent.task);
+  const proof = proofOf(id, parent.task, board);
   const out = board.withBoard(() => {
     const now = judge(); // the board may have moved while the plan was checked
     return now.bad.length ? { why: now.bad.join('; '), left: [] } : makeParts({ id, parent: now.parent, plan, check, by, proof }, board, P);

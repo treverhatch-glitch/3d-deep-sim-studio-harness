@@ -265,7 +265,7 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   if (sessionSchemaOn()) { try { sessLines = [...sessionCostLines(ev, now), ...costDigestLines(ev, now)]; } catch { sessLines = []; } }
   if (failureClassOn(env)) { try { const l = (await import('./breaker.mjs')).failureDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.40 (t2)
   if (earlyRedOn(env)) { try { const l = (await import('./land-watch.mjs')).earlyDigestLine(ev, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.41 (a)
-  if (devSpeedOn(env)) { try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch { /* root */ } const l = (await import('./land-watch.mjs')).speedDigestLine(ev, mroot, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } // 3.42 (f)
+  if (devSpeedOn(env)) { try { let mroot = root; try { mroot = (await import('./worktree.mjs')).mainRoot(); } catch { /* root */ } const l = (await import('./land-watch.mjs')).speedDigestLine(ev, mroot, now); if (l) sessLines.push(l); } catch { /* a line, never a blocker */ } } sessLines.push(...(await (await import('./dormant-doctor.mjs')).dormantDigestLines({ root }))); // 3.42 (f)
   if (interventionsOn()) {
     try { const a = await import('./autonomy.mjs'); const l = a.interventionsLine(ev, { now, overseers: [(await import('./overseer.mjs')).readOverseer(root).agent].filter(Boolean), isPersonName: await a.personClassifier() }); if (l) sessLines.push(l); } catch { /* optional */ }
   }

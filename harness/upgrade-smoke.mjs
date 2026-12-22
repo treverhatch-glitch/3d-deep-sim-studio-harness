@@ -18,7 +18,8 @@ import { pathToFileURL } from 'node:url';
 import { checkItem as item } from './helpers.mjs';
 import { readJson } from './fsafe.mjs';
 
-const BOARD = new Set(['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/proposed.json']);
+const BOARD = new Set(['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/proposed.json',
+  'studio/proof-debt.json']);
 const SKIP_STUDIO = /^studio\/(handoffs|keys|approvals|logs|research|daily|meetings|reviews|producer|done|decisions)\//;
 const tail = (r, n = 6) => `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').filter(Boolean).slice(-n).join(' / ').slice(0, 700);
 

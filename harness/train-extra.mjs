@@ -236,7 +236,7 @@ export async function twoPhaseHold(px, queued, queue = null) {
   }
   if (px.dryRun || !twoPhaseOf(s.cfg).on) return null;
   const tp = await twoPhaseTick({ root, engine, cfg: s.cfg, repo, target, queued, id, log: (m) => log(`[unity-train] ${id}: ${m}`),
-    env, deps: queue ? { ...deps, schedule: { ...(deps?.schedule || {}), queue } } : deps,
+    env, deps: { ...deps, schedule: { board: deps?.board, ...(deps?.schedule || {}), ...(queue ? { queue } : {}) } },
     refPrefix: px.prefix, update: px.update, secondGateFree: px.secondGateFree === true });
   return tp.go ? null : (tp.message || 'two-phase landing: the post-land check holds this train');
 }

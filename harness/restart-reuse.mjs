@@ -153,6 +153,8 @@ function filterOf(m, file) {
   if (!g || [...m.filter.matchAll(GROUPS)].some(([, k]) => !/^[A-Za-z0-9._-]*$/.test(g[Number(k)] ?? ''))) return '';
   return m.filter.replace(GROUPS, (_, k) => g[Number(k)] ?? '');
 }
+/** Every filter a map gives a file, each once: [] when no entry takes it (engine-rules.mjs focusFilters for one path, map only). */
+export const mapFiltersOf = (map, file) => [...new Set((map || []).map((m) => filterOf(m, file).trim()).filter(Boolean))];
 /** Of `files`, those a map entry gives to some part, as patterns: they are no loose files. */
 export const mappedOf = (map, files = []) => files.filter((f) => (map || []).some((m) => filterOf(m, f))).map((f) => `^${esc(f)}$`);
 

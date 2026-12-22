@@ -19,7 +19,7 @@ import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { handBackKind } from './handback-kind.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { escapeRe as reEsc, ofTypeIn } from './helpers.mjs';
+import { escapeRe as reEsc, ofTypeIn } from './helpers.mjs'; import { overseerCommand } from './overseer-command.mjs';
 
 export const OVERSEER_REL = 'studio/overseer.json';
 const DAY = 86400000;
@@ -429,7 +429,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const flag = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] !== undefined && !String(argv[i + 1]).startsWith('--') ? argv[i + 1] : null; };
   if (argv.includes('--help') || argv.includes('-h')) {
     console.log(['Usage: npm run overseer [-- --json]   the stage the owner set and whether the next stage\'s criteria hold (a suggestion)',
-      '       npm run overseer -- role [--by <agent>] | can <action> [--by <agent>] | pass [--hours 24] | sheet [--json]   (docs/OVERSEER.md)',
+      '       npm run overseer -- role [--by <agent>] | can <action> [--by <agent>] | pass [--hours 24] | sheet [--json]   (docs/OVERSEER.md)\n       npm run -s overseer -- clear|cancel|hold|release|decide|quarantine|close [<subject>] --evidence <file|text> --by <name>',
       `       npm run overseer -- record ${RECORD_KINDS.join('|')} <subject> --by <person> [--note "…"] [--permission "…"]`].join('\n'));
     process.exit(0);
   }
@@ -450,7 +450,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     (r.ok ? console.log : console.error)(r.text);
     process.exit(r.code);
   }
-  if (argv[0] !== 'sheet') {
+  if (argv[0] !== 'sheet') { const did = await overseerCommand(argv); if (did !== null) process.exit(did);
     const s = await overseerStatus({});
     console.log(argv.includes('--json') ? JSON.stringify(s, null, 2) : overseerText(s));
     process.exit(0);

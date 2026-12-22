@@ -11,19 +11,19 @@ import { boardRoot, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { escalationPass, taskOverAt } from './ask-escalate-pass.mjs';
 import { queueNotice } from './comm-notice.mjs';
+import { overseerSettings } from './config-schemas/overseer.mjs';
 
 const MIN = 60000;
-const AFTER_MIN = 30;
 const HARNESS = /^(harness|launcher|line-producer|watchdog|supervisor|train|watch|communicator|director-flow)$/i;
 
-/** The agents' asks to the Producer still unanswered after 30 minutes: [{ agent, task, ts, msg, ageMin }], oldest first. */
-export function unansweredAsks(events = [], now = Date.now()) {
+/** The asks to the Producer unanswered after overseer.askAfterMin (30) minutes: [{ agent, task, ts, msg, ageMin }], oldest first. */
+export function unansweredAsks(events = [], now = Date.now(), { afterMin = overseerSettings(boardRoot()).askAfterMin } = {}) {
   const out = [];
   events.forEach((e, i) => {
     if (e?.type !== 'agent.ask' || !/^producer/i.test(String(e.to || ''))) return;
     if (e.meta?.ask || HARNESS.test(String(e.agent || ''))) return;
     const at = Date.parse(e.ts || '');
-    if (!(now - at >= AFTER_MIN * MIN)) return;
+    if (!(now - at >= afterMin * MIN)) return;
     const answered = events.slice(i + 1).some((x) => x.to === e.agent
       || (e.task && x.task === e.task && x.agent && x.agent !== e.agent && !HARNESS.test(String(x.agent))));
     if (answered) return;
@@ -43,7 +43,7 @@ export function escalateAsks({ events = null, now = Date.now(), deps = {} } = {}
   const evs = events || readRecentEvents(20000);
   const ctx = { root, file: deps.file || path.join(root, '.studio', 'ask-escalation.json'), emit: deps.emit || emitEvent,
     notice: deps.notice || ((n) => queueNotice(n)), who: deps.overseer || overseerName(), taskOver: deps.taskOver || taskOverAt(root) };
-  return escalationPass({ asks: unansweredAsks(evs, now), events: evs, now, ctx });
+  return escalationPass({ asks: unansweredAsks(evs, now, { afterMin: overseerSettings(root).askAfterMin }), events: evs, now, ctx });
 }
 
 /**

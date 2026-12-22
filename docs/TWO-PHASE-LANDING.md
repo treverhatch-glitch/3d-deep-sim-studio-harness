@@ -186,6 +186,26 @@ the oldest entry, taken as green because it was verified or landed under the ful
 | `maxUnverified` | 1-10 | 1 | Unverified landings a train may stack on. |
 | `revert` | `"auto"`, `"propose"` | `"auto"` | `auto`: the revert is checked, then put on the target. `propose` is record-only: the revert commit waits on a ref and the trains hold until `apply` or `clear`. An unreadable value means `auto`. |
 
+### Kept greens, the build line and waiting for RAM
+
+- **Only Play groups without a green run.** When the check after a landing would run all of Play, filters that are green under the same inputs,
+  engine version and defines are left out. With none left, Play is skipped. A check that runs failing tests by name is not cut down.
+  `outputs.resultCache: false` turns this off.
+- **The build line.** The land script says the build result apart from the Play verdict: `[post-land] build green` or `[post-land] build red`,
+  at the start of a line (or `"postLand": { "build": "pass"|"red" }` in the result file). The build folders are marked after the verdict is judged.
+- **Waiting for RAM.** A land script that waits prints `[land-wait] need=12 free=9.8 waited=34/90` (GB needed, GB free, minutes waited of its own
+  limit). Those minutes do not count in the run's time limit, up to `train.landWait.maxMin`.
+
+| key (`studio/game.json`) | default | meaning |
+| --- | --- | --- |
+| `train.landWait.maxMin` | 240 | the most minutes of RAM waiting left out of one run's limit |
+| `train.landWait.hogAlertMin` | 15 | after this long, the largest other processes go to the Studio Status |
+| `train.landWait.importIdleMin` | 5 | an import with no new line for this long is no longer going on |
+| `train.landWait.importMaxMin` | 120 | the most minutes an import may add to a limit |
+| `train.builderWindowMin` | 5 (0 to 5) | how long the next automatic train waits for queued builder starts (0: never) |
+| `train.builderMarginGb` | 2 | free RAM left over when a small builder starts beside a land run |
+| `train.smallBuilderGb` | 1 | a session of this size or less is a small builder |
+
 ## Visual QA after landing
 
 Visual, layout and gameplay QA runs strictly after a landing, never before it: the visual pipeline

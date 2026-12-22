@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { craftConfig, unityStaticStage } from '../../../unity-craft.mjs';
 import { laneOwnership } from '../../lane-hardware/lifecycle.mjs';
 import { laneCatalog } from '../../asset/catalog.mjs';
+import { laneSounds } from '../../audio/lane.mjs';
 import { csharpSyntax } from './unity-csharp-syntax.mjs';
 import { commitRefs } from './unity-level.mjs';
 import { unityPreLint } from '../../../unity-yaml-lint.mjs';
@@ -135,6 +136,8 @@ function csharpText(c, project) {
 
 /** The art files the lane changes, against the asset catalog (harness/pipelines/asset). */
 const artCatalog = (c, project) => laneCatalog(c, project);
+/** The sounds the lane changes, by the audio pipeline's own gate (harness/pipelines/audio). */
+const sounds = (c, project) => laneSounds(c, project);
 
 function playStatics(c, project) {
   const r = againstBase(c, project, (projectDir) => enterPlayModeGate({ root: c.root, projectDir }));
@@ -176,6 +179,6 @@ function cleanup({ scratch }) {
   }
 }
 
-export const unity = Object.freeze({ projectsOf, staticStage, csharpText, systemLanes, artCatalog,
+export const unity = Object.freeze({ projectsOf, staticStage, csharpText, systemLanes, artCatalog, sounds,
   playStatics, textAssets,
   saves, l10n, releaseText, packages, editorValidators, cleanup });

@@ -40,3 +40,37 @@ Opt-in per game in `studio/godot-unit.json` (pinned: gdUnit4 v6.2.2, Godot 4.7.2
 Every session of a role starts with the same text: `CLAUDE.md` and what it imports, `AGENTS.md` and `AGENTS.lite.md`, `studio/PITFALLS.md`, the role's file in `studio/roles/`, the launch prompt's fixed part, and the builder's generated brief. `studio/brief-ceilings.json` records words and bytes for each, and `node scripts/check-brief-ceilings.mjs` (also run by the docs gate) fails when one is over its ceiling or when an always-loaded file has no ceiling, so text moved into a new file is still caught. `--update` lowers ceilings to the current size. It never raises or adds one: that is a hand edit, and the check prints the change it refused. With the switch off the check prints one line and exits 0.
 
 `STUDIO_BRIEF_CEILINGS=off` is the escape hatch until it is removed. With the switch on, a builder brief that `harness/role-brief.mjs` had to cut by dropping rule lines ends with a line saying how many were left out and where the full text is, and emits one `brief.over_ceiling` event (warn: role, words, ceiling, lines dropped) per role per day. The cut itself, and every launch, are unchanged.
+
+## 9. Briefs, splits and the map
+
+- **Map.** `npm run map -- find <name>` gives the file, line range and arguments in one call. It reads C# too: types, methods, properties,
+  events and fields.
+- **Evidence in the brief.** Some briefs carry an "Evidence" section with the lines themselves: the newest red, the functions the task names,
+  signatures, callers and last verdicts. `brief.evidenceWords` (default 900; 0 for none, else 150 to 5000) caps it. `brief.evidenceShare`
+  (default 0.5) is the share of tasks that get it.
+- **Split by plan.** `npm run task -- split <ID> --plan <file.json>`. The plan file:
+
+```json
+{ "interface": "what the parts agree on: names, shapes, files",
+  "parts": [{ "title": "", "scope": ["<glob>"], "after": [], "done": "what is seen or tested", "wiring": ["<shared file>: <what must change>"] }],
+  "integrator": { "scope": ["<glob>"] } }
+```
+
+- **Refused** when a part has no title, scope or done; a scope leaves the parent's lane; parts wait for each other; two parts that can run
+  together hold the same file; wiring is not covered by the integrator's scope; or there are more than `split.maxParts` (6) parts.
+  `split.requireIntegrator` (`true`) also refuses a plan without the part that joins the others.
+- **Plan check.** With `split.check` `"auto"` (default) a model reads the plan against the code first. With a real blocker no part is made.
+  A second "fix" goes on, with its blockers on the integrator's checklist. `"off"` asks nothing.
+
+## 10. Done reports and proof debt
+
+A build task of size `done.reportFromSize` (default 3) or more closes with a done report. The harness records changed files and gates.
+You give what is not done, not proven and risky:
+
+```
+node harness/done-report.mjs write <ID> [--not-done "…"] [--unproven "unity: …"] [--risk "…"]
+node harness/done-report.mjs debt [--json]
+node harness/done-report.mjs close <PD-id> --by <name> --reason "<why it counts as proven>"
+```
+
+At the close, unproven items and checks that did not run go to `studio/proof-debt.json`. A person closes them.

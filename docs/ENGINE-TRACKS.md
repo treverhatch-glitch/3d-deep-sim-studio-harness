@@ -1044,6 +1044,44 @@ quarantine, now lifted"). The rules check judges a red as the land run does: a q
 a lane, and a red only on quarantined names counts green when the run counted no other failure (or with
 `quarantineTrustNames`). `STUDIO_QUARANTINE*` still goes to the land script.
 
+### How a red is settled
+
+- **Flaky by two batches.** A test red in two batches with no lane in common goes on an automatic flaky list. This does not apply when it is red
+  on the target alone, or when a lane explains the earlier red. It then runs again by name and is no lane's fault unless that run is red too.
+  A green by-name run keeps it on the list. A red one takes it off for a day.
+- **Storms.** Tests that fail on one exception count as one cause, owned by the one lane that changes the file it comes from. With the default
+  guilty-lane check ([ENGINE-RED.md](ENGINE-RED.md)) and a land script that runs tests by name, that owner first gets one run alone on the target.
+  Red there: its lane is held.
+- **Held lanes keep their queue place.** A builder who starts the task again takes it out of the queue; `task done <ID> --train` queues it again.
+  A lane handed back for its own red owes those tests. It is queued again once they are green by name with it on the target.
+  If they cannot be judged by name, it lands alone on a complete run.
+- **Order-dependent tests and revert conflicts.** A test red after another one and green alone is quarantined. So are the tests of a red after
+  landing whose revert conflicts. Each gets an open fix task and lasts 48 hours at most. One train adds at most 3 tests,
+  and `engines.<x>.quarantineMax` holds for all.
+- **A fix for a red target rides first and alone**, for at most 2 trains per lane head. A person's `--only` or `--tag` is not overruled.
+- **The land script says what it honours**, one line per stage: `[land-contract] honours: quarantine=yes|no stage=<x>`
+  (without `stage=`, it covers every stage).
+
+## Accepting a test split
+
+After a rules run the harness may propose a better layout of the test parts: long parts split by class, small ones joined, each test run once.
+
+```
+node harness/test-split.mjs [--engine <x>] [--json]
+node harness/test-split.mjs accept --engine <x> --by <name>
+node harness/test-split.mjs drop --engine <x> --by <name>
+```
+
+`accept` takes the proposal from the next run on. It needs someone who may decide lanes. `drop` goes back to the studio's own parts.
+`studio/game.json` is not changed. If the layout there or the target changes, the accepted split no longer applies.
+In a rules command, `{part}` is replaced with the part's own mark (`all` when the run has no parts), so parallel parts do not overwrite each
+other's times file.
+
+| key | default | meaning |
+| --- | --- | --- |
+| `outputs.resultCache` | `true` | a test group that passed is not run again while what it reads, the engine version and the defines stay the same |
+| `outputs.playPartMin` | `20` (2 to 240) | the longest one Play Mode run should last; a longer one is offered to the land script in parts |
+
 ## Dispatch, restarts, post-land and memory (the 2026-12 quick wins)
 
 Each of these is on by default; the key named turns it off. Every one writes a named signal (harness/signals.mjs: one

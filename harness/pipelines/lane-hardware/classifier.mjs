@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { escapeRe, git, listCut, relPosix, slash } from '../../helpers.mjs';
+import { filesAt } from '../../git-files.mjs';
 import { globRe } from '../../merge-lane.mjs';
 import { analyzeAsmGraph, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../../unity-modularity.mjs';
 
@@ -29,11 +30,11 @@ function readProject({ dir, repo, ref }) {
   const all = dir ? scanAsmdefs(dir) : scanAsmdefs(null, { repo, ref });
   const { prefix, why } = prefixOf(all);
   if (prefix === undefined) return { ok: false, why, nodes: [], prefix: '', dir: dir || null };
+  const texts = dir ? null : filesAt(repo, ref, all.map((n) => n.file));
   const text = (f) => {
     if (dir) return fs.readFileSync(path.join(dir, f), 'utf8');
-    const r = git(repo, 'show', `${ref}:${f}`);
-    if (r.status !== 0) throw new Error(`${f} can't be read at ${ref}: ${String(r.stderr).trim().slice(0, 160)}`);
-    return r.stdout;
+    if (!texts.has(f)) throw new Error(`${f} can't be read at ${ref}`);
+    return texts.get(f);
   };
   const nodes = all.filter((n) => n.dir.startsWith(`${prefix}Assets`)).map((n) => {
     try {

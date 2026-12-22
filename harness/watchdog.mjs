@@ -9,7 +9,7 @@
  *   3. stops the studio if no task finished (done, landed or queued for a train) in STUDIO_WATCHDOG_IDLE_HOURS (2) while
  *      task sessions ran (0: off);
  *   4. raises drift Checks (harness/stall.mjs driftCheck; `npm run watchdog -- drift` lists them), stopping nothing;
- *   5. runs the self-triage list and, daily at STUDIO_DIGEST_HOUR (9, local), writes the digest (harness/digest.mjs).
+ *   5. runs self-triage and decision-policy.mjs (agents' questions), and daily at STUDIO_DIGEST_HOUR (9, local) digest.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -195,7 +195,7 @@ export async function watchdogPass(now = Date.now(), { events = readRecentEvents
   // tasks. Each fix is a selftriage.<fix> event, at most once per cause per window; anything else waits for a person.
   try {
     const { selfTriagePass } = await import('./self-triage.mjs');
-    actions.push(...(await selfTriagePass({ now })));
+    actions.push(...(await selfTriagePass({ now })), ...(await (await import('./decision-policy.mjs')).decisionPass({ now, events })));
   } catch (e) {
     actions.push({ kind: 'error', msg: `self-triage: ${e.message}` });
   }

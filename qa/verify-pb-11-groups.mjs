@@ -30,8 +30,8 @@ const ER = await imp('harness/engine-rules.mjs');
 const TR = await imp('harness/train-restart.mjs');
 const { runPost } = await imp('harness/two-phase-post.mjs');
 const { validateLane } = await imp('harness/pipelines/unity-validation/core.mjs');
-const { runAssetPipeline } = await imp('harness/pipelines/asset/core.mjs');
-const { readRecord } = await imp('harness/pipelines/run.mjs');
+const { runAssetPipeline, waiveAssetRun } = await imp('harness/pipelines/asset/core.mjs');
+const { definePipeline, readRecord, runPipelineSync } = await imp('harness/pipelines/run.mjs');
 const { scaffoldUnitySystems } = await imp('scripts/scaffold-unity-systems.mjs');
 
 const J = JSON.stringify;
@@ -356,6 +356,26 @@ await check('O3', 'the asset pipeline: what it let through is in its record, and
   const row = bad.pipeline.stages.find((x) => x.id === 'outputs');
   const st = OU.outputsStage('asset', { pathsOf: () => ['assets/props/x.glb'] }).run({ root, task: 'T-9' });
   return [!bad.ok && row?.status === 'not-run' && st.ok && st.outputs[0].id === 'asset.art-vfx' && /sha256/.test(st.outputs[0].contentHash), { stages: bad.pipeline.stages.map((x) => [x.id, x.status]), st }];
+});
+await check('O4', 'the outputs come after every other stage, in the lane and the asset pipeline: what any stage refused, the last one too, has no entry; a forced close waives the real red alone', async () => {
+  const root = path.join(TMP, 'last');
+  put(path.join(root, 'studio', 'game.json'), {});
+  put(path.join(root, 'a.txt'), 'a\n');
+  const run = (ok) => runPipelineSync(definePipeline({ domain: 'asset', collect: true, stages: OU.withOutputs('asset',
+    [{ id: 'one', run: () => ({ ok: true }) }, { id: 'late', run: () => ({ ok, why: ok ? '' : 'no' }) }], () => ['a.txt']) }), { root, task: 'T-1' }, { root, key: 'T-1' });
+  const manifest = () => fs.existsSync(path.join(root, '.studio', 'records', 'outputs', 'asset.jsonl'));
+  const red = run(false);
+  const none = manifest();
+  const green = run(true);
+  const l = D.lane('O-4', HEIGHTS);
+  laneCheck(D, l);
+  put(path.join(root, 'assets', 'props', 'x.glb'), 'not a model\n');
+  const bad = await runAssetPipeline({ root, files: ['assets/props/x.glb'], task: 'T-9', roundTrip: false, log: () => {} });
+  const forced = waiveAssetRun(bad, { key: 'T-9', root, approval: { ok: true, by: 'owner', reason: 'a test' }, reason: 'a test' });
+  const last = (stages) => stages.at(-1).id;
+  return [red.stages.at(-1).status === 'not-run' && !red.outputs && !none && green.outputs.length === 1 && manifest()
+    && last(readRecord('unity-validation', 'O-4', { root: D.root }).stages) === 'outputs' && last(bad.pipeline.stages) === 'outputs'
+    && forced.verdict === 'bypassed' && !forced.failures.some((f) => f.stage === 'outputs'), { red, bad: bad.pipeline.stages.map((x) => x.id), forced: forced.failures }];
 });
 await check('L1', 'code in the hall group that uses the gse group without saying so fails the lane check; named in dependsOn it passes (INVPB11.4)', () => {
   const f = asmOf('Hall');

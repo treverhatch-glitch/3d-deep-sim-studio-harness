@@ -12,6 +12,7 @@ npm run overseer -- can <action> --by <agent>  yes / ask / human-only, with the 
 npm run overseer -- pass [--hours 24]          the facts for one pass of the loop, each with the attention it needs
 npm run overseer -- sheet [--json]             everything waiting on a person or the overseer, each with its command
 npm run overseer                               the stage for harness work and the next stage's criteria
+npm run -s overseer -- clear|cancel|hold|release|decide|quarantine|close [<subject>] --evidence <file|text> --by <agent>
 ```
 
 ## The sheet: what waits right now (`npm run overseer -- sheet`)
@@ -141,6 +142,20 @@ By stage (`studio/overseer.json`, protected; the owner sets it): 0 logs workarou
 tests as harness pull requests; 2 also small fixes that aren't gates, reviewed and merged by someone else; 3 also its
 own non-gate releases. `npm run overseer` shows the evidence for the next stage. Gates and protected files stay the
 owner's at every stage.
+
+## Unanswered asks and tasks closed by proof
+
+An agent's ask to the Producer with no answer after `overseer.askAfterMin` minutes (`studio/game.json`, default 30, 5 to 1440) goes to the
+Studio Status and names the overseer.
+
+A task whose work is already on the target is closed with the commit that carries it (at `task done`, and in the Line Producer's cleanup).
+No owner key is needed: the proof is in git. There are two proofs:
+
+- every file the lane changed has the same bytes on the target;
+- or the lane has nothing left to bring, and a train said it landed the task and that commit has not been reverted.
+
+The task stays open, with the reason, when the proof is older than its last reopen or landed slice, when the lane has unsaved files, or when the
+task is claimed, held, parked for the owner, in a train or has an open checklist item.
 
 ## The loop
 

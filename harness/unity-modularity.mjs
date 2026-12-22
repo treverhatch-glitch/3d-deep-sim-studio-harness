@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { filesAt } from './git-files.mjs';
 import { git, slash, stdoutOf } from './helpers.mjs';
 
 const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
@@ -20,13 +21,15 @@ export const asmdefsAt = (repo, ref, cache) => {
 };
 /** The assemblies at `ref`: { dir, name, guid, refs, test, play } (play: not an Edit Mode only test assembly). */
 export function asmGraph(repo, ref, cache) {
-  return asmdefsAt(repo, ref, cache).map((a) => {
+  const list = asmdefsAt(repo, ref, cache);
+  const texts = filesAt(repo, ref, list.flatMap((a) => [a.file, `${a.file}.meta`]));
+  return list.map((a) => {
     let j = {};
-    try { j = JSON.parse(stdoutOf(git(repo, 'show', `${ref}:${a.file}`))) || {}; } catch { /* unreadable: no name, no references */ }
+    try { j = JSON.parse(texts.get(a.file)) || {}; } catch { /* unreadable: no name, no references */ }
     const arr = (k) => (Array.isArray(j[k]) ? j[k].map(String) : []);
     const test = arr('defineConstraints').includes('UNITY_INCLUDE_TESTS') || arr('optionalUnityReferences').includes('TestAssemblies')
       || arr('precompiledReferences').includes('nunit.framework.dll');
-    const guid = /guid:\s*([0-9a-f]+)/i.exec(stdoutOf(git(repo, 'show', `${ref}:${a.file}.meta`)))?.[1] || '';
+    const guid = /guid:\s*([0-9a-f]+)/i.exec(texts.get(`${a.file}.meta`) || '')?.[1] || '';
     const play = arr('includePlatforms').join() !== 'Editor';
     return { dir: a.dir, name: String(j.name || ''), guid, refs: arr('references'), test, play };
   });

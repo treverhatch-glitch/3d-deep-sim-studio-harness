@@ -13,7 +13,7 @@ import { inLaneCopy, laneDiff } from '../../worktree.mjs';
 import { recordGateRefusal } from '../../handback-facts.mjs';
 import { auditCaptures, audioGateText, changedSoundFiles, checkFiles, isSoundFile } from '../../audio-gate.mjs';
 import { definePipeline, runPipelineSync, waivePipelineSync } from '../run.mjs';
-import { outputsStage } from '../outputs.mjs';
+import { withOutputs } from '../outputs.mjs';
 import { checkVoice, voiceText } from './voice/stage.mjs';
 
 const said = (f, list) => list.map((x) => `${x.check} ${f.file}: ${x.why}`);
@@ -47,7 +47,7 @@ function voiced(c) {
   return ['none', 'skip'].includes(c.voice.status) ? c.voice.why : true;
 }
 
-const pipeline = definePipeline({ domain: 'audio', collect: true, stages: [
+const pipeline = definePipeline({ domain: 'audio', collect: true, stages: withOutputs('audio', [
   { id: 'select', run: (c) => ({ ok: true, data: { files: c.list } }),
     applies: (c) => { c.list = changedSoundFiles(c.root, c.change); return heard(c); } },
   { id: 'voice', applies: voiced,
@@ -55,8 +55,7 @@ const pipeline = definePipeline({ domain: 'audio', collect: true, stages: [
   { id: 'gate', applies: heard, run: gate },
   { id: 'capture', applies: captured,
     run: ({ res: { captures: k } }) => ({ ok: k.status === 'pass', why: k.problems.join('; ') || k.why, data: k }) },
-  outputsStage('audio', { needs: ['gate', 'capture'], pathsOf: (c) => (heard(c) === true ? c.list : []) }),
-] });
+], (c) => (heard(c) === true ? c.list : [])) });
 
 /**
  * task done's audio gate: null = nothing blocks (printed when there was something to check), else the refusal.

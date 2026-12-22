@@ -444,6 +444,33 @@ A finding in a file the lane did not change is a warning.
 from the store; `storeMaxAgeDays` (14) is how long an unlinked store entry stays. A real editor has not run either: try
 it on one lane first.
 
+## Lane pictures, the feature doctor and committed sounds
+
+```
+npm run engine -- capture --lane <T-x> [--exe <player>]
+npm run features -- doctor [--engine <x>] [--quick] [--json]
+```
+
+- **Lane pictures.** `capture --lane` takes before and after pictures of a task's lane. For Unity they go to
+  `Logs/captures/<T-x>/` in the lane's project. Without `--exe` the lane's player is built when there is none newer than its files.
+- **Landing shots.** A landing that changed a picture keeps its tour pictures and `shots.json` in
+  `.studio/builds/<train>-<engine>/<engine>-run/`, or the name of what was missing. The newest 5 are kept.
+- **Doctor.** It says whether what was built is in effect here and what one change turns it on. It changes nothing.
+  `--quick` leaves out the pipeline stages; the full run includes them.
+
+| row | what it is about |
+| --- | --- |
+| `feature` | a speed or quality feature; a hint the land script does not echo is not in effect |
+| `hint` | a hint the land script does not name in its `[land-contract]` line |
+| `stage` | a pipeline stage: does a gate reach it, and did it run |
+| `orphan` | a pipeline file that no stage row names |
+| `setting` | a switch this studio turned off, or one a new game starts with and this one lacks |
+
+Each row is `IN_EFFECT`, `PARTIAL` (some of it, or wired and not run yet), `NOT_IN_EFFECT` or `UNKNOWN` (what would say so could not be read).
+
+- **Sounds in the game's own repository.** The train's lane check now judges the sounds a lane adds or changes there, with the studio's
+  `studio/audio.json`, before it lands. Git LFS files are read as their content.
+
 ## Settings and licence
 
 In `.env`:

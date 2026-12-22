@@ -1,7 +1,7 @@
 /**
  * harness/pipelines/outputs.mjs — what a pipeline let through, hashed and grouped: one entry for each group the change
  * touches, in the run's record (run.mjs `outputs`) and in .studio/records/outputs/<domain>.jsonl.
- *   outputsStage(domain, o)   the last stage of a pipeline whose change passed: the entries of its files
+ *   withOutputs(domain, stages, pathsOf)   a pipeline's stages and, after them all, the one that writes the entries
  *   groupsStage(o)            the lane check's stage: a new file belongs to one group, and code uses only what its group says
  *   carrierOf(repo, ...)      the commit on the target that already holds everything a lane changed
  * An entry: { id, domain, group, paths, contentHash (the files' bytes), inputsHash (what the group builds on, the studio's
@@ -94,7 +94,7 @@ function changeOf(ctx, paths) {
 }
 
 /**
- * The stage a pipeline ends with. needs: the stages that must not be red; pathsOf(ctx): the files the change holds. The
+ * The stage withOutputs ends with. needs: the stages that must not be red; pathsOf(ctx): the files the change holds. The
  * entries go into the record and the manifest. It never refuses: a change that passed is not held over its own record.
  */
 export function outputsStage(domain, { needs = [], pathsOf }) {
@@ -109,6 +109,9 @@ export function outputsStage(domain, { needs = [], pathsOf }) {
     } catch (err) { return { ok: true, warn: `the outputs were not recorded: ${err.message}` }; }
   } };
 }
+
+/** Every stage is a need of the last one: what any of them refused has no entry. */
+export const withOutputs = (domain, stages, pathsOf) => [...stages, outputsStage(domain, { needs: stages.map((s) => s.id), pathsOf })];
 
 // ---------- the groups, held to at the lane check ----------
 

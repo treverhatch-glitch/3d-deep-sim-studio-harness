@@ -17,7 +17,8 @@ import { spawnSync } from 'node:child_process';
 /** Studio config: top-level studio/*.json, studio/bible/*.json, keys, approvals and presets. Board .md files are not. */
 export const isStudioConfig = (rel) => /^studio\/([^/]+\.json|bible\/[^/]+\.json|(keys|approvals|presets)\/.+)$/i.test(String(rel || '').replace(/\\/g, '/'));
 /** Records the board commands write (and may leave uncommitted on main): not config changes. */
-export const STUDIO_RECORDS = ['studio/task-holds.json', 'studio/pending-review.json', 'studio/task-types.json'];
+export const STUDIO_RECORDS = ['studio/task-holds.json', 'studio/pending-review.json', 'studio/task-types.json',
+  'studio/proposed.json', 'studio/proof-debt.json'];
 export const isStudioRecord = (rel) => STUDIO_RECORDS.includes(String(rel || '').replace(/\\/g, '/'));
 
 export const SANCTIONED = 'studio/ in a lane copy is the main checkout\'s (a link): only the board commands (npm run task, lock, proof …) write there. A config change goes in a proposal the lane commits instead: studio-proposals/<TASK-ID>.json = { "changes": [ { "file": "studio/<name>.json", "set": { "<a.b or /a/b>": <value> } } ], "why": "…" }; when the lane lands the harness applies it to main (a Config-From: <TASK-ID> commit) and removes the file (harness/config-proposal.mjs). A protected file in it makes the lane tier C: it lands once a person releases it (with an owner key, also the owner\'s signed approval: npm run approve -- proposal <TASK-ID>). If the change isn\'t this task\'s to propose, hand the task back with a note naming it (npm run task -- pause <ID> --note "…").';

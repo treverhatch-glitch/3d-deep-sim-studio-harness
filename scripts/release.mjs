@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { walkFiles } from '../harness/helpers.mjs';
+import { debtLines } from '../harness/done-report.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 2.73.0 (f): `npm run release -- predict --metric <name> --expect "-30%"` records what the release expects to move
@@ -86,6 +87,7 @@ if (lockVersion !== null && lockVersion !== version && !process.env.CI && !proce
 }
 step(`package-lock.json says ${version} too`, lockVersion === null || lockVersion === version, `package-lock.json has ${lockVersion}; set its two "version" fields to ${version} (npm run release sets them itself outside CI)`);
 
+for (const l of debtLines({ root })) console.log(`[release] ${l}`); // listed, never a failed step
 const failed = steps.filter((s) => !s.ok);
 console.log(`\n[release] ${steps.length - failed.length}/${steps.length} steps passed`);
 if (failed.length) {

@@ -158,6 +158,10 @@
       "what": "is true when the machine has the room for the two halves of Play (headless and with a graphics device) at once."
     },
     {
+      "name": "run.playParts",
+      "what": "lists the parts of a Play Mode run that is longer than outputs.playPartMin (20 minutes): start the test process once a part, in order. { run: [class] } runs those classes; the last, { without: [class] }, runs the rest of the selection."
+    },
+    {
       "name": "run.lockstep",
       "what": "gives the fixed tick (tickHz), the seed and the dev speed of a lockstep run: tests wait in game time, never real time."
     },

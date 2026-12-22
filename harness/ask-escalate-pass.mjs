@@ -73,9 +73,16 @@ function say(ctx, key, text, meta) {
   try { ctx.emit({ ...ev, msg: line.slice(0, 400), meta }); } catch {}
 }
 
+/** The one line that answers an ask: an event to the asker, which counts as an answer. '' for a name no shell should get. */
+function answerCommand(a) {
+  if (![a.agent, a.task || 'none'].every((x) => /^[\w.-]{1,60}$/.test(x))) return '';
+  const on = a.task ? ` --task ${a.task}` : '';
+  return ` Answer: \`node harness/event.mjs --type agent.answer --agent <you> --to ${a.agent}${on} --msg "<answer>"\``;
+}
+
 function notify(ctx, a, now) {
   const on = a.task ? ` (on ${a.task})` : '';
-  const text = `${ctx.who}: ${a.agent} asked the Producer ${a.ageMin} min ago${on} and nobody answered: "${a.msg}"`;
+  const text = `${ctx.who}: ${a.agent} asked the Producer ${a.ageMin} min ago${on} and nobody answered: "${a.msg}"${answerCommand(a)}`;
   try { ctx.notice({ key: `${KIND}${askId(a)}`, kind: 'alert', text }); } catch {}
   const ev = { type: 'ask.escalated', agent: 'harness', to: ctx.who, task: a.task || undefined, status: 'warn' };
   try { ctx.emit({ ...ev, msg: text.slice(0, 400), meta: { asker: a.agent, at: a.ts } }); } catch {}

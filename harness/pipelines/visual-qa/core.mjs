@@ -4,8 +4,8 @@
  *   plan     which landed files can change the picture (request.mjs), and is there a build
  *   tour     the engine adapter's rendered tour, or the report a studio's own capture step wrote for this commit
  *   pixels   what the tour's validation found, golden frames included, and error-shader, black or frozen frames
- *   budgets  harness/visual-budgets.mjs        bless    harness/visual-post.mjs postLandVisual
- *   capture  the captured mix of a landing that changed sound        smoke    the player runs; perf: its cost
+ *   shots    those pictures kept, or why there are none (auto-shots.mjs)        budgets  harness/visual-budgets.mjs
+ *   bless    harness/visual-post.mjs postLandVisual        capture  the captured mix        smoke    the player runs; perf: its cost
  *   rubric   six fields, 0 to 5 (harness/visual-rubric.mjs), in .studio/visual-report.json
  * Every stage whose needs hold runs, so one run names every red. A red is an alert and fix tasks; it holds no train.
  * The record is .studio/records/visual-qa/<train>.json. Engine-agnostic: an adapter runs the player.
@@ -22,10 +22,11 @@ import { fileFixTasks, fixesOf, frameProblems, gradeTour, measureFrame, measureS
 import { captureAtLanding } from '../audio/core.mjs';
 import { definePipeline, runPipeline } from '../run.mjs';
 import { unity } from './adapters/unity.mjs';
+import { keepShots } from './auto-shots.mjs';
 import { perfApplies, perfStage } from './perf-budgets.mjs';
 import { isOf, reportFile, verdictAtRun } from './request.mjs';
 
-const ADAPTERS = Object.freeze({ unity });
+export const ADAPTERS = Object.freeze({ unity });
 const NO_TOUR = 'there are no pictures of this landing';
 const toured = (c) => (c.report ? true : NO_TOUR);
 const result = (problems, more = {}) => ({ ok: !problems.length, why: problems.slice(0, 12).join('; '), ...more });
@@ -126,6 +127,7 @@ function rubric(c) {
 const pipeline = definePipeline({ domain: 'visual-qa', collect: true, stages: [
   { id: 'plan', run: plan },
   { id: 'tour', needs: ['plan'], run: tour, applies: (c) => c.graphics.length > 0 || !c.adapter || 'no landed file changes the picture' },
+  { id: 'shots', needs: ['plan'], applies: (c) => c.graphics.length > 0 || 'no landed file changes the picture', run: keepShots },
   { id: 'pixels', needs: ['tour'], applies: toured, run: pixels },
   { id: 'budgets', needs: ['tour'], applies: toured, run: budgets },
   { id: 'bless', needs: ['tour', 'pixels', 'budgets'], run: bless,

@@ -36,9 +36,11 @@ export function staleLanePlan({ queued = [], now = Date.now(), maxAgeH = STALE_L
   return { merge, keep, off: false };
 }
 
+// The train's merge is the launcher's: a machine with no git identity, or with merge.ff set, merges the same.
+const LAUNCHER = ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local', '-c', 'merge.ff=true'];
 /** The default git dep: (cwd, ...args) -> { status, stdout, stderr }. */
 export const gitDep = (cwd, ...args) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync('git', [...LAUNCHER, ...args], { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status ?? 1, stdout: r.stdout || '', stderr: r.stderr || '' };
 };
 
@@ -69,6 +71,7 @@ export function runStaleLane({ lane, target, mainRoot, engine = null }, deps = {
   if (m.status !== 0) {
     const list = git(wt, 'diff', '--name-only', '--diff-filter=U').stdout.split('\n').map((x) => x.trim()).filter(Boolean);
     const ab = git(wt, 'merge', '--abort');
+    if (ab.status !== 0 && !list.length) return refuse(`the merge failed: ${m.stderr.trim().slice(-200)}`);
     if (ab.status !== 0) return refuse(`the merge conflicted and could not be aborted: ${ab.stderr.trim().slice(0, 200)}`);
     return done({ ok: false, merged: false, conflicts: list, result: 'conflict', why: `${list.length} file(s) conflict with ${target}` });
   }

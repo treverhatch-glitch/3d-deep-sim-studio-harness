@@ -57,6 +57,10 @@ export const GATE_FIXES = {
   journey: 'the player journey (studio/journeys/<game>/<id>.json) failed; the [journey] FAIL line names the kind: goal-not-met (fix the game so the public inputs reach the goal), no-input (the goal is reached without playing: fix the sim or the goal), reopen (state outside the save changes the sim: keep it in the state and the save), non-public-action, bad-journey, broke, tick-budget, command; node qa/journey.mjs prints the Fix for each, and the journey itself is never loosened to pass',
   holdout: 'a held-out case failed at the merge train (the line names only its id and note; the case itself is hidden from builders): the change passes the visible checks but not the intended behaviour, so make the code do what the task really asks (not just what the visible check prints), and do not try to read or guess the case',
   reviewer: 'a code review in studio/reviews/ lacks model-family and implementer-family, or the reviewer\'s model family matches the implementer\'s: get a cross-family review with npm run review -- <TASK_ID>',
+  'verify-suites': 'a feature suite failed (the [verify-all] FAIL line names it and its failing check): run it alone with'
+    + ' node qa/<suite> and fix the code it tests; never edit a check so it passes',
+  pipelines: 'a domain has a second way to do its work, or a pipeline module nothing reaches (the FAIL line has the rule and the'
+    + ' file): route the call through the domain\'s pipeline in studio/pipelines.json; see docs/PIPELINES.md',
 };
 
 /** The game gate's own checks (harness/game-gates.mjs), by kind. "game:*" is any check a game's studio.gates.json declares. */

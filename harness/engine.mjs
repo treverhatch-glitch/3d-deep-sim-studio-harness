@@ -378,6 +378,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     console.log(d.commits.length ? `${d.commits.length} web change(s) to ${d.sources.join(', ')} since the port's pin ${d.base.slice(0, 7)} (${d.files.length} file(s)):\n${d.commits.map((c) => `  ${c}`).join('\n')}\nQueue them for the porters: npm run engine -- drift --queue` : `The port is up to date with the web rules (${d.base.slice(0, 7)}).`);
     process.exit(0);
   }
+  const shots = path.join(REPO_ROOT, 'harness/pipelines/visual-qa/auto-shots.mjs'); // before and after pictures of a task's lane
+  const toShots = () => spawnSync(process.execPath, [shots, ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }).status ?? 1;
+  if (argv[0] === 'capture' && argv.includes('--lane')) process.exit(toShots());
   if (argv[0] === 'capture') {
     const t = readTrack();
     if (!t?.capture) {

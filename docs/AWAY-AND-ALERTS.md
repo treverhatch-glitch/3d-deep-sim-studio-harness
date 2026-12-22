@@ -47,6 +47,7 @@ until its follow-up is recorded (2.90): file the work it names, then `npm run as
 An `agent.ask` from an agent to the Producer that has no answer after 30 minutes is posted once to the Studio Status
 (the Communicator's next post) naming the overseer (`studio/overseer.json` `"agent"`), with one `ask.escalated` event.
 An answer is any later event sent to the asker, or one on the asked task by someone other than the asker and the
-harness. The harness's own asks above are not counted. The Line Producer's line counts the unanswered asks that block
+harness. The post carries the one command that answers it. The 30 minutes are studio/game.json `overseer.askAfterMin`.
+The harness's own asks above are not counted. The Line Producer's line counts the unanswered asks that block
 a P0 or a chain-breaker ("For the Producer: … unanswered ask(s) … block a P0 or a chain-breaker"). The watchdog's pass
 runs it (`harness/ask-escalate.mjs`). Before, one such ask waited five hours while the board showed its task as waiting.

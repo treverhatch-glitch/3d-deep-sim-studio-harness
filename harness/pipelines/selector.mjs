@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from '../event.mjs';
 import { readJson, writeJson } from '../fsafe.mjs';
 import { flagOf, git, listCut, sha256Hex, slash } from '../helpers.mjs';
-import { focusFilters } from '../engine-rules.mjs';
+import { mapFiltersOf } from '../restart-reuse.mjs';
 import { actorOf, mayDecide } from '../permission.mjs';
 import { owningAsmdefOf } from '../unity-modularity.mjs';
 import { matchAny } from '../merge-lane.mjs';
@@ -145,7 +145,8 @@ const anyOf = (list) => {
 
 /**
  * Map filter -> its inputs hash, for every filter the map gives a file of these: its own files and every file no entry
- * takes, as harness/restart-reuse.mjs playReadsOf reads them. The smoke filter reads all but the ignored files. focus:
+ * takes, as harness/restart-reuse.mjs playReadsOf reads them (not through engine-rules.mjs: it reaches engine.mjs, whose
+ * start waits on task.mjs, and task.mjs reaches this file). The smoke filter reads all but the ignored files. focus:
  * playFocusConfig's result. A filter that is not in the map is not known, so it runs.
  */
 export function playInputs({ root, engine, cfg, files, focus }) {
@@ -159,9 +160,9 @@ export function playInputs({ root, engine, cfg, files, focus }) {
     if (none(f[0]) || record(f[0])) continue;
     all.push(f);
     if (view(f[0])) continue;
-    const r = focusFilters({ changed: [f[0]], map: focus.map });
-    if (!r.ok) loose.push(f);
-    for (const x of r.filters || []) own.set(x, [...(own.get(x) || []), f]);
+    const filters = mapFiltersOf(focus.map, f[0]);
+    if (!filters.length) loose.push(f);
+    for (const x of filters) own.set(x, [...(own.get(x) || []), f]);
   }
   const out = new Map([...own].map(([filter, list]) => [filter, hashOf([...list, ...loose])]));
   if (focus.smoke) out.set(focus.smoke, hashOf(all));

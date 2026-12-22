@@ -132,10 +132,10 @@ export function runningPostLand(root, { alive = liveAs, self = process.pid } = {
 }
 
 /** The default lookups of the gate: the engine's queue file, the board's priorities, the task holds. */
-async function liveLookups(root, engine) {
+async function liveLookups(root, engine, board) {
   const queue = readJson(path.join(root, '.studio', 'train', `${engine}-queue.json`), []);
   const pri = {};
-  const q = (await import('./task.mjs')).parseNextQueue();
+  const q = board ? board() : (await import('./task.mjs')).parseNextQueue(); // under task.mjs's own command that import never ends
   for (const t of [...q.inProgress, ...q.backlog]) pri[t.id] = t.priority;
   const holds = (await import('./task-hold.mjs')).readHolds();
   return { queue: Array.isArray(queue) ? queue : [], priorityOf: (id) => pri[id], isHeld: (id) => Boolean(holds[id]?.trainHold) };
@@ -168,7 +168,7 @@ async function gateOnce({ root, engine, cfg, tp, st, due, tip, secondGateFree = 
   const started = Boolean(st?.verify?.results?.length) && !st.verify.cleared && st.verify.tip === tip;
   let look = deps;
   if (sched.preempt && !started && (!deps.queue || !deps.priorityOf || !deps.isHeld)) {
-    try { look = { ...(await liveLookups(root, engine)), ...deps }; } catch (e) {
+    try { look = { ...(await liveLookups(root, engine, deps.board)), ...deps }; } catch (e) {
       const why = String(e?.message || e).slice(0, 160);
       log(`post-land pre-emption: the queue or the board could not be read (${why}); the check runs first`);
       look = { ...deps, queue: [] };

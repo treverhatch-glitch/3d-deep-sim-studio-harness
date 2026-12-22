@@ -165,6 +165,28 @@ function ownVerify(agent, since) {
 }
 
 /**
+ * The rows of the gate records since `since`, newest first: an agent's own (else the checkout's last verify) and `record`,
+ * the newest row of each gate; agent '*': every row of every record. row.text is that run's own output, or null when
+ * another run has written over it: a gate's log is finished when its row is, so the times tell.
+ */
+export function gateRows(agent, since = 0, record = null, root = path.dirname(STUDIO_STATE_DIR)) {
+  const [state, dir, all] = [path.join(root, '.studio'), path.join(root, '.studio', 'gates'), agent === '*'];
+  const under = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.endsWith('.json')).map((n) => path.join(d, n)) : []);
+  const own = all ? [...under(dir), ...under(path.join(dir, 'trees'))]
+    : [`${agent}-full.json`, `${agent}.json`].map((n) => path.join(dir, n));
+  const read = (files) => files.map((f) => readJson(f)).filter((r) => Array.isArray(r?.rows) && (Date.parse(r.at) || 0) >= since);
+  const mine = [...(record ? [record] : []), ...read(own)];
+  const recs = all || !mine.length ? [...mine, ...read(['gates-last-full.json', 'gates-last.json'].map((n) => path.join(state, n)))] : mine;
+  const rows = recs.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((rec) => rec.rows.map((r, i) => {
+    const end = Date.parse(rec.at) - rec.rows.slice(i + 1).reduce((n, x) => n + (x.cached ? 0 : Number(x.ms) || 0), 0);
+    const log = path.join(dir, 'out', `${fileSafe(r.id)}.log`);
+    const ours = () => mtime(log) > end - 120000 && mtime(log) < end + 5000;
+    return { ...r, at: rec.at, head: rec.head, get text() { return ours() ? readText(log) : null; } };
+  }));
+  return all ? rows : rows.filter((r, i) => rows.findIndex((x) => x.id === r.id) === i);
+}
+
+/**
  * The cause of a session's newest verify since `since` (its own record, .studio/gates/<agent>[-full].json):
  * { at, ok, gates (the failing ids), failGate, line, key, log } or null when it ran none. `key` names the cause: the
  * failing gate and its first failing line (signatureKey), so the same red seen again has the same key.

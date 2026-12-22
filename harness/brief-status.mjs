@@ -110,8 +110,9 @@ export async function briefFacts({ root = REPO_ROOT, since = null, now = Date.no
   let watchGap = '';
   try { watchGap = (await import('./watch-gap.mjs')).statusGap(root, env); } catch { watchGap = ''; } // 3.70 (g)
   const lc = landedCounts(evs.filter(inWin), evs);
+  const unproven = (await import('./done-report.mjs')).debtLine({ root, now });
   const usage = await (await import('./winddown.mjs')).usageLine({ now, env }); // 3.40 (u2): STUDIO_OPS_BASICS
-  return { now, from: fromMs, workers, landed, landedWord: lc.measure, closedWithoutLanding: lc.closedWithoutLanding, bugs, unity, blockers, freeGb, heavy, ...(train ? { train } : {}), ...(usage ? { usage } : {}), ...(machine ? { machine } : {}), ...(build ? { build } : {}), ...(staleLanes ? { staleLanes } : {}), ...(switches.length ? { switches } : {}), ...(watchGap ? { watchGap } : {}) };
+  return { now, from: fromMs, workers, landed, landedWord: lc.measure, closedWithoutLanding: lc.closedWithoutLanding, bugs, unity, blockers, freeGb, heavy, ...(train ? { train } : {}), ...(usage ? { usage } : {}), ...(machine ? { machine } : {}), ...(build ? { build } : {}), ...(staleLanes ? { staleLanes } : {}), ...(switches.length ? { switches } : {}), ...(watchGap ? { watchGap } : {}), ...(unproven ? { unproven } : {}) };
 }
 
 /** The text, at most BRIEF_MAX_WORDS words: lists shrink until it fits. */
@@ -126,6 +127,7 @@ export function briefText(f, { maxWords = BRIEF_MAX_WORDS } = {}) {
     for (const sw of f.switches || []) L.push(`${sw}.`);
     if (f.train) L.push(`${trainStatusLine(f.train, { short: true }).replace(/^Train \S+/, 'Train')}${Number(f.train.lanes) > 6 ? ' (STUDIO_TRAIN_MAX caps lanes)' : ''}.`);
     if (f.watchGap) L.push(`${f.watchGap}.`);
+    if (f.unproven) L.push(`${f.unproven}.`);
     L.push(f.blockers.length ? `Blockers: ${f.blockers.map((b) => (b.ids ? `${b.text}: ${cut(b.ids, k)}` : b.text)).join('; ')}.` : 'Blockers: none.');
     if (f.machine) L.push(`${f.machine}.`);
     if (f.build) L.push(`${f.build}.`);

@@ -39,6 +39,10 @@ Work that prepares the game still starts, so it can put the value right. An unkn
 - **Two required gates** in `studio/gates.json` run with the deep gates: `verify-suites` (every `qa/verify-*.mjs`) and
   `pipelines` (the consolidation check, `--strict`).
 
+- **Lane checks on groups.** New refusals: `UNASSIGNED_FILE` (a file in a new folder no group owns) and `UNDECLARED_DEPENDENCY` (a new use of
+  another group's code). A studio with no `studio/system-lanes.json` only gets warnings.
+- **C# syntax.** A changed `.cs` file that is not valid C# is refused before the land run.
+
 ## 3. Disk floors
 
 Two keys in GB, each with its own job (`harness/config-schemas/disk.mjs`):
@@ -103,6 +107,9 @@ Changing the version 2 parts of a signed Bible needs a new signature.
 `engines.<x>.cache.dedupPackageCache` is `false` by default: a real editor has not run it. Try it on one lane on your PC,
 and set `true` only when that lane imports, compiles and tests cleanly. `engines.<x>.cache.hardlinkShaderCache` is also
 `false`, and `engines.<x>.cache.storeMaxAgeDays` is 14.
+
+**Briefs and done reports.** Half of the briefs carry an evidence section by default (`brief.evidenceShare`). Build tasks of size 3 and up
+close with a done report (`done.reportFromSize`).
 
 ## 8. What only a real Unity editor or your PC can prove
 

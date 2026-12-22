@@ -15,7 +15,7 @@ import { holdTrains, revertLane } from './two-phase-revert.mjs';
 import { classifyRed, retryPlan, KIND_CAT } from './infra-red.mjs';
 import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
 import { afterVerdict } from './build-cleanup.mjs';
-import { preemptGate, preemptOutcome, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
+import { noteTourBuild } from './pipelines/visual-qa/auto-shots.mjs'; import { preemptGate, preemptOutcome, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
 import { bisectBudgetDecision } from './bisect-budget.mjs';
 import { quarantineBisectOverBudget } from './engine-quarantine.mjs'; import { postLand, postLanded } from './pipelines/result-cache.mjs'; import { inheritVerdict, judgePost, postEnd, postNames, postQuarantine, rankedStep, redSaid, stepLimit, stepMinutes } from './red-verdict.mjs'; import { flakyIn } from './engine-flakes.mjs';
 
@@ -108,32 +108,36 @@ export async function runPost(a) {
       log(`post-land run of ${label}: an infrastructure red (${cls.cat}: ${firstLine(cls.why).slice(0, 160)}): it runs once more, alone`);
     }
   } finally { git(repo, 'update-ref', '-d', `refs/heads/${ref}`); }
-  // Every verdict tidies the build folders by the build's own result: failed and crashed ones first (build-cleanup.mjs).
-  const build = cls?.infra ? null : buildSaid(postText(root, r), postReport(root, engine, r));
-  const outcome = buildOutcome({ infra: cls?.infra, status: r?.status, said: build });
-  afterVerdict({ root, engine, outcome, commit, log, ...(a.keepBuild && outcome === 'pass' ? { keepForPlaytest: true } : {}) });
+  const report = postReport(root, engine, r); noteTourBuild({ root, engine, repo, commit, report, ok: !cls?.infra });
+  const build = cls?.infra ? null : buildSaid(postText(root, r), report); // the build's own result tidies the folders below
+  const tidied = (x) => {
+    const outcome = buildOutcome({ infra: cls?.infra, status: x.status === 'pass' ? 'pass' : r?.status, said: build });
+    afterVerdict({ root, engine, outcome, commit, log, ...(a.keepBuild && outcome === 'pass' ? { keepForPlaytest: true } : {}) });
+    return x;
+  };
   if (headOf(repo, target) !== tip) {
     const now = short(headOf(repo, target));
     const why = `${target} moved (${short(tip)} -> ${now}) during a post-land run, which must land nothing (STUDIO_LAND_PROBE=1)`;
-    return { status: 'moved', why };
+    return tidied({ status: 'moved', why });
   }
   const infraWhy = cls?.infra ? `infrastructure (${cls.cat}): ${firstLine(cls.why)}`.slice(0, 300) : '';
-  if (infraWhy) return { status: 'infra', label: 'infrastructure', fail_category: cls.cat, why: infraWhy };
+  if (infraWhy) return tidied({ status: 'infra', label: 'infrastructure', fail_category: cls.cat, why: infraWhy });
   const v = verdictOf(postText(root, r), postReport(root, engine, r), commit);
-  if (r.status === 'cancelled') return { status: 'cancelled', why: firstLine(r.why) || 'cancelled' };
-  if (!['pass', 'red'].includes(r.status)) return { status: 'infra', why: `${r.status}: ${firstLine(r.why)}`.slice(0, 300) };
+  if (r.status === 'cancelled') return tidied({ status: 'cancelled', why: firstLine(r.why) || 'cancelled' });
+  if (!['pass', 'red'].includes(r.status)) return tidied({ status: 'infra', why: `${r.status}: ${firstLine(r.why)}`.slice(0, 300) });
   if (v.status === 'none' || (v.status === 'green') !== (r.status === 'pass')) {
     const why = v.status === 'none'
       ? `the land script was told STUDIO_LAND_ONLY=post-land and ran (${r.status}), but gave ${v.why}`
       : `the land script said "[post-land] ${v.status}" but exited ${r.status}`;
-    return { status: 'unhonoured', why };
+    return tidied({ status: 'unhonoured', why });
   }
   const failures = v.failures.length ? v.failures : (r.failures || []); postLanded(a, e, { ...r, failures });
   const extra = r.status === 'red' ? {
     text: postText(root, r).slice(-4000),
     failureMessages: Array.isArray(r.failureMessages) ? r.failureMessages.slice(0, 20) : [],
   } : {};
-  return judgePost(a, { status: r.status, failures, redStages: v.redStages, ms: r.ms || 0, stages: r.stages || [], build, ...extra }, v, r);
+  const ran = { status: r.status, failures, redStages: v.redStages, ms: r.ms || 0, stages: r.stages || [], build, ...extra };
+  return tidied(judgePost(a, ran, v, r));
 }
 
 /** Why the verify loop stops with a hold at this step (outside, capped, or no bisect). */

@@ -227,6 +227,7 @@ export function evidenceType(task, typed = typeOf(task), { since = null, ch = nu
 export function taskType(task) {
   return typeOf(task).type;
 }
+export const doneMeans = (task) => TYPES[taskType(task)]?.means; // what "done" asks of this task, in words
 
 /**
  * When the work started: the first task.start since the task was last finished or reopened, else when it was queued,
@@ -273,7 +274,7 @@ const newestSince = (files, since) => files.filter((f) => mtime(f) >= since);
 
 // ---- what changed, and when ----
 // The harness's own records (the harness-task queue a forced done adds to, pending reviews, holds) are no task's change.
-const BOOKKEEPING = /^(package-lock\.json$|\.studio\/|studio\/(task-types\.json$|HARNESS-TASKS\.md$|pending-review\.json$|task-holds\.json$|NEXT\.md|CURRENT_TASK\.md|handoffs\/|meetings\/|producer\/|game\/|memory\/retros\/|harness-notes\/|proof\/)|qa\/reports\/)/;
+const BOOKKEEPING = /^(package-lock\.json$|\.studio\/|studio\/(task-types\.json$|HARNESS-TASKS\.md$|pending-review\.json$|task-holds\.json$|proposed\.json$|proof-debt\.json$|NEXT\.md|CURRENT_TASK\.md|handoffs\/|meetings\/|producer\/|game\/|memory\/retros\/|harness-notes\/|proof\/)|qa\/reports\/)/;
 const WORK_DIRS = ['cartridges', 'src', 'harness', 'qa', 'scripts', 'tools', 'docs', 'studio'];
 const git = (...args) => {
   const r = spawnSync('git', args, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });

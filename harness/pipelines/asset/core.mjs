@@ -19,7 +19,7 @@ import { readStyleLock } from '../../storyboard.mjs';
 import { readJson, writeJson } from '../../fsafe.mjs';
 import { flagOf } from '../../helpers.mjs';
 import { definePipeline, runPipeline, waivePipelineSync } from '../run.mjs';
-import { outputsStage } from '../outputs.mjs';
+import { withOutputs } from '../outputs.mjs';
 import { classBudgets } from './budgets.mjs';
 import { catalogOfChange } from './catalog.mjs';
 import { evidenceOf } from './evidence.mjs';
@@ -110,7 +110,7 @@ function checkCatalog(c) {
   return found(c, problems, { warn, data });
 }
 
-const pipeline = definePipeline({ domain: 'asset', collect: true, stages: [
+const pipeline = definePipeline({ domain: 'asset', collect: true, stages: withOutputs('asset', [
   { id: 'select', applies: (c) => { c.list = selectFiles(c); return some(c); }, run: (c) => ({ ok: true, data: { files: c.list } }) },
   { id: 'style-lock', run: checkLock,
     applies: (c) => {
@@ -121,13 +121,12 @@ const pipeline = definePipeline({ domain: 'asset', collect: true, stages: [
   { id: 'class-budgets', applies: some, run: checkBudgets },
   { id: 'gate', applies: some, run: checkGate },
   { id: 'evidence', applies: some, run: checkEvidence },
-  outputsStage('asset', { needs: ['intake', 'class-budgets', 'gate', 'evidence'], pathsOf: (c) => (some(c) === true ? shipped(c) : []) }),
   { id: 'catalog', run: checkCatalog,
     applies: (c) => {
       c.catalog = catalogOfChange(c);
       return c.catalog.skip || true;
     } },
-] });
+], (c) => (some(c) === true ? shipped(c) : [])) });
 
 /** The run in the shape asset-gate.mjs prints, with the problems of every stage. */
 function resultOf(c, r) {
@@ -176,7 +175,7 @@ export function waiveAssetRun(res, o) {
   const again = (s) => ({ ok: s.status === 'pass', why: s.why, data: s.data,
     warn: [...(s.warn || []), ...(s.id === 'gate' ? ['the round trip does not run on a forced done'] : [])] });
   const replay = definePipeline({ domain: 'asset', collect: true,
-    stages: rows.map((s) => ({ id: s.id, applies: () => (s.status === 'skip' ? s.why : true), run: () => again(s) })) });
+    stages: rows.map((s) => ({ id: s.id, applies: () => (['skip', 'not-run'].includes(s.status) ? s.why : true), run: () => again(s) })) });
   return waivePipelineSync(replay, { task: o.key }, o);
 }
 

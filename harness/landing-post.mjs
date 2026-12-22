@@ -2,11 +2,13 @@
  * harness/landing-post.mjs — the post for one engine-train landing (task.train.<x>.landed), built for the Communicator.
  * The tasks landed with their titles (8 at most, then "and n more"), how many landed in the last 24 hours, the line of
  * engines.<x>.progress when it prints one, and "Systems ON: n of m" when engines.<x>.switches is set.
+ * The tour pictures of the landing, or why there are none (harness/pipelines/visual-qa/auto-shots.mjs), when it changed a picture.
  * engines.<x>.announce: false turns the post off for that engine. A leaf: the communicator keeps what it posted.
  */
 import { enginesConfig, engineTarget } from './engine-tracks.mjs';
 import { landedCounts, tasksOf } from './landings.mjs';
 import { hhmm, tsMs } from './helpers.mjs';
+import { shotsLine } from './pipelines/visual-qa/auto-shots.mjs';
 
 const DAY = 86400000;
 const MAX_TASKS = 8;
@@ -23,7 +25,8 @@ export function pendingLandings(events, seen = [], { now = Date.now(), root } = 
     if (!m || at < now - DAY || at > now + 60000) continue;
     const key = String(e.id || `${e.ts}|${m[1]}|${e.meta?.train || ''}`);
     if (done.has(key) || out.some((x) => x.key === key)) continue;
-    out.push({ key, engine: m[1], tasks: tasksOf(e, 'engine'), at, off: enginesConfig(root)[m[1]]?.announce === false });
+    out.push({ key, engine: m[1], tasks: tasksOf(e, 'engine'), at, train: e.meta?.train,
+      off: enginesConfig(root)[m[1]]?.announce === false });
   }
   return out;
 }
@@ -40,6 +43,8 @@ export async function landingText(l, { events = [], now = Date.now(), root, deps
   const more = l.tasks.length - shown.length;
   const L = [`${label} landing ${hhmm(l.at)}: ${l.tasks.length} task${l.tasks.length === 1 ? '' : 's'} landed`, ...shown];
   if (more > 0) L.push(`and ${more} more`);
+  const shots = shotsLine({ root, engine: l.engine, train: l.train });
+  if (shots) L.push(line(shots, 300));
   const win = events.filter((e) => tsMs(e) >= now - DAY && tsMs(e) <= now + 60000);
   L.push(`${landedCounts(win, events).count} landed in the last 24 hours.`);
   try {

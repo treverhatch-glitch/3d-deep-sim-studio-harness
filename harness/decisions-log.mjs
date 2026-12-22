@@ -229,6 +229,7 @@ async function runUndo(rec, { d, why, env, root }) {
     const r = ar.reopenReview ? ar.reopenReview(root, u.asset, { by, why: why || `revert of ${rec.id}` }) : { ok: false, message: 'this harness can\'t reopen a review' };
     return { ok: r.ok, text: r.message };
   }
+  if (u.kind === 'policy') return (await import('./decision-policy.mjs')).undoPolicy(u, { by, root });
   if (u.kind === 'train-auto') {
     const td = await import('./train-daemon.mjs');
     const r = await td.setTrainAuto(root, { on: Boolean(u.on), by: d.by, why: why || `revert of ${rec.id}`, permission: d.via !== 'person' ? d.permission || '' : '', env });

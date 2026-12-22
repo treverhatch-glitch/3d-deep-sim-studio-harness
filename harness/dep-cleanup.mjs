@@ -6,6 +6,7 @@
  *      declared name, tag or word with the waiter. Any other link stays, with its reason.
  *   b. A parked task whose note says it is already done (already ported/landed/on main, nothing to do) is closed as
  *      done only when its done-condition (task done-when) passes on main. A string search of the code is no proof.
+ *   c. Any open task whose work is on the target already is closed with the commit that carries it (harness/auto-close.mjs).
  * Each decision is one event (task.after.auto_removed, task.closed.already_done). Kept links are only returned.
  * At most once every 15 minutes (.studio/dep-cleanup.json). Board changes go through the board's own functions.
  */
@@ -249,6 +250,12 @@ export async function cleanupPass({ root = mainRoot(), now = Date.now(), deps = 
 export async function depCleanStatus({ now, act, deps = {} } = {}) {
   try {
     const d = await cleanupPass({ now, act, deps });
+    if (act !== false && !d.throttled) {
+      const pass = deps.landed || (await import('./auto-close.mjs')).landedPass;
+      const r = await pass({ root: mainRoot(), by: CLEANUP_AGENT });
+      d.closed.push(...r.closed.map((x) => ({ task: x.task, why: x.why, proof: x.commit })));
+      d.kept.push(...r.kept.map((x) => ({ task: x.task, gate: null, why: `landed, still open: ${x.why}` })));
+    }
     return d && !d.error
       ? { removed: d.removed, closed: d.closed, kept: d.kept.slice(0, 20), throttled: d.throttled }
       : d;
