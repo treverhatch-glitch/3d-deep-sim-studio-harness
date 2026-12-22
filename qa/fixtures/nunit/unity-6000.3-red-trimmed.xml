@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="3" result="Failed(Child)" total="3" passed="2" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-22 14:53:59Z" end-time="2026-12-22 14:53:59Z" duration="0.1613546">
+  <test-suite type="TestFixture" id="1022" name="ExtraTests" fullname="Studio.RealExtra.Tests.ExtraTests" result="Failed">
+              <test-case id="1025" name="FailsOnPurpose" fullname="Studio.RealExtra.Tests.ExtraTests.FailsOnPurpose" methodname="FailsOnPurpose" classname="Studio.RealExtra.Tests.ExtraTests" runstate="Runnable" seed="1006604546" result="Failed" start-time="2026-12-22 14:53:59Z" end-time="2026-12-22 14:53:59Z" duration="0.005239" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  red on purpose: the harness must name this test
+  Expected: 1
+  But was:  2
+]]></message>
+                  <stack-trace><![CDATA[at Studio.RealExtra.Tests.ExtraTests.FailsOnPurpose () [0x00001] in /project/Assets/Tests/RealExtra/ExtraTests.cs:15
+]]></stack-trace>
+                </failure>
+              </test-case>
+              <test-case id="1023" name="OneAndOne" fullname="Studio.RealExtra.Tests.ExtraTests.OneAndOne" methodname="OneAndOne" classname="Studio.RealExtra.Tests.ExtraTests" runstate="Runnable" seed="197899950" result="Passed" start-time="2026-12-22 14:53:59Z" end-time="2026-12-22 14:53:59Z" duration="0.000610" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1024" name="TextJoins" fullname="Studio.RealExtra.Tests.ExtraTests.TextJoins" methodname="TextJoins" classname="Studio.RealExtra.Tests.ExtraTests" runstate="Runnable" seed="1893023622" result="Passed" start-time="2026-12-22 14:53:59Z" end-time="2026-12-22 14:53:59Z" duration="0.000405" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: /home/user/.config/unity3d/Studio/Studio Game/TestResults.xml
+]]></output>
+              </test-case>
+  </test-suite>
+</test-run>

@@ -12,6 +12,7 @@
  */
 import { normTestPath, failingTestFiles } from './train-focus.mjs';
 import { switchOf } from './helpers.mjs';
+import { testCases, caseName } from './nunit.mjs';
 
 const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
 export const timeoutRerunOn = switchOf('STUDIO_TIMEOUT_RERUN');
@@ -139,9 +140,9 @@ export function engineTimeouts(text, failures = [], patterns = timeoutPatternsOf
   const t = String(text || '').replace(ANSI, '').replace(/\r\n?/g, '\n');
   const hit = (body) => patterns.some((re) => re.test(body));
   const out = new Set();
-  for (const m of t.matchAll(/<test-case\b[^>]*\bresult="(?:Failed|Error)"[^>]*>([\s\S]*?)<\/test-case>/g)) {
-    const n = (/\bfullname="([^"]+)"/.exec(m[0]) || /\bname="([^"]+)"/.exec(m[0]))?.[1];
-    if (n && failures.includes(n) && hit(m[1])) out.add(n);
+  for (const c of testCases(t)) {
+    const n = caseName(c);
+    if (c.complete && /^(?:Failed|Error)$/.test(c.result) && failures.includes(n) && hit(c.body)) out.add(n);
   }
   const lines = t.split('\n');
   const nameOf = (l) => (/^\s*(?:\d+\)\s+)?Failed\s*:\s*(\S.*?)\s*$/.exec(l) || /^\s*Failed\s+([\w.<>,()+`-]+)(?:\s*\[.*)?\s*$/.exec(l) || /^\s*\[\s*FAILED\s*\]\s+(\S.*?)\s*$/.exec(l))?.[1];

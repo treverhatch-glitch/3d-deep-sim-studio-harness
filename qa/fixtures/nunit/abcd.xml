@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="4" result="Failed(Child)" total="4" passed="2" failed="2" inconclusive="0" skipped="0">
+  <test-suite type="TestFixture" name="T" fullname="N.T" result="Failed">
+    <test-case id="1" name="A" fullname="N.T.A" result="Passed" duration="0.001" />
+    <test-case id="2" name="B" fullname="N.T.B" result="Failed" duration="0.002">
+      <failure><message><![CDATA[B broke]]></message><stack-trace><![CDATA[at N.T.B () in /project/Assets/Tests/B.cs:3]]></stack-trace></failure>
+    </test-case>
+    <test-case id="3" name="C" fullname="N.T.C" result="Failed" duration="0.003">
+      <failure><message><![CDATA[C broke]]></message><stack-trace><![CDATA[at N.T.C () in /project/Assets/Tests/C.cs:4]]></stack-trace></failure>
+    </test-case>
+    <test-case id="4" name="D" fullname="N.T.D" result="Passed" duration="0.004"/>
+  </test-suite>
+</test-run>

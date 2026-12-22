@@ -5,7 +5,7 @@
  *                   folder that didn't exist before) and its mtime is not older than the run's start;
  *   tests ran       more than 0 test cases, unless the manifest says "allowEmpty" (Unity: studio/game.json
  *                   engines.unity.allowEmpty: true or ["PlayMode"]; Godot: studio/godot-unit.json "allowEmpty": true);
- *   a clean log     no compile error, licence or "Aborting batchmode" signature in the editor's log;
+ *   a clean log     no compile error, licence (none counts against a green run that exited 0) or "Aborting batchmode" line;
  *   one story       the exit code agrees with the results (a non-zero exit, a kill or a timeout is not a pass).
  * Each failure kind has a plain line ([engine-gate] FAIL <kind>: …) and a Fix line (gate-fix.mjs ENGINE_FIXES). Pure
  * helpers; harness/unity.mjs judgeRun and harness/godot-unit.mjs call them.
@@ -42,17 +42,39 @@ export function freshFile(file, startedAt, { slackMs = SLACK_MS } = {}) {
 const COMPILE = { unity: /error CS\d+|Scripts have compiler errors|compilation errors? (?:found|occurred)/i, godot: /Parse Error|Failed to load script|Compile Error|Script compilation failed/i };
 const LICENCE = /No valid Unity Editor license|License is not active|Failed to activate|com\.unity\.editor\.headless|licen[cs]e (?:check|activation) failed|no valid licen[cs]e/i;
 const ABORTED = /Aborting batchmode/i;
+// com.unity.editor.headless is an entitlement's NAME: a licensed editor prints it too. A line that says it was granted is
+// no failure; a line that only names it counts only when the run left no results.
+const ENTITLEMENT = /com\.unity\.editor\.headless/gi;
+const DENIED = new RegExp('\\b(?:no|not|none|without|missing|denied|fail\\w*|unable|cannot|could ?n[o\']t|unavailable'
+  + '|invalid|expired|revoked|unresolved)\\b', 'i');
+const GRANTED = /\b(?:grant(?:ed)?|resolved|found|success\w*|succeeded)\b/i;
+
+/** The log's lines that say the editor had no licence. bare: also a line that only names the headless entitlement. */
+function licenceLines(log, { bare = false } = {}) {
+  return firstLines(log, LICENCE, Infinity).filter((l) => {
+    const rest = l.replace(ENTITLEMENT, '');
+    if (LICENCE.test(rest)) return true;
+    return DENIED.test(rest) || (bare && !GRANTED.test(rest));
+  });
+}
+
+/** A complete results file with tests that all passed, from a run that exited 0: the editor was licensed enough. */
+function greenRun(results, status) {
+  if (!results || status !== 0 || !(Number(results.total) > 0) || Number(results.failed) > 0) return false;
+  if (/^Failed/.test(results.result || '')) return false;
+  return results.passed === undefined || Number(results.passed) + Number(results.skipped || 0) >= Number(results.total);
+}
 
 /** The first matching lines of a log for a pattern (at most n, deduplicated, each at most 200 characters). */
 const firstLines = (log, re, n = 3) => [...new Set(String(log || '').replace(/\r/g, '').split('\n').filter((l) => re.test(l)).map((l) => l.trim().slice(0, 200)))].slice(0, n);
 
-/** The log's signatures: [{ kind, text }] for compile errors, licence and aborted batch mode. */
-export function logSignatures(log, engine = 'unity') {
+/** The log's signatures: [{ kind, text }] for compile errors, licence and aborted batch mode. run: { results, status }. */
+export function logSignatures(log, engine = 'unity', run = {}) {
   const out = [];
   const c = firstLines(log, COMPILE[engine] || COMPILE.unity);
   if (c.length) out.push({ kind: 'compile-error', text: `the ${engine === 'godot' ? 'Godot' : 'editor'} log shows compile errors: ${c.join(' | ')}` });
-  if (engine === 'unity') {
-    const l = firstLines(log, LICENCE, 1);
+  if (engine === 'unity' && !greenRun(run.results, run.status)) {
+    const l = licenceLines(log);
     if (l.length) out.push({ kind: 'licence', text: `the editor log shows a licence problem: ${l[0]}` });
   }
   const a = firstLines(log, ABORTED, 1);
@@ -78,8 +100,8 @@ export function infraAbort({ log = '', status = null, signal = null, spawnError 
   if (spawnError && spawnError.code !== 'ETIMEDOUT') return { kind: 'launch-failed', text: `the editor could not be started (${spawnError.code || spawnError.message || 'spawn failed'}): check STUDIO_${engine === 'godot' ? 'GODOT' : 'UNITY'} points at the editor and that it opens on this machine` };
   if (COMPILE[engine] && COMPILE[engine].test(String(log || ''))) return null;
   if (results && Number(results.failed) > 0) return null;
-  const l = firstLines(log, LICENCE, 1);
-  if (engine === 'unity' && l.length) return { kind: 'licence', text: `the editor has no usable licence on this machine: ${l[0]}` };
+  const l = engine === 'unity' && !greenRun(results, status) ? licenceLines(log, { bare: !results }) : [];
+  if (l.length) return { kind: 'licence', text: `the editor has no usable licence on this machine: ${l[0]}` };
   const m = firstLines(log, OOM, 1);
   if (OOM_CODES.has(Number(status)) || m.length) return { kind: 'out-of-memory', text: `the editor ran out of memory${m.length ? `: ${m[0]}` : ` (exit ${status}, 0xC0000017)`}` };
   // The graphics device: out of video memory or removed under the editor. The machine's, never the work's.

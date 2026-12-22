@@ -18,6 +18,7 @@ import { editModePlan, parseNUnit } from '../harness/unity.mjs';
 import { failingTests, compileErrorFiles } from '../harness/unity-gate.mjs';
 import { unityQuarantineFilter } from '../harness/engine-quarantine.mjs';
 import { flagOf, slash } from '../harness/helpers.mjs';
+import { testCases } from '../harness/nunit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMPLATE = path.join(ROOT, 'engine', '_unity');
@@ -83,7 +84,7 @@ function filesUnder(dir, re) {
   return out.sort();
 }
 const readAll = (files) => files.map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n');
-const caseNames = (xml) => [...String(xml).matchAll(/<test-case\b[^>]*\bfullname="([^"]+)"/g)].map((m) => m[1]);
+const caseNames = (xml) => testCases(xml).map((c) => c.fullname).filter(Boolean);
 
 /** Judge one case from what the editor left. { name, ok, why, detail }. Pure over the texts given. */
 export function judgeCase(name, { xml = '', log = '', planArgs = [] } = {}) {

@@ -21,6 +21,7 @@ import { kindCost, shortText } from './run-cost.mjs';
 import { flagOf, median, engineFileOf, speedScaled } from './helpers.mjs';
 import { overLimit, shardPlan, splitTaskEntries } from './shard-times.mjs';
 import { recordFixtures } from './pipelines/lane-hardware/sharding.mjs';
+import { testCases, caseName } from './nunit.mjs';
 
 const DAY = 86400000;
 const KEEP_TESTS = 200;
@@ -47,7 +48,7 @@ export function parseTimes(text) {
   const classOf = new Map();
   for (const m of t.matchAll(/<UnitTest\b[^>]*?\sid="([^"]+)"[^>]*>[\s\S]*?<TestMethod\b[^>]*>/g)) classOf.set(m[1], attr(m[0].slice(m[0].lastIndexOf('<TestMethod')), 'className').split(',')[0].trim());
   for (const m of t.matchAll(/<UnitTestResult\b[^>]*>/g)) add(attr(m[0], 'testName'), attr(m[0], 'duration'), classOf.get(attr(m[0], 'testId')));
-  for (const m of t.matchAll(/<test-case\b[^>]*>/g)) add(attr(m[0], 'fullname') || attr(m[0], 'name'), attr(m[0], 'duration') || attr(m[0], 'time'), attr(m[0], 'classname'));
+  for (const c of testCases(t)) add(caseName(c), c.attrs.duration || c.attrs.time || '', c.attrs.classname);
   for (const m of t.matchAll(/<testcase\b[^>]*>/g)) { const c = attr(m[0], 'classname'); const n = attr(m[0], 'name'); add(c && n ? `${c}.${n}` : n, attr(m[0], 'time'), c); }
   return out;
 }

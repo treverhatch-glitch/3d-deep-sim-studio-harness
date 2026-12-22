@@ -1,0 +1,6 @@
+[Licensing::Client] Handshaking with LicensingClient:
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing is not yet initialized.
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.02
+[Licensing::Module] Licensing is initialized (took 0.02s).

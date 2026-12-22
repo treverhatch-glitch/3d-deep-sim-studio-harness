@@ -8,6 +8,7 @@
  *   redSaid     the names and messages of a red in one line, for every place that tells a person
  */
 import { failedLine } from '../../test-names.mjs';
+import { testCases, caseName } from '../../nunit.mjs';
 
 const TESTS_MAX = 200;
 const NAMES_SAID = 5;
@@ -15,9 +16,6 @@ const MESSAGES_SAID = 3;
 /** A run's exception counts as the cause of tests that name none from this many repeats on. */
 const REPEATS = 3;
 
-const ENTITY = { quot: '"', lt: '<', gt: '>', apos: "'", amp: '&' };
-const unXml = (x) => String(x || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&(quot|lt|gt|apos|amp);/g, (_, k) => ENTITY[k]);
-const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
 const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** A path with a folder and an extension, then a line number, as stack traces of several runtimes print it. */
@@ -43,13 +41,10 @@ const factOf = (message, stack, more = {}) => {
 /** The test cases of NUnit results in the order they ran (start-time, then the file's order). */
 function casesOf(text) {
   const out = [];
-  for (const m of text.matchAll(/<test-case\b([^>]*?)(?:\/>|>([\s\S]*?)<\/test-case>)/g)) {
-    const name = unXml(attr(m[1], 'fullname') || attr(m[1], 'name'));
-    if (!name) continue;
-    const body = m[2] || '';
-    out.push({ name, red: /^(?:Failed|Error)$/.test(attr(m[1], 'result') || ''), at: Date.parse(attr(m[1], 'start-time') || ''),
-      seconds: Number(attr(m[1], 'duration')), message: unXml(/<message>([\s\S]*?)<\/message>/.exec(body)?.[1]),
-      stack: unXml(/<stack-trace>([\s\S]*?)<\/stack-trace>/.exec(body)?.[1]) });
+  for (const c of testCases(text)) {
+    if (!caseName(c)) continue;
+    out.push({ name: caseName(c), red: /^(?:Failed|Error)$/.test(c.result), at: Date.parse(c.attrs['start-time'] || ''),
+      seconds: Number(c.attrs.duration), message: c.message, stack: c.stack });
   }
   return out.every((c) => Number.isFinite(c.at)) ? out.sort((a, b) => a.at - b.at) : out;
 }
