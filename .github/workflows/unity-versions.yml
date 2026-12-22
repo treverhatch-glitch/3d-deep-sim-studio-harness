@@ -72,6 +72,8 @@ jobs:
           (cd unity-copy && git add -A && git diff --cached --stat && git diff --cached --binary) > editor-wrote.diff
           head -60 editor-wrote.diff
           echo "changed or new .meta files: $(grep -c '^[<>]' metas.diff || true)"; head -40 metas.diff
+          # A line that starts with "<" is a .meta file the template ships and this editor changed or removed.
+          if grep -q '^<' metas.diff; then echo "::error::the editor changed .meta files the template ships"; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
