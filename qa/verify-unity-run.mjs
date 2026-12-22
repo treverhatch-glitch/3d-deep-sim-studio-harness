@@ -14,6 +14,9 @@ import { GATE_LIMIT_MIN, LIMIT_MIN, THROWAWAY, binaryVersion, editorMatch, first
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'unity-run-')));
 let passed = 0; let total = 0;
+/** Does this code name the editor's program and start something that is not plainly another one? */
+const startsEditor = (code) => /\bspawn(?:Sync)?\(\s*(?:unityBin\(\)|(?:process\.)?env\.STUDIO_UNITY)/.test(code)
+  || (/\b(?:unityBin|editorCommand)\(/.test(code) && /\bspawn(?:Sync)?\(\s*(?:bin|cmd|command|editor|exe|program|unity)\s*,(?!\s*\{)/.test(code));
 const ok = (name, good, seen) => { total += 1; if (good) passed += 1; console.log(`${good ? 'PASS' : 'FAIL'} ${name}${good ? '' : ` -> ${JSON.stringify(seen)}`}`); };
 const write = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
 const alive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
@@ -69,9 +72,14 @@ try {
     && GATE_LIMIT_MIN > LIMIT_MIN.codeOnly + LIMIT_MIN.bothPlatforms * 2, { GATE_LIMIT_MIN, LIMIT_MIN });
   const gate = fs.readFileSync(path.join(ROOT, 'scripts/check-engine.mjs'), 'utf8');
   ok('engine:gate uses that limit and ends the whole tree with it', /runLimitedSync\(cmd, \{ timeoutMs: minutes/.test(gate) && !/spawnSync/.test(gate));
+  // Two files start an editor: this one, and the editor service, whose editor stays open. Whoever names the editor's program and
+  // spawns something held in a variable is a starter too, and must be added here with its own version check.
   const starters = ['harness', 'scripts'].flatMap((d) => fs.readdirSync(path.join(ROOT, d), { recursive: true }).map((f) => path.join(ROOT, d, String(f))))
-    .filter((f) => f.endsWith('.mjs') && /spawn(?:Sync)?\(\s*(?:unityBin\(\)|process\.env\.STUDIO_UNITY)/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f));
-  ok('no other file starts the editor binary itself', starters.length === 0, starters);
+    .filter((f) => f.endsWith('.mjs') && startsEditor(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f).split(path.sep).join('/')).sort();
+  ok('only the controller and the editor service start the editor, and both ask for its version first', starters.join() === 'harness/editor-service.mjs,harness/unity-run.mjs'
+    && starters.every((f) => /editorMatch\(/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))), starters);
+  ok('a third starter would be seen', startsEditor("const bin = unityBin(); spawn(bin, ['-batchmode']);") && startsEditor('spawnSync(process.env.STUDIO_UNITY, a)')
+    && !startsEditor("unityBin(); spawnSync('git', a); spawnSync(process.execPath, [f])"));
 
   const fail = spawnSync(process.execPath, [path.join(ROOT, 'harness/unity-run.mjs'), 'match', P], { encoding: 'utf8', windowsHide: true, env: { ...process.env, STUDIO_UNITY: other } });
   ok('the command line says the same and exits 1', fail.status === 1 && /REFUSED/.test(fail.stderr), fail.stderr);

@@ -13,15 +13,16 @@ it proves what the harness does with an answer, and nothing about the program it
 ## Unity
 
 `.github/workflows/unity-versions.yml` opens a throwaway copy of the template in Unity 6000.3.26f1, 6000.6.7f1 and
-6000.7.1f1 whenever the template changes. `ci.yml` runs the pinned version, 6000.3.26f1, on every push.
+6000.7.1f1 whenever the template changes. `ci.yml` runs the pinned version, 6000.3.26f1, on every pull request and every push to `main`.
+Both need the repository's `UNITY_LICENSE` secret, and say so when it is not there.
 
 | Part | Label | Still open |
 |---|---|---|
 | The template compiles, with no warning, on the three versions | Real editor in CI | |
 | Its Edit Mode and Play Mode tests, the save round trip and the budgets test among them | Real editor in CI | Frame times on a PC with a graphics card |
 | The C# validators accept the template and refuse a missing script, an animator state with no clip and a build with no scene | Real editor in CI | |
-| The `.meta` files and project settings the template ships are the ones the editor keeps | Real editor in CI | |
-| The sim: its tests, the recorded games, playtest, soak, and no garbage on a tick (`harness/sim-gates.mjs`) | .NET | The no-garbage test cannot count inside Unity's own runtime |
+| The `.meta` files the template ships are the ones all three editors keep (the workflow fails when one changes). A newer editor rewrites some settings when it opens the project, as Unity does | Real editor in CI | |
+| The sim: its tests, the recorded games, playtest, soak, and no garbage on a tick in which nobody asks for anything (`harness/sim-gates.mjs`) | .NET | The no-garbage test cannot count inside Unity's own runtime |
 | `new-game --engine unity` and the land script (`harness/land.mjs`): every stage, each with a planted failure | CI, Linux and Windows, stand-in editor | One land with a real editor on a PC |
 | Starting, stopping and refusing an editor (`harness/unity-run.mjs`) | CI, Linux and Windows, stand-in editor | A real `Unity.exe` that hangs |
 | The editor service (`npm run editor`): requests, a warm editor over a checkout, compile errors | CI, Linux and Windows, stand-in editor | A real editor kept open for a day |

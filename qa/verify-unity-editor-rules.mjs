@@ -21,8 +21,8 @@ const ok = (name, good, seen = '') => {
 const text = (f) => fs.readFileSync(path.join(EDITOR, f), 'utf8');
 
 const importer = text('StudioAssetPostprocessor.cs');
-ok('the importer asks the tested rules', /StudioTextureNames\.Read\(/.test(importer) && /StudioModelRules\.TakesPresets\(/.test(importer)
-  && /StudioModelRules\.Kept\(/.test(importer));
+ok('the importer asks the tested rules', /StudioTextureNames\.Read\(/.test(importer) && /StudioModelImport\.TakesPresets\(/.test(importer)
+  && /StudioModelImport\.Kept\(/.test(importer));
 ok('the rig, scale and mesh of a model are set in one place, behind that question', (importer.match(/imp\.animationType = /g) || []).length === 1
   && (importer.match(/imp\.globalScale = /g) || []).length === 1);
 ok('the editor service asks the tested verdict', /StudioTestVerdict\.Why\(result\.PassCount/.test(text(path.join('StudioService', 'StudioEditorService.cs'))));

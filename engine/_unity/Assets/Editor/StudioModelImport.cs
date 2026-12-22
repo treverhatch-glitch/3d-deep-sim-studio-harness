@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace Studio.Editor
 {
-    public static class StudioModelRules
+    public static class StudioModelImport
     {
         /// <summary>
         /// The first import of the studio's art gets the presets. Every later one keeps what the .meta says: a person who chose

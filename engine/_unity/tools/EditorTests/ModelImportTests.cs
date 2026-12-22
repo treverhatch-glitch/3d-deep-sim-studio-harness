@@ -4,17 +4,17 @@ using Studio.Editor;
 
 namespace Studio.Sim.Tests
 {
-    public class ModelRulesTests
+    public class ModelImportTests
     {
         [TestCase(true, true, true)]
         [TestCase(true, false, false, Description = "a rig or a readable mesh that somebody chose is kept")]
         [TestCase(false, true, false, Description = "a bought pack keeps the settings it came with")]
         [TestCase(false, false, false)]
         public void OnlyTheFirstImportOfTheStudiosArtTakesThePresets(bool studioArt, bool first, bool expected) =>
-            Assert.AreEqual(expected, StudioModelRules.TakesPresets(studioArt, first));
+            Assert.AreEqual(expected, StudioModelImport.TakesPresets(studioArt, first));
 
         static string Said(bool studioArt, float scale, bool readable, bool rig, bool folder) =>
-            string.Join(",", StudioModelRules.Kept(studioArt, scale, readable, rig, folder).Select(k => k.Key));
+            string.Join(",", StudioModelImport.Kept(studioArt, scale, readable, rig, folder).Select(k => k.Key));
 
         [Test]
         public void WhatIsKeptIsWarnedAboutAndAPackIsNot()

@@ -63,10 +63,13 @@ export function engineUnityKeys(registry = null) {
   return [...new Set([...ENGINE_UNITY_KEYS, ...always, ...owned.filter(Boolean)])].sort();
 }
 
-/** One error per unknown key of engines.unity; a warning for a name only test fixtures write. */
+const ENGINE_NAMES = ['unity', 'godot', 'unreal'];
+
+/** One error per unknown key of engines.unity, and per engine whose name is nearly one; a warning for a name only test fixtures write. */
 function engineKeyProblems(json, registry) {
   const u = json.engines?.unity;
-  const errors = [];
+  const errors = Object.keys(isObj(json.engines) ? json.engines : {}).filter((k) => !ENGINE_NAMES.includes(k) && nearest(k, ENGINE_NAMES))
+    .map((k) => `studio/game.json: engines.${k} is no engine; did you mean ${nearest(k, ENGINE_NAMES)}?`);
   const warnings = [];
   if (!isObj(u)) return { errors, warnings };
   const known = engineUnityKeys(registry);

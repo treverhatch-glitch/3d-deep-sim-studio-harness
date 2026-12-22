@@ -16,7 +16,7 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 |---|---|---|---|---|---|
 | A1 | Yes | The version branch in `StudioAnimationValidator.cs`; `StudioFind.cs` ends the obsolete-call warnings too | `37a8e7f` | The template compiles on three versions with no warning of ours; `ValidatorsLiveTests` | Editor |
 | A2 | No on 6000.3: the pinned editor had compiled it in CI before the audit | The Animation module is named in the manifest all the same | `37a8e7f` | As A1 | Editor |
-| A3 | Yes | `harness/unity-run.mjs` is the only file that starts the editor. Another version is refused, but for a marked throwaway copy | `404d92e` | `verify-unity-run.mjs`: "another version is refused and never started", "no other file starts the editor binary itself" | CI L+W; a real `Unity.exe` **Deferred** |
+| A3 | Yes | `harness/unity-run.mjs` starts every editor that runs and ends; `harness/editor-service.mjs` starts the one that stays open. Both refuse another version, but for a marked throwaway copy | `404d92e` | `verify-unity-run.mjs`: "another version is refused and never started", "only the controller and the editor service start the editor" | CI L+W; a real `Unity.exe` **Deferred** |
 | A4 | Yes | The same controller ends the editor and all below it; the outer limit is worked out from the inner ones | `404d92e` | `verify-unity-run.mjs`: "the editor and the process it started are both gone", "the gate ... waits longer than everything inside it" | CI L+W |
 | A5 | Yes | One reader, `harness/nunit.mjs`; the other copies are gone | `c006eda` | `verify-nunit-reader.mjs` 8/8: the audit's A, B, C, D file, a file a real Unity wrote, and "one-reader", which fails when a second parser appears | CI L+W |
 | A6 | Yes | The validators run on the merged commit in the land's own worktree. No answer is an error, never a pass | `095ec17` | `verify-land.mjs` 35/35; `verify-validator-batch.mjs` 11/11; the validators refuse planted faults in `ValidatorsLiveTests` | CI L+W, Editor |
@@ -31,18 +31,18 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 |---|---|---|---|---|---|
 | B1 | Yes | `SaveSchema` is gone. `StudioSimSave` keeps the whole state through `StudioSaveFile`, which replaces a file in one step | `37a8e7f` | `SaveRoundTripTests`, `StudioSaveFileTests`; `verify-v4-10-save-migration.mjs` 12/12 | Editor, .NET |
 | B2 | Yes | Texture names are read word by word (`StudioTextureNames.cs`) | `37a8e7f` | `verify-unity-editor-rules.mjs`: the audit's names among 20 | .NET, CI L+W |
-| B3 | Yes | The rules hold for `Assets/Art` only; a rig or a readable mesh somebody chose is kept, with a warning | `37a8e7f`, and the rule in a file of its own (`StudioModelRules.cs`) | `verify-unity-editor-rules.mjs`: a later import and a bought pack keep what they have | .NET, CI L+W; a real FBX with a Humanoid rig **Deferred** |
+| B3 | Yes | The rules hold for `Assets/Art` only; a rig or a readable mesh somebody chose is kept, with a warning | `37a8e7f`, and the rule in a file of its own (`StudioModelImport.cs`, `204a2b6`) | `verify-unity-editor-rules.mjs`: a later import and a bought pack keep what they have | .NET, CI L+W; a real FBX with a Humanoid rig **Deferred** |
 | B4 | Yes | glTFast is in the manifest | `37a8e7f` | A generated GLB becomes a prefab in `RefineryLiveTests` | Editor |
-| B5 | Likely | The template's shapes get a material of their own | `37a8e7f` | In the editor runs | Editor; the look in a built player **Deferred** |
+| B5 | Likely | The template's shapes get a material of their own | `37a8e7f` | `TemplateLookTests`: every shape wears a material that ships | Editor; the look in a built player **Deferred** |
 
 ## C. Checks that proved little
 
 | ID | Was it so? | What changed | Commit | Proof | Label |
 |---|---|---|---|---|---|
-| C1 | Yes | Unknown keys under `engines.unity` are refused | `c006eda` | `verify-engine-config-keys.mjs` 7/7: the audit's typos, and every key the code reads must be known | CI L+W |
-| C2 | Yes | The sim changes its state in place; the worst tick is held to no garbage at all | `37a8e7f` | `SimAllocationTests`, and the soak gate counts bytes on each tick | .NET. Unity's own runtime cannot count them, so 2 Edit Mode tests are ignored there and say so |
+| C1 | Yes | Unknown keys under `engines.unity` are refused | `c006eda` | `verify-engine-config-keys.mjs` 7/7: the audit's typos, a misspelled engine, and every key the code reads must be known | CI L+W |
+| C2 | Yes | The sim changes its state in place; the worst tick in which nobody asks for anything is held to no garbage at all (a purchase writes a line in the log) | `37a8e7f` | `SimAllocationTests`, and the soak gate counts bytes on each idle tick | .NET. Unity's own runtime cannot count them, so 2 Edit Mode tests are ignored there and say so |
 | C3 | Yes | Each stage of all seven pipelines gets a planted fault it must refuse and a sound case it must pass | `92bb9b4` | `verify-stage-faults.mjs` 106/106. It found one: a missing editor counted as a pass, and is a skip with a reason now | CI L+W |
-| C4 | Yes | No test ran is no pass | `37a8e7f`, and the verdict in a file of its own (`StudioTestVerdict.cs`) | `verify-unity-editor-rules.mjs`: none ran, all skipped, one failed; `verify-land.mjs`: an Edit Mode run with no test stops the land | .NET, CI L+W |
+| C4 | Yes | No test ran is no pass | `37a8e7f`, and the verdict in a file of its own (`StudioTestVerdict.cs`, `204a2b6`) | `verify-unity-editor-rules.mjs`: none ran, all skipped, one failed; `verify-land.mjs`: an Edit Mode run with no test stops the land | .NET, CI L+W |
 | C5 | Yes | A licence line counts only when the run did not finish | `c006eda` | `verify-engine-proof-licence.mjs` 5/5 | CI L+W |
 
 ## D and E. Documents and smaller traps
@@ -53,8 +53,8 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 | D: `PIPELINES.md` and missing stages | The page is written from the code, and all stages are registered | `9c43273` | `verify-pipelines-doc.mjs` 5/5 |
 | D: "godot (recommended)" | Unity comes first | `9c43273`, `869e4d1` | The self-test's engine list |
 | D: version 3.8.0 | `package.json` and the changelog say 4.0.0 | `6fedcbe` | |
-| D: canvas scaling | The template scales with the screen, as its own guard asks | `37a8e7f` | `UiAspectAndInputTests` |
-| E: no `.meta`, no lock file | Both are shipped, and the editor keeps them as they are | `37a8e7f` | The workflow compares them before and after |
+| D: canvas scaling | The template scales with the screen, as its own guard asks | `37a8e7f` | `TemplateLookTests` |
+| E: no `.meta`, no lock file | Both are shipped | `37a8e7f` | The workflow fails when an editor changes a shipped `.meta`; the lock file is only shown there, as the test runner adds a package of its own |
 | E: trimmed logs | The first C# error is the one shown | `404d92e`, `86d4047` | `verify-unity-run.mjs`, `verify-agent-hooks.mjs` |
 
 ## The studio floor
@@ -73,10 +73,10 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 | | At the audit | Now |
 |---|---|---|
 | `STUDIO_*` names | 703 | 682, none added; an owner's panel of 65 |
-| Fixed text of each request of a crew session | 50,348 characters | 24,176, measured on Claude Code 2.1.354 |
+| Fixed text of each request of a crew session | 50,348 characters | 24,176, measured by `verify-session-tools.mjs` where Claude Code 2.1.354 is installed; CI has no such program and skips that check |
 | Files taken out | | 18, with 1,613 lines |
 | `docs/` | 105 files | 100 |
-| `harness/` | 692 files, 142,239 lines | 724 files, 146,700 lines |
+| `harness/` | 687 files, 142,306 lines | 724 files, 147,777 lines |
 | npm scripts | 151 | 154 |
 
 The code did not shrink: the duplicates that went are fewer lines than the floor that came. Most of the old code is reached and

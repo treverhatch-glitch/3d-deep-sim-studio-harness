@@ -178,14 +178,14 @@ namespace Studio.Editor
             if (imp == null) return;
 
             var rig = RiggedFolderRe.IsMatch(assetPath) ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
-            if (StudioModelRules.TakesPresets(IsStudioArt(assetPath), imp.importSettingsMissing))
+            if (StudioModelImport.TakesPresets(IsStudioArt(assetPath), imp.importSettingsMissing))
             {
                 imp.globalScale = 1.0f;
                 imp.isReadable = false;
                 imp.animationType = rig;
                 return;
             }
-            foreach (var kept in StudioModelRules.Kept(IsStudioArt(assetPath), imp.globalScale, imp.isReadable,
+            foreach (var kept in StudioModelImport.Kept(IsStudioArt(assetPath), imp.globalScale, imp.isReadable,
                 imp.animationType != ModelImporterAnimationType.None, rig != ModelImporterAnimationType.None)) WarnKept(kept.Key, kept.Value);
         }
 

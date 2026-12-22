@@ -1,4 +1,4 @@
-// A tick costs no garbage, however big the game gets: the worst tick is judged, not the usual one. A hitch in a shipped
+// A tick in which nobody asks for anything costs no garbage, however big the game gets: the worst tick is judged, not the usual one. A hitch in a shipped
 // game is one bad tick. Also: the tick in place and the tick on a copy give the same game.
 using System;
 using NUnit.Framework;

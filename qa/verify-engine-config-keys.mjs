@@ -43,6 +43,12 @@ check('typo-is-refused-with-the-nearest-name', () => {
   must(r.out.includes('engines.unity.gateWorktre is not a setting; did you mean gateWorktree?'), shown(r));
   must(r.out.includes('engines.unity.chek is not a setting') && r.out.includes('did you mean quickCheck?'), shown(r));
 });
+check('a-misspelled-engine-is-refused', () => {
+  const r = cli(studio({ engines: { unty: { check: 'x' } } }));
+  must(r.code === 1 && r.out.includes('engines.unty is no engine; did you mean unity?'), shown(r));
+  const own = cli(studio({ engines: { unity: {}, forge: {} } }));
+  must(own.code === 0, shown(own));
+});
 check('comments-and-other-fragments-keys-are-accepted', () => {
   const r = cli(studio(unity({ _note: 1, gateWorktree: 'g', trim: {}, cache: {}, accelerator: {}, mcp: {}, landRecords: [], twoPhase: {}, rules: {} })));
   must(r.code === 0 && r.out === '', shown(r));

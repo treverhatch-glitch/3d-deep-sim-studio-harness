@@ -12,7 +12,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="../../Assets/Editor/StudioTextureNames.cs" />
-    <Compile Include="../../Assets/Editor/StudioModelRules.cs" />
+    <Compile Include="../../Assets/Editor/StudioModelImport.cs" />
     <Compile Include="../../Assets/Editor/StudioService/StudioTestVerdict.cs" />
   </ItemGroup>
   <ItemGroup>
