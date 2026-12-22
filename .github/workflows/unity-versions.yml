@@ -1,0 +1,86 @@
+# The Unity template in a real editor of every version the studio supports, not only the one it is pinned to: the
+# scripts compile, Edit Mode and Play Mode tests pass. A version the project is not pinned to opens a throwaway copy
+# (harness/unity-run.mjs copy). Needs the UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY-TRACK.md);
+# without them each job says so and passes.
+name: unity-versions
+on:
+  push:
+    branches: ['unity-probe/**'] # a quick look at the editors alone, without the rest of CI
+  pull_request:
+    paths: ['engine/_unity/**', 'qa/fixtures/unity-live/**', 'harness/unity-run.mjs', 'harness/unity-meta.mjs', '.github/workflows/unity-versions.yml']
+  workflow_dispatch:
+concurrency:
+  group: unity-versions-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  checks: write
+jobs:
+  template:
+    name: template on ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: 6000.3.26f1, image: 'unityci/editor:ubuntu-6000.3.26f1-linux-il2cpp-3' }
+          - { version: 6000.6.7f1, image: 'unityci/editor:ubuntu-6000.6.7f1-linux-il2cpp-4' }
+          - { version: 6000.7.1f1, image: 'unityci/editor:ubuntu-6000.7.1f1-linux-coreclr-4' }
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+    steps:
+      - name: No Unity licence here
+        if: env.UNITY_LICENSE == ''
+        run: echo "::notice::No UNITY_LICENSE secret, so Unity ${{ matrix.version }} did not run (docs/UNITY-TRACK.md)"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Free disk on the runner for the Unity editor image
+        if: env.UNITY_LICENSE != ''
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force > /dev/null
+          df -h / | tail -1
+      - name: A throwaway copy of the template
+        run: |
+          node harness/unity-run.mjs copy engine/_unity unity-copy
+          cp -r qa/fixtures/unity-live/Assets/. unity-copy/Assets/
+          node harness/unity-meta.mjs unity-copy
+          (cd unity-copy && git init -q . && git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm copy)
+          (cd unity-copy && find Assets -name '*.meta' -exec sha256sum {} + | sort -k2) > metas-before.txt
+      - uses: game-ci/unity-test-runner@v4.3.2
+        id: tests
+        if: env.UNITY_LICENSE != ''
+        with:
+          projectPath: unity-copy
+          unityVersion: ${{ matrix.version }}
+          customImage: ${{ matrix.image }}
+          testMode: all
+          artifactsPath: unity-out
+          checkName: unity ${{ matrix.version }}
+          githubToken: ${{ github.token }}
+      - name: The editor kept every script and folder identity the template ships
+        if: env.UNITY_LICENSE != ''
+        run: |
+          (cd unity-copy && find Assets -name '*.meta' -exec sha256sum {} + | sort -k2) > metas-after.txt
+          diff metas-before.txt metas-after.txt > metas.diff || true
+          sudo chown -R "$(id -u)" unity-copy
+          (cd unity-copy && git add -A && git diff --cached --stat && git diff --cached --binary) > editor-wrote.diff
+          head -60 editor-wrote.diff
+          echo "changed or new .meta files: $(grep -c '^[<>]' metas.diff || true)"; head -40 metas.diff
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unity-${{ matrix.version }}
+          path: |
+            unity-out/**
+            metas.diff
+            editor-wrote.diff
+            unity-copy/Packages/packages-lock.json
+            unity-copy/Packages/manifest.json
+            unity-copy/ProjectSettings/ProjectVersion.txt
+          if-no-files-found: ignore
