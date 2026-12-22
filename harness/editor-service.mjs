@@ -20,11 +20,13 @@ import { mainRoot } from './worktree.mjs';
 import { writeJson, readJson, withFileLock } from './fsafe.mjs';
 import { pidAlive, liveAs, spawnedIdentity } from './proc-identity.mjs';
 import { unityBin } from './unity.mjs';
+import { editorCommand as commandOf, editorMatch } from './unity-run.mjs';
 import { runningUnityTrain, unityRepo } from './unity-train.mjs';
 import { safeRefName } from './unity-gate.mjs';
 import { git, isOff, num, slash as fwd, stdoutOf as gitOut, sleep } from './helpers.mjs';
 import { contractHonours } from './land-contract.mjs';
-import { formatError, normalizeErrors } from './editor-errors.mjs';
+import { formatError, logErrors, normalizeErrors } from './editor-errors.mjs';
+import { readyForCheckout } from './editor-checkout.mjs';
 export { porterPlayAccess } from './porter-play.mjs';
 const THIS_FILE = fileURLToPath(import.meta.url);
 export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'validate-batch', 'quit'];
@@ -158,9 +160,7 @@ export function editorAlive(rec) {
 }
 
 /** How to run the editor binary: [command, args before ours]. A .mjs/.js path is the stand-in editor, run with node. */
-export function editorCommand(bin = unityBin()) {
-  return /\.(mjs|cjs|js)$/i.test(bin) ? [process.execPath, [bin]] : [bin, []];
-}
+export const editorCommand = (bin = unityBin()) => commandOf(bin);
 
 /**
  * Kill an editor this harness started (the recorded pid, only while it is still that process), with its tree.
@@ -208,8 +208,11 @@ export async function startEditor(engine = 'unity', { root = mainRoot(), instanc
   fs.rmSync(path.join(folder, 'heartbeat.json'), { force: true });
   const logFile = path.join(stateDir(root), 'logs', `${safeName(engine)}-${instance}-${Date.now()}.log`);
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  const match = editorMatch(project, { bin: unityBin() });
+  if (!match.ok) return { ok: false, refused: true, why: match.why };
   const [cmd, pre] = editorCommand();
-  const args = [...pre, '-batchmode', '-projectPath', project, '-studioService', folder, '-studioHeartbeatSec', String(s.heartbeatSec), '-logFile', logFile];
+  // -ignoreCompilerErrors: without it a batch editor quits on the script errors this service is there to report.
+  const args = [...pre, '-batchmode', '-ignoreCompilerErrors', '-projectPath', project, '-studioService', folder, '-studioHeartbeatSec', String(s.heartbeatSec), '-logFile', logFile];
   const startedAt = Date.now();
   let child;
   try {
@@ -227,7 +230,8 @@ export async function startEditor(engine = 'unity', { root = mainRoot(), instanc
     if (spawnError) break;
     const hb = readHeartbeat(folder);
     if (hb && hb.at >= startedAt - 1000) return { ok: true, rec: readInstance(root, engine, instance), hb };
-    if (!editorAlive(rec)) return { ok: false, why: `the editor exited before its first heartbeat (log: ${fwd(logFile)})`, rec };
+    if (!editorAlive(rec)) { const l = logErrors(logFile, project); return { ok: false, rec, errors: l.errors,
+      why: `the editor exited before its first heartbeat${l.said} (log: ${fwd(logFile)})` }; }
     await sleep(100);
   }
   killOwn(rec);
@@ -494,11 +498,7 @@ async function passOne(root, engine, env, log, emit) {
     if (!tree.dir) throw new Error(tree.why);
     const sameHead = gitOut(git(tree.dir, 'rev-parse', 'HEAD')) === head && !gitOut(git(tree.dir, 'status', '--porcelain'));
     if (!sameHead) {
-      const cur = readInstance(root, engine, 'check');
-      if (cur?.pid && editorAlive(cur) && path.resolve(cur.project || '') === path.resolve(tree.dir)) {
-        const st = await stopEditor(engine, { root, instance: 'check', env, log, why: 'checkout before check' });
-        if (!st.ok) throw new Error(st.why || 'could not stop the running check editor before checkout');
-      }
+      await readyForCheckout(engine, { root, dir: tree.dir, env, log });
       const co = git(tree.dir, 'checkout', '-q', '-f', '--detach', head);
       if (co.status !== 0) throw new Error(`could not check out ${String(head).slice(0, 8)} in the service's checkout: ${String(co.stderr || '').trim().split('\n')[0]}`);
     }

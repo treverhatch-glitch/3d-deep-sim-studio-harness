@@ -14,10 +14,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { editorAlive, editorCommand, healthy, INSTANCES, readInstance, sendRequest } from './editor-service.mjs';
+import { editorAlive, healthy, INSTANCES, readInstance, sendRequest } from './editor-service.mjs';
 import { flagValueOf, num, realOrResolved, walkFiles } from './helpers.mjs';
 import { liveFreeRamGb } from './machine-headroom.mjs';
 import { assertSafeUnityArgs, underHeavy } from './unity.mjs';
+import { runEditor } from './unity-run.mjs';
 import { mainRoot } from './worktree.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -84,17 +85,14 @@ export const headlessArgs = ({ dir, ids, out }) => assertSafeUnityArgs(['-batchm
 function startHeadless({ root, dir, args, timeoutMs, env, freeRam }) {
   const free = freeRam({ env });
   if (!Number.isFinite(free)) return { busy: 'free RAM is unknown: no editor is started' };
-  const [cmd, pre] = editorCommand();
-  const timeout = Math.round(timeoutMs);
-  const start = () => spawnSync(cmd, [...pre, ...args], { windowsHide: true, cwd: dir, encoding: 'utf8', env, timeout,
-    maxBuffer: 2 ** 28 });
+  const start = () => runEditor(dir, args, { env, timeoutMin: timeoutMs / 60000 });
   const h = underHeavy(`unity validators (${path.basename(dir)})`, start, { heavyRoot: root, log: say });
   return h.busy ? { busy: h.busy } : h.value;
 }
 
 /** Why a finished headless run counts as no verdict, or ''. RunBatch exits 0 (all passed) or 1 (one failed). */
 function headlessFault(r, timeoutMs) {
-  if (r.busy) return `the editor did not start: ${r.busy}`;
+  if (r.busy || r.refused) return `the editor did not start: ${r.busy || r.refused}`;
   if (r.error?.code === 'ETIMEDOUT') return `the editor did not finish within ${Math.round(timeoutMs / 1000)} s and was ended`;
   if (r.error) return `the editor could not start: ${r.error.message}`;
   if (r.status === 0 || r.status === 1) return '';

@@ -396,7 +396,8 @@ try {
     return { ok, detail: JSON.stringify({ status: r.status, lines, bytes: text.length }) };
   });
 
-  // 9. PR0B-C32-editorService: editorServicePass stops live check editor (and refuses checkout if unconfirmed/unstoppable) before git checkout -f
+  // 9. PR0B-C32-editorService: a well check editor stays open over git checkout -f and checks the new commit (audit A7: it
+  // used to be ended, so each check paid a cold start); one that is unconfirmed or cannot be stopped refuses the checkout
   await check('PR0B-C32-editorService', async () => {
     const S = path.join(tmp, 'es-studio');
     copyMiniStudio(S);
@@ -455,7 +456,7 @@ try {
       `);
       if (p1.pid1) spawnedPids.push(p1.pid1);
 
-      // Pass 2: switches to feat/b (different commit) -> must stop pid1 BEFORE git checkout -f!
+      // Pass 2: switches to feat/b (different commit) -> the same editor, still alive, answers for the new commit
       const p2 = runProbe(`
         import { enqueueCheck, editorServicePass, readInstance } from ${JSON.stringify(u(S, 'harness/editor-service.mjs'))};
         enqueueCheck(${JSON.stringify(S)}, { engine: 'unity', lane: 'b2', branch: 'feat/b' });
@@ -496,7 +497,7 @@ try {
       try { decoy.kill('SIGKILL'); } catch {}
 
       const ok = p1.ok === true && Boolean(p1.pid1)
-        && p2.ok === true && Boolean(p2.pid2) && p2.pid2 !== p1.pid1 && pid1StillAlive === false && headAfterP2 === headB
+        && p2.ok === true && p2.pid2 === p1.pid1 && pid1StillAlive === true && headAfterP2 === headB
         && p3.ok === false && headAfterP3 === headB && headA !== headB;
       return { ok, detail: JSON.stringify({ p1, p2, pid1StillAlive, headAfterP2: headAfterP2.slice(0, 8), headB: headB.slice(0, 8), p3, headAfterP3: headAfterP3.slice(0, 8) }) };
     } finally {
