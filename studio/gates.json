@@ -25,6 +25,8 @@
     { "id": "weakened-tests", "command": "node harness/test-weakening.mjs", "required": true, "lite": true, "cache": false, "description": "2.58.2 (PU-29): no test weakened since the base branch (removed asserts, skip/only, raised timeouts, wider tolerances, seed or tick special cases, deleted tests, goldens changed without a Golden-Reason) unless the owner approved it (npm run approve -- tests). Enforced once the base has an owner key. STUDIO_WEAKENED_TESTS=off turns it off." },
     { "id": "content-schema", "command": "node scripts/check-content-schema.mjs", "required": false, "lite": true },
     { "id": "selftest", "command": "node qa/selftest.mjs", "required": true, "deep": true, "cache": false },
+    { "id": "verify-suites", "command": "node scripts/verify-all.mjs", "required": true, "deep": true, "cache": false, "description": "4.0: every stand-alone feature suite (qa/verify-*.mjs) passes; a check that cannot run here (no dotnet, no Unity editor) is counted as not run, never as a pass." },
+    { "id": "pipelines", "command": "node qa/verify-pipeline-consolidation.mjs --strict", "required": true, "deep": true, "cache": false, "description": "4.0: studio/pipelines.json names ONE canonical pipeline per studio domain, each wired into its mandatory gate (call sites, declared guards, a behaviour probe, a mutation proof); --strict fails while a domain is still open." },
     { "id": "balance", "command": "node scripts/balance-sweep.mjs", "required": false },
     { "id": "fun", "command": "node scripts/fun-check.mjs", "required": false },
     { "id": "renderer-budget", "command": "node scripts/check-renderer-budget.mjs", "required": false },
