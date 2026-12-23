@@ -501,6 +501,75 @@ function noBuild() {
   fs.writeFileSync(file, was);
 }
 
+/** engines.unity.landWarm: the first land is the day's cold control, the next asks an editor that stays open, and its red is no verdict. */
+function openEditor() {
+  const file = path.join(S, 'studio', 'game.json');
+  const was = fs.readFileSync(file, 'utf8');
+  const game = JSON.parse(was);
+  Object.assign(game.engines.unity, {
+    landWarm: true,
+    service: { heartbeatSec: 0.1, requestTimeoutMin: 0.3, startTimeoutMin: 0.5, graceSec: 1 },
+  });
+  fs.writeFileSync(file, JSON.stringify(game));
+  const both = path.join(path.dirname(env.STUDIO_UNITY), 'both.mjs');
+  fs.copyFileSync(path.join(HERE, 'qa', 'fixtures', 'fake-editor.mjs'), path.join(path.dirname(both), 'open.mjs'));
+  // As Unity does: a project that an editor has open cannot be opened by another.
+  write(
+    both,
+    `import fs from 'node:fs'; import path from 'node:path';
+const at = process.argv[process.argv.indexOf('-projectPath') + 1];
+let held = 0;
+try { held = Number(fs.readFileSync(path.join(at, 'Temp', 'UnityLockfile'), 'utf8')); process.kill(held, 0); } catch { held = 0; }
+if (held) { console.log('It looks like another Unity instance is running with this project open.'); process.exit(1); }
+await import(process.argv.includes('-studioService') ? './open.mjs' : './unity.mjs');`,
+  );
+  const more = { STUDIO_UNITY: both };
+  const kinds = (r) => r.starts.map((x) => x.kind).join();
+  try {
+    lane('w1', note('w1'));
+    const cold = land(['w1'], more);
+    ok(
+      'open editor: the first land is cold, the control of the day',
+      cold.code === 0 && /control/.test(cold.text) && /EditMode/.test(kinds(cold)),
+      cold.text,
+    );
+    lane('w2', note('w2'));
+    const warm = land(['w2'], more);
+    ok(
+      'open editor: the next land asks it for everything, on the merged commit, and starts no other',
+      warm.code === 0 && tip() === warm.report.commit && kinds(warm) === '' && warm.report.stages.edit.total === 1,
+      warm.text,
+    );
+    const know = path.join(S, '.studio', 'land', 'unity-warm.json');
+    const controlled = fs.readFileSync(know, 'utf8');
+    for (const [name, says, kind] of [
+      ['w3', 'testRed', 'EditMode'],
+      ['w4', 'validatorRed', 'validators'],
+    ]) {
+      lane(name, { ...note(name), '.fake-editor.json': JSON.stringify({ testRed: false, [says]: true }) });
+      const red = land([name], more);
+      ok(
+        `open editor: ${kind} that it calls red a cold one judges; green there lands, and they are said to disagree`,
+        red.code === 0 && kinds(red).includes(kind) && /a cold one judges/.test(red.text) && /apart/.test(fs.readFileSync(know, 'utf8')),
+        red.text,
+      );
+      if (name === 'w3') {
+        lane('w3b', { ...note('w3b'), '.fake-editor.json': '{}' });
+        const after = land(['w3b'], more);
+        ok(
+          'open editor: after that every land is cold',
+          after.code === 0 && /disagreed/.test(after.text) && /EditMode/.test(kinds(after)),
+          after.text,
+        );
+      }
+      fs.writeFileSync(know, controlled);
+    }
+  } finally {
+    sh(S, process.execPath, ['harness/engines/unity/editor-service.mjs', 'stop', '--instance', 'land'], more);
+    fs.writeFileSync(file, was);
+  }
+}
+
 /** The land command of studio/game.json, run as the train runs it. */
 const RUN_LAND = `import { runLand } from './harness/engine-land.mjs';
 const r = runLand({ engine: 'unity', branches: [process.argv[1]] });
@@ -769,6 +838,7 @@ try {
     heldOut();
     meant();
     noBuild();
+    openEditor();
     unlanded();
     cannot();
     hints();

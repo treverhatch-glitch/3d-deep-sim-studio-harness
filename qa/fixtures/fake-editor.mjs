@@ -14,6 +14,7 @@
  *   dieOnStart     exit right after taking the lock, before any heartbeat (while set)
  *   ignoreQuit     answer quit but keep running
  *   testRed        the one test of a test request fails
+ *   validatorRed   the first validator fails (their ids: FAKE_EDITOR's ids)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,6 +111,14 @@ function handle(req) {
         : `<?xml version="1.0"?>\n<test-run result="Passed" total="1" passed="1" failed="0"><test-case id="1" name="Works" fullname="Game.Rules.Tests.Works" result="Passed"/></test-run>\n`,
     );
     return answer(req, { ok: true, results: req.resultsPath });
+  }
+  if (req.kind === 'validate-batch') {
+    const { ids = [] } = JSON.parse(process.env.FAKE_EDITOR || '{}');
+    const results = ids.map((id, i) =>
+      c.validatorRed && i === 0 ? { id, ok: false, problems: ['no'], ms: 1 } : { id, ok: true, problems: [], ms: 1 },
+    );
+    fs.writeFileSync(req.out, JSON.stringify({ results }));
+    return answer(req, { ok: true, results: req.out });
   }
   if (req.kind === 'capture') {
     fs.mkdirSync(path.dirname(req.out), { recursive: true });

@@ -72,9 +72,24 @@ function simStage(at) {
   return { ok: true, total };
 }
 
+/** Only a cold editor may call a lane red: the open one is closed, and the rest of this land is cold. */
+function leaveWarm(at, what, says) {
+  at.log(`[land] ${what}: the open editor ${says}: a cold one judges`);
+  editorOf().warm.close({ root: at.root, env: at.env });
+  at.warm = false;
+}
+
 /** The first editor start on this commit: the project imports, its scripts compile and every C# validator answers. */
-function validatorStage({ root, engine, dir, env }) {
-  const r = editorOf().validators({ dir, root, engine, env });
+function validatorStage(at) {
+  const { root, engine, dir, env } = at;
+  const ask = () => editorOf().validators({ dir, root, engine, env });
+  let r = ask();
+  if (at.warm && !r.ok) {
+    const red = r.ran;
+    leaveWarm(at, 'validators', red ? `says red (${r.why})` : `gave no answer (${r.why})`);
+    r = ask();
+    if (r.ok && red) settle(root, engine, { apart: 'validators red' });
+  }
   if (!r.ran) {
     const kind = /error CS\d+/.test(r.why) ? 'red' : /did not start|busy/.test(r.why) ? 'refused' : 'error';
     return { ok: false, kind, why: kind === 'red' ? r.why : `the C# validators did not run: ${r.why}` };
@@ -88,11 +103,7 @@ function validatorStage({ root, engine, dir, env }) {
 function warmTests(at, platform) {
   const w = editorOf().warm.tests({ dir: at.dir, platform, root: at.root, filter: at.quarantine, env: at.env });
   if (w.ran && w.ok) return w;
-  at.log(
-    `[land] ${platform}: the open editor ${w.ran ? `says red (${some(w.problems)})` : `gave no answer (${w.why})`}: a cold one judges`,
-  );
-  editorOf().warm.close({ root: at.root, env: at.env });
-  at.warm = false;
+  leaveWarm(at, platform, w.ran ? `says red (${some(w.problems)})` : `gave no answer (${w.why})`);
   return { ran: false, red: w.ran };
 }
 
