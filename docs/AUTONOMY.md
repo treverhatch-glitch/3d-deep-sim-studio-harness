@@ -137,7 +137,7 @@ The harness decides routine questions from evidence and logs why, fixes routine 
   watchdog once a day at or after `STUDIO_DIGEST_HOUR` (9, local; `STUDIO_DIGEST=off` stops it). Under 200 words, only what needs a
   person: lanes held for release (tier C), protected files changed without approval, an unsigned Bible and open questions, spend over
   the weekly target, a halt self-triage can't fix, fuzz findings; then the top 5 allowlist candidates, the scorecard line, what
-  self-triage fixed, fuzz bug tasks filed, finished research. `npm run report -- post --what digest` sends it to the owner's webhook
+  self-triage fixed, fuzz bug tasks filed, finished research. `npm run report -- post --what digest` sends it to the owner's webhook.
   It ends with a `## Beta mode` section (see below).
 - **Two measurements, both on by default since 3.5.0** (`=off` is the escape hatch until it is removed; 3.40 n; nothing here
   decides anything, only events are read or written).
