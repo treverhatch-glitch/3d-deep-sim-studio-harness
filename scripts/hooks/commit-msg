@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Git commit-msg hook. Installed by `npm run hooks:install` (core.hooksPath=scripts/hooks).
+# Git commit-msg hook. Installed by `npm run setup -- hooks` (core.hooksPath=scripts/hooks).
 # Adds trailers that tie a commit to the agent, its model and the task it holds, so a bug can be
 # traced to the exact change: Studio-Agent, Studio-Model, Studio-Task. Skipped when no agent is set.
 set -euo pipefail
-MSG_FILE="$1"
+MSG="$1"
 ROOT="$(git rev-parse --show-toplevel)"
 # 2.85 (B-138): a Golden-Reason line in the body (or wrapped onto a second line) goes into the trailer block first;
 # otherwise the trailers added below start a new last paragraph and leave it where git doesn't read it.
-node "$ROOT/harness/trailers.mjs" fix "$MSG_FILE" || true
-add() { grep -q "^$1:" "$MSG_FILE" || git interpret-trailers --in-place --trailer "$1: $2" "$MSG_FILE"; }
+node "$ROOT/harness/trailers.mjs" fix "$MSG" || true
+add() { grep -q "^$1:" "$MSG" || git interpret-trailers --in-place --trailer "$1: $2" "$MSG"; }
 # Goldens are the recorded answers: changing them needs a reason in the commit, and the commit says
 # which numbers moved, so a re-recorded wrong answer gets a second look (War Room: Needs you).
 GOLDEN_CHANGED="$(git diff --cached --name-only -- ':(glob)engine/*/golden.json')"
@@ -32,7 +32,7 @@ process.stdout.write(left.join('\n'));
   GOLDEN_CHANGED="$KEPT"
 fi
 if [ -n "$GOLDEN_CHANGED" ]; then
-  if ! grep -qi '^Golden-Reason:' "$MSG_FILE"; then
+  if ! grep -qi '^Golden-Reason:' "$MSG"; then
     echo "[commit-msg] FAIL this commit changes a game's golden.json. Say why the recorded answers changed, as a trailer:"
     echo '  git commit -m "<message>" -m "Golden-Reason: <why, e.g. the F3 bounds fix moves the win tick>"'
     echo "  What moved: $(cd "$ROOT" && node scripts/golden-diff.mjs --staged 2>/dev/null)"
@@ -43,16 +43,16 @@ if [ -n "$GOLDEN_CHANGED" ]; then
 fi
 # 2.58.2 (PU-29): stamp the commit the hooks passed (Studio-Hooks: version, tree, patch-id), so a commit that skipped
 # them (--no-verify) is found afterwards by the hooks gate. Never blocks the commit.
-node "$ROOT/harness/hook-stamp.mjs" stamp "$MSG_FILE" || true
+node "$ROOT/harness/hook-stamp.mjs" stamp "$MSG" || true
 [ -n "${STUDIO_LOCK_OWNER:-}" ] || exit 0
 # 2.59.0 (H-12): the task this commit is for, not every task the agent holds: the lane copy's own task, else the
 # subject's leading task id when the agent holds it, else its only task lock; several and nothing says which: none
 # (with a note). harness/lock.mjs commitTasks.
-TASKS="$(cd "$ROOT" && STUDIO_MSG_FILE="$MSG_FILE" node -e "
+TASKS="$(cd "$ROOT" && MSG_FILE="$MSG" node -e "
 import('./harness/lock.mjs').then(({ commitTasks }) => {
   const fs = require('node:fs');
   let subject = '';
-  try { subject = fs.readFileSync(process.env.STUDIO_MSG_FILE, 'utf8').split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#')) || ''; } catch {}
+  try { subject = fs.readFileSync(process.env.MSG_FILE, 'utf8').split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#')) || ''; } catch {}
   const r = commitTasks({ owner: process.env.STUDIO_LOCK_OWNER, subject });
   if (r.note) process.stderr.write('[commit-msg] note: ' + r.note + '\n');
   process.stdout.write(r.tasks.join(', '));

@@ -11,10 +11,10 @@ description: Use when editing Unity scenes, prefabs, materials or .asset files a
 3. A new asset or folder gets a `.meta` with a new 32-hex guid. Move or delete an asset together with its `.meta`,
    and never change the guid of an existing one: every reference to it breaks.
 4. Lint without an editor: `node harness/engines/unity/yaml-lint.mjs engine/<game>` (the stop hook lints your changed files).
-5. Check the engine: `npm run engine:gate`. For a visual change, look at it: `npm run engine -- capture`.
+5. Check the engine: `npm run engine -- gate`. For a visual change, look at it: `npm run engine -- capture`.
 
 ### Done means
-- The lint and `npm run engine:gate` pass, and you looked at a capture of a visual change.
+- The lint and `npm run engine -- gate` pass, and you looked at a capture of a visual change.
 
 ### Never
 - Save assets as binary, hand-merge a scene conflict by guessing, or edit `Library/`.

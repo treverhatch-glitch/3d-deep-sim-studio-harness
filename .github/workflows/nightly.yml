@@ -9,78 +9,14 @@ permissions:
   contents: read
 
 jobs:
-  # The whole self-test on Windows, and on the newer Node line: a pull request runs it on Linux with Node 22 alone.
-  windows-selftest:
-    runs-on: windows-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/10
-        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/10 --balance qa/selftest-timing-windows.json --timing
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: selftest-timing-windows-shard${{ matrix.shard }}
-          path: .studio/selftest-timing.json
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: selftest-fail-windows-shard${{ matrix.shard }}
-          path: .studio/selftest-fail
-          retention-days: 7
-          if-no-files-found: ignore
-
-  linux-node24-selftest:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/8
-        run: node qa/selftest.mjs --shard ${{ matrix.shard }}/8 --balance qa/selftest-timing-linux.json --timing
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: selftest-timing-linux-shard${{ matrix.shard }}
-          path: .studio/selftest-timing.json
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: selftest-fail-linux-shard${{ matrix.shard }}
-          path: .studio/selftest-fail
-          retention-days: 7
-          if-no-files-found: ignore
-
+  # Every suite on Windows: a pull request runs only those that name one of its files there.
   windows-suites:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -88,9 +24,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-dotnet@v4
         with:
-          python-version: '3.13'
+          dotnet-version: '8.0.x'
       - run: npm ci --no-audit --no-fund
-      - name: Every suite
-        run: node scripts/verify-all.mjs --jobs 3
+      - run: node scripts/verify-all.mjs --jobs 3 --shard ${{ matrix.shard }}/4

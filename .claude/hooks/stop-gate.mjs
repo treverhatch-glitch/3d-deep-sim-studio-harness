@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BUDGET_MS = Number(process.env.STUDIO_STOP_GATE_MS) > 0 ? Math.min(Number(process.env.STUDIO_STOP_GATE_MS), 8000) : 8000;
+const BUDGET_MS = 8000;
 const ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const HOW = 'Fix them (or hand the task back with `node harness/task.mjs pause …`) before you stop.';
 const block = (reason) => fs.writeSync(1, `${JSON.stringify({ decision: 'block', reason })}\n`);
@@ -29,9 +29,13 @@ function skip(reason) {
     fs.mkdirSync(path.join(ROOT, '.studio'), { recursive: true });
     const row = { at: new Date().toISOString(), hook: 'stop-gate', reason: String(reason).slice(0, 500), mode };
     fs.appendFileSync(path.join(ROOT, '.studio', 'stop-gate-skips.jsonl'), `${JSON.stringify(row)}\n`);
-  } catch { /* the log is a help, not a condition */ }
+  } catch {
+    /* the log is a help, not a condition */
+  }
   if (mode === 'strict') {
-    block(`Stop gate could not finish (${String(reason).slice(0, 300)}) and gates.strictStopGate is on: run the fast checks (npm run verify) before you stop.`);
+    block(
+      `Stop gate could not finish (${String(reason).slice(0, 300)}) and gates.strictStopGate is on: run the fast checks (npm run verify) before you stop.`,
+    );
   }
   process.exit(0);
 }
@@ -52,4 +56,9 @@ async function main() {
 }
 
 const timer = setTimeout(() => skip(`hook budget of ${BUDGET_MS} ms ran out`), BUDGET_MS);
-main().then(() => process.exit(0), (e) => skip(`runtime error: ${e?.message || e}`)).finally(() => clearTimeout(timer));
+main()
+  .then(
+    () => process.exit(0),
+    (e) => skip(`runtime error: ${e?.message || e}`),
+  )
+  .finally(() => clearTimeout(timer));

@@ -1,62 +1,43 @@
 #!/usr/bin/env bash
-# Git pre-commit hook. Installed by `npm run hooks:install` (sets core.hooksPath=scripts/hooks).
-# Blocks a commit that stages a key-shaped secret or touches files another agent has locked.
-# Set STUDIO_LOCK_OWNER to your unique agent name. STUDIO_LOCK_STRICT=1 also requires your own lock.
+# Git pre-commit hook (npm run setup installs it: core.hooksPath=scripts/hooks). It refuses a commit that stages something shaped like
+# a key, a file another agent has claimed, the harness while it is frozen, or game work straight on the main checkout.
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 node scripts/secret-scan.mjs --staged
-
-# 2.90 (s7): a NEW file under scripts/ or tools/ is usually a game's own script in the wrong place: say where it goes.
-tool_hint() {
-  if [ -n "$(git diff --cached --name-only --diff-filter=A | grep -E '^(scripts|tools)/' || true)" ]; then
-    echo "  A game's own script goes in game/<name>/tools/ (not scripts/ or tools/); a studio/game.json command that points at it (an engine's progress command, for example) must be changed to the new path."
-  fi
-}
-
-# Test runs freeze the harness (npm run preflight -- --fix writes .studio/harness-frozen): the game
-# changes, the harness that judges it doesn't. Record harness problems as notes instead.
-if [ -f .studio/harness-frozen ]; then
-  frozen="$(git diff --cached --name-only | grep -E '^(harness|hub|scripts|tools|\.github)/|^qa/[^/]+\.(mjs|py)$|^studio/gates\.json$|^AGENTS(\.lite)?\.md$' || true)"
-  if [ -n "$frozen" ]; then
-    echo "[pre-commit] FAIL the harness is frozen for this test run. Unstage these and record the problem instead:"
-    echo "$frozen" | sed 's/^/  /'
-    echo '  npm run notes -- add --kind bad "<what broke and where>"'
-    tool_hint
-    exit 1
-  fi
-fi
 node harness/lock.mjs check-staged ${STUDIO_LOCK_OWNER:+--owner "$STUDIO_LOCK_OWNER"}
 
-# 2.33.0: one door to the studio's branch. When the studio works in lanes (.lanes/<agent> copies), game work
-# reaches the main checkout only by landing (task done in a lane). A commit made straight on the main
-# checkout may touch studio/ notes and the board, nothing else; builders outside the harness committed
-# game code there in the Marina run, unchecked and unrecorded. STUDIO_MAIN_COMMIT=allow lets a person through.
-# 2.60.0 (#3): `npm run upgrade -- --merge` sets STUDIO_UPGRADE_MERGE=<the merged commit> in that one commit's
-# environment; it lets through only the merge whose MERGE_HEAD is exactly that commit, nothing else.
-upgrade_merge=""
-if [ -n "${STUDIO_UPGRADE_MERGE:-}" ] && mh="$(git rev-parse -q --verify MERGE_HEAD 2>/dev/null)" && [ "$mh" = "$STUDIO_UPGRADE_MERGE" ]; then
-  upgrade_merge=1
-fi
-# 2.71.1 (B): `npm run upgrade -- --rollback` sets STUDIO_UPGRADE_REVERT=<the update's merge commit>; it lets through only
-# the revert whose REVERT_HEAD is exactly that commit.
-if [ -n "${STUDIO_UPGRADE_REVERT:-}" ] && rh="$(git rev-parse -q --verify REVERT_HEAD 2>/dev/null)" && [ "$rh" = "$STUDIO_UPGRADE_REVERT" ]; then
-  upgrade_merge=1
-fi
-if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ] && [ "${STUDIO_MAIN_COMMIT:-}" != "allow" ] && [ -z "$upgrade_merge" ] \
-   && git worktree list --porcelain | grep -q '/\.lanes/'; then
-  outside="$(git diff --cached --name-only | grep -vE '^(studio|\.studio)/' || true)"
-  if [ -n "$outside" ]; then
-    echo "[pre-commit] FAIL this studio works in lanes: game work lands through task done in a lane copy, not a commit on the main checkout:"
-    echo "$outside" | head -10 | sed 's/^/  /'
-    echo "  (only studio/ notes and the board are committed here; a person can override with STUDIO_MAIN_COMMIT=allow)"
-    tool_hint
+# `npm run upgrade` names the one commit it merges or takes back; only that merge or revert goes past the two rules below.
+upgrade=""
+for head in MERGE_HEAD REVERT_HEAD; do
+  if [ -n "${STUDIO_UPGRADE:-}" ] && [ "$(git rev-parse -q --verify "$head" 2>/dev/null || true)" = "$STUDIO_UPGRADE" ]; then upgrade=1; fi
+done
+staged="$(git diff --cached --name-only)"
+
+# npm run preflight -- --fix freezes the harness: the game changes, what judges it doesn't.
+if [ -f .studio/harness-frozen ] && [ -z "$upgrade" ]; then
+  frozen="$(echo "$staged" | grep -E '^(harness|scripts|tools|\.github)/|^qa/[^/]+\.mjs$|^studio/gates\.json$|^AGENTS(\.lite)?\.md$' || true)"
+  if [ -n "$frozen" ]; then
+    echo "[pre-commit] FAIL the harness is frozen here (.studio/harness-frozen). Unstage these and hand the task back with a note on what is wrong:"
+    echo "$frozen" | sed 's/^/  /'
+    echo "  A game's own script goes in game/<name>/tools/."
     exit 1
   fi
 fi
 
-# 2.58.2 (PU-29): record the exact tree these checks passed on; commit-msg stamps the commit (Studio-Hooks) only for
-# that tree, so the hooks gate can tell a commit made with --no-verify afterwards (harness/hook-stamp.mjs).
+# Where agents work in copies (.lanes/<agent>), game work reaches the main checkout only by landing.
+if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ] && [ "${STUDIO_MAIN_COMMIT:-}" != "allow" ] && [ -z "$upgrade" ] \
+   && git worktree list --porcelain | grep -q '/\.lanes/'; then
+  outside="$(echo "$staged" | grep -vE '^(studio|\.studio)/' || true)"
+  if [ -n "$outside" ]; then
+    echo "[pre-commit] FAIL this studio works in copies: game work lands through task done in one, not as a commit on the main checkout:"
+    echo "$outside" | head -10 | sed 's/^/  /'
+    echo "  (only studio/ is committed here; a person can go past this with STUDIO_MAIN_COMMIT=allow)"
+    exit 1
+  fi
+fi
+
+# commit-msg stamps the commit (Studio-Hooks) only for this very tree, so a commit made with --no-verify shows (harness/hook-stamp.mjs).
 git write-tree > "$(git rev-parse --git-path studio-hooks-pass)" 2>/dev/null || true
 echo "[pre-commit] PASS"

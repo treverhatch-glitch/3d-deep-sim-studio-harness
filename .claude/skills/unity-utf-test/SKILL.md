@@ -8,7 +8,7 @@ description: Use to write, run or fix Unity Test Framework (NUnit) tests in Edit
 ### Steps
 1. Rule tests go in `Assets/Tests/EditMode/` (pure sim, seeded RNG, fixed ticks); tests that need frames or input go
    in `Assets/Tests/PlayMode/`. Each folder keeps its test `.asmdef`.
-2. Sim tests run without an editor: `npm run engine:sim -- engine/<game>`.
+2. Sim tests run without an editor: `npm run engine -- sim engine/<game>`.
 3. In the editor: `node harness/engines/unity/unity.mjs gate engine/<game> --platform EditMode` (or `PlayMode`).
 4. Read the failing test's name and message, fix the code, run again. A fixed bug gets a test.
 

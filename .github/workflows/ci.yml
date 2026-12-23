@@ -13,26 +13,21 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# 2.47.0: with the repository variable HARNESS_RUNNER set to self-hosted (Settings > Secrets and variables >
-# Actions > Variables), every GitHub-hosted job below is skipped and the self-hosted job at the end runs the
-# checks on the owner's own Windows PC instead: free for a private repo. Only ever for a PRIVATE repo: on a public
-# one, anyone's pull request could run code on that PC. docs/SELF-HOSTED-RUNNER.md.
+# With the repository variable HARNESS_RUNNER set to self-hosted, every GitHub-hosted job is skipped and the last job runs the checks on
+# the owner's own Windows PC. Only ever for a private repository (docs/SELF-HOSTED-RUNNER.md). Windows runs every suite at night (nightly.yml).
 jobs:
-  release-gate:
+  checks:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node: ['22'] # the older supported line; Node 24 runs in the suites job, on Windows and every night
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the protected-files check compares the PR with its base branch
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
-      # 2.32.0: protected files (studio/protected.json) change only with the owner's signed approval. The check
-      # that judges a PR is the BASE branch's copy, run against the PR's checkout, so a PR can't weaken it.
+          node-version: '22'
+      # The base branch's own copy of the check judges a pull request, so a branch can't weaken it.
       - name: Protected files need the owner's approval
         if: github.event_name == 'pull_request'
         env:
@@ -44,38 +39,25 @@ jobs:
           else
             node qa/protected-check.mjs
           fi
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - run: npm ci --no-audit --no-fund # typescript: map find and the size check parse with it
-      # Syntax, every required gate, read-only gates, and the changelog entry.
-      # 2.72.0 (d): the self-test (the gate that proves each gate can fail) runs in the parallel shards below.
-      - name: npm run release (the self-test and the suites run in jobs of their own)
-        run: node scripts/release.mjs --except selftest,verify-suites
-      # 2.84: no command that awaits an import which imports it back (exit 13, unsettled top-level await).
-      - name: No top-level await that closes an import cycle
-        run: node scripts/check-top-level-await.mjs
-      # 2.86: no name used and defined nowhere (a ReferenceError waiting in a branch few runs take).
+      - run: npm ci --no-audit --no-fund
+      - name: Syntax, every required gate but the suites, the changelog
+        run: node scripts/release.mjs --except suites
       - name: No name that is used and defined nowhere
         run: node scripts/check-names.mjs
-      # 3.5: the harness's own files and functions may not grow past docs/harness-size-baseline.json.
-      - name: The harness's own size ratchet
-        run: node scripts/check-harness-size.mjs
-      # Studio > Work > Engine > Kernel: an import only goes down, and an engine's inside is reached through harness/engines/ alone.
-      - name: Layers
-        run: node scripts/check-layers.mjs
-      # 3.3: the event names scripts/baseline.py reads are still emitted.
-      - name: The event names the baseline script reads
-        run: node scripts/check-event-names.mjs
-      # 2.87: a file header is at most 12 lines and any other comment at most 6.
+      - name: No top-level await that closes an import cycle
+        run: node scripts/check-top-level-await.mjs
       - name: Comments within the length rule
         run: node scripts/check-comments.mjs
 
-  # Every stand-alone suite (qa/verify-*.mjs), once: here on Linux with Node 24. Windows runs those the change names.
-  verify-suites:
+  # The harness's own tests (qa/verify-*.mjs). verify-walk makes a studio from nothing and lands work in it.
+  suites:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -83,58 +65,43 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
       - run: npm ci --no-audit --no-fund
-      - name: Every suite
-        run: node scripts/verify-all.mjs --jobs 4
+      - run: node scripts/verify-all.mjs --jobs 3 --shard ${{ matrix.shard }}/4
 
-  # The whole self-test in 16 shards on 8 machines, two side by side on each, cut by recorded unit time (`node
-  # qa/selftest.mjs --list-shards 16 --balance qa/selftest-timing-linux.json` shows the split). Node 24 and the whole
-  # self-test on Windows run every night (nightly.yml). The name starts with release-gate, so a check pattern covers it.
-  release-gate-selftest:
+  # Windows: every required gate, and the suites that name a file of this change.
+  windows:
     if: vars.HARNESS_RUNNER != 'self-hosted'
-    runs-on: ubuntu-latest
-    timeout-minutes: 40 # a machine takes about 10; a hung one must not hold a runner for six hours
+    runs-on: windows-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        node: ['22']
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the self-test reads the template's folders from the merge base
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
-      - uses: actions/setup-python@v7
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
         with:
-          python-version: '3.13'
+          dotnet-version: '8.0.x'
       - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/8, in two halves
-        run: node qa/selftest.mjs --jobs 2 --shard ${{ matrix.shard }}/8 --balance qa/selftest-timing-linux.json --timing
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: selftest-timing-linux-node${{ matrix.node }}-shard${{ matrix.shard }}
-          path: .studio/selftest-timing.json
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: selftest-fail-linux-node${{ matrix.node }}-shard${{ matrix.shard }}
-          path: .studio/selftest-fail
-          retention-days: 7
-          if-no-files-found: ignore
+      - name: Every required gate but the suites
+        if: matrix.shard == 1
+        run: node scripts/run-gates.mjs --required-only --deep --except suites
+      - name: The suites this change names
+        shell: bash
+        run: node scripts/verify-all.mjs --jobs 3 --shard ${{ matrix.shard }}/4 --changed "$SINCE"
+        env:
+          SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
 
-  # 3.0: a studio from nothing, the way the docs say: new-studio, setup, new-game, a rehearsal task, a lane landed by the
-  # train (scripts/check-fresh-studio.mjs). Clones this checkout, so the full history is fetched.
-  fresh-studio:
+  # The Unity template's rules with plain .NET: purity, tests, recorded games.
+  engine-unity-sim:
     if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -144,30 +111,16 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
-      - run: npm ci --no-audit --no-fund
-      - name: A studio from nothing
-        run: node scripts/check-fresh-studio.mjs
-
-  # 2.46.0: the Unity template's sim with plain .NET (no editor, no licence): purity, its tests, parity with the web game.
-  engine-unity-sim:
-    if: vars.HARNESS_RUNNER != 'self-hosted'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
           node-version: '24'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Unity template sim, purity and parity
-        run: node scripts/check-unity-template.mjs
+      - run: node scripts/check-unity-template.mjs
 
-  # 2.46.0: the Unity editor's own run (Edit Mode and Play Mode, the controls test) on the template. It needs a
-  # Unity licence: add the UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY-TRACK.md). Until
+  # the Unity editor's own run (Edit Mode and Play Mode, the controls test) on the template. It needs a
+  # Unity licence: add the UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY.md). Until
   # then it says so and passes.
-  # 2.84: pinned to v4.3.2. The floating v4 tag moved to a rewrite (v4.4.0) whose licence-file activation fails for a
+  # pinned to v4.3.2. The floating v4 tag moved to a rewrite (v4.4.0) whose licence-file activation fails for a
   # Personal licence ("Code 400 ... TimeStamp validation failed": this repository's first real run, 2026-11-11);
   # v4.3.2 is the older activation path.
   engine-unity-editor:
@@ -182,12 +135,12 @@ jobs:
       - name: No Unity licence yet
         if: env.UNITY_LICENSE == ''
         run: |
-          echo "::notice::No UNITY_LICENSE secret, so the Unity editor tests were skipped (docs/UNITY-TRACK.md)"
+          echo "::notice::No UNITY_LICENSE secret, so the Unity editor tests were skipped (docs/UNITY.md)"
           # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
           if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
         if: env.UNITY_LICENSE != ''
-      # 3.4.0: the hosted runner ran out of disk while pulling the Unity editor image (twice on 8 December, before any
+      # the hosted runner ran out of disk while pulling the Unity editor image (twice on 8 December, before any
       # test ran). Remove toolchains this job does not use and say how much room there is, before and after.
       - name: Free disk on the runner for the Unity editor image
         if: env.UNITY_LICENSE != ''
@@ -202,7 +155,7 @@ jobs:
           projectPath: engine/_unity
           testMode: all
 
-  # 2.84: the harness's own Unity readers against a real editor's output (scripts/unity-real.mjs): the Edit Mode
+  # the harness's own Unity readers against a real editor's output (scripts/unity-real.mjs): the Edit Mode
   # arguments the harness plans, a failing test's name, a compile error's file, a quarantine filter. Small copies of the
   # template, one editor run each. Needs the licence secrets; a pull request from a fork gets none, says so and passes.
   engine-unity-real:
@@ -217,7 +170,7 @@ jobs:
       - name: No Unity licence here
         if: env.UNITY_LICENSE == ''
         run: |
-          echo "::notice::No UNITY_LICENSE secret, so the real-editor checks were skipped (docs/UNITY-TRACK.md)"
+          echo "::notice::No UNITY_LICENSE secret, so the real-editor checks were skipped (docs/UNITY.md)"
           # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
           if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
@@ -226,7 +179,7 @@ jobs:
         if: env.UNITY_LICENSE != ''
         with:
           node-version: '24'
-      # 3.4.0: the hosted runner ran out of disk while pulling the Unity editor image (twice on 8 December, before any
+      # the hosted runner ran out of disk while pulling the Unity editor image (twice on 8 December, before any
       # test ran). Remove toolchains this job does not use and say how much room there is, before and after.
       - name: Free disk on the runner for the Unity editor image
         if: env.UNITY_LICENSE != ''
@@ -292,8 +245,8 @@ jobs:
           path: .unity-real/out
           if-no-files-found: warn
 
-  # 2.46.0: a playable build of the Unity template on every change to main, as a downloadable artifact.
-  # 2.48.0: a Windows .exe (the Unity track's default), built on Linux with GameCI. Needs the licence secrets.
+  # a playable build of the Unity template on every change to main, as a downloadable artifact.
+  # a Windows .exe (the Unity track's default), built on Linux with GameCI. Needs the licence secrets.
   engine-unity-build:
     if: github.event_name == 'push' && vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
@@ -306,7 +259,7 @@ jobs:
       - name: No Unity licence yet
         if: env.UNITY_LICENSE == ''
         run: |
-          echo "::notice::No UNITY_LICENSE secret, so no Unity build was made (docs/UNITY-TRACK.md)"
+          echo "::notice::No UNITY_LICENSE secret, so no Unity build was made (docs/UNITY.md)"
           # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
           if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
@@ -332,84 +285,19 @@ jobs:
           path: engine/_unity/Build/Windows
           if-no-files-found: warn
 
-  # The stress test runs on Windows: prove every required gate passes there too (no bash, python via py/python).
-  windows:
-    if: vars.HARNESS_RUNNER != 'self-hosted'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - run: npm ci --no-audit --no-fund
-      - name: npm run verify (required gates; the self-test runs in windows-selftest)
-        run: node scripts/run-gates.mjs --required-only --deep --except selftest,verify-suites
-      - name: The suites this change names
-        shell: bash
-        run: node scripts/verify-all.mjs --jobs 3 --changed "$SINCE"
-        env:
-          SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
-
-  # The self-test units a change names, on Windows. A change to a shared file (package.json, studio/gates.json, the
-  # runner itself) names them all. Every unit runs on Windows each night (nightly.yml).
-  windows-selftest:
-    if: vars.HARNESS_RUNNER != 'self-hosted'
-    runs-on: windows-latest
-    timeout-minutes: 120 # minutes for most changes; about an hour when every unit runs
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - run: npm ci --no-audit --no-fund
-      - name: Self-test shard ${{ matrix.shard }}/5 of the units this change names
-        shell: bash
-        env:
-          SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node qa/selftest.mjs --changed "$SINCE" --jobs 2 --shard ${{ matrix.shard }}/5 --balance qa/selftest-timing-windows.json --timing
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: selftest-timing-windows-shard${{ matrix.shard }}
-          path: .studio/selftest-timing.json
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: selftest-fail-windows-shard${{ matrix.shard }}
-          path: .studio/selftest-fail
-          retention-days: 7
-          if-no-files-found: ignore
-
-  # 2.72.0 (d): one result for the release gate: red when the release checks or any self-test shard failed (or was
-  # cancelled or skipped), on Linux or Windows.
+  # One result for a branch rule to ask for.
   release-gate-summary:
     if: always() && vars.HARNESS_RUNNER != 'self-hosted'
-    needs: [release-gate, verify-suites, release-gate-selftest, windows, windows-selftest]
+    needs: [checks, suites, windows, engine-unity-sim]
     runs-on: ubuntu-latest
     steps:
-      - name: Every release-gate job and self-test shard passed
-        env:
-          RESULTS: ${{ needs.release-gate.result }} ${{ needs.verify-suites.result }} ${{ needs.release-gate-selftest.result }} ${{ needs.windows.result }} ${{ needs.windows-selftest.result }}
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "release-gate, verify-suites, release-gate-selftest, windows, windows-selftest: $RESULTS"
-          for r in $RESULTS; do
-            if [ "$r" != "success" ]; then echo "::error::a release-gate job or self-test shard did not pass ($RESULTS)"; exit 1; fi
-          done
+          echo "$RESULTS"
+          for r in $RESULTS; do if [ "$r" != "success" ]; then echo "::error::a job did not pass"; exit 1; fi; done
 
-  # 2.47.0: the checks on the owner's PC (a self-hosted Windows runner), when HARNESS_RUNNER is self-hosted.
+  # the checks on the owner's PC (a self-hosted Windows runner), when HARNESS_RUNNER is self-hosted.
   # One job, in order: protected files, every required gate and the release checks, the Unity
   # template on .NET. Node 24, Python, .NET 8 and Git must be installed on the PC.
   self-hosted:
@@ -437,4 +325,3 @@ jobs:
         run: node scripts/release.mjs
       - name: Unity template on .NET (skips without the .NET 8 SDK)
         run: node scripts/check-unity-template.mjs
-

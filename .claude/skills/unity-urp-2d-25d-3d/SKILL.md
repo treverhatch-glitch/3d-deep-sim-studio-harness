@@ -11,11 +11,11 @@ description: Use for rendering work in a Unity URP project (2D, 2.5D or 3D): ren
 3. `2d` and `2.5d` use the 2D renderer data with `com.unity.2d.sprite` and `com.unity.2d.tilemap`, and the sorting
    layers Background, Terrain, Props, Entities, VFX, UI. `3d` uses the Universal (forward) renderer.
 4. The boot scene is at build index 0; `StudioTestWorld` and `GoldenLookDev` are test scenes, never the boot scene.
-5. The rules above are read as text by `harness/engines/unity/craft.mjs`; run `npm run engine:gate`, then
+5. The rules above are read as text by `harness/engines/unity/craft.mjs`; run `npm run engine -- gate`, then
    `npm run engine -- capture` and look at the frames.
 
 ### Done means
-- `npm run engine:gate` passes and the capture shows what the task asked for.
+- `npm run engine -- gate` passes and the capture shows what the task asked for.
 
 ### Never
 - Mix URP and HDRP, raise a visual budget to pass, or add an outside asset without its licence (ask a person).

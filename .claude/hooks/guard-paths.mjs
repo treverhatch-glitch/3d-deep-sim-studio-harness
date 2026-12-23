@@ -15,11 +15,11 @@ export function targets(tool, input = {}) {
   return [input.file_path, input.path, input.pattern, input.notebook_path].filter(Boolean).map(String);
 }
 
-// 2.33.0: secrets. .env (not .env.example), the owner's approval key and the studio's signing keys are never read
+// Secrets. .env (not .env.example), the owner's approval key and the studio's signing keys are never read
 // by an agent: a key in a transcript is a leaked key, and the owner key would let an agent approve itself.
 const secretOf = (tool, input) => (isShell(tool) ? secretIn(input?.command) : targets(tool, input).find((p) => SECRET.test(p)));
 
-// 2.78.0 (PU-54): the held-out cases (STUDIO_HOLDOUT_DIR, harness/holdout-dir.mjs) are never read by a builder or a lane
+// The held-out cases (STUDIO_HOLDOUT_DIR, harness/holdout-dir.mjs) are never read by a builder or a lane
 // session; the reviewer, Producer, Director and owner may. This is a path deny: a Bash one-liner in another language can
 // still read the folder, so the real protection is that it lies outside every lane's files (docs/HOLDOUT.md).
 function holdoutHit(tool, input, env, start) {
@@ -28,26 +28,64 @@ function holdoutHit(tool, input, env, start) {
   const low = (x) => String(x).replace(/\\/g, '/').toLowerCase();
   const d = low(dir);
   const base = low(path.basename(dir));
-  const named = (t) => { const v = low(t); return v.includes(d) || v.includes(`${base}/`) || v.endsWith(base) || v.includes('studio_holdout_dir'); };
+  const named = (t) => {
+    const v = low(t);
+    return v.includes(d) || v.includes(`${base}/`) || v.endsWith(base) || v.includes('studio_holdout_dir');
+  };
   if (isShell(tool)) return named(String(input?.command || '')) ? dir : null;
   return targets(tool, input).find(named) ? dir : null;
 }
 
 export function decide(tool, input, env = process.env, start = env.CLAUDE_PROJECT_DIR || process.cwd()) {
   const ho = holdoutHit(tool, input, env, start);
-  if (ho) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'The held-out check cases are hidden from builders on purpose; they run at the merge train and a failure there names only the case id and note. Do not read, list or guess them (docs/HOLDOUT.md).' } };
-  // 3.60 (a): a blue playtester reads no playthrough state (the dumps, saves, track); a path deny (docs/PLAYTHROUGH.md).
-  if (blueStateDenied(isShell(tool) ?String(input?.command || '') : targets(tool, input).join('\n'), start, env)) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'You are playing a blue playthrough: you play from the screen only and do not read the game state (.studio/playthroughs/*/state/). Use what the game shows: npm run playthrough -- do <id> ui | shot.' } };
+  if (ho)
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason:
+          'The held-out check cases are hidden from builders on purpose; they run at the merge train and a failure there names only the case id and note. Do not read, list or guess them (docs/HOLDOUT.md).',
+      },
+    };
+  // A blue playtester reads no playthrough state (the dumps, saves, track); a path deny (docs/PLAYTHROUGH.md).
+  if (blueStateDenied(isShell(tool) ? String(input?.command || '') : targets(tool, input).join('\n'), start, env))
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason:
+          'You are playing a blue playthrough: you play from the screen only and do not read the game state (.studio/playthroughs/*/state/). Use what the game shows: npm run playthrough -- do <id> ui | shot.',
+      },
+    };
   const secret = secretOf(tool, input);
-  if (secret) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${secret} holds keys or tokens; agents never read it. If a command needs a setting from it, the launcher passes that setting in the environment (STUDIO_<ROLE>_ENV).` } };
+  if (secret)
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: `${secret} holds keys or tokens; agents never read it. If a command needs a setting from it, the launcher passes that setting in the environment (STUDIO_<ROLE>_ENV).`,
+      },
+    };
   const no = (why) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } });
   const swept = isShell(tool) && sweptSecret(input?.command, start);
-  if (swept) return no(`this search reads every file under the folder, ${swept} too, which holds keys or tokens. Use rg without --hidden, or name the folders to look in, or leave it out (--exclude='.env*').`);
+  if (swept)
+    return no(
+      `this search reads every file under the folder, ${swept} too, which holds keys or tokens. Use rg without --hidden, or name the folders to look in, or leave it out (--exclude='.env*').`,
+    );
   const rules = isShell(tool) && ownRulesWrite(input?.command);
-  if (rules) return no(`${rules} is the rules agents work under; an agent does not change them. Hand it to the owner with the change you want and why.`);
+  if (rules)
+    return no(
+      `${rules} is the rules agents work under; an agent does not change them. Hand it to the owner with the change you want and why.`,
+    );
   const hit = targets(tool, input).find((p) => GENERATED.test(p));
   if (!hit) return null;
-  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${hit} is a generated folder (node_modules, build, dist, .import or Unity's Library, but for Library/PackageCache/<package>/...); reading it wastes tokens. Find code with \`npm run map -- find <name>\`, or read the source file it came from.` } };
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: `${hit} is a generated folder (node_modules, build, dist, .import or Unity's Library, but for Library/PackageCache/<package>/...); reading it wastes tokens. Find code with \`npm run map -- find <name>\`, or read the source file it came from.`,
+    },
+  };
 }
 
 if (process.env.STUDIO_GUARD_PATHS !== 'off' && process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\/\\]/).pop())) {

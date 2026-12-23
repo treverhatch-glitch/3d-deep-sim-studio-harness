@@ -1,7 +1,7 @@
 # The Unity template in a real editor of every version the studio supports, not only the one it is pinned to: the
 # scripts compile, Edit Mode and Play Mode tests pass. A version the project is not pinned to opens a throwaway copy
 # (harness/engines/unity/run.mjs copy). Then a new game is made, built and played: the job built-player. Needs the UNITY_LICENSE,
-# UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY-TRACK.md); without them each job says so, and is red on this repository.
+# UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY.md); without them each job says so, and is red on this repository.
 name: unity-versions
 on:
   push:
@@ -37,7 +37,7 @@ jobs:
       - name: No Unity licence here
         if: env.UNITY_LICENSE == ''
         run: |
-          echo "::notice::No UNITY_LICENSE secret, so Unity ${{ matrix.version }} did not run (docs/UNITY-TRACK.md)"
+          echo "::notice::No UNITY_LICENSE secret, so Unity ${{ matrix.version }} did not run (docs/UNITY.md)"
           # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
           if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
@@ -107,7 +107,7 @@ jobs:
       - name: No Unity licence here
         if: env.UNITY_LICENSE == ''
         run: |
-          echo "::notice::No UNITY_LICENSE secret, so no player was built (docs/UNITY-TRACK.md)"
+          echo "::notice::No UNITY_LICENSE secret, so no player was built (docs/UNITY.md)"
           # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
           if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7

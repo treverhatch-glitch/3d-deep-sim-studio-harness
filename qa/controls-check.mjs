@@ -17,18 +17,21 @@ import { readJson } from '../harness/fsafe.mjs';
 const REPORTS = path.join(REPO_ROOT, 'qa', 'reports');
 const BIBLE = path.join(REPO_ROOT, 'studio', 'bible', 'controls.json');
 
-
 /** The newest result file for a track: { file, results: Map(id -> { ok, why }) } or null. */
 export function trackResults(track, dir = REPORTS) {
   if (!fs.existsSync(dir)) return null;
   const re = new RegExp(`^controls-${track.replace(/[^\w-]/g, '')}(-[\\w.-]+)?\\.json$`);
-  const files = fs.readdirSync(dir).filter((f) => re.test(f)).map((f) => path.join(dir, f))
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => re.test(f))
+    .map((f) => path.join(dir, f))
     .map((f) => ({ f, j: readJson(f), m: fs.statSync(f).mtimeMs }))
     .filter((x) => Array.isArray(x.j?.controls))
     .sort((a, b) => b.m - a.m);
   if (!files.length) return null;
   const results = new Map();
-  for (const c of files[0].j.controls) results.set(String(c.id || c.name), { ok: c.ok, why: c.why || null, effects: Array.isArray(c.effects) ? c.effects : null });
+  for (const c of files[0].j.controls)
+    results.set(String(c.id || c.name), { ok: c.ok, why: c.why || null, effects: Array.isArray(c.effects) ? c.effects : null });
   return { file: path.relative(REPO_ROOT, files[0].f).split(path.sep).join('/'), results };
 }
 
@@ -37,25 +40,15 @@ export async function controlsCheck({ bibleFile = BIBLE, reportsDir = REPORTS, t
   const notes = [];
   if (template === null) {
     const { activeGame, isTemplateGame } = await import('../harness/game.mjs');
-    const { studioGame } = await import('../harness/game-gates.mjs');
-    template = isTemplateGame(activeGame().name) && !(await studioGame());
+    template = isTemplateGame(activeGame().name);
   }
   const bible = readJson(bibleFile);
   const list = Array.isArray(bible?.controls) ? bible.controls.filter((c) => c && c.id) : [];
   if (!list.length) {
     if (template) return { ok: true, problems, notes: ['no controls list (template studio)'], checked: 0 };
-    // 2.44.0: a game brought in with npm run onboard -- --adopt has no controls list on its first day, and no
-    // input test to fill one; failing here kept a real game's whole-game check red for good. Until a person
-    // writes the list (onboarding queues it), it is a note. Once the list exists, every rule applies.
-    try {
-      const { readOrigin } = await import('../harness/adopt.mjs');
-      const { activeGame } = await import('../harness/game.mjs');
-      const o = readOrigin();
-      if (o?.slug && activeGame().name === o.slug && process.env.STUDIO_CONTROLS_ADOPTED !== 'fail') {
-        return { ok: true, problems, notes: [`${o.name || o.slug} was adopted and its Game Bible has no controls list yet: write every key, button and click with what it must change (studio/bible/controls.json, the owner signs it) and an input test that reports them; until then this is a note (STUDIO_CONTROLS_ADOPTED=fail makes it fail)`], checked: 0 };
-      }
-    } catch {}
-    problems.push(`the Game Bible lists no controls (${path.relative(REPO_ROOT, bibleFile)}): write every button, key and click a player has, with what it must do, so the build can be checked by real input`);
+    problems.push(
+      `the Game Bible lists no controls (${path.relative(REPO_ROOT, bibleFile)}): write every button, key and click a player has, with what it must do, so the build can be checked by real input`,
+    );
     return { ok: false, problems, notes, checked: 0 };
   }
   const tracks = Array.isArray(bible.tracks) && bible.tracks.length ? bible.tracks.map(String) : ['unity'];
@@ -64,16 +57,28 @@ export async function controlsCheck({ bibleFile = BIBLE, reportsDir = REPORTS, t
     const r = trackResults(track, reportsDir);
     const want = list.filter((c) => !Array.isArray(c.tracks) || c.tracks.includes(track));
     if (!r) {
-      if (template) { notes.push(`${track}: no real-input results yet (the template passes without them)`); continue; }
+      if (template) {
+        notes.push(`${track}: no real-input results yet (the template passes without them)`);
+        continue;
+      }
       problems.push(`${track}: no real-input results yet (a test that writes qa/reports/controls-${track}.json)`);
       continue;
     }
     for (const c of want) {
       const got = r.results.get(c.id);
       checked += 1;
-      if (!got) problems.push(`${track}: "${c.id}" (${c.name || c.input || 'listed in the Bible'}) was never pressed by the ${track} input test (${r.file})`);
-      else if (got.ok !== true) problems.push(`${track}: "${c.id}" ${got.ok === false ? (/^Game Bible:/.test(got.why || '') ? `didn't change what the Game Bible says (${got.why.replace(/^Game Bible:\s*/, '')})` : `did nothing${got.why ? ` (${got.why})` : ''}`) : 'has no check of what it should do (not a pass)'}; expected: ${c.expect || 'see the Bible'}`);
-      else if (c.effect && !got.effects?.length) notes.push(`${track}: "${c.id}" passed, but the result doesn't show the Game Bible's effect was checked (${JSON.stringify(c.effect)})`);
+      if (!got)
+        problems.push(
+          `${track}: "${c.id}" (${c.name || c.input || 'listed in the Bible'}) was never pressed by the ${track} input test (${r.file})`,
+        );
+      else if (got.ok !== true)
+        problems.push(
+          `${track}: "${c.id}" ${got.ok === false ? (/^Game Bible:/.test(got.why || '') ? `didn't change what the Game Bible says (${got.why.replace(/^Game Bible:\s*/, '')})` : `did nothing${got.why ? ` (${got.why})` : ''}`) : 'has no check of what it should do (not a pass)'}; expected: ${c.expect || 'see the Bible'}`,
+        );
+      else if (c.effect && !got.effects?.length)
+        notes.push(
+          `${track}: "${c.id}" passed, but the result doesn't show the Game Bible's effect was checked (${JSON.stringify(c.effect)})`,
+        );
     }
     const listed = new Set(list.map((c) => c.id));
     const extra = [...r.results.keys()].filter((id) => !listed.has(id));
@@ -87,6 +92,8 @@ if (isMain(import.meta.url)) {
   if (process.argv.includes('--json')) console.log(JSON.stringify(res));
   for (const n of res.notes) console.log(`[controls] note: ${n}`);
   for (const p of res.problems) console.error(`[controls] FAIL ${p}`);
-  console.log(res.ok ? `[controls] PASS ${res.checked} control result(s) match the Game Bible` : `[controls] ${res.problems.length} problem(s)`);
+  console.log(
+    res.ok ? `[controls] PASS ${res.checked} control result(s) match the Game Bible` : `[controls] ${res.problems.length} problem(s)`,
+  );
   process.exit(res.ok ? 0 : 1);
 }

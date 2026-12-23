@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 2.60.1 (B-40): PreToolUse hook. In a lane copy (.lanes/<agent>) studio/ is a link to the main checkout's, so an edit
+// PreToolUse hook. In a lane copy (.lanes/<agent>) studio/ is a link to the main checkout's, so an edit
 // to studio config there lands straight in main. Edit/Write/MultiEdit/NotebookEdit of studio config are denied in a
 // lane copy; the reason names the sanctioned route (harness/lane-studio.mjs). So are the files that judge the lane's own work
 // (harness/lane-judges.mjs).
