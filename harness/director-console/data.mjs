@@ -87,7 +87,7 @@ async function takesOf({ root, files }) {
     why: s.landWhy || '', left: s.left || [],
     takes: s.takes.map((v) => ({ key: v.key, direction: v.direction, status: v.status, says: v.says || '', why: v.why || v.shotsWhy
       || '', changed: v.changed || null,
-      gates: v.gates || null, tokens: v.tokens || 0, costUsd: v.costUsd ?? null,
+      gates: v.gates || null, rulesChanged: v.rulesChanged || [], tokens: v.tokens || 0, costUsd: v.costUsd ?? null,
       shots: (v.shots || []).map((n) => ({ name: n.replace(/\.png$/, ''), id: files.add(path.join(s.home, 'shots', v.key, n)) })) })) }));
 }
 

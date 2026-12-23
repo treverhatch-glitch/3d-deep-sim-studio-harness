@@ -23,7 +23,7 @@ import { asCaller, logDecision } from './decisions-log.mjs';
 import { personOrOverseer } from './permission.mjs';
 import { readOverseer } from './overseer.mjs';
 import { withLandLock, matchAny } from './merge-lane.mjs';
-import { engineWeakening } from './engine-weakening.mjs';
+import { engineWeakening } from './engine-weakening.mjs'; import { takeLock } from './holder-lock.mjs'; import { tellRulesGreen } from './land-kept.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
 import { runUnityGate, unityConfig, unityTrack, landManyCommand, safeRefName, taskBranch, emptyWhy } from './unity-gate.mjs';
 import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeCommand, engineFloor, expectedMinutes } from './engine-tracks.mjs';
@@ -1037,30 +1037,23 @@ export function runningUnityTrain(root = mainRoot(), engine = 'unity') {
 }
 
 /**
- * Hold .studio/locks/unity-train.lock while fn runs. A lock whose holder is gone (or older than
- * 1440 min) is taken over. Busy past waitMs: { busy: holder } and fn doesn't run.
+ * Hold .studio/locks/unity-train.lock while fn runs. A lock whose process is gone is taken over, one that lives never is
+ * (harness/holder-lock.mjs). Busy past waitMs: { busy: holder } and fn doesn't run.
  * fn gets update(patch): what the train is doing now, for `train status`.
  */
 export async function withUnityTrainLock(root, info, fn, { waitMs = 0, poll = 2000, log = () => {}, engine = 'unity' } = {}) {
-  const f = lockFile(root, engine);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  const stale = 1440 * 60000;
   const deadline = Date.now() + waitMs;
   let told = false;
-  const rec = { pid: process.pid, identity: selfIdentity(), at: Date.now(), ...info };
   for (;;) {
-    try { fs.writeFileSync(f, JSON.stringify(rec), { flag: 'wx' }); break; } catch (err) {
-      if (!['EEXIST', 'EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
-      const h = readJson(f);
-      if (!h) { try { if (Date.now() - fs.statSync(f).mtimeMs > 5000) fs.rmSync(f, { force: true }); } catch {} }
-      else if (!h.pid || !pidAlive(h.pid, h.identity) || Date.now() - Number(h.at || 0) > stale) { try { fs.rmSync(f, { force: true }); } catch {} log(`[unity-train] the Unity train lock of ${h.id || '?'} (pid ${h.pid}) was left by a train that is gone: taken over`); continue; }
-      if (Date.now() >= deadline) return { busy: h || { why: 'unreadable lock' } };
-      if (!told && h) { log(`[unity-train] another Unity train is running (${h.id || '?'}, by ${h.by || '?'}); waiting for it`); told = true; }
-      sleep(poll);
+    const lock = takeLock(lockFile(root, engine), info);
+    if (lock.ok) {
+      if (lock.took) log(`[unity-train] the Unity train lock of ${lock.took.id || '?'} (pid ${lock.took.pid}) was left by a train that is gone: taken over`);
+      try { return await fn((patch) => { try { lock.update(patch); } catch { /* a status line only */ } }); } finally { lock.release(); }
     }
+    if (Date.now() >= deadline) return { busy: lock.busy };
+    if (!told) { log(`[unity-train] another Unity train is running (${lock.busy.id || '?'}, by ${lock.busy.by || '?'}); waiting for it`); told = true; }
+    sleep(poll);
   }
-  const update = (patch) => { try { const cur = readJson(f); if (cur?.pid === process.pid) fs.writeFileSync(f, JSON.stringify({ ...cur, ...patch })); } catch {} };
-  try { return await fn(update); } finally { try { if (readJson(f)?.pid === process.pid) fs.rmSync(f, { force: true }); } catch {} }
 }
 
 // ---- integration from refs only ----
@@ -1956,7 +1949,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         if (noLand) landEnv.STUDIO_LAND_PROBE = '1';
         if (preLand) landEnv.STUDIO_LAND_ONLY = preLand.set.STUDIO_LAND_ONLY;
         // Names from the Edit or Play Mode stage only: the rules tests need no run in a run that lands nothing.
-        if (nameRun && testStages) Object.assign(landEnv, { STUDIO_RULES_GREEN: '1', STUDIO_RULES_MODE: 'full' });
+        if (nameRun && testStages) Object.assign(landEnv, { STUDIO_RULES_GREEN: '1', STUDIO_RULES_MODE: 'full' }); if (landEnv.STUDIO_RULES_GREEN) tellRulesGreen(root, engine, repo, () => (alone ? tip : merged || chainOnTarget(repo, tip, group, id, engine, { union }).head));
         // 2.86 (engines.<x>.knownRedHours, off by default): listed flaky tests a probe found red on the target alone are named to the
         // land script, which may leave them out of its verdict. Never on the target alone; each use is an event naming the probe.
         if (!noLand && a === 0) {

@@ -56,8 +56,7 @@ const HANDLERS = {
     if (verb === 'pick') {
       const r = t.pickTake(id, String(value), { by, root });
       if (!r.ok) return no(r.why);
-      const left = r.left.length ? ` These would not go: ${r.left.join(', ')}` : '';
-      return { ok: true, message: `Take ${value} of ${id} is landing: every gate runs first.${left}` };
+      return { ok: true, message: `Take ${value} of ${id} is landing: every gate runs first. The other takes stay until it has landed.` };
     }
     if (verb !== 'reject') return null;
     const r = t.dropTakes(id, { by, root });

@@ -14,10 +14,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readJson } from './fsafe.mjs';
 import { git, slash } from './helpers.mjs';
+import { takeLock } from './holder-lock.mjs';
 import { contractLine } from './land-contract.mjs';
 import { recordCounts } from './land-kept.mjs';
 import { STAGES } from './land-stages.mjs';
-import { pidAlive } from './proc-identity.mjs';
 import { runValidatorBatchSync } from './unity-validator-batch.mjs';
 import { mainRoot } from './worktree.mjs';
 
@@ -96,11 +96,9 @@ export const landsHere = (cfg) => /harness[/\\]land\.mjs/.test(`${cfg?.land || '
 /** One land at a time a studio: two would share the worktree and its editor lock. */
 function locked(root, engine, fn) {
   const file = path.join(root, '.studio', 'land', `${engine}.lock`);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const holder = Number(fs.existsSync(file) && fs.readFileSync(file, 'utf8'));
-  if (holder && holder !== process.pid && pidAlive(holder)) throw new Stop('refused', `another land runs (pid ${holder})`);
-  fs.writeFileSync(file, String(process.pid));
-  try { return fn(); } finally { fs.rmSync(file, { force: true }); }
+  const lock = takeLock(file, { what: 'land' });
+  if (lock.busy) throw new Stop('refused', `another land runs (pid ${lock.busy.pid || '?'})`);
+  try { return fn(); } finally { lock.release(); }
 }
 
 /** The stages this run is for, from the train's hints. */

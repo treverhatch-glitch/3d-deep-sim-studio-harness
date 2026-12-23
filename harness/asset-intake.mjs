@@ -219,7 +219,8 @@ function statedTextures(root, unityDir) {
   if (!unityDir) return {};
   const base = `${slash(path.relative(root, unityDir))}/`;
   const rows = readJson(path.join(root, 'studio', 'assets', 'manifest.json'), null)?.assets;
-  const said = (Array.isArray(rows) ? rows : []).filter((r) => ['color', 'normal', 'data'].includes(r?.texture) && String(r.file).startsWith(base));
+  const said = (Array.isArray(rows) ? rows : [])
+    .filter((r) => ['color', 'normal', 'data'].includes(r?.texture) && String(r.file).startsWith(base));
   const list = said.map((r) => ({ path: r.file.slice(base.length), content: r.texture })).sort((a, b) => (a.path < b.path ? -1 : 1));
   return list.length ? { textureContents: list } : {};
 }

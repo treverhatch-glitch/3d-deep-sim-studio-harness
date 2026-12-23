@@ -54,6 +54,11 @@ function land(branches, { editor = {}, ...more } = {}) {
   fs.rmSync(LOG, { force: true });
   const file = path.join(T, 'result.json');
   fs.rmSync(file, { force: true });
+  // The hint is for one tree: here the merged one, as the train works it out.
+  if (more.STUDIO_RULES_GREEN === 'tree') {
+    const merged = branches.length === 1 && sh(G, 'git', ['merge-tree', '--write-tree', 'main', branches[0]]);
+    more = { ...more, STUDIO_RULES_GREEN: merged && merged.code === 0 ? merged.text.trim().split('\n')[0] : tip('main^{tree}') };
+  }
   const r = sh(G, process.execPath, [path.join(S, 'harness', 'land.mjs'), 'unity', ...branches],
     { STUDIO_LAND_RESULT: file, FAKE_EDITOR: JSON.stringify({ ids: IDS, ...editor }), ...more });
   return { ...r, report: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null,
@@ -117,7 +122,7 @@ function lands() {
 
 /** Each stage's own failure: [what, the lane's files, the editor's answers, the stage that must be red, words it must say]. */
 /** The .NET stage takes ten seconds and is proven above and by the planted rule: the train's own hint leaves it out. */
-const FAST = { STUDIO_RULES_GREEN: '1' };
+const FAST = { STUDIO_RULES_GREEN: 'tree' };
 const SYNTAX = 'using System;\npublic static class Broken { public static int X() { return 1; }\n';
 const PLANTED = [
   ['a C# file that does not parse', { 'Assets/Game/Broken.cs': SYNTAX, 'Assets/Game/Broken.cs.meta': 'fileFormatVersion: 2\nguid: 0123456789abcdef0123456789abcde1\n' }, {}, 'static', /Broken\.cs/],
@@ -185,6 +190,9 @@ function adversarial() {
   const sims = testFiles().filter((f) => /EditMode|SaveFile|SaveRound/.test(f));
   refused('adv-quiet', 'every sim test skipped from its set-up', { files: quiet(sims), stage: 'sim', words: /were skipped/, more: slow });
   refused('adv-quiet-one', 'one test class skipped from its set-up', { files: quiet(sims.filter((f) => /SimTuningTests/.test(f))), stage: 'sim', words: /were skipped, and 0 on main/, more: slow });
+  for (const told of ['no', '1', 'yes', tip('main^{tree}')]) {
+    refused(`adv-told-${told.slice(0, 4)}`, `a rule change with STUDIO_RULES_GREEN=${told.slice(0, 8)}, which is not this tree's`, { files: FREE(), stage: 'sim', words: /not honoured/, more: { STUDIO_RULES_GREEN: told } });
+  }
   refused('adv-seed7', 'a seed nobody can win', { files: swap(SIM, 'if (state.Credits >= t.WinCredits)', 'if (state.Credits >= t.WinCredits && state.Seed != 7)'), stage: 'sim', words: /seed 7/, more: slow });
   refused('adv-soak', 'a rule that breaks only in a long game nobody plays', { files: swap(SIM, 'if (s.Won && s.Lost)', 'if (s.Tick > 450) found.Add("LATE_BREAK");\n            if (s.Won && s.Lost)'), stage: 'sim', words: /LATE_BREAK/, more: slow });
 }

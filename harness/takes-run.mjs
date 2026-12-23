@@ -2,6 +2,8 @@
  * harness/takes-run.mjs — the work of a set of takes (harness/takes.mjs): the sessions side by side, then for each take, one
  * after the other, the rules' gates (.NET) and the pictures. Every take plays the same seed and the same shot list, so what
  * differs between two pictures is what the two sessions made.
+ * A take's session writes its own number into the record: when this process is ended, whoever reads the set next ends them too
+ * (reapSessions). When the sessions together have cost what the set may cost (set.maxUsd), all of them are ended.
  *   runTakes(set, { save, deps })   deps.session, deps.gates and deps.shoot replace a real session, .NET and Unity
  */
 import fs from 'node:fs';
@@ -10,9 +12,10 @@ import { agentEnv } from './agent-env.mjs';
 import { estimateCost, launchStop, spentToday, streamUsage, tokensFrom, toolCommand } from './agent.mjs';
 import { emitEvent } from './event.mjs';
 import { cut, git, slash, walkFiles } from './helpers.mjs';
+import { goldenEdits } from './land-kept.mjs';
 import { killHolderTree } from './heavy.mjs';
 import { spawnAgent } from './launch.mjs';
-import { spawnedIdentity } from './proc-identity.mjs';
+import { liveAs, spawnedIdentity } from './proc-identity.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
 import { readStop } from './task.mjs';
 import { build } from './unity.mjs';
@@ -43,8 +46,39 @@ export function startRefusal({ tool, model }) {
   return launchStop({ role: 'builder', tool, model })?.why || '';
 }
 
+const usageIn = (log) => {
+  const said = tokensFrom(log);
+  return said?.tokensIn || said?.tokensOut ? said : streamUsage(log);
+};
+const usdOf = (set, u) => (Number.isFinite(u?.costUsd) ? u.costUsd
+  : u?.tokensIn || u?.tokensOut ? estimateCost(u, { model: set.model, tool: set.tool, role: 'builder' }) : null);
+const logOf = (set, v) => { try { return fs.readFileSync(path.join(set.home, `${v.key}.log`), 'utf8'); } catch { return ''; } };
+
+/** Dollars a million tokens, for a model nobody wrote a price down for: dear, so that a cap errs by stopping early. */
+const UNPRICED_USD = 15;
+/** What the set has cost by now, from the logs of its sessions. */
+export function spentOnSet(set) {
+  return set.takes.reduce((sum, v) => {
+    const u = usageIn(logOf(set, v)) || {};
+    return sum + (usdOf(set, u) ?? (((u.tokensIn || 0) + (u.tokensOut || 0)) / 1e6) * UNPRICED_USD);
+  }, 0);
+}
+
+/** Ends the sessions of a set whose own process is gone, and writes down what they cost: the keys of the takes it ended. */
+export function reapSessions(set, { kill = killHolderTree } = {}) {
+  const ended = set.takes.filter((v) => v.pid && liveAs(v.pid, v.identity));
+  for (const v of ended) kill({ pid: v.pid, identity: v.identity });
+  for (const v of set.takes.filter((x) => x.status === 'working')) {
+    recordUsage(set, v, { code: 137, usage: usageIn(logOf(set, v)) });
+    Object.assign(v, { status: 'empty', why: 'its session was cut off', pid: null });
+  }
+  if (ended.length) emitEvent({ type: 'takes.reaped', agent: 'launcher', to: 'human', status: 'warn',
+    msg: `${set.id}: ${ended.length} session(s) still ran after the process that started them was gone; they are ended` });
+  return ended.map((v) => v.key);
+}
+
 /** One real session in a take's folder: { code, usage }. */
-async function session(set, v) {
+async function session(set, v, { save = () => {} } = {}) {
   const promptFile = path.join(set.home, `${v.key}.prompt.md`);
   const prompt = promptFor(set, v);
   fs.writeFileSync(promptFile, prompt);
@@ -59,25 +93,29 @@ async function session(set, v) {
     const { child } = spawnAgent(cmd.argv, { cwd: v.dir, env, promptAt: cmd.promptAt, promptFile,
       stdio: [cmd.stdin ? 'pipe' : 'ignore', out, out] });
     const identity = spawnedIdentity(child.pid, cmd.argv[0]);
+    Object.assign(v, { pid: child.pid || null, identity });
+    save(set);
     const end = () => killHolderTree({ pid: child.pid, identity });
     const from = Date.now();
-    const timer = setInterval(() => { if (readStop() || Date.now() - from > SESSION_MAX_MS) { clearInterval(timer); end(); } },
-      STOP_LOOK_MS);
+    const timer = setInterval(() => {
+      if (!set.over && spentOnSet(set) >= set.maxUsd) set.over = true;
+      if (set.over || readStop() || Date.now() - from > SESSION_MAX_MS) { clearInterval(timer); end(); }
+    }, set.lookMs || STOP_LOOK_MS);
     child.on('error', () => { clearInterval(timer); resolve(127); });
     child.on('exit', (c) => { clearInterval(timer); resolve(c ?? 1); });
     if (cmd.stdin) { child.stdin.on('error', () => {}); child.stdin.end(cmd.stdin); }
   });
   fs.closeSync(out);
-  const log = fs.readFileSync(logFile, 'utf8');
-  const said = tokensFrom(log);
-  return { code, usage: said?.tokensIn || said?.tokensOut ? said : streamUsage(log) };
+  v.pid = null;
+  return { code, usage: usageIn(fs.readFileSync(logFile, 'utf8')),
+    ...(set.over ? { why: `the set reached its limit of $${set.maxUsd}: every session was ended` } : {}) };
 }
 
 /** The usage in the studio's own record, as any session's is: budgets and the console count it. */
 function recordUsage(set, v, r) {
   const u = r.usage || {};
   const own = Number.isFinite(u.costUsd) ? u.costUsd : null;
-  const costUsd = own ?? (u.tokensIn || u.tokensOut ? estimateCost(u, { model: set.model, tool: set.tool, role: 'builder' }) : null);
+  const costUsd = usdOf(set, u);
   Object.assign(v, { tokens: (u.tokensIn || 0) + (u.tokensOut || 0), costUsd });
   emitEvent({ type: 'agent.session.end', agent: v.agent, model: set.model, status: r.code === 0 ? 'ok' : 'error', tokensIn: u.tokensIn || 0,
     tokensOut: u.tokensOut || 0, msg: `${v.agent} ended (exit ${r.code})`,
@@ -102,7 +140,8 @@ function measure(set, v) {
   return rows.length > 0;
 }
 
-/** The rules: played again, recorded, and judged. A take whose rules are broken stays, marked red. */
+/** The rules: played again, recorded, and judged. A take whose rules are broken stays, marked red. The recording is not a verdict:
+ *  which games a take changed is said beside it (runTakes, from the two commits), whoever recorded them. */
 async function gates(set, v) {
   const { writeMissingMetas } = await import('./unity-meta.mjs');
   writeMissingMetas(path.join(v.dir, set.project));
@@ -129,7 +168,7 @@ async function shoot(set, v) {
 export async function runTakes(set, { save, deps = {} }) {
   const doing = { session, gates, shoot, ...deps };
   await Promise.all(set.takes.map(async (v) => {
-    const r = await doing.session(set, v);
+    const r = await doing.session(set, v, { save });
     recordUsage(set, v, r);
     commit(v.dir, `Take ${v.key} of ${set.id}`);
     const has = measure(set, v);
@@ -139,8 +178,10 @@ export async function runTakes(set, { save, deps = {} }) {
   }));
   for (const v of set.takes.filter((x) => x.status === 'made')) {
     v.gates = await doing.gates(set, v);
-    commit(v.dir, `Take ${v.key} of ${set.id}: the recorded games and .meta files`);
+    commit(v.dir, `Take ${v.key} of ${set.id}: the recorded games and .meta files\n\nGolden-Reason: take ${v.key} of ${set.id}, `
+      + `for a person to pick: ${cut(set.prompt, 120)}`);
     measure(set, v);
+    v.rulesChanged = goldenEdits({ dir: v.dir, project: set.project, base: set.base, head: v.commit });
     const s = await doing.shoot(set, v);
     v.shots = s.dir && fs.existsSync(s.dir) ? fs.readdirSync(s.dir).filter((f) => f.endsWith('.png')).sort() : [];
     if (!s.ok) v.shotsWhy = cut(s.why, 300);

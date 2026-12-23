@@ -16,7 +16,7 @@ const REPO = path.join(T, 'engine', 'moth');
 process.env.AGENT_EVENTS_FILE = path.join(T, '.studio', 'events.jsonl');
 for (const k of ['STUDIO_ROLE', 'STUDIO_LOCK_OWNER']) delete process.env[k];
 const { cleanEnv, onPath } = await import('../harness/helpers.mjs');
-const { allSets, DIRECTIONS, dropTakes, pickTake, readSet, setText, startTakes } = await import('../harness/takes.mjs');
+const { allSets, DIRECTIONS, dropTakes, landPicked, pickTake, readSet, setText, startTakes } = await import('../harness/takes.mjs');
 const { promptFor, runTakes } = await import('../harness/takes-run.mjs');
 const { runUnityCapture } = await import('../harness/unity-capture.mjs');
 const { TUNING } = await import('../harness/sim-gates.mjs');
@@ -108,6 +108,8 @@ async function aSet() {
     ok('the rules were played for each: the take that changed a price has its games recorded again', a.gates.ok && b.gates.ok
       && git('diff', '--name-only', 'main', a.branch).split('\n').includes('golden.json')
       && !git('diff', '--name-only', 'main', b.branch).split('\n').includes('golden.json'), [a.gates, b.gates]);
+    ok('a take that changed the rules says which recorded games it changed, and one that did not says nothing', a.rulesChanged.length >= 1
+      && a.rulesChanged.every((x) => /^golden\.json seed \d+: /.test(x)) && !b.rulesChanged.length && /recorded games CHANGED/.test(setText(set)), a.rulesChanged);
   } else console.log('NOTE no .NET SDK here: the rules were not played for the takes');
   const spent = fs.readFileSync(process.env.AGENT_EVENTS_FILE, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     .filter((e) => e.type === 'agent.session.end');
@@ -126,8 +128,8 @@ function picking() {
   ok('an empty take cannot win', /nothing in it/.test(pick('c', 'Hatch').why));
   ok('nothing was cleaned by a refused pick', branches().length === 4);
   const r = pick('a', 'Hatch');
-  ok('one word picks: the winner goes to land, the others are gone, folders and branches', r.ok && launched.at(-1).join() === '--land,TK-1'
-    && branches().join() === 'main,take/tk-1/a' && git('worktree', 'list').split('\n').length === 1 && !r.left.length, [r, branches()]);
+  ok('one word picks: the winner goes to land, and nothing is cleaned before it has landed', r.ok && launched.at(-1).join() === '--land,TK-1'
+    && branches().length === 4 && git('worktree', 'list').split('\n').length === 4, [r, branches()]);
   const set = readSet(T, 'TK-1');
   ok('the losers\' last commits are still named', /^[0-9a-f]{40}$/.test(set.takes[1].commit) && set.pickedBy === 'Hatch'
     && set.status === 'landing');
@@ -140,8 +142,10 @@ function cutOff() {
   const landing = readSet(T, 'TK-1');
   save({ ...landing, pid: gone, identity: { start: 1000 } });
   ok('a land that was cut off is red, and says how to go on', readSet(T, 'TK-1').status === 'red' && /pick the same take again/.test(readSet(T, 'TK-1').landWhy));
-  ok('the same take can be picked again, another cannot', !pickTake('TK-1', 'b', { by: 'Hatch', root: T, env: {}, deps }).ok
-    && pickTake('TK-1', 'a', { by: 'Hatch', root: T, env: {}, deps }).ok && branches().includes('take/tk-1/a') && readSet(T, 'TK-1').status === 'landing');
+  ok('after a red land another take can be picked: it is still there', pickTake('TK-1', 'b', { by: 'Hatch', root: T, env: {}, deps }).ok
+    && readSet(T, 'TK-1').picked === 'b' && branches().includes('take/tk-1/b'));
+  save({ ...landing, pid: gone, identity: { start: 1000 } });
+  ok('and so can the same one', pickTake('TK-1', 'a', { by: 'Hatch', root: T, env: {}, deps }).ok && readSet(T, 'TK-1').status === 'landing');
   save({ ...landing, askedAt: new Date(Date.now() - 600000).toISOString(), pid: null });
   ok('so is one whose process never came up', readSet(T, 'TK-1').status === 'red');
   save({ ...landing, status: 'running', pid: gone, identity: { start: 1000 }, takes: landing.takes.map((v, i) => ({ ...v, status: i ? 'working' : 'made' })) });
@@ -165,6 +169,40 @@ async function atWork() {
   ok('dropping a set at work ends its sessions too', d.ok && !pidAlive(child) && !pidAlive(boss.pid), [d, child, boss.pid]);
 }
 
+/** kill -9 on the process that runs a set: its session goes on, paid for and unseen, until somebody reads the set. */
+async function orphans() {
+  const r = start({ count: 2 });
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
+  child.unref();
+  await new Promise((x) => setTimeout(x, 300));
+  const gone = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+  fs.writeFileSync(path.join(r.set.home, 'a.log'), `${JSON.stringify({ type: 'assistant', message: { id: 'm1', usage: { input_tokens: 70000, output_tokens: 900 } } })}\n`);
+  save({ ...r.set, pid: gone, identity: { start: 1000 }, takes: r.set.takes.map((v) => (v.key === 'a' ? { ...v, pid: child.pid, identity: spawnedIdentity(child.pid) } : v)) });
+  const set = readSet(T, r.set.id);
+  for (let i = 0; i < 50 && pidAlive(child.pid); i++) await new Promise((x) => setTimeout(x, 100));
+  ok('a session whose runner was killed is ended when the set is read, and what it used is counted', !pidAlive(child.pid) && set.status === 'failed'
+    && set.takes[0].tokens === 70900, set);
+  const again = fs.readFileSync(path.join(set.home, 'take.json'), 'utf8');
+  readSet(T, r.set.id);
+  ok('reading it again changes nothing', fs.readFileSync(path.join(set.home, 'take.json'), 'utf8') === again);
+  dropTakes(r.set.id, { by: 'Hatch', root: T, env: {} });
+}
+
+/** The set that lands is cleaned after the land, by the land. */
+async function landed() {
+  const r = start({ count: 2 });
+  await runTakes(r.set, { save, deps: { shoot, gates: async () => ({ ok: true, why: [] }), session: async (_s, v) => {
+    fs.writeFileSync(path.join(v.dir, `${v.key}.txt`), v.key); return { code: 0 }; } } });
+  pickTake(r.set.id, 'b', { by: 'Hatch', root: T, env: {}, deps });
+  const set = readSet(T, r.set.id);
+  const red = await landPicked(set, { land: () => ({ code: 1, why: 'edit: red' }) });
+  ok('a red land keeps every take', red === 1 && readSet(T, set.id).status === 'red' && branches().filter((b) => b.includes(set.id.toLowerCase())).length === 2);
+  pickTake(set.id, 'a', { by: 'Hatch', root: T, env: {}, deps });
+  const green = await landPicked(readSet(T, set.id), { land: ({ branches: [b] }) => { git('merge', '-q', '--no-edit', b); return { code: 0 }; } });
+  ok('the second choice lands, and only then are both gone', green === 0 && readSet(T, set.id).status === 'landed' && readSet(T, set.id).picked === 'a'
+    && !branches().some((b) => b.includes(set.id.toLowerCase())) && fs.existsSync(path.join(REPO, 'a.txt')), branches());
+}
+
 /** A real session of the set's own code, with a program on the path in place of the model: STOP ends it. */
 async function realSession() {
   const bin = path.join(T, 'bin');
@@ -185,15 +223,25 @@ process.stdin.on('end', () => { require('fs').writeFileSync('Assets/Game/Made.cs
     const [a] = readSet(T, r.set.id).takes;
     ok('the real launcher runs a session in the take\'s own folder and reads what it cost', a.status === 'made' && a.changed.files >= 1 && a.costUsd === 0.5, a);
     dropTakes(r.set.id, { by: 'Hatch', root: T, env: {} });
+    fs.writeFileSync(script, `if (process.argv.includes('--help')) { console.log(''); process.exit(0); }
+process.stdin.resume(); let n = 0; setInterval(() => console.log(JSON.stringify({ type: 'assistant', message: { id: 'm' + n++, usage: { input_tokens: 200000, output_tokens: 20000 } } })), 100);`);
+    const dear = start({ count: 2, maxUsd: 2 });
+    Object.assign(dear.set, { lookMs: 200 });
+    const from = Date.now();
+    await runTakes(dear.set, { save, deps: { shoot, gates: async () => ({ ok: true, why: [] }) } });
+    ok('sessions that reach the set\'s limit are all ended, and it says so', Date.now() - from < 45000 && dear.set.takes.every((v) => /limit of \$2/.test(v.why || '')
+      && v.pid === null), dear.set.takes);
+    dropTakes(dear.set.id, { by: 'Hatch', root: T, env: {} });
+    ok('a limit that is no amount is refused', !start({ maxUsd: '0' }).ok && !start({ maxUsd: 'x' }).ok);
   } finally { process.env[name] = was; }
 }
 
 function dropping() {
   const r = start({ count: 2 });
   ok('the next set has the next number', r.set.id === 'TK-2' && allSets(T).map((s) => s.id).join() === 'TK-2,TK-1');
-  ok('an agent cannot drop it', !dropTakes('TK-2', { by: 'claude-a', root: T, env: {} }).ok && branches().length === 4);
+  ok('an agent cannot drop it', !dropTakes('TK-2', { by: 'claude-a', root: T, env: {} }).ok && branches().length === 6);
   const d = dropTakes('TK-2', { by: 'Hatch', root: T, env: {} });
-  ok('dropped: nothing of it is left but its record', d.ok && branches().join() === 'main,take/tk-1/a' && readSet(T, 'TK-2')
+  ok('dropped: nothing of it is left but its record', d.ok && !branches().some((b) => b.startsWith('take/tk-2')) && readSet(T, 'TK-2')
     .status === 'dropped', d);
   ok('an id that is a path finds nothing', readSet(T, '../TK-1') === null);
 }
@@ -209,7 +257,7 @@ function seeded() {
   ok('the player is told the seed', args?.[args.indexOf('-studioSeed') + 1] === '7', args || 'it was not started');
 }
 
-try { studio(); refusals(); await aSet(); picking(); cutOff(); dropping(); await atWork(); await realSession(); seeded(); } catch (e) { ok('the suite ran to its end', false, e.stack); }
+try { studio(); refusals(); await aSet(); picking(); cutOff(); dropping(); await atWork(); await orphans(); await landed(); await realSession(); seeded(); } catch (e) { ok('the suite ran to its end', false, e.stack); }
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`TAKES verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

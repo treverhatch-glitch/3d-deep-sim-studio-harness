@@ -19,7 +19,7 @@ import { visionFixIds, visionFirst } from './vision-fix.mjs';
 import * as engineTracks from './engine-tracks.mjs';
 import { tracksOfTasks, decideTracks, missingTracks } from './gate-tracks.mjs';
 import { mainRoot, mainBranch, linkDir, nodeModuleDirs, ignoreLanes, landFastForward, forgetLanded, rememberTaskBranch, LANES_DIR } from './worktree.mjs';
-import { withLandLock, judgeVerifyReuse, matchAny, withGateSlot, selectGates, forceFullRun, ALWAYS_SHARED } from './merge-lane.mjs';
+import { takeLock } from './holder-lock.mjs'; import { withLandLock, judgeVerifyReuse, matchAny, withGateSlot, selectGates, forceFullRun, ALWAYS_SHARED } from './merge-lane.mjs';
 import { studioCheckReaders } from './check-reads.mjs';
 import { recordTrust } from './gate-trust.mjs';
 import { beginTrainLife, reapDeadTrains } from './train-life.mjs';
@@ -229,31 +229,20 @@ function checkCancel(root, id) {
 // ---- one train at a time ------------------------------------------------------------------------
 
 /**
- * Hold .studio/locks/train.lock while fn runs. A lock held by a dead process, or older than 360 min,
- * is taken over. Busy past waitMs: { busy: holder } and fn doesn't run.
+ * Hold .studio/locks/train.lock while fn runs. A lock whose process is gone is taken over, one that lives never is
+ * (harness/holder-lock.mjs). Busy past waitMs: { busy: holder } and fn doesn't run.
  */
 export async function withTrainLock(root, info, fn, { waitMs = 0, poll = 2000, log = () => {} } = {}) {
-  const dir = path.join(root, '.studio', 'locks');
-  fs.mkdirSync(dir, { recursive: true });
-  const f = path.join(dir, 'train.lock');
-  const stale = 360 * 60000;
   const deadline = Date.now() + waitMs;
   let told = false;
   for (;;) {
-    try {
-      fs.writeFileSync(f, JSON.stringify({ pid: process.pid, at: Date.now(), ...info }), { flag: 'wx' });
-      break;
-    } catch (err) {
-      if (err.code !== 'EEXIST' && err.code !== 'EPERM' && err.code !== 'EBUSY' && err.code !== 'EACCES') throw err;
-      let h = null;
-      try { h = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { try { if (Date.now() - fs.statSync(f).mtimeMs > 5000) fs.rmSync(f, { force: true }); } catch {} }
-      if (h && ((h.pid && !alive(h.pid)) || Date.now() - h.at > stale)) { try { fs.rmSync(f, { force: true }); } catch {} continue; }
-      if (Date.now() >= deadline) return { busy: h || { why: 'unreadable lock' } };
-      if (!told && h) { log(`[train] another train is running (${h.id || '?'}, by ${h.by || '?'}, since ${new Date(h.at).toISOString().slice(11, 19)} UTC); waiting for it`); told = true; }
-      sleep(poll);
-    }
+    const lock = takeLock(path.join(root, '.studio', 'locks', 'train.lock'), info);
+    if (lock.ok) { try { return await fn(); } finally { lock.release(); } }
+    const h = lock.busy;
+    if (Date.now() >= deadline) return { busy: h };
+    if (!told) { log(`[train] another train is running (${h.id || '?'}, by ${h.by || '?'}${h.at ? `, since ${new Date(h.at).toISOString().slice(11, 19)} UTC` : ''}); waiting for it`); told = true; }
+    sleep(poll);
   }
-  try { return await fn(); } finally { try { fs.rmSync(f, { force: true }); } catch {} }
 }
 
 // ---- the scratch copy -----------------------------------------------------------------------------

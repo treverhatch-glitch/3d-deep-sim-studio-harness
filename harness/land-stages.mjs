@@ -11,7 +11,7 @@ import { unityStaticStage } from './unity-craft.mjs';
 import { csharpSyntax } from './pipelines/unity-validation/adapters/unity-csharp-syntax.mjs';
 import { build, dotnetBin, runSim, runUnityTests, simPurity, unityAllowEmpty } from './unity.mjs';
 import { git, onPath } from './helpers.mjs';
-import { goldenEdits, GOLDEN, skipsMore, takenAway } from './land-kept.mjs';
+import { goldenEdits, GOLDEN, rulesNotGreen, skipsMore, takenAway } from './land-kept.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
 import { writeMissingMetas } from './unity-meta.mjs';
 import { runValidatorBatchSync } from './unity-validator-batch.mjs';
@@ -40,7 +40,11 @@ function targetSim({ dir, base, head }) {
 
 function simStage(at) {
   const { dir, env } = at;
-  if (env.STUDIO_RULES_GREEN) return { skipped: true, why: 'the rules check of this tree is green' };
+  if (env.STUDIO_RULES_GREEN) {
+    const why = rulesNotGreen(at, env.STUDIO_RULES_GREEN);
+    if (!why) return { skipped: true, why: 'the rules check of this tree is green' };
+    at.log(`[land] STUDIO_RULES_GREEN is not honoured: ${why}; the rules run`);
+  }
   if (!onPath(dotnetBin())) return { skipped: true, why: 'no .NET SDK here: Edit Mode runs the sim\'s tests in the editor' };
   const r = runSim(dir, { log: () => {} });
   if (!r.ok) return { ok: false, total: r.total, why: some(r.problems || []) };

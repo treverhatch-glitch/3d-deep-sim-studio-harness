@@ -73,7 +73,10 @@ function take(set, v, shot, ui) {
     h('p', { class: 'soft' }, [v.changed && `${v.changed.files} files, +${v.changed.added} -${v.changed.removed}`, v.costUsd !== null
       ? usd(v.costUsd) : v.tokens ? `${many(v.tokens)} tokens` : '']
       .filter(Boolean).join(', ')), rules,
-    set.status === 'ready' && v.status === 'made'
+    v.rulesChanged.length ? h('details', {},
+      h('summary', { class: 'stop' }, `changes the rules: ${v.rulesChanged.length} recorded games end another way`),
+      v.rulesChanged.map((x) => h('p', { class: 'soft' }, x))) : null,
+    ['ready', 'red'].includes(set.status) && v.status === 'made'
       ? h('div', { class: 'row' }, h('button', { class: 'main', onclick: pick }, sure
         ? `Land take ${v.key.toUpperCase()}, drop the others` : 'Pick this take')) : null);
 }
