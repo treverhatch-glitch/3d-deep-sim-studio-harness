@@ -8,46 +8,58 @@ roadmap at 5209f233". Each number was counted on the commit it names; each check
 | 1A: merge blockers | merged | `b9fdf60f` (PR #124) | `ci` run 51250228663: 31 jobs passed, 0 failed (Linux Node 22 and 24, Windows). `unity-versions` run 51250228662: editors 6000.3, 6000.6, 6000.7 |
 | 1B: hardening | merged | `579e8ac8` (PR #125) | `ci` run 51270262614, second attempt: 28 jobs passed, 2 skipped, 0 failed. `unity-versions` run 51270262562. A built Linux player played three games to a win for 61 s, run 51247175189 |
 | 2: the diet | merged | `6ded851b` (PR #128) | `ci` run 51371445904: 12 jobs passed, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 13 minutes, Windows on 4 machines. `unity-versions` run 51371445833: editors 6000.3, 6000.6, 6000.7, and a new game built and played |
-| 3A | row 1 on the branch `wave-3a-kits` | not yet | |
-| 3B | not started | | |
+| 3A: from a sentence to a game (rows 1 to 5) | merged | `d0dd338e` (PR #129) | `ci` run 51398693472: 14 jobs passed and the release summary, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 15 minutes. `unity-versions` run 51398693470: three kits in three editors, three sentences made into games, built, played and filmed; 6 passed, 0 failed. **`main`'s own run 51402113648 was red**: the three Windows builds, which only `main` ran, refused a folder that is not committed. Mended in PR #130, and a pull request builds one now |
+| 3B (rows 6 to 13) | waits for the owner's look at the playable demo | | |
 
 ## Counts
 
-| | `main` after 1B (`579e8ac8`) | `main` after 2 (`6ded851b`) | goal |
-|---|---|---|---|
-| `harness/**/*.mjs` lines | 147,455 | 49,463 | 65,000 |
-| the same in bytes (lines were made longer, so both are given) | 9.67 M | 2.44 M | |
-| `harness/**/*.mjs` files | 722 | 274 | |
-| largest import cycle, modules | over 30 | 6 | 30 |
-| settings a person may set | 682 | 55 | ~65 |
-| npm commands | 154 | 24, and 19 old names for one release | 24 |
-| required and deep gates | 37 | 15 | |
-| pages in `docs/` | 98 | 26 | ~25 |
-| rules, roles and skills an agent reads, bytes | 97,343 | 24,403 | |
-| `qa/**/*.mjs` lines | 122,182 | 19,980 | |
+| | `main` after 1B (`579e8ac8`) | `main` after 2 (`6ded851b`) | `main` after 3A (`d0dd338e`) | goal |
+|---|---|---|---|---|
+| `harness/**/*.mjs` lines | 147,455 | 49,463 | 50,911 | 65,000 |
+| the same in bytes (lines were made longer, so both are given) | 9.67 M | 2.44 M | 2.51 M | |
+| `harness/**/*.mjs` files | 722 | 274 | 285 | |
+| largest import cycle, modules | over 30 | 6 | 6 | 30 |
+| settings a person may set | 682 | 55 | 55 | ~65 |
+| npm commands | 154 | 24, and 19 old names for one release | the same | 24 |
+| required and deep gates | 37 | 15 | 15 | |
+| pages in `docs/` | 98 | 26 | 26 | ~25 |
+| rules, roles and skills an agent reads, bytes | 97,343 | 24,403 | the same | |
+| `qa/**/*.mjs` lines | 122,182 | 19,980 | 22,232 | |
 
 ## What is proven, and how
 
-- Three real Unity editors open, compile and test the shipped template in CI (`unity-versions`).
-- A real Linux player built in CI is played by clicks and keys, with its frames looked at.
-- Ten recorded tasks behave as they did before wave 2, from added to landed or refused (`qa/verify-replay.mjs`, C# rules on .NET).
-- A studio made from nothing works by itself until its games are landed (`qa/verify-walk.mjs`), with stand-ins for the model and the editor.
-- Every required gate is red for a planted fault and green without it (`qa/verify-gates.mjs`), and the land refuses 66 cases (`qa/verify-land.mjs`).
+In real Unity editors and built Linux players, in CI:
 
-Everything about sessions, trains and money is proven on stand-ins: made-up repositories, a stand-in Unity, stand-in model programs.
+- Each of the three kits opens, compiles and passes its tests in 6000.3, 6000.6 or 6000.7 (`unity-versions`) and in 6000.3 (`ci`).
+- Three sentences become three directed games of three kinds. Each is built, played with real keys and buttons, saved, loaded, and won by its policy.
+- A changed rule is a new ten-second clip of a built player 10 to 13 seconds later, without the editor, on a machine with no graphics card
+  (`scripts/clip-smoke.mjs`). The same rules and seed twice give the same game.
+- The harness's readers understand what a real editor writes: a pass, a red test, a file that does not compile, a quarantine.
+
+With C# rules on .NET, and no editor:
+
+- A sentence, a yes, and a directed game that its policy wins on nine seeds, through the console's own buttons (`qa/verify-direction.mjs`).
+- Each of the benchmark's twenty tasks is refused untouched and accepted with the solution kept beside it (`node scripts/bench.mjs check`).
+- Ten recorded tasks behave as they did before wave 2, from added to landed or refused (`qa/verify-replay.mjs`). Two answers name other
+  files since 3A, because the demo they play on moved to `qa/fixtures/kits/ledger`.
+
+On stand-ins only: sessions, trains and money (made-up repositories, a stand-in Unity, scripts for models); the land with an open editor;
+takes filmed as a set; every paid generator.
 
 ## What is not proven or not done
 
-- `main`'s own `ci` run after 1B (51306358933) is red in its summary: the old Windows self-test, shard 2, ran into its 90-minute limit.
-  Wave 2 took those self-tests out.
-- No real model session has worked in the smaller harness yet.
-- No paid Meshy or ElevenLabs call was made. `retextureMeshy()` has no command yet.
-- The purity check of the C# rules reads text (N20). It needs a Roslyn analyzer.
-- "Keep" in the Director Console still holds the server while it works.
-- The open editor (`npm run engine -- editor check`) has met a stand-in only.
-- No run on a real Windows workstation with a GPU: the owner's PC was building a game, so nothing ran there.
-- The template game is plain to look at. Wave 3A starts there.
+- **No model has run the benchmark**, so nothing about AGENTS.md, the lite rules or the other knobs is measured. It spends money: a person starts it
+  with `--max-usd`. No real model session has worked in the smaller harness either.
+- **The sentence is not understood, only searched for words.** "Only my drone can shoot" gives an arena at night, and no drone. Characters and props are the
+  kit's own; entity sheets and made assets are rows 6 to 8.
+- No paid Meshy, ElevenLabs or Vertex call was made. `retextureMeshy()` has no command.
+- The open editor (`engines.unity.landWarm`, and `npm run engine -- editor check`) has met a stand-in only, and is off by default.
+- The purity check of the C# rules reads text (N20). It needs a Roslyn analyzer (row 12).
+- No run on a real Windows workstation with a GPU: the owner's PC was building a game, so nothing ran there. Sound was never listened to by a person.
+- `main`'s own `ci` run after 1B (51306358933) stays red: the old Windows self-test ran into its limit. Wave 2 took those self-tests out.
+- Two leftover probe branches cannot be deleted from here: `unity-probe/a`, `unity-probe/w1b`.
 
 ## Next
 
-Wave 3A, row 1: three genre kits with `harness/error-memory.mjs` behind them; then rows 2 to 5; then stop for a playable demo.
+The owner plays the three kits (Windows builds: artifacts of the `ci` run on `main`, job `engine-unity-build`). Then wave 3B from row 6: entity sheets,
+image to mesh, audio events.
