@@ -90,26 +90,16 @@ export function aliasNote(role, set) {
   return `role.alias_used: \`${role}\` is deprecated; this session runs as ${set.canonical}${packs}`;
 }
 
-/**
- * At a session start: the role.alias_used note (stderr and one event) and one prompt_arms spool row with the arm and
- * the character counts (role files, the task's brief file, the task text). deps: { emit, spool, warn }. Never throws.
- */
-export function recordRoleStart({ root, role, agent = null, task = null, title = '', type = '', ctx = null, deps = {} } = {}) {
+/** At a session start: the role.alias_used note (stderr and one event). deps: { emit, warn }. Never throws. */
+export function recordRoleStart({ root, role, agent = null, task = null, type = '', ctx = null, deps = {} } = {}) {
   try {
     const c0 = ctx || taskContext(task, type);
     const set = roleFilesFor({ root, role, task: { id: task, type: c0.type || type }, ...c0 });
-    const brief = task && /^[\w.-]+$/.test(String(task)) ? readText(root, path.posix.join('.studio', 'briefs', `${task}.md`)) : '';
-    const c = controllableChars({ role: roleText(root, set.reads), brief, task: title || '' });
     const note = aliasNote(role, set);
-    if (note) {
-      (deps.warn || ((m) => process.stderr.write(`${m}\n`)))(`[role] ${note}`);
-      const meta = { legacy: role, role: set.canonical, packs: set.packs };
-      const ev = { type: 'role.alias_used', agent: agent || 'launcher', task: task || undefined, msg: note, meta };
-      try { deps.emit?.(ev); } catch { /* a note only */ }
-    }
-    const row = { agent, task, role: String(role || ''), canonical: set.canonical, packs: set.packs.join(',') || null, arm: set.arm,
-      chars_role: c.role, chars_brief: brief ? c.brief : null, chars_task: title ? c.task : null };
-    try { deps.spool?.(root, 'prompt_arms', row); } catch { /* the logbook is a record, never a blocker */ }
-    return { ...row, note };
+    if (!note) return null;
+    (deps.warn || ((m) => process.stderr.write(`${m}\n`)))(`[role] ${note}`);
+    const meta = { legacy: role, role: set.canonical, packs: set.packs };
+    deps.emit?.({ type: 'role.alias_used', agent: agent || 'launcher', task: task || undefined, msg: note, meta });
+    return note;
   } catch { return null; }
 }

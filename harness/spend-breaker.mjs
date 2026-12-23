@@ -1,10 +1,10 @@
 /**
  * harness/spend-breaker.mjs — the overnight spend circuit breaker (W4.b, no model call). Before a model dispatch the start
- * gate asks it: rolling 1-hour and 24-hour spend (dollars, and tokens for tools that report no cost) from the stats
- * logbook and spend-budget.mjs's own records, against studio/game.json "budget": { hourlyUsdCap, dailyUsdCap,
+ * gate asks it: rolling 1-hour and 24-hour spend (dollars, and tokens for tools that report no cost) from
+ * spend-budget.mjs's own records, against studio/game.json "budget": { hourlyUsdCap, dailyUsdCap,
  * hourlyTokenCap, dailyTokenCap, softCapRatio: 0.8, criticalRoles: [] } ("budget.breaker": false turns it off; a cap of
  * 0 or none leaves that window uncapped). Under the soft cap: normal. Soft cap to 99%: a routine start moves to the policy's
- * cheapest tier, or with data-driven routing on to the cheapest qualified model (model-score.mjs). At 100%: new non-critical
+ * cheapest tier. At 100%: new non-critical
  * starts pause, one `budget_breaker` alert per breach (.studio/spend-breaker.json), until the window clears. Caps with no cost
  * row: normal, MISSING TELEMETRY, one warning a day. Critical: P0, a fix the train filed, or a listed role; a start by
  * hand is never paused (it is told the state).
@@ -14,13 +14,12 @@ import { emitEvent, readRecentEvents, REPO_ROOT } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { spendTotal } from './spend-budget.mjs';
-import { statsStateDir } from './stats/store.mjs';
-import { openStatsReader } from './stats/read-sync.mjs';
-import { MISSING, bucketKey, pickModel, readModelScores } from './model-score.mjs';
 import { routingPolicy } from './routing.mjs';
 import { readPolicy } from './policy-rules.mjs';
 import { configuredPacingMode, logAdvisoryPass, provenanceOf } from './pacing-mode.mjs';
 
+/** What it says when no session in reach has a cost: never read as zero. */
+export const MISSING = 'MISSING TELEMETRY';
 export const SOFT_CAP_RATIO = 0.8;
 export const ALERT = 'budget_breaker';
 const HOUR = 3600000;
@@ -87,43 +86,26 @@ export function evalSpendBreaker({ spend1hUsd = null, spend24hUsd = null, tokens
   return { action: 'normal', reason: `ok: ${what} (${pct(ratio)})${gap}`, ...none };
 }
 
-/** Logbook sums in [now - w, now] by each session's end: { usd, tokens, costRows, tokenRows, missing, entries }. */
-function logbookWindow(rows, now, w) {
-  const out = { usd: 0, tokens: 0, costRows: 0, tokenRows: 0, missing: 0, entries: [] };
-  for (const r of rows) {
-    const t = ms(r.ended_at || r.ts);
-    if (!(t > now - w && t <= now)) continue;
-    const hasCost = r.cost_usd !== null && r.cost_usd !== undefined;
-    if (hasCost) { out.usd += Number(r.cost_usd) || 0; out.costRows += 1; } else if (r.ended_at) out.missing += 1;
-    if (r.total_tokens !== null && r.total_tokens !== undefined) { out.tokens += Number(r.total_tokens) || 0; out.tokenRows += 1; }
-    if (hasCost || r.total_tokens) out.entries.push({ ts: t, usd: Number(r.cost_usd) || 0, tokens: Number(r.total_tokens) || 0 });
-  }
-  out.usd = Math.round(out.usd * 10000) / 10000;
-  return out;
-}
-
 /**
- * Rolling 1-hour and 24-hour spend: { h1, h24, entries } with each window { usd, tokens, costRows, missing, source }.
- * Two exact sums of the same sessions: the logbook's sessions.cost_usd, and spend-budget.mjs's records (session ends not
- * yet in the logbook, Vertex's live usage log); the larger one stands. usd is null when nothing in reach has a cost.
+ * Rolling 1-hour and 24-hour spend, from spend-budget.mjs's records (session ends, Vertex's live usage log): { h1, h24, entries }
+ * with each window { usd, tokens, costRows, missing, entries }. usd is null when no session in reach has a cost.
  */
-export function spendWindows(store, { now = Date.now(), events = null, usage = null } = {}) {
-  let rows = [];
-  try { rows = store ? store.rows('sessions', { since: new Date(now - 3 * WIN['24h']).toISOString() }) : []; } catch { rows = []; }
+export function spendWindows({ now = Date.now(), events = null, usage = null } = {}) {
   const evs = events || readRecentEvents(20000);
-  const out = {};
-  for (const [name, w] of Object.entries(WIN)) {
-    const log = logbookWindow(rows, now, w);
+  const windowOf = (w) => {
     const rec = spendTotal({ since: now - w + 1, until: now, events: evs, usage });
-    const useRec = rec.entries.length > 0 && rec.usd > log.usd;
-    const costRows = useRec ? rec.entries.length : log.costRows;
-    out[name] = { usd: costRows ? (useRec ? rec.usd : log.usd) : null, tokens: Math.max(log.tokens, rec.tokens),
-      tokenRows: log.tokenRows + rec.entries.length, costRows, missing: log.missing, source: useRec ? 'spend records' : 'logbook',
-      entries: useRec ? rec.entries : log.entries };
-  }
+    // A tool that reports no cost still reports tokens: its sessions count for the token caps and make the dollars unknown.
+    const bare = evs.filter((e) => e.type === 'agent.session.end' && ms(e.ts) > now - w && ms(e.ts) <= now
+      && !Number.isFinite(Number(e.meta?.costUsd ?? NaN)))
+      .map((e) => ({ ts: ms(e.ts), usd: 0, tokens: (Number(e.tokensIn) || 0) + (Number(e.tokensOut) || 0) }));
+    return { usd: rec.entries.length ? rec.usd : null, tokens: rec.tokens + bare.reduce((n, e) => n + e.tokens, 0),
+      tokenRows: rec.entries.length + bare.filter((e) => e.tokens).length, costRows: rec.entries.length, missing: bare.length,
+      entries: [...rec.entries, ...bare] };
+  };
+  const [h1, h24] = [windowOf(WIN['1h']), windowOf(WIN['24h'])];
   // An hour with no session at all is $0 when the day has cost telemetry; an hour of cost-less sessions stays unknown.
-  if (out['1h'].usd === null && !out['1h'].missing && out['24h'].usd !== null) out['1h'].usd = 0;
-  return { h1: out['1h'], h24: out['24h'], entries: out['24h'].entries };
+  if (h1.usd === null && !h1.missing && h24.usd !== null) h1.usd = 0;
+  return { h1, h24, entries: h24.entries };
 }
 
 /** Is this start critical? task: { id, priority, role, addedBy, meta } (or an id: its task.added event decides). */
@@ -140,7 +122,7 @@ export function isCritical(task, { cfg = breakerConfig({}), role = '', events = 
   return Boolean(r && cfg.criticalRoles.includes(r));
 }
 
-const stateFile = (root) => path.join(statsStateDir(root), 'spend-breaker.json');
+const stateFile = (root) => path.join(root, '.studio', 'spend-breaker.json');
 
 /**
  * Applies a verdict to the breach state: one alert when a breach opens, a resume note when it clears, one missing-
@@ -173,36 +155,22 @@ export function recordBreaker(state, verdict, { now = Date.now(), emit = emitEve
   return { state: s, emitted };
 }
 
-/**
- * The model a routine start moves to under the soft cap. rp: the policy's routing block (routing.mjs routingPolicy). With
- * rp.dataDriven the cheapest qualified model, else the policy's cheapest tier; without it the cheapest tier, scores unused.
- */
-export function cheapestQualified(task, { scores, rp }) {
-  const cheap = rp?.tiers?.cheap || null;
-  if (!rp?.dataDriven) {
-    const how = cheap ? "the policy's cheapest tier" : 'the policy names no cheap tier, so it keeps its route';
-    return { model: cheap, why: `data-driven routing is off: ${how}` };
-  }
-  const t = task && typeof task === 'object' ? task : {};
-  const p = pickModel({ bucket: bucketKey(t.task_tier || t.tier, t.engine || scores?.engine), scores, policy: rp, routine: true });
-  if (p.model) return { model: p.model, why: p.reason };
-  return cheap ? { model: cheap, why: `${p.reason}; the policy's cheapest tier` } : { model: null, why: p.reason };
+/** The model a routine start moves to under the soft cap: the policy's cheapest tier (routing.mjs routingPolicy). */
+export function cheapestTier(rp) {
+  const model = rp?.tiers?.cheap || null;
+  return { model, why: model ? "the policy's cheapest tier" : 'the policy names no cheap tier, so it keeps its route' };
 }
 
 /**
  * The start gate's question: { action, reason, deny, model, critical, alerted, resumeAt }. deny: a pause holds this
- * start; model: the soft cap's model for a routine start (null keeps the route). deps inject game, store, events, usage,
- * emit, notice, readState, writeState, scores, rp (tests); defaults read the studio at `root`.
+ * start; model: the soft cap's model for a routine start (null keeps the route). deps inject game, events, usage,
+ * emit, notice, readState, writeState, rp (tests); defaults read the studio at `root`.
  */
 export function breakerVerdict({ root = REPO_ROOT, task = null, role = '', byHand = false, now = Date.now(), deps = {} } = {}) {
   const cfg = breakerConfig(deps.game || readJson(path.join(root, 'studio', 'game.json'), {}) || {});
   if (!cfg.on || !cfg.capped) return { action: 'normal', reason: cfg.on ? 'no cap set' : 'off', deny: false, model: null };
-  const store = deps.store !== undefined ? deps.store : openStatsReader(root);
   const events = deps.events || null;
-  let w;
-  try { w = spendWindows(store, { now, events, usage: deps.usage || null }); } finally {
-    if (deps.store === undefined) try { store?.close(); } catch { /* read only */ }
-  }
+  const w = spendWindows({ now, events, usage: deps.usage || null });
   const read = deps.readState || (() => readJson(stateFile(root), {}) || {});
   const write = deps.writeState || ((s) => writeJson(stateFile(root), s));
   const before = read();
@@ -221,8 +189,6 @@ export function breakerVerdict({ root = REPO_ROOT, task = null, role = '', byHan
   if (v.action === 'pause') return { ...base, critical, deny: !critical };
   if (critical) return { ...base, critical };
   const rp = deps.rp || routingPolicy(readPolicy({ root }));
-  const scores = !rp.dataDriven ? null : deps.scores !== undefined ? deps.scores
-    : readModelScores(root, { now, events: events || readRecentEvents(20000) });
-  const pick = cheapestQualified(task, { scores, rp });
+  const pick = cheapestTier(rp);
   return { ...base, critical, model: pick.model, modelWhy: pick.why };
 }

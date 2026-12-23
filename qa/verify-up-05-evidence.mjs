@@ -313,24 +313,11 @@ await check('off', 'at 0 words, and in the other arm, the brief is the same byte
   settings({ evidenceWords: 900, evidenceShare: 1 });
   return [section(on).length > 500 && without(on) === off && other === off && !off.includes('Evidence'), { on: on.length, off: off.length, cut: without(on).length }];
 });
-await check('arm', 'the arm is the same for the same id, about the set share, and task start writes one prompt_arms row for it', () => {
-  const conf = briefEvidence({});
+await check('share', 'every task gets the section unless brief.evidenceShare says fewer, and then the same ones each time', () => {
   const ids = Array.from({ length: 2000 }, (_, i) => `T-${i + 1}`);
-  const share = ids.filter((t) => evidenceArm(t, conf) === 'evidence').length / ids.length;
-  const file = path.join(S, '.studio', 'stats', 'spool-prompt_arms.jsonl');
-  const rows = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.packs === 'evidence') : []);
-  const n = rows().length;
-  settings({ evidenceWords: 0 });
-  brief('T-4');
-  const none = rows().length - n;
-  settings({ evidenceWords: 900, evidenceShare: 1 });
-  const r = cli('harness/task.mjs', 'start', 'T-4', '--agent', 'b-1');
-  const last = rows().slice(n);
-  const md = fs.readFileSync(path.join(S, '.studio', 'briefs', 'T-4.md'), 'utf8');
-  const same = ids.every((t) => evidenceArm(t, conf) === evidenceArm(t, conf));
-  return [share > 0.45 && share < 0.55 && same && none === 0 && last.length === 1 && last[0].task === 'T-4' && last[0].arm === 'evidence' && last[0].role === 'builder'
-    && last[0].chars_brief === md.length && section(md).includes(`Function ShopDesk.SellItem, whole: ${DESK} lines 8-14, read at commit ${SHA}:\n|     public bool SellItem(int price)`) && evidenceArm('T-4', { words: 0, share: 1 }) === null,
-  { share, none, last, out: `${r.stdout}${r.stderr}`.slice(-600) }];
+  const half = ids.filter((t) => evidenceArm(t, { words: 900, share: 0.5 }) === 'evidence');
+  return [ids.every((t) => evidenceArm(t, briefEvidence({})) === 'evidence') && half.length > 900 && half.length < 1100
+    && half.every((t) => evidenceArm(t, { words: 900, share: 0.5 }) === 'evidence') && evidenceArm('T-4', { words: 0, share: 1 }) === null, half.length];
 });
 await check('names', 'a task\'s words give code names, not file names or plain words', () => {
   const g = namesIn('Fix `Tick` and SellItem in ShopDesk.cs when spawn_cost or Update() of the shop breaks');
@@ -338,7 +325,7 @@ await check('names', 'a task\'s words give code names, not file names or plain w
 });
 await check('settings', 'brief.* has defaults, and a value out of range is a problem and reads as the default', () => {
   const bad = [{ evidenceWords: 20 }, { evidenceWords: '900' }, { evidenceShare: 2 }, { words: 1 }];
-  return [J(briefEvidence({})) === J({ words: 900, share: 0.5 }) && J(briefEvidence({ brief: { evidenceWords: 0, evidenceShare: 0 } })) === J({ words: 0, share: 0 })
+  return [J(briefEvidence({})) === J({ words: 900, share: 1 }) && J(briefEvidence({ brief: { evidenceWords: 0, evidenceShare: 0 } })) === J({ words: 0, share: 0 })
     && bad.every((b) => fragment.validate({ brief: b }).length === 1 && briefEvidence({ brief: b }).words === 900) && !fragment.validate({}).length
     && !fragment.validate({ brief: fragment.starterDefaults.brief }).length && fragment.validate({ brief: 3 }).length === 1, bad.map((b) => fragment.validate({ brief: b }))];
 });

@@ -16,7 +16,6 @@ import { buildsConfig, pruneBuilds } from './engine-clean.mjs';
 import { enginesConfig } from './engine-tracks.mjs';
 import { markBuild, outcomeOf } from './build-marks.mjs';
 import { playtestConfig, playtestFile, readLandBuilds } from './playtest.mjs';
-import { spool } from './stats/spool.mjs';
 
 export { markBuild } from './build-marks.mjs';
 const GB = 1024 ** 3;
@@ -67,7 +66,7 @@ function heldName(bc, want) {
   try { return fs.lstatSync(p).isDirectory() ? want : null; } catch { return null; }
 }
 
-/** One failed-first prune with a before/after figure and one stats row. Returns { removed, kept, freedGb }. */
+/** One failed-first prune with a before/after figure. Returns { removed, kept, freedGb }. */
 function pruneNow({ root, bc, keep, protect, trigger, log, dryRun }) {
   const before = freeDiskGb(root);
   const plan = pruneBuilds({ ...bc, keep, root, order: 'failed-first', protect, dryRun: true });
@@ -80,10 +79,6 @@ function pruneNow({ root, bc, keep, protect, trigger, log, dryRun }) {
     try { fs.rmSync(path.join(bc.dir, 'LATEST.txt'), { force: true }); } catch { /* a pointer */ }
   }
   const freedGb = Math.round((sizes.reduce((a, b) => a + b, 0) / GB) * 100) / 100;
-  if (!dryRun) {
-    const after = freeDiskGb(root);
-    spool(root, 'disk_janitor', { free_gb_before: before, free_gb_after: after, freed_gb: freedGb, removed_n: removed.length, trigger });
-  }
   return { removed, kept: res.kept || [], freedGb };
 }
 

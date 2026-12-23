@@ -72,9 +72,9 @@ function runRule(rule, rel, abs, root) {
 
 /**
  * Runs the matching rule on each file. Returns { ok, results, errors, file?, error? }: ok is false when any file failed
- * (file and error name the first); the other files still run. `logStats(kind, rec)` gets one record per changed file.
+ * (file and error name the first); the other files still run.
  */
-export function sanitizeAssets({ files = [], rules = [], root, logStats = null, deps = {}, note = () => {} } = {}) {
+export function sanitizeAssets({ files = [], rules = [], root, deps = {}, note = () => {} } = {}) {
   const results = [];
   const errors = [];
   const run = deps.runRule || runRule;
@@ -93,7 +93,6 @@ export function sanitizeAssets({ files = [], rules = [], root, logStats = null, 
       if (!r.changed) continue;
       staged(root, rel);
       results.push(r.rec);
-      try { logStats?.('asset_sanitize', r.rec); } catch { /* the log never blocks */ }
     } catch (e) { errors.push({ file: rel, error: String(e.message || e) }); }
   }
   return { ok: errors.length === 0, results, errors, ...(errors[0] || {}) };

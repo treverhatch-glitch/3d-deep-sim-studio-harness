@@ -31,7 +31,6 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-24 | classes over five minutes are queued for a split | rules.times.recorded | harness/shard-times.mjs#overLimit | P0_gap | selftest:c4-shards |
 | AS-25 | the post-land build and the after-land tour never overlap | train.post_land.start | harness/heavy-budget.mjs#GPU_CLAIM | P0_gap | selftest:c4-residue |
 | AS-26 | graphics are compressed right after import | asset.imported | templates/land-contract/README.md#asset-import | P0_gap | - |
-| AS-27 | the logbook takes in events and spools with no model call | stats.ingest | harness/stats/ingest.mjs#ingest | autonomous | selftest:w1-ingest |
 | AS-28 | an infrastructure red is retried once alone and never counts against a lane | train.red | harness/infra-red.mjs#classifyRed | autonomous | selftest:w5-infra |
 | AS-29 | build folders are tidied at every post-land verdict, failed ones first | train.post_land | harness/build-cleanup.mjs#afterVerdict | autonomous | selftest:w5-builds |
 | AS-30 | locks of dead processes are reclaimed before a train boards | train.start | harness/daemon-watchers.mjs#reclaimBeforeBoarding | autonomous | selftest:w5-watchers |
@@ -41,7 +40,6 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-34 | slot 2 is admitted on commit headroom and suspended below the floor | train.land.start | harness/machine-headroom.mjs#canAdmitSlot2 | autonomous | selftest:w6-slot2 |
 | AS-35 | a red one lane alone is tied to opens no overseer window | train.red | harness/culprit.mjs#instantCulprit | autonomous | selftest:w6-culprit |
 | AS-36 | batches are shaped by cost and no lane waits past the starvation cap | train.start | harness/batch-shape.mjs#shapeBatch | autonomous | selftest:w6-batching |
-| AS-37 | with the owner's opt-in (policy routing.dataDriven true), routine work goes to the cheapest model that holds the land floor | agent.start | harness/model-score.mjs#pickModel | autonomous | selftest:w4-routing |
 | AS-38 | spend past the hourly or daily cap pauses non-critical starts with one alert | agent.start | harness/spend-breaker.mjs#evalSpendBreaker | autonomous | selftest:w4-routing |
 | AS-39 | legacy role names resolve to five roles and their packs | agent.start | harness/role-packs.mjs#roleFor | autonomous | selftest:w2-roles |
 | AS-40 | the dispatcher closes proven no-ops and requeues a timed-out ask once | supervisor.pass | harness/dispatcher-authority.mjs#authorityPass | autonomous | selftest:w2-roles |
@@ -69,7 +67,6 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-62 | heavy one-off jobs run inside the program behind land runs | signal.media_job_queued | harness/job-queue.mjs#jobsTick | autonomous | selftest:qw-jobs |
 | AS-63 | the newest runnable build is always kept | train.post_land | harness/build-marks.mjs#newestRunnable | autonomous | selftest:qw-jobs |
 | AS-64 | a session's model follows the task's tier | signal.tier_model_picked | harness/task-tier.mjs#pickTieredModel | autonomous | selftest:qw-routing |
-| AS-65 | the daemon tick writes the stats logbook | signal.stats_tick_rows | harness/stats/tick.mjs#statsTick | autonomous | selftest:qw-wired-m6 |
 | AS-66 | a red rules part gets a verdict with its test names, also before a batch timeout | signal.rules_red_verdict | harness/rules-red-verdict.mjs#classifyRedRulesPart | autonomous | selftest:qw-wired-m6 |
 | AS-67 | a red from a cancelled run is never an infra red | signal.train_cancelled | harness/infra-red.mjs#partCategory | autonomous | selftest:qw-truth |
 | AS-68 | an automatic-start OFF does not outlive its reason | signal.auto_start_expired | harness/auto-off-expiry.mjs#expireAutoOff | autonomous | selftest:qw-wired-m6 |

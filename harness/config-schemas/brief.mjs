@@ -3,7 +3,7 @@
  * (harness/focus-evidence.mjs). evidenceWords: the most words it may take, 0 for no section at all. evidenceShare: the
  * share of tasks that get it (0 to 1, by a hash of the task id) while its cost is measured against the tasks without it.
  */
-export const EVIDENCE_DEFAULTS = Object.freeze({ evidenceWords: 900, evidenceShare: 0.5 });
+export const EVIDENCE_DEFAULTS = Object.freeze({ evidenceWords: 900, evidenceShare: 1 });
 const LEAST = 150;
 const MOST = 5000;
 const good = {

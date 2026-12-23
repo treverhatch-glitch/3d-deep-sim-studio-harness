@@ -13,7 +13,7 @@ import { bisectPlan, tasksOf, laneRecordsOf } from './bisect-units.mjs';
 import { liveTwoPhase, ladderStep } from './post-land-ladder.mjs';
 import { holdTrains, revertLane } from './two-phase-revert.mjs';
 import { classifyRed, retryPlan, KIND_CAT } from './infra-red.mjs';
-import { spoolRed, infraRetryOn } from './infra-red-log.mjs';
+import { infraRetryOn } from './infra-red.mjs';
 import { afterVerdict } from './build-cleanup.mjs';
 import { noteTourBuild } from './pipelines/visual-qa/auto-shots.mjs'; import { preemptGate, preemptOutcome, redBuildAndTour, startTour, buildSaid, buildOutcome, stageTimes } from './post-land-schedule.mjs';
 import { bisectBudgetDecision } from './bisect-budget.mjs';
@@ -100,9 +100,6 @@ export async function runPost(a) {
       }
       cls = postRed(root, engine, r);
       if (!cls.infra) break;
-      const tests = r.failures || [];
-      spoolRed(root, { train_id: id, task: label, stage: 'post-land', tests_n: tests.length, first_test: tests[0] || '',
-        fail_category: cls.cat, why: cls.why });
       const plan = retryPlan({ cat: cls.cat, retried: n > 0, enabled: a.infraRetry !== false });
       if (!plan.retry || headOf(repo, target) !== tip) break;
       log(`post-land run of ${label}: an infrastructure red (${cls.cat}: ${firstLine(cls.why).slice(0, 160)}): it runs once more, alone`);

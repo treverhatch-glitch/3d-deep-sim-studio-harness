@@ -29,7 +29,6 @@ export async function selftest({ dir, report, tmpRoot }) {
     play: (ut.match(/playVia\(s\.folder \|\| repo, \(playSelection\) => playSelection\(\{ changed: (changedPaths|batchPaths)/g) || []).length === 2,
     bench: ut.includes('quarantineTargetRed(') && ut.includes('preLandStep('),
     hintsOf: /costHints\(px, play, built\)/.test(text('train-extra.mjs')),
-    tuning: /stage-tuning\.mjs'\)\)\.tuningTick\(\{ now \}\)/.test(text('supervisor-extra.mjs')),
     contract: /row\('run\.playTier'/.test(text('land-contract.mjs')),
   };
   report('W6W-1: unity-train.mjs, train-extra.mjs, supervisor-extra.mjs and land-contract.mjs make every W6 call',

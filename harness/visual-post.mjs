@@ -92,8 +92,6 @@ async function doBless({ root, cfg, item, commit, deps }) {
   const emit = deps.emit || (await import('./event.mjs')).emitEvent;
   const ev = { type: 'visual.golden.blessed', agent: 'visual-post', task: item.lane, status: 'ok', msg: text, meta };
   try { emit(ev); } catch { /* the row stands */ }
-  const spool = deps.spool || (await import('./stats/spool.mjs')).spool;
-  spool(root, 'annotations', { target_kind: 'lane', target_id: item.lane, tag: 'auto_bless', text: text.slice(0, 300), by: 'visual-post' });
   unstage(root, item);
   return { ...meta, dir: b.dir };
 }

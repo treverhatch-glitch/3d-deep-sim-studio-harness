@@ -1,8 +1,7 @@
 /**
- * harness/truth-qw.mjs — the small calls the supervisor, the rules check and the stats records make into the spend and
+ * harness/truth-qw.mjs — the small calls the supervisor, the rules check make into the spend and
  * telemetry modules, kept here so the big files carry one line each:
  *   notePoolStart      a Line Producer pool start that used the task's tier says tier_model_picked (task-tier.mjs);
- *   statsTickOrThrow   the daemon's stats tick (stats/tick.mjs); a failed tick throws, so the pass's line says it;
  *   verdictRun         every red rules part gets its verdict line and rules_red_verdict (rules-red-verdict.mjs);
  *   redBeforeTimeout   parts that ended red with named tests are judged although a later part timed out;
  *   cancelledEnv, cancelledTrainOf   the cancel fact of a train (train-cancel-note.mjs) for a red's category.
@@ -30,14 +29,6 @@ export async function notePoolStart(taskId, lr, deps = {}) {
     say(`[supervisor] ${taskId}: the tier signal was not written (${err.message})`);
     return null;
   }
-}
-
-/** One stats tick for the daemon. now: ms. A tick that reports ok false throws its why (already said by the tick). */
-export async function statsTickOrThrow(root, now, deps = {}) {
-  const tick = deps.statsTick || (await import('./stats/tick.mjs')).statsTick;
-  const r = await tick(root, { now, ...(deps.tickDeps ? { deps: deps.tickDeps } : {}) });
-  if (r && r.ok === false) throw new Error(String(r.why || 'the stats tick failed').slice(0, 200));
-  return r;
 }
 
 /**
@@ -118,22 +109,6 @@ export function redBeforeTimeout(rs = [], log = say, engine = 'engine') {
 
 /** The train a run belongs to was cancelled by a person (its STUDIO_TRAIN_CANCEL handle). */
 export const cancelledEnv = (env = process.env) => cancelFactFromEnv(env).cancelled === true;
-
-/**
- * The cancel record of the train a red row belongs to: { engine, train } or null. trainId may carry the rules check's
- * suffix (<train>-whole, <train>-s1, ...): a cancel of <train> covers it. Reads .studio/train/<engine>-cancel.json.
- */
-export function cancelledTrainOf(root, trainId) {
-  const id = String(trainId || '');
-  const dir = path.join(root || '', '.studio', 'train');
-  if (!root || !id || !fs.existsSync(dir)) return null;
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('-cancel.json'))) {
-    const j = readJson(path.join(dir, f), null);
-    const t = String(j?.train ?? j?.id ?? j?.trainId ?? '');
-    if (t && (id === t || id.startsWith(`${t}-`))) return { engine: f.slice(0, -'-cancel.json'.length), train: t };
-  }
-  return null;
-}
 
 /** Studio Status's post-land ladder lines (post-land-ladder.mjs ladderLine), one per engine that has one to say. */
 export async function ladderLines(root, engines = []) {

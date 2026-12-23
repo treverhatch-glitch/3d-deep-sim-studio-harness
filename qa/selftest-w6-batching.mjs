@@ -123,50 +123,11 @@ function auto(report, A, tmpRoot) {
     && big.filter.length <= 7000 && all.map((t) => t).join(';').length > 7000 && covered, JSON.stringify({ len: big?.filter?.length, why: big?.why }));
 }
 
-async function tuning(report, S, tmpRoot) {
-  const root = path.join(tmpRoot, 'tune');
-  fs.mkdirSync(path.join(root, '.studio'), { recursive: true });
-  let rows = [];
-  const store = { rows: (t, o = {}) => rows.filter((r) => t === 'train_stages' && (!o.since || r.ts >= o.since)) };
-  const board = [];
-  let n = 0;
-  const addTask = ({ title }) => { n += 1; const t = { id: `X-${n}`, title }; board.push(t); return t; };
-  const openTitles = () => board.filter((t) => !t.closed).map((t) => t.title);
-  const runs = (stage, now, base, last, k = 10) => {
-    const out = [];
-    for (let i = 0; i < k; i += 1) out.push({ ts: new Date(now - (k - i) * 10 * H).toISOString(), stage, engine: 'e', status: 'pass', seconds: base });
-    for (let i = 0; i < 3; i += 1) out.push({ ts: new Date(now - (3 - i) * H + 1).toISOString(), stage, engine: 'e', status: 'pass', seconds: last });
-    return out;
-  };
-  const pass = (now) => S.tuningPass?.({ root, now, store, addTask, cfg: {}, openTitles }) || { filed: [] };
-  let now = 100 * DAY;
-  rows = runs('play', now, 100, 140);
-  const p1 = await pass(now);
-  report('W6-11: a stage 40% above its 7-day median files exactly one task', p1.filed?.length === 1 && board.length === 1 && /Speed up stage play/.test(board[0].title) && /140 s/.test(board[0].title) && /100 s/.test(board[0].title), JSON.stringify(p1));
-  const p2 = await pass(now + 2 * H);
-  report('W6-11: a second pass files none (cap)', p2.filed?.length === 0 && board.length === 1, JSON.stringify(p2));
-  if (board[0]) board[0].closed = true;
-  const p3 = await pass(now + 3 * DAY);
-  now += 8 * DAY;
-  rows = runs('play', now, 140, 200);
-  const p4 = await pass(now);
-  report('W6-11: after 7 days with the task closed a new regression files one', p3.filed?.length === 0 && p4.filed?.length === 1 && board.length === 2, JSON.stringify([p3, p4]));
-  rows = [...runs('rules', now, 100, 125)];
-  const p5 = await pass(now + DAY);
-  rows = runs('build', now, 100, 200, 1);
-  const p6 = await pass(now + DAY);
-  report('W6-11: 25% above files none; fewer than 5 runs files none', p5.filed?.length === 0 && p5.slow?.length === 0 && p6.filed?.length === 0 && p6.slow?.length === 0 && board.length === 2, JSON.stringify([p5, p6]));
-  const off = await S.tuningPass?.({ root, now, store: { rows: () => runs('x', now, 100, 300) }, addTask, cfg: { stats: { tuning: false } }, openTitles });
-  report('W6-11: stats.tuning false files nothing', off?.off === true && board.length === 2 && S.tuningDue?.(root, now + DAY + 30 * 60000) === false && S.tuningDue?.(root, now + DAY + 2 * H) === true);
-}
-
 export async function selftest({ dir, report, tmpRoot }) {
   const T = await load(dir, 'play-tiers.mjs');
   const B = await load(dir, 'batch-shape.mjs');
   const A = await load(dir, 'play-auto.mjs');
-  const S = await load(dir, 'stage-tuning.mjs');
   tiers(report, T);
   batching(report, B);
   auto(report, A, tmpRoot);
-  await tuning(report, S, tmpRoot);
 }

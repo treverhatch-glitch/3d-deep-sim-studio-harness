@@ -77,10 +77,10 @@ export function tuneAndTier(flags = {}) {
 
 /**
  * The launcher's tier route for a task, or { skip } when the tier does not apply. task: { id, type, role, tool, meta };
- * o: { chainBreaker, failed, settings (tierSettings), routeRoles, fits(model, tool), refine(route) }.
+ * o: { chainBreaker, failed, settings (tierSettings), routeRoles, fits(model, tool) }.
  */
 export function tierRoute(task, o = {}) {
-  const { chainBreaker = false, failed = 0, settings = { on: false }, routeRoles = [], fits = null, refine = null } = o;
+  const { chainBreaker = false, failed = 0, settings = { on: false }, routeRoles = [], fits = null } = o;
   if (!task?.id) return { skip: 'no task' };
   if (!settings.on) return { skip: settings.why || 'tiers are off' };
   if (!routeRoles.includes(String(task.role || ''))) return { skip: `the ${task.role || 'unknown'} role keeps its own model` };
@@ -92,21 +92,7 @@ export function tierRoute(task, o = {}) {
   const route = { task: task.id, type: task.type || null, matched: `tier ${tt.tier}`, arm: 'tier', tier: tt.tier,
     tierSource: tt.source, attempt, model: p.model, reason: p.reason, failed: attempt - 1,
     why: `${tt.tier} task (${tt.source}: ${tt.why}), attempt ${attempt}: ${p.reason} -> ${p.model}` };
-  return refine ? refine(route) : route;
-}
-
-/**
- * The data-driven refinement inside the tier's class: pick(models) -> { model, reason } | null (model-score.mjs
- * pickModel over the candidates). Only a candidate of the route model's class (model-tiers.mjs tierOf) may replace it.
- */
-export function refineWithinTier(route, { candidates = [], pick = null } = {}) {
-  if (!route?.model || typeof pick !== 'function') return route;
-  const cls = tierOf(route.model);
-  const same = [...new Set(candidates.map(String))].filter((m) => tierOf(m) === cls);
-  const p = same.length ? pick(same) : null;
-  const dataDriven = { class: cls, model: p?.model || null, reason: p?.reason || 'no candidate of the tier\'s class' };
-  if (!p?.model || p.model.toLowerCase() === route.model.toLowerCase()) return { ...route, dataDriven };
-  return { ...route, model: p.model, reason: `${route.reason}+data_driven`, dataDriven, why: `${route.why}; data-driven: ${p.reason}` };
+  return route;
 }
 
 /**

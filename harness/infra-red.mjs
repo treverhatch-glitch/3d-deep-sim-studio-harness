@@ -182,3 +182,6 @@ export function resumePlan(note, { batch = '', tree = '' } = {}) {
   const why = `the last train stopped on a harness error after ${note.last || skip.at(-1)}: ${skip.join(', ')} stay green`;
   return { resume: true, skip, why };
 }
+
+/** engines.<x>.infraRetry: false turns the retries of an infra red off. */
+export const infraRetryOn = (cfg) => cfg?.infraRetry !== false;

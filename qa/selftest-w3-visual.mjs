@@ -74,7 +74,7 @@ const read = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 async function w3bless({ dir, report, tmpRoot }) {
   const { postLandVisual, unbless } = await import(pathToFileURL(path.join(dir, 'harness', 'visual-post.mjs')).href);
   const events = []; const rows = [];
-  const deps = { emit: (e) => events.push(e), spool: (root, kind, row) => rows.push({ kind, ...row }) };
+  const deps = { emit: (e) => events.push(e) };
   const call = (root, a) => postLandVisual({ root, engine: 'x', reportDir: root, deps, ...a });
 
   const A = blessRoot(tmpRoot, 'bless-a');
@@ -84,7 +84,6 @@ async function w3bless({ dir, report, tmpRoot }) {
   const ev = events.find((e) => e.type === 'visual.golden.blessed');
   report('W3-2: a graphics lane that passed its judge with no unverified landing blesses its preset (atomic, .prev kept, lane id logged)',
     a.blessed.length === 1 && read(A.golden) === 'new' && fs.existsSync(prev) && read(prev) === 'old' && ev?.meta?.lane === 'L-1'
-      && rows.some((r) => r.kind === 'annotations' && r.target_id === 'L-1' && r.tag === 'auto_bless')
       && !fs.readdirSync(path.dirname(A.golden)).some((n) => n.endsWith('.tmp')), JSON.stringify({ a, ev, rows }));
   const u = unbless({ root: A.root, preset: 'high' });
   report('W3-2: unbless restores the previous goldens', u.ok && read(A.golden) === 'old' && !fs.existsSync(prev), JSON.stringify(u));

@@ -3,7 +3,7 @@
  * harness/dispatcher-authority.mjs — what the dispatcher (the scheduled role, harness/dispatcher-watch.mjs) may decide
  * without a person, one pass per scheduled run (`npm run dispatch`; `--dry-run` decides and changes nothing):
  *   a. a proven no-op: a backlog task whose newest hand-back facts say 0 changed files and whose done-condition (task
- *      done-when) passes on main is closed, with a task.closed.noop event and a job_records row (verified_outcome noop);
+ *      done-when) passes on main is closed, with a task.closed.noop event;
  *   b. a follow-up proposal (studio/proposed.json) that splits its parent task's lane folder, inside that lane and
  *      touching no protected file, is promoted; one that touches a protected file is left for the owner or stand-in;
  *   c. a Producer ask nobody answered, already escalated and older than dispatcher.requeueAfterMin (120), is requeued
@@ -73,7 +73,6 @@ async function realDeps(root) {
   const { protectedGlobs } = await import('./approve.mjs');
   const { globRe } = await import('./merge-lane.mjs');
   const { emitEvent, readRecentEvents } = await import('./event.mjs');
-  const { spool } = await import('./stats/spool.mjs');
   const { unansweredAsks } = await import('./ask-escalate.mjs');
   const { askId } = await import('./ask-escalate-pass.mjs');
   const { askKind } = await import('./ask.mjs');
@@ -88,7 +87,6 @@ async function realDeps(root) {
     globs: () => protectedGlobs(),
     globRe,
     emit: (ev) => { try { emitEvent(ev); } catch { /* a record */ } },
-    spool: (kind, row) => spool(root, kind, row),
     unanswered: (now) => unansweredAsks(readRecentEvents(20000), now),
     askId,
     escalated: () => readJson(path.join(root, '.studio', 'ask-escalation.json'), {})?.seen || {},
@@ -109,8 +107,6 @@ async function noopPass(D, act) {
       D.emit({ type: 'task.closed.noop', agent: DISPATCHER_AGENT, task: t.id, to: 'producer', status: 'ok',
         msg: `${t.id} closed as a proven no-op: its last session changed no file and ${r.proof}`.slice(0, 400),
         meta: { proof: r.proof, files_changed: 0 } });
-      D.spool('job_records', { agent: DISPATCHER_AGENT, task: t.id, role: t.role || null, narrative: `no-op: ${r.proof}`.slice(0, 280),
-        verified_outcome: 'noop', files_changed: 0 });
     }
     out.push({ task: t.id, proof: r.proof });
   }

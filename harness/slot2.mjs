@@ -6,7 +6,7 @@
  *   slot2Tick   one look: suspends the child's process tree below the floor (never kills it), resumes it after the
  *               headroom held for hysteresisMin, ends it after suspendMaxMin suspended (its work goes to the next train)
  * Suspension: POSIX SIGSTOP/SIGCONT to every pid of the tree; Windows runs pipeline.suspendCmd / resumeCmd ("{pid}"),
- * and with none configured ends the child instead (said once). Every refusal is a log line and a stats row (slot2).
+ * and with none configured ends the child instead (said once). Every refusal is a log line.
  * studio/game.json `pipeline` (all optional): see PIPELINE_DEFAULTS; `pipeline.slot2: false` turns all of it off.
  *   node harness/slot2.mjs watch <root> <engine>   (the watcher; slot2Begin starts it)
  */
@@ -21,14 +21,10 @@ import { machineHeadroom, canAdmitSlot2, heldFor, SLOT2 } from './machine-headro
 import { heavyHolders, holderTree } from './heavy.mjs';
 import { GPU_CLAIM, capGroup } from './heavy-budget.mjs';
 import { seedWorktreeCache } from './worktree-cache.mjs';
-import { spool } from './stats/spool.mjs';
-import { percentile } from './stats/collect.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const LOOK_MS = 15000;
 const CMD_TIMEOUT_MS = 30000;
-/** The stage whose logbook peaks size slot 2 (the train's own rules check runs the same work). */
-export const SLOT2_STAGE = 'rules check';
 
 export const PIPELINE_DEFAULTS = Object.freeze({
   slot2: true, ...SLOT2, resumeMarginGb: 2, suspendMaxMin: 20, suspendCmd: null, resumeCmd: null,
@@ -55,42 +51,9 @@ const fileLog = (root, engine) => (m) => {
   try { appendLine(logFile(root, engine), `${new Date().toISOString()} ${m}\n`); } catch { /* a log line */ }
 };
 
-/** One action said: one log line and one stats row (table slot2). */
-function record(root, engine, log, action, why, figures = {}, now = Date.now()) {
+/** One action said: one log line. */
+function record(log, action, why) {
   try { log(`slot 2 ${action}: ${why}`); } catch { /* a log line */ }
-  spool(root, 'slot2', { engine, action, why: String(why).slice(0, 300), commit_free_gb: figures.commitFreeGb ?? null,
-    vram_free_gb: figures.vramFreeGb ?? null, p95_peak_gb: figures.peakGb ?? null }, { now });
-}
-
-/**
- * The p95 of the commit rise during past runs of `stage` (train_stages windows over the per-minute resources samples),
- * or null when the logbook has no run with two samples. Never estimated.
- */
-export function stagePeakGb(store, { stage = SLOT2_STAGE, engine = null } = {}) {
-  const runs = store.rows('train_stages').filter((r) => r.stage === stage && (!engine || !r.engine || r.engine === engine));
-  const samples = store.rows('resources').filter((r) => r.commit_used_gb !== null && r.commit_used_gb !== undefined)
-    .map((r) => ({ t: Date.parse(r.ts), gb: Number(r.commit_used_gb) }))
-    .filter((s) => Number.isFinite(s.t) && Number.isFinite(s.gb)).sort((a, b) => a.t - b.t);
-  const rises = [];
-  for (const r of runs) {
-    const end = Date.parse(r.ts); const start = end - Number(r.seconds) * 1000;
-    if (!Number.isFinite(start) || !(Number(r.seconds) > 0)) continue;
-    const before = samples.filter((s) => s.t <= start).pop();
-    const inside = samples.filter((s) => s.t > start && s.t <= end);
-    const base = before || inside[0];
-    if (!base || !inside.length || (inside.length < 2 && !before)) continue;
-    rises.push(Math.max(0, Math.max(...inside.map((s) => s.gb)) - base.gb));
-  }
-  const p = percentile(rises, 0.95);
-  return p === null ? null : Math.round(p * 10) / 10;
-}
-
-async function logbookPeak(root, engine, stage) {
-  let store = null;
-  try {
-    store = await (await import('./stats/store.mjs')).openStats(root);
-    return stagePeakGb(store, { stage, engine });
-  } catch { return null; } finally { try { store?.close(); } catch { /* closed */ } }
 }
 
 /** Links the shared engine caches into a work copy (worktree-cache.mjs); a failure is a log line. */
@@ -105,18 +68,17 @@ export const gpuHeld = (root) => heavyHolders(root).some((h) => capGroup(h.claim
 
 /**
  * Admission now, through canAdmitSlot2, with the state kept in the slot-2 state file. deps: headroom (figures) or probe,
- * peak (GB or null: skips the logbook), gpuLocked, log. A refusal is recorded (log line + stats row).
+ * peak (GB), gpuLocked, log. A refusal is a log line.
  */
-export async function slot2Admit({ root, engine, cfg, gpu = false, stage = SLOT2_STAGE, now = Date.now(), deps = {} }) {
+export async function slot2Admit({ root, engine, cfg, gpu = false, now = Date.now(), deps = {} }) {
   const c = pipelineCfg(root, cfg);
   const log = deps.log || fileLog(root, engine);
   const headroom = deps.headroom || machineHeadroom({ probe: deps.probe, now });
-  const peak = deps.peak !== undefined ? deps.peak : await logbookPeak(root, engine, stage);
   const gpuLocked = gpu ? (deps.gpuLocked ?? gpuHeld(root)) : false;
   const st = slot2State(root, engine) || {};
-  const r = canAdmitSlot2({ headroom, p95PeakGb: peak, gpu, gpuLocked, state: st.admit, now, floors: c });
+  const r = canAdmitSlot2({ headroom, p95PeakGb: deps.peak ?? null, gpu, gpuLocked, state: st.admit, now, floors: c });
   save(root, engine, { ...st, admit: r.state });
-  if (!r.admit) record(root, engine, log, gpu ? 'refused (gpu editor)' : 'refused', r.why, r.figures, now);
+  if (!r.admit) record(log, gpu ? 'refused (gpu editor)' : 'refused', r.why);
   return r;
 }
 
@@ -234,7 +196,6 @@ export async function slot2Tick({ root, engine, cfg, now = Date.now(), deps = {}
   save(root, engine, { ...slot2State(root, engine), suspended: null });
   const partly = s.ok ? '' : ' (the resume did not reach every process)';
   try { log(`slot 2 resumed (pid ${st.pid}): ${free} GB held over ${need} GB for ${c.hysteresisMin} min${partly}`); } catch { /* a log */ }
-  spool(root, 'slot2', { engine, action: 'resumed', why: `held over ${need} GB`, commit_free_gb: free }, { now });
   return { action: 'resumed' };
 }
 
@@ -255,12 +216,12 @@ function suspend(root, engine, st, c, log, now, deps, why, figures = {}) {
   }
   if (!s.ok) return endSlot(root, engine, { ...cur, admit }, log, `${why || 'refused'}: suspend command failed`, figures, now, deps);
   save(root, engine, { ...cur, admit, suspended: { at: now, how: s.how } });
-  if (why) record(root, engine, log, 'suspended', `${why} (pid ${st.pid}, not killed)`, figures, now);
+  if (why) record(log, 'suspended', `${why} (pid ${st.pid}, not killed)`);
   return { action: 'suspended', ok: s.ok };
 }
 
 async function endSlot(root, engine, st, log, why, figures, now, deps) {
-  record(root, engine, log, 'ended', why, figures, now);
+  record(log, 'ended', why);
   try {
     if (deps.end) await deps.end(why);
     else await (await import('./rules-ahead.mjs')).aheadEnd(root, engine, `slot 2: ${why}`);

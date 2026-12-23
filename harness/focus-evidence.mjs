@@ -4,7 +4,7 @@
  *   1 the newest red of the task, with the code round its frame   2 the functions the task names, whole under 40 lines
  *   3 the signatures of the rest of its scope   4 who calls the named functions   5 the last verdict of each pipeline
  * It holds at most brief.evidenceWords words, cut from the end, and says what was cut. A share of the tasks
- * (brief.evidenceShare, by a hash of the task id) gets it; both arms go into the stats row prompt_arms (packs "evidence").
+ * (brief.evidenceShare, by a hash of the task id) gets it.
  * Everything read from a file is in the marked block of harness/untrusted.mjs, with its file, lines and commit.
  */
 import crypto from 'node:crypto';
@@ -20,7 +20,6 @@ import { git, slash, wordCount, fileSafe } from './helpers.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 import { DOMAINS, readRecord } from './pipelines/run.mjs';
 import { briefEvidence } from './config-schemas/brief.mjs';
-import { spool } from './stats/spool.mjs';
 
 const WHOLE = 40; // a named function under this many lines is shown whole
 const ROUND = 5; // lines before and after a frame
@@ -307,10 +306,4 @@ export function evidenceFor({ task, handoff = '', namedFiles, conf = evidenceCon
     process.stderr.write(`[focus] ${task.id}: the brief has no Evidence section: ${err.message}\n`);
     return '';
   }
-}
-
-/** One prompt_arms row for a brief that was written, in either arm; none while the section is off. */
-export function recordEvidenceArm({ task, role, agent, md, root = REPO_ROOT, conf = evidenceConf() }) {
-  const arm = evidenceArm(task, conf);
-  return arm ? spool(root, 'prompt_arms', { agent, task, role, packs: 'evidence', arm, chars_brief: md.length }) : false;
 }

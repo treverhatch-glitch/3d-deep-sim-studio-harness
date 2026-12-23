@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { emitSampled, telemetryFull } from './telemetry.mjs';
 import { escalationFor, refusalFallbackList } from './model-tiers.mjs';
-import { launchRoute } from './routing.mjs'; import { rungOf } from './model-score.mjs';
+import { launchRoute, rungOf } from './routing.mjs';
 import { sessionReasoningOnly, rerouteFor } from './reasoning-only.mjs';
 import { kickoffParts } from './kickoff.mjs';
 import { sweepThreads } from './threads.mjs';
@@ -51,7 +51,7 @@ import { stopIfOverBudget } from './task-budget.mjs';
 import { agentEnv, nimKeyMissing, nimModel, NIM_DEFAULT_MODEL, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './agent-env.mjs';
 import { aiderProgram, writeAiderIgnore, excludeAiderFiles } from './aider-launch.mjs';
 import { aiderDriven, laneFiles, laneIgnoreLines, editBrief, claimTask, finishAiderTask } from './aider-protocol.mjs';
-import { rescueStartModel, startPreflight, clearQuotaOnCleanEnd, engineSession, engineHandInNote, promptCharsOf } from './agent-start-extra.mjs';
+import { rescueStartModel, startPreflight, clearQuotaOnCleanEnd, engineSession, engineHandInNote, noteRoleStart } from './agent-start-extra.mjs';
 import { pickNimModel, stubFetchFrom } from './nim-check.mjs';
 import { AIDER_SESSION } from './models.config.mjs';
 import { reviewLaunch, studioRoot } from './review-family.mjs';
@@ -1557,7 +1557,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const session = { agent, role, tool: custom && !viaTool ? 'custom' : tool, ...(viaProxy ? { proxy: 'vertex' } : {}), keys: billKeys, model, profile: profileOf(role, custom || ''), pid: child.pid, supervisor: process.pid, identity, status: 'running', startedAt, lastBeat: startedAt, log: path.relative(REPO_ROOT, logFile), task, ...(task ? { pinned: task } : {}), lane, oneTask, division, hiredBy: by, prefixHash: prefix?.hash || null, logFrom, ...(addDirs.length ? { reach: addDirs.map((d) => d.split(path.sep).join('/')) } : {}), ...(copy ? { copy: { dir: path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/'), branch: copy.branch } } : {}) };
   writeSession(agent, session);
   resetStall(agent); // the last session's stall record never judges this one
-  confirmTold(agent); emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, effort: effort || undefined, tier: rungOf(model, effort) || undefined, effortWhy: tune.why, pid: child.pid, division, hiredBy: by, lane, promptChars: promptCharsOf({ stable, volatile, task, role, agent }), ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
+  confirmTold(agent); noteRoleStart({ task, role, agent }); emitEvent({ type: 'agent.session.start', agent, model, status: 'running', task, msg: `${agent} started (${role}, ${session.tool}, ${model})${by ? `, hired by ${by}` : ''}${division ? ` into ${division}` : ''}`, meta: { role, tool: session.tool, effort: effort || undefined, tier: rungOf(model, effort) || undefined, effortWhy: tune.why, pid: child.pid, division, hiredBy: by, lane, ...(STARTED_BY_HAND ? { byHand: true } : {}) } });
   let lastBeatEvent = 0;
   const beat = setInterval(() => {
     // Limits changed in .env since this launcher started (STUDIO_STALL_MIN, ...) apply from this beat.

@@ -80,19 +80,13 @@ function check2(P, A, F, dir, report) {
   return rows;
 }
 
-function check3(P, A, S, dir, report) {
+function check3(P, A, dir, report) {
   const ids = Array.from({ length: 300 }, (_, i) => `T-${i + 1}`);
   const arms = ids.map((t) => P.armFor?.(t));
   const share = arms.filter((a) => a === 'legacy').length / ids.length;
   const same = ids.every((t, i) => P.armFor?.(t) === arms[i]);
-  const spooled = [];
-  const starts = ['T-5', 'T-6'].map((t) => A.recordRoleStart?.({ root: dir, role: 'reviewer', agent: 'rev-1', task: t, title: 'Review: x', deps: { spool: (root, kind, row) => { spooled.push({ kind, row }); return S.spool(root, kind, row); }, warn: () => {} } }));
-  const file = path.join(dir, '.studio', 'stats', 'spool-prompt_arms.jsonl');
-  const lines = (() => { try { return fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } })();
-  report('W2-3: over 300 task ids about one in three get the legacy (shadow) assembly, the same id always the same arm, and each start spools its arm and character counts',
-    share >= 0.28 && share <= 0.39 && same && spooled.length === 2 && spooled.every((s) => s.kind === 'prompt_arms' && ['compact', 'legacy'].includes(s.row.arm) && s.row.chars_role > 0 && s.row.chars_task > 0)
-      && lines.length === 2 && starts.every((s, i) => s?.arm === P.armFor(['T-5', 'T-6'][i])),
-    J({ share, same, spooled: spooled.map((s) => s.row), lines: lines.length }));
+  report('W2-3: over 300 task ids about one in three get the legacy (shadow) assembly, and the same id always the same arm',
+    share >= 0.28 && share <= 0.39 && same, J({ share, same }));
   const gj = path.join(dir, 'studio', 'game.json');
   const had = fs.existsSync(gj) ? fs.readFileSync(gj, 'utf8') : null;
   const withConf = (conf, fn) => { fs.writeFileSync(gj, JSON.stringify(conf)); try { return fn(); } finally { if (had === null) fs.rmSync(gj, { force: true }); else fs.writeFileSync(gj, had); } };
@@ -103,7 +97,7 @@ function check3(P, A, S, dir, report) {
     return { arms: ids.map((t) => P.armFor?.(t, P.rolesConf(dir))), r, evs };
   });
   report('W2-3: roles.shadow false sends every start to the compact assembly; roles.compact false sends every start to the legacy one with no alias note',
-    noShadow.every((a) => a === 'compact') && off.arms.every((a) => a === 'legacy') && off.r?.arm === 'legacy' && !off.r?.note && !off.evs.length,
+    noShadow.every((a) => a === 'compact') && off.arms.every((a) => a === 'legacy') && off.r === null && !off.evs.length,
     J({ noShadow: noShadow.filter((a) => a !== 'compact').length, off: { legacy: off.arms.filter((a) => a === 'legacy').length, r: off.r, evs: off.evs } }));
 }
 
@@ -123,7 +117,7 @@ function check4(G, report) {
 
 function fakeBoard(mr) {
   const handoffs = { 'T-1': 'x\n- Changed files since abcd1234 (0): none\n', 'T-2': '- Changed files since abcd1234 (0): none', 'T-3': '- Changed files since abcd1234 (2): a.js, b.js' };
-  const calls = { closed: [], promoted: [], events: [], spooled: [] };
+  const calls = { closed: [], promoted: [], events: [] };
   const deps = {
     noReal: true,
     queue: () => ({ inProgress: [], backlog: ['T-1', 'T-2', 'T-3'].filter((id) => !calls.closed.includes(id)).map((id) => ({ id, role: 'builder', title: id })), done: [] }),
@@ -135,7 +129,7 @@ function fakeBoard(mr) {
     promote: (id) => { calls.promoted.push(id); return { ok: true, queued: [`${id}→T-50`] }; },
     laneOf: (id) => (id === 'T-9' ? ['src/game/dock'] : []),
     globs: () => mr.globs, globRe: mr.globRe,
-    emit: (e) => calls.events.push(e), spool: (kind, row) => calls.spooled.push({ kind, row }),
+    emit: (e) => calls.events.push(e),
     unanswered: () => [{ agent: 'builder-1', task: 'T-3', ts: 'a', msg: 'which dock goes first?', ageMin: 200 },
       { agent: 'builder-2', task: null, ts: 'b', msg: 'may I spend $20 on a sound pack?', ageMin: 300 }, { agent: 'builder-3', task: null, ts: 'c', msg: 'which colour?', ageMin: 30 }],
     askId: (a) => `${a.agent}|${a.task || '-'}|${a.ts}`,
@@ -155,8 +149,7 @@ async function check5(D, M, dir, tmpRoot, report) {
   const ev = (t) => calls.events.filter((e) => e.type === t);
   report('W2-5: a proven no-op (0 changed files, its done-condition passes) is closed with one event and a job record (noop, 0 files); an unproven one is not',
     J(r1.noop?.map((x) => x.task)) === '["T-1"]' && J(calls.closed) === '["T-1"]' && ev('task.closed.noop').length === 1
-      && calls.spooled.length === 1 && calls.spooled[0].kind === 'job_records' && calls.spooled[0].row.verified_outcome === 'noop' && calls.spooled[0].row.files_changed === 0,
-    J({ r1, closed: calls.closed, spooled: calls.spooled }));
+    , J({ r1, closed: calls.closed }));
   report('W2-5: a folder-split proposal inside its parent\'s lane is accepted; one touching a protected file is left for the owner; one outside the lane or with no parent is left',
     calls.promoted[0] === 'P-1' && r1.splits?.accepted.map((x) => x.id).join() === 'P-1' && r1.splits.owner.map((x) => x.id).join() === 'P-2' && ev('proposal.left_for_owner').length === 1,
     J({ splits: r1.splits, promoted: calls.promoted }));
@@ -181,14 +174,13 @@ export async function selftest({ dir, report, tmpRoot }) {
   const A = await load(dir, 'role-assembly.mjs');
   const K = await load(dir, 'kickoff.mjs');
   const F = await load(dir, 'focus.mjs');
-  const S = await load(dir, 'stats/spool.mjs');
   const G = await load(dir, 'game-config-check.mjs');
   const D = await load(dir, 'dispatcher-authority.mjs');
   const M = await load(dir, 'merge-lane.mjs');
   const safe = async (name, fn) => { try { await fn(); } catch (e) { report(`${name}: ran without an error`, false, e.stack || e.message); } };
   await safe('W2-1', () => check1(P, A, K, dir, report));
   await safe('W2-2', () => check2(P, A, F, dir, report));
-  await safe('W2-3', () => check3(P, A, S, dir, report));
+  await safe('W2-3', () => check3(P, A, dir, report));
   await safe('W2-4', () => check4(G, report));
   await safe('W2-5', () => check5(D, M, dir, tmpRoot, report));
 }

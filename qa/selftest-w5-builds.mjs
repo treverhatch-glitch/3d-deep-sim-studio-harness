@@ -94,8 +94,8 @@ export async function selftest({ dir, report, tmpRoot }) {
   report('W5-1: underPressure plans failed and crashed folders before passing ones, and the janitor pressure plan uses that order',
     J(items) === J(['gate-2', 'gate-4', 'gate-1', 'gate-3']) && J(planned.slice(0, 2)) === J(['gate-2', 'gate-4']), J({ items, planned }));
   r = bcm.underPressure({ root: s.root, engine: 'unity' });
-  report('W5-1: underPressure removes the failed folders and then the passing ones, writing one disk_janitor stats row',
-    s.left().length === 0 && r.removed.slice(0, 2).join() === 'gate-2,gate-4' && fs.readFileSync(path.join(s.root, '.studio', 'stats', 'spool-disk_janitor.jsonl'), 'utf8').trim().split('\n').length === 1,
+  report('W5-1: underPressure removes the failed folders and then the passing ones',
+    s.left().length === 0 && r.removed.slice(0, 2).join() === 'gate-2,gate-4',
     J({ r, left: s.left() }));
 
   s = scene({ folders: [['gate-1', 'pass'], ['gate-2', 'fail'], ['gate-3', null], ['gate-4', 'pass']] });

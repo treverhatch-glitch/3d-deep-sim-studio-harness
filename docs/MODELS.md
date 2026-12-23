@@ -90,10 +90,3 @@ The benchmark costs above are other people's. The studio's own log (`.studio/eve
 - `agent.session.end`: the task, the model, tokens in and out, and the cost when the tool reports one (`meta.costUsd`).
 - `task.paused` (a failed hand-back) and the landing events: the outcome.
 
-`npm run autonomy -- routing` joins them by task. Per task size and engine it prints, for each rung a task *started* on: how
-many tasks, how many landed on the first try, and the dollars and hours per landed task. A task that fails at T2 and lands at
-T3 counts whole under T2. Under 20 tasks it says "not enough"; a task without a cost row has its cost missing, never 0.
-When one rung beats another on dollars and hours, it prints a proposal and changes nothing: a person changes `TIERS`.
-
-The studio's own figures move a route only with `"routing": { "dataDriven": true }` in `studio/policy.json`; it is off by
-default.

@@ -147,20 +147,14 @@ async function postLandChecks(dir, tmpRoot, report) {
 }
 
 async function programBugChecks(dir, report) {
-  const log = await import(pathToFileURL(path.join(dir, 'harness', 'infra-red-log.mjs')).href);
   const ir = await import(pathToFileURL(path.join(dir, 'harness', 'infra-red.mjs')).href);
   const note = { batch: 'T-1,T-2', tree: 'abc123', done: ['compile', 'rules'], last: 'rules' };
   const same = ir.resumePlan(note, { batch: 'T-1,T-2', tree: 'abc123' });
   const moved = ir.resumePlan(note, { batch: 'T-1,T-2', tree: 'def456' });
   const other = ir.resumePlan(note, { batch: 'T-1', tree: 'abc123' });
   const none = ir.resumePlan(null, { batch: 'T-1,T-2', tree: 'abc123' });
-  const wrote = await log.spoolRed(dir, { train_id: 'tr-1', stage: 'rules A', fail_category: 'infra_testhost', why: 'cut short' });
-  const spoolFile = path.join(dir, '.studio', 'stats', 'spool-reds.jsonl');
-  const row = wrote ? JSON.parse(fs.readFileSync(spoolFile, 'utf8').trim().split('\n').at(-1)) : null;
   report('W5-4: after a harness error the next train of the same batch and tree skips the stages that finished green (pure decision)',
     same.resume && J(same.skip) === J(['compile', 'rules']) && !moved.resume && !other.resume && !none.resume, J({ same, moved, other }));
-  report('W5-4: a classified red is spooled for the logbook with its fail_category (or skipped quietly without the stats module)',
-    (wrote && row?.fail_category === 'infra_testhost' && row.stage === 'rules A') || (!wrote && !fs.existsSync(path.join(dir, 'harness', 'stats', 'spool.mjs'))), J(row));
 }
 
 export async function selftest({ dir, report, tmpRoot }) {

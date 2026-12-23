@@ -21,7 +21,6 @@ import { dotnetCap } from './hardware-profile.mjs';
 import { failingTests } from './test-names.mjs';
 import { classifyRed, partCategory } from './infra-red.mjs';
 import { cancelFactFromEnv } from './train-cancel-note.mjs';
-import { spoolRed } from './infra-red-log.mjs';
 
 
 /** The floor the free RAM is held against: STUDIO_RAM_FLOOR_GB (3 when unset; 0 is none). */
@@ -162,15 +161,6 @@ export async function runParts({ parts, start, max = 1, gb = 4, floorGb = 3, fre
   return { results, atOnce, decisions };
 }
 
-/** The `reds` row of a part that did not pass (harness/stats/spool.mjs), with its infra-red.mjs category. */
-function redRow(job, part, r, text) {
-  const tests = failingTests(text);
-  const cat = partCategory(r);
-  const why = r.notJudged || r.line || r.infraWhy || (r.timedOut ? 'timed out' : r.errorCode || `exit ${r.code ?? '?'}`);
-  const stage = `rules ${part.filter}`;
-  return { train_id: job.train || '', stage, tests_n: tests.length, first_test: tests[0] || '', fail_category: cat, why };
-}
-
 /** The script: one JSON job on stdin ({ parts: [{ filter, command }], cwd, env, timeoutMs, max, gb, floorGb, freeGb?, infra? }), one result on stdout. */
 async function cli() {
   let text = '';
@@ -194,7 +184,6 @@ async function cli() {
   const t0 = Date.now();
   const cancelOf = String((job.env || process.env).STUDIO_TRAIN_CANCEL || '');
   const logs = [];
-  const spools = []; // the reds rows (stats logbook), waited for before the result is written
   const prog = { total: job.parts.length, done: 0, names: [] };
   let ended = 0; // 3.51 (f7): one line on stderr per part as it ends (engine-rules.mjs passes stderr through, live)
   const note = (rec = prog) => { try { slow?.runNote(job.root, job.engine, rec && { ...rec, names: [...rec.names] }); } catch { /* display only */ } };
@@ -212,8 +201,7 @@ async function cli() {
     const seconds = () => Math.round((Date.now() - g0) / 1000);
     const said = (r) => partEndLine(job.engine || 'engine', { filter: part.filter, status: r?.status || 'error', seconds: seconds() },
       ++ended, prog.total);
-    const tell = (r) => { if (r?.status && r.status !== 'pass' && job.root) spools.push(spoolRed(job.root, redRow(job, part, r, buf))); };
-    const fin = (r) => { if (done) return; done = true; tell(r); process.stderr.write(`${said(r)}\n`); clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
+    const fin = (r) => { if (done) return; done = true; process.stderr.write(`${said(r)}\n`); clearTimeout(timer); sw?.stop(); prog.names.splice(prog.names.indexOf(part.filter), 1); if (r?.status === 'pass') prog.done += 1; note(); const mz = smp ? cost.runNumbers(smp) : null; resolve({ filter: part.filter, seconds: Math.round((Date.now() - g0) / 1000), text: buf, ...(mz ? { measured: mz } : {}), ...r }); };
     const smp = cost && job.root ? cost.runSample(job.root, job.engine, cost.rulesKind(part.filter), { label: `${job.engine} rules ${part.filter}` }) : null;
     // 3.70 (f): inside a train each part watches the cancel file and records its pids (run-limited.mjs), as a land run does.
     const child = spawn(process.execPath, limitedArgs(left, part.command, smp, cancelOf),
@@ -234,7 +222,6 @@ async function cli() {
   const wallSec = (Date.now() - t0) / 1000;
   const lp = all ? poleReport({ root: job.root, engine: job.engine, parts: r.results, wallSec, atOnce: r.atOnce, train: job.train }) : null;
   if (lp?.line) { r.decisions.push(lp.line); r.longPoles = lp.poles; }
-  await Promise.all(spools);
   process.stdout.write(`${JSON.stringify({ ...r, logs })}\n`);
 }
 

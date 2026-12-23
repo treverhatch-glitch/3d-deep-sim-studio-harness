@@ -7,15 +7,13 @@
 import path from 'node:path';
 import { sanitizeAssets } from './asset-sanitize.mjs';
 import { checkAssetDedup } from './asset-dedup.mjs';
-import { spool } from './stats/spool.mjs';
 
 /** { ok, problems: [{ check, file, why, fix }], sanitized, dups }. Never throws. */
 export async function assetPipeline({ root, files = [], cfg = {}, log = () => {} } = {}) {
   const out = { ok: true, problems: [], sanitized: { ok: true, results: [], errors: [] }, dups: [] };
   try {
     if (cfg.sanitizer && cfg.sanitizer.rules?.length) {
-      out.sanitized = sanitizeAssets({ files, rules: cfg.sanitizer.rules, root, note: log,
-        logStats: (kind, rec) => spool(root, kind, rec) });
+      out.sanitized = sanitizeAssets({ files, rules: cfg.sanitizer.rules, root, note: log });
       for (const e of out.sanitized.errors) log(`[asset-sanitize] ${e.file}: ${e.error}`);
     }
   } catch (e) { log(`[asset-sanitize] skipped: ${e.message}`); }

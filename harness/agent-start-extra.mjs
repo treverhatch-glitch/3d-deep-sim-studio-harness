@@ -10,8 +10,6 @@ import { laneOf, laneList } from './task-hold.mjs';
 import { engineTask, engineHandIn } from './engine-tracks.mjs';
 import { exactCasePaths, sessionDirFor } from './lane-paths.mjs';
 import { startGate } from './start-gate.mjs';
-import { promptCharsOf as statsPromptChars } from './stats/hooks.mjs';
-import { spool } from './stats/spool.mjs';
 import { recordRoleStart } from './role-assembly.mjs';
 import { startRefusal } from './attempts.mjs';
 import { parseNextQueue } from './task.mjs';
@@ -133,20 +131,7 @@ export function rescueStartModel(opts, model) {
   return model;
 }
 
-/** The exact sizes of a session's first prompt for its session.start event (the stats logbook); undefined with stats off. */
-export function promptCharsOf({ stable, volatile, task, role = null, agent = null }) {
-  const pc = statsPromptChars({ stable, volatile, task, root: REPO_ROOT });
-  // W2: the role arm (compact or the legacy shadow), its alias note and its prompt_arms row (harness/role-assembly.mjs).
-  let title = '';
-  let type = '';
-  try {
-    const q = task ? parseNextQueue() : null;
-    const rec = q ? [...q.inProgress, ...q.backlog].find((t) => t.id === task) : null;
-    title = rec?.title || '';
-    if (rec) type = taskType(rec) || '';
-  } catch { title = ''; type = ''; }
-  const arm = role
-    ? recordRoleStart({ root: REPO_ROOT, role, agent, task, title, type, deps: { emit: emitEvent, spool } })
-    : null;
-  return pc && arm ? { ...pc, arm: arm.arm } : pc;
+/** At a session start: says when the role's name is an old one (harness/role-assembly.mjs). */
+export function noteRoleStart({ task, role = null, agent = null }) {
+  if (role) recordRoleStart({ root: REPO_ROOT, role, agent, task, deps: { emit: emitEvent } });
 }

@@ -135,19 +135,6 @@ async function testRolesAndSchedule({ dir, imp, T, ok }) {
     String(p4k.hitVol).includes('studio/roles/packs/balancing.md')
       && !String(p4k.missVol).includes('studio/roles/packs/balancing.md'), J(p4k));
 
-  const p4a = runProbe(r4c, `import fs from 'node:fs';
-    import path from 'node:path';
-    import { promptCharsOf } from ${J(url(r4c, 'harness/agent-start-extra.mjs'))};
-    promptCharsOf({ stable: 's', volatile: 'v', task: 'T-9', role: 'builder', agent: 'b1' });
-    promptCharsOf({ stable: 's', volatile: 'v', task: 'T-404', role: 'builder', agent: 'b1' });
-    const f = path.join(process.cwd(), '.studio', 'stats', 'spool-prompt_arms.jsonl');
-    const rows = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\\n').map((l) => JSON.parse(l)) : [];
-    console.log(JSON.stringify({ rows }));`);
-  const rowHit = (p4a.rows || []).find((r) => r.task === 'T-9');
-  const rowMiss = (p4a.rows || []).find((r) => r.task === 'T-404');
-  ok('PR00-HF04-agent-start: promptCharsOf resolves board task type and spools balancing pack',
-    String(rowHit?.packs || '').split(',').includes('balancing') && !rowMiss?.packs, J(p4a));
-
   // HF-05: preemptGate loads board priorities when only deps.queue is supplied
   const r5 = cloneCode(dir, mk(path.join(T, 'hf05')));
   wf(path.join(r5, 'studio', 'NEXT.md'), '# Queue\n\n## BACKLOG\n- [ ] **T-1** [P0] (`builder`) — Urgent\n');

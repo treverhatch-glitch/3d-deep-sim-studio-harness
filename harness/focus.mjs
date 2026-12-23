@@ -42,7 +42,7 @@ import { itemsOf, openItems, progress, briefItems, splitBrief } from './task-che
 import { toFollow, followLines, followQuoted } from './ask.mjs';
 import { readTextLf } from './helpers.mjs';
 import { identityFor, firstSteps } from './role-assembly.mjs';
-import { evidenceFor, recordEvidenceArm } from './focus-evidence.mjs';
+import { evidenceFor } from './focus-evidence.mjs';
 
 const read = (rel) => readTextLf(path.join(REPO_ROOT, rel));
 const part = (text, label) => (text?.match(new RegExp(`\\*\\*${label}\\.?\\*\\*\\s*([\\s\\S]*?)(?=\\n\\*\\*[A-Z][^*]*\\*\\*|$)`)) || [, ''])[1].trim();
@@ -277,7 +277,6 @@ export function writeFocus(taskId, agent = null) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${taskId}.md`);
   fs.writeFileSync(file, md);
-  recordEvidenceArm({ task: taskId, role: f.task.role, agent, md });
   return { file: path.relative(REPO_ROOT, file).split(path.sep).join('/'), md };
 }
 

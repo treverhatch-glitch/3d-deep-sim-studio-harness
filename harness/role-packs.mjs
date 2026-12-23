@@ -4,7 +4,7 @@
  * deprecated alias for one release: it resolves to a canonical role and packs where the prompt is built, and stays as
  * it is in events, boards, locks, hiring limits and model tiers. Pure: no file reads except the config helpers.
  * The cut is measured in characters (the harness measures no tokens): controllableChars and promptCut.
- * The shadow A/B: armFor sends one start in three (by a hash of the task id) to the legacy assembly.
+ * The shadow A/B, with roles.shadow true: armFor sends one start in three (by a hash of the task id) to the legacy assembly.
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -77,10 +77,10 @@ export function packsFor({ role, task = {}, track = '', lanes = [] } = {}) {
   return out;
 }
 
-/** The roles section of studio/game.json: { compact, shadow } (both on unless set to false). */
+/** The roles section of studio/game.json: { compact (on unless false), shadow (off unless true: a comparison costs one start in three the longer files) }. */
 export function rolesConf(root) {
   const r = readJson(path.join(root, 'studio', 'game.json'), {})?.roles || {};
-  return { compact: r.compact !== false, shadow: r.shadow !== false };
+  return { compact: r.compact !== false, shadow: r.shadow === true };
 }
 
 /** A fraction in [0, 1) from the task id, the same for the same id (as harness/routing.mjs holdoutDraw). */

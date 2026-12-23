@@ -267,16 +267,6 @@
       "gap": "import presets live in the game repository: delivered as a handoff, not harness code"
     },
     {
-      "id": "AS-27",
-      "name": "the logbook takes in events and spools with no model call",
-      "triggerEvent": "stats.ingest",
-      "codeLocation": "harness/stats/ingest.mjs#ingest",
-      "contractVersion": 1,
-      "status": "autonomous",
-      "lastVerifiedAt": null,
-      "evidence": "selftest:w1-ingest"
-    },
-    {
       "id": "AS-28",
       "name": "an infrastructure red is retried once alone and never counts against a lane",
       "triggerEvent": "train.red",
@@ -365,16 +355,6 @@
       "status": "autonomous",
       "lastVerifiedAt": null,
       "evidence": "selftest:w6-batching"
-    },
-    {
-      "id": "AS-37",
-      "name": "with the owner's opt-in (policy routing.dataDriven true), routine work goes to the cheapest model that holds the land floor",
-      "triggerEvent": "agent.start",
-      "codeLocation": "harness/model-score.mjs#pickModel",
-      "contractVersion": 1,
-      "status": "autonomous",
-      "lastVerifiedAt": null,
-      "evidence": "selftest:w4-routing"
     },
     {
       "id": "AS-38",
@@ -648,16 +628,6 @@
       "status": "autonomous",
       "lastVerifiedAt": null,
       "evidence": "selftest:qw-routing"
-    },
-    {
-      "id": "AS-65",
-      "name": "the daemon tick writes the stats logbook",
-      "triggerEvent": "signal.stats_tick_rows",
-      "codeLocation": "harness/stats/tick.mjs#statsTick",
-      "contractVersion": 1,
-      "status": "autonomous",
-      "lastVerifiedAt": null,
-      "evidence": "selftest:qw-wired-m6"
     },
     {
       "id": "AS-66",

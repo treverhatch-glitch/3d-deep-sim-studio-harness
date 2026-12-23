@@ -35,8 +35,6 @@ export async function selftest({ dir, report, tmpRoot }) {
   const dedup = await load('asset-dedup.mjs');
   const pipe = await load('asset-pipeline.mjs');
   const san = await load('asset-sanitize.mjs');
-  const { openStats } = await load('stats/store.mjs');
-  const { ingest } = await load('stats/ingest.mjs');
   const script = path.join(tmpRoot, 'stand-in.mjs');
   fs.writeFileSync(script, STAND_IN);
   let n = 0;
@@ -68,25 +66,6 @@ export async function selftest({ dir, report, tmpRoot }) {
   const after = fs.statSync(path.join(r1, f1)).size;
   report('W5-8: the stand-in sanitizer shrinks the oversized asset and the asset gate then passes', g1.status === 'pass' && after === 1024 * 1024,
     JSON.stringify({ status: g1.status, failures: g1.failures, after }));
-  for (const backend of ['sqlite', 'jsonl']) {
-    const root = r1;
-    const store = await openStats(root, { backend });
-    await ingest(root, { store, env: {}, backend });
-    const row = store.rows('asset_sanitize')[0];
-    report(`W5-8: ${backend}: bytes_before, bytes_after and saved_mb of the sanitized file are in the stats store after ingest`,
-      Boolean(row) && row.file === f1 && row.bytes_before === 3 * 1024 * 1024 && row.bytes_after === 1024 * 1024 && row.saved_mb === 2.1,
-      JSON.stringify(row));
-    store.close?.();
-    fs.rmSync(path.join(root, '.studio', 'stats.db'), { force: true });
-    fs.rmSync(path.join(root, '.studio', 'stats'), { recursive: true, force: true });
-    // put the spool back for the next backend (the first ingest drained it)
-    if (backend === 'sqlite') {
-      fs.mkdirSync(path.join(root, '.studio', 'stats'), { recursive: true });
-      fs.writeFileSync(path.join(root, '.studio', 'stats', 'spool-asset_sanitize.jsonl'),
-        `${JSON.stringify({ ts: new Date().toISOString(), file: f1, bytes_before: 3 * 1024 * 1024, bytes_after: 1024 * 1024, saved_mb: 2.1, rule: '\\.png$' })}\n`);
-      fs.rmSync(path.join(root, '.studio', 'stats-jsonl'), { recursive: true, force: true });
-    }
-  }
   for (const mode of ['fail', 'noop', 'delete', 'empty']) {
     const root = makeRoot(rule(mode));
     const f = put(root, 'big.png', png(4096, 3 * 1024 * 1024));

@@ -12,8 +12,17 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { appendLine } from './fsafe.mjs';
 import { actId, realOrResolved, sha256File, slash } from './helpers.mjs';
-import { scrubSecrets } from './stats/note.mjs';
 import { holdRefusal } from './task-hold.mjs';
+
+/** Replaces key=value secrets, bearer values and well-known token prefixes. */
+function scrubSecrets(text) {
+  return String(text ?? '')
+    .replace(/\b(key|token|secret|password|api[_-]?key)\s*[=:]\s*["']?[A-Za-z0-9+/_=-]{20,}["']?/gi, '$1=[removed]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [removed]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, '[removed]')
+    .replace(/\bghp_[A-Za-z0-9]{8,}/g, '[removed]')
+    .replace(/\bAIza[A-Za-z0-9_-]{8,}/g, '[removed]');
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIN_WORDS = 10;

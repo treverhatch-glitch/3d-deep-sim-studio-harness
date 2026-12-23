@@ -10,7 +10,6 @@ const MIN = 60000;
 export async function selftest({ dir, report, tmpRoot }) {
   const H = await import(pathToFileURL(path.join(dir, 'harness', 'machine-headroom.mjs')).href);
   const S = await import(pathToFileURL(path.join(dir, 'harness', 'slot2.mjs')).href);
-  const SP = await import(pathToFileURL(path.join(dir, 'harness', 'stats', 'spool.mjs')).href);
   const engine = 'eng';
   const newRoot = (name, pipeline = {}) => {
     const r = path.join(tmpRoot, name);
@@ -20,7 +19,6 @@ export async function selftest({ dir, report, tmpRoot }) {
     return r;
   };
   const setState = (r, st) => fs.writeFileSync(path.join(r, '.studio', 'engine', `${engine}-slot2.json`), JSON.stringify(st));
-  const spoolRows = (r) => { try { return fs.readFileSync(path.join(SP.spoolDir(r), 'spool-slot2.jsonl'), 'utf8').replace(/\r\n/g, '\n').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const hr = (gb, extra = {}) => ({ commitHeadroomGb: gb, availRamGb: 30, gpuFreeGb: null, missing: [], ...extra });
   const t0 = 1700000000000;
 
@@ -69,7 +67,7 @@ export async function selftest({ dir, report, tmpRoot }) {
       report('W6-3: 12 GB held for 2 minutes: resumed', a6.action === 'resumed', JSON.stringify(a6));
       if (!win) report('W6-3: resumed, the child\'s counter goes on', c6 > c5, `${c5} -> ${c6}`);
       else report('W6-3: on Windows the configured resumeCmd ran with the pid', fs.readFileSync(marker, 'utf8').includes(`resume ${c.pid}`), '');
-      report('W6-3: the suspension was one log line and one slot2 row', logs.filter((l) => /suspended/.test(l)).length === 1 && spoolRows(r).filter((x) => x.action === 'suspended').length === 1, logs.join('\n'));
+      report('W6-3: the suspension was one log line', logs.filter((l) => /suspended/.test(l)).length === 1, logs.join('\n'));
       // Suspended past suspendMaxMin: ended, its work left to the next train.
       await tick(6 * MIN, 5);
       const a7 = await tick(6 * MIN + 20 * MIN, 5);
@@ -130,7 +128,7 @@ export async function selftest({ dir, report, tmpRoot }) {
       report('W6-slot2: pipeline.slot2 false: never admitted and nothing suspended', !st0.started && st0.off && tk.action === 'off' && !sig.length && S.slot2Begin({ root: r, engine, pid: 4244 }) === null, JSON.stringify({ st0, tk }));
     }
 
-    // Every refusal: one log line and one row in the slot2 spool.
+    // Every refusal: one log line.
     {
       const r = newRoot('rows');
       const logs = [];
@@ -138,8 +136,7 @@ export async function selftest({ dir, report, tmpRoot }) {
       const x1 = await S.slot2Admit({ root: r, engine, now: t0, deps: deps(5) });
       const x2 = await S.slot2Admit({ root: r, engine, now: t0 + MIN, deps: deps(20) });
       const x3 = await S.slot2Admit({ root: r, engine, now: t0 + 3 * MIN, deps: deps(20) });
-      const rows = spoolRows(r);
-      report('W6-slot2: every refusal wrote one log line and one slot2 row with its figures', !x1.admit && !x2.admit && x3.admit && rows.length === 2 && logs.length === 2 && rows[0].commit_free_gb === 5 && rows[0].p95_peak_gb === 6 && rows.every((x) => x.action === 'refused'), JSON.stringify(rows));
+      report('W6-slot2: every refusal wrote one log line', !x1.admit && !x2.admit && x3.admit && logs.length === 2, logs.join('\n'));
       const wt = path.join(r, 'wt');
       fs.mkdirSync(path.join(r, 'Lib', 'shared'), { recursive: true });
       fs.mkdirSync(wt, { recursive: true });
@@ -150,16 +147,6 @@ export async function selftest({ dir, report, tmpRoot }) {
       report('W6-slot2: slot2Start seeds the work copy\'s shared caches, then admits', s.started && linked && s.peakSource === 'default', JSON.stringify(s));
     }
 
-    // The p95 peak from the logbook: the commit rise during past runs of the stage.
-    {
-      const iso = (ms) => new Date(t0 + ms).toISOString();
-      const stages = [1, 2, 3].map((k) => ({ stage: 'rules check', ts: iso(k * 10 * MIN + 5 * MIN), seconds: 300 }));
-      const res = [];
-      for (const k of [1, 2, 3]) { res.push({ ts: iso(k * 10 * MIN), commit_used_gb: 20 }); res.push({ ts: iso(k * 10 * MIN + 3 * MIN), commit_used_gb: 20 + k }); }
-      const store = { rows: (t) => (t === 'train_stages' ? stages : t === 'resources' ? res : []) };
-      const empty = { rows: () => [] };
-      report('W6-slot2: the logbook p95 is the commit rise during the stage\'s runs; none: null', S.stagePeakGb(store) === 3 && S.stagePeakGb(empty) === null, String(S.stagePeakGb(store)));
-    }
   } finally {
     for (const c of children) { try { process.kill(c.pid, 'SIGCONT'); } catch { /* gone */ } try { c.kill('SIGKILL'); } catch { /* gone */ } }
   }
