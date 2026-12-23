@@ -169,7 +169,8 @@ function importsAdapter(graph, from, to) {
 function stageProblems(code, graph, row) {
   const out = [];
   const near = [row.canonical, ...list(row.adapters)];
-  for (const a of list(row.adapters)) if (!importsAdapter(graph, row.canonical, a)) out.push(`${row.canonical} does not import its adapter ${a}`);
+  const unreached = list(row.adapters).filter((a) => !importsAdapter(graph, row.canonical, a));
+  for (const a of unreached) out.push(`${row.canonical} does not import its adapter ${a}`);
   for (const s of list(row.stages)) {
     const to = `${s.module}#${s.symbol}`;
     const from = s.at ? [s.at] : near.filter((f) => code.has(f)).map((f) => `${f}#cli`);

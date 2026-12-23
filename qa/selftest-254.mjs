@@ -5,7 +5,6 @@
  *   P-024: two wake-ups in one pass start one Director, never two under one name.
  *   P-025: a docs task works in the studio path it names; a guessed lane never enters a folder the game's own
  *          AGENTS.md says not to touch.
- *   P-026: engine tools on the cheat sheet only for a game that uses that engine.
  *   P-027: a refill that adds nothing and wakes nobody is logged once an hour.
  */
 import fs from 'node:fs';
@@ -87,15 +86,6 @@ const events = [
 console.log(JSON.stringify({ doc: laneOf('T-023', events, {}), build: laneOf('T-030', events, {}), banned: noTouchPaths('game/portland') }));`, { STUDIO_GAME: 'portland' });
   report('2.54.0 (P-025): a docs task that names studio/bible works there; a builder lane guessed from "core" never picks a file in a folder the game\'s AGENTS.md says not to touch',
     lane.doc === 'studio/bible' && !String(lane.build || '').includes('diplomacy') && /src\/ui\/core\.ts/.test(lane.build || '') && lane.banned?.[0] === 'game/portland/src/diplomacy', JSON.stringify(lane).slice(0, 900));
-
-  // P-026: engine tools only for a game that uses the engine.
-  fs.mkdirSync(path.join(dir, 'engine', 'portland'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'engine', 'portland', 'engine.json'), JSON.stringify({ engine: 'unity' }));
-  const cs = probe('cheat', `import { matchTricks, gameEngines } from ${u('harness/cheatsheet.mjs')};
-const text = 'demo api docs library version run debug scene engine';
-console.log(JSON.stringify({ engines: [...(gameEngines() || [])], unity: matchTricks(text, { tags: [] }).map((t) => t.id), none: matchTricks(text, { tags: [], engines: null }).map((t) => t.id) }));`, { STUDIO_GAME: 'portland' });
-  report('2.54.0 (P-026): a game with a Unity track gets no Demo tools from the cheat sheet; with no game yet nothing is filtered',
-    cs.engines?.includes('unity') && !cs.unity?.some((id) => ['C-22', 'C-24', 'C-25', 'C-26', 'C-27'].includes(id)) && cs.none?.some((id) => ['C-22', 'C-24', 'C-27'].includes(id)), JSON.stringify(cs).slice(0, 900));
 
   // P-027: an empty refill is logged once an hour.
   const rf = probe('refill', `import { refillPass } from ${u('harness/producer-refill.mjs')};

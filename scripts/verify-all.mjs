@@ -107,7 +107,9 @@ async function main() {
   const gated = only ? [] : gatedSuites(ROOT, suitesOf());
   const since = arg('--changed');
   const names = since ? changeNames(changedFiles(ROOT, since).files) : [];
-  const same = since ? suitesOf(ROOT, only).filter((n) => !names.includes(n) && !names.some((x) => mentions(fs.readFileSync(path.join(ROOT, 'qa', n), 'utf8'), x))) : [];
+  const textOf = (n) => fs.readFileSync(path.join(ROOT, 'qa', n), 'utf8');
+  const touched = (n) => names.includes(n) || names.some((x) => mentions(textOf(n), x));
+  const same = since ? suitesOf(ROOT, only).filter((n) => !touched(n)) : [];
   if (since) console.error(`[verify-all] --changed ${since.slice(0, 12)}: ${same.length} suite(s) name no changed file and are left out`);
   if (gated.length) console.error(`[verify-all] left to their own gate: ${gated.map((x) => `${x.name} (${x.gate})`).join(', ')}`);
   const results = await runSuites({ only, leave: [...same, ...gated.map((x) => x.name)], jobs, say: json ? () => {} : line });
