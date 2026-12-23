@@ -49,7 +49,7 @@ process.exit(run(process.execPath, 'harness/task.mjs', 'done', task, '--agent', 
 `;
 
 /** A task on the studio's own files, not in the game's project. */
-const STUDIO_WORK = ['--track', 'web', '--phase', '1', '--serves', 'pillar:Calm'];
+const ON_THE_STUDIO = ['--track', 'web', '--phase', '1', '--serves', 'pillar:Calm'];
 
 let error = null;
 try {
@@ -72,7 +72,7 @@ try {
   step('the first commit (the new game and its goldens)', git('commit', '-qm', 'Moonlit: the new game', '-m', 'Golden-Reason: the first goldens of a new game'));
 
   // 3. One small task, done by the scripted rehearsal agent.
-  const a = npm(['task', '--', 'add', 'Docs: a rehearsal note for Moonlit', '--role', 'builder', '--priority', 'P0', ...STUDIO_WORK]);
+  const a = npm(['task', '--', 'add', 'Docs: a rehearsal note for Moonlit', '--role', 'builder', '--priority', 'P0', ...ON_THE_STUDIO]);
   const idA = idOf(a);
   if (!idA) fail('task add gave no id', a);
   git('add', '-A'); git('commit', '-qm', 'board');
@@ -85,7 +85,7 @@ try {
   // 4. A task built in a lane copy through the real launcher, queued, and landed by the real train command.
   const builder = path.join(T, 'builder.mjs');
   fs.writeFileSync(builder, BUILDER);
-  const b = npm(['task', '--', 'add', 'Docs: a note from a lane', '--role', 'builder', '--priority', 'P0', '--lane', 'docs/notes', ...STUDIO_WORK]);
+  const b = npm(['task', '--', 'add', 'Docs: a note from a lane', '--role', 'builder', '--priority', 'P0', '--lane', 'docs/notes', ...ON_THE_STUDIO]);
   const idB = idOf(b);
   if (!idB) fail('task add (lane) gave no id', b);
   git('add', '-A'); git('commit', '-qm', 'board');

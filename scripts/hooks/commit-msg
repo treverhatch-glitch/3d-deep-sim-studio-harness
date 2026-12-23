@@ -23,7 +23,7 @@ const g = (a) => execFileSync('git', a, { windowsHide: true, encoding: 'utf8', m
 const z = (s) => s.split('\0').filter(Boolean);
 const entries = (text, blobAt) => new Map(z(text).map((r) => { const t = r.indexOf('\t'); const f = r.slice(0, t).split(' '); return [r.slice(t + 1), f[0] + ' ' + f[blobAt]]; }));
 const staged = entries(g(['ls-files', '-s', '-z', '--', ':(glob)engine/*/golden.json']), 1);
-const theirs = entries(g(['ls-tree', '-r', '-z', 'MERGE_HEAD', '--', ':(glob)engine/*/golden.json']), 2);
+const theirs = entries(g(['ls-tree', '-r', '-z', 'MERGE_HEAD', '--', 'engine']), 2);
 const changed = z(g(['diff', '--cached', '--name-only', '-z', '--no-renames', '--', ':(glob)engine/*/golden.json']));
 const left = changed.filter((f) => (staged.get(f) || '') !== (theirs.get(f) || ''));
 if (left.length < changed.length) process.stderr.write('[commit-msg] note: ' + (changed.length - left.length) + ' golden file(s) staged exactly as the merged branch has them: no Golden-Reason needed for those\n');

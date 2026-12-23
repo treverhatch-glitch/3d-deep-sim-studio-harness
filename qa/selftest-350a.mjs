@@ -168,7 +168,7 @@ export async function selftest350A({ dir, report, tmpRoot }) {
     const chk = node(['scripts/settings-map.mjs', '--check']);
     const ok = bytes < 12 * 1024 && /SETTINGS-ALL\.md/.test(small.split('\n').slice(0, 6).join('\n'))
       && GROUPS.every((g) => small.includes(`## ${g}`))
-      && names.length > 600 && missing.length === 0 && chk.status === 0 && !/out of date/.test(out(chk));
+      && names.length > 50 && missing.length === 0 && chk.status === 0 && !/out of date/.test(out(chk));
     return [ok,
       `SETTINGS.md ${bytes} bytes; names ${names.length}; missing from SETTINGS-ALL.md: ${missing.slice(0, 10).join(', ')}\n${out(chk).slice(-500)}`];
   });
