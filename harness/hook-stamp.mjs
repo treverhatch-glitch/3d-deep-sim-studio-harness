@@ -16,7 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { protectRoot } from './gate-trust.mjs';
+import { isMain } from './is-main.mjs'; import { protectRoot } from './gate-trust.mjs';
 import { readEnvFile } from './dotenv.mjs';
 import { foldRealOf, isGitSha as isSha, isOff, realOrResolved, isOn } from './helpers.mjs';
 
@@ -723,7 +723,7 @@ export function fixText(open) {
   ];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === 'stamp') {
     try {

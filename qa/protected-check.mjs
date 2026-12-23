@@ -9,11 +9,10 @@
  *
  *   node qa/protected-check.mjs [--json]
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { checkProtected } from '../harness/approve.mjs';
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const r = checkProtected();
   if (process.argv.includes('--json')) console.log(JSON.stringify(r));
   if (r.note) console.error(`[protected] note: ${r.note}`);

@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const MARK = '[unity-run] ended after';
@@ -139,7 +140,7 @@ function runChild({ cmd, args, ms }) {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
+if (isMain(import.meta.url)) {
   const [verb, a, b] = process.argv.slice(2);
   if (verb === '--run') runChild(JSON.parse(fs.readFileSync(0, 'utf8')));
   else if (verb === 'match' && a) {

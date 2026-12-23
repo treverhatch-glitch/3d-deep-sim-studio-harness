@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { REPO_ROOT } from '../harness/event.mjs';
 import { readJson } from '../harness/fsafe.mjs';
 
@@ -88,7 +88,7 @@ export async function controlsCheck({ bibleFile = BIBLE, reportsDir = REPORTS, t
   return { ok: problems.length === 0, problems, notes, checked };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const res = await controlsCheck();
   if (process.argv.includes('--json')) console.log(JSON.stringify(res));
   for (const n of res.notes) console.log(`[controls] note: ${n}`);

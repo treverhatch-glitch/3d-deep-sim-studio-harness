@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson } from './fsafe.mjs';
 import { git, slash } from './helpers.mjs';
 import { takeLock } from './holder-lock.mjs';
@@ -208,7 +208,7 @@ export function land({ root = mainRoot(), engine = 'unity', branches = [], env =
   return { ...result, report };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const [engine, ...branches] = process.argv.slice(2);
   if (engine !== 'unity') { console.error('Usage: node harness/land.mjs unity <branch> [<branch> ...]'); process.exitCode = 4; }
   else process.exitCode = land({ engine, branches }).code;

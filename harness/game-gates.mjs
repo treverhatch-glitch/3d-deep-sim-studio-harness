@@ -16,7 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { judgePass } from './silent-green.mjs';
 import { pinMode, checkGodotVersions } from './godot-version.mjs';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { emitSampled } from './telemetry.mjs';
 import { selectGates, scopeOf, withGateSlot, matchAny, ALWAYS_SHARED } from './merge-lane.mjs';
@@ -748,7 +748,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
   return { ok: failed.length === 0, game: game?.name || null, rows, failed, skipped, scope };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   applyGateEnv();
   const a = process.argv.slice(2);
   const paths = String(a.includes('--paths') ? a[a.indexOf('--paths') + 1] || '' : process.env.STUDIO_GATE_PATHS || '').split(',').filter(Boolean);

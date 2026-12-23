@@ -14,6 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { protectRoot, trustedEnv } from './gate-trust.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
 import { isOff as falsy, isOn } from './helpers.mjs';
@@ -311,7 +312,7 @@ async function checkWeakeningWith(env) {
 
 export const formatFinding = (x) => `  ${x.file}:${x.line}  ${x.kind}  ${x.text}${x.detail ? `  (${x.detail})` : ''}`;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   let r;
   try { r = await checkWeakening(); } catch (e) {
     if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, error: e.message, findings: [], why: e.message }));

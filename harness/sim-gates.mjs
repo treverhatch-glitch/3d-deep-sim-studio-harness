@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson } from './fsafe.mjs';
 import { git, realOrResolved } from './helpers.mjs';
 import { mainRoot } from './worktree.mjs';
@@ -124,7 +124,7 @@ export function simGate(gate, project, { update = false, env = process.env, play
   return { ok: !problems.length, problems, games: r.games };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const [gate, project] = process.argv.slice(2);
   if (!Object.hasOwn(JUDGES, gate || '')
     || !project) { console.error('Usage: node harness/sim-gates.mjs golden|playtest|soak <project> [--update]'); process.exit(2); }

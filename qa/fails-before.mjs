@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { isMain } from '../harness/is-main.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -273,7 +274,7 @@ console.log('FAILS_BEFORE_RESULT ' + JSON.stringify(out));
   return result;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const [file, commit] = process.argv.slice(2);
   if (!file || !commit) {
     console.error('Usage: node qa/fails-before.mjs <regression.json> <commit>');

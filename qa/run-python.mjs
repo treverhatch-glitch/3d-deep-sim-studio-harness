@@ -6,9 +6,8 @@
  * Python 3 version (the Windows Store alias for python3 exits 9009 and is skipped).
  * STUDIO_PYTHON picks one explicitly.
  */
-import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 
 export function findPython() {
   const tries = process.env.STUDIO_PYTHON ? [process.env.STUDIO_PYTHON.split(' ')] : [['python3'], ['python'], ['py', '-3']];
@@ -19,7 +18,7 @@ export function findPython() {
   return null;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const py = findPython();
   if (!py) {
     console.error('[python] FAIL no Python 3 found (tried python3, python, py -3). Install it from https://www.python.org/downloads/ (on Windows tick "Add python.exe to PATH"), or set STUDIO_PYTHON.');
