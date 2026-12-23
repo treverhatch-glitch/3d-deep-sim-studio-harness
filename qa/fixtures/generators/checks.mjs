@@ -50,7 +50,7 @@ function killedRun(root) {
       fetchImpl: async () => { process.stdout.write('POST '); return new Response('{"id":"task-9"}', { status: 202 }); },
       sleep: async () => process.kill(process.pid, 'SIGKILL') });`;
   try {
-    execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', stdio: 'pipe' });
+    execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', stdio: 'pipe', windowsHide: true });
     return { killed: false };
   } catch (err) {
     return { killed: true, sent: String(err.stdout) };

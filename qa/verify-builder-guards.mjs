@@ -49,7 +49,7 @@ try {
 
   // A lane of the game's own repository.
   const game = path.join(T, 'game');
-  const git = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); };
+  const git = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8', windowsHide: true }); if (r.status) throw new Error(r.stderr); };
   for (const f of ['golden.json', 'Assets/Tests/OldTests.cs', 'Assets/Sim/Sim.cs', 'tools/SimCli/Play.cs', 'tools/SimTests/SimTests.csproj']) write(path.join(game, f));
   git(game, 'init', '-q', '-b', 'main'); git(game, 'add', '-A'); git(game, 'commit', '-qm', 'game');
   const lane = path.join(game, '.lanes', 'maker');
