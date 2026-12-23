@@ -13,6 +13,7 @@ import { protectedAtLand } from './base-judge.mjs';
 import { build, dotnetBin, runSim, runUnityTests, simPurity, unityAllowEmpty } from './unity.mjs';
 import { git, onPath } from './helpers.mjs';
 import { goldenEdits, GOLDEN, rulesNotGreen, skipsMore, takenAway } from './land-kept.mjs';
+import { holdoutStage } from './holdout-land.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
 import { writeMissingMetas } from './unity-meta.mjs';
 import { runValidatorBatchSync } from './unity-validator-batch.mjs';
@@ -119,5 +120,5 @@ function buildStage(at) {
   return { ok: r.ok, why: some(r.problems || []), ...(r.ok ? { output } : {}) };
 }
 
-export const STAGES = Object.freeze({ static: staticStage, sim: simStage, validators: validatorStage, edit: editStage, play: playStage,
-  build: buildStage });
+export const STAGES = Object.freeze({ static: staticStage, sim: simStage, holdout: holdoutStage, validators: validatorStage,
+  edit: editStage, play: playStage, build: buildStage });

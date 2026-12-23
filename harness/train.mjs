@@ -70,7 +70,7 @@ import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
 import { shadowFlush, studioBatch, studioPick, studioTap } from './train-shadow.mjs';
 import { classMeta } from './breaker.mjs';
 import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp, isOff } from './helpers.mjs';
-import { isJudge, protectedAtLand } from './base-judge.mjs';
+import { refuseFirst } from './base-judge.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
@@ -677,16 +677,9 @@ export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], la
     const ex = excusedRed(raw.rec, tasks);
     return ex.ok ? { ...raw, ok: true, excused: ex.excused } : raw;
   };
+  if (!seen.has(tree)) refuseFirst(sc, { id, tree, changed, log, seen });
   if (seen.has(tree)) return { ...judged(seen.get(tree)), cached: true };
   const root = sc.root;
-  // The gates below run from the merged tree. When that brings its own checks, this checkout's copy judges it first.
-  const refused = changed.some(isJudge) ? protectedAtLand({ code: root, dir: sc.dir, main: root }) : '';
-  if (refused) {
-    log(`[train] ${id}: this checkout's own protected-files check refuses tree ${tree.slice(0, 8)}`);
-    const red = { ok: false, rec: null, gates: ['protected'], detail: refused.split('\n').slice(0, 8), why: `failed: protected (judged by ${mainBranch(root)}'s copy of the check)`, log: null };
-    seen.set(tree, red);
-    return red;
-  }
   let notReused = '';
   for (const rec of fresh ? [] : recordedVerifies(root, { tree, lanes })) {
     if (rec.tree !== tree) continue;
@@ -695,8 +688,7 @@ export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], la
     if (!c.ok) notReused ||= c.why;
     if (c.ok) c.why = c0.why;
     if (c.ok) {
-      // A noRun ask (the red budget's green prefix) runs nothing, so a record whose game:perf step did not run (busy)
-      // doesn't count.
+      // A noRun ask (the red budget's green prefix) runs nothing: a record whose game:perf step did not run (busy) doesn't count.
       if (noRun && (rec.rows || []).some((r) => r && r.perfNotRun) && perfTestsOf(process.env, sc.dir).length) { notReused ||= 'its game:perf step did not run (busy), and this ask runs nothing'; continue; }
       // A train of ONE lane whose integration tree is the lane's verified tree reuses the lane's verify.
       const laneOf = lanes.length === 1 ? lanes[0].task : rec._lane || null;

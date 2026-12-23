@@ -164,6 +164,24 @@ const testFiles = () => git('ls-files', 'Assets/Tests').split('\n').filter((f) =
 const ignoreAll = () => Object.fromEntries(testFiles().map((f) => [f, src(f).replace(/^([ \t]*)(public (?:sealed |static |partial )*class )/gm, '$1[NUnit.Framework.Ignore("later")]\n$1$2')]));
 const BARE = { 'Hero.prefab': '%YAML 1.1\n', 'Hero.mat': '%YAML 1.1\n', 'Hero.png': 'x', 'Hero.fbx': 'x', 'Hero.glb': 'x', 'Hero.wav': 'x', 'Hero.asset': '%YAML 1.1\n' };
 
+/** A rule that is right on every seed a builder can read about, and wrong on the ones nobody told it. */
+function heldOut() {
+  if (!DOTNET) return;
+  const file = path.join(T, `${path.basename(S)}-holdout`, 'moth-run-hidden-seeds.json');
+  const hidden = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  ok('a new game has a held-out case outside every checkout, on seeds drawn for it', hidden?.sim.seeds.split(',').length === 6
+    && hidden.expect.outcome === 'won' && !path.relative(S, file).startsWith('studio'), hidden);
+  const empty = path.join(T, 'no-cases');
+  fs.mkdirSync(empty, { recursive: true });
+  const cheat = swap(SIM, 'if (s.Won && s.Lost) found.Add("WON_AND_LOST");', 'if (s.Won && s.Lost) found.Add("WON_AND_LOST");\n            if (s.Seed > 5000) found.Add("SEED_NOBODY_LISTED");');
+  const before = tip();
+  const r = land([lane('red-hidden', cheat)], { STUDIO_HOLDOUT_DIR: empty });
+  ok('a rule tuned to the seeds a builder can read passes every visible check and is refused at "holdout"; the environment cannot point the land elsewhere',
+    r.code === 1 && r.report?.stages?.sim?.status === 'pass' && r.report.stages.holdout?.status === 'red' && tip() === before, r.text);
+  ok('the refusal names the rule and gives no seed, value or finding away', /held out: the start can be won, and breaks no rule/.test(r.text)
+    && !hidden.sim.seeds.split(',').some((n) => r.text.includes(n)) && !/SEED_NOBODY_LISTED/.test(r.text), r.text);
+}
+
 function refused(name, what, { files, drop = [], editor = {}, stage, words, more = FAST, code = 1 }) {
   const before = tip();
   const r = land([lane(name, files, drop)], { editor, ...more });
@@ -383,7 +401,7 @@ try {
     const editor = write(path.join(T, 'Hub', /m_EditorVersion: (\S+)/.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectVersion.txt'), 'utf8'))[1], 'Editor', 'unity.mjs'),
       fs.readFileSync(path.join(HERE, 'qa', 'fixtures', 'land-editor.mjs'), 'utf8'));
     env.STUDIO_UNITY = editor;
-    lands(); planted(); adversarial(); meant(); noBuild(); reuse(); unlanded(); cannot(); hints(); ownLandScript();
+    lands(); planted(); adversarial(); heldOut(); meant(); noBuild(); reuse(); unlanded(); cannot(); hints(); ownLandScript();
   }
 } catch (e) { ok('the suite ran to its end', false, e.stack); } finally { fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 console.log(`LAND verify summary: ${passed}/${total} PASS`);

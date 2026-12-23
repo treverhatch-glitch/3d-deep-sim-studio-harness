@@ -105,7 +105,7 @@ function locked(root, engine, fn) {
 export function stagesFor({ only = '', probe = false, build = '' } = {}) {
   if (only === 'compile') return ['static', 'validators'];
   if (only === 'post-land') return build ? ['build'] : ['play'];
-  const all = ['static', 'sim', 'validators', 'edit', 'play'];
+  const all = ['static', 'sim', 'holdout', 'validators', 'edit', 'play'];
   return build && !probe && only !== 'pre-land' ? [...all, 'build'] : all;
 }
 

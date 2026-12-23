@@ -108,7 +108,7 @@ function laneCopy() {
   must(S, 'worktree', 'add', '-q', '-b', 'lane/maker', lane);
   const gate = (more = {}, ...extra) => node(lane, ['harness/sim-gates.mjs', 'golden', 'engine/moth-run', ...extra], more);
   const blind = gate();
-  ok('a lane copy with no engine lane says NOT RUN and fails', blind.code === 1 && /NOT RUN golden: .*no engine lane is known/
+  ok('a studio lane with no part of the game says NOT RUN, never PASS, and is not red for it', blind.code === 0 && /NOT RUN golden: .*no engine lane is known/
     .test(blind.text) && !/PASS/.test(blind.text), blind);
   const own = path.join(S, '.lanes', 'engine', 'T-9');
   must(G, 'worktree', 'add', '-q', '-b', 'unity/t-9', own, 'main');

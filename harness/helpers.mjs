@@ -85,9 +85,11 @@ export const gitInDirOf = (dir) => (...a) => spawnSync('git', a, { cwd: dir, enc
 export const gitInRootOf = (root) => (...a) => spawnSync('git', a, { windowsHide: true, cwd: root, encoding: 'utf8' });
 
 // Git in a folder: the spawnSync result (text, up to 256 MB of output). The one git helper for `(cwd, ...args)`.
+// A checkout of a game with large files moves gigabytes, so it gets the time a download gets.
 export const GIT_TIMEOUT_MS = 10 * 60000;
 export const GIT_NETWORK_TIMEOUT_MS = 30 * 60000;
-export const gitTimeoutMs = (args) => (args.some((a) => /^(clone|fetch|push)$/.test(a)) ? GIT_NETWORK_TIMEOUT_MS : GIT_TIMEOUT_MS);
+const SLOW_GIT = /^(clone|fetch|push|pull|lfs|checkout|worktree)$/;
+export const gitTimeoutMs = (args) => (args.some((a) => SLOW_GIT.test(a)) ? GIT_NETWORK_TIMEOUT_MS : GIT_TIMEOUT_MS);
 // GIT_TERMINAL_PROMPT=0: a missing credential fails at once instead of waiting for a person nobody is there to be.
 export const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024,
   timeout: gitTimeoutMs(args), env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });

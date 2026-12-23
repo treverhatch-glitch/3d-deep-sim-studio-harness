@@ -14,6 +14,7 @@ import path from 'node:path';
 import { onPath, git } from '../harness/helpers.mjs';
 import { emitEvent } from '../harness/event.mjs';
 import { readMode, scopeOf, setScope } from '../harness/mode.mjs';
+import { hideSeeds } from '../harness/holdout-land.mjs';
 import { simGate } from '../harness/sim-gates.mjs';
 import { writeMissingMetas } from '../harness/unity-meta.mjs';
 import { newGameConfig, scaffoldEngine } from './new-game-config.mjs';
@@ -135,6 +136,8 @@ export async function newUnityGame({ root, name, keepActive = false, env = proce
       const r = simGate('golden', dir, { env });
       if (!r.ok) throw new Error(`the new game's sim does not play as recorded: ${r.problems[0]}`);
       lines.push(say(`its C# sim plays: ${r.games.map((g) => `seed ${g.seed} ${g.outcome}@${g.tick}`).join(', ')}`));
+      const hidden = hideSeeds({ root, name, dir, env });
+      if (hidden) lines.push(say(`its land also plays seeds no builder sees: ${path.dirname(hidden)} (docs/HOLDOUT.md)`));
     } else lines.push(say(NOT_CHECKED));
     ignoreProject(root, name);
     ownRepository(dir);

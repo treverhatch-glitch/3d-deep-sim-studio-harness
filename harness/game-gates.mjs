@@ -32,7 +32,7 @@ import { gateEnv, applyGateEnv } from './gate-env.mjs';
 import { clearRunner } from './train-focus.mjs';
 import { verifySkip, listPlan, skipFix } from './test-config-check.mjs';
 import { readJson } from './fsafe.mjs';
-import { isOff, wholeMs } from './helpers.mjs';
+import { isOff, wholeMs } from './helpers.mjs'; import { simNotRun, wordOf } from './sim-gates.mjs';
 
 const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
 
@@ -657,7 +657,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       const failures = r.status === 0 ? null : (await import('./baseline.mjs')).failingTests(`${r.stdout || ''}${r.stderr || ''}`);
       let failFiles = r.status === 0 ? [] : failingTestFiles(`${r.stdout || ''}${r.stderr || ''}`);
       if (r.status !== 0 && redAlone) failFiles = [...redAlone];
-      rows.push({ id: g.id, ok: r.status === 0 && sg.ok, required: g.required, ...(failFiles.length ? { failingFiles: failFiles } : {}), ...(focused ? { focus: focused.fellBack ? { files: focused.files, fellBack: focused.fellBack } : { files: focused.files, how: focused.how } } : {}), ...(timing.ms !== baseTimeout ? { timeoutMs: timing.ms, timeoutBaseMs: baseTimeout, timeoutWhy: [timing.why, timing.floor?.why].filter(Boolean).join('; ') } : {}), ...(slow ? { testTimeoutScale: testScale } : {}), ...(testTO ? { testTimeout: testTO } : {}), ...(twRow ? { testWorkers: twRow } : {}), ...(failures?.length ? { failures } : {}), why: r.status === 0 ? sg.why : `exit ${r.status}${tail ? `: ${tail.slice(0, 300)}` : ''}`, ...(related ? { related: existing.length } : {}), ...(flaky ? { flaky } : {}), ...(oomRetry ? { oomRetry } : {}), ...(timeoutFlake ? { timeoutFlake } : {}) });
+      rows.push({ id: g.id, ok: r.status === 0 && sg.ok, required: g.required, ...(failFiles.length ? { failingFiles: failFiles } : {}), ...(focused ? { focus: focused.fellBack ? { files: focused.files, fellBack: focused.fellBack } : { files: focused.files, how: focused.how } } : {}), ...(timing.ms !== baseTimeout ? { timeoutMs: timing.ms, timeoutBaseMs: baseTimeout, timeoutWhy: [timing.why, timing.floor?.why].filter(Boolean).join('; ') } : {}), ...(slow ? { testTimeoutScale: testScale } : {}), ...(testTO ? { testTimeout: testTO } : {}), ...(twRow ? { testWorkers: twRow } : {}), ...(failures?.length ? { failures } : {}), why: r.status === 0 ? sg.why : `exit ${r.status}${tail ? `: ${tail.slice(0, 300)}` : ''}`, ...(related ? { related: existing.length } : {}), ...(flaky ? { flaky } : {}), ...(oomRetry ? { oomRetry } : {}), ...(timeoutFlake ? { timeoutFlake } : {}), ...simNotRun(r) });
       { const qs = qVerdict.get(g.id); if (qs) rows[rows.length - 1].quarantine = { files: qs.files, state: qs.state, skipped: qs.state === 'honoured' ? qs.files : 0, ...(qs.state === 'not-honoured' ? { stillRun: qs.still.length || qs.files } : {}) }; }
       if (ratchet) { const row = rows[rows.length - 1]; delete row.failures; delete row.failingFiles; if (ratchet.why) row.why = ratchet.why; row.ratchet = { fresh: ratchet.judged?.fresh.length ?? null, standing: ratchet.judged?.standing ?? null }; }
     }
@@ -732,7 +732,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
   for (const r of rows) {
     // An optional check that fails is a WARN (never the gate's FAIL), so the Fix line and the train's focus
     // read the required check that failed, not an advisory one listed before it.
-    log(`[game-gates] ${r.ok ? 'PASS' : r.required === false ? 'WARN' : 'FAIL'} ${r.id}${r.why ? `: ${r.why}` : ''}`);
+    log(`[game-gates] ${wordOf(r)} ${r.id}${r.why ? `: ${r.why}` : ''}`);
     if (!r.ok && r.failures?.length) log(`[game-gates] failing tests in ${r.id}: ${JSON.stringify(r.failures)}`);
     if (!r.ok && r.failingFiles?.length) log(`[game-gates] failing test files in ${r.id}: ${JSON.stringify(r.failingFiles)}`);
     if (r.timeoutFlake?.length) log(`[game-gates] timeout-flake in ${r.id}: ${JSON.stringify(r.timeoutFlake)}`);

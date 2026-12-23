@@ -93,7 +93,7 @@ function engineKeyProblems(json, registry) {
   for (const k of Object.keys(isObj(u.rules) ? u.rules : {})) {
     if (isCommentKey(k) || RULES_KEYS.includes(k)) continue;
     const near = nearest(k, RULES_KEYS);
-    errors.push(`studio/game.json: engines.unity.rules.${k} is not a setting${near ? `; did you mean ${near}?` : ''}: the rules check would run without it`);
+    errors.push(`studio/game.json: engines.unity.rules.${k} is not a setting${near ? `; did you mean ${near}?` : ''}`);
   }
   return { errors, warnings };
 }

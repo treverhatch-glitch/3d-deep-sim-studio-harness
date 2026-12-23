@@ -62,14 +62,14 @@ import { assetGateText, fileAssetHandoff } from './asset-gate.mjs';
 import { reviewsAtDone } from './asset-review.mjs'; import { gatesAtDone, reportClosed } from './done-gates.mjs';
 import { checkStamped, stampWrite, watchCommand } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
-import { judgeEnv, judgesFor } from './base-judge.mjs';
+import { safetyChecks } from './base-judge.mjs';
 import { shrinkAtDone } from './ratchet.mjs';
 import { capRefusal } from './round-cap.mjs';
 import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWords } from './attempts.mjs';
 import { pinRefusal, pinnedTask } from './task-pin.mjs';
 import { actorOf, WORKER_NAME } from './permission.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { actId, gitInRootOf, gitOut, readTextOrNull as read, isOn, stormGuardOn, isOff } from './helpers.mjs';
+import { actId, gitInRootOf, readTextOrNull as read, isOn, stormGuardOn, isOff } from './helpers.mjs';
 
 // The board is the main checkout's (boardRoot): a hand-made lane copy has no link to main's studio/ and would read its own git snapshot.
 export const NEXT_FILE = path.join(boardRoot(), 'studio', 'NEXT.md');
@@ -850,28 +850,8 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
   // the git hooks (--no-verify) and tests weakened without approval. The same scripts the `protected` and `secrets`
   // gates run (studio/gates.json), called directly so a changed gate command can't skip them.
   {
-    const failed = [];
-    const SAFETY = [
-      ['protected', 'qa/protected-check.mjs', [], 'only the owner approves it; hand the task back with a note saying which file and why'],
-      ['secrets', 'scripts/secret-scan.mjs', [], 'take it out of the files (and rotate it)'],
-      ['hooks', 'harness/hook-stamp.mjs', ['check'], 're-commit those commits with the hooks (the output says how); never --no-verify'],
-      ['weakened-tests', 'harness/test-weakening.mjs', [], 'put the test back, or hand the task back with a note saying which test and why; only the owner approves weakening a test'],
-    ];
-    const start = taskBase(target.id);
-    // The checks run as the gates do, without code-loading NODE_OPTIONS or git redirects (harness/gate-env.mjs).
-    // The base's copy of them, so that a lane is not judged by its own edit of one (harness/base-judge.mjs).
-    const main = mainRoot();
-    const base = inLaneCopy() ? gitOut(REPO_ROOT, 'merge-base', 'HEAD', mainBranchOf(main)) : start;
-    const judges = judgesFor(REPO_ROOT, { main, base });
-    const safetyEnv = { ...(judges.own ? gateEnv(process.env) : judgeEnv(REPO_ROOT, { main })),
-      ...(start ? { STUDIO_TASK_BASE: start } : {}) };
-    for (const [id, rel, args] of SAFETY) {
-      const file = path.join(judges.dir, rel);
-      if (!fs.existsSync(file)) { failed.push({ id, rel, why: `${rel} is missing` }); continue; }
-      const r = spawnSync(process.execPath, [file, ...args], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: safetyEnv, maxBuffer: 32 * 1024 * 1024 });
-      if (r.status !== 0) failed.push({ id, rel, why: `${r.stderr || ''}${r.stdout || ''}`.trim().split('\n').slice(-12).join('\n') || `exit ${r.status}`, out: `${r.stderr || ''}${r.stdout || ''}` });
-    }
-    judges.release();
+    // From the base's copy of them: a lane is not judged by its own edit of one.
+    const failed = safetyChecks(REPO_ROOT, { main: mainRoot(), branch: inLaneCopy() ? mainBranchOf(mainRoot()) : '', start: taskBase(target.id) });
     for (const [id, name] of [['hooks', 'STUDIO_HOOKS_CHECK'], ['weakened-tests', 'STUDIO_WEAKENED_TESTS']]) {
       if (isOff(process.env[name])) emitEvent({ type: 'safety.off', agent: agent || target.role, task: target.id, msg: `${target.id} closed with the ${id} check off (${name}=off)` });
     }
@@ -881,8 +861,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       // on main refused every task's done): meta.foreign, so the refusal counts against no task (handback-kind.mjs).
       const foreign = failed.every((f) => f.id === 'hooks') ? foreignHookCommits(failed[0].out, target.id) : null;
       { const ownerStep = ownerStepOfChecks(failed.map((f) => f.id)); emitEvent({ type: 'task.not_done', agent: agent || target.role, task: target.id, status: 'blocked', msg: `${target.id} not done yet: the ${failed.map((f) => f.id).join(' and ')} check failed${foreign ? ` for ${foreign.length} commit(s) that are not ${target.id}'s own (${foreign.slice(0, 3).join(', ')})` : ''}`, meta: { refusal: failed.map((f) => f.id), ...(ownerStep ? { ownerStep } : {}), ...(foreign ? { foreign } : {}) } }); }
-      const how = Object.fromEntries(SAFETY.map(([id, , , h]) => [id, h]));
-      return { error: 'safety', failed, message: `${target.id} is not done: ${failed.map((f) => `the ${f.id} check fails (node ${f.rel}):\n${f.why.split('\n').map((l) => `  ${l}`).join('\n')}\n  Fix: ${how[f.id]}.`).join('\n')}\nThese run at every task done, forced or not.` };
+      return { error: 'safety', failed, message: `${target.id} is not done: ${failed.map((f) => `the ${f.id} check fails (node ${f.rel}):\n${f.why.split('\n').map((l) => `  ${l}`).join('\n')}\n  Fix: ${f.fix}.`).join('\n')}\nThese run at every task done, forced or not.` };
     }
   }
 

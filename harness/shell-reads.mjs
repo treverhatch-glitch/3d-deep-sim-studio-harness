@@ -2,18 +2,27 @@
  * harness/shell-reads.mjs — what a shell command (Bash or PowerShell) reads, for the path guard (.claude/hooks/guard-paths.mjs).
  *   secretIn(command)    the file with keys or tokens the command names, or null
  *   readsOf(command)     the paths its read commands name (cat, type, Get-Content, grep, ls, ...)
+ *   sweptSecret(command, cwd)  the file with keys that a recursive search reads on its way (grep -r KEY ., rg --hidden), or null
+ *   ownRulesWrite(command)     the file of the agents' own rules (.claude/settings*.json, .claude/hooks/) it may write, or null
  *   SECRET, GENERATED    the two path rules, also for the Read, Grep and Glob tools
  * Every line, pipe, subshell and quoted program (node -e "...") is looked at. A secret is refused whatever the command is,
  * but for the few that cannot print a file's text: a list of the commands that can has no end. It is a seat belt against a
  * careless read, not a jail: a name put together at run time gets past it. Keys an agent must not have are kept from its
  * environment and its folders (docs/SECURITY.md).
  */
+import fs from 'node:fs';
+import path from 'node:path';
+
 const NAMES = ['.env', '.studio-owner', 'owner-ed25519.pem', 'studio-ed25519.pem'];
 export const SECRET = new RegExp(String.raw`(^|[\/\\])(\.env(\.(?!example$)[\w.-]+)?|\.studio-owner|owner-ed25519\.pem|studio-ed25519\.pem)`
   + String.raw`([\/\\]|$)`
   + String.raw`|(^|[\/\\])\.studio[\/\\]keys([\/\\]|$)`, 'i');
 /** Generated folders. A package's own source, Library/PackageCache/<package>/..., is the one part worth a read. */
-export const GENERATED = /(^|[/\\])(node_modules|build|dist|\.godot|\.import|Library(?![/\\]PackageCache[/\\]\w))([/\\]|$)/;
+export const GENERATED = new RegExp(String.raw`(^|[/\\])(node_modules|build|dist|\.godot|\.import|Library(?![/\\]PackageCache[/\\]\w))`
+  + String.raw`([/\\]|$)`
+  // On Windows library/ is the same folder. Written small it can also be a folder of somebody's source, so Unity's own names say which.
+  + String.raw`|(^|[/\\])[Ll]ibrary[/\\](Artifacts|ArtifactDB|Bee|BurstCache|ScriptAssemblies|ShaderCache|SourceAssetDB|StateCache)`
+  + String.raw`([/\\]|$)|(^|[/\\])engine[/\\][^/\\]+[/\\][Ll]ibrary(?![/\\][Pp]ackage[Cc]ache[/\\]\w)([/\\]|$)`);
 
 const READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'grep', 'rg', 'find', 'ls', 'tree', 'wc', 'sed', 'awk', 'cp', 'mv',
   'base64', 'xxd',
@@ -83,3 +92,45 @@ export function secretIn(command) {
 }
 
 export const readsOf = (command) => commandsOf(command).filter((c) => READERS.has(c.name)).flatMap(filesOf);
+
+/** Does this search go into folders by itself and look at names that begin with a dot? */
+function sweeps(c) {
+  const flags = c.words.slice(1).filter((w) => w.startsWith('-'));
+  const short = (letters) => flags.some((f) => /^-[A-Za-z]+$/.test(f) && new RegExp(`[${letters}]`).test(f));
+  const long = (re) => flags.some((f) => re.test(f));
+  if (/^[ef]?grep$/.test(c.name)) return short('rR') || long(/^--(dereference-)?recursive$/);
+  if (c.name === 'rg') return long(/^(--hidden|--unrestricted|-\.|-uu+)$/) || flags.filter((f) => f === '-u').length > 1;
+  return c.name === 'ag' && (short('u') || flags.includes('--hidden'));
+}
+
+export function sweptSecret(command, cwd = process.cwd()) {
+  for (const c of commandsOf(command)) {
+    if (!sweeps(c) || /--exclude|--glob|\s-g\s/.test(command)) continue;
+    const dirs = filesOf(c).map((d) => path.resolve(cwd, d));
+    for (const d of dirs.length ? dirs : [cwd]) {
+      let names = [];
+      try { names = fs.readdirSync(d); } catch { continue; }
+      const hit = names.find((n) => SECRET.test(n)) || (fs.existsSync(path.join(d, '.studio', 'keys')) ? '.studio/keys' : '');
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+const OWN_RULES = /(^|[/\\])\.claude[/\\](settings[\w.-]*\.json|hooks([/\\]|$))/i;
+const LOOKS = new Set(['cat', 'head', 'tail', 'less', 'more', 'grep', 'rg', 'ls', 'wc', 'diff', 'jq', 'type', 'dir', 'get-content', 'gc',
+  'get-childitem', 'gci', 'select-string', 'sls', 'stat', 'test', 'test-path', 'echo']);
+const GIT_LOOKS = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'add', 'commit', 'cat-file', 'grep']);
+
+export function ownRulesWrite(command) {
+  const into = /(?:>>?|\btee\s+(?:-a\s+)?)\s*["']?([^\s"'|;&]*\.claude[/\\](?:settings[\w.-]*\.json|hooks[/\\][^\s"'|;&]*))/i
+    .exec(withoutProse(String(command || '')));
+  if (into) return into[1];
+  for (const c of commandsOf(command)) {
+    const hit = c.words.find((w) => OWN_RULES.test(w));
+    if (!hit || LOOKS.has(c.name) || c.name === 'node' && c.words[1] === hit) continue;
+    if (c.name === 'git' && GIT_LOOKS.has(c.words.slice(1).find((w) => !w.startsWith('-')))) continue;
+    return hit;
+  }
+  return null;
+}

@@ -72,7 +72,7 @@ try {
     const r = verifyTree({ root: ${M}, dir: ${L} }, { id: 'x', n: 1, tree: ${JSON.stringify(git(lane, 'rev-parse', 'HEAD^{tree}'))}, changed: ['harness/approve.mjs', 'studio/gates.json'], all: false, seen, noRun: true });
     return { ok: r.ok, gates: r.gates, why: r.why, detail: r.detail, kept: seen.size }; })()`);
   const red = verify();
-  ok('the train: red on "protected" before any gate of the merged tree runs', red.ok === false && red.gates?.join() === 'protected' && /main's copy/.test(red.why) && red.kept === 1, red);
+  ok('the train: red on "protected" before any gate of the merged tree runs', red.ok === false && red.gates?.join() === 'protected' && /main checkout's copy/.test(red.why) && red.kept === 1, red);
   ok('a lane cannot name what it is compared with through the environment', (() => {
     const file = path.join(T, 'env.mjs');
     fs.writeFileSync(file, `${judge}\nconsole.log(protectedAtLand({ code: ${M}, dir: ${L}, main: ${M} }) ? 'REFUSED' : 'PASSED');\n`);

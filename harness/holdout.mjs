@@ -22,12 +22,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (s) => sha256Hex(String(s).replace(/\r\n/g, '\n'));
 export const atTrain = (env = process.env) => String(env.STUDIO_GATE_PRIORITY || '') === 'landing';
 
-export function loadCases(dir) {
+/** sim: also the cases that play a game's own sim (harness/holdout-land.mjs), which only the land can run. */
+export function loadCases(dir, { sim = false } = {}) {
   let names = [];
   try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort(); } catch { return []; }
   const out = [];
   for (const f of names) {
-    try { const c = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); if (c && c.command) out.push({ ...c, id: c.id || f.replace(/\.json$/, '') }); }
+    try { const c = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); if (c && (c.command || (sim && c.sim))) out.push({ ...c, id: c.id || f.replace(/\.json$/, '') }); }
     catch { out.push({ id: f.replace(/\.json$/, ''), note: 'case file is not valid JSON', broken: true }); }
   }
   return out;

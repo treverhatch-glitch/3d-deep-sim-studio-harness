@@ -35,6 +35,7 @@ const commonDir = (dir) => {
 
 /**
  * The folder of `rel` that this checkout may judge: { dir, from, done() } or { why }. `from` names a folder that is not here.
+ * apart: the lane has no part of the game, so nothing it changes can change the rules; the land judges the game's own tree.
  * In a lane copy without the project: the engine lane's work copy (STUDIO_ENGINE_LANE_DIR), else the branch of the task
  * this session is pinned to (its work copy, or a throwaway checkout of its last commit, which done() removes).
  */
@@ -52,10 +53,10 @@ export async function gateProject(rel, { root = mainRoot(), cwd = process.cwd(),
   const named = copyIn(env.STUDIO_ENGINE_LANE_DIR);
   if (named) return found(named, named);
   const task = String(env.STUDIO_TASK_PIN || '').trim();
-  if (!task) return no('no engine lane is known (no STUDIO_ENGINE_LANE_DIR and no task)');
+  if (!task) return { ...no('no engine lane is known (no STUDIO_ENGINE_LANE_DIR and no task)'), apart: true };
   const { engineTask } = await import('./engine-tracks.mjs');
   const branch = engineTask(task, { root })?.branch;
-  if (!branch) return no(`${task} has no engine branch`);
+  if (!branch) return { ...no(`${task} has no engine branch`), apart: true };
   const own = path.join(root, '.lanes', 'engine', task);
   if (copyIn(own) && git(own, 'symbolic-ref', '--short', 'HEAD').stdout.trim() === branch) return found(copyIn(own), copyIn(own));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-sim-'));
@@ -88,6 +89,14 @@ export function play(project, { seeds, ticks, idle = false, env = process.env } 
 }
 
 const broke = (g) => g.findings.map((f) => `seed ${g.seed}, tick ${g.tick}: ${f}`);
+
+/** What a rules gate that had no game to judge here adds to its row: not run, which is never a pass. */
+export const simNotRun = (r) => {
+  const why = r.status === 0 && /^\[sim-gate\] NOT RUN \S+ (.*)$/m.exec(`${r.stdout || ''}${r.stderr || ''}`)?.[1];
+  return why ? { notRun: true, why } : {};
+};
+
+export const wordOf = (row) => (row.notRun ? 'NOT RUN' : row.ok ? 'PASS' : row.required === false ? 'WARN' : 'FAIL');
 
 export const JUDGES = Object.freeze({
   golden(games, project, { update }) {
@@ -124,7 +133,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (at.why || (update && at.temporary)) {
       console.error(`[sim-gate] NOT RUN ${gate}: ${at.why || `--update would write into a checkout that is thrown away (${at.from})`}`);
       at.done?.();
-      process.exitCode = 1;
+      process.exitCode = at.apart && !update ? 0 : 1; // game-gates.mjs writes it down as not run, never as a pass
       return;
     }
     try {
