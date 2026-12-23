@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const SKIP_DIRS = new Set(['.godot', '.import', 'addons', 'export', 'build', 'captures', 'reports', 'node_modules', '.git']);
 const PARSE_FAIL = /Parse Error|SCRIPT ERROR|Failed to load script|Compile Error/i;
@@ -63,7 +63,7 @@ export function formatBroken(r) {
   return r.broken.map((b) => `  ${b.file}: ${b.error}`).join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const project = path.resolve(argv.find((a) => !a.startsWith('--')) || '.');
   const godot = argv.includes('--godot') ? argv[argv.indexOf('--godot') + 1] : process.env.STUDIO_GODOT || process.env.GODOT_BIN || 'godot';

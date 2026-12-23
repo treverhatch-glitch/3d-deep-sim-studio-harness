@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { writeAtomic, readJson } from './fsafe.mjs';
 import { isOff as off, num } from './helpers.mjs';
@@ -229,7 +230,7 @@ export function triageDone(since, events = readRecentEvents(20000)) {
 
 // 3.0: the command part is an async function, not top-level await: code it calls imports a module that imports this
 // file back, and with a top-level await the command waited on itself (exit 13).
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
+if (isMain(import.meta.url)) (async () => {
   const cmd = process.argv[2] || 'status';
   if (cmd === 'pass') {
     const a = await selfTriagePass();

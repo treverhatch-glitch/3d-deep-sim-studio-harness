@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { firstWords as short, wordCount } from './helpers.mjs';
@@ -125,7 +125,7 @@ export async function nextBoard(opts = {}) {
   return { text, words: wordCount(text), facts };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) { console.log('Usage: npm run next-board [-- --n 3] [--json]   (the next startable tasks by role, their blockers, trains waiting, what needs a person; under 150 words)'); process.exit(0); }
   const n = argv.includes('--n') ? Math.max(1, Math.min(10, Number(argv[argv.indexOf('--n') + 1]) || 3)) : 3;

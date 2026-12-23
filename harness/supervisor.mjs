@@ -11,7 +11,7 @@
  * (studio:resume clears it). Runs the crew watchdog, futility cap, usage wind-down (STUDIO_USAGE_WINDDOWN_PCT) and
  * train daemon (STUDIO_TRAIN_AUTO) each pass. Status: .studio/supervisor.json.
  */
-import { visionFixIds, visionFirst } from './vision-fix.mjs';
+import { isMain } from './is-main.mjs'; import { visionFixIds, visionFirst } from './vision-fix.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1142,7 +1142,7 @@ function install(argv, remove = false) {
 // The CLI runs in an async function, never as a top-level await: a pass that imports this file back (the Communicator, self-triage,
 // the digest read readStatus from here) would wait for this module to load, which waits for the pass, and Node exits with code 13
 // ("unsettled top-level await").
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
+if (isMain(import.meta.url)) (async () => {
   const argv = process.argv.slice(2);
   // --help / -h prints usage and never starts, stops or resumes anything.
   if (argv.includes('--help') || argv.includes('-h')) {

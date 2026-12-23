@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { parseArgs } from 'node:util';
 import { killHolderTree } from '../harness/heavy.mjs';
 import { decodePng } from '../harness/png.mjs';
@@ -163,7 +163,7 @@ export async function smoke({ exe, out, seconds = 60, wrap = [], extra = [], sta
   return report;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const cut = process.argv.indexOf('--', 2);
   const own = process.argv.slice(2, cut < 0 ? undefined : cut);
   const text = { type: 'string' };

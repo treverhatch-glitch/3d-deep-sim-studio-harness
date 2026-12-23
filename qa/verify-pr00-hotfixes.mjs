@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 
 const J = (x) => JSON.stringify(x);
 const mk = (p) => { fs.mkdirSync(p, { recursive: true }); return p; };
@@ -332,7 +333,7 @@ async function testReviewHooksConfigDeadAndStrip({ dir, imp, T, ok }) {
     stripOk, J({ s1, s2, s3, s4, s5, s6, s7, s8, s9, pur }));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-pr00-'));
   let bad = 0;

@@ -237,7 +237,7 @@ function guardAt(child, parent) {
   const not = (e) => `!(${words(e)})`;
   if (ts.isIfStatement(parent) || ts.isConditionalExpression(parent)) {
     const cond = parent.expression || parent.condition;
-    if (child === cond || /process\.argv\[1\]/.test(words(cond))) return [];
+    if (child === cond || /process\.argv\[1\]|\bisMain\(/.test(words(cond))) return [];
     return [child === (parent.thenStatement || parent.whenTrue) ? words(cond) : not(cond)];
   }
   if (ts.isBinaryExpression(parent) && child === parent.right) {

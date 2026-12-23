@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { analyzeAsmGraph, owningAsmdefOf, scanAsmdefs } from '../harness/unity-modularity.mjs';
 import { simPurity } from '../harness/unity.mjs';
 import { slash } from '../harness/helpers.mjs';
@@ -80,4 +81,4 @@ function main() {
   process.exit(r.ok ? 0 : 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) main();
+if (isMain(import.meta.url)) main();

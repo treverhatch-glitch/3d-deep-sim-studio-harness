@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 import { isAgent } from './ask.mjs';
@@ -266,7 +266,7 @@ export function pitfallPartsForRole(role, max = 5) {
   return own.length ? [{ label: `Pitfalls for the ${String(role).slice(0, 40)} role (studio/PITFALLS.md)`, text: own.map((l) => `- ${l.body}`).join('\n') }] : [];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const VALUED = new Set(['by', 'scope', 'why', 'regression', 'cause']);
   const flag = flagOf(argv);

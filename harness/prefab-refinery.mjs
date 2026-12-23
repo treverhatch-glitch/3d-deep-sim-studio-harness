@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { parseArgs } from 'node:util';
 import { findDesign, propose } from './art.mjs';
 import { stampAsset } from './asset-catalog.mjs';
@@ -240,7 +240,7 @@ async function main(argv) {
   return '';
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const why = await main(process.argv.slice(2));
   if (why) { console.error(why); process.exitCode = 1; }
 }

@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { isObj } from './helpers.mjs';
 
@@ -153,7 +153,7 @@ export function landResultsText(root, { engine = '', step = '', view = '' } = {}
   return blocks.length ? blocks.join('\n\n') : 'No after-land results yet. A step writes them when it has "results" or "judge" set (docs/ENGINE-TRACKS.md).';
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const get = (k) => (argv.includes(`--${k}`) ? String(argv[argv.indexOf(`--${k}`) + 1] || '') : '');
   console.log(landResultsText(get('root') ? path.resolve(get('root')) : REPO_ROOT, { engine: get('engine'), step: get('step'), view: get('view') }));

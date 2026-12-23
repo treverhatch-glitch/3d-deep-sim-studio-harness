@@ -4,6 +4,7 @@
  */
 
 import fs from 'node:fs';
+import { isMain } from './is-main.mjs';
 import { postAsk } from './ask-post.mjs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -1983,7 +1984,7 @@ async function logTaskDecision({ action, subject, by, dg = null, why = '', evide
   } catch { /* the board's own record stands */ }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const help = await import('./task-usage.mjs');
   if (help.wantsHelp(process.argv.slice(2)) && process.argv[2] !== 'add') { // add prints its own help (in its handler)
     const first = process.argv.slice(2).find((a) => !a.startsWith('-'));

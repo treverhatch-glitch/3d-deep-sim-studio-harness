@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent, getEventPaths, readRecentEvents, rolledEventFiles } from './event.mjs';
 import { engineRepo, engineTarget, engineTask, worktreeOn } from './engine-tracks.mjs';
 import { readJson, writeJsonQuiet } from './fsafe.mjs';
@@ -237,7 +238,7 @@ async function main([task, , by]) {
   return r.closed ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === FILE) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => {
     console.error(`[auto-close] ${err.stack}`);
     process.exitCode = 1;

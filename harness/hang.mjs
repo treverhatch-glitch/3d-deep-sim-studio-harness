@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, sleepMs } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { listProcesses, liveAs, processArgs, psEnv } from './proc-identity.mjs';
@@ -262,4 +263,4 @@ async function cli(argv) {
   return 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(`[hang] ${e?.message || e}`); process.exit(1); });
+if (isMain(import.meta.url)) cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(`[hang] ${e?.message || e}`); process.exit(1); });

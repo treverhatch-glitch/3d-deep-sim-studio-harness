@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { jsFilesUnder } from './check-comments.mjs';
 
 const CODES = new Set([2304, 2552, 18004]);
@@ -60,4 +61,4 @@ async function main() {
   process.exit(found.length ? 1 : 0);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (isMain(import.meta.url)) await main();

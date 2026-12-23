@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { quoteArg as q } from './helpers.mjs';
@@ -288,7 +289,7 @@ export function runJob(root, id) {
   return null;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF && process.argv[2] === 'run') {
+if (isMain(import.meta.url) && process.argv[2] === 'run') {
   const i = process.argv.indexOf('--root');
   const code = runJob(i > 0 ? path.resolve(process.argv[i + 1]) : REPO_ROOT, process.argv[3]);
   if (code !== null) process.exit(code);

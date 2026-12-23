@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { mintGameId } from '../harness/game-id.mjs';
 import { flagOf } from '../harness/helpers.mjs';
 
@@ -100,7 +101,7 @@ export function saveSetup(out, from = ROOT) {
   return { ok: true, saved: saved.length, settings: env.length, dir: dest };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   if (argv[0] === 'apply' && argv[1]) {

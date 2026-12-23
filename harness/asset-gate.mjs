@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { agentOnPermission } from './permission.mjs';
 import { readJson } from './fsafe.mjs';
@@ -540,7 +540,7 @@ export function fileAssetHandoff({ task, files = null, addTask, root = REPO_ROOT
   return { id: r.id, title, track: unity ? 'engine:unity' : null };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   if (argv[0] === 'allow') {

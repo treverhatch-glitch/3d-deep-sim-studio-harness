@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { indexFile, codeFiles } from '../harness/codeindex.mjs';
 
 export const LIMITS = () => ({ fn: Number(process.env.STUDIO_FN_MAX_LINES) || 80, lines: Number(process.env.STUDIO_FILE_MAX_LINES) || 400, kb: Number(process.env.STUDIO_FILE_MAX_KB) || 30 });
@@ -40,7 +41,7 @@ export function scan(root, limits = LIMITS()) {
   return codeFiles(root, GAME_ROOTS, SKIP).filter((f) => !isTemplate(f)).flatMap((f) => overLimits(f, fs.readFileSync(path.join(root, f), 'utf8'), limits).map((x) => ({ file: f, ...x })));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   let found;
   try {

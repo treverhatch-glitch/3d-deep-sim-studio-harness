@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { assetConfig } from './asset-gate.mjs';
 import { PACKAGE_DEFAULT } from './config-schemas/asset-catalog.mjs';
 import { REPO_ROOT } from './event.mjs';
@@ -329,6 +329,6 @@ export async function main(argv = process.argv.slice(2), root = REPO_ROOT) {
   return say(!r.problems.length, r.problems.join('\n  ') || 'PASS');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().then((c) => { process.exitCode = c; }, (err) => { console.error(err); process.exitCode = 1; });
 }

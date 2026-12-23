@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson } from './fsafe.mjs';
 import { unverifiedLanes } from './two-phase-state.mjs';
 import { readResults } from './land-results.mjs';
@@ -203,4 +204,4 @@ function main() {
   process.exit(r.ok ? 0 : 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

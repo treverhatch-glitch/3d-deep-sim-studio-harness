@@ -14,7 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { emitEvent, REPO_ROOT } from '../harness/event.mjs';
 import { cartridgeFromArgv, groupActions, loadCartridge, replay, isTemplateCartridge } from '../harness/cartridge.mjs';
 
@@ -359,7 +359,7 @@ function parseCli(argv) {
   return out;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const args = parseCli(process.argv.slice(2));
   const stageFilter = args.stage ? Number(args.stage) : 0; // 0 = both stages
   const seed = Number(args.seed || 1337);

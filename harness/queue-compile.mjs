@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeJson as put } from './fsafe.mjs';
+import { isMain } from './is-main.mjs'; import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { compileSearchOf, compileAt, compileSearch } from './engine-compile.mjs';
 import { ownPaths, rulesConfig, laneClasses, nameFilter, outsideTrain, runRulesAt, declaredClasses, isTestPath, withoutRecord } from './engine-rules.mjs';
@@ -399,7 +399,7 @@ export function queueCompileLine(root, engine = 'unity', tip = null) {
   return `The queue compile on the target at ${short(st.target)} took ${st.out.map((o) => `${o.task} out (it does not compile with ${o.with.join(', ') || 'the target'})`).join('; ')}, at ${String(st.end || st.at).slice(11, 16)} UTC; handed back with cause queue-compile.`;
 }
 
-const cli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF);
+const cli = isMain(import.meta.url);
 if (cli && process.argv[2] === 'accept-tests') {
   const a = process.argv.slice(3); const fl = (k) => { const i = a.indexOf(`--${k}`); return i >= 0 ? String(a[i + 1] || '') : ''; };
   const r = acceptUnproven(mainRoot(), { engine: fl('engine') || 'unity', task: fl('task'), head: fl('head'), by: fl('by'), why: fl('why') });

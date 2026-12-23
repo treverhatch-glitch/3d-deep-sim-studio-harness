@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { indexFile, codeFiles, NO_PARSER } from '../harness/codeindex.mjs';
 import { overLimits } from './check-function-size.mjs';
 
@@ -130,4 +131,4 @@ function main() {
   process.exit(1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) main();
+if (isMain(import.meta.url)) main();

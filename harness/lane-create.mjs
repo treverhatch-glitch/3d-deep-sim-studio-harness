@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent } from './event.mjs';
 import { mainRoot, mainBranch, createLaneCopy, removeLaneCopy, rememberTaskBranch, unmerged, LANES_DIR } from './worktree.mjs';
 import { readJson } from './fsafe.mjs';
@@ -140,7 +140,7 @@ export function createText(r, root = mainRoot()) {
   ].join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const usage = 'Usage: npm run lane -- create <T-ID> [--from <branch>...] [--agent <name>] [--by <name>] [--allow-mixed] [--json]';
   if (argv.includes('--help') || argv.includes('-h') || argv[0] !== 'create') { console.log(usage); process.exit(argv[0] === 'create' || argv.includes('--help') || argv.includes('-h') ? 0 : 2); }

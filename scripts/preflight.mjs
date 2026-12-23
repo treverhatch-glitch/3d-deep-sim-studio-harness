@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from '../harness/event.mjs';
 import { onPath, sha256File } from '../harness/helpers.mjs';
 import { findPython } from '../qa/run-python.mjs';
@@ -295,7 +295,7 @@ export function preflight() {
   return rows;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   // W2: studio/game.json's unknown keys warn (an error with config.strict); `_` keys are comments.
   const r = [...preflight(), ...retiredRows(REPO_ROOT), ...gameConfigRows(REPO_ROOT)];
   const mark = { ok: 'PASS', warn: 'WARN', fail: 'FAIL' };

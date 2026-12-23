@@ -12,7 +12,7 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { flagValueOf, positionalOf } from './helpers.mjs';
 import { startRun, doStep, playerFinding, endRun, closeSession } from './playthrough-run.mjs';
@@ -100,7 +100,7 @@ export async function cli(argv) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const r = await cli(process.argv.slice(2));
   const json = process.argv.includes('--json');
   if (json) console.log(JSON.stringify({ code: r.code, id: r.id || null, lines: r.lines }));

@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
 import { readJson } from './fsafe.mjs';
@@ -377,7 +377,7 @@ export function statusText(mc) {
   return L.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const cmd = argv[0] || 'status';
   if (cmd === 'init') {

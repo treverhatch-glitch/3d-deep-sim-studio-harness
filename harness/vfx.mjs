@@ -13,7 +13,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf } from './helpers.mjs';
@@ -197,7 +198,7 @@ export function readSpec(id, root = REPO_ROOT) {
   return readJson(path.join(SPEC_DIR(root), `${id}.json`));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const [cmd, id] = argv;

@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, pidAlive } from './fsafe.mjs';
 import { slash, engineFileOf } from './helpers.mjs';
@@ -346,6 +347,6 @@ async function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => import('./exit-drain.mjs').then((m) => m.exitWhenDrained(code)));
 }

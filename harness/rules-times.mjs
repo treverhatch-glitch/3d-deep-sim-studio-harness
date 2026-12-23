@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { enginesConfig } from './engine-tracks.mjs';
 import { globRe } from './merge-lane.mjs';
@@ -319,10 +319,9 @@ async function planCli(sub, args) {
   console.log(`spread ${plan.spread} min; unknown: ${plan.unknown.length ? plan.unknown.join(', ') : 'none'}`);
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
-if (isMain && ['over', 'shards'].includes(process.argv[2])) {
+if (isMain(import.meta.url) && ['over', 'shards'].includes(process.argv[2])) {
   await planCli(process.argv[2], process.argv.slice(3));
-} else if (isMain) {
+} else if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const want = flagOf(argv)('engine');
   const names = Object.keys(enginesConfig(REPO_ROOT)).filter((n) => !want || n === want);

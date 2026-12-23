@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson } from './fsafe.mjs';
 import { isOff as off, num } from './helpers.mjs';
 
@@ -202,7 +203,7 @@ export function landingLine(events = [], { since = 0, max = 3 } = {}) {
   return `Playable build ${build?.meta?.build || 'none'}${t}${clip?.meta?.file ? `; clip ${path.basename(clip.meta.file)}` : ''}`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const cmd = process.argv[2];
   const root = process.cwd();
   if (cmd === 'run') {

@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson, withFileLock } from './fsafe.mjs';
 import { taskOpen } from './engine-target-red.mjs';
@@ -303,7 +303,7 @@ export function quarantineLines(root, engine, now = Date.now()) {
   return L;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const fl = (k) => (a.includes(`--${k}`) ? a[a.indexOf(`--${k}`) + 1] : null);
   const root = mainRoot();

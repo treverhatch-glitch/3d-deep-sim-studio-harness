@@ -14,6 +14,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { editorAlive, healthy, INSTANCES, readInstance, sendRequest } from './editor-service.mjs';
 import { flagValueOf, num, realOrResolved, walkFiles } from './helpers.mjs';
 import { liveFreeRamGb } from './machine-headroom.mjs';
@@ -191,6 +192,6 @@ async function main() {
   process.exitCode = r.ok ? 0 : r.ran ? 1 : 3;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
+if (isMain(import.meta.url)) {
   main().catch((e) => { say(e.stack || e.message); process.exitCode = 3; });
 }

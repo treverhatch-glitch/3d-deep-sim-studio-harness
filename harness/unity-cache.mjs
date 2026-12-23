@@ -16,6 +16,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { pidAlive, selfIdentity } from './proc-identity.mjs';
 import { readJson } from './fsafe.mjs';
@@ -212,11 +213,11 @@ export function saveLibrary(dir, { mainRoot = REPO_ROOT, root = REPO_ROOT, env =
 /** One line for the gate's output. */
 export const cacheLine = (r, when) => `[unity] Library cache (${when}): ${r.status}: ${r.why}`;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)) && process.argv[2] === '_copy') {
+if (isMain(import.meta.url) && process.argv[2] === '_copy') {
   // 2.70.0 (u): the parallel copy's child process (copyDir): _copy <from> <to> <jobs>; prints { files, bytes }.
   const [from, to, jobs] = process.argv.slice(3);
   try { console.log(JSON.stringify(await parallelCopy(from, to, Number(jobs) || 8))); } catch (err) { console.error(String(err.code || err.message || err)); process.exit(1); }
-} else if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+} else if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const [cmd, folderArg] = argv;
   let mainRoot = REPO_ROOT;

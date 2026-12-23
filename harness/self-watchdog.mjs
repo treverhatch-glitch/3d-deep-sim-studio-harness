@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent, boardRoot } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { agoText, mtimeMs, waitSync } from './helpers.mjs';
@@ -212,7 +212,7 @@ export const watchedStart = (plain, { waitMs = 10000 } = {}) => (root, script, a
   return child || watch;
 };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'run') {
     run(rest).then((c) => process.exit(c)).catch((e) => { console.error(`[${BY}] ${e.stack || e}`); process.exit(1); });

@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const TAIL = '  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n';
 const TEXT = new Set(['.json', '.txt', '.md', '.xml', '.csv', '.bytes', '.yaml', '.yml', '.html']);
@@ -56,7 +56,7 @@ export function writeMissingMetas(projectDir, { check = false, root = 'Assets' }
   return missing;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const dir = process.argv[2];
   if (!dir || dir.startsWith('--')) { console.error('Usage: node harness/unity-meta.mjs <project folder> [--check]'); process.exit(2); }
   const check = process.argv.includes('--check');

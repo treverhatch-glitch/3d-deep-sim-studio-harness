@@ -5,7 +5,7 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { mainRoot } from './worktree.mjs';
 import { POLICY_REL, PROPOSAL_REL, AUTONOMOUS_ELIGIBLE, DEFAULT_REVIEW_H, NEVER_WORDS, readPolicy, policyText, setAutonomous, confirmProposal, declineProposal } from './policy-rules.mjs';
 import { readJson } from './fsafe.mjs';
@@ -20,7 +20,7 @@ export const USAGE = `Usage: npm run policy [-- --json]                         
 The owner runs autonomous on/off and confirm in their own terminal. A game dev proposes: npm run autonomy -- mode autonomous on --agent <name> --by <dev>.
 Anyone but a worker pauses it at once: npm run autonomy -- mode autonomous off --by <name>. Never autonomous: ${NEVER_WORDS}.`;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
   const opt = optValueOf(argv);

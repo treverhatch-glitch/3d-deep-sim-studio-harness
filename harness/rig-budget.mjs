@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import * as hb from './heavy-budget.mjs';
 import { pidAlive as alive, readJson } from './fsafe.mjs';
 
@@ -103,7 +103,7 @@ export function rigText(b) {
   return L.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const b = await rigBudget();
   console.log(process.argv.includes('--json') ? JSON.stringify(b, null, 2) : rigText(b));
 }

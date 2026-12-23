@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { parseCheck, formatBroken } from './gdscript-parse.mjs';
 import { judgePass } from './silent-green.mjs';
@@ -179,7 +179,7 @@ export function failuresForBrief() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const result = runGodotUnit({ changedOnly: argv.includes('--changed') });
   process.exit(result.ok ? 0 : 1);

@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 
 export const CONSENT_FILE = path.join(REPO_ROOT, 'studio', 'data-consent.json');
@@ -59,7 +59,7 @@ export function describeConsent(c = readConsent()) {
   return c.shown ? `allowed by default (pre-ticked, shown to ${c.by} on ${String(c.at).slice(0, 10)}, not declined)` : 'allowed by default (pre-ticked; not shown to the game dev yet)';
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const i = argv.indexOf('--by');
   const by = i >= 0 ? argv[i + 1] : null;

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { callSites, codeReader, compiler, moduleGraph } from '../harness/pipelines/graph.mjs';
 import { countsOf, domainProblems, isOpen, mutationProof, orphanProblems, overBaseline, ownerProblems, readRegistry,
   rowProblems } from '../harness/pipelines/registry.mjs';
@@ -241,4 +242,4 @@ async function main() {
   process.exitCode = failed ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (isMain(import.meta.url)) await main();

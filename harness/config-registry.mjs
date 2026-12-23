@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FRAGMENT_DIR = path.join(HERE, 'config-schemas');
@@ -148,6 +149,6 @@ async function main() {
   process.exitCode = r.error || r.problems.length ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((err) => { console.error(`[config-registry] ${err.stack || err.message}`); process.exitCode = 1; });
 }

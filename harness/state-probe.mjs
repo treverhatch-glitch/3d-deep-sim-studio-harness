@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { git, slash as fwd, wholeMs } from './helpers.mjs';
@@ -158,7 +158,7 @@ export function recordBaseline({ root = REPO_ROOT, env = process.env } = {}) {
   return { ok: true, message: `recorded ${cfg.ticks.length} digest(s) in ${cfg.baseline}: commit it (a changed baseline needs a Golden-Reason trailer)` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const cmd = process.argv[2] || 'check';
   if (cmd === 'record') {
     const r = recordBaseline();

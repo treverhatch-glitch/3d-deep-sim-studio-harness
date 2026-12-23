@@ -13,7 +13,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { gitText, wholeMs } from './helpers.mjs';
 
@@ -146,7 +146,7 @@ export function claimLines(judged) {
   return L;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const id = argv.find((a) => /^[A-Z]+-\d+$/.test(a));
   const claims = argv.flatMap((a, i) => (a === '--claim' && argv[i + 1] ? [argv[i + 1]] : []));

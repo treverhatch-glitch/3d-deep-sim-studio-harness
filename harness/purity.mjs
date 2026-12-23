@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import * as rat from './ratchet.mjs';
 import { git as gitIn } from './helpers.mjs';
@@ -139,4 +139,4 @@ export async function purityCli(argv = process.argv.slice(2)) {
   return sub === 'help' || argv.includes('--help') ? 0 : 1;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) process.exit(await purityCli());
+if (isMain(import.meta.url)) process.exit(await purityCli());

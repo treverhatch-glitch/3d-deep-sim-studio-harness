@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { selfIdentity, spawnedIdentity, pidAlive, processGroup, listProcesses, sameProcess, processArgs } from './proc-identity.mjs';
+import { isMain } from './is-main.mjs'; import { selfIdentity, spawnedIdentity, pidAlive, processGroup, listProcesses, sameProcess, processArgs } from './proc-identity.mjs';
 import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
 import { emitEvent } from './event.mjs';
 import { ramCheck } from './ram.mjs';
@@ -1106,7 +1106,7 @@ async function heavyWaitCli(root, argv, { preOpt, floorOpts }) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const root = await heavyRoot();
   const opt = argAfterOf(argv);

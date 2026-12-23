@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 
 const at = process.argv.indexOf('--root');
 const REPO = at > 0 ? path.resolve(process.argv[at + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -201,7 +202,7 @@ for (const [id, why, game, holds] of [
 
 const STANDIN = `import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 export const readStatus = () => null;
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
 const f = path.join(process.cwd(), '.studio', 'supervisor.json'); const t0 = Date.now(); let passes = 0;
 const { selfIdentity } = await import('./proc-identity.mjs');
 const write = (x = {}) => fs.writeFileSync(f, JSON.stringify({ pid: process.pid, identity: selfIdentity(), status: 'running', startedAt: new Date(t0).toISOString(), lastLoop: new Date().toISOString(), passes, ...x }));

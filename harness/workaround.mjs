@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { appendLine, withFileLock, writeAtomic, readJson } from './fsafe.mjs';
 import { scrub, findSecrets } from './secrets.mjs';
@@ -575,7 +575,7 @@ export async function workaroundCli(argv) {
   return { code: 2, text: USAGE };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   // No top-level await: task.mjs and lock.mjs import this file (an async module there could stall an import cycle).
   workaroundCli(process.argv.slice(2)).then((r) => { (r.code ? console.error : console.log)(r.text); process.exit(r.code); }, (err) => { console.error(err.stack || String(err)); process.exit(1); });
 }

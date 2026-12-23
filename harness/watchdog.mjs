@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson } from './fsafe.mjs';
 import { tsMs as ts, fileSafe } from './helpers.mjs';
@@ -283,7 +283,7 @@ export function logActions(actions, { now = Date.now(), env = process.env, file 
 
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const i = argv.indexOf('--by');
   const by = i >= 0 ? argv[i + 1] : null;

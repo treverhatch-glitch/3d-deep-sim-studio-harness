@@ -14,6 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, writeJson as put } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { heavyHolders, aheadFiles, aheadLive as live, floorFree, killHolderTree } from './heavy.mjs';
@@ -214,4 +215,4 @@ async function child(jobFile) {
   tell(engine, me, status === 'pass' ? 'green' : status, status === 'pass' ? '' : r.why);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) child(process.argv[2]).then(() => process.exit(0), () => process.exit(1));
+if (isMain(import.meta.url)) child(process.argv[2]).then(() => process.exit(0), () => process.exit(1));

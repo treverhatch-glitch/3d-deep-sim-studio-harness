@@ -9,8 +9,7 @@
  * router is set to use (harness/models.config.mjs, overridable with *_MODEL in .env), and names
  * close matches when a model is gone. Exits 1 if a configured model is missing.
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { PROVIDERS } from './models.config.mjs';
 import { loadDotEnv, resolveProviderChannels } from './route.mjs';
 import { emitEvent } from './event.mjs';
@@ -73,7 +72,7 @@ export async function checkModels({ dryRun = false } = {}) {
   return rows;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   if (process.argv.includes('--accept-top-tier')) {
     const by = process.argv[process.argv.indexOf('--accept-top-tier') + 1] || 'human';
     acceptModelWarning(by);

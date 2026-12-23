@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { createInitialState, nextUnitCost, step } from '../cartridges/example-sim/index.mjs';
 import { onPath } from '../harness/helpers.mjs';
 import { writeMissingMetas } from '../harness/unity-meta.mjs';
@@ -201,4 +202,4 @@ function main() {
   end('V4-10');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

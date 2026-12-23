@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { BLOCK_HEADS, KEYWORDS_BEFORE_REGEX, NOT_METHOD_NAMES, callsOf, guardsOf, isDot, isIdent, unlessAt } from './tla-calls.mjs';
 
 const MAX_DEPTH = 3; // calls followed from a top-level `await f()`: f, what it calls, and so on
@@ -197,7 +198,7 @@ export function checkTopLevelAwait(root) {
     const src = fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n?/g, '\n');
     const at = (spec) => resolve(f, spec);
     const r = scanModule(src);
-    info.set(f, { ...r, runnable: /process\.argv\[1\]/.test(src) });
+    info.set(f, { ...r, runnable: /process\.argv\[1\]|\bisMain\(/.test(src) });
     for (const t of new Set(r.imports.map(at))) if (t && t !== f) { staticOut.get(f).push(t); importedBy.get(t).push(f); }
     bind.set(f, listedNames(src, IMPORT_LIST, null, at));
     for (const m of src.matchAll(IMPORT_ALL)) if (at(m[2])) bind.get(f).set(m[1], { mod: at(m[2]), ns: true });
@@ -266,8 +267,7 @@ export function checkTopLevelAwait(root) {
   return { checked: files.length, both, offenders, informational };
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
-if (isMain) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const ri = args.indexOf('--root');
   const root = ri >= 0 ? path.resolve(args[ri + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

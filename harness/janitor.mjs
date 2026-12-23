@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, getEventPaths } from './event.mjs';
 import { pidAlive, readJson } from './fsafe.mjs';
 import { recordAlive } from './proc-identity.mjs';
@@ -800,7 +800,7 @@ export function janitorFreeableGb({ root = studioRoot(), env = process.env } = {
 }
 export const freeableGb = janitorFreeableGb;
 export * from './janitor-pressure.mjs'; export { readCopiesManifest, reconcileCopies, registerCopy, unregisterCopy };
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const known = new Set(['--yes', '--lanes', '--json', '--auto', '--by', '--permission', '--root']);

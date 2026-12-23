@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { pidAlive } from './proc-identity.mjs';
@@ -64,4 +65,4 @@ async function watch(job) {
   try { emitEvent({ type: 'engine.rules.slow', agent: `${job.engine}-train`, track: `engine:${job.engine}`, status: 'warn', msg: `${job.engine} rules check: ${line} (its time limit stays as it is)`, meta: { engine: job.engine, filter: x.filter, usualSec: x.usual, sinceMin: mins(Date.now() - x.since), train: x.train } }); } catch { /* said in the lines */ }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) watch(JSON.parse(process.argv[2] || '{}')).then(() => process.exit(0), () => process.exit(1));
+if (isMain(import.meta.url)) watch(JSON.parse(process.argv[2] || '{}')).then(() => process.exit(0), () => process.exit(1));

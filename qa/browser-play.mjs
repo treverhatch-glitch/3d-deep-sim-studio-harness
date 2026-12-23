@@ -14,8 +14,9 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { isMain } from '../harness/is-main.mjs';
 import { launchChromium, rendererReport } from './chromium.mjs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { REPO_ROOT, emitEvent } from '../harness/event.mjs';
 import { cartridgeFromArgv, loadCartridge, isTemplateCartridge, activeGame, activeCartridge } from '../harness/cartridge.mjs';
 import { runProbes, checkSimFeatures } from './fun-probes.mjs';
@@ -359,7 +360,7 @@ export async function playInBrowser({ cartridge, url: urlArg, shots = true, vide
   return report;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = (k) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : null);
   const r = await playInBrowser({ cartridge: flag('cartridge') || undefined, url: flag('url') || undefined, shots: !argv.includes('--no-shots') });

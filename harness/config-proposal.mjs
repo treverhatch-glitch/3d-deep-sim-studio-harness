@@ -22,7 +22,7 @@ import { canonicalBytes } from './hash.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { SHIPPED_PROTECTED } from './tiers.mjs';
 import { emitEvent, REPO_ROOT } from './event.mjs';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { standInNeverKey } from './owner-acts.mjs';
 import { slash as norm, stdoutOf as out } from './helpers.mjs';
 
@@ -437,4 +437,4 @@ async function configDiff(arg) {
   }
   return Object.values(sel || {}).some((r) => r.zero) ? 1 : 0;
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)) && process.argv[2] === 'config-diff') configDiff(process.argv[3]).then((c) => process.exit(c));
+if (isMain(import.meta.url) && process.argv[2] === 'config-diff') configDiff(process.argv[3]).then((c) => process.exit(c));

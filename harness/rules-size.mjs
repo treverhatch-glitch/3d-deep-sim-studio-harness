@@ -12,7 +12,7 @@
  */
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson } from './fsafe.mjs';
 import { engineFileOf, flagOf } from './helpers.mjs';
 import { ramCheck } from './ram.mjs';
@@ -171,6 +171,6 @@ async function cli(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(`[rules-size] ${e?.stack || e}`); process.exit(1); });
 }

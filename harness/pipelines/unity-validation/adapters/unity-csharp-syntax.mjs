@@ -14,7 +14,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { stripCs } from '../../../cs-strip.mjs';
+import { isMain } from '../../../is-main.mjs'; import { stripCs } from '../../../cs-strip.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const NOT_SOURCE = /^(?:Library|Temp|Logs|obj|bin|node_modules|Build|Builds|UserSettings)$|^\.|~$/;
@@ -394,6 +394,6 @@ export function csharpSyntax(projectDir, { files, grammar, before, only = false 
   return { ok: !problems.length, problems, warnings, judgedBy: says.found ? 'tree-sitter' : 'hand checks', ms: Date.now() - t0 };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF && process.argv[2] === '--grammar') {
+if (isMain(import.meta.url) && process.argv[2] === '--grammar') {
   child(process.argv[3]).catch((err) => { process.stderr.write(`${err.message}\n`); process.exitCode = 1; });
 }

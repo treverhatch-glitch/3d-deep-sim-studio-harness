@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { REPO_ROOT } from '../harness/event.mjs';
 import { bibleControls, checkEffects, effectsOf } from '../harness/control-effects.mjs';
 import { launchChromium } from './chromium.mjs';
@@ -195,7 +195,7 @@ export function starterManifest(gameDir) {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
   const res = await controlsPlay({ url: arg('--url'), only: arg('--only') ? arg('--only').split(',') : null });
   if (res.error) { console.error(`[controls-play] FAIL ${res.error}`); process.exit(1); }

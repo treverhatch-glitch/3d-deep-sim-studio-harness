@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { checkDialogue, isDialogueFile } from './dialogue-check.mjs';
 import { loadGraphs } from './dialogue-read.mjs';
 import { dialogueDot, dialogueStats } from './dialogue-stats.mjs';
@@ -72,4 +73,4 @@ function main(argv) {
 }
 
 const self = path.resolve(fileURLToPath(import.meta.url));
-if (process.argv[1] && path.resolve(process.argv[1]) === self) process.exit(main(process.argv.slice(2)));
+if (isMain(import.meta.url)) process.exit(main(process.argv.slice(2)));

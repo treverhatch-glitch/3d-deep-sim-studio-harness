@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { taskType } from './done-check.mjs';
 import { parseNextQueue } from './task.mjs';
@@ -309,7 +309,7 @@ export function shortHandoff(md, max = HANDOFF_PRINT_MAX) {
   return cut.slice(0, Math.max(0, cut.lastIndexOf('\n'))) + tail;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'note') {
     const agentAt = rest.indexOf('--agent');

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 
 const J = (x) => JSON.stringify(x);
 const mk = (p) => { fs.mkdirSync(p, { recursive: true }); return p; };
@@ -323,7 +324,7 @@ async function testC32Hold({ imp, T, ok }) {
     ms3 >= 220 && d2 === null && Boolean(decAfter?.stale), J({ ms3, ms2, d2, stale: decAfter?.stale }));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-pr0a-'));
   let bad = 0;

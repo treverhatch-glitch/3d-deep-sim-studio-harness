@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { verifyCause } from './handback-facts.mjs';
 import { limitsFor } from './model-limits.mjs';
@@ -333,7 +333,7 @@ export const HANDOFF_TEMPLATE = 'Done: … | Failed/tried: … | Next step: … 
 export const HANDOFF_MAX = 3000;
 
 // 2.84: the command-line part is an async function, not a top-level await: an import cycle through a top-level await ends the process with exit 13.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)))(async () => {
+if (isMain(import.meta.url))(async () => {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const words = argv.slice(1).filter((x, i, a) => !x.startsWith('--') && !(i > 0 && a[i - 1].startsWith('--')));

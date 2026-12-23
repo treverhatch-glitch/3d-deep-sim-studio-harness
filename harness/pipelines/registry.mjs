@@ -203,7 +203,7 @@ function shimProblems(code, { path: rel, forwardsTo }) {
   if (!code.has(rel)) return [`shim ${rel} does not exist`];
   const ts = compiler();
   const { sf, own } = code.file(rel);
-  const isMain = (n) => ts.isIfStatement(n) && /process\.argv\[1\]/.test(n.expression.getText());
+  const isMain = (n) => ts.isIfStatement(n) && /process\.argv\[1\]|\bisMain\(/.test(n.expression.getText());
   const isFn = (n) => ts.isFunctionDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n);
   const plain = (e) => ts.isIdentifier(e) || ts.isPropertyAccessExpression(e) || ts.isStringLiteralLike(e)
     || (isFn(e) && delegates(ts, e, own));

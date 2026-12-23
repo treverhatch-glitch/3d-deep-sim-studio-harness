@@ -8,7 +8,7 @@
  * says so: sessions whose tool reported no usage (listed by tool), and work outside the launcher, such as a person's
  * own chat or IDE sessions.
  */
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readRecentEvents } from './event.mjs';
 
 const WINDOWS = { '5h': 5 * 3600e3, '24h': 24 * 3600e3 };
@@ -102,7 +102,7 @@ export function formatTotals(t, by = 'role') {
   return L.join('\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const opt = (n, d) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1] : d);
   const t = tokenTotals({ since: opt('since', 'all') });

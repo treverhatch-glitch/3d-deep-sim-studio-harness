@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { mainRoot } from './worktree.mjs';
 import { readJson, writeAtomic } from './fsafe.mjs';
@@ -122,7 +122,7 @@ export function runLaneChecks(s, lane, o = {}) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const flag = flagOf(process.argv.slice(2));
   const root = mainRoot();
   const task = flag('task');

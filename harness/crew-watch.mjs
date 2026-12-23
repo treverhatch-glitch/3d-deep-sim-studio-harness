@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { weightedTokens } from './token-weight.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -207,7 +207,7 @@ export async function resumeRole(role, { by, why = '', permission = '', env = pr
   return { code: 0, text: `Asked the supervisor to launch ${r} again (${d.via}${d.via !== 'person' ? `, recorded by ${d.recordedBy}` : ''}); its next pass emits crew.resumed.` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   if (argv[0] === 'resume') {

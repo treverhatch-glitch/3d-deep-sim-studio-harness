@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { assetConfig } from './asset-gate.mjs';
 import { importSettings } from './asset-intake.mjs';
 import { ASSET_ID } from './config-schemas/asset-catalog.mjs';
@@ -384,7 +384,7 @@ export function run(argv, root = REPO_ROOT) {
   return commands[o.cmd]();
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const r = run(process.argv.slice(2));
   if (r.err) console.error(r.err);
   if (r.out) console.log(r.out);

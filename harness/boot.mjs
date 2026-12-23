@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { identityLines, SESSION_IDENTITY_KEYS } from './dotenv.mjs';
 import { pidAlive, readStarts, sameProcess } from './proc-identity.mjs';
@@ -337,4 +337,4 @@ async function main() {
   process.exit(r.ok ? 0 : 1);
 }
 // No top-level await here (an import cycle would end the process with exit 13).
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) main();
+if (isMain(import.meta.url)) main();

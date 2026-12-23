@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR } from './event.mjs';
 import { isOff } from './helpers.mjs';
 
@@ -45,7 +45,7 @@ export async function goneCheck({ now = Date.now(), env = process.env } = {}) {
   } catch { return { ran: false, gone: [] }; }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   await goneCheck();
   process.exit(0);
 }

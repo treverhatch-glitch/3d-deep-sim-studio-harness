@@ -14,6 +14,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { emitEvent } from './event.mjs';
 import { git, stdoutOf as out, engineFileOf, short8 as short } from './helpers.mjs';
@@ -213,7 +214,7 @@ export function preVerifyGroupStart(root, engine, cfg, { run = spawn } = {}) {
   } catch { return null; }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF && process.argv[2] === 'group') {
+if (isMain(import.meta.url) && process.argv[2] === 'group') {
   const [engine = 'unity', root = process.cwd()] = process.argv.slice(3);
   const handBack = async (lane, note, o) => (await import('./task.mjs'))
     .pauseTask(lane.task, lane.agent, note, { force: true, handBackCause: o?.cause });

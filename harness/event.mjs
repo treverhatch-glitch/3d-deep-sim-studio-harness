@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { appendLine, readJson } from './fsafe.mjs';
 import { foldCase, realOrResolved } from './helpers.mjs';
 import { loadStudioEnvAtStart } from './dotenv.mjs';
@@ -311,7 +312,7 @@ function parseCliArgs(argv) {
 }
 
 // CLI execution: `node harness/event.mjs --type task.start --agent builder --task T-001 --msg "Working"`
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const args = parseCliArgs(process.argv.slice(2));
   if (args.tail || args.list) {
     const count = Number(args.tail || args.list) || 20;

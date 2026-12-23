@@ -13,7 +13,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { spawnSync } from 'node:child_process';
 import { mainBranch } from '../harness/worktree.mjs';
 import { readTextOrEmpty as read, relPosix as rel, walkFiles } from '../harness/helpers.mjs';
@@ -254,7 +255,7 @@ export function checkLines(c) {
   return out;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const json = a.includes('--json');
   if (a.includes('--check')) {

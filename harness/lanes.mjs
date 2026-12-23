@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { mainRoot, mainBranch, laneCopies, laneLive, unmerged, isLaneWorktree, LANES_DIR, cheapLaneCopies, refSha, mainBranchCheap } from './worktree.mjs';
 import { readQueue, heldNow, pinMoves, trainManifest, readLeft } from './train.mjs';
@@ -432,7 +432,7 @@ export async function refreshLane(root, lane, { by, busyOk = false, tests = true
 
 // ---- CLI ----------------------------------------------------------------------------------------
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   // --help / -h prints usage and never acts.
   if (argv.includes('--help') || argv.includes('-h')) { console.log('Usage: npm run lanes [-- --json] [--full] [--no-stamps] [<task|agent|branch>] | npm run lanes -- refresh <task|agent|branch|--all> --by <name> [--busy-ok] [--no-tests] [--json] | npm run lanes -- prune --idle <hours> [--dry-run] | npm run lanes -- disk [--top N] [--json] | npm run lanes -- widen <path|glob> [...] [--lane <agent>] [--why "…"] | npm run lanes -- orphans [<ID>] [--all] [--json] | npm run lanes -- carry <ID> [--from <lane branch>] --by <you> [--json]'); process.exit(0); }

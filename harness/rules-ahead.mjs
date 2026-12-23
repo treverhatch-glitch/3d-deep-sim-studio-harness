@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, writeJson as put, sleepMs as sleepSyncMs } from './fsafe.mjs';
 import { sleep as pause, short8 as short, engineFileOf } from './helpers.mjs';
 import { emitEvent } from './event.mjs';
@@ -281,4 +282,4 @@ async function child(jobFile) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) child(process.argv[2]).then(() => process.exit(0), () => process.exit(1));
+if (isMain(import.meta.url)) child(process.argv[2]).then(() => process.exit(0), () => process.exit(1));

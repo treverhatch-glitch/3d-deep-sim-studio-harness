@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { spawnAgentSync } from './launch.mjs';
 import { cacheReadWeight, weightedTokens } from './token-weight.mjs';
@@ -498,7 +498,7 @@ export function importCcusage({ run = spawnSync, now = Date.now() } = {}) {
 
 // The command line runs in an async function, not at the top level: other modules import this one and the commands
 // below import modules that import those, so a top-level await left the cycle unsettled (exit 13, no output).
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
+if (isMain(import.meta.url)) (async () => {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   // Spend budgets per tool or key (harness/spend-budget.mjs): set <name> <usd> | clear <name> | resume <name>,

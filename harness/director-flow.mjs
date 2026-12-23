@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 
@@ -245,7 +245,7 @@ export function flowBrief(r = readJson(FLOW_FILE())) {
   ];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const r = await flowPass({ fill: !process.argv.includes('--no-fill') });
   console.log(process.argv.includes('--json') ? JSON.stringify(r, null, 2) : flowBrief(r).join('\n'));
   process.exit(0);

@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { recordAlive } from './proc-identity.mjs';
 import { createExclusive, moveAside, onFsafeWarning, readJson, sweepTemps, withFileLock, writeAtomic } from './fsafe.mjs';
@@ -491,7 +491,7 @@ export function checkStaged(owner, { strict = process.env.STUDIO_LOCK_STRICT ===
   return { ok: problems.length === 0, checked: staged.length, problems, warnings, ...(picked.merge ? { merge: picked.merge } : {}) };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const [cmd, maybeKey, ...rest] = process.argv.slice(2);
   const all = process.argv.slice(2);
   const flag = (name) => (all.includes(name) ? all[all.indexOf(name) + 1] : undefined);

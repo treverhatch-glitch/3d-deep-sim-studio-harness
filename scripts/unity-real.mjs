@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { editModePlan, parseNUnit } from '../harness/unity.mjs';
 import { failingTests, compileErrorFiles } from '../harness/unity-gate.mjs';
 import { unityQuarantineFilter } from '../harness/engine-quarantine.mjs';
@@ -121,7 +122,7 @@ export function judgeCase(name, { xml = '', log = '', planArgs = [] } = {}) {
   return { name, ok: false, why: 'unknown case', detail: {} };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const out = path.resolve(ROOT, flag('out') || '.unity-real');

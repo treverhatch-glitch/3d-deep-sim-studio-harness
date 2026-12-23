@@ -11,7 +11,7 @@
  * 30 minutes ago. Lists are cut ("+3 more") to fit BRIEF_MAX_WORDS (100).
  */
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
@@ -150,7 +150,7 @@ export async function briefStatus({ since = null, now = Date.now(), peek = false
 }
 
 // Run as a script: `npm run status` prints the brief (with or without --brief).
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const opt = (k) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null);
   const nowArg = Date.parse(opt('--now') || '');
   const b = await briefStatus({ since: opt('--since'), now: Number.isFinite(nowArg) ? nowArg : Date.now(), peek: process.argv.includes('--peek') });

@@ -13,7 +13,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain as startedAs } from './is-main.mjs';
 
 export const SAMPLE_RATE = 0.1;
 export const UNSOUND_LIMIT = 0.01;
@@ -291,7 +291,7 @@ async function cli(argv) {
   return 0;
 }
 
-const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+const isMain = startedAs(import.meta.url);
 if (isMain) {
   cli(process.argv.slice(2)).then(
     (code) => { process.exitCode = code; },

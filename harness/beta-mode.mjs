@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { canonicalBytes } from './hash.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { mainCheckout, ownerPubAt, proxyShell, inLane, ownerKeyPath } from './owner-proxy.mjs';
@@ -371,7 +371,7 @@ export async function betaDigestLines({ events = null, now = Date.now(), root = 
 }
 
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const opt = optValueOf(argv);
   const cmd = argv[0] || 'status';

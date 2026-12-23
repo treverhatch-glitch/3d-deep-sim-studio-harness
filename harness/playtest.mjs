@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, actor, emitEvent, readRecentEvents } from './event.mjs';
 import { enginesConfig, engineTarget } from './engine-tracks.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -324,4 +324,4 @@ async function main() {
   process.exit(r.ok ? 0 : 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) main();
+if (isMain(import.meta.url)) main();

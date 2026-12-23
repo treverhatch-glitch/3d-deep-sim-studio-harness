@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { isPerson } from './verdict.mjs';
 import { readJson } from './fsafe.mjs';
@@ -67,7 +67,7 @@ export function confirmEcho(id, by, opts = {}) {
   return { ok: true, echo: e };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const by = flag('by') || process.env.STUDIO_LOCK_OWNER || 'producer';

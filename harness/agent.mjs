@@ -12,7 +12,7 @@
  * STUDIO_AGENT_TOOL / _MODEL. Log: .studio/agents/<agent>.log. Events: agent.session.start, agent.heartbeat, agent.session.end.
  */
 import fs from 'node:fs';
-import { postAsk } from './ask-post.mjs';
+import { isMain } from './is-main.mjs'; import { postAsk } from './ask-post.mjs';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { allowedToolsList, deniedToolsList } from './allowlist.mjs';
@@ -2637,7 +2637,7 @@ export function launchableRoles(roles = ['producer', 'director', 'builder', 'qa-
   return roles.filter((r) => process.env[`STUDIO_${roleKey(r)}_CMD`] || process.env[`STUDIO_${roleKey(r)}_TOOL`] || process.env.STUDIO_AGENT_TOOL || (r === 'director' && process.env.STUDIO_DIRECTOR_CMD));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   // Keys in .env reach the agents; never overrides the shell, never printed.
   const { loadDotEnv } = await import('./dotenv.mjs');
   loadDotEnv(path.join(REPO_ROOT, '.env'));

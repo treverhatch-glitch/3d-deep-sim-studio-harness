@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { GATE_FIXES, gameKindFix } from './gate-fix.mjs';
 import { readMode, scopeOf } from './mode.mjs';
@@ -260,7 +260,7 @@ export async function roleBriefCli(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2).filter((a) => a !== 'builder');
   process.exit(await roleBriefCli(argv));
 }

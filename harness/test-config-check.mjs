@@ -16,6 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { resolveRunner, configFlag, findUp, CONFIG_EXT } from './test-timeouts.mjs';
 import { normTestPath, focusCommand, clearRunner } from './train-focus.mjs';
 import { checkItem as item, switchOf } from './helpers.mjs';
@@ -186,7 +187,7 @@ export async function testCheckItems({ root = ROOT, env = process.env, write = f
   return out;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const json = process.argv.includes('--json');
   const items = await testCheckItems({ root: ROOT, write: true });
   if (json) console.log(JSON.stringify({ items }));

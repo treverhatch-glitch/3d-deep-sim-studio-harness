@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { isSha256 } from './hash.mjs';
@@ -1010,7 +1010,7 @@ export function runDoneCondition(cmd, { repo, head, checkout = null, root = main
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const id = process.argv[2];
   const q = parseNextQueue();
   const task = [...q.inProgress, ...q.backlog, ...q.done].find((t) => t.id === id);

@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { flagValueOf, positionalOf } from './helpers.mjs';
 import { worldConfig, walkOnce, walkLines, loadTaskModule, WORLD_REL } from './world-walk.mjs';
@@ -72,7 +72,7 @@ export async function cli(argv) {
   return { code: 2, lines: head, json: { code: 2 } };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const r = await cli(process.argv.slice(2));
   if (process.argv.includes('--json')) console.log(JSON.stringify(r.json));
   else for (const l of r.lines) (r.code ? console.error : console.log)(l);

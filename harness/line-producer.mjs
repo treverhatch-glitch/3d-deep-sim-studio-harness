@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, writeAtomic, writeJson, readJsonObj } from './fsafe.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
@@ -1424,7 +1424,7 @@ export function whyText(s, id) {
   return L.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const cmd = argv[0] || 'status';
   const json = argv.includes('--json');

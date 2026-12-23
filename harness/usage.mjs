@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 
 const int = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Math.max(0, Math.round(Number(x))));
@@ -160,7 +160,7 @@ export function importUsage(paths, { agent = null, tool = 'claude', dryRun = fal
 
 const tk = (x) => (x >= 1e6 ? `${Math.round(x / 1e5) / 10}M` : x >= 1e3 ? `${Math.round(x / 100) / 10}k` : String(x));
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const VALUED = new Set(['agent', 'tokens-in', 'tokens-out', 'cache-read', 'cache-write', 'cost-usd', 'task', 'model', 'tool', 'why']);
   const flags = {}; const pos = [];

@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson, sleepMs } from './fsafe.mjs';
+import { isMain } from './is-main.mjs'; import { readJson, sleepMs } from './fsafe.mjs';
 import { laneCopiesSize, laneSizeText } from './lane-disk.mjs';
 import { isOff, num } from './helpers.mjs';
 import { copyFloorGb, judgeDisk, readDisk } from './disk-floor.mjs';
@@ -546,7 +546,7 @@ function text(p) {
   return L.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h') || argv.some((a) => !['--json', '--cached'].includes(a))) {
     console.log('Usage: npm run machine [-- --json] [--cached]   (scan the machine; --cached: the last scan, no new one)');

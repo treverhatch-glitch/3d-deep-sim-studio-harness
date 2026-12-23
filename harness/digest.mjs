@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { costDigestLines } from './session-cost.mjs';
@@ -307,7 +307,7 @@ export async function digestIfDue({ now = Date.now(), env = process.env, root = 
   return writeDigest({ now, root });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const date = argv.includes('--date') ? argv[argv.indexOf('--date') + 1] : null;
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) { console.error('Usage: npm run digest [-- --print] [--date YYYY-MM-DD]'); process.exit(2); }

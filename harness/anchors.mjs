@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { failExit as fail, gitText } from './helpers.mjs';
 
@@ -147,7 +147,7 @@ export function addAnchor({ game, feature, behaviours = [], numbers = {}, screen
   return { ok: true, anchor: a };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const many = (k) => argv.flatMap((a, i) => (a === `--${k}` && argv[i + 1] && !argv[i + 1].startsWith('--') ? [argv[i + 1]] : []));
   const one = (k) => many(k)[0] || null;

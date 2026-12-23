@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { decodePng } from './png.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -491,6 +491,6 @@ async function main(argv) {
 }
 
 // No top-level await: the review command imports task.mjs, which imports this module (a cycle that awaits would hang).
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => { console.error(`[asset-review] ${err.stack || err.message}`); process.exitCode = 1; });
 }

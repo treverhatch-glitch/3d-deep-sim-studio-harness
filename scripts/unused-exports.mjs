@@ -13,7 +13,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.lanes', '.studio', '.worktrees']);
 const MIN_DUP_LINES = 6;
@@ -343,4 +344,4 @@ function main(argv) {
   console.log(`${rep.seconds.toFixed(1)}s`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main(process.argv.slice(2));
+if (isMain(import.meta.url)) main(process.argv.slice(2));

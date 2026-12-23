@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent, readRecentEvents } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 import { mainRoot, inLaneCopy } from './worktree.mjs';
@@ -337,7 +337,7 @@ export const USAGE = `Usage: npm run delegate -- grant <agent> --actions ${DELEG
        npm run delegate -- claude-settings [--actions …] [--write] [--remove]
 The owner runs grant and claude-settings --write in their own terminal. Never delegated: ${NEVER_DELEGATED}.`;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   // --help / -h prints usage and never acts.
   if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }

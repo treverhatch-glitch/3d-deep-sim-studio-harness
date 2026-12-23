@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../../is-main.mjs';
 import { REPO_ROOT } from '../../event.mjs';
 import { readJson, withFileLock, writeJson } from '../../fsafe.mjs';
 import { mtimeMs } from '../../helpers.mjs';
@@ -377,7 +377,7 @@ async function main(argv) {
   return r.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; },
     (err) => { console.error(`[lanes] ${err.stack}`); process.exitCode = 1; });
 }

@@ -12,7 +12,8 @@
  * A value is printed only when short and plain and its name not secret-looking; else "set (hidden)", --json included.
  */
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { settingsMap, unreadNames } from './settings-map.mjs';
 import { readTiers, tierIndex, panelRows, readRuntime, TIERS_FILE } from './settings-tiers.mjs';
 import { readEnvFile, isSessionIdentity, looksSecret } from '../harness/dotenv.mjs';
@@ -188,7 +189,7 @@ export function render(view, kind) {
   return out.join('\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const json = a.includes('--json');
   const ei = a.indexOf('--env');

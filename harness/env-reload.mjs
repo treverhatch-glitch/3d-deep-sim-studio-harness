@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, REPO_ROOT, emitEvent, actor } from './event.mjs';
 import { parseStudioEnv, envFileSig, envFileState, syncStudioEnv, writeFromFileNote, looksSecret } from './dotenv.mjs';
 import { readJson } from './fsafe.mjs';
@@ -193,7 +193,7 @@ export function envNameText(r) {
   return lines.join('\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const i = argv.indexOf('--by');
   const r = await reloadCli({ by: i >= 0 ? argv[i + 1] : null });

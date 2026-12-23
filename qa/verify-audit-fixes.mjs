@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cleanEnv, git, gitTimeoutMs, GIT_NETWORK_TIMEOUT_MS, GIT_TIMEOUT_MS, onPath } from '../harness/helpers.mjs';
+import { cleanEnv, git, gitTimeoutMs, GIT_NETWORK_TIMEOUT_MS, GIT_TIMEOUT_MS, onPath, walkFiles } from '../harness/helpers.mjs';
 import { tierOrRefusal } from '../harness/tiers.mjs';
 import { manifestRules } from '../harness/unity-mcp-guard.mjs';
 import { applicationId } from '../scripts/new-unity-game.mjs';
@@ -133,7 +133,22 @@ function laneCopy() {
   ok('the main checkout judges its own game as before', main.code === 0 && /PASS golden/.test(main.text), main);
 }
 
-try { await small(); studio(); await playServer(); fun(); laneCopy(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
+/** Started through a link, a command compared two names of one file, did nothing and exited 0 (N29). */
+function linked() {
+  const link = path.join(T, 'linked');
+  fs.symlinkSync(HERE, link, 'junction');
+  const mute = ['harness/map.mjs', 'scripts/check-names.mjs', 'harness/unity-meta.mjs', 'harness/upgrade-guard.mjs'].filter((f) => {
+    const args = f === 'harness/map.mjs' ? ['find', 'isMain', '--harness'] : f === 'harness/upgrade-guard.mjs' ? ['--check'] : [];
+    return !node(link, [path.join(link, f), ...args]).text.trim();
+  });
+  ok('a command started through a linked checkout runs', !mute.length, mute);
+  const files = ['harness', 'scripts', 'tools'].flatMap((d) => walkFiles(path.join(HERE, d), (n) => n.endsWith('.mjs')));
+  const old = files.filter((f) => /pathToFileURL\(process\.argv\[1\]|path\.resolve\(process\.argv\[1\]\) ===/.test(fs.readFileSync(f, 'utf8')))
+    .map((f) => path.relative(HERE, f));
+  ok('every module asks isMain (harness/is-main.mjs) whether it was started', files.length > 300 && !old.length, old);
+}
+
+try { await small(); studio(); await playServer(); fun(); laneCopy(); linked(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`AUDIT-FIXES verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

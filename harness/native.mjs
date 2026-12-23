@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { isOff as off } from './helpers.mjs';
@@ -99,7 +99,7 @@ export function nativeBrief(root = REPO_ROOT, env = process.env) {
   ].join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const v = nativeVerdict(REPO_ROOT, process.env);
   if (process.argv.includes('--json')) console.log(JSON.stringify({ ...v, ...(v.native ? { off: NATIVE_OFF } : {}) }));
   else if (v.native) console.log(`[native] this studio is native ${v.engine} (${v.from}). Off: ${NATIVE_OFF.join('; ')}.`);

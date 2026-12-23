@@ -11,7 +11,7 @@
  *   node harness/pipelines/selector.mjs --accept --by <name>                       keeps an inferred group map
  */
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../is-main.mjs';
 import { REPO_ROOT } from '../event.mjs';
 import { readJson, writeJson } from '../fsafe.mjs';
 import { flagOf, git, listCut, sha256Hex, slash } from '../helpers.mjs';
@@ -216,4 +216,4 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (isMain(import.meta.url)) process.exitCode = main(process.argv.slice(2));

@@ -17,6 +17,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+
 const SELF = fileURLToPath(import.meta.url);
 export const BOARD_FILES = ['studio/NEXT.md', 'studio/DONE.md', 'studio/task-holds.json', 'studio/pending-review.json', 'studio/handoffs'];
 // Board files whose conflicting rows are all kept (one task per line).
@@ -908,7 +909,7 @@ export async function restoreStash({ stash, by, permission = '', root = ROOT, en
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF)) {
+if (process.argv[1] && fs.realpathSync.native(process.argv[1]) === fs.realpathSync.native(SELF)) { // no import: it also runs as a lone copy
   const a = process.argv.slice(2);
   const flag = (n) => { const i = a.indexOf(n); return i >= 0 && a[i + 1] !== undefined && !a[i + 1].startsWith('--') ? a[i + 1] : null; };
   const show = (r) => { for (const l of r.lines) (r.ok ? console.log : console.error)(l); process.exit(r.code ?? (r.ok ? 0 : 1)); };

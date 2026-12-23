@@ -14,7 +14,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagValueOf, positionalOf, relPosix, sha256File } from './helpers.mjs';
@@ -255,7 +255,7 @@ export async function fileConcept(root, { name, provider, pictures, dir, round, 
     + 'once a person approves it, these pictures are the target the second look compares with.'] };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const [, name] = positionalOf(argv);

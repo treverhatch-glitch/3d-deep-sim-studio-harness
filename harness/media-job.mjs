@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf, nameGlobRe, slash } from './helpers.mjs';
@@ -140,7 +140,7 @@ export async function runMedia({ root = REPO_ROOT, engine, now = Date.now(), env
   return res;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   (async () => {
     const argv = process.argv.slice(2);
     const engine = flagOf(argv)('engine');

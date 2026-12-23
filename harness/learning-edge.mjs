@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 import { sha1Hex } from './helpers.mjs';
@@ -238,7 +238,7 @@ export function pendingLine(c) {
 }
 
 // npm run lessons -- list | accept <id> --by <person> --why "…" [--permission "…"]
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
   if (argv[0] === 'accept') {

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../is-main.mjs';
 import { collect } from './collect.mjs';
 import { renderBrief } from './brief.mjs';
 import { why } from './why.mjs';
@@ -96,4 +97,4 @@ async function main() {
   process.exitCode = code;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { mainRoot } from './worktree.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
@@ -165,7 +165,7 @@ function rulesAsQuickCheck({ engine, root, cwd, task, env, log, onBranch = null 
   return { status: 'red', why: `the ${engine} rules check (${cfg.command}) is red with this lane's commit on ${s.target}, and green on ${s.target} without it${r.failures?.length ? `. Failing: ${r.failures.slice(0, 8).join(', ')}` : ''}${dirty}`, tail: r.tail || '', ms: r.ms || 0 };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const root = mainRoot();

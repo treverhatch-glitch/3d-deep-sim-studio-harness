@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { IMAGE_EXT, MODEL_EXT } from './asset-gate.mjs';
 import { AUDIO_EXT } from './audio-wav.mjs';
 import { readJson } from './fsafe.mjs';
@@ -108,7 +108,7 @@ export function aiDisclosure({ root, project = projectDirOf(root) }) {
     problems: [...problems, ...running.problems] };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const root = path.resolve(flagValueOf(argv)('root') || process.cwd());
   const r = aiDisclosure({ root });

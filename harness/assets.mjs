@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { addRef } from './refs.mjs';
 import { failExit as fail, flagValueOf, positionalOf, relPosix, sha256File, isoDay } from './helpers.mjs';
@@ -162,7 +163,7 @@ export function recordApproved({ file, by, licence, source = '', design, maker, 
   return { ok: true, asset: entry };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const pos = positionalOf(argv);

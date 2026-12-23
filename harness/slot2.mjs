@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, writeJson, appendLine } from './fsafe.mjs';
 import { pidAlive, listProcesses } from './proc-identity.mjs';
 import { machineHeadroom, canAdmitSlot2, heldFor, SLOT2 } from './machine-headroom.mjs';
@@ -277,6 +278,6 @@ async function watch(root, engine) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF && process.argv[2] === 'watch') {
+if (isMain(import.meta.url) && process.argv[2] === 'watch') {
   watch(path.resolve(process.argv[3]), process.argv[4]).then(() => process.exit(0), () => process.exit(1));
 }

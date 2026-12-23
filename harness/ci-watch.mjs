@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { routeNow } from './threads.mjs';
 import { flagOf, gitOut } from './helpers.mjs';
@@ -109,7 +110,7 @@ export function watchCi({ sha, timeoutMin = 60, pollSec = 30 } = {}) {
   return rec;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   if (argv.includes('--detach')) {

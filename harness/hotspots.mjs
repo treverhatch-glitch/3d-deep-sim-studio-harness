@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent } from './event.mjs';
 import { emitOnChange } from './telemetry.mjs';
 import { mainRoot, mainBranch, laneCopies } from './worktree.mjs';
@@ -291,7 +291,7 @@ export function noteTrainConflicts(root, tip, built, { id, log = () => {} } = {}
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const root = mainRoot();
   const found = overlaps(root);
   const { conflicts } = readState(root);

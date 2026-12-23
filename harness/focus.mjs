@@ -20,7 +20,7 @@ const safe = (fn) => {
   }
 };
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { parseNextQueue, readTaskHandoff } from './task.mjs';
 import { listLocks } from './lock.mjs';
@@ -281,7 +281,7 @@ export function writeFocus(taskId, agent = null) {
   return { file: path.relative(REPO_ROOT, file).split(path.sep).join('/'), md };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const id = process.argv[2];
   const i = process.argv.indexOf('--agent');
   const res = id && writeFocus(id, i >= 0 ? process.argv[i + 1] : process.env.STUDIO_LOCK_OWNER || null);

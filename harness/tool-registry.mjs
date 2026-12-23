@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { git } from './helpers.mjs';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 
@@ -111,7 +111,7 @@ export function registryPrice(entry, model) {
   return entry.prices[model] || entry.prices[String(model || '').replace(/^[^/]+\//, '')] || entry.prices[entry.models[0]] || null;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const cmd = argv[0] || 'list';
   if (cmd === 'pause' || cmd === 'resume' || cmd === 'budget') {

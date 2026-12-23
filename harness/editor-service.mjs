@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { emitEvent } from './event.mjs';
+import { isMain } from './is-main.mjs'; import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { writeJson, readJson, withFileLock } from './fsafe.mjs';
 import { pidAlive, liveAs, spawnedIdentity } from './proc-identity.mjs';
@@ -617,6 +617,6 @@ async function main(argv = process.argv.slice(2)) {
   console.error('usage: npm run editor -- start|status|stop|request <kind>|check|result|pass [--engine x] (docs/NATIVE-ENGINE.md)');
   return 2;
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === THIS_FILE) {
+if (isMain(import.meta.url)) {
   main().then((c) => { process.exitCode = c; }, (e) => { console.error(`[editor-service] ${e?.stack || e}`); process.exitCode = 1; });
 }

@@ -257,7 +257,7 @@
     "harness/state-probe.mjs": {"long":21},
     "harness/studio-cmd.mjs": {"long":1},
     "harness/studio-passes.mjs": {"long":1},
-    "harness/supervisor.mjs": {"lines":1248,"long":162,"functions":{"supervise":403,"main":157,"if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP":103}},
+    "harness/supervisor.mjs": {"lines":1248,"long":162,"functions":{"supervise":403,"main":157,"if (isMain(import.meta.url)) (async () => {":103}},
     "harness/switches.mjs": {"long":11},
     "harness/task-budget.mjs": {"long":9},
     "harness/task-checklist.mjs": {"long":12},

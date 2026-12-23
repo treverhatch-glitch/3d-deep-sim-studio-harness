@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 const fileURLToPathOf = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 import { decodePng } from './png.mjs';
 import { readJson } from './fsafe.mjs';
@@ -311,7 +312,7 @@ export async function recordVisual(task, res) {
   return setPart(task, 'visual', { ok: res.ok, why: res.why || [res.noise?.length ? `noise baseline: ${res.noise.join('; ')}` : '', ...(res.notes || [])].filter(Boolean).join('; '), evidence: res.cameras?.map((c) => `${c.camera}: change ${c.diff ?? 'n/a'}${c.noise !== undefined ? `, noise ${c.noise ?? 'not measured'}, needs ${c.need}${c.tooNoisy ? ' (too noisy to judge)' : ''}` : ''}`) || [] });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const opt = (k, d = null) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   const [cmd, x, y] = a;

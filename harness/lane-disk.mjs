@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { laneExcludeConfig, laneSparseState, studioMain } from './lane-sparse.mjs';
 import { globRe } from './merge-lane.mjs';
@@ -367,7 +368,7 @@ export function diskText(r) {
   return L.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   // Not a top-level await: the verbs import janitor.mjs, which imports this module back, and an entry still evaluating never settles that (exit 13).
   const verb = async () => {

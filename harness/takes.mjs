@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMain } from './is-main.mjs';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { killHolderTree } from './heavy.mjs';
@@ -227,7 +228,7 @@ async function main(argv) {
   return '';
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
+if (isMain(import.meta.url)) {
   const why = await main(process.argv.slice(2));
   if (why) { console.error(`[takes] ${why}`); process.exitCode = 1; }
 }

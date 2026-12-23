@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { activeCartridge, isTemplateCartridge, listCartridges } from './cartridge.mjs';
 
@@ -79,7 +79,7 @@ export function checkRecordingId(spec, name) {
   return spec.gameId === mine ? { ok: true } : { ok: false, message: `recorded for game ${spec.gameId}, but cartridges/${name} is ${mine}: results from another game (a copy or a second studio). Re-record with npm run golden -- --update if this game really changed hands.` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const names = process.argv.includes('--all') ? listCartridges() : [activeCartridge().name].filter(Boolean);
   for (const n of names) {
     if (isTemplateCartridge(n)) {

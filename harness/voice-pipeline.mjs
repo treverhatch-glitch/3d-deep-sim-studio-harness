@@ -6,8 +6,7 @@
  *   check [--json]                                       every line of the script, as task done checks a touched one
  * Exit 0 all good, 1 something is wrong, 3 the provider can't speak here (nothing was made).
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { flagValueOf, positionalOf } from './helpers.mjs';
 import { recordVoice } from './pipelines/audio/voice/manifest-row.mjs';
@@ -45,4 +44,4 @@ async function main() {
   process.exitCode = code;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { isMain } from './is-main.mjs';
 import { readRecentEvents } from './event.mjs';
 import { weightedTokens } from './budget.mjs';
 import { harnessCaused } from './busy.mjs';
@@ -197,7 +198,7 @@ export function renderNeeds(n) {
   return `${lines.join('\n')}\n`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const flag = argAfterOf(a);
   const events = readRecentEvents(0);

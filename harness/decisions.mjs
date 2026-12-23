@@ -3,8 +3,7 @@
  * harness/decisions.mjs — 2.71.0 (x): `npm run decisions`, the decision log's CLI (list, review, approve, revert, edit,
  * stats). The log itself: harness/decisions-log.mjs (import that one from other modules, never this CLI).
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { DECISIONS_REL, listDecisions, pendingReview, reviewSummary, reviewDecision, revertDecision, autonomyStats, sinceMs } from './decisions-log.mjs';
 import { optValueOf } from './helpers.mjs';
 
@@ -30,7 +29,7 @@ export const USAGE = `Usage: npm run decisions [-- --since 24h|7d|<ISO>] [--by <
        npm run decisions -- audit <AU-id> pass|fail --by <name> [--note "…"] [--permission "…"]   (2.73.0) an audit item's verdict
        npm run decisions -- audit-draw <task or decision id>   the seeded draw for that id, and whether the rate picks it`;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }
   const opt = optValueOf(argv);

@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../../is-main.mjs';
 import { REPO_ROOT, readRecentEvents } from '../../event.mjs';
 import { assetConfig, assetGateText, changedAssetFiles, isPreview, manifestRows, runAssetGate } from '../../asset-gate.mjs';
 import { intakeVerdict, loadAssetWaivers, validateAssetIntake } from '../../asset-intake.mjs';
@@ -201,6 +201,6 @@ export async function main(argv = process.argv.slice(2)) {
   return res.status === 'busy' ? 3 : res.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().then((code) => { process.exitCode = code; }, (err) => { console.error(err); process.exitCode = 1; });
 }

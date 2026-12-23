@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 
 const NOTES_FILE = path.join(REPO_ROOT, 'studio', 'memory', 'verdict-notes.jsonl');
@@ -83,7 +83,7 @@ export function notesForBrief(task, { max = 3 } = {}) {
   return `\n${header}\n${intro}\n${bullets.join('\n')}\n`;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const command = argv[0];
   const opt = (n, d = null) => {

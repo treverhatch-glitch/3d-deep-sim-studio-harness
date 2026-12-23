@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { findExe } from './build-marks.mjs';
 import release, { RELEASE_DEFAULTS } from './config-schemas/release.mjs';
 import { verifyCatalog } from './pipelines/asset/catalog.mjs';
@@ -225,6 +225,6 @@ async function main(argv) {
   return say(r, `[release-package] PASS ${r.dir}\n  to publish, a person runs:\n  ${r.next.join('\n  ')}`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }

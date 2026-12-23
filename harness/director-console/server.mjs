@@ -11,6 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMain } from '../is-main.mjs';
 import { boardRoot } from '../event.mjs';
 import { gitOut } from '../helpers.mjs';
 import { personRefusal } from '../person.mjs';
@@ -111,4 +112,4 @@ function main() {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

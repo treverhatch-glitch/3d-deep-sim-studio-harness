@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { runCompiled } from './compile-residue.mjs';
 import { checkPurity } from './unity-modularity.mjs';
 import { hashOrderRule } from './sim-iteration.mjs';
@@ -736,7 +736,7 @@ export function gate(dir, { platforms = ['EditMode', 'PlayMode'], log = console.
   return { ok: problems.length === 0, problems, proof, flakes, codeOnly: co, cache, editMode: reused, accelerator: acc, split, oneEditor: oneEditor ? (oneEditorUsed ? 'used' : 'fell back') : 'off' };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const [cmd, folderArg] = process.argv.slice(2);
   const flag = (k) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : null; };
   let folder = folderArg && !folderArg.startsWith('--') ? folderArg : null;

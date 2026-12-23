@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { isMain } from '../harness/is-main.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const arg = process.argv.indexOf('--root');
@@ -283,4 +284,4 @@ async function steps(ok) {
   ok('PB02-STEPS', `${cases} made-up rounds whose red is never red by name: no lane is handed back or held in any of them`, !bad.length, bad.slice(0, 6));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (isMain(import.meta.url)) await main();

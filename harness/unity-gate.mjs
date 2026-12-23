@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { runLimitedSync } from './run-limited.mjs'; import { landWaitsFor } from './land-waits.mjs';
 import { retryHung } from './hang.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
@@ -561,7 +561,7 @@ export const unityLine = (res) => `[unity-gate] ${res.status === 'skipped' ? 'SK
 
 // 3.0: the command part is an async function, not top-level await: code it calls imports a module that imports this
 // file back, and with a top-level await the command waited on itself (exit 13).
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
+if (isMain(import.meta.url)) (async () => {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const json = argv.includes('--json');

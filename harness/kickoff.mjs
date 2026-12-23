@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import { allowedNote, allowedTools } from './allowlist.mjs';
 import { nimModel, NIM_DEFAULT_MODEL } from './agent-env.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { inboxForBrief } from './threads.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
 import { SHARED_OWNERS } from './lock.mjs';
@@ -255,7 +255,7 @@ Checks refuse these, so don't spend a session on them: editing files someone els
 `;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const arg = (k) => {
     const i = process.argv.indexOf(`--${k}`);
     return i >= 0 ? process.argv[i + 1] : null;

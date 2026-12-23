@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { postAsk } from './ask-post.mjs';
 import { budgetStopFor, exhaustedUntil } from './budget.mjs';
 import { codeFiles, indexFile } from './codeindex.mjs';
@@ -318,7 +319,7 @@ async function askMain() {
   const { askTool } = await import('./review-ask.mjs');
   process.stdout.write(`${JSON.stringify(await askTool(JSON.parse(fs.readFileSync(0, 'utf8'))))}\n`);
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
+if (isMain(import.meta.url)) {
   if (process.argv[2] === 'ask') askMain().catch((e) => { console.error(e.message); process.exitCode = 1; });
   else {
     console.error('Usage: node harness/plan-check.mjs ask   (one request on stdin; `task split <ID> --plan <file.json>` runs it)');

@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { runLimitedSync } from './run-limited.mjs';
@@ -73,7 +74,7 @@ export async function onLandedStart({ root, engine, train, tasks = [], from = nu
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)) && process.argv[2] === 'run' && process.argv[3]) {
+if (isMain(import.meta.url) && process.argv[2] === 'run' && process.argv[3]) {
   const job = readJson(path.resolve(process.argv[3]), null);
   if (job?.hooks) runHooks(job, { ...process.env });
   import('./exit-drain.mjs').then((m) => m.exitWhenDrained(0));

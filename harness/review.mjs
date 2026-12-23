@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { readQueue } from './train.mjs';
 import { parseNextQueue } from './task.mjs';
@@ -462,6 +462,6 @@ async function cli() {
   process.exit(0);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   cli().catch((e) => { console.error(`review failed: ${scrub(String(e?.message || e)).text.slice(0, 300)}`); process.exit(1); });
 }

@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { flagOf, jsonFileOf } from './helpers.mjs';
@@ -108,7 +108,7 @@ export function attachTricks(id, { title = '', tags = [], by = 'producer', max =
   return { ok: true, ...rec };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const tags = String(flag('tags') || '').split(',').map((t) => t.trim()).filter(Boolean);

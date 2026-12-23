@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { isReasoningOnly } from './reasoning-only.mjs';
 import { modelFamily } from './families.mjs';
 import { PROVIDERS, COOLDOWN_DEFAULTS, getChainForRole } from './models.config.mjs';
@@ -507,7 +507,7 @@ function parseArgs(argv) {
 }
 
 // CLI execution
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2));
   const role = args.role || 'producer';
 

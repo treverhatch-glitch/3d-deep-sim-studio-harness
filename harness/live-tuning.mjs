@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { parseArgs } from 'node:util';
 import { readJson, writeJson } from './fsafe.mjs';
 import { cut, git, isObj, walkFiles } from './helpers.mjs';
@@ -231,7 +231,7 @@ const VERBS = {
   keep: runKeep,
 };
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   const { values: o, positionals: [verb, ...pairs] } = parseArgs({ allowPositionals: true, strict: false,
     options: { box: { type: 'string' }, by: { type: 'string' }, start: { type: 'string' }, seed: { type: 'string' },
       json: { type: 'boolean' } } });

@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { engineRepo, engineTarget, engineTargets, readEngineTasks, samePath } from './engine-tracks.mjs';
 import { readJson } from './fsafe.mjs';
@@ -355,7 +356,7 @@ export function engineLanesPass({ root = REPO_ROOT, env = process.env, now = Dat
 
 // ---- command line ----------------------------------------------------------------------------------------------------
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const opt = argAfterOf(argv);
   const dry = argv.includes('--dry-run');

@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { registryReportSync } from './config-registry.mjs';
 import { ENGINE_UNITY_KEYS, ENGINE_UNITY_UNREAD } from './config-schemas/engine-unity.mjs';
 
@@ -164,4 +164,4 @@ function main() {
   process.exitCode = r.errors.length || (missing && (given || hasGame(root))) ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

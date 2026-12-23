@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { landNeed } from './run-cost.mjs';
@@ -715,7 +715,7 @@ export function syncEngineTarget({ task, dir, repo = null, root = mainRoot() } =
 // ---- the CLI --------------------------------------------------------------------------------------------------------
 
 // The CLI is an async function, not a top-level await: an import cycle through a top-level await ends the process with exit 13.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)))(async () => {
+if (isMain(import.meta.url))(async () => {
   const argv = process.argv.slice(2);
   const json = argv.includes('--json');
   const root = mainRoot();

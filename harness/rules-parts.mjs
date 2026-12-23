@@ -9,9 +9,8 @@
  * them. 2.98: judged() reads every rules command's result; a build fault (rules.infra) runs once more, alone. The runner is synchronous (engine-rules.mjs runRulesAt), so it calls this file as a script: `node
  * harness/rules-parts.mjs` reads one JSON job on stdin and writes one JSON result on stdout.
  */
-import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { limitedArgs, hungLine } from './run-limited.mjs';
 import { autoSplitMax, poleReport } from './rules-size.mjs';
 
@@ -239,6 +238,6 @@ async function cli() {
   process.stdout.write(`${JSON.stringify({ ...r, logs })}\n`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   cli().then(() => process.exit(0), (e) => { console.error(`[rules-parts] ${e?.stack || e}`); process.exit(1); });
 }

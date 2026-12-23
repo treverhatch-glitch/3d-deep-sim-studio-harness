@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../is-main.mjs';
 import { readJson } from '../fsafe.mjs';
 import { openStats } from './store.mjs';
 import { eventFiles, drainFile } from './cursor.mjs';
@@ -181,7 +181,7 @@ function removeIfDrained(file, r, now) {
   } catch { /* gone already */ }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   ingest(process.cwd()).then((r) => console.log(JSON.stringify(r)))
     .catch((e) => { console.error(`[stats] ingest failed: ${e.message}`); process.exitCode = 1; });
 }

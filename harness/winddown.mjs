@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { classMeta } from './breaker.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -249,6 +249,6 @@ async function main() {
   process.exit(r.code);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   main();
 }

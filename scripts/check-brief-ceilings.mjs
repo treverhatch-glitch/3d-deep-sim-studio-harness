@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { readTextLf, wordCount, briefCeilingsOn } from '../harness/helpers.mjs';
 import { readJson, writeJson } from '../harness/fsafe.mjs';
 
@@ -66,7 +67,7 @@ export async function ceilingProblems() {
   return rec?.ceilings ? judge(await measure(), rec.ceilings) : [`no ${CEILINGS_REL}: node scripts/check-brief-ceilings.mjs --update records the sizes`];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   if (!briefCeilingsOn()) { console.log('[brief-ceilings] off (STUDIO_BRIEF_CEILINGS=off): nothing checked.'); process.exit(0); }
   const file = path.join(ROOT, CEILINGS_REL);
   const rec = readJson(file);

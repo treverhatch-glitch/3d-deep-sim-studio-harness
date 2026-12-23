@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { readJson, writeAtomic, writeJson } from '../harness/fsafe.mjs';
 import { scanStatics } from './unity-statics.mjs';
 
@@ -156,4 +157,4 @@ function main() {
   console.log('Usage: node scripts/ut1-baseline.mjs --validate [file] | --audit <proj> | --rollback <proj>');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) main();
+if (isMain(import.meta.url)) main();

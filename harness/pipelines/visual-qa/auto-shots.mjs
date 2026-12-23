@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../../is-main.mjs';
 import { queueNotice } from '../../comm-notice.mjs';
 import { pidAlive, readJson, writeJson } from '../../fsafe.mjs';
 import { engineFileOf, fileSafe, git, gitOut, mtimeMs, short8, slash, slashRel, stdoutOf } from '../../helpers.mjs';
@@ -196,7 +196,7 @@ async function main(argv) {
   return r.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => {
     console.error(`[auto-shots] ${err.stack}`);
     process.exitCode = 1;

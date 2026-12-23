@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { failExit as fail, flagValueOf, nowIso as now, positionalOf } from './helpers.mjs';
 
@@ -137,7 +137,7 @@ export function framesRef(id, { every = 2, max = 8 } = {}) {
   return { ok: true, frames: r.frames.map((f) => path.join(r.folder, 'frames', f)) };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const pos = positionalOf(argv);

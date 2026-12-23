@@ -14,6 +14,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { laneSources, treeGreenOf, recheckOf, batchPathsOf, emptyRetryOf } from './train-land-parts.mjs';
 import { runHintsOf, playFirst, hangRound, twoPhaseHold, preLandApply, recordTwoPhase, footOwnersOf, releaseFlaky, storeTargetRed, markAlone, unmarkAlone, aloneLines, minutesOf, stageUpdate, withRulesSkip, shapePick, ownersWith, compiledKeyed, settledFull, handInVerify, playVia } from './train-extra.mjs';
@@ -2903,7 +2904,7 @@ export function unityStatusText(root = mainRoot(), { quiet = false, engine = 'un
   return lines.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv[0] === 'status' || !argv.length) {
     const root = mainRoot();

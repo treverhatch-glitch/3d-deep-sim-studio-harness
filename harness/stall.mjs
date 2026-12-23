@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents, boardRoot } from './event.mjs';
 import { tierOf } from './model-tiers.mjs';
 import { doneRunning } from './busy.mjs';
@@ -512,7 +512,7 @@ export function borrowedCommits(cwd, task, { stateDir = STUDIO_STATE_DIR, boardR
 }
 
 // The CLI loads agent.mjs (which imports this file) without a top-level await, so the import cycle settles.
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) import('./agent.mjs').then(({ sessions }) => {
+if (isMain(import.meta.url)) import('./agent.mjs').then(({ sessions }) => {
   const rows = sessions().filter((s) => s.running).map((s) => ({ agent: s.agent, role: s.role, ...(readStall(s.agent)?.verdict || { stalled: false, why: 'not observed yet' }), checks: Object.keys(readDrift(s.agent)?.startedAt === s.startedAt ? readDrift(s.agent).raised || {} : {}) }));
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows));
   else console.log(rows.length ? rows.map((r) => `${r.agent} (${r.role}): ${r.stalled ? `STALLED ${r.why}` : `ok${r.quietMin != null ? `, quiet ${r.quietMin} min` : ''}${r.waiting ? `, waiting ${r.waiting}` : ''}`}${r.checks.length ? `; Check raised: ${r.checks.join(', ')}` : ''}`).join('\n') : 'No running sessions.');

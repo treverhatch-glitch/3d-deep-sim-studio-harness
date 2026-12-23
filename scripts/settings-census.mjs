@@ -12,7 +12,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { settingsMap, readBaseline } from './settings-map.mjs';
 import { readTextOrEmpty as read } from '../harness/helpers.mjs';
 
@@ -126,7 +127,7 @@ export function renderCensus(c) {
   return out.join('\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const val = (f) => { const i = a.indexOf(f); return i >= 0 ? a[i + 1] : undefined; };
   const c = census(ROOT, { env: val('--env'), events: val('--events') });

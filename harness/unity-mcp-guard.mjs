@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { stripCs } from './cs-strip.mjs';
 import { readJson } from './fsafe.mjs';
 import { flagValueOf, inside, isOff, realOrResolved, walkFiles } from './helpers.mjs';
@@ -116,4 +116,4 @@ function main(argv) {
   return v.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (isMain(import.meta.url)) process.exitCode = main(process.argv.slice(2));

@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { cycleDigest, digestHeader, gateWake, isStrongNews, readWakeGate, recordWake } from './wake-gate.mjs';
 import { landedMeasure, landedTasks, tasksOf } from './landings.mjs';
@@ -127,7 +127,7 @@ export async function cyclePass({ now = Date.now(), force = false, events = read
   return { ran: true, why, filed, woke, skipped, brief: path.relative(REPO_ROOT, BRIEF()) };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const r = await cyclePass({ force: process.argv.includes('--force') });
   console.log(process.argv.includes('--json') ? JSON.stringify(r) : r.ran ? `Cycle ran (${r.why}); brief ${r.brief}; filed ${r.filed.join(', ') || 'nothing'}` : `No cycle: ${r.why}`);
 }

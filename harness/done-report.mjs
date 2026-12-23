@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, boardRoot, emitEvent, readRecentEvents } from './event.mjs';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { flagOf, git, isObj, mtimeMs } from './helpers.mjs';
@@ -396,4 +396,4 @@ function main() {
   } else { console.error(USAGE); process.exitCode = 1; }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

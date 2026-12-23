@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { dailyCap } from './budget.mjs';
 import { parseNextQueue, addTask } from './task.mjs';
@@ -162,7 +162,7 @@ export function startReview(phase) {
   return path.relative(REPO_ROOT, file).split(path.sep).join('/');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const cmd = argv[0] || 'drift';

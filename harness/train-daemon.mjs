@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent } from './event.mjs';
 import { spawnDetached } from './train-detach.mjs';
 import { writeAtomic, pidAlive as alive, readJson } from './fsafe.mjs';
@@ -361,7 +362,7 @@ export async function runNextNow({ root, after, env = process.env, log = (m) => 
   return { res, rerun };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const { mainRoot } = await import('./worktree.mjs');
   const root = mainRoot();

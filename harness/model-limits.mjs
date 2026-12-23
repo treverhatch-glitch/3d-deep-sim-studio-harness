@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { modelFamily } from './families.mjs';
 import { readJson } from './fsafe.mjs';
@@ -108,7 +108,7 @@ export function limitsBrief(opts) {
   ];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const rows = limitWatch();
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 2));
   else {

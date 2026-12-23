@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { listProcesses, psEnv, winProcsFrom } from './proc-identity.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { queueNotice } from './comm-notice.mjs';
@@ -143,7 +143,7 @@ function sayHogs({ root, wait, hogs, why, deps }) {
     msg: text.slice(0, 600), meta: { ...facts, hogs } });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const flag = (n) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : ''; };
   if (process.argv[2] !== 'note' || !flag('file') || !flag('root')) {
     console.error('usage: node harness/ram-hogs.mjs note --file <x-land-wait.json> --root <studio> [--pid <the land run>]');

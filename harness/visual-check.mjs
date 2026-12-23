@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { spawnSync } from 'node:child_process';
@@ -255,4 +255,4 @@ export async function cli(argv) {
 }
 void REPO_ROOT;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) process.exit(await cli(process.argv.slice(2)));
+if (isMain(import.meta.url)) process.exit(await cli(process.argv.slice(2)));

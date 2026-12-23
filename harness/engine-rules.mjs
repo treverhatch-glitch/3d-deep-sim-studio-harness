@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { runLimitedSync } from './run-limited.mjs';
 import { runCompiled } from './compile-residue.mjs';
 import { emitEvent } from './event.mjs';
@@ -2522,6 +2522,6 @@ async function cli(argv) {
   return res.status === 'pass' ? 0 : res.status === 'red' ? 1 : 3;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   cli(process.argv.slice(2)).then((code) => process.exit(code), (e) => { console.error(`[engine-rules] ${e?.stack || e}`); process.exit(1); });
 }

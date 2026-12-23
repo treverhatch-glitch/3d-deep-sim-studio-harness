@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { isOff, normRel as norm, num } from './helpers.mjs';
@@ -272,7 +272,7 @@ export function replayWaves(events, { days = 14, now = null } = {}) {
 export const replayText = (r) => `Replay ${r.from.slice(0, 10)} to ${r.to.slice(0, 10)} (${r.days} days): ${r.taskStarts} task start(s), ${r.overlapEvents} hotspot.overlap event(s).\nWaves would have avoided ${r.avoidedEvents} of them (${r.avoidedPairs} distinct task pair(s)); ${r.notAvoided} could not be (no scope or history known before the event).\nExtra wall time, roughly (the later task of each avoided pair waits out the overlap): ${fmtH(r.extraWallMs)}.`;
 
 // ---- CLI ----
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = (n) => { const i = argv.indexOf(`--${n}`); return i < 0 ? undefined : argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true; };
   const json = argv.includes('--json');

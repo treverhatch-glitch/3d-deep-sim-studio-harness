@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { REPO_ROOT, emitEvent } from '../harness/event.mjs';
 import { readProof } from '../harness/proof.mjs';
 
@@ -191,7 +191,7 @@ async function main() {
   if (!overallPassed) console.log('[vision] advisory: some checks could not run or scored low (pass --min <score> to make it block)');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((err) => {
     console.error(err);
     process.exit(1);

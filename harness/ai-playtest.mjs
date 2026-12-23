@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, sleepMs, writeJson } from './fsafe.mjs';
 import { flagValueOf, isoDay, quoteArg, relPosix } from './helpers.mjs';
@@ -258,4 +258,4 @@ async function main() {
   process.exit(r.ok ? 0 : 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

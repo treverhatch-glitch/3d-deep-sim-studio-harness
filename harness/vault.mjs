@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagValueOf, positionalOf, relPosix, sha256File } from './helpers.mjs';
@@ -164,7 +164,7 @@ export function verifyVault(root = REPO_ROOT) {
   return { ok: !bad.length, bad };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const [cmd = 'list', a1] = positionalOf(argv);

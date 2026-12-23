@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { outsideUntrusted } from './untrusted.mjs';
 
@@ -160,7 +160,7 @@ export function sessionMetaProblems(meta, { reportsCost = false, reportsUsage = 
   return bad;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv[0] === 'stability') {
     const stability = prefixStability();

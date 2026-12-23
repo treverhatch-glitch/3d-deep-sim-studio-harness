@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { emitSampled, telemetryFull } from './telemetry.mjs';
 import { withFileLock, writeAtomic } from './fsafe.mjs';
@@ -283,7 +283,7 @@ export function renderScorecard(sc) {
   return [line(head), line(w.map((n) => '-'.repeat(n))), ...rows.map(line)].join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const sc = buildScorecard();
   if (process.argv.includes('--json')) console.log(JSON.stringify(sc, null, 2));
   else {

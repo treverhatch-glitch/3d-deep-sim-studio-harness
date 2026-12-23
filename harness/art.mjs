@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { isAgent } from './ask.mjs';
 import { doneExit as done, flagValueOf, nowIso as now, positionalOf, relPosix, sha256File } from './helpers.mjs';
@@ -276,7 +276,7 @@ export async function addArtReference({ file, label, kind = 'look', by }) {
   return { ok: true, reference: entry, next: kind === 'look' ? `"${entry.label}" is in the art references (never shipped). The art department reads studio/art/references.json.` : `"${entry.label}" is recorded as your own asset (${entry.file}) and listed for the art department.` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) (async () => {
+if (isMain(import.meta.url)) (async () => {
   const argv = process.argv.slice(2);
   const flag = flagValueOf(argv);
   const pos = positionalOf(argv);

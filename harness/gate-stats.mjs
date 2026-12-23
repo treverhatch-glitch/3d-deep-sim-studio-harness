@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 const DAY = 86400000;
 
@@ -65,6 +66,6 @@ export async function gateStatsCli(argv, { root, events = null, now = Date.now()
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   process.exit(await gateStatsCli(process.argv.slice(2), { root: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') }));
 }

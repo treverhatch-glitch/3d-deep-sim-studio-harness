@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { argAfterOf } from './helpers.mjs';
 
@@ -92,7 +92,7 @@ export function runLayoutGate({ gameDir, layoutFile, rulesFile, hook = true } = 
   return { ok: failed.length === 0, rows, failed, why: failed.map((f) => `${f.rule}: ${f.why}`).join(' | ') };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const opt = argAfterOf(a);
   let gameDir = opt('--game-dir');

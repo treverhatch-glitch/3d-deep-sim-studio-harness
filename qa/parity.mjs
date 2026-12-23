@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { REPO_ROOT, emitEvent } from '../harness/event.mjs';
 import { activeCartridge, loadCartridge, runScenario } from '../harness/cartridge.mjs';
 import { readTrack, engineCommand, logEngine } from '../harness/engine.mjs';
@@ -97,7 +97,7 @@ export async function parity({ seeds = [1, 2, 3, 4, 5] } = {}) {
   return { ok: problems.length === 0, problems, web, engine: eng, compared: t.parity.compare, against };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const flag = (k) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : null);
   const seeds = (flag('seeds') || '1,2,3,4,5').split(',').map(Number).filter((n) => Number.isFinite(n));
   const r = await parity({ seeds });

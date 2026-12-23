@@ -9,7 +9,7 @@
  *   npm run page [--post [--dry-run]] [--root <folder>]   --post sends it through the report road (STUDIO_REPORT_WEBHOOK)
  */
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { boardRoot, readRecentEvents } from './event.mjs';
 import { landings, landedMeasure } from './landings.mjs';
 import { trialLines } from './upgrade-trial.mjs';
@@ -103,7 +103,7 @@ export async function pageText(opts = {}) {
   return `${lines.slice(0, PAGE_MAX_LINES).join('\n')}\n`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const i = a.indexOf('--root');
   const root = i >= 0 && a[i + 1] ? path.resolve(a[i + 1]) : boardRoot();

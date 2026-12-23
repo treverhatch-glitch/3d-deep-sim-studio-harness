@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { parseNextQueue } from './task.mjs';
 import { taskType } from './done-check.mjs';
@@ -132,7 +132,7 @@ export function retroIfDue(minHours = 20) {
   return Date.now() - lastAt > minHours * 3600 * 1000 ? writeRetro() : null;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const i = process.argv.indexOf('--hours');
   const r = process.argv.includes('--if-due') ? retroIfDue() : writeRetro({ hours: i >= 0 ? Number(process.argv[i + 1]) || 24 : 24 });
   if (!r) console.log('[retro] one was written recently; skipping (drop --if-due to force)');

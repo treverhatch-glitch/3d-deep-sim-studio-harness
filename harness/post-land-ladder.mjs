@@ -9,7 +9,7 @@
  *   node harness/post-land-ladder.mjs --missed "<what>" --by <name> [--engine unity]   a bug the check missed: -step
  */
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { signal as realSignal } from './signals.mjs';
 import { twoPhaseOf, MAX_UNVERIFIED } from './two-phase-state.mjs';
@@ -191,6 +191,6 @@ export function ladderCli(root, flags = {}) {
   return r.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).catch((e) => { console.error(`post-land ladder: ${e.message}`); process.exitCode = 1; });
 }

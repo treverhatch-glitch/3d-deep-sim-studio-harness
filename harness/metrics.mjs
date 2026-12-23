@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { impossibleExit } from './busy.mjs';
 import { flagOf, pctl, tsMs as ts } from './helpers.mjs';
@@ -280,7 +280,7 @@ export function writeMetrics(rows, dir = path.join(STUDIO_STATE_DIR, 'metrics'))
   return { jsonl: path.join(dir, 'attempts.jsonl'), csv: path.join(dir, 'attempts.csv') };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const since = Date.parse(flag('since') || '') || 0;

@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
 import { parseNextQueue, readTaskHandoff } from './task.mjs';
 import { PROVIDERS } from './models.config.mjs';
@@ -227,7 +227,7 @@ export async function prepareBrief({ taskId = null, mode = 'auto', force = false
   return { ok: true, taskId: task.id, by, provider, model, note, wordsIn: w.sourceWords, wordsOut: outWords, file: slash(path.relative(REPO_ROOT, file)), brief: md };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   // 2.71.0 (y): `npm run brief -- builder [--write]` is the builder role's generated brief (harness/role-brief.mjs).
   if (argv[0] === 'builder') process.exit(await (await import('./role-brief.mjs')).roleBriefCli(argv.slice(1)));

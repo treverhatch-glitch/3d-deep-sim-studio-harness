@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from '../harness/event.mjs';
 import { groupActions, listCartridges, loadCartridge } from '../harness/cartridge.mjs';
 import { sha256 } from '../harness/hash.mjs';
@@ -446,6 +447,6 @@ async function main(argv) {
   return o.check && open.length ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   process.exitCode = await main(process.argv.slice(2));
 }

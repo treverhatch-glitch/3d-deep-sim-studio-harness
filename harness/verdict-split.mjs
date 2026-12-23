@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { captureHint, visualGate } from './visual-capture.mjs';
 import { ownerType, ownerVisual, ownerVisualWords } from './reclassify.mjs';
@@ -135,7 +135,7 @@ export function summarize(task, t = {}, v = readVerdict(task)) {
   return { task, render, renderWhy: d.why, renderBy: d.by, ...(d.warn ? { warn: d.warn } : {}), ...(d.ignored ? { ignored: d.ignored } : {}), passed, failed, unchecked, ok: blocks.length === 0, why: blocks.join('; ') };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const opt = (k, d = '') => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   const [cmd, task, part, res] = a;

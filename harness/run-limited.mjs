@@ -16,6 +16,7 @@ import os from 'node:os';
 import { wholeMs } from './whole-ms.mjs'; import { startWaits } from './land-waits.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 
 export const RUN_LIMITED = fileURLToPath(import.meta.url);
 const MARK = '[run-limited] ended after';
@@ -152,4 +153,4 @@ function firstLine(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8').split('\n')[0].slice(2)); } catch { return {}; }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === RUN_LIMITED) run(process.argv.slice(2));
+if (isMain(import.meta.url)) run(process.argv.slice(2));

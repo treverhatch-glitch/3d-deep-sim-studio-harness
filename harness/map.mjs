@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, boardRoot } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { slash } from './helpers.mjs';
@@ -164,7 +164,7 @@ function hitLine(h) {
   return `${at}${h.kind} ${name}${h.keys ? `  {${h.keys} keys}` : ''}${h.sig && !h.keys && /field|property|event|const/.test(h.kind) ? `  ${h.sig}` : ''}`;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   if (process.argv[2] === 'find') {
     const q = process.argv[3];
     if (!q) {

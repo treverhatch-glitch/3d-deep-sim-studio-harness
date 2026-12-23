@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rulePath = path.join(root, 'studio', 'rules', 'renderer-budget.md');
@@ -79,7 +80,7 @@ function staticScan(budget) {
   return problems;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const budget = readBudget();
   const url = process.env.RENDER_URL;
   if (url) {

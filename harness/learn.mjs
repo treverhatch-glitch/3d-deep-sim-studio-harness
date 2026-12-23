@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { read } from './learning-edge.mjs';
 import { readNotes } from './notes.mjs';
@@ -359,7 +359,7 @@ export function learnIfDue() {
   return { file: w.file, backup: b?.dest || null, cycle };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = (k) => {
     const i = argv.indexOf(`--${k}`);

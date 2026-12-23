@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readEnvFile, vertexUpstream, vertexId, overPromptCap, promptCap, HEALTH_PATH, USAGE_REL, VERTEX_KEY_ENV, VERTEX_PROJECT_ENV, VERTEX_PORT_DEFAULT } from './vertex.mjs';
 import { priceFor } from './autonomy.mjs';
 import { flagOf } from './helpers.mjs';
@@ -107,7 +108,7 @@ export function createVertexProxy({ root, fetchImpl = globalThis.fetch } = {}) {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   const root = path.resolve(flag('root') || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));

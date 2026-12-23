@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { launchedSession } from './agent-env.mjs';
 import { AGENT_SHELL } from './permission.mjs';
 import { pidAlive as numberInUse, sleepMs as sleep } from './fsafe.mjs';
@@ -140,7 +141,7 @@ export async function kickTrain(root, { by = '', env = process.env, waitMin = 12
   return { how: 'spawned', pid: s.pid, line: `A train started for it, detached (pid ${s.pid}; ${why}; log .studio/train/daemon.log): it waits for a running train first, and goes on when this session ends.` };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)) && process.argv[2] === 'launch') {
+if (isMain(import.meta.url) && process.argv[2] === 'launch') {
   const a = process.argv.slice(3);
   const sep = a.indexOf('--');
   const opt = (k) => { const i = a.indexOf(k); return i >= 0 && i < sep ? a[i + 1] : null; };

@@ -11,7 +11,7 @@
  *   node harness/spend-guard.mjs [status|pass]
  */
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { STUDIO_STATE_DIR, REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { readBudget, markExhausted, quotaMark, pickTool, usedSince, weekStart } from './budget.mjs';
 import { registeredTool } from './tool-registry.mjs';
@@ -76,7 +76,7 @@ export function spendGuardPass({
   return out;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   if (process.argv[2] === 'pass') { const r = spendGuardPass(); console.log(r.length ? r.map((x) => x.msg).join('\n') : 'No tool at its guard.'); }
   else for (const t of readBudget().order || []) { const g = guardShare(t); console.log(`${t}: ${g ? `${Math.round(g.share * 100)}% of its ${g.by}` : 'no guard'}${quotaMark(t) ? ` (marked out until ${quotaMark(t).until})` : ''}${toolCmd(t) ? ' [launch command set]' : ''}`); }
 }

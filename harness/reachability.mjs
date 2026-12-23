@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { readTextOrEmpty as read, relPosix as rel, modeOf, walkFiles } from './helpers.mjs';
 
@@ -155,7 +155,7 @@ export function unreached(files, { root = REPO_ROOT } = {}) {
   return code.filter((f) => !(JS.test(f) ? web : gd).has(f));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const files = process.argv.slice(2);
   if (!files.length) {
     console.log(`web: ${webReach().size} file(s) reachable; Godot: ${godotReach().size} resource(s) reachable`);

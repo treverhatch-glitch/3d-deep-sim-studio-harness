@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 
 export const BASELINE_EVENTS = ['agent.session.end', 'approval.force', 'approval.proposal', 'approval.protected', 'beta.use', 'comm.posted', 'delegation.used', 'engine.afterland.done', 'engine.afterland.failed', 'engine.land', 'engine.playtest', 'line.blocker_paged', 'task.added', 'task.done', 'task.start', 'task.train.cancelled', 'task.train.died', 'task.train.dropped', 'task.train.hold', 'task.train.landed', 'task.train.queued', 'task.train.red_main', 'task.train.start', 'task.train.unity.cancelled', 'task.train.unity.deferred', 'task.train.unity.done', 'task.train.unity.dropped', 'task.train.unity.error', 'task.train.unity.held', 'task.train.unity.known_red', 'task.train.unity.landed', 'task.train.unity.queued', 'task.train.unity.start', 'task.train.unity.target_red_task', 'task.train.unity.waiting_target', 'upgrade.merged', 'visual.fail', 'visual.pass', 'watch.alert'];
 
@@ -31,7 +32,7 @@ export function missingEventNames(root) {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const i = process.argv.indexOf('--root');
   const gone = missingEventNames(i > 0 ? path.resolve(process.argv[i + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
   for (const n of gone) console.error(`[event-names] ${n} is read by scripts/baseline.py and no longer emitted in harness/`);

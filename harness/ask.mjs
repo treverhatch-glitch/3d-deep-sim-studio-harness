@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, boardRoot, emitEvent } from './event.mjs';
 import { proxyShell } from './owner-proxy.mjs';
 import { betaActor } from './beta-mode.mjs';
@@ -290,7 +290,7 @@ export async function reverse(id, ans, by) {
 }
 
 // 2.84: the command-line part is an async function, not a top-level await: an import cycle through a top-level await ends the process with exit 13.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)))(async () => {
+if (isMain(import.meta.url))(async () => {
   const argv = process.argv.slice(2);
   const flag = flagOf(argv);
   // 2.85: --open and --help take no value, so the word after them is not theirs.

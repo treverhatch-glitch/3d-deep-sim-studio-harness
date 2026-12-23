@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { scrub, normMode } from './det-math.mjs';
 import { isTestPath } from './test-weakening.mjs';
 import { readJson } from './fsafe.mjs';
@@ -147,7 +148,7 @@ export function testRngFacts(root = DEFAULT_ROOT, env = process.env) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const json = process.argv.includes('--json');
   const root = DEFAULT_ROOT;
   const cfg = testRngConfig(root);

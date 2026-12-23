@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { flagValueOf } from './helpers.mjs';
@@ -277,6 +277,6 @@ export function runInterviewCli(argv = [], { root = REPO_ROOT } = {}) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   process.exit(runInterviewCli(process.argv.slice(2)));
 }

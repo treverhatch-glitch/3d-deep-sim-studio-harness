@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, actor, emitEvent } from './event.mjs';
 import { RULE, addPitfall } from './pitfalls.mjs';
 import { readChanges, changeLine } from './changes.mjs';
@@ -77,7 +77,7 @@ export function exportNotes() {
   ].join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const cmd = args[0] || 'list';
   const val = (k) => {

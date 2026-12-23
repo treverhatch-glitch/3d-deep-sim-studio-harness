@@ -9,7 +9,7 @@
  */
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { escapeRe, flagOf } from './helpers.mjs';
 import { enginesConfig } from './engine-tracks.mjs';
@@ -128,7 +128,7 @@ export function switchesText(r) {
   return L.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const want = flagOf(argv)('engine');
   const all = (await readAllSwitches()).filter((r) => !want || r.engine === want);

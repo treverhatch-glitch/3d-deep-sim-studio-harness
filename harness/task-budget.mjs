@@ -11,9 +11,8 @@
  * parked (by "budget"); `npm run task -- unpark <ID> --by <name>` resets.
  *   node harness/task-budget.mjs <TASK_ID> [--json]     what the task has spent, against its limits
  */
-import path from 'node:path';
 import { postAsk } from './ask-post.mjs';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { readRecentEvents, emitEvent } from './event.mjs';
 import { weightedTokens } from './budget.mjs';
 import { readHolds, setHold, heldForLanding, heldWords } from './task-hold.mjs';
@@ -157,7 +156,7 @@ export function stopIfOverBudget(taskId, { by = 'budget', events, now = Date.now
   return why;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const id = process.argv[2];
   if (!id || !/^[A-Z]+-\d+$/.test(id)) {
     console.error('Usage: node harness/task-budget.mjs <TASK_ID> [--json]');

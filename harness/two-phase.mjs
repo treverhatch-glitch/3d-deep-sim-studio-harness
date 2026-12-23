@@ -10,8 +10,7 @@
  *   node harness/two-phase.mjs clear  [--engine unity] --by <name> [--all] [--why "..."]
  *   node harness/two-phase.mjs apply  [--engine unity] --by <name>      (apply a proposed revert)
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { short8 as short } from './helpers.mjs';
 import { readState, saveState, remember, unverifiedLanes, alert, deferredOf, clearHold } from './two-phase-state.mjs';
 import { chainPrefixes, landBusy, moveTarget } from './two-phase-git.mjs';
@@ -139,6 +138,6 @@ async function main(argv) {
   return 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }

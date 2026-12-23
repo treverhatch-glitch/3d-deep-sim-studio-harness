@@ -6,8 +6,7 @@
  *   npm run job -- cancel <id> [--by <name>]                         drop a queued job, or stop a running one by its pid
  * The result goes to stdout (one JSON object with --json); notes go to stderr. Exit 0 done, 1 refused, 2 usage.
  */
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, actor } from './event.mjs';
 import { flagOf } from './helpers.mjs';
 import { enqueue, cancelJob, readQueue, jobsConfig } from './job-queue.mjs';
@@ -50,7 +49,7 @@ export async function jobCli(argv = process.argv.slice(2), { root = REPO_ROOT } 
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   (async () => {
     const { heavyRoot } = await import('./heavy.mjs');
     process.exit(await jobCli(process.argv.slice(2), { root: await heavyRoot() }));

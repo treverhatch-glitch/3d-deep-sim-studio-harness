@@ -12,7 +12,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../harness/is-main.mjs';
 import { spawnSync } from 'node:child_process';
 import { scanCode, walk } from './settings-map.mjs';
 
@@ -86,7 +87,7 @@ export function renderSize(m, against, ref) {
   return out.join('\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const i = a.indexOf('--against');
   const ref = i >= 0 ? a[i + 1] : null;

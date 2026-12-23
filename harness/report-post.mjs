@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { loadDotEnv } from './dotenv.mjs';
 import { readJson, writeJsonQuiet as writeJson } from './fsafe.mjs';
@@ -291,7 +292,7 @@ export async function reportCli(argv = process.argv.slice(2)) {
   return (r.ok ? 0 : 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const { exitWhenDrained } = await import('./exit-drain.mjs');
   exitWhenDrained(await reportCli());
 }

@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { nextFor } from './task.mjs';
 
@@ -83,7 +83,7 @@ export function rehearse({ tasks = 1, env = process.env, log = console.log } = {
   return stats;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const opt = (k, d) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1] : d);
   const st = rehearse({ tasks: Number(opt('tasks', 1)) || 1 });

@@ -13,7 +13,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, actor } from './event.mjs';
 
 export const CHECKLIST = () => path.join(REPO_ROOT, 'studio', 'fidelity.json');
@@ -135,7 +136,7 @@ export function formatScore(r) {
   return L.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const cmd = argv[0] && !argv[0].startsWith('--') ? argv[0] : 'check';
   if (cmd === 'list') {

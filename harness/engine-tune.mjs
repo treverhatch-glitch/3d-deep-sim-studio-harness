@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { emitEvent } from './event.mjs';
 import { mainRoot } from './worktree.mjs';
 import { TUNE_KEYS, engineTarget, readTune, tunePath, ENGINE_NAME_RE } from './engine-tracks.mjs';
@@ -64,4 +64,4 @@ export async function tuneCli(argv) {
   return r.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) process.exit(await tuneCli(process.argv.slice(2)));
+if (isMain(import.meta.url)) process.exit(await tuneCli(process.argv.slice(2)));

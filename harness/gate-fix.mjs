@@ -13,7 +13,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMain } from './is-main.mjs';
 import { PROOF_KINDS as ENGINE_PROOF_KINDS, INFRA_KINDS as ENGINE_INFRA_KINDS } from './engine-proof.mjs';
 import { fileSafe } from './helpers.mjs';
 
@@ -240,7 +241,7 @@ export function fixCoverage(root = ROOT) {
   return { ok: missing.length === 0, missing, gates: gates.length, kinds };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   if (a[0] === '--check') {
     const c = fixCoverage();
