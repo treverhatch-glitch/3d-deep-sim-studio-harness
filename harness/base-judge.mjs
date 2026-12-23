@@ -20,9 +20,10 @@ const JUDGES = ['harness', 'scripts', CHECK];
 /** What they read beside it: the owner's key, the approvals' rules, the type of the modules. */
 const WITH = [...JUDGES, 'studio', 'package.json'];
 /** On the shipped protected list (approve.mjs): what judges a Unity land, the agents' own rules, this repository's recorded games. */
-export const LAND_JUDGES = Object.freeze([...['land', 'land-stages', 'land-kept', 'base-judge', 'engine-weakening',
+export const LAND_JUDGES = Object.freeze([...['land', 'land-stages', 'land-kept', 'land-warm', 'base-judge', 'engine-weakening',
   'sim-gates', 'nunit', 'holdout*', 'shell-reads'].map((n) => `harness/${n}.mjs`),
-  'harness/engines/unity/run.mjs', '.claude/**', 'engine/*/golden.json']);
+  'harness/engines/unity/run.mjs', 'harness/engines/unity/warm-tests.mjs', '.claude/**', 'engine/*/golden.json',
+  'engine/_unity/Kits/*/golden.json']);
 export const isJudge = (file) => /^(harness|scripts)\//.test(file) || file === CHECK;
 
 const git = (cwd, args, more = {}) => spawnSync('git', args, { cwd, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,

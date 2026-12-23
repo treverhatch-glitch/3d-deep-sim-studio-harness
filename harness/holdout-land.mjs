@@ -16,6 +16,8 @@ import { onPath } from './helpers.mjs';
 import { editorOf } from './engines/editor.mjs';
 
 const TICKS = 2000;
+const DRAWN = 16;
+const KEPT = 6;
 
 /** The studio's own folder, and STUDIO_HOLDOUT_DIR beside it: who runs a land can add cases that way and never take one away. */
 const casesOf = (root, env) => [...new Set([holdoutDir(root, {}), holdoutDir(root, env)])].flatMap((dir) => loadCases(dir, { sim: true }));
@@ -45,12 +47,15 @@ export function holdoutStage(at, { player = play } = {}) {
 }
 
 export function hideSeeds({ root, name, dir, env = process.env, player = play }) {
-  const seeds = Array.from({ length: 6 }, () => randomInt(10000, 1000000)).join(',');
-  const r = player(dir, { seeds, ticks: TICKS, env });
-  if (r.error || r.games.some((g) => g.outcome !== 'won')) return '';
+  // The policy is a plain player: now and then a level beats it. The case is the first six it wins, with room in time to spare.
+  const r = player(dir, { seeds: Array.from({ length: DRAWN }, () => randomInt(10000, 1000000)).join(','), env });
+  const won = r.error ? [] : r.games.filter((g) => g.outcome === 'won' && !g.findings.length).slice(0, KEPT);
+  if (won.length < KEPT) return '';
+  const seeds = won.map((g) => g.seed).join(',');
+  const ticks = Math.max(TICKS, 2 * Math.max(...won.map((g) => g.tick)));
   const file = path.join(holdoutDir(root, env), `${name}-hidden-seeds.json`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const made = { id: `${name}-hidden-seeds`, game: name, sim: { seeds, ticks: TICKS }, expect: { outcome: 'won' },
+  const made = { id: `${name}-hidden-seeds`, game: name, sim: { seeds, ticks }, expect: { outcome: 'won' },
     note: 'the start can be won, and breaks no rule, on seeds nobody has seen' };
   fs.writeFileSync(file, `${JSON.stringify(made, null, 2)}\n`);
   return file;

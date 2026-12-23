@@ -20,7 +20,8 @@ import { git, realOrResolved } from './helpers.mjs';
 import { mainRoot } from './main-root.mjs';
 
 const SEEDS = Object.freeze({ golden: '1,2,3,1337', playtest: '1,2,3,4,5,6,7,8', soak: '11,12,13' });
-const TICKS = Object.freeze({ golden: 600, playtest: 600, soak: 3000 });
+/** Ticks of a soak. The other two play a whole game: as many as the rules say one may take (Sim.ScenarioTicks). */
+const SOAK_TICKS = 3000;
 const GOLDEN = 'golden.json';
 /** The numbers somebody chose (Assets/Sim/SimTuning.cs): the gates play with them, as the build does. */
 export const TUNING = 'Assets/Game/Resources/StudioTuning.json';
@@ -76,7 +77,7 @@ export function play(project, { seeds, ticks, idle = false, env = process.env } 
   const cli = path.join(project, 'tools', 'SimCli');
   const verb = path.join(cli, 'Play.cs');
   if (!fs.existsSync(verb)) return { error: `${verb} is missing: copy it from engine/_unity/tools/SimCli` };
-  const args = ['run', '--project', cli, '-c', 'Release', '--', 'play', '--seeds', seeds, '--ticks', String(ticks),
+  const args = ['run', '--project', cli, '-c', 'Release', '--', 'play', '--seeds', seeds, ...(ticks ? ['--ticks', String(ticks)] : []),
     ...(idle ? ['--idle'] : []), '--tuning', path.join(project, TUNING)];
   const r = spawnSync(env.STUDIO_DOTNET || 'dotnet', args, { encoding: 'utf8', windowsHide: true, env, timeout: 10 * 60000,
     maxBuffer: 64 * 1024 * 1024 });
@@ -110,7 +111,7 @@ export const JUDGES = Object.freeze({
 });
 
 export function simGate(gate, project, { update = false, env = process.env, player = play } = {}) {
-  const r = player(project, { seeds: SEEDS[gate], ticks: TICKS[gate], idle: gate === 'soak', env });
+  const r = player(project, { seeds: SEEDS[gate], ticks: gate === 'soak' ? SOAK_TICKS : 0, idle: gate === 'soak', env });
   if (r.error) return { ok: false, problems: [r.error], games: [] };
   const problems = JUDGES[gate](r.games, project, { update });
   return { ok: !problems.length, problems, games: r.games };

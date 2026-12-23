@@ -1,14 +1,14 @@
-# The Unity template in a real editor of every version the studio supports, not only the one it is pinned to: the
-# scripts compile, Edit Mode and Play Mode tests pass. A version the project is not pinned to opens a throwaway copy
-# (harness/engines/unity/run.mjs copy). Then a new game is made, built and played: the job built-player. Needs the UNITY_LICENSE,
+# The Unity template in a real editor of every version the studio supports, not only the one it is pinned to, each with
+# another genre kit: the scripts compile, Edit Mode and Play Mode tests pass. A version the project is not pinned to opens a throwaway copy
+# (harness/engines/unity/run.mjs copy). Then a new game of each kit is made, built and played: the job built-player. Needs the UNITY_LICENSE,
 # UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY.md); without them each job says so, and is red on this repository.
 name: unity-versions
 on:
   push:
     branches: ['unity-probe/**'] # a quick look at the editors alone, without the rest of CI
   pull_request:
-    paths: ['engine/_unity/**', 'qa/fixtures/unity-live/**', 'harness/unity*.mjs', 'harness/land*.mjs', 'harness/nunit.mjs', 'harness/sim-gates.mjs',
-      'harness/playthrough-wire*', 'scripts/new-*game*.mjs', 'scripts/built-player-smoke.mjs', '.github/workflows/unity-versions.yml']
+    paths: ['engine/_unity/**', 'qa/fixtures/unity-live/**', 'harness/engines/unity/**', 'harness/land*.mjs', 'harness/nunit.mjs', 'harness/sim-gates.mjs',
+      'harness/playthrough-wire*', 'scripts/new-*game*.mjs', 'scripts/built-player-smoke.mjs', 'scripts/clip-smoke.mjs', 'harness/direction*', '.github/workflows/unity-versions.yml']
   workflow_dispatch:
 concurrency:
   group: unity-versions-${{ github.ref }}
@@ -18,16 +18,16 @@ permissions:
   checks: write
 jobs:
   template:
-    name: template on ${{ matrix.version }}
+    name: ${{ matrix.kit }} on ${{ matrix.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { version: 6000.3.26f1, image: 'unityci/editor:ubuntu-6000.3.26f1-linux-il2cpp-3' }
-          - { version: 6000.6.7f1, image: 'unityci/editor:ubuntu-6000.6.7f1-linux-il2cpp-4' }
-          - { version: 6000.7.1f1, image: 'unityci/editor:ubuntu-6000.7.1f1-linux-coreclr-4' }
+          - { version: 6000.3.26f1, kit: platformer, image: 'unityci/editor:ubuntu-6000.3.26f1-linux-il2cpp-3' }
+          - { version: 6000.6.7f1, kit: arena, image: 'unityci/editor:ubuntu-6000.6.7f1-linux-il2cpp-4' }
+          - { version: 6000.7.1f1, kit: collector, image: 'unityci/editor:ubuntu-6000.7.1f1-linux-coreclr-4' }
     env:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -52,7 +52,8 @@ jobs:
           df -h / | tail -1
       - name: A throwaway copy of the template
         run: |
-          node harness/engines/unity/run.mjs copy engine/_unity unity-copy
+          node harness/engines/unity/kit.mjs make ${{ matrix.kit }} unity-kit
+          node harness/engines/unity/run.mjs copy unity-kit unity-copy
           cp -r qa/fixtures/unity-live/Assets/. unity-copy/Assets/
           node harness/engines/unity/meta.mjs unity-copy
           (cd unity-copy && git init -q . && git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm copy)
@@ -93,11 +94,19 @@ jobs:
           if-no-files-found: ignore
 
   # A game somebody just made, as a player gets it: new-game writes it, Unity builds it, and it is played for a minute of its own
-  # time with real clicks and keys, on software graphics. It says that the build plays, not how fast it is on a graphics card.
+  # time with real keys and clicks, then by the policy to its win, on software graphics. It says that the build plays, not how fast it is on a graphics card.
   built-player:
-    name: a new game, built and played
+    name: "${{ matrix.idea.title }}: made, built and played"
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Three sentences, no other word: each becomes a game of another kind.
+        idea:
+          - { title: fox, says: 'A tiny fox leaps between frozen towers to bring back the sun', kit: platformer }
+          - { title: zombies, says: 'Zombies swarm a neon rooftop and only my drone can shoot', kit: arena }
+          - { title: diver, says: 'A quiet diver searches a coral reef for lost pearls', kit: collector }
     env:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -126,7 +135,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: A new game
         run: |
-          node scripts/new-game.mjs smoke-run --engine unity
+          node harness/direction.mjs write "${{ matrix.idea.says }}" --name smoke-run --by Robin
+          node harness/direction.mjs approve concept --by Robin
+          node scripts/new-game.mjs --directed
+          grep -q '"title"' engine/smoke-run/kit.json && [ "$(node -p 'require("./studio/direction.json").genre')" = "${{ matrix.idea.kit }}" ]
           node harness/sim-gates.mjs playtest engine/smoke-run
       - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
         if: env.UNITY_LICENSE != ''
@@ -135,10 +147,10 @@ jobs:
           customImage: unityci/editor:ubuntu-6000.3.26f1-linux-il2cpp-3
           targetPlatform: StandaloneLinux64
           buildMethod: StudioBuild.Linux
-          customParameters: -out Build/Linux
+          customParameters: -out Build/Linux -studioDevPlayer -studioBuildSpeed fast
           versioning: None
           allowDirtyBuild: true
-      - name: Played for a minute
+      - name: Played for a minute, and won
         if: env.UNITY_LICENSE != ''
         run: |
           sudo chown -R "$(id -u)" engine/smoke-run
@@ -146,13 +158,19 @@ jobs:
           ls -la engine/smoke-run/Build/Linux
           chmod +x engine/smoke-run/Build/Linux/Game.x86_64
           xvfb-run -a -s "-screen 0 1280x720x24" node scripts/built-player-smoke.mjs --exe engine/smoke-run/Build/Linux/Game.x86_64 \
-            --out player-out --seconds 60 -- -force-glcore -screen-width 1280 -screen-height 720 -screen-fullscreen 0
+            --kit engine/smoke-run/kit.json --out player-out --seconds 60 -- -force-glcore -screen-width 1280 -screen-height 720 -screen-fullscreen 0
+      - name: The same ten seconds twice, the second with a changed rule, and no editor
+        if: env.UNITY_LICENSE != ''
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" node scripts/clip-smoke.mjs \
+            --project engine/smoke-run --player engine/smoke-run/Build/Linux --out clips -- -force-glcore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: built-player
+          name: built-player-${{ matrix.idea.title }}
           path: |
             player-out/*.png
             player-out/*.log
             player-out/report.json
+            clips/**
           if-no-files-found: ignore

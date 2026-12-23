@@ -16,7 +16,7 @@
     "scripts/hooks/**",
     "harness/hook-stamp.mjs",
     "harness/test-weakening.mjs",
-    "studio/bench/**",
+    "qa/bench/**",
     "studio/allowlist.json",
     "scripts/run-gates.mjs",
     "scripts/verify-apart.mjs",
@@ -29,15 +29,18 @@
     "harness/land.mjs",
     "harness/land-stages.mjs",
     "harness/land-kept.mjs",
+    "harness/land-warm.mjs",
     "harness/base-judge.mjs",
     "harness/engine-weakening.mjs",
     "harness/sim-gates.mjs",
     "harness/nunit.mjs",
     "harness/engines/unity/run.mjs",
+    "harness/engines/unity/warm-tests.mjs",
     "harness/holdout*.mjs",
     "harness/shell-reads.mjs",
     ".claude/**",
     "engine/*/golden.json",
+    "engine/_unity/Kits/*/golden.json",
     "scripts/check-sim-*.mjs",
     "qa/check-*.mjs",
     "harness/fails-before.mjs",
@@ -46,6 +49,7 @@
   ],
   "addOnly": [
     "qa/regressions/**",
-    "engine/*/golden.json"
+    "engine/*/golden.json",
+    "engine/_unity/Kits/*/golden.json"
   ]
 }

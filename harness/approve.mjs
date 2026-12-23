@@ -37,7 +37,7 @@ export const DEFAULT_PROTECTED = [
   'studio/beta.json',
   'studio/gates.json',
   'studio/bible/controls.json',
-  'studio/bench/**',
+  'qa/bench/**',
   'qa/regressions/**',
   'qa/controls-check.mjs',
   'qa/protected-check.mjs',
@@ -281,7 +281,7 @@ export function addOnlyGlobs(base = null) {
     const g = JSON.parse(text).addOnly;
     if (Array.isArray(g)) return g.map(String);
   } catch {}
-  return ['qa/regressions/**', 'engine/*/golden.json'];
+  return ['qa/regressions/**', 'engine/*/golden.json', 'engine/_unity/Kits/*/golden.json'];
 }
 const inBase = (base, f) => git(['cat-file', '-e', `${base}:${f}`]).status === 0;
 
