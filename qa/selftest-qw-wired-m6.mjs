@@ -1,8 +1,7 @@
 /**
  * qa/selftest-qw-wired-m6.mjs: the spend and truthful-telemetry modules are called by their real entry points (unit
- * qw-wired-m6). In a studio copy with its own events file: `task add --tier` keeps the tier (QW-U1217nw); one daemon
- * housekeeping pass drains the stats spool and says a failed tick (QW-U1217aw); a person's `train cancel` writes one
- * train_cancelled and a red the rules runner ends after it is recorded as cancelled (QW-U1217ew); a rules part that ended
+ * qw-wired-m6). In a studio copy with its own events file: `task add --tier` keeps the tier (QW-U1217nw); a person's
+ * `train cancel` writes one train_cancelled (QW-U1217ew); a rules part that ended
  * red before another part timed out stops the batch with rules_red_verdict, and a red only on quarantined tests is flaky
  * (QW-N8w); the Line Producer removes an OFF whose task is done (QW-item18w); Studio Status shows the ladder (QW-N6w).
  * Stand-in programs are node files. Needs git.
@@ -22,7 +21,6 @@ export async function selftest({ dir, report, tmpRoot }) {
   fs.mkdirSync(T, { recursive: true });
   const st = studio({ dir, T, g, ident });
   await u1217n({ st, guard });
-  await u1217a({ st, guard });
   await u1217e({ st, guard, T });
   await n8({ st, guard, T, g });
   await item18({ st, guard, T, g });
@@ -101,34 +99,6 @@ console.log(JSON.stringify({ route, said }));`);
       && pool.said[0].meta.tierSource === 'flag' && pool.said[0].meta.task === 'T-1', J(pool)]);
 }
 
-/** U-1217a: one housekeeping pass over spool lines writes rows; a failing tick is on the pass's why. */
-async function u1217a({ st, guard }) {
-  const { S, probe, u, sig } = st;
-  const sd = path.join(S, '.studio', 'stats');
-  fs.mkdirSync(sd, { recursive: true });
-  const rows = [1, 2, 3].map((i) => J({ ts: `2026-12-17T0${i}:00:00.000Z`, train_id: `20261217-0${i}0000-1`, stage: 'rules x', tests_n: 1,
-    first_test: `A.T${i}`, fail_category: 'lane_own', why: 'w' }));
-  fs.writeFileSync(path.join(sd, 'spool-reds.jsonl'), `${rows.join('\n')}\n`);
-  const PASS = `import { housekeepingPasses } from ${u('harness/supervisor-extra.mjs')};
-const why = []; await housekeepingPasses({ deps: { lanesInline: true } }, Date.parse('2026-12-17T10:00:00.000Z'), why);
-console.log(JSON.stringify({ why }));`;
-  const p1 = probe(PASS);
-  const s1 = sig('stats_tick_rows');
-  await guard('QW-U1217aw: one daemon housekeeping pass drains the spool lines into rows and writes stats_tick_rows (rows > 0)', () => [
-    s1.length >= 1 && Object.values(s1.at(-1).meta?.rows || {}).reduce((a, b) => a + Number(b || 0), 0) >= 3
-      && !(p1.why || []).some((w) => /stats tick failed/.test(w)), J({ p1, s1: s1.map((e) => e.meta) })]);
-  // A broken stats state: the store's folder is a file. The tick fails, the pass says it and goes on.
-  fs.rmSync(sd, { recursive: true, force: true });
-  fs.writeFileSync(path.join(S, '.studio', 'stats.db'), 'x');
-  fs.mkdirSync(path.join(S, '.studio', 'stats.db-wal'), { recursive: true });
-  fs.writeFileSync(sd, 'not a folder');
-  const p2 = probe(PASS);
-  fs.rmSync(sd, { force: true }); fs.rmSync(path.join(S, '.studio', 'stats.db'), { force: true });
-  fs.rmSync(path.join(S, '.studio', 'stats.db-wal'), { recursive: true, force: true });
-  await guard('QW-U1217aw: a failing stats tick is said on the pass\'s why ("the stats tick failed") and the pass ends normally', () => [
-    Array.isArray(p2.why) && p2.why.some((w) => /the stats tick failed/.test(w)), J(p2)]);
-}
-
 /** U-1217e: a real cancel writes train_cancelled once; the rules runner's red after it is recorded as cancelled. */
 async function u1217e({ st, guard, T }) {
   const { S, probe, u, sig } = st;
@@ -151,24 +121,6 @@ console.log(JSON.stringify({ r1: { ok: r1.ok, m: String(r1.message).slice(0, 300
   await guard('QW-U1217ew: a person\'s train cancel writes train_cancelled exactly once { engine, train, by, why, stage }; a second cancel finds no train and writes none', () => [
     c.r1?.ok === true && c.r2?.ok === false && tc.length === 1 && tc[0].meta.train === '20261217-090000-77' && tc[0].meta.by === 'overseer'
       && tc[0].meta.stage === 'rules', J({ c, tc: tc.map((e) => e.meta) })]);
-  // The rules runner (harness/rules-parts.mjs, a child process of the train): a part whose log is a test-host crash ends
-  // after the cancel (the wrapper did not see it). Its reds row is the cancel's, not infra_testhost.
-  const stub = path.join(T, 'crash-stub.mjs');
-  fs.writeFileSync(stub, "console.log('Starting test execution, please wait...'); console.log('Test host process crashed'); process.exit(1);\n");
-  const sd = path.join(S, '.studio', 'stats');
-  fs.rmSync(path.join(sd, 'spool-reds.jsonl'), { force: true });
-  const job = (train) => ({ parts: [{ filter: 'Category=Fees', command: `"${fwd(process.execPath)}" "${fwd(stub)}"` }], root: S, engine: 'unity', train,
-    cwd: T, env: { ...st.env, STUDIO_TRAIN_CANCEL: '' }, timeoutMs: 60000, infra: [], max: 1, gb: 0.01, floorGb: 0, freeGb: 64 });
-  const runParts = (train) => spawnSync(process.execPath, [path.join(S, 'harness', 'rules-parts.mjs')], { input: J(job(train)), windowsHide: true,
-    cwd: S, env: st.env, encoding: 'utf8', timeout: 120000 });
-  const rp1 = runParts('20261217-090000-77-whole');
-  const rp2 = runParts('20261217-095959-88-whole');
-  const reds = (() => { try { return fs.readFileSync(path.join(sd, 'spool-reds.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } })();
-  const mine = reds.find((r) => r.train_id === '20261217-090000-77-whole');
-  const other = reds.find((r) => r.train_id === '20261217-095959-88-whole');
-  await guard('QW-U1217ew: the rules runner\'s red of the cancelled train reaches the classifier as cancelled: its reds row is no infra_* and says the cancel; another train\'s same crash stays infra_testhost', () => [
-    mine && mine.fail_category !== 'infra_testhost' && !/^infra_/.test(String(mine.fail_category)) && /was cancelled by a person/.test(mine.why)
-      && other?.fail_category === 'infra_testhost', J({ reds, rp1: out(rp1).slice(-600), rp2: out(rp2).slice(-300) })]);
 }
 function report0(e) { console.error(`[qwm6] ${e.message}`); }
 

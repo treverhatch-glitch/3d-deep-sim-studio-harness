@@ -40,7 +40,7 @@ export function jsFilesUnder(root, dirs, skip) {
 
 const MARKER = ['UNTEST', 'ED'].join('');
 const MARKER_DIRS = ['harness', 'engine', 'scripts', 'qa', 'docs'];
-const MARKER_SKIP = /(^|[\\/])(node_modules|Library|Temp|\.git)([\\/]|$)|(^|[\\/])(CHANGELOG\.md|REAL-RUNS\.md|RELEASE-[^\\/]*\.md)$/;
+const MARKER_SKIP = /(^|[\\/])(node_modules|Library|Temp|\.git)([\\/]|$)|(^|[\\/])(CHANGELOG\.md|PROVEN\.md|RELEASE-[^\\/]*\.md)$/;
 const MARKER_TEXT = /\.(mjs|cjs|js|ts|tsx|cs|gd|py|md|json|yml|yaml|txt)$/;
 
 /** Every line in the marker folders that carries the marker word: [{ file, line }]. */
@@ -118,7 +118,7 @@ async function main() {
   const marked = named.length ? [] : untestedMarkers(root);
   if (args.includes('--json')) console.log(JSON.stringify({ files: files.length, comments, lines, over, marked }));
   else if (over.length || marked.length) {
-    for (const m of marked) console.error(`${m.file}:${m.line} carries the ${MARKER} marker: put it (a row there, one line; not in the code).`);
+    for (const m of marked) console.error(`${m.file}:${m.line} carries the ${MARKER} marker: say it in docs/PROVEN.md, not in the code.`);
     for (const o of over) console.error(`${o.file}:${o.line} ${o.header ? 'the file header' : 'a comment'} is ${o.lines} lines; the rule is ${o.cap}`);
     if (over.length) console.error(`[check-comments] ${over.length} comment(s) over the rule. Say what the code does and why; how it works goes in docs/, what changed goes in CHANGELOG.md.`);
   } else console.log(`[check-comments] ok: ${files.length} file(s), ${comments} comment(s), ${lines} line(s), none over ${HEADER_LINES} (header) or ${COMMENT_LINES}.`);

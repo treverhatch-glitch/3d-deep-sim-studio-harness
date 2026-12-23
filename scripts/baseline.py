@@ -341,7 +341,8 @@ def main():
         'per_day': {a: stats([step_day[d].get(a, 0) for d in all_days]) for a in step},
         'top_kinds': [[k[0], k[1], n] for k, n in kinds.most_common(18)],
         'distinct_owner_message_ids_quoted': len(msg_ids),
-        'pages_and_alerts': {'line.blocker_paged': len(by['line.blocker_paged']), 'watch.alert': len(by['watch.alert'])}}
+        'pages_and_alerts': {'line.blocker_paged': len(by['line.blocker_paged']), 'watch.alert': len(by['watch.alert']),
+                             'comm.posted': len(by['comm.posted'])}}
 
     # G. cost
     ends = by['agent.session.end']

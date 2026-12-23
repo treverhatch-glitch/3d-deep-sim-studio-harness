@@ -99,10 +99,10 @@ export async function selftest280C({ dir, report, tmpRoot }) {
 
   // ---- Patch #14 / R3-7: the wind-down ----
   {
-    await guard('2.80 (c) #14: a manual wind-down ("everything off", winddown.json manual) returns before the API-pool / Vertex check, so it starts no paid builders; the usage wind-down keeps letting them through (fails on 2.79.2: the pass went on whenever apiPoolOn() or vertexReady.ok)', () => {
+    await guard('2.80 (c) #14: a manual wind-down ("everything off", winddown.json manual) returns before the API-pool check, so it starts no paid builders; the usage wind-down keeps letting them through (fails on 2.79.2: the pass went on whenever apiPoolOn())', () => {
       const sup = fs.readFileSync(path.join(dir, 'harness', 'supervisor.mjs'), 'utf8').replace(/\r\n/g, '\n');
       const line = sup.split('\n').find((l) => /if \(wd\.active\)/.test(l)) || '';
-      return [/wd\.state\?\.manual \|\| \(!apiPoolOn\(poolUsage\) && !vertexReady\.ok\)\) return \{ started: \[\]/.test(line), line.slice(0, 400) || 'no wd.active line'];
+      return [/wd\.state\?\.manual \|\| \(!apiPoolOn\(poolUsage\)\)\) return \{ started: \[\]/.test(line), line.slice(0, 400) || 'no wd.active line'];
     });
     const { S, node } = studio('wd');
     const wdFile = path.join(S, '.studio', 'winddown.json');
@@ -169,19 +169,18 @@ export async function selftest280C({ dir, report, tmpRoot }) {
   // ---- Patch #18: STUDIO_BUILDER_ORDER ----
   {
     const ap = await import(u('harness/api-pool.mjs'));
-    await guard('2.80 (c) #18: STUDIO_BUILDER_ORDER is read as an order of api, vertex and plan (unknown words dropped, unset: null = today\'s choice), and the first kind that can start wins: api when a pool name is free, else vertex, else plan; none can: null (fails on 2.79.2: no builder order anywhere)', () => {
+    await guard('2.80 (c) #18: STUDIO_BUILDER_ORDER is read as an order of api and plan (unknown words dropped, unset: null = today\'s choice), and the first kind that can start wins: api when a pool name is free, else plan; none can: null (fails on 2.79.2: no builder order anywhere)', () => {
       const o = ap.builderOrder?.({ STUDIO_BUILDER_ORDER: 'API, vertex,foo,plan,api' });
       const k = (can) => ap.builderKind(o, can);
-      const ok = JSON.stringify(o) === '["api","vertex","plan"]' && ap.builderOrder({}) === null && ap.builderOrder({ STUDIO_BUILDER_ORDER: 'nope' }) === null
-        && k({ api: true, vertex: true, plan: true }) === 'api' && k({ api: false, vertex: true, plan: true }) === 'vertex' && k({ api: false, vertex: false, plan: true }) === 'plan' && k({}) === null
-        && ap.builderKind(['plan', 'vertex'], { api: true, vertex: true, plan: true }) === 'plan';
+      const ok = JSON.stringify(o) === '["api","plan"]' && ap.builderOrder({}) === null && ap.builderOrder({ STUDIO_BUILDER_ORDER: 'nope' }) === null
+        && k({ api: true, plan: true }) === 'api' && k({ api: false, plan: true }) === 'plan' && k({}) === null
+        && ap.builderKind(['plan', 'api'], { api: true, plan: true }) === 'plan';
       return [ok, JSON.stringify({ o, has: typeof ap.builderOrder })];
     });
-    await guard('2.80 (c) #18: the supervisor fills a builder slot by that order (builderKind over a free pool name, a Vertex pick and the plan\'s tool), takes a pool name only for api, skips Vertex\'s share only when vertex comes before plan, and with the order unset keeps the 2.79.2 choice (fails on 2.79.2: no builder order anywhere)', () => {
+    await guard('2.80 (c) #18: the supervisor fills a builder slot by that order (builderKind over a free pool name and the plan\'s tool), takes a pool name only for api, and with the order unset keeps the 2.79.2 choice (fails on 2.79.2: no builder order anywhere)', () => {
       const sup = fs.readFileSync(path.join(dir, 'harness', 'supervisor.mjs'), 'utf8').replace(/\r\n/g, '\n');
-      const ok = /const bOrder = builderOrder\(\);/.test(sup) && /builderKind\(bOrder, \{ api: Boolean\(tool\) && poolFree\.length > 0, vertex: Boolean\(vx\) \|\| lr\.tool === 'vertex', plan: Boolean\(tool\) && !poolMode \}\)/.test(sup)
-        && /const agent = kind \? \(kind === 'api' \? poolFree\.shift\(\) : nextAgentName\(g\.role, opts\.prefix \|\| 's'\)\) : !vx && poolMode \? poolMode\.free\.shift\(\) : nextAgentName/.test(sup)
-        && (sup.match(/high: Boolean\(poolMode\) \|\| !tool \|\| vxFirst/g) || []).length === 2;
+      const ok = /const bOrder = builderOrder\(\);/.test(sup) && /builderKind\(bOrder, \{ api: Boolean\(tool\) && poolFree\.length > 0, plan: Boolean\(tool\) && !poolMode \}\)/.test(sup)
+        && /const agent = kind \? \(kind === 'api' \? poolFree\.shift\(\) : nextAgentName\(g\.role, opts\.prefix \|\| 's'\)\) : poolMode \? poolMode\.free\.shift\(\) : nextAgentName/.test(sup);
       return [ok, 'supervisor.mjs has no builder-order choice'];
     });
   }

@@ -173,7 +173,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; })
     const pass = (extra = {}) => probe(`import { reportPass } from ${u('harness/report-post.mjs')}; const r = await reportPass({ inline: true }); console.log(JSON.stringify({ posted: r.posted, why: r.why || null, line: r.line || null }));`, extra);
     const noHook = pass({ STUDIO_REPORT_HOUR: '0' });
     const p1 = pass({ STUDIO_REPORT_WEBHOOK: HOOK, STUDIO_REPORT_HOUR: '0', STUDIO_REPORT_NEXT_MIN: '0' });
-    const q1 = reqs().map((r) => JSON.parse(r.body));
+    const q1 = reqs().map((r) => JSON.parse(r.body)).filter((x) => !/^- Needs you/.test(x.text)); // an alert goes out by itself
     const p2 = pass({ STUDIO_REPORT_WEBHOOK: HOOK, STUDIO_REPORT_HOUR: '0', STUDIO_REPORT_NEXT_MIN: '0' });
     add('Crate scanner', '--role builder'); add('Forklift path', '--role builder'); add('Yard fence', '--role builder');
     const p3 = pass({ STUDIO_REPORT_WEBHOOK: HOOK, STUDIO_REPORT_HOUR: '0', STUDIO_REPORT_NEXT_MIN: '0' });
