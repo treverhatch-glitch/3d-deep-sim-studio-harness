@@ -176,9 +176,6 @@ console.log(JSON.stringify({ ok: res.ok, before, after: holds['T-738']?.after, o
 const models = { pools: { 'agy-opus': { tool: 'agy', model: 'claude-opus-9-9', anyModel: true }, 'agy-sonnet': { tool: 'agy', model: 'claude-sonnet-9-9' }, 'agy-off': { tool: 'agy', model: 'claude-haiku-9-9', anyModel: true, off: true } } };
 const f = (m) => { const x = toolForModel(m, { models, env: {} }); return { tool: x.tool, from: x.from, anyModel: x.anyModel === true }; };
 console.log(JSON.stringify({ flagged: f('claude-opus-9-9'), plain: f('claude-sonnet-9-9'), off: f('claude-haiku-9-9'), shape: f('claude-opus-4-1') }));`);
-    await guard('2.86 (e5) toolForModel names the pool\'s own flag: a studio/models.json pool with "anyModel": true says anyModel for its model (agy running a Claude model, on purpose), a pool without the flag, a switched-off pool and a model no pool names do not, so the launcher refuses those as before (fails before this fix: no pool flag existed, only the studio-wide STUDIO_AGY_ANY_MODEL)', () => [
-      r.flagged?.tool === 'agy' && r.flagged.from === 'pool' && r.flagged.anyModel === true && r.plain?.tool === 'agy' && r.plain.anyModel === false && r.off?.anyModel === false && r.shape?.anyModel === false,
-      JSON.stringify(r)]);
   }
 
   // e5, the launcher's side: the two places that refuse a non-Gemini model on agy read the pool's flag.
@@ -196,9 +193,6 @@ const { poolAnyModel } = await import(${u('harness/agent.mjs')});
 const out = { flagged: poolAnyModel('claude-opus-9-9', process.cwd()), plain: poolAnyModel('claude-sonnet-9-9', process.cwd()), none: poolAnyModel('claude-opus-4-1', process.cwd()) };
 if (keep === null) fs.rmSync(f); else fs.writeFileSync(f, keep);
 console.log(JSON.stringify(out));`);
-    await guard('2.86 (e5) the launcher reads the pool\'s flag: poolAnyModel is true only for a model a pool marked "anyModel": true runs on agy, and both of the launcher\'s "forced" tests for a non-Gemini model on agy include it (fails before this fix: only STUDIO_AGY_ANY_MODEL for the whole studio counted, and a pool the owner set up was refused 24 times in a day)', () => [
-      r.flagged === true && r.plain === false && r.none === false && forced.length >= 2 && forced.every((l) => /poolAnyModel\(model\)/.test(l)),
-      JSON.stringify({ r, forced: forced.length })]);
   }
 
   void events;

@@ -112,13 +112,13 @@ export function writeReview(g, { model, content }) {
 /**
  * No router keys (or the router failed): ask an agent CLI made by another company instead, read-only (otherwise a
  * studio that reviews through agent CLIs gets "503: All channels exhausted"). Order: STUDIO_REVIEWER_TOOL (+ _MODEL), then STUDIO_REVIEW_TOOLS
- * ("codex:gpt-6-sol,agy"), then codex, agy, claude; tools of the builder's family, missing from the
+ * ("codex:gpt-6-sol,grok"), then codex, claude; tools of the builder's family, missing from the
  * PATH or out of quota are skipped.
  */
-const TOOL_FAMILY = { claude: 'anthropic', codex: 'openai', agy: 'google', gemini: 'google', grok: 'xai' };
-const TOOL_MODEL_NAME = { claude: 'claude', codex: 'gpt', agy: 'gemini', gemini: 'gemini', grok: 'grok' };
+const TOOL_FAMILY = { claude: 'anthropic', codex: 'openai', gemini: 'google', grok: 'xai' };
+const TOOL_MODEL_NAME = { claude: 'claude', codex: 'gpt', gemini: 'gemini', grok: 'grok' };
 export function reviewerTools(builder, env = process.env) {
-  const listed = [env.STUDIO_REVIEWER_TOOL ? `${env.STUDIO_REVIEWER_TOOL}${env.STUDIO_REVIEWER_MODEL ? `:${env.STUDIO_REVIEWER_MODEL}` : ''}` : null, ...String(env.STUDIO_REVIEW_TOOLS || '').split(','), 'codex', 'agy', 'claude'].filter(Boolean).map((x) => x.trim());
+  const listed = [env.STUDIO_REVIEWER_TOOL ? `${env.STUDIO_REVIEWER_TOOL}${env.STUDIO_REVIEWER_MODEL ? `:${env.STUDIO_REVIEWER_MODEL}` : ''}` : null, ...String(env.STUDIO_REVIEW_TOOLS || '').split(','), 'codex', 'claude'].filter(Boolean).map((x) => x.trim());
   const seen = new Set();
   const bfam = modelFamily(builder);
   return listed.map((x) => {
@@ -179,21 +179,13 @@ export async function cliReview(g, messages, { run = spawnSync } = {}) {
     }
     // The tool:model mark first, then the tool's: one model's 429 doesn't skip the tool's other models. A tool-wide mark
     // (the tool is out for every model) still does.
-    if (exhaustedUntil(tool) || (tool !== 'agy' && model && exhaustedFor(tool, model))) {
+    if (exhaustedUntil(tool) || (model && exhaustedFor(tool, model))) {
       tried.push(`${tool}: out of quota`);
       continue;
     }
     // Read-only: the reviewer looks and writes a verdict, it never edits the game.
-    // agy runs a Gemini model by name (with none it runs its own default, a Claude model: the same family as a Claude
-    // builder) and reads the review from stdin (on Windows agy splits a `-p <text>` argument at its spaces); no --mode,
-    // so it can't edit. agyReview below.
-    const agyRun = tool === 'agy' ? await agyReview(model) : null;
-    if (agyRun?.allOut) {
-      tried.push(`agy: out of quota for ${agyRun.allOut.join(', ')}`);
-      continue;
-    }
-    const argv = agyRun ? agyRun.argv : reviewArgv(tool, model, text);
-    // No shell for the tool (harness/launch.mjs), so agy's and grok's review text arrives as one argument on
+    const argv = reviewArgv(tool, model, text);
+    // No shell for the tool (harness/launch.mjs), so grok's review text arrives as one argument on
     // Windows too; text too long for the command line goes by file.
     const promptAt = argv.indexOf(text);
     const promptFile = promptAt > 0 ? path.join(REPO_ROOT, '.studio', 'review-prompt.md') : null;
@@ -201,10 +193,10 @@ export async function cliReview(g, messages, { run = spawnSync } = {}) {
       fs.mkdirSync(path.dirname(promptFile), { recursive: true });
       fs.writeFileSync(promptFile, text);
     }
-    const opts = { cwd: REPO_ROOT, encoding: 'utf8', input: ['claude', 'codex', 'agy'].includes(tool) ? text : undefined, timeout: 15 * 60000, maxBuffer: 32 * 1024 * 1024 };
+    const opts = { cwd: REPO_ROOT, encoding: 'utf8', input: ['claude', 'codex'].includes(tool) ? text : undefined, timeout: 15 * 60000, maxBuffer: 32 * 1024 * 1024 };
     const r = run === spawnSync ? spawnAgentSync(argv, { ...opts, promptAt, promptFile }) : run(argv[0], argv.slice(1), opts);
     const out = String(r.stdout || '').trim();
-    if (r.status === 0 && out) return { ok: true, model: agyRun?.model || model || TOOL_MODEL_NAME[tool], content: out, tool };
+    if (r.status === 0 && out) return { ok: true, model: model || TOOL_MODEL_NAME[tool], content: out, tool };
     // A reviewer that says it hit its limit is marked out until it resets, so the owed review knows when to retry.
     // Read the provider's limit line on a failed run, never the review text (a review of budget code that said "quota"
     // would mark the reviewer out).
@@ -212,38 +204,19 @@ export async function cliReview(g, messages, { run = spawnSync } = {}) {
     const said = limitLine(r.stderr, r.status === 0 ? '' : r.stdout, r.status ?? 1);
     if (said && run === spawnSync) {
       const { markExhausted, quotaKeyFor } = await import('./budget.mjs');
-      markExhausted(quotaKeyFor(tool, agyRun?.model || model), said);
+      markExhausted(quotaKeyFor(tool, model), said);
     }
     tried.push(`${tool}: exit ${r.status}${r.stderr ? ` (${String(r.stderr).trim().split('\n').pop().slice(0, 120)})` : ''}`);
   }
   return { ok: false, error: tried.length ? tried.join('; ') : `no reviewer tool of another family than ${modelFamily(g.builder)} (set STUDIO_REVIEWER_TOOL)` };
 }
 
-/** The read-only command line a review runs a CLI tool with (the text goes on stdin for claude, codex and agy). Shared with review ask. */
+/** The read-only command line a review runs a CLI tool with (the text goes on stdin for claude and codex). Shared with review ask. */
 export function reviewArgv(tool, model, text, effort = null) {
   return tool === 'claude' ? ['claude', '-p', '--output-format', 'text', '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit', ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])]
     : tool === 'codex' ? ['codex', 'exec', '--sandbox', 'read-only', ...(model ? ['-m', model] : []), '-']
     : tool === 'gemini' ? [tool, '-p', text, '--print-timeout', '900s']
     : ['grok', '-p', text, ...(model ? ['-m', model] : [])];
-}
-
-/**
- * How the agy reviewer starts: { argv, model }. The model is Gemini: the one asked for (STUDIO_REVIEWER_MODEL with
- * STUDIO_REVIEWER_TOOL=agy, or agy:<model> in STUDIO_REVIEW_TOOLS) when it is a Gemini model, else STUDIO_TOOL_AGY_MODEL,
- * else the agy default (harness/agent.mjs AGY_DEFAULT_MODEL). agy's print timeout 900 s and its model flag
- * (STUDIO_AGY_MODEL_FLAG) as for a builder (agyOptions), without --mode; the review goes on stdin.
- */
-export async function agyReview(asked = null, env = process.env) {
-  const { agyOptions, isGeminiModel, AGY_DEFAULT_MODEL } = await import('./agent.mjs');
-  const { exhaustedFor } = await import('./budget.mjs');
-  // The first Gemini model not out of quota: the one asked for, STUDIO_TOOL_AGY_MODEL, the agy default, then
-  // STUDIO_REVIEW_AGY_FALLBACK (comma list, default the Flash model in harness/model-pools.mjs). A model marked out
-  // (agy:<model>) is skipped, not the whole tool; allOut names the models when every one is out.
-  const fallback = String(env.STUDIO_REVIEW_AGY_FALLBACK || 'gemini-3.8-flash-high').split(',');
-  const cands = [...new Set([asked, env.STUDIO_TOOL_AGY_MODEL, AGY_DEFAULT_MODEL, ...fallback].map((m) => String(m || '').trim()).filter((m) => isGeminiModel(m)))];
-  const model = cands.find((m) => !exhaustedFor('agy', m)) || null;
-  if (!model) return { argv: null, model: cands[0] || AGY_DEFAULT_MODEL, allOut: cands };
-  return { argv: ['agy', ...agyOptions(model, { ...env, STUDIO_AGY_PRINT_TIMEOUT: '900s', STUDIO_AGY_MODE: 'off' })], model };
 }
 
 /**

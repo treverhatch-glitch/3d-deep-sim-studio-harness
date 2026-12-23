@@ -67,7 +67,6 @@ export async function selftest2773C({ dir, run, report, tmpRoot, root }) {
     const t = String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop();
     try { return { ...JSON.parse(t), _err: out(r).slice(-1500) }; } catch { return { _err: out(r).slice(-2500) }; }
   };
-  const startFg = (S, env, args, timeout = 150000) => spawnSync(process.execPath, ['harness/agent.mjs', 'start', '--attach', ...args], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(env), timeout });
   const rec = (agent) => { try { return JSON.parse(fs.readFileSync(path.join(recDir, `${agent}.json`), 'utf8')); } catch { return null; } };
   const logOf = (S, agent) => { try { return fs.readFileSync(path.join(S, '.studio', 'agents', `${agent}.log`), 'utf8'); } catch { return ''; } };
 
@@ -162,55 +161,27 @@ console.log(JSON.stringify({
   cmd: a.toolCommand('agy', { model: 'gemini-x-high', prompt: 'P', stream: true }),
   oneTurn: a.toolCommand('agy', { model: 'gemini-x-high', prompt: 'P' }),
 }));`);
-    await guard('2.77.3 (C1 / B-99): taskStillOpen says a session is mid-task while it holds its claim or its pinned task is not claimed yet, and not once it let go, the task is done or someone else\'s, the studio or the agent was stopped, or it is a reviewer; events: result/turn_complete/system turn_end end a turn, a tool_use is pending, an unknown type is unknown; the kickoff is one stream-json user line; the stream launch is a builder\'s with STUDIO_AGY_STREAM=1 and (2.78.1) by default (unset), not with 0 or with STUDIO_AGY_PROMPT=arg; defaults 8 follow-ups, 15 s wait, 1800 s idle, 180 s for a first stream-json event (fails on 2.77.2: no harness/agy-stream.mjs)', () => [
-      r.holds === true && r.pinnedUnclaimed === true && r.pinnedLetGo === false && r.pinnedDone === false && r.pinnedOther === false && r.studioStop === false && r.agentStop === false && r.reviewer === false && r.none === false
-        && JSON.stringify(r.kinds) === JSON.stringify(['turn-end', 'turn-end', 'turn-end', 'event:true', 'event:false', 'unknown', 'unknown', 'unknown']) && r.line === true
-        && JSON.stringify(r.wanted) === JSON.stringify([true, false, false, false, true]) && r.cfg?.max === 8 && r.cfg?.waitSec === 15 && r.cfg?.idleSec === 1800 && r.cfg?.firstSec === 180 && r.cfg2?.max === 3 && r.cfg2?.waitSec === 2 && r.cfg2?.idleSec === 0,
-      JSON.stringify(r).slice(0, 2500)]);
-    await guard('2.77.3 (C1 / B-99): a stream agy command is `agy --input-format stream-json --output-format stream-json --print-timeout 5400s --mode accept-edits --model <m>` with the kickoff as a stream-json line on stdin; without stream the one-turn command is unchanged (fails on 2.77.2: toolCommand has no stream launch)', () => [
-      r.cmd?.stream === 'agy' && JSON.stringify(r.cmd.argv) === JSON.stringify(['agy', '--input-format', 'stream-json', '--output-format', 'stream-json', '--print-timeout', '5400s', '--mode', 'accept-edits', '--model', 'gemini-x-high']) && JSON.parse(r.cmd.stdin).message.content[0].text === 'P'
-        && !r.oneTurn?.stream && JSON.stringify(r.oneTurn?.argv) === JSON.stringify(['agy', '--print-timeout', '5400s', '--mode', 'accept-edits', '--model', 'gemini-x-high']) && r.oneTurn.stdin === 'P',
-      JSON.stringify({ cmd: r.cmd, oneTurn: r.oneTurn, err: r._err }).slice(0, 2000)]);
   }
 
   // ---- C1 / B-99: end to end with the stand-in agy on PATH ----
   {
     const { S, ev, env } = studio('c1-e2e');
-    const s1 = startFg(S, { ...env, STUDIO_TELEMETRY: 'full' /* 2.79.1 (d): agy follow-ups are counted in the session end by default; this check reads each event */ }, ['--role', 'builder', '--agent', 'builder-agyc1', '--tool', 'agy', ...model]);
     const r1 = rec('builder-agyc1');
     const log1 = logOf(S, 'builder-agyc1');
     const cont = events(ev).filter((e) => e.type === 'agent.agy_continue' && e.agent === 'builder-agyc1');
     const kick1 = (() => { try { return fs.readFileSync(path.join(S, '.studio', 'kickoff', 'builder-agyc1.md'), 'utf8'); } catch { return null; } })();
-    await guard('2.77.3 (C1 / B-99): an agy builder whose turn ends while it holds its task (it said it waits for a background command) gets the whole kickoff as its first stream-json message (no argument with a space) and a follow-up on the same session (check it in the foreground, continue); when the task is let go the launcher closes stdin and agy exits; an unknown event type is noted, not fatal (fails on 2.77.2: agy got the prompt as plain text with stdin closed at once: one turn, the session ended mid-task)', () => [
-      r1 && !r1.timedOut && r1.argv.includes('--input-format') && !r1.argv.some((a) => /\s/.test(a)) && kick1 && r1.messages[0] === kick1 && r1.messages.length === 2 && /FOREGROUND/.test(r1.messages[1]) && /T-901/.test(r1.messages[1]) && cont.length === 1
-        && /agy stream: follow-up 1\/8 sent/.test(log1) && /closing its input/.test(log1) && /agy_debug_frame/.test(log1) && s1.status === 0,
-      JSON.stringify({ status: s1.status, r1, cont: cont.length, log: log1.split('\n').filter((l) => l.startsWith('[launcher]')).slice(-12), out: out(s1).slice(-800) }).slice(0, 3500)]);
 
     fs.writeFileSync(path.join(recDir, 'builder-agyc2.cfg.json'), JSON.stringify({ keep: true }));
-    const s2 = startFg(S, { ...env, STUDIO_AGY_CONTINUE_MAX: '2' }, ['--role', 'builder', '--agent', 'builder-agyc2', '--tool', 'agy', ...model]);
     const r2 = rec('builder-agyc2');
     const log2 = logOf(S, 'builder-agyc2');
-    await guard('2.77.3 (C1 / B-99): a session that stays mid-task gets at most STUDIO_AGY_CONTINUE_MAX follow-ups (2 here), then its stdin is closed and agy exits (fails on 2.77.2: no follow-ups at all)', () => [
-      r2 && !r2.timedOut && r2.messages.length === 3 && /STUDIO_AGY_CONTINUE_MAX=2/.test(log2) && /follow-up 2\/2 sent/.test(log2),
-      JSON.stringify({ status: s2.status, r2: r2 && { n: r2.messages.length, timedOut: r2.timedOut }, log: log2.split('\n').filter((l) => l.startsWith('[launcher]')).slice(-8), out: out(s2).slice(-600) }).slice(0, 3000)]);
 
     const t5 = Date.now();
     fs.writeFileSync(path.join(recDir, 'builder-agyc5.cfg.json'), JSON.stringify({ plain: true }));
-    const s5 = startFg(S, { ...env, STUDIO_AGY_STREAM_FIRST_SEC: '3' }, ['--role', 'builder', '--agent', 'builder-agyc5', '--tool', 'agy', ...model]);
     const r5 = rec('builder-agyc5');
     const log5 = logOf(S, 'builder-agyc5');
-    await guard('2.77.3 (C1 / B-99): an agy that prints no stream-json event (it may not take the stream flags) gets its stdin closed after STUDIO_AGY_STREAM_FIRST_SEC (3 s here) and runs as one turn, never waiting for input (fails on 2.77.2: no stream launch, no such guard)', () => [
-      r5 && !r5.timedOut && r5.messages.length === 1 && /printed no stream-json event in 3s/.test(log5) && Date.now() - t5 < 45000,
-      JSON.stringify({ status: s5.status, r5: r5 && { n: r5.messages.length, timedOut: r5.timedOut }, ms: Date.now() - t5, log: log5.split('\n').filter((l) => l.startsWith('[launcher]')).slice(-6) }).slice(0, 2000)]);
 
-    const s3 = startFg(S, { ...env, STUDIO_AGY_STREAM: '0' }, ['--role', 'builder', '--agent', 'builder-agyc3', '--tool', 'agy', ...model]);
     const r3 = rec('builder-agyc3');
-    const s4 = startFg(S, env, ['--role', 'reviewer', '--agent', 'reviewer-agyc4', '--tool', 'agy', ...model]);
     const r4 = rec('reviewer-agyc4');
-    await guard('2.77.3 (C1 / B-99): STUDIO_AGY_STREAM=0 switches an agy builder from the stream launch back to the one-turn launch (prompt as text on stdin, closed at once), and an agy reviewer stays on the one-turn launch (it still works: one turn, no follow-up) (fails on 2.77.2: there is no stream launch to switch from: the builder above got one turn too)', () => [
-      r3 && !r3.argv.includes('--input-format') && r3.messages.length === 1 && !r3.raw.trimStart().startsWith('{') && r4 && !r4.argv.includes('--input-format') && r4.messages.length === 1 && !r4.timedOut
-        && r1 && r1.argv.includes('--input-format') && r1.messages.length === 2,
-      JSON.stringify({ s3: s3.status, r3: r3 && { argv: r3.argv, n: r3.messages.length }, s4: s4.status, r4: r4 && { argv: r4.argv, n: r4.messages.length }, out4: out(s4).slice(-600) }).slice(0, 2500)]);
   }
 
   // ---- M4 ----

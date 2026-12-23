@@ -4,7 +4,7 @@
  *   npm run task -- set <ID> [--effort low|medium|high|none] [--model <id>|none] --by <name>
  * `add` keeps them in the task.added event; `set` keeps them in the task's hold (studio/task-holds.json), which wins.
  * The launcher passes the task's effort (no task effort: no effort flag, the model's own default) and the task's model
- * when it fits the tool the session runs on (its family: claude, codex, gemini on agy/vertex, grok, a NIM id on nim);
+ * when it fits the tool the session runs on (its family: claude, codex, gemini on vertex, grok);
  * one agent.task_tune event says what was used. Who may set them: whoever may set a task's lane.
  * 3.70 (b): a claude task with no effort of its own gets one from its size (--size): 1 low, 2 and 3 medium, 4 and 5
  * high; studio/task-tune.json ({ "effortBySize": { "1": "low", … } }) changes the table. No size: no flag.
@@ -14,7 +14,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { modelFamily } from './families.mjs';
-import { isNimModelId } from './agent-env.mjs';
 import { readHolds, setHold, laneRefusal } from './task-hold.mjs';
 import { effortFor, escalationFor } from './model-tiers.mjs';
 import { modelRow } from './models.config.mjs';
@@ -34,12 +33,11 @@ function ownEfforts(root) {
 /** The size table in force: EFFORT_BY_SIZE with the studio's own entries over it. */
 export const effortTable = (root = REPO_ROOT) => ({ ...EFFORT_BY_SIZE, ...ownEfforts(root) });
 const MODEL_ID = /^[\w.:/@[\]-]{2,80}$/;
-const TOOL_FAMILY = { claude: 'anthropic', codex: 'openai', agy: 'google', vertex: 'google', gemini: 'google', grok: 'xai' };
+const TOOL_FAMILY = { claude: 'anthropic', codex: 'openai', vertex: 'google', gemini: 'google', grok: 'xai' };
 
-/** Does `model` run on `tool`? Its family must be the tool's (a NIM id on nim); a tool of no known family: no. */
+/** Does `model` run on `tool`? Its family must be the tool's; a tool of no known family: no. */
 export function modelFitsTool(model, tool) {
   const t = String(tool || '').toLowerCase();
-  if (t === 'nim') return isNimModelId(model);
   return Boolean(TOOL_FAMILY[t]) && modelFamily(model) === TOOL_FAMILY[t];
 }
 

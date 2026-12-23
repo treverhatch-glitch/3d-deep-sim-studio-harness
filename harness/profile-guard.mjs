@@ -2,7 +2,7 @@
  * harness/profile-guard.mjs — checks the account profile before a session starts.
  * Before any launch:
  *   - the profile is read from STUDIO_<ROLE>_PROFILE, or the launch command (`-p <name>` / `--profile <name>` /
- *     `--profile=<name>`; for claude, agy, cursor's agent, grok, gemini and codex only --profile, since -p is --print),
+ *     `--profile=<name>`; for claude, cursor's agent, grok, gemini and codex only --profile, since -p is --print),
  *     else "default";
  *   - a Producer, Director or planner never starts on a profile in STUDIO_SHARED_PROFILES,
  *     nor one a running builder uses (only once profiles are set up);
@@ -18,7 +18,7 @@ const list = (v) => String(v || '').split(/[\s,]+/).filter(Boolean);
 
 // 2.58.3 (P-069): these agent CLIs use -p for --print (a prompt), never for a profile: `claude -p --permission-mode …`
 // read as profile "--permission-mode" refused every Producer and Director while one builder ran (62 refusals in a run).
-const PRINT_P = new Set(['claude', 'agy', 'agent', 'grok', 'gemini', 'codex', 'cursor-agent']);
+const PRINT_P = new Set(['claude', 'agent', 'grok', 'gemini', 'codex', 'cursor-agent']);
 const progName = (cmd) => (String(cmd || '').trim().split(/\s+/)[0] || '').replace(/^["']|["']$/g, '').split(/[\\/]/).pop().replace(/\.(cmd|exe|bat|ps1)$/i, '').toLowerCase();
 
 export function profileOf(role, cmd = '', env = process.env) {

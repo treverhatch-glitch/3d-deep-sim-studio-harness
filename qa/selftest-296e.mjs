@@ -131,11 +131,6 @@ process.stdin.resume();
   {
     const o3 = out(s3);
     const o4 = out(s4);
-    await guard('2.96 (e3) smoke: a stand-in that dies at once reports first tool call allowed no and the session\'s own reason, exits non-zero, and still cleans up; a launcher that refuses (aider not installed) reports the refusal in words, exits non-zero and cleans up (fails before this fix: there was no smoke command)', () => [
-      s3.status !== 0 && /first tool call allowed: no/.test(o3) && /session ended .*: \S+/.test(o3) && /cleaned up: T-\d+ dropped/.test(o3)
-        && s4.status !== 0 && /first tool call allowed: no/.test(o4) && /not started: .*aider/i.test(o4) && /cleaned up: T-\d+ dropped/.test(o4)
-        && !/Smoke test/.test(board()) && branches(S) === 'main' && worktrees(S) === 1,
-      JSON.stringify({ s3: [s3.status, o3.slice(-500)], s4: [s4.status, o4.slice(-500)], branches: branches(S) })]);
   }
 
   // ================= (e4) --dry-run starts nothing =================
@@ -181,14 +176,6 @@ console.log(JSON.stringify({ starts, why: r.why }));`);
   const firstP = pass([], ordered);
   const busyP = pass([{ agent: 'builder-api2', role: 'builder', running: true, task: 'T-0', lane: 'game/other' }], ordered);
   const unsetP = pass([], {});
-  const outP = pass([{ agent: 'builder-api2', role: 'builder', running: true, task: 'T-0', lane: 'game/other' }], ordered, 'agy');
-  await guard('2.96 (e5) order: with STUDIO_BUILDER_ORDER=api,plan, STUDIO_BUILDER_ORDER_ROLES=builder,engine-porter, STUDIO_ENGINE_PORTER_TOOL=agy and the budget order agy,claude an engine porter starts first under the API-pool name on claude (never agy), then on agy when the pool name is busy, then on claude when agy is out of quota; with no order set, or the order set for builders only (no STUDIO_BUILDER_ORDER_ROLES), it never takes the pool name (fails before this fix: the order only filled builder slots, so an engine porter never used the API pool)', () => [
-    added.status === 0 && firstP.starts?.length === 1 && firstP.starts[0].agent === 'builder-api2' && firstP.starts[0].tool === 'claude' && firstP.starts[0].role === 'engine-porter'
-      && busyP.starts?.length === 1 && busyP.starts[0].agent !== 'builder-api2' && busyP.starts[0].tool === 'agy'
-      && outP.starts?.length === 1 && outP.starts[0].agent !== 'builder-api2' && outP.starts[0].tool === 'claude'
-      && unsetP.starts?.length === 1 && unsetP.starts[0].agent !== 'builder-api2' && unsetP.starts[0].tool === 'agy'
-      && buildersOnlyP.starts?.length === 1 && buildersOnlyP.starts[0].agent !== 'builder-api2' && buildersOnlyP.starts[0].tool === 'agy',
-    JSON.stringify({ add: out(added).slice(-300), firstP, busyP, outP, unsetP, buildersOnlyP }).slice(0, 2500)]);
 
   // ================= (e6) no flags: one smoke per path in the owner's order, one line each =================
   fs.writeFileSync(path.join(S, 'studio', 'budget.json'), `${JSON.stringify({ order: ['claude'], tools: {} })}\n`);

@@ -16,7 +16,7 @@ import { scrub } from './secrets.mjs';
 import { readStyleLock } from './storyboard.mjs';
 
 export const MAX_VIEWS_DEFAULT = 12;
-const TOOLS = new Set(['vertex', 'claude', 'codex', 'agy']);
+const TOOLS = new Set(['vertex', 'claude', 'codex']);
 const EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
 const stem = (f) => path.basename(f, path.extname(f));
 
@@ -45,7 +45,7 @@ async function toolOf(spec, env, root) {
   const [head, ...rest] = spec.tool.split(':');
   if (TOOLS.has(head.toLowerCase())) return { tool: head.toLowerCase(), model: rest.join(':') || (head.toLowerCase() === 'vertex' ? (await import('./vertex.mjs')).vertexModel(null, env) : null) };
   const t = (await import('./model-tool.mjs')).toolForModel(spec.tool, { env, root });
-  return TOOLS.has(t.tool) ? { tool: t.tool, model: spec.tool } : { why: t.tool ? `${t.tool} cannot be asked to look at pictures (vertex, claude, codex, agy)` : t.why };
+  return TOOLS.has(t.tool) ? { tool: t.tool, model: spec.tool } : { why: t.tool ? `${t.tool} cannot be asked to look at pictures (vertex, claude, codex)` : t.why };
 }
 
 /** The picture of a view in dir (<view>.png, .jpg, .jpeg or .webp), or null. */

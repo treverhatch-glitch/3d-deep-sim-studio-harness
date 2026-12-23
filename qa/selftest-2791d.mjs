@@ -161,27 +161,6 @@ console.log(JSON.stringify({ found: a.found.length }));`;
     await guard('2.79.1 (d): STUDIO_TELEMETRY=full writes every task.overlap again', () => [rf.j && count(ev, 'task.overlap') === all.length + 4, JSON.stringify({ n: count(ev, 'task.overlap'), out: out(rf).slice(-300) })]);
   }
 
-  // ---- 5: agent.agy_continue ----
-  {
-    const { S, ev, env } = studio('agy');
-    const r = probe(S, `import { agyContinueEvent, cleanUp, AGENTS_DIR } from ${u(S, 'harness/agent.mjs')};
-import { readRecentEvents } from ${u(S, 'harness/event.mjs')};
-import fs from 'node:fs';
-const sent = [];
-for (let n = 1; n <= 3; n++) agyContinueEvent('builder-g1', 'T-5', { n, task: 'T-5', why: 'a background command' }, {}, (e) => sent.push(e.type));
-const full = [];
-agyContinueEvent('builder-g1', 'T-5', { n: 1, task: 'T-5', why: 'quiet', nudge: true }, { STUDIO_TELEMETRY: 'full' }, (e) => full.push(e));
-fs.mkdirSync(AGENTS_DIR, { recursive: true });
-fs.writeFileSync(AGENTS_DIR + '/builder-g1.json', JSON.stringify({ agent: 'builder-g1', role: 'builder', tool: 'agy', model: 'm', status: 'running', startedAt: new Date().toISOString() }));
-cleanUp('builder-g1', { code: 0, log: 'done', role: 'builder', tool: 'agy', model: 'm', followUps: 3, nudges: 1 });
-const end = readRecentEvents(0).filter((e) => e.type === 'agent.session.end' && e.agent === 'builder-g1').pop();
-console.log(JSON.stringify({ sent, full: full.length, nudge: full[0]?.meta?.nudge, followUps: end?.meta?.followUps, nudges: end?.meta?.nudges }));
-`, env);
-    await guard('2.79.1 (d): an agy session\'s follow-ups write no agent.agy_continue event by default and are counted in its session end (meta.followUps 3, nudges 1); STUDIO_TELEMETRY=full keeps the event (fails on 2.79.0: no followUps in the end, an event each)', () => [
-      r.j && r.j.sent.length === 0 && r.j.full === 1 && r.j.nudge === true && r.j.followUps === 3 && r.j.nudges === 1, JSON.stringify({ j: r.j, out: out(r).slice(-500) })]);
-    void ev;
-  }
-
   // ---- 6: the playtest row ----
   {
     const { S, env } = studio('playtest', { git: true });

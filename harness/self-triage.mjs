@@ -101,7 +101,7 @@ export function timeoutRerun({ gate, timing, base, root = REPO_ROOT, env = proce
 
 // ---- switch-tool (a supervisor halt) ----
 
-const PROGRAM = { nim: 'aider', claude: 'claude', codex: 'codex', agy: 'agy', gemini: 'gemini', cursor: 'cursor-agent' };
+const PROGRAM = { claude: 'claude', codex: 'codex', gemini: 'gemini', cursor: 'cursor-agent' };
 // Test hook: STUDIO_TEST_ON_PATH=<a,b> stands in for the PATH lookup (the programs listed are on PATH, no others).
 const defaultOnPath = (prog) => (process.env.STUDIO_TEST_ON_PATH !== undefined
   ? process.env.STUDIO_TEST_ON_PATH.split(',').map((x) => x.trim()).includes(prog)
@@ -137,7 +137,7 @@ export async function triageHalt(halted, { root = REPO_ROOT, now = Date.now(), e
   const may = mayApply(c.fix, c.cause, { root, now, cfg });
   if (!may.ok) { declineFix(c.fix, c.cause, may.why, { root, now, cfg }); return { fixed: false, ...c, why: may.why }; }
   const b = budget || (await import('./budget.mjs'));
-  const order = [...new Set(['claude', 'codex', 'agy', ...((b.readBudget().order) || [])].map(String))];
+  const order = [...new Set(['claude', 'codex', ...((b.readBudget().order) || [])].map(String))];
   const base = (t) => t.split(':')[0];
   const next = order.find((t) => base(t) !== tool && !b.exhaustedUntil(t, now) && !b.exhaustedUntil(base(t), now) && onPath(PROGRAM[base(t)] || base(t)));
   if (!next) {

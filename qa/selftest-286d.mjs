@@ -276,7 +276,7 @@ console.log(JSON.stringify({ active, kept, keptMark: lock1?.kept || null, gone, 
     {
       const { S, env } = studio('adddir', { git: false });
       const r = probe(S, env, `import fs from 'node:fs';
-import { laneAddDirs, toolCommand } from ${u(S, 'harness/agent.mjs')};
+import { laneAddDirs } from ${u(S, 'harness/agent.mjs')};import { toolCommand } from ${u(S, 'harness/tool-adapters.mjs')};
 const main = fs.realpathSync.native(process.cwd());
 const copy = { dir: '.lanes/builder-x', branch: 'lane/builder-x' };
 const on = laneAddDirs({ copy, env: { STUDIO_LANE_ADD_MAIN_DIR: 'on' } });

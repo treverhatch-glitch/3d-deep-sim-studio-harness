@@ -269,7 +269,7 @@ export async function selftest259H({ dir, run, report, tmpRoot }) {
 
   // ---------- toolCommand: the allowlist one pattern per argument, the prompt's place known ----------
   {
-    const t = probe('argv', `import { toolCommand } from ${u('harness/agent.mjs')};
+    const t = probe('argv', `import { toolCommand } from ${u('harness/tool-adapters.mjs')};
 import { ALLOWED } from ${u('harness/allowlist.mjs')};
 const c = toolCommand('claude', { model: 'm-1', prompt: 'x' });
 const i = c.argv.indexOf('--allowedTools');

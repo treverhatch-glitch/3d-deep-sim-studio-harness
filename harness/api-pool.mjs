@@ -44,11 +44,11 @@ export function poolPlan({ usage = {}, live = [], env = process.env } = {}) {
 }
 
 /**
- * 2.80 (c), Patch #18: STUDIO_BUILDER_ORDER (e.g. api,vertex,plan): the order the supervisor fills a builder slot in, among
- * api (STUDIO_API_POOL), vertex (vertex.mjs vertexPick) and plan (the plan's tool). null when unset (today's choice).
+ * 2.80 (c), Patch #18: STUDIO_BUILDER_ORDER (e.g. api,plan): the order the supervisor fills a builder slot in, among
+ * api (STUDIO_API_POOL) and plan (the plan's tool). null when unset (today's choice).
  */
 export function builderOrder(env = process.env) {
-  const o = [...new Set(String(env.STUDIO_BUILDER_ORDER || '').toLowerCase().split(/[\s,]+/).filter((k) => ['api', 'vertex', 'plan'].includes(k)))];
+  const o = [...new Set(String(env.STUDIO_BUILDER_ORDER || '').toLowerCase().split(/[\s,]+/).filter((k) => ['api', 'plan'].includes(k)))];
   return o.length ? o : null;
 }
 /**
@@ -56,9 +56,7 @@ export function builderOrder(env = process.env) {
  * (STUDIO_BUILDER_ORDER_ROLES=builder,engine-porter), so an upgrade never moves porters onto API credit by itself.
  */
 export const orderedRole = (role, env = process.env) => role === 'builder' || (role === 'engine-porter' && String(env.STUDIO_BUILDER_ORDER_ROLES || '').toLowerCase().split(/[\s,]+/).includes('engine-porter'));
-/** The tool an API-pool session runs: the role's tool, but agy never (an API key does not pay for agy): claude. */
-export const apiTool = (tool) => (tool === 'agy' ? 'claude' : tool);
-/** The first kind in `order` that can start now (can: { api, vertex, plan } booleans), or null. */
+/** The first kind in `order` that can start now (can: { api, plan } booleans), or null. */
 export const builderKind = (order, can) => order.find((k) => can[k]) || null;
 
 /**

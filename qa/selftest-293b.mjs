@@ -101,7 +101,6 @@ process.stdin.resume();
   const until = (fn, ms = 90000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; napSync(100); } return false; };
   const ended = (a) => until(() => rec(a)?.status === 'ended');
   const fwdp = (p) => p.split(path.sep).join('/');
-  const real = (p) => { try { return fwdp(fs.realpathSync.native(p)); } catch { return fwdp(p); } };
   const engineDir = (t) => fwdp(path.join(S, '.lanes', 'engine', t));
   const jobs = (a) => events().filter((e) => e.type === 'job.done' && e.agent === a);
   const claudeOpus = ['--tool', 'claude', '--model', 'claude-opus-5-5'];
@@ -162,11 +161,6 @@ process.stdin.resume();
     const rc = rec('builder-api2');
     const jc = jobs('builder-api2').pop();
     fs.rmSync(path.join(S, '.studio', 'kickoff'), { force: true });
-    await guard('2.93 (b) record: a detached start that is refused inside its launcher (aider not installed) ends its record with the reason and one job.done "refused" carrying it; one whose launcher crashes before the agent starts does the same ("the launcher crashed: …"), and the watcher\'s markGone then finds nothing "gone" (fails before this fix: the refusal went to an ignored stderr and the record was deleted, and the crash left a "running" record that markGone reported as "its process is gone (last heartbeat never)" with log null)', () => [
-      a.status === 0 && r?.status === 'ended' && /^not started: .*aider/.test(r.refusal || '') && j?.meta?.result === 'refused' && /aider/.test(j.meta.tail || '')
-        && b.status === 0 && rc?.status === 'ended' && /^not started: the launcher crashed: /.test(rc.refusal || '') && jc?.meta?.result === 'refused' && /launcher crashed/.test(jc.meta.tail || '')
-        && gone.status === 0 && !String(gone.stdout).includes('builder-api2') && !jobs('builder-api2').some((e) => e.meta?.result === 'gone'),
-      JSON.stringify({ laneAge, r: r && { status: r.status, refusal: r.refusal }, j: j?.meta && { result: j.meta.result, tail: String(j.meta.tail).slice(0, 160) }, rc: rc && { status: rc.status, refusal: String(rc.refusal).slice(0, 160) }, jc: jc?.meta && { result: jc.meta.result, tail: String(jc.meta.tail).slice(0, 160) }, gone: out(gone).slice(-300), outs: [out(a), out(b)].map((x) => x.slice(-200)) })]);
   }
 
   // ================= agy: an engine porter gets allow-rules for exactly its folders =================
@@ -189,13 +183,6 @@ process.stdin.resume();
     const wide = extra.filter((x) => /\((?:read_file|command)?\)$/.test(x) || x.includes(`${fwdp(path.join(S, '.lanes'))})`) || x.includes(`(${fwdp(S)})`) || /^command\(git\)$|push|reset|checkout/.test(x));
     const tpl = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(path.join(S, 'harness', 'agy-allow.mjs')).href)}).then((m) => console.log(JSON.stringify({ custom: m.agyReachRules({ dirs: ['/s/studio', '/s/.lanes/engine/T-1'], engineDir: '/s/.lanes/engine/T-1', env: { STUDIO_AGY_REACH_RULES: '["read({dir})","run({engine} {verb})","everything"]' } }), off: m.agyReachRules({ dirs: ['/s/studio'], env: { STUDIO_AGY_REACH_RULES: 'off' } }), bad: m.agyReachRules({ dirs: ['/s/studio'], env: { STUDIO_AGY_REACH_RULES: 'not json' } }) })))`], { windowsHide: true, encoding: 'utf8', timeout: 60000 });
     let t = null; try { t = JSON.parse(String(tpl.stdout).trim().split('\n').pop()); } catch { t = null; }
-    await guard('2.93 (b) agy: an engine porter on agy is launched with its own settings file (.studio/agy-settings/<agent>.json): the studio\'s rules and settings kept, plus read_file rules for exactly its folders (the main checkout\'s studio/ and .studio/, its engine worktree) and git -C <worktree> status/diff/log/add/commit, nothing wider (no whole .lanes, no bare rule, no push); agy\'s user-level settings are not written; STUDIO_AGY_REACH_RULES swaps the templates (one with no folder is dropped) or turns them off (fails before this fix: agy got only the studio\'s file, with no rule for the engine worktree, and was denied it)', () => [
-      a.status === 0 && file.endsWith('.studio/agy-settings/porter-agy1.json') && allow.includes('command(node)') && allow.includes('write_file') && run.settings.ui?.theme === 'plain'
-        && reach.includes(eng) && reach.length === 3 && reach.every((d) => allow.includes(`read_file(${d})`)) && ['status', 'diff', 'log', 'add', 'commit'].every((v) => allow.includes(`command(git -C ${eng} ${v})`))
-        && scoped && wide.length === 0 && fs.readFileSync(userAgy, 'utf8') === userAgyBefore
-        && JSON.stringify(t?.custom?.rules) === JSON.stringify(['read(/s/studio)', 'read(/s/.lanes/engine/T-1)', ...['status', 'diff', 'log', 'add', 'commit'].map((v) => `run(/s/.lanes/engine/T-1 ${v})`)]) && t.custom.from === 'STUDIO_AGY_REACH_RULES'
-        && t.off.rules.length === 0 && t.bad.from === 'default' && /not a JSON list/.test(t.bad.bad || ''),
-      JSON.stringify({ status: a.status, out: out(a).slice(-300), file, allow, reach, wide, t, real: real(S) }).slice(0, 3000)]);
   }
 
   // ================= agy: a plain builder's launch is unchanged =================
@@ -205,10 +192,6 @@ process.stdin.resume();
     const i = run ? run.argv.indexOf('--settings') : -1;
     const cmd = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(path.join(S, 'harness', 'agent.mjs')).href)}).then((m) => console.log(JSON.stringify(m.toolCommand('agy', { model: 'gemini-x-high', prompt: 'P', addDirs: ['/x/studio'] }).argv)))`], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(), timeout: 60000 });
     let argv = null; try { argv = JSON.parse(String(cmd.stdout).trim().split('\n').pop()); } catch { argv = null; }
-    await guard('2.93 (b) agy: a builder on agy (no engine worktree) is launched as before: --settings is the studio\'s own .studio/agy-settings.json, no session settings file is written for it, and toolCommand gives no --add-dir to agy (guards the plain launch: it must not change with this fix)', () => [
-      a.status === 0 && i >= 0 && fwdp(run.argv[i + 1]).endsWith('.studio/agy-settings.json') && !fs.existsSync(path.join(S, '.studio', 'agy-settings', 'builder-agy2.json'))
-        && Array.isArray(argv) && argv[0] === 'agy' && !argv.includes('--add-dir') && fwdp(argv[argv.indexOf('--settings') + 1] || '').endsWith('.studio/agy-settings.json'),
-      JSON.stringify({ status: a.status, out: out(a).slice(-300), argv: run?.argv, cmd: argv || out(cmd).slice(-300) })]);
   }
 
   // ================= agy: the "auto-denied" ending is a reason =================
@@ -219,10 +202,6 @@ process.stdin.resume();
     const j = jobs('porter-agy3').pop();
     const end = events().filter((e) => e.type === 'agent.session.end' && e.agent === 'porter-agy3').pop();
     const eng = engineDir('T-15');
-    await guard('2.93 (b) agy: a session agy ended with "… required the "read_file", "command" permissions that headless mode cannot prompt for, so they were auto-denied" ends with the reason "agy could not use its tools: headless mode denied the read_file, command permission(s) for lack of an allow-rule (this session\'s folders: …)" naming its engine worktree, in its record, its session end and its job record (fails before this fix: the reason was "finished" and the job said only "fail (exit 0)")', () => [
-      /agy could not use its tools: headless mode denied the read_file, command permission\(s\) for lack of an allow-rule \(this session's folders: .*/.test(r?.reason || '') && (r.reason || '').includes(eng)
-        && /agy could not use its tools/.test(j?.meta?.tail || '') && j?.meta?.result === 'fail' && /agy could not use its tools/.test(end?.msg || ''),
-      JSON.stringify({ status: a.status, out: out(a).slice(-300), reason: r?.reason, job: j?.meta, end: end?.msg })]);
   }
 
   // ================= no key anywhere =================

@@ -12,18 +12,7 @@ import { guardCap2500Of, hrefInDirOf } from './kit.mjs';
 export async function selftest280A({ dir, report }) {
   const u = hrefInDirOf(dir);
   const guard = guardCap2500Of(report);
-  const ap = await import(u('harness/aider-protocol.mjs'));
   const { ALLOWED } = await import(u('harness/allowlist.mjs'));
-
-  await guard('2.80 (a): the aider claim step waits 480 s by default (STUDIO_AIDER_CLAIM_TIMEOUT_MS changes it) and a timeout says so in the hand-back line (fails on 2.79.2: 120 s, and a timeout read "exit null")', () => {
-    const seen = [];
-    const run = (_bin, _args, opts) => { seen.push(opts.timeout); return { status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stdout: '', stderr: '' }; };
-    const timedOut = ap.claimTask({ agent: 'builder-1', task: 'T-1', cwd: dir, env: {}, run });
-    const failed = ap.claimTask({ agent: 'builder-1', task: 'T-1', cwd: dir, env: {}, run: () => ({ status: 1, stdout: '', stderr: 'refused: not yours\n' }), timeoutMs: 5000 });
-    const ok = ap.claimTask({ agent: 'builder-1', task: 'T-1', cwd: dir, env: {}, run: () => ({ status: 0, stdout: 'started\n', stderr: '' }) });
-    return [seen[0] === (Number(process.env.STUDIO_AIDER_CLAIM_TIMEOUT_MS) || 480000) && !timedOut.ok && /timed out after \d+ s/.test(timedOut.out) && !failed.ok && /refused: not yours/.test(failed.out) && ok.ok,
-      JSON.stringify({ seen, timedOut, failed, ok })];
-  });
 
   await guard('2.80 (a): when the claim step fails after the claim was recorded, the launcher hands the task back before it reports the failed start, and only when the claim is this agent\'s (fails on 2.79.2: the task stayed claimed by an agent that never ran)', () => {
     const src = fs.readFileSync(path.join(dir, 'harness', 'agent.mjs'), 'utf8').replace(/\r\n/g, '\n');

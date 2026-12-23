@@ -60,20 +60,6 @@ export async function selftest284W({ dir, report, tmpRoot }) {
   const modelTool = path.join(dir, 'harness', 'model-tool.mjs');
 
   // ---- 1. which tool runs a model id ----
-  await guard('2.84 (w): one function says which tool runs a model id: a studio/models.json pool first (it may pin a bare Gemini id to vertex), then the shape of the id (google/... -> vertex, agy-/gemini- -> agy, gpt-/o3 -> codex, claude-/opus -> claude); an id no tool is known for gets one line saying so (fails before this fix: there was no such function, and agent.mjs modelFamilyTool gave a google/... id no tool, so the default claude ran it)', async () => {
-    if (!has(modelTool)) return [false, 'harness/model-tool.mjs is missing'];
-    const { toolForModel } = await import(pathToFileURL(modelTool).href);
-    const pools = { pools: { house: { tool: 'vertex', model: 'gemini-2.5-pro' }, odd: { tool: 'codex', model: 'house-model-x' } } };
-    const r = {
-      pool: toolForModel('gemini-2.5-pro', { env: {}, models: pools }), poolOdd: toolForModel('house-model-x', { env: {}, models: pools }),
-      vertex: toolForModel('google/gemini-3.1-pro-preview', { env: {} }).tool, agy: toolForModel('gemini-4-argon-high', { env: {} }).tool, agy2: toolForModel('agy-flash', { env: {} }).tool,
-      codex: toolForModel('gpt-5', { env: {} }).tool, o3: toolForModel('o3-mini', { env: {} }).tool, claude: toolForModel('claude-opus-5-5', { env: {} }).tool, opus: toolForModel('opus', { env: {} }).tool,
-      setting: toolForModel('gemini-3-flash-preview', { env: { STUDIO_REVIEW_TOOLS: 'vertex:gemini-3-flash-preview' } }), unknown: toolForModel('deepseek-chat', { env: {} }),
-    };
-    const ok = r.pool.tool === 'vertex' && r.pool.from === 'pool' && r.poolOdd.tool === 'codex' && r.vertex === 'vertex' && r.agy === 'agy' && r.agy2 === 'agy' && r.codex === 'codex' && r.o3 === 'codex'
-      && r.claude === 'claude' && r.opus === 'claude' && r.setting.tool === 'vertex' && r.setting.from === 'setting' && r.unknown.tool === null && /no tool is known to run deepseek-chat/.test(r.unknown.why);
-    return [ok, JSON.stringify(r)];
-  });
 
   // ---- 2. a reviewer plan on a Gemini-shaped id never launches claude ----
   await guard('2.84 (w, B-133): a reviewer task whose plan picks a Vertex model (google/gemini-..., another family than the Claude builder) is never launched on claude, even when the supervisor passes its default tool claude: the model\'s tool is vertex, which cannot run commands, so no session starts and the launcher says the harness asks instead (fails before this fix: the reviewer started as claude/google/gemini-..., exit 1 at launch)', async () => {

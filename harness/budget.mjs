@@ -4,7 +4,7 @@
  *
  *   npm run budget                                   per tool: used this week, target by now, what to do
  *   npm run budget -- set claude --weekly 40000000 --reset thursday [--hour 9] [--target 100%]
- *   npm run budget -- order claude,codex,agy         which tool takes over when one runs out
+ *   npm run budget -- order claude,codex         which tool takes over when one runs out
  *   npm run budget -- probe [tool]                   ask the tool with one tiny call; clears a wrong mark
  *   npm run budget -- clear <tool>                   drop a tool's quota mark by hand
  * Usage is what agents reported in agent.session.end events since the weekly reset. The supervisor (npm run
@@ -26,7 +26,7 @@ import { decorateBudgetRow } from './pacing-mode.mjs';
 export const BUDGET_FILE = path.join(REPO_ROOT, 'studio', 'budget.json');
 export const QUOTA_FILE = path.join(STUDIO_STATE_DIR, 'tool-quota.json');
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-export const readBudget = () => readJson(BUDGET_FILE, { order: ['claude', 'codex', 'agy'], tools: {} });
+export const readBudget = () => readJson(BUDGET_FILE, { order: ['claude', 'codex'], tools: {} });
 const saveBudget = (b) => {
   fs.mkdirSync(path.dirname(BUDGET_FILE), { recursive: true });
   fs.writeFileSync(BUDGET_FILE, `${JSON.stringify(b, null, 2)}\n`);
@@ -202,7 +202,7 @@ export function limitLine(stderr = '', stdout = '', code = 1) {
 }
 /**
  * 2.98: did the session reach the model? true: some usage or API time above zero; false: the tool reported usage and it
- * was all zero (a session that never got a model answer); null: the log reports no usage (plain stderr, agy).
+ * was all zero (a session that never got a model answer); null: the log reports no usage (plain stderr).
  */
 export function reachedModel(log = '') {
   const pos = (u) => Object.values(u).some((v) => (v && typeof v === 'object' ? pos(v) : Number(v) > 0));
@@ -275,15 +275,15 @@ export function quotaLine(s = quotaSummary(), { short = false } = {}) {
   return parts.length ? `Quota: ${parts.join('; ')}` : '';
 }
 /**
- * The key a usage-limit stop is saved under: `tool:model` for a tool that keeps a quota per model (agy runs Gemini
+ * The key a usage-limit stop is saved under: `tool:model` for a tool that keeps a quota per model (Gemini
  * models side by side), otherwise the tool; tool-wide errors (auth, binary missing) pass only the tool.
- * STUDIO_QUOTA_MODEL_TOOLS lists the tools with per-model keys (default "agy,gemini"; "all", or "off" for none).
+ * STUDIO_QUOTA_MODEL_TOOLS lists the tools with per-model keys (default "gemini"; "all", or "off" for none).
  */
 export function quotaKeyFor(tool, model = '', env = process.env) {
   const t = String(tool || '');
   const m = String(model || '').trim();
   if (!t || !m || /^(unknown|custom)$/i.test(m) || t.includes(':') || t === 'custom') return t;
-  const list = String(env.STUDIO_QUOTA_MODEL_TOOLS || 'agy,gemini').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const list = String(env.STUDIO_QUOTA_MODEL_TOOLS || 'gemini').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   if (list.includes('off') || list.includes('none')) return t;
   return list.includes('all') || list.includes(t.toLowerCase()) ? `${t}:${m}` : t;
 }
@@ -299,10 +299,7 @@ export function toolNamed(line = '') {
   const l = String(line);
   if (/\bhermes\b/i.test(l)) return 'hermes';
   if (/\bgrokbot\b/i.test(l)) return 'grokbot';
-  if (/AGY_ERROR|antigravity|\bagy\b/i.test(l)) return 'agy';
-  if (/gemini/i.test(l)) return (readBudget().order || []).includes('gemini') ? 'gemini' : 'agy';
-  // A NIM session (aider on NVIDIA's OpenAI-compatible endpoint) is nim's, not codex's.
-  if (/integrate\.api\.nvidia|\bnvidia\b|\bnim\b/i.test(l)) return 'nim';
+  if (/gemini|antigravity|AGY_ERROR/i.test(l)) return 'gemini';
   if (/\bcodex\b|chatgpt|openai/i.test(l)) return 'codex';
   if (/\bclaude\b|anthropic/i.test(l)) return 'claude';
   if (/\bgrok\b|x\.ai\b/i.test(l)) return 'grok';
@@ -334,19 +331,13 @@ export function cleanQuotaMarks(now = Date.now()) {
   }
   return { dropped, kept };
 }
-const AGY_PROBE_PROMPT = 'Reply with the word OK.';
-/** agy's probe call: the prompt on stdin; STUDIO_AGY_PROMPT=arg uses `-p <prompt>` as for sessions. */
-export const agyProbeArgv = () => (/^(arg|argument|p)$/i.test(process.env.STUDIO_AGY_PROMPT || '')
-  ? ['agy', '-p', AGY_PROBE_PROMPT, '--print-timeout', '60s'] : ['agy', '--print-timeout', '60s']);
 /** Asks the tool itself ("reply OK") before believing an old mark; an answer clears it. STUDIO_QUOTA_PROBE=off turns it off; STUDIO_<TOOL>_PROBE_CMD replaces the call. */
 export function probeTool(tool, { timeoutMs = 90000 } = {}) {
   const custom = process.env[`STUDIO_${String(tool).toUpperCase()}_PROBE_CMD`];
-  const argv = custom ? null : { claude: ['claude', '-p', 'Reply with the word OK.', '--output-format', 'json', '--max-turns', '1'], codex: ['codex', 'exec', '--json', ...(process.env.STUDIO_AGENT_MODEL ? ['-m', process.env.STUDIO_AGENT_MODEL] : []), 'Reply with the word OK.'], agy: agyProbeArgv() }[tool];
+  const argv = custom ? null : { claude: ['claude', '-p', 'Reply with the word OK.', '--output-format', 'json', '--max-turns', '1'], codex: ['codex', 'exec', '--json', ...(process.env.STUDIO_AGENT_MODEL ? ['-m', process.env.STUDIO_AGENT_MODEL] : []), 'Reply with the word OK.'] }[tool];
   if (!custom && !argv) return { ok: null, why: `no probe for ${tool}` };
   // No shell for the tool (harness/launch.mjs): on Windows the prompt reached claude word by word.
-  // agy reads the prompt on stdin like a session's kickoff (agy.exe splits -p's text on spaces).
-  const input = tool === 'agy' && !argv.includes('-p') ? AGY_PROBE_PROMPT : null;
-  const r = custom ? spawnSync(custom, { windowsHide: true, shell: true, encoding: 'utf8', timeout: timeoutMs, cwd: REPO_ROOT }) : spawnAgentSync(argv, { encoding: 'utf8', timeout: timeoutMs, cwd: REPO_ROOT, ...(input === null ? { stdio: ['ignore', 'pipe', 'pipe'] } : { input, stdio: ['pipe', 'pipe', 'pipe'] }) });
+  const r = custom ? spawnSync(custom, { windowsHide: true, shell: true, encoding: 'utf8', timeout: timeoutMs, cwd: REPO_ROOT }) : spawnAgentSync(argv, { encoding: 'utf8', timeout: timeoutMs, cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   const out = `${r.stdout || ''}\n${r.stderr || ''}`;
   // Only the provider's own limit message counts; a word like "quota" in the answer isn't one.
   const said = limitLine(r.stderr, r.stdout, r.status);

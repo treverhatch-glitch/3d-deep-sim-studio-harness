@@ -4,7 +4,7 @@
  * The harness collects the task's title and spec (harness/review.mjs gather and prompt), the done-check summary and the
  * lane's diff against its base, split by file into at most review.maxParts requests of STUDIO_REVIEW_DIFF_KB (200) each
  * (harness/review-parts.mjs). Each goes to Vertex's OpenAI-compatible endpoint with the .env key (harness/vertex.mjs), or
- * for claude, codex or agy to their CLI (harness/review.mjs reviewArgv, prompt on stdin). The worst part's verdict counts.
+ * for claude or codex to their CLI (harness/review.mjs reviewArgv, prompt on stdin). The worst part's verdict counts.
  * An answer must carry VERDICT: APPROVE or VERDICT: CHANGES; it is recorded as `review record` does
  * (studio/reviews/<date>-<ID>-asked-<model>.md, review.recorded event, `via: harness-asked`). No verdict: saved as
  * <date>-<ID>-asked-<model>.rejected.txt, nothing recorded. A network, quota or tool failure: exit 1, a
@@ -175,14 +175,13 @@ export async function claudeAskArgv({ model = null, text = '', judge = false, ti
   return (await import('./review.mjs')).reviewArgv('claude', m, text, effort);
 }
 
-/** A CLI transport (claude, codex, agy): the read-only review command, the prompt on stdin. */
+/** A CLI transport (claude, codex): the read-only review command, the prompt on stdin. */
 export async function cliAsk({ tool, model, messages, root = REPO_ROOT, judge = false, tier = null } = {}) {
   const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${partsFor(m.content, 'cli')}`).join('\n\n');
   let argv;
-  if (tool === 'agy') { const { agyOptions } = await import('./agent.mjs'); argv = ['agy', ...agyOptions(model, { ...process.env, STUDIO_AGY_PRINT_TIMEOUT: '900s', STUDIO_AGY_MODE: 'off' })]; }
-  else if (tool === 'claude') argv = await claudeAskArgv({ model, text, judge, tier });
+  if (tool === 'claude') argv = await claudeAskArgv({ model, text, judge, tier });
   else if (tool === 'codex') argv = (await import('./review.mjs')).reviewArgv(tool, model, text);
-  else return { ok: false, why: `the harness has no transport to ask ${tool} for a review (vertex, claude, codex, agy)` };
+  else return { ok: false, why: `the harness has no transport to ask ${tool} for a review (vertex, claude, codex)` };
   const { spawnAgentSync } = await import('./launch.mjs');
   const r = spawnAgentSync(argv, { cwd: root, encoding: 'utf8', input: text, timeout: 15 * 60000, maxBuffer: 32 * 1024 * 1024 });
   const out = String(r.stdout || '').trim();

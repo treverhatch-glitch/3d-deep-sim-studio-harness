@@ -220,7 +220,7 @@ console.log(JSON.stringify({ note: r.note }));`, env);
           && /conflicts in Rules\/a\.txt/.test(p3.j?.note || '') && !mergeHead && clean && evs.some((e) => e.type === 'engine.target_conflict' && (e.meta?.conflicts || []).includes('Rules/a.txt')),
         JSON.stringify({ p1: p1.j, p2: p2.j, merges, hasB, p3: p3.j, mergeHead, clean, statusOut, ev: evs.filter((e) => /^engine\./.test(e.type)).map((e) => e.type), err: out(p3).slice(-300) })]);
 
-      const al = probe(S, `import { toolCommand } from ${u(S, 'harness/agent.mjs')};
+      const al = probe(S, `import { toolCommand } from ${u(S, 'harness/tool-adapters.mjs')};
 import { allowedToolsList } from ${u(S, 'harness/allowlist.mjs')};
 const d = ${JSON.stringify((wt || '').replace(/\\/g, '/'))};
 const argv = toolCommand('claude', { model: 'm', file: 'f', prompt: 'p', engineDir: d }).argv;

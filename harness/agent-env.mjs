@@ -4,9 +4,7 @@
  * An agent gets: the system basics (PATH, HOME, locale, temp, proxy and certificate settings, display); the studio's
  * own settings (STUDIO_, AGENT_, PLAYTEST_, PLAYWRIGHT_, NODE_, npm_ names) minus STUDIO_OWNER_KEY,
  * STUDIO_REPORT_WEBHOOK; the credentials of the tool it runs on and nothing else (claude:
- * ANTHROPIC_ and CLAUDE_, codex: OPENAI_ and CODEX_, grok: XAI_ and GROK_, agy: GEMINI_ and GOOGLE_, cursor: CURSOR_,
- * aider: OLLAMA_; nim: only OPENAI_API_KEY and AIDER_OPENAI_API_KEY, set from NVIDIA_API_KEY, never the owner's own
- * OPENAI_ names); names in STUDIO_AGENT_ENV_PASS (every agent) or STUDIO_<ROLE>_ENV (one role). STUDIO_AGENT_ENV=full
+ * ANTHROPIC_ and CLAUDE_, codex: OPENAI_ and CODEX_, grok: XAI_ and GROK_, cursor: CURSOR_); names in STUDIO_AGENT_ENV_PASS (every agent) or STUDIO_<ROLE>_ENV (one role). STUDIO_AGENT_ENV=full
  * gives everything. A per-role or per-agent key mapping (STUDIO_KEYMAP_<ROLE>, STUDIO_KEYMAP_AGENT_<NAME>): see
  * keyMapped().
  */
@@ -25,11 +23,8 @@ const TOOL_KEYS = {
   claude: /^(ANTHROPIC_|CLAUDE_)/,
   codex: /^(OPENAI_|CODEX_)/,
   grok: /^(XAI_|GROK_)/,
-  agy: /^(GEMINI_|GOOGLE_)/,
   gemini: /^(GEMINI_|GOOGLE_)/,
   cursor: /^CURSOR_/,
-  aider: /^OLLAMA_/,
-  nim: /(?!)/, // nothing by prefix: nimMapped() below sets OPENAI_API_KEY alone
   vertex: /(?!)/, // 2.79.1 (a): nothing: the Vertex proxy holds the key; vertexMapped() sets the session tag
 };
 /**
@@ -38,7 +33,7 @@ const TOOL_KEYS = {
  */
 export const PROXY_HELD = Object.freeze(['VERTEX_API_KEY']);
 
-const FAMILY = [[/^(claude|anthropic)/i, 'claude'], [/^(gpt|o\d|codex|openai)/i, 'codex'], [/^(grok|xai)/i, 'grok'], [/^(gemini|google)/i, 'gemini'], [/^(qwen|llama|ollama|deepseek)/i, 'aider']];
+const FAMILY = [[/^(claude|anthropic)/i, 'claude'], [/^(gpt|o\d|codex|openai)/i, 'codex'], [/^(grok|xai)/i, 'grok'], [/^(gemini|google)/i, 'gemini']];
 
 /** The environment a launched agent gets. extra: values the launcher sets for this session. A custom
  * launcher's credentials follow its model's family (a gemini-3.1-pro model gets the GEMINI_ and GOOGLE_ names). */
@@ -46,7 +41,7 @@ export function agentEnv({ tool = null, role = null, model = null, agent = null,
   // 2.79.1 (a): a tool from studio/tools.json (harness/tool-registry.mjs) gets exactly the key names its entry lists (keys),
   // never another family's by its model; a proxied one (proxy "vertex") gets the session tag like a vertex session.
   const own = Array.isArray(keys) ? new Set(keys.map(String)) : null;
-  const finish = (o, t) => cleanMapped(dropHeld(vertexMapped(keyMapped(nimMapped(o, t, env), { role, agent, tool: t, env, notes }), t === 'vertex' || proxy === 'vertex' ? agent : null)), t, env);
+  const finish = (o, t) => cleanMapped(dropHeld(vertexMapped(keyMapped(o, { role, agent, tool: t, env, notes }), proxy === 'vertex' ? agent : null)), t, env);
   if (/^full$/i.test(env.STUDIO_AGENT_ENV || '')) return finish({ ...env, ...extra }, String(tool || '').toLowerCase());
   const pass = new Set([...String(env.STUDIO_AGENT_ENV_PASS || '').split(','), ...String(env[`STUDIO_${roleKey(role)}_ENV`] || '').split(',')].map((s) => s.trim()).filter(Boolean));
   let t = String(tool || '').toLowerCase();
@@ -141,64 +136,15 @@ export function toolsVerdict(log, allowed = []) {
 }
 const dropHeld = (out) => { for (const k of Object.keys(out)) if (PROXY_HELD.some((h) => h.toUpperCase() === k.toUpperCase())) delete out[k]; return out; };
 /**
- * 2.79.1 (a): a session on the Vertex proxy: no OPENAI_ or AIDER_OPENAI_ name of the owner's (any letter case, as for nim),
- * and the session tag (session-<agent>, which the proxy reads as the session's name, never a key) as OPENAI_API_KEY and
- * AIDER_OPENAI_API_KEY, so a .env aider loads can't put another key in its place. aider also gets it as --openai-api-key.
+ * 2.79.1 (a): a session on the Vertex proxy: no OPENAI_ name of the owner's (any letter case),
+ * and the session tag (session-<agent>, which the proxy reads as the session's name, never a key) as OPENAI_API_KEY.
  */
 function vertexMapped(out, agent) {
   if (!agent) return out;
-  for (const k of Object.keys(out)) if (/^(AIDER_)?OPENAI_/i.test(k)) delete out[k];
+  for (const k of Object.keys(out)) if (/^OPENAI_/i.test(k)) delete out[k];
   out.OPENAI_API_KEY = `session-${agent}`;
-  out.AIDER_OPENAI_API_KEY = `session-${agent}`;
   return out;
 }
-
-/**
- * H-1 (2.58.5): the NIM model a `nim` session runs when neither --model nor STUDIO_NIM_MODEL names one. The 2.58.3
- * default (qwen/qwen3-coder-480b-a35b-instruct) answered 410 Gone (end of life 2026-06-11). UNVERIFIED from here: taken
- * from NIM's public model list as the crew read it on 2026-11-01 (moonshotai/kimi-k2.6, deepseek-ai/deepseek-v4.1-flash,
- * z-ai/glm-5.3-flash); check `npm run models:check` and set STUDIO_NIM_MODEL.
- */
-export const NIM_DEFAULT_MODEL = 'moonshotai/kimi-k2.6';
-/** A NIM model id is `<org>/<model>` (an `openai/` prefix, aider's provider, is dropped). */
-export const isNimModelId = (m) => /^[\w.-]+\/[\w.:+-]+$/.test(String(m || '').trim().replace(/^openai\//, ''));
-/**
- * The model a `nim` session runs. H-1: never a role's or Claude's model: without --model the launcher passed the role
- * model (STUDIO_BUILDER_MODEL=claude-sonnet-5-5), and aider asked NIM for openai/claude-sonnet-5-5. So a model that
- * isn't a NIM id (`<org>/<model>`) gives way to STUDIO_NIM_MODEL, else NIM_DEFAULT_MODEL.
- */
-export function nimModel(m, env = process.env) {
-  const own = String(m || '').trim().replace(/^openai\//, '');
-  if (isNimModelId(own)) return own;
-  return String(env.STUDIO_NIM_MODEL || '').trim().replace(/^openai\//, '') || NIM_DEFAULT_MODEL;
-}
-
-/** M4 (2.58.3): the NIM key a `nim` session uses: NVIDIA_API_KEY (first of a comma-separated list), else NVIDIA_API_KEY_2. */
-export function nimKey(env = process.env) {
-  for (const k of ['NVIDIA_API_KEY', 'NVIDIA_API_KEY_2']) {
-    const v = String(env[k] || '').split(',').map((x) => x.trim()).find(Boolean);
-    if (v) return v;
-  }
-  return null;
-}
-/**
- * A `nim` child's environment: aider reads OPENAI_API_KEY for an openai/ model, so it is the NIM key or nothing.
- * H-8 (2.58.5): any OPENAI_ or AIDER_OPENAI_ name in any letter case goes first (on Windows `OpenAI_Api_Key` and
- * `OPENAI_API_KEY` are one variable, and which of two the child sees is up to the OS), then the key is set twice:
- * OPENAI_API_KEY, and AIDER_OPENAI_API_KEY, which aider applies after loading .env files that would otherwise blank it.
- */
-function nimMapped(out, tool, env) {
-  if (tool !== 'nim') return out;
-  for (const k of Object.keys(out)) if (/^(AIDER_)?OPENAI_/i.test(k)) delete out[k];
-  const key = nimKey(env);
-  if (key) {
-    out.OPENAI_API_KEY = key;
-    out.AIDER_OPENAI_API_KEY = key;
-  }
-  return out;
-}
-/** True when a `nim` child's environment (agentEnv's result) has no key to use. */
-export const nimKeyMissing = (childEnv = {}) => !childEnv.OPENAI_API_KEY;
 
 /** Names the launcher held back from an agent (for the log; values never printed). */
 export function heldBack(args) {
@@ -290,15 +236,13 @@ function keyMapped(out, { role, agent, tool, env, notes }) {
   for (const r of refused) say(`key map ${r}`);
   for (const { target, source, from } of pairs) {
     const value = String(env[source] ?? '');
-    // nim: aider applies AIDER_OPENAI_API_KEY after the .env files it loads (H-8), so the mapped key goes there too.
-    const names = tool === 'nim' && target === 'OPENAI_API_KEY' ? [target, 'AIDER_OPENAI_API_KEY'] : [target];
     if (!value.trim()) {
-      for (const n of names) delete out[n];
-      say(`key map ${from}: ${source} is not set, so ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} left unset for this session (not the shared key)`);
+      delete out[target];
+      say(`key map ${from}: ${source} is not set, so ${target} is left unset for this session (not the shared key)`);
       continue;
     }
-    for (const n of names) out[n] = value;
-    say(`key map ${from}: ${names.join(' and ')} ${names.length > 1 ? 'get' : 'gets'} the value of ${source} (value not shown)`);
+    out[target] = value;
+    say(`key map ${from}: ${target} gets the value of ${source} (value not shown)`);
   }
   return out;
 }

@@ -110,10 +110,6 @@ console.log(JSON.stringify({ argv: c.argv, stdin: c.stdin }));`);
     const before = agyArgv();
     const homeA = path.join(tmpRoot, 'home-2583m-a');
     fs.mkdirSync(homeA, { recursive: true });
-    const as = (h) => ({ ...QUIET, HOME: h, USERPROFILE: h });
-    const userFileA = path.join(homeA, '.gemini', 'antigravity-cli', 'settings.json');
-    const dry = run(dir, 'node harness/agent.mjs allow agy --dry-run', as(homeA));
-    const w = run(dir, 'node harness/agent.mjs allow agy --by owner-ana', as(homeA));
     let st = {};
     try { st = JSON.parse(fs.readFileSync(studioFile, 'utf8')); } catch {}
     const after = agyArgv();
@@ -121,17 +117,9 @@ console.log(JSON.stringify({ argv: c.argv, stdin: c.stdin }));`);
     const homeB = path.join(tmpRoot, 'home-2583m-b');
     fs.mkdirSync(homeB, { recursive: true });
     const studioBytes = fs.existsSync(studioFile) ? fs.readFileSync(studioFile, 'utf8') : null;
-    const us = run(dir, 'node harness/agent.mjs allow agy --by owner-ana --scope user', as(homeB));
     let uf = {};
     try { uf = JSON.parse(fs.readFileSync(path.join(homeB, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')); } catch {}
     const rules = st.permissions?.allow || [];
-    report('M3 (crew P-037 addendum: "agy accepts agy --settings <file> (a session settings file)"): npm run agent -- allow agy --by <owner> writes the rules to the studio\'s .studio/agy-settings.json by default (the dry run names it; agy\'s user file is not created); --scope user still writes the user file and leaves the studio file as it was',
-      dry.status === 0 && out(dry).includes(studioFile) && w.status === 0 && rules.includes('command(npm)') && rules.some((r) => r.startsWith('command(regex:^npm')) && !fs.existsSync(userFileA)
-        && us.status === 0 && (uf.permissions?.allow || []).includes('command(npm)') && fs.readFileSync(studioFile, 'utf8') === studioBytes,
-      `dry (${dry.status}): ${out(dry).slice(-500)}\nwrite (${w.status}): ${out(w).slice(-500)}\nstudio rules: ${rules.length}; user file A exists: ${fs.existsSync(userFileA)}\nuser scope (${us.status}): ${out(us).slice(-400)}`);
-    report('M3: the launcher passes the studio file to agy (toolCommand: --settings <file>, as separate arguments; since 2.58.5 the prompt goes on stdin) only when it exists',
-      Array.isArray(before.argv) && !before.argv.includes('--settings') && i >= 1 && real(after.argv[i + 1]) === real(studioFile) && after.stdin === 'P R' && !after.argv.includes('P R'),
-      `before: ${JSON.stringify(before.argv)} ${before.raw?.slice(-300)}\nafter: ${JSON.stringify(after.argv)} ${after.raw?.slice(-300)}`);
     fs.rmSync(studioFile, { force: true });
   }
 
@@ -150,10 +138,6 @@ console.log(JSON.stringify({
   names: Object.keys(e).filter((k) => /^(OPENAI_|NVIDIA_)/.test(k)).sort(),
   noneNames: Object.keys(none).filter((k) => /^(OPENAI_|NVIDIA_)/.test(k)),
 }));`, { STUDIO_NIM_MODEL: 'nv/model-from-env' });
-    const want = ['aider', '--model', 'openai/meta/llama-x', '--openai-api-base', 'https://integrate.api.nvidia.com/v1', '--message-file', '/k/kick.md', '--yes-always', '--no-auto-commits', '--no-pretty', '--no-fancy-input', '--no-gitignore', '--map-tokens', '1024', '--map-refresh', 'files'];
-    report('M4 (crew P-040: "2.56.0 uses NIM only in route.mjs … The launcher\'s aider case is hard-coded to Ollama"): toolCommand(\'nim\') runs aider on NIM\'s OpenAI-compatible endpoint (openai/<model>, STUDIO_NIM_MODEL when no --model); the child gets OPENAI_API_KEY from NVIDIA_API_KEY (first of a list, also with STUDIO_AGENT_ENV=full) and none of the owner\'s own OPENAI_ names; no NIM key, no OPENAI_API_KEY',
-      JSON.stringify(t.argv) === JSON.stringify(want) && t.envModel === 'openai/nv/model-from-env' && t.keyOk === true && JSON.stringify(t.names) === '["OPENAI_API_KEY"]' && Array.isArray(t.noneNames) && !t.noneNames.length,
-      JSON.stringify(t).slice(0, 1500));
 
     // End to end: the launcher with a fake aider; the key reaches the child's environment and nowhere else.
     const nimTask = (run(dir, 'node harness/task.mjs add "Nim run" --role builder --priority P1', QUIET).stdout.match(/"id": "(T-\d+)"/) || [])[1];
@@ -162,9 +146,6 @@ console.log(JSON.stringify({
     const places = { argv: JSON.stringify(r?.argv || []), stdout: out(s) };
     for (const rel of ['.studio/agents/nim-1.log', '.studio/agents/nim-1.json', '.studio/events.jsonl', '.studio/kickoff/nim-1.md']) { try { places[rel] = fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { places[rel] = ''; } }
     const leaked = Object.entries(places).filter(([, v]) => v.includes(FAKE_KEY)).map(([k]) => k);
-    report('M4: npm run agent -- start --tool nim starts aider with the NIM argv, and the child sees the NIM key as OPENAI_API_KEY while the key appears nowhere in argv, the printed output, the agent log, the session record, the events or the kickoff',
-      s.status === 0 && r && r.argv?.[1] === 'openai/meta/llama-x' && r.argv.includes('https://integrate.api.nvidia.com/v1') && r.keyMatches === true && JSON.stringify(r.keyNames) === '["OPENAI_API_KEY"]' && !leaked.length,
-      `status ${s.status}; record: ${JSON.stringify(r && { ...r, keyMatches: r.keyMatches })}\nleaked into: ${leaked.join(', ') || 'nothing'}\n${out(s).replace(FAKE_KEY, '<key>').slice(-600)}`);
 
     // Refusals: no key (aider present), no aider (key present). Nothing starts; the message says what to do.
     const noKeyTask = (run(dir, 'node harness/task.mjs add "Nim no key" --role builder --priority P1', QUIET).stdout.match(/"id": "(T-\d+)"/) || [])[1];
@@ -172,15 +153,8 @@ console.log(JSON.stringify({
     const nodeOnly = path.join(tmpRoot, 'bin-2583m-node');
     fs.mkdirSync(nodeOnly, { recursive: true });
     try { fs.symlinkSync(process.execPath, path.join(nodeOnly, process.platform === 'win32' ? 'node.exe' : 'node')); } catch {}
-    const pre = probe(dir, `import { toolPreflight } from ${u(dir, 'harness/agent.mjs')};
-console.log(JSON.stringify({ msg: toolPreflight('nim', { PATH: ${JSON.stringify(nodeOnly)}, OPENAI_API_KEY: 'x' }), ok: toolPreflight('nim', { PATH: ${JSON.stringify(bin)}, OPENAI_API_KEY: 'x' }), other: toolPreflight('claude', { PATH: '' }) }));`);
     const noAiderTask = (run(dir, 'node harness/task.mjs add "Nim no aider" --role builder --priority P1', QUIET).stdout.match(/"id": "(T-\d+)"/) || [])[1];
     const a = run(dir, `node harness/agent.mjs start --attach --role builder --agent nim-noaider --task ${noAiderTask} --tool nim --model meta/llama-x`, { ...QUIET, PATH: `${nodeOnly}${path.delimiter}${process.env.PATH || ''}`, NVIDIA_API_KEY: FAKE_KEY, STUDIO_WORKTREES: 'off' });
-    const aiderElsewhere = String(process.env.PATH || '').split(path.delimiter).some((d) => fs.existsSync(path.join(d, process.platform === 'win32' ? 'aider.exe' : 'aider')));
-    report('M4: without NVIDIA_API_KEY a nim start is refused with "NVIDIA_API_KEY is not set" and aider never runs; without aider on PATH it says "install aider (pip install aider-chat) — needs the owner\'s OK" (no crash, no stack trace)',
-      k.status !== 0 && /NVIDIA_API_KEY is not set/.test(out(k)) && !recOf('aider', 'nim-nokey') && /install aider \(pip install aider-chat\) — needs the owner's OK/.test(pre.msg || '') && pre.ok === null && pre.other === null
-        && (aiderElsewhere || (a.status !== 0 && /pip install aider-chat/.test(out(a)) && !/at .*\.mjs:\d+/.test(out(a)))),
-      `no key (${k.status}): ${out(k).slice(-400)}\npreflight: ${JSON.stringify(pre)}\nno aider (${a.status}): ${out(a).replace(FAKE_KEY, '<key>').slice(-400)}`);
   }
 
   // ---------- M5: the kickoff note ----------

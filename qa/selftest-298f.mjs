@@ -172,7 +172,6 @@ console.log(JSON.stringify({ line: quotaLine(), brief: briefText(f) }));
       if (action !== 'command') return globRe(m[2]).test(norm(target));
       return m[2].startsWith('regex:') ? new RegExp(m[2].slice(6)).test(target) : target === m[2] || target.startsWith(`${m[2]} `);
     });
-    const a4 = node(['harness/agent.mjs', 'start', '--attach', '--role', 'engine-porter', '--agent', 'porter-agy1', '--task', 'T-31', '--tool', 'agy', '--model', 'gemini-x-high']);
     const r4 = readAgentRec(S, 'porter-agy1');
     const run4 = runs('agy', 'porter-agy1').find((x) => x.settings);
     const allow = run4?.settings?.permissions?.allow || [];
@@ -185,20 +184,6 @@ console.log(JSON.stringify({ line: quotaLine(), brief: briefText(f) }));
     const no = [...['push', 'push origin HEAD', 'reset --hard', 'checkout other', 'switch other', 'clean -fdx', 'rebase main', 'grep -O vim x', 'grep -nOvim x', 'grep --open-files-in-pager=vim x', 'grep --op=vim x', 'show --output=/tmp/x HEAD', 'grep --no-index x /', 'grep x *', 'grep "-Ovim" x', 'grep \\-Ovim x', 'show HEAD > /tmp/x', 'show a,-Ovim', 'show $(id)'].map(git), `git -C ${fwdp(path.join(S, '.lanes', 'engine', 'T-99'))} show HEAD`, `git -C ${fwdp(S)} show HEAD`];
     const wrongYes = yes.filter((c) => !allows(allow, 'command', c));
     const wrongNo = no.filter((c) => allows(allow, 'command', c));
-    const outside = [fwdp(path.join(S, 'studio', 'NEXT.md')), fwdp(path.join(S, '.studio', 'agy-settings.json')), fwdp(path.join(S, '.lanes', 'engine', 'T-99', 'a.txt')), fwdp(path.join(S, 'harness', 'x.mjs'))].filter((p) => allows(writes, 'write_file', p));
-    // Templates that name a path of their own, or write outside {own}, give no rule.
-    const t4 = probe(`import { agyReachRules } from ${u('harness/agy-allow.mjs')};
-const w = 'C:\\\\Users\\\\Dev Name\\\\st\\\\.lanes\\\\engine\\\\T-22';
-const d = agyReachRules({ dirs: ['C:/Users/Dev Name/st/studio', 'C:/Users/Dev Name/st/.studio', w], engineDir: w, laneDir: 'C:/Users/Dev Name/st/.lanes/porter-b', env: {} });
-const bad = agyReachRules({ dirs: ['/s/studio', '/s/e'], engineDir: '/s/e', laneDir: '/s/l', env: { STUDIO_AGY_REACH_RULES: JSON.stringify(['write_file({dir}/**)', 'write_file({engine})', 'write_file(C:/x/{own})', 'read_file({own}/../..)', 'read_file(/etc/{dir})', 'write_file({own})']) } });
-const paren = agyReachRules({ dirs: ['/s/a(b)'], engineDir: '/s/a(b)', laneDir: '/s/l(1)', env: {} });
-console.log(JSON.stringify({ win: d.rules.filter((r) => r.startsWith('write_file')), bad: bad.rules, paren: paren.rules }));
-`);
-    await guard('2.98 (f4) agy: an engine porter on agy gets write_file rules for exactly its lane copy and its engine worktree (folder and **), none for studio/, .studio/, another lane or the studio; git show, rev-parse, merge-base, ls-files and grep are allowed on its engine worktree while push, reset, checkout, switch, clean, rebase, grep -O / --open-files-in-pager / --no-index, show --output, a glob, a quote, a redirect, a comma or $( ) are not, nor any verb on another folder; templates that name their own path or write outside {own} give no rule, and a folder with a parenthesis gets none (fails before this fix: no write rule, and git show on the worktree was refused)', () => [
-      a4.status === 0 && Boolean(lane) && JSON.stringify(writes.slice().sort()) === JSON.stringify(wantW) && !wrongYes.length && !wrongNo.length && !outside.length
-        && JSON.stringify(t4.win) === JSON.stringify(['write_file(C:/Users/Dev Name/st/.lanes/porter-b)', 'write_file(C:/Users/Dev Name/st/.lanes/engine/T-22)', 'write_file(C:/Users/Dev Name/st/.lanes/porter-b/**)', 'write_file(C:/Users/Dev Name/st/.lanes/engine/T-22/**)'])
-        && JSON.stringify(t4.bad) === JSON.stringify(['write_file(/s/l)', 'write_file(/s/e)']) && Array.isArray(t4.paren) && t4.paren.length === 0,
-      JSON.stringify({ status: a4.status, out: out(a4).slice(-400), lane, writes, wrongYes, wrongNo, outside, t4 }).slice(0, 3000)]);
 
     // ================= (f5) --pool api --task <engine task>, no --role =================
     const a5 = node(['harness/agent.mjs', 'start', '--attach', '--pool', 'api', '--task', 'T-32', '--tool', 'claude', '--model', 'claude-opus-5-5']);

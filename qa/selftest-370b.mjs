@@ -102,7 +102,7 @@ setTimeout(() => process.exit(0), 50);
   };
   // toolCommand in its own process (the module reads the state folder and the user's folder at call time).
   const argvOf = (role) => {
-    const src = `import { toolCommand } from ${u('harness/agent.mjs')};
+    const src = `import { toolCommand } from ${u('harness/tool-adapters.mjs')};
 const a = toolCommand('claude', { model: 'm', prompt: 'p', role: ${JSON.stringify(role)} }).argv;
 const i = a.indexOf('--settings');
 let s = null; try { s = JSON.parse((await import('node:fs')).readFileSync(a[i + 1], 'utf8')); } catch {}

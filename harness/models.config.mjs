@@ -11,29 +11,6 @@
  *    (`grok`, `claude`, `gemini`, `openai`, `cursor`, `ollama`, or `auto`).
  */
 
-/**
- * The `--tool nim` session model check (harness/nim-check.mjs). Before a nim session starts, the launcher asks NIM for
- * one token from the session's model; when it is not found or not available to this key (404, 410), it tries the next
- * model here. STUDIO_NIM_MODELS (comma-separated) replaces this list; STUDIO_NIM_CHECK_HOURS the cache time;
- * STUDIO_NIM_CHECK=off turns the check off. UNVERIFIED from here; check with npm run models:check.
- */
-export const NIM_SESSION = {
-  fallbackModels: ['moonshotai/kimi-k2.6', 'deepseek-ai/deepseek-v4.1-flash', 'z-ai/glm-5.3-flash'],
-  checkHours: 24,
-  checkTimeoutMs: 15_000,
-};
-
-/**
- * 2.60.1 (B-37): aider's repo map in a launched session (`--tool nim`, `--tool aider`). aider maps the repo before its
- * first answer; the crew's session died right after a scan of ~4,680 files. The harness's folders are left out by the
- * session's .aiderignore (B-20); these bound the rest. mapTokens 0 turns the map off. STUDIO_AIDER_MAP_TOKENS and
- * STUDIO_AIDER_MAP_REFRESH (auto|always|files|manual) override.
- */
-export const AIDER_SESSION = {
-  mapTokens: 1024,
-  mapRefresh: 'files',
-};
-
 export const COOLDOWN_DEFAULTS = {
   rateLimitMs: 30_000,      // 30s minimum cooldown on HTTP 429
   serverErrorMs: 45_000,    // 45s cooldown on HTTP 5xx / network error
@@ -75,8 +52,6 @@ export const OTHER_MODELS = Object.freeze({
   'gemini-2.5-flash': { family: 'gemini', effort: effort(['low', 'medium', 'high'], null, COMPAT_PARAM) },
   'gpt-5': { family: 'gpt', effort: effort(['minimal', 'low', 'medium', 'high'], 'medium', COMPAT_PARAM) },
   'grok-3-mini': { family: 'grok', effort: null },
-  'nvidia/llama-3.3-nemotron-super-49b-v1.5': { family: 'nemotron', effort: null },
-  'nvidia/llama-3.1-nemotron-ultra-253b-v1': { family: 'nemotron', effort: null },
   'llama-3.3-70b-versatile': { family: 'llama', effort: null },
   'openrouter/free': { family: 'openrouter', effort: null },
   'qwen2.5-coder:14b': { family: 'qwen', effort: null },
@@ -139,24 +114,6 @@ export const PROVIDERS = {
     model: process.env.GEMINI_FLASH_MODEL || 'gemini-2.5-flash',
     envKeys: ['GEMINI_API_KEY', 'VERTEX_ACCESS_TOKEN'],
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-  },
-  'nvidia-glm-flash': {
-    id: 'nvidia-glm-flash',
-    label: 'NVIDIA NIM (free-tier GLM / Nemotron)',
-    tier: 'free',
-    protocol: 'openai',
-    model: process.env.NVIDIA_GLM_MODEL || 'nvidia/llama-3.3-nemotron-super-49b-v1.5',
-    envKeys: ['NVIDIA_API_KEY', 'NVIDIA_API_KEY_2'],
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
-  },
-  'nvidia-nemotron-ultra': {
-    id: 'nvidia-nemotron-ultra',
-    label: 'NVIDIA NIM (Nemotron Ultra 253B)',
-    tier: 'free',
-    protocol: 'openai',
-    model: process.env.NVIDIA_ULTRA_MODEL || 'nvidia/llama-3.1-nemotron-ultra-253b-v1',
-    envKeys: ['NVIDIA_API_KEY', 'NVIDIA_API_KEY_2'],
-    baseUrl: 'https://integrate.api.nvidia.com/v1',
   },
   'groq-llama-70b': {
     id: 'groq-llama-70b',
@@ -227,7 +184,6 @@ export const PRODUCER_PRESET_CHAINS = {
     'vertex-ai-pro',
     'vertex-gemini-pro',
     'xai-grok',
-    'nvidia-nemotron-ultra',
     'groq-llama-70b',
     'openrouter-free',
     'anthropic-claude',
@@ -238,7 +194,6 @@ export const PRODUCER_PRESET_CHAINS = {
     'xai-grok',
     'vertex-ai-pro',
     'vertex-gemini-pro',
-    'nvidia-nemotron-ultra',
     'groq-llama-70b',
     'openrouter-free',
     'ollama-local',
@@ -247,7 +202,6 @@ export const PRODUCER_PRESET_CHAINS = {
     'vertex-ai-pro',
     'vertex-gemini-pro',
     'vertex-gemini-flash',
-    'nvidia-nemotron-ultra',
     'groq-llama-70b',
     'ollama-local',
   ],
@@ -255,7 +209,6 @@ export const PRODUCER_PRESET_CHAINS = {
     'anthropic-claude',
     'vertex-ai-pro',
     'vertex-gemini-pro',
-    'nvidia-nemotron-ultra',
     'groq-llama-70b',
     'ollama-local',
   ],
@@ -263,7 +216,6 @@ export const PRODUCER_PRESET_CHAINS = {
     'openai-gpt',
     'vertex-ai-pro',
     'vertex-gemini-pro',
-    'nvidia-nemotron-ultra',
     'groq-llama-70b',
     'ollama-local',
   ],
@@ -271,7 +223,6 @@ export const PRODUCER_PRESET_CHAINS = {
     'ollama-local',
     'vertex-ai-flash',
     'vertex-gemini-flash',
-    'nvidia-glm-flash',
     'groq-llama-70b',
   ],
 };
@@ -286,7 +237,6 @@ export const ROLE_CHAINS = {
   'designer-calibrator': [
     'vertex-ai-pro',
     'vertex-gemini-pro',
-    'nvidia-nemotron-ultra',
     'groq-llama-70b',
     'openrouter-free',
     'xai-grok',
@@ -296,8 +246,6 @@ export const ROLE_CHAINS = {
   builder: [
     'vertex-ai-pro',
     'vertex-gemini-pro',
-    'nvidia-nemotron-ultra',
-    'nvidia-glm-flash',
     'groq-llama-70b',
     'openrouter-free',
     'anthropic-claude',
@@ -307,7 +255,6 @@ export const ROLE_CHAINS = {
   'qa-playtester': [
     'vertex-ai-flash',
     'vertex-gemini-flash',
-    'nvidia-glm-flash',
     'groq-llama-70b',
     'openrouter-free',
     'ollama-local',
@@ -315,7 +262,6 @@ export const ROLE_CHAINS = {
   reviewer: [
     'vertex-ai-pro',
     'vertex-gemini-pro',
-    'nvidia-nemotron-ultra',
     'xai-grok',
     'anthropic-claude',
     'groq-llama-70b',
@@ -325,7 +271,6 @@ export const ROLE_CHAINS = {
   default: [
     'vertex-ai-flash',
     'vertex-gemini-flash',
-    'nvidia-glm-flash',
     'groq-llama-70b',
     'openrouter-free',
     'ollama-local',

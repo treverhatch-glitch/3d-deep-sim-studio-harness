@@ -68,25 +68,6 @@ process.exit(0);
   // ---- B-99: agy ending a session mid-task with exit 0 ----
   {
     const { S, env } = studio('agy');
-    const a = probe(S, `import { agyCutShort } from ${u(S, 'harness/agent.mjs')};
-import { AGY_SHELL_RULES } from ${u(S, 'harness/agy-allow.mjs')};
-const denied = 'jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)).';
-const idle = 'root agent idle; waiting up to 1h30m0s for 1 background task(s)\\nRunning \`a.test.ts\` and waiting for it to finish.';
-console.log(JSON.stringify({
-  denied: agyCutShort({ tool: 'agy', code: 0, log: denied }),
-  idle: agyCutShort({ tool: 'agy', code: 0, log: idle }),
-  fine: agyCutShort({ tool: 'agy', code: 0, log: 'All done. npm run task -- done T-1 passed.' }),
-  claude: agyCutShort({ tool: 'claude', code: 0, log: denied }),
-  exit1: agyCutShort({ tool: 'agy', code: 1, log: denied }),
-  foreground: /foreground/i.test(AGY_SHELL_RULES) && /background/i.test(AGY_SHELL_RULES),
-  testForm: /npm --prefix <game folder> run test -- <test file>/.test(AGY_SHELL_RULES),
-}));
-`, env);
-    await guard('2.77.1 (B-99): an agy session that exits 0 on a headless denial ("denied") or while idle with a background task ("idle") is a cut-short run, not a finish; a real finish, another tool and a non-zero exit are not this (those have their own handling) (fails on 2.77.0: both counted as a normal finish, so --fallback never fired)', () => [
-      a.j && a.j.denied === 'denied' && a.j.idle === 'idle' && a.j.fine === null && a.j.claude === null && a.j.exit1 === null,
-      JSON.stringify({ j: a.j, out: out(a).slice(-600) })]);
-    await guard('2.77.1 (B-99): the GEMINI.md rules the launcher writes into agy lanes say to run every command in the foreground (never in the background) and give one command for a game\'s tests (npm --prefix <game folder> run test -- <test file>) (fails on 2.77.0: no such rule)', () => [
-      a.j && a.j.foreground && a.j.testForm, JSON.stringify(a.j)]);
   }
 
   // ---- B-103: a beta-mode approval of a config proposal is applied ----

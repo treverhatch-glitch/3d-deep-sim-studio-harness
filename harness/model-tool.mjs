@@ -4,9 +4,9 @@
  * 1. studio/models.json pools (harness/model-pools.mjs readModels/poolOf);
  * 2. settings (environment, then the main checkout's .env): a `<tool>:<model>` entry (STUDIO_REVIEW_TOOLS,
  *   STUDIO_*_MODELS), STUDIO_TOOL_<TOOL>_MODEL, STUDIO_VERTEX_MODEL / STUDIO_VERTEX_HARD_MODEL;
- * 3. the id's shape: google/... or vertex/... -> vertex; agy-... or bare gemini-... -> agy; gpt-..., o1/o3/o4...,
+ * 3. the id's shape: google/..., vertex/... or gemini-... -> vertex; gpt-..., o1/o3/o4...,
  *   codex-... -> codex; claude-..., opus, sonnet, haiku -> claude. Else { tool: null, why }.
- * TOOL_CAPABILITIES: runsCommands is false for the aider-driven tools (vertex, aider, nim), so they cannot review;
+ * TOOL_CAPABILITIES: runsCommands is false for vertex (an API, no program), so it cannot review by itself;
  * such a review is asked by the harness (harness/review-ask.mjs, `npm run review -- ask`).
  */
 import fs from 'node:fs';
@@ -16,22 +16,19 @@ import { parseStudioEnv } from './dotenv.mjs';
 export const TOOL_CAPABILITIES = Object.freeze({
   claude: { runsCommands: true },
   codex: { runsCommands: true },
-  agy: { runsCommands: true },
   gemini: { runsCommands: true },
   grok: { runsCommands: true },
   cursor: { runsCommands: true },
   hermes: { runsCommands: true },
   custom: { runsCommands: true },
   vertex: { runsCommands: false },
-  aider: { runsCommands: false },
-  nim: { runsCommands: false },
 });
 /** A tool's capabilities ({ runsCommands }); a tool not listed (an owner-defined one) is taken to run commands. */
 export const toolCapabilities = (tool) => TOOL_CAPABILITIES[String(tool || '').toLowerCase()] || { runsCommands: true };
 
 // The tools whose model space is known, so a model of another of them is a mismatch they cannot run.
-const STRICT = new Set(['claude', 'codex', 'agy', 'vertex']);
-const TOOL_WORD = /^(claude|codex|agy|gemini|grok|custom|nim|vertex|aider|cursor|hermes)$/i;
+const STRICT = new Set(['claude', 'codex', 'vertex']);
+const TOOL_WORD = /^(claude|codex|gemini|grok|custom|vertex|cursor|hermes)$/i;
 const norm = (m) => String(m || '').trim().replace(/^models\//i, '').toLowerCase();
 const vx = (m) => { const s = norm(m).replace(/^openai\//, ''); return s && !s.includes('/') ? `google/${s}` : s; };
 
@@ -39,8 +36,7 @@ const vx = (m) => { const s = norm(m).replace(/^openai\//, ''); return s && !s.i
 export function toolByShape(model) {
   const s = norm(model).replace(/^openai\/(?=google\/)/, '');
   if (!s || s === 'unknown') return null;
-  if (/^(google|vertex|vertex_ai)\//.test(s)) return 'vertex';
-  if (/^agy[-_]/.test(s) || /^gemini[-_.]/.test(s)) return 'agy';
+  if (/^(google|vertex|vertex_ai)\//.test(s) || /^gemini[-_.]/.test(s)) return 'vertex';
   if (/^(gpt[-_.]|codex[-_]|o[134](?:$|[-_]))/.test(s)) return 'codex';
   if (/^(claude[-_]|claude$|opus\b|sonnet\b|haiku\b|anthropic\/)/.test(s)) return 'claude';
   return null;
@@ -79,7 +75,6 @@ function toolBySetting(model, settings) {
 
 /**
  * Which tool runs this model id: { tool, from: 'pool'|'setting'|'shape', why } or { tool: null, why }. A pool marked
- * `"anyModel": true` in studio/models.json adds `anyModel: true` (the per-pool counterpart of STUDIO_AGY_ANY_MODEL).
  * opts.models: a readModels() result (else read from root when given); opts.env: the environment; opts.root: the main
  * checkout (its .env and studio/models.json).
  */
@@ -95,24 +90,22 @@ export function toolForModel(model, { env = process.env, root = null, models = n
   }
   for (const [name, p] of Object.entries(cfg?.pools || {})) {
     if (!p || !p.tool || !p.model || p.off === true) continue;
-    if (norm(p.model) === norm(m) || (String(p.tool).toLowerCase() === 'vertex' && vx(p.model) === vx(m) && /\//.test(m))) return { tool: String(p.tool).toLowerCase(), from: 'pool', ...(p.anyModel === true ? { anyModel: true } : {}), why: `the pool ${name} in studio/models.json runs ${p.model} on ${p.tool}` };
+    if (norm(p.model) === norm(m) || (String(p.tool).toLowerCase() === 'vertex' && vx(p.model) === vx(m) && /\//.test(m))) return { tool: String(p.tool).toLowerCase(), from: 'pool', why: `the pool ${name} in studio/models.json runs ${p.model} on ${p.tool}` };
   }
   const s = toolBySetting(m, env || {}) || toolBySetting(m, envFileSettings(root));
   if (s) return { tool: s.tool, from: 'setting', why: `${s.where} names ${m} for ${s.tool}` };
   const shape = toolByShape(m);
-  if (shape) return { tool: shape, from: 'shape', why: `${m} is a ${shape === 'vertex' ? 'Vertex (google/...)' : shape === 'agy' ? 'Gemini CLI (agy)' : shape === 'codex' ? 'OpenAI (codex)' : 'Claude'} model id` };
+  if (shape) return { tool: shape, from: 'shape', why: `${m} is a ${shape === 'vertex' ? 'Google (Vertex)' : shape === 'codex' ? 'OpenAI (codex)' : 'Claude'} model id` };
   return { tool: null, from: null, why: `no tool is known to run ${m}: name it in a studio/models.json pool (with its tool), or as <tool>:${m} in the studio's settings` };
 }
 
 /**
  * The one line that refuses a launch whose tool cannot run its model, or ''. Only for the tools whose model space is known
- * (claude, codex, agy, vertex) and a model whose tool is known and is another of them. agy's own override (forced: its
- * --force-model, STUDIO_AGY_ANY_MODEL, an agy:<model> budget entry) lets agy run any model, as before.
+ * (claude, codex, vertex) and a model whose tool is known and is another of them.
  */
-export function toolMismatch({ tool, model, forced = false, env = process.env, root = null, models = null } = {}) {
+export function toolMismatch({ tool, model, env = process.env, root = null, models = null } = {}) {
   const t = String(tool || '').toLowerCase();
   if (!STRICT.has(t)) return '';
-  if (t === 'agy' && forced) return '';
   const need = toolForModel(model, { env, root, models });
   if (!need.tool || need.tool === t || !STRICT.has(need.tool)) return '';
   return `Not started: ${model} runs on the ${need.tool} tool, not ${t} (${need.why}): start it with --tool ${need.tool}.`;

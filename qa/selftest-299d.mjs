@@ -93,7 +93,7 @@ export async function selftest299D({ dir, report, tmpRoot }) {
     fs.writeFileSync(probeFile, `
 import { describe } from ${u('harness/denials.mjs')};
 import { kickoff } from ${u('harness/kickoff.mjs')};
-import { toolCommand } from ${u('harness/agent.mjs')};
+import { toolCommand } from ${u('harness/tool-adapters.mjs')};
 const k = (tool, command, role = 'builder') => describe(tool, { command }, role);
 const argv = (role) => toolCommand('claude', { model: 'm', prompt: 'x', role, agent: 'a-1' }).argv;
 console.log(JSON.stringify({

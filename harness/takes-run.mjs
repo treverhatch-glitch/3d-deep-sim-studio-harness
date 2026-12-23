@@ -9,7 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { agentEnv } from './agent-env.mjs';
-import { estimateCost, launchStop, spentToday, streamUsage, tokensFrom, toolCommand } from './agent.mjs';
+import { estimateCost, launchStop, spentToday, streamUsage, tokensFrom } from './agent.mjs';
+import { toolCommand } from './tool-adapters.mjs';
 import { emitEvent } from './event.mjs';
 import { cut, git, slash, walkFiles } from './helpers.mjs';
 import { goldenEdits } from './land-kept.mjs';
@@ -82,7 +83,7 @@ async function session(set, v, { save = () => {} } = {}) {
   const promptFile = path.join(set.home, `${v.key}.prompt.md`);
   const prompt = promptFor(set, v);
   fs.writeFileSync(promptFile, prompt);
-  const cmd = toolCommand(set.tool, { model: set.model, file: promptFile, prompt, engineDir: v.dir, role: 'builder', agent: v.agent });
+  const cmd = toolCommand(set.tool, { model: set.model, prompt, engineDir: v.dir, role: 'builder' });
   if (!cmd) return { code: 1, why: `no command is known for the tool ${set.tool}` };
   const env = agentEnv({ tool: set.tool, role: 'builder', model: set.model, agent: v.agent,
     extra: { STUDIO_LOCK_OWNER: v.agent, STUDIO_ROLE: 'builder',

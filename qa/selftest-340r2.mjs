@@ -116,7 +116,7 @@ go();
   const waitingOnBoard = (id) => board().split('\n').some((l) => l.includes(`**${id}**`) && /^- \[ \]/.test(l));
   const lockHeld = (id) => fs.existsSync(path.join(S, '.studio', 'locks')) && fs.readdirSync(path.join(S, '.studio', 'locks')).some((f) => f.includes(id));
   const argvOf = (envExtra) => {
-    const r = node(['--input-type=module', '-e', `import { toolCommand } from ${u('harness/agent.mjs')}; import { allowedToolsList, deniedToolsList } from ${u('harness/allowlist.mjs')}; import { sessionLimits } from ${u('harness/session-cap.mjs')};
+    const r = node(['--input-type=module', '-e', `import { toolCommand } from ${u('harness/tool-adapters.mjs')}; import { allowedToolsList, deniedToolsList } from ${u('harness/allowlist.mjs')}; import { sessionLimits } from ${u('harness/session-cap.mjs')};
 const c = toolCommand('claude', { model: 'claude-test', prompt: 'P', role: 'builder' });
 const allowed = allowedToolsList({ role: 'builder' }); const denied = deniedToolsList({}); const ceiling = sessionLimits().ceilingTurns;
 const today = ['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : []), '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), '--model', 'claude-test'];

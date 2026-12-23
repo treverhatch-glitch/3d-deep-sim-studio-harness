@@ -130,62 +130,10 @@ console.log(JSON.stringify({ lt, part, v1, v2 }));`);
   });
 
   // ---- W-0072 / W-0073 / agy model ----
-  await guard('2.76.0 (W-0072, W-0073, B-80): agy starts with --print-timeout 5400s, --mode accept-edits and --model <model>; STUDIO_AGY_PRINT_TIMEOUT=600 gives 600s, STUDIO_AGY_MODE=off drops --mode, STUDIO_AGY_MODEL_FLAG=off drops --model; `agent start --tool agy` with no --model starts on the Gemini default, STUDIO_TOOL_AGY_MODEL overrides it (fails on 2.75.0: --print-timeout 900s only, and the model stayed "unknown": agy ran its own default, a Claude model)', async () => {
-    const { S, env } = studio('agyargs');
-    const r = probe(S, env, 'agyargs', `const a = await import(${u(S, 'harness/agent.mjs')});
-const def = a.toolCommand('agy', { model: 'gemini-x-high', prompt: 'p' }).argv;
-process.env.STUDIO_AGY_PRINT_TIMEOUT = '600'; process.env.STUDIO_AGY_MODE = 'off'; process.env.STUDIO_AGY_MODEL_FLAG = 'off';
-const off = a.toolCommand('agy', { model: 'gemini-x-high', prompt: 'p' }).argv;
-console.log(JSON.stringify({ def, off }));`);
-    const rf1 = path.join(tmpRoot, `agy-model-1-${process.pid}.json`); const rf2 = path.join(tmpRoot, `agy-model-2-${process.pid}.json`);
-    const lf = lineFile('agym', []);
-    const s1 = startFg(S, { ...env, STUDIO_TOOL_AGY_CMD: `${cmdLine(fake, lf, 0, rf1)} {model}` }, ['--role', 'builder', '--agent', 'agy-m1', '--tool', 'agy']);
-    const s2 = startFg(S, { ...env, STUDIO_TOOL_AGY_MODEL: 'gemini-flash-low', STUDIO_TOOL_AGY_CMD: `${cmdLine(fake, lf, 0, rf2)} {model}` }, ['--role', 'builder', '--agent', 'agy-m2', '--tool', 'agy']);
-    const m = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).model; } catch { return null; } };
-    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-    const ok = same(r.def, ['agy', '--print-timeout', '5400s', '--mode', 'accept-edits', '--model', 'gemini-x-high']) && same(r.off, ['agy', '--print-timeout', '600s']) && m(rf1) === 'gemini-4-argon-high' && m(rf2) === 'gemini-flash-low';
-    return [ok, `${JSON.stringify(r).slice(0, 600)}; models ${m(rf1)} / ${m(rf2)}\n${out(s1).slice(-300)}\n${out(s2).slice(-300)}`];
-  });
 
   // ---- B-80 a: allow agy writes the file-write rule ----
-  await guard('2.76.0 (B-80 root cause): `npm run agent -- allow agy --by <owner>` writes the bare "write_file" rule agy needs for file writes beside its command rules, and --dry-run lists it (fails on 2.75.0: command(...) rules only, so a builder read, then quit on its first write)', async () => {
-    const { S, env } = studio('allow');
-    const dry = spawnSync(process.execPath, ['harness/agent.mjs', 'allow', 'agy', '--dry-run'], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(env) });
-    const real = spawnSync(process.execPath, ['harness/agent.mjs', 'allow', 'agy', '--by', 'pat'], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(env) });
-    let allow = []; try { allow = JSON.parse(fs.readFileSync(path.join(S, '.studio', 'agy-settings.json'), 'utf8')).permissions.allow; } catch {}
-    const ok = /^\s+write_file$/m.test(out(dry)) && real.status === 0 && allow.includes('write_file') && allow.some((x) => /^command\(regex:\^node/.test(x));
-    return [ok, `${out(dry).slice(-500)}\n${out(real).slice(-400)}\n${JSON.stringify(allow).slice(0, 400)}`];
-  });
 
   // ---- B-80 b: an agy builder in its lane copy ----
-  await guard('2.76.0 (B-80 parts 2-3, adapter item 3): an agy builder in its lane copy finds GEMINI.md there with the shell rules (one plain command per call), kept out of the copy\'s git status; its kickoff carries the rules; when agy stops on a permission ("jetski: … write_file permission … auto-denied") that line is in its hand-back note and its session end (fails on 2.75.0: no GEMINI.md, no rules, and the hand-back said only "ended without task done")', async () => {
-    const { S, ev, env } = studio('agylane');
-    const lanes = { ...env, STUDIO_LANELESS: '' };
-    const task = addTask(S, lanes, 'Agy lane work');
-    g(S, ['add', '-A']); g(S, ['commit', '-qm', 'board', '--no-verify']);
-    const bin = path.join(tmpRoot, `bin-276i-${process.pid}`); fs.mkdirSync(bin, { recursive: true });
-    const rec = path.join(tmpRoot, `agy-rec-276i-${process.pid}.json`);
-    const stub = path.join(tmpRoot, `agy-stub-276i-${process.pid}.cjs`);
-    fs.writeFileSync(stub, `const fs = require('fs'); const { spawnSync } = require('child_process');
-const gm = fs.existsSync('GEMINI.md') ? fs.readFileSync('GEMINI.md', 'utf8') : null;
-const st = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { encoding: 'utf8', windowsHide: true }).stdout;
-const s = spawnSync(process.execPath, ['harness/task.mjs', 'start', ${JSON.stringify(task)}, '--agent', process.env.STUDIO_LOCK_OWNER], { encoding: 'utf8', windowsHide: true });
-fs.writeFileSync(${JSON.stringify(rec)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), gemini: gm, status: st, start: s.status }));
-console.log('jetski: no output produced — a tool required the "write_file" permission that headless mode cannot prompt for, so it was auto-denied.');
-process.stdin.resume(); process.stdin.on('end', () => process.exit(0)); setTimeout(() => process.exit(0), 20000);
-`);
-    if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'agy.cmd'), `@echo off\r\n"${process.execPath}" "${stub}" %*\r\n`);
-    else { fs.writeFileSync(path.join(bin, 'agy'), `#!${process.execPath}\nrequire(${JSON.stringify(stub)});\n`); fs.chmodSync(path.join(bin, 'agy'), 0o755); }
-    const r = startFg(S, { ...lanes, PATH: `${bin}${path.delimiter}${process.env.PATH || ''}` }, ['--role', 'builder', '--agent', 'agy-b80', '--tool', 'agy', '--task', task]);
-    let x = null; try { x = JSON.parse(fs.readFileSync(rec, 'utf8')); } catch {}
-    let kick = ''; try { kick = fs.readFileSync(path.join(S, '.studio', 'kickoff', 'agy-b80.md'), 'utf8'); } catch {}
-    const all = events(ev);
-    const end = all.find((e) => e.type === 'agent.session.end' && e.agent === 'agy-b80');
-    const paused = all.filter((e) => e.type === 'task.paused' && e.task === task).pop();
-    const ok = x && /[\\/]\.lanes[\\/]agy-b80$/.test(x.cwd) && /one plain command per shell call/.test(x.gemini || '') && !/GEMINI\.md/.test(x.status || '') && /one plain command per shell call/.test(kick)
-      && x.argv.includes('accept-edits') && /agy said: jetski: .*write_file/.test(end?.msg || '') && /agy said: "jetski: .*write_file/.test(paused?.msg || JSON.stringify(paused?.meta || {}));
-    return [ok, `${JSON.stringify(x && { ...x, gemini: (x.gemini || '').slice(0, 80) })}\nend: ${end?.msg}\npaused: ${(paused?.msg || '').slice(0, 400)}\n${out(r).slice(-500)}`];
-  });
 
   // ---- B-84 a: no task, still a copy ----
   await guard('2.76.0 (B-84): a builder started with no --task works in its own lane copy (.lanes/<agent>, STUDIO_MAIN_ROOT set), not the main checkout (fails on 2.75.0: it ran in the main checkout, claimed a task there and staged game files in main\'s index)', async () => {

@@ -35,7 +35,6 @@ export const BUILT_IN = [
   [/claude.*haiku|^haiku/i, { context: 200000 }],
   [/gpt-5|codex/i, { context: 400000, note: 'plan limits, see npm run budget' }],
   [/grok-4/i, { context: 256000 }],
-  [/nemotron-ultra|nemotron-super|nvidia\//i, { context: 128000, rpm: 40, note: 'NIM free tier; long replies can be all reasoning' }],
   [/glm/i, { context: 128000, rpm: 40, note: 'NIM free tier; 0 for 4 as a reviewer (reasoning-only replies)' }],
   [/groq|llama-3\.3-70b/i, { context: 131072, rpm: 30, rpd: 1000, tpm: 12000, note: 'small token-per-minute budget: short tasks only' }],
   [/openrouter|:free/i, { context: 32000, rpm: 20, rpd: 50, note: 'free models: 50 requests a day without credit' }],

@@ -67,7 +67,6 @@ export async function selftest277N({ dir, run, report, tmpRoot, root }) {
     try { return { ...JSON.parse(t), _err: `${out(r)}`.slice(-1500) }; } catch { return { _err: `${out(r).slice(-2500)}` }; }
   };
   const node = (S, env, args, timeout = 120000) => spawnSync(process.execPath, args, { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(env), timeout });
-  const json = (r) => { try { return JSON.parse(String(r.stdout || '').trim()); } catch { return null; } };
   const startFg = (S, env, args, timeout = 120000) => node(S, env, ['harness/agent.mjs', 'start', '--attach', ...args], timeout);
   const addTask = (S, env, title) => (out(node(S, env, ['harness/task.mjs', 'add', title, '--role', 'builder', '--priority', 'P1'])).match(/"id": "(T-\d+)"/) || [])[1];
   const fwd = (p) => p.replace(/\\/g, '/');
@@ -79,20 +78,8 @@ const [linesFile, recFile, model] = process.argv.slice(2);
 if (recFile && recFile !== '-') fs.writeFileSync(recFile, JSON.stringify({ model: model || null, pin: process.env.STUDIO_TASK_PIN ?? null, cwd: process.cwd() }));
 try { process.stdout.write(fs.readFileSync(linesFile, 'utf8')); } catch {}
 `);
-  const lineFile = (name, text) => { const f = path.join(tmpRoot, `lines-277n-${name}-${process.pid}.txt`); fs.writeFileSync(f, text); return f; };
 
   // ---- 1. Gemini only on agy ----
-  await guard('2.77.0 (n, Priority 8): `agent start --tool agy --model claude-sonnet-5-5` is refused with a clear message (agy ran Claude Sonnet inside agy); --force-model starts it on that model; `--tool agy` with no --model still starts on the Gemini default (fails on 2.76.0: the Claude model started inside agy)', async () => {
-    const { S, env } = studio('gemini');
-    const lf = lineFile('g', 'done\n');
-    const r1f = path.join(tmpRoot, `g1-277n-${process.pid}.json`); const r2f = path.join(tmpRoot, `g2-277n-${process.pid}.json`); const r3f = path.join(tmpRoot, `g3-277n-${process.pid}.json`);
-    const refused = startFg(S, { ...env, STUDIO_TOOL_AGY_CMD: `${cmdLine(fake, lf, r1f)} {model}` }, ['--role', 'builder', '--agent', 'agy-g1', '--tool', 'agy', '--model', 'claude-sonnet-5-5']);
-    const forced = startFg(S, { ...env, STUDIO_TOOL_AGY_CMD: `${cmdLine(fake, lf, r2f)} {model}` }, ['--role', 'builder', '--agent', 'agy-g2', '--tool', 'agy', '--model', 'claude-sonnet-5-5', '--force-model']);
-    const dflt = startFg(S, { ...env, STUDIO_TOOL_AGY_CMD: `${cmdLine(fake, lf, r3f)} {model}` }, ['--role', 'builder', '--agent', 'agy-g3', '--tool', 'agy']);
-    const ok = refused.status !== 0 && /isn't one/.test(out(refused)) && /--force-model/.test(out(refused)) && !fs.existsSync(r1f)
-      && forced.status === 0 && readJsonFile(r2f)?.model === 'claude-sonnet-5-5' && readJsonFile(r3f)?.model === 'gemini-4-argon-high';
-    return [ok, `refused ${refused.status} ${out(refused).slice(-400)}\nforced ${forced.status} ${JSON.stringify(readJsonFile(r2f))} ${out(forced).slice(-300)}\ndefault ${JSON.stringify(readJsonFile(r3f))}`];
-  });
 
   // ---- 2. The pinned task (B-92) ----
   await guard('2.77.0 (n, B-92 launcher side): a session started with --task gets STUDIO_TASK_PIN and a kickoff that says it is pinned; from it `task start <another>` is refused ("works only that task"), `task done <another> --train` is refused, and its own task starts (fails on 2.76.0: the other task started, as builder-agy10 took a P0 rescue)', async () => {
@@ -120,47 +107,8 @@ fs.writeFileSync(${JSON.stringify(rec)}, JSON.stringify({ pin: process.env.STUDI
   });
 
   // ---- 3. agy usage and model ----
-  await guard('2.77.0 (n, Priority 8 telemetry): an agy session whose output has no usage records usage "not reported" with tokens estimated from text length (meta.tokensEstimated), not 0; one whose output has Gemini usage objects records those tokens, usage "reported", and the model agy names (fails on 2.76.0: tokens 0 and the passed model)', async () => {
-    const { S, ev, env } = studio('usage');
-    const plain = lineFile('u1', `${'I changed the files and ran the tests. '.repeat(40)}\n`);
-    const gem = lineFile('u2', `${JSON.stringify({ responseId: 'r1', modelVersion: 'gemini-4-argon-low', usageMetadata: { promptTokenCount: 1500, candidatesTokenCount: 300, cachedContentTokenCount: 500 } })}\n${JSON.stringify({ responseId: 'r2', modelVersion: 'gemini-4-argon-low', usageMetadata: { promptTokenCount: 2500, candidatesTokenCount: 200, cachedContentTokenCount: 1000 } })}\nDone.\n`);
-    startFg(S, { ...env, STUDIO_TOOL_AGY_CMD: `${cmdLine(fake, plain, '-')} {model}` }, ['--role', 'builder', '--agent', 'agy-u1', '--tool', 'agy']);
-    startFg(S, { ...env, STUDIO_TOOL_AGY_CMD: `${cmdLine(fake, gem, '-')} {model}` }, ['--role', 'builder', '--agent', 'agy-u2', '--tool', 'agy']);
-    const ends = events(ev).filter((e) => e.type === 'agent.session.end');
-    const e1 = ends.find((e) => e.agent === 'agy-u1');
-    const e2 = ends.find((e) => e.agent === 'agy-u2');
-    const ok = e1 && e1.meta?.usage === 'not reported' && e1.meta?.tokensEstimated === true && e1.tokensIn > 100 && e1.tokensOut > 100
-      && e2 && e2.meta?.usage === 'reported' && !e2.meta?.tokensEstimated && e2.tokensIn === 2500 && e2.tokensOut === 500 && e2.meta?.cacheRead === 1500 && e2.model === 'gemini-4-argon-low' && e2.meta?.modelReported === 'gemini-4-argon-low';
-    return [ok, JSON.stringify({ e1: e1 && { tokensIn: e1.tokensIn, tokensOut: e1.tokensOut, model: e1.model, usage: e1.meta?.usage, est: e1.meta?.tokensEstimated }, e2: e2 && { tokensIn: e2.tokensIn, tokensOut: e2.tokensOut, model: e2.model, meta: { usage: e2.meta?.usage, cacheRead: e2.meta?.cacheRead, modelReported: e2.meta?.modelReported } } })];
-  });
 
   // ---- 4. Pool routing (pure) ----
-  await guard('2.77.0 (n, Priority 8): pool routing: small -> gemini-flash, normal -> gemini-argon, hard and a chain-breaker -> claude-opus, after a Gemini failure -> claude-sonnet; flash near its 5-hour limit -> argon; agy marked out of quota -> Claude; flash dropped for small tasks (1 of its last 5 landed) -> argon; a protected-heavy task skips a pool that just handed one back (fails on 2.76.0: harness/model-pools.mjs doesn\'t exist)', async () => {
-    const { S, env } = studio('pure');
-    const r = probe(S, env, 'pure', `const mp = await import(${u(S, 'harness/model-pools.mjs')});
-const cfg = mp.readModels();
-const now = Date.now();
-const ev = (i, x) => ({ ts: new Date(now - 3600000 + i * 1000).toISOString(), ...x });
-const pick = (ctx, events = [], marks = () => null) => { const outcomes = mp.buildOutcomes(events, { cfg, sizeOf: () => 'small' }); const st = mp.poolState(cfg, { use: mp.poolUse(cfg, events, now), marks }); return mp.pickPool(ctx, { cfg, state: st, rates: mp.successRates(outcomes, cfg), recentProt: mp.recentProtected(outcomes, cfg, now) }); };
-const busy = Array.from({ length: 52 }, (_, i) => ev(i, { type: 'agent.session.start', agent: 'b' + i, model: 'gemini-3.8-flash-high' }));
-const failing = [];
-for (let i = 0; i < 4; i++) { const a = 'f' + i, t = 'T-9' + i; failing.push(ev(i * 10, { type: 'agent.session.start', agent: a, task: t, model: 'gemini-3.8-flash-high' }), ev(i * 10 + 1, { type: 'task.paused', agent: a, task: t, msg: 'Handed back ' + t + ': tests still red' }), ev(i * 10 + 2, { type: 'agent.session.end', agent: a, task: t, model: 'gemini-3.8-flash-high', meta: {} })); }
-failing.push(ev(50, { type: 'agent.session.start', agent: 'f9', task: 'T-99', model: 'gemini-3.8-flash-high' }), ev(51, { type: 'agent.session.end', agent: 'f9', task: 'T-99', model: 'gemini-3.8-flash-high', meta: {} }), ev(52, { type: 'task.done', agent: 'f9', task: 'T-99' }));
-const prot = [ev(1, { type: 'agent.session.start', agent: 'p1', task: 'T-80', model: 'gemini-4-argon-high' }), ev(2, { type: 'task.paused', agent: 'p1', task: 'T-80', msg: 'Handed back T-80: it needs a protected file changed (studio/gates.json); only the owner approves it', meta: { ownerStep: 'protected-file' } }), ev(3, { type: 'agent.session.end', agent: 'p1', task: 'T-80', model: 'gemini-4-argon-high', meta: {} })];
-const res = {
-  small: pick({ size: 'small' }).pool, normal: pick({ size: 'normal' }).pool, hard: pick({ size: 'hard' }).pool, cb: pick({ size: 'small', chainBreaker: true }).pool,
-  gemFail: pick({ size: 'normal', failed: 1, lastFailedPool: 'gemini-argon' }).pool, twice: pick({ size: 'normal', failed: 2, lastFailedPool: 'claude-sonnet' }).pool,
-  near: pick({ size: 'small' }, busy), nearWhy: pick({ size: 'small' }, busy).why,
-  outAgy: pick({ size: 'normal' }, [], (k) => (k === 'agy' ? '2099-01-01T00:00:00Z' : null)).pool,
-  dropped: pick({ size: 'small' }, failing), protHeavy: pick({ size: 'normal', protectedHeavy: true }, prot).pool, protLight: pick({ size: 'normal' }, prot).pool,
-  sticky: pick({ size: 'hard', startedOn: { model: 'gemini-4-argon-high', tool: 'agy' } }).model,
-};
-console.log(JSON.stringify({ ...res, near: res.near.pool, dropped: res.dropped.pool, droppedWhy: res.dropped.why }));`);
-    const ok = r.small === 'gemini-flash' && r.normal === 'gemini-argon' && r.hard === 'claude-opus' && r.cb === 'claude-opus' && r.gemFail === 'claude-sonnet' && r.twice === 'claude-opus'
-      && r.near === 'gemini-argon' && /near its limit/.test(r.nearWhy || '') && r.outAgy === 'claude-sonnet' && r.dropped === 'gemini-argon' && /landed 1 of its last 5/.test(r.droppedWhy || '')
-      && r.protHeavy === 'claude-sonnet' && r.protLight === 'gemini-argon' && r.sticky === 'gemini-4-argon-high';
-    return [ok, JSON.stringify(r).slice(0, 2500)];
-  });
 
   // ---- 5. The Line Producer routes by pool; outcomes; the supervisor starts the routed tool ----
   const board = [
@@ -169,38 +117,6 @@ console.log(JSON.stringify({ ...res, near: res.near.pool, dropped: res.dropped.p
     { id: 'T-003', title: 'Hard rework' },
     { id: 'T-004', title: 'Normal feature that failed on Gemini once' },
   ];
-  const boardEvents = [
-    { type: 'task.added', agent: 'producer', task: 'T-001', msg: 'q', meta: { size: 1 } },
-    { type: 'task.added', agent: 'producer', task: 'T-002', msg: 'q', meta: { size: 3 } },
-    { type: 'task.added', agent: 'producer', task: 'T-003', msg: 'q', meta: { size: 5 } },
-    { type: 'task.added', agent: 'producer', task: 'T-004', msg: 'q', meta: { size: 3 } },
-    { type: 'agent.session.start', agent: 'builder-a4', task: 'T-004', model: 'gemini-4-argon-high', msg: 's', meta: { role: 'builder', tool: 'agy' } },
-    { type: 'task.start', agent: 'builder-a4', task: 'T-004', model: 'gemini-4-argon-high', msg: 'start' },
-    { type: 'task.paused', agent: 'builder-a4', task: 'T-004', msg: 'Handed back T-004: the tests stay red after two tries' },
-    { type: 'agent.session.end', agent: 'builder-a4', task: 'T-004', model: 'gemini-4-argon-high', msg: 'e', meta: { role: 'builder', tool: 'agy', reason: 'finished without task done', handed: [{ task: 'T-004' }] } },
-  ];
-  await guard('2.77.0 (n, Priority 8): with STUDIO_MODEL_ROUTING=on the Line Producer routes size 1 to gemini-3.8-flash-high on agy, size 3 to gemini-4-argon-high, size 5 to claude-opus-5-5 on claude, and a size-3 task Gemini handed back to claude-sonnet-5-5; its pass writes .studio/routing/outcomes.json (that session: handed, pool gemini-argon, size normal); the supervisor starts T-001 on agy with the Flash model (fails on 2.76.0: tier routes with no tool, and no outcomes file)', async () => {
-    const { S, env } = studio('line', { tasks: board, events: boardEvents });
-    node(S, env, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest']); // the supervisor starts on its own only with auto-start on
-    const e2 = { ...env, STUDIO_MODEL_ROUTING: 'on' };
-    const r = probe(S, e2, 'line', `const lp = await import(${u(S, 'harness/line-producer.mjs')});
-import fs from 'node:fs';
-const s = await lp.lineProducerPass({});
-const sup = await import(${u(S, 'harness/supervisor.mjs')});
-const starts = [];
-const deps = { sessions: () => [], launchableRoles: (r) => r, nextAgentName: (role) => role + '-t' + starts.length, startAgent: (o) => { starts.push(o); return { ok: true }; } };
-await sup.supervise({ watcher: true, deps }, { startedAt: Date.now(), names: [] });
-let oc = null; try { oc = JSON.parse(fs.readFileSync('.studio/routing/outcomes.json', 'utf8')); } catch {}
-console.log(JSON.stringify({ routes: s.routes, models: s.models, starts: starts.map((o) => ({ task: o.task, tool: o.tool, model: o.model || null })), oc: oc && oc.outcomes }));`);
-    const rt = r.routes || {};
-    const row = (r.oc || []).find((o) => o.task === 'T-004');
-    const first = (r.starts || [])[0];
-    // owner-approved 22 Dec 2026: harness-wide default moved to Claude 5.6
-    const ok = rt['T-001']?.model === 'gemini-3.8-flash-high' && rt['T-001']?.tool === 'agy' && rt['T-002']?.model === 'gemini-4-argon-high' && rt['T-003']?.model === 'claude-opus-5-6' && rt['T-003']?.tool === 'claude'
-      && rt['T-004']?.model === 'claude-sonnet-5-6' && /Gemini failure/.test(rt['T-004']?.why || '') && row?.result === 'handed' && row?.pool === 'gemini-argon' && row?.size === 'normal' && r.models?.on === true
-      && first?.task === 'T-001' && first?.tool === 'agy' && first?.model === 'gemini-3.8-flash-high';
-    return [ok, JSON.stringify({ routes: rt, row, starts: r.starts, models: r.models, err: ok ? '' : r._err }).slice(0, 3000)];
-  });
 
   // ---- 6. Protected steps go to an approver in beta mode ----
   const protEvents = [
@@ -234,22 +150,6 @@ console.log(JSON.stringify({ steps: s.protectedSteps }));`);
   });
 
   // ---- 7. models status ----
-  await guard('2.77.0 (n, Priority 8): `npm run models -- status` lists the pools (use against the limits), agy\'s quota source, success rates, and what routing would pick for small/normal/hard now and why; --json carries the same; routing is on by itself once agy is enrolled (.studio/agy-settings.json), off without it; STUDIO_AGY_QUOTA_CMD output marks a pool near its limit (fails on 2.76.0: no models command)', async () => {
-    const { S, env } = studio('status');
-    const pkg = JSON.parse(fs.readFileSync(path.join(S, 'package.json'), 'utf8')).scripts?.models;
-    const off = json(node(S, env, ['harness/model-pools.mjs', 'status', '--json']));
-    fs.writeFileSync(path.join(S, '.studio', 'agy-settings.json'), '{"permissions":{"allow":[]}}\n');
-    const text = node(S, env, ['harness/model-pools.mjs', 'status']);
-    const on = json(node(S, env, ['harness/model-pools.mjs', 'status', '--json']));
-    const qscript = path.join(tmpRoot, `quota-277n-${process.pid}.mjs`);
-    fs.writeFileSync(qscript, "console.log(JSON.stringify({ models: [{ model: 'gemini-3.8-flash-high', used: 95, limit: 100 }, { model: 'gemini-4-argon-high', remainingPct: 80 }] }));\n");
-    const q = json(node(S, { ...env, STUDIO_AGY_QUOTA_CMD: `${process.execPath.replace(/\\/g, '/')} ${fwd(qscript)}` }, ['harness/model-pools.mjs', 'status', '--json']));
-    // owner-approved 22 Dec 2026: harness-wide default moved to Claude 5.6
-    const ok = pkg === 'node harness/model-pools.mjs' && off?.on === false && on?.on === true && /agy is enrolled/.test(on.why) && on.preview?.small?.model === 'gemini-3.8-flash-high' && on.preview?.hard?.model === 'claude-opus-5-6'
-      && /What routing would pick now/.test(text.stdout) && /gemini-flash: gemini-3\.8-flash-high on agy/.test(text.stdout) && /agy's own quota/.test(text.stdout)
-      && q?.state?.['gemini-flash']?.near === true && q?.state?.['gemini-argon']?.quotaPct === 20 && q?.preview?.small?.model === 'gemini-4-argon-high';
-    return [ok, JSON.stringify({ pkg, off: off && { on: off.on, why: off.why }, on: on && { on: on.on, why: on.why, preview: on.preview && Object.fromEntries(Object.entries(on.preview).map(([k, v]) => [k, v.model])) }, q: q && { flash: q.state?.['gemini-flash'], argon: q.state?.['gemini-argon']?.quotaPct, small: q.preview?.small?.model, quota: q.quota } }).slice(0, 2500) + `\n${out(text).slice(0, 600)}`];
-  });
 
   for (const S of made) { try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 }); } catch {} }
 }

@@ -1,19 +1,16 @@
 #!/usr/bin/env node
 /**
- * harness/model-pools.mjs — model pools and quota-aware routing that prefers Gemini (the bigger usage pool).
+ * harness/model-pools.mjs — model pools and quota-aware routing.
  * The Line Producer (harness/line-producer.mjs) routes each builder task to a pool: small or mechanical (size 1-2,
- * chore/docs/test) -> Gemini Flash; normal (size 3 or none) -> Gemini Argon; hard (size 4-5) and chain-breakers -> Claude
- * (Opus, then Sonnet); after a Gemini failure -> Claude. A pool near its limit, marked out (usage-limit line) or dropped for
+ * chore/docs/test) and normal (size 3 or none) -> Sonnet; hard (size 4-5), chain-breakers and a red round -> Opus. A pool near its limit, marked out (usage-limit line) or dropped for
  * a size class (it doesn't land there) is skipped. A started task keeps its model.
  * Data: studio/models.json (optional; `npm run models -- init` writes the defaults) over DEFAULT_MODELS: pools.<name>
  * { tool, model, match, sessions5h, sessionsDay, tokens5h?, tokensDay?, off? } (limits are GUESSES), routes.small|normal|hard,
  * escalate.small|normal|hard|twice, nearPct (85), success { last: 6, floor: 0.34, minSamples: 3 }, protectedHours (24).
- * agy's quota is read only when STUDIO_AGY_QUOTA_CMD names a command, cached STUDIO_AGY_QUOTA_SEC (600). On when
- * STUDIO_MODEL_ROUTING=on, or (auto) when studio/models.json exists or agy is enrolled. npm run models -- status | init [--force]
+ * On when STUDIO_MODEL_ROUTING=on, or (auto) when studio/models.json exists. npm run models -- status | init [--force]
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
 import { OWNER_STEP_PROTECTED } from './owner-only.mjs';
@@ -29,23 +26,20 @@ export { sizeClass };
 export const MODELS_REL = 'studio/models.json';
 export const ROUTING_DIR = () => path.join(STUDIO_STATE_DIR, 'routing');
 export const OUTCOMES_FILE = () => path.join(ROUTING_DIR(), 'outcomes.json');
-export const AGY_QUOTA_FILE = () => path.join(ROUTING_DIR(), 'agy-quota.json');
 export const SIZE_CLASSES = ['small', 'normal', 'hard'];
 const H = 3600000;
 
-/** The defaults. Every limit is a GUESS: no provider publishes these pools for agy or a Claude plan. */
+/** The defaults. Every limit is a GUESS: no provider publishes these pools for a Claude plan. */
 export const DEFAULT_MODELS = {
   note: 'Model pools for the Line Producer (harness/model-pools.mjs). The limits are GUESSES, not published figures: set your own from what your plans allow. Sessions are counted per pool from the studio\'s own events.',
   pools: {
-    'gemini-flash': { tool: 'agy', model: 'gemini-3.8-flash-high', match: '^gemini-[0-9.]+-flash', sessions5h: 60, sessionsDay: 300, note: 'the big pool, less capable: small and mechanical tasks' },
-    'gemini-argon': { tool: 'agy', model: 'gemini-4-argon-high', match: '^gemini-[0-9.]+-argon', sessions5h: 20, sessionsDay: 100, note: 'a solid model: normal features' },
-    'claude-sonnet': { tool: 'claude', model: 'claude-sonnet-5-6', match: 'sonnet', sessions5h: 15, sessionsDay: 60, note: 'escalation after a Gemini failure' },
+    'claude-sonnet': { tool: 'claude', model: 'claude-sonnet-5-6', match: 'sonnet', sessions5h: 15, sessionsDay: 60, note: 'small and normal work' },
     'claude-opus': { tool: 'claude', model: 'claude-opus-5-6', match: 'opus', sessions5h: 8, sessionsDay: 30, note: 'hard work and chain-breakers' },
   },
   routes: {
-    small: ['gemini-flash', 'gemini-argon', 'claude-sonnet', 'claude-opus'],
-    normal: ['gemini-argon', 'claude-sonnet', 'claude-opus'],
-    hard: ['claude-opus', 'claude-sonnet', 'gemini-argon'],
+    small: ['claude-sonnet', 'claude-opus'],
+    normal: ['claude-sonnet', 'claude-opus'],
+    hard: ['claude-opus', 'claude-sonnet'],
   },
   escalate: {
     small: ['claude-sonnet', 'claude-opus'],
@@ -85,14 +79,13 @@ export function readModels({ root = REPO_ROOT } = {}) {
   return { ...d, tiers, file: own ? MODELS_REL : null, errors: [...new Set(errors)] };
 }
 
-/** { on, why }: STUDIO_MODEL_ROUTING on|off|auto (auto: on with studio/models.json or agy enrolled). */
+/** { on, why }: STUDIO_MODEL_ROUTING on|off|auto (auto: on with studio/models.json). */
 export function modelRoutingOn({ env = process.env, root = REPO_ROOT } = {}) {
   const v = String(env.STUDIO_MODEL_ROUTING ?? '').trim().toLowerCase();
   if (isOff(v)) return { on: false, why: 'STUDIO_MODEL_ROUTING=off: the 2.76 tier routing' };
   if (/^(on|1|true|yes)$/.test(v)) return { on: true, why: 'STUDIO_MODEL_ROUTING=on' };
   if (fs.existsSync(path.join(root, MODELS_REL))) return { on: true, why: `${MODELS_REL} is there` };
-  if (fs.existsSync(path.join(root, '.studio', 'agy-settings.json'))) return { on: true, why: 'agy is enrolled (.studio/agy-settings.json): Gemini first' };
-  return { on: false, why: `no ${MODELS_REL} and agy isn't enrolled (npm run agent -- allow agy): the 2.76 tier routing (STUDIO_MODEL_ROUTING=on turns pools on)` };
+  return { on: false, why: `no ${MODELS_REL} (npm run models -- init writes it): the 2.76 tier routing (STUDIO_MODEL_ROUTING=on turns pools on)` };
 }
 
 /** The pool a session's model counts against (exact model first, then each pool's match), or null. */
@@ -103,7 +96,6 @@ export function poolOf(model, cfg) {
   for (const [k, p] of Object.entries(cfg.pools || {})) { try { if (p.match && new RegExp(p.match, 'i').test(m)) return k; } catch {} }
   return null;
 }
-export const isGeminiPool = (name, cfg) => cfg.pools?.[name]?.tool === 'agy' || /^gemini/i.test(String(cfg.pools?.[name]?.model || ''));
 
 /** Observed use per pool: { sessions5h, sessionsDay, tokens5h, tokensDay, estimated } from the events. */
 export function poolUse(cfg, events, now = Date.now()) {
@@ -125,64 +117,11 @@ export function poolUse(cfg, events, now = Date.now()) {
   return out;
 }
 
-/** Per-model used % from a quota command's output (JSON or text). { '<model>': pct }. */
-export function parseQuotaOutput(text) {
-  const out = {};
-  const s = String(text || '').trim();
-  const put = (m, used, limit, remaining, pct) => {
-    const name = String(m || '').trim().replace(/^models\//, '');
-    if (!name) return;
-    let p = Number.isFinite(Number(pct)) && pct !== null && pct !== undefined && pct !== '' ? Number(pct) : null;
-    if (p === null && Number(limit) > 0 && Number.isFinite(Number(used))) p = (Number(used) / Number(limit)) * 100;
-    if (p === null && Number(limit) > 0 && Number.isFinite(Number(remaining))) p = 100 - (Number(remaining) / Number(limit)) * 100;
-    if (p !== null && Number.isFinite(p)) out[name] = Math.max(0, Math.min(100, Math.round(p * 10) / 10));
-  };
-  if (/^[[{]/.test(s)) {
-    try {
-      const j = JSON.parse(s);
-      const rows = Array.isArray(j) ? j : Array.isArray(j.models) ? j.models : Object.entries(j.models || j).map(([k, v]) => (v && typeof v === 'object' ? { model: k, ...v } : null)).filter(Boolean);
-      for (const r of rows) put(r.model || r.name || r.id, r.used ?? r.usage, r.limit ?? r.quota ?? r.total, r.remaining, r.usedPct ?? r.percent ?? r.percentUsed ?? (r.remainingPct !== undefined ? 100 - Number(r.remainingPct) : undefined));
-      return out;
-    } catch { /* text below */ }
-  }
-  for (const line of s.split(/\r?\n/)) {
-    const m = line.match(/\b((?:gemini|claude|gpt)[\w.-]*)\b/i);
-    if (!m) continue;
-    const pct = line.match(/(\d+(?:\.\d+)?)\s*%\s*(used|left|remaining)?/i);
-    const frac = line.match(/(\d[\d,]*)\s*\/\s*(\d[\d,]*)/);
-    if (pct) put(m[1], null, null, null, /left|remaining/i.test(pct[2] || '') ? 100 - Number(pct[1]) : Number(pct[1]));
-    else if (frac) put(m[1], Number(frac[1].replace(/,/g, '')), Number(frac[2].replace(/,/g, '')));
-  }
-  return out;
-}
-
 /**
- * agy's own quota, if a command for it is set (STUDIO_AGY_QUOTA_CMD; cached STUDIO_AGY_QUOTA_SEC, 600 s).
- * { source: 'command'|'cache'|'none', models: { model: usedPct }, at, why }. Never throws. deps.run(argv) for tests.
- */
-export function readAgyQuota({ env = process.env, now = Date.now(), deps = {} } = {}) {
-  const cmd = String(env.STUDIO_AGY_QUOTA_CMD || '').trim();
-  if (!cmd || /^(off|none|0)$/i.test(cmd)) return { source: 'none', models: {}, at: null, why: 'agy shows no quota command the harness knows of (the crew\'s evidence has only `agy models`): configured limits and observed use only (STUDIO_AGY_QUOTA_CMD names one)' };
-  const maxAge = Math.max(0, num(env.STUDIO_AGY_QUOTA_SEC, 600)) * 1000;
-  const cached = readJson(AGY_QUOTA_FILE(), null);
-  if (cached && cached.cmd === cmd && now - Date.parse(cached.at) < maxAge) return { ...cached, source: 'cache' };
-  const argv = cmd.split(/\s+/).filter(Boolean);
-  let r;
-  try {
-    r = deps.run ? deps.run(argv) : null;
-    if (!r) { const { spawnAgentSync } = deps.launch || {}; r = (spawnAgentSync || ((a, o) => spawnSync(a[0], a.slice(1), { ...o, windowsHide: true })))(argv, { encoding: 'utf8', timeout: 20000, windowsHide: true, cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] }); }
-  } catch (e) { r = { status: null, error: e }; }
-  const models = r && r.status === 0 ? parseQuotaOutput(r.stdout) : {};
-  const res = { source: 'command', cmd, at: new Date(now).toISOString(), models, why: r?.status === 0 ? (Object.keys(models).length ? `\`${cmd}\`: ${Object.entries(models).map(([m, p]) => `${m} ${p}%`).join(', ')}` : `\`${cmd}\` printed nothing the harness could read`) : `\`${cmd}\` failed (${r?.error?.message || `exit ${r?.status ?? 'timeout'}`})` };
-  try { fs.mkdirSync(ROUTING_DIR(), { recursive: true }); fs.writeFileSync(AGY_QUOTA_FILE(), `${JSON.stringify(res, null, 2)}\n`); } catch {}
-  return res;
-}
-
-/**
- * Each pool's state now: { tool, model, limits, use, quotaPct, near, out, why }. marks(key) -> until|null for a
+ * Each pool's state now: { tool, model, limits, use, near, out, why }. marks(key) -> until|null for a
  * usage-limit mark (harness/budget.mjs exhaustedUntil; keys tool and tool:model).
  */
-export function poolState(cfg, { use = {}, quota = { models: {} }, marks = () => null, now = Date.now() } = {}) {
+export function poolState(cfg, { use = {}, marks = () => null, now = Date.now() } = {}) {
   const near = num(cfg.nearPct, 85);
   const out = {};
   for (const [k, p] of Object.entries(cfg.pools || {})) {
@@ -192,13 +131,10 @@ export function poolState(cfg, { use = {}, quota = { models: {} }, marks = () =>
     const w = [['sessions5h', 'sessions in 5 h'], ['sessionsDay', 'sessions today'], ['tokens5h', 'tokens in 5 h'], ['tokensDay', 'tokens today']].map(([f, label]) => ({ f, label, used: u[f] || 0, lim: p[f], pct: pct(u[f] || 0, p[f]) })).filter((x) => Number(x.lim) > 0);
     const worst = w.sort((a, b) => b.pct - a.pct)[0] || null;
     if (worst && worst.pct >= near) reasons.push(`${worst.used} of ${worst.lim} ${worst.label} (${Math.round(worst.pct)}% >= ${near}%)`);
-    const qk = Object.keys(quota.models || {}).find((m) => m.toLowerCase() === String(p.model).toLowerCase() || poolOf(m, { pools: { [k]: p } }) === k);
-    const qp = qk ? quota.models[qk] : null;
-    if (qp !== null && qp >= near) reasons.push(`agy's quota says ${qp}% used`);
     const { model, until, why: moved } = markedModel(p, marks);
     if (moved) reasons.push(moved);
     const isOut = Boolean(until) || p.off === true;
-    out[k] = { tool: p.tool, model, limits: { sessions5h: p.sessions5h ?? null, sessionsDay: p.sessionsDay ?? null, tokens5h: p.tokens5h ?? null, tokensDay: p.tokensDay ?? null }, use: u, usedPct: worst ? Math.round(worst.pct) : 0, quotaPct: qp, near: !isOut && reasons.length > (moved ? 1 : 0), out: isOut, why: p.off === true ? 'off in studio/models.json' : until ? `marked out of quota until ${String(until).slice(0, 16)}` : reasons.join('; ') || `${worst ? `${worst.used}/${worst.lim} ${worst.label}` : 'no limits set'}` };
+    out[k] = { tool: p.tool, model, limits: { sessions5h: p.sessions5h ?? null, sessionsDay: p.sessionsDay ?? null, tokens5h: p.tokens5h ?? null, tokensDay: p.tokensDay ?? null }, use: u, usedPct: worst ? Math.round(worst.pct) : 0, near: !isOut && reasons.length > (moved ? 1 : 0), out: isOut, why: p.off === true ? 'off in studio/models.json' : until ? `marked out of quota until ${String(until).slice(0, 16)}` : reasons.join('; ') || `${worst ? `${worst.used}/${worst.lim} ${worst.label}` : 'no limits set'}` };
   }
   void now;
   return out;
@@ -291,19 +227,18 @@ export function pickPool(ctx, { cfg, state = {}, rates = {}, recentProt = {} }) 
   const stickyPool = ctx.startedOn?.model ? poolOf(ctx.startedOn.model, cfg) : null;
   // A task that started on Vertex isn't kept there by this rule: the supervisor picks Vertex per start (share, budget).
   if (ctx.startedOn?.model && ctx.startedOn.tool !== 'vertex' && !failed && !(ctx.protectedHeavy && stickyPool && recentProt[stickyPool]) && !(stickyPool && state[stickyPool]?.out)) return { pool: poolOf(ctx.startedOn.model, cfg), tool: ctx.startedOn.tool || null, model: ctx.startedOn.model, size, why: `it already started on ${ctx.startedOn.model}: it keeps that model until it lands or fails`, skipped: [] };
-  const geminiFailed = failed > 0 && ctx.lastFailedPool && isGeminiPool(ctx.lastFailedPool, cfg);
-  const listName = failed >= 2 || (failed > 0 && !geminiFailed) ? 'twice' : failed > 0 ? size : null;
+  const listName = failed > 0 ? 'twice' : null;
   const listed = (listName ? cfg.escalate?.[listName] : cfg.routes?.[size]) || [];
   // U-1217n: on a first try whose list starts on a Claude pool, the task's tier picks the head (task-tier.mjs) and the
   // rest stays as the fallback. A list that starts on another tool's pool, and every escalation list, stays as listed.
   const tiered = cfg.tiers?.on && !listName && cfg.pools?.[listed[0]]?.tool === 'claude';
   const tp = tiered ? pickTieredModel({ tier: size, attempt: failed + 1, map: cfg.tiers.map }) : null;
   const tierPool = tp?.model ? poolOf(tp.model, cfg) : null;
-  const retry = listName && !geminiFailed ? ladderRetry(cfg, { size, failed }) : null;
+  const retry = listName ? ladderRetry(cfg, { size, failed }) : null;
   const first = tierPool || retry?.pool;
   const chain = first ? [first, ...listed.filter((p) => p !== first)] : listed;
   const tierPick = tierPool ? { tier: size, attempt: failed + 1, model: tp.model, reason: tp.reason, pool: tierPool } : undefined;
-  const head = retry ? retry.why : listName ? (failed >= 2 ? `${failed} red rounds: Claude, strongest first` : geminiFailed ? `a Gemini failure (${ctx.lastFailedPool}): escalated to Claude` : `a red round on ${ctx.lastFailedPool || 'its last model'}: the strongest model`) : `${ctx.chainBreaker ? 'a chain-breaker' : `${size} task`}`;
+  const head = retry ? retry.why : listName ? (failed >= 2 ? `${failed} red rounds: Claude, strongest first` : `a red round on ${ctx.lastFailedPool || 'its last model'}: the strongest model`) : `${ctx.chainBreaker ? 'a chain-breaker' : `${size} task`}`;
   const skipped = [];
   const near = [];
   const dropped = [];
@@ -326,8 +261,8 @@ export function pickPool(ctx, { cfg, state = {}, rates = {}, recentProt = {} }) 
 }
 
 /**
- * Everything routing needs, gathered once: { on, why, cfg, state, rates, recentProt, outcomes, quota, use }. Writes
- * .studio/routing/outcomes.json unless write is false. deps: { events, marks, quota } for tests.
+ * Everything routing needs, gathered once: { on, why, cfg, state, rates, recentProt, outcomes, use }. Writes
+ * .studio/routing/outcomes.json unless write is false. deps: { events, marks } for tests.
  */
 export async function modelContext({ env = process.env, now = Date.now(), root = REPO_ROOT, events = null, sizeOf = null, write = true, deps = {} } = {}) {
   const on = modelRoutingOn({ env, root });
@@ -335,26 +270,22 @@ export async function modelContext({ env = process.env, now = Date.now(), root =
   const evs = events || deps.events || readRecentEvents(20000);
   let marks = deps.marks;
   if (!marks) { try { const b = await import('./budget.mjs'); marks = (k) => b.exhaustedUntil(k, now); } catch { marks = () => null; } }
-  let quota = deps.quota;
-  if (!quota) { let launch = {}; try { launch = await import('./launch.mjs'); } catch {} quota = readAgyQuota({ env, now, deps: { launch } }); }
   const added = new Map();
   for (const e of evs) if (e.type === 'task.added' && e.task) added.set(String(e.task), e.meta || {});
   const sz = sizeOf || ((id) => sizeClass(added.get(String(id)) || {}, ''));
   const outcomes = buildOutcomes(evs, { cfg, prev: readOutcomes(), sizeOf: sz, now });
   if (write) writeOutcomes(outcomes, { now });
   const use = poolUse(cfg, evs, now);
-  const state = poolState(cfg, { use, quota, marks, now });
-  return { on: on.on, why: on.why, cfg, state, rates: successRates(outcomes, cfg), recentProt: recentProtected(outcomes, cfg, now), outcomes, quota, use };
+  const state = poolState(cfg, { use, marks, now });
+  return { on: on.on, why: on.why, cfg, state, rates: successRates(outcomes, cfg), recentProt: recentProtected(outcomes, cfg, now), outcomes, use };
 }
 
-/** What routing would pick now for each size class (and after a Gemini failure). */
+/** What routing would pick now for each size class. */
 export function routingPreview(mc) {
-  const firstGemini = Object.keys(mc.cfg.pools).find((p) => isGeminiPool(p, mc.cfg)) || null;
   return {
     small: pickPool({ size: 'small' }, mc),
     normal: pickPool({ size: 'normal' }, mc),
     hard: pickPool({ size: 'hard' }, mc),
-    afterGeminiFailure: pickPool({ size: 'normal', failed: 1, lastFailedPool: firstGemini }, mc),
   };
 }
 
@@ -363,9 +294,8 @@ export function statusText(mc) {
   L.push('Pools (limits are guesses unless you set them; use from the studio\'s events):');
   for (const [k, s] of Object.entries(mc.state)) {
     const l = s.limits;
-    L.push(`  ${k}: ${s.model} on ${s.tool}; ${s.use.sessions5h}/${l.sessions5h ?? '-'} sessions in 5 h, ${s.use.sessionsDay}/${l.sessionsDay ?? '-'} today; ${s.use.tokensDay.toLocaleString()} tokens today${s.use.estimated ? ' (agy\'s estimated: usage not reported)' : ''}${s.quotaPct !== null ? `; agy quota ${s.quotaPct}%` : ''}; ${s.out ? `OUT: ${s.why}` : s.near ? `NEAR: ${s.why}` : 'ok'}.`);
+    L.push(`  ${k}: ${s.model} on ${s.tool}; ${s.use.sessions5h}/${l.sessions5h ?? '-'} sessions in 5 h, ${s.use.sessionsDay}/${l.sessionsDay ?? '-'} today; ${s.use.tokensDay.toLocaleString()} tokens today${s.use.estimated ? ' (estimated: usage not reported)' : ''}; ${s.out ? `OUT: ${s.why}` : s.near ? `NEAR: ${s.why}` : 'ok'}.`);
   }
-  L.push(`agy's own quota: ${mc.quota.why}.`);
   L.push(`Success (last ${mc.cfg.success.last} decided sessions per size; dropped under ${Math.round(mc.cfg.success.floor * 100)}% with ${mc.cfg.success.minSamples}+):`);
   for (const [p, bySize] of Object.entries(mc.rates)) L.push(`  ${p}: ${SIZE_CLASSES.map((s) => { const r = bySize[s]; return `${s} ${r.n ? `${r.landed}/${r.n}${r.dropped ? ' DROPPED' : ''}` : '-'}`; }).join(', ')}`);
   const prot = Object.entries(mc.recentProt);

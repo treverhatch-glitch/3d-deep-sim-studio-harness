@@ -20,7 +20,7 @@ import { STUDIO_STATE_DIR } from './event.mjs';
 import { canonicalBytes } from './hash.mjs';
 
 export const TOOLS_REL = 'studio/tools.json';
-export const BUILTIN_TOOLS = Object.freeze(['claude', 'codex', 'agy', 'cursor', 'grok', 'aider', 'nim', 'vertex', 'custom', 'gemini', 'outside']);
+export const BUILTIN_TOOLS = Object.freeze(['claude', 'codex', 'cursor', 'grok', 'vertex', 'custom', 'gemini', 'outside']);
 const OWNER_PUB_REL = 'studio/keys/owner-ed25519.pub.pem';
 const KEY_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const KEY_NEVER = /^(STUDIO_|HUB_|AGENT_|NODE_|npm_|PLAYWRIGHT_|PATH$|HOME$)/;
@@ -123,7 +123,7 @@ if (isMain(import.meta.url)) {
   if (argv.includes('--json')) { console.log(JSON.stringify(r, null, 2)); process.exit(0); }
   const vx = await import('./vertex.mjs');
   const c = vx.vertexConfigured();
-  console.log(`Built-in: claude, codex, agy, cursor, grok, aider, nim, vertex (${c.ok ? `configured; proxy ${vx.proxyBase()}` : c.why}).`);
+  console.log(`Built-in: claude, codex, cursor, grok; vertex for reviews and pictures (${c.ok ? `configured; proxy ${vx.proxyBase()}` : c.why}).`);
   console.log(`${TOOLS_REL}: ${r.trusted ? `counts (${r.by})` : `doesn't count: ${r.why}`}.${r.note ? ` Note: ${r.note}.` : ''}`);
   for (const t of Object.values(r.tools)) console.log(`  ${t.name}: ${t.provider}; roles ${t.roles.join(', ')}; keys ${t.keyEnv.join(', ') || 'none'}; models ${t.models.join(', ') || '(the role\'s)'}${t.proxy ? `; through the ${t.proxy} proxy` : ''}`);
   if (!r.trusted && r.listed?.length) console.log(`  listed but not launched: ${r.listed.join(', ')}`);

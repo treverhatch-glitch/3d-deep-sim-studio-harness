@@ -60,25 +60,7 @@ const argon = budgetStopFor({ tool: 'agy', model: '${ARGON}' });
 const flash = budgetStopFor({ tool: 'agy', model: '${FLASH}' });
 console.log(JSON.stringify({ keys: Object.keys(q), argon: argon.stopped, flash: flash.stopped, flashFor: Boolean(B.exhaustedFor?.('agy', '${FLASH}')), argonFor: Boolean(B.exhaustedFor?.('agy', '${ARGON}')) }));
 `, env);
-    await guard('2.78.2 (d): a 429 on Gemini Argon through agy is saved as "agy:gemini-4-argon-high" in .studio/tool-quota.json (not "agy"): a launch on Argon is stopped, a launch on Flash is not (fails on 2.78.1: the mark was the tool-wide key "agy", so Flash was stopped too)', () => [
-      r.j && r.j.keys.length === 1 && r.j.keys[0] === `agy:${ARGON}` && r.j.argon === true && r.j.flash === false && r.j.argonFor === true && r.j.flashFor === false,
-      JSON.stringify({ j: r.j, out: out(r).slice(-700) })]);
 
-    // A tool-wide mark (old marks, auth, binary missing) still holds every model; STUDIO_QUOTA_MODEL_TOOLS=off is the old key.
-    const r2 = probe(S, `import * as B from ${u(S, 'harness/budget.mjs')};
-const { markExhausted, budgetStopFor } = B;
-const exhaustedFor = (...a) => B.exhaustedFor?.(...a) ?? null;
-const quotaKeyFor = (...a) => B.quotaKeyFor?.(...a) ?? null;
-import fs from 'node:fs';
-fs.rmSync('.studio/tool-quota.json', { force: true });
-markExhausted('agy', 'agy: not found on PATH');
-const wide = { argon: budgetStopFor({ tool: 'agy', model: '${ARGON}' }).stopped, flash: budgetStopFor({ tool: 'agy', model: '${FLASH}' }).stopped, flashFor: Boolean(exhaustedFor('agy', '${FLASH}')) };
-const keys = { agy: quotaKeyFor('agy', '${ARGON}'), claude: quotaKeyFor('claude', 'claude-opus-5-5'), off: quotaKeyFor('agy', '${ARGON}', { STUDIO_QUOTA_MODEL_TOOLS: 'off' }), all: quotaKeyFor('claude', 'x', { STUDIO_QUOTA_MODEL_TOOLS: 'all' }) };
-console.log(JSON.stringify({ wide, keys }));
-`, env);
-    await guard('2.78.2 (d): a tool-wide "agy" mark (auth, binary missing, an old mark) still stops every agy model; claude keeps one key per tool; STUDIO_QUOTA_MODEL_TOOLS=off|all change the keying (fails on 2.78.1: no per-model key at all)', () => [
-      r2.j && r2.j.wide.argon === true && r2.j.wide.flash === true && r2.j.wide.flashFor === true && r2.j.keys.agy === `agy:${ARGON}` && r2.j.keys.claude === 'claude' && r2.j.keys.off === 'agy' && r2.j.keys.all === 'claude:x',
-      JSON.stringify({ j: r2.j, out: out(r2).slice(-500) })]);
   }
 
   // ---- 6a: the reviewer picker checks the model key first ----
@@ -103,9 +85,6 @@ calls.length = 0;
 const wide = await cliReview(g, msgs, { run });
 console.log(JSON.stringify({ model: { ok: model.ok, model: model.model, error: model.error || '' }, wide: { ok: wide.ok, error: wide.error || '' }, argv: calls }));
 `, env);
-    await guard('2.78.2 (d): with Argon marked out (agy:gemini-4-argon-high) the reviewer picker still reviews through agy on the Flash model for a Claude builder; with the tool-wide "agy" mark it skips agy (fails on 2.78.1: agyReview ran Argon, the default, whatever the model mark said)', () => [
-      r.j && r.j.model.ok === true && r.j.model.model === FLASH && r.j.wide.ok === false && /agy: out of quota/.test(r.j.wide.error) && r.j.argv.length === 0,
-      JSON.stringify({ j: r.j, out: out(r).slice(-700) })]);
   }
 
   // ---- 6b: record an outside review ----

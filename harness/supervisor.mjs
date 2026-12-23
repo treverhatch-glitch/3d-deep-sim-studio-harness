@@ -18,7 +18,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { poolPlan, builderOrder, builderKind, orderedRole, apiTool } from './api-pool.mjs';
+import { poolPlan, builderOrder, builderKind, orderedRole } from './api-pool.mjs';
 const poolPlanNow = (usage, live) => poolPlan({ usage, live });
 import { readJson, writeJson } from './fsafe.mjs';
 import { selfIdentity, pidAlive, pidExists, readStarts, sameProcess } from './proc-identity.mjs';
@@ -457,16 +457,6 @@ export async function supervise(opts, state, now = Date.now()) {
   const st = budgetStatus(now);
     // Spend budgets (harness/spend-budget.mjs): 75% pages the orchestrator, 100% cuts new sessions on that tool or key.
   if (!opts.watcher && !opts.dryRun) { try { (await import('./spend-budget.mjs')).spendPass({ now }); } catch { /* measuring, never a crash */ } }
-    // Vertex (harness/vertex.mjs) can take builders: configured in .env, aider found, not cut by a spend budget. It goes before the
-    // paid API pool when the plan's budget is high, and takes STUDIO_VERTEX_SHARE otherwise.
-  let vertexReady = { ok: false, why: '' };
-  try {
-    // Not agent.mjs's preflight: the launcher runs this pass itself (the watcher's deps), and can't import itself again.
-    const r0 = (await import('./vertex.mjs')).vertexReady();
-    const pre = r0.ok ? '' : r0.why;
-    const cut = pre ? '' : (await import('./spend-budget.mjs')).cutFor(['vertex', 'VERTEX_API_KEY']);
-    vertexReady = pre ? { ok: false, why: pre } : cut ? { ok: false, why: cut, cut } : { ok: true, why: '' };
-  } catch { vertexReady = { ok: false, why: '' }; }
   let poolUsage = null; // set when the plan's budget is high
     // STUDIO_API_POOL builders (harness/api-pool.mjs) start while the plan's budget is high: where this pass would start nothing
     // (the wind-down above, every tool over its target below) the pool's builders go through.
@@ -477,7 +467,7 @@ export async function supervise(opts, state, now = Date.now()) {
     const { winddownPass } = await import('./winddown.mjs');
     const { readHolds } = await import('./task-hold.mjs');
     const wd = winddownPass({ now, rows: st, dryRun: opts.dryRun, lists: () => ({ live: sessions().filter((s) => s.running).map((s) => ({ agent: s.agent, role: s.role, task: s.task })), queued: (parseNextQueue().backlog || []).map((t) => ({ id: t.id, role: t.role, title: t.title })), held: Object.entries(readHolds()).filter(([, h]) => h?.held).map(([id, h]) => ({ id, why: h.held.why || 'held' })) }) });
-    if (wd.active) { poolUsage = { winddown: true, why: wd.why }; if (wd.state?.manual || (!apiPoolOn(poolUsage) && !vertexReady.ok)) return { started: [], why: [wd.why], winddown: true }; } // a manual one starts nothing, paid builders included
+    if (wd.active) { poolUsage = { winddown: true, why: wd.why }; if (wd.state?.manual || (!apiPoolOn(poolUsage))) return { started: [], why: [wd.why], winddown: true }; } // a manual one starts nothing, paid builders included
   } catch { /* the wind-down is a guard, never a crash */ }
   const { weightedTokens } = await import('./budget.mjs');
   const spentHere = Math.round(readRecentEvents(50000).filter((e) => e.type === 'agent.session.end' && Date.parse(e.ts) >= state.startedAt).reduce((n, e) => n + weightedTokens(e), 0));
@@ -487,7 +477,7 @@ export async function supervise(opts, state, now = Date.now()) {
   if (opts.budget?.share && known.length && known.every((t) => t.pct >= opts.budget.share)) return { stop: true, started: [], why: [`the plan reached ${Math.round(opts.budget.share * 100)}% of the week`] };
   const over = known.length && known.every((t) => t.verdict === 'over');
   const under = known.some((t) => t.verdict === 'under');
-  if (over) { poolUsage ||= { over: true, why: 'every tool is over its target for this point in the week' }; if (!apiPoolOn(poolUsage) && !vertexReady.ok) return { started: [], why: ['every tool is over its target for this point in the week: slowing down'] }; }
+  if (over) { poolUsage ||= { over: true, why: 'every tool is over its target for this point in the week' }; if (!apiPoolOn(poolUsage)) return { started: [], why: ['every tool is over its target for this point in the week: slowing down'] }; }
   const mode = effectiveMode();
   const extra = opts.budget && under ? 2 : 0;
   const live = sessions().filter((s) => s.running);
@@ -519,9 +509,7 @@ export async function supervise(opts, state, now = Date.now()) {
   // An owner-set builder order (STUDIO_BUILDER_ORDER; unset: the choice below).
   const bOrder = builderOrder();
   const poolFree = bOrder?.includes('api') ? poolMode?.free || poolPlan({ usage: { over: true }, live }).free : [];
-  const vxFirst = Boolean(bOrder?.includes('vertex') && !(bOrder.indexOf('plan') >= 0 && bOrder.indexOf('plan') < bOrder.indexOf('vertex')));
-  // Vertex goes before the pool, so with Vertex ready the pool's size doesn't cap the builders that may start.
-  if (poolMode) { if (!vertexReady.ok) room = Math.min(room, poolMode.free.length); why.push(`${poolUsage.why}: ${vertexReady.ok ? 'Vertex first, then ' : ''}${poolMode.why}`); }
+  if (poolMode) { room = Math.min(room, poolMode.free.length); why.push(`${poolUsage.why}: ${poolMode.why}`); }
   if (ramRoom <= 0 || (room <= 0 && !parseNextQueue().backlog.some((t) => isPlanningRole(t.role)))) return { started: [], why: [ramCap.cap < configured ? `${live.length} agent${live.length === 1 ? '' : 's'} running; no more start: ${ramCap.why}` : `${live.length} agents running, the cap (${mode.label}${extra ? ' + 2 for the budget' : ''})`] };
   if (ramCap.cap < configured) why.push(`at most ${ramCap.cap} session${ramCap.cap === 1 ? '' : 's'} now: ${ramCap.why}`);
   const q = parseNextQueue();
@@ -710,36 +698,19 @@ export async function supervise(opts, state, now = Date.now()) {
       why.push(`${g.role}: its command is out of quota until ${customOut} (npm run budget)`);
       continue;
     }
-    // The route and whether this builder starts on Vertex (harness/vertex.mjs vertexPick): instead of a Claude session, before the paid
-    // API pool when the plan's budget is high (or every tool is out), else within its share.
     // 3.00 (P): a task whose first sessions all ended without claiming it, on one road, starts on another free road once.
     const rr = g.role === 'builder' && !custom ? nwr.retryRoad(g.tasks[0]?.id, evs) : null;
-    let forceVx = false;
     let switched = false;
     if (rr && rr.tool === String(tool).split(':')[0]) {
-      const alt = nwr.freeRoads(rr, { task: g.tasks[0]?.id });
-      const other = alt.find((t) => t !== 'vertex');
-      if (other) { tool = other; switched = true; } else if (alt.includes('vertex')) forceVx = true;
+      const [other] = nwr.freeRoads(rr);
+      if (other) { tool = other; switched = true; }
     }
     const lr = line ? line.routeFor(g, { tool, preferred, custom, live, outUntil: (await import('./budget.mjs')).exhaustedUntil }) : {};
     if (rr && lr.tool === rr.tool) { lr.tool = null; lr.model = null; }
-    else if (switched || forceVx) lr.model = null;
-    const vxOk = vertexReady.ok && !exhaustedUntil('vertex', now) && rr?.tool !== 'vertex';
-    let vx = null;
-    // A route that keeps a task on Vertex goes through the same check as a new pick (share, budget cut, earlier failures); if Vertex
-    // may not take it now, it starts on the plan's tool.
-    if (lr.tool === 'vertex') {
-      const keep = vxOk && g.role === 'builder' && !custom ? (await import('./vertex.mjs')).vertexPick({ role: g.role, taskId: g.tasks[0]?.id, tier: lr.tier || null, live, cap: ramCap.cap, high: Boolean(poolMode) || !tool || vxFirst || forceVx, events: evs, ready: vertexReady }) : { skip: vertexReady.why || 'vertex is not ready' };
-      if (keep.skip) { why.push(`${g.tasks[0]?.id}: not kept on Vertex (${keep.skip})`); lr.tool = null; lr.model = null; }
-    }
-    if (vxOk && g.role === 'builder' && !custom && (forceVx || ['claude', null, undefined].includes(lr.tool || tool))) {
-      const pick = (await import('./vertex.mjs')).vertexPick({ role: g.role, taskId: g.tasks[0]?.id, tier: lr.tier || null, live, cap: ramCap.cap, high: Boolean(poolMode) || !tool || vxFirst || forceVx, events: evs, ready: vertexReady });
-      if (pick.tool) vx = pick; else if (pick.skip && (poolMode || !tool)) why.push(`${g.tasks[0]?.id}: ${pick.skip}`);
-    }
-    const kind = bOrder && orderedRole(g.role) && !custom ? builderKind(bOrder, { api: Boolean(tool) && poolFree.length > 0, vertex: Boolean(vx) || lr.tool === 'vertex', plan: Boolean(tool) && !poolMode }) : null;
-    if (kind !== null && kind !== 'vertex') { vx = null; if (lr.tool === 'vertex') { lr.tool = null; lr.model = null; } }
+    else if (switched) lr.model = null;
+    const kind = bOrder && orderedRole(g.role) && !custom ? builderKind(bOrder, { api: Boolean(tool) && poolFree.length > 0, plan: Boolean(tool) && !poolMode }) : null;
     if (bOrder && orderedRole(g.role) && !custom && !kind) { why.push(`${g.tasks[0]?.id}: no builder in STUDIO_BUILDER_ORDER (${bOrder.join(',')}) can start now`); continue; }
-    if (!custom && !tool && !vx) {
+    if (!custom && !tool) {
       why.push(`${g.role}: every tool is out of quota (npm run budget)`);
       continue;
     }
@@ -759,7 +730,7 @@ export async function supervise(opts, state, now = Date.now()) {
       if (no?.why) { why.push(`${g.tasks[0]?.id}: ${no.why}`); continue; }
       if (no?.gb) { copyGbStarted += no.gb; copiesStarted += 1; }
     }
-    const agent = kind ? (kind === 'api' ? poolFree.shift() : nextAgentName(g.role, opts.prefix || 's')) : !vx && poolMode ? poolMode.free.shift() : nextAgentName(g.role, opts.prefix || 's');
+    const agent = kind ? (kind === 'api' ? poolFree.shift() : nextAgentName(g.role, opts.prefix || 's')) : poolMode ? poolMode.free.shift() : nextAgentName(g.role, opts.prefix || 's');
     if (!agent) break;
     state.names = [...(state.names || []), agent].slice(-200);
     // One builder per task: a launch lock (one atomic file per task) and the live sessions decide who starts it, so two passes at once
@@ -770,7 +741,7 @@ export async function supervise(opts, state, now = Date.now()) {
       continue;
     }
     // The start gate (start-gate.mjs), before the launch lock: a start it denies is skipped here.
-    const gs = launchGate({ role: g.role, vx, kind, lr, tool, agent, now, st, task: g.tasks[0] });
+    const gs = launchGate({ role: g.role, lr, tool, agent, now, st, task: g.tasks[0] });
     if (gs) { why.push(`${taskId}: not started: ${gs.reason}`); if (gs.stop) break; continue; }
     const { claim: claimLaunch } = await import('./lock.mjs');
     const launch = claimLaunch(`launch:${taskId}`, agent, Number(process.env.STUDIO_LAUNCH_LOCK_SEC || 120));
@@ -779,16 +750,15 @@ export async function supervise(opts, state, now = Date.now()) {
       continue;
     }
     // toolDefault: this tool is the supervisor's default, not a decision; a reviewer plan's model picks its own tool.
-    const r = startAgent({ role: g.role, agent, tool: vx ? 'vertex' : kind === 'api' ? apiTool(lr.tool || tool) : lr.tool || tool, toolDefault: !vx && !lr.tool, task: g.tasks[0].id, lane: g.lane, oneTask: true, extra, ...(vx ? { model: vx.model } : lr.model ? { model: lr.model } : {}) }, { detach: true });
-    const moved = rr && (vx ? 'vertex' : String(lr.tool || tool).split(':')[0]) !== rr.tool ? `${vx ? vx.model : lr.model || tool} (${vx ? 'vertex' : lr.tool || tool})` : '';
-    if (r.ok && moved) emitEvent({ type: 'model.routed', agent: 'supervisor', task: taskId, msg: `${nwr.retryWhy(taskId, rr)}: trying ${moved}`.slice(0, 400), meta: { task: taskId, arm: 'no-work-retry', model: vx ? vx.model : lr.model || null, tool: vx ? 'vertex' : lr.tool || tool, avoided: rr } });
-    if (r.ok && vx) emitEvent({ type: 'model.routed', agent: 'supervisor', task: taskId, msg: `${taskId}: starts on ${vx.model} (vertex): ${vx.why}`.slice(0, 400), meta: { task: taskId, arm: 'vertex', tier: vx.size, model: vx.model, tool: 'vertex' } });
-    else if (r.ok && lr.model) { emitEvent({ type: 'model.routed', agent: 'line-producer', task: taskId, msg: `${taskId}: starts on ${lr.model}${lr.tool ? ` (${lr.tool})` : ''} (${lr.tier} ${lr.tool ? 'task' : 'tier'}, the Line Producer): ${lr.why}`.slice(0, 400), meta: { task: taskId, arm: 'line-producer', tier: lr.tier, model: lr.model, ...(lr.tool ? { tool: lr.tool } : {}), failed: lr.failed || 0 } }); (await import('./truth-qw.mjs')).notePoolStart(taskId, lr); }
+    const r = startAgent({ role: g.role, agent, tool: lr.tool || tool, toolDefault: !lr.tool, task: g.tasks[0].id, lane: g.lane, oneTask: true, extra, ...(lr.model ? { model: lr.model } : {}) }, { detach: true });
+    const moved = rr && String(lr.tool || tool).split(':')[0] !== rr.tool ? `${lr.model || tool} (${lr.tool || tool})` : '';
+    if (r.ok && moved) emitEvent({ type: 'model.routed', agent: 'supervisor', task: taskId, msg: `${nwr.retryWhy(taskId, rr)}: trying ${moved}`.slice(0, 400), meta: { task: taskId, arm: 'no-work-retry', model: lr.model || null, tool: lr.tool || tool, avoided: rr } });
+    if (r.ok && lr.model) { emitEvent({ type: 'model.routed', agent: 'line-producer', task: taskId, msg: `${taskId}: starts on ${lr.model}${lr.tool ? ` (${lr.tool})` : ''} (${lr.tier} ${lr.tool ? 'task' : 'tier'}, the Line Producer): ${lr.why}`.slice(0, 400), meta: { task: taskId, arm: 'line-producer', tier: lr.tier, model: lr.model, ...(lr.tool ? { tool: lr.tool } : {}), failed: lr.failed || 0 } }); (await import('./truth-qw.mjs')).notePoolStart(taskId, lr); }
     if (r.ok) {
-      if (kind ? kind === 'api' : poolMode && !vx) emitEvent({ type: 'supervisor.api_pool', agent: 'supervisor', task: taskId, msg: `${agent} starts on ${taskId} billed to its API key: ${poolUsage?.why || `STUDIO_BUILDER_ORDER=${bOrder}`}`, meta: { agent, reason: !poolUsage ? 'builder-order' : poolUsage.over ? 'over-target' : 'winddown' } });
-      started.push(`${agent} on ${g.tasks[0].id}${g.lane ? ` in ${g.lane}` : ''}${vx ? ` (vertex, ${vx.model})` : tool && tool !== preferred ? ` (${tool}: ${preferred} is out of quota)` : ''}`);
+      if (kind ? kind === 'api' : poolMode) emitEvent({ type: 'supervisor.api_pool', agent: 'supervisor', task: taskId, msg: `${agent} starts on ${taskId} billed to its API key: ${poolUsage?.why || `STUDIO_BUILDER_ORDER=${bOrder}`}`, meta: { agent, reason: !poolUsage ? 'builder-order' : poolUsage.over ? 'over-target' : 'winddown' } });
+      started.push(`${agent} on ${g.tasks[0].id}${g.lane ? ` in ${g.lane}` : ''}${tool && tool !== preferred ? ` (${tool}: ${preferred} is out of quota)` : ''}`);
       // Count it at once, so the next group in this pass sees it (a lane taken, or the whole game).
-      live.push({ agent, role: g.role, lane: g.lane || null, task: taskId, running: true, tool: vx ? 'vertex' : lr.tool || tool });
+      live.push({ agent, role: g.role, lane: g.lane || null, task: taskId, running: true, tool: lr.tool || tool });
       if (g.role === 'producer') (await import('./producer-wake.mjs')).producerLaunched(now);
       ramRoom -= 1;
       if (!planning) room -= 1;
@@ -1185,7 +1155,7 @@ if (isMain(import.meta.url)) (async () => {
         }
       }
     }
-    // The studio's Vertex proxy (harness/vertex.mjs) stops with the studio; a vertex session started later starts it again.
+    // The studio's Vertex proxy (harness/vertex.mjs) stops with the studio; the next request starts it again.
     try { const px = await (await import('./vertex.mjs')).stopProxy(); if (px.stopped) console.log(`Stopped the studio's Vertex proxy (pid ${px.pid}).`); } catch { /* nothing to stop */ }
     console.log('Supervisor stopping. Agents that are running finish their task; nothing new starts.');
     process.exit(0);

@@ -84,12 +84,8 @@ setTimeout(() => {}, 60000);
     const busy = await imp('harness/busy.mjs');
     const t0 = Date.now();
     const note = 'porter-agy (agy, gemini-3) stopped: agy could not use its tools: headless mode denied the "read_file", "command" permission(s) for lack of an allow-rule (this session\'s folders: a, b). No uncommitted work.';
-    const plain = 'porter-agy (agy, gemini-3) stopped: exit code 1. No uncommitted work.';
     const mk = (n, msg) => Array.from({ length: n }, (_, i) => ({ id: `e${i}`, type: 'task.paused', task: 'T-9', agent: 'porter-agy', ts: new Date(t0 - (n - i) * 600000).toISOString(), msg: `Handed back porter-agy: ${msg}` }));
     const denied = mk(3, note);
-    await guard('2.93 (e) agy permissions: three hand-backs that end with agy\'s "tools auto-denied" reason are the harness-side kind "tool-permission": none counts toward the park (loopHandBacks 0), the breaker\'s harnessKind is true, the scorecard words name it; three ordinary ones still count 3 (fails before this fix: they were "real")', () => [
-      hb.handBackKind(denied[0], denied) === 'tool-permission' && hb.harnessKind('tool-permission') && busy.loopHandBacks('T-9', denied).length === 0 && busy.loopHandBacks('T-9', mk(3, plain)).length === 3
-        && hb.sessionEndKind({ meta: { toolDenied: note } }) === 'tool-permission' && /tool permission problem 1/.test(hb.harnessKindWords({ 'tool-permission': 1 })), hb.handBackKind(denied[0], denied)]);
   }
 
   // ---- a studio copy and a made-up engine repo: the land command's time-out, and a train's minutes ----

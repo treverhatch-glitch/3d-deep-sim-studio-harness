@@ -4,7 +4,7 @@
  */
 import { startGate, gatedTool } from './start-gate.mjs';
 import { AUTOSTART_OFF } from './mode.mjs';
-import { poolNames, apiTool } from './api-pool.mjs';
+import { poolNames } from './api-pool.mjs';
 import { admissionDecision } from './pipelines/lane-hardware/core.mjs';
 import { agentCap } from './hardware-profile.mjs';
 
@@ -59,10 +59,9 @@ export async function housekeepingPasses(opts, now, why) {
 }
 
 /** The start gate for one launch: null when it may start, else { reason, stop } (stop: auto-start is off, so stop the pass). */
-export function launchGate({ role, vx, kind, lr, tool, agent, now, st, task = null }) {
-  const gateTool = vx ? 'vertex' : kind === 'api' ? apiTool(lr.tool || tool) : lr.tool || tool;
+export function launchGate({ role, lr, tool, agent, now, st, task = null }) {
   const pool = poolNames().names.includes(agent);
-  const gate = startGate({ role, tool: gateTool, caller: 'supervisor', byHand: false, pool, now, rows: st, task });
+  const gate = startGate({ role, tool: lr.tool || tool, caller: 'supervisor', byHand: false, pool, now, rows: st, task });
   return gate.allow ? null : { reason: gate.reasons[0], stop: gate.reasons[0] === AUTOSTART_OFF };
 }
 

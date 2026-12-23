@@ -2,7 +2,7 @@
 /**
  * harness/route.mjs — Zero-Server Plug-and-Play Multi-Model Failover Router: the `freecc:auto` failover engine.
  *  1. Resolves the ordered provider chain for the requested studio role.
- *  2. Expands multi-key environment variables (e.g. NVIDIA_API_KEY, NVIDIA_API_KEY_2).
+ *  2. Expands multi-key environment variables (e.g. GROQ_API_KEY, GROQ_API_KEY_2).
  *  3. Skips any channel currently cooling down in `.studio/cooldowns.json`.
  *  4. Calls the provider (OpenAI-compatible `/chat/completions`, Anthropic `/v1/messages`, or local Ollama).
  *  5. On HTTP 429, 5xx, quota exhaustion, or network error: places that channel in a 30s+ cooldown, logs a `route.failover`
@@ -200,7 +200,7 @@ async function callChannel(channel, { messages, temperature = 0.2, maxTokens = 2
       };
     }
 
-    // OpenAI-compatible protocol (Vertex/Gemini OpenAI endpoint, NVIDIA NIM, Groq, OpenRouter, xAI Grok, OpenAI, Ollama)
+    // OpenAI-compatible protocol (Vertex/Gemini OpenAI endpoint, Groq, OpenRouter, xAI Grok, OpenAI, Ollama)
     const headers = {
       'Content-Type': 'application/json',
       ...(provider.extraHeaders || {}),

@@ -1300,7 +1300,7 @@ if (inShard()) {
   report('on Windows the browser checks also try Chrome and Edge', /Playwright's Chromium.*Chrome \(channel\).*Edge \(channel\)/.test(run(dir, 'node chr.mjs', env).stdout), run(dir, 'node chr.mjs', env).stdout);
   // Reviews without router keys go to an agent CLI from another family.
   fs.writeFileSync(path.join(dir, 'rv.mjs'), "import { reviewerTools } from './harness/review.mjs';\nconsole.log(reviewerTools('claude-opus-5-5', {}).map((t) => t.tool).join(','), reviewerTools('gpt-6', { STUDIO_REVIEWER_TOOL: 'codex' }).map((t) => t.tool).join(','));\n");
-  report('with no router keys, a review goes to another family\'s agent CLI, never the builder\'s', run(dir, 'node rv.mjs', env).stdout.trim() === 'codex,agy agy,claude', run(dir, 'node rv.mjs', env).stdout);
+  report('with no router keys, a review goes to another family\'s agent CLI, never the builder\'s', run(dir, 'node rv.mjs', env).stdout.trim() === 'codex claude', run(dir, 'node rv.mjs', env).stdout);
   // A renderer folder without a browser contract fails the browser check instead of skipping.
   fs.mkdirSync(path.join(dir, 'cartridges/tin-moon'), { recursive: true });
   fs.copyFileSync(path.join(dir, 'cartridges/example-sim/index.mjs'), path.join(dir, 'cartridges/tin-moon/index.mjs'));
@@ -1389,11 +1389,11 @@ if (inShard()) {
   const t1 = id('node harness/task.mjs add "Check the lobby" --role builder');
   run(dir, `node harness/agent.mjs start --attach --role builder --agent ag-1 --task ${t1}`, { ...env, STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} agyquota' });
   const q1 = quota();
-  report('agy\'s 429 inside another tool\'s session marks agy, not the session\'s tool (test #2: claude was marked out)', q1.agy && !q1.claude && !q1.custom && Date.parse(q1.agy.until) - Date.now() > 70 * 3600000, JSON.stringify(q1));
+  report('Gemini\'s 429 inside another tool\'s session marks gemini, not the session\'s tool (test #2: claude was marked out)', q1.gemini && !q1.claude && !q1.custom && Date.parse(q1.gemini.until) - Date.now() > 70 * 3600000, JSON.stringify(q1));
   const pr = node('pr.mjs', "import { parseReset } from './harness/budget.mjs';\nconst n = Date.parse('2026-10-21T10:00:00Z');\nconst h = (t) => { const r = parseReset(t, n); return r ? (r - n) / 3600000 : null; };\nconsole.log(JSON.stringify([h('Resets in 80h54m54s.'), h('resets in 3 days'), h('try again in 45 minutes'), h('usage limit reached')]));\n");
   report('"Resets in 80h54m" reads as about 81 hours, "3 days" as 72, and no reset as unknown', pr.stdout.trim() === JSON.stringify([80 + 54 / 60 + 54 / 3600, 72, 0.75, null]), pr.stdout);
   const bud = run(dir, 'node harness/budget.mjs', env).stdout;
-  report('npm run budget quotes the provider\'s own line and how to check it', /The provider said: ".*Resets in 80h54m/.test(bud) && /npm run budget -- probe agy/.test(bud), bud);
+  report('npm run budget quotes the provider\'s own line and how to check it', /The provider said: ".*Resets in 80h54m/.test(bud) && /npm run budget -- probe gemini/.test(bud), bud);
   // A mark from an older harness, or quoting another tool's error, is cleared at preflight.
   fs.writeFileSync(quotaFile, JSON.stringify({ claude: { until: new Date(Date.now() + 3600000).toISOString(), why: 'AGY_ERROR: {"short_error":"RESOURCE_EXHAUSTED (code 429)"}' } }));
   const pf0 = run(dir, 'node scripts/preflight.mjs --quick', env);
@@ -2211,9 +2211,9 @@ const ev = fs.readFileSync('.studio/events.jsonl', 'utf8').split('\\n').filter(B
 m.recordCheck('hb-1', 'continue', { by: 'producer-1' });
 console.log(JSON.stringify({ a: a.state, c: c.state, due: ev.filter((e) => e.type === 'agent.refresh.due').length, exc: ev.filter((e) => e.type === 'agent.refresh.exception').length, cards: ev.filter((e) => e.type === 'agent.ask' && /Check hb-1/.test(e.msg)).map((e) => e.msg), board: m.refreshBoard() }));`);
   report('the heartbeat marks a session past 40 turns as due once, and a flagged one gets one check card naming the model', hb.a === 'due' && hb.c === 'exception' && hb.due === 1 && hb.exc === 1 && hb.cards?.length === 1 && /claude-opus-5-5/.test(hb.cards[0]) && hb.board?.[0]?.checks?.length === 1 && hb.board[0].checks[0].decision === 'continue', JSON.stringify(hb).slice(0, 1500));
-  const argv = probe(`import { toolCommand } from ${u('harness/agent.mjs')};
+  const argv = probe(`import { toolCommand } from ${u('harness/tool-adapters.mjs')};
 console.log(JSON.stringify(toolCommand('claude', { model: 'claude-sonnet-5-5', prompt: 'x' }).argv));`);
-  const argvOff = probe(`import { toolCommand } from ${u('harness/agent.mjs')};
+  const argvOff = probe(`import { toolCommand } from ${u('harness/tool-adapters.mjs')};
 console.log(JSON.stringify(toolCommand('claude', { model: 'claude-sonnet-5-5', prompt: 'x' }).argv));`, { STUDIO_SESSION_CEILING_TURNS: '0' });
   report('Claude Code sessions get --max-turns at the ceiling (80), and 0 turns it off', Array.isArray(argv) && argv.join(' ').includes('--max-turns 80') && Array.isArray(argvOff) && !argvOff.includes('--max-turns'), JSON.stringify({ argv, argvOff }));
   const rule = probe(`import { refreshRule } from ${u('harness/agent.mjs')};
@@ -2553,7 +2553,7 @@ console.log(JSON.stringify({ a, b, c, d }));`);
   report('#13: a finished task moves to studio/DONE.md; NEXT.md keeps only open work; an older NEXT.md\'s DONE section still counts', /\[x\] \*\*T-000\*\*/.test(next0) && dn.status === 0 && !/- \[x\]/.test(nx) && /studio\/DONE\.md/.test(nx) && /\[x\] \*\*T-001\*\*/.test(dm) && /\[x\] \*\*T-000\*\*/.test(dm) && list.done?.some((t) => t.id === 'T-001') && list.done?.some((t) => t.id === 'T-000'), `${dn.stderr}\n${nx}\n${dm}`);
   // #15: every kickoff prints exactly what the agent may run, the same list the launcher allows.
   const ka = probe(`import { kickoff } from ${u('harness/kickoff.mjs')};
-import { toolCommand } from ${u('harness/agent.mjs')};
+import { toolCommand } from ${u('harness/tool-adapters.mjs')};
 import { ALLOWED, allowedTools } from ${u('harness/allowlist.mjs')};
 const k = ['builder', 'producer', 'director'].map((role) => kickoff({ role, agent: role + '-1', model: 'm' }));
 const c = toolCommand('claude', { model: 'm', prompt: 'x' });
@@ -3197,15 +3197,6 @@ if (inShard('selftest-259h')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// P-067 (crew P-037): an owner-approved step writes agy's headless allow-rules from the harness allowlist, and the
-// launcher says when they're missing (qa/selftest-259i.mjs).
-if (inShard('selftest-259i')) {
-  const dir = copyRepo();
-  const { selftest259I } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-259i.mjs')).href);
-  await selftest259I({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // PU-22: the sim-purity gate flags engine-dependent Math calls (sin, atan2, hypot, pow, ...) in sim code: warn by
 // default, required for new games, the detMath module exempt (qa/selftest-2582l.mjs).
 if (inShard('selftest-2582l')) {
@@ -3226,8 +3217,7 @@ if (inShard('selftest-2582k')) {
 }
 
 // 2.58.3 (M1-M5): Claude in a lane copy gets --add-dir for studio/ and .studio/; a code-writing role on a laneless
-// task gets its own copy; agy's rules go to .studio/agy-settings.json (agy --settings); a nim tool (aider on NVIDIA
-// NIM, key mapped, never printed); the kickoff says one command per Bash call (qa/selftest-2583m.mjs).
+// task gets its own copy; the kickoff says one command per Bash call (qa/selftest-2583m.mjs).
 if (inShard('selftest-2583m')) {
   const dir = copyRepo();
   const { selftest2583M } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2583m.mjs')).href);
@@ -3314,8 +3304,7 @@ if (inShard('selftest-2585q')) {
 }
 
 // 2.58.5 (crew report 2026-11-01, H-9 H-2 H-2b H-1 H-8): a custom tool command gets the lane copy and {mainRoot}
-// {addDirs}; agy's prompt on stdin; agy's approved rule set; nim never runs the role's model, a gone model says so;
-// the NIM key survives aider's .env loading (qa/selftest-2585r.mjs).
+// {addDirs} (qa/selftest-2585r.mjs).
 if (inShard('selftest-2585r')) {
   const dir = copyRepo();
   const { selftest2585R } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2585r.mjs')).href);
@@ -3496,17 +3485,6 @@ if (inShard('selftest-2601m')) {
   const dir = copyRepo();
   const { selftest2601M } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2601m.mjs')).href);
   await selftest2601M({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.60.1 (helper n): the aider launch path: aider found in STUDIO_AIDER_CMD or the studio's .studio/aider-venv, a custom
-// nim command keeps the NIM key, the nim model checked (stub answers) with fallback through STUDIO_NIM_MODELS, the
-// .aiderignore and the brief as --read, --no-pretty --no-fancy-input, a failed session's lane copy and last lines kept
-// (qa/selftest-2601n.mjs).
-if (inShard('selftest-2601n')) {
-  const dir = copyRepo();
-  const { selftest2601N } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2601n.mjs')).href);
-  await selftest2601N({ dir, run, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
@@ -4035,7 +4013,7 @@ if (inShard('selftest-276j')) {
 }
 
 // 2.76.0 (helper i): the launcher and the agents: B-83 stall per session, B-82 cost of a launcher end, W-0072/73 and
-// B-80 agy (accept-edits, timeout, model, write_file, GEMINI.md, its stop line), B-84 lane copies, B-90 live owner, B-81.
+// B-84 lane copies, B-90 live owner, B-81.
 if (inShard('selftest-276i')) {
   const dir = copyRepo();
   const { selftest276I } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-276i.mjs')).href);
@@ -4212,15 +4190,6 @@ if (inShard('selftest-278i')) {
   const dir = copyRepo();
   const { selftest278I } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-278i.mjs')).href);
   await selftest278I({ dir, run, report, tmpRoot, root });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.78.1 (b, B-118): agy stream input keyed on "event", stream mode by default with a one-turn safety net and record,
-// a failover in its own lane copy, the progress nudge, and the agy CLI reviewer on a named Gemini model.
-if (inShard('selftest-2781b')) {
-  const dir = copyRepo();
-  const { selftest2781B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2781b.mjs')).href);
-  await selftest2781B({ dir, run, report, tmpRoot, root });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
@@ -4416,7 +4385,7 @@ if (inShard('selftest-279c')) {
 }
 
 // 2.79.1 (d): a small trim of the event volume: hourly summaries or counters for futility.shadow and skill.follow, lock.kept /
-// director.flow / task.overlap on change, agy follow-ups counted in the session end, the heartbeat event every 10 min, a tester
+// director.flow / task.overlap on change, the heartbeat event every 10 min, a tester
 // run for the playtest row, the visual gate off without a capture command.
 if (inShard('selftest-2791d')) {
   const dir = copyRepo();
@@ -4442,13 +4411,7 @@ if (inShard('selftest-2791e')) {
   await selftest2791E({ dir, run, report, tmpRoot, root });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
-if (inShard('selftest-2792b')) {
-  const dir = copyRepo();
-  const { selftest2792B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2792b.mjs')).href);
-  await selftest2792B({ dir, run, report, tmpRoot, root });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-// 2.80.0 (a): the crew's local patches folded in (the aider claim timeout and release, dotnet on the allowlist).
+// 2.80.0 (a): the crew's local patches folded in (dotnet on the allowlist).
 if (inShard('selftest-280a')) {
   const dir = copyRepo();
   const { selftest280A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-280a.mjs')).href);
@@ -4474,16 +4437,7 @@ if (inShard('selftest-2791a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.79.2 (a): the launcher runs the builder protocol around aider (claim, a short edit brief and the lane's files, commit,
-// check, queue or hand back), and a Vertex request over STUDIO_VERTEX_MAX_PROMPT_TOKENS stops its session.
-if (inShard('selftest-2792a')) {
-  const dir = copyRepo();
-  const { selftest2792A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2792a.mjs')).href);
-  await selftest2792A({ dir, run, report, tmpRoot, root });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.80 (d): small fixes from the crew's trials (aider start with no task, ask subcommands, BOM in game.json, landing build,
+// 2.80 (d): small fixes from the crew's trials (ask subcommands, BOM in game.json, landing build,
 // board-only paths, dry-run status, telemetry noise).
 if (inShard('selftest-280d')) {
   const dir = copyRepo();
@@ -5065,7 +5019,7 @@ if (inShard('selftest-293c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.93 (b): what a session may reach (the API pool's roles and names, agy's engine folders), and why one could not start.
+// 2.93 (b): what a session may reach (the API pool's roles and names), and why one could not start.
 if (inShard('selftest-293b')) {
   const dir = copyRepo();
   const { selftest293B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-293b.mjs')).href);
@@ -5081,7 +5035,7 @@ if (inShard('selftest-293a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.93 (e): a command past its time limit is ended with its whole tree; each train records its minutes; agy's denied tools are a harness cause.
+// 2.93 (e): a command past its time limit is ended with its whole tree; each train records its minutes.
 if (inShard('selftest-293e')) {
   const dir = copyRepo();
   const { selftest293E } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-293e.mjs')).href);
@@ -5105,7 +5059,7 @@ if (inShard('selftest-294a')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.95 (c): an engine porter from the API pool and one on agy reach their engine lane; agent list says why a start died.
+// 2.95 (c): an engine porter from the API pool reaches their engine lane; agent list says why a start died.
 if (inShard('selftest-295c')) {
   const dir = copyRepo();
   const { selftest295C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-295c.mjs')).href);
@@ -5266,7 +5220,7 @@ if (inShard('selftest-298c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.98 (d): a quota mark needs evidence; agy writes in its own folders and reads with git; the API pool takes the task's role.
+// 2.98 (d): a quota mark needs evidence; the API pool takes the task's role.
 if (inShard('selftest-298f')) {
   const dir = copyRepo();
   const { selftest298F } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-298f.mjs')).href);
@@ -6262,14 +6216,6 @@ if (inShard('selftest-c3-hang')) {
   const dir = copyRepo();
   const { selftestC3Hang } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-hang.mjs')).href);
   await selftestC3Hang({ dir, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// C3: an aider session on an engine track starts in its engine lane, with exact-case paths, and hands in to the train.
-if (inShard('selftest-c3-lane')) {
-  const dir = copyRepo();
-  const { selftestC3Lane } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c3-lane.mjs')).href);
-  await selftestC3Lane({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

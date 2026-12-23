@@ -21,8 +21,7 @@ import { logAdvisoryPass, provenanceTag, readVerifiedFeed, resolvePacing } from 
 
 /**
  * A tool's own launch command: STUDIO_TOOL_<TOOL>_CMD (as before), else 2.79.1 (a) an owner-defined tool's command
- * (studio/tools.json as it counts, harness/tool-registry.mjs). The built-in vertex tool takes none: it runs aider on the
- * studio's Vertex proxy (STUDIO_TOOL_VERTEX_CMD was the crew's local stand-in for it; the launcher says it is ignored).
+ * (studio/tools.json as it counts, harness/tool-registry.mjs). vertex is an API, not a program: it takes none.
  */
 export const toolCmd = (tool, env = process.env) => {
   if (String(tool || '').toLowerCase() === 'vertex') return null;

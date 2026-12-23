@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 /**
  * harness/agent.mjs — start agents, watch them, and clean up when one dies.
- *  npm run agent -- start --role builder --agent builder-1 --tool claude|codex|agy|cursor|grok|aider|nim|custom
+ *  npm run agent -- start --role builder --agent builder-1 --tool claude|codex|cursor|grok|custom
  *     --model <model> [--force-model] [--fallback tool:model,tool:model] [--task T-012] [--lane <folder>] [--one-task] [--detach]
  *  npm run agent -- hire --role <role> [--division sound] [--task T-012 | --next] [--lane <folder>] [--note "…"]
  *     [--loop until-empty|N] [--by <who>] [--open] [--foreground]  (producer hires up to studio/budget.json producerMayHireUpTo)
  *  npm run agent -- now "<status>" | pause <agent> [--note "…"] | stop <agent> | logs <agent> [--tail 60] [--raw] | list | fill
- *  npm run agent -- allow agy [--dry-run] | --by <owner> [--scope user] [--all] [--prune]  (.studio/agy-settings.json)
  * A start refuses if the studio is stopped, the mode's caps are full, or the daily token cap is spent. No shell is used
  * (harness/launch.mjs); STUDIO_<ROLE>_CMD or STUDIO_AGENT_CMD overrides the command; tool/model: STUDIO_<ROLE>_TOOL / _MODEL,
  * STUDIO_AGENT_TOOL / _MODEL. Log: .studio/agents/<agent>.log. Events: agent.session.start, agent.heartbeat, agent.session.end.
@@ -15,10 +14,8 @@ import fs from 'node:fs';
 import { isMain } from './is-main.mjs'; import { postAsk } from './ask-post.mjs';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { allowedToolsList, deniedToolsList } from './allowlist.mjs';
 import { fillCommand, localizeCommand, launchPlan, spawnPlan, spawnAgentSync, describePlan, resolveCommand, envValue } from './launch.mjs';
 import { pinKickoff } from './task-pin.mjs';
-import { agyAllowHint, noteAgyHint, allowCli, agyStudioSettings, AGY_SHELL_RULES, writeAgyLaneRules, agyReachRules, writeAgySessionSettings } from './agy-allow.mjs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +32,6 @@ import { parseNextQueue, pauseTask, readStop, nextFor } from './task.mjs';
 import { recordDenials } from './denials.mjs';
 import { taskType } from './done-check.mjs';
 import { listLocks, release, claim, renewOwner, tooBroad, holderGone } from './lock.mjs';
-import { AGY_STREAM_FLAGS, agyStreamOn, agyStreamWanted, userLine, driveAgyStream, taskStillOpen, streamFailure, readStreamRecord, writeStreamRecord, streamRecordHolds, STREAM_RECORD } from './agy-stream.mjs';
 import { savePatch } from './wip.mjs';
 import { nowOf } from './agent-doing.mjs';
 import { PLANNING_ROLES } from './planning-roles.mjs';
@@ -48,14 +44,11 @@ import { ownerOnlyStep } from './owner-only.mjs';
 import { markExhausted, markText, reachedModel, quotaKeyFor, toolNamed, weightedTokens, dailyCap, QUOTA_ERROR, customKey } from './budget.mjs';
 import { taskTune } from './task-tune.mjs'; import { sessionLimits, sessionProgress, heartbeatCheck, newRedCheck, sessionCapped, readFlag, clearFlag, HANDOFF_TEMPLATE } from './session-cap.mjs';
 import { stopIfOverBudget } from './task-budget.mjs';
-import { agentEnv, nimKeyMissing, nimModel, NIM_DEFAULT_MODEL, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './agent-env.mjs';
-import { aiderProgram, writeAiderIgnore, excludeAiderFiles } from './aider-launch.mjs';
-import { aiderDriven, laneFiles, laneIgnoreLines, editBrief, claimTask, finishAiderTask } from './aider-protocol.mjs';
-import { rescueStartModel, startPreflight, clearQuotaOnCleanEnd, engineSession, engineHandInNote, noteRoleStart } from './agent-start-extra.mjs';
-import { pickNimModel, stubFetchFrom } from './nim-check.mjs';
-import { AIDER_SESSION } from './models.config.mjs';
+import { agentEnv, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './agent-env.mjs';
+import { rescueStartModel, startPreflight, clearQuotaOnCleanEnd, noteRoleStart } from './agent-start-extra.mjs';
 import { reviewLaunch, studioRoot } from './review-family.mjs';
 import { toolForModel, toolByShape, toolMismatch, toolCapabilities } from './model-tool.mjs';
+import { toolCommand } from './tool-adapters.mjs';
 import { startReviewAsk } from './review-ask.mjs';
 import { mapStale, writeMap } from './map.mjs';
 import { pitfallsForPrompt } from './pitfalls.mjs';
@@ -63,7 +56,6 @@ import { recordFollow } from './scorecard.mjs';
 import { untrustedBlock, oneLine } from './untrusted.mjs'; import { confirmTold, tellBlock, tellCli } from './agent-tell.mjs';
 import { latestFacts } from './handback-facts.mjs';
 import { jobDone } from './jobs.mjs';
-import { isNim, providerConcurrency } from './families.mjs';
 import { namedFiles } from './focus.mjs';
 import { observe, logTokens, logStall, idleVerdict, readStall, stallEndOf, readLogFrom, resetStall, newestSessionPart, stallLimits } from './stall.mjs';
 import { readPrices, readPriceMultipliers, priceFor, dollarsOf } from './autonomy.mjs';
@@ -79,7 +71,7 @@ import { startRefusal, sameBlocker, recordAttempt } from './attempts.mjs';
 import { sleepMs, writeAtomic, readJson } from './fsafe.mjs';
 import { selfIdentity, spawnedIdentity, pidAlive, recordAlive, pidExists, readStarts, sameProcess, liveAs } from './proc-identity.mjs';
 import { gateEnv } from './gate-env.mjs';
-import { vertexModel, vertexConfigured, ensureProxy, proxyBase, sessionKey, sessionUsage, overPromptCap, promptCap } from './vertex.mjs';
+import { vertexConfigured, ensureProxy, proxyBase, sessionKey, sessionUsage, overPromptCap, promptCap } from './vertex.mjs';
 import { registeredTool, registryPrice } from './tool-registry.mjs';
 import { spendPass, sessionKeyNames } from './spend-budget.mjs';
 import { spinRefusal } from './winddown.mjs';
@@ -100,13 +92,6 @@ export const heartbeatEventMs = (env = process.env) => {
 };
 /** Is the next agent.heartbeat event due? `last` is when this session wrote its previous one (0: none yet). */
 export const heartbeatDue = (last, now = Date.now(), env = process.env) => !last || now - last >= heartbeatEventMs(env) - 1000;
-/** One agy follow-up (the launcher's onContinue): an event each only with STUDIO_TELEMETRY=full; the session end counts them (followUps). */
-export function agyContinueEvent(agent, task, { n, task: t, why, nudge }, env = process.env, emit = emitEvent) {
-  if (!telemetryFull(env)) return null;
-  return emit({ type: 'agent.agy_continue', agent, task: t || task || undefined, msg: `${agent}: ${nudge ? `no tool call or file write for STUDIO_AGY_NUDGE_MIN while ${t || 'its task'} is in progress` : `agy's turn ended with ${t || 'its task'} in progress`} (${why}); follow-up ${n} sent${nudge ? ' as a nudge' : ''}`.slice(0, 400), meta: { n, ...(nudge ? { nudge: true } : {}) } });
-}
-// Only a real limit or auth error counts, never the agent's own transcript (a selftest's output quoting "quota" once idled
-// the studio). Read the end of a failed session, or a final result object that says it is an error.
 const AUTH_ERROR = /\b401\b|unauthori[sz]ed|invalid (?:api|x-api) key|authentication (?:failed|error|required)|not logged in|please (?:run )?\/?login/i;
 export function providerTrouble(log, code) {
   const lines = String(log || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -157,23 +142,6 @@ export function providerTrouble(log, code) {
 }
 const IS = { win: process.platform === 'win32', mac: process.platform === 'darwin' };
 
-/** NVIDIA NIM's OpenAI-compatible endpoint (the base harness/models.config.mjs uses for route.mjs). */
-export const NIM_API_BASE = 'https://integrate.api.nvidia.com/v1';
-/** The NIM default model and the rule that a `nim` session never runs a role's or Claude's model live in
- * harness/agent-env.mjs (the kickoff's launch line uses them too); re-exported here. */
-export { NIM_DEFAULT_MODEL, nimModel };
-/**
- * A NIM answer that the model is gone (410) or unknown (404) as one clear line, else null (aider retries such an answer
- * for minutes, and the log holds only litellm's retries).
- */
-export function nimModelTrouble(log, model = null) {
-  const lines = String(log || '').split(/\r?\n/).slice(-400).join(' ');
-  const m = lines.match(/Error code: (410|404)\b[^\n]{0,600}/);
-  if (!m) return null;
-  const named = (m[0].match(/model '([^']+)'/) || m[0].match(/model[: ]+"?([\w.-]+\/[\w.:+-]+)/) || [])[1] || model || 'the model';
-  const what = m[1] === '410' ? 'is gone (410: past its end of life)' : 'was not found (404)';
-  return `NIM says ${named} ${what}: start with --model <a model NIM lists now> or set STUDIO_NIM_MODEL (npm run models:check lists what your key can use; the default is ${NIM_DEFAULT_MODEL}).`;
-}
 /** Whether a program is on this PATH (env: the agent's). Windows: the launcher's own PATH x PATHEXT lookup. */
 export function onPath(name, env = process.env, platform = process.platform) {
   if (platform === 'win32') return resolveCommand(name, { env, platform }).mode !== 'missing';
@@ -182,48 +150,6 @@ export function onPath(name, env = process.env, platform = process.platform) {
   });
 }
 /**
- * Why a built-in tool can't start before anything is spawned (null: it can). nim needs aider and a NIM key; aider is
- * STUDIO_AIDER_CMD, else the studio's .studio/aider-venv, else PATH (harness/aider-launch.mjs aiderProgram).
- */
-export function toolPreflight(tool, env = process.env, platform = process.platform) {
-  if (tool !== 'nim' && tool !== 'aider' && tool !== 'vertex') return null;
-  const prog = aiderProgram({ env, platform, onPath });
-  if (!prog.cmd) return prog.why;
-  if (tool === 'vertex') { const c = vertexConfigured(); if (!c.ok) return `${c.why}: add them to the studio's .env (the session never gets the key; the studio's Vertex proxy sends it)`; }
-  if (tool === 'nim' && nimKeyMissing(env)) return 'NVIDIA_API_KEY is not set: add your NVIDIA NIM key to .env (the agent gets it as OPENAI_API_KEY; it is never printed)';
-  return null;
-}
-
-/**
- * The arguments every aider session (nim, aider) gets after its model and message file: --no-pretty --no-fancy-input,
- * --no-gitignore, --aiderignore <file> (harness folders and protected paths are never edited), --read <brief> (read-only),
- * --map-tokens / --map-refresh (STUDIO_AIDER_MAP_TOKENS, STUDIO_AIDER_MAP_REFRESH) and --file <path> per lane file of a
- * driven session (harness/aider-protocol.mjs). --subtree-only is not used: a session's folder is the repo root.
- */
-export function aiderTail({ ignoreFile = null, reads = [], files = [], env = process.env } = {}) {
-  const mt = String(env.STUDIO_AIDER_MAP_TOKENS ?? '').trim();
-  const tokens = /^\d+$/.test(mt) ? mt : String(AIDER_SESSION.mapTokens);
-  const refresh = String(env.STUDIO_AIDER_MAP_REFRESH || '').trim() || AIDER_SESSION.mapRefresh;
-  return ['--no-pretty', '--no-fancy-input', '--no-gitignore', '--map-tokens', tokens, ...(refresh && /^(auto|always|files|manual)$/.test(refresh) ? ['--map-refresh', refresh] : []),
-    ...(ignoreFile ? ['--aiderignore', ignoreFile] : []), ...(reads || []).filter(Boolean).flatMap((r) => ['--read', r]), ...(files || []).filter(Boolean).flatMap((f) => ['--file', f])];
-}
-
-/** The settings file as agy's argument. A path with a space is given relative to the agent's folder so it is not split
- * (.studio/ is the main checkout's, linked in a lane copy). */
-function agySettingsArg(file) {
-  if (!file || !/\s/.test(file)) return file;
-  const rel = path.relative(REPO_ROOT, file);
-  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) && !/\s/.test(rel) ? rel : file;
-}
-
-/**
- * agy's options before --settings: --print-timeout STUDIO_AGY_PRINT_TIMEOUT (5400s; a builder session runs up to 90 min,
- * STUDIO_SESSION_MAX_MIN); --mode STUDIO_AGY_MODE (accept-edits; off drops it; a headless session ends at its first refused
- * tool); --model <model> when given (STUDIO_AGY_MODEL_FLAG names the flag; off drops it). A value that isn't one plain word is ignored (the default is used).
- */
-export const AGY_DEFAULT_MODEL = 'gemini-4-argon-high';
-/**
- * agy serves Gemini here: with a non-Gemini model (or none) it ran Claude inside agy and spent Claude's pool.
  * isGeminiModel: a Gemini model id (gemini-…, models/gemini-…). modelFamilyTool: the tool a model's family runs on, or null.
  */
 export const isGeminiModel = (m) => /^(models\/)?gemini[-_.]/i.test(String(m || '').trim());
@@ -243,19 +169,6 @@ export function reviewerRoute({ plan, tool, explicitTool = false, env = process.
   return { tool: need.tool, model: plan.model };
 }
 const reviewRoot = () => { try { return studioRoot(); } catch { return REPO_ROOT; } };
-/** STUDIO_AGY_ANY_MODEL=on (or --force-model): agy may run a model that isn't Gemini (a person's explicit choice). */
-export const agyAnyModel = (env = process.env) => /^(on|1|true|yes)$/i.test(String(env.STUDIO_AGY_ANY_MODEL || '').trim());
-/** 2.86: a studio/models.json pool marked "anyModel": true runs its model on agy (the owner's choice for that pool), whatever the vendor. */
-export const poolAnyModel = (model, root = reviewRoot()) => { try { const n = toolForModel(model, { root }); return n.from === 'pool' && n.tool === 'agy' && n.anyModel === true; } catch { return false; } };
-export function agyOptions(model = null, env = process.env) {
-  const word = (v, d) => (/^[\w.:-]{1,60}$/.test(String(v ?? '').trim()) ? String(v).trim() : d);
-  const timeout = word(env.STUDIO_AGY_PRINT_TIMEOUT, '5400s');
-  const mode = /^(off|0|false|no|none)$/i.test(String(env.STUDIO_AGY_MODE || '')) ? null : word(env.STUDIO_AGY_MODE, 'accept-edits');
-  const flag = /^(off|0|false|no|none)$/i.test(String(env.STUDIO_AGY_MODEL_FLAG || '')) ? null : (/^--?[\w-]{1,30}$/.test(String(env.STUDIO_AGY_MODEL_FLAG || '').trim()) ? String(env.STUDIO_AGY_MODEL_FLAG).trim() : '--model');
-  const m = model && model !== 'unknown' ? word(model, null) : null;
-  return ['--print-timeout', /^\d+$/.test(timeout) ? `${timeout}s` : timeout, ...(mode ? ['--mode', mode] : []), ...(flag && m ? [flag, m] : [])];
-}
-
 /**
  * 2.86 (B-140): the folders a session's tool is given with --add-dir. A session in a lane copy gets the main checkout's
  * studio/ and .studio/ (laneShareDirs); with STUDIO_LANE_ADD_MAIN_DIR=on (the studio's choice; off by default, since lane
@@ -272,70 +185,6 @@ export function laneAddDirs({ copy = null, engineDir = null, env = process.env, 
   }
   if (engineDir) dirs.push(engineDir);
   return dirs;
-}
-
-/**
- * How each tool is started: an argv, the prompt on stdin (stdin) or as one argument (promptAt, its index in argv).
- * harness/launch.mjs starts the argv with no shell on every OS. The prompt goes on stdin for claude, codex and agy;
- * cursor and grok take it as one argument; a prompt too long for the command line becomes an instruction to read the kickoff file.
- */
-export function toolCommand(tool, { model, file, prompt, effort, addDirs = [], aider = {}, stream = false, engineDir = null, agent = null, agySettings = null, role = null }) {
-  const m = model && model !== 'unknown' ? model : null;
-  // A session in a lane copy (.lanes/<agent>) reads studio/ and .studio/ through links to the main checkout; Claude Code
-  // refuses a link target outside its working directory, so the launcher names the main checkout's real folders
-  // (harness/worktree.mjs laneShareDirs) with --add-dir. Codex gets no flag (older Codex refuses it). Others: no flag.
-  const dirs = (addDirs || []).filter(Boolean).flatMap((d) => ['--add-dir', d]);
-  switch (tool) {
-    case 'claude': {
-      // Builders need Playwright, vite, ffmpeg and asset tools, so the list is wide. In a frozen test clone,
-      // STUDIO_CLAUDE_BYPASS=1 skips permission prompts (the clone is the boundary). stream-json keeps every message in the log.
-      const bypass = process.env.STUDIO_CLAUDE_BYPASS === '1' && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'));
-      // harness/allowlist.mjs: the same list the kickoff prints; each pattern is its own argument after the flag.
-      const allowed = allowedToolsList({ engineDir, role }); // an engine pass may git add / commit in its own worktree; 2.99 (D): role-limited studio entries
-      const denied = deniedToolsList({ engineDir });
-      const ceiling = sessionLimits().ceilingTurns;
-      const lean = agentClean() ? leanArgs({ role }) : []; // only the role's tools, the project's servers, no user plugin
-      const mcp = agentClean() ? ['--strict-mcp-config', '--mcp-config', cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file, ...lean] : [];
-      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []), ...mcp, ...roleSettingsArgs({ role, bundled: lean.length ? BUNDLED_SKILLS : [] })], stdin: prompt };
-    }
-    case 'codex': {
-      // In a frozen test clone, Codex's sandbox can't write .git or bind 127.0.0.1 on macOS; the clone itself is the boundary.
-      const bypass = process.env.STUDIO_CODEX_BYPASS === '1' && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'));
-      return { argv: ['codex', 'exec', '--json', ...(bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']), ...(m ? ['-m', m] : []), '-'], stdin: prompt };
-    }
-    case 'agy': {
-      // agy needs a print timeout and closed stdin or it exits early. STUDIO_AGY_BYPASS=1 skips its permission prompts in a frozen test clone.
-      const bypass = process.env.STUDIO_AGY_BYPASS === '1' && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'));
-      // agy takes a session settings file (--settings): an engine pass's own (agySettings, 2.93), else the studio's
-      // .studio/agy-settings.json (`npm run agent -- allow agy`) when it exists.
-      const settings = agySettingsArg(agySettings || agyStudioSettings());
-      const tail = [...agyOptions(m), ...(settings ? ['--settings', settings] : []), ...(bypass ? ['--dangerously-skip-permissions'] : [])];
-      // On Windows agy.exe split an argument prompt at its spaces, so the kickoff goes on stdin (agy reads stdin too).
-      // STUDIO_AGY_PROMPT=arg brings back `-p <prompt>` (which one works depends on your agy).
-      if (/^(arg|argument|p)$/i.test(process.env.STUDIO_AGY_PROMPT || '')) return { argv: ['agy', '-p', prompt, ...tail], promptAt: 2 };
-      // stream (default; STUDIO_AGY_STREAM=0 turns it off; harness/agy-stream.mjs): the kickoff is the first stream-json
-      // user message and stdin stays open, so the launcher can send a follow-up when a turn ends with the task in progress.
-      if (stream && agyStreamOn()) return { argv: ['agy', ...AGY_STREAM_FLAGS, ...tail], stdin: userLine(prompt), stream: 'agy' };
-      return { argv: ['agy', ...tail], stdin: prompt };
-    }
-    case 'cursor':
-      return { argv: ['agent', '-p', '--force', '--output-format', 'text', prompt], promptAt: 5 };
-    case 'grok':
-      return { argv: ['grok', '-p', prompt, ...(m ? ['-m', m] : []), '--output-format', 'json', '--always-approve'], promptAt: 2 };
-    case 'aider':
-      return { argv: [aider.program || 'aider', '--model', `ollama_chat/${m || process.env.OLLAMA_MODEL || 'qwen2.5-coder:14b'}`, '--message-file', file, '--yes', ...aiderTail(aider)] };
-    case 'nim':
-      // aider on NIM's OpenAI-compatible endpoint, so a NIM model can edit files and run commands. The key never goes in
-      // argv: the child gets OPENAI_API_KEY from NVIDIA_API_KEY (harness/agent-env.mjs). nimModel() never takes a role's or
-      // Claude's model. --no-auto-commits (owner's condition): aider's own commits skipped the studio's hooks and task flow.
-      return { argv: [aider.program || 'aider', '--model', `openai/${nimModel(m)}`, '--openai-api-base', NIM_API_BASE, '--message-file', file, '--yes-always', '--no-auto-commits', ...aiderTail(aider)] };
-    case 'vertex':
-      // aider on the studio's Vertex proxy (harness/vertex-proxy.mjs, 127.0.0.1): its key is the session tag session-<agent>,
-      // which the proxy never forwards; the Vertex key stays in the proxy. A model is google/<model>. No streaming: the proxy reads each answer's usage.
-      return { argv: [aider.program || 'aider', '--model', `openai/${vertexModel(m)}`, '--openai-api-base', proxyBase(), '--openai-api-key', sessionKey(agent), '--message-file', file, '--yes-always', '--no-auto-commits', '--no-stream', '--no-show-model-warnings', ...aiderTail(aider)] };
-    default:
-      return null;
-  }
 }
 
 const sessionFile = jsonFileOf(AGENTS_DIR);
@@ -640,89 +489,19 @@ export function estimateCost(tok, { model, tool, role } = {}) {
   } catch { return null; }
 }
 
-/**
- * Why a headless agy session stopped, from its own log: the "jetski: …" line or a "… permission that headless mode cannot
- * prompt for" refusal (one denial ends the session). null when none.
- */
-export function agyStopLine(log) {
-  const lines = String(log || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const hit = [...lines].reverse().find((l) => /^jetski:|headless mode cannot prompt|auto-denied|print timeout after/i.test(l));
-  return hit ? hit.replace(/\s+/g, ' ').slice(0, 300) : null;
-}
-
-/**
- * What an agy session used, from its own output (agy -p prints no usage line), newest session part only: Gemini usageMetadata
- * { promptTokenCount, candidatesTokenCount, cachedContentTokenCount } (the last per response id counts), or a
- * stats.models.<model>.tokens { prompt, candidates, cached } summary; a plain `usage` line is tokensFrom's. Returns
- * { reported: true, tokensIn, tokensOut, cacheRead, model } or { reported: false, estimated: true, ... } (~4 characters a token).
- */
-export function agyUsage(log, { kickoffChars = 0 } = {}) {
-  const part = newestSessionPart(String(log || ''));
-  let model = null;
-  const byResp = new Map();
-  let stats = null;
-  let n = 0;
-  for (const l of part.split(/\r?\n/)) {
-    const t = l.trim();
-    if (!t.startsWith('{')) continue;
-    let o; try { o = JSON.parse(t); } catch { continue; }
-    const m = o.modelVersion || o.model || o.response?.modelVersion || null;
-    if (typeof m === 'string' && /^[\w.:/-]{2,80}$/.test(m)) model = m.replace(/^models\//, '');
-    const um = o.usageMetadata || o.response?.usageMetadata;
-    if (um && typeof um === 'object') { byResp.set(o.responseId || o.response?.responseId || `n${n++}`, um); }
-    const sm = o.stats?.models;
-    if (sm && typeof sm === 'object' && Object.keys(sm).length) stats = sm;
-  }
-  if (stats) {
-    let i = 0, out = 0, cached = 0;
-    for (const [k, v] of Object.entries(stats)) { const tk = v?.tokens || {}; i += Number(tk.prompt ?? tk.input) || 0; out += Number(tk.candidates ?? tk.output) || 0; cached += Number(tk.cached) || 0; if (!model) model = k; }
-    if (i || out) return { reported: true, tokensIn: Math.max(0, i - cached), tokensOut: out, cacheRead: cached, model };
-  }
-  if (byResp.size) {
-    let i = 0, out = 0, cached = 0;
-    for (const um of byResp.values()) { const c = Number(um.cachedContentTokenCount) || 0; i += Math.max(0, (Number(um.promptTokenCount) || 0) - c); out += (Number(um.candidatesTokenCount) || 0) + (Number(um.thoughtsTokenCount) || 0); cached += c; }
-    if (i || out || cached) return { reported: true, tokensIn: i, tokensOut: out, cacheRead: cached, model };
-  }
-  const text = part.split(/\r?\n/).filter((l) => !/^\[launcher\]/.test(l)).join('\n');
-  return { reported: false, estimated: true, tokensIn: Math.ceil((Number(kickoffChars) || 0) / 4), tokensOut: Math.ceil(text.length / 4), cacheRead: 0, model };
-}
-
-/**
- * Did agy end this session mid-task with exit 0? 'denied' (a command refused in headless mode), 'idle' (its agent went idle
- * while a background tool task ran), or null.
- */
-export function agyCutShort({ tool, code, log }) {
-  if (tool !== 'agy' || code !== 0) return null;
-  const line = agyStopLine(log);
-  if (/^jetski:|auto-denied|headless mode cannot prompt/i.test(line || '')) return 'denied';
-  if (/root agent idle; waiting up to [^\n]*background task/i.test(String(log || '').slice(-4000))) return 'idle';
-  return null;
-}
-
-/**
- * 2.93: agy's "required the "read_file", "command" permissions that headless mode cannot prompt for" as a hand-back
- * reason naming the folders the session was given (its record's reach), or null for any other stop line.
- */
-export function agyDeniedWhy(line, reach = []) {
-  const m = String(line || '').match(/required the (.+?) permissions? that headless mode cannot prompt for/i);
-  if (!m) return null;
-  const perms = [...m[1].matchAll(/"([\w-]+)"/g)].map((x) => x[1]);
-  return `agy could not use its tools: headless mode denied the ${perms.join(', ') || 'needed'} permission(s) for lack of an allow-rule${reach.length ? ` (this session's folders: ${reach.join(', ')})` : ''}`;
-}
-
 // 2.86 (B-140): what Claude Code prints when a headless session needs a permission it was not given.
 const PERMISSION_PROMPT = /requested permissions to (?:read|write|edit|use|access)(?: from| to)?\b|haven't granted it yet/i;
 /** 2.86: the folder a permission prompt asked for ("… to read from <folder>, but you haven't granted it yet"), or null. */
 export const promptFolder = (text) => (String(text || '').match(/requested permissions to \w+ (?:from|to) (.+?)(?:,\s*but\b|\s*$)/i)?.[1] || '').replace(/["']/g, '').trim() || null;
 /**
  * 2.86: why a session is a launch failure, or null: it never started (a spawn error), or it ended non-zero with no
- * assistant turn in its log, or its last output is a permission prompt. Not a refresh, a stop, a provider's refusal, an
- * agy cut-short or an end the launcher caused (stall, idle, budget). "Before its first turn" is read from Claude Code's
+ * assistant turn in its log, or its last output is a permission prompt. Not a refresh, a stop, a provider's refusal or
+ * an end the launcher caused (stall, idle, budget). "Before its first turn" is read from Claude Code's
  * stream-json log only.
  */
-export function launchFailure({ code, log = '', exit = {}, capped = false, stop = null, trouble = null, agyCut = null, tool = 'claude' }) {
+export function launchFailure({ code, log = '', exit = {}, capped = false, stop = null, trouble = null, tool = 'claude' }) {
   if (exit?.killedBy?.kind === 'tools-leak' && !stop) return exit.killedBy.why; // 3.40 (r2): the environment's fault, never the task's
-  if (capped || stop || trouble || agyCut || exit?.killedBy) return null;
+  if (capped || stop || trouble || exit?.killedBy) return null;
   if (exit?.spawnError) return `it never started: ${String(exit.spawnError).slice(0, 160)}`;
   if (!code) return null;
   const tail = String(log || '').slice(-6000);
@@ -750,13 +529,7 @@ export function refreshDidNoWork({ outcome = null, handed = [], flag = null } = 
 const dirtyFilesOf = (patch) => { try { return (fs.readFileSync(path.join(REPO_ROOT, patch), 'utf8').match(/^diff --git /gm) || []).length; } catch { return 0; } };
 
 /** After an agent exits: record it, and if it died holding work, hand the work back cleanly. */
-export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, model, cmd = null, exit = {}, followUps = 0, nudges = 0, aider = null }) {
-  const agyLine = tool === 'agy' ? agyStopLine(usageLog ?? log) : null;
-  const agySaid = agyLine ? ` agy said: "${agyLine}".` : '';
-  // agy -p exits 0 mid-task when a command is refused in headless mode or its root agent goes idle with a background task
-  // pending. That is a failed run, not a finish: --fallback starts the next model and the hand-back says why (it never halts
-  // the supervisor, which counts non-zero exits).
-  const agyCut = agyCutShort({ tool, code, log: usageLog ?? log });
+export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, model, cmd = null, exit = {} }) {
   const found = providerTrouble(log, code);
   const other = found?.named && found.named !== tool ? found.named : null;
   const t = other ? null : found;
@@ -769,8 +542,7 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   // A person (or the Producer) stopped or paused it (stopAgent wrote who, stopMark): not a crash, so no failover, no "error",
   // and the supervisor's halt, loop park, breaker and tier-up don't count it.
   const stop = !capped ? stopMark(agent) : null;
-  // A driven aider session whose work the launcher committed, checked and queued (or closed) did its job, whatever aider's exit code.
-  const bad = !capped && !stop && (code !== 0 || Boolean(trouble) || reasoningOnly || agyCut) && !(aider && ['queued', 'done'].includes(aider.result));
+  const bad = !capped && !stop && (code !== 0 || Boolean(trouble) || reasoningOnly);
   // A usage limit (its own, or for a custom command the one its line names) is waiting for the reset, not a failure: the tool
   // is marked out until then and the hand-back says "usage limit", so the breaker, loop park, model escalation and halt don't
   // count it. Repeated 5xx refusals are a run-out but not a usage limit.
@@ -778,7 +550,7 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   // 2.86 (B-140): a launch failure: the session never started (spawn error), died before its first turn, or stopped on a
   // permission prompt it could not answer headless. The harness's start, not the task's work: its hand-back says so
   // (handback-kind.mjs LAUNCH_NOTE) and no counter of the task's own failures reads it.
-  const launchFail = launchFailure({ code, log, exit, capped, stop, trouble, agyCut, tool });
+  const launchFail = launchFailure({ code, log, exit, capped, stop, trouble, tool });
   // The folder a permission prompt asked for, on the session's end event, so a brief that points outside the lane can be fixed.
   const launchFolder = launchFail ? promptFolder(String(log).slice(-6000).split(/\r?\n/).reverse().find((l) => PERMISSION_PROMPT.test(l)) || '') : null;
   // Out of quota: remember until when, so the supervisor moves this tool's lanes to the next tool. STUDIO_QUOTA_SKIP=off:
@@ -800,7 +572,6 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   const tasks = mine.filter((l) => l.key.startsWith('task:')).map((l) => l.key.slice(5));
   const handed = [];
   const s0 = readSession(agent) || {};
-  const agyDenied = agyCut === 'denied' ? agyDeniedWhy(agyLine, s0.reach || []) : null;
   const copyDir = s0.copy?.dir ? path.join(REPO_ROOT, s0.copy.dir) : null;
   const ahead = s0.copy?.branch ? unmerged(s0.copy.branch) : 0;
   const finished = [];
@@ -841,8 +612,8 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
       : limit
       ? `${agent} (${tool}, ${model}) stopped at its usage limit: the provider said "${String(limit.line || limit.text).replace(/^"|"$/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)}".${limitMark ? ` ${markText(limitMark.on, limitMark)}.` : ''} Not a failure: the task goes back to the queue for the next tool in the order, or for after the reset.${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch} Picked up by the launcher.`
       : bad
-      ? `${agent} (${tool}, ${model}) stopped: ${trouble ? `provider said "${trouble}"` : agyDenied ? agyDenied : reasoningOnly ? 'it replied with reasoning only (no answer, no work): a failed hand-off; the Director routes this task to another model family' : agyCut ? (agyCut === 'denied' ? 'agy ended the session mid-task: one shell command was refused in headless mode (one plain command per call; see GEMINI.md)' : 'agy ended the session mid-task: its agent went idle while a background command (a test run) was still running (run commands in the foreground)') : launchFail ? `it never got going (launch failure: ${launchFail}; exit code ${code})` : `exit code ${code}`}.${agySaid}${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch} Picked up by the launcher.`
-      : `${agent} (${tool}, ${model}) ended without task done or a hand-back.${agySaid}${nowOf(s0) ? ` It last said: "${nowOf(s0)}".` : ''}${s0.wip ? ` Work in progress: ${s0.wip}.` : ''}${patch ? ` Uncommitted work ${copyDir ? 'was in its copy and is' : 'is in the tree and'} saved to ${patch}.` : ' No uncommitted work.'}${onBranch} Check its commits (git log --grep ${id}) before redoing anything. Picked up by the launcher.`;
+      ? `${agent} (${tool}, ${model}) stopped: ${trouble ? `provider said "${trouble}"` : reasoningOnly ? 'it replied with reasoning only (no answer, no work): a failed hand-off; the Director routes this task to another model family' : launchFail ? `it never got going (launch failure: ${launchFail}; exit code ${code})` : `exit code ${code}`}.${patch ? ` Uncommitted work saved to ${patch} (git apply it to continue).` : ' No uncommitted work.'}${onBranch} Picked up by the launcher.`
+      : `${agent} (${tool}, ${model}) ended without task done or a hand-back.${nowOf(s0) ? ` It last said: "${nowOf(s0)}".` : ''}${s0.wip ? ` Work in progress: ${s0.wip}.` : ''}${patch ? ` Uncommitted work ${copyDir ? 'was in its copy and is' : 'is in the tree and'} saved to ${patch}.` : ' No uncommitted work.'}${onBranch} Check its commits (git log --grep ${id}) before redoing anything. Picked up by the launcher.`;
     // The harness's own refusal of an owner-only step in the session's output goes into the hand-back, where pauseTask parks
     // the task for the owner (harness/owner-only.mjs) instead of relaunching a builder.
     const ownerSaid = !stop && !limit ? ownerOnlyStep(String(log).slice(-6000)) : null;
@@ -854,11 +625,6 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
     handed.push({ task: id, patch });
     if (!capped && !limit && !stop) parkIfLooping(id);
   }
-  // The launcher handed the task of a driven aider session back itself (harness/aider-protocol.mjs): it counts as this session's hand-back.
-  if (aider?.result === 'handed' && s0.task && !handed.some((h) => h.task === s0.task)) {
-    handed.push({ task: s0.task, patch: null, cause: aider.cause });
-    try { parkIfLooping(s0.task); } catch { /* a help, never a crash */ }
-  }
   for (const l of listLocks().filter((x) => x.owner === agent)) release(l.key, agent);
   // What this session did for its task (claimed, commits, done) and, with no work, why: meta.outcome on agent.session.end;
   // after STUDIO_NO_WORK_EXITS such exits in a row the task is parked, not relaunched.
@@ -869,10 +635,9 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
       const cwd = copyDir && fs.existsSync(copyDir) ? copyDir : REPO_ROOT;
       const gl = spawnSync('git', ['log', `--since=${t0}`, '--grep', oTask, '--format=%h'], { windowsHide: true, cwd, encoding: 'utf8' });
       const commits = gl.status === 0 ? gl.stdout.split('\n').filter(Boolean).length : 0;
-      outcome = sessionOutcome({ agent, task: oTask, startedAt: t0, events: readRecentEvents(20000), commits: Math.max(commits, Number(engineOf[oTask]?.commits) || 0, finished.includes(oTask) ? 1 : 0), counts: !stop && !capped && !limit && !trouble && !reasoningOnly && !launchFail && !agyDenied, refreshed: capped, dirtyFiles: capped ? dirtyFilesOf(handed.find((h) => h.task === oTask)?.patch) + (engineOf[oTask]?.dirty || []).length : 0 });
+      outcome = sessionOutcome({ agent, task: oTask, startedAt: t0, events: readRecentEvents(20000), commits: Math.max(commits, Number(engineOf[oTask]?.commits) || 0, finished.includes(oTask) ? 1 : 0), counts: !stop && !capped && !limit && !trouble && !reasoningOnly && !launchFail, refreshed: capped, dirtyFiles: capped ? dirtyFilesOf(handed.find((h) => h.task === oTask)?.patch) + (engineOf[oTask]?.dirty || []).length : 0 });
       if (outcome && engineOf[oTask]?.dir) outcome = { ...outcome, engine: engineOf[oTask].engine, engineCommits: engineOf[oTask].commits, engineDirty: (engineOf[oTask].dirty || []).length };
       if (outcome && (finished.includes(oTask) || queuedForTrain.includes(oTask))) outcome = { ...outcome, done: true, noWork: false, stuck: false, why: '', ...(queuedForTrain.includes(oTask) ? { queuedForTrain: true } : {}) };
-      else if (outcome && aider && aider.result !== 'queued' && aider.result !== 'done') outcome = { ...outcome, why: `the launcher claimed ${oTask} for aider; ${aider.line}` };
     }
   } catch { outcome = null; }
   // A planning session's outcome: its board-changing events (harness/wake-gate.mjs BOARD_EVENT_TYPES), read by the wake gate
@@ -887,25 +652,10 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
     const st = streamUsage(usageLog ?? log);
     if (st) tok = st;
   }
-  // agy reports no usage line Claude's readers know: its own Gemini usage, else "not reported" with a text-length estimate
-  // (meta.usage, meta.tokensEstimated), never a silent 0; plus the model agy names.
-  let agyUse = null;
-  if (tool === 'agy' && !(tok.tokensIn || tok.tokensOut || tok.cacheRead)) {
-    let kickoffChars = 0;
-    try { kickoffChars = fs.statSync(path.join(STUDIO_STATE_DIR, 'kickoff', `${agent}.md`)).size; } catch {}
-    agyUse = agyUsage(usageLog ?? log, { kickoffChars });
-    tok = { ...tok, tokensIn: agyUse.tokensIn, tokensOut: agyUse.tokensOut, cacheRead: agyUse.cacheRead || 0, ...(agyUse.estimated ? { usage: 'not reported', tokensEstimated: true } : { usage: 'reported' }) };
-  } else if (tool === 'agy') {
-    const named = agyUsage(usageLog ?? log).model;
-    agyUse = { reported: true, model: named };
-    tok = { ...tok, usage: 'reported' };
-  }
-  const modelReported = agyUse?.model && agyUse.model !== model ? agyUse.model : null;
-  if (modelReported) model = modelReported;
   // A session on the Vertex proxy: its usage and dollars are the proxy's lines for its session tag since it started
   // (npm run tokens -- --by task; npm run budget).
   let vertexUse = null;
-  if (tool === 'vertex' || s0.proxy === 'vertex') {
+  if (s0.proxy === 'vertex') {
     try { vertexUse = sessionUsage(agent, { since: Date.parse(s0.startedAt) || 0 }); } catch { vertexUse = null; }
     if (vertexUse?.requests) { tok = { ...tok, tokensIn: vertexUse.tokensIn, tokensOut: vertexUse.tokensOut, cacheRead: 0, costUsd: vertexUse.costUsd }; costEstimated = true; }
   }
@@ -919,11 +669,11 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   const cache = cacheStats(log); const prefixHash = (readSession(agent) || {}).prefixHash || null;
   const cause = exitCause({ code, exit, stop });
   const firstEnd = claimSessionEnd(agent, s0.startedAt, 'launcher'); const atCeiling = !trouble && sessionCapped(log, tok.turns);
-  const reason = stop ? `${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by}` : capped ? 'refreshed (session cap): a fresh session continues' : limit ? `usage limit: ${limit.text}${limitMark ? `, ${markText(limitMark.on, limitMark)}` : ''}` : trouble ? `provider: ${trouble}` : agyDenied ? `exit ${code}, ${agyDenied}` : cause.kind === 'prompt-cap' ? `exit ${code}, ended by the launcher (prompt-cap: ${cause.why})` : code === 0 ? (handed.length ? 'finished without task done' : finished.length ? 'finished (the launcher closed its task)' : 'finished') : `exit ${code}${cause.kind === 'signal' ? `, ${cause.why}` : ['stall', 'idle', 'budget', 'prompt-cap', 'tools-leak'].includes(cause.kind) ? `, ended by the launcher (${cause.kind}: ${cause.why})` : cause.kind === 'spawn-error' ? `, it never started: ${cause.why}` : ''}`;
+  const reason = stop ? `${stop.kind === 'pause' ? 'paused' : 'stopped'} by ${stop.by}` : capped ? 'refreshed (session cap): a fresh session continues' : limit ? `usage limit: ${limit.text}${limitMark ? `, ${markText(limitMark.on, limitMark)}` : ''}` : trouble ? `provider: ${trouble}` : cause.kind === 'prompt-cap' ? `exit ${code}, ended by the launcher (prompt-cap: ${cause.why})` : code === 0 ? (handed.length ? 'finished without task done' : finished.length ? 'finished (the launcher closed its task)' : 'finished') : `exit ${code}${cause.kind === 'signal' ? `, ${cause.why}` : ['stall', 'idle', 'budget', 'prompt-cap', 'tools-leak'].includes(cause.kind) ? `, ended by the launcher (${cause.kind}: ${cause.why})` : cause.kind === 'spawn-error' ? `, it never started: ${cause.why}` : ''}`;
   const schema = sessionSchemaOn(); // 3.40 (n)
   const fc = schema ? firstCall(log) : null; const loaded = sessionLoad({ agent, role, tool, log }); // 3.70 (b)
   clearQuotaOnCleanEnd({ firstEnd, limit, tool, tok, agent });
-  const endEv = firstEnd ? emitEvent({ type: 'agent.session.end', agent, model, task: oTask || claimedSince(agent, s0.startedAt) || undefined, status: bad ? (limit ? 'warn' : 'error') : atCeiling ? 'warn' : 'ok', tokensIn: tok.tokensIn, tokensOut: tok.tokensOut, msg: `${agent} ended (${reason})${agyLine ? `; agy said: ${agyLine}` : ''}${handed.length ? `; handed back ${handed.map((h) => h.task).join(', ')}` : ''}${other ? `; ${other} reported its own limit inside this session (marked on ${other})` : ''}${aider?.line && !outcome?.why ? `; aider: ${aider.line}` : ''}${outcome?.why ? `; no work on ${outcome.task}: ${outcome.why}` : ''}`.slice(0, 900), meta: { role, tool, code, reason, handed, ...(aider ? { aider } : {}), ...(followUps ? { followUps, ...(nudges ? { nudges } : {}) } : {}), ...(outcome ? { outcome } : {}), finishedByLauncher: finished, costUsd: tok.costUsd, ...(costEstimated ? { costEstimated: true } : {}), ...(Array.isArray(s0.keys) && s0.keys.length ? { keys: s0.keys } : {}), ...(vertexUse?.requests ? { usageFrom: 'vertex-proxy', requests: vertexUse.requests } : {}), ...(tok.fromStream ? { usageFrom: 'stream' } : {}), ...(agyLine ? { agyStop: agyLine } : {}), ...(agyUse ? { usage: agyUse.estimated ? 'not reported' : 'reported', ...(agyUse.estimated ? { tokensEstimated: true, estimate: 'text length / 4 (kickoff in, output out)' } : {}), ...(modelReported ? { modelReported, modelAsked: s0.model || null } : {}) } : {}), cacheRead: tok.cacheRead, cacheWrite: cache.cacheWrite || tok.cacheWrite || 0, cacheWrite5m: tok.cacheWrite5m ?? undefined, cacheWrite1h: tok.cacheWrite1h ?? undefined, cacheTtl: (cache.cacheWrite || tok.cacheWrite) ? cacheTtlAsked(role) : undefined, cacheHitRate: cache.cacheRead + cache.cacheWrite + cache.input ? Number(cache.hitRate.toFixed(3)) : undefined, prefixHash: prefixHash || undefined, turns: tok.turns, otherToolLimit: other, refreshed: capped || undefined, capped: atCeiling || undefined, ...(capped ? { refreshNoWork: refreshDidNoWork({ outcome, handed, flag: refresh }) } : {}), ...(agyDenied ? { toolDenied: agyDenied } : {}), ...(launchFail ? { launchFailure: { why: launchFail, ...(launchFolder ? { folder: launchFolder } : {}) } } : {}), usageLimit: limit ? { on: limitMark?.on || null, until: limitMark?.until || null, ...(limitMark?.suspected ? { suspected: true } : {}) } : undefined, stoppedBy: stop?.by || undefined, stopKind: stop?.kind || undefined, exitCause: cause, ...(fc ? { firstCall: fc, ...(loaded ? { loaded } : {}) } : {}) } }) : null;
+  const endEv = firstEnd ? emitEvent({ type: 'agent.session.end', agent, model, task: oTask || claimedSince(agent, s0.startedAt) || undefined, status: bad ? (limit ? 'warn' : 'error') : atCeiling ? 'warn' : 'ok', tokensIn: tok.tokensIn, tokensOut: tok.tokensOut, msg: `${agent} ended (${reason})${handed.length ? `; handed back ${handed.map((h) => h.task).join(', ')}` : ''}${other ? `; ${other} reported its own limit inside this session (marked on ${other})` : ''}${outcome?.why ? `; no work on ${outcome.task}: ${outcome.why}` : ''}`.slice(0, 900), meta: { role, tool, code, reason, handed, ...(outcome ? { outcome } : {}), finishedByLauncher: finished, costUsd: tok.costUsd, ...(costEstimated ? { costEstimated: true } : {}), ...(Array.isArray(s0.keys) && s0.keys.length ? { keys: s0.keys } : {}), ...(vertexUse?.requests ? { usageFrom: 'vertex-proxy', requests: vertexUse.requests } : {}), ...(tok.fromStream ? { usageFrom: 'stream' } : {}), cacheRead: tok.cacheRead, cacheWrite: cache.cacheWrite || tok.cacheWrite || 0, cacheWrite5m: tok.cacheWrite5m ?? undefined, cacheWrite1h: tok.cacheWrite1h ?? undefined, cacheTtl: (cache.cacheWrite || tok.cacheWrite) ? cacheTtlAsked(role) : undefined, cacheHitRate: cache.cacheRead + cache.cacheWrite + cache.input ? Number(cache.hitRate.toFixed(3)) : undefined, prefixHash: prefixHash || undefined, turns: tok.turns, otherToolLimit: other, refreshed: capped || undefined, capped: atCeiling || undefined, ...(capped ? { refreshNoWork: refreshDidNoWork({ outcome, handed, flag: refresh }) } : {}), ...(launchFail ? { launchFailure: { why: launchFail, ...(launchFolder ? { folder: launchFolder } : {}) } } : {}), usageLimit: limit ? { on: limitMark?.on || null, until: limitMark?.until || null, ...(limitMark?.suspected ? { suspected: true } : {}) } : undefined, stoppedBy: stop?.by || undefined, stopKind: stop?.kind || undefined, exitCause: cause, ...(fc ? { firstCall: fc, ...(loaded ? { loaded } : {}) } : {}) } }) : null;
   // 3.40 (n): a broken record is still written (above); one agent.session.invalid per agent per day says so.
   if (endEv && schema) {
     try {
@@ -946,7 +696,7 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
   try { recordDenials({ log, logFile: s0.log ? path.join(REPO_ROOT, s0.log) : null, from: s0.logFrom || 0, task: s0.task || tasks[0] || null, agent, role }); } catch { /* evidence, never a blocker */ }
   patchSession(agent, (s) => ({ ...s, status: 'ended', endedAt: s.status === 'ended' && s.endedAt ? s.endedAt : new Date().toISOString(), code, reason, exitCause: cause, handed, ...(outcome ? { outcome } : {}), ...(stop ? { stoppedBy: stop.by } : {}), ...tok }), {});
   fs.rmSync(stopFile(agent), { force: true });
-  return { bad, trouble, troubleKind: t?.kind || (agyCut ? 'agy-cut' : undefined), agyCut, handed, finished, reason, capped, usageLimit: Boolean(limit), stoppedBy: stop?.by || null };
+  return { bad, trouble, troubleKind: t?.kind, handed, finished, reason, capped, usageLimit: Boolean(limit), stoppedBy: stop?.by || null };
 }
 
 /**
@@ -1144,7 +894,6 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
     + refreshRule({ oneTask, task, role, model })
     // A session started on a task works only that task (harness/task-pin.mjs; task start/done refuse others).
     + (task ? pinKickoff(task) : '')
-    + (tool === 'agy' && !custom ? `\n${AGY_SHELL_RULES.split('\n').slice(2).join('\n')}` : '')
     + (refreshes > 0 && task ? refreshKickoff(task) : '')
     // The --note is written by whoever started the session, so it goes in the marked block with its real sender (--by, or "unknown").
     + (note ? `\n${untrustedBlock([{ label: `Note from ${oneLine(by) || 'unknown'} (sent with --note when this session was started)`, text: note }])}` : '')
@@ -1191,36 +940,14 @@ function namedOfTask(id) {
 }
 
 /** Run one agent to the end, with heartbeats. Resolves with the cleanup result. */
-export async function runAgent({ role, agent, tool, model, fallback = [], task = null, lane = null, oneTask = false, division = null, note = '', by = null, refreshes = 0, reuseCopy = null, agyOneTurn = false }) {
+export async function runAgent({ role, agent, tool, model, fallback = [], task = null, lane = null, oneTask = false, division = null, note = '', by = null, refreshes = 0, reuseCopy = null }) {
   const opts2 = { refreshes };
   const tune = taskTune(task, { tool, model, agent, role }); model = tune.model || model; // 3.51 (e): the task's own (task-tune.mjs)
-  if (tool === 'nim') model = nimModel(model); else if (tool === 'vertex') model = vertexModel(model);
   { const reg = registeredTool(tool); if (reg && !process.env[`STUDIO_TOOL_${roleKey(tool)}_CMD`] && !reg.roles.includes(String(role).toLowerCase())) return { ok: false, skipped: true, message: `Not started: ${tool} (studio/tools.json) runs ${reg.roles.join(', ')} sessions, not ${role}.` }; }
   { const st = launchStop({ role, tool, model, agent, task }); if (st) return { ok: false, skipped: true, message: `Not started: budget stop (${st.why}).` }; }
   // A task that used its own budget (harness/task-budget.mjs) gets no new session, refresh or failover.
   { const over = task ? stopIfOverBudget(task, { by: 'launcher' }) : null; if (over) { emitEvent({ type: 'launch.skipped', agent, task, msg: `${agent} not started on ${task}: ${over.split('. ')[0]}` }); return { ok: false, skipped: true, message: `Not started: ${over}` }; } }
   const launchNotes = [];
-  // A nim session's model is checked once before it starts (one 1-token request, cached per model and key for 24 h in
-  // .studio/nim-models.json; harness/nim-check.mjs). Not found / not for this account: the next model in STUDIO_NIM_MODELS (or
-  // NIM_SESSION in models.config.mjs) is tried; none works: not started. A 429 or network error never changes the model.
-  // STUDIO_NIM_CHECK_STUB: a test's answers.
-  if (tool === 'nim' && process.env.STUDIO_REHEARSAL !== '1') {
-    const key = agentEnv({ tool: 'nim', role, model, agent }).OPENAI_API_KEY || null;
-    const stub = String(process.env.STUDIO_NIM_CHECK_STUB || '').trim();
-    const pick = await pickNimModel(model, { key, base: NIM_API_BASE, fetchImpl: stub ? stubFetchFrom(stub) : globalThis.fetch });
-    const meta = { role, configured: pick.configured, chosen: pick.model, tried: pick.tried.map((t) => ({ model: t.model, verdict: t.verdict, status: t.status, cached: t.cached })) };
-    if (!pick.model) {
-      emitEvent({ type: 'launch.skipped', agent, to: 'human', task: task || undefined, status: 'error', msg: `${agent} not started (${role} on nim): ${pick.refused}`.slice(0, 600), meta });
-      return { ok: false, skipped: true, message: `${agent} not started: ${pick.refused}` };
-    }
-    launchNotes.push(pick.line);
-    if (pick.tried.length) emitEvent({ type: 'agent.nim_model', agent, to: pick.changed ? 'producer' : undefined, task: task || undefined, status: pick.changed || pick.skipped ? 'warn' : 'ok', msg: `${agent}: ${pick.line}`.slice(0, 600), meta });
-    if (pick.changed) {
-      model = pick.model;
-      const st = launchStop({ role, tool, model, agent, task });
-      if (st) return { ok: false, skipped: true, message: `Not started: budget stop (${st.why}).` };
-    }
-  }
   // A lane is a folder this agent owns for the session; it can be several files (a,b,c), each claimed, and all are let go if one is taken.
   const lanePaths = laneList(lane);
   // A too-broad lane path (lock.mjs tooBroad: a game's folder, source root, or more than STUDIO_LOCK_MAX_FILES tracked files)
@@ -1252,11 +979,9 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   // unless a custom command is set. A tool in the budget order may carry its own launch command (STUDIO_TOOL_<TOOL>_CMD); it
   // wins over the role's command.
   const viaTool = toolCmd(tool);
-  // The built-in vertex tool always runs aider on the studio's Vertex proxy: a role's command or STUDIO_TOOL_VERTEX_CMD is not used for it, and the log says so.
   const reg = viaTool ? registeredTool(tool) : null;
   const regRun = Boolean(reg && viaTool === reg.command);
-  const shadowed = tool === 'vertex' ? ['STUDIO_TOOL_VERTEX_CMD', `STUDIO_${roleKey(role)}_CMD`].filter((k) => process.env[k]) : [];
-  let custom = tool === 'vertex' ? null : viaTool || process.env[`STUDIO_${roleKey(role)}_CMD`] || (tool === 'custom' ? process.env.STUDIO_AGENT_CMD : null);
+  let custom = viaTool || process.env[`STUDIO_${roleKey(role)}_CMD`] || (tool === 'custom' ? process.env.STUDIO_AGENT_CMD : null);
   let rehearsal = false;
   if (process.env.STUDIO_REHEARSAL === '1' && !custom) {
     custom = `node harness/rehearsal-agent.mjs {agent} {task} ok`;
@@ -1271,8 +996,8 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   holdStarting({ agent, role, tool, model, task, lane });
   let copy = null;
   const laneless = !laneWantsCopy(lane) && !rehearsal && lanelessWantsCopy({ role, lane, task });
-  // A failover (or the one-turn relaunch after a stream failure) under the same name works on in the copy the ended session
-  // used: making a new one first removed it, and on Windows a copy the dead agy's processes still held was refused.
+  // A failover under the same name works on in the copy the ended session
+  // used: making a new one first removed it, and on Windows a copy the dead agent's processes still held was refused.
   const reused = reuseCopy && !rehearsal && !process.env.STUDIO_MAIN_ROOT ? reusableCopy(agent, reuseCopy) : null;
   if (reused) {
     copy = reused;
@@ -1313,7 +1038,6 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     emitEvent({ type: 'agent.start_refused', agent, to: 'human', task: task || undefined, status: 'warn', msg: message.slice(0, 600), meta: { role, engine: true } });
     return { ok: false, skipped: true, message };
   }
-  if (copy && tool === 'agy' && !custom) writeAgyLaneRules(copy.dir, { excludeFile: path.join(REPO_ROOT, '.studio', 'lanes', `${agent}.exclude`) });
   if (regionFree.size && !copy) {
     for (const p of regionFree) {
       const c = claim(`path:${p}`, agent, 6 * 3600);
@@ -1349,55 +1073,13 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, prompt);
   const effort = tune.effort; // the task's own; none: no flag, the model's default (not one level from the review mode)
-  // aider sessions (nim, aider): the aider to start (STUDIO_AIDER_CMD, .studio/aider-venv, PATH; the preflight below says why when
-  // there is none), the agent's .aiderignore and the task's brief as --read; in a lane copy aider's own .aider* files are kept out of the lane's change.
-  const aiderRun = !custom && (tool === 'nim' || tool === 'aider' || tool === 'vertex');
-  // A builder on aider (these tools, or an owner tool whose command starts aider) in its own copy is driven by the launcher:
-  // it claims the task, gives aider a short edit brief (editFile) and the lane's files, and commits, checks and queues (or
-  // hands back) after it exits (harness/aider-protocol.mjs). aider can't run the harness's commands itself.
-  const driven = aiderDriven({ tool, custom, rehearsal, regCommand: regRun ? reg.command : null, role, task, copy });
-  let aider = {};
-  const editFile = driven.on ? path.join(STUDIO_STATE_DIR, 'kickoff', `${agent}.aider.md`) : null;
-  const { sessionDir, driveLane } = engineSession({ aiderRun, driven, engineLane, copy, task, lane, agent, tool });
-  if (aiderRun || driven.on) {
-    const prog = aiderProgram({ env: process.env, onPath });
-    let ignoreFile = null;
-    let first = [];
-    if (driven.on) { try { first = laneIgnoreLines({ cwd: sessionDir, lanePaths: driveLane }); } catch { first = []; } }
-    try { ignoreFile = writeAiderIgnore(agent, { first }); } catch {}
-    if (copy) excludeAiderFiles(agent);
-    const brief = task ? path.join(STUDIO_STATE_DIR, 'briefs', `${task}.md`) : null;
-    const files = driven.on ? laneFiles({ cwd: sessionDir, lanePaths: driveLane }) : [];
-    aider = { program: prog.cmd || 'aider', ignoreFile, reads: !driven.on && brief && fs.existsSync(brief) ? [brief] : [], files };
-    if (prog.cmd && prog.via !== 'PATH') launchNotes.push(`aider: ${prog.cmd} (${prog.via === 'venv' ? "the studio's .studio/aider-venv" : 'STUDIO_AIDER_CMD'})`);
-    if (ignoreFile) launchNotes.push(`aider ignores the harness's folders and the protected paths (${path.relative(REPO_ROOT, ignoreFile).split(path.sep).join('/')})${aider.reads.length ? `; the brief is passed with --read` : ''}`);
-    if (driven.on) launchNotes.push(`aider protocol: the launcher claims ${task}, aider gets a short edit brief (.studio/kickoff/${agent}.aider.md)${files.length ? ` and ${files.join(', ')} with --file` : ''}${driveLane.length ? `; its repo map covers the lane only (${driveLane.join(', ')})` : ''}; ${first.filter((l) => !l.startsWith('!') && !l.endsWith('*')).length} tracked file(s) over STUDIO_AIDER_MAX_FILE_KB left out; after it exits the launcher commits, checks and queues the lane, or hands the task back`);
-    else if (aiderRun && role === 'builder' && task) launchNotes.push(`aider protocol not used: ${driven.why}`);
-  }
-  // Stream mode is the default for a builder-like agy session, unless this is the one-turn relaunch after a stream failure
-  // or the failure record (.studio/agy-stream.json) still holds for the agy on PATH.
-  let agyStream = !custom && tool === 'agy' && agyStreamWanted({ role }) && !agyOneTurn;
-  if (agyStream) {
-    const held = agyStreamRecordCheck();
-    if (held.holds) { agyStream = false; launchNotes.push(`agy stream mode skipped: .studio/${STREAM_RECORD} records that this agy refused it (${held.rec?.why || 'no reason recorded'}); ${held.why}. Delete .studio/${STREAM_RECORD} to try stream mode again; it is tried again by itself when agy changes.`); }
-  }
-  if (agyOneTurn && tool === 'agy') launchNotes.push('agy one-turn launch: the stream session before this one failed on its input format (see the line above); this session runs as one turn');
   const addDirs = laneAddDirs({ copy, engineDir: engineLane?.dir || null });
-  // 2.93: agy has no --add-dir. An engine pass on agy gets the same folders as read rules in its own settings file
-  // (agy-allow.mjs agyReachRules, STUDIO_AGY_REACH_RULES); 2.98: write rules for its lane copy and engine worktree only.
-  let agySettings = null;
-  if (!custom && tool === 'agy' && engineLane?.dir) {
-    const reach = agyReachRules({ dirs: addDirs, engineDir: engineLane.dir, laneDir: copy?.dir || null });
-    agySettings = writeAgySessionSettings({ agent, rules: reach.rules });
-    if (reach.bad) launchNotes.push(reach.bad);
-    launchNotes.push(agySettings ? `agy reach: ${reach.rules.length} allow-rule(s) for ${addDirs.length} folder(s) in ${path.relative(REPO_ROOT, agySettings).split(path.sep).join('/')} (${reach.from}; STUDIO_AGY_REACH_RULES changes them)` : `agy reach: no allow-rules written (${reach.from === 'off' ? 'STUDIO_AGY_REACH_RULES=off' : 'nothing to add or the file could not be written'}); agy may be denied its engine worktree`);
-  }
-  const cmd = custom ? null : toolCommand(tool, { model, file: editFile || file, prompt, effort, addDirs, engineDir: engineLane?.dir || null, aider, stream: agyStream, agent, agySettings, role });
+  const cmd = custom ? null : toolCommand(tool, { model, prompt, effort, addDirs, engineDir: engineLane?.dir || null, role });
   if (!custom && !cmd) dropStarting(agent);
   if (!custom && !cmd) {
     let regWhy = '';
     try { const r = (await import('./tool-registry.mjs')).readRegistry(); if ((r.listed || []).includes(String(tool).toLowerCase()) && !r.trusted) regWhy = ` studio/tools.json lists ${tool}, but it doesn't count: ${r.why}.`; } catch {}
-    return { ok: false, message: `No launch command for tool "${tool}".${regWhy} Use --tool claude|codex|agy|cursor|grok|aider|nim|vertex, a tool the owner defined in studio/tools.json (npm run tools), or set STUDIO_${roleKey(role)}_CMD (with {kickoff}, {agent}, {model}).` };
+    return { ok: false, message: `No launch command for tool "${tool}".${regWhy} Use --tool claude|codex|cursor|grok, a tool the owner defined in studio/tools.json (npm run tools), or set STUDIO_${roleKey(role)}_CMD (with {kickoff}, {agent}, {model}).` };
   }
   fs.mkdirSync(AGENTS_DIR, { recursive: true });
   const logFile = path.join(AGENTS_DIR, `${agent}.log`);
@@ -1410,18 +1092,14 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   // Launched sessions get compact harness output, and see only their own tool's credentials and the studio's settings
   // (harness/agent-env.mjs). The owner's key mapping (STUDIO_KEYMAP_<ROLE>, STUDIO_KEYMAP_AGENT_<NAME>) logs names, never values.
   const keyNotes = [];
-  // A custom command for --tool nim (STUDIO_TOOL_NIM_CMD or a role's command) keeps nim's environment: the NIM key as OPENAI_API_KEY and AIDER_OPENAI_API_KEY.
-  const nimCustom = Boolean(custom) && tool === 'nim' && !rehearsal;
   // An owner-defined tool's session sees only its entry's key names (keyEnv); a proxied one gets the session tag.
-  const viaProxy = (tool === 'vertex' && !custom) || (regRun && reg.proxy === 'vertex');
-  const env = agentEnv({ tool: custom && !nimCustom && !regRun ? 'custom' : tool, role, model, agent, notes: keyNotes, ...(regRun ? { keys: reg.keyEnv, proxy: reg.proxy } : {}), extra: { STUDIO_LOCK_OWNER: agent, STUDIO_AGENT_MODEL: model, STUDIO_ROLE: role, STUDIO_COMPACT_OUTPUT: process.env.STUDIO_COMPACT_OUTPUT ?? 'on', ...(track ? { STUDIO_TRACK: track } : {}), STUDIO_TASK_PIN: task || '', ...(engineLane?.dir ? { STUDIO_ENGINE_LANE_DIR: engineLane.dir } : {}) } });
+  const viaProxy = regRun && reg.proxy === 'vertex';
+  const env = agentEnv({ tool: custom && !regRun ? 'custom' : tool, role, model, agent, notes: keyNotes, ...(regRun ? { keys: reg.keyEnv, proxy: reg.proxy } : {}), extra: { STUDIO_LOCK_OWNER: agent, STUDIO_AGENT_MODEL: model, STUDIO_ROLE: role, STUDIO_COMPACT_OUTPUT: process.env.STUDIO_COMPACT_OUTPUT ?? 'on', ...(track ? { STUDIO_TRACK: track } : {}), STUDIO_TASK_PIN: task || '', ...(engineLane?.dir ? { STUDIO_ENGINE_LANE_DIR: engineLane.dir } : {}) } });
   for (const n of launchNotes) fs.writeSync(out, `[launcher] ${n}\n`);
-  if (shadowed.length) fs.writeSync(out, `[launcher] ${shadowed.join(' and ')} ${shadowed.length === 1 ? 'is' : 'are'} not used for --tool vertex: the built-in vertex tool runs aider on the studio's Vertex proxy (remove STUDIO_TOOL_VERTEX_CMD from .env)\n`);
   if (regRun) fs.writeSync(out, `[launcher] ${tool} is an owner-defined tool (studio/tools.json, ${reg.provider}): its session sees ${reg.keyEnv.length ? reg.keyEnv.join(', ') : 'no key'} of the keys (names only)${reg.proxy ? `, and goes through the studio's ${reg.proxy} proxy` : ''}\n`);
   if (viaProxy) fs.writeSync(out, `[launcher] Vertex: through the studio's proxy ${proxyBase()} as ${sessionKey(agent)} (the session never gets VERTEX_API_KEY; usage per request in .studio/vertex-usage.jsonl)\n`);
-  if (nimCustom) fs.writeSync(out, `[launcher] the custom command for --tool nim gets nim's environment: the NIM key as OPENAI_API_KEY and AIDER_OPENAI_API_KEY (value not shown)\n`);
-  // Python buffers output when stdout is a file, so an aider that died left nothing in the log: unbuffered, and UTF-8.
-  if (aiderRun || nimCustom || regRun) {
+  // Python buffers output when stdout is a file, so a tool that died left nothing in the log: unbuffered, and UTF-8.
+  if (regRun) {
     env.PYTHONUNBUFFERED ||= '1';
     env.PYTHONIOENCODING ||= 'utf-8';
   }
@@ -1449,13 +1127,10 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   // The studio's Vertex proxy is started now when it isn't listening (detached; npm run studio:stop stops it).
   let proxyErr = null;
   // A proxy launch whose prompt files are over the proxy's prompt cap (STUDIO_VERTEX_MAX_PROMPT_TOKENS, bytes / 4) is refused
-  // before the proxy starts or any request is billed. Counted: a driven aider session's brief and lane files; any other
-  // launch, its kickoff file and the --read brief. aider's own repo map is not counted.
+  // before the proxy starts or any request is billed. Counted: the kickoff file.
   if (viaProxy && !rehearsal && promptCap() > 0) {
     const sizeOf = (p) => { try { return fs.statSync(p).size; } catch { return 0; } };
-    const promptBytes = driven.on
-      ? sizeOf(path.join(STUDIO_STATE_DIR, 'briefs', `${task}.md`)) + (aider.files || []).reduce((n, f) => n + sizeOf(path.isAbsolute(f) ? f : path.join(sessionDir, f)), 0)
-      : sizeOf(file) + (aider.reads || []).reduce((n, f) => n + sizeOf(f), 0);
+    const promptBytes = sizeOf(file);
     const estimate = Math.ceil(promptBytes / 4);
     if (estimate > promptCap()) {
       proxyErr = `the launch's prompt is about ${estimate.toLocaleString('en-US')} tokens (${promptBytes.toLocaleString('en-US')} bytes / 4), over the prompt cap of ${promptCap().toLocaleString('en-US')} (STUDIO_VERTEX_MAX_PROMPT_TOKENS): trim the brief or the lane's files, or raise the cap`;
@@ -1463,33 +1138,18 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     }
   }
   if (viaProxy && !rehearsal && !proxyErr) {
-    const pre = tool === 'vertex' ? toolPreflight(tool, env) : (vertexConfigured().ok ? null : vertexConfigured().why);
+    const pre = vertexConfigured().ok ? null : vertexConfigured().why;
     if (!pre) { try { const px = await ensureProxy(); if (!px.ok) proxyErr = `the studio's Vertex proxy: ${px.why}`; else if (px.started) fs.writeSync(out, `[launcher] started the studio's Vertex proxy on 127.0.0.1:${px.port} (pid ${px.pid})\n`); } catch (e) { proxyErr = `the studio's Vertex proxy couldn't start: ${e.message}`; } } else proxyErr = pre;
   }
   try {
     if (proxyErr) throw new Error(proxyErr);
     if (custom) {
-      if (nimCustom && nimKeyMissing(env)) throw new Error('NVIDIA_API_KEY is not set: add your NVIDIA NIM key to .env (the agent gets it as OPENAI_API_KEY; it is never printed)');
       // In a copy, a script the line names that isn't committed is run from the main checkout (absolute path).
       const loc = copy ? localizeCommand(custom, { from: REPO_ROOT, to: copy.dir }) : { template: custom, values: {}, moved: [] };
       if (loc.moved.length) fs.writeSync(out, `[launcher] not in this agent's copy, run from the main checkout: ${loc.moved.join(', ')}\n`);
-      line = fillCommand(loc.template, { kickoff: editFile || file, agent, model, role, task: task || '', mainRoot: REPO_ROOT, addDirs: copy ? laneShareDirs().flatMap((d) => ['--add-dir', d]) : [], ...(viaProxy ? { proxyBase: proxyBase(), sessionKey: sessionKey(agent) } : {}), ...(driven.on ? { aiderArgs: aiderTail(aider) } : {}), ...loc.values });
+      line = fillCommand(loc.template, { kickoff: file, agent, model, role, task: task || '', mainRoot: REPO_ROOT, addDirs: copy ? laneShareDirs().flatMap((d) => ['--add-dir', d]) : [], ...(viaProxy ? { proxyBase: proxyBase(), sessionKey: sessionKey(agent) } : {}), ...loc.values });
     }
-    else if (toolPreflight(tool, env)) throw new Error(toolPreflight(tool, env));
-    else plan = launchPlan(cmd.argv, { env, cwd: sessionDir, promptAt: cmd.promptAt, promptFile: editFile || file });
-    if (driven.on) {
-      const c = claimTask({ agent, task, model, cwd, env });
-      if (!c.ok) {
-        if (listLocks().some((l) => l.key === `task:${task}` && l.owner === agent)) { try { pauseTask(task, agent, `${agent}: ${c.out}; the launcher released the claim.`, { force: true }); } catch { /* the launch error below still says it */ } }
-        throw new Error(`${task} could not be claimed for aider (task start refused): ${c.out}`);
-      }
-      fs.writeSync(out, `[launcher] aider protocol: claimed ${task} for ${agent} (task start in its copy)\n`);
-      let briefText = '';
-      try { briefText = fs.readFileSync(path.join(STUDIO_STATE_DIR, 'briefs', `${task}.md`), 'utf8'); } catch {}
-      let title = '';
-      try { title = parseNextQueue().inProgress.find((t) => t.id === task)?.title || ''; } catch {}
-      fs.writeFileSync(editFile, editBrief({ task, title, brief: briefText, lanePaths: driveLane, files: aider.files || [] }) + engineHandInNote(engineLane, task, agent));
-    }
+    else plan = launchPlan(cmd.argv, { env, cwd, promptAt: cmd.promptAt, promptFile: file });
   } catch (err) {
     fs.writeSync(out, `\n[launcher] could not start: ${err.message}\n`);
     fs.closeSync(out);
@@ -1506,30 +1166,12 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const t0 = Date.now();
   if (custom && copy) fs.writeSync(out, `[launcher] the custom command runs in this agent's own copy (${path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/')}); the main checkout is $STUDIO_MAIN_ROOT, {mainRoot} in the command; {addDirs} gives the --add-dir pair for its studio/ and .studio/\n`);
   const child = custom
-    ? spawn(line, { windowsHide: true, cwd: sessionDir, shell: true, env, stdio: ['ignore', out, out] })
-    : spawnPlan(plan, { cwd: sessionDir, env, stdio: [cmd.stdin ? 'pipe' : 'ignore', out, out] });
+    ? spawn(line, { windowsHide: true, cwd, shell: true, env, stdio: ['ignore', out, out] })
+    : spawnPlan(plan, { cwd, env, stdio: [cmd.stdin ? 'pipe' : 'ignore', out, out] });
   // When the agent's process started, for a later stop to check the number is still the agent (in-process only; /proc ticks on Linux).
   const identity = { pid: spawnedIdentity(child.pid, custom ? line.split(/\s+/)[0] : plan.file), supervisor: launcherIdentity() };
   const startedAt = new Date().toISOString();
-  // An agy stream session keeps its stdin open; harness/agy-stream.mjs reads its turns from the log and sends a follow-up
-  // while its task is in progress (STUDIO_AGY_CONTINUE_MAX, STUDIO_AGY_CONTINUE_WAIT_SEC).
-  let agyDriver = null;
-  if (cmd?.stream === 'agy' && child.stdin) {
-    fs.writeSync(out, `[launcher] agy stream session: ${AGY_STREAM_FLAGS.join(' ')}; stdin stays open for follow-ups while the task is in progress (the default; STUDIO_AGY_STREAM=0 starts the one-turn launch)\n`);
-    try {
-      agyDriver = driveAgyStream({
-        agent, child, logFile, from: logStart, firstMessage: cmd.stdin,
-        decide: () => taskStillOpen({ agent, role, task, startedAt, locks: listLocks(), events: readRecentEvents(5000), doneIds: parseNextQueue().done.map((t) => t.id), studioStop: readStop(), agentStop: stopMark(agent), refresh: readFlag(agent) }),
-        note: (l) => { try { fs.appendFileSync(logFile, `[launcher] ${l}\n`); } catch {} },
-        onContinue: (c) => agyContinueEvent(agent, task, c),
-        progressAt: () => Date.parse(readStall(agent)?.lastProgressAt || '') || 0,
-        stallMin: () => stallLimits(role, process.env, model).stallMin,
-      });
-    } catch (err) {
-      fs.writeSync(out, `[launcher] agy stream: couldn't follow the session (${String(err?.message || err).slice(0, 200)}); its input is closed after the kickoff\n`);
-      try { child.stdin.end(); } catch {}
-    }
-  } else if (cmd?.stdin && child.stdin) {
+  if (cmd?.stdin && child.stdin) {
     child.stdin.on('error', () => {});
     child.stdin.end(cmd.stdin);
   }
@@ -1656,7 +1298,6 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   });
   clearInterval(beat);
   if (toolsWatch && !spawnError) toolsCheck(true);
-  if (agyDriver) { try { agyDriver.stop(); } catch {} }
   if (viaProxy && !killedBy) { try { const pc = overPromptCap(agent, { since: Date.parse(startedAt) || 0 }); if (pc.over) killedBy = { kind: 'prompt-cap', why: pc.why, at: new Date().toISOString() }; } catch {} }
   // The watchdog's stall end (another process) is a stall end here too, so the halt rule doesn't count it as the tool failing.
   // The record says at once that the agent has exited, so the listing, HUD and watch pass see it ending while the clean-up runs.
@@ -1667,55 +1308,9 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   // it for the usage of a session the launcher ended.
   const log = readLogFrom(logFile, logFrom, 256 * 1024).slice(-20000);
   const usageLog = readLogFrom(logFile, logFrom, 64 * 1024 * 1024);
-  // A failed aider session (nim, aider) leaves evidence: the last lines of its output in a file beside the log, and its lane
-  // copy kept (STUDIO_KEEP_FAILED_LANE=off removes it).
-  let keptCopy = false;
-  if ((session.tool === 'nim' || session.tool === 'aider') && code !== 0) {
-    const ev = failedSessionEvidence({ agent, logFile, from: logStart, code, tool: session.tool, model, secs: Math.round((Date.now() - t0) / 1000), cwd, secrets: [env.OPENAI_API_KEY, env.AIDER_OPENAI_API_KEY] });
-    keptCopy = Boolean(copy) && !isOff(process.env.STUDIO_KEEP_FAILED_LANE);
-    const rel = copy ? path.relative(REPO_ROOT, copy.dir).split(path.sep).join('/') : null;
-    const kept = keptCopy ? ` Its lane copy is kept for a look: ${rel} (branch ${copy.branch}); a session named ${agent} replaces it, or remove it: git worktree remove --force ${rel}.` : '';
-    try { fs.appendFileSync(logFile, `\n[launcher] ${ev.line}${kept}\n`); } catch {}
-    emitEvent({ type: 'agent.failed_evidence', agent, to: 'human', task: task || undefined, status: 'error', msg: `${agent}: ${ev.line}${kept}`.slice(0, 600), meta: { tool: session.tool, model, code, tail: ev.file, keptCopy: keptCopy ? rel : null } });
-  }
-  if (session.tool === 'nim') {
-    const gone = nimModelTrouble(log, model);
-    if (gone) {
-      try { fs.appendFileSync(logFile, `\n[launcher] ${gone}\n`); } catch {}
-      emitEvent({ type: 'agent.model_gone', agent, to: 'human', task: task || undefined, status: 'error', msg: `${agent}: ${gone}`.slice(0, 400), meta: { tool: 'nim', model } });
-    }
-  }
   const atClaim = !copy ? (readSession(agent) || {}).copy || null : null; // made at task start
-  // An agy stream session that exited before its first turn ended, on an input-format error or with no stream-json: recorded
-  // once (.studio/agy-stream.json) and relaunched below in the one-turn mode.
-  let streamFail = null;
-  if (agyDriver) {
-    try {
-      streamFail = streamFailure({ state: agyDriver.state, log, ended: killedBy || stopMark(agent) || (spawnError ? { kind: 'spawn-error' } : null) });
-      if (streamFail.failed) recordStreamFailure({ agent, task, why: streamFail.why, line: streamFail.line, logFile });
-      else streamFail = null;
-    } catch { streamFail = null; }
-  }
-  // A driven aider session that ended by itself (or at the prompt cap): commit, check, task done (queues the lane), or a
-  // hand-back with the reason. Other ends (a stop, a stall) keep cleanUp's path.
-  let aiderDone = null;
-  if (driven.on && !spawnError && !stopMark(agent) && (!killedBy || killedBy.kind === 'prompt-cap')) {
-    try {
-      let title = '';
-      try { title = parseNextQueue().inProgress.find((t) => t.id === task)?.title || ''; } catch {}
-      const held = listLocks().some((l) => l.key === `task:${task}` && l.owner === agent);
-      if (held) {
-        aiderDone = finishAiderTask({ agent, task, title, tool: session.tool, model, cwd, env, branch: copy.branch, engineDir: engineLane?.dir && sessionDir === engineLane.dir && sessionDir !== copy?.dir ? sessionDir : null, aiderOutput: readLogFrom(logFile, logStart, 256 * 1024), exitCode: code, stopped: killedBy, secrets: [env.OPENAI_API_KEY, env.AIDER_OPENAI_API_KEY],
-          pause: (t, a, n, o) => pauseTask(t, a, n, { force: true, handBackCause: o?.cause }), queued: (t) => trainQueued(t, { agent, branch: copy.branch }) });
-        if (aiderDone.result === 'handed' && unmerged(copy.branch) > 0) rememberTaskBranch(task, copy.branch);
-      } else aiderDone = { claimed: true, changed: [], committed: null, check: null, result: 'released', cause: null, line: `${task} was no longer held by ${agent} when aider exited: nothing committed` };
-      try { fs.appendFileSync(logFile, `[launcher] aider protocol: ${aiderDone.line}\n`); } catch {}
-    } catch (err) {
-      aiderDone = { claimed: true, result: 'error', line: `the launcher's commit and check after aider failed: ${String(err?.message || err).slice(0, 200)}` };
-    }
-  }
-  const result = cleanUp(agent, { code, log, usageLog, role, tool: session.tool, model, aider: aiderDone, followUps: agyDriver?.state?.continues || 0, nudges: agyDriver?.state?.nudges || 0, cmd: session.tool === 'custom' ? custom : null, exit: { signal: exitSignal, killedBy, spawnError, at: exitedAt, ranMs: Date.now() - t0 } });
-  // The copies are removed below, unless the next session under this name (failover, one-turn relaunch) works on in them: ownCopy.
+  const result = cleanUp(agent, { code, log, usageLog, role, tool: session.tool, model, cmd: session.tool === 'custom' ? custom : null, exit: { signal: exitSignal, killedBy, spawnError, at: exitedAt, ranMs: Date.now() - t0 } });
+  // The copies are removed below, unless the next session under this name (failover) works on in them: ownCopy.
   const atClaimDir = atClaim?.branch && atClaim.dir ? path.join(REPO_ROOT, atClaim.dir) : null;
   const ownCopy = copy && fs.existsSync(copy.dir) ? { dir: copy.dir, branch: copy.branch, laneless: Boolean(copy.laneless) } : atClaimDir && fs.existsSync(atClaimDir) ? { dir: atClaimDir, branch: atClaim.branch, laneless: true } : null;
   // A copy whose task waits in a train's queue is left for the train (it lands from that copy) and the janitor (removes it
@@ -1723,7 +1318,7 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const dropCopies = async () => {
     const queued = await queuedCopy(agent, [copy?.dir, atClaimDir]);
     if (queued) { emitEvent({ type: 'lane.kept', agent, task: queued.task, msg: `Kept ${agent}'s lane copy: ${queued.task} waits in the ${queued.train} train queue` }); return; }
-    if (copy && !keptCopy) removeLaneCopy(agent, { keepBranch: unmerged(copy.branch) > 0 });
+    if (copy) removeLaneCopy(agent, { keepBranch: unmerged(copy.branch) > 0 });
     if (atClaimDir && fs.existsSync(atClaimDir)) removeLaneCopy(agent, { keepBranch: unmerged(atClaim.branch) > 0 });
   };
   for (const p of lanePaths) release(`path:${p}`, agent);
@@ -1738,17 +1333,6 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     emitEvent({ type: 'agent.refresh', agent, task: again, msg: `${agent} refreshed on ${again}; a fresh session continues from studio/handoffs/${again}.md${own ? ` in the same copy (${LANES_DIR}/${agent}, ${own.branch})` : ''}` });
     return runAgent({ role, agent, tool, model, fallback, task: again, lane, oneTask, division, note, by, refreshes: (opts2.refreshes || 0) + 1, ...(own ? { reuseCopy: ownCopy } : {}) });
   }
-  // The stream session failed on its input format: once, the same agent and model again in the one-turn mode (before any
-  // failover), in its own copy, on its task if not done, or (started with none) if it finished nothing.
-  if (streamFail && !agyOneTurn && !readStop() && !stopMark(agent)) {
-    const resume = result.handed[0]?.task || (task && !parseNextQueue().done.some((t) => t.id === task) ? task : null);
-    if (resume || (!task && !result.finished?.length)) {
-      emitEvent({ type: 'agent.agy_one_turn', agent, task: resume || undefined, to: 'producer', status: 'warn', msg: `${agent}: ${streamFail.why.slice(0, 240)}; relaunched in the one-turn mode${resume ? ` on ${resume}` : ''}`.slice(0, 500) });
-      return runAgent({ role, agent, tool, model, fallback, task: resume, lane, oneTask, division, note, by, refreshes: opts2.refreshes || 0, reuseCopy: ownCopy, agyOneTurn: true });
-    }
-  }
-  const nimFb = result.troubleKind === 'quota' && isNim(model, tool) && process.env.STUDIO_NIM_FALLBACK;
-  if (result.bad && !fallback.length && nimFb) fallback = [nimFb];
   if (result.bad && !fallback.length && tool === 'claude' && session.tool !== 'custom') fallback = refusalFallbackList(model, log);
   // Any run-out (quota, 429 loop, spend or token cap, credit refused, 5xx) on any launcher, with no fallback given: the next
   // tool in the budget order that isn't marked out takes the task over. Not for a custom command (the next tool would run
@@ -1765,9 +1349,8 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     const [next, ...rest] = fallback;
     const [ftool, fmodel] = next.split(':');
     const resume = result.handed[0]?.task || task;
-    // A failover keeps the model only within its family: agy gets a Gemini model, claude never a Gemini one.
-    if (!fmodel && ftool === 'agy' && !isGeminiModel(model)) model = isGeminiModel(process.env.STUDIO_TOOL_AGY_MODEL) ? String(process.env.STUDIO_TOOL_AGY_MODEL).trim() : AGY_DEFAULT_MODEL;
-    else if (!fmodel && ftool !== 'agy' && isGeminiModel(model)) model = String(process.env[`STUDIO_TOOL_${roleKey(ftool)}_MODEL`] || process.env[`STUDIO_${roleKey(role)}_MODEL`] || process.env.STUDIO_AGENT_MODEL || 'unknown').trim();
+    // A failover keeps the model only within its family: claude never gets a Gemini one.
+    if (!fmodel && isGeminiModel(model)) model = String(process.env[`STUDIO_TOOL_${roleKey(ftool)}_MODEL`] || process.env[`STUDIO_${roleKey(role)}_MODEL`] || process.env.STUDIO_AGENT_MODEL || 'unknown').trim();
     emitEvent({ type: 'agent.failover', agent, to: 'producer', msg: `${agent} failed over to ${ftool}${fmodel ? ` (${fmodel})` : ''}${resume ? ` on ${resume}` : ''}${ownCopy ? `, in its own copy (${LANES_DIR}/${agent})` : ''}` });
     // The failover works on in the ended session's copy (reuseCopy), never a new one under the same name.
     return runAgent({ role, agent, tool: ftool, model: fmodel || model, fallback: rest, task: resume, lane, oneTask, division, note, by, reuseCopy: ownCopy });
@@ -1807,90 +1390,6 @@ function reusableCopy(agent, prev) {
     if (!branch) return null;
     return { dir, branch, carried: null, mixed: null, sparse: null, laneless: Boolean(prev.laneless), reused: true };
   } catch { return null; }
-}
-
-/** agy's program file on PATH ({ program, size, mtimeMs }); agyVersion asks its --version line (a spawn: only when needed). */
-function agyIdent(env = process.env) {
-  try {
-    let program = null;
-    if (process.platform === 'win32') {
-      // An npm shim runs its .js entry (the file an upgrade rewrites); a .exe or .cmd is the file itself.
-      const r = resolveCommand('agy', { env });
-      program = r.mode === 'missing' ? null : r.mode === 'node' ? r.prefix[r.prefix.length - 1] : r.script || r.file;
-    } else {
-      program = String(envValue(env, 'PATH') || '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, 'agy')).find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null;
-      if (program) { try { program = fs.realpathSync(program); } catch {} }
-    }
-    if (!program || !fs.existsSync(program)) return null;
-    const st = fs.statSync(program);
-    return { program, size: st.size, mtimeMs: Math.round(st.mtimeMs) };
-  } catch { return null; }
-}
-function agyVersion(env = process.env) {
-  try {
-    const r = spawnAgentSync(['agy', '--version'], { env, encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
-    const line = `${r.stdout || ''}`.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
-    return r.status === 0 && line ? line.slice(0, 120) : null;
-  } catch { return null; }
-}
-/** Does the stream failure record hold for this agy? { holds, why, rec }. No record: no spawn, no stat. */
-function agyStreamRecordCheck(env = process.env) {
-  const rec = readStreamRecord(STUDIO_STATE_DIR);
-  if (!rec) return { holds: false, why: 'no record', rec: null };
-  const h = streamRecordHolds(rec, { ident: () => agyIdent(env), version: () => agyVersion(env) });
-  try {
-    if (h.refreshed) writeStreamRecord(STUDIO_STATE_DIR, h.refreshed);
-    if (h.changed) {
-      fs.rmSync(path.join(STUDIO_STATE_DIR, STREAM_RECORD), { force: true });
-      emitEvent({ type: 'agent.agy_stream_retry', agent: 'launcher', to: 'producer', msg: `${h.why}: .studio/${STREAM_RECORD} cleared; agy builders try the stream mode again`.slice(0, 400) });
-    }
-  } catch { /* the record is a help */ }
-  return { ...h, rec };
-}
-/** Writes the stream failure record once (not again while one holds for this agy). */
-function recordStreamFailure({ agent, task, why, line, logFile }) {
-  const prev = readStreamRecord(STUDIO_STATE_DIR);
-  const note = (l) => { try { fs.appendFileSync(logFile, `[launcher] ${l}\n`); } catch {} };
-  if (prev && streamRecordHolds(prev, { ident: () => agyIdent(), version: () => agyVersion() }).holds) { note(`agy stream: ${why}; already recorded in .studio/${STREAM_RECORD}`); return false; }
-  const ident = agyIdent();
-  const rec = { at: new Date().toISOString(), agent, task: task || null, why: String(why).slice(0, 400), line: line || null, flags: [...AGY_STREAM_FLAGS], agy: { ...(ident || {}), version: agyVersion() }, clear: `delete .studio/${STREAM_RECORD} to try the stream mode again (it is tried again by itself when agy changes)` };
-  writeStreamRecord(STUDIO_STATE_DIR, rec);
-  note(`agy stream: ${why}; recorded in .studio/${STREAM_RECORD}: agy builders start in the one-turn mode until it is deleted or agy changes`);
-  emitEvent({ type: 'agent.agy_stream_off', agent, to: 'human', task: task || undefined, status: 'warn', msg: `${agent}: ${why}. Recorded in .studio/${STREAM_RECORD}: agy builders start in the one-turn mode until it is deleted or agy changes${rec.agy.version ? ` (now ${rec.agy.version})` : ''}`.slice(0, 600), meta: { agy: rec.agy, line: rec.line } });
-  return true;
-}
-
-/** The last lines (STUDIO_FAILED_TAIL_LINES, 200) of a failed session's own output, from `from`, written to
- * .studio/agents/<agent>.failed-<time>.log with what exited and how; { file, line }. */
-export function failedSessionEvidence({ agent, logFile, from = 0, code, tool, model, secs = null, cwd = null, secrets = [] }) {
-  let text = '';
-  try {
-    const fd = fs.openSync(logFile, 'r');
-    const size = fs.fstatSync(fd).size;
-    const start = Math.max(from, size - 2 * 1024 * 1024);
-    const buf = Buffer.alloc(Math.max(0, size - start));
-    fs.readSync(fd, buf, 0, buf.length, start);
-    fs.closeSync(fd);
-    text = buf.toString('utf8');
-  } catch {}
-  // The session's key never goes into the copy (aider doesn't print it; this makes sure).
-  for (const k of secrets) if (k && String(k).length >= 8) text = text.split(String(k)).join('<key>');
-  const n = Math.max(1, Number(process.env.STUDIO_FAILED_TAIL_LINES || 200) || 200);
-  const lines = text.split(/\r?\n/);
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  const tail = lines.slice(-n);
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '');
-  const file = path.join(AGENTS_DIR, `${agent}.failed-${stamp}.log`);
-  const head = [`# ${agent}: ${tool} (${model}) exited with code ${code}${secs !== null ? ` after ${secs} s` : ''}`, `# cwd: ${cwd ? path.relative(REPO_ROOT, cwd).split(path.sep).join('/') || '.' : '?'}`, `# the last ${tail.length} of ${lines.length} lines it printed:`, ''];
-  try {
-    fs.mkdirSync(AGENTS_DIR, { recursive: true });
-    fs.writeFileSync(file, `${head.join('\n')}${tail.join('\n')}\n`);
-  } catch {}
-  const rel = path.relative(REPO_ROOT, file).split(path.sep).join('/');
-  const line = tail.length
-    ? `${tool} exited with code ${code}${secs !== null ? ` after ${secs} s` : ''}; its last ${tail.length} lines are in ${rel}.`
-    : `${tool} exited with code ${code}${secs !== null ? ` after ${secs} s` : ''} and printed nothing (output unbuffered); ${rel} records the exit.`;
-  return { file: rel, line, lines: tail.length };
 }
 
 /**
@@ -2148,7 +1647,7 @@ export function laneNameClash(agent) {
   return l.live ? `the lane copy .lanes/${agent} of an earlier session named ${agent} is still in use (${l.why}).` : '';
 }
 
-/** A fresh, unused name like `agent` for this role (nextAgentName's reservation): builder-agyf9 -> builder-agyf10, any other name -> <role>-<n>. */
+/** A fresh, unused name like `agent` for this role (nextAgentName's reservation): builder-9 -> builder-10, any other name -> <role>-<n>. */
 export function freshAgentName(role, agent) {
   const r = String(role || '').replace(/[^a-z0-9-]/gi, '');
   const m = String(agent || '').match(new RegExp(`^${r}-([a-z-]*?)(\\d+)$`, 'i'));
@@ -2221,7 +1720,7 @@ export function stopAllAgents(by = 'owner', reason = '') {
   return stopped;
 }
 
-/** Agents the launcher didn't start (claude -p, codex exec or agy run by hand or a script) working in this repo, so
+/** Agents the launcher didn't start (claude -p or codex exec run by hand or a script) working in this repo, so
  * `agent list` shows them. Best effort: Linux reads /proc, macOS asks lsof; Windows isn't checked. */
 export function otherAgents() {
   if (IS.win) return { checked: false, list: [] };
@@ -2232,12 +1731,12 @@ export function otherAgents() {
   for (const line of ps.stdout.split('\n')) {
     const m = line.trim().match(/^(\d+)\s+(.*)$/);
     if (!m || known.has(Number(m[1])) || Number(m[1]) === process.pid) continue;
-    // The program itself must be claude, codex or agy (run directly or by node), not a path that mentions one.
+    // The program itself must be claude or codex (run directly or by node), not a path that mentions one.
     const words = m[2].split(/\s+/);
     const base = (w) => String(w || '').split('/').pop().replace(/\.(exe|js|mjs|cjs)$/i, '');
     const prog = /^(node|bun|deno)$/.test(base(words[0])) ? base(words[1]) : base(words[0]);
     const rest = words.slice(1);
-    if (!((prog === 'claude' && rest.some((w) => w === '-p' || w === '--print')) || (prog === 'codex' && rest.includes('exec')) || (prog === 'agy' && rest.includes('-p')))) continue;
+    if (!((prog === 'claude' && rest.some((w) => w === '-p' || w === '--print')) || (prog === 'codex' && rest.includes('exec')))) continue;
     let cwd = '';
     try {
       cwd = fs.readlinkSync(`/proc/${m[1]}/cwd`);
@@ -2405,16 +1904,8 @@ export function startAgent(opts, { detach = false } = {}) {
       if (mm.join(':')) opts = { ...opts, orderModel: true };
     }
   }
-  // agy with no --model ran agy's own default (a Claude model): a role's model setting is for its Claude sessions, so agy takes STUDIO_TOOL_AGY_MODEL, else AGY_DEFAULT_MODEL.
-  if (tool === 'agy' && !opts.model && !opts.orderModel) model = String(process.env.STUDIO_TOOL_AGY_MODEL || '').trim() || AGY_DEFAULT_MODEL;
   // The budget stop is checked after the takeover picked a tool; with every tool out, nothing starts.
   { const st = launchStop({ role, tool, model, agent, task: opts.task || null }); if (st) return { ok: false, skipped: true, message: `Not started: budget stop (${st.why}).` }; }
-  // A builder on aider with no task would skip the aider protocol (claim, lane files) and send huge repo-map prompts: refuse before anything is spent.
-  if (role === 'builder' && !opts.task && process.env.STUDIO_REHEARSAL !== '1') {
-    const via = tool === 'vertex' ? null : toolCmd(tool); const rg = via ? registeredTool(tool) : null;
-    if (aiderDriven({ tool, custom: via || (tool === 'vertex' ? null : process.env[`STUDIO_${roleKey(role)}_CMD`]) || null, regCommand: rg && via === rg.command ? rg.command : null, role, task: 'T', copy: {} }).on)
-      return { ok: false, skipped: true, message: `Not started: ${agent} is a builder on ${tool} (aider) with no task, and aider needs its task claimed by the launcher: pass --task <ID>.` };
-  }
   // Profile check: a planning role never shares a builder's profile; per-profile limits.
   {
     const profile = profileOf(role, toolCmd(tool) || process.env[`STUDIO_${roleKey(role)}_CMD`] || (tool === 'custom' ? process.env.STUDIO_AGENT_CMD : ''));
@@ -2495,47 +1986,24 @@ export function startAgent(opts, { detach = false } = {}) {
       }
     }
   }
-  // A tool that cannot run its model is refused before any process starts. Only tools whose models are known; vertex and agy
-  // coerce a model nobody named (the role's), so for them only a named one is checked; agy's own override still lets it run any.
+  // A tool that cannot run its model is refused before any process starts. Only tools whose models are known.
   {
-    const named = Boolean(opts.model);
-    const viaCustom = Boolean(toolCmd(tool) || process.env[`STUDIO_${roleKey(role)}_CMD`]) && tool !== 'vertex';
-    if (!viaCustom && (named || !['vertex', 'agy'].includes(tool))) {
-      const line = toolMismatch({ tool, model, forced: tool === 'agy' && (Boolean(opts.forceModel) || agyAnyModel() || Boolean(opts.orderModel) || poolAnyModel(model)), root: reviewRoot() });
+    const viaCustom = Boolean(toolCmd(tool) || process.env[`STUDIO_${roleKey(role)}_CMD`]);
+    if (!viaCustom) {
+      const line = toolMismatch({ tool, model, root: reviewRoot() });
       if (line) {
         emitEvent({ type: 'agent.start.refused', agent, to: 'producer', task: opts.task || undefined, status: 'warn', msg: `${agent} not started: ${line}`.slice(0, 600), meta: { role, kind: 'tool-model', tool, model, ...classMeta('agent.start.refused', { kind: 'tool-model' }) } });
         return { ok: false, skipped: true, refused: 'tool-model', message: line };
       }
     }
   }
-  // An agy session runs a Gemini model. An explicit non-Gemini --model is refused unless forced (--force-model,
-  // STUDIO_AGY_ANY_MODEL=on, or an agy:<model> budget-order entry); a model picked by rescue, routing, tier-up or reroute
-  // that isn't Gemini gives way to the Gemini default.
-  if (tool === 'agy' && !isGeminiModel(model)) {
-    const forced = Boolean(opts.forceModel) || agyAnyModel() || Boolean(opts.orderModel) || poolAnyModel(model);
-    if (!forced && opts.model) return { ok: false, refused: 'agy-model', message: `Not started: agy runs Gemini models in this studio, and "${model}" isn't one (agy with a non-Gemini model, or none, ran Claude Sonnet inside agy). Use --model gemini-… (agy models lists them; the default is ${String(process.env.STUDIO_TOOL_AGY_MODEL || '').trim() || AGY_DEFAULT_MODEL}), --tool claude for a Claude model, or --force-model to run it on agy anyway.` };
-    if (!forced) {
-      const g = isGeminiModel(process.env.STUDIO_TOOL_AGY_MODEL) ? String(process.env.STUDIO_TOOL_AGY_MODEL).trim() : AGY_DEFAULT_MODEL;
-      emitEvent({ type: 'model.kept_gemini', agent: opts.by || 'launcher', task: opts.task || undefined, msg: `${agent} (agy): ${model} isn't a Gemini model, so it starts on ${g}`, meta: { tool, from: model, model: g } });
-      model = g;
-    }
-  }
-  // A nim session never inherits the role's (or a rescue's, escalation's, reroute's) non-NIM model.
-  if (tool === 'nim') model = nimModel(model);
-  // vertex runs a Gemini model on Vertex; an owner-defined tool its entry's first model unless --model names one, and only the roles its entry allows.
-  if (tool === 'vertex') model = vertexModel(model);
+  // An owner-defined tool runs its entry's first model unless --model names one, and only the roles its entry allows.
   {
     const reg = process.env[`STUDIO_TOOL_${roleKey(tool)}_CMD`] ? null : registeredTool(tool);
     if (reg && !reg.roles.includes(String(role).toLowerCase())) return { ok: false, message: `Not started: ${tool} (studio/tools.json) runs ${reg.roles.join(', ')} sessions, not ${role}.` };
     if (reg && !opts.model && reg.models.length && !reg.models.includes(model)) model = reg.models[0];
   }
   if (tool === 'codex' && model === 'unknown' && !process.env[`STUDIO_${roleKey(role)}_CMD`]) return { ok: false, message: 'Codex needs a model (--model, or STUDIO_AGENT_MODEL / STUDIO_<ROLE>_MODEL): its default is refused on ChatGPT logins.' };
-  // NIM's free tier serves one session at a time (parallel NIM sessions all got 429).
-  if (isNim(model, tool)) {
-    const limit = providerConcurrency(model, tool, process.env);
-    const nimRunning = sessions().filter((s) => s.running && !ownStarting(s) && isNim(s.model, s.tool));
-    if (nimRunning.length >= limit) return { ok: false, message: `Not started: NIM allows ${limit} session(s) at a time; ${nimRunning[0]?.agent || 'an agent'} is on it.` };
-  }
   // The Director watches for drift and files corrections; the Producer decides staffing.
   if (opts.by && /^director\b/i.test(String(opts.by))) return { ok: false, message: 'The Director does not hire: file a correction task for the Producer instead.' };
   // A frozen clone (a test run) keeps agents out of the harness itself.
@@ -2697,8 +2165,6 @@ if (isMain(import.meta.url)) {
       console.error(r.message);
       process.exit(1);
     }
-    // agy takes its allowed commands from its own settings file, not the command line; say so (one line, and an event at most hourly) when the harness list isn't there. Never blocks.
-    if (r.tool === 'agy') { const h = agyAllowHint(); if (h) { console.log(h); noteAgyHint(h, { agent: r.agent }); } }
     if (r.detached) {
       console.log(`${r.agent} started in the background (${r.tool}, ${r.model}), pid ${r.supervisor}. Output: .studio/agents/${r.agent}.log. npm run agent -- list (--attach keeps it in this shell)`);
       process.exit(0);
@@ -2768,7 +2234,6 @@ if (isMain(import.meta.url)) {
     console.log(r.started.length ? `Started: ${r.started.join(', ')}` : `Nothing started${r.why ? `: ${r.why}` : ''}.`);
     process.exit(0);
   }
-  if (cmd === 'allow') process.exit(allowCli(argv.slice(1))); // P-067: the owner enrols agy's allow-rules (harness/agy-allow.mjs)
   // 2.95: running sessions first, then ended ones, the latest end first; an ended line carries its refusal (else its reason).
   const list = sessions().sort((a, b) => (b.running - a.running) || (b.running ? 0 : String(b.endedAt || '').localeCompare(String(a.endedAt || ''))));
   if (argv.includes('--json')) { console.log(JSON.stringify(list.map((s) => ({ agent: s.agent, role: s.role, tool: s.tool, model: s.model, task: s.task || null, status: s.status, running: s.running, endedAt: s.endedAt || null, reason: s.reason || null, refusal: s.refusal || null })), null, 2)); process.exit(0); }

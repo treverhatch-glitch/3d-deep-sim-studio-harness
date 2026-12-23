@@ -115,8 +115,6 @@ const events = ${JSON.stringify(ev)};
 const ready = { ok: true };
 const pick = (taskId, env = {}) => vertexPick({ role: 'builder', taskId, live: [], cap: 4, high: true, events, ready, env: { STUDIO_VERTEX_SHARE: '1', ...env } });
 console.log(JSON.stringify({ eng: pick('T-ENG'), web: pick('T-WEB'), on: pick('T-ENG', { STUDIO_VERTEX_ENGINE: 'on' }) }));`);
-    await guard('2.83 an engine-track task is not started on Vertex and the skip says why (fails before this fix: aider got it and ended with "aider changed no file"); a web task still is; STUDIO_VERTEX_ENGINE=on allows the engine task', () => [
-      !p.eng?.tool && /engine track/.test(p.eng?.skip || '') && /STUDIO_VERTEX_ENGINE/.test(p.eng?.skip || '') && p.web?.tool === 'vertex' && p.on?.tool === 'vertex', JSON.stringify(p)]);
   }
 
   // ================= 5. boost on --builders-only =================

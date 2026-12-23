@@ -1,33 +1,22 @@
 /**
- * harness/vertex.mjs — Vertex AI as a built-in builder tool (`--tool vertex`), on the owner's Google Cloud credit.
- * A `vertex` session is aider (harness/aider-launch.mjs) talking to a harness-owned proxy (harness/vertex-proxy.mjs,
- * 127.0.0.1:STUDIO_VERTEX_PROXY_PORT, 8787). The proxy re-reads the main checkout's .env each request (VERTEX_API_KEY,
- * VERTEX_PROJECT_ID), sends the key as x-goog-api-key, and logs usage to .studio/vertex-usage.jsonl. The session never
- * sees the key. Settings (key and project are read from the .env file only; names only are ever printed):
- *   STUDIO_VERTEX_MODEL (google/gemini-3-flash-preview), STUDIO_VERTEX_HARD_MODEL (size 4-5 or chain-breaker),
- *   STUDIO_VERTEX_SHARE (0.5 of builder slots), STUDIO_VERTEX_ENGINE (on: engine-track tasks too; off by default),
- *   STUDIO_VERTEX_PROXY_PORT (8787), STUDIO_VERTEX_MAX_PROMPT_TOKENS (150000; 0 = no cap),
- *   STUDIO_VERTEX_BASE_URL (https, or http on 127.0.0.1/localhost only; from the .env file only).
- * Spend is logged (npm run budget, npm run tokens -- --by task); there is no cap by default.
+ * harness/vertex.mjs — Google models over Vertex AI, on the owner's Google Cloud credit: reviews (harness/review-ask.mjs), the picture
+ * judge (harness/land-judge.mjs) and image generation. Requests go through a harness-owned proxy (harness/vertex-proxy.mjs,
+ * 127.0.0.1:STUDIO_VERTEX_PROXY_PORT, 8787), which re-reads the main checkout's .env each request (VERTEX_API_KEY,
+ * VERTEX_PROJECT_ID), sends the key as x-goog-api-key and logs usage to .studio/vertex-usage.jsonl. Names only are ever printed.
+ *   STUDIO_VERTEX_MODEL (google/gemini-3-flash-preview), STUDIO_VERTEX_PROXY_PORT (8787), STUDIO_VERTEX_MAX_PROMPT_TOKENS (150000;
+ *   0 = no cap), STUDIO_VERTEX_BASE_URL (https, or http on 127.0.0.1/localhost only; from the .env file only).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
-import { tasksOf } from './landings.mjs';
-import { aiderProgram } from './aider-launch.mjs';
-import { endNotAFailure } from './busy.mjs';
-import { engineTask } from './engine-tracks.mjs';
-import { resolveCommand } from './launch.mjs';
+import { STUDIO_STATE_DIR } from './event.mjs';
 import { readEnvFile } from './dotenv.mjs';
 import { writeJson } from './fsafe.mjs';
-import { sleep, isOn } from './helpers.mjs';
+import { sleep } from './helpers.mjs';
 
 export const VERTEX_DEFAULT_MODEL = 'google/gemini-3-flash-preview';
-export const VERTEX_HARD_MODEL = 'google/gemini-3.1-pro-preview';
-export const VERTEX_SHARE_DEFAULT = 0.5;
 export const VERTEX_PORT_DEFAULT = 8787;
 export const VERTEX_KEY_ENV = 'VERTEX_API_KEY';
 export const VERTEX_PROJECT_ENV = 'VERTEX_PROJECT_ID';
@@ -48,19 +37,6 @@ export function vertexConfigured(root = studioRoot()) {
   const e = mainEnv(root);
   const missing = [VERTEX_KEY_ENV, VERTEX_PROJECT_ENV].filter((k) => !String(e[k] || '').trim());
   return missing.length ? { ok: false, why: `${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set in the studio's .env (Vertex is paused or not configured)` } : { ok: true, why: '' };
-}
-
-/**
- * { ok, why }: Vertex can take a session here: configured (vertexConfigured) and aider found (the launcher's own lookup,
- * harness/aider-launch.mjs; on Windows PATH x PATHEXT as harness/launch.mjs resolves it). For the supervisor, which can't
- * import the launcher (agent.mjs) when the launcher itself runs it.
- */
-export function vertexReady({ root = studioRoot(), env = process.env, platform = process.platform } = {}) {
-  const c = vertexConfigured(root);
-  if (!c.ok) return c;
-  const onPath = (name, e, p) => (p === 'win32' ? resolveCommand(name, { env: e, platform: p }).mode !== 'missing' : null);
-  const prog = aiderProgram({ env, platform, onPath: platform === 'win32' ? onPath : null });
-  return prog.cmd ? { ok: true, why: '' } : { ok: false, why: prog.why };
 }
 
 /** The OpenAI-compatible base to forward to: { base, why } (base null with a reason when it can't be used). */
@@ -87,11 +63,9 @@ export function vertexModel(m, env = process.env) {
   return vertexId(String(env.STUDIO_VERTEX_MODEL || '').trim() || VERTEX_DEFAULT_MODEL);
 }
 /** The model for a size class (model-pools.mjs sizeClass: small | normal | hard). */
-export const vertexModelFor = (size, env = process.env) => (size === 'hard' ? vertexId(String(env.STUDIO_VERTEX_HARD_MODEL || '').trim() || VERTEX_HARD_MODEL) : vertexModel(null, env));
 export const vertexPort = (env = process.env) => { const p = Math.round(num(env.STUDIO_VERTEX_PROXY_PORT, VERTEX_PORT_DEFAULT)); return p > 0 && p < 65536 ? p : VERTEX_PORT_DEFAULT; };
 export const proxyBase = (env = process.env) => `http://127.0.0.1:${vertexPort(env)}/v1`;
 export const sessionKey = (agent) => `session-${String(agent || 'unknown')}`;
-export const vertexShare = (env = process.env) => Math.max(0, Math.min(1, num(env.STUDIO_VERTEX_SHARE, VERTEX_SHARE_DEFAULT)));
 
 // ---- usage ----
 export const usageFile = (root = studioRoot()) => path.join(root, USAGE_REL);
@@ -181,59 +155,4 @@ export async function stopProxy({ root = studioRoot(), env = process.env } = {})
   try { process.kill(Number(h.pid), 'SIGTERM'); } catch (e) { return { stopped: false, why: e.message }; }
   try { fs.rmSync(path.join(root, PROXY_REL), { force: true }); } catch {}
   return { stopped: true, pid: h.pid, why: '' };
-}
-
-// ---- the supervisor's choice ----
-/** small | normal | hard for a task (the Line Producer's tier when it has one, else the task's size). */
-export function sizeOfTask(taskId, { tier = null, events = null } = {}) {
-  if (tier === 'hard' || tier === 'top') return 'hard';
-  if (tier === 'small' || tier === 'cheap') return 'small';
-  if (tier === 'normal' || tier === 'mid') return 'normal';
-  const added = (events || readRecentEvents(20000)).filter((e) => e.type === 'task.added' && e.task === taskId).pop();
-  const s = Number(added?.meta?.size);
-  if (Number.isFinite(s) && s > 0) return s <= 2 ? 'small' : s >= 4 ? 'hard' : 'normal';
-  return 'normal';
-}
-/** Vertex sessions on this task handed back (ended without the task landing) since it last landed. */
-export function vertexFailures(taskId, events) {
-  let n = 0;
-  for (const e of events) {
-    if (e.task !== taskId) continue;
-    if (tasksOf(e, ['web', 'closed']).length) n = 0; // a web landing or a close of this task (same as 2.87)
-    else if (e.type === 'agent.session.end' && (e.meta?.tool === 'vertex') && !endNotAFailure(e) && (e.meta?.handed || []).some((h) => h?.task === taskId)) n += 1;
-  }
-  return n;
-}
-
-/**
- * Should the supervisor start this builder on Vertex? { tool: 'vertex', model, why } or { skip: why }.
- *   role: only builders; high: the plan's budget is high (every tool over its target, or the wind-down): Vertex goes before
- *   the paid API pool and takes any free slot; otherwise it takes at most STUDIO_VERTEX_SHARE of the builder slots (cap).
- *   cut: the spend budget's cut for vertex (harness/spend-budget.mjs), a reason or ''. ready: { ok, why } (configured, aider).
- */
-export function vertexPick({ role, taskId, tier = null, live = [], cap = 0, high = false, env = process.env, events = null, ready = null, cut = '', root = null } = {}) {
-  if (role !== 'builder') return { skip: 'only builders run on Vertex' };
-  const r = ready || vertexConfigured();
-  if (!r.ok) return { skip: `vertex: ${r.why}` };
-  if (cut) return { skip: `vertex: ${cut}` };
-  const ev = events || readRecentEvents(20000);
-  // 2.83: an engine-track task's work lives in a separate engine repo worktree, which the driven-aider protocol doesn't
-  // open: the session ended in a minute with "aider changed no file". Not on Vertex unless STUDIO_VERTEX_ENGINE=on.
-  if (taskId && !isOn(env.STUDIO_VERTEX_ENGINE)) {
-    let eng = null;
-    try { eng = engineTask(taskId, { events: ev, env, ...(root ? { root } : {}) }); } catch { /* unreadable: treat as a web task */ }
-    if (eng?.engine) return { skip: `vertex: ${taskId} is on the engine track (${eng.track || `engine:${eng.engine}`}): its work is in the engine repo worktree, which the driven aider session doesn't open (STUDIO_VERTEX_ENGINE=on allows it)` };
-  }
-  if (taskId && vertexFailures(taskId, ev) > 0) return { skip: `vertex: ${taskId} was handed back on Vertex since it last landed: the plan's route takes it` };
-  const size = sizeOfTask(taskId, { tier, events: ev });
-  const model = vertexModelFor(size, env);
-  const running = live.filter((s) => s && s.running !== false && s.tool === 'vertex').length;
-  const share = vertexShare(env);
-  // 2.79.2: STUDIO_VERTEX_SHARE=0 means the supervisor starts no Vertex builder, in every mode (on 2.79.1 a high plan
-  // budget skipped the share, so =0 didn't hold).
-  if (share <= 0) return { skip: 'vertex is off for the supervisor (STUDIO_VERTEX_SHARE=0)' };
-  if (high) return { tool: 'vertex', model, size, why: `the plan's budget is high: Vertex (${model}, ${size} task) before the paid API pool` };
-  const allowed = share > 0 ? Math.max(1, Math.floor(share * Math.max(0, cap))) : 0;
-  if (running >= allowed) return { skip: `vertex has its share (${running} of ${allowed} builder slot${allowed === 1 ? '' : 's'}, STUDIO_VERTEX_SHARE=${share})` };
-  return { tool: 'vertex', model, size, why: `Vertex's share of builder slots (${running + 1} of ${allowed}, STUDIO_VERTEX_SHARE=${share}): ${model} for a ${size} task` };
 }

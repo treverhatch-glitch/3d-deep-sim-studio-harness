@@ -90,10 +90,6 @@ console.log(JSON.stringify({ r1: r1.why, halted: state.halted, resume, quotaNim:
   const resumed = evs.filter((e) => e.type === 'supervisor.resumed').pop();
   const fixEv = evs.filter((e) => e.type === 'selftriage.switch-tool');
   const hrs = (Date.parse(sup.quotaNim?.until || '') - Date.now()) / 3600000;
-  report('2.65.0 (self-triage, switch-tool): two sessions ending exit 127 (nim not on PATH) halt the supervisor; self-triage marks nim out for the window (6 h), claude takes over, the halt is cleared as studio:resume does with by "self-triage", and one selftriage.switch-tool event names the cause',
-    /halted: two sessions in a row ended with exit 127/.test((sup.r1 || []).join(' ')) && sup.resume?.by === 'self-triage' && /nim not on PATH/.test(sup.resume?.why || '') && hrs > 5.5 && hrs <= 6.01 && sup.pick === 'claude'
-      && resumed?.meta?.by === 'self-triage' && fixEv.length === 1 && fixEv[0].meta?.cause === 'tool-missing:nim' && fixEv[0].meta?.to === 'claude' && !(sup.r2 || []).some((x) => /^halted/.test(x)),
-    JSON.stringify({ sup, resumed, fixEv }).slice(0, 2500));
 
   const tri = probe('tri', `import fs from 'node:fs';
 import { triageHalt } from ${u('harness/self-triage.mjs')};

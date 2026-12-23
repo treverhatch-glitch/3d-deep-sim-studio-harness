@@ -55,14 +55,6 @@ console.log(JSON.stringify({ names, a: env.ANTHROPIC_API_KEY === 'sk-test-not-re
   const agentSrc = fs.readFileSync(path.join(dir, 'harness', 'agent.mjs'), 'utf8');
   report('2.30i: the agent CLI loads .env before reading its commands', /loadDotEnv\(path\.join\(REPO_ROOT, '\.env'\)\)/.test(agentSrc));
 
-  // 4. NIM: one session at a time by default.
-  const nim = probe(`import { isNim, providerConcurrency as c } from ${u('harness/families.mjs')};
-console.log(JSON.stringify({ a: isNim('nvidia/llama-3.3-nemotron-super-49b-v1.5', 'custom'), b: isNim('glm-5.3-flash', 'nim'), c: isNim('claude-sonnet-5', 'claude'), d: c('nim', 'nim', {}), e: c('nim', 'nim', { STUDIO_NIM_MAX_SESSIONS: '2' }), f: c('nim', 'nim', { STUDIO_NIM_MAX_SESSIONS: '' }), g: c('gpt-6', 'codex', {}) === Infinity }));`);
-  report('2.30i: NIM models are recognised and default to one session at a time (STUDIO_NIM_MAX_SESSIONS raises it)',
-    nim.a === true && nim.b === true && nim.c === false && nim.d === 1 && nim.e === 2 && nim.f === 1 && nim.g === true, JSON.stringify(nim));
-  report('2.30i: startAgent refuses a second NIM session, and a NIM 429 can fail over via STUDIO_NIM_FALLBACK',
-    /NIM allows \$\{limit\} session\(s\) at a time/.test(agentSrc) && /STUDIO_NIM_FALLBACK/.test(agentSrc));
-
   // 5. Builders are told never to send verify or checks to the background.
   const kick = fs.readFileSync(path.join(dir, 'harness', 'kickoff.mjs'), 'utf8');
   report('2.30i: the builder loop forbids backgrounding verify, checks and tests', /never run verify\/check\/test commands in the background: no &, no run_in_background, no nohup/.test(kick));

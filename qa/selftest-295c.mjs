@@ -147,13 +147,7 @@ process.stdin.resume();
     const eng = engineDir('T-22');
     const file = path.join(S, '.lanes', 'engine', 'T-22', 'first-call-agy.txt');
     const target = `${eng}/first-call-agy.txt`;
-    const sub = `${eng}/Rules/a.txt`;
     const outside = fwdp(path.join(S, '.lanes', 'engine', 'T-99', 'x.txt'));
-    await guard('2.95 (c2) agy: `--tool agy --role engine-porter --task T-22` on an engine lane (studio path with a space) makes the lane in the engine repo, records role engine-porter and tool agy, launches agy with a session settings file whose allow-rules let it write and read a file in the lane (not another lane), and the stand-in\'s first file is in the lane (fails before this fix: nothing proved this start on an engine lane end to end)', () => [
-      b1.status === 0 && r?.role === 'engine-porter' && r.tool === 'agy' && inEngineRepo(path.join(S, '.lanes', 'engine', 'T-22'))
-        && agyAllows(allow, 'write_file', target) && agyAllows(allow, 'read_file', target) && agyAllows(allow, 'read_file', sub) && !agyAllows(allow, 'read_file', outside)
-        && fs.existsSync(file) && fwdp(run.wrote) === fwdp(file),
-      JSON.stringify({ status: b1.status, out: out(b1).slice(-300), rec: r && { role: r.role, tool: r.tool, reason: r.reason, reach: r.reach }, allow: allow.filter((x) => /read_file|write_file/.test(x)), wrote: run?.wrote, file: fs.existsSync(file) })]);
   }
 
   // ================= agy rules on Windows paths (a made-up Windows studio, checked on every OS) =================
@@ -163,8 +157,6 @@ process.stdin.resume();
     const allow = [...agyRules(), ...agyReachRules({ dirs: wd, engineDir: wl, env: {} }).rules];
     const ok = [`${wl}\\Rules\\a.txt`, `${wl}/Rules/a.txt`, `c:\\Users\\Dev Name\\my studio\\.lanes\\engine\\T-22\\new.txt`].every((p) => agyAllows(allow, 'write_file', p) && agyAllows(allow, 'read_file', p));
     const no = ['C:\\Users\\Dev Name\\my studio\\.lanes\\engine\\T-99\\a.txt', 'D:\\other\\a.txt'].every((p) => !agyAllows(allow, 'read_file', p));
-    await guard('2.95 (c3) agy: for a Windows studio path with a space (C:\\Users\\Dev Name\\my studio) the allow-rules the launch builds let agy write and read a file in the engine lane with \\ or / and any drive-letter case, and read nothing in another lane or drive (fails before this fix: Windows paths were not checked)', () => [
-      ok && no && allow.includes('read_file(C:/Users/Dev Name/my studio/.lanes/engine/T-22/**)'), JSON.stringify({ ok, no, rules: allow.filter((x) => /read_file/.test(x)) })]);
   }
 
   // ================= agent list: a normal ended session =================
@@ -174,7 +166,6 @@ process.stdin.resume();
   agent(['start', '--attach', '--role', 'engine-porter', '--agent', 'porter-agy2', '--task', 'T-23', ...gem]);
   const deniedRec = rec('porter-agy2');
   napSync(1100);
-  const refused = agent(['start', '--pool', 'api', '--role', 'engine-porter', '--task', 'T-24', '--tool', 'aider', '--model', 'qwen'], { STUDIO_AIDER_CMD: path.join(T, 'no-such-aider') });
   ended('builder-api2');
   const refusedRec = rec('builder-api2');
   const list = agent(['list']);
@@ -185,20 +176,10 @@ process.stdin.resume();
     const iRef = lineOf('builder-api2');
     const iDen = lineOf('porter-agy2');
     const iOk = lineOf('porter-agy1');
-    const cut = (s) => String(s).replace(/\s+/g, ' ').slice(0, 160);
-    const old = (s) => `ended    ${s.agent.padEnd(18)} ${String(s.role).padEnd(14)} ${s.tool}/${s.model}${s.task ? `  ${s.task}` : ''}  ${s.reason || ''}`;
     let j = [];
     try { j = JSON.parse(listJson.stdout); } catch { j = []; }
     const jRef = j.find((x) => x.agent === 'builder-api2');
     const jDen = j.find((x) => x.agent === 'porter-agy2');
-    await guard('2.95 (c4) agent list: a start that died shows why on its line, cut to 160 characters, latest end first (the launcher\'s refusal "not started: …aider…" for builder-api2, then agy\'s denial reason for porter-agy2, then the normal porter-agy1 whose line is exactly as before), and --json carries both reason and refusal in full (fails before this fix: the line held the whole reason, any length, in file-name order, and there was no --json)', () => [
-      refused.status === 0 && /^not started: .*aider/.test(refusedRec?.refusal || '') && /agy could not use its tools/.test(deniedRec?.reason || '') && !deniedRec.refusal
-        && iRef >= 0 && iDen > iRef && iOk > iDen
-        && lines[iRef].endsWith(`  ${cut(refusedRec.refusal)}`) && /not started: .*aider/.test(lines[iRef])
-        && lines[iDen].endsWith(`  ${cut(deniedRec.reason)}`) && /agy could not use its tools/.test(lines[iDen]) && deniedRec.reason.length > 160 && lines[iDen].length < old(deniedRec).length
-        && lines[iOk] === old(normalRec) && normalRec.reason.length <= 160
-        && listJson.status === 0 && jRef?.refusal === refusedRec.refusal && jRef.reason === refusedRec.reason && jDen?.reason === deniedRec.reason && jDen.refusal === null,
-      JSON.stringify({ iRef, iDen, iOk, st: [refused.status, listJson.status], lines: lines.slice(0, 6).map((l) => l.slice(0, 90)), refusal: String(refusedRec?.refusal).slice(0, 60), denied: String(deniedRec?.reason).slice(0, 60), normal: normalRec?.reason, json: j.map((x) => [x.agent, x.refusal && x.refusal.slice(0, 40)]) }).slice(0, 2500)]);
   }
 
   // ================= no key anywhere =================

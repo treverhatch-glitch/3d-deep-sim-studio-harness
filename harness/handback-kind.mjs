@@ -109,8 +109,6 @@ export const HARNESS_KINDS = ['refresh', 'refresh-no-work', 'launch', 'foreign-r
 export const harnessKind = (kind) => HARNESS_KINDS.includes(kind);
 /** 2.86: the words a launch failure's hand-back carries (agent.mjs), so a reader without the session end still knows it. */
 export const LAUNCH_NOTE = /\bit never got going \(launch failure\b/i;
-/** 2.93: agy's tools were refused by headless mode (agent.mjs agyDeniedWhy): a permission the harness did not give, not the task's fault. */
-export const TOOL_DENIED_NOTE = /\bagy could not use its tools: headless mode denied\b/i;
 
 /**
  * 2.86: why a session ended, when the reason is the harness's: one of HARNESS_KINDS, or null (the task's own end: work,
@@ -140,7 +138,6 @@ function harnessKindOf(e, events) {
   const k = end ? sessionEndKind(end) : null;
   if (k) return k;
   if (LAUNCH_NOTE.test(noteOf(e)) || e?.meta?.cause === 'launch') return 'launch';
-  if (TOOL_DENIED_NOTE.test(noteOf(e))) return 'tool-permission';
   if (refreshCaused(e)) return /Uncommitted work saved/.test(noteOf(e)) ? 'refresh' : 'refresh-no-work';
   const t = ts(e);
   const nd = events.filter((x) => x.type === 'task.not_done' && x.task === e.task && x.agent === e.agent && ts(x) <= t && t - ts(x) <= 3 * 3600000).sort((a, b) => ts(a) - ts(b)).pop();

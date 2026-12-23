@@ -6,9 +6,7 @@ import path from 'node:path';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { roleKey } from './helpers.mjs';
 import { sessionEndedClean } from './budget.mjs';
-import { laneOf, laneList } from './task-hold.mjs';
 import { engineTask, engineHandIn } from './engine-tracks.mjs';
-import { exactCasePaths, sessionDirFor } from './lane-paths.mjs';
 import { startGate } from './start-gate.mjs';
 import { recordRoleStart } from './role-assembly.mjs';
 import { startRefusal } from './attempts.mjs';
@@ -70,39 +68,6 @@ export function clearQuotaOnCleanEnd({ firstEnd, limit, tool, tok, agent }) {
       emitEvent({ type: 'tool.quota.cleared', agent, to: 'producer', msg });
     }
   } catch { /* the mark stays until its reset */ }
-}
-
-/**
- * Where an aider session runs and which lane paths it is given. On an engine track it starts in its engine lane worktree
- * (lane-paths.mjs sessionDirFor), with its lane paths in the casing on disk there; the protocol's own steps stay in the copy.
- */
-export function engineSession({ aiderRun, driven, engineLane, copy, task, lane, agent, tool }) {
-  const aiderNow = aiderRun || driven.on;
-  const track = aiderNow && engineLane?.dir && task ? (engineTask(task)?.track || null) : null;
-  const sessionDir = sessionDirFor({
-    aider: aiderNow, track, laneDir: engineLane?.dir || null, copyDir: copy?.dir || null, mainRoot: REPO_ROOT,
-  });
-  let driveLane = [];
-  if (driven.on) {
-    let laneNow = lane;
-    if (!laneNow) { try { laneNow = laneOf(task); } catch { laneNow = null; } }
-    driveLane = exactCasePaths(sessionDir, laneList(laneNow || ''));
-  }
-  if (aiderNow && engineLane?.dir && sessionDir === engineLane.dir) {
-    emitEvent({
-      type: 'agent.lane.engine', agent, task,
-      msg: `${agent} (${tool}) starts in the engine lane ${sessionDir.split(path.sep).join('/')} with exact-case paths`.slice(0, 400),
-      meta: { tool, track, dir: sessionDir, paths: driveLane },
-    });
-  }
-  return { sessionDir, driveLane };
-}
-
-/** An engine pass's hand-in note for an aider edit brief: the Claude note's wording (engineHandIn); aider runs no commands. */
-export function engineHandInNote(engineLane, task, agent) {
-  return engineLane?.dir
-    ? `\nHand-in for this engine pass: ${engineHandIn(task, agent)} (the studio runs it when you stop; you do not run it).\n`
-    : '';
 }
 
 /** A rescue runs on the rescue model: a different family from the models that got stuck (harness/rescue.mjs). Returns the model. */
