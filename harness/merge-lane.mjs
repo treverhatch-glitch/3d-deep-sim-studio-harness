@@ -3,7 +3,7 @@
  *
  * Gate scope: a gate in <game>/studio.gates.json may declare "paths" (globs, repo-relative) and a "track" name. The manifest
  * may declare "shared" globs: a change there runs every gate. A gate with no "paths" always runs. Harness, scripts,
- * studio/gates.json, package files and the manifest itself are always shared.
+ * studio/gates.json, studio/game.json, engine/**, the build and package files and the manifest itself are always shared.
  * The land lock keeps a landing from restarting every other in-flight done, and keeps a done from overwriting tasks queued on
  * the board (studio/NEXT.md) between its read and its write.
  */
@@ -12,7 +12,8 @@ import path from 'node:path';
 import { busyCode, pidAlive as alive, sleepMs as sleep } from './fsafe.mjs';
 import { git, normRel as norm } from './helpers.mjs';
 
-export const ALWAYS_SHARED = ['harness/**', 'scripts/**', 'studio/gates.json', 'package.json', 'package-lock.json'];
+export const ALWAYS_SHARED = ['harness/**', 'scripts/**', 'studio/gates.json', 'studio/game.json', 'package.json', 'package-lock.json',
+  'tsconfig.json', 'vite.config.mjs', 'engine/**'];
 
 
 /** Glob → RegExp: ** any depth, * one segment, ? one char; a bare folder ("web/") covers what's under it. */
@@ -108,11 +109,17 @@ export function clearPass(root, taskId) {
   try { fs.rmSync(passFile(root, taskId).replace(/\.json$/, '.incoming.json'), { force: true }); } catch {}
 }
 
+/** task done --no-reuse (or a train with such a lane in it): every check of this process runs again, whatever passed before. */
+let runEverything = false;
+export const forceFullRun = (on = true) => { runEverything = Boolean(on); };
+const NO_REUSE = Object.freeze({ ok: false, why: 'asked for with --no-reuse' });
+
 /**
  * After a clean rebase: may the earlier pass stand? Only when it was recorded for the lane's pre-rebase
  * commit, it had a scope, and none of the incoming main-branch files touch that scope.
  */
 export function canReuse(rec, { head, incoming }) {
+  if (runEverything) return NO_REUSE;
   if (!rec) return { ok: false, why: 'no recorded pass' };
   if (rec.head !== head) return { ok: false, why: `the pass was for ${String(rec.head).slice(0, 8)}, the lane is at ${String(head).slice(0, 8)}` };
   if (!rec.scope) return { ok: false, why: 'the pass ran an unscoped gate (it covers everything)' };
@@ -130,6 +137,7 @@ export function canReuse(rec, { head, incoming }) {
  * Returns { ok, why }. A partial, fast-tier, dirty, old, other-tree, failing or narrower record never counts.
  */
 export function judgeVerifyReuse(rec, { tree, recTree = null, clean, changed = null, needEngine = [], hadEngine = [], relatedNow = false, optIn = false, now = Date.now(), maxAgeH = 24 } = {}) {
+  if (runEverything) return NO_REUSE;
   if (!rec) return { ok: false, why: 'no full verify is recorded' };
   if (rec.partial || rec.tier === 'fast') return { ok: false, why: 'the last verify was partial (--only or the fast tier)' };
   if (rec.dirty !== false) return { ok: false, why: 'the last verify ran with uncommitted changes (or didn\'t say)' };
@@ -165,7 +173,7 @@ export function judgeVerifyReuse(rec, { tree, recTree = null, clean, changed = n
  * A file, not an env list: Windows caps the environment at 32,767 characters.
  */
 export function landingRecheckEnv(root, taskId, rec, { preHead, incoming }) {
-  if (!rec || !preHead || rec.head !== preHead || !Array.isArray(incoming)) return {};
+  if (runEverything || !rec || !preHead || rec.head !== preHead || !Array.isArray(incoming)) return {};
   try {
     const f = passFile(root, taskId).replace(/\.json$/, '.incoming.json');
     fs.mkdirSync(path.dirname(f), { recursive: true });

@@ -51,7 +51,7 @@ const isComment = (l) => { const t = l.trim(); return /^(\/\/|\/\*|\*|--|;|<!--)
 const ASSERT = /\bexpect\s*[.(]|\bassert\w*!?\s*[.(]|\bassert\s+[^\s=(]|\bAssert(That)?\.\w+|\.[Ss]hould\b|\bshould\.\w+|\bt\.(is|not|ok|notOk|true|false|truthy|falsy|deepEqual|equal|same|throws|regex|match|snapshot)\s*\(|\brequire\.\w+\s*\(|\bt\.(Error|Errorf|Fatal|Fatalf|Fail)\b|\bfail\s*\(/;
 const SKIP = [
   /\b(it|test|describe|context|suite|specify|bench)(\.\w+)*\.(skip|todo|fixme)\b/, /\b(xit|xtest|xdescribe|xcontext|xspecify)\s*\(/,
-  /\[\s*(Ignore|Explicit)\b/, /\bSkip\s*=\s*["@$]/, /@Disabled\b/, /@Ignore\b/, /@pytest\.mark\.(skip|skipif|xfail)\b/, /\bpytest\.skip\s*\(/,
+  /\[\s*(?:[\w.]+(?:\([^)]*\))?\s*,\s*)*(?:[\w.]+\.)?(Ignore|Explicit)\b/, /\bIgnore(Reason)?\s*=\s*[@$]?"/, /\bSkip\s*=\s*["@$]/, /@Disabled\b/, /@Ignore\b/, /@pytest\.mark\.(skip|skipif|xfail)\b/, /\bpytest\.skip\s*\(/,
   /@unittest\.skip/, /\bself\.skipTest\s*\(/, /\bt\.Skip(f|Now)?\s*\(/, /\bdo_skip\s*:?=\s*true\b/, /[{,]\s*(skip|todo)\s*:\s*true\b/, /#\[ignore\]/,
   /\bmarkTestSkipped\s*\(/, /\bpending\s*\(\s*\)/,
 ];
