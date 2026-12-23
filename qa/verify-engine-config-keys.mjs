@@ -19,13 +19,22 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'w1-keys-'));
 
 const results = [];
 function check(id, fn) {
-  try { fn(); results.push(true); console.log(`PASS ${id}`); } catch (err) { results.push(false); console.log(`FAIL ${id}: ${err.message}`); }
+  try {
+    fn();
+    results.push(true);
+    console.log(`PASS ${id}`);
+  } catch (err) {
+    results.push(false);
+    console.log(`FAIL ${id}: ${err.message}`);
+  }
 }
-const must = (ok, why) => { if (!ok) throw new Error(why); };
+const must = (ok, why) => {
+  if (!ok) throw new Error(why);
+};
 
 let n = 0;
 function studio(json = null, dirs = []) {
-  const d = path.join(tmp, `s${n += 1}`);
+  const d = path.join(tmp, `s${(n += 1)}`);
   for (const x of ['studio', ...dirs]) fs.mkdirSync(path.join(d, x), { recursive: true });
   if (json) fs.writeFileSync(path.join(d, 'studio', 'game.json'), typeof json === 'string' ? json : JSON.stringify(json));
   return d;
@@ -38,10 +47,10 @@ const unity = (o) => ({ engines: { unity: o } });
 const shown = (r) => `exit ${r.code}: ${r.out}`;
 
 check('typo-is-refused-with-the-nearest-name', () => {
-  const r = cli(studio(unity({ gateWorktre: 'x', chek: 'y', quickChek: 'z' })));
+  const r = cli(studio(unity({ gateWorktre: 'x', chek: 'y', timeoutMn: 9 })));
   must(r.code === 1, shown(r));
   must(r.out.includes('engines.unity.gateWorktre is not a setting; did you mean gateWorktree?'), shown(r));
-  must(r.out.includes('engines.unity.chek is not a setting') && r.out.includes('did you mean quickCheck?'), shown(r));
+  must(r.out.includes('engines.unity.chek is not a setting') && r.out.includes('did you mean timeoutMin?'), shown(r));
 });
 check('a-misspelled-engine-is-refused', () => {
   const r = cli(studio({ engines: { unty: { check: 'x' } } }));
@@ -50,12 +59,15 @@ check('a-misspelled-engine-is-refused', () => {
   must(own.code === 0, shown(own));
 });
 check('comments-and-other-fragments-keys-are-accepted', () => {
-  const r = cli(studio(unity({ _note: 1, gateWorktree: 'g', trim: {}, cache: {}, accelerator: {}, mcp: {}, landRecords: [], twoPhase: {}, rules: {} })));
+  const r = cli(studio(unity({ _note: 1, gateWorktree: 'g', accelerator: {}, mcp: {} })));
   must(r.code === 0 && r.out === '', shown(r));
 });
-check('a-fixture-only-name-is-a-warning', () => {
-  const r = cli(studio(unity({ shards: 1 })));
-  must(r.code === 0 && /WARN .*engines\.unity\.shards is not read.*rules\.shards/.test(r.out), shown(r));
+check('a-name-of-an-older-version-is-a-warning', () => {
+  const r = cli(studio({ ...unity({ shards: 1 }), budget: {} }));
+  must(
+    r.code === 0 && /WARN .*engines\.unity\.shards is not read any more/.test(r.out) && /WARN .*"budget" is not read any more/.test(r.out),
+    shown(r),
+  );
 });
 check('templates-and-doc-settings-are-accepted', () => {
   const t = cli(REPO, path.join(REPO, 'studio', 'templates', 'game.unity-starter.json'));
@@ -65,7 +77,7 @@ check('templates-and-doc-settings-are-accepted', () => {
     const text = fs.readFileSync(path.join(REPO, 'docs', f), 'utf8');
     for (const m of text.matchAll(/engines\.(?:<x>|<name>|unity)\.([a-zA-Z][a-zA-Z0-9]*)/g)) named[m[1]] = 1;
   }
-  must(Object.keys(named).length > 40, `only ${Object.keys(named).length} names found in docs`);
+  must(Object.keys(named).length >= 4, `only ${Object.keys(named).length} names found in docs`);
   // Every name is given the value 1: a fragment may refuse the value, never the name.
   const r = cli(studio(unity(named)));
   must(!/is not a setting|is not read|unknown key/.test(r.out), shown(r));

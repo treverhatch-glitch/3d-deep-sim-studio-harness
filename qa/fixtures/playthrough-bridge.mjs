@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * qa/fixtures/playthrough-bridge.mjs — a stand-in game bridge for the playthrough unit (qa/selftest-360a.mjs). It
+ * qa/fixtures/playthrough-bridge.mjs — a stand-in game bridge for the playthrough unit (qa/units/playthrough.mjs). It
  * answers the file mailbox wire (docs/PLAYTHROUGH.md) from a scripted scene, with no engine: a few buttons, counters,
  * entities that move per tick and a frame drawn with harness/png.mjs. Deterministic: the same scene, seed and inputs
  * give the same answers. It logs every command it received to <box>/log.jsonl, so a test can see what was sent.

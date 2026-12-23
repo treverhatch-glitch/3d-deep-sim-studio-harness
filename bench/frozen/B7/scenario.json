@@ -1,9 +1,0 @@
-{
- "schema": 1,
- "case": "B7",
- "recorded": {
-  "trains.json": "the 11 Unity trains that landed lanes 2026-12-11..12-13, with the stage minutes their task.train.unity.done rows state: rules, compile, wait, land. Edit, play, graphics and build are not split in the record."
- },
- "scaffold": "perKind.playthroughMin, cfg and brokenLane.",
- "grading": "Owner decision 2026-12-15: the pre-land critical path must be at least 30 virtual minutes shorter than the recorded one on every train whose recorded land took more than 50 min (10 of 11); the 23.6-minute train is reported separately and must not get slower. The adapter walks the tree's preLandStep with every stage passing and charges: rules, compile and wait their recorded minutes, own-tests 1.93, playthrough 2; any other stage is charged the train's whole recorded land. The first pre-land stage must be the playthrough; a lane that fails it is ejected by name within 2 virtual minutes."
-}

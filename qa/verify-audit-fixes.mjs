@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, git, gitTimeoutMs, GIT_NETWORK_TIMEOUT_MS, GIT_TIMEOUT_MS, onPath, walkFiles } from '../harness/helpers.mjs';
-import { tierOrRefusal } from '../harness/tiers.mjs';
+import { safeTier } from '../harness/lane-tier.mjs';
 import { manifestRules } from '../harness/engines/unity/mcp-guard.mjs';
 import { applicationId } from '../scripts/new-unity-game.mjs';
 
@@ -19,14 +19,23 @@ const T = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'verify-a
 const S = path.join(T, 'studio');
 const G = path.join(S, 'engine', 'moth-run');
 const DOTNET = Boolean(onPath(process.env.STUDIO_DOTNET || 'dotnet'));
-let passed = 0; let total = 0;
+let passed = 0;
+let total = 0;
 const ok = (name, good, seen = '') => {
-  total += 1; if (good) passed += 1;
+  total += 1;
+  if (good) passed += 1;
   console.log(good ? `PASS ${name}` : `FAIL ${name} -> ${(typeof seen === 'string' ? seen : JSON.stringify(seen)).slice(-900)}`);
 };
-const env = { ...Object.fromEntries(Object.entries(cleanEnv()).filter(([k]) => !/^(STUDIO_(?!DOTNET)|AGENT_|CLAUDE)/.test(k))),
-  STUDIO_MACHINE_SCAN: 'off', AGENT_EVENTS_FILE: path.join(S, '.studio', 'events.jsonl'), GIT_AUTHOR_NAME: 't', GIT_COMMITTER_NAME: 't',
-  GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_EMAIL: 't@example.invalid', DOTNET_NOLOGO: '1' };
+const env = {
+  ...Object.fromEntries(Object.entries(cleanEnv()).filter(([k]) => !/^(STUDIO_(?!DOTNET)|AGENT_|CLAUDE)/.test(k))),
+  STUDIO_MACHINE_SCAN: 'off',
+  AGENT_EVENTS_FILE: path.join(S, '.studio', 'events.jsonl'),
+  GIT_AUTHOR_NAME: 't',
+  GIT_COMMITTER_NAME: 't',
+  GIT_AUTHOR_EMAIL: 't@example.invalid',
+  GIT_COMMITTER_EMAIL: 't@example.invalid',
+  DOTNET_NOLOGO: '1',
+};
 const node = (cwd, args, more = {}) => {
   const r = spawnSync(process.execPath, args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 10 * 60000, env: { ...env, ...more } });
   return { code: r.status, text: `${r.stdout || ''}${r.stderr || ''}` };
@@ -42,20 +51,32 @@ async function small() {
   fs.mkdirSync(path.join(dir, 'Packages'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'Packages', 'manifest.json'), '{ "dependencies": { "com.unity.pipeline": "1.0.0" } }');
   const found = manifestRules(dir).problems;
-  ok('Unity\'s own agent bridge is refused though its name says no such thing', found.length === 1 && /com\.unity\.pipeline/.test(found[0]),
-    found);
+  ok(
+    "Unity's own agent bridge is refused though its name says no such thing",
+    found.length === 1 && /com\.unity\.pipeline/.test(found[0]),
+    found,
+  );
   const prompt = git(T, '-c', 'alias.p=!echo $GIT_TERMINAL_PROMPT', 'p').stdout?.trim();
   ok('git never waits for a typed password', prompt === '0', prompt);
-  ok('and has a time limit, longer for the network', gitTimeoutMs(['status']) === GIT_TIMEOUT_MS
-    && gitTimeoutMs(['-c', 'a=b', 'fetch']) === GIT_NETWORK_TIMEOUT_MS && GIT_TIMEOUT_MS === 600000);
-  const threw = await tierOrRefusal(async () => { throw new Error('bad manifest\nmore'); });
-  const fine = await tierOrRefusal(async () => ({ tier: 'A' }));
-  ok('a tier that cannot be worked out refuses the landing', threw.tier === null && /could not be worked out \(bad manifest\)/
-    .test(threw.refuse) && fine.refuse === null && (await tierOrRefusal(async () => null)).refuse !== null, threw);
-  const task = fs.readFileSync(path.join(HERE, 'harness', 'task.mjs'), 'utf8');
-  ok('task done takes its tier from there', /tierOrRefusal\(\(\) => laneTier\(/.test(task) && /let cpBad = refuse;/.test(task));
-  ok('an application id is one word per part', applicationId('My Co.', 'moth-run') === 'com.myco.mothrun'
-    && applicationId('', '2-far') === 'com.g.g2far', applicationId('', '2-far'));
+  ok(
+    'and has a time limit, longer for the network',
+    gitTimeoutMs(['status']) === GIT_TIMEOUT_MS &&
+      gitTimeoutMs(['-c', 'a=b', 'fetch']) === GIT_NETWORK_TIMEOUT_MS &&
+      GIT_TIMEOUT_MS === 600000,
+  );
+  const threw = await safeTier('.', {}, {}, async () => {
+    throw new Error('bad manifest\nmore');
+  });
+  ok(
+    'a tier that cannot be worked out waits for the owner',
+    threw.tier === 'C' && /could not be worked out \(bad manifest\)/.test(threw.why[0]),
+    threw,
+  );
+  ok(
+    'an application id is one word per part',
+    applicationId('My Co.', 'moth-run') === 'com.myco.mothrun' && applicationId('', '2-far') === 'com.g.g2far',
+    applicationId('', '2-far'),
+  );
 }
 
 function studio() {
@@ -66,18 +87,26 @@ function studio() {
   fs.rmSync(path.join(S, 'studio', 'game.json'), { force: true });
   const made = node(S, ['scripts/new-game.mjs', 'moth-run', '--engine', 'unity']);
   ok('a studio with a Unity game', made.code === 0, made.text);
-  must(S, 'init', '-q', '-b', 'main'); must(S, 'add', '-A'); must(S, 'commit', '-q', '-m', 'the studio');
+  must(S, 'init', '-q', '-b', 'main');
+  must(S, 'add', '-A');
+  must(S, 'commit', '-q', '-m', 'the studio');
 }
 
 /** The lane copy of the studio has no engine/moth-run: it may judge the engine lane's tree, never the main checkout's. */
 function laneCopy() {
-  if (!DOTNET) { console.log('NOTE no .NET SDK here: the lane copy\'s rules gates ran nowhere'); return; }
+  if (!DOTNET) {
+    console.log("NOTE no .NET SDK here: the lane copy's rules gates ran nowhere");
+    return;
+  }
   const lane = path.join(S, '.lanes', 'maker');
   must(S, 'worktree', 'add', '-q', '-b', 'lane/maker', lane);
   const gate = (more = {}, ...extra) => node(lane, ['harness/sim-gates.mjs', 'golden', 'engine/moth-run', ...extra], more);
   const blind = gate();
-  ok('a studio lane with no part of the game says NOT RUN, never PASS, and is not red for it', blind.code === 0 && /NOT RUN golden: .*no engine lane is known/
-    .test(blind.text) && !/PASS/.test(blind.text), blind);
+  ok(
+    'a studio lane with no part of the game says NOT RUN, never PASS, and is not red for it',
+    blind.code === 0 && /NOT RUN golden: .*no engine lane is known/.test(blind.text) && !/PASS/.test(blind.text),
+    blind,
+  );
   const own = path.join(S, '.lanes', 'engine', 'T-9');
   must(G, 'worktree', 'add', '-q', '-b', 'unity/t-9', own, 'main');
   const golden = path.join(own, 'golden.json');
@@ -86,15 +115,20 @@ function laneCopy() {
   fs.writeFileSync(golden, `${JSON.stringify(kept, null, 2)}\n`);
   must(own, 'commit', '-qam', 'a lane whose rules differ');
   const theirs = gate({ STUDIO_ENGINE_LANE_DIR: own });
-  ok('the engine lane\'s work copy is what is judged', theirs.code === 1 && /FAIL golden: seed/.test(theirs.text), theirs);
+  ok("the engine lane's work copy is what is judged", theirs.code === 1 && /FAIL golden: seed/.test(theirs.text), theirs);
   must(G, 'worktree', 'remove', '--force', own);
   const state = path.join(S, '.studio', 'engine');
   fs.mkdirSync(state, { recursive: true });
-  fs.writeFileSync(path.join(state, 'tasks.json'), JSON.stringify({ 'T-9': { engine: 'unity', track: 'engine:unity',
-    branch: 'unity/t-9' } }));
+  fs.writeFileSync(
+    path.join(state, 'tasks.json'),
+    JSON.stringify({ 'T-9': { engine: 'unity', track: 'engine:unity', branch: 'unity/t-9' } }),
+  );
   const commit = gate({ STUDIO_TASK_PIN: 'T-9' });
-  ok('with its work copy gone, the last commit of the task\'s branch is', commit.code === 1 && /the last commit of unity\/t-9/
-    .test(commit.text) && must(G, 'worktree', 'list').split('\n').length === 1, commit);
+  ok(
+    "with its work copy gone, the last commit of the task's branch is",
+    commit.code === 1 && /the last commit of unity\/t-9/.test(commit.text) && must(G, 'worktree', 'list').split('\n').length === 1,
+    commit,
+  );
   const update = gate({ STUDIO_TASK_PIN: 'T-9' }, '--update');
   ok('nothing is recorded into a checkout that is thrown away', update.code === 1 && /NOT RUN/.test(update.text), update);
   const main = node(S, ['harness/sim-gates.mjs', 'golden', 'engine/moth-run']);
@@ -111,12 +145,20 @@ function linked() {
   });
   ok('a command started through a linked checkout runs', !mute.length, mute);
   const files = ['harness', 'scripts', 'tools'].flatMap((d) => walkFiles(path.join(HERE, d), (n) => n.endsWith('.mjs')));
-  const old = files.filter((f) => /pathToFileURL\(process\.argv\[1\]|path\.resolve\(process\.argv\[1\]\) ===/.test(fs.readFileSync(f, 'utf8')))
+  const old = files
+    .filter((f) => /pathToFileURL\(process\.argv\[1\]|path\.resolve\(process\.argv\[1\]\) ===/.test(fs.readFileSync(f, 'utf8')))
     .map((f) => path.relative(HERE, f));
   ok('every module asks isMain (harness/is-main.mjs) whether it was started', files.length > 300 && !old.length, old);
 }
 
-try { await small(); studio(); laneCopy(); linked(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
+try {
+  await small();
+  studio();
+  laneCopy();
+  linked();
+} catch (e) {
+  ok(`the suite ran to its end (${e.stack})`, false);
+}
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`AUDIT-FIXES verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

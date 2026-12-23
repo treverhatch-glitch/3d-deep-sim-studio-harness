@@ -117,7 +117,7 @@ await check('CR-08-new-game-merge-order', async () => {
   const registry = { error: null, defaults: { alpha: { on: false, n: 3 } } };
   const fixed = () => new Date('2026-01-02T03:04:05.000Z');
   const a = newGameConfig({ root, name: 'my-game', engine: 'demo', now: fixed, registry });
-  const want = '{"alpha":{"n":7,"on":false},"game":"my-game","roles":{"shadow":false},"since":"2026-01-02T03:04:05.000Z"}';
+  const want = '{"alpha":{"n":7,"on":false},"game":"my-game","roles":{"shadow":true},"since":"2026-01-02T03:04:05.000Z"}';
   must(JSON.stringify(a.config) === want, `got ${JSON.stringify(a.config)}`);
   const none = newGameConfig({ root, name: 'my-game', engine: '', now: fixed, registry });
   must(none.config.alpha.n === 3 && !('_comment' in none.config), 'no engine: defaults only');
