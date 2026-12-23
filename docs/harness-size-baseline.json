@@ -4,7 +4,7 @@
     "harness/after-land.mjs": {"long":39},
     "harness/agent-env.mjs": {"long":16},
     "harness/agent-smoke.mjs": {"long":13},
-    "harness/agent.mjs": {"lines":2249,"long":264,"functions":{"cleanUp":169,"runAgent":418,"runAgent > setInterval()":83,"startAgent":196}},
+    "harness/agent.mjs": {"lines":2247,"long":264,"functions":{"cleanUp":169,"runAgent":417,"runAgent > setInterval()":83,"startAgent":196}},
     "harness/allowlist.mjs": {"long":11},
     "harness/anchors.mjs": {"long":12},
     "harness/api-pool.mjs": {"long":6},

@@ -34,11 +34,6 @@ export const EDITOR_PACKAGES = Object.freeze({
   '6000.6': '17.6', '6000.7': '17.7',
 });
 
-export const DEFAULT_VISUAL_BUDGETS = Object.freeze({
-  URP: Object.freeze({ p95FrameMs: 16.6, drawCalls: 1500, textureVramMB: 2048 }),
-  HDRP: Object.freeze({ p95FrameMs: 16.6, drawCalls: 2500, textureVramMB: 4096 }),
-});
-
 /** A file's text, or null when it does not exist; any other read error throws. */
 const readText = (f) => {
   try { return fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''); } catch (err) {

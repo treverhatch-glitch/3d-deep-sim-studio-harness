@@ -17,15 +17,6 @@ import { findExe } from '../../build-marks.mjs';
 import { withHeavy } from '../../heavy.mjs';
 import { machineHeadroom, memoryCovers } from '../../machine-headroom.mjs';
 
-export const MANDATORY_PRESETS = Object.freeze([
-  'hero-closeup-day',
-  'hero-closeup-night',
-  'vehicles-chars-grounding',
-  'wide-overview-day',
-  'wide-overview-night',
-  'ui-hud-and-menus',
-]);
-
 export const DEFAULT_PRESETS_PATH = path.join('studio', 'world', 'visual-presets.json');
 export const captureReportPath = (root, engine = 'unity') => path.join(root, '.studio', 'gates', `${engine}-visual-capture.json`);
 

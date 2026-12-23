@@ -150,10 +150,9 @@ export function onPath(name, env = process.env, platform = process.platform) {
   });
 }
 /**
- * isGeminiModel: a Gemini model id (gemini-…, models/gemini-…). modelFamilyTool: the tool a model's family runs on, or null.
+ * isGeminiModel: a Gemini model id (gemini-…, models/gemini-…).
  */
 export const isGeminiModel = (m) => /^(models\/)?gemini[-_.]/i.test(String(m || '').trim());
-export const modelFamilyTool = (m) => toolByShape(m);
 
 /**
  * The tool and model a reviewer plan launches: { tool, model } | { ask: true, tool } | { refused } | {}.
