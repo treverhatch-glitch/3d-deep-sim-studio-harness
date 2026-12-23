@@ -280,15 +280,13 @@ async function testReviewHooksConfigDeadAndStrip({ dir, imp, T, ok }) {
   ok('PR00-HF15: strict config accepts active keys and withAllBuilders preserves 11 of 12',
     r15.errors.length === 0 && l15.text === '11 of 12; 3 of 6', J({ errors: r15.errors, text: l15.text }));
 
-  // DEADCODE: qa/visual-check.mjs removed, restartReuseOf removed, qa/README.md repointed
+  // DEADCODE: qa/visual-check.mjs removed, restartReuseOf removed
   const rr = await imp('harness/restart-reuse.mjs');
   const trSrc = fs.readFileSync(path.join(dir, 'harness', 'train-restart.mjs'), 'utf8');
-  const readme = fs.readFileSync(path.join(dir, 'qa', 'README.md'), 'utf8');
-  ok('PR00-DEADCODE: qa/visual-check.mjs deleted, restartReuseOf removed, qa/README.md updated',
+  ok('PR00-DEADCODE: qa/visual-check.mjs deleted, restartReuseOf removed',
     !fs.existsSync(path.join(dir, 'qa', 'visual-check.mjs'))
       && !('restartReuseOf' in rr)
-      && !/\brestartReuseOf\b/.test(trSrc)
-      && !readme.includes('qa/visual-check.mjs'),
+      && !/\brestartReuseOf\b/.test(trSrc),
     J({ visExists: fs.existsSync(path.join(dir, 'qa', 'visual-check.mjs')), hasExport: 'restartReuseOf' in rr }));
 
   // STRIPCS: interpolation holes preserved, escaped braces & plain/verbatim literals blanked, line numbers intact

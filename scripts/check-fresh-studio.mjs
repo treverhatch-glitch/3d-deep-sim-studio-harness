@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import os from 'node:os';
+import { ROUND } from '../qa/pipeline-probes/config-kickoff.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +48,9 @@ if (run('git', 'commit', '-qm', task + ': add a note') !== 0) process.exit(1);
 process.exit(run(process.execPath, 'harness/task.mjs', 'done', task, '--agent', agent));
 `;
 
+/** A task on the studio's own files, not in the game's project. */
+const STUDIO_WORK = ['--track', 'web', '--phase', '1', '--serves', 'pillar:Calm'];
+
 let error = null;
 try {
   // 1. The docs' first step: a new studio next to this one, cloned from this checkout (no GitHub).
@@ -58,11 +62,17 @@ try {
   // 2. The docs' second step, and the game.
   step('npm run setup', npm(['setup', '--', '--no-browsers']));
   step('npm run new-game moonlit', npm(['new-game', '--', 'moonlit']));
+  // A person answers for the game and signs its Bible: no build task starts before that.
+  fs.mkdirSync(path.join(S, '.studio'), { recursive: true });
+  fs.writeFileSync(path.join(S, '.studio', 'round.json'), JSON.stringify(ROUND));
+  step('the intake', run(process.execPath, ['harness/intake.mjs', '--answers', 'studio/templates/intake-example.json'], S));
+  step('the Game Bible', run(process.execPath, ['harness/bible.mjs', 'interview', '--answers', '.studio/round.json', '--by', 'Robin'], S));
+  step('its signature', run(process.execPath, ['harness/bible.mjs', 'interview', '--sign', '--by', 'Robin'], S));
   git('add', '-A');
   step('the first commit (the new game and its goldens)', git('commit', '-qm', 'Moonlit: the new game', '-m', 'Golden-Reason: the first goldens of a new game'));
 
   // 3. One small task, done by the scripted rehearsal agent.
-  const a = npm(['task', '--', 'add', 'Docs: a rehearsal note for Moonlit', '--role', 'builder', '--priority', 'P0']);
+  const a = npm(['task', '--', 'add', 'Docs: a rehearsal note for Moonlit', '--role', 'builder', '--priority', 'P0', ...STUDIO_WORK]);
   const idA = idOf(a);
   if (!idA) fail('task add gave no id', a);
   git('add', '-A'); git('commit', '-qm', 'board');
@@ -75,7 +85,7 @@ try {
   // 4. A task built in a lane copy through the real launcher, queued, and landed by the real train command.
   const builder = path.join(T, 'builder.mjs');
   fs.writeFileSync(builder, BUILDER);
-  const b = npm(['task', '--', 'add', 'Docs: a note from a lane', '--role', 'builder', '--priority', 'P0', '--lane', 'docs/notes']);
+  const b = npm(['task', '--', 'add', 'Docs: a note from a lane', '--role', 'builder', '--priority', 'P0', '--lane', 'docs/notes', ...STUDIO_WORK]);
   const idB = idOf(b);
   if (!idB) fail('task add (lane) gave no id', b);
   git('add', '-A'); git('commit', '-qm', 'board');
