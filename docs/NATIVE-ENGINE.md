@@ -1392,9 +1392,10 @@ files and test configs only, with the studio's weakened-tests rules (deleted tes
 Two kinds are added: `category-added` (a test put into a listed category: `[Category("X")]`, `@Tag("X")`, `@X` or
 `@pytest.mark.X`) and `owner-path` (the lane changes an owner path). Settings in `engines.<x>`:
 
-- `weakening.mode`: `"report"` (default: one `engine.weakening` event, one line in the queue message and the digest,
-  nothing blocked), `"hold"` (the lane keeps its place in the queue but a train hold, marked `ownerOnly`, needs the
-  owner; a new head with no finding lifts it) or `"off"`. Only the owner's key or a person in their own terminal
+- `weakening.mode`: `"hold"` (the default since 4.0.0: the lane keeps its place in the queue but a train hold, marked `ownerOnly`,
+  needs the owner; a new head with no finding lifts it), `"report"` (one `engine.weakening` event, one line in the queue message
+  and the digest, nothing blocked) or `"off"`. A deleted `golden.json`, or one changed with no `Golden-Reason:` trailer, counts
+  too. `task done` without `--train` refuses such a lane. Only the owner's key or a person in their own terminal
   releases an `ownerOnly` hold (`train release`): beta mode, a signer, the owner proxy, a delegation and autonomous mode
   are refused ("owner key only: weakened tests in the engine repo: ...").
 - `weakening.categories`: names, default none, that the land command leaves out of a normal landing.

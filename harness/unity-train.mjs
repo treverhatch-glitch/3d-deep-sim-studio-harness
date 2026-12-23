@@ -1213,7 +1213,7 @@ function laneStates(lanes, { repo, target, board, holdMod, L }) {
     const head = headOf(repo, lane.branch);
     if (!head) return { lane, drop: `its branch ${lane.branch} is gone from the ${L} repo; queue it again` };
     const moved = head !== lane.head ? head : null;
-    if (isAncestor(repo, head, `refs/heads/${target}`)) return { lane, moved, drop: `${lane.branch} has no commits that ${target} doesn't have; task done ${lane.task} closes it` };
+    if (isAncestor(repo, head, `refs/heads/${target}`)) return { lane, moved, drop: `${lane.branch} has no commits that ${target} doesn't have; if it landed before, task done ${lane.task} --no-op "<why>" closes it` };
     return { lane: { ...lane, head }, moved };
   });
 }

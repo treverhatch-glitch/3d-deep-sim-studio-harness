@@ -4,8 +4,10 @@
  * studio's rules (test-weakening.mjs parseDiff / weakeningsInDiff) plus two kinds: `category-added` (a test put into
  * engines.<x>.weakening.categories, which the land command leaves out: [Category("X")], @Tag("X"), @X / @pytest.mark.X)
  * and `owner-path` (the lane changes engines.<x>.ownerPaths; default: the land script when it lies in the engine repo).
- * engines.<x>.weakening.mode: "report" (default: one engine.weakening event, one line, nothing blocked), "hold" (the
- * lane keeps its place but a train hold needs the owner) or "off". A head is judged once (the entry keeps the verdict).
+ * A recorded game (golden.json, or a golden file by its name) deleted, or changed with no Golden-Reason trailer, is a finding too.
+ * engines.<x>.weakening.mode: "hold" (default: the lane keeps its place but a train hold needs the owner), "report" (one
+ * engine.weakening event, one line, nothing blocked) or "off". A head is judged once (the entry keeps the verdict). A land that
+ * is not a train's (task done with no --train, unity-gate by hand) asks the same through weakeningOf and is refused.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +17,7 @@ import { git, stdoutOf as out, realOrResolved as real } from './helpers.mjs';
 import { matchAny } from './merge-lane.mjs';
 import { ownPaths } from './engine-rules.mjs';
 import { readHolds, setHold } from './task-hold.mjs';
-import { parseDiff, weakeningsInDiff, isTestPath, isTestConfig } from './test-weakening.mjs';
+import { goldenReasonProblem, isGoldenPath, parseDiff, weakeningsInDiff, isTestPath, isTestConfig } from './test-weakening.mjs';
 
 const MAX_BUFFER = 64 * 1024 * 1024;
 const strs = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().replace(/\\/g, '/'));
@@ -49,10 +51,37 @@ function categoryFindings(files, names) {
     .map((a) => ({ kind: 'category-added', file: f.file, line: a.line, text: norm(a.text).slice(0, 160), detail: `test put in category ${categoryHit(a.text, names)}` })));
 }
 
+const isGolden = (f) => isGoldenPath(f) || /(^|\/)golden\.json$/i.test(f);
+
+/** Recorded games the lane deletes, or changes in a commit with no Golden-Reason that is enough. */
+function goldenFindings(repo, tip, head, names) {
+  const files = names.filter(isGolden);
+  if (!files.length) return [];
+  const found = (file, detail) => ({ kind: 'golden-edited', file, line: 1, text: `changed ${file}`, detail });
+  return files.flatMap((file) => {
+    if (git(repo, 'cat-file', '-e', `${tip}:${file}`).status !== 0) return []; // new: nothing was recorded before
+    if (git(repo, 'cat-file', '-e', `${head}:${file}`).status !== 0) return [found(file, 'the recorded games are deleted')];
+    const log = out(git(repo, 'log', '--no-merges', '--format=%x1e%h%x1f%B', `${tip}..${head}`, '--', `:(literal)${file}`));
+    return log.split('\x1e').filter((x) => x.includes('\x1f')).map((x) => x.split('\x1f')).flatMap(([sha, body]) => {
+      const reason = /^Golden-Reason:[ \t]*(\S.*)$/im.exec(body)?.[1];
+      const problem = reason ? goldenReasonProblem(reason) : 'its commit has no Golden-Reason trailer';
+      return problem ? [found(file, `commit ${sha}: ${problem}`)] : [];
+    });
+  });
+}
+
+/** A test that was compiled and now is only under a condition (#if), in a test file the target has. */
+const switchedOff = (files) => files.filter((f) => !f.deleted && !f.isNew && f.file.endsWith('.cs') && isTestPath(f.file)).flatMap((f) => {
+  const all = (k) => f.hunks.flatMap((h) => h[k]).filter((l) => /^\s*#\s*(if|elif)\b/.test(l.text));
+  if (all('added').length <= all('removed').length) return [];
+  const detail = 'tests are compiled only under a condition';
+  return all('added').map((a) => ({ kind: 'skip-added', file: f.file, line: a.line, text: norm(a.text), detail }));
+});
+
 /** { mode, categories, ownerPaths } from engines.<x>. */
 function settings(cfg) {
   const w = cfg?.weakening && typeof cfg.weakening === 'object' ? cfg.weakening : {};
-  return { mode: ['hold', 'off'].includes(w.mode) ? w.mode : 'report', categories: strs(w.categories), ownerPaths: strs(cfg?.ownerPaths) };
+  return { mode: ['report', 'off'].includes(w.mode) ? w.mode : 'hold', categories: strs(w.categories), ownerPaths: strs(cfg?.ownerPaths) };
 }
 
 /** The findings of a lane's own commits, or { why } when git could not say: { findings } | { why }. */
@@ -70,7 +99,18 @@ function judge(s, lane, root, set) {
     text += r.stdout;
   }
   const files = parseDiff(text);
-  return { findings: [...weakeningsInDiff(files), ...(set.categories.length ? categoryFindings(files.filter((f) => isTestPath(f.file) || isTestConfig(f.file)), set.categories) : []), ...findings], tests: tests.length };
+  return { findings: [...weakeningsInDiff(files), ...switchedOff(files), ...goldenFindings(s.repo, tip, lane.head, names), ...(set.categories.length ? categoryFindings(files.filter((f) => isTestPath(f.file) || isTestConfig(f.file)), set.categories) : []), ...findings], tests: tests.length };
+}
+
+/** What is weakened in a lane that lands without the train: '' (nothing, or the mode does not hold lanes), else why it is refused. */
+export function weakeningOf(s, lane, { root }) {
+  const set = settings(s.cfg);
+  if (set.mode !== 'hold') return '';
+  let v;
+  try { v = judge(s, lane, root, set); } catch (e) { v = { why: e.message }; }
+  if (v.why) return `weakened tests in the engine repo not checked: ${v.why}`;
+  const said = v.findings.slice(0, 5).map((f) => `${f.file}:${f.line} ${f.kind}${f.detail ? ` (${f.detail})` : ''}`);
+  return said.length ? `weakened tests in the engine repo: ${said.join('; ')}` : '';
 }
 
 /**

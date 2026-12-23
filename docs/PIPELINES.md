@@ -1,6 +1,7 @@
 # The seven pipelines
 
-Each studio domain has one canonical pipeline, wired into a gate that a task or landing cannot skip.
+Each studio domain has one canonical pipeline, wired into a gate. A lane that lands without the train (`task done` with no
+`--train`) is checked for weakened tests and by the land script, and does not run the lane pipelines yet.
 `studio/pipelines.json` lists them, `harness/pipelines/run.mjs` runs them, and
 `qa/verify-pipeline-consolidation.mjs` checks the wiring. [UPGRADE-4.0.md](UPGRADE-4.0.md) says what they can refuse.
 

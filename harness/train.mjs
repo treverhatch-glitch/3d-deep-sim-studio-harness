@@ -19,7 +19,7 @@ import { visionFixIds, visionFirst } from './vision-fix.mjs';
 import * as engineTracks from './engine-tracks.mjs';
 import { tracksOfTasks, decideTracks, missingTracks } from './gate-tracks.mjs';
 import { mainRoot, mainBranch, linkDir, nodeModuleDirs, ignoreLanes, landFastForward, forgetLanded, rememberTaskBranch, LANES_DIR } from './worktree.mjs';
-import { withLandLock, judgeVerifyReuse, matchAny, withGateSlot, selectGates, ALWAYS_SHARED } from './merge-lane.mjs';
+import { withLandLock, judgeVerifyReuse, matchAny, withGateSlot, selectGates, forceFullRun, ALWAYS_SHARED } from './merge-lane.mjs';
 import { studioCheckReaders } from './check-reads.mjs';
 import { recordTrust } from './gate-trust.mjs';
 import { beginTrainLife, reapDeadTrains } from './train-life.mjs';
@@ -2227,7 +2227,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
   lanes = visionLanesFirst(lanes, { log: (m) => log(`[train] ${id}: ${m}`) });
   lanes = fixFirst(root, lanes, { id, by, dryRun, log }); // before the cap so the fix is never cut
   // The lanes past the cap wait for the next train (behind this one's speculative train, if any).
-  if (maxLanes > 0 && lanes.length > maxLanes) { res.batchCut = lanes.slice(maxLanes).map((l) => l.task); lanes = lanes.slice(0, maxLanes); log(`[train] ${id}: ${res.batchCut.length} more lane(s) wait for the next train (at most ${maxLanes} per train: STUDIO_TRAIN_BATCH ${batchSize() || 'off'}, STUDIO_TRAIN_MAX ${rules.max || 0}${Number(max) > 0 ? `, --max ${max}` : ''}): ${res.batchCut.join(', ')}`); }
+  if (maxLanes > 0 && lanes.length > maxLanes) { res.batchCut = lanes.slice(maxLanes).map((l) => l.task); lanes = lanes.slice(0, maxLanes); log(`[train] ${id}: ${res.batchCut.length} more lane(s) wait for the next train (at most ${maxLanes} per train: STUDIO_TRAIN_BATCH ${batchSize() || 'off'}, STUDIO_TRAIN_MAX ${rules.max || 0}${Number(max) > 0 ? `, --max ${max}` : ''}): ${res.batchCut.join(', ')}`); } forceFullRun(lanes.some((l) => l.noReuse));
   if (!lanes.length && waits.length) { waitActions(root, waits, { id, by, dryRun, res, log, deps }); res.ok = !res.dropped.length; res.message = summary(res); ev('done', id, res.message, { agent: by, meta: brief(res) }); return res; }
   if (!lanes.length) { res.message = res.held.length ? `No lane can land now: ${res.held.map((h) => `${h.task} needs the owner (tier ${h.tier})`).join('; ')}.` : 'No lane is waiting to land (the train queue is empty: task done <ID> --train adds one).'; return res; }
   ev('start', id, `${lanes.length} lane(s): ${lanes.map((l) => l.task).join(', ')}${dryRun ? ' (dry run)' : ''}`, { agent: by, meta: { lanes: lanes.map((l) => l.task), dryRun, ...(lanes.some((l) => l.rider) ? { riders: lanes.filter((l) => l.rider).map((l) => l.task) } : {}) } });

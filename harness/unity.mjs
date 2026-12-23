@@ -27,8 +27,8 @@ export { assertSafeUnityArgs, buildUnityBatchArgs };
 import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, infraAbort, notRunLine } from './engine-proof.mjs';
 import { readJson } from './fsafe.mjs'; import { acceleratorEndpoint } from './unity-accelerator.mjs';
 import { stripCs } from './cs-strip.mjs';
-import { testCases, caseName } from './nunit.mjs'; import { LIMIT_MIN, editorMatch, firstErrors, runEditor } from './unity-run.mjs';
-export { stripCs };
+import { notWhole, parseNUnit, trxCounts } from './nunit.mjs'; import { LIMIT_MIN, editorMatch, firstErrors, runEditor } from './unity-run.mjs';
+export { stripCs, parseNUnit };
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './unity-graphics.mjs';
 export { GRAPHICS_CATEGORIES, graphicsCategory, headlessCategory, mergeSplitHalves, graphicsSplitHint, judgeFailures } from './unity-graphics.mjs';
 import { git, isOff, num, onPath, quoteArg as q, readJsonVia, readTextOrNull as read, slash, walkFiles as walkAll, isOn, wholeMs } from './helpers.mjs'; import { judgeStage } from './red-verdict.mjs';
@@ -94,17 +94,6 @@ export function simPurity(dir, simRel = 'Assets/Sim', { relFn = rel } = {}) {
   return checkPurity(dir, simRel, { stripCs: order.stripCs, banned: [...SIM_BANNED, order.rule], relFn });
 }
 
-/** Unity's NUnit XML: { total, passed, failed, skipped, result, failures: [{ name, message }] } or null. */
-export function parseNUnit(xml) {
-  const run = String(xml || '').match(/<test-run\b([^>]*)>/);
-  if (!run) return null;
-  const attr = (s, k) => (s.match(new RegExp(`\\b${k}="([^"]*)"`)) || [])[1];
-  const num = (k) => Number(attr(run[1], k) || 0);
-  const failures = testCases(xml).filter((c) => c.result === 'Failed')
-    .map((c) => ({ name: caseName(c) || '?', message: c.message.split('\n')[0].slice(0, 300) }));
-  return { total: num('total') || num('testcasecount'), passed: num('passed'), failed: num('failed'), skipped: num('skipped') + num('inconclusive'), result: attr(run[1], 'result') || '', failures };
-}
-
 const which = (bin) => fs.existsSync(bin) || onPath(bin);
 export const unityBin = () => process.env.STUDIO_UNITY || 'unity';
 export const dotnetBin = () => process.env.STUDIO_DOTNET || 'dotnet';
@@ -137,15 +126,13 @@ export function runSim(dir, { log = console.log } = {}) {
   ));
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const trx = read(path.join(results, 'sim.trx')) || '';
-  const c = trx.match(/<Counters\b([^>]*)>/);
-  const n = (k) => Number(((c?.[1] || '').match(new RegExp(`\\b${k}="(\\d+)"`)) || [])[1] || 0);
-  const total = n('total');
-  const failed = n('failed') + n('error') + n('timeout') + n('aborted');
+  const { total, passed, skipped, failed } = trxCounts(trx);
   const problems = [];
   if (r.status !== 0 && !failed) problems.push(`dotnet test failed (exit ${r.status}): ${out.trim().split('\n').filter((l) => /error|Error/.test(l)).slice(0, 4).join(' | ') || out.trim().split('\n').slice(-3).join(' | ')}`);
   if (failed) problems.push(`${failed} of ${total} sim test(s) failed: ${out.split('\n').filter((l) => /^\s*Failed\s/.test(l)).map((l) => l.trim()).slice(0, 5).join('; ')}`);
   if (!total && !problems.length) problems.push('no sim test ran: an empty run is not a check (add tests in Assets/Tests/EditMode)');
-  return { ok: problems.length === 0, step: 'tests', total, failed, problems, out };
+  if (!problems.length) problems.push(...notWhole({ total, passed, failed }).map(([, why]) => `the sim's tests: ${why}`));
+  return { ok: problems.length === 0, step: 'tests', total, passed, skipped, failed, problems, out };
 }
 
 /** Unity's test runner in batch mode, one platform: { ok, platform, results, problems, log }. extraArgs, category (-testCategory), graphics: true (a device), suffix (TestResults-<platform><suffix>.xml). */
@@ -199,6 +186,7 @@ export function judgeRun(platform, resultsFile, log, status, { unhandled: countU
   }
   if (res) {
     if (!res.total && !allowEmpty) add('empty-run', 'no test ran: an empty run is not a check', `${platform}: no test ran: an empty run is not a check`);
+    for (const [kind, why] of notWhole(res)) add(kind, why, `${platform}: ${why}`);
     for (const f of res.failures) add('test-failed', `${f.name} failed: ${f.message}`, `${platform}: ${f.name} failed: ${f.message}`);
     if (res.failed && !res.failures.length) add('test-failed', `${res.failed} test(s) failed`, `${platform}: ${res.failed} test(s) failed`);
     // A results file next to compile errors or a batch-mode abort: the log wins.

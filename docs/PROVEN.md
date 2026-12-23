@@ -23,7 +23,7 @@ Both need the repository's `UNITY_LICENSE` secret, and say so when it is not the
 | The C# validators accept the template and refuse a missing script, an animator state with no clip and a build with no scene | Real editor in CI | |
 | The `.meta` files the template ships are the ones all three editors keep (the workflow fails when one changes). A newer editor rewrites some settings when it opens the project, as Unity does | Real editor in CI | |
 | The sim: its tests, the recorded games, playtest, soak, and no garbage on a tick in which nobody asks for anything (`harness/sim-gates.mjs`) | .NET | The no-garbage test cannot count inside Unity's own runtime |
-| `new-game --engine unity` and the land script (`harness/land.mjs`): every stage, each with a planted failure | CI, Linux and Windows, stand-in editor | One land with a real editor on a PC |
+| `new-game --engine unity` and the land script (`harness/land.mjs`): every stage, each with a planted failure, and the 21 faults of the 23 December audit that used to land | CI, Linux and Windows, stand-in editor | One land with a real editor on a PC |
 | Starting, stopping and refusing an editor (`harness/unity-run.mjs`) | CI, Linux and Windows, stand-in editor | A real `Unity.exe` that hangs |
 | The editor service (`npm run editor`): requests, a warm editor over a checkout, compile errors | CI, Linux and Windows, stand-in editor | A real editor kept open for a day |
 | A Windows build of the template | Real editor in CI, on every push to `main`. The built game was started once on GitHub's Windows machine, on software graphics (run `51210124384`): no exception and no shader error in its log, no pink shapes; that machine has no sound device | A PC with a graphics card |

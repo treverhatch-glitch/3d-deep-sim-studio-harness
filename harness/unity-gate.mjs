@@ -9,7 +9,7 @@
  * branch (never the checked-out main).
  * node harness/unity-gate.mjs [--task T-012] [--branch <name>] [--json]  |  branch <T-ID> <branch>
  * `task done` runs it for a Unity-track task. Records: .studio/gates/unity-last.json, engine.land event,
- * studio/engine/LOG.md. Waits for STUDIO_UNITY_MIN_FREE_GB (12); an unmet floor or an aborted run is "not-run", exit 3.
+ * studio/engine/LOG.md. A land that moved nothing is an error. Waits for STUDIO_UNITY_MIN_FREE_GB (12); an unmet floor or an aborted run is "not-run", exit 3.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +28,7 @@ import { readJson } from './fsafe.mjs';
 import { isStalled, stalledOutcome, echoOf, quarantineOf } from './gate-extra.mjs'; import { gateFacts, gateText, landSaid } from './eject-evidence.mjs';
 import { failingTests, failedLine } from './test-names.mjs';
 import { testCases, caseName, decodeEntities } from './nunit.mjs';
-import { gateConfig } from './engine-gates.mjs';
+import { gateConfig } from './engine-gates.mjs'; import { beforeLand, heldLane } from './land-direct.mjs';
 import { engineTimeouts, timeoutPatternsOf } from './timeout-rerun.mjs';
 import { flagOf, gitOut, isOff, isOn, quoteArg as q, devSpeedOn, slash } from './helpers.mjs';
 import { compilerLines } from './engine-compile.mjs';
@@ -319,7 +319,7 @@ export async function landHeavyOpts(engine, { env = process.env, log = () => {} 
  * Run the landing gate. { status: pass|red|conflict|refused|error|not-run|killed|skipped, ok, code, why, ms, log }.
  * onlyUnityTask: a task not on the engine's track is skipped. A busy lock is a refusal, never a throw.
  */
-export async function runUnityGate({ engine = 'unity', task = null, branch = null, branches = null, label = null, env = process.env, log = () => {}, onlyUnityTask = false, only = null, timeoutMin: timeoutOverride = null, stagesBefore = [], gate = 1, onOom = null, landMeta = null } = {}) {
+export async function runUnityGate({ engine = 'unity', task = null, branch = null, branches = null, label = null, env = process.env, log = () => {}, onlyUnityTask = false, noop = false, only = null, timeoutMin: timeoutOverride = null, stagesBefore = [], gate = 1, onOom = null, landMeta = null } = {}) {
   // only 'compile': the train's compile-only run (STUDIO_LAND_ONLY=compile in env); it lands nothing, so no
   // engine.land event or duration. stagesBefore: the train's earlier stages, first in the report.
   const t0 = Date.now();
@@ -332,6 +332,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     if (track !== `engine:${engine}`) return { status: 'skipped', ok: true, notUnity: true, why: `${task} is not on the ${L} track (${track || 'no track'})` };
   }
   // 2.90: gate k > 1 is engines.<x>.gates[k - 2] over the engine's own keys (harness/engine-gates.mjs); its files carry -g<k>.
+  const known = beforeLand({ root: REPO_ROOT, engine, task, noop, branch: noop ? taskBranch(task) : null }); if (known) return known;
   const cfg0 = unityConfig(REPO_ROOT, engine);
   const cfg = cfg0 && gate > 1 ? gateConfig(cfg0, gate) : cfg0;
   const gs = gate > 1 ? `-g${gate}` : '';
@@ -341,8 +342,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   if (!cfg) return { status: 'skipped', ok: true, why: `no ${L} land command is configured (studio/game.json "engines": { "${engine}": { "land": "<command>" } })${track ? '' : ` and there is no ${L} track`}: nothing to run` };
   // --branch, else the task's Unity branch; never the folder's checked-out branch (checked below).
   let br = branch || (task ? taskBranch(task) : null);
-  // Declared before any finish(), which reads it.
-  const many = Array.isArray(branches) ? branches : null;
+  const many = Array.isArray(branches) ? branches : null; // before any finish(), which reads it
   // engines.unity.folder, else the track's folder; a missing one is an error, never a guess.
   const folderSet = typeof cfg.folder === 'string' && cfg.folder.trim() ? cfg.folder.trim() : null;
   const folder = folderSet ? path.resolve(REPO_ROOT, folderSet) : track?.folder ? path.resolve(REPO_ROOT, track.folder) : null;
@@ -351,10 +351,11 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   if (!folder && /\{folder\}/.test(cfg.land)) return finish({ status: 'error', ok: false, code: null, why: 'the land command needs {folder} and none is known: set "folder" in studio/game.json engines.unity' });
   const cwd = cfg.cwd ? path.resolve(REPO_ROOT, cfg.cwd) : folder && fs.existsSync(folder) ? folder : REPO_ROOT;
   const template = many ? landManyCommand(cfg) : cfg.land;
-  if (many && !template) return finish({ status: 'error', ok: false, code: null, why: 'the land command takes one {branch}, not a list: set "landMany" (a command with {branches}) in studio/game.json engines.unity, or land one branch at a time' });
   for (const name of [...(many || []), ...(branch ? [branch] : []), ...(task ? String(task).split(',') : [])]) {
     if (!safeRefName(name)) return finish({ status: 'error', ok: false, code: null, why: `"${String(name).slice(0, 80)}" is not a plain branch or task name (letters, digits, . _ / - only): it is not put on a command line` });
   }
+  const held = landMeta?.train || probe || only ? null // the train judged its own
+    : await heldLane({ root: REPO_ROOT, cfg, cwd, folder, task, branches: many || [br] }); if (held) return finish(held);
   if (many) br = many.length === 1 ? many[0] : null;
   if (br && !validBranch(br)) return finish({ status: 'error', ok: false, code: null, why: `"${br}" is not a branch name the land command can take (letters, digits, . _ / -)` });
   if (!many && !br && /\{branch\}/.test(cfg.land)) {
@@ -363,7 +364,6 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
   }
   if (/\{task\}/.test(template) && !task) return finish({ status: 'error', ok: false, code: null, why: 'the land command needs {task}: pass --task <ID>' });
   if (/\{target\}/.test(template) && !safeRefName(cfg.target)) return finish({ status: 'error', ok: false, code: null, why: 'the land command needs {target}: set "target" (the branch it lands on) in studio/game.json engines.unity' });
-  // The lane's tuned settings go to the command ({flags}; STUDIO_ENGINE_TUNE*).
   const tune = (() => { try { return readTune(engine).values; } catch { return {}; } })();
   const flags = Array.isArray(tune['batch-flags']) && et.tune.includes('batch-flags') ? tune['batch-flags'].filter((f) => /^-{1,2}[A-Za-z][A-Za-z0-9_-]*(=[A-Za-z0-9_.:,/-]+)?$/.test(f)) : [];
   const cmd = template.replaceAll('{studio}', slash(REPO_ROOT)).replaceAll('{flags}', flags.join(' ')).replaceAll('{branches}', many ? many.join(' ') : '').replaceAll('{branch}', br ? q(br) : '').replaceAll('{task}', task ? q(task) : '').replaceAll('{target}', cfg.target ? q(cfg.target) : '').replaceAll('{folder}', folder ? q(folder) : '');
@@ -503,7 +503,7 @@ export async function runUnityGate({ engine = 'unity', task = null, branch = nul
     try { emitEvent({ type: 'engine.land.hung', agent: env.STUDIO_LOCK_OWNER || 'gates', task: task && !String(task).includes(',') ? task : undefined, track: `engine:${engine}`, status: 'blocked', msg: `${L} land: ${m.why}`.slice(0, 400), meta: { engine, test: hung.test || null, rule: hung.rule, minutes: hung.minutes, lastLine: String(hung.lastLine || '').slice(0, 200), train: landMeta?.train ?? null } }); } catch {}
   }
   // 2.95 (b): a green land run's built player (gates.build.output in its result) is kept for npm run engine -- playtest.
-  if (m.status === 'pass' && !only) m = probe ? { ...m, why: 'probe passed (nothing landed)' } : tip0 && tip0 === tipNow() ? { ...m, why: `passed, but ${cfg.target} did not move: nothing landed` } : m;
+  if (m.status === 'pass' && !only) m = probe ? { ...m, why: 'probe passed (nothing landed)' } : tip0 && tip0 === tipNow() ? { status: 'error', unmoved: true, why: `the land command passed, but ${cfg.target} did not move: nothing landed` } : { ...m, targetMoved: Boolean(tip0) };
   if (m.status === 'pass' && !only && !probe) { try { (await import('./playtest.mjs')).recordLandBuild(engine, stageFile, { cwd, tasks: task ? String(task).split(',') : [] }); } catch { /* a record only */ } }
   const tail = text.trimEnd().split('\n').slice(-12).join('\n');
   // A red run's failing test names: from the output, results files (engines.<x>.results) and the stage report.
@@ -579,7 +579,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     process.exit(help ? 0 : 2);
   }
   // 2.90: --gate k (the engine train's second gate), --branches a,b (a landMany command).
-  const res = await runUnityGate({ engine: flag('engine') || 'unity', task: flag('task'), branch: flag('branches') ? null : flag('branch'), branches: flag('branches') ? String(flag('branches')).split(',').filter(Boolean) : null, gate: Math.max(1, Math.floor(Number(flag('gate')) || 1)), log: (m) => console.error(m), onlyUnityTask: argv.includes('--if-unity-task') });
+  const res = await runUnityGate({ engine: flag('engine') || 'unity', task: flag('task'), branch: flag('branches') ? null : flag('branch'), branches: flag('branches') ? String(flag('branches')).split(',').filter(Boolean) : null, gate: Math.max(1, Math.floor(Number(flag('gate')) || 1)), log: (m) => console.error(m), onlyUnityTask: argv.includes('--if-unity-task'), noop: argv.includes('--no-op') });
   if (json) console.log(JSON.stringify(res));
   else {
     console.log(unityLine(res));

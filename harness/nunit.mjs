@@ -96,3 +96,39 @@ export function testCases(xml) {
 
 /** A case's name as reports give it: the full name, else the short one, else ''. */
 export const caseName = (c) => c.fullname || c.name;
+
+/**
+ * Unity's NUnit XML: { total, passed, failed, skipped, result, cut, failures: [{ name, message }] } or null. cut: why the file
+ * is not a whole one ('' when it is): it has no end, or it lists fewer tests than it says it ran.
+ */
+export function parseNUnit(xml) {
+  const text = String(xml || '');
+  const run = text.match(/<test-run\b([^>]*)>/);
+  if (!run) return null;
+  const attr = (k) => (run[1].match(new RegExp(`\\b${k}="([^"]*)"`)) || [])[1];
+  const num = (k) => Number(attr(k) || 0);
+  const cases = testCases(text);
+  const ended = run[0].endsWith('/>') || /<\/test-run\s*>/.test(text);
+  const listed = `it says ${num('total')} test(s) ran and lists ${cases.length}`;
+  return { total: num('total') || num('testcasecount'), passed: num('passed'), failed: num('failed'),
+    skipped: num('skipped') + num('inconclusive'), result: attr('result') || '',
+    cut: !ended ? 'it has no </test-run>' : cases.length < num('total') ? listed : '',
+    failures: cases.filter((c) => c.result === 'Failed')
+      .map((c) => ({ name: caseName(c) || '?', message: c.message.split('\n')[0].slice(0, 300) })) };
+}
+
+/** What a .trx file (dotnet test) counted: { total, passed, skipped, failed }; a test that was not executed is skipped. */
+export function trxCounts(trx) {
+  const c = String(trx || '').match(/<Counters\b([^>]*)>/)?.[1] || '';
+  const n = (k) => Number((c.match(new RegExp(`\\b${k}="(\\d+)"`)) || [])[1] || 0);
+  return { total: n('total'), passed: n('passed'), skipped: Math.max(0, n('total') - n('executed')) + n('inconclusive'),
+    failed: n('failed') + n('error') + n('timeout') + n('aborted') };
+}
+
+/** Why the numbers of a run with no red test are still not a pass: [[kind, why]]. */
+export function notWhole({ total, passed, failed, cut }) {
+  return [
+    ...(total && !passed && !failed ? [['empty-run', `all ${total} test(s) were skipped: a run that checks nothing is not a check`]] : []),
+    ...(cut ? [['cut-results', `the results file is cut off: ${cut}`]] : []),
+  ];
+}

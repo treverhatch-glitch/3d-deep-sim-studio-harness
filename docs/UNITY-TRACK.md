@@ -46,12 +46,17 @@ target branch, also in a checkout that has it open. The stages stop at the first
 
 | Stage | What it runs |
 | --- | --- |
-| `static` | C# syntax, sim purity, YAML and guids, `.meta` files, pipeline and assembly rules |
-| `sim` | the sim's tests and the recorded games, with .NET |
+| `static` | C# syntax, sim purity, YAML and guids, a `.meta` beside every asset, pipeline and assembly rules; no judge taken away and no more ignored tests than on the target |
+| `sim` | the sim's tests, then golden, playtest and soak, with .NET |
 | `validators` | the first editor start: the project compiles and every C# validator answers. No answer is not a pass |
 | `edit`, `play` | the tests; the train may name the ones that matter, or say that a part is proven already |
 | `build` | with `engines.unity.landBuild` (`"windows"` or `"web"`) |
 | `land` | the target moves, if nobody else moved it meanwhile |
+
+A lane cannot take away what judges it (`harness/land-kept.mjs`): `golden.json`, `tools/SimCli` and `tools/SimTests` stay once the
+target has them, a run whose tests were all skipped is red, and so is one that skips more than the target's did. A changed
+`golden.json` may land; every changed game is listed under `[land-review]` and in the report's `review`, for a person to read.
+A Unity task closes only when the target moved. With nothing to land, `task done <ID> --no-op "<why>"` closes it.
 
 The worktree and its `Library` stay, so the next land starts warm. It honours the train's hints (`harness/land-contract.mjs`),
 so two-phase lands, focused Play Mode and quarantine work without more settings. A game may keep a land script of its own;

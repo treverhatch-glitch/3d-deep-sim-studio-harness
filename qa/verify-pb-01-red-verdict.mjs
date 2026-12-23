@@ -55,6 +55,7 @@ const studioOf = (name, more = {}) => {
 const xml = (reds, counted = reds.length) => `<?xml version="1.0"?>
 <test-run result="${counted ? 'Failed' : 'Passed'}" total="5" passed="${5 - counted}" failed="${counted}" inconclusive="0" skipped="0">
 ${reds.map((r) => `<test-case fullname="${r}" name="x" result="Failed"><failure><message><![CDATA[Expected: 1]]></message></failure></test-case>`).join('\n')}
+${'<test-case name="T" result="Passed"/>'.repeat(5 - reds.length)}
 </test-run>`;
 
 // ---------- each editor stage ----------
@@ -83,7 +84,7 @@ import fs from 'node:fs';
 const a = process.argv; const out = a[a.indexOf('-testResults') + 1];
 const reds = a[a.indexOf('-testPlatform') + 1] === 'PlayMode' ? process.env.FAKE_RED.split(';').filter(Boolean) : [];
 const cases = reds.map((r) => '<test-case fullname="' + r + '" result="Failed"><failure><message>m</message></failure></test-case>').join('');
-fs.writeFileSync(out, '<test-run result="' + (reds.length ? 'Failed' : 'Passed') + '" total="5" passed="' + (5 - reds.length) + '" failed="' + reds.length + '">' + cases + '</test-run>');
+fs.writeFileSync(out, '<test-run result="' + (reds.length ? 'Failed' : 'Passed') + '" total="5" passed="' + (5 - reds.length) + '" failed="' + reds.length + '">' + cases + '<test-case name="T" result="Passed"/>'.repeat(5 - reds.length) + '</test-run>');
 process.exit(reds.length ? 2 : 0);
 `;
 function editorGate() {

@@ -13,7 +13,7 @@ crew's work checked, repeatable and safe to leave running. No game ships here ex
 
 ```bash
 npm run setup                          # .env, git hooks, .studio/ state
-npm run verify                         # every required gate in studio/gates.json
+npm run verify                         # the required gates (add -- --deep for the self-test and every feature suite)
 npm run new-game my-game -- --engine unity     # a Unity 6 game with its rules in C#, its tests and its land script
 npm run new-game my-game               # or a game in the browser, with real goldens, passing on day one
 npm run console -- --by <your name>    # the Director Console: decisions, takes, sliders and cost on one page

@@ -5,6 +5,7 @@
  *   node harness/land.mjs unity <branch> [<branch> ...]     cwd: the studio
  * Stages, in order, each on the merged commit: merge, static (text checks), sim (.NET), validators (the scripts compile
  * and the C# validators run), edit, play, build (engines.unity.landBuild: "windows" or "web"; unset: none), land.
+ * A lane may not take a judge away (harness/land-kept.mjs), and a changed golden.json is listed under "review" for a person.
  * Exit: 0 landed (or a probe is green), 1 red, 2 a merge conflict, 3 the machine is busy, 4 it could not run.
  * The worktree, .studio/land/<engine>, is kept: its Library makes the next land start warm.
  */
@@ -14,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { readJson } from './fsafe.mjs';
 import { git, slash } from './helpers.mjs';
 import { contractLine } from './land-contract.mjs';
+import { recordCounts } from './land-kept.mjs';
 import { STAGES } from './land-stages.mjs';
 import { pidAlive } from './proc-identity.mjs';
 import { runValidatorBatchSync } from './unity-validator-batch.mjs';
@@ -139,13 +141,19 @@ function run({ root, engine, branches, env, log, stages }) {
     if (!probe) mergeAll(dir, branches);
     const head = must(dir, 'rev-parse', 'HEAD');
     report.commit = head;
-    const at = { root, engine, cfg, env, log, dir: path.join(dir, project), quarantine: env.STUDIO_UNITY_QUARANTINE_FILTER || '' };
+    if (!probe && head === tip) throw new Stop('error',
+      `nothing to land: ${cfg.target} already has every commit of ${branches.join(', ')}`);
+    const at = { root, engine, cfg, env, log, dir: path.join(dir, project), quarantine: env.STUDIO_UNITY_QUARANTINE_FILTER || '',
+      project, base: tip, head, target: cfg.target, counts: {}, review: [] };
+    report.review = at.review;
     for (const name of stagesFor({ only, probe, build: cfg.landBuild || '' })) stage(name, () => stages[name](at));
+    for (const x of at.review) log(`[land-review] a person should look at this: ${x}`);
     if (only === 'post-land') log('[post-land] green');
     if (probe || only === 'compile') return report;
     const wrote = must(dir, 'status', '--porcelain', '--untracked-files=no');
     if (wrote) log(`[land] note: the editor changed tracked files; the commit that was tested lands as it is:\n${wrote}`);
     advance(repo, cfg.target, tip, head);
+    recordCounts(at, at.counts);
     report.stages.land = { status: 'pass', seconds: 0 };
     log(`[land] ${cfg.target} is ${head.slice(0, 10)}: ${branches.join(', ')}`);
     if (only === 'pre-land' && cfg.landBuild) log('[post-land] deferred build');

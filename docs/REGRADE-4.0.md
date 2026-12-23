@@ -42,7 +42,7 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 | C1 | Yes | Unknown keys under `engines.unity` are refused, and an engine's name nearly spelled right | `c006eda`, `9d1af64` | `verify-engine-config-keys.mjs` 8/8: the audit's typos, a misspelled engine, and every key the code reads must be known | CI L+W |
 | C2 | Yes | The sim changes its state in place; the worst tick in which nobody asks for anything is held to no garbage at all (a purchase writes a line in the log) | `37a8e7f` | `SimAllocationTests`, and the soak gate counts bytes on each idle tick | .NET. Unity's own runtime cannot count them, so 2 Edit Mode tests are ignored there and say so |
 | C3 | Yes | Each stage of all seven pipelines gets a planted fault it must refuse and a sound case it must pass | `92bb9b4` | `verify-stage-faults.mjs` 106/106. It found one: a missing editor counted as a pass, and is a skip with a reason now | CI L+W |
-| C4 | Yes | No test ran is no pass | `37a8e7f`, and the verdict in a file of its own (`StudioTestVerdict.cs`, `204a2b6`) | `verify-unity-editor-rules.mjs`: none ran, all skipped, one failed; `verify-land.mjs`: an Edit Mode run with no test stops the land | .NET, CI L+W |
+| C4 | Yes | No test ran is no pass | `37a8e7f`, and the verdict in a file of its own (`StudioTestVerdict.cs`, `204a2b6`) | `verify-unity-editor-rules.mjs`: none ran, all skipped, one failed; `verify-land.mjs`: an Edit Mode run with no test, or with every test skipped, stops the land | .NET, CI L+W |
 | C5 | Yes | A licence line counts only when the run did not finish | `c006eda` | `verify-engine-proof-licence.mjs` 5/5 | CI L+W |
 
 ## D and E. Documents and smaller traps

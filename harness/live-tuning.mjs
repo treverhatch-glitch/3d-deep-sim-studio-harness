@@ -124,7 +124,7 @@ function commitKept(dir, project, { values, defaults, by, gate }) {
   const who = String(by).replace(/[<>\r\n]/g, ' ').trim() || 'tuning';
   must(dir, '-c', `user.name=${who}`, '-c', 'user.email=tuning@studio.local', 'commit', '-q', '-m',
     `Tuning: ${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ` and ${changed.length - 3} more` : ''}`, '-m',
-      [...lines, ...notes].join('\n'));
+      [...lines, ...notes, ...(notes.length ? [`\nGolden-Reason: ${who} set these on the running game: ${lines[0]}`] : [])].join('\n'));
   return { lines, notes };
 }
 

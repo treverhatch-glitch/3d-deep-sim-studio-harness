@@ -40,7 +40,7 @@ import { misplacedTrailers, misplacedTrailerText, ownCommitOf } from './trailers
 import { inferLaneFromText, engineLaneFromText, checkLane } from './lane-infer.mjs';
 import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, laneDirty, unmerged, landFastForward, mainBranch as mainBranchOf, taskOnBoard } from './worktree.mjs';
 import { laneConfigBefore } from './config-proposal.mjs';
-import { recordPass, clearPass, withLandLock, judgeVerifyReuse } from './merge-lane.mjs'; import { holdIds, queueOf, startedAgain } from './held-lanes.mjs';
+import { notLandedText } from './land-direct.mjs'; import { recordPass, clearPass, withLandLock, judgeVerifyReuse, forceFullRun } from './merge-lane.mjs'; import { holdIds, queueOf, startedAgain } from './held-lanes.mjs';
 import { recordTrust } from './gate-trust.mjs';
 import { isEngineChurn, engineGates, relatedTestsOn } from './game-gates.mjs';
 import { isMechanic, originOf, devSays } from './intent.mjs';
@@ -978,23 +978,22 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       if (c.status !== 'pass' && c.status !== 'skipped') return { error: 'engine-check', message: `${target.id} is not done: ${c.why}${c.tail ? `\n${c.tail.split('\n').map((l) => `  ${l}`).join('\n')}` : ''}\nFix it, run npm run engine -- check --task ${target.id}, then done again.` };
     }
   }
-
   // Task done --train on a Unity-track task: the Unity merge train (harness/unity-train.mjs) lands its branch and
   // closes it. Nothing is closed here.
   if (unityTrainCheck) return force ? { error: 'train-force', message: 'A forced done never goes through the Unity train.' } : { unityReady: true, id: target.id, type: check.type };
   // A task on the Unity track (task add --track engine:unity) lands through the studio's Unity gate (harness/unity-gate.mjs:
   // its configured land command, under the machine:heavy lock); it closes only on a pass. Any engine target with a land
-  // command (studio/game.json engines.<x>.land) works the same; the track comes from the engine record first
-  // (harness/engine-tracks.mjs).
+  // command (engines.<x>.land) works the same; the track comes from the engine record first (harness/engine-tracks.mjs).
   const landEngine = (() => { const e = engineOfTrack(extEngine?.track || (() => { try { return engineTaskOf(target.id)?.track; } catch { return null; } })()); return e && (e === 'unity' || engineTarget(e)?.land) ? e : null; })();
   if (!force && process.env.STUDIO_DONE_UNITY_GATE !== 'skip' && landEngine) {
-    const ug = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-gate.mjs'), '--json', '--task', target.id, '--engine', landEngine], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, STUDIO_GATE_PRIORITY: 'landing' }, maxBuffer: 32 * 1024 * 1024 });
-    let u = null;
-    try { u = JSON.parse((ug.stdout || '').trim().split('\n').pop()); } catch {}
+    const ug = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'unity-gate.mjs'), '--json', '--task', target.id, '--engine', landEngine, ...(String(noop || '').trim().length >= 10 ? ['--no-op'] : [])], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, STUDIO_GATE_PRIORITY: 'landing' }, maxBuffer: 32 * 1024 * 1024 });
+    const u = (() => { try { return JSON.parse((ug.stdout || '').trim().split('\n').pop()); } catch { return null; } })();
     if (!u) return { error: 'unity-gate', message: `${target.id} is not done: the Unity gate didn't report (${`${ug.stderr || ''}${ug.stdout || ''}`.trim().slice(-300) || `exit ${ug.status}`}). node harness/unity-gate.mjs --task ${target.id} runs it.` };
-    if (u.status === 'skipped' && !u.notUnity) console.log(`[task done] skipped the Unity gate: ${u.why}`);
     const later = u.status === 'refused' || u.status === 'not-run';
     if (!u.ok) return { error: later ? 'unity-busy' : 'unity-gate', unity: u, message: `${target.id} is not done: the Unity gate ${u.status === 'refused' ? 'is busy' : u.status === 'not-run' ? 'did not run' : `says ${u.status}`}: ${u.why}${u.tail ? `\n${u.tail.split('\n').map((l) => `  ${l}`).join('\n')}` : ''}${later ? (u.agentRun || /: the train goes first\./.test(u.why || '') ? '' : '\nRun task done again later; nothing is wrong with the work.') : `\nFix it and run task done again (node harness/unity-gate.mjs --task ${target.id} runs it; its log: ${u.log || '.studio/gates/out/unity.log'}).`}` };
+    const nowhere = u.noop || u.notUnity ? '' : notLandedText(target.id, landEngine, u); // done means landed
+    if (nowhere) return { error: 'unity-gate', unity: u, message: nowhere };
+    if (u.noop) note = [note, `no-op: ${String(noop).trim().slice(0, 200)}`].filter(Boolean).join('; ');
   }
 
   // Forced past a failing check: uncommitted work in the claimed folders is saved as a patch first, so it isn't lost.
@@ -1326,7 +1325,7 @@ async function queueLaneForTrain(targetId, flags, noopFlag, { kick = false, forc
   const predicted = await predictAtQueue(pre, who);
   if (predicted.refuse) { console.error(predicted.refuse); return 1; }
   const { enqueue } = await import('./train.mjs');
-  const e = enqueue(mainRoot(), { task: pre.id, agent: who, dir: REPO_ROOT, branch: pre.branch, head: pre.head, note: typeof flags.note === 'string' ? flags.note : '', ...(predicted.after ? { after: predicted.after } : {}), ...(forced?.ok ? { forced: { by: forced.by, file: forced.file, reason: String(forced.reason || '').slice(0, 300) } } : {}) });
+  const e = enqueue(mainRoot(), { task: pre.id, agent: who, dir: REPO_ROOT, branch: pre.branch, head: pre.head, note: typeof flags.note === 'string' ? flags.note : '', ...(flags['no-reuse'] ? { noReuse: true } : {}), ...(predicted.after ? { after: predicted.after } : {}), ...(forced?.ok ? { forced: { by: forced.by, file: forced.file, reason: String(forced.reason || '').slice(0, 300) } } : {}) });
   if (forced?.ok) { try { const bm = await import('./beta-mode.mjs'); const si = bm.standInMay('force', { by: who || '' }); if (si.ok) bm.recordStandInUse(si, { kind: 'force', task: pre.id, msg: `${si.who} queued ${pre.id} forced for the merge train (force approval ${forced.file})`, why: forced.reason }); } catch { /* logged by the approval */ } }
   for (const l of predicted.lines || []) console.log(l);
   emitEvent({ type: 'task.train.queued', agent: who, task: pre.id, to: 'producer', msg: `${pre.id} is checked and waits for the next merge train (${pre.branch} at ${String(pre.head).slice(0, 8)})`, meta: { head: pre.head, branch: pre.branch, ...(kick ? { viaDone: true } : {}) } });
@@ -2314,6 +2313,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       process.exit(pre.error ? 1 : 0);
     }
     const noopFlag = typeof flags['no-op'] === 'string' ? flags['no-op'] : '';
+    if (flags['no-reuse']) forceFullRun(); // every check runs again on the tree that lands
     if (flags['train-check']) {
       const pre = completeTask(targetId, '', whoAmI(flags), { trainCheck: true, noop: noopFlag, ...(flags.force && forceApproval?.ok ? { force: true, trainForce: true, reason: flags.reason, acceptedBy: flags['accepted-by'] } : {}) });
       const res = !pre ? { ok: false, error: 'not-found', message: `Task "${targetId}" not found.` } : pre.error ? { ok: false, error: pre.error, message: pre.message } : { ok: true, ...pre };
@@ -2416,7 +2416,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
           // It rides along with lanes already queued for the next train; only this lane's result is the caller's.
           // Wait for a running train: STUDIO_TRAIN_LOCK_WAIT_MIN (older name STUDIO_TRAIN_WAIT_MIN), 120.
           const lockWait = Number([process.env.STUDIO_TRAIN_LOCK_WAIT_MIN, process.env.STUDIO_TRAIN_WAIT_MIN].map((v) => String(v ?? '').trim()).find((v) => v !== '' && Number.isFinite(Number(v))) ?? 120);
-          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, prechecked: true, note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !isOff(process.env.STUDIO_TRAIN_RIDE_ALONG), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
+          const r = await runTrain({ root: mainRoot(), lanes: [{ task: pre.id, agent: whoAmI(flags), dir: REPO_ROOT, branch: pre.branch, head: pre.head, prechecked: true, ...(flags['no-reuse'] ? { noReuse: true } : {}), note: typeof flags.note === 'string' ? flags.note : '' }], oneLane: true, rideAlong: !isOff(process.env.STUDIO_TRAIN_RIDE_ALONG), by: whoAmI(flags) || 'task-done', waitMs: lockWait * 60000, deps: trainDeps(busyMod, { forDone: true }) });
           const others = r.landed.filter((t) => t !== pre.id);
           if (others.length) console.error(`[task done] ${others.join(', ')} rode along in the same train (queued lanes) and landed too.`);
           const mine = (list) => (list || []).find((x) => x.task === pre.id);

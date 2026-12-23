@@ -22,6 +22,9 @@ says what ran in a real editor.
 - **Seven pipelines** take the place of separate gates, and every stage has a planted fault that proves it can refuse
   ([docs/PIPELINES.md](docs/PIPELINES.md)).
 - **Fewer tokens.** A crew session loads only its role's tools: the fixed part of each request is about half as long.
+- **A land cannot be emptied.** Deleting `golden.json`, ignoring tests, a missing `.meta`, an unwinnable seed, a cut-off results file,
+  a config nobody can read and a land that moved nothing are all refused now, and a weakened test holds its lane by default.
+  `task done --no-reuse` runs every check again.
 - **21 settings retired**, none added. 18 files are gone, old release notes and the audio shim among them.
 
 ## [3.8.0] — 2026-12-10

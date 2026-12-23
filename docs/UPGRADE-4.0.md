@@ -18,7 +18,7 @@ Work that prepares the game still starts, so it can put the value right. An unkn
 
 | Gate | When | What it can refuse |
 |---|---|---|
-| Asset pipeline | task done, for **every** task | A changed asset file: licence, budgets, duplicates, preview, shape |
+| Asset pipeline | task done, for **every** task | A changed asset file: licence, budgets, duplicates, preview, shape. Art inside a Unity game's own repository is not read by it yet |
 | Audio pipeline | task done, for every task | A changed sound file, a voice line, or a captured mix that fails |
 | Unity static checks | every lane in the merge train, no key | Text problems in the project files the lane changed |
 | Engine check | the Unity engine check | No single URP or HDRP pin, Gamma color space, drifted packages, assembly rules |

@@ -5,6 +5,8 @@
  *   metaText(rel, { folder })            the text of one .meta
  *   writeMissingMetas(projectDir, opts)  [paths written]; an existing .meta is never touched
  *   node harness/unity-meta.mjs <project folder> [--check]   write what is missing, or only say what is (exit 1)
+ * With check every asset without its .meta is listed. Only the kinds in IMPORTED are never written here: their .meta comes from
+ * the editor, or from the tool that made the file.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -41,8 +43,8 @@ export function writeMissingMetas(projectDir, { check = false, root = 'Assets' }
       if (ignored(e.name) || e.name.endsWith('.meta')) continue;
       const at = `${rel}/${e.name}`;
       if (!fs.existsSync(path.join(projectDir, `${at}.meta`))) {
-        const own = !e.isDirectory() && IMPORTED.has(path.extname(e.name).toLowerCase());
-        if (!own) {
+        const editors = !e.isDirectory() && IMPORTED.has(path.extname(e.name).toLowerCase());
+        if (check || !editors) {
           missing.push(`${at}.meta`);
           if (!check) fs.writeFileSync(path.join(projectDir, `${at}.meta`), metaText(at, { folder: e.isDirectory() }));
         }

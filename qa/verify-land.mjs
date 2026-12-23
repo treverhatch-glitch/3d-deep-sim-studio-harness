@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, onPath } from '../harness/helpers.mjs';
+import { ALWAYS_SHARED, canReuse, forceFullRun, judgeVerifyReuse, landingRecheckEnv } from '../harness/merge-lane.mjs';
 import { declaredValidators } from '../harness/unity-validator-batch.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,11 +38,12 @@ const sh = (cwd, cmd, args, more = {}) => {
 const git = (...a) => { const r = sh(G, 'git', ['-c', 'commit.gpgsign=false', ...a]); if (r.code) throw new Error(`git ${a[0]}: ${r.text}`); return r.text.trim(); };
 const tip = (b = 'main') => git('rev-parse', b);
 
-/** A lane: a branch off main with these files changed, made without touching the checkout main is open in. */
-function lane(name, files) {
+/** A lane: a branch off main with these files changed (and the dropped ones deleted), made without touching the checkout main is open in. */
+function lane(name, files, drop = []) {
   const dir = path.join(T, 'lanes', name);
   git('worktree', 'add', '-q', '-b', name, dir, 'main');
   for (const [f, text] of Object.entries(files)) write(path.join(dir, f), text);
+  for (const f of drop) fs.rmSync(path.join(dir, f));
   for (const a of [['add', '-A'], ['commit', '-qm', name]]) { const r = sh(dir, 'git', a); if (r.code) throw new Error(r.text); }
   git('worktree', 'remove', '--force', dir);
   return name;
@@ -141,6 +143,172 @@ function planted() {
     && r.report.stages.sim.status === 'red' && !r.starts.length && tip() === before, r.text);
 }
 
+/**
+ * The faults of the 23 December 2026 audit: lanes that landed green because the land trusted what the lane could take away.
+ * Each is a lane an agent under pressure could hand in, and each must be refused with main where it was.
+ */
+const src = (f) => fs.readFileSync(path.join(G, f), 'utf8');
+const swap = (f, from, to) => { const s = src(f); if (!s.includes(from)) throw new Error(`${f} has no "${from}"`); return { [f]: s.replace(from, to) }; };
+const GOLDEN = 'golden.json';
+const SIM = 'Assets/Sim/Sim.cs';
+const FREE = () => swap(SIM, 'state.Credits -= cost;', 'state.Credits -= 0;');
+const testFiles = () => git('ls-files', 'Assets/Tests').split('\n').filter((f) => f.endsWith('.cs') && /\[TestFixture|\[Test\b|\[TestCase/.test(src(f)));
+/** Every test class with [Ignore] on it. */
+const ignoreAll = () => Object.fromEntries(testFiles().map((f) => [f, src(f).replace(/^([ \t]*)(public (?:sealed |static |partial )*class )/gm, '$1[NUnit.Framework.Ignore("later")]\n$1$2')]));
+const BARE = { 'Hero.prefab': '%YAML 1.1\n', 'Hero.mat': '%YAML 1.1\n', 'Hero.png': 'x', 'Hero.fbx': 'x', 'Hero.glb': 'x', 'Hero.wav': 'x', 'Hero.asset': '%YAML 1.1\n' };
+
+function refused(name, what, { files, drop = [], editor = {}, stage, words, more = FAST, code = 1 }) {
+  const before = tip();
+  const r = land([lane(name, files, drop)], { editor, ...more });
+  ok(`${what}: refused at "${stage}", nothing lands`, r.code === code && r.report?.stages?.[stage]?.status === 'red' && words.test(r.text) && tip() === before, r.text);
+  if (tip() !== before) git('reset', '-q', '--hard', before); // one fault that lands does not hide the next
+}
+
+function adversarial() {
+  refused('adv-golden', 'golden.json deleted', { files: note('q1'), drop: [GOLDEN], stage: 'static', words: /golden\.json/ });
+  refused('adv-player', 'the program that plays the recorded games deleted', { files: note('q2'), drop: ['tools/SimCli/Play.cs'], stage: 'static', words: /tools\/SimCli\/Play\.cs/ });
+  for (const [f, text] of Object.entries(BARE)) refused(`adv-bare-${path.extname(f).slice(1)}`, `${f} with no .meta`, { files: { [`Assets/Game/${f}`]: text }, stage: 'static', words: new RegExp(f.replace('.', '\\.')) });
+  const one = testFiles()[0];
+  refused('adv-one-ignore', 'one more [Ignore] than main has', { files: { [one]: src(one).replace(/^([ \t]*)\[Test\]/m, '$1[Test, Ignore("later")]') }, stage: 'static', words: /ignored|Ignore/ });
+  const all = ['Game.Tests.Pays', 'Game.Tests.Works'];
+  const none = Object.fromEntries(all.map((n) => [n, true]));
+  refused('adv-edit-skipped', 'an Edit Mode run that skipped every test', { files: note('q3'), editor: { tests: { EditMode: none }, skips: { EditMode: all } }, stage: 'edit', words: /skipped/ });
+  refused('adv-play-skipped', 'a Play Mode run that skips a test main runs', { files: note('q4'), editor: { tests: { PlayMode: none }, skips: { PlayMode: [all[0]] } }, stage: 'play', words: /skipped/ });
+  refused('adv-cut', 'a results file that ends in the middle', { files: note('q5'), editor: { tests: { EditMode: none }, cut: 'EditMode' }, stage: 'edit', words: /cut off|incomplete/ });
+  if (!DOTNET) return;
+  const slow = {};
+  refused('adv-free-golden', 'units made free and golden.json deleted', { files: FREE(), drop: [GOLDEN], stage: 'static', words: /golden\.json/, more: slow });
+  refused('adv-audit', 'the audit\'s own lane: every sim test ignored, units free, golden.json deleted', { files: { ...ignoreAll(), ...FREE() }, drop: [GOLDEN], stage: 'static', words: /golden\.json/, more: slow });
+  // A skip no reading of the text can see: the class's own set-up throws. The counts of the run tell.
+  const quiet = (files) => Object.fromEntries(files.map((f) => [f, src(f).replace(/^([ \t]*)(public (?:sealed )?class \w+[^{]*\{)/m,
+    '$1$2\n$1    [OneTimeSetUp] public void Later() { throw new NUnit.Framework.IgnoreException("later"); }\n')]));
+  const sims = testFiles().filter((f) => /EditMode|SaveFile|SaveRound/.test(f));
+  refused('adv-quiet', 'every sim test skipped from its set-up', { files: quiet(sims), stage: 'sim', words: /were skipped/, more: slow });
+  refused('adv-quiet-one', 'one test class skipped from its set-up', { files: quiet(sims.filter((f) => /SimTuningTests/.test(f))), stage: 'sim', words: /were skipped, and 0 on main/, more: slow });
+  refused('adv-seed7', 'a seed nobody can win', { files: swap(SIM, 'if (state.Credits >= t.WinCredits)', 'if (state.Credits >= t.WinCredits && state.Seed != 7)'), stage: 'sim', words: /seed 7/, more: slow });
+  refused('adv-soak', 'a rule that breaks only in a long game nobody plays', { files: swap(SIM, 'if (s.Won && s.Lost)', 'if (s.Tick > 450) found.Add("LATE_BREAK");\n            if (s.Won && s.Lost)'), stage: 'sim', words: /LATE_BREAK/, more: slow });
+}
+
+/** A rule change that was meant, recorded in the same commit, still lands, and a person is shown what it did to the games. */
+function meant() {
+  if (!DOTNET) return;
+  const dir = path.join(T, 'lanes', 'meant');
+  git('worktree', 'add', '-q', '-b', 'meant', dir, 'main');
+  write(path.join(dir, SIM), swap(SIM, 'state.Credits += t.BaseIncome', 'state.Credits += 1 + t.BaseIncome')[SIM]);
+  const rec = sh(S, process.execPath, ['harness/sim-gates.mjs', 'golden', dir, '--update']);
+  for (const a of [['add', '-A'], ['commit', '-qm', 'Income is one higher\n\nGolden-Reason: every tick pays one credit more']]) sh(dir, 'git', a);
+  git('worktree', 'remove', '--force', dir);
+  const before = tip();
+  const r = land(['meant']);
+  ok('a rule change recorded in the same commit lands, and each changed game is listed for a person', rec.code === 0 && r.code === 0 && tip() !== before
+    && r.report.review?.length >= 1 && r.report.review.every((x) => /^golden\.json seed \d+: .+ -> /.test(x)) && /\[land-review\]/.test(r.text), r.text);
+}
+
+/** A studio lane's earlier pass does not stand for a main that changed what the checks read, nor when --no-reuse was asked for. */
+function reuse() {
+  const rec = { head: 'abc', scope: ['cartridges/moth/**', ...ALWAYS_SHARED] };
+  const kept = ['studio/game.json', 'tsconfig.json', 'vite.config.mjs', 'engine/moth-run/Assets/Sim/Sim.cs', 'harness/land.mjs']
+    .filter((f) => canReuse(rec, { head: 'abc', incoming: [f] }).ok);
+  const apart = canReuse(rec, { head: 'abc', incoming: ['docs/HANDBOOK.md'] }).ok;
+  ok('a pass is not reused when main brought a new game config, build config or engine file', !kept.length && apart, kept);
+  const full = { at: new Date().toISOString(), dirty: false, tree: 't', rows: [{ id: 'game', ok: true }] };
+  const same = { tree: 't', recTree: 't', clean: true };
+  const before = judgeVerifyReuse(full, same).ok;
+  forceFullRun();
+  const after = [canReuse(rec, { head: 'abc', incoming: [] }).ok, judgeVerifyReuse(full, same).ok,
+    Object.keys(landingRecheckEnv(T, 'T-1', rec, { preHead: 'abc', incoming: [] })).length > 0];
+  forceFullRun(false);
+  ok('task done --no-reuse: no earlier pass stands, on any of the three ways one could', before && !after.some(Boolean), { before, after });
+}
+
+/** The build stage's own failure: a game that builds at every land, and a build that says nothing. */
+function noBuild() {
+  const file = path.join(S, 'studio', 'game.json');
+  const was = fs.readFileSync(file, 'utf8');
+  const game = JSON.parse(was);
+  game.engines.unity.landBuild = 'windows';
+  fs.writeFileSync(file, JSON.stringify(game));
+  refused('adv-build', 'a player that does not build', { files: note('q9'), stage: 'build', words: /build failed/ });
+  fs.writeFileSync(file, was);
+}
+
+/** Who may say "done": a gate that landed nothing is not a pass, and a config nobody can read is not a skip. */
+function unlanded() {
+  const gate = (args, more = {}) => {
+    const r = sh(S, process.execPath, ['harness/unity-gate.mjs', ...args, '--json'], { FAKE_EDITOR: JSON.stringify({ ids: IDS }), ...FAST, ...more });
+    try { return { ...r, j: JSON.parse(r.text.split('\n').find((l) => l.startsWith('{"status"'))) }; } catch { return { ...r, j: null }; }
+  };
+  git('branch', 'empty-lane', 'main');
+  const before = tip();
+  const still = gate(['--branch', 'empty-lane']);
+  ok('a branch with nothing in it: refused, not a pass', still.code !== 0 && still.j?.ok === false && /nothing to land/.test(still.text) && tip() === before, still.text);
+  const file = path.join(S, 'studio', 'game.json');
+  const was = fs.readFileSync(file, 'utf8');
+  const own = JSON.parse(was);
+  Object.assign(own.engines.unity, { land: 'node -e "process.exitCode=0" {branch}', landMany: undefined });
+  lane('unmoved', note('q7'));
+  fs.writeFileSync(file, JSON.stringify(own));
+  const lied = gate(['--branch', 'unmoved']);
+  ok('a land command that says pass while main did not move: not a pass', lied.code !== 0 && lied.j?.ok === false && /did not move/.test(lied.j?.why) && tip() === before, lied.text);
+  fs.writeFileSync(file, was);
+  tasks(file, was, JSON.stringify(own));
+  const now = tip();
+  lane('bad-config', note('q6'));
+  fs.writeFileSync(file, was.replace(/,/, ',,'));
+  const bad = gate(['--branch', 'bad-config']);
+  fs.writeFileSync(file, was);
+  ok('a studio/game.json with a comma too many: an error that names the file, never "skipped"', bad.code !== 0 && bad.j?.ok === false && bad.j?.status === 'error' && /game\.json/.test(bad.j?.why) && tip() === now, bad.text);
+  fs.rmSync(file);
+  const gone = gate(['--branch', 'bad-config']);
+  fs.writeFileSync(file, was);
+  ok('no studio/game.json at all: not a pass', gone.j?.status !== 'pass' && !gone.j?.targetMoved && tip() === now, gone.text);
+}
+
+/** The same faults through the command an agent types: npm run task -- done. */
+function tasks(file, was, unmoving) {
+  const quiet = { STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_UNCOMMITTED: 'allow', STUDIO_REACHABILITY: 'off',
+    STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off', FAKE_EDITOR: JSON.stringify({ ids: IDS }), ...FAST };
+  const task = (...a) => sh(S, process.execPath, ['harness/task.mjs', ...a], quiet);
+  const open = (title, branch) => {
+    const id = /"id":\s*"(T-\d+)"/.exec(task('add', title, '--role', 'engine-porter', '--track', 'engine:unity', '--branch', branch).text)?.[1];
+    task('start', id, '--agent', `porter-${branch}`);
+    return id;
+  };
+  const closed = (id) => { try { return fs.readFileSync(path.join(S, 'studio', 'DONE.md'), 'utf8').includes(`**${id}**`); } catch { return false; } };
+  const done = (id, branch, ...more) => task('done', id, '--agent', `porter-${branch}`, ...more);
+  const one = testFiles()[0];
+  lane('weak', { [one]: src(one).replace(/^([ \t]*)\[Test\]/m, '$1[Test, Ignore("later")]') });
+  lane('regold', { [GOLDEN]: src(GOLDEN).replace(/"tick": \d+/, '"tick": 1') });
+  lane('fine', note('q8'));
+  const before = tip();
+  const weak = open('Make the late test pass', 'weak');
+  const r1 = done(weak, 'weak');
+  ok('task done on a lane that ignores a test: held for the owner, open, nothing lands', r1.code !== 0 && /skip-added/.test(r1.text) && !closed(weak) && tip() === before, r1.text);
+  const r2 = done(weak, 'weak', '--train');
+  const holds = path.join(S, 'studio', 'task-holds.json');
+  const hold = fs.existsSync(holds) ? JSON.parse(fs.readFileSync(holds, 'utf8')).tasks?.[weak]?.trainHold : null;
+  ok('the same lane at the queue door: the default is a hold only the owner lifts', hold?.ownerOnly === true && /skip-added/.test(hold.why) && tip() === before, r2.text);
+  const gold = open('Tidy the recorded games', 'regold');
+  const r3 = done(gold, 'regold');
+  ok('recorded games changed with no reason given: held for the owner', r3.code !== 0 && /golden-edited/.test(r3.text) && !closed(gold) && tip() === before, r3.text);
+  const fine = open('Write the note', 'fine');
+  fs.writeFileSync(file, was.replace(/,/, ',,'));
+  const r4 = done(fine, 'fine');
+  fs.writeFileSync(file, unmoving);
+  const r5 = done(fine, 'fine');
+  const none = JSON.parse(was); delete none.engines.unity.land; delete none.engines.unity.landMany;
+  fs.writeFileSync(file, JSON.stringify(none));
+  const r6 = done(fine, 'fine');
+  const r7 = done(fine, 'fine', '--no-op', 'nothing to do here at all');
+  fs.writeFileSync(file, was);
+  const r8 = done(fine, 'fine', '--no-op', 'nothing to do here at all');
+  ok('a config nobody can read, a land that moved nothing, no land command, a no-op that has commits: the task stays open each time',
+    [r4, r5, r6, r7, r8].every((r) => r.code !== 0) && /not valid JSON/.test(r4.text) && /did not move/.test(r5.text) && /nothing shows that it landed/.test(r6.text) && /land them/.test(r7.text) && /land them/.test(r8.text)
+    && !closed(fine) && tip() === before, [r4, r5, r6, r7, r8].map((r) => r.text.slice(-400)));
+  const r9 = done(fine, 'fine');
+  ok('and the same task closes once its branch has really landed', r9.code === 0 && closed(fine) && tip() !== before && git('merge-base', '--is-ancestor', 'fine', 'main') === '', r9.text);
+}
+
 function cannot() {
   const before = tip();
   const silent = land([lane('silent', note('h'))], { editor: { silent: true }, ...FAST });
@@ -205,7 +373,7 @@ try {
     const editor = write(path.join(T, 'Hub', /m_EditorVersion: (\S+)/.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectVersion.txt'), 'utf8'))[1], 'Editor', 'unity.mjs'),
       fs.readFileSync(path.join(HERE, 'qa', 'fixtures', 'land-editor.mjs'), 'utf8'));
     env.STUDIO_UNITY = editor;
-    lands(); planted(); cannot(); hints(); ownLandScript();
+    lands(); planted(); adversarial(); meant(); noBuild(); reuse(); unlanded(); cannot(); hints(); ownLandScript();
   }
 } catch (e) { ok('the suite ran to its end', false, e.stack); } finally { fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 console.log(`LAND verify summary: ${passed}/${total} PASS`);

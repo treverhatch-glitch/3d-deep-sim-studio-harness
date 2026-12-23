@@ -1,7 +1,8 @@
 /**
  * qa/fixtures/land-editor.mjs — a stand-in Unity editor for qa/verify-land.mjs. It answers the validator batch and -runTests
  * as FAKE_EDITOR (JSON) says: { ids: [every validator], validators: { id: [problems] }, silent, compile: "error line",
- * tests: { EditMode: { name: ok }, PlayMode: {} }, empty: platform, move: folder }. FAKE_EDITOR_LOG gets a line a start,
+ * tests: { EditMode: { name: ok }, PlayMode: {} }, empty: platform, skips: { platform: [names Unity reports as skipped] },
+ * cut: platform (its results file ends in the middle), move: folder }. FAKE_EDITOR_LOG gets a line a start,
  * with the commit it saw.
  */
 import fs from 'node:fs';
@@ -30,5 +31,10 @@ const cases = Object.entries((say.tests || {})[kind] || { 'Game.Tests.Works': tr
 const red = cases.filter(([, good]) => !good).length;
 const row = ([name, good]) => `<test-case fullname="${name}" name="${name}" result="${good ? 'Passed' : 'Failed'}">${good ? '' : '<failure><message>no</message></failure>'}</test-case>`;
 const list = say.empty === kind ? [] : cases;
-fs.writeFileSync(arg('-testResults'), `<?xml version="1.0"?><test-run total="${list.length}" passed="${list.length - red}" failed="${red}" skipped="0" result="${red ? 'Failed' : 'Passed'}">${list.map(row).join('')}</test-run>`);
+const skips = (say.skips || {})[kind] || [];
+const ran = list.filter(([name]) => !skips.includes(name));
+const skipped = skips.map((name) => `<test-case fullname="${name}" name="${name}" result="Skipped" label="Ignored"><reason><message>later</message></reason></test-case>`);
+const count = ran.length + skips.length;
+const xml = `<?xml version="1.0"?><test-run testcasecount="${count}" total="${count}" passed="${ran.length - red}" failed="${red}" skipped="${skips.length}" result="${red ? 'Failed' : 'Passed'}">${[...ran.map(row), ...skipped].join('')}</test-run>`;
+fs.writeFileSync(arg('-testResults'), say.cut === kind ? xml.slice(0, xml.indexOf('</test-case>') + 12) : xml);
 process.exit(red ? 2 : 0);
