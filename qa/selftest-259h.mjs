@@ -1,7 +1,7 @@
 /**
  * qa/selftest-259h.mjs — agents start with their arguments intact on Windows (every tool via harness/launch.mjs, no shell).
  * -  end to end through `node harness/agent.mjs start` with stand-in programs first on PATH: Claude Code's
- *   allowed-tools patterns arrive one per argument; agy's prompt as one argument with quotes, parentheses, &, %PATH%,
+ *   allowed-tools patterns arrive one per argument; a prompt as one argument with quotes, parentheses, &, %PATH%,
  *   ^ and non-ASCII unchanged; a plain .cmd gets its arguments through cmd.exe intact (a prompt with line breaks goes
  *   by file).
  * -  a custom command's {kickoff} and {model} arrive whole.
@@ -275,9 +275,9 @@ const c = toolCommand('claude', { model: 'm-1', prompt: 'x' });
 const i = c.argv.indexOf('--allowedTools');
 const tail = c.argv.slice(i + 1);
 const list = tail.slice(0, tail.findIndex((a) => a.startsWith('--')));
-const p = { agy: toolCommand('agy', { model: 'm', prompt: 'P R' }), cursor: toolCommand('cursor', { model: 'm', prompt: 'P R' }), grok: toolCommand('grok', { model: 'm', prompt: 'P R' }) };
+const p = { cursor: toolCommand('cursor', { model: 'm', prompt: 'P R' }), grok: toolCommand('grok', { model: 'm', prompt: 'P R' }) };
 console.log(JSON.stringify({ list, want: ALLOWED.map(([, q]) => 'Bash(' + q + ')'), stdin: c.stdin, bypass: c.argv.includes('--dangerously-skip-permissions'), at: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v.promptAt === undefined ? 'stdin:' + v.stdin : v.argv[v.promptAt]])) }));`);
-    report('P-066: toolCommand gives Claude Code each allowed-tools pattern as its own argument (no permission bypass), its prompt on stdin, and says where cursor\'s and grok\'s one-argument prompt is (agy\'s goes on stdin since 2.58.5, H-2)', same(t.list, t.want) && t.list?.length === 16 && t.stdin === 'x' && t.bypass === false && t.at?.agy === 'stdin:P R' && t.at?.cursor === 'P R' && t.at?.grok === 'P R', JSON.stringify(t).slice(0, 1500));
+    report('P-066: toolCommand gives Claude Code each allowed-tools pattern as its own argument (no permission bypass), its prompt on stdin, and says where cursor\'s and grok\'s one-argument prompt is', same(t.list, t.want) && t.list?.length === 16 && t.stdin === 'x' && t.bypass === false && t.at?.cursor === 'P R' && t.at?.grok === 'P R', JSON.stringify(t).slice(0, 1500));
   }
 
   // ---------- end to end: `agent start` with stand-in programs first on PATH ----------
@@ -304,7 +304,7 @@ setTimeout(write, 15000);
 `;
   // npm's cmd-shim text (3 and later), as `npm install -g` writes it next to a package's bin.
   if (WIN) {
-    for (const name of ['claude', 'agy']) {
+    for (const name of ['claude']) {
       fs.mkdirSync(path.join(bin, 'node_modules', `fake-${name}`), { recursive: true });
       fs.writeFileSync(path.join(bin, 'node_modules', `fake-${name}`, 'cli.js'), dummy(name));
       fs.writeFileSync(path.join(bin, `${name}.cmd`), npmShim(`fake-${name}`));
@@ -313,7 +313,7 @@ setTimeout(write, 15000);
     fs.writeFileSync(path.join(bin, 'fake-agent.js'), dummy('agent'));
     fs.writeFileSync(path.join(bin, 'agent.cmd'), '@echo off\r\nnode "%~dp0fake-agent.js" %*\r\n');
   } else {
-    for (const name of ['claude', 'agy', 'agent']) {
+    for (const name of ['claude', 'agent']) {
       fs.writeFileSync(path.join(bin, name), dummy(name));
       fs.chmodSync(path.join(bin, name), 0o755);
     }
@@ -355,13 +355,6 @@ console.log(JSON.stringify({ want: ALLOWED.map(([, q]) => 'Bash(' + q + ')') }))
     report('P-066 (crew P-036) end to end: `agent start --tool claude` with claude first on PATH (an npm .cmd shim on Windows): every allowed-tools pattern arrives as its own argument with its spaces and parentheses intact ("Bash(git log *)"), no permission bypass, and the prompt with the note arrives on stdin unchanged',
       allowed.length === 16 && same(list, allowed) && list.includes('Bash(git log *)') && !g.argv.includes('--dangerously-skip-permissions') && g.argv[0] === '-p' && g.stdin.includes(NOTE),
       `${JSON.stringify(g?.argv || null)}\n${out(s).slice(-800)}\n${logOf(dir, 'h259-claude').slice(-800)}`);
-  }
-  {
-    const s = start(dir, ['--role', 'builder', '--agent', 'h259-agy', '--tool', 'agy', '--model', 'gemini-m-1', '--note', NOTE, '--by', 'h259']);
-    const g = got('agy');
-    report('P-066 (crew P-036) end to end: `agent start --tool agy` (an npm .cmd shim on Windows): the prompt arrives whole, with the note\'s quotes, parentheses, &, %PATH%, ^, < | > and non-ASCII text and its line breaks unchanged (on stdin since 2.58.5, H-2), and the arguments are just --print-timeout 5400s --mode accept-edits --model <model> (2.76.0, B-80); no "unexpected argument"',
-      same(g?.argv, ['--print-timeout', '5400s', '--mode', 'accept-edits', '--model', 'gemini-m-1']) && g.stdin.includes(NOTE) && g.stdin.includes('\n'),
-      `${JSON.stringify(g?.argv?.map((a) => a.slice(0, 200)) || null)}\n${out(s).slice(-800)}\n${logOf(dir, 'h259-agy').slice(-800)}`);
   }
   {
     const s = start(dir, ['--role', 'builder', '--agent', 'h259-cursor', '--tool', 'cursor', '--model', 'm-1', '--note', NOTE, '--by', 'h259']);

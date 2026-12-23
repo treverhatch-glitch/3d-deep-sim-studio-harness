@@ -1,12 +1,6 @@
 /**
- * qa/selftest-277n.mjs — Gemini as a first-class builder, with quota-aware routing that prefers it.
- * gemini  `agent start --tool agy --model <a Claude model>` is refused; --force-model runs it; no --model starts on
- *   the Gemini default.
+ * qa/selftest-277n.mjs — the pinned task, and a protected step that goes to an approver.
  * pin  a session started with --task is pinned: `task start` or `task done --train` of another task is refused.
- * usage  an agy session with no usage line records "not reported" with an estimate marked estimated, never 0.
- * pools  small -> Gemini Flash, normal -> Gemini Argon, hard and chain-breakers -> Claude Opus, after a Gemini
- *   failure -> Claude; a pool near its limit or marked out falls to the next; a protected-heavy task never goes to a
- *   pool that just handed one back.
  * line  the Line Producer routes by pool (STUDIO_MODEL_ROUTING=on), writes .studio/routing/outcomes.json; in beta
  *   mode a handed-back protected step goes to the beta agent (line.protected_routed). `npm run models -- status`.
  */
@@ -24,14 +18,14 @@ export async function selftest277N({ dir, run, report, tmpRoot, root }) {
   const gEnv = gEnvOf(ident);
   const g = gitArgsOf(gEnv);
   const guard = guardOf(report);
-  const UNSET = ['STUDIO_AGY_MODE', 'STUDIO_AGY_PRINT_TIMEOUT', 'STUDIO_AGY_MODEL_FLAG', 'STUDIO_TOOL_AGY_MODEL', 'STUDIO_TOOL_AGY_CMD', 'STUDIO_AGY_PROMPT', 'STUDIO_AGY_BYPASS', 'STUDIO_AGY_ANY_MODEL', 'STUDIO_TASK_PIN', 'STUDIO_MODEL_ROUTING', 'STUDIO_AGY_QUOTA_CMD', 'STUDIO_AGY_QUOTA_SEC', 'STUDIO_LINE_PROTECTED_HOLD_MIN', 'STUDIO_BUILDER_MODEL', 'STUDIO_AGENT_MODEL', 'STUDIO_BUILDER_TOOL', 'STUDIO_WORKTREES', 'STUDIO_ENV_FROM_FILE'];
+  const UNSET = ['STUDIO_TASK_PIN', 'STUDIO_MODEL_ROUTING', 'STUDIO_LINE_PROTECTED_HOLD_MIN', 'STUDIO_BUILDER_MODEL', 'STUDIO_AGENT_MODEL', 'STUDIO_BUILDER_TOOL', 'STUDIO_WORKTREES', 'STUDIO_ENV_FROM_FILE'];
   const base = {
     STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_WATCH_INTERVAL: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_MAIN_ROOT: '', STUDIO_PROTECT_BASE: '', STUDIO_PROTECT_ROOT: '',
     STUDIO_LOCK_OWNER: '', STUDIO_ROLE: '', STUDIO_AGENT: '', STUDIO_COMPACT_OUTPUT: '', STUDIO_VERIFY_DETACH: 'off', STUDIO_VERIFY_RUN: '', STUDIO_HEAVY_SLOTS: '0', STUDIO_HOOKS_CHECK: 'off',
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', npm_lifecycle_event: '', NODE_OPTIONS: '', npm_config_node_options: '', STUDIO_REPORT_WEBHOOK: '', STUDIO_UPGRADE_WATCH_MIN: 'off',
     STUDIO_DRIFT: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_TEST_MACHINE: '', STUDIO_RAM_FLOOR_GB: '0', STUDIO_THREADS: 'off', STUDIO_DIGEST: '', STUDIO_LANELESS: 'shared', STUDIO_REHEARSAL: '', STUDIO_IDLE_EXIT_MIN: '0', STUDIO_AUTO_FINISH: 'off',
     STUDIO_HEARTBEAT_SEC: '1', STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_AGENT_TOOL: '', STUDIO_AGENT_CMD: '', STUDIO_BUILDER_CMD: '', STUDIO_PRODUCER_CMD: '', STUDIO_QUOTA_PROBE: 'off', STUDIO_POST_BROWSER_PLAY: 'off',
-    STUDIO_TOOL_CLAUDE_CMD: '', STUDIO_LANE_INFER: 'off', STUDIO_GAME: '', STUDIO_OVERLAP: '', STUDIO_REACHABILITY: 'off', STUDIO_NIM_CHECK: 'off', STUDIO_TRAIN_AUTO: 'off',
+    STUDIO_TOOL_CLAUDE_CMD: '', STUDIO_LANE_INFER: 'off', STUDIO_GAME: '', STUDIO_OVERLAP: '', STUDIO_REACHABILITY: 'off', STUDIO_TRAIN_AUTO: 'off',
     STUDIO_LINE_PRODUCER: '', STUDIO_LINE_RIG: 'heavy', STUDIO_LINE_EXPANSION_SHARE: '0', STUDIO_LINE_CHAIN_MIN: '', STUDIO_LINE_PLAN_MAX_SEC: '', STUDIO_TIER_CHEAP_MODEL: '', STUDIO_TIER_MID_MODEL: '', STUDIO_TIER_TOP_MODEL: '',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-277n-${process.pid}.pem`), ...ident,
   };
@@ -79,8 +73,6 @@ if (recFile && recFile !== '-') fs.writeFileSync(recFile, JSON.stringify({ model
 try { process.stdout.write(fs.readFileSync(linesFile, 'utf8')); } catch {}
 `);
 
-  // ---- 1. Gemini only on agy ----
-
   // ---- 2. The pinned task (B-92) ----
   await guard('2.77.0 (n, B-92 launcher side): a session started with --task gets STUDIO_TASK_PIN and a kickoff that says it is pinned; from it `task start <another>` is refused ("works only that task"), `task done <another> --train` is refused, and its own task starts (fails on 2.76.0: the other task started, as builder-agy10 took a P0 rescue)', async () => {
     const { S, ev, env } = studio('pin');
@@ -106,10 +98,6 @@ fs.writeFileSync(${JSON.stringify(rec)}, JSON.stringify({ pin: process.env.STUDI
     return [ok, `${JSON.stringify(x)}\nkick pinned: ${/pinned to/.test(kick)}; refused events ${refusedEv.length}; rec ${JSON.stringify(readRec(S, 'builder-p92')?.pinned)}\n${out(r).slice(-400)}`];
   });
 
-  // ---- 3. agy usage and model ----
-
-  // ---- 4. Pool routing (pure) ----
-
   // ---- 5. The Line Producer routes by pool; outcomes; the supervisor starts the routed tool ----
   const board = [
     { id: 'T-001', title: 'Small tidy job', p: 'P0' },
@@ -121,10 +109,10 @@ fs.writeFileSync(${JSON.stringify(rec)}, JSON.stringify({ pin: process.env.STUDI
   // ---- 6. Protected steps go to an approver in beta mode ----
   const protEvents = [
     { type: 'task.added', agent: 'producer', task: 'T-005', msg: 'q', meta: { size: 3 } },
-    { type: 'agent.session.start', agent: 'builder-agy5', task: 'T-005', model: 'gemini-4-argon-high', msg: 's', meta: { role: 'builder', tool: 'agy' } },
-    { type: 'task.start', agent: 'builder-agy5', task: 'T-005', model: 'gemini-4-argon-high', msg: 'start' },
-    { type: 'task.paused', agent: 'builder-agy5', task: 'T-005', msg: 'Handed back T-005: all gates green except the protected step: it changes a protected file (studio/gates.json); only the owner approves it', meta: { ownerStep: 'protected-file' } }, // 2.79 (d): the hand-back carries the harness's own refusal code; the router no longer reads the note's words
-    { type: 'agent.session.end', agent: 'builder-agy5', task: 'T-005', model: 'gemini-4-argon-high', msg: 'e', meta: { role: 'builder', tool: 'agy', reason: 'finished without task done' } },
+    { type: 'agent.session.start', agent: 'builder-g5', task: 'T-005', model: 'gemini-4-argon-high', msg: 's', meta: { role: 'builder', tool: 'gemini' } },
+    { type: 'task.start', agent: 'builder-g5', task: 'T-005', model: 'gemini-4-argon-high', msg: 'start' },
+    { type: 'task.paused', agent: 'builder-g5', task: 'T-005', msg: 'Handed back T-005: all gates green except the protected step: it changes a protected file (studio/gates.json); only the owner approves it', meta: { ownerStep: 'protected-file' } }, // 2.79 (d): the hand-back carries the harness's own refusal code; the router no longer reads the note's words
+    { type: 'agent.session.end', agent: 'builder-g5', task: 'T-005', model: 'gemini-4-argon-high', msg: 'e', meta: { role: 'builder', tool: 'gemini', reason: 'finished without task done' } },
   ];
   await guard('2.77.0 (n, Priority 8): in beta mode a protected step a Gemini builder handed back is routed to the beta agent (one line.protected_routed event to it, not repeated on the next pass), the task is held from new builders (blocked "protected", supervisorPlan().hold) until an approval names it; without beta mode or a proxy it is reported only (no event, no hold) (fails on 2.76.0: the task was left handed back)', async () => {
     const { S, ev, env } = studio('prot', { tasks: [{ id: 'T-005', title: 'Feature that needs a protected change' }], events: protEvents });
@@ -148,8 +136,6 @@ console.log(JSON.stringify({ steps: s.protectedSteps }));`);
       && d.steps?.[0]?.actor === null && d.steps[0].hold === false && !events(ev2).some((e) => e.type === 'line.protected_routed');
     return [ok, JSON.stringify({ a, b: b.steps, routed: routed.map((e) => ({ to: e.to, msg: e.msg })), c, d: d.steps || d._err }).slice(0, 3000)];
   });
-
-  // ---- 7. models status ----
 
   for (const S of made) { try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 }); } catch {} }
 }

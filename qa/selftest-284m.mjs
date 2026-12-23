@@ -29,7 +29,7 @@ export async function selftest284M({ dir, root, report, tmpRoot }) {
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HEAVY_SLOTS: '0',
     STUDIO_HOOKS_CHECK: 'off', STUDIO_DRIFT: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_THREADS: 'off', STUDIO_LANELESS: 'shared', STUDIO_IDLE_EXIT_MIN: '0', STUDIO_AUTO_FINISH: 'off', STUDIO_HEARTBEAT_SEC: '1',
-    STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_QUOTA_PROBE: 'off', STUDIO_POST_BROWSER_PLAY: 'off', STUDIO_LANE_INFER: 'off', STUDIO_REACHABILITY: 'off', STUDIO_NIM_CHECK: 'off', STUDIO_UPGRADE_WATCH_MIN: 'off',
+    STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_QUOTA_PROBE: 'off', STUDIO_POST_BROWSER_PLAY: 'off', STUDIO_LANE_INFER: 'off', STUDIO_REACHABILITY: 'off', STUDIO_UPGRADE_WATCH_MIN: 'off',
     STUDIO_CREW_WATCH: 'off', STUDIO_STALL: 'off', STUDIO_LAUNCH_LOCK_SEC: '1', STUDIO_OVERLAP: 'off', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_HEAVY_PROGRAMS: 'off',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-284m-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '', npm_config_node_options: '',
   };

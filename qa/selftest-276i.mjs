@@ -1,11 +1,9 @@
 /**
- * qa/selftest-276i.mjs — the launcher and the agents: stall, usage, agy settings, lane copies, lane refresh.
+ * qa/selftest-276i.mjs — the launcher and the agents: stall, usage, lane copies, lane refresh.
  * stall  a relaunch under the same name is never stall-killed for the old session's tokens; logTokens counts the
  *   newest Claude session only; a count that starts over restarts the stall window.
  * usage  a session the launcher ends records its own usage and estimated cost (studio/prices.json,
  *   meta.costEstimated).
- * agy  --print-timeout 5400s (STUDIO_AGY_PRINT_TIMEOUT), --mode accept-edits (STUDIO_AGY_MODE=off drops it), --model;
- *   `allow agy` writes the write_file rule; GEMINI.md with the shell rules in its lane copy.
  * lanes  a builder with no task, or claiming from the main checkout, gets a lane copy. refresh: the upgrade's lane
  *   refresh runs in the background (STUDIO_UPGRADE_REFRESH_WAIT_S); `lanes refresh` stops tests at
  *   STUDIO_LANES_REFRESH_TEST_S.
@@ -24,14 +22,14 @@ export async function selftest276I({ dir, run, report, tmpRoot, root }) {
   const gEnv = gEnvOf(ident);
   const g = gitArgsOf(gEnv);
   const guard = guardOf(report);
-  const UNSET = ['STUDIO_STALL_MIN', 'STUDIO_STALL_PLAN_MIN', 'STUDIO_SESSION_MAX_MIN', 'STUDIO_STALL', 'STUDIO_STALL_RATIO', 'STUDIO_STALL_RATIO_WINDOW_TOKENS', 'STUDIO_AGY_MODE', 'STUDIO_AGY_PRINT_TIMEOUT', 'STUDIO_AGY_MODEL_FLAG', 'STUDIO_TOOL_AGY_MODEL', 'STUDIO_TOOL_AGY_CMD', 'STUDIO_AGY_PROMPT', 'STUDIO_AGY_BYPASS', 'STUDIO_ON_BEHALF', 'STUDIO_CLAIM_ACTIVE_MIN', 'STUDIO_CLAIM_LANE_MAX_H', 'STUDIO_UPGRADE_REFRESH', 'STUDIO_UPGRADE_REFRESH_WAIT_S', 'STUDIO_LANES_REFRESH_TEST_S', 'STUDIO_TRAIN_REFRESH', 'STUDIO_LANE_HARNESS', 'STUDIO_ENV_FROM_FILE', 'STUDIO_WORKTREES', 'STUDIO_BUILDER_MODEL', 'STUDIO_AGENT_MODEL', 'STUDIO_BUILDER_TOOL'];
+  const UNSET = ['STUDIO_STALL_MIN', 'STUDIO_STALL_PLAN_MIN', 'STUDIO_SESSION_MAX_MIN', 'STUDIO_STALL', 'STUDIO_STALL_RATIO', 'STUDIO_STALL_RATIO_WINDOW_TOKENS', 'STUDIO_ON_BEHALF', 'STUDIO_CLAIM_ACTIVE_MIN', 'STUDIO_CLAIM_LANE_MAX_H', 'STUDIO_UPGRADE_REFRESH', 'STUDIO_UPGRADE_REFRESH_WAIT_S', 'STUDIO_LANES_REFRESH_TEST_S', 'STUDIO_TRAIN_REFRESH', 'STUDIO_LANE_HARNESS', 'STUDIO_ENV_FROM_FILE', 'STUDIO_WORKTREES', 'STUDIO_BUILDER_MODEL', 'STUDIO_AGENT_MODEL', 'STUDIO_BUILDER_TOOL'];
   const base = {
     STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_MAIN_ROOT: '', STUDIO_PROTECT_BASE: '', STUDIO_PROTECT_ROOT: '',
     STUDIO_LOCK_OWNER: '', STUDIO_ROLE: '', STUDIO_AGENT: '', STUDIO_COMPACT_OUTPUT: '', STUDIO_VERIFY_DETACH: 'off', STUDIO_VERIFY_RUN: '', STUDIO_HEAVY_SLOTS: '0', STUDIO_HOOKS_CHECK: 'off',
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', npm_lifecycle_event: '', NODE_OPTIONS: '', npm_config_node_options: '', STUDIO_REPORT_WEBHOOK: '', STUDIO_UPGRADE_WATCH_MIN: 'off',
     STUDIO_DRIFT: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_THREADS: 'off', STUDIO_DIGEST: '', STUDIO_LANELESS: 'shared', STUDIO_REHEARSAL: '', STUDIO_IDLE_EXIT_MIN: '0', STUDIO_AUTO_FINISH: 'off',
     STUDIO_HEARTBEAT_SEC: '1', STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_AGENT_TOOL: '', STUDIO_AGENT_CMD: '', STUDIO_BUILDER_CMD: '', STUDIO_PRODUCER_CMD: '', STUDIO_QUOTA_PROBE: 'off', STUDIO_POST_BROWSER_PLAY: 'off',
-    STUDIO_TOOL_CLAUDE_CMD: '', STUDIO_LANE_INFER: 'off', STUDIO_GAME: '', STUDIO_OVERLAP: '', STUDIO_REACHABILITY: 'off', STUDIO_NIM_CHECK: 'off',
+    STUDIO_TOOL_CLAUDE_CMD: '', STUDIO_LANE_INFER: 'off', STUDIO_GAME: '', STUDIO_OVERLAP: '', STUDIO_REACHABILITY: 'off', 
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-276i-${process.pid}.pem`), ...ident,
   };
   const childEnv = (extra = {}) => { const e = { ...process.env, ...base, ...extra }; for (const k of UNSET) if (!(k in extra)) delete e[k]; return e; };
@@ -128,12 +126,6 @@ console.log(JSON.stringify({ lt, part, v1, v2 }));`);
     const ok = m.exitCause?.kind === 'stall' && end.tokensIn === 3500 && end.tokensOut === 500 && m.cacheRead === 5000 && Math.abs(Number(m.costUsd) - 0.021) < 0.0005 && m.costEstimated === true && m.usageFrom === 'stream';
     return [ok, `end ${JSON.stringify(end && { msg: end.msg, tokensIn: end.tokensIn, tokensOut: end.tokensOut, meta: { costUsd: m.costUsd, costEstimated: m.costEstimated, usageFrom: m.usageFrom, cacheRead: m.cacheRead, exitCause: m.exitCause } })}\n${out(r).slice(-600)}`];
   });
-
-  // ---- W-0072 / W-0073 / agy model ----
-
-  // ---- B-80 a: allow agy writes the file-write rule ----
-
-  // ---- B-80 b: an agy builder in its lane copy ----
 
   // ---- B-84 a: no task, still a copy ----
   await guard('2.76.0 (B-84): a builder started with no --task works in its own lane copy (.lanes/<agent>, STUDIO_MAIN_ROOT set), not the main checkout (fails on 2.75.0: it ran in the main checkout, claimed a task there and staged game files in main\'s index)', async () => {

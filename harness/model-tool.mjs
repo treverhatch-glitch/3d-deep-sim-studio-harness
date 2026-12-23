@@ -3,7 +3,7 @@
  * refused before a process starts (toolMismatch). toolForModel(model) looks, in order:
  * 1. studio/models.json pools (harness/model-pools.mjs readModels/poolOf);
  * 2. settings (environment, then the main checkout's .env): a `<tool>:<model>` entry (STUDIO_REVIEW_TOOLS,
- *   STUDIO_*_MODELS), STUDIO_TOOL_<TOOL>_MODEL, STUDIO_VERTEX_MODEL / STUDIO_VERTEX_HARD_MODEL;
+ *   STUDIO_*_MODELS), STUDIO_TOOL_<TOOL>_MODEL, STUDIO_VERTEX_MODEL;
  * 3. the id's shape: google/..., vertex/... or gemini-... -> vertex; gpt-..., o1/o3/o4...,
  *   codex-... -> codex; claude-..., opus, sonnet, haiku -> claude. Else { tool: null, why }.
  * TOOL_CAPABILITIES: runsCommands is false for vertex (an API, no program), so it cannot review by itself;
@@ -59,7 +59,7 @@ function toolBySetting(model, settings) {
   if (!want) return null;
   for (const k of Object.keys(settings).sort()) {
     const v = String(settings[k] ?? '');
-    if (k === 'STUDIO_VERTEX_MODEL' || k === 'STUDIO_VERTEX_HARD_MODEL') { if (v.trim() && vx(v) === vx(want)) return { tool: 'vertex', where: k }; continue; }
+    if (k === 'STUDIO_VERTEX_MODEL') { if (v.trim() && vx(v) === vx(want)) return { tool: 'vertex', where: k }; continue; }
     const tm = k.match(/^STUDIO_TOOL_([A-Z0-9]+)_MODEL$/);
     if (tm && TOOL_WORD.test(tm[1]) && norm(v) === want) return { tool: tm[1].toLowerCase(), where: k };
     if (!/^STUDIO_[A-Z0-9_]*MODELS?$/.test(k) && k !== 'STUDIO_REVIEW_TOOLS') continue;

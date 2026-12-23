@@ -338,8 +338,6 @@ to the message>"`; the record keeps the permission and who recorded it. Builders
    whether a task needs a visual result (owner's signed change: the file is protected).
 4. **Unity:** set `engines.unity.folder` (and optionally `engines.unity.exits`) in studio/game.json; Unity tasks name their
    branch (`task add --branch <b>` or `node harness/unity-gate.mjs branch <ID> <b>`). Unity builds and tests take machine:heavy.
-5. **NIM:** put aider in `.studio/aider-venv` or set `STUDIO_AIDER_CMD`; set `STUDIO_NIM_MODELS` (the models the key may use, in
-   order).
 6. **Lessons:** lessons reach planning prompts only once accepted (`npm run lessons`, then `npm run lessons -- accept <id> --by
    <name> --why "…"`; a Producer session may accept on its own review).
 7. **New protected file:** studio/triggers.json (which sources may route work; `"mode": "shadow"` by default). The autonomy

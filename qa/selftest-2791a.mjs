@@ -1,11 +1,8 @@
 /**
- * qa/selftest-2791a.mjs — Vertex AI as a built-in tool, spend budgets per tool or key, owner-defined tools.
+ * qa/selftest-2791a.mjs — the Vertex proxy, spend budgets per tool or key, owner-defined tools.
  * 1  the Vertex proxy (harness/vertex-proxy.mjs): /v1/<sub> to the endpoint, x-goog-api-key, session tag never
  *   forwarded, usage per session, 503 with the key renamed, key written nowhere.
- * 2  `agent start --tool vertex`: aider on the proxy; no VERTEX_API_KEY in the session environment or lane .env;
- *   tokens and dollars land on agent.session.end and `npm run tokens -- --by task`.
- * 3  the supervisor: Vertex before the paid API pool, its builder-slot share, the hard model. 4: spend budgets: none
- *   by default; set by the orchestrator; 75% pages once; 100% cuts once; workers and Producers refused.
+ * 4  spend budgets: none by default; set by the orchestrator; 75% pages once; 100% cuts once; workers and Producers refused.
  * 5  the router's vertex-openai protocol; models:check's 404 is "listed: n/a". 6: studio/tools.json: a person's entry
  *   launches like a built-in tool; an agent's doesn't count; a change approved in beta mode by the orchestrator is
  *   refused; the owner's signed approval counts.
@@ -31,7 +28,7 @@ export async function selftest2791A({ dir, report, tmpRoot, root }) {
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI|VERTEX|NVIDIA|XAI|GROQ|OPENROUTER|DEEPSEEK|GOOGLE)/i.test(k) || /_API_KEY|_TOKEN$/.test(k)) clean[k] = '';
   const base = {
     ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_HEALTH_CI: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_HEARTBEAT_SEC: '1',
-    STUDIO_TEST_FREEMEM_MB: '32000', STUDIO_LINE_PRODUCER: 'off', STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-2791a-${process.pid}.pem`), STUDIO_TAKEOVER: 'off', STUDIO_NIM_CHECK: 'off',
+    STUDIO_TEST_FREEMEM_MB: '32000', STUDIO_LINE_PRODUCER: 'off', STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-2791a-${process.pid}.pem`), STUDIO_TAKEOVER: 'off', 
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', GITHUB_BASE_REF: '', CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '', STUDIO_MAIN_ROOT: '', STUDIO_ROLE: '', STUDIO_LOCK_OWNER: '', STUDIO_HOOKS_CHECK: 'off', PYTHONUNBUFFERED: '', PYTHONIOENCODING: '',
   };
   let n = 0;
@@ -74,13 +71,6 @@ http.createServer((req, res) => { let b = ''; req.on('data', (c) => b += c); req
 }); }).listen(Number(port), '127.0.0.1');
 setTimeout(() => process.exit(0), 240000);
 `);
-  const fakeVertex = async () => {
-    const port = await freePort();
-    const log = path.join(tmpRoot, `fake-vertex-2791a-${process.pid}-${port}.jsonl`);
-    const child = spawn(process.execPath, [fakeJs, String(port), log], { windowsHide: true, stdio: 'ignore' });
-    for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (await new Promise((res) => { const s = net.connect(port, '127.0.0.1'); s.on('connect', () => { s.destroy(); res(true); }); s.on('error', () => res(false)); })) break; }
-    return { port, log, base: `http://127.0.0.1:${port}/v1/projects/proj-2791a/locations/global/endpoints/openapi`, reqs: () => readText(log).split('\n').filter(Boolean).map((l) => JSON.parse(l)), stop: () => { try { child.kill(); } catch {} } };
-  };
 
   // ---- 1: the proxy ----
   {
@@ -124,120 +114,6 @@ console.log(JSON.stringify({ ok: ok.status, notTag: notTag.status, notVertex: no
         && j.notTag === 401 && j.notVertex === 403 && j.nobody === 403 && j.upCalls === 1 && j.paused[0] === 503 && /paused or not configured/.test(j.paused[1] || '') && j.afterPause === 1 && j.health === 'vertex-proxy'
         && j.outputs === false && leaked.length === 0,
       JSON.stringify({ status: r.status, j, leaked, err: out(r).slice(-600) })]);
-  }
-
-  // ---- 2: agent start --tool vertex, end to end ----
-  const up = await fakeVertex();
-  const proxyPort = await freePort();
-  let S2 = null;
-  try {
-    const { S, env } = studio('start', { git: true });
-    S2 = S;
-    const id = add(S, 'Vertex probe task', env, ['--lane', 'cartridges/vertexprobe']);
-    g(S, 'add', '-A'); g(S, 'commit', '-qm', 'board', '--no-verify');
-    // Nothing in .env but the key and the project (and, for this test only, where "Vertex" is and the proxy's port).
-    writeIn(S, '.env', `VERTEX_API_KEY=${FAKE_KEY}\nVERTEX_PROJECT_ID=proj-2791a\nSTUDIO_VERTEX_BASE_URL=${up.base}\nSTUDIO_VERTEX_PROXY_PORT=${proxyPort}\n`);
-    const rec = path.join(tmpRoot, `rec-2791a-${process.pid}`);
-    fs.mkdirSync(rec, { recursive: true });
-    const aiderJs = path.join(tmpRoot, `fake-aider-2791a-${process.pid}.cjs`);
-    fs.writeFileSync(aiderJs, `const fs = require('fs'); const path = require('path');
-const a = process.argv.slice(2); const at = (k) => a[a.indexOf(k) + 1];
-(async () => {
-  await new Promise((r) => setTimeout(r, 400));
-  let answer = null;
-  try { const r = await fetch(at('--openai-api-base') + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + at('--openai-api-key') }, body: JSON.stringify({ model: at('--model').replace(/^openai\\//, ''), messages: [{ role: 'user', content: 'hi' }] }) }); answer = r.status; } catch (e) { answer = String(e.message); }
-  let laneEnv = ''; try { laneEnv = fs.readFileSync('.env', 'utf8'); } catch {}
-  fs.writeFileSync(path.join(${JSON.stringify(rec)}, (process.env.STUDIO_LOCK_OWNER || 'x') + '.json'), JSON.stringify({ argv: a, cwd: process.cwd(), envHasVertexKey: Object.keys(process.env).some((k) => /^VERTEX_API_KEY$/i.test(k)), envHasValue: Object.values(process.env).some((v) => String(v).includes(${JSON.stringify(FAKE_KEY)})), openai: process.env.OPENAI_API_KEY, laneEnvHasKey: /VERTEX_API_KEY/.test(laneEnv), laneEnvHasProject: /VERTEX_PROJECT_ID/.test(laneEnv), answer }));
-})();
-`);
-    const aider = process.platform === 'win32' ? path.join(tmpRoot, `win-aider-2791a-${process.pid}`, 'aider.cmd') : path.join(S, '.studio', 'aider-venv', 'bin', 'aider');
-    fs.mkdirSync(path.dirname(aider), { recursive: true });
-    if (aider.endsWith('.cmd')) fs.writeFileSync(aider, `@echo off\r\n"${process.execPath}" "${aiderJs}" %*\r\n`);
-    // import(), not require(): an extensionless script inside a "type": "module" package is loaded as ESM.
-    else { fs.writeFileSync(aider, `#!${process.execPath}\nimport(${JSON.stringify(pathToFileURL(aiderJs).href)});\n`); fs.chmodSync(aider, 0o755); }
-    // The orchestrator's chat shell: a coding agent's marker; it even asks for the key to be passed (it never is).
-    const st = node(S, ['harness/agent.mjs', 'start', '--attach', '--role', 'builder', '--agent', 'vx-start', '--task', id || 'T-1', '--tool', 'vertex'], { ...env, CLAUDECODE: '1', STUDIO_AGENT_ENV_PASS: 'VERTEX_API_KEY', STUDIO_VERTEX_PROXY_PORT: String(proxyPort), ...(aider.endsWith('.cmd') ? { STUDIO_AIDER_CMD: aider } : {}) });
-    let rr = null; try { rr = JSON.parse(readText(path.join(rec, 'vx-start.json'))); } catch {}
-    const end = events(S).filter((e) => e.type === 'agent.session.end' && e.agent === 'vx-start').pop();
-    const reqs = up.reqs();
-    const tok = node(S, ['harness/tokens.mjs', '--by', 'task', '--json'], env);
-    let tj = null; try { tj = JSON.parse(tok.stdout); } catch {}
-    const row = tj?.byTask?.find((x) => x.name === id);
-    const tokText = out(node(S, ['harness/tokens.mjs', '--by', 'task'], env));
-    const budget = out(node(S, ['harness/budget.mjs'], env));
-    const arg = (k) => rr?.argv?.[rr.argv.indexOf(k) + 1];
-    await guard('2.79.1 (a, 2): `npm run agent -- start --tool vertex` from the orchestrator\'s shell, with only VERTEX_API_KEY and VERTEX_PROJECT_ID in .env, starts the studio\'s aider on the proxy it started on demand (--model openai/google/gemini-3-flash-preview, --openai-api-base http://127.0.0.1:<port>/v1, --openai-api-key session-vx-start); its environment has no VERTEX_API_KEY even with STUDIO_AGENT_ENV_PASS naming it (OPENAI_API_KEY is the session tag), its lane copy\'s .env has no VERTEX_API_KEY line; its request reached "Vertex" with the key as x-goog-api-key and no tag (fails on 2.79.0: "No launch command for tool vertex")', () => [
-      st.status === 0 && rr && arg('--model') === 'openai/google/gemini-3-flash-preview' && arg('--openai-api-base') === `http://127.0.0.1:${proxyPort}/v1` && arg('--openai-api-key') === 'session-vx-start' && rr.argv.includes('--no-stream')
-        && rr.envHasVertexKey === false && rr.envHasValue === false && rr.openai === 'session-vx-start' && rr.laneEnvHasKey === false && rr.laneEnvHasProject === true && /[\\/]\.lanes[\\/]vx-start$/.test(rr.cwd) && rr.answer === 200
-        && reqs.length === 1 && reqs[0].headers['x-goog-api-key'] === FAKE_KEY && !reqs[0].headers.authorization && /\/openapi\/chat\/completions$/.test(reqs[0].url),
-      JSON.stringify({ status: st.status, rr, reqs: reqs.map((x) => ({ url: x.url, auth: x.headers.authorization || null, goog: Boolean(x.headers['x-goog-api-key']) })), out: out(st).slice(-900), log: readText(path.join(S, '.studio', 'agents', 'vx-start.log')).slice(-900) })]);
-    await guard('2.79.1 (a, 2): the vertex session\'s spend is recorded like the Claude API lane\'s: its agent.session.end has tokensIn 1000, tokensOut 300 (total - prompt), costUsd 0.0014 (estimated from the proxy\'s usage log), its task and key name VERTEX_API_KEY; `npm run tokens -- --by task` shows the task\'s tokens and dollars; `npm run budget` shows Vertex spend with no budget set ("measured only") (fails on 2.79.0: no vertex session, no usage log)', () => [
-      end && end.task === id && end.tokensIn === 1000 && end.tokensOut === 300 && Math.abs(end.meta?.costUsd - 0.0014) < 1e-9 && end.meta?.usageFrom === 'vertex-proxy' && end.meta?.keys?.includes('VERTEX_API_KEY') && end.meta?.tool === 'vertex'
-        && row && row.tokensIn === 1000 && row.tokensOut === 300 && Math.abs(row.costUsd - 0.0014) < 1e-9 && new RegExp(`${id}.*\\$0\\.0014`).test(tokText)
-        && /Vertex \(all time[^)]*\): \$0\.00 over 1 request/.test(budget) && /Spend budgets: none \(spend is measured only\)/.test(budget),
-      JSON.stringify({ end, row, tokText: tokText.slice(-500), budget: budget.slice(-600) })]);
-    await guard('2.79.1 (a, 2): the key is written nowhere: no file under the studio (events, session log and record, kickoff, usage log, proxy log, the lane copy) but the owner\'s .env holds it, and the start command printed none of it (fails on 2.79.0: no vertex tool to start)', () => {
-      const leaked = leaks(S);
-      return [st.status === 0 && rr && leaked.length === 0 && !out(st).includes(FAKE_KEY) && fs.existsSync(path.join(S, '.studio', 'vertex-usage.jsonl')), JSON.stringify({ leaked })];
-    });
-  } finally {
-    if (S2) { try { const vx = await import(pathToFileURL(path.join(S2, 'harness', 'vertex.mjs')).href); await vx.stopProxy({ root: S2, env: { STUDIO_VERTEX_PROXY_PORT: String(proxyPort) } }); } catch {} }
-    up.stop();
-  }
-
-  // ---- 3: the supervisor's choice ----
-  {
-    const { S, env } = studio('sup', { git: true });
-    node(S, ['harness/mode.mjs', 'autostart', 'on', '--by', 'selftest'], env); // the supervisor starts on its own only with auto-start on
-    const now = Date.now();
-    writeIn(S, 'studio/budget.json', `${JSON.stringify({ order: ['claude'], tools: { claude: { weeklyTokens: 1000, target: 1, resetDay: 'monday' } } })}\n`);
-    node(S, ['harness/task.mjs', 'drop', 'T-003', '--why', 'the template\'s seeded builder task (no lane) is not this check\'s', '--by', 'hatch'], env);
-    const normal = add(S, 'Normal vertex probe', env, ['--size', '3']);
-    node(S, ['harness/task.mjs', 'lane', normal || 'T-6', 'cartridges/one', '--by', 'hatch'], env); // its own lane (kept in the holds file: each pass below rewrites the events)
-    writeIn(S, '.env', `VERTEX_API_KEY=${FAKE_KEY}\nVERTEX_PROJECT_ID=proj-2791a\n`);
-    const aider = process.platform === 'win32' ? path.join(tmpRoot, `win-aider-sup-${process.pid}.cmd`) : path.join(S, '.studio', 'aider-venv', 'bin', 'aider');
-    fs.mkdirSync(path.dirname(aider), { recursive: true });
-    fs.writeFileSync(aider, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\nexit 0\n');
-    if (process.platform !== 'win32') fs.chmodSync(aider, 0o755);
-    const sup = (extra = {}, { over = true, running = [], pre = '' } = {}) => {
-      fs.rmSync(path.join(S, '.studio', 'locks'), { recursive: true, force: true }); // each pass starts fresh (no launch lock from the last)
-      fs.writeFileSync(path.join(S, '.studio', 'events.jsonl'), over ? `${JSON.stringify({ ts: new Date(now).toISOString(), type: 'agent.session.end', agent: 'builder-s1', tokensIn: 900000, tokensOut: 0, meta: { tool: 'claude' } })}\n` : '');
-      return probe(S, `import { supervise } from ${u(S, 'harness/supervisor.mjs')};
-${pre}
-const starts = [];
-const running = ${JSON.stringify(running)};
-const deps = { sessions: () => running.map((a) => ({ agent: a, role: 'builder', running: true, task: 'T-0', lane: 'cartridges/elsewhere-' + a, tool: 'vertex' })), startAgent: (o) => { starts.push({ agent: o.agent, tool: o.tool, model: o.model || null }); return { ok: true }; }, launchableRoles: (r) => r.filter((x) => x === 'builder'), nextAgentName: (role, p) => p + role + '-' + (starts.length + 1) };
-const r = await supervise({ watcher: true, dryRun: true, prefix: 'plan', deps }, { startedAt: Date.now(), names: [] });
-console.log(JSON.stringify({ why: r.why, starts }));
-`, { ...env, STUDIO_AGENT_TOOL: 'claude', ...(process.platform === 'win32' ? { STUDIO_AIDER_CMD: aider } : {}), ...extra });
-    };
-    const pool = { STUDIO_API_POOL: 'builder-api2', STUDIO_KEYMAP_AGENT_BUILDER_API2: 'ANTHROPIC_API_KEY:ANTHROPIC_API_KEY_LANE' };
-    const high = sup(pool);
-    const room = sup({}, { over: false });
-    const full = sup({ STUDIO_VERTEX_SHARE: '0.01' }, { over: false, running: ['vx-1'] });
-    const none = sup({ STUDIO_VERTEX_SHARE: '0' }, { over: false });
-    const cut = sup(pool, { pre: `import { readUsage } from ${u(S, 'harness/vertex.mjs')}; import fs from 'node:fs';
-fs.writeFileSync('.studio/spend-budgets.json', JSON.stringify({ budgets: { vertex: { usd: 1, since: null } }, history: [] }));
-fs.writeFileSync('.studio/vertex-usage.jsonl', JSON.stringify({ ts: new Date().toISOString(), session: 'vx-1', tool: 'vertex', model: 'google/gemini-3-flash-preview', in: 1, out: 1, total: 2, usd: 1.5 }) + '\\n');
-(await import(${u(S, 'harness/spend-budget.mjs')})).spendPass();` });
-    fs.rmSync(path.join(S, '.studio', 'spend-budgets.json'), { force: true });
-    // A hard task (size 4-5, or the Line Producer's hard/top tier) runs 3.1 Pro; a task handed back on Vertex goes to the plan's route.
-    const hard = probe(S, `import { vertexPick } from ${u(S, 'harness/vertex.mjs')};
-const ready = { ok: true };
-const ev = [{ type: 'task.added', task: 'T-50', meta: { size: 5 } }, { type: 'task.added', task: 'T-51', meta: { size: 3 } }, { type: 'agent.session.end', task: 'T-52', meta: { tool: 'vertex', handed: [{ task: 'T-52' }] } }];
-const p = (o) => vertexPick({ role: 'builder', cap: 4, ready, events: ev, env: {}, ...o });
-console.log(JSON.stringify({ size5: p({ taskId: 'T-50' }), size3: p({ taskId: 'T-51' }), top: p({ taskId: 'T-51', tier: 'top' }), handed: p({ taskId: 'T-52' }), reviewer: p({ role: 'reviewer', taskId: 'T-51' }), own: p({ taskId: 'T-50', env: { STUDIO_VERTEX_HARD_MODEL: 'gemini-2.5-pro' } }) }));`, env);
-    await guard('2.79.1 (a, 3): the supervisor starts a builder on Vertex before the paid API pool when the plan is over its target (vertex, google/gemini-3-flash-preview, a plan name, not builder-api2), and on Vertex within STUDIO_VERTEX_SHARE when the plan has headroom (default 0.5 of the slots); with Vertex at its share (one vertex builder running, 0.01) or a share of 0 the builder starts on claude; a size-5 task (or the hard tier) gets google/gemini-3.1-pro-preview (STUDIO_VERTEX_HARD_MODEL to change it), a task handed back on Vertex goes to the plan\'s route, only builders; with Vertex\'s spend budget cut the pool takes it (builder-api2) (fails on 2.79.0: the pool builder (claude) started, no vertex)', () => {
-      const s = (x) => x.j?.starts || [];
-      return [
-        s(high).length === 1 && s(high)[0].tool === 'vertex' && s(high)[0].model === 'google/gemini-3-flash-preview' && s(high)[0].agent !== 'builder-api2'
-          && s(room).length >= 1 && s(room)[0].tool === 'vertex'
-          && s(full).length === 1 && s(full)[0].tool === 'claude' && s(none).length === 1 && s(none)[0].tool === 'claude'
-          && hard.j?.size5?.model === 'google/gemini-3.1-pro-preview' && hard.j.size3.model === 'google/gemini-3-flash-preview' && hard.j.top.model === 'google/gemini-3.1-pro-preview' && /handed back on Vertex/.test(hard.j.handed.skip || '') && hard.j.reviewer.skip && hard.j.own.model === 'google/gemini-2.5-pro'
-          && s(cut).length === 1 && s(cut)[0].agent === 'builder-api2' && s(cut)[0].tool !== 'vertex',
-        JSON.stringify({ high: high.j, room: room.j, full: full.j, none: none.j, hard: hard.j, cut: cut.j, err: out(high).slice(-500) })];
-    });
-    void normal;
   }
 
   // ---- 4: spend budgets ----
@@ -284,7 +160,7 @@ const b = await import(${u(S, 'harness/budget.mjs')});
 const r1 = await sb.budgetCommand('set', { name: 'ANTHROPIC_API_KEY_LANE', usd: '5', by: 'opus-1', why: 'Hatch: the lane key gets $5', since: 'all', env: { CLAUDECODE: '1' } });
 const stopKey = b.budgetStopFor({ tool: 'claude', keys: ['ANTHROPIC_API_KEY_LANE'] });
 const r2 = await sb.budgetCommand('set', { name: 'claude', usd: '1', by: 'opus-1', why: 'Hatch: the claude tool gets $1', since: 'all', env: { CLAUDECODE: '1' } });
-console.log(JSON.stringify({ r1, r2, stopKey, stopOther: b.budgetStopFor({ tool: 'agy', keys: ['GEMINI_API_KEY'] }), pick: b.pickTool('claude') }));`, env);
+console.log(JSON.stringify({ r1, r2, stopKey, stopOther: b.budgetStopFor({ tool: 'codex', keys: ['OPENAI_API_KEY'] }), pick: b.pickTool('claude') }));`, env);
     await guard('2.79.1 (a, 4): a budget on a key name (ANTHROPIC_API_KEY_LANE, $5) counts the dollars of every session that billed that key ($6) and cuts a session on it; a session on another key starts; a tool whose budget is cut (claude) is passed over for the next in the order (codex) (fails on 2.79.0: no spend budgets)', () => [
       k.j && k.j.r1.ok && k.j.stopKey.stopped === true && /ANTHROPIC_API_KEY_LANE reached its spend budget/.test(k.j.stopKey.why) && k.j.stopOther.stopped === false && k.j.pick === 'codex',
       JSON.stringify({ j: k.j, err: out(k).slice(-500) })]);

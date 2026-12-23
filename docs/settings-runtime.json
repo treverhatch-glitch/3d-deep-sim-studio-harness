@@ -78,18 +78,6 @@
       "why": "a fake tool's output folder in selftest-259h"
     },
     {
-      "name": "STUDIO_FAKE_AIDER_410",
-      "why": "a switch for selftest-2585r's fake aider"
-    },
-    {
-      "name": "STUDIO_FAKE_AIDER_FAIL",
-      "why": "a switch for selftest-2601n's fake aider"
-    },
-    {
-      "name": "STUDIO_FAKE_AIDER_HISTORY",
-      "why": "a switch for selftest-2601n's fake aider"
-    },
-    {
       "name": "STUDIO_FAKE_TOKEN",
       "why": "a made-up value in a settings.env the setup test must not copy"
     },

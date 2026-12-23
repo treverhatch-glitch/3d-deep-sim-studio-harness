@@ -1,8 +1,7 @@
 /**
- * qa/selftest-295c.mjs — 2.95 (c): an engine porter started from the API pool, and one on agy, each reach their engine
- * lane and make a first file there (stand-in claude and agy on PATH); `agent list` says why a start died.
- * The studio sits under a folder with a space in its name. The agy rule check is a small model of agy's allow-rule
- * match (action or action(target), * and ** globs, / and \ alike, drive letters in any case); a real agy was not run.
+ * qa/selftest-295c.mjs — 2.95 (c): an engine porter started from the API pool reaches its engine lane and makes a first
+ * file there (a stand-in claude on PATH).
+ * The studio sits under a folder with a space in its name.
  * Stand-ins record what they were given; no key value is ever shown.
  */
 import fs from 'node:fs';
@@ -30,7 +29,7 @@ export async function selftest295C({ dir, report, tmpRoot }) {
   const base = {
     ...clean, ...ident, HOME: home, USERPROFILE: home, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_AUTO_FINISH: 'off', STUDIO_POST_BROWSER_PLAY: 'off', STUDIO_QUOTA_PROBE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_IDLE_EXIT_MIN: '0',
-    STUDIO_HEARTBEAT_SEC: '1', STUDIO_AGY_STREAM: '0', STUDIO_LANE_LIVE_MIN: '0', STUDIO_UPGRADE_WATCH_MIN: 'off', STUDIO_DRIFT: 'off', STUDIO_LANE_INFER: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_ENGINE_LANE_REQUIRED: 'off',
+    STUDIO_HEARTBEAT_SEC: '1', STUDIO_LANE_LIVE_MIN: '0', STUDIO_UPGRADE_WATCH_MIN: 'off', STUDIO_DRIFT: 'off', STUDIO_LANE_INFER: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_ENGINE_LANE_REQUIRED: 'off',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-295c-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
     STUDIO_API_POOL: 'builder-api2,builder-api3', STUDIO_KEYMAP_AGENT_BUILDER_API2: 'ANTHROPIC_API_KEY:ANTHROPIC_API_KEY_LANE', STUDIO_KEYMAP_AGENT_BUILDER_API3: 'ANTHROPIC_API_KEY:ANTHROPIC_API_KEY_LANE', ANTHROPIC_API_KEY_LANE: SECRET,
   };
@@ -51,12 +50,7 @@ export async function selftest295C({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-295c.jsonl');
   write(S, '.studio/events-295c.jsonl', '');
   const events = eventsFileOf(evFile);
-  const imp = (rel) => import(pathToFileURL(path.join(S, rel)).href);
-  // The studio's agy settings, as `agent allow agy` writes them (the approved commands and the file-write rule).
-  const { agyRules, agyReachRules } = await imp('harness/agy-allow.mjs');
-  write(S, '.studio/agy-settings.json', `${JSON.stringify({ permissions: { allow: agyRules() } }, null, 2)}\n`);
-
-  // ---- the stand-in claude and agy: record argv, settings and cwd; if <rec>/<agent>.say exists print it and stop;
+  // ---- the stand-in claude: record argv, settings and cwd; if <rec>/<agent>.say exists print it and stop;
   // else make the first tool call a real porter makes: write a file in the engine lane it was given (an --add-dir
   // folder, or a read_file(<folder>) rule), then drain stdin and exit ----
   const fake = (name) => `// The stand-in ${name} (qa/selftest-295c.mjs).
@@ -81,7 +75,7 @@ process.stdin.on('error', () => {});
 process.stdin.on('end', () => process.exit(0));
 process.stdin.resume();
 `;
-  for (const name of ['claude', 'agy']) {
+  for (const name of ['claude']) {
     if (WIN) {
       fs.mkdirSync(path.join(bin, 'node_modules', `fake-${name}`), { recursive: true });
       fs.writeFileSync(path.join(bin, 'node_modules', `fake-${name}`, 'cli.js'), fake(name));
@@ -112,14 +106,6 @@ process.stdin.resume();
   // The lane is a worktree of the engine repo: its common git folder is the engine repo's own.
   const inEngineRepo = (lane) => { const r = spawnSync('git', ['-C', lane, 'rev-parse', '--git-common-dir'], { windowsHide: true, encoding: 'utf8' }); return r.status === 0 && sameDir(path.resolve(lane, String(r.stdout).trim()), path.join(R, '.git')); };
   const claudeOpus = ['--tool', 'claude', '--model', 'claude-opus-5-5'];
-  const gem = ['--tool', 'agy', '--model', 'gemini-x-high'];
-
-  // A small model of agy's allow-rule match: `action` allows any target; `action(glob)` allows a target the glob
-  // matches (** any depth, * inside one folder); / and \ alike; a drive letter in any case. Regex rules are skipped.
-  const norm = (p) => String(p).replace(/\\/g, '/').replace(/^([a-z]):/i, (m, d) => `${d.toLowerCase()}:`);
-  const globRe = (glob) => new RegExp(`^${norm(glob).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
-  const agyAllows = (allow, action, target) => allow.some((r) => { if (r === action) return true; const m = /^(\w+)\(([\s\S]+)\)$/.exec(r); return Boolean(m) && m[1] === action && !m[2].startsWith('regex:') && globRe(m[2]).test(norm(target)); });
-
   // ================= (a) the API pool: --pool api --role engine-porter =================
   const a1 = agent(['start', '--pool', 'api', '--role', 'engine-porter', '--task', 'T-21', ...claudeOpus]);
   ended('builder-api2');
@@ -136,50 +122,6 @@ process.stdin.resume();
         && added.includes(eng) && (r.reach || []).includes(eng) && argv.includes('acceptEdits') && ['add', 'commit'].every((v) => argv.includes(`Bash(git -C ${eng} ${v})`))
         && fs.existsSync(file) && fwdp(run.wrote) === fwdp(file),
       JSON.stringify({ status: a1.status, out: out(a1).slice(-300), rec: r && { role: r.role, tool: r.tool, keys: r.keys, reason: r.reason, reach: r.reach }, added, wrote: run?.wrote, file: fs.existsSync(file) })]);
-  }
-
-  // ================= (b) agy: --tool agy --role engine-porter =================
-  const b1 = agent(['start', '--attach', '--role', 'engine-porter', '--agent', 'porter-agy1', '--task', 'T-22', ...gem]);
-  {
-    const r = rec('porter-agy1');
-    const run = runs('agy', 'porter-agy1').find((x) => x.argv.includes('--settings'));
-    const allow = run?.settings?.permissions?.allow || [];
-    const eng = engineDir('T-22');
-    const file = path.join(S, '.lanes', 'engine', 'T-22', 'first-call-agy.txt');
-    const target = `${eng}/first-call-agy.txt`;
-    const outside = fwdp(path.join(S, '.lanes', 'engine', 'T-99', 'x.txt'));
-  }
-
-  // ================= agy rules on Windows paths (a made-up Windows studio, checked on every OS) =================
-  {
-    const wl = 'C:\\Users\\Dev Name\\my studio\\.lanes\\engine\\T-22';
-    const wd = ['C:\\Users\\Dev Name\\my studio\\studio', 'C:\\Users\\Dev Name\\my studio\\.studio', wl];
-    const allow = [...agyRules(), ...agyReachRules({ dirs: wd, engineDir: wl, env: {} }).rules];
-    const ok = [`${wl}\\Rules\\a.txt`, `${wl}/Rules/a.txt`, `c:\\Users\\Dev Name\\my studio\\.lanes\\engine\\T-22\\new.txt`].every((p) => agyAllows(allow, 'write_file', p) && agyAllows(allow, 'read_file', p));
-    const no = ['C:\\Users\\Dev Name\\my studio\\.lanes\\engine\\T-99\\a.txt', 'D:\\other\\a.txt'].every((p) => !agyAllows(allow, 'read_file', p));
-  }
-
-  // ================= agent list: a normal ended session =================
-  const normalRec = rec('porter-agy1');
-  // A start that dies: agy refuses at once with a permission line (an ended record with a reason), and a launcher that refuses (a refusal).
-  fs.writeFileSync(path.join(recDir, 'porter-agy2.say'), 'no output produced — one or more tools required the "read_file", "command" permissions that headless mode cannot prompt for, so they were auto-denied. Add an allow-rule under permissions.allow in settings.json');
-  agent(['start', '--attach', '--role', 'engine-porter', '--agent', 'porter-agy2', '--task', 'T-23', ...gem]);
-  const deniedRec = rec('porter-agy2');
-  napSync(1100);
-  ended('builder-api2');
-  const refusedRec = rec('builder-api2');
-  const list = agent(['list']);
-  const listJson = agent(['list', '--json']);
-  {
-    const lines = String(list.stdout).split('\n');
-    const lineOf = (name) => lines.findIndex((l) => l.startsWith('ended  ') && l.slice(9).startsWith(name));
-    const iRef = lineOf('builder-api2');
-    const iDen = lineOf('porter-agy2');
-    const iOk = lineOf('porter-agy1');
-    let j = [];
-    try { j = JSON.parse(listJson.stdout); } catch { j = []; }
-    const jRef = j.find((x) => x.agent === 'builder-api2');
-    const jDen = j.find((x) => x.agent === 'porter-agy2');
   }
 
   // ================= no key anywhere =================

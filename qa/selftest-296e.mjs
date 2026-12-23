@@ -127,11 +127,17 @@ process.stdin.resume();
   fs.writeFileSync(path.join(recDir, 'die-all'), '');
   const s3 = smoke(['--role', 'builder', '--tool', 'claude', '--minutes', '3']);
   fs.rmSync(path.join(recDir, 'die-all'), { force: true });
-  const s4 = smoke(['--role', 'builder', '--tool', 'aider', '--minutes', '3'], { STUDIO_AIDER_CMD: path.join(T, 'no-such-aider') });
+  const s4 = smoke(['--role', 'builder', '--tool', 'claude', '--minutes', '3'], { STUDIO_TOOL_CLAUDE_CMD: `"${path.join(T, 'no-such-codex')}"` });
   {
     const o3 = out(s3);
     const o4 = out(s4);
+    await guard('2.96 (e3) smoke: a stand-in that dies at once reports first tool call allowed no and the session\'s own reason, exits non-zero, and still cleans up; a launcher that refuses (its program is not there) reports the refusal in words, exits non-zero and cleans up (fails before this fix: there was no smoke command)', () => [
+      s3.status !== 0 && /first tool call allowed: no/.test(o3) && /session ended .*: \S+/.test(o3) && /cleaned up: T-\d+ dropped/.test(o3)
+        && s4.status !== 0 && /first tool call allowed: no/.test(o4) && /not started: .*no-such-codex/i.test(o4) && /cleaned up: T-\d+ dropped/.test(o4)
+        && !/Smoke test/.test(board()) && branches(S) === 'main' && worktrees(S) === 1,
+      JSON.stringify({ s3: [s3.status, o3.slice(-500)], s4: [s4.status, o4.slice(-500)], branches: branches(S) })]);
   }
+  fs.rmSync(path.join(recDir, 'die-all'), { force: true });
 
   // ================= (e4) --dry-run starts nothing =================
   const before = { board: board(), n: standIns(), events: events().length };
@@ -144,10 +150,10 @@ process.stdin.resume();
       JSON.stringify({ status: s5.status, out: o.slice(-500) })]);
   }
 
-  // ================= (e5) the spending order for engine porters: api pool, then agy, then the plan =================
-  // STUDIO_BUILDER_ORDER=api,plan + STUDIO_ENGINE_PORTER_TOOL=agy + `npm run budget -- order agy,claude`: a supervisor pass
+  // ================= (e5) the spending order for engine porters: api pool, then the budget order =================
+  // STUDIO_BUILDER_ORDER=api,plan + `npm run budget -- order codex,claude`: a supervisor pass
   // with a stand-in start function says which tool and name each start gets.
-  fs.writeFileSync(path.join(S, 'studio', 'budget.json'), `${JSON.stringify({ order: ['agy', 'claude'], tools: {} })}\n`);
+  fs.writeFileSync(path.join(S, 'studio', 'budget.json'), `${JSON.stringify({ order: ['codex', 'claude'], tools: {} })}\n`);
   const task = (args) => spawnSync(process.execPath, ['harness/task.mjs', ...args], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv() });
   // The studio copy's own waiting tasks would start too: leave only the engine porter's.
   const nf = path.join(S, 'studio', 'NEXT.md');
@@ -167,7 +173,7 @@ const starts = [];
 const deps = { sessions: () => ${JSON.stringify(live)}, startAgent: (o) => { starts.push({ agent: o.agent, tool: o.tool, role: o.role }); return { ok: true }; }, launchableRoles: (r) => r, nextAgentName: (role, p) => p + role + '-' + (starts.length + 1) };
 const r = await supervise({ watcher: true, dryRun: true, prefix: 'o-', deps }, { startedAt: Date.now(), names: [] });
 console.log(JSON.stringify({ starts, why: r.why }));`);
-    const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv({ STUDIO_ENGINE_PORTER_TOOL: 'agy', ...extra }), timeout: 120000 });
+    const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv({ STUDIO_AGENT_TOOL: 'codex', ...extra }), timeout: 120000 });
     try { fs.rmSync(f, { force: true }); } catch { /* swept later */ }
     try { return JSON.parse(String(r.stdout).split('\n').filter((l) => l.startsWith('{')).pop()); } catch { return { raw: out(r).slice(-1500) }; }
   };
@@ -176,10 +182,18 @@ console.log(JSON.stringify({ starts, why: r.why }));`);
   const firstP = pass([], ordered);
   const busyP = pass([{ agent: 'builder-api2', role: 'builder', running: true, task: 'T-0', lane: 'game/other' }], ordered);
   const unsetP = pass([], {});
+  const outP = pass([{ agent: 'builder-api2', role: 'builder', running: true, task: 'T-0', lane: 'game/other' }], ordered, 'codex');
+  await guard('2.96 (e5) order: with STUDIO_BUILDER_ORDER=api,plan, STUDIO_BUILDER_ORDER_ROLES=builder,engine-porter, the budget order codex,claude an engine porter starts first under the API-pool name on claude (never codex), then on codex when the pool name is busy, then on claude when codex is out of quota; with no order set, or the order set for builders only (no STUDIO_BUILDER_ORDER_ROLES), it never takes the pool name (fails before this fix: the order only filled builder slots, so an engine porter never used the API pool)', () => [
+    added.status === 0 && firstP.starts?.length === 1 && firstP.starts[0].agent === 'builder-api2' && firstP.starts[0].tool === 'claude' && firstP.starts[0].role === 'engine-porter'
+      && busyP.starts?.length === 1 && busyP.starts[0].agent !== 'builder-api2' && busyP.starts[0].tool === 'codex'
+      && outP.starts?.length === 1 && outP.starts[0].agent !== 'builder-api2' && outP.starts[0].tool === 'claude'
+      && unsetP.starts?.length === 1 && unsetP.starts[0].agent !== 'builder-api2' && unsetP.starts[0].tool === 'codex'
+      && buildersOnlyP.starts?.length === 1 && buildersOnlyP.starts[0].agent !== 'builder-api2' && buildersOnlyP.starts[0].tool === 'codex',
+    JSON.stringify({ add: out(added).slice(-300), firstP, busyP, outP, unsetP, buildersOnlyP }).slice(0, 2500)]);
 
   // ================= (e6) no flags: one smoke per path in the owner's order, one line each =================
   fs.writeFileSync(path.join(S, 'studio', 'budget.json'), `${JSON.stringify({ order: ['claude'], tools: {} })}\n`);
-  const s6 = smoke(['--role', 'engine-porter', '--engine', 'unity', '--minutes', '3'], { STUDIO_BUILDER_ORDER: 'api,plan', STUDIO_BUILDER_ORDER_ROLES: 'builder,engine-porter', STUDIO_ENGINE_PORTER_TOOL: 'claude' });
+  const s6 = smoke(['--role', 'engine-porter', '--engine', 'unity', '--minutes', '3'], { STUDIO_BUILDER_ORDER: 'api,plan', STUDIO_BUILDER_ORDER_ROLES: 'builder,engine-porter', STUDIO_AGENT_TOOL: 'claude' });
   {
     const o = out(s6);
     const lines = String(s6.stdout).split('\n').filter((l) => /^(PASS|FAIL)/.test(l));

@@ -1,9 +1,8 @@
 /**
  * qa/selftest-298f.mjs — 2.98 (d): a quota mark needs evidence (a session that reached the model, or a second stop
  * within 15 minutes), its window is never more than the text says, and the status lines name what is out and what is
- * only suspected. agy on an engine worktree gets write rules for its two folders and read-only git verbs there, and
- * nothing wider. `--pool api --task <engine task>` starts an engine porter; `--role` still wins.
- * Stand-in claude and agy record what they were given; a real agy was not run (its rule match is modelled here).
+ * only suspected. `--pool api --task <engine task>` starts an engine porter; `--role` still wins.
+ * A stand-in claude records what it was given.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +27,7 @@ export async function selftest298F({ dir, report, tmpRoot }) {
   const base = {
     ...clean, ...ident, HOME: home, USERPROFILE: home, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_AUTO_FINISH: 'off', STUDIO_POST_BROWSER_PLAY: 'off', STUDIO_QUOTA_PROBE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_IDLE_EXIT_MIN: '0',
-    STUDIO_HEARTBEAT_SEC: '1', STUDIO_AGY_STREAM: '0', STUDIO_LANE_LIVE_MIN: '0', STUDIO_UPGRADE_WATCH_MIN: 'off', STUDIO_DRIFT: 'off', STUDIO_LANE_INFER: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_ENGINE_LANE_REQUIRED: 'off',
+    STUDIO_HEARTBEAT_SEC: '1', STUDIO_LANE_LIVE_MIN: '0', STUDIO_UPGRADE_WATCH_MIN: 'off', STUDIO_DRIFT: 'off', STUDIO_LANE_INFER: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_ENGINE_LANE_REQUIRED: 'off',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-298f-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '', TZ: 'UTC',
     STUDIO_API_POOL: 'builder-api2,builder-api3', STUDIO_KEYMAP_AGENT_BUILDER_API2: 'ANTHROPIC_API_KEY:ANTHROPIC_API_KEY_LANE', STUDIO_KEYMAP_AGENT_BUILDER_API3: 'ANTHROPIC_API_KEY:ANTHROPIC_API_KEY_LANE', ANTHROPIC_API_KEY_LANE: 'sk-test-298f-not-a-key',
   };
@@ -48,9 +47,7 @@ export async function selftest298F({ dir, report, tmpRoot }) {
   g(S, 'init', '-q', '-b', 'main'); g(S, 'config', 'core.autocrlf', 'false'); g(S, 'add', '-A'); g(S, 'commit', '-qm', 'studio', '--no-verify');
   const evFile = path.join(S, '.studio', 'events-298f.jsonl');
   write(S, '.studio/events-298f.jsonl', '');
-  write(S, '.studio/agy-settings.json', `${JSON.stringify({ permissions: { allow: ['command(node)'] } }, null, 2)}\n`);
-
-  // ---- stand-in claude and agy: record argv, the settings file and cwd, drain stdin, exit 0 ----
+  // ---- a stand-in claude: record argv, the settings file and cwd, drain stdin, exit 0 ----
   const fake = (name) => `const fs = require('fs');
 const path = require('path');
 const argv = process.argv.slice(2);
@@ -63,7 +60,7 @@ process.stdin.on('error', () => {});
 process.stdin.on('end', () => process.exit(0));
 process.stdin.resume();
 `;
-  for (const name of ['claude', 'agy']) {
+  for (const name of ['claude']) {
     if (WIN) {
       fs.mkdirSync(path.join(bin, 'node_modules', `fake-${name}`), { recursive: true });
       fs.writeFileSync(path.join(bin, 'node_modules', `fake-${name}`, 'cli.js'), fake(name));
@@ -149,41 +146,16 @@ const quotaLine = () => (B.quotaLine ? B.quotaLine() : null);
 import { briefFacts, briefText } from ${u('harness/brief-status.mjs')};
 fs.writeFileSync('.studio/tool-quota.json', '{}');
 markExhausted('claude', 'Weekly limit reached ∙ resets Mon 9am');
-markExhausted('agy', 'usage limit reached', Date.now(), { reached: false });
+markExhausted('gemini', 'usage limit reached', Date.now(), { reached: false });
 const f = await briefFacts({ now: Date.now() });
 console.log(JSON.stringify({ line: quotaLine(), brief: briefText(f) }));
 `);
     const cli = node(['harness/budget.mjs']);
     await guard('2.98 (f3) quota: `npm run budget` names the tool marked out, until when and the line it came from, and the tool only suspected; the brief status line (Studio Status) lists both under Blockers (fails before this fix: neither said what was suspected, and the brief named no quota mark)', () => [
-      /Quota: claude out until \d\d-\d\d \d\d:\d\d UTC from "Weekly limit reached ∙ resets Mon 9am"; agy suspected, not obeyed from "usage limit reached"/.test(out(cli))
-        && /Blockers: .*Quota: claude out until \d\d-\d\d \d\d:\d\d UTC; agy suspected, not obeyed/.test(f3.brief || '') && f3.line === (out(cli).match(/Quota: .*/) || [])[0],
+      /Quota: claude out until \d\d-\d\d \d\d:\d\d UTC from "Weekly limit reached ∙ resets Mon 9am"; gemini suspected, not obeyed from "usage limit reached"/.test(out(cli))
+        && /Blockers: .*Quota: claude out until \d\d-\d\d \d\d:\d\d UTC; gemini suspected, not obeyed/.test(f3.brief || '') && f3.line === (out(cli).match(/Quota: .*/) || [])[0],
       JSON.stringify({ f3, cli: out(cli).slice(-800) })]);
     fs.rmSync(quotaFile, { force: true });
-
-    // ================= (f4) agy on an engine worktree: write in its folders, read with git, nothing wider =================
-    // A model of agy's match: action(glob) for files (** any depth, * one folder, / and \ alike, drive letter in any case);
-    // command(words) a word prefix; command(regex:...) the whole command.
-    const norm = (p) => String(p).replace(/\\/g, '/').replace(/^([a-z]):/i, (m, d) => `${d.toLowerCase()}:`);
-    const globRe = (glob) => new RegExp(`^${norm(glob).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
-    const allows = (rules, action, target) => rules.some((r) => {
-      const m = /^(\w+)\(([\s\S]+)\)$/.exec(r);
-      if (r === action) return true;
-      if (!m || m[1] !== action) return false;
-      if (action !== 'command') return globRe(m[2]).test(norm(target));
-      return m[2].startsWith('regex:') ? new RegExp(m[2].slice(6)).test(target) : target === m[2] || target.startsWith(`${m[2]} `);
-    });
-    const r4 = readAgentRec(S, 'porter-agy1');
-    const run4 = runs('agy', 'porter-agy1').find((x) => x.settings);
-    const allow = run4?.settings?.permissions?.allow || [];
-    const eng = fwdp(path.join(S, '.lanes', 'engine', 'T-31'));
-    const lane = r4?.copy?.dir ? fwdp(path.join(S, r4.copy.dir)) : '';
-    const writes = allow.filter((x) => /^write_file\(/.test(x));
-    const wantW = [eng, `${eng}/**`, lane, `${lane}/**`].map((d) => `write_file(${d})`).sort();
-    const git = (rest) => `git -C ${eng} ${rest}`;
-    const yes = ['show HEAD:Rules/a.txt', 'rev-parse HEAD', 'merge-base HEAD port/main', 'ls-files Rules', 'grep -n Fees -- Rules', 'status', 'log --oneline -5'].map(git);
-    const no = [...['push', 'push origin HEAD', 'reset --hard', 'checkout other', 'switch other', 'clean -fdx', 'rebase main', 'grep -O vim x', 'grep -nOvim x', 'grep --open-files-in-pager=vim x', 'grep --op=vim x', 'show --output=/tmp/x HEAD', 'grep --no-index x /', 'grep x *', 'grep "-Ovim" x', 'grep \\-Ovim x', 'show HEAD > /tmp/x', 'show a,-Ovim', 'show $(id)'].map(git), `git -C ${fwdp(path.join(S, '.lanes', 'engine', 'T-99'))} show HEAD`, `git -C ${fwdp(S)} show HEAD`];
-    const wrongYes = yes.filter((c) => !allows(allow, 'command', c));
-    const wrongNo = no.filter((c) => allows(allow, 'command', c));
 
     // ================= (f5) --pool api --task <engine task>, no --role =================
     const a5 = node(['harness/agent.mjs', 'start', '--attach', '--pool', 'api', '--task', 'T-32', '--tool', 'claude', '--model', 'claude-opus-5-5']);

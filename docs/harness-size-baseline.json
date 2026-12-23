@@ -166,7 +166,7 @@
     "harness/model-limits.mjs": {"long":9},
     "harness/model-pools.mjs": {"long":34},
     "harness/model-tiers.mjs": {"long":8},
-    "harness/model-tool.mjs": {"long":5},
+    "harness/model-tool.mjs": {"long":4},
     "harness/models-check.mjs": {"long":9},
     "harness/models.config.mjs": {"long":1},
     "harness/native.mjs": {"long":8},

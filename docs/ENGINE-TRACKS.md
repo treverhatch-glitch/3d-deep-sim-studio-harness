@@ -636,7 +636,6 @@ shard's key.
 
 - A custom launch command (`STUDIO_<ROLE>_CMD`) doesn't get the engine worktree in `{addDirs}` yet; the built-in
   tools do.
-- `npm run comm -- preview` doesn't list queued notices yet (the pass posts them).
 - Plain `task done` (no `--train`) still runs the land gate in the foreground, outside the train's schedule.
 - The train has not run a land with a real Unity editor: its checks use a made-up engine repo and a stand-in. What runs in
   a real editor is in [PROVEN.md](PROVEN.md).
@@ -700,7 +699,7 @@ names can be read, the bisect is the full search it was.
 After a train lands, the step runs in a detached child: the train never waits for it and it takes no editor slot. One
 step runs per engine at a time; a newer landing replaces one that is still waiting. The output stays in
 `.studio/engine/<x>-after-land/<name>/<train>/` (the last 5 runs). Then one post goes to the webhook landing posts use
-(`STUDIO_COMM_WEBHOOK`, else `STUDIO_REPORT_WEBHOOK`): the step name, the landed task ids and titles, and up to 10 files.
+(`STUDIO_REPORT_WEBHOOK`, else `STUDIO_REPORT_WEBHOOK`): the step name, the landed task ids and titles, and up to 10 files.
 What does not fit (10 files, or `report.filesMaxMB` in `studio/game.json`, at most 20) is named in the text. With no
 build folder the step is skipped. Events: `engine.afterland.start`, `done`, `failed`, `skipped`. `train status` shows
 a running step in one line.

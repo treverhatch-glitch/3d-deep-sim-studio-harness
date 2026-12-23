@@ -77,9 +77,9 @@ console.log(JSON.stringify({ rt: rt.width === 64 && rt.rgba[4 * 70] === scene.rg
   // 3. Split verdict and task done.
   const vs = probe(`import { summarize, isRenderTask, setPart } from ${u('harness/verdict-split.mjs')};
 setPart('T-950', 'build', { ok: true }); setPart('T-950', 'logic', { ok: true });
-console.log(JSON.stringify({ r1: isRenderTask({ title: 'Shader: palms and beach' }), r2: isRenderTask({ title: 'Loan interest formula' }), r3: isRenderTask({ title: 'x', role: 'art' }),
+console.log(JSON.stringify({ r1: isRenderTask({ title: 'Shader: palms and beach' }), r2: isRenderTask({ title: 'Loan interest formula' }), r3: isRenderTask({ title: 'x', type: 'art' }),
   s: summarize('T-950', { title: 'Shader: palms and beach' }), l: summarize('T-950', { title: 'Loan interest formula' }) }));`, base);
-  report('2.30o: render tasks are recognised by title or role; logic tasks are not', vs.r1 === true && vs.r2 === false && vs.r3 === true, JSON.stringify(vs));
+  report('2.30o: render tasks are recognised by title or type; logic tasks are not', vs.r1 === true && vs.r2 === false && vs.r3 === true, JSON.stringify(vs));
   report('2.30o: the split verdict lists unchecked parts and blocks a render task without a visual result, not a logic task', vs.s?.ok === false && vs.s.unchecked.includes('visual') && vs.s.unchecked.includes('runtime') && vs.l?.ok === true, JSON.stringify([vs.s, vs.l]));
   const add = run(dir, 'node harness/task.mjs add "Shader: palm trees along the beach" --role builder --origin dev --asked "test"', base);
   const id = (out(add).match(/T-\d+/) || [])[0];

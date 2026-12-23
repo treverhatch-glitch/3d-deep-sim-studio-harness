@@ -9,7 +9,7 @@ names, top-level await, docs, event names), that section's own unit(s), 20 to 45
 | Section | What it does | Own tests |
 | --- | --- | --- |
 | W0 | whole-number timeouts; `train decide --restart` keeps the running batch; a cleared hold stays cleared | w0-fixes |
-| W1 | the stats logbook (`.studio/stats.db`, or JSONL files): no model call, rotation-safe cursor, gate usage, `npm run stats` | w1-store, w1-ingest, w1-brief |
+| W1 | the stats logbook (`.studio/stats.db`, or JSONL files): no model call, rotation-safe cursor, gate usage, a command (retired in 4.0) | w1-store, w1-ingest, w1-brief |
 | W5 | one infra classifier with one retry; build cleanup; watches owned by the supervisor loop; reclaim before boarding; the asset pipeline (sanitise, de-duplicate, gate); work-copy cache hygiene | w5-infra, w5-builds, w5-watchers, w5-assets, w5-sanitize, w5-wtcache |
 | W6 | rules skip with a debt; one compile per tree; slot 2 on commit headroom; instant culprit; pre-verify at hand-in; shaped batches; play tiers; play.focus.auto; stage tuning; the replay model | w6-rules-compile, w6-slot2, w6-culprit, w6-batching, w6-wired |
 | W4 | model scores by (task tier, engine); the spend breaker on rolling hour and day windows | w4-routing |

@@ -3,9 +3,7 @@
  *   pool   `agent start --pool api --role engine-porter` records that role, gets the engine worktree and its add-dirs,
  *          bills the pool name's key; two starts take two names; all names busy is a plain refusal.
  *   record a detached start that cannot launch (a refusal, a crash) leaves its reason in the job record.
- *   agy    an engine porter on agy gets its own settings file with allow-rules for exactly its folders; a builder's
- *          launch is unchanged; agy's "auto-denied" ending is a hand-back reason that names the folders.
- * Stand-in claude and agy on PATH record what they were given. No key value appears in any output.
+ * A stand-in claude on PATH record what they were given. No key value appears in any output.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +31,7 @@ export async function selftest293B({ dir, report, tmpRoot }) {
   const base = {
     ...clean, ...ident, HOME: home, USERPROFILE: home, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_AUTO_FINISH: 'off', STUDIO_POST_BROWSER_PLAY: 'off', STUDIO_QUOTA_PROBE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_IDLE_EXIT_MIN: '0',
-    STUDIO_HEARTBEAT_SEC: '1', STUDIO_AGY_STREAM: '0', STUDIO_LANE_LIVE_MIN: '0', STUDIO_UPGRADE_WATCH_MIN: 'off', STUDIO_DRIFT: 'off', STUDIO_LANE_INFER: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_ENGINE_LANE_REQUIRED: 'off',
+    STUDIO_HEARTBEAT_SEC: '1', STUDIO_LANE_LIVE_MIN: '0', STUDIO_UPGRADE_WATCH_MIN: 'off', STUDIO_DRIFT: 'off', STUDIO_LANE_INFER: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_ENGINE_LANE_REQUIRED: 'off',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-293b-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
     STUDIO_API_POOL: 'builder-api2,builder-api3', STUDIO_KEYMAP_AGENT_BUILDER_API2: 'ANTHROPIC_API_KEY:ANTHROPIC_API_KEY_LANE', STUDIO_KEYMAP_AGENT_BUILDER_API3: 'ANTHROPIC_API_KEY:ANTHROPIC_API_KEY_LANE', ANTHROPIC_API_KEY_LANE: SECRET,
   };
@@ -144,7 +142,6 @@ process.stdin.resume();
     // A refusal inside the detached launcher: aider is not installed.
     // What the start below saw of builder-api2's lane copy (shown when the check fails): its folder's age in ms.
     const laneAge = (() => { try { return Math.round(Date.now() - fs.statSync(path.join(S, '.lanes', 'builder-api2')).mtimeMs); } catch { return null; } })();
-    const a = agent(['start', '--pool', 'api', '--role', 'engine-porter', '--task', 'T-13', '--tool', 'aider', '--model', 'qwen'], { STUDIO_AIDER_CMD: path.join(T, 'no-such-aider') });
     ended('builder-api2');
     // The record ends first, the job event follows: wait for the event itself (a read while it is appended sees no events).
     const jobSays = (re) => until(() => re.test(jobs('builder-api2').pop()?.meta?.tail || ''));
@@ -161,47 +158,6 @@ process.stdin.resume();
     const rc = rec('builder-api2');
     const jc = jobs('builder-api2').pop();
     fs.rmSync(path.join(S, '.studio', 'kickoff'), { force: true });
-  }
-
-  // ================= agy: an engine porter gets allow-rules for exactly its folders =================
-  write(S, '.studio/agy-settings.json', `${JSON.stringify({ permissions: { allow: ['command(node)', 'write_file'] }, ui: { theme: 'plain' } }, null, 2)}\n`);
-  const gem = ['--tool', 'agy', '--model', 'gemini-x-high'];
-  {
-    const a = agent(['start', '--attach', '--role', 'engine-porter', '--agent', 'porter-agy1', '--task', 'T-14', ...gem]);
-    const run = runs('agy', 'porter-agy1').find((x) => x.argv.includes('--print-timeout'));
-    const i = run ? run.argv.indexOf('--settings') : -1;
-    const file = i >= 0 ? fwdp(path.resolve(path.join(S, '.lanes', 'porter-agy1'), run.argv[i + 1])) : '';
-    const allow = run?.settings?.permissions?.allow || [];
-    const r = rec('porter-agy1');
-    const reach = (r?.reach || []).map(fwdp);
-    const eng = engineDir('T-14');
-    const extra = allow.filter((x) => !['command(node)', 'write_file'].includes(x));
-    // Every added rule names one of the session's folders (2.98: its lane copy too, for write rules), and none is wider
-    // (the whole .lanes, the studio, the disk).
-    const laneCopy = r?.copy?.dir ? fwdp(path.join(S, r.copy.dir)) : null;
-    const scoped = extra.length > 0 && extra.every((x) => [...reach, ...(laneCopy ? [laneCopy] : [])].some((d) => x.includes(d) || x.includes(d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))));
-    const wide = extra.filter((x) => /\((?:read_file|command)?\)$/.test(x) || x.includes(`${fwdp(path.join(S, '.lanes'))})`) || x.includes(`(${fwdp(S)})`) || /^command\(git\)$|push|reset|checkout/.test(x));
-    const tpl = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(path.join(S, 'harness', 'agy-allow.mjs')).href)}).then((m) => console.log(JSON.stringify({ custom: m.agyReachRules({ dirs: ['/s/studio', '/s/.lanes/engine/T-1'], engineDir: '/s/.lanes/engine/T-1', env: { STUDIO_AGY_REACH_RULES: '["read({dir})","run({engine} {verb})","everything"]' } }), off: m.agyReachRules({ dirs: ['/s/studio'], env: { STUDIO_AGY_REACH_RULES: 'off' } }), bad: m.agyReachRules({ dirs: ['/s/studio'], env: { STUDIO_AGY_REACH_RULES: 'not json' } }) })))`], { windowsHide: true, encoding: 'utf8', timeout: 60000 });
-    let t = null; try { t = JSON.parse(String(tpl.stdout).trim().split('\n').pop()); } catch { t = null; }
-  }
-
-  // ================= agy: a plain builder's launch is unchanged =================
-  {
-    const a = agent(['start', '--attach', '--role', 'builder', '--agent', 'builder-agy2', ...gem]);
-    const run = runs('agy', 'builder-agy2').find((x) => x.argv.includes('--print-timeout'));
-    const i = run ? run.argv.indexOf('--settings') : -1;
-    const cmd = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(path.join(S, 'harness', 'agent.mjs')).href)}).then((m) => console.log(JSON.stringify(m.toolCommand('agy', { model: 'gemini-x-high', prompt: 'P', addDirs: ['/x/studio'] }).argv)))`], { windowsHide: true, cwd: S, encoding: 'utf8', env: childEnv(), timeout: 60000 });
-    let argv = null; try { argv = JSON.parse(String(cmd.stdout).trim().split('\n').pop()); } catch { argv = null; }
-  }
-
-  // ================= agy: the "auto-denied" ending is a reason =================
-  {
-    fs.writeFileSync(path.join(recDir, 'porter-agy3.say'), 'no output produced — one or more tools required the "read_file", "command" permissions that headless mode cannot prompt for, so they were auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. read_file(<target>), command(<target>))');
-    const a = agent(['start', '--attach', '--role', 'engine-porter', '--agent', 'porter-agy3', '--task', 'T-15', ...gem]);
-    const r = rec('porter-agy3');
-    const j = jobs('porter-agy3').pop();
-    const end = events().filter((e) => e.type === 'agent.session.end' && e.agent === 'porter-agy3').pop();
-    const eng = engineDir('T-15');
   }
 
   // ================= no key anywhere =================

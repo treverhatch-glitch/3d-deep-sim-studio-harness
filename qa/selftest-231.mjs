@@ -1,7 +1,7 @@
 /**
  * qa/selftest-231.mjs — the 2.31.0 checks, run by qa/selftest.mjs on a copy of the repo.
  * Task budgets (sessions, claimed minutes, tokens across every session on a task), gate slots (Gap 3),
- * verify scoped to a lane's changes (web and Demo lanes check in parallel), done-check accepting a scoped
+ * verify scoped to a lane's changes (web and engine lanes check in parallel), done-check accepting a scoped
  * verify only when it covers the task, and landings no longer blocked by engine cache files.
  */
 import fs from 'node:fs';
@@ -111,7 +111,7 @@ console.log(JSON.stringify({ v: withGateSlot(${JSON.stringify(root)}, 'x', () =>
     const probeGate = "import fs from 'node:fs'; fs.appendFileSync(process.env.ZZ_GATE_LOG, JSON.stringify({ changed: process.env.STUDIO_GATE_CHANGED || null, paths: process.env.STUDIO_GATE_PATHS || null }) + '\\n');\n";
     fs.writeFileSync(path.join(repo, 'probe-gate.mjs'), probeGate);
     fs.writeFileSync(path.join(repo, 'studio', 'gates.json'), JSON.stringify({ gates: [{ id: 'probe', command: 'node probe-gate.mjs', required: true, lite: true }] }));
-    for (const [rel, t] of [['web/g/a.js', 'a\n'], ['demo/g/w.gd', 'extends Node\n'], ['demo/g/.demo/uid_cache.bin', 'cache 1\n'], ['.gitignore', '.lanes/\n.studio/\nnode_modules\n']]) { fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); fs.writeFileSync(path.join(repo, rel), t); }
+    for (const [rel, t] of [['web/g/a.js', 'a\n'], ['demo/g/w.gd', 'extends Node\n'], ['demo/g/art.png.import', 'cache 1\n'], ['.gitignore', '.lanes/\n.studio/\nnode_modules\n']]) { fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); fs.writeFileSync(path.join(repo, rel), t); }
     const gateLog = path.join(tmpRoot, `p231-gatelog-${process.pid}.txt`);
     fs.writeFileSync(gateLog, '');
     sh(repo, 'git init -q -b main && git add -A && git commit -qm init');
@@ -126,7 +126,7 @@ console.log(JSON.stringify({ v: withGateSlot(${JSON.stringify(root)}, 'x', () =>
     const recFile = path.join(lane, '.studio', 'gates', 'builder-g1-full.json');
     const rec = fs.existsSync(recFile) ? JSON.parse(fs.readFileSync(recFile, 'utf8')) : {};
     const ch = (seen[0]?.changed || '').split(',');
-    report('2.31.0: npm run verify in a lane copy scopes the game checks to the lane\'s changes (committed and not) and passes them as engine paths too, so a Demo lane runs the Demo gate and skips web checks', v.status === 0 && /scoped to the 2 file\(s\)/.test(out(v)) && ch.includes('demo/g/w.gd') && ch.includes('demo/g/hud.gd') && !ch.some((f) => f.startsWith('web/')) && seen[0]?.paths === seen[0]?.changed && rec.scoped === true && rec.changed?.length === 2, `${out(v).slice(-1500)}\n${JSON.stringify({ seen, rec })}`);
+    report('2.31.0: npm run verify in a lane copy scopes the game checks to the lane\'s changes (committed and not) and passes them as engine paths too, so a engine lane runs the engine gate and skips web checks', v.status === 0 && /scoped to the 2 file\(s\)/.test(out(v)) && ch.includes('demo/g/w.gd') && ch.includes('demo/g/hud.gd') && !ch.some((f) => f.startsWith('web/')) && seen[0]?.paths === seen[0]?.changed && rec.scoped === true && rec.changed?.length === 2, `${out(v).slice(-1500)}\n${JSON.stringify({ seen, rec })}`);
     const all = run(lane, 'node scripts/run-gates.mjs --all', genv);
     const seen2 = fs.readFileSync(gateLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
     fs.writeFileSync(path.join(repo, 'studio', 'gates.json'), JSON.stringify({ gates: [{ id: 'probe', command: 'node probe-gate.mjs', required: true }] }));
@@ -146,9 +146,9 @@ const missed = gatesAfter(Date.now() - 60000, ['demo/g/w.gd', 'web/g/a.js']);
 console.log(JSON.stringify({ covered, missed }));`, { STUDIO_LOCK_OWNER: '' });
     report('2.31.0: done-check accepts a scoped verify that covers the task\'s files and refuses one that missed a file', gc.covered === null && /missed web\/g\/a\.js/.test(gc.missed || ''), JSON.stringify(gc));
 
-    // Landing: a tracked Demo cache file rewritten by the gate no longer blocks deliver; it is stashed, not lost.
+    // Landing: a tracked cache file rewritten by the gate no longer blocks deliver; it is stashed, not lost.
     fs.rmSync(path.join(lane, 'demo', 'g', 'hud.gd'));
-    fs.writeFileSync(path.join(lane, 'demo', 'g', '.demo', 'uid_cache.bin'), 'cache 2 (rewritten by a headless run)\n');
+    fs.writeFileSync(path.join(lane, 'demo', 'g', 'art.png.import'), 'cache 2 (rewritten by a headless run)\n');
     fs.writeFileSync(path.join(repo, 'web', 'g', 'a.js'), 'a2\n');
     sh(repo, 'git commit -qam "web landing meanwhile"');
     const dl = probe(`import { deliver } from ${u('harness/worktree.mjs', lane)}; console.log(JSON.stringify(deliver('T-1', { runChecks: false })));`, { ...genv, STUDIO_LOCK_OWNER: 'builder-g1' }, lane);
@@ -156,9 +156,9 @@ console.log(JSON.stringify({ covered, missed }));`, { STUDIO_LOCK_OWNER: '' });
     const stash = sh(lane, 'git stash list').stdout || '';
     report('2.31.0: an engine cache file the gates rewrote doesn\'t block a landing; it is set aside in a named stash and the lane lands', dl.ok === true && /# docks/.test(mainW) && /engine cache set aside/.test(stash), JSON.stringify({ dl, stash }));
 
-    // The refusal message no longer eats the first letter of the first path ("odot/...").
+    // The refusal message no longer eats the first letter of the first path ("emo/...").
     fs.writeFileSync(path.join(lane, 'demo', 'g', 'w.gd'), 'extends Node\n# docks\n# uncommitted\n');
     const dl2 = probe(`import { deliver } from ${u('harness/worktree.mjs', lane)}; console.log(JSON.stringify(deliver('T-2', { runChecks: false })));`, { ...genv, STUDIO_LOCK_OWNER: 'builder-g1' }, lane);
-    report('2.31.0: "commit your work first" names the full path (no "odot/...")', dl2.ok === false && /\(demo\/g\/w\.gd\)/.test(dl2.message || ''), JSON.stringify(dl2));
+    report('2.31.0: "commit your work first" names the full path (the first letter stays)', dl2.ok === false && /\(demo\/g\/w\.gd\)/.test(dl2.message || ''), JSON.stringify(dl2));
   }
 }

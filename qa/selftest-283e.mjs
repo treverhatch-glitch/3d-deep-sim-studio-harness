@@ -5,7 +5,6 @@
  *            engine-porter): a Director task keeps its own role model (B-126)
  *   refresh  a refresh hand-off, a person's stop and a usage-limit stop are not a failure of the route or model
  *   slots    a Producer, Director or Line Producer session doesn't take a builder slot under the cap
- *   vertex   an engine-track task is never started on the vertex (aider) tool unless STUDIO_VERTEX_ENGINE=on
  *   boost    `mode boost on --builders-only` raises the caps and leaves the Director's and Producer's cadence alone
  */
 import fs from 'node:fs';
@@ -81,17 +80,16 @@ console.log(JSON.stringify({ roles: readModels().routeRoles }));`);
     const all = {};
     for (const k of ['refresh', 'person', 'limit', 'real']) all[k] = evs(k);
     const p = probe(`import { escalationFor } from ${u('harness/model-tiers.mjs')};
-import { vertexFailures } from ${u('harness/vertex.mjs')};
 import { buildOutcomes, readModels } from ${u('harness/model-pools.mjs')};
 const all = ${JSON.stringify(all)};
 const cfg = readModels();
 const r = {};
-for (const [k, e] of Object.entries(all)) r[k] = { esc: escalationFor('T-1', { events: e, env: {} })?.failed || 0, vx: vertexFailures('T-1', e), out: buildOutcomes(e, { cfg }).filter((o) => o.agent === 'builder-a1').map((o) => o.result)[0] };
+for (const [k, e] of Object.entries(all)) r[k] = { esc: escalationFor('T-1', { events: e, env: {} })?.failed || 0, out: buildOutcomes(e, { cfg }).filter((o) => o.agent === 'builder-a1').map((o) => o.result)[0] };
 console.log(JSON.stringify(r));`);
-    await guard('2.83 a refresh hand-off is not counted as a failure of the model or route (tier escalation, Vertex hand-backs, pool outcomes); a real hand-back still is (fails before this fix: the refresh counted as a red round and dropped the route)', () => [
-      p.refresh?.esc === 0 && p.refresh.vx === 0 && p.refresh.out === 'other' && p.real?.esc === 1 && p.real.vx === 1 && p.real.out === 'handed', JSON.stringify(p)]);
+    await guard('2.83 a refresh hand-off is not counted as a failure of the model or route (tier escalation, pool outcomes); a real hand-back still is (fails before this fix: the refresh counted as a red round and dropped the route)', () => [
+      p.refresh?.esc === 0 && p.refresh.out === 'other' && p.real?.esc === 1 && p.real.out === 'handed', JSON.stringify(p)]);
     await guard('2.83 a person\'s stop and a usage-limit stop are not a failure of the route either', () => [
-      p.person?.esc === 0 && p.person.vx === 0 && p.person.out === 'other' && p.limit?.esc === 0 && p.limit.vx === 0 && p.limit.out === 'other', JSON.stringify(p)]);
+      p.person?.esc === 0 && p.person.out === 'other' && p.limit?.esc === 0 && p.limit.out === 'other', JSON.stringify(p)]);
   }
 
   // ================= 3. a planning session doesn't take a builder slot =================
@@ -102,19 +100,6 @@ const withPlan = [...builders, { role: 'producer', running: true }, { role: 'dir
 console.log(JSON.stringify({ none: builderRoom(4, []), b: builderRoom(4, builders), withPlan: builderRoom(4, withPlan), porter: builderRoom(4, [{ role: 'engine-porter', running: true }]), reviewer: builderRoom(4, [{ role: 'reviewer', running: true }]), plan: ['producer', 'director', 'line-producer', 'builder', 'reviewer'].map(isPlanningRole) }));`);
     await guard('2.83 running Producer, Director and Line Producer sessions leave the free builder slots as they were (fails before this fix: each took one of the cap); builders, engine-porters and reviewers still count', () => [
       p.none === 4 && p.b === 2 && p.withPlan === 2 && p.porter === 3 && p.reviewer === 3 && p.plan?.join() === 'true,true,true,false,false', JSON.stringify(p)]);
-  }
-
-  // ================= 4. an engine-track task never goes to the vertex (aider) tool =================
-  {
-    const ev = [
-      { ts: new Date().toISOString(), type: 'task.added', task: 'T-ENG', agent: 'p', meta: { size: 3, track: 'engine:alpha' } },
-      { ts: new Date().toISOString(), type: 'task.added', task: 'T-WEB', agent: 'p', meta: { size: 3 } },
-    ];
-    const p = probe(`import { vertexPick } from ${u('harness/vertex.mjs')};
-const events = ${JSON.stringify(ev)};
-const ready = { ok: true };
-const pick = (taskId, env = {}) => vertexPick({ role: 'builder', taskId, live: [], cap: 4, high: true, events, ready, env: { STUDIO_VERTEX_SHARE: '1', ...env } });
-console.log(JSON.stringify({ eng: pick('T-ENG'), web: pick('T-WEB'), on: pick('T-ENG', { STUDIO_VERTEX_ENGINE: 'on' }) }));`);
   }
 
   // ================= 5. boost on --builders-only =================

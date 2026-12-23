@@ -108,22 +108,19 @@ alert or an owner order wakes as before):
   --task`), it asks what `task start` would ask (holds, parks, trains, the budget, the round cap). A refusal starts no
   session: it says why in `task start`'s own words and emits `agent.start.refused` (the task and the reason).
 
-## Model pools: quota-aware routing that prefers Gemini (2.77.0)
+## Model pools: quota-aware routing (2.77.0)
 
-The owner: "i'd love to lean on gemini for more tasks and use its usage more than claudes... argon is a solid model,
-gemini flash has a bigger usage pool available but less capable". With model pools on (`harness/model-pools.mjs`), the
-Models step above routes each task to a **pool**, and the route names its tool too, so the supervisor starts agy for a
-Gemini pool and claude for a Claude pool:
+With model pools on (`harness/model-pools.mjs`), the
+Models step above routes each task to a **pool**, and the route names its tool too:
 
 | Task | First choice, then the fallbacks |
 |---|---|
-| small or mechanical (size 1-2, or a chore/docs/test task) | Gemini Flash (the big pool), Argon, Sonnet, Opus |
-| normal (size 3, or no size) | Gemini Argon, Sonnet, Opus |
-| hard (size 4-5) and chain-breakers | Claude Opus, Sonnet, Argon |
-| after a Gemini failure (a hand-back for its own reasons) | Claude Sonnet, Opus (Opus first for hard work, a second red round, or a Claude failure) |
+| small or mechanical (size 1-2, or a chore/docs/test task) and normal (size 3, or no size) | Claude Sonnet, Opus |
+| hard (size 4-5) and chain-breakers | Claude Opus, Sonnet |
+| after a red round | Claude Opus, Sonnet |
 
 A pool is passed over when it is **near its limit** (`nearPct`, 85 %, of its sessions or tokens in the last 5 hours or
-24 hours, or of agy's own quota when it can be read), **marked out** (a usage-limit line: `npm run budget`), or
+24 hours), **marked out** (a usage-limit line: `npm run budget`), or
 **dropped for that size class** (it landed under `success.floor`, 34 %, of its last `success.last`, 6, decided sessions
 there, with at least `success.minSamples`, 3). A task that keeps handing back a protected step never goes to a pool that
 handed one back in the last `protectedHours` (24). A task that already started keeps its model until it lands or fails;
@@ -131,21 +128,14 @@ a rescue keeps the rescue model. With every pool on the list passed over, the le
 
 - **Data:** `studio/models.json` (optional; `npm run models -- init` writes the defaults to edit): `pools.<name>` `{ tool,
   model, match, sessions5h, sessionsDay, tokens5h, tokensDay, off }`, `routes`, `escalate`, `nearPct`, `success`,
-  `protectedHours`, `routeRoles` (2.84: a pool may also set `stallMin`, the minutes a planning session on that pool's model may go without a write before the stall watchdog ends it; unset, a top-tier model gets 20 and any other 8, and `STUDIO_STALL_PLAN_MIN` overrides both) (2.83: the roles a pool route applies to, default `["builder", "engine-porter"]`; the Director, Producer, Line Producer and reviewers keep their own role model). **The default limits are guesses** (no provider publishes agy's pools): set your own.
-- **Use** is counted from the studio's own events (sessions started per pool; tokens from session ends, agy's often
-  estimated: harness/agent.mjs `agyUsage` records "not reported" and an estimate from text length when agy prints no usage).
-- **agy's own quota:** no `agy usage` or `agy quota` command shows in the crew's evidence (only `agy models`), so it is
-  read only when `STUDIO_AGY_QUOTA_CMD` names one (for example `agy usage --json`): JSON with per-model
-  used/limit/remaining/percent, or text lines like `gemini-… 37%` or `… 120/500`, cached `STUDIO_AGY_QUOTA_SEC` (600)
-  seconds in `.studio/routing/agy-quota.json`.
+  `protectedHours`, `routeRoles` (2.84: a pool may also set `stallMin`, the minutes a planning session on that pool's model may go without a write before the stall watchdog ends it; unset, a top-tier model gets 20 and any other 8, and `STUDIO_STALL_PLAN_MIN` overrides both) (2.83: the roles a pool route applies to, default `["builder", "engine-porter"]`; the Director, Producer, Line Producer and reviewers keep their own role model). **The default limits are guesses** (no provider publishes them): set your own.
+- **Use** is counted from the studio's own events: sessions started per pool, and tokens from session ends.
 - **Outcomes:** `.studio/routing/outcomes.json`, rebuilt from the events each pass: per session, its task, model, pool,
   size class and result (landed, handed back, open, or not counted: a usage limit, a person's stop, a refresh), and
   whether the hand-back was a protected step.
-- **On:** `STUDIO_MODEL_ROUTING=on`, or by itself (`auto`, the default) when `studio/models.json` exists or agy is
-  enrolled (`.studio/agy-settings.json`, `npm run agent -- allow agy`). `STUDIO_MODEL_ROUTING=off`: the tiers above.
-- `npm run models -- status [--json]`: the pools (use against the limits, near or out), agy's quota source, the success
-  rates per pool and size, and what routing would pick now for small, normal and hard tasks (and after a Gemini
-  failure), with why.
+- **On:** `STUDIO_MODEL_ROUTING=on`, or by itself (`auto`, the default) when `studio/models.json` exists. `STUDIO_MODEL_ROUTING=off`: the tiers above.
+- `npm run models -- status [--json]`: the pools (use against the limits, near or out), the success
+  rates per pool and size, and what routing would pick now for small, normal and hard tasks, with why.
 
 ### Protected steps go to an approver
 

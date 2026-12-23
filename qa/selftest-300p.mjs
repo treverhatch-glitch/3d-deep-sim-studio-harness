@@ -171,7 +171,7 @@ console.log(JSON.stringify({ weak: nw.weakRoads(evs), did, sent: sent.length, ma
       fs.writeFileSync(path.join(S, '.env'), 'VERTEX_API_KEY=k-test\nVERTEX_PROJECT_ID=p-test\n');
       fs.mkdirSync(path.join(S, '.studio', 'engine'), { recursive: true });
       fs.writeFileSync(path.join(S, '.studio', 'engine', 'tasks.json'), JSON.stringify({ 'T-001': { track: 'engine:unity', engine: 'unity' } }));
-      const r = probe(S, { ...env, STUDIO_AIDER_CMD: process.execPath }, `const nw = await import(${u(S, 'harness/no-work-road.mjs')});
+      const r = probe(S, { ...env, }, `const nw = await import(${u(S, 'harness/no-work-road.mjs')});
 const road = { tool: 'claude', model: 'm-one' };
 console.log(JSON.stringify({ engine: nw.freeRoads(road, { task: 'T-001' }), web: nw.freeRoads(road, { task: 'T-002' }), none: nw.freeRoads(road) }));`);
       await guard('3.00 (p10) the road offered for the one retry is one the router will take: Vertex is not named for an engine-track task (it is for a web task, and with no task named) (fails before this fix: it was named, the router refused it and the retry was lost)', () => [

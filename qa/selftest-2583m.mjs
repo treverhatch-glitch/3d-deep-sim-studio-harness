@@ -1,22 +1,16 @@
 /**
- * qa/selftest-2583m.mjs — launcher fixes: lane copies, studio dirs, agy settings, the nim tool, kickoff command rules.
+ * qa/selftest-2583m.mjs — launcher fixes: lane copies, studio dirs, kickoff command rules.
  * M1:  a lane-copy session may use the main checkout's real studio/ and .studio/ (Claude Code: --add-dir per path).
  * M2:  a code-writing role with no lane gets its own copy (.lanes/<agent>); a producer and STUDIO_LANELESS=shared
  *   stay in main.
- * M3:  `npm run agent -- allow agy` writes .studio/agy-settings.json by default; --scope user writes the user file;
- *   toolCommand('agy') passes --settings only when it exists.
- * M4:  a `nim` tool (aider on NVIDIA NIM): OPENAI_API_KEY set from NVIDIA_API_KEY for the child only (never in argv,
- *   log, record or events); refused without a key or aider.
  * M5:  the kickoff note says one command per Bash call, read files with the file tools.
- * Fake `claude`/`aider` programs first on PATH (not run on Windows); no real tool, key or network.
+ * A fake `claude` first on PATH (not run on Windows); no real tool or network.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileUrlIn as u, out, real } from './kit.mjs';
 
-// A made-up value: the checks look for it where it must not be.
-const FAKE_KEY = 'fake-nim-key-for-selftest-2583m';
-const QUIET = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_HEARTBEAT_SEC: '1', STUDIO_ROLE: '', STUDIO_MAIN_ROOT: '', STUDIO_BUILDER_CMD: '', STUDIO_PRODUCER_CMD: '', STUDIO_AGENT_CMD: '', STUDIO_REHEARSAL: '', STUDIO_NIM_CHECK: 'off' };
+const QUIET = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_HEARTBEAT_SEC: '1', STUDIO_ROLE: '', STUDIO_MAIN_ROOT: '', STUDIO_BUILDER_CMD: '', STUDIO_PRODUCER_CMD: '', STUDIO_AGENT_CMD: '', STUDIO_REHEARSAL: '', };
 
 export async function selftest2583M({ dir, run, report, tmpRoot }) {
   let n = 0;
@@ -27,7 +21,7 @@ export async function selftest2583M({ dir, run, report, tmpRoot }) {
     try { return { ...JSON.parse(String(r.stdout).trim().split('\n').pop()), raw: out(r) }; } catch { return { raw: out(r) }; }
   };
 
-  // ---------- fake tools first on PATH: they record their argv, cwd and the key names they were given ----------
+  // ---------- fake tools first on PATH: they record their argv and cwd ----------
   const bin = path.join(tmpRoot, 'bin-2583m');
   const rec = path.join(tmpRoot, 'rec-2583m');
   fs.mkdirSync(bin, { recursive: true });
@@ -38,11 +32,9 @@ const tool = process.env.FAKE_TOOL_NAME || path.basename(process.argv[1]).replac
 const e = process.env;
 fs.writeFileSync(path.join(${JSON.stringify(rec)}, tool + '-' + (e.STUDIO_LOCK_OWNER || 'x') + '.json'), JSON.stringify({
   argv: process.argv.slice(2), cwd: process.cwd(),
-  keyMatches: e.OPENAI_API_KEY === ${JSON.stringify(FAKE_KEY)},
-  keyNames: Object.keys(e).filter((k) => /^(OPENAI_|NVIDIA_)/.test(k)).sort(),
 }));
 `);
-  for (const tool of ['claude', 'aider']) {
+  for (const tool of ['claude']) {
     if (process.platform === 'win32') fs.writeFileSync(path.join(bin, `${tool}.cmd`), `@echo off\r\nset FAKE_TOOL_NAME=${tool}\r\n"${process.execPath}" "${fakeJs}" %*\r\n`);
     else {
       fs.writeFileSync(path.join(bin, tool), `#!${process.execPath}\nprocess.env.FAKE_TOOL_NAME = ${JSON.stringify(tool)};\nrequire(${JSON.stringify(fakeJs)});\n`);
@@ -98,63 +90,6 @@ fs.writeFileSync(path.join(${JSON.stringify(rec)}, tool + '-' + (e.STUDIO_LOCK_O
       b.status === 0 && inCopy(rb, 'm2-builder') && addDirsOf(rb?.argv).length === 2 && !fs.existsSync(path.join(repo, '.lanes', 'm2-builder'))
         && p.status === 0 && rp && real(rp.cwd) === real(repo) && sh.status === 0 && rs && real(rs.cwd) === real(repo) && cu.status === 0 && inCopy(rc, 'm2-custom') && !fs.existsSync(path.join(repo, '.lanes', 'm2-custom')) && !stray.length,
       `builder: ${JSON.stringify(rb)}\n${out(b).slice(-500)}\nproducer: ${JSON.stringify(rp)}\nshared: ${JSON.stringify(rs)}\ncustom: ${JSON.stringify(rc)} ${out(cu).slice(-300)}\nstray: ${stray.join(', ')}`);
-  }
-
-  // ---------- M3: allow agy writes the studio file by default; --settings only when it exists; --scope user still works ----------
-  {
-    const studioFile = path.join(dir, '.studio', 'agy-settings.json');
-    fs.rmSync(studioFile, { force: true });
-    const agyArgv = () => probe(dir, `import { toolCommand } from ${u(dir, 'harness/agent.mjs')};
-const c = toolCommand('agy', { model: 'm', prompt: 'P R' });
-console.log(JSON.stringify({ argv: c.argv, stdin: c.stdin }));`);
-    const before = agyArgv();
-    const homeA = path.join(tmpRoot, 'home-2583m-a');
-    fs.mkdirSync(homeA, { recursive: true });
-    let st = {};
-    try { st = JSON.parse(fs.readFileSync(studioFile, 'utf8')); } catch {}
-    const after = agyArgv();
-    const i = (after.argv || []).indexOf('--settings');
-    const homeB = path.join(tmpRoot, 'home-2583m-b');
-    fs.mkdirSync(homeB, { recursive: true });
-    const studioBytes = fs.existsSync(studioFile) ? fs.readFileSync(studioFile, 'utf8') : null;
-    let uf = {};
-    try { uf = JSON.parse(fs.readFileSync(path.join(homeB, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')); } catch {}
-    const rules = st.permissions?.allow || [];
-    fs.rmSync(studioFile, { force: true });
-  }
-
-  // ---------- M4: the nim tool ----------
-  {
-    const t = probe(dir, `import { toolCommand } from ${u(dir, 'harness/agent.mjs')};
-import { agentEnv } from ${u(dir, 'harness/agent-env.mjs')};
-const env = { PATH: '/bin', NVIDIA_API_KEY: ${JSON.stringify(`${FAKE_KEY},second`)}, OPENAI_API_KEY: 'sk-owner-openai', OPENAI_BASE_URL: 'https://example.invalid', STUDIO_X: '1' };
-const e = agentEnv({ tool: 'nim', role: 'builder', model: 'qwen/x', env });
-const full = agentEnv({ tool: 'nim', role: 'builder', model: 'qwen/x', env: { ...env, STUDIO_AGENT_ENV: 'full' } });
-const none = agentEnv({ tool: 'nim', role: 'builder', model: 'qwen/x', env: { PATH: '/bin', OPENAI_API_KEY: 'sk-owner-openai' } });
-console.log(JSON.stringify({
-  argv: toolCommand('nim', { model: 'meta/llama-x', file: '/k/kick.md' })?.argv,
-  envModel: toolCommand('nim', { model: null, file: '/k/kick.md' })?.argv?.[2],
-  keyOk: e.OPENAI_API_KEY === ${JSON.stringify(FAKE_KEY)} && full.OPENAI_API_KEY === ${JSON.stringify(FAKE_KEY)},
-  names: Object.keys(e).filter((k) => /^(OPENAI_|NVIDIA_)/.test(k)).sort(),
-  noneNames: Object.keys(none).filter((k) => /^(OPENAI_|NVIDIA_)/.test(k)),
-}));`, { STUDIO_NIM_MODEL: 'nv/model-from-env' });
-
-    // End to end: the launcher with a fake aider; the key reaches the child's environment and nowhere else.
-    const nimTask = (run(dir, 'node harness/task.mjs add "Nim run" --role builder --priority P1', QUIET).stdout.match(/"id": "(T-\d+)"/) || [])[1];
-    const s = run(dir, `node harness/agent.mjs start --attach --role builder --agent nim-1 --task ${nimTask} --tool nim --model meta/llama-x`, { ...QUIET, ...withBin, NVIDIA_API_KEY: FAKE_KEY, STUDIO_WORKTREES: 'off' });
-    const r = recOf('aider', 'nim-1');
-    const places = { argv: JSON.stringify(r?.argv || []), stdout: out(s) };
-    for (const rel of ['.studio/agents/nim-1.log', '.studio/agents/nim-1.json', '.studio/events.jsonl', '.studio/kickoff/nim-1.md']) { try { places[rel] = fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { places[rel] = ''; } }
-    const leaked = Object.entries(places).filter(([, v]) => v.includes(FAKE_KEY)).map(([k]) => k);
-
-    // Refusals: no key (aider present), no aider (key present). Nothing starts; the message says what to do.
-    const noKeyTask = (run(dir, 'node harness/task.mjs add "Nim no key" --role builder --priority P1', QUIET).stdout.match(/"id": "(T-\d+)"/) || [])[1];
-    const k = run(dir, `node harness/agent.mjs start --attach --role builder --agent nim-nokey --task ${noKeyTask} --tool nim --model meta/llama-x`, { ...QUIET, ...withBin, NVIDIA_API_KEY: '', NVIDIA_API_KEY_2: '', STUDIO_WORKTREES: 'off' });
-    const nodeOnly = path.join(tmpRoot, 'bin-2583m-node');
-    fs.mkdirSync(nodeOnly, { recursive: true });
-    try { fs.symlinkSync(process.execPath, path.join(nodeOnly, process.platform === 'win32' ? 'node.exe' : 'node')); } catch {}
-    const noAiderTask = (run(dir, 'node harness/task.mjs add "Nim no aider" --role builder --priority P1', QUIET).stdout.match(/"id": "(T-\d+)"/) || [])[1];
-    const a = run(dir, `node harness/agent.mjs start --attach --role builder --agent nim-noaider --task ${noAiderTask} --tool nim --model meta/llama-x`, { ...QUIET, PATH: `${nodeOnly}${path.delimiter}${process.env.PATH || ''}`, NVIDIA_API_KEY: FAKE_KEY, STUDIO_WORKTREES: 'off' });
   }
 
   // ---------- M5: the kickoff note ----------

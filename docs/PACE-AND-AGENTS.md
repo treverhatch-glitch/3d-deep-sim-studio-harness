@@ -74,7 +74,7 @@ The launcher:
 - passes the kickoff on stdin or as one argument, with no shell in between, so the same command works on Windows,
   macOS and Linux (see "How agents are launched on Windows" in docs/AGENT-TOOLS.md; agy gets
   `--print-timeout 900s` and a closed stdin; in a frozen clone Codex can run without its sandbox with
-  `STUDIO_CODEX_BYPASS=1`, and agy without its prompts with `STUDIO_AGY_BYPASS=1`);
+  `STUDIO_CODEX_BYPASS=1`);
 - sends a heartbeat every 2 minutes; `npm run agent -- list` shows "stalled" when it stops. A session whose
   process is still alive but whose heartbeat is older than `STUDIO_STALL_RELEASE_MIN` (30 min; 0 turns it off)
   is freed by the watcher: its uncommitted work is saved to `.studio/wip/`, its task goes back to the queue with

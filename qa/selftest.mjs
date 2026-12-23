@@ -4039,8 +4039,8 @@ if (inShard('selftest-277h')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.77.1: the crew's live-run blockers on 2.77.0: the supervisor's first pass waiting on itself (B-102), agy cut short
-// mid-task (B-99), beta approvals of config proposals (B-103), an update's own commits and the hooks gate (B-100), a
+// 2.77.1: the crew's live-run blockers on 2.77.0: the supervisor's first pass waiting on itself (B-102),
+// beta approvals of config proposals (B-103), an update's own commits and the hooks gate (B-100), a
 // session's denials recorded once (PU-44), no chained command suggested (PU-45).
 if (inShard('selftest-2771')) {
   const dir = copyRepo();
@@ -4101,8 +4101,7 @@ if (inShard('selftest-2773d')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.77.3 (c): an agy builder's session stays open across turns, with follow-ups while its task is in progress (C1 / B-99);
-// a reviewer reads and writes one review file: no verify, no studio/reviews folder lock (M4).
+// 2.77.3 (c): a reviewer reads and writes one review file: no verify, no studio/reviews folder lock (M4).
 if (inShard('selftest-2773c')) {
   const dir = copyRepo();
   const { selftest2773C } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2773c.mjs')).href);
@@ -4277,7 +4276,7 @@ if (inShard('selftest-2782g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.78.2 (d): a 429 on one Gemini model no longer marks all of agy; an outside review can be recorded; a hand-back that
+// 2.78.2 (d): an outside review can be recorded; a hand-back that
 // names an owner-only step parks the task for the owner instead of relaunching builders.
 if (inShard('selftest-2782d')) {
   const dir = copyRepo();
@@ -4508,8 +4507,7 @@ if (inShard('selftest-281b4')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.77.0 (helper n): Gemini as a first-class builder: agy runs Gemini only, the pinned task (B-92 launcher side), agy
-// usage and model telemetry, model pools with quota-aware routing that prefers Gemini, protected steps to an approver.
+// 2.77.0 (helper n): the pinned task (B-92 launcher side), protected steps to an approver.
 if (inShard('selftest-277n')) {
   const dir = copyRepo();
   const { selftest277N } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-277n.mjs')).href);
