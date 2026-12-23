@@ -75,7 +75,9 @@ export function batchPathsOf(px, { merged, tip, group }) {
 export function emptyRetryOf(px, { r, opts, redSt, tip, what, group }) {
   const { id, by, repo, target, log, ev } = px;
   const asked = opts.retry?.tests?.length ? (r.stages || []).filter((x) => redSt.includes(x.name)) : [];
-  if (!(r.status === 'pass' && !px.dryRun && asked.length && asked.every((x) => x.status === 'skipped' || x.total === 0))) return r;
+  // unmoved: the gate's own word for a land command that passed and landed nothing, which is what such a retry does.
+  const passed = r.status === 'pass' || r.unmoved;
+  if (!(passed && !px.dryRun && asked.length && asked.every((x) => x.status === 'skipped' || x.total === 0))) return r;
   const now = headOf(repo, target);
   const ran = asked.map((x) => `${x.name} ${x.status === 'skipped' ? 'skipped' : '0 tests'}`).join(', ');
   const why = `the by-name retry ran no test (${ran}): it proves nothing`;
