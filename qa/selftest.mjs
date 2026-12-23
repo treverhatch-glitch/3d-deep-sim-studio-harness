@@ -5350,7 +5350,6 @@ if (inShard('selftest-299c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-
 // 2.99 (d): a studio's own tool command with a spaced program path: quoted Bash and PowerShell rules, roles, the spelling.
 if (inShard('selftest-299d')) {
   const dir = copyRepo();
@@ -6123,14 +6122,6 @@ if (inShard('selftest-360d')) {
   const dir = copyRepo();
   const { selftest360D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-360d.mjs')).href);
   await selftest360D({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 3.80 (b): the dialogue check: one graph from the harness's own files and Yarn Spinner files, the checks with no model.
-if (inShard('selftest-380b')) {
-  const dir = copyRepo();
-  const { selftest380B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-380b.mjs')).href);
-  await selftest380B({ dir, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

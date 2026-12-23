@@ -35,7 +35,6 @@
     "assets": "node harness/assets.mjs",
     "audio": "node harness/audio.mjs",
     "vault": "node harness/vault.mjs",
-    "dialogue": "node harness/dialogue.mjs",
     "rehearse": "node harness/rehearsal.mjs",
     "learn": "node harness/learn.mjs",
     "lessons": "node harness/learning-edge.mjs",

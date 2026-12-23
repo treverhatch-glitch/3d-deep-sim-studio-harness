@@ -1,15 +1,14 @@
 /**
  * harness/done-gates.mjs — every file gate a task's close runs, in one call: the asset pipeline
  * (harness/pipelines/asset/core.mjs, through task.mjs's assetGateAtDone) and the audio pipeline
- * (harness/pipelines/audio/core.mjs), both always, so one refusal tells both; then the dialogue check
- * (harness/dialogue-done.mjs), the walkable gate (harness/world-done.mjs) and last a build task's done report
+ * (harness/pipelines/audio/core.mjs), both always, so one refusal tells both; then the
+ * walkable gate (harness/world-done.mjs) and last a build task's done report
  * (harness/done-report.mjs; reportClosed settles it at the close). null = nothing blocks.
  * A forced done runs both pipelines too (the asset one as a quick check: it files no review task and does no round trip).
  * A red is then waived only with the owner's force approval (approve.mjs forceApproved), and the task's record says
  * "bypassed" with what was waived. Where no owner key is enforced, who forced it and why stand in for the approval.
  */
 import { forceApproved } from './approve.mjs';
-import { dialogueAtDone } from './dialogue-done.mjs';
 import { reportAtDone, settleReport } from './done-report.mjs';
 import { engineTask } from './engine-tracks.mjs';
 import { emitEvent } from './event.mjs';
@@ -75,7 +74,7 @@ export function gatesAtDone(target, { agent = null, checkOnly = false, force = f
   }
   const report = () => (isBuild(target, build?.type) ? reportAtDone(target, { agent, checkOnly, force, reason,
     files: () => changedBy(build.files), engine: engineTask(target.id)?.engine || null }) : null);
-  return force ? report() : red || dialogueAtDone(target) || walkableAtDone(target, { agent }) || report();
+  return force ? report() : red || walkableAtDone(target, { agent }) || report();
 }
 
 /**
