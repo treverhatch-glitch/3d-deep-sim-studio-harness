@@ -147,7 +147,7 @@ of the frequency; `filter` sweeps its cutoff from `from` to `to`. Noise comes fr
 same recipe gives the same bytes every time (no random numbers, no clock). The file goes to
 `assets/audio/<category>/<name>.wav` (`--out` or `"out"` to change it), is normalised (a `_loop` file is
 cross-faded), checked and drawn, and gets a row in the asset ledger as the studio's own work with the recipe's path
-and sha256. `--vault` also keeps it in the vault. Ten starters: click, confirm, error, coin, whoosh, thud, pop,
+and sha256. Ten starters: click, confirm, error, coin, whoosh, thud, pop,
 alarm, pickup, engine_hum_loop.
 
 ### The second look

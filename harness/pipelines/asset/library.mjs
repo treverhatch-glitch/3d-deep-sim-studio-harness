@@ -1,8 +1,7 @@
 /**
  * harness/pipelines/asset/library.mjs — an asset another game of this owner already has, found by its bytes or its tags, so
  * it is taken over by reference (its SHA-256) and not made again. Reads only: another studio's folder is never written.
- *   sources: studio/game.json assetCatalog.libraries (folders of studios with a studio/asset-library.json), and the vault
- *            (harness/vault.mjs), whose assets are taken with its own command
+ *   sources: studio/game.json assetCatalog.libraries (folders of studios with a studio/asset-library.json)
  *   findShared({ root, sha256, id, tags, lane, assetClass })   { hits, unread }: what matches, stamped or verified only
  *   sharedProblems(entry)   an entry that says it is another game's asset holds exactly that asset's bytes
  * A hit is `sound` when every one of its files still has the bytes its library says; only a sound one can be taken.
@@ -12,7 +11,6 @@ import path from 'node:path';
 import { entryProblems } from '../../config-schemas/asset-catalog.mjs';
 import { readJson } from '../../fsafe.mjs';
 import { sha256File } from '../../helpers.mjs';
-import { readVault, vaultConfig } from '../../vault.mjs';
 import { projectDirOf } from '../lane-hardware/lifecycle.mjs';
 
 const LIBRARY = path.join('studio', 'asset-library.json');
@@ -52,22 +50,13 @@ function matches(e, q) {
     && list(q.tags).every((t) => tags.has(String(t).toLowerCase()));
 }
 
-/** What the vault has under the same bytes, or with every tag asked for. */
-function vaultHits(root, q) {
-  if (!q.sha256 && !list(q.tags).length) return [];
-  const asked = { sha256: q.sha256, tags: q.tags };
-  return list(readVault(vaultConfig(root)).assets).filter((v) => matches(v, asked)).map((v) => ({ from: 'the vault', kind: 'vault',
-    assetId: v.id, sha256: v.sha256, tags: list(v.tags), license: v.licence || null, sound: true, why: '',
-    take: `npm run vault -- use ${v.id} --as assets/approved/<pack>/${v.name}` }));
-}
-
 /** { hits: [{ from, kind, assetId, sha256, tags, license, sound, why, take, entry, files }], unread: [why] }. */
 export function findShared({ root, ...q }) {
   const libs = sharedLibraries(root);
   const hits = libs.flatMap((l) => l.entries.filter((e) => matches(e, q)).map((e) => ({ from: l.from, kind: 'library',
     assetId: e.assetId, sha256: e.sha256, tags: e.tags, license: e.provenance.license, ...soundness(l.dir, e), entry: e,
     take: `node harness/asset-catalog.mjs reuse ${e.sha256.slice(0, 12)} --lane <lane>` })));
-  return { hits: [...hits, ...vaultHits(root, q)], unread: libs.map((l) => l.why).filter(Boolean) };
+  return { hits, unread: libs.map((l) => l.why).filter(Boolean) };
 }
 
 /** A reference is to bytes, not to a name: the entry it came from may have moved on, this one still holds what was taken. */

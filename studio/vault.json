@@ -1,5 +1,4 @@
 {
-  "about": "The vault: approved assets kept outside the game for the next game (harness/vault.mjs, docs/ART-DEPARTMENT.md). folder: where it lives (~ is your home folder). hitLine: the search score (0..1) at which npm run asset -- make stops and points at the vault asset.",
-  "folder": "~/hatchcraft-vault",
-  "hitLine": 0.6
+  "about": "Where the art department's pictures are kept, outside the repository (folder; ~ is your home folder), and the settings of the visual target (target) and the paid generators (docs/ART-DEPARTMENT.md, docs/REFINERY.md).",
+  "folder": "~/hatchcraft-vault"
 }

@@ -2,11 +2,11 @@
 /**
  * harness/asset-factory.mjs — the line that makes a 3D asset right (`npm run asset -- spec|make|look`).
  *   spec <name> --size WxHxL [--category c] [--style s]    the starter spec, studio/art/specs/<name>.asset-spec.json
- *   make <name> --from <mesh | script.py> [--tags a,b] [--fit] [--ref a.png,b.png] [--new "<why>"] [--licence l]
+ *   make <name> --from <mesh | script.py> [--tags a,b] [--fit] [--ref a.png,b.png] [--licence l]
  *        [--pack p] [--title t] [--task T-1] [--provider blender-script] --by <agent> [--json]
  *   look <name> [--judge]   previews, the normaliser's report, the newest bundle, the target and the numbers against it
  *                    (harness/asset-look.mjs; --judge: a model's second look). `target`: harness/asset-target.mjs.
- * make: spec -> vault search (a hit over the line stops it unless --new) -> provider (a .py is run headless first) ->
+ * make: spec -> provider (a .py is run headless first) ->
  * the normaliser (tools/blender/sanitize_glb.py, under the heavy lock) -> the ledger row (pending) -> the gate ->
  * the picture checks -> a round in the Asset studio and its review. The first failure prints its fix line and writes
  * a failure bundle. The Blender program and maxRounds are in studio/asset-review.json ("blender", "maxRounds").
@@ -18,7 +18,6 @@ import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagValueOf, positionalOf, quoteArg as q, relPosix } from './helpers.mjs';
-import { findInVault, vaultConfig } from './vault.mjs';
 
 const NORMALISER = 'tools/blender/sanitize_glb.py';
 const SPECS = 'studio/art/specs';
@@ -86,22 +85,11 @@ async function runHeavy(root, label, cmd, env) {
 /** One open round of this asset by another agent (its design waits, or it tried within a day) refuses a second maker. */
 function ownerRefusal(rec, by, designs) {
   const last = rec.rounds[rec.rounds.length - 1];
-  if (!last || last.by === by || last.search?.decision === 'stopped') return null;
+  if (!last || last.by === by) return null;
   const d = last.design ? designs.find((x) => x.id === last.design) : null;
   const open = d ? d.status === 'proposed' : Date.now() - Date.parse(last.at) < OPEN_MS;
   const waits = d ? ` (design ${d.id} waits for the dev)` : '';
   return open ? `${rec.name}'s round is open by ${last.by}${waits}: one asset id has one maker at a time` : null;
-}
-
-/** The vault search before anything is made: { query, hits, line, decision, why }. */
-function searchFirst(root, name, tags, why) {
-  const cfg = vaultConfig(root);
-  const query = [name.replace(/[-_]+/g, ' '), ...tags].join(' ').trim();
-  const hits = findInVault(query, { root });
-  const hit = hits[0] && hits[0].score >= cfg.hitLine ? hits[0] : null;
-  const decision = hit ? (why ? 'new' : 'stopped') : 'none';
-  const short = hits.map((h) => ({ id: h.id, name: h.name, score: h.score }));
-  return { query, hits: short, line: cfg.hitLine, decision, ...(why ? { why } : {}), hit };
 }
 
 /** The pending ledger row for a made file (the manifest is created when missing); approval replaces it. */
@@ -158,15 +146,14 @@ export async function make(o, { root = REPO_ROOT, env = process.env } = {}) {
   const fcfg = factoryConfig(root);
   const decided = readDesigns().filter((d) => d.title === (o.title || name) && d.decidedAt);
   const lastDecision = Math.max(0, ...decided.map((d) => Date.parse(d.decidedAt)));
-  const since = rec.rounds.filter((r) => Date.parse(r.at) > lastDecision && r.search?.decision !== 'stopped').length;
+  const since = rec.rounds.filter((r) => Date.parse(r.at) > lastDecision).length;
   if (since >= fcfg.maxRounds) {
     const why = `${since} rounds of ${name} since the dev last answered (maxRounds ${fcfg.maxRounds})`;
     const fix = 'propose the best round you have, or hand the task back with a note (npm run task -- pause <ID> --note "...")';
     return { ok: false, step: 'rounds', why, fix };
   }
-  const search = searchFirst(root, name, c.tags, o.why);
   const round = { try: rec.rounds.length + 1, at: new Date().toISOString(), by: o.by, from: relPosix(root, c.from), provider: c.provider };
-  Object.assign(round, { search: { ...search, hit: undefined }, steps: [] });
+  round.steps = [];
   rec.rounds.push(round);
   const save = (res) => {
     round.result = res.ok ? 'proposed' : `${res.step}: ${String(res.why).slice(0, 300)}`;
@@ -175,17 +162,11 @@ export async function make(o, { root = REPO_ROOT, env = process.env } = {}) {
     writeJson(recordPath(root, name), rec);
     return res;
   };
-  if (search.decision === 'stopped') {
-    const h = search.hit;
-    const why = `the vault has ${h.id} ${h.name} (score ${h.score}, the line is ${search.line})`;
-    const use = `npm run vault -- use ${h.id} --as assets/approved/${c.pack}/${name}.glb --by ${o.by}`;
-    return save({ ok: false, step: 'vault', why, fix: `${use}; if it does not fit, make again with --new "<why the hit does not fit>"` });
-  }
-  return save(await line(root, env, { ...c, spec, o, fcfg, round, search: round.search }));
+  return save(await line(root, env, { ...c, spec, o, fcfg, round }));
 }
 
-/** The steps after the search: provider, normaliser, ledger row, gate, pictures, round, review. */
-async function line(root, env, { name, from, provider, licence, pack, spec, o, fcfg, round, search }) {
+/** The steps: provider, normaliser, ledger row, gate, pictures, round, review. */
+async function line(root, env, { name, from, provider, licence, pack, spec, o, fcfg, round }) {
   const step = (s, ok, why = '') => round.steps.push({ step: s, ok, ...(why ? { why: String(why).slice(0, 400) } : {}) });
   const { keepRefs, writeBundle } = await import('./asset-bundle.mjs');
   if (o.refs?.length) keepRefs(root, spec.id || name, o.refs);
@@ -220,10 +201,10 @@ async function line(root, env, { name, from, provider, licence, pack, spec, o, f
   try { geo = geometryReport(fs.readFileSync(out), '.glb', { spec }); } catch { /* the gate says why */ }
   await ledgerRow(rel, { by: o.by, licence, source: o.source, provider, geo, generated: o.generated,
     san: readJson(out.replace(/\.glb$/, '.sanitize.json')) });
-  return checkAndPropose(root, env, { name, rel, out, spec, o, step, fail, search });
+  return checkAndPropose(root, env, { name, rel, out, spec, o, step, fail });
 }
 
-async function checkAndPropose(root, env, { name, rel, out, spec, o, step, fail, search }) {
+async function checkAndPropose(root, env, { name, rel, out, spec, o, step, fail }) {
   const { runAssetGate, assetGateText } = await import('./asset-gate.mjs');
   const res = await runAssetGate({ root, files: [rel], roundTrip: false, env, task: o.task || null });
   const pics = res.failures.filter((f) => /^preview/.test(f.check));
@@ -238,7 +219,7 @@ async function checkAndPropose(root, env, { name, rel, out, spec, o, step, fail,
   const thumb = fs.existsSync(front) ? relPosix(root, front) : null;
   const pack = path.dirname(rel).split('/').slice(2).join('/');
   const roundOf = prev ? prev.id : null;
-  const p = propose({ file: rel, title: o.title || name, kind: 'asset', task: o.task || null, pack, thumb, roundOf, by: o.by, search,
+  const p = propose({ file: rel, title: o.title || name, kind: 'asset', task: o.task || null, pack, thumb, roundOf, by: o.by,
     generated: o.generated || null });
   step('propose', p.ok, p.message || '');
   if (!p.ok) return fail('propose', p.message, 'read the message above; the files are made and checked');

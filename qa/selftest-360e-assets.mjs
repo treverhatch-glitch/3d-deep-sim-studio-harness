@@ -20,15 +20,6 @@ export async function assetChecks({ dir, run, report, T }) {
   const node = (args) => run(dir, `node ${args}`, env);
   const text = (r) => `${r.stdout || ''}${r.stderr || ''}`;
 
-  // e14: the vault command is on the help screen and the command sheet.
-  const helpAll = node('harness/help.mjs --all');
-  const helpDefault = node('harness/help.mjs');
-  const lite = /Scope: lite/.test(helpDefault.stdout);
-  const llms = fs.readFileSync(path.join(dir, 'studio', 'llms.txt'), 'utf8');
-  report('3.60 (e14): `npm run vault` is on the help screen (every script, and the grouped list unless the scope is lite) and has a line in studio/llms.txt',
-    /npm(\.cmd)? run vault\s/.test(helpAll.stdout) && (lite || /run vault -- find/.test(helpDefault.stdout)) && /^- `npm run vault -- /m.test(llms),
-    JSON.stringify({ lite, all: /run vault/.test(helpAll.stdout), llms: /npm run vault/.test(llms) }));
-
   // The factory's own settings: a stand-in normaliser for Blender, an empty vault, the asset folder in the game's check settings.
   const game = rj('studio/game.json') || {};
   w('studio/game.json', JSON.stringify({ ...game, assets: { paths: ['assets'] } }, null, 2));

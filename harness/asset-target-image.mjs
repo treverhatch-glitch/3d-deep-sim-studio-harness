@@ -13,7 +13,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decodePng } from './png.mjs';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
-import { vaultConfig } from './vault.mjs';
+import { artFolder } from './asset-target.mjs';
 import { sha256File } from './helpers.mjs';
 
 export const apiOf = (cfg) => (cfg.api === 'predict' || cfg.api === 'generateContent' ? cfg.api
@@ -64,7 +64,7 @@ function kindOf(b) {
   return { ext: '.png', png: true };
 }
 
-const stateFile = (root) => path.join(vaultConfig(root).folder, 'target-state.json');
+const stateFile = (root) => path.join(artFolder(root), 'target-state.json');
 
 /** Whether to send the PNG option for a model: target.png "ask" always, "never" never, unset: until a 400 refused it. */
 export function asksPng(cfg, root) {

@@ -25,7 +25,7 @@ Check `npm run art` for feedback on assets you made: the last words on each roun
    or words for the next round. Past the pace's limit the Producer approves provisionally.
 
 **3D assets: the loop.** (docs/ART-DEPARTMENT.md, "The factory")
-1. `npm run vault -- find "<words>"`: reuse what the vault has (`npm run vault -- use <id> ...`).
+1. `node harness/asset-catalog.mjs find --tags <a,b>`: reuse what the catalog has.
 2. `npm run asset -- spec <name> --size WxHxL`, then fill in budgets and sockets: the spec owns the geometry.
 3. Write a Blender script that builds it; `npm run asset -- make <name> --from <script.py> --by <you>`.
 4. `npm run asset -- look <name>`: open the three previews and read the numbers before the next round.

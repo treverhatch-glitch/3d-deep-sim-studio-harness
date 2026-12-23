@@ -1,10 +1,8 @@
 /**
- * qa/selftest-360b.mjs — 3.60 (b): the 3D asset factory and the vault.
+ * qa/selftest-360b.mjs — 3.60 (b): the 3D asset factory.
  * b1 the pivot, LOD and collider checks fail on GLBs built wrong and pass on one built right (fixtures written here).
  * b2 `asset make` stops at the first failing step with its fix line (a stand-in normaliser, a node script, stands in
- * for Blender: it is never proof that Blender ran). b3 the vault: add refuses an asset the ledger does not show
- * approved; find in two word orders; use writes the ledger row with the vault id; verify fails on a changed byte.
- * b4 make stops on a vault hit and goes on with --new; the search is in the round's record both times.
+ * for Blender: it is never proof that Blender ran).
  * b5 the provider table has one entry; an unknown provider is refused by name.
  * b6 three sabotaged assets: a Z-up mesh with a NaN vertex and a raised pivot; an 80,000-triangle GLB with a 4096
  * texture and no ledger row; a clean cube named as another asset reaches the review, compare sheet attached, and is
@@ -167,56 +165,6 @@ export async function selftest360B({ dir, run, report, tmpRoot }) {
       && before === 0 && good.code === 0 && good.j?.step === 'done' && designOf('crate')?.status === 'proposed'
       && look.status === 0 && /preview-front\.png/.test(out(look)) && /geometry-report\.json/.test(out(look));
     return [ok, JSON.stringify({ noSpec: noSpec.j || noSpec.text.slice(-300), norm: norm.j, gated: gated.j, pics: pics.j, good: good.j || good.text.slice(-600), before, look: out(look).slice(-400) })];
-  });
-
-  // ---------- b3: the vault ----------
-  const vault = (args) => run(dir, `node harness/vault.mjs ${args}`, base);
-  await guard('3.60 (b3): vault add refuses an unapproved asset; find works in two word orders; use writes the ledger row; verify catches a changed byte', async () => {
-    const appr = w('assets/approved/props/wooden-barrel.glb', goodCube('wooden-barrel'));
-    for (const v of ['front', '34', 'top']) w(`assets/approved/props/wooden-barrel.preview-${v}.png`, preview());
-    const loose = w('assets/approved/props/loose-rock.glb', goodCube('loose-rock'));
-    const pend = w('assets/staging/props/pending-lamp.glb', goodCube('pending-lamp'));
-    addRow({ id: 'A-900', file: pend, use: 'game', licence: 'own work', pending: true });
-    const crypto = await import('node:crypto');
-    addRow({ id: 'A-901', file: appr, use: 'game', licence: 'own work (made in this studio)', declaredBy: 'hatch', design: 'D-090', sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, appr))).digest('hex') });
-    const noRow = vault(`add ${loose} --name loose-rock --tags rock --by art-a`);
-    const pending = vault(`add ${pend} --name pending-lamp --tags lamp --by art-a`);
-    const added = vault(`add ${appr} --name wooden-barrel --tags "wood,barrel,prop" --by art-a`);
-    const m = JSON.parse(fs.readFileSync(path.join(vaultDir, 'vault-manifest.json'), 'utf8'));
-    const id = m.assets?.[0]?.id;
-    const f1 = vault('find "wooden barrel" --json');
-    const f2 = vault('find "barrel wood" --json');
-    const top = (r) => { try { return JSON.parse(String(r.stdout).trim().split('\n').pop())[0]?.id; } catch { return null; } };
-    const used = vault(`use ${id} --as assets/approved/game2/barrel.glb --by art-b`);
-    const row = (rj(manifestRel)?.assets || []).find((a) => a.file === 'assets/approved/game2/barrel.glb');
-    const v1 = vault('verify');
-    const vf = path.join(vaultDir, m.assets[0].files[0].file);
-    const b = fs.readFileSync(vf); b[b.length - 1] ^= 0xff; fs.writeFileSync(vf, b);
-    const v2 = vault('verify');
-    b[b.length - 1] ^= 0xff; fs.writeFileSync(vf, b);
-    const ok = noRow.status !== 0 && /approved/i.test(out(noRow)) && pending.status !== 0 && /approved/i.test(out(pending)) && added.status === 0 && id
-      && m.assets[0].previews?.length === 3 && top(f1) === id && top(f2) === id && used.status === 0 && row?.vault === id
-      && fs.existsSync(path.join(dir, 'assets/approved/game2/barrel.preview-front.png')) && v1.status === 0 && v2.status !== 0 && /sha256|changed/i.test(out(v2));
-    return [ok, JSON.stringify({ noRow: out(noRow).slice(-200), pending: out(pending).slice(-200), added: out(added).slice(-300), f1: f1.stdout, f2: f2.stdout, used: out(used).slice(-300), row, v1: out(v1).slice(-200), v2: out(v2).slice(-200) })];
-  });
-
-  // ---------- b4: search before make ----------
-  await guard('3.60 (b4): make stops on a vault hit and prints `use <id>`; with --new it goes on; the search is in the round\'s record both times', async () => {
-    writeSpec('barrel-wood');
-    mode({ glb: fx('b4.glb', goodCube('barrel-wood')) });
-    const log = path.join(T, 'stand-in.log');
-    const ran = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0);
-    const n0 = ran();
-    const hit = make(`barrel-wood --from ${srcMesh} --tags prop --licence "own work" --by art-c`);
-    const n1 = ran();
-    const rec1 = rj('studio/art/factory/barrel-wood.json');
-    const goOn = make(`barrel-wood --from ${srcMesh} --tags prop --licence "own work" --new "needs a broken lid" --by art-c`);
-    const rec2 = rj('studio/art/factory/barrel-wood.json');
-    const r1 = rec1?.rounds?.[0]; const r2 = rec2?.rounds?.[1];
-    const ok = hit.code === 1 && hit.j?.step === 'vault' && /npm run vault -- use V-\d+/.test(hit.text) && n1 === n0
-      && r1?.search?.decision === 'stopped' && r1.search.hits?.length > 0 && goOn.code === 0 && r2?.search?.decision === 'new'
-      && /broken lid/.test(r2.search.why) && designOf('barrel-wood')?.search?.decision === 'new';
-    return [ok, JSON.stringify({ hit: hit.j || hit.text.slice(-300), goOn: goOn.j || goOn.text.slice(-500), rec2, n0, n1 })];
   });
 
   // ---------- b5: the provider seam ----------

@@ -278,10 +278,10 @@ export function reuseAsset(root, what, o = {}, more = {}) {
   if (!dir) return no('there is no engine project to put it in');
   const q = /^[0-9a-f]{8,64}$/.test(String(what)) ? { sha256: what } : { id: String(what || '') };
   const { hits, unread } = findShared({ root, ...q });
-  const hit = hits.find((h) => h.kind === 'library');
-  if (!hit) return no([hits[0] ? `it is in the vault: ${hits[0].take}` : `no shared library has ${what || 'that'}`, ...unread].join('; '));
+  const [hit] = hits;
+  if (!hit) return no([`no shared library has ${what || 'that'}`, ...unread].join('; '));
   if (!hit.sound) return no(`${hit.from}: ${hit.why}`);
-  const same = hits.every((h) => h.kind !== 'library' || h.sha256 === hit.sha256);
+  const same = hits.every((h) => h.sha256 === hit.sha256);
   if (!same) return no(`more than one asset is called ${what}: give its SHA-256`);
   const folder = C.folderOf(hit.entry.canonicalPath);
   if (fs.existsSync(path.join(dir, folder))) return no(`${folder} is there already`);

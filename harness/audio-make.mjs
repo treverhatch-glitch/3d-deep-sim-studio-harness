@@ -5,7 +5,7 @@
  *     vibrato: { rate, depth }, filter: { type: low|high|band, from, to, q? } } ] }
  * Deterministic: noise from a seeded generator, no Math.random, no clock; the same recipe gives the same bytes.
  * Then the normaliser (harness/audio-fix.mjs), the gate, the sheet; the file goes in the asset ledger as the studio's
- * own work with the recipe's path and hash (the recipe is its provenance); --vault also keeps it in the vault.
+ * own work with the recipe's path and hash (the recipe is its provenance).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -122,8 +122,8 @@ async function ledgerRow(root, rel, recipeRel, by) {
   return entry;
 }
 
-/** `audio -- make <recipe>`: render, normalise, write, gate, sheet, ledger (and --vault). { ok, out, gate, sheet, ledger } */
-export async function makeSound(recipeArg, { root = REPO_ROOT, out = null, by = 'audio-maker', vault = false } = {}) {
+/** `audio -- make <recipe>`: render, normalise, write, gate, sheet, ledger. { ok, out, gate, sheet, ledger } */
+export async function makeSound(recipeArg, { root = REPO_ROOT, out = null, by = 'audio-maker' } = {}) {
   const abs = path.resolve(root, String(recipeArg || ''));
   const recipe = readJson(abs);
   if (!recipe) return { ok: false, message: `No recipe at ${recipeArg} (studio/audio/recipes/<name>.sfx.json).` };
@@ -148,11 +148,6 @@ export async function makeSound(recipeArg, { root = REPO_ROOT, out = null, by = 
   const { sheetFor } = await import('./audio-sheet.mjs');
   const sh = sheetFor(root, [rel], { makers: [by] });
   const ledger = await ledgerRow(root, rel, recipeRel, by);
-  let kept = null;
-  if (vault) {
-    const { addToVault } = await import('./vault.mjs');
-    kept = await addToVault({ file: rel, name, tags: ['sound', cat.name], by, root });
-  }
   return { ok: gate.verdict !== 'fail', out: rel, recipe: recipeRel, category: cat.name, steps: fx.steps, gate, sheet: sh.sheet,
-    review: sh.review, ledger: ledger.id, vault: kept ? (kept.ok ? kept.entry.id : kept.message) : null };
+    review: sh.review, ledger: ledger.id };
 }

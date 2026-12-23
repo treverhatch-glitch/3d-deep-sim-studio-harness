@@ -13,12 +13,12 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagValueOf, positionalOf, relPosix, sha256File } from './helpers.mjs';
-import { vaultConfig } from './vault.mjs';
 import { readDesigns } from './art.mjs';
 import { TARGET_PROVIDERS, spendLine } from './asset-target-providers.mjs';
 import { needsPngSentence, settlePicture } from './asset-target-image.mjs';
@@ -31,6 +31,12 @@ const VIEW_WORDS = { front: 'seen straight from the front', side: 'seen straight
 const SHEETS = 'studio/art/targets';
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
+
+/** The folder outside the repo that keeps the pictures: studio/vault.json "folder", ~ expanded. */
+export function artFolder(root = REPO_ROOT) {
+  const own = readJson(path.join(root, 'studio', 'vault.json'))?.folder || '~/hatchcraft-vault';
+  return path.resolve(root, String(own).replace(/^~(?=$|[\\/])/, os.homedir()));
+}
 
 /** studio/vault.json "target" over the defaults. */
 export function targetConfig(root = REPO_ROOT) {
@@ -48,7 +54,7 @@ export function targetConfig(root = REPO_ROOT) {
 }
 
 /** The vault's refs/<id>/ folder (hand-kept pictures; the target in target/ under it). */
-export const refsDirOf = (root, id) => path.join(vaultConfig(root).folder, 'refs', String(id).replace(/[^\w.-]/g, '-'));
+export const refsDirOf = (root, id) => path.join(artFolder(root), 'refs', String(id).replace(/[^\w.-]/g, '-'));
 const ledgerFile = (root, id) => path.join(refsDirOf(root, id), 'target.json');
 
 /** approved true | false | null for one picture, from its design (a stand-in: always false). */
@@ -120,7 +126,7 @@ export function buildPrompt(name, spec, style, view, note = '', brief = null) {
 /** Paid pictures in every target ledger with today's date (UTC). */
 export function paidToday(root, now = Date.now()) {
   const day = new Date(now).toISOString().slice(0, 10);
-  const base = path.join(vaultConfig(root).folder, 'refs');
+  const base = path.join(artFolder(root), 'refs');
   let n = 0;
   let names = [];
   try { names = fs.readdirSync(base); } catch { return 0; }

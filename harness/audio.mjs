@@ -3,7 +3,7 @@
  * harness/audio.mjs — `npm run audio -- check | fix | make | sheet | list` (docs/AUDIO-AND-NARRATIVE.md "The audio gate").
  *   check [<file>…] [--all] [--task T-1 | --base <commit>] [--json]   numbers, then FAIL / WARN; exit 1 on a FAIL
  *   fix <file> [--in-place] [--loop] [--json]          trim, fade, DC, gain to the category's target under its ceiling
- *   make <recipe> [--out <file>] [--by <you>] [--vault] [--json]       a sound from studio/audio/recipes/<name>.sfx.json
+ *   make <recipe> [--out <file>] [--by <you>] [--json]       a sound from studio/audio/recipes/<name>.sfx.json
  *   sheet <file|folder> [--out <png>] [--json]          contact sheet + review request (a person or reviewer answers)
  *   list                                                 the recipes and every tracked sound file with its category
  * The pipeline: maker -> normaliser -> gate (code) -> second look (a person or a model) -> record (the asset ledger).
@@ -55,12 +55,12 @@ if (cmd === 'check') {
 } else if (cmd === 'make') {
   const { makeSound } = await import('./audio-make.mjs');
   const by = flag('by') || process.env.STUDIO_LOCK_OWNER || 'audio-maker';
-  const r = await makeSound(rest[0], { out: flag('out'), by, vault: argv.includes('--vault') });
+  const r = await makeSound(rest[0], { out: flag('out'), by });
   const g = r.gate || {};
   say(r, r.message || [`[audio] made ${r.out} from ${r.recipe} (${r.category}): ${r.steps.join('; ')}`,
     audioGateText({ files: [{ file: r.out, category: r.category, loop: Boolean(g.numbers?.seam), ...g }] }),
     `[audio] sheet ${r.sheet}; review request ${r.review}`,
-    `[audio] ledger ${r.ledger} (own work, recipe ${r.recipe})${r.vault ? `; vault ${r.vault}` : ''}`].join('\n'));
+    `[audio] ledger ${r.ledger} (own work, recipe ${r.recipe})`].join('\n'));
   process.exit(r.ok ? 0 : 1);
 } else if (cmd === 'sheet') {
   if (!rest[0]) { console.error('Usage: npm run audio -- sheet <file|folder> [--out <png>]'); process.exit(2); }
@@ -80,7 +80,7 @@ if (cmd === 'check') {
     `Sound files (${cfg.declared ? 'studio/audio.json' : 'built-in defaults'}${cfg.strict ? ', strict' : ''}):`,
     ...files.map((f) => `  ${f.file}  ${f.category}${f.loop ? ', loop' : ''}`)].join('\n'));
 } else {
-  console.log('Usage: npm run audio -- check [<file>…] [--all] | fix <file> [--in-place] [--loop] | make <recipe> [--vault]\n'
+  console.log('Usage: npm run audio -- check [<file>…] [--all] | fix <file> [--in-place] [--loop] | make <recipe>\n'
     + '       npm run audio -- sheet <file|folder> | list');
   process.exit(cmd === 'help' || cmd === '--help' ? 0 : 2);
 }

@@ -65,7 +65,7 @@ npm run asset -- look crate                       # the three previews, the numb
 
 The spec gives the size in metres with a tolerance, the pivot (bottom centre), +Y up and +Z forward, the triangle
 budget per LOD, the texture size, the material count, named sockets, the collider and a clearance box. `make` runs:
-the vault search, the script (headless), the normaliser (`tools/blender/sanitize_glb.py` under the heavy lock: units,
+the script (headless), the normaliser (`tools/blender/sanitize_glb.py` under the heavy lock: units,
 axes, pivot, merged materials, the `UCX_` hull, LOD1 and LOD2, three previews; it never stretches a mesh, `--fit`
 scales it evenly to its largest side), a pending row in the asset ledger, the asset gate, the picture checks, then a
 round in the Asset studio and its review with a compare sheet (`--ref <png>` adds the target pictures). The first
@@ -133,18 +133,3 @@ route and wants `{ silhouette, palette, proportions, materials }`, each `match` 
 goes into the review file and the failure bundle. It never approves; two or more `off` give the art department a round
 with the sentences (the design itself waits for a person); any other answer is kept as "no answer" and changes nothing.
 
-## The vault
-
-Approved assets are kept outside the game, in the folder `studio/vault.json` names (`~/hatchcraft-vault`), so the
-next game reuses them (harness/vault.mjs):
-
-```bash
-npm run vault -- add assets/approved/props/crate.glb --name crate --tags wood,box --by <you>
-npm run vault -- find "wooden box"                # the best five: id, name, size, triangles, tags
-npm run vault -- use V-004 --as assets/approved/props/crate.glb --by <you>
-npm run vault -- list | verify                    # verify: every file still matches its sha256
-```
-
-`add` takes only an asset the ledger shows approved. `use` copies it with its previews and writes the ledger row with
-the vault id. `make` searches the vault first: a hit over `hitLine` stops it and prints the `use` line, unless you say
-why it does not fit with `--new "<why>"`. The search is kept in the asset's round either way.
