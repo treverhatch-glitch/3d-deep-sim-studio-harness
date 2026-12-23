@@ -1,0 +1,76 @@
+{
+ "note": {
+  "closed": true,
+  "held": false,
+  "onBoard": false,
+  "landed": [
+   "A Assets/Game/design-note.txt cbba98e9b09f",
+   "A Assets/Game/design-note.txt.meta 74697902f298"
+  ]
+ },
+ "hud": {
+  "closed": true,
+  "held": false,
+  "onBoard": false,
+  "landed": [
+   "M Assets/Game/GameDriver.cs e01eb9d582a8"
+  ]
+ },
+ "cheap": {
+  "closed": false,
+  "held": false,
+  "onBoard": true,
+  "landed": []
+ },
+ "nogold": {
+  "closed": false,
+  "held": false,
+  "onBoard": true,
+  "landed": []
+ },
+ "later": {
+  "closed": false,
+  "held": true,
+  "onBoard": true,
+  "landed": []
+ },
+ "pair-a": {
+  "closed": true,
+  "held": false,
+  "onBoard": false,
+  "landed": [
+   "A Assets/Game/harbour.txt d45471316c78",
+   "A Assets/Game/harbour.txt.meta e87e5abad083"
+  ]
+ },
+ "pair-b": {
+  "closed": false,
+  "held": false,
+  "onBoard": true,
+  "landed": [
+   "A Assets/Game/harbour.txt d45471316c78",
+   "A Assets/Game/harbour.txt.meta e87e5abad083"
+  ]
+ },
+ "nometa": {
+  "closed": false,
+  "held": false,
+  "onBoard": true,
+  "landed": []
+ },
+ "stale": {
+  "closed": false,
+  "held": false,
+  "onBoard": true,
+  "landed": []
+ },
+ "rule": {
+  "closed": true,
+  "held": false,
+  "onBoard": false,
+  "landed": [
+   "M Assets/Sim/Sim.cs 74433b004450",
+   "M golden.json 72833064bf94"
+  ]
+ }
+}

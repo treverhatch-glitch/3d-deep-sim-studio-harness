@@ -2,7 +2,7 @@
  * qa/fixtures/land-editor.mjs — a stand-in Unity editor for qa/verify-land.mjs. It answers the validator batch and -runTests
  * as FAKE_EDITOR (JSON) says: { ids: [every validator], validators: { id: [problems] }, silent, compile: "error line",
  * tests: { EditMode: { name: ok }, PlayMode: {} }, empty: platform, skips: { platform: [names Unity reports as skipped] },
- * cut: platform (its results file ends in the middle), move: folder }. FAKE_EDITOR_LOG gets a line a start,
+ * redIf: { test: file }, cut: platform (its results file ends in the middle), move: folder }. FAKE_EDITOR_LOG gets a line a start,
  * with the commit it saw.
  */
 import fs from 'node:fs';
@@ -27,7 +27,9 @@ if (kind === 'validators') {
   process.exit(Object.keys(found).length ? 1 : 0);
 }
 if (say.move && kind === 'EditMode') git(say.move, 'commit', '--allow-empty', '-qm', 'somebody else');
-const cases = Object.entries((say.tests || {})[kind] || { 'Game.Tests.Works': true });
+// redIf: { test: file }: that test is red in a tree that has the file, so a train can find which lane brought it.
+const cases = Object.entries({ ...((say.tests || {})[kind] || { 'Game.Tests.Works': true }),
+  ...Object.fromEntries(Object.entries(say.redIf || {}).map(([name, file]) => [name, !fs.existsSync(path.join(project, file))])) });
 const red = cases.filter(([, good]) => !good).length;
 const row = ([name, good]) => `<test-case fullname="${name}" name="${name}" result="${good ? 'Passed' : 'Failed'}">${good ? '' : '<failure><message>no</message></failure>'}</test-case>`;
 const list = say.empty === kind ? [] : cases;
