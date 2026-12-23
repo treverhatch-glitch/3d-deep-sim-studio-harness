@@ -843,9 +843,9 @@ const OUTPUT_PATHS =
 /** The project's committed tree and whether it is clean: { tree, clean, why } (git's tree id at HEAD; clean: no tracked change or untracked file, the editor's outputs aside). No git: no tree. */
 export function projectTree(dir) {
   const g = (...a) => git(dir, ...a);
-  const top = g('rev-parse', '--show-toplevel');
+  const top = g('rev-parse', '--show-prefix');
   if (top.status !== 0) return { tree: null, clean: false, why: 'the project is not in a git checkout' };
-  const prefix = slash(path.relative(fs.realpathSync(top.stdout.trim()), fs.realpathSync(dir)));
+  const prefix = top.stdout.trim().replace(/\/$/, '');
   const t = g('rev-parse', prefix ? `HEAD:${prefix}` : 'HEAD^{tree}');
   if (t.status !== 0) return { tree: null, clean: false, why: 'the project folder is not committed yet' };
   const st = g('status', '--porcelain', '--untracked-files=normal', '--', '.');
