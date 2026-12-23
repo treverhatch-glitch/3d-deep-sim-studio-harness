@@ -258,12 +258,13 @@ jobs:
   # a playable build of each genre kit on every change to main, as a downloadable artifact.
   # a Windows .exe (the Unity track's default), built on Linux with GameCI. Needs the licence secrets.
   engine-unity-build:
-    if: github.event_name == 'push' && vars.HARNESS_RUNNER != 'self-hosted'
+    # On main every kit, for people to play. A pull request builds one: a build that only main runs breaks on main.
+    if: vars.HARNESS_RUNNER != 'self-hosted'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        kit: [platformer, arena, collector]
+        kit: ${{ fromJSON(github.event_name == 'push' && '["platformer", "arena", "collector"]' || '["platformer"]') }}
     env:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -298,6 +299,8 @@ jobs:
           targetPlatform: StandaloneWindows64
           buildMethod: StudioBuild.Windows
           customParameters: -out Build/Windows
+          versioning: None
+          allowDirtyBuild: true
       - uses: actions/upload-artifact@v4
         if: env.UNITY_LICENSE != ''
         with:
