@@ -1,0 +1,41 @@
+{
+  "title": "Side-scrolling platformer",
+  "genre": "platformer",
+  "dimension": "2d",
+  "about": "run and jump to the door; coins, walkers, spikes and gaps",
+  "game": {
+    "dimension": "2d",
+    "assets": {
+      "sprites": { "filter": "bilinear" }
+    }
+  },
+  "play": { "ticks": 60, "keys": ["d", "space"] },
+  "keys": ["platformer", "platform", "jump", "jumping", "leap", "hop", "bounce", "tower", "rooftop", "run", "runner", "side", "parkour", "climb", "ninja"],
+  "controls": ["run left and right", "jump, higher when held"],
+  "win": "reach the lit door at the end of the level before the time is up",
+  "camera": { "knob": "camera.distance", "at": 5.2 },
+  "colours": { "sky": "skyLow", "skyTop": "skyTop", "mist": "skyLow", "sun": "sun", "skyLight": "skyLow", "sideLight": "near", "groundLight": "earthDark", "hillFar": "far", "hillNear": "near", "ground": "earth", "groundDark": "earthDark", "groundDeep": "earthDark:0.72", "groundTop": "growth", "grassDark": "growthDark", "bush": "leaf", "bushDark": "leaf:0.8", "trunk": "wood", "shelf": "wood:1.25", "hero": "hero", "heroDark": "heroTrim", "foe": "foe", "foeDark": "foeAlt", "reward": "reward", "danger": "danger", "door": "glow", "flag": "reward:0.9", "panel": "panel", "accent": "danger:1.1" },
+  "feels": {
+    "balanced": {},
+    "snappy": { "RunSpeed": 40, "RunUp": 7, "Brake": 9, "JumpSpeed": 82, "RiseGravity": 5, "FallGravity": 7 },
+    "floaty": { "RunSpeed": 30, "RunUp": 3, "Brake": 3, "JumpSpeed": 64, "RiseGravity": 3, "FallGravity": 4, "FallMax": 60 },
+    "heavy": { "RunSpeed": 31, "RunUp": 3, "Brake": 4, "JumpSpeed": 82, "RiseGravity": 5, "FallGravity": 7, "FallMax": 120, "WalkerSpeed": 5 },
+    "frantic": { "RunSpeed": 42, "RunUp": 6, "Brake": 7, "WalkerSpeed": 12, "Danger": 70, "TimeLimit": 90 }
+  },
+  "settings": {
+    "forest": {},
+    "desert": { "GapMax": 3, "Danger": 40, "LevelLength": 140 },
+    "ice": { "Brake": 2, "Danger": 35 },
+    "volcano": { "Danger": 65 },
+    "city": { "GapMax": 4, "LevelLength": 130 },
+    "underwater": { "FallGravity": 5, "FallMax": 70, "Danger": 35 },
+    "space": { "GapMax": 4, "FallGravity": 5, "Danger": 40 },
+    "candy": { "Danger": 30, "LevelLength": 110 }
+  },
+  "easier": {
+    "Lives": { "from": 3, "step": 1, "range": [1, 9] },
+    "TimeLimit": { "from": 150, "step": 30, "range": [20, 600] },
+    "Danger": { "from": 45, "step": -15, "range": [0, 100] },
+    "WalkerSpeed": { "from": 7, "step": -1, "range": [2, 60] }
+  }
+}

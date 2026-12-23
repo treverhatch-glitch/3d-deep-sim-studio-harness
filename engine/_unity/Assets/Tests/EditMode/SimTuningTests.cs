@@ -1,5 +1,8 @@
+// The numbers a slider moves: each has a range its default fits, a file sets what it names, and a tuned number is another game.
 using System;
+using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using Studio.Sim;
 
@@ -15,40 +18,42 @@ namespace Studio.Sim.Tests
             foreach (var k in knobs) Assert.That(SimTuning.Get(new Tuning(), k.Key), Is.InRange(k.Value.Min, k.Value.Max), k.Key.Name);
         }
 
+        /// <summary>The first number of Tuning, whatever this game calls it, and its default.</summary>
+        static (FieldInfo field, KnobAttribute knob, double usual) First()
+        {
+            var k = SimTuning.Knobs().First();
+            return (k.Key, k.Value, SimTuning.Get(new Tuning(), k.Key));
+        }
+
+        static string File(string name, double value) => "{ \"sim." + name + "\": " + value.ToString(CultureInfo.InvariantCulture) + " }";
+
         [Test]
         public void TheFileChangesWhatItNamesAndNothingElse()
         {
-            var t = SimTuning.Read("\uFEFF{\r\n  \"camera.fov\": 40,\r\n  \"sim.SpawnCost\": 250\r\n}\r\n");
-            Assert.AreEqual(250, t.SpawnCost);
-            Assert.AreEqual(new Tuning().BaseIncome, t.BaseIncome);
-            Assert.AreEqual(400, SimTuning.Read("{}").SpawnCost);
-            Assert.AreEqual(400, SimTuning.Read("").SpawnCost);
+            var (field, knob, usual) = First();
+            var t = SimTuning.Read("\uFEFF{\r\n  \"camera.fov\": 40,\r\n  \"sim." + field.Name + "\": " + knob.Min.ToString(CultureInfo.InvariantCulture) + "\r\n}\r\n");
+            Assert.AreEqual(knob.Min, SimTuning.Get(t, field));
+            foreach (var k in SimTuning.Knobs().Skip(1)) Assert.AreEqual(SimTuning.Get(new Tuning(), k.Key), SimTuning.Get(t, k.Key), k.Key.Name);
+            Assert.AreEqual(usual, SimTuning.Get(SimTuning.Read("{}"), field));
+            Assert.AreEqual(usual, SimTuning.Get(SimTuning.Read(""), field));
         }
 
-        [TestCase("{ \"sim.SpwnCost\": 1 }", "no number called SpwnCost")]
-        [TestCase("{ \"sim.SpawnCost\": -5 }", "goes from 0 to 5000")]
-        [TestCase("{ \"sim.SpawnCost\": \"cheap\" }", "not a \"name\": number pair")]
-        [TestCase("[1]", "not one JSON object")]
-        public void AFileThatMeansNothingIsRefusedByName(string json, string says)
+        [Test]
+        public void AFileThatMeansNothingIsRefusedByName()
         {
-            StringAssert.Contains(says, Assert.Throws<FormatException>(() => SimTuning.Read(json)).Message);
+            var (field, knob, _) = First();
+            void Refused(string json, string says) => StringAssert.Contains(says, Assert.Throws<FormatException>(() => SimTuning.Read(json)).Message);
+            Refused(File("NoSuchNumber", 1), "no number called NoSuchNumber");
+            Refused(File(field.Name, knob.Max + 1), $"goes from {knob.Min} to {knob.Max}");
+            Refused("{ \"sim." + field.Name + "\": \"cheap\" }", "not a \"name\": number pair");
+            Refused("[1]", "not one JSON object");
         }
 
         [Test]
         public void ATunedNumberChangesTheGame()
         {
-            Assert.Less(TicksToWin(SimTuning.Read("{ \"sim.SpawnCost\": 200 }")), TicksToWin(new Tuning()));
-        }
-
-        static int TicksToWin(Tuning tuning)
-        {
-            var state = Sim.CreateInitialState(1, tuning);
-            for (int t = 1; t <= 600; t++)
-            {
-                Sim.Advance(state, Sim.ExpandPolicy(state, t));
-                if (Sim.Outcome(state) != "") return t;
-            }
-            return 601;
+            var (field, knob, _) = First();
+            Assert.AreNotEqual(Sim.RunScenario(1).Tick, Sim.RunScenario(1, Sim.ScenarioTicks, SimTuning.Read(File(field.Name, knob.Min))).Tick);
         }
     }
 }

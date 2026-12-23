@@ -120,7 +120,7 @@ const staticStage = (c, project) => againstBase(c, project,
   (dir, side) => unityStaticStage(dir, { root: c.root, refs: commitRefs(c, project, side) }));
 
 /** Old saves still load; every language has its texts and fonts; no dev door in a store build; no agent bridge or idle package. */
-const saves = (c, project) => againstBase(c, project, (dir) => saveRules(dir, { root: c.root }));
+const saves = (c, project) => againstBase(c, project, (dir) => saveRules(dir));
 const l10n = (c, project) => againstBase(c, project, (dir) => l10nRules(dir, craftConfig(c.root).game));
 const releaseText = (c, project) => againstBase(c, project, (dir) => releaseRules(dir));
 const packages = (c, project) => againstBase(c, project, (dir) => manifestRules(dir));

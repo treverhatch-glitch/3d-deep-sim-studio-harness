@@ -15,8 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isMain } from '../../is-main.mjs';
-import { checkPurity } from './modularity.mjs';
-import { hashOrderRule } from '../../sim-iteration.mjs';
+import { simPurity } from './sim-purity.mjs';
 import { REPO_ROOT, emitEvent } from '../../event.mjs';
 import { withHeavy } from '../../heavy.mjs';
 import { seedLibrary, saveLibrary, cacheLine } from './cache.mjs';
@@ -30,7 +29,7 @@ import { acceleratorEndpoint } from './accelerator.mjs';
 import { stripCs } from '../../cs-strip.mjs';
 import { notWhole, parseNUnit, trxCounts } from '../../nunit.mjs';
 import { LIMIT_MIN, editorMatch, firstErrors, runEditor } from './run.mjs';
-export { stripCs, parseNUnit };
+export { simPurity, stripCs, parseNUnit };
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './graphics.mjs';
 export {
   GRAPHICS_CATEGORIES,
@@ -77,60 +76,6 @@ export function checkPin(dir, pin = process.env.STUDIO_UNITY_PIN || '') {
         version: v,
         why: `the project asks for Unity ${v}, but STUDIO_UNITY_PIN is ${pin}: an editor upgrade changes the project files, so it is a decision, not a side effect (set the pin, or reopen the project in ${pin})`,
       };
-}
-
-// What the sim may not touch, matched on code with comments and strings removed.
-export const SIM_BANNED = [
-  { re: /\busing\s+UnityEngine\b|\bUnityEngine\./, why: 'UnityEngine (the sim is pure C#: the engine draws it, it never asks the engine)' },
-  { re: /\busing\s+UnityEditor\b|\bUnityEditor\./, why: 'UnityEditor' },
-  {
-    re: /\bTime\s*\.\s*(?:deltaTime|time|fixedDeltaTime|unscaledDeltaTime|realtimeSinceStartup|frameCount|timeSinceLevelLoad)\b/,
-    why: 'Unity time (the sim counts ticks; FixedUpdate calls Step once per tick)',
-  },
-  {
-    re: /\bnew\s+(?:System\s*\.\s*)?Random\s*\(\s*\)/,
-    why: "an unseeded System.Random (seed it from the state, or use the sim's Mulberry32)",
-  },
-  {
-    re: /\bRandom\s*\.\s*(?:Shared|value|Range|insideUnitCircle|insideUnitSphere|onUnitSphere|rotation)\b/,
-    why: 'a shared or engine random (seeded RNG in the state only)',
-  },
-  {
-    re: /\b(?:System\s*\.\s*)?Math\s*\.\s*(?:Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Sinh|Cosh|Tanh|Pow|Exp|Log|Log10|Log2|Cbrt)\s*\(/,
-    why: 'platform-dependent Math transcendental (use deterministic fixed/LUT math)',
-  },
-  { re: /\b(?:System\s*\.\s*)?MathF\s*\./, why: 'platform-dependent MathF (use deterministic fixed/LUT math)' },
-  { re: /\.GetHashCode\s*\(/, why: 'non-deterministic GetHashCode() (randomized per process in .NET)' },
-  { re: /\bDateTime(?:Offset)?\s*\.\s*(?:Now|UtcNow|Today)\b/, why: 'the wall clock' },
-  { re: /\bEnvironment\s*\.\s*TickCount|\bStopwatch\b/, why: 'a timer' },
-  { re: /\bGuid\s*\.\s*NewGuid\s*\(/, why: 'a random Guid (ids come from the state: tick and a counter)' },
-  {
-    re: /\bTask\s*\.\s*(?:Run|Delay)\b|\bnew\s+Thread\s*\(|\bThreadPool\b|\bParallel\s*\./,
-    why: 'threads or tasks (the order of a step must not depend on scheduling)',
-  },
-  { re: /\bFile\s*\.|\bDirectory\s*\.|\bHttpClient\b|\bWebRequest\b/, why: 'files or the network' },
-  {
-    re: /\busing\s+(?:Jint|Jurassic|Microsoft\.ClearScript)\b|\bJint\s*\.|\bV8ScriptEngine\b/,
-    why: 'shadow JS/Jint engine inside C# Sim (one pure-C# rules engine only)',
-  },
-];
-
-function csFiles(dir) {
-  const out = [];
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const f = path.join(dir, e.name);
-    if (e.isDirectory()) out.push(...csFiles(f));
-    else if (e.name.endsWith('.cs')) out.push(f);
-  }
-  return out;
-}
-
-/** The sim stays pure: Assets/Sim's asmdefs (and Assets/Core + pure Assets/Systems) stay pure C#. { ok, problems, files }. */
-export function simPurity(dir, simRel = 'Assets/Sim', { relFn = rel } = {}) {
-  const sources = [simRel, 'Assets/Core', 'Assets/Systems'].flatMap((d) => csFiles(path.join(dir, d))).map((f) => read(f) || '');
-  const order = hashOrderRule(stripCs, sources);
-  return checkPurity(dir, simRel, { stripCs: order.stripCs, banned: [...SIM_BANNED, order.rule], relFn });
 }
 
 const which = (bin) => fs.existsSync(bin) || onPath(bin);
@@ -374,14 +319,15 @@ export function judgeRun(
 }
 
 /** A playable build (Assets/Editor/StudioBuild.cs): web (WebGL) or windows (Build/Windows/Game.exe). { ok, target, out, problems }. */
-export function build(dir, target = 'windows', { out = null, release = false, env = process.env, ...heavyOpts } = {}) {
+export function build(dir, target = 'windows', { out = null, release = false, dev = false, env = process.env, ...heavyOpts } = {}) {
   const t = {
     web: ['WebGL', 'Build/WebGL'],
     webgl: ['WebGL', 'Build/WebGL'],
     windows: ['Windows', 'Build/Windows'],
+    linux: ['Linux', 'Build/Linux'],
     store: ['store', 'Build/Store', 'StudioReleaseBuild.Windows'],
   }[String(target).toLowerCase()];
-  if (!t) return { ok: false, problems: [`unknown build target "${target}" (web or windows)`] };
+  if (!t) return { ok: false, problems: [`unknown build target "${target}" (web, windows or linux)`] };
   if (!fs.existsSync(path.join(dir, 'Assets', 'Editor', 'StudioBuild.cs')))
     return { ok: false, problems: [`${rel(dir)}/Assets/Editor/StudioBuild.cs is missing (copy it from engine/_unity)`] };
   if (!which(unityBin()))
@@ -413,6 +359,7 @@ export function build(dir, target = 'windows', { out = null, release = false, en
           t[2] || `StudioBuild.${t[0]}`,
           '-out',
           dest,
+          ...(dev ? ['-studioDevPlayer', '-studioBuildSpeed', 'fast'] : []),
           '-logFile',
           '-',
           ...acc.args,

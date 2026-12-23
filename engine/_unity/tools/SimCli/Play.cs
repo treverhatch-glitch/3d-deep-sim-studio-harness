@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text;
 using Studio.Sim;
 
-// dotnet run --project tools/SimCli -- play [--seeds 1,2,3] [--ticks 600] [--idle] [--tuning <StudioTuning.json>]
+// dotnet run --project tools/SimCli -- play [--seeds 1,2,3] [--ticks <the kit's>] [--idle] [--tuning <StudioTuning.json>]
 //   One JSON line a seed: how the game ended, on which tick, its state's hash, what broke a rule of the game, and the worst
 //   tick's cost in bytes and milliseconds. The start-to-win policy plays; --idle: nobody does. harness/sim-gates.mjs judges it.
 public static class PlayVerb
@@ -15,7 +15,7 @@ public static class PlayVerb
     public static int Run(string[] args)
     {
         string Opt(string name, string otherwise) { int i = Array.IndexOf(args, "--" + name); return i < 0 || i + 1 >= args.Length ? otherwise : args[i + 1]; }
-        int ticks = int.Parse(Opt("ticks", "600"), CultureInfo.InvariantCulture);
+        int ticks = int.Parse(Opt("ticks", Sim.ScenarioTicks.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
         bool idle = Array.IndexOf(args, "--idle") >= 0;
         var file = Opt("tuning", "");
         var tuning = file == "" || !File.Exists(file) ? new Tuning() : SimTuning.Read(File.ReadAllText(file));

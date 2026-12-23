@@ -1,0 +1,11 @@
+{
+  "colours": {
+    "sky": "#8ec9e8", "dusk": "#e8825a", "mist": "#b8d8e0", "sun": "#ffe6b8", "sunLow": "#ff8a4a", "skyLight": "#9cc4dc", "sideLight": "#9aa08a", "groundLight": "#5c5238",
+    "sea": "#2f9fb8", "seaDeep": "#1c6f8e", "sand": "#ecd49a", "grass": "#7fb24a", "meadow": "#99c45a", "rock": "#8d8478",
+    "trunk": "#7a5236", "leaf": "#3f8f4f", "leafLight": "#62ab4c", "leafWarm": "#d79a3a",
+    "hero": "#d9503f", "skin": "#ffd9b8", "dark": "#3a2f36", "hat": "#e8c26a",
+    "relic": "#ffb52e", "warden": "#4c4a6e", "wardenAngry": "#c4313f", "eye": "#5cecff", "gate": "#cfc6b4", "portal": "#62f0d8",
+    "danger": "#e8455a", "panel": "#22303a", "ink": "#ffffff", "accent": "#f2913d"
+  },
+  "sunStrength": 1.7, "shadow": 0.7, "mist": 0.012, "bloom": 0.35, "contrast": 6, "saturation": 6
+}

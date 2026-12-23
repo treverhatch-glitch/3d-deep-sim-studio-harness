@@ -308,22 +308,34 @@ namespace Studio.Game
 
         IEnumerator KeyPress(Dictionary<string, object> req, Reply r)
         {
-            var name = Str(req, "key") ?? "";
-            if (name.Length == 1 && char.IsDigit(name[0])) name = "Digit" + name;
-            bool named = name.Length > 1 || (name.Length == 1 && char.IsLetter(name[0]));
-            if (!named || name.IndexOf(',') >= 0 || char.IsDigit(name[0]) || !Enum.TryParse(name, true, out Key key) || key == Key.None)
+            var keys = new List<Key>();
+            foreach (var part in (Str(req, "key") ?? "").Split('+'))
             {
-                r.Fail($"no key named {Str(req, "key")}");
-                yield break;
+                var name = part.Trim();
+                if (name.Length == 1 && char.IsDigit(name[0])) name = "Digit" + name;
+                bool named = name.Length > 1 || (name.Length == 1 && char.IsLetter(name[0]));
+                if (!named || name.IndexOf(',') >= 0 || char.IsDigit(name[0]) || !Enum.TryParse(name, true, out Key key) || key == Key.None)
+                {
+                    r.Fail($"no key named {part}");
+                    yield break;
+                }
+                keys.Add(key);
             }
             var keyboard = Keyboard.current;
             if (keyboard == null) keyboard = InputSystem.AddDevice<Keyboard>("StudioBridgeKeyboard");
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+            // A window that never had the focus has its devices switched off.
+            if (!keyboard.enabled) InputSystem.EnableDevice(keyboard);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys.ToArray()));
             yield return null;
             yield return null;
+            bool arrived = keyboard[keys[0]].isPressed;
+            // Held for as long as was asked, in the game's own time and never longer than its real time allows.
+            float held = Mathf.Clamp((float)Num(req, "seconds", 0), 0f, 10f), until = Time.time + held, stop = Time.realtimeSinceStartup + held * 4f + 5f;
+            while (Time.time < until && Time.realtimeSinceStartup < stop) yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
-            r.W.Field("key", key.ToString()).Field("tick", Tick);
+            if (!arrived) { r.Fail($"the key did not arrive (keyboard {keyboard.name}, on: {keyboard.enabled}, focus: {Application.isFocused})"); yield break; }
+            r.W.Field("key", string.Join("+", keys)).Field("tick", Tick);
         }
 
         sealed class FrameJob

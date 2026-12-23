@@ -124,6 +124,10 @@ namespace Studio.Game.Tests
             {
                 yield return Show(w, h);
                 CheckScreen($"{w}x{h}", found);
+                game.TogglePause();
+                yield return null;
+                CheckScreen($"{w}x{h}, the menu", found);
+                game.TogglePause();
             }
             CollectionAssert.IsEmpty(found, string.Join("; ", found));
         }
@@ -132,10 +136,14 @@ namespace Studio.Game.Tests
         public IEnumerator AGamepadReachesEveryButtonAndPressesOne()
         {
             yield return Begin();
+            game.TogglePause();
+            for (int i = 0; i < 3; i++) yield return new WaitForFixedUpdate();
+            yield return null;
+            Assert.IsTrue(game.State.Paused);
             var all = new List<Selectable>();
             foreach (var s in StudioFind.All<Selectable>())
                 if (s.IsActive() && s.IsInteractable()) all.Add(s);
-            Assert.Greater(all.Count, 0, "the first screen has a button");
+            Assert.Greater(all.Count, 0, "the pause menu has buttons");
             Assert.IsNotNull(EventSystem.current, "an event system reads the gamepad");
 
             var reached = new HashSet<Selectable> { all[0] };
@@ -148,14 +156,13 @@ namespace Studio.Game.Tests
             }
             foreach (var s in all) Assert.IsTrue(reached.Contains(s), $"{s.name} cannot be reached with a gamepad or the arrow keys");
 
-            int before = Sim.UnitCount(game.State);
-            EventSystem.current.SetSelectedGameObject(game.BuyButton.gameObject);
-            yield return null;
+            Assert.AreEqual(game.Hud.Buttons[0].gameObject, EventSystem.current.currentSelectedGameObject, "the menu's first button has the focus");
             Press(pad.buttonSouth);
             yield return null;
             Release(pad.buttonSouth);
             for (int i = 0; i < 3; i++) yield return new WaitForFixedUpdate();
-            Assert.Greater(Sim.UnitCount(game.State), before, "the selected button answers the gamepad");
+            Assert.IsFalse(game.State.Paused, "the selected button answers the gamepad");
+            Assert.AreEqual(0, Sim.Sampled(game.State), "a button pressed in a menu does nothing in the game");
         }
     }
 }

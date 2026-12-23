@@ -15,7 +15,7 @@ const GENERIC = ['StudioBridge.cs', 'StudioBridge.Screen.cs', 'StudioBridge.Stat
 const TEMPLATE_SIDE = [`${GAME}/GameDriver.Bridge.cs`];
 const TESTS = 'Assets/Tests/PlayMode/StudioBridgeTests.cs';
 export const BRIDGE_FILES = [...GENERIC, ...TEMPLATE_SIDE, TESTS];
-const CASES = ['PingListsItsCaps', 'BlueRefusesStateAndAct', 'RedAnswersStateAndAct', 'PressBuyChangesTheSim',
+const CASES = ['PingListsItsCaps', 'BlueRefusesStateAndAct', 'RedAnswersStateAndAct', 'PressingAButtonChangesTheGame',
   'UiReportsTheButtonsOnScreen', 'DumpWritesTheTick', 'EntityWithNoRendererDumpsANullScreenRect', 'MalformedRequestGetsOkFalse',
   'BurstTakesFramesAtTickSteps', 'StartsFromASaveFile', 'SaveLoadMatchesTheUnbrokenRun'];
 const TEMPLATE_TYPES = /\b(GameDriver|SimState|Studio\.Sim)\b/;

@@ -1,0 +1,35 @@
+{
+  "title": "Third-person collector",
+  "genre": "collector",
+  "dimension": "3d",
+  "about": "an island to explore: find the relics, keep out of the wardens' sight, reach the gate before dark",
+  "game": { "dimension": "3d" },
+  "play": { "ticks": 30, "keys": ["w", "space"] },
+  "keys": ["collect", "collector", "explore", "exploration", "adventure", "island", "treasure", "relic", "relics", "stealth", "sneak", "hide", "third-person", "quest", "find", "search", "searche", "lost", "pearl", "gather", "wander", "discover"],
+  "controls": ["walk and look round", "run while the breath lasts", "jump"],
+  "win": "find every relic and reach the gate before dark",
+  "camera": { "knob": "camera.distance", "at": 9.5 },
+  "colours": { "sky": "skyTop", "dusk": "danger", "mist": "skyLow", "sun": "sun", "sunLow": "danger:1.1", "skyLight": "skyLow", "sideLight": "near", "groundLight": "earthDark", "sea": "water", "seaDeep": "water:0.7", "sand": "sand", "grass": "growth", "meadow": "growth:1.12", "rock": "rock", "trunk": "wood", "leaf": "leaf", "leafLight": "leaf:1.2", "leafWarm": "leafAlt", "hero": "hero", "dark": "heroTrim", "hat": "reward:0.92", "relic": "reward", "warden": "foe", "wardenAngry": "danger", "gate": "rock:1.25", "portal": "glow", "danger": "danger", "panel": "panel", "accent": "danger" },
+  "feels": {
+    "balanced": {},
+    "snappy": { "WalkSpeed": 38, "RunSpeed": 60, "Grip": 16 },
+    "floaty": { "Grip": 5, "JumpSpeed": 62, "Gravity": 4 },
+    "heavy": { "WalkSpeed": 31, "RunSpeed": 50, "Grip": 5, "Hearts": 5, "ChaseSpeed": 28 },
+    "frantic": { "WalkSpeed": 38, "RunSpeed": 62, "Wardens": 6, "ChaseSpeed": 34, "Daylight": 140, "Breath": 420 }
+  },
+  "settings": {
+    "forest": { "Trees": 65 },
+    "desert": { "Trees": 15, "Hills": 40 },
+    "ice": { "Trees": 30, "Hills": 70 },
+    "volcano": { "Trees": 20, "Hills": 85 },
+    "city": { "Trees": 55, "Hills": 15 },
+    "underwater": { "Trees": 50, "Hills": 45, "Gravity": 5 },
+    "space": { "Trees": 30, "Hills": 60, "Gravity": 4 },
+    "candy": { "Trees": 45, "Hills": 30 }
+  },
+  "easier": {
+    "Hearts": { "from": 4, "step": 1, "range": [1, 9] },
+    "Daylight": { "from": 180, "step": 30, "range": [20, 1200] },
+    "ChaseSpeed": { "from": 31, "step": -2, "range": [20, 80] }
+  }
+}

@@ -5,8 +5,8 @@
  *   - a value an old golden holds has a field in today's classes, or a migration step names it: otherwise it is lost
  *   - the current golden holds exactly today's fields: a field added or removed needs a new version, a step and a golden
  * A migration step changes the save as plain JSON (SimMigrations.State(save)["Morale"] = 50d), before today's classes read it.
- * Goldens are in the project's Assets/Tests/EditMode/Saves/; a version not there is taken from studio/fixtures/saves/.
- *   saveRules(dir, { root }) -> { problems, warnings }
+ * Goldens are in the project's Assets/Tests/EditMode/Saves/.
+ *   saveRules(dir) -> { problems, warnings }
  * SaveMigrationTests.cs runs the migration itself on the same files.
  */
 import fs from 'node:fs';
@@ -15,7 +15,6 @@ import { stripCs } from '../../../cs-strip.mjs';
 import { projectFiles } from './docs.mjs';
 
 export const PROJECT_SAVES = 'Assets/Tests/EditMode/Saves';
-const SHARED_SAVES = 'studio/fixtures/saves';
 const ENVELOPE = 'SimSaveEnvelope';
 /** Fields of the envelope that a migration writes itself. */
 const REWRITTEN = new Set(['SchemaVersion', 'StateHash']);
@@ -80,15 +79,12 @@ export function compareSave(save, classes) {
   return out;
 }
 
-function goldens(dir, root) {
+function goldens(dir) {
   const out = new Map();
-  const from = [[path.join(root || '', SHARED_SAVES), SHARED_SAVES], [path.join(dir, PROJECT_SAVES), PROJECT_SAVES]];
-  for (const [folder, label] of from.slice(root ? 0 : 1)) {
-    if (!fs.existsSync(folder)) continue;
-    for (const name of fs.readdirSync(folder)) {
-      const version = Number((/^v(\d+)\.json$/.exec(name) || [])[1]);
-      if (version) out.set(version, { label: `${label}/${name}`, file: path.join(folder, name) });
-    }
+  const folder = path.join(dir, PROJECT_SAVES);
+  for (const name of fs.existsSync(folder) ? fs.readdirSync(folder) : []) {
+    const version = Number((/^v(\d+)\.json$/.exec(name) || [])[1]);
+    if (version) out.set(version, { label: `${PROJECT_SAVES}/${name}`, file: path.join(folder, name) });
   }
   return out;
 }
@@ -103,7 +99,7 @@ function goldenProblems({ label, file }, version, { classes, current, steps }) {
   const problems = [];
   if (save.SchemaVersion !== version) problems.push(`${label}: its SchemaVersion is ${JSON.stringify(save.SchemaVersion)}, not ${version}`);
   for (const at of got.wrong) problems.push(`${label}: ${at} does not fit the class of today`);
-  const fix = `raise Sim.CurrentSchemaVersion to ${current + 1}, add the step from ${current} (SimMigrations) and`
+  const fix = `raise Sim.CurrentSchemaVersion to ${current + 1}, add the step from ${current} (SaveSteps.cs) and`
     + ` ${PROJECT_SAVES}/v${current + 1}.json (tools/SimCli save)`;
   if (version === current) {
     for (const at of got.missing) problems.push(`${label}: ${at} is a field of today's save and not of version ${current}: ${fix}`);
@@ -121,7 +117,7 @@ function goldenProblems({ label, file }, version, { classes, current, steps }) {
   return { problems, warnings };
 }
 
-export function saveRules(dir, { root = null } = {}) {
+export function saveRules(dir) {
   const files = projectFiles(dir, ['.cs']).filter((f) => f.startsWith('Assets/Sim/'));
   const raw = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
   const code = raw.map(stripCs).join('\n');
@@ -133,7 +129,7 @@ export function saveRules(dir, { root = null } = {}) {
   // Comments are out, texts are in: a step may read an old field by its name in quotes.
   const steps = raw.filter((t) => /new\s+SimMigrationStep\s*\(/.test(t))
     .map((t) => t.replace(/("(?:[^"\\\n]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, text) => text || ' ')).join('\n');
-  const found = goldens(dir, root);
+  const found = goldens(dir);
   const problems = [];
   const warnings = [];
   for (let v = 1; v <= current; v += 1) {

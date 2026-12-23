@@ -4,6 +4,7 @@
 // Optional flags:
 //   -studioDevelopment                  gate/dev build (BuildOptions.Development + frame timing stats for ProfilerRecorder)
 //   -studioBuildSpeed fast              faster turnaround (LZ4 compression; IL2CPP OptimizeSize when on IL2CPP)
+//   -studioDevPlayer                    a player whose rules (Sim.dll) and data can be changed beside it: Mono, nothing stripped
 //   -studioCodeOptimization release     sets CompilationPipeline.codeOptimization = CodeOptimization.Release for this build
 // Scene 0 is always the boot scene Assets/Scenes/Main.unity (GameDriver boots there); other enabled scenes in
 // EditorBuildSettings follow, minus the test-only scenes (StudioTestWorld, GoldenLookDev).
@@ -95,6 +96,11 @@ public static class StudioBuild
         string speed = Arg("-studioBuildSpeed", "").Trim().ToLowerInvariant();
         string codeOpt = Arg("-studioCodeOptimization", "").Trim().ToLowerInvariant();
         BuildOptions options = BuildOptions.None;
+        if (HasFlag("-studioDevPlayer"))
+        {
+            PlayerSettings.SetScriptingBackend(NamedTargetOf(target), ScriptingImplementation.Mono2x);
+            PlayerSettings.SetManagedStrippingLevel(NamedTargetOf(target), ManagedStrippingLevel.Disabled);
+        }
         if (dev)
         {
             options |= BuildOptions.Development;

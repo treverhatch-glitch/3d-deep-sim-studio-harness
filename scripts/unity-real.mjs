@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * scripts/unity-real.mjs — the harness's Unity readers, checked against a real editor's own output. It makes small
- * copies of the Unity template (engine/_unity), each with one more Edit Mode test assembly the .NET project
+ * projects of a genre kit (harness/engines/unity/kit.mjs), each with one more Edit Mode test assembly the .NET project
  * does not compile; the online job engine-unity-real (.github/workflows/ci.yml) runs the real editor on each and the
  * harness's functions are held against what it wrote:
  * plan: the editor starts with harness/engines/unity/unity.mjs editModePlan's arguments (-assemblyNames); only those tests may have
@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
+import { makeProject } from '../harness/engines/unity/kit.mjs';
 import { editModePlan, parseNUnit } from '../harness/engines/unity/unity.mjs';
 import { failingTests, compileErrorFiles } from '../harness/engine-land.mjs';
 import { unityQuarantineFilter } from '../harness/engines/unity/quarantine-filter.mjs';
@@ -22,7 +23,8 @@ import { flagOf, slash } from '../harness/helpers.mjs';
 import { testCases } from '../harness/nunit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TEMPLATE = path.join(ROOT, 'engine', '_unity');
+/** The kit the copies are made of; the readers do not mind which. */
+const KIT = 'arena';
 export const CASES = ['plan', 'red', 'broken', 'quarantine', 'mixed'];
 export const EXTRA_ASM = 'StudioRealExtraTests';
 export const EXTRA_DIR = 'Assets/Tests/RealExtra';
@@ -87,7 +89,7 @@ namespace Studio.RealExtra.Tests
 export function prepareCase(out, name) {
   const dir = path.join(out, name);
   fs.rmSync(dir, { recursive: true, force: true });
-  fs.cpSync(TEMPLATE, dir, { recursive: true, filter: (src) => !/[\\/](Library|Temp|Logs|obj|bin|Build)$/.test(src) });
+  makeProject({ kit: KIT, dir });
   const extra = path.join(dir, ...EXTRA_DIR.split('/'));
   fs.mkdirSync(extra, { recursive: true });
   fs.writeFileSync(path.join(extra, `${EXTRA_ASM}.asmdef`), ASMDEF);

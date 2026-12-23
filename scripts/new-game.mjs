@@ -1,16 +1,28 @@
 #!/usr/bin/env node
 /**
- * scripts/new-game.mjs <name> [--keep-active] — start a new game: its Unity project, C# rules, tests, recorded games and land
+ * scripts/new-game.mjs <name> [--kit <id>] [--keep-active] — start a new game: its Unity project, C# rules, tests, recorded games and land
  * script (scripts/new-unity-game.mjs). It becomes the studio's game unless --keep-active is given.
- *   npm run new-game my-airport
+ *   npm run new-game my-airport -- --kit arena      the kits: node harness/engines/unity/kit.mjs
+ *     without --kit: the kit of the Game Bible's dimension
+ *   npm run new-game -- --directed [--by <you>]   the game of studio/direction.json (harness/direction.mjs), after its Concept has a yes
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { engineOf } from './new-game-config.mjs';
 import { newUnityGame } from './new-unity-game.mjs';
+import { applyDirection, DIRECTION_REL, directedRefusal, markMade } from '../harness/direction.mjs';
+import { readJson } from '../harness/fsafe.mjs';
+import { flagOf } from '../harness/helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const name = process.argv[2];
+const directed = process.argv.includes('--directed');
+const direction = directed ? readJson(path.join(root, DIRECTION_REL)) : null;
+const wait = directed ? directedRefusal(root, direction) : '';
+if (wait) {
+  console.error(`[new-game] ${wait}`);
+  process.exit(1);
+}
+const name = direction?.name || process.argv[2];
 if (!name || !/^[a-z][a-z0-9-]{1,40}$/.test(name)) {
   console.error('Usage: npm run new-game <name>   (lowercase letters, digits and dashes, e.g. my-airport)');
   process.exit(1);
@@ -20,6 +32,20 @@ if (engine !== 'unity') {
   console.error(`[new-game] this harness makes Unity games, and "${engine}" was asked for (--engine, or the Game Bible's techProfile)`);
   process.exit(1);
 }
-const r = await newUnityGame({ root, name, keepActive: process.argv.includes('--keep-active') });
+function directIt(dir, play) {
+  console.log('[progress] 2/3 The policy plays eight levels with these numbers');
+  const { notes } = applyDirection(dir, direction, { play });
+  console.log('[progress] 3/3 The first games are recorded');
+  return `directed: ${[direction.feel, direction.art, direction.setting].join(', ')}${notes.map((n) => `; ${n}`).join('')}`;
+}
+if (direction) console.log('[progress] 1/3 The project is laid out');
+const r = await newUnityGame({
+  root,
+  name,
+  kit: direction?.genre || flagOf(process.argv)('kit') || '',
+  direct: direction ? directIt : null,
+  keepActive: process.argv.includes('--keep-active'),
+});
 for (const line of r.lines) console[r.ok ? 'log' : 'error'](line);
+if (r.ok && direction) markMade(root);
 process.exitCode = r.ok ? 0 : 1;

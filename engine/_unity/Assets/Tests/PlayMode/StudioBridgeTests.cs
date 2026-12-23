@@ -106,14 +106,14 @@ namespace Studio.Game.Tests
         public IEnumerator BlueRefusesStateAndAct()
         {
             yield return Begin("blue");
-            int before = Sim.UnitCount(game.State);
+            int before = Sim.Sampled(game.State);
             yield return Ask("{\"cmd\":\"state\"}");
             Assert.IsFalse(Ok(answer));
             Assert.AreEqual("blue mode", Error(answer));
-            yield return Ask("{\"cmd\":\"act\",\"action\":\"buy\"}");
+            yield return Ask("{\"cmd\":\"act\",\"action\":\"" + Sim.Sample.Type + "\"}");
             Assert.AreEqual("blue mode", Error(answer));
             yield return ToTick(game, game.State.Tick + 3);
-            Assert.AreEqual(before, Sim.UnitCount(game.State), "a refused act still bought a unit");
+            Assert.AreEqual(before, Sim.Sampled(game.State), "a refused act was still done");
         }
 
         [UnityTest]
@@ -123,26 +123,28 @@ namespace Studio.Game.Tests
             yield return Ask("{\"cmd\":\"ping\"}");
             var caps = Strings(answer["caps"]);
             Assert.IsTrue(caps.Contains("state") && caps.Contains("act"), $"red caps {string.Join(",", caps)}");
-            int before = Sim.UnitCount(game.State);
-            yield return Ask("{\"cmd\":\"act\",\"action\":\"buy\"}");
+            int before = Sim.Sampled(game.State);
+            yield return Ask("{\"cmd\":\"act\",\"action\":\"" + Sim.Sample.Type + "\"}");
             Assert.IsTrue(Ok(answer), Error(answer));
             yield return ToTick(game, game.State.Tick + 3);
             yield return Ask("{\"cmd\":\"state\"}");
             Assert.IsTrue(Ok(answer), Error(answer));
-            Assert.AreEqual(before + 1, Sim.UnitCount(game.State), "red act bought one unit");
-            Assert.AreEqual(game.State.Entities.Count, ((List<object>)answer["entities"]).Count, "state lists every entity");
+            Assert.AreEqual(before + 1, Sim.Sampled(game.State), "red's act was done once");
+            Assert.Greater(((List<object>)answer["entities"]).Count, 1, "state lists the hero and what is round it");
         }
 
         [UnityTest]
-        public IEnumerator PressBuyChangesTheSim()
+        public IEnumerator PressingAButtonChangesTheGame()
         {
             yield return Begin("blue");
-            int before = Sim.UnitCount(game.State);
-            yield return Ask("{\"cmd\":\"press\",\"name\":\"Buy\"}");
+            yield return Ask("{\"cmd\":\"press\",\"name\":\"Pause\"}");
             Assert.IsTrue(Ok(answer), Error(answer));
-            yield return Ask("{\"cmd\":\"wait\",\"ticks\":3}");
+            for (int i = 0; i < 3; i++) yield return new WaitForFixedUpdate();
+            Assert.IsTrue(game.State.Paused, "pressing Pause through the EventSystem paused the rules");
+            yield return Ask("{\"cmd\":\"press\",\"name\":\"Go on\"}");
             Assert.IsTrue(Ok(answer), Error(answer));
-            Assert.AreEqual(before + 1, Sim.UnitCount(game.State), "pressing Buy through the EventSystem bought one unit");
+            for (int i = 0; i < 3; i++) yield return new WaitForFixedUpdate();
+            Assert.IsFalse(game.State.Paused, "Go on");
         }
 
         [UnityTest]
@@ -150,7 +152,8 @@ namespace Studio.Game.Tests
         {
             yield return Begin("blue");
             var bare = new GameObject("Bare", typeof(RectTransform), typeof(Image), typeof(Button));
-            bare.transform.SetParent(game.BuyButton.transform.parent, false);
+            var pause = GameObject.Find("Pause");
+            bare.transform.SetParent(pause.transform.parent, false);
             var brt = (RectTransform)bare.transform;
             brt.anchorMin = brt.anchorMax = brt.pivot = new Vector2(0, 1);
             brt.anchoredPosition = new Vector2(200, -56);
@@ -162,29 +165,29 @@ namespace Studio.Game.Tests
             double w = Number(screen["w"]), h = Number(screen["h"]);
             Assert.AreEqual((double)Screen.width, w, 0.0);
             Assert.AreEqual((double)Screen.height, h, 0.0);
-            Dictionary<string, object> buy = null, plain = null;
+            Dictionary<string, object> corner = null, plain = null;
             foreach (Dictionary<string, object> b in (List<object>)answer["buttons"])
             {
-                if ((string)b["name"] == "Buy") buy = b;
+                if ((string)b["name"] == "Pause") corner = b;
                 if ((string)b["name"] == "Bare") plain = b;
             }
-            Assert.IsNotNull(buy, "ui lists the Buy button");
-            Assert.AreEqual("Buy unit (B)", buy["text"]);
-            Assert.AreEqual(true, buy["enabled"]);
-            Assert.AreEqual("ok", buy["image"], "Buy is a plain block on purpose (StudioPlainImage)");
-            var rect = (List<object>)buy["rect"];
+            Assert.IsNotNull(corner, "ui lists the Pause button");
+            Assert.AreEqual("II", corner["text"]);
+            Assert.AreEqual(true, corner["enabled"]);
+            Assert.AreEqual("ok", corner["image"], "Pause is a plain block on purpose (StudioPlainImage)");
+            var rect = (List<object>)corner["rect"];
             double x = Number(rect[0]), y = Number(rect[1]), rw = Number(rect[2]), rh = Number(rect[3]);
             Assert.IsTrue(x >= 0 && y >= 0 && rw > 0 && rh > 0 && x + rw <= w && y + rh <= h, $"rect {x},{y},{rw},{rh} on {w}x{h}");
             var corners = new Vector3[4];
-            ((RectTransform)game.BuyButton.transform).GetWorldCorners(corners); // overlay canvas: screen pixels, bottom-left origin
+            ((RectTransform)pause.transform).GetWorldCorners(corners); // overlay canvas: screen pixels, bottom-left origin
             Assert.AreEqual(corners[0].x, x, 1.0, "x from the left");
             Assert.AreEqual(h - corners[1].y, y, 1.0, "y from the top");
-            var at = ((string)buy["at"]).Split(',');
+            var at = ((string)corner["at"]).Split(',');
             Assert.AreEqual(x + rw / 2, double.Parse(at[0], CultureInfo.InvariantCulture), 1.0, "at is the centre");
             Assert.AreEqual(y + rh / 2, double.Parse(at[1], CultureInfo.InvariantCulture), 1.0, "at is the centre");
             Assert.IsNotNull(plain, "ui lists a button made after the game started");
             Assert.AreEqual("missing", plain["image"], "an Image with no sprite and no plain mark is a missing picture");
-            Assert.Contains("Buy unit (B)", Strings(answer["labels"]));
+            Assert.Contains("II", Strings(answer["labels"]));
             UnityEngine.Object.Destroy(bare);
         }
 
@@ -201,24 +204,26 @@ namespace Studio.Game.Tests
             Assert.Greater(Number(dump["tick"]), 0.0);
             Assert.AreEqual((double)game.Seed, Number(dump["seed"]));
             Assert.IsTrue(dump.ContainsKey("clock") && dump.ContainsKey("fps"), "clock and fps");
-            Assert.AreEqual(game.State.Entities.Count, ((List<object>)dump["entities"]).Count);
+            Assert.Greater(((List<object>)dump["entities"]).Count, 1);
             var counters = (Dictionary<string, object>)dump["counters"];
-            Assert.AreEqual(Number(dump["money"]), Number(counters["money"]));
+            Assert.Greater(counters.Count, 0, "the kit counts something");
         }
 
         [UnityTest]
         public IEnumerator EntityWithNoRendererDumpsANullScreenRect()
         {
             yield return Begin("blue");
-            var prop = GameObject.Find("prop-1");
-            Assert.IsNotNull(prop, "the template draws prop-1");
-            UnityEngine.Object.Destroy(prop.GetComponent<Renderer>());
+            string other = null;
+            yield return Ask("{\"cmd\":\"dump\",\"file\":\"d0.json\"}");
+            foreach (var kv in ScreenRects((string)answer["file"])) if (kv.Key != "hero") other = kv.Key;
+            Assert.IsNotNull(other, "something besides the hero");
+            foreach (var r in GameObject.Find(other).GetComponentsInChildren<Renderer>(true)) UnityEngine.Object.Destroy(r);
             yield return null;
             yield return Ask("{\"cmd\":\"dump\",\"file\":\"d.json\"}");
             Assert.IsTrue(Ok(answer), Error(answer));
             var rects = ScreenRects((string)answer["file"]);
-            Assert.IsTrue(rects.ContainsKey("prop-1") && rects["prop-1"] == null, "prop-1 has no renderer: screenRect null");
-            Assert.IsTrue(rects["unit-1"] is List<object> r && r.Count == 4, "unit-1 has a renderer: [x, y, w, h]");
+            Assert.IsTrue(rects.ContainsKey(other) && rects[other] == null, other + " has no renderer: screenRect null");
+            Assert.IsTrue(rects["hero"] is List<object> rect && rect.Count == 4, "the hero has a renderer: [x, y, w, h]");
             var tagged = new List<Camera>();
             foreach (var cam in Camera.allCameras) if (cam.CompareTag("MainCamera")) { cam.tag = "Untagged"; tagged.Add(cam); }
             yield return Ask("{\"cmd\":\"dump\",\"file\":\"d2.json\"}");
@@ -287,19 +292,20 @@ namespace Studio.Game.Tests
         public IEnumerator StartsFromASaveFile()
         {
             yield return Begin("blue");
-            game.Buy();
+            game.Ask(Sim.Sample);
             yield return ToTick(game, game.State.Tick + 5);
             Assert.IsNull(((IStudioSaveHooks)game).Save("kept", out var file));
-            int kept = Sim.UnitCount(game.State);
-            game.Buy();
+            int kept = Sim.Sampled(game.State);
+            yield return ToTick(game, game.State.Tick + 100); // until it can be done again
+            game.Ask(Sim.Sample);
             yield return ToTick(game, game.State.Tick + 5);
-            Assert.AreEqual(kept + 1, Sim.UnitCount(game.State), "the game moved on after the save");
+            Assert.AreEqual(kept + 1, Sim.Sampled(game.State), "the game moved on after the save");
             StudioBridge.StartBridge(box, "blue", null, file);
             yield return Ask("{\"cmd\":\"ping\"}");
             Assert.IsTrue(Ok(answer), Error(answer));
             Assert.AreEqual(true, answer["saveLoaded"], "ping reports the save loaded");
             Assert.AreEqual(file, answer["save"]);
-            Assert.AreEqual(kept, Sim.UnitCount(game.State), "the game is back at the kept save before the first answer");
+            Assert.AreEqual(kept, Sim.Sampled(game.State), "the game is back at the kept save before the first answer");
             var missing = Path.Combine(box, "no-such-save.json");
             LogAssert.Expect(LogType.Error, new Regex(@"\[studio-bridge\] the save did not load: no save file .*no-such-save\.json"));
             StudioBridge.StartBridge(box, "blue", null, missing);
@@ -313,7 +319,7 @@ namespace Studio.Game.Tests
         public IEnumerator SaveLoadMatchesTheUnbrokenRun()
         {
             yield return Begin("blue");
-            game.Buy();
+            game.Ask(Sim.Sample);
             yield return ToTick(game, game.State.Tick + 5);
             yield return Ask("{\"cmd\":\"save\",\"slot\":\"parity\"}");
             Assert.IsTrue(Ok(answer), Error(answer));

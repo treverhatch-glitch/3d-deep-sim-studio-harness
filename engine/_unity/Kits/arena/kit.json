@@ -1,0 +1,35 @@
+{
+  "title": "Top-down arena",
+  "genre": "arena",
+  "dimension": "2.5d",
+  "about": "hold out against waves; the weapon aims itself, the feet and the upgrades are yours",
+  "game": { "dimension": "2.5d" },
+  "play": { "ticks": 30, "keys": ["w", "space"] },
+  "keys": ["arena", "shooter", "shoot", "survive", "survivor", "survivors", "wave", "waves", "horde", "bullet", "roguelike", "zombie", "zombies", "top-down", "tank"],
+  "controls": ["move", "dash through foes", "choose an upgrade at each level"],
+  "win": "last until the final wave is down",
+  "camera": { "knob": "camera.height", "at": 7 },
+  "colours": { "sky": "skyTop:0.55", "mist": "skyTop:0.7", "sun": "sun", "skyLight": "far", "sideLight": "near", "groundLight": "earthDark", "floor": "earth", "floorDark": "earthDark", "rune": "glow", "stone": "rock", "wall": "rock:1.15", "hero": "hero", "dark": "heroTrim", "hat": "reward", "grunt": "foe", "runner": "danger", "brute": "foeAlt:1.7", "foeDark": "foeAlt", "shot": "glow", "shard": "reward", "danger": "danger", "panel": "panel", "accent": "glow:0.85" },
+  "feels": {
+    "balanced": {},
+    "snappy": { "Speed": 52, "Grip": 20, "DashRest": 45, "FireEvery": 11 },
+    "floaty": { "Speed": 44, "Grip": 5, "DashSpeed": 170, "DashTicks": 8 },
+    "heavy": { "Speed": 38, "Grip": 6, "ShotHurt": 4, "FireEvery": 20, "ShotSpeed": 120, "Health": 8 },
+    "frantic": { "Speed": 50, "FireEvery": 9, "FirstWave": 9, "MoreEachWave": 6, "SpawnEvery": 10, "Health": 7 }
+  },
+  "settings": {
+    "forest": {},
+    "desert": { "RunnerSpeed": 38 },
+    "ice": { "Grip": 5 },
+    "volcano": { "MoreEachWave": 5 },
+    "city": { "RunnerSpeed": 39 },
+    "underwater": { "GruntSpeed": 18, "ShotSpeed": 125 },
+    "space": { "Grip": 7, "Range": 13 },
+    "candy": { "GruntSpeed": 18, "Health": 8 }
+  },
+  "easier": {
+    "Health": { "from": 6, "step": 2, "range": [1, 30] },
+    "MoreEachWave": { "from": 4, "step": -1, "range": [1, 30] },
+    "GruntSpeed": { "from": 20, "step": -1, "range": [8, 100] }
+  }
+}

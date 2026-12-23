@@ -10,11 +10,11 @@ using Studio.Sim;
 
 // dotnet run --project tools/SimCli -- save [--seed 1337] [--ticks 70]: a golden save, by the writer the game saves with
 // dotnet run --project tools/SimCli -- sweep [--seeds 1,2,3] [--knob spawnCost --values 200,400] [--out report.json]
-//   The balance report `npm run tune -- sweep --from report.json` shows. Limits: --max-choice-share 0.6 --max-resource 1e9 --max-ticks 600
+//   The balance report `npm run tune -- sweep --from report.json` shows. Limits: --max-choice-share 0.6 --max-resource 1e9 --max-ticks <the kit's>
 //   --no-progress-ticks 200 (0 turns a rule off); --sim <name> names the game. Exit 1 when a rule fails.
 public static class Program
 {
-    const string Usage = "usage: SimCli play [--seeds 1,2,3] [--ticks 600] [--idle] | sweep [--seeds 1,2,3] [--knob <Tuning field> --values a,b] [--out <file>]";
+    const string Usage = "usage: SimCli play [--seeds 1,2,3] [--ticks <n>] [--idle] | sweep [--seeds 1,2,3] [--knob <Tuning field> --values a,b] [--out <file>]";
 
     /// <summary>The start-to-win policy a sweep plays. A sim that names it otherwise changes this line.</summary>
     static IReadOnlyList<SimAction> Policy(SimState s, int tick) => Sim.ExpandPolicy(s, tick);
@@ -43,7 +43,6 @@ public static class Program
 
     const int Schema = 1;
     const int MinWins = 5;
-    const int ScenarioTicks = 600;
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     static readonly HashSet<string> Clock = new HashSet<string> { "tick", "ticks", "frame", "time", "elapsed", "rng", "rngState", "seed", "tuning" };
 
@@ -97,11 +96,11 @@ public static class Program
 
         var seeds = Parts(Opt("seeds", string.Join(",", Enumerable.Range(1, 50)))).Select(s => uint.Parse(s.Trim(), Inv)).ToList();
         if (seeds.Count == 0 || seeds.Distinct().Count() != seeds.Count) throw new ArgumentException("--seeds is not a list of different seeds");
-        int ticks = (int)Num("max-ticks", ScenarioTicks);
+        int ticks = (int)Num("max-ticks", Sim.ScenarioTicks);
         var limits = new Limits
         {
             ChoiceShare = Num("max-choice-share", 0.6), Resource = Num("max-resource", 1e9), NoProgress = (int)Num("no-progress-ticks", 200),
-            Ticks = ticks > 0 ? ticks : ScenarioTicks, JudgeEnd = ticks > 0,
+            Ticks = ticks > 0 ? ticks : Sim.ScenarioTicks, JudgeEnd = ticks > 0,
         };
         var knob = KnobOf(Opt("knob", ""));
         double? current = knob == null ? (double?)null : Convert.ToDouble(knob.GetValue(new Tuning()), Inv);

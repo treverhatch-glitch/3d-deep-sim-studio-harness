@@ -1,0 +1,9 @@
+{
+  "colours": {
+    "sky": "#9fd8e8", "skyTop": "#4aa3c8", "mist": "#cfeef2", "sun": "#fff2cf", "skyLight": "#cfe8f2", "sideLight": "#a8b8a8", "groundLight": "#5a4a3a",
+    "hillFar": "#7fc1c9", "hillNear": "#5aa58f", "cloud": "#f7fdff", "ground": "#a8683f", "groundDark": "#83492f", "groundDeep": "#5e3226", "groundTop": "#76c94f", "grassDark": "#4c9a3f", "bush": "#3f8f62", "bushDark": "#2f7355", "trunk": "#7a4a34", "shelf": "#c98a4b",
+    "hero": "#ff6b4a", "heroDark": "#2b2d42", "face": "#fff4e0", "foe": "#7a4fb5", "foeDark": "#3b2566", "reward": "#ffd23f", "danger": "#e83f5b",
+    "door": "#3fd0c9", "flag": "#ff9f43", "panel": "#1f2a3c", "ink": "#ffffff", "accent": "#ff8c42"
+  },
+  "sunStrength": 1.1, "shadow": 0.6, "mist": 0, "bloom": 0, "contrast": 0, "saturation": 0
+}

@@ -1,7 +1,6 @@
 // The game's own saving, in every build: the player's slots, a save every minute and whenever the game may be about to end
 // (it is paused, loses the focus or quits), and the last game picked up at the next start. The playthrough bridge calls the
 // same methods; it is not in the store build, so nothing here may need it.
-using System.Collections.Generic;
 using System.IO;
 using Studio.Sim;
 using UnityEngine;
@@ -37,7 +36,7 @@ namespace Studio.Game
         public void NewGame(uint seed)
         {
             Seed = seed;
-            Show(Sim.CreateInitialState(seed, ChosenTuning()), 0);
+            Show(Sim.CreateInitialState(seed, ChosenTuning(), ChosenLevel()), 0);
             if (autosave) Autosave();
         }
 
@@ -50,18 +49,16 @@ namespace Studio.Game
             return null;
         }
 
-        /// <summary>Another state in place of the one that runs: what belonged to the old one goes.</summary>
+        /// <summary>Another state in place of the one that runs: the world is drawn again from it.</summary>
         void Show(SimState state, int askedThen)
         {
             State = state;
             asked = askedThen;
+            over = false;
             pending.Clear();
-            hudTick = -1;
-            var keep = new HashSet<string>();
-            foreach (var e in State.Entities) keep.Add(e.Id);
-            var gone = new List<string>();
-            foreach (var id in views.Keys) if (!keep.Contains(id)) gone.Add(id);
-            foreach (var id in gone) { Destroy(views[id]); views.Remove(id); }
+            Hud.CloseMenu();
+            props.Clear();
+            KitWorld();
         }
 
         /// <summary>Called once by the game that starts itself: the last game goes on, unless it was over.</summary>

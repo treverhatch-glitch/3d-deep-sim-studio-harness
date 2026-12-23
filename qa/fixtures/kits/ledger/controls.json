@@ -1,0 +1,27 @@
+{
+ "tracks": [
+  "unity"
+ ],
+ "controls": [
+  {
+   "id": "buy-unit",
+   "name": "B buys a unit",
+   "input": "key B",
+   "expect": "a unit appears and credits are spent",
+   "effect": {
+    "path": "entities.length",
+    "change": "up"
+   }
+  },
+  {
+   "id": "buy-button",
+   "name": "The Buy button buys a unit",
+   "input": "click the Buy button",
+   "expect": "a unit appears and credits are spent",
+   "effect": {
+    "path": "entities.length",
+    "change": "up"
+   }
+  }
+ ]
+}

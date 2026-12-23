@@ -14,11 +14,11 @@ namespace Studio.Sim.Tests
             var b = Sim.RunScenario(1337);
             Assert.AreEqual(a.Outcome, b.Outcome);
             Assert.AreEqual(a.Tick, b.Tick);
-            Assert.AreEqual(a.State.Credits, b.State.Credits);
+            Assert.AreEqual(Sim.ComputeStateHash(a.State), Sim.ComputeStateHash(b.State));
         }
 
         [Test]
-        public void RngMatchesTheWebGame()
+        public void TheRandomNumbersAreMulberry32()
         {
             // Mulberry32 from 1337, bit for bit.
             var r = Sim.NextMulberry32(1337);
@@ -38,25 +38,23 @@ namespace Studio.Sim.Tests
         public void StepNeverChangesThePreviousState()
         {
             var s0 = Sim.CreateInitialState(7);
-            var s1 = Sim.Step(s0, new[] { SimAction.Spawn("vehicle", "v-1") });
-            Assert.AreEqual(0, s0.Tick);
-            Assert.AreEqual(2, s0.Entities.Count);
-            Assert.AreEqual(3, s1.Entities.Count);
+            var hash = Sim.ComputeStateHash(s0);
+            var s1 = Sim.Step(s0, new[] { Sim.Sample });
+            Assert.AreEqual(hash, Sim.ComputeStateHash(s0));
+            Assert.AreEqual(1, s1.Tick);
         }
 
         [Test]
-        public void BuyingAUnitSpendsCredits()
+        public void WhatThePlayerAsksForHappens()
         {
-            var s0 = Sim.CreateInitialState(7);
-            var cost = Sim.NextUnitCost(s0);
-            var s1 = Sim.Step(s0, new[] { SimAction.Spawn("vehicle", "v-1") });
-            var idle = Sim.Step(s0);
-            // The new unit also earns its net income on the same tick.
-            Assert.AreEqual(idle.Credits - cost + (s0.Tuning.UnitIncome - s0.Tuning.UnitUpkeep), s1.Credits);
+            var s = Sim.CreateInitialState(7);
+            Sim.Advance(s, new[] { Sim.Sample });
+            for (int t = 0; t < 5; t++) Sim.Advance(s);
+            Assert.AreEqual(1, Sim.Sampled(s));
         }
 
         [Test]
-        public void InvariantsHoldAndTheSliceIsWon()
+        public void InvariantsHoldAndTheGameIsWon()
         {
             var r = Sim.RunScenario(1337);
             CollectionAssert.IsEmpty(r.Findings);
@@ -64,11 +62,29 @@ namespace Studio.Sim.Tests
         }
 
         [Test]
-        public void IdleRunsOutOfPower()
+        public void NobodyWinsByDoingNothing()
         {
             var s = Sim.CreateInitialState(1337);
-            for (int t = 0; t < 600 && Sim.Outcome(s) == ""; t++) s = Sim.Step(s);
-            Assert.AreEqual("lost", Sim.Outcome(s));
+            for (int t = 0; t < Sim.ScenarioTicks && Sim.Outcome(s) == ""; t++) Sim.Advance(s);
+            Assert.AreNotEqual("won", Sim.Outcome(s));
+        }
+
+        [Test]
+        public void EverySeedIsAnotherGameThatCanBeWon()
+        {
+            var starts = new HashSet<string>();
+            for (uint seed = 1; seed <= 8; seed++)
+            {
+                var s = Sim.CreateInitialState(seed);
+                s.Seed = 0;
+                s.RngState = 0;
+                starts.Add(Sim.ComputeStateHash(s));
+                if (seed > 3) continue; // the playtest gate plays all eight
+                var r = Sim.RunScenario(seed);
+                CollectionAssert.IsEmpty(r.Findings, "seed " + seed);
+                Assert.AreEqual("won", r.Outcome, "seed " + seed);
+            }
+            Assert.AreEqual(8, starts.Count, "two seeds make the same level");
         }
 
         [Test]
@@ -108,7 +124,6 @@ namespace Studio.Sim.Tests
             var mid = Sim.StartMidgame(cp, 25);
             var cold = Sim.RunTick0ColdStart(1, cp.Tick + 25);
             Assert.AreEqual(cold.StateHash, mid.StateHash);
-            Assert.AreEqual(cold.State.Credits, mid.State.Credits);
         }
     }
 }

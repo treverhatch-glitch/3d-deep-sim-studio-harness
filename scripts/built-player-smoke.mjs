@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * scripts/built-player-smoke.mjs — does the built player play? It starts a real build, plays it through its playthrough bridge
- * with real clicks and key presses until a minute of the game's own time has gone by, saves and loads on the way, takes frames,
- * and judges what came back: the clock ran, the presses did something, a load brings the saved game back, the frames show a
- * picture that changes and is not pink, and the player's log holds no exception. CI runs it on every pull request.
- *   node scripts/built-player-smoke.mjs --exe <player> --out <folder> [--seconds 60] [--wrap "xvfb-run -a"] [-- <player arguments>]
+ * scripts/built-player-smoke.mjs — does the built player play? It starts a real build and plays it through its playthrough bridge
+ * with real keys and clicks until a minute of the game's own time has gone by: it pauses, goes on, saves and loads on the way and
+ * takes frames. Then the policy that wins plays the same build to its end (-studioAutoplay). Judged: the clock ran, the keys moved
+ * the hero, a load brings the saved game back, the frames show a picture that changes and is not pink, the log holds no exception,
+ * the game can be won. The keys and the clock are "play" in the game's kit.json.
+ *   node scripts/built-player-smoke.mjs --exe <player> --out <folder> --kit <kit.json> [--seconds 60] [-- <player arguments>]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,9 +17,10 @@ import { decodePng } from '../harness/png.mjs';
 import { pingUntil, send } from '../harness/playthrough-wire.mjs';
 import { spawnedIdentity } from '../harness/proc-identity.mjs';
 
-const TICKS_A_SECOND = 20;
 const GAMES_MAX = 8;
 const STEP_SECONDS = 2;
+/** Seconds of the game between two frames of the game the policy plays. */
+const WATCH_SECONDS = 3;
 const SHOT_EVERY = 2;
 const START_SECONDS = 120;
 const BROKEN = /\b\w*Exception\b|Shader error|shader is not supported|\bCrash!!!|Aborting batchmode/;
@@ -50,15 +52,16 @@ export function changed(a, b) {
 }
 
 /** What is wrong with the games that were played: [] when the player is fit to be called playable. */
-export function judge({ games, seconds }) {
+export function judge({ games, seconds, ticks }) {
   const bad = [];
-  const played = games.reduce((s, g) => s + g.ticks, 0) / TICKS_A_SECOND;
+  const played = games.reduce((s, g) => s + (g.auto ? 0 : g.ticks), 0) / ticks;
   if (played < seconds) bad.push(`only ${played.toFixed(1)} s of the game's own time went by, not ${seconds}`);
   for (const g of games) {
     const at = `game ${g.n} (seed ${g.seed})`;
     for (const e of g.errors) bad.push(`${at}: ${e}`);
-    if (!g.presses) bad.push(`${at}: there was no button to press`);
-    else if (!g.answered) bad.push(`${at}: ${g.presses} clicks and key presses, and the game never answered one`);
+    if (g.auto) { if (!g.won) bad.push(`${at}: the policy that wins did not win the build (it stopped at tick ${g.ticks})`); }
+    else if (!g.answered) bad.push(`${at}: ${g.presses} key presses, and the hero never moved`);
+    if (g.paused === false) bad.push(`${at}: the pause button did not stop the game, or it did not go on`);
     if (!g.frames.length) bad.push(`${at}: it gave no frame`);
     for (const f of g.frames) {
       if (f.colours < 6 || f.spread < 3) bad.push(`${at}: ${f.name} is blank (${f.colours} colours, spread ${f.spread.toFixed(1)})`);
@@ -82,73 +85,113 @@ function start({ exe, wrap, extra, box, log, seed }) {
   return { child, identity: spawnedIdentity(child.pid, words[0]) };
 }
 
-/** Plays one game to its end, or until `ticksLeft` ticks went by. */
-function play(g, box, dir, ticksLeft) {
+/** What a game answers and shows: one conversation with a running player. */
+function talk(g, box, dir) {
   const ask = (cmd, args = {}) => {
-    const r = send(box, cmd, args, { waitSec: 40 });
+    const r = send(box, cmd, args, { waitSec: 60 });
     if (!r.ok) throw new Error(`${cmd}: ${r.error}`);
     return r;
   };
   const dump = () => JSON.parse(fs.readFileSync(ask('dump', { file: path.join(box, 'dump.json') }).file, 'utf8'));
   const shot = () => {
-    const name = `game${g.n}-${String(g.frames.length).padStart(2, '0')}.png`;
+    const name = `${g.auto ? 'auto' : 'game'}${g.n}-${String(g.frames.length).padStart(2, '0')}.png`;
     const file = path.join(dir, name);
     fs.copyFileSync(ask('shot', { file: path.join(box, name) }).file, file);
     const image = decodePng(fs.readFileSync(file));
     g.frames.push({ name, ...frameNumbers(image) });
-    if (g.first) g.moved = changed(g.first, image); else g.first = image;
+    if (g.first) g.moved = Math.max(g.moved, changed(g.first, image)); else g.first = image;
   };
-  let now = dump();
-  const from = now.tick;
+  const press = (name) => {
+    const button = ask('ui').buttons.find((b) => b.enabled && b.name === name);
+    if (button) { const [x, y] = String(button.at).split(',').map(Number); ask('click', { x, y }); }
+    return Boolean(button);
+  };
+  return { ask, dump, shot, press };
+}
+
+/** The pause button stops the clock, and "Go on" starts it. */
+function pauses({ ask, dump, shot, press }) {
+  if (!press('Pause')) return false;
+  ask('wait', { seconds: 0.5, stallSeconds: 2 });
+  const stood = dump().tick;
   shot();
+  ask('wait', { seconds: 0.5, stallSeconds: 2 });
+  const still = dump().tick === stood;
+  if (!press('Go on')) return false;
+  ask('wait', { seconds: 1 });
+  return still && dump().tick > stood;
+}
+
+/** Plays one game with keys to its end, or until `ticksLeft` ticks went by. */
+function play(g, box, dir, ticksLeft, kit) {
+  const t = talk(g, box, dir);
+  const [go, act] = kit.keys;
+  const counted = (d) => JSON.stringify(d.entities?.find((e) => e.id === 'hero')?.pos);
+  let now = t.dump();
+  const from = now.tick;
+  t.shot();
   for (let step = 0; g.ticks < ticksLeft; step += 1) {
-    const button = ask('ui').buttons.find((b) => b.enabled && !/quit|exit/i.test(b.name));
-    if (button) {
-      const [x, y] = String(button.at).split(',').map(Number);
-      if (step % 2) ask('key', { key: 'b' }); else ask('click', { x, y });
-      g.presses += 1;
-    }
     const before = now;
-    ask('wait', { seconds: STEP_SECONDS });
-    now = dump();
+    t.ask('key', { key: step % 2 ? `${go}+${act}` : go, seconds: STEP_SECONDS / 2 });
+    t.ask('key', { key: act, seconds: 0.2 });
+    g.presses += 2;
+    // A menu that came up in play (an upgrade to choose) is answered by its first button.
+    const menu = t.ask('ui').buttons.filter((b) => b.enabled);
+    if (menu.length > 1 && !menu.some((b) => /^(Play again|Pause)$/.test(b.name))) t.press(menu[0].name);
+    t.ask('wait', { seconds: STEP_SECONDS / 2, stallSeconds: 3 });
+    now = t.dump();
     g.ticks = now.tick - from;
-    const counted = (d) => JSON.stringify(d.counters?.units ?? d.counters);
     if (counted(now) !== counted(before)) g.answered += 1;
+    if (step === 1 && g.paused === null) { g.paused = pauses(t); now = t.dump(); }
     if (step === 2 && g.loaded === null) {
-      ask('save', { slot: 'smoke' });
-      const saved = dump();
-      ask('wait', { seconds: STEP_SECONDS });
-      ask('load', { slot: 'smoke' });
-      const back = dump();
+      t.ask('save', { slot: 'smoke' });
+      const saved = t.dump();
+      t.ask('wait', { seconds: STEP_SECONDS, stallSeconds: 3 });
+      t.ask('load', { slot: 'smoke' });
+      const back = t.dump();
       // The clock runs on between the commands: a tick or two is not another game.
-      g.loaded = Math.abs(back.tick - saved.tick) <= TICKS_A_SECOND && back.counters.units === saved.counters.units;
+      g.loaded = Math.abs(back.tick - saved.tick) <= kit.ticks;
       if (!g.loaded) g.errors.push(`the saved game (tick ${saved.tick}) came back as tick ${back.tick}`);
       now = back;
     }
-    if (step % SHOT_EVERY === 1) shot();
+    if (step % SHOT_EVERY === 1) t.shot();
     if (now.tick === before.tick) break; // the game is over
   }
-  shot();
+  t.shot();
   send(box, 'quit', {}, { waitSec: 10 });
 }
 
-export async function smoke({ exe, out, seconds = 60, wrap = [], extra = [], startSeconds = START_SECONDS }) {
+/** The policy plays; a frame every few seconds until the game has an end. */
+function watch(g, box, dir) {
+  const t = talk(g, box, dir);
+  for (let now = t.dump(), before = -1; now.tick !== before; now = t.dump()) {
+    before = now.tick;
+    t.shot();
+    t.ask('wait', { seconds: WATCH_SECONDS, stallSeconds: 5 });
+    g.ticks = now.tick;
+    g.won = Boolean(now.milestones?.won);
+  }
+  const end = t.dump();
+  g.ticks = end.tick;
+  g.won = Boolean(end.milestones?.won);
+  t.shot();
+  send(box, 'quit', {}, { waitSec: 10 });
+}
+
+export async function smoke({ exe, out, kit, seconds = 60, wrap = [], extra = [], startSeconds = START_SECONDS }) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const games = [];
-  const ticks = () => games.reduce((s, g) => s + g.ticks, 0);
-  while (games.length < GAMES_MAX && ticks() < seconds * TICKS_A_SECOND && games.every((g) => !g.errors.length)) {
-    const n = games.length + 1;
-    const g = { n, seed: 1336 + n, ticks: 0, presses: 0, answered: 0, loaded: games.some((x) => x.loaded) ? undefined : null, frames: [],
-      moved: 0, errors: [], log: [] };
+  const ticks = () => games.reduce((s, g) => s + (g.auto ? 0 : g.ticks), 0);
+  const one = async (g, run) => {
     games.push(g);
-    const box = path.join(out, `bridge${n}`);
-    const log = path.join(out, `player${n}.log`);
-    const p = start({ exe, wrap, extra, box, log, seed: g.seed });
+    const box = path.join(out, `bridge${g.n}`);
+    const log = path.join(out, `player${g.n}.log`);
+    const p = start({ exe, wrap, extra: g.auto ? [...extra, '-studioAutoplay'] : extra, box, log, seed: g.seed });
     try {
       const ping = pingUntil(box, { pingWaitSec: startSeconds });
       if (!ping.ok) throw new Error(p.child.failed || ping.error);
-      play(g, box, out, seconds * TICKS_A_SECOND - ticks());
+      run(box);
     } catch (e) { g.errors.push(e.message); }
     for (let i = 0; i < 50 && p.child.exitCode === null; i += 1) await wait(100);
     if (p.child.exitCode === null) killHolderTree({ pid: p.child.pid, identity: p.identity });
@@ -156,9 +199,20 @@ export async function smoke({ exe, out, seconds = 60, wrap = [], extra = [], sta
     const text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
     if (!text) g.errors.push('the player wrote no log');
     g.log = [...new Set(text.split(/\r?\n/).filter((l) => BROKEN.test(l)))].slice(0, 5);
+  };
+  const fresh = (n, seed) => ({ n, seed, ticks: 0, presses: 0, answered: 0, frames: [], moved: 0, errors: [], log: [] });
+  const fine = () => games.every((g) => !g.errors.length);
+  while (games.length < GAMES_MAX && ticks() < seconds * kit.ticks && fine()) {
+    const n = games.length + 1;
+    const g = { ...fresh(n, 1336 + n), loaded: games.some((x) => x.loaded) ? undefined : null, paused: n > 1 ? undefined : null };
+    await one(g, (box) => play(g, box, out, seconds * kit.ticks - ticks(), kit));
   }
-  const problems = judge({ games, seconds });
-  const report = { exe: path.basename(exe), seconds, playedSeconds: ticks() / TICKS_A_SECOND, games, problems };
+  if (fine()) {
+    const g = { ...fresh(games.length + 1, 1), auto: true, won: false };
+    await one(g, (box) => watch(g, box, out));
+  }
+  const problems = judge({ games, seconds, ticks: kit.ticks });
+  const report = { exe: path.basename(exe), seconds, playedSeconds: ticks() / kit.ticks, games, problems };
   fs.writeFileSync(path.join(out, 'report.json'), `${JSON.stringify(report, null, 1)}\n`);
   return report;
 }
@@ -167,16 +221,18 @@ if (isMain(import.meta.url)) {
   const cut = process.argv.indexOf('--', 2);
   const own = process.argv.slice(2, cut < 0 ? undefined : cut);
   const text = { type: 'string' };
-  const { values: v } = parseArgs({ args: own, options: { exe: text, out: text, seconds: text, wrap: text } });
-  if (!v.exe || !v.out) {
-    console.error('Usage: node scripts/built-player-smoke.mjs --exe <player> --out <folder> [--seconds 60]');
+  const { values: v } = parseArgs({ args: own, options: { exe: text, out: text, kit: text, seconds: text, wrap: text } });
+  const kit = v.kit ? JSON.parse(fs.readFileSync(v.kit, 'utf8')).play : null;
+  if (!v.exe || !v.out || !kit) {
+    console.error('Usage: node scripts/built-player-smoke.mjs --exe <player> --out <folder> --kit <kit.json> [--seconds 60]');
     process.exit(2);
   }
-  const r = await smoke({ exe: path.resolve(v.exe), out: path.resolve(v.out), seconds: Number(v.seconds || 60),
+  const r = await smoke({ exe: path.resolve(v.exe), out: path.resolve(v.out), kit, seconds: Number(v.seconds || 60),
     wrap: (v.wrap || '').split(' ').filter(Boolean), extra: cut < 0 ? [] : process.argv.slice(cut + 1) });
   for (const g of r.games) {
-    console.log(`[built-player] game ${g.n}, seed ${g.seed}: ${g.ticks} ticks, ${g.presses} presses, ${g.answered} answered, `
-      + `${g.frames.length} frames, last frame ${(g.moved * 100).toFixed(2)}% different`);
+    const did = g.auto ? `the policy ${g.won ? 'won' : 'did not win'}` : `${g.presses} presses, ${g.answered} answered`;
+    console.log(`[built-player] game ${g.n}, seed ${g.seed}: ${g.ticks} ticks, ${did}, `
+      + `${g.frames.length} frames, the frames ${(g.moved * 100).toFixed(2)}% different`);
   }
   for (const p of r.problems) console.error(`[built-player] FAIL ${p}`);
   if (!r.problems.length) console.log(`[built-player] PASS ${r.playedSeconds.toFixed(0)} s of play in ${r.games.length} game(s)`);

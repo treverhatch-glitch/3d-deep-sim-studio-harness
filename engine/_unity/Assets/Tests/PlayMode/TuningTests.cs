@@ -2,7 +2,9 @@
 // value to its range, and what the file keeps is what a new game starts with.
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -57,14 +59,16 @@ namespace Studio.Game.Tests
         {
             var knobs = new List<object>();
             var refused = new List<object>();
-            yield return Ask("{\"cmd\":\"tune\",\"set\":{\"sim.SpawnCost\":123,\"camera.fov\":35,\"light.intensity\":1.5,\"camera.height\":999,\"no.such\":1}}", knobs, refused);
-            Assert.AreEqual(120, game.State.Tuning.SpawnCost, "the running sim's own number, on its step of 10");
+            // The first number of this game's rules, a little off its step.
+            var first = ((IStudioTunables)game).Knobs().First(k => k.Id.StartsWith("sim."));
+            double asked = first.Min + first.Step, usual = first.Default;
+            yield return Ask("{\"cmd\":\"tune\",\"set\":{\"" + first.Id + "\":" + (asked + first.Step * 0.3).ToString(CultureInfo.InvariantCulture) + ",\"camera.fov\":35,\"light.intensity\":1.5,\"camera.height\":999,\"no.such\":1}}", knobs, refused);
+            Assert.AreEqual(asked, first.Get(), "the running game's own number, on its step");
             Assert.AreEqual(35f, Camera.main.fieldOfView, 1e-3f);
-            Assert.AreEqual(120.0, (double)Knob(knobs, "sim.SpawnCost")["value"], 1e-6);
-            Assert.AreEqual(400.0, (double)Knob(knobs, "sim.SpawnCost")["default"], 1e-6);
-            Assert.AreEqual(true, Knob(knobs, "sim.StartCredits")["atStart"]);
+            Assert.AreEqual(asked, (double)Knob(knobs, first.Id)["value"], 1e-6);
+            Assert.AreEqual(usual, (double)Knob(knobs, first.Id)["default"], 1e-6);
             Assert.AreEqual(2, refused.Count, string.Join("; ", refused));
-            StringAssert.Contains("camera.height goes from 2 to 60", string.Join("; ", refused));
+            StringAssert.Contains("camera.height goes from 0 to 60", string.Join("; ", refused));
         }
 
         [Test]

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * scripts/scaffold-unity-systems.mjs — PR-07 Unity per-system modularity scaffolder and mirrored .csproj generator.
- * Copies engine/_unity into engine/<name> (if absent), generates Assets/Core/Game.Core.asmdef and per-system runtime,
- * EditMode, and PlayMode .asmdef assemblies (all with autoReferenced: false) from bible.json#systemMap, and writes
+ * Makes engine/<name> of a genre kit (if absent; harness/engines/unity/kit.mjs), generates Assets/Core/Game.Core.asmdef and
+ * per-system runtime, EditMode, and PlayMode .asmdef assemblies (all with autoReferenced: false) from bible.json#systemMap, and writes
  * mirrored per-asmdef .csproj files under tools/Asmdefs/ with <ProjectReference> edges matching .asmdef references[].
  */
 import crypto from 'node:crypto';
@@ -13,13 +13,9 @@ import { isMain } from '../harness/is-main.mjs';
 import { analyzeAsmGraph, deriveLaneReadSets, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../harness/engines/unity/modularity.mjs';
 import { slash } from '../harness/helpers.mjs';
 import { writeMissingMetas } from '../harness/engines/unity/meta.mjs';
-import { DIMENSIONS, FLAT_PACKAGES, checkDimension } from '../harness/engines/unity/craft.mjs';
+import { applyDimension, defaultKit, makeProject } from '../harness/engines/unity/kit.mjs';
 import { budgetsChosen, presetOf } from '../harness/config-schemas/quality.mjs';
-import { DIMENSION_FILE, writeDimension } from '../harness/engines/unity/checks/2d.mjs';
 
-const SKIP_COPY = new Set(['Library', 'Temp', 'Logs', 'obj', 'bin', 'TestResults', 'UserSettings']);
-/** EditorSettings m_SpritePackerMode: sprite atlas V2, packed in the editor and in a build. */
-const ATLAS_V2 = 5;
 const guidFor = (seed) => crypto.createHash('md5').update(String(seed)).digest('hex');
 const writeText = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 const writeJson = (f, obj) => writeText(f, `${JSON.stringify(obj, null, 2)}\n`);
@@ -244,65 +240,16 @@ const readJsonFile = (f) => {
   }
 };
 
-/** Files a 2d or 2.5d project has and a 3d one has not, as Assets/...; a folder that ends in ~ is not imported by Unity. */
-const OVERLAYS = fileURLToPath(new URL('../engine/_unity/Assets/Game/LookDev/Dimensions~/', import.meta.url));
-
-/** Writes `key: value` into a project settings file; a file or a key that is not there is left to the check to name. */
-function setKeys(file, pairs) {
-  if (!fs.existsSync(file)) return;
-  let text = fs.readFileSync(file, 'utf8');
-  for (const [k, v] of Object.entries(pairs)) text = text.replace(new RegExp(`^([ \\t]*${k}:)[^\\r\\n]*`, 'm'), `$1 ${v}`);
-  fs.writeFileSync(file, text);
-}
-
-/** Puts the renderer of a dimension first in the URP asset's list: the 2D one, or the 3D one the template ships. */
-function useRenderer(unityDir, name) {
-  const [urp, meta] = ['StudioURPAsset.asset', `${name}.asset.meta`].map((f) => path.join(unityDir, 'Assets', 'Rendering', f));
-  if (!fs.existsSync(urp) || !fs.existsSync(meta)) return;
-  const guid = (/^guid:\s*(\w+)/m.exec(fs.readFileSync(meta, 'utf8')) || [])[1];
-  const first = /(m_RendererDataList:\s*\r?\n\s*-\s*)\{[^}]*\}/;
-  fs.writeFileSync(urp, fs.readFileSync(urp, 'utf8').replace(first, `$1{fileID: 11400000, guid: ${guid}, type: 2}`));
-}
-
-/**
- * Makes a copied project match the game's dimension . All: the
- * constants of StudioDimension.cs. 2d and 2.5d: the sprite packages and that dimension's overlay files. 2d: the 2D
- * Renderer Data asset first, sprites sorted by Y, atlases on, sprites as the default import. Safe to repeat; a file of
- * the overlay that the game already has is kept.
- */
-export function applyDimension(unityDir, dimension, game = {}) {
-  if (!DIMENSIONS.includes(dimension)) throw new Error(`dimension "${dimension}" is not one of ${DIMENSIONS.join(', ')}`);
-  const constants = path.join(unityDir, DIMENSION_FILE);
-  if (fs.existsSync(constants)) fs.writeFileSync(constants, writeDimension(fs.readFileSync(constants, 'utf8'), game, dimension));
-  if (dimension === '3d') return checkDimension(unityDir, dimension);
-  const mf = path.join(unityDir, 'Packages', 'manifest.json');
-  const manifest = readJsonFile(mf) || {};
-  writeJson(mf, { ...manifest, dependencies: { ...FLAT_PACKAGES, ...(manifest.dependencies || {}) } });
-  fs.cpSync(path.join(OVERLAYS, dimension), unityDir, { recursive: true, force: false });
-  const flat = dimension === '2d';
-  useRenderer(unityDir, flat ? 'StudioURP2DRenderer' : 'StudioURPRenderer');
-  const settings = (f) => path.join(unityDir, 'ProjectSettings', f);
-  setKeys(settings('GraphicsSettings.asset'), { m_TransparencySortMode: flat ? 3 : 0,
-    m_TransparencySortAxis: flat ? '{x: 0, y: 1, z: 0}' : '{x: 0, y: 0, z: 1}' });
-  setKeys(settings('EditorSettings.asset'), { m_SpritePackerMode: ATLAS_V2, m_DefaultBehaviorMode: flat ? 1 : 0 });
-  return checkDimension(unityDir, dimension);
-}
-
 /** Scaffold Unity project + Game.Core + per-system assemblies + mirrored .csproj files from bible.json#systemMap. */
-export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null, systems = null, updateGameJson = false } = {}) {
-  const tpl = path.join(root, 'engine', '_unity');
+export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null, systems = null, kit = '', updateGameJson = false } = {}) {
   const dest = unityDir || path.join(root, 'engine', name);
   const gameFile = path.join(root, 'studio', 'game.json');
   const game = readJsonFile(gameFile) || {};
   const bibleObj = bible || readJsonFile(path.join(root, 'studio', 'bible', 'bible.json'));
   const fresh = !fs.existsSync(dest);
-  if (fresh) {
-    fs.cpSync(tpl, dest, {
-      recursive: true,
-      filter: (s) => !path.relative(tpl, s).split(path.sep).some((seg) => SKIP_COPY.has(seg)),
-    });
-  }
-  const dimension = game.dimension || bibleObj?.techProfile?.dimension || '3d';
+  const asked = game.dimension || bibleObj?.techProfile?.dimension || '3d';
+  const made = fresh ? makeProject({ root, kit: kit || defaultKit(asked), dir: dest }) : null;
+  const dimension = made?.dimension || asked;
   const flat = applyDimension(dest, dimension, game);
   const sysList = normalizeSystemMap(systems ?? bibleObj?.systemMap ?? []);
   const coreDir = path.join(dest, 'Assets', 'Core');
@@ -344,10 +291,10 @@ export function scaffoldUnitySystems({ root, name, unityDir = null, bible = null
     }
     // A new game starts with its budgets chosen, so the asset pipeline holds every asset to its class.
     const preset = fresh && !budgetsChosen(game.assets) ? { qualityPreset: presetOf({ ...game, dimension }) } : null;
-    writeJson(gameFile, { ...game, ...(dimension === '3d' ? {} : { dimension }),
+    writeJson(gameFile, { ...game, ...(made ? { kit: made.id } : {}), ...(dimension === '3d' ? {} : { dimension }),
       ...(preset ? { assets: { ...game.assets, ...preset } } : {}), shards: shardsOut });
   }
-  return { ok: readSets.ok && flat.ok, dimension, problems: flat.problems,
+  return { ok: readSets.ok && flat.ok, dimension, kit: made?.id || '', problems: flat.problems,
     unityDir: dest, systems: sysList, csprojs: csprojs.projects, readSets };
 }
 
@@ -363,7 +310,7 @@ function main() {
   const biblePath = val('--bible');
   const bible = biblePath ? JSON.parse(fs.readFileSync(biblePath, 'utf8')) : null;
   const r = scaffoldUnitySystems({
-    root, name, unityDir: val('--dir') ? path.resolve(val('--dir')) : null,
+    root, name, kit: val('--kit') || '', unityDir: val('--dir') ? path.resolve(val('--dir')) : null,
     bible, updateGameJson: args.includes('--update-game-json'),
   });
   for (const p of r.problems) console.error(`[scaffold] ${p}`);

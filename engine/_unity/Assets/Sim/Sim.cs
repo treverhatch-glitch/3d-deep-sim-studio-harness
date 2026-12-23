@@ -1,60 +1,37 @@
-// The sim: the game's rules, whole and alone.
-// Same seed and same actions give the same outcome on the same tick: the recorded games (golden.json) check it.
+// The clock every game shares: the seed, the tick, the pause, the log of what was asked, and the calls into the rules of this game
+// (Rules.cs, from the genre kit it was made with). Same seed and same actions give the same outcome on the same tick; the recorded
+// games (golden.json) check it.
 //
-// Its rules (the sim purity check enforces the first three):
-//   - This assembly has no engine references (Sim.asmdef: noEngineReferences). No UnityEngine, no Time,
-//     no UnityEngine.Random, no DateTime.Now, no unseeded System.Random: the only randomness is the
-//     seeded Mulberry32 below, and the only clock is the tick.
-//   - One Advance per tick. Unity's FixedUpdate (Assets/Game/GameDriver.cs) calls it; the sim never asks
-//     how much time passed.
-//   - 32-bit maths stays 32-bit: uint arithmetic wraps exactly like JavaScript's Math.imul and >>> 0.
-//   - JavaScript's Math.round(x) is Math.Floor(x + 0.5), not C#'s Math.Round (banker's rounding).
-//   - State is plain data a test can compare: integers stay integers.
+// What keeps it so (the sim purity check enforces the first two):
+//   - This assembly has no engine references (Sim.asmdef: noEngineReferences). No UnityEngine, no Time, no DateTime.Now, no unseeded
+//     System.Random: the only chance is the seeded Mulberry32 below, and the only clock is the tick.
+//   - One Advance per tick. Unity's FixedUpdate (Assets/Game/GameDriver.cs) calls it; the sim never asks how much time passed.
+//   - Places and speeds are whole numbers, 256 to a metre (Grid.One): the same on every machine and in every build.
+//   - State is plain data a test can compare: fields of lists, arrays, numbers and texts (SimText).
 // C# 9 only (Unity 6's compiler): tools/SimTests builds this with LangVersion 9, so newer syntax fails there first.
+//
+// What a kit's Rules.cs gives, on this same partial class:
+//   const int TicksPerSecond, CurrentSchemaVersion, ScenarioTicks
+//   Begin(state, level)      the state of a new game; level is a level's text, or "" for one made from the seed
+//   Ask(state, action)       what a player asked for: true when the rules took it
+//   Rules(state)             one tick. A tick in which nobody asks for anything allocates nothing
+//   Invariants(state)        what must never be true, in words
+//   ExpandPolicy(state, t)   the player that wins: it stands for a person in every check of the rules
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 
 namespace Studio.Sim
 {
-    public sealed class Tuning
-    {
-        [Knob(0, 20000, 50, AtStart = true)] public int StartCredits = 1500;
-        [Knob(0, 5000, 10, AtStart = true)] public int StartEnergy = 600;
-        [Knob(0, 20, 1)] public int EnergyPerTick = 1;
-        [Knob(0, 500, 1)] public int BaseIncome = 20;
-        [Knob(0, 200, 1)] public int UnitIncome = 12;
-        [Knob(0, 200, 1)] public int UnitUpkeep = 4;
-        [Knob(0, 5000, 10)] public int SpawnCost = 400;
-        [Knob(0, 1000, 5)] public int SpawnCostGrowth = 60;
-        [Knob(0, 500, 1)] public int DriftRange = 40;
-        [Knob(100, 200000, 100)] public int WinCredits = 25000;
-
-        public Tuning Clone() => (Tuning)MemberwiseClone();
-    }
-
-    public sealed class Entity
-    {
-        public string Id = "";
-        public string Kind = "crate";
-        public double X;
-        public double Y;
-        public double Z;
-        public int Speed;
-
-        public Entity Clone() => (Entity)MemberwiseClone();
-    }
-
     public sealed class SimAction
     {
         public string Type = "";
         public string Kind = "";
         public string Id = "";
-        public double X;
-        public double Z;
+        public int X;
+        public int Y;
+        public int Z;
 
-        public static SimAction Spawn(string kind, string id = "", double x = 0, double z = 0) =>
-            new SimAction { Type = "spawn", Kind = kind, Id = id, X = x, Z = z };
+        public static SimAction Of(string type, int x = 0, int z = 0, string kind = "") => new SimAction { Type = type, X = x, Z = z, Kind = kind };
     }
 
     public sealed class LogEntry
@@ -64,7 +41,8 @@ namespace Studio.Sim
         public bool Ok;
     }
 
-    public sealed class SimState
+    /// <summary>What every game has; the kit's Rules.cs adds its own fields, and copies its own lists in CloneGame.</summary>
+    public sealed partial class SimState
     {
         public uint Seed;
         public uint RngState;
@@ -73,20 +51,23 @@ namespace Studio.Sim
         public bool Won;
         public bool Lost;
         public Tuning Tuning = new Tuning();
-        public int Credits;
-        public int Energy;
-        public List<Entity> Entities = new List<Entity>();
         public List<LogEntry> ActionLog = new List<LogEntry>();
 
         public SimState Clone()
         {
             var s = (SimState)MemberwiseClone();
             s.Tuning = Tuning.Clone();
-            s.Entities = new List<Entity>(Entities.Count);
-            foreach (var e in Entities) s.Entities.Add(e.Clone());
             s.ActionLog = new List<LogEntry>(ActionLog);
+            CloneGame(s);
             return s;
         }
+
+        partial void CloneGame(SimState copy);
+    }
+
+    public sealed partial class Tuning
+    {
+        public Tuning Clone() => (Tuning)MemberwiseClone();
     }
 
     public readonly struct RngStep
@@ -98,8 +79,6 @@ namespace Studio.Sim
 
     public static partial class Sim
     {
-        static readonly HashSet<string> UnitKinds = new HashSet<string> { "vehicle", "sensor" };
-
         /// <summary>Mulberry32: 32 bits of state, the same numbers on every machine.</summary>
         public static RngStep NextMulberry32(uint rngState)
         {
@@ -110,29 +89,25 @@ namespace Studio.Sim
             return new RngStep((t ^ (t >> 14)) / 4294967296.0, next);
         }
 
-        /// <summary>JavaScript's Math.round: floor(x + 0.5).</summary>
+        /// <summary>A whole number from lo to hi, both included, from the state's own chance.</summary>
+        public static int Roll(SimState s, int lo, int hi)
+        {
+            var r = NextMulberry32(s.RngState);
+            s.RngState = r.State;
+            return lo + (int)(r.Value * (hi - lo + 1));
+        }
+
+        /// <summary>Round half up, as people do; C#'s Math.Round rounds 2.5 to 2.</summary>
         public static int JsRound(double x) => (int)Math.Floor(x + 0.5);
 
-        /// <summary>JavaScript's Number(x.toFixed(3)) for the small positive positions the sim makes.</summary>
-        public static double Fixed3(double x) => Math.Round(x, 3, MidpointRounding.AwayFromZero);
-
-        public static SimState CreateInitialState(uint seed, Tuning tuning = null)
+        public static SimState CreateInitialState(uint seed, Tuning tuning = null, string level = "")
         {
-            var t = tuning?.Clone() ?? new Tuning();
-            var s = new SimState { Seed = seed, RngState = seed, Tuning = t, Credits = t.StartCredits, Energy = t.StartEnergy };
-            s.Entities.Add(new Entity { Id = "unit-1", Kind = "vehicle", X = 0, Y = 0, Z = 0, Speed = 1 });
-            s.Entities.Add(new Entity { Id = "prop-1", Kind = "crate", X = 4, Y = 0, Z = -2, Speed = 0 });
+            // The class's own tables are made now, not in the middle of a tick that may make no garbage.
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Sim).TypeHandle);
+            var s = new SimState { Seed = seed, RngState = seed, Tuning = tuning?.Clone() ?? new Tuning() };
+            Begin(s, level ?? "");
             return s;
         }
-
-        public static int UnitCount(SimState s)
-        {
-            int n = 0;
-            foreach (var e in s.Entities) if (UnitKinds.Contains(e.Kind)) n++;
-            return n;
-        }
-
-        public static int NextUnitCost(SimState s) => s.Tuning.SpawnCost + s.Tuning.SpawnCostGrowth * (UnitCount(s) - 1);
 
         /// <summary>One tick on a copy: the state given is never changed. For tests, replays and saves; a running game calls Advance.</summary>
         public static SimState Step(SimState prev, IReadOnlyList<SimAction> actions = null)
@@ -141,85 +116,29 @@ namespace Studio.Sim
             return Advance(state, actions) ? state : prev;
         }
 
-        /// <summary>
-        /// One tick, in place. A tick in which nobody acts allocates nothing, however many entities there are
-        /// (SimAllocationTests). False when the game is paused and nothing resumes it: the state is then unchanged.
-        /// </summary>
+        /// <summary>One tick, in place. False when the game is paused and nothing resumes it: the state is then unchanged.</summary>
         public static bool Advance(SimState state, IReadOnlyList<SimAction> actions = null)
         {
             int count = actions?.Count ?? 0;
             bool resume = false;
             for (int i = 0; i < count; i++) if (actions[i] != null && actions[i].Type == "RESUME") resume = true;
             if (state.Paused && !resume) return false;
-            var t = state.Tuning;
             state.Tick += 1;
-
             for (int i = 0; i < count; i++)
             {
                 var act = actions[i];
                 if (act == null || string.IsNullOrEmpty(act.Type)) continue;
+                bool ok = true;
                 if (act.Type == "PAUSE") state.Paused = true;
-                if (act.Type == "RESUME") state.Paused = false;
-                if (act.Type == "SPAWN_ENTITY" || act.Type == "spawn")
-                {
-                    var kind = string.IsNullOrEmpty(act.Kind) ? "crate" : act.Kind;
-                    int cost = UnitKinds.Contains(kind) ? NextUnitCost(state) : 0;
-                    bool ok = state.Credits >= cost;
-                    state.ActionLog.Add(new LogEntry { Tick = state.Tick, Action = act, Ok = ok });
-                    if (!ok) continue;
-                    state.Entities.Add(new Entity
-                    {
-                        Id = string.IsNullOrEmpty(act.Id) ? $"entity-{state.Tick}-{state.Entities.Count}" : act.Id,
-                        Kind = kind,
-                        X = act.X,
-                        Y = 0,
-                        Z = act.Z,
-                        Speed = UnitKinds.Contains(kind) ? 1 : 0,
-                    });
-                    state.Credits -= cost;
-                    continue;
-                }
-                state.ActionLog.Add(new LogEntry { Tick = state.Tick, Action = act, Ok = true });
+                else if (act.Type == "RESUME") state.Paused = false;
+                else ok = Outcome(state) == "" && Ask(state, act);
+                state.ActionLog.Add(new LogEntry { Tick = state.Tick, Action = act, Ok = ok });
             }
-
-            var rng = NextMulberry32(state.RngState);
-            state.RngState = rng.State;
-            int drift = JsRound((rng.Value - 0.45) * t.DriftRange);
-            int units = UnitCount(state);
-            state.Credits += t.BaseIncome + units * (t.UnitIncome - t.UnitUpkeep) + drift;
-            state.Energy = Math.Max(0, state.Energy - t.EnergyPerTick);
-
-            foreach (var e in state.Entities) if (e.Speed > 0) e.X = Fixed3(e.X + e.Speed * 0.5);
-
-            if (!state.Won && !state.Lost)
-            {
-                if (state.Credits >= t.WinCredits) state.Won = true;
-                else if (state.Credits < 0 || state.Energy <= 0) state.Lost = true;
-            }
+            if (Outcome(state) == "") Rules(state);
             return true;
         }
 
-        public static List<string> Invariants(SimState s)
-        {
-            var found = new List<string>();
-            if (s.Energy < 0 || s.Energy > s.Tuning.StartEnergy) found.Add($"ENERGY_RANGE: energy {s.Energy}");
-            if (s.Won && s.Lost) found.Add("WON_AND_LOST");
-            var ids = new HashSet<string>();
-            foreach (var e in s.Entities) if (!ids.Add(e.Id)) found.Add($"DUPLICATE_ID: {e.Id}");
-            return found;
-        }
-
         public static string Outcome(SimState s) => s.Won ? "won" : s.Lost ? "lost" : "";
-
-        /// <summary>The policy that plays from start to win.</summary>
-        public static SimAction[] ExpandPolicy(SimState s, int tick)
-        {
-            int cost = NextUnitCost(s);
-            int net = s.Tuning.UnitIncome - s.Tuning.UnitUpkeep;
-            bool paysBack = net > 0 && (double)cost / net < s.Energy / 2.0;
-            if (paysBack && s.Credits >= cost + 200) return new[] { SimAction.Spawn("vehicle", $"bought-{tick}", 0, tick % 7) };
-            return Array.Empty<SimAction>();
-        }
 
         public sealed class ScenarioResult
         {
@@ -230,19 +149,16 @@ namespace Studio.Sim
         }
 
         /// <summary>The start-to-win game, played by the policy.</summary>
-        public static ScenarioResult RunScenario(uint seed, int maxTicks = 600)
+        public static ScenarioResult RunScenario(uint seed, int maxTicks = ScenarioTicks, Tuning tuning = null, string level = "")
         {
-            var state = CreateInitialState(seed);
-            int ticks = 0;
-            for (int t = 1; t <= maxTicks; t++)
+            var state = CreateInitialState(seed, tuning, level);
+            for (int t = 1; t <= maxTicks && Outcome(state) == ""; t++)
             {
                 Advance(state, ExpandPolicy(state, t));
-                ticks = t;
                 var bad = Invariants(state);
                 if (bad.Count > 0) return new ScenarioResult { Tick = t, Findings = bad, State = state };
-                if (Outcome(state) != "") break;
             }
-            return new ScenarioResult { Outcome = Outcome(state), Tick = ticks, State = state };
+            return new ScenarioResult { Outcome = Outcome(state), Tick = state.Tick, State = state };
         }
     }
 }

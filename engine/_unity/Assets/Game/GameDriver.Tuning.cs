@@ -1,5 +1,5 @@
-// The template game's knobs (docs/TUNING.md): every number of Tuning that has a [Knob], and the view's camera, light and
-// movement. The values somebody kept are in Resources/StudioTuning.json; a knob of the rules changes the running game's own
+// The template game's knobs (docs/TUNING.md): every number of Tuning that has a [Knob], and the view's camera, light, feel and
+// volume. The values somebody kept are in Resources/StudioTuning.json; a knob of the rules changes the running game's own
 // Tuning, so what is seen at the slider is what the sim will do with the kept number.
 using System;
 using System.Collections.Generic;
@@ -14,14 +14,13 @@ namespace Studio.Game
 
         Light sun;
         Camera view;
-        float cameraHeight = 12f, cameraDistance = 16f, lightPitch = 50f, moveSmoothing;
+        float cameraHeight = 12f, cameraDistance = 16f, lightPitch = 50f; // the kit says where its camera starts (KitSetup)
         List<StudioKnob> knobs;
 
-        static string TuningText()
-        {
-            var asset = Resources.Load<TextAsset>(TuningResource);
-            return asset != null ? asset.text : "{}";
-        }
+        static string TuningText() => StudioData.Text(TuningResource, "{}");
+
+        /// <summary>The level somebody wrote, or "" for one the rules make from the seed.</summary>
+        static string ChosenLevel() => StudioData.Text("StudioLevel", "");
 
         /// <summary>The rules' numbers for a new game. A file that cannot be read is said, and the defaults hold.</summary>
         static Tuning ChosenTuning()
@@ -46,53 +45,46 @@ namespace Studio.Game
                     Get = () => SimTuning.Get(State.Tuning, field), Set = v => SimTuning.Set(State.Tuning, field.Name, v),
                 });
             }
-            list.Add(View("camera.fov", "Camera angle", 10, 100, 1, 60, () => view != null ? view.fieldOfView : 60f, v => { if (view != null) view.fieldOfView = v; }));
-            list.Add(View("camera.height", "Camera height", 2, 60, 0.5, 12, () => cameraHeight, v => { cameraHeight = v; PlaceCamera(); }));
-            list.Add(View("camera.distance", "Camera distance", 4, 80, 0.5, 16, () => cameraDistance, v => { cameraDistance = v; PlaceCamera(); }));
-            list.Add(View("light.intensity", "Sun strength", 0, 4, 0.05, 1, () => sun != null ? sun.intensity : 1f, v => { if (sun != null) sun.intensity = v; }));
-            list.Add(View("light.pitch", "Sun height", 5, 90, 1, 50, () => lightPitch, v => { lightPitch = v; PlaceSun(); }));
-            list.Add(View("light.kelvin", "Sun warmth", 1500, 12000, 10, 6570, () => sun != null ? sun.colorTemperature : 6570f, v =>
+            list.Add(View("camera.fov", "Camera angle", 10, 100, 1, () => view != null ? view.fieldOfView : 60f, v => { if (view != null) view.fieldOfView = v; }));
+            list.Add(View("camera.height", "Camera height", 0, 60, 0.5, () => cameraHeight, v => cameraHeight = v));
+            list.Add(View("camera.distance", "Camera distance", 2, 80, 0.5, () => cameraDistance, v => cameraDistance = v));
+            list.Add(View("light.intensity", "Sun strength", 0, 4, 0.05, () => sun != null ? sun.intensity : 1f, v => { if (sun != null) sun.intensity = v; }));
+            list.Add(View("light.pitch", "Sun height", 5, 90, 1, () => lightPitch, v => { lightPitch = v; PlaceSun(); }));
+            list.Add(View("light.kelvin", "Sun warmth", 1500, 12000, 10, () => sun != null ? sun.colorTemperature : 6570f, v =>
             {
                 if (sun == null) return;
                 sun.useColorTemperature = true;
                 sun.colorTemperature = v;
             }));
-            list.Add(View("move.smoothing", "Movement smoothing", 0, 30, 1, 0, () => moveSmoothing, v => moveSmoothing = v));
+            list.Add(View("juice.shake", "Camera shake", 0, 3, 0.1, () => juice.ShakeStrength, v => juice.ShakeStrength = v));
+            list.Add(View("juice.bits", "Flying bits", 0, 3, 0.1, () => juice.BitsStrength, v => juice.BitsStrength = v));
+            list.Add(View("sound.volume", "Volume", 0, 1, 0.05, () => Sound.Volume, v => Sound.Volume = v));
             return list;
         }
 
-        static StudioKnob View(string id, string label, double min, double max, double step, double start, Func<float> get, Action<float> set) =>
-            new StudioKnob { Id = id, Label = label, Min = min, Max = max, Step = step, Default = start, Get = () => Math.Round(get(), 3), Set = v => set((float)v) };
+        /// <summary>A number of the view. Its default is what the kit set it to: the knobs are listed before a kept value moves one.</summary>
+        static StudioKnob View(string id, string label, double min, double max, double step, Func<float> get, Action<float> set) =>
+            new StudioKnob { Id = id, Label = label, Min = min, Max = max, Step = step, Default = Math.Round(get(), 3), Get = () => Math.Round(get(), 3), Set = v => set((float)v) };
 
         /// <summary>The view's kept values, once the scene is there. The rules' own went into the new game's Tuning.</summary>
         void ApplyViewTuning()
         {
+            knobs = BuildKnobs();
             Dictionary<string, double> kept;
             try { kept = SimTuning.Numbers(TuningText()); } catch (FormatException) { return; } // ChosenTuning said it
             foreach (var pair in kept)
             {
                 if (pair.Key.StartsWith(SimTuning.Prefix, StringComparison.Ordinal)) continue;
-                var knob = (knobs ??= BuildKnobs()).Find(k => k.Id == pair.Key);
+                var knob = knobs.Find(k => k.Id == pair.Key);
                 var why = knob == null ? $"no knob {pair.Key}" : knob.Move(pair.Value);
                 if (why != "") Debug.LogError("[tuning] StudioTuning.json: " + why);
             }
-        }
-
-        void PlaceCamera()
-        {
-            if (view == null || !owned.Contains(view.gameObject)) return; // a scene with a camera of its own keeps it where it is
-            view.transform.position = new Vector3(10, cameraHeight, -cameraDistance);
-            view.transform.LookAt(new Vector3(10, 0, 0));
         }
 
         void PlaceSun()
         {
             if (sun != null) sun.transform.rotation = Quaternion.Euler(lightPitch, -30, 0);
         }
-
-        /// <summary>Where a view goes this frame: at the sim's place, or on its way there when movement is smoothed.</summary>
-        Vector3 Eased(Vector3 from, Vector3 to) =>
-            moveSmoothing <= 0f ? to : Vector3.Lerp(from, to, 1f - Mathf.Exp(-moveSmoothing * Time.deltaTime));
 
         static string Words(string name)
         {

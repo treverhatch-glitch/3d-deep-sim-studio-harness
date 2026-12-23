@@ -12,6 +12,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Studio.Game
 {
@@ -144,6 +145,9 @@ namespace Studio.Game
             Directory.CreateDirectory(b.inDir);
             Directory.CreateDirectory(b.outDir);
             StartMode = startMode;
+            // A playtester's game is played from another program: keys count without the window's focus.
+            Application.runInBackground = true;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             b.pendingSave = saveFile;
             b.saveAsked = saveFile;
             b.startedAt = Time.realtimeSinceStartup;

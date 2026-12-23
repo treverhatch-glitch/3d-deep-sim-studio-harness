@@ -131,7 +131,7 @@ namespace Studio.Game.Tests
         public void ASaveNobodyCanReadIsSetAsideAndNotLost()
         {
             var slots = new StudioSaveSlots(folder);
-            File.WriteAllText(slots.FileOf("auto"), "{\"SchemaVersion\":3,\"State\":{}}");
+            File.WriteAllText(slots.FileOf("auto"), "{\"SchemaVersion\":" + Studio.Sim.Sim.CurrentSchemaVersion + ",\"State\":{}}");
             Assert.IsNull(slots.Load("auto", out var why));
             StringAssert.Contains("the save has no", why);
             var kept = slots.SetAside("auto");

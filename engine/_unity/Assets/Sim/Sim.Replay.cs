@@ -10,9 +10,8 @@ namespace Studio.Sim
 {
     public static partial class Sim
     {
-        /// <summary>The save envelope's version (SimSaveEnvelope). It is not part of SimState or of its hash.</summary>
-        public const int CurrentSchemaVersion = 3;
-        public const int TicksPerDay = 10;
+        /// <summary>A save counts days of ten seconds: enough to tell two saves apart in a list.</summary>
+        public const int TicksPerDay = TicksPerSecond * 10;
 
         /// <summary>SHA-256 of every public field of the state (SimText), its tuning and action log too: the same on CoreCLR and Mono.</summary>
         public static string ComputeStateHash(SimState s)
@@ -54,7 +53,7 @@ namespace Studio.Sim
             {
                 a = Step(a, policy?.Invoke(a, t));
                 b = Step(b, policy?.Invoke(b, t));
-                if (injectDriftAtTick == t) b.Credits += 1;
+                if (injectDriftAtTick == t) b.RngState += 1;
                 r.HashA = ComputeStateHash(a);
                 r.HashB = ComputeStateHash(b);
                 r.StateA = a;

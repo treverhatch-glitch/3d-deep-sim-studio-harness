@@ -5,6 +5,7 @@ import { projectFiles } from './checks/docs.mjs';
 import { csharpSyntax } from './checks/csharp-syntax.mjs';
 import { shippedFiles, shippedPackages, strippingRules } from './checks/release.mjs';
 import { cacheLine, seedLibrary } from './cache.mjs';
+import { kits, makeProject } from './kit.mjs';
 import { writeMissingMetas } from './meta.mjs';
 import { analyzeAsmGraph, asmdefsAt, asmGraph, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from './modularity.mjs';
 import { quarantineFilterEnv, unityQuarantineFilter } from './quarantine-filter.mjs';
@@ -19,5 +20,6 @@ export const project = Object.freeze({
   laneReady: ({ dir }) => cacheLine(seedLibrary(dir, { mainRoot: mainRoot() })),
   lint: lintUnityFiles,
   shipped: { files: shippedFiles, packages: shippedPackages, stripping: strippingRules },
+  kits: { list: kits, make: makeProject },
   quarantine: { filter: unityQuarantineFilter, env: quarantineFilterEnv },
 });

@@ -1,5 +1,5 @@
 // Every save of an older version loads in today's game with nothing lost. The saves are v<N>.json, and v<N>-<name>.json for
-// another shape that version wrote, in Assets/Tests/EditMode/Saves/, or in studio/fixtures/saves/ for what is not there. They
+// another shape that version wrote, in Assets/Tests/EditMode/Saves/. They
 // go through SimSave.Load, as a player's own save does. Pure NUnit, no engine: Edit Mode and `dotnet test` run the same file.
 // The text twin (which fields a golden must hold) is unity-saves.mjs. A new golden: tools/SimCli save.
 using System;
@@ -12,7 +12,7 @@ namespace Studio.Sim.Tests
 {
     public class SaveMigrationTests
     {
-        static readonly string[] Folders = { "Assets/Tests/EditMode/Saves", "studio/fixtures/saves" };
+        static readonly string[] Folders = { "Assets/Tests/EditMode/Saves" };
 
         /// <summary>The golden saves by name, from the folders above the working folder and above the test assembly.</summary>
         static SortedDictionary<string, string> Goldens()
@@ -61,15 +61,14 @@ namespace Studio.Sim.Tests
         public void ANewFieldGetsItsValueBeforeTodaysClassesReadTheSave()
         {
             var old = (Dictionary<string, object>)SimText.Parse(SimSave.Text(Sim.CreateInitialState(5)));
-            old["SchemaVersion"] = (double)Sim.CurrentSchemaVersion - 1;
-            SimMigrations.State(old).Remove("Energy"); // the field an older version did not have
+            SimMigrations.State(old).Remove("Tick"); // the field an older version did not have
             var untouched = (Dictionary<string, object>)SimText.Parse(SimText.Write(Sim.CreateInitialState(5)));
-            untouched.Remove("Energy");
+            untouched.Remove("Tick");
             var e = Assert.Throws<InvalidOperationException>(() => SimText.Read<SimState>(untouched));
-            StringAssert.Contains("SimState.Energy", e.Message);
-            var steps = new[] { new SimMigrationStep(Sim.CurrentSchemaVersion - 1, Sim.CurrentSchemaVersion, s => SimMigrations.State(s)["Energy"] = 50d) };
-            var now = SimText.Read<SimSaveEnvelope>(SimMigrations.Migrate(old, Sim.CurrentSchemaVersion, steps));
-            Assert.AreEqual(50, now.State.Energy);
+            StringAssert.Contains("SimState.Tick", e.Message);
+            var steps = new[] { new SimMigrationStep(Sim.CurrentSchemaVersion, Sim.CurrentSchemaVersion + 1, s => SimMigrations.State(s)["Tick"] = 50d) };
+            var now = SimText.Read<SimSaveEnvelope>(SimMigrations.Migrate(old, Sim.CurrentSchemaVersion + 1, steps));
+            Assert.AreEqual(50, now.State.Tick);
         }
 
         [Test]
@@ -100,7 +99,7 @@ namespace Studio.Sim.Tests
         public void AChangedNumberIsNotTheSaveThatWasMade()
         {
             var text = SimSave.Text(Sim.CreateInitialState(5));
-            Assert.Throws<FormatException>(() => SimSave.Load(text.Replace("\"Credits\":", "\"Credits\":9")));
+            Assert.Throws<FormatException>(() => SimSave.Load(text.Replace("\"Tick\":", "\"Tick\":9")));
         }
     }
 }

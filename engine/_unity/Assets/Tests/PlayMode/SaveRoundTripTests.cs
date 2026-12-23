@@ -81,7 +81,7 @@ namespace Studio.Game.Tests
         {
             var game = Sim.CreateInitialState(11);
             for (int t = 1; t <= 200; t++) Sim.Advance(game, Sim.ExpandPolicy(game, t));
-            Assert.Greater(game.Entities.Count, 10, "a game with things in it");
+            Assert.AreEqual("", Sim.Outcome(game), "a game that still goes on");
             var loaded = ThroughAFile(game);
             for (int t = 201; t <= 260; t++)
             {
@@ -95,7 +95,7 @@ namespace Studio.Game.Tests
         public void EveryFieldOfTheStateIsInItsHash()
         {
             var state = Sim.CreateInitialState(3);
-            Sim.Advance(state, new[] { SimAction.Spawn("crate", "one", 1, 2) });
+            Sim.Advance(state, new[] { Sim.Sample });
             var same = new List<string>();
             Touch(state, "state", state, same);
             CollectionAssert.IsEmpty(same, "changed, and the hash did not notice: " + string.Join("; ", same));

@@ -1,0 +1,10 @@
+{
+  "tracks": ["unity"],
+  "controls": [
+    {"id": "walk", "name": "WASD walk", "input": "key W", "expect": "the hero walks away from the camera"},
+    {"id": "walk-stick", "name": "The left stick walks", "input": "the left stick down", "expect": "the hero comes to the camera"},
+    {"id": "dash", "name": "Space dashes", "input": "key Space", "expect": "one dash, more than a metre"},
+    {"id": "upgrade", "name": "A number takes an upgrade", "input": "key 2 while three are offered", "expect": "the second upgrade is taken and the game goes on"},
+    {"id": "pause", "name": "Esc stops the game", "input": "key Esc; Start on a gamepad goes on", "expect": "the game stands still under a menu, and goes on"}
+  ]
+}

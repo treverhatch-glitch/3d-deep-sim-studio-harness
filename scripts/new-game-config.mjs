@@ -4,7 +4,7 @@
  *     (harness/config-registry.mjs), then the engine's starter file (studio/templates/game.<engine>-starter.json)
  *     when the game names an engine, then the game's own name and start time. Same input, same bytes.
  *   engineOf({ root, argv })               the engine a new game asked for (--engine <id>, else the Bible's), or ''
- *   scaffoldEngine({ root, name, engine, keepActive })   the engine's project scaffold, when that engine has one
+ *   scaffoldEngine({ root, name, engine, kit, keepActive })   the engine's project scaffold, when that engine has one
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,7 +38,7 @@ export function newGameConfig({ root, name, engine = '', now = () => new Date(),
 }
 
 /** Runs the engine's scaffold step for a new game; returns the line to print, or '' when the engine has none. */
-export async function scaffoldEngine({ root, name, engine, keepActive = false } = {}) {
+export async function scaffoldEngine({ root, name, engine, kit = '', keepActive = false } = {}) {
   if (engine !== 'unity') return '';
   const bibleFile = path.join(root, 'studio', 'bible', 'bible.json');
   let bible = null;
@@ -51,9 +51,9 @@ export async function scaffoldEngine({ root, name, engine, keepActive = false } 
   }
   const { scaffoldUnitySystems } = await import('./scaffold-unity-systems.mjs');
   const { copyDay1Plumbing } = await import('../harness/asset-intake.mjs');
-  const sc = scaffoldUnitySystems({ root, name, bible, updateGameJson: !keepActive });
+  const sc = scaffoldUnitySystems({ root, name, bible, kit, updateGameJson: !keepActive });
   if (sc.ok === false) throw new Error(`the Unity scaffold reported problems: ${(sc.problems || []).slice(0, 5).join('; ')}`);
   const dp = copyDay1Plumbing({ root, unityDir: path.join(root, 'engine', name) });
   const counts = `${sc.systems.length} system(s), ${sc.csprojs.length} .csproj, ${dp.files.length} Day-1 plumbing file(s)`;
-  return `[new-game] engine/${name}/ scaffolded (${counts})`;
+  return `[new-game] engine/${name}/ made of the kit "${sc.kit}" (${sc.dimension}; ${counts})`;
 }
