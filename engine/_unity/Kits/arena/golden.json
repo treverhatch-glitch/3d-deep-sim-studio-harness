@@ -1,0 +1,29 @@
+{
+  "policy": "start-to-win",
+  "games": [
+    {
+      "seed": 1,
+      "outcome": "won",
+      "tick": 2597,
+      "hash": "dbdd1d20c9776220dc210f6ae2d738eeb33af6c6064f7e5080c6280346abf997"
+    },
+    {
+      "seed": 2,
+      "outcome": "won",
+      "tick": 2615,
+      "hash": "7c1988607b5efabd38989df22deb164783856282e82fb11b2fe37d46a293b9f4"
+    },
+    {
+      "seed": 3,
+      "outcome": "won",
+      "tick": 2509,
+      "hash": "a031f74eb2907944d08375717f3cbd05f7667db227577b272209603a75ca8c68"
+    },
+    {
+      "seed": 1337,
+      "outcome": "won",
+      "tick": 2324,
+      "hash": "128916b6220c44d500f795e692eb4ae51bf581828324d18206d5cb1588e7fc48"
+    }
+  ]
+}
