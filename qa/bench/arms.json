@@ -1,0 +1,12 @@
+{
+  "note": "What a run compares (scripts/bench.mjs). The first arm named is the one the others are held against. instructions: what the session reads by itself; env: settings of the harness for that session.",
+  "arms": {
+    "lite": { "instructions": "lite", "about": "AGENTS.lite.md, as a studio starts" },
+    "full": { "instructions": "full", "about": "AGENTS.md" },
+    "minimal": { "instructions": "minimal", "about": "four lines (qa/bench/minimal.md)" },
+    "none": { "instructions": "none", "about": "no instructions file at all" },
+    "all-tools": { "instructions": "lite", "env": { "STUDIO_AGENT_CLEAN": "off" }, "about": "every tool, server and skill of the machine in the session" },
+    "short-answers": { "instructions": "lite", "env": { "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "2000" }, "about": "no answer longer than 2,000 tokens" },
+    "few-turns": { "instructions": "lite", "env": { "STUDIO_SESSION_MAX_TURNS": "30" }, "about": "ended after thirty turns" }
+  }
+}
