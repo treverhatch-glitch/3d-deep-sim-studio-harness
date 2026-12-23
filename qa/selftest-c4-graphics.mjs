@@ -43,10 +43,11 @@ function project(root, tags) {
 function nunit(passed, failedNames = []) {
   const cases = failedNames.map((n) => `<test-case name="${n}" fullname="${n}" result="Failed">`
     + '<failure><message><![CDATA[boom]]></message></failure></test-case>').join('');
+  const fine = '<test-case name="T" result="Passed"/>'.repeat(passed);
   const total = passed + failedNames.length;
   const result = failedNames.length ? 'Failed' : 'Passed';
   return `<?xml version="1.0"?><test-run total="${total}" passed="${passed}" failed="${failedNames.length}"`
-    + ` skipped="0" result="${result}"><test-suite>${cases}</test-suite></test-run>`;
+    + ` skipped="0" result="${result}"><test-suite>${fine}${cases}</test-suite></test-run>`;
 }
 
 export async function selftestC4Graphics({ dir, report, tmpRoot }) {

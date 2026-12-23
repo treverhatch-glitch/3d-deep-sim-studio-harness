@@ -32,7 +32,7 @@ import path from 'node:path';
 import { judgeRun } from ${u('harness/unity.mjs')};
 const d = ${JSON.stringify(T)};
 const f = path.join(d, 'TestResults-EditMode-x.xml');
-const pass = '<test-run total="3" passed="3" failed="0" skipped="0" result="Passed"></test-run>';
+const pass = '<test-run total="3" passed="3" failed="0" skipped="0" result="Passed"><test-case name="T" result="Passed"/><test-case name="T" result="Passed"/><test-case name="T" result="Passed"/></test-run>';
 fs.writeFileSync(f, pass);
 const old = new Date(Date.now() - 3600000); fs.utimesSync(f, old, old);
 const start = Date.now();
@@ -80,7 +80,7 @@ const a = process.argv.slice(2);
 const at = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
 fs.appendFileSync(${JSON.stringify(seenF)}, JSON.stringify({ results: at('-testResults') }) + '\\n');
 const plan = fs.existsSync(${JSON.stringify(planF)}) ? fs.readFileSync(${JSON.stringify(planF)}, 'utf8').trim() : 'pass';
-fs.writeFileSync(at('-testResults'), '<test-run total="2" passed="2" failed="0" skipped="0" result="Passed"></test-run>');
+fs.writeFileSync(at('-testResults'), '<test-run total="2" passed="2" failed="0" skipped="0" result="Passed"><test-case name="T" result="Passed"/><test-case name="T" result="Passed"/></test-run>');
 if (plan === 'abort') { console.log('Aborting batchmode due to failure:'); console.log('Exception in StudioSetup.Init'); process.exit(1); }
 `);
     fs.chmodSync(fake, 0o755);

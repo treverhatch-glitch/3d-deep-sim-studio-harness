@@ -196,7 +196,7 @@ import fs from 'node:fs';
 const a = process.argv.slice(2);
 const at = (k) => a[a.indexOf(k) + 1];
 fs.appendFileSync(${JSON.stringify(seenF)}, (a.includes('-runTests') ? 'tests ' + at('-testPlatform') : 'build') + ' ' + (process.env.STUDIO_HEAVY_HELD || 'none') + '\\n');
-if (a.includes('-runTests')) fs.writeFileSync(at('-testResults'), '<test-run total="1" passed="1" failed="0" skipped="0" result="Passed"></test-run>');
+if (a.includes('-runTests')) fs.writeFileSync(at('-testResults'), '<test-run total="1" passed="1" failed="0" skipped="0" result="Passed"><test-case name="T" result="Passed"/></test-run>');
 else console.log('[build] PASS stand-in');
 `);
       fs.chmodSync(fake, 0o755);
@@ -233,23 +233,30 @@ else console.log('[build] PASS stand-in');
         // The Unity checkout: a git repo on main, with its own land script under tools/.
         const uf = path.join(tmpRoot, `unity-repo-2601m-${process.pid}`);
         fs.mkdirSync(path.join(uf, 'tools'), { recursive: true });
-        fs.writeFileSync(path.join(uf, 'tools', 'land.mjs'), `console.log('land branch=' + process.argv[2] + ' cwd=' + process.cwd().split(/[\\\\/]/).pop());\nprocess.exit(Number(process.env.UNITY_STUB_CODE ?? 0));\n`);
+        // 4.0.0: a task closes only when the target moved, so the stand-in land commits to main.
+        fs.writeFileSync(path.join(uf, 'tools', 'land.mjs'), `import { spawnSync } from 'node:child_process';
+if (!Number(process.env.UNITY_STUB_CODE ?? 0)) spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'landed'], { windowsHide: true });
+console.log('land branch=' + process.argv[2] + ' cwd=' + process.cwd().split(/[\\\\/]/).pop());\nprocess.exit(Number(process.env.UNITY_STUB_CODE ?? 0));\n`);
         spawnGit(uf, 'init', '-q', '-b', 'main'); spawnGit(uf, 'add', '-A'); spawnGit(uf, 'commit', '-qm', 'unity');
         const land = 'node "{folder}/tools/land.mjs" {branch}';
         const denv = { STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_UNCOMMITTED: 'allow', STUDIO_REACHABILITY: 'off', STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_HEAVY_WAIT_MIN: '1' };
         const add = (title, extra = '') => (run(dir, `node harness/task.mjs add "${title}" --role engine-porter --track engine:unity ${extra}`, { ...base, ...denv }).stdout.match(/"id":\s*"(T-\d+)"/) || [])[1];
         const done = (id, env = {}) => run(dir, `node harness/task.mjs done ${id} --agent porter-2601m`, { ...base, ...denv, ...env });
-        setUnity({ land, folder: uf });
+        setUnity({ land, folder: uf }); // no target yet: with one a task gets a branch name of its own
         const withBranch = add('Plan the Unity port of the pier rules', '--branch unity/pier-rules');
         const noBranch = add('Plan the Unity port of the pier lights');
         for (const t of [withBranch, noBranch]) run(dir, `node harness/task.mjs start ${t} --agent porter-2601m`, { ...base, ...denv });
         const lastF = path.join(dir, '.studio', 'gates', 'unity-last.json');
+        setUnity({ land, folder: uf, target: 'main' });
         const landed = done(withBranch);
+        setUnity({ land, folder: uf });
         const landedRec = readJson(lastF);
         const refused = done(noBranch);
         const bad = run(dir, `node harness/unity-gate.mjs branch ${noBranch} "x;echo"`, base);
         const set = run(dir, `node harness/unity-gate.mjs branch ${noBranch} unity/pier-lights`, base);
+        setUnity({ land, folder: uf, target: 'main' });
         const landed2 = done(noBranch);
+        setUnity({ land, folder: uf });
         const landed2Rec = readJson(lastF);
         guard('B-41: task done on a Unity task lands from the task\'s own Unity branch (task add --branch, or unity-gate branch <ID> <b>); with none it refuses, naming how to set it, and never uses the Unity folder\'s checked-out main; a branch name with shell characters is refused (2.60.0: {branch} fell back to main, landing main into itself)', () => [
           withBranch && landed.status === 0 && landedRec?.status === 'pass' && landedRec.branch === 'unity/pier-rules' && landedRec.task === withBranch

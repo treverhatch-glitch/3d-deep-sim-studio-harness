@@ -94,7 +94,7 @@ try { plan = JSON.parse(fs.readFileSync(planF, 'utf8')); } catch {}
 const sdir = path.join(proj, 'Assets', 'StudioHarnessTemp');
 const script = (() => { try { return fs.readFileSync(path.join(sdir, 'StudioHarnessRunAll.cs'), 'utf8'); } catch { return ''; } })();
 fs.appendFileSync(${JSON.stringify(seenF)}, JSON.stringify({ args: a, project: path.basename(path.dirname(proj)), script: /TestRunnerApi/.test(script), gitignore: fs.existsSync(path.join(sdir, '.gitignore')) }) + '\\n');
-const pass = (f, n = 2) => fs.writeFileSync(f, '<test-run total="' + n + '" passed="' + n + '" failed="0" skipped="0" result="Passed"></test-run>');
+const pass = (f, n = 2) => fs.writeFileSync(f, '<test-run total="' + n + '" passed="' + n + '" failed="0" skipped="0" result="Passed">' + '<test-case name="T" result="Passed"/>'.repeat(n) + '</test-run>');
 if (at('-executeMethod') === 'StudioHarnessRunAll.Run') {
   fs.writeFileSync(path.join(proj, 'Assets', 'StudioHarnessTemp.meta'), 'guid: made-by-the-editor');
   pass(at('-studioEditModeResults'));

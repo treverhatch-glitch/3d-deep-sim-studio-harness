@@ -107,8 +107,8 @@ try { plan = JSON.parse(fs.readFileSync(planF, 'utf8')); } catch {}
 const step = plan.shift() || 'pass';
 fs.writeFileSync(planF, JSON.stringify(plan));
 if (step === 'compile') { console.log('Assets/Scripts/Dock.cs(3,5): error CS0103: The name \\'dock\\' does not exist in the current context'); process.exit(1); }
-if (step === 'fail') fs.writeFileSync(at('-testResults'), '<test-run total="2" passed="1" failed="1" skipped="0" result="Failed"><test-case fullname="Game.PlayTests.CartDocks" result="Failed"><failure><message><![CDATA[expected docked]]></message></failure></test-case></test-run>');
-else fs.writeFileSync(at('-testResults'), '<test-run total="2" passed="2" failed="0" skipped="0" result="Passed"></test-run>');
+if (step === 'fail') fs.writeFileSync(at('-testResults'), '<test-run total="2" passed="1" failed="1" skipped="0" result="Failed"><test-case name="T" result="Passed"/><test-case fullname="Game.PlayTests.CartDocks" result="Failed"><failure><message><![CDATA[expected docked]]></message></failure></test-case></test-run>');
+else fs.writeFileSync(at('-testResults'), '<test-run total="2" passed="2" failed="0" skipped="0" result="Passed"><test-case name="T" result="Passed"/><test-case name="T" result="Passed"/></test-run>');
 `);
     fs.chmodSync(fake, 0o755);
     const uenv = { ...base, STUDIO_UNITY: fake };

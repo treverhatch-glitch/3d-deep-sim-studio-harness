@@ -11,7 +11,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { fileUrlOf, guardSyncOf, napSync as nap, out, readJsonFile as readJson, untilNapOf, writeInDirOf, pinnedMachine } from './kit.mjs';
 
 export async function selftest259D({ dir, run, report, tmpRoot }) {
@@ -225,8 +226,18 @@ process.exit(Number(process.env.UNITY_STUB_CODE ?? 0));
         mapped && ranLocked && h.up && blocked.code === 3 && blocked.j?.status === 'refused' && /holder-259d/.test(blocked.j.why || '') && rec?.status === 'refused',
         JSON.stringify({ codes: Object.fromEntries(Object.entries(codes).map(([c, v]) => [c, { code: v.code, status: v.j?.status, tail: v.j?.tail }])), blocked: blocked.j, rec }).slice(0, 2500)]);
 
-      // task done on a Unity-track task runs it ({task} filled in; this copy has no git branch to fill {branch}).
-      fs.writeFileSync(gameJson, JSON.stringify({ ...(gameBefore ? JSON.parse(gameBefore) : {}), engines: { unity: { land: `node "${stub}" {task}` } } }, null, 2));
+      // task done on a Unity-track task runs it ({task} filled in; this copy has no git branch to fill {branch}). 4.0.0: a task
+      // closes only when the target branch moved, so the stand-in lands a commit in a repository of its own.
+      const landRepo = path.join(tmpRoot, `unity-repo-259d-${process.pid}`);
+      const mover = path.join(tmpRoot, `unity-move-259d-${process.pid}.mjs`);
+      const gitIn = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd: landRepo, windowsHide: true });
+      fs.mkdirSync(landRepo, { recursive: true });
+      gitIn('init', '-q', '-b', 'main'); gitIn('commit', '-q', '--allow-empty', '-m', 'start');
+      fs.writeFileSync(mover, `import { spawnSync } from 'node:child_process';
+if (!Number(process.env.UNITY_STUB_CODE ?? 0)) spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'landed'], { windowsHide: true });
+await import(${JSON.stringify(pathToFileURL(stub).href)});
+`);
+      fs.writeFileSync(gameJson, JSON.stringify({ ...(gameBefore ? JSON.parse(gameBefore) : {}), engines: { unity: { land: `node "${mover}" {task}`, cwd: landRepo, target: 'main' } } }, null, 2));
       const denv = { STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_UNCOMMITTED: 'allow', STUDIO_REACHABILITY: 'off', STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off' };
       // 2.79.1 (c): an engine-porter task with no --track now takes the only engine's track; the "off the Unity track"
       // task here is the old plain-lane kind, so it is added the 2.78.1 way (STUDIO_ENGINE_TRACK_INFER=off).

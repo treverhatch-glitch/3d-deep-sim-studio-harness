@@ -109,7 +109,7 @@ const a = process.argv.slice(2);
 const at = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
 fs.appendFileSync(${JSON.stringify(seenF)}, 'x');
 const plan = fs.readFileSync(${JSON.stringify(planF)}, 'utf8').trim();
-const res = (failed) => fs.writeFileSync(at('-testResults'), \`<test-run total="2" passed="\${2 - failed}" failed="\${failed}" skipped="0" result="\${failed ? 'Failed' : 'Passed'}">\${failed ? '<test-case fullname="Game.Tests.Belt" result="Failed"><failure><message><![CDATA[expected 3 but was 4]]></message></failure></test-case>' : ''}</test-run>\`);
+const res = (failed) => fs.writeFileSync(at('-testResults'), \`<test-run total="2" passed="\${2 - failed}" failed="\${failed}" skipped="0" result="\${failed ? 'Failed' : 'Passed'}">\${'<test-case name="T" result="Passed"/>'.repeat(2 - failed)}\${failed ? '<test-case fullname="Game.Tests.Belt" result="Failed"><failure><message><![CDATA[expected 3 but was 4]]></message></failure></test-case>' : ''}</test-run>\`);
 if (plan === 'oom') { console.log('Could not allocate memory: System out of memory!'); console.log('Crash!!!'); process.exit(1); }
 if (plan === 'abort') { console.log('Aborting batchmode due to failure:'); console.log('Executing method failed'); process.exit(1); }
 if (plan === 'killed') { process.kill(process.pid, 'SIGKILL'); }
