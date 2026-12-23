@@ -26,7 +26,7 @@ Both need the repository's `UNITY_LICENSE` secret, and say so when it is not the
 | `new-game --engine unity` and the land script (`harness/land.mjs`): every stage, each with a planted failure | CI, Linux and Windows, stand-in editor | One land with a real editor on a PC |
 | Starting, stopping and refusing an editor (`harness/unity-run.mjs`) | CI, Linux and Windows, stand-in editor | A real `Unity.exe` that hangs |
 | The editor service (`npm run editor`): requests, a warm editor over a checkout, compile errors | CI, Linux and Windows, stand-in editor | A real editor kept open for a day |
-| A Windows build of the template | Real editor in CI, on every push to `main`. The built game was started once on GitHub's Windows machine, on software graphics (run `51210124384`): no error in its log, no pink shapes | A PC with a graphics card |
+| A Windows build of the template | Real editor in CI, on every push to `main`. The built game was started once on GitHub's Windows machine, on software graphics (run `51210124384`): no exception and no shader error in its log, no pink shapes; that machine has no sound device | A PC with a graphics card |
 | The shot tour, the smoke run and the sound capture of a built game | Not run live | A PC with a graphics card |
 | The shared `PackageCache` (`engines.unity.cache.dedupPackageCache`) | Not run live, off by default | One real import with it on |
 

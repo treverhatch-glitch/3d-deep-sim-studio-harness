@@ -86,7 +86,7 @@ works as before and gets no new work.
 ## What a stricter grader should look at first
 
 1. No land has run with a real editor on a PC. A Windows build of the template was started once in CI, on software graphics: it
-   ran for 45 seconds with no error in its log. No built player has been timed, or seen on a real graphics card.
+   ran for 45 seconds with no exception and no shader error in its log. No built player has been timed, or seen on a real graphics card.
 2. Takes have never run with three real sessions.
 3. The harness is still large. The settings count fell by 21, not by hundreds.
 4. Protected files were changed. In a commit of their own that says so: `20b59c9` and `c1fb7c4` (the `unity-versions`
